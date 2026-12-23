@@ -33,13 +33,12 @@ BLOCKING_ATTRS = {
 }
 # direct calls left in async functions, per file (lower these as they are moved off the loop)
 BASELINE = {
-    "backend/api/auth.py": 3,
     "backend/api/backup.py": 1,
     "backend/api/docker.py": 1,
     "backend/api/encrypted_folders.py": 1,
     "backend/api/files/details.py": 2,
     "backend/api/files/operations.py": 1,
-    "backend/api/files/preview.py": 2,
+    "backend/api/files/preview.py": 1,
     "backend/api/files/share_links.py": 1,
     "backend/api/files/uploads.py": 5,
     "backend/api/media.py": 2,

@@ -4,6 +4,7 @@ Part of backend/api/fs.py, split out by ARC-5."""
 
 import asyncio
 import contextlib
+import copy
 import errno
 import json
 import os
@@ -11,6 +12,7 @@ import re
 import stat
 import subprocess
 import sys
+import threading
 import time
 from typing import Any, Literal
 
@@ -687,6 +689,126 @@ def _household(principal: AuthenticatedPrincipal | None, admin: bool) -> list[di
     return sorted(out, key=lambda x: x["name"].lower())
 
 
+ROOTS_SKELETON_TTL_S = 5.0
+_ROOTS_CACHE_LOCK = threading.Lock()
+_ROOTS_SKELETON_CACHE: dict[str, Any] = {"at": -1e9, "key": None, "data": None}
+
+
+def clear_roots_cache() -> None:
+    """Clears the cached `/api/fs/roots` skeleton so the next call re-probes mounts."""
+    with _ROOTS_CACHE_LOCK:
+        _ROOTS_SKELETON_CACHE.update(at=-1e9, key=None, data=None)
+
+
+def _known_share_paths() -> set[str]:
+    from backend.services import share_access
+
+    try:
+        return {os.path.normpath(str(sh.get("path") or "")) for sh in share_access.known_shares() if sh.get("path")}
+    except (OSError, ValueError):
+        return set()
+
+
+def _special_folder_present(name: str, path: str, known_paths: set[str]) -> bool:
+    """Checks whether a special folder exists WITHOUT waking sleeping Unraid array disks."""
+    if name == "Recycle Bin":
+        return True
+    norm = os.path.normpath(path)
+    if norm in known_paths:
+        return True
+    if asleep_by_words(norm):
+        return False  # sleeping drive: never stat /mnt/user/*
+    return os.path.exists(norm)
+
+
+def _gather_roots_skeleton() -> dict[str, Any]:
+    cache_key = (tuple(ALLOWED_BROWSE_ROOTS), FLASH_CONFIG)
+    now = time.monotonic()
+    with _ROOTS_CACHE_LOCK:
+        if (
+            _ROOTS_SKELETON_CACHE["data"] is not None
+            and _ROOTS_SKELETON_CACHE["key"] == cache_key
+            and (now - float(_ROOTS_SKELETON_CACHE["at"])) < ROOTS_SKELETON_TTL_S
+        ):
+            return copy.deepcopy(_ROOTS_SKELETON_CACHE["data"])
+
+    skel: dict[str, Any] = {
+        "status": "ok",
+        "roots": list(ALLOWED_BROWSE_ROOTS),
+        "array": None,
+        "pools": [],
+        "remotes": [],
+        "system": [],
+        "special": [],
+    }
+
+    # 1. Main Array / Pool
+    if os.path.exists("/mnt/user"):
+        skel["array"] = {"name": "User Array", "path": "/mnt/user", "available": True}
+    elif os.path.exists("/mnt/storage"):
+        skel["array"] = {"name": "Storage Pool", "path": "/mnt/storage", "available": True}
+    elif ALLOWED_BROWSE_ROOTS:
+        skel["array"] = {"name": "Main Pool", "path": ALLOWED_BROWSE_ROOTS[0], "available": True}
+
+    # 2. Additional Pools / Disks
+    managed = _own_pools()
+    pool_candidates = [
+        ("Cache Pool", "/mnt/cache"),
+        ("Fast Pool", "/mnt/fast"),
+        ("SSD Pool", "/mnt/ssd"),
+    ]
+    for name, p in [] if managed is not None else pool_candidates:
+        if os.path.exists(p):
+            skel["pools"].append({"name": name, "path": p, "available": True})
+    skel["pools"] += managed or []
+
+    # Disks under /mnt/disks (Unassigned Devices)
+    if os.path.isdir("/mnt/disks"):
+        with contextlib.suppress(OSError):
+            for entry in sorted(os.listdir("/mnt/disks")):
+                dp = os.path.join("/mnt/disks", entry)
+                if os.path.isdir(dp) and not entry.startswith("."):
+                    skel["pools"].append({"name": entry, "path": dp, "available": True})
+
+    # Custom Pools under /mnt (e.g. pool1, pool2, nvme): Unraid's way; Kiboto's own pools are listed above
+    if managed is None and os.path.isdir("/mnt"):
+        with contextlib.suppress(OSError):
+            known_subdirs = {"user", "storage", "remotes", "disks", "cache", "fast", "ssd"}
+            for entry in sorted(os.listdir("/mnt")):
+                if entry.lower() not in known_subdirs and not entry.startswith("."):
+                    p = os.path.join("/mnt", entry)
+                    if os.path.isdir(p):
+                        skel["pools"].append({"name": entry, "path": p, "available": True})
+
+    # 4. System (/boot) - Unraid's flash drive (it keeps /boot/config)
+    if "/boot" in ALLOWED_BROWSE_ROOTS and os.path.isdir(FLASH_CONFIG):
+        skel["system"].append(
+            {
+                "name": "Flash Boot (/boot)",
+                "path": "/boot",
+                "admin_only": True,
+                "accessible": False,
+            }
+        )
+
+    # 5. Special Folders (Downloads, Media, Appdata, Recycle Bin) — spindown-safe!
+    base_arr = skel["array"]["path"] if skel["array"] else "/mnt/user"
+    known_paths = _known_share_paths()
+    special_candidates = [
+        ("Downloads", os.path.join(base_arr, "downloads"), "downloads"),
+        ("Media", os.path.join(base_arr, "media"), "media"),
+        ("Appdata", os.path.join(base_arr, "appdata"), "box"),
+        ("Recycle Bin", os.path.join(base_arr, ".RecycleBin"), "trash"),
+    ]
+    for name, p, icon in special_candidates:
+        if _special_folder_present(name, p, known_paths):
+            skel["special"].append({"name": name, "path": p, "icon": icon, "available": True})
+
+    with _ROOTS_CACHE_LOCK:
+        _ROOTS_SKELETON_CACHE.update(at=time.monotonic(), key=cache_key, data=copy.deepcopy(skel))
+    return skel
+
+
 @router.get("/fs/roots", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """The places Files lists: the main pool, other pools and disks, cloud folders, the person's own
@@ -696,63 +818,9 @@ async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_princ
     """
 
     def _gather_roots():
-        res = {
-            "status": "ok",
-            "roots": list(ALLOWED_BROWSE_ROOTS),
-            "array": None,
-            "pools": [],
-            "remotes": [],
-            "system": [],
-            "special": [],
-        }
+        res = _gather_roots_skeleton()
 
-        # 1. Main Array / Pool
-        if os.path.exists("/mnt/user"):
-            res["array"] = {"name": "User Array", "path": "/mnt/user", "available": True}
-        elif os.path.exists("/mnt/storage"):
-            res["array"] = {"name": "Storage Pool", "path": "/mnt/storage", "available": True}
-        elif ALLOWED_BROWSE_ROOTS:
-            res["array"] = {"name": "Main Pool", "path": ALLOWED_BROWSE_ROOTS[0], "available": True}
-
-        # 2. Additional Pools / Disks
-        managed = _own_pools()
-        pool_candidates = [
-            ("Cache Pool", "/mnt/cache"),
-            ("Fast Pool", "/mnt/fast"),
-            ("SSD Pool", "/mnt/ssd"),
-        ]
-        for name, p in [] if managed is not None else pool_candidates:
-            if os.path.exists(p):
-                res["pools"].append({"name": name, "path": p, "available": True})
-        res["pools"] += managed or []
-
-        # Disks under /mnt/disks (Unassigned Devices)
-        if os.path.isdir("/mnt/disks"):
-            with contextlib.suppress(OSError):
-                for entry in sorted(os.listdir("/mnt/disks")):
-                    dp = os.path.join("/mnt/disks", entry)
-                    if os.path.isdir(dp) and not entry.startswith("."):
-                        res["pools"].append({"name": entry, "path": dp, "available": True})
-
-        # Custom Pools under /mnt (e.g. pool1, pool2, nvme): Unraid's way; Kiboto's own pools are listed above
-        if managed is None and os.path.isdir("/mnt"):
-            with contextlib.suppress(OSError):
-                known_subdirs = {
-                    "user",
-                    "storage",
-                    "remotes",
-                    "disks",
-                    "cache",
-                    "fast",
-                    "ssd",
-                }
-                for entry in sorted(os.listdir("/mnt")):
-                    if entry.lower() not in known_subdirs and not entry.startswith("."):
-                        p = os.path.join("/mnt", entry)
-                        if os.path.isdir(p):
-                            res["pools"].append({"name": entry, "path": p, "available": True})
-
-        # 3. Cloud Remotes & Connected Drives
+        # 3. Cloud Remotes & Connected Drives (per-person sidebar state)
         configured_remotes = {}
         try:
             from backend.services.rclone_engine import get_rclone_engine
@@ -798,34 +866,16 @@ async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_princ
 
         res["remotes"] = _cloud_sidebar(principal, res["remotes"])  # per person, with state (ADR 0021)
 
-        # 4. System (/boot) - Unraid's flash drive (it keeps /boot/config); elsewhere /boot is the
-        # system's own kernel and boot loader, which the file manager does not offer
-        is_admin = principal and (
-            principal.role_id in ("superadmin", "storage_admin")
-            or principal.has_scope("storage:admin")
-            or principal.has_scope("*")
-        )
-        if "/boot" in ALLOWED_BROWSE_ROOTS and os.path.isdir(FLASH_CONFIG):
-            res["system"].append(
-                {
-                    "name": "Flash Boot (/boot)",
-                    "path": "/boot",
-                    "admin_only": True,
-                    "accessible": bool(is_admin),
-                }
+        is_admin = bool(
+            principal
+            and (
+                principal.role_id in ("superadmin", "storage_admin")
+                or principal.has_scope("storage:admin")
+                or principal.has_scope("*")
             )
-
-        # 5. Special Folders (Downloads, Media, Appdata, Recycle Bin)
-        base_arr = res["array"]["path"] if res["array"] else "/mnt/user"
-        special_candidates = [
-            ("Downloads", os.path.join(base_arr, "downloads"), "downloads"),
-            ("Media", os.path.join(base_arr, "media"), "media"),
-            ("Appdata", os.path.join(base_arr, "appdata"), "box"),
-            ("Recycle Bin", os.path.join(base_arr, ".RecycleBin"), "trash"),
-        ]
-        for name, p, icon in special_candidates:
-            if os.path.exists(p) or name == "Recycle Bin":
-                res["special"].append({"name": name, "path": p, "icon": icon, "available": True})
+        )
+        for sys_entry in res["system"]:
+            sys_entry["accessible"] = is_admin
 
         return res
 

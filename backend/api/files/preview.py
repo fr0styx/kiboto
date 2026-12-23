@@ -212,6 +212,71 @@ async def fs_preview(path: str, principal: AuthenticatedPrincipal = Depends(get_
         raise HTTPException(status_code=500, detail="Unable to generate preview") from e
 
 
+def _serve_preview_image(
+    path: str,
+    if_none_match: str,
+    thumb: int | None,
+    max_dim: int | None,
+    v: str | None,
+    wake: int | None,
+    hdr: int | None,
+    no_wake: bool,
+    principal: AuthenticatedPrincipal,
+) -> Response:
+    from backend.api.files.media_player import check_rating
+
+    if (no_wake or (thumb and not wake)) and asleep_by_words(path):
+        raise_drive_asleep(path)
+    check_user_path_access(path, principal)
+    check_rating(path, principal)
+    remote_guard.require_reachable(path)
+    if (no_wake or (thumb and not wake)) and _drive_asleep(path):
+        # filesui-c: a picture of a file only from a drive that is awake; Files shows its icon until then
+        raise_drive_asleep(path)
+    target = _contained(path, must_exist=True)
+    if os.path.isdir(target):
+        raise HTTPException(status_code=400, detail="Cannot preview a directory")
+
+    ext = os.path.splitext(target)[1].lower()
+    is_heif = photo_formats.server_copy(target)  # HEIC, TIFF, RAW: browsers can't show the file itself
+    if not thumb and not max_dim and not is_heif:
+        return FileResponse(target, headers=_user_file_headers(mimetypes.guess_type(target)[0]))
+
+    kind = thumbs.kind(target)
+    if kind is None:
+        if ext in {".svg", ".ico"}:
+            return FileResponse(target, headers=_user_file_headers(mimetypes.guess_type(target)[0]))
+        raise HTTPException(status_code=415, detail="No preview for this file type")
+
+    limit = thumbs.THUMB_SIZE if thumb else (min(max_dim, thumbs.MAX_SIZE) if max_dim else 2560)
+    mtime = os.path.getmtime(target)
+    turn = thumbs.turn_of(target)  # a RAW file turned in its sidecar
+    etag = f'"{hashlib.md5(f"{target}:{mtime}:{limit}{turn}".encode()).hexdigest()}"'
+    # a RAW file's picture follows its sidecar, not its time: the browser asks again each time
+    cache = SIDECAR_LOOK if photo_formats.is_raw(target) else _cache_control(v)
+    if etag in if_none_match:
+        # the browser already has this picture: no thumbnail read, no bytes sent (PERF-26)
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache})
+    if hdr and max_dim and not thumb:
+        hdr_tag = f'"{hashlib.md5(f"{target}:{mtime}:{limit}:hdr".encode()).hexdigest()}"'
+        if hdr_tag in if_none_match:
+            return Response(status_code=304, headers={"ETag": hdr_tag, "Cache-Control": cache})
+        made, final = _hdr_picture(target, limit)
+        if made is not None:
+            return Response(content=made, media_type="image/jpeg", headers={"Cache-Control": cache, "ETag": hdr_tag})
+        cache = cache if final else LATER  # asked again later: the HDR picture may be made then
+    data = _thumb(target, limit)
+    if data is None:
+        if kind == "image" and not is_heif:
+            return FileResponse(target, headers=_user_file_headers(mimetypes.guess_type(target)[0]))
+        raise HTTPException(status_code=415, detail="This file can't be previewed")
+    return Response(
+        content=data,
+        media_type="image/webp",
+        headers={"Cache-Control": cache, "ETag": etag},
+    )
+
+
 @router.get(
     "/fs/preview/image",
     dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))],
@@ -236,57 +301,17 @@ async def fs_preview_image(
     viewer on a screen that shows HDR): a JPEG with a gain map comes as an Ultra HDR JPEG of the
     screen's size instead (services/photo_hdr.py); every other file as without it.
     """
-    from backend.api.files.media_player import check_rating
-
-    if (no_wake or (thumb and not wake)) and await asyncio.to_thread(asleep_by_words, path):
-        raise_drive_asleep(path)
-    await asyncio.to_thread(check_user_path_access, path, principal)
-    await asyncio.to_thread(check_rating, path, principal)
-    await asyncio.to_thread(remote_guard.require_reachable, path)
-    if (no_wake or (thumb and not wake)) and await asyncio.to_thread(_drive_asleep, path):
-        # filesui-c: a picture of a file only from a drive that is awake; Files shows its icon until then
-        raise_drive_asleep(path)
-    target = _contained(path, must_exist=True)
-    if os.path.isdir(target):
-        raise HTTPException(status_code=400, detail="Cannot preview a directory")
-
-    ext = os.path.splitext(target)[1].lower()
-    is_heif = photo_formats.server_copy(target)  # HEIC, TIFF, RAW: browsers can't show the file itself
-    if not thumb and not max_dim and not is_heif:
-        return FileResponse(target, headers=_user_file_headers(mimetypes.guess_type(target)[0]))
-
-    kind = thumbs.kind(target)
-    if kind is None:
-        if ext in {".svg", ".ico"}:
-            return FileResponse(target, headers=_user_file_headers(mimetypes.guess_type(target)[0]))
-        raise HTTPException(status_code=415, detail="No preview for this file type")
-
-    limit = thumbs.THUMB_SIZE if thumb else (min(max_dim, thumbs.MAX_SIZE) if max_dim else 2560)
-    mtime = os.path.getmtime(target)
-    turn = await asyncio.to_thread(thumbs.turn_of, target)  # a RAW file turned in its sidecar
-    etag = f'"{hashlib.md5(f"{target}:{mtime}:{limit}{turn}".encode()).hexdigest()}"'
-    # a RAW file's picture follows its sidecar, not its time: the browser asks again each time
-    cache = SIDECAR_LOOK if photo_formats.is_raw(target) else _cache_control(v)
-    if etag in (request.headers.get("if-none-match") or ""):
-        # the browser already has this picture: no thumbnail read, no bytes sent (PERF-26)
-        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache})
-    if hdr and max_dim and not thumb:
-        hdr_tag = f'"{hashlib.md5(f"{target}:{mtime}:{limit}:hdr".encode()).hexdigest()}"'
-        if hdr_tag in (request.headers.get("if-none-match") or ""):
-            return Response(status_code=304, headers={"ETag": hdr_tag, "Cache-Control": cache})
-        made, final = await asyncio.to_thread(_hdr_picture, target, limit)
-        if made is not None:
-            return Response(content=made, media_type="image/jpeg", headers={"Cache-Control": cache, "ETag": hdr_tag})
-        cache = cache if final else LATER  # asked again later: the HDR picture may be made then
-    data = await asyncio.to_thread(_thumb, target, limit)
-    if data is None:
-        if kind == "image" and not is_heif:
-            return FileResponse(target, headers=_user_file_headers(mimetypes.guess_type(target)[0]))
-        raise HTTPException(status_code=415, detail="This file can't be previewed")
-    return Response(
-        content=data,
-        media_type="image/webp",
-        headers={"Cache-Control": cache, "ETag": etag},
+    return await asyncio.to_thread(
+        _serve_preview_image,
+        path,
+        request.headers.get("if-none-match") or "",
+        thumb,
+        max_dim,
+        v,
+        wake,
+        hdr,
+        no_wake,
+        principal,
     )
 
 

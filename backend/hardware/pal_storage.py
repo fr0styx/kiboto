@@ -17,7 +17,9 @@ import shutil
 import sqlite3
 import struct
 import subprocess
+import threading
 import time
+from typing import Any
 
 from backend.config import HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, logger
 from backend.hardware.pal import base
@@ -91,12 +93,71 @@ __all__ = [
 
 _CACHED_ADAPTER: StoragePlatformAdapter | None = None
 
+PAL_CACHE_TTL_S = 6.0
+_PAL_CACHE_LOCK = threading.Lock()
+# (kind, adapter_id) -> {"at": float, "data": list[...]}
+_PAL_CACHE: dict[tuple[str, int], dict[str, Any]] = {}
+_PAL_INFLIGHT: dict[tuple[str, int], threading.Event] = {}
+
+
+def invalidate_storage_cache() -> None:
+    """Invalidates cached PAL list_pools() / list_shares() results after any pool or share mutation."""
+    with _PAL_CACHE_LOCK:
+        _PAL_CACHE.clear()
+
+
+def _cached_pal_list(kind: str, adapter: StoragePlatformAdapter, ttl: float) -> list[Any]:
+    key = (kind, id(adapter))
+    now = time.monotonic()
+    wait_event: threading.Event | None = None
+    my_event: threading.Event | None = None
+    with _PAL_CACHE_LOCK:
+        entry = _PAL_CACHE.get(key)
+        if entry is not None and (now - float(entry["at"])) < ttl:
+            return list(entry["data"])
+        wait_event = _PAL_INFLIGHT.get(key)
+        if wait_event is None:
+            my_event = threading.Event()
+            _PAL_INFLIGHT[key] = my_event
+    if wait_event is not None:
+        wait_event.wait(timeout=15.0)
+        with _PAL_CACHE_LOCK:
+            entry = _PAL_CACHE.get(key)
+            if entry is not None:
+                return list(entry["data"])
+    try:
+        rows = adapter.list_pools() if kind == "pools" else adapter.list_shares()
+        with _PAL_CACHE_LOCK:
+            _PAL_CACHE[key] = {"at": time.monotonic(), "data": list(rows)}
+        return list(rows)
+    finally:
+        if my_event is not None:
+            with _PAL_CACHE_LOCK:
+                _PAL_INFLIGHT.pop(key, None)
+            my_event.set()
+
+
+def cached_list_pools(
+    adapter: StoragePlatformAdapter | None = None, *, ttl: float = PAL_CACHE_TTL_S
+) -> list[StoragePool]:
+    """Short-TTL single-flight cached wrapper for `adapter.list_pools()`."""
+    return _cached_pal_list("pools", adapter or get_storage_platform(), ttl)
+
+
+def cached_list_shares(
+    adapter: StoragePlatformAdapter | None = None, *, ttl: float = PAL_CACHE_TTL_S
+) -> list[NetworkShare]:
+    """Short-TTL single-flight cached wrapper for `adapter.list_shares()`."""
+    return _cached_pal_list("shares", adapter or get_storage_platform(), ttl)
+
 
 def get_storage_platform(force_refresh: bool = False) -> StoragePlatformAdapter:
     """Returns singleton platform adapter based on detected host environment."""
     global _CACHED_ADAPTER
     if _CACHED_ADAPTER is not None and not force_refresh:
         return _CACHED_ADAPTER
+    if force_refresh:
+        invalidate_storage_cache()
 
     platform_type = StoragePlatformDetector.detect()
     logger.info("[PAL] Storage platform detected: %s", platform_type.value)

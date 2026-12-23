@@ -219,6 +219,7 @@ def test_badge_green_warn_and_attention_states(monkeypatch: pytest.MonkeyPatch) 
     assert body["quarantine_count"] == 0
 
     # Warning state: update failed + secure boot waiting + app serious not in advisor issues
+    security_hub.invalidate_badge_cache()
     monkeypatch.setattr(
         security_hub.security_updates,
         "status",
@@ -244,6 +245,7 @@ def test_badge_green_warn_and_attention_states(monkeypatch: pytest.MonkeyPatch) 
                 "evaluated_at": time.time(),
             },
         )
+        security_hub.invalidate_badge_cache()
         dedup_body = client.get("/api/security-hub/badge").json()
         assert dedup_body["status"] == "warn"
         assert dedup_body["attention_count"] == 3  # 1 advisor + 1 update_failed + 1 sb_waiting
@@ -255,6 +257,7 @@ def test_badge_green_warn_and_attention_states(monkeypatch: pytest.MonkeyPatch) 
         lambda: SimpleNamespace(status=lambda: {"enabled": True, "frozen": True, "reason": "canary modified"}),
     )
     monkeypatch.setattr(security_hub.malware_scan, "quarantined", lambda: [{"id": "q1", "name": "bad.exe"}])
+    security_hub.invalidate_badge_cache()
     att_body = client.get("/api/security-hub/badge").json()
     assert att_body["status"] == "attention"
     assert att_body["ransomware_frozen"] is True

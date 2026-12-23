@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import threading
 import time
 from collections.abc import Callable
 from typing import Any, Literal
@@ -441,7 +442,40 @@ def _caller_ip_of(request: Request | None) -> str:
     return "" if ip in ("", "unknown", "testclient") else ip
 
 
-def _collect_badge(request: Request | None) -> dict[str, Any]:
+BADGE_CACHE_TTL_S = 20.0
+BADGE_STALE_MAX_S = 120.0
+_BADGE_LOCK = threading.Lock()
+_BADGE_CACHE: dict[tuple[bool, int, int], dict[str, Any]] = {}
+_BADGE_INFLIGHT: dict[tuple[bool, int, int], threading.Event] = {}
+_BADGE_REFRESHING: set[tuple[bool, int, int]] = set()
+
+
+def invalidate_badge_cache() -> None:
+    """Clears cached Security Hub badge snapshots so the next request recomputes immediately."""
+    with _BADGE_LOCK:
+        _BADGE_CACHE.clear()
+        _BADGE_REFRESHING.clear()
+    security_policy.note_badge_change()
+
+
+def _badge_cache_key(request: Request | None) -> tuple[bool, int, int]:
+    return (
+        security_advisor.is_https_request(request),
+        security_policy.policy_mtime_ns(),
+        security_policy.badge_generation(),
+    )
+
+
+def _app_serious_count_from_advisor(advisor: dict[str, Any]) -> int | None:
+    for chk in advisor.get("checks") or []:
+        if isinstance(chk, dict) and chk.get("id") == "app_scan":
+            params = chk.get("params")
+            if isinstance(params, dict) and "count" in params:
+                return int(params["count"])
+    return None
+
+
+def _collect_badge_uncached(request: Request | None) -> dict[str, Any]:
     advisor = _safe("badge.advisor", _default_advisor(), security_advisor.evaluate_security_posture, request)
     rg_status = _safe("badge.ransomware", _default_ransomware(), lambda: ransomware_guard.get_guard().status())
     quarantine = _safe("badge.quarantine", [], malware_scan.quarantined)
@@ -449,7 +483,9 @@ def _collect_badge(request: Request | None) -> dict[str, Any]:
     restart_pkgs = _safe("badge.restart_needs", None, security_updates.restart_needs)
     updates_status = {**updates_raw, "restart_needed": restart_pkgs is not None}
     sb_status = str(_safe("badge.secure_boot", "off", secure_boot.status) or "off")
-    serious = _safe("badge.app_scan", [], app_scan.serious_apps)
+    serious_count = _app_serious_count_from_advisor(advisor)
+    if serious_count is None:
+        serious_count = len(_safe("badge.app_scan", [], app_scan.serious_apps))
     fw_trial = bool(_safe("badge.fw_trial", None, firewall.trial))
     return _compute_posture(
         advisor=advisor,
@@ -457,9 +493,68 @@ def _collect_badge(request: Request | None) -> dict[str, Any]:
         quarantine_count=len(quarantine),
         updates_status=updates_status,
         sb_status=sb_status,
-        app_serious_count=len(serious),
+        app_serious_count=serious_count,
         firewall_trial=fw_trial,
     )
+
+
+def _store_badge(key: tuple[bool, int, int], data: dict[str, Any]) -> None:
+    with _BADGE_LOCK:
+        if len(_BADGE_CACHE) >= 4 and key not in _BADGE_CACHE:
+            _BADGE_CACHE.clear()
+        _BADGE_CACHE[key] = {"at": time.monotonic(), "data": dict(data)}
+
+
+def _refresh_badge_bg(key: tuple[bool, int, int], request: Request | None) -> None:
+    def _worker() -> None:
+        try:
+            fresh = _collect_badge_uncached(request)
+            _store_badge(key, fresh)
+        finally:
+            with _BADGE_LOCK:
+                _BADGE_REFRESHING.discard(key)
+
+    threading.Thread(target=_worker, daemon=True, name="SecurityBadgeRefresh").start()
+
+
+def _collect_badge(request: Request | None) -> dict[str, Any]:
+    """Short-TTL (20 s) SWR + single-flight cached badge computation keyed by HTTPS & policy state."""
+    key = _badge_cache_key(request)
+    now = time.monotonic()
+    wait_event: threading.Event | None = None
+    with _BADGE_LOCK:
+        entry = _BADGE_CACHE.get(key)
+        if entry is not None:
+            age = now - float(entry["at"])
+            if age < BADGE_CACHE_TTL_S:
+                return dict(entry["data"])
+            if age < BADGE_STALE_MAX_S:
+                if key not in _BADGE_REFRESHING:
+                    _BADGE_REFRESHING.add(key)
+                    _refresh_badge_bg(key, request)
+                return dict(entry["data"])
+        wait_event = _BADGE_INFLIGHT.get(key)
+        if wait_event is None:
+            my_event = threading.Event()
+            _BADGE_INFLIGHT[key] = my_event
+        else:
+            my_event = None
+    if wait_event is not None:
+        wait_event.wait(timeout=15.0)
+        with _BADGE_LOCK:
+            entry = _BADGE_CACHE.get(key)
+            if entry is not None:
+                return dict(entry["data"])
+        return _collect_badge_uncached(request)
+    try:
+        data = _collect_badge_uncached(request)
+        _store_badge(key, data)
+        return dict(data)
+    finally:
+        with _BADGE_LOCK:
+            _BADGE_INFLIGHT.pop(key, None)
+        if my_event is not None:
+            my_event.set()
 
 
 def _collect_summary(request: Request | None, principal: AuthenticatedPrincipal | None = None) -> dict[str, Any]:
@@ -728,6 +823,7 @@ async def put_security_hub_policy(
         actor_ip=counter_ip(request),
         details={"baseline": policy["baseline"]},
     )
+    invalidate_badge_cache()
     return {"status": "ok", "baseline": policy["baseline"], "policy": policy}
 
 
@@ -760,6 +856,7 @@ async def post_snooze_check(
         actor_ip=counter_ip(request),
         details={"check_id": check_id, "days": req.days, "reason": entry["reason"]},
     )
+    invalidate_badge_cache()
     return {"status": "ok", "check_id": check_id, "suppression": entry}
 
 
@@ -784,6 +881,7 @@ async def delete_snooze_check(
         actor_ip=counter_ip(request),
         details={"check_id": clean_id, "removed": removed},
     )
+    invalidate_badge_cache()
     return {"status": "ok", "check_id": clean_id, "removed": removed}
 
 
@@ -851,6 +949,7 @@ async def put_security_hub_schedule(
             "notify_on_drop": sched["notify_on_drop"],
         },
     )
+    invalidate_badge_cache()
     return {"status": "ok", "schedule": sched}
 
 
@@ -889,6 +988,7 @@ async def delete_security_hub_session(
             "device": known_devices.describe(str(target.get("user_agent") or "")),
         },
     )
+    invalidate_badge_cache()
     return {"status": "ok", "session_id": sid}
 
 
@@ -912,6 +1012,7 @@ async def post_revoke_other_sessions(
         actor_ip=counter_ip(request),
         details={"scope": "self_other_sessions"},
     )
+    invalidate_badge_cache()
     return {"status": "ok"}
 
 

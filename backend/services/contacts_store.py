@@ -74,7 +74,12 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS favorites (uid TEXT NOT NULL, book TEXT NOT NULL, name TEXT NOT NULL,
        PRIMARY KEY (uid, book, name))""",
     "CREATE INDEX IF NOT EXISTS favorites_card ON favorites (book, name)",
+    "CREATE INDEX IF NOT EXISTS deleted_book_at ON deleted (book, at)",
+    "CREATE INDEX IF NOT EXISTS deleted_by_at ON deleted (deleted_by, at)",
+    "CREATE INDEX IF NOT EXISTS journal_book_seq ON journal (book, seq)",
 )
+_SCHEMA_LOCK = threading.Lock()
+_SCHEMA_READY: set[tuple[str, int]] = set()
 
 
 class Refused(Exception):
@@ -101,18 +106,52 @@ def contacts_on(store: dict[str, Any]) -> bool:
 # --- the file -------------------------------------------------------------------------------------
 
 
+def _file_key(path: str) -> tuple[str, int]:
+    abs_p = os.path.abspath(path)
+    try:
+        ino = os.stat(abs_p).st_ino
+    except OSError:
+        ino = 0
+    return (abs_p, ino)
+
+
+def _ensure_schema(path: str) -> None:
+    key = _file_key(path)
+    if key[1] != 0 and key in _SCHEMA_READY:
+        return
+    from backend.sqlite_conn import connect
+
+    with _SCHEMA_LOCK:
+        key = _file_key(path)
+        if key[1] != 0 and key in _SCHEMA_READY:
+            return
+        fresh = key[1] == 0
+        conn = connect("contacts", path, readonly=False)
+        try:
+            if fresh:
+                with contextlib.suppress(OSError):  # people's contacts: Kiboto's own user reads the file, nobody else
+                    os.chmod(path, 0o600)
+            for statement in SCHEMA:
+                conn.execute(statement)
+            conn.commit()
+        finally:
+            conn.close()
+        new_key = _file_key(path)
+        if new_key[1] != 0:
+            _SCHEMA_READY.add(new_key)
+
+
 def _open(write: bool) -> sqlite3.Connection:
     from backend.sqlite_conn import connect
 
-    fresh = not os.path.exists(DB_PATH)
-    # reading before anything was ever kept makes no file: an empty book is read from memory
-    conn = connect("contacts", ":memory:" if fresh and not write else DB_PATH)
-    if fresh and write:
-        with contextlib.suppress(OSError):  # people's contacts: Kiboto's own user reads the file, nobody else
-            os.chmod(DB_PATH, 0o600)
-    for statement in SCHEMA:
-        conn.execute(statement)
-    return conn
+    if not write and not os.path.exists(DB_PATH):
+        # reading before anything was ever kept makes no file: an empty book is read from memory
+        conn = connect("contacts", ":memory:")
+        for statement in SCHEMA:
+            conn.execute(statement)
+        return conn
+    _ensure_schema(DB_PATH)
+    return connect("contacts", DB_PATH, readonly=not write)
 
 
 @contextlib.contextmanager

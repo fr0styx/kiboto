@@ -90,14 +90,32 @@ def find_frigate() -> dict[str, Any] | None:
     return next((c for c in listed if isinstance(c, dict) and _is_frigate(c)), None)
 
 
+def _installed_from_docker_stats() -> bool | None:
+    """Check `docker_stats.read_docker_containers()` cache; returns None if Docker socket is absent."""
+    from backend.hardware import docker_stats
+
+    try:
+        containers = docker_stats.read_docker_containers()
+        state = docker_stats.docker_state()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if not state.get("available"):
+        return None
+    return any(_is_frigate({"Image": str(c.get("image") or "")}) for c in containers if isinstance(c, dict))
+
+
 def installed_now(now: float | None = None) -> bool:
     """Frigate is installed, as Docker said within the last minute (for Start's list: cheap to ask)."""
     now = time.monotonic() if now is None else now
     if now - _FOUND["at"] >= FOUND_FOR_S:
-        try:
-            yes = find_frigate() is not None
-        except CamerasError:
-            yes = False
+        from_cache = _installed_from_docker_stats()
+        if from_cache is not None:
+            yes = from_cache
+        else:
+            try:
+                yes = find_frigate() is not None
+            except CamerasError:
+                yes = False
         _FOUND.update(at=now, yes=1.0 if yes else 0.0)
     return bool(_FOUND["yes"])
 

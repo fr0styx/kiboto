@@ -11,6 +11,7 @@ locked session sees only its own (backend/session_lock.py).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import stat
@@ -255,12 +256,27 @@ def list_avatar_presets(principal: AuthenticatedPrincipal = Depends(get_current_
     return {"presets": [{"id": k, "url": f"/api/auth/avatar-presets/{k}"} for k in avatar_presets.PRESETS]}
 
 
+_PRESET_ETAG_CACHE: dict[str, tuple[bytes, str]] = {}
+
+
 @router.get("/auth/avatar-presets/{preset_id}")
-def get_avatar_preset(preset_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> Any:  # noqa: B008
+def get_avatar_preset(
+    preset_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+) -> Any:
     """One ready-made picture (SVG)."""
-    svg = avatar_presets.svg_of(preset_id)
-    if svg is None:
-        return error_response(404, "There is no such ready-made picture.", error="unknown_preset")
-    return Response(
-        svg, media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=86400", **_SVG_HEADERS}
-    )
+    cached = _PRESET_ETAG_CACHE.get(preset_id)
+    if cached is None:
+        svg = avatar_presets.svg_of(preset_id)
+        if svg is None:
+            return error_response(404, "There is no such ready-made picture.", error="unknown_preset")
+        raw = svg.encode("utf-8") if isinstance(svg, str) else bytes(svg)
+        etag = f'"{hashlib.blake2b(raw, digest_size=12).hexdigest()}"'
+        cached = (raw, etag)
+        _PRESET_ETAG_CACHE[preset_id] = cached
+    raw, etag = cached
+    headers = {"Cache-Control": "private, max-age=86400", "ETag": etag, **_SVG_HEADERS}
+    if etag in (request.headers.get("if-none-match") or ""):
+        return Response(status_code=304, headers=headers)
+    return Response(raw, media_type="image/svg+xml", headers=headers)

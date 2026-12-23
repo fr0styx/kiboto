@@ -87,30 +87,35 @@ def _link_rules() -> dict[str, Any]:
 # ---------- the library ----------
 
 
+def _collect_photos_overview(principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    found = photo_library.overview(principal)
+    admin = photo_albums.is_admin(principal)
+    faces = photo_faces.status(False)
+    me = _user(principal)
+    return {
+        **found,
+        "favourites": photo_library.favourite_count(principal) if found["index"] else 0,
+        "reading": photo_folders.reading(admin),
+        "faces": faces,
+        "is_admin": admin,
+        "can_link": _can_link(principal),
+        "link_rules": _link_rules(),
+        "can_name": principal.role_id not in NO_NAMING_ROLES,
+        "can_album": principal.role_id != "guest",
+        "raw_develop": raw_develop.enabled(),  # the viewer asks for developed RAW photos
+        "me": me,
+        "prefs": photo_settings.prefs(me),
+        "friends": peer_link.friends_enabled(),  # albums shared with friends' boxes (F9)
+        "cast": _cast_on(),  # Play on TV: photo slideshows on a TV (cast_slides)
+    }
+
+
 @router.get("/photos/overview", dependencies=[READ])
 async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """What the app starts from: whether Kib's index is there and how many photos it holds for this
     person, how many of them are their favourites, whether Kib reads now (the Library's status
     line), whether people grouping is on (and a face model is here), and what the person may do."""
-    found = await asyncio.to_thread(photo_library.overview, principal)
-    admin = photo_albums.is_admin(principal)
-    faces = await asyncio.to_thread(photo_faces.status, False)
-    return {
-        **found,
-        "favourites": await asyncio.to_thread(photo_library.favourite_count, principal) if found["index"] else 0,
-        "reading": await asyncio.to_thread(photo_folders.reading, admin),
-        "faces": faces,
-        "is_admin": admin,
-        "can_link": await asyncio.to_thread(_can_link, principal),
-        "link_rules": await asyncio.to_thread(_link_rules),
-        "can_name": principal.role_id not in NO_NAMING_ROLES,
-        "can_album": principal.role_id != "guest",
-        "raw_develop": await asyncio.to_thread(raw_develop.enabled),  # the viewer asks for developed RAW photos
-        "me": _user(principal),
-        "prefs": await asyncio.to_thread(photo_settings.prefs, _user(principal)),
-        "friends": await asyncio.to_thread(peer_link.friends_enabled),  # albums shared with friends' boxes (F9)
-        "cast": await asyncio.to_thread(_cast_on),  # Play on TV: photo slideshows on a TV (cast_slides)
-    }
+    return await asyncio.to_thread(_collect_photos_overview, principal)
 
 
 def _cast_on() -> bool:

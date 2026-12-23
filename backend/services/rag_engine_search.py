@@ -1850,7 +1850,7 @@ class RagSearchMixin:
         """
         self._ensure_schema()
         rbac_sql, rbac_params = self._private_folders_clause(principal, "f")
-        conn = self._search_conn()  # the warm read connection when it is free (A11-PERF-14)
+        conn = self._search_conn(need_vec=False)  # warm RO pool without loading sqlite-vec
         try:
             row = conn.execute(
                 f"""

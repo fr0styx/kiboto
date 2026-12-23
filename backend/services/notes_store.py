@@ -183,7 +183,12 @@ SCHEMA = (
         updated_at REAL NOT NULL
     )""",
     "CREATE INDEX IF NOT EXISTS idx_locked_notes_notebook ON locked_notes (notebook_id)",
+    "CREATE INDEX IF NOT EXISTS idx_notes_scope_owner_list ON notes (scope, owner_id, deleted_at, pinned DESC, updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_notes_owner_deleted ON notes (owner_id, deleted_at)",
+    "CREATE INDEX IF NOT EXISTS idx_locked_notes_owner ON locked_notes (owner_id)",
 )
+_SCHEMA_LOCK = threading.Lock()
+_SCHEMA_READY: set[tuple[str, int]] = set()
 
 
 class Refused(Exception):
@@ -196,24 +201,48 @@ class Refused(Exception):
         self.message = message
 
 
+def _file_key(path: str) -> tuple[str, int]:
+    abs_p = os.path.abspath(path)
+    try:
+        ino = os.stat(abs_p).st_ino
+    except OSError:
+        ino = 0
+    return (abs_p, ino)
+
+
+def _ensure_schema(path: str) -> None:
+    key = _file_key(path)
+    if key[1] != 0 and key in _SCHEMA_READY:
+        return
+    from backend.sqlite_conn import connect
+
+    with _SCHEMA_LOCK:
+        key = _file_key(path)
+        if key[1] != 0 and key in _SCHEMA_READY:
+            return
+        fresh = key[1] == 0
+        conn = connect("notes", path, readonly=False)
+        try:
+            for stmt in SCHEMA:
+                conn.execute(stmt)
+            conn.commit()
+            if fresh:
+                try:
+                    os.chmod(path, 0o600)
+                except OSError:
+                    ignored("notes_store._open.chmod")
+        finally:
+            conn.close()
+        new_key = _file_key(path)
+        if new_key[1] != 0:
+            _SCHEMA_READY.add(new_key)
+
+
 def _open(write: bool) -> sqlite3.Connection:
     from backend.sqlite_conn import connect
 
-    fresh = not os.path.exists(DB_PATH)
-    conn = connect("notes", DB_PATH, readonly=not write and not fresh)
-    if write or fresh:
-        for stmt in SCHEMA:
-            conn.execute(stmt)
-        conn.commit()
-        if fresh:
-            try:
-                os.chmod(DB_PATH, 0o600)
-            except OSError:
-                ignored("notes_store._open.chmod")
-        if not write:
-            conn.close()
-            return connect("notes", DB_PATH, readonly=True)
-    return conn
+    _ensure_schema(DB_PATH)
+    return connect("notes", DB_PATH, readonly=not write)
 
 
 @contextlib.contextmanager

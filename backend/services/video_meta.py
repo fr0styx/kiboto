@@ -273,17 +273,60 @@ def _db_path() -> str:
     return os.path.join(cache_dir(), "meta.db")
 
 
-def _connect() -> sqlite3.Connection:
-    os.makedirs(os.path.join(cache_dir(), "img"), exist_ok=True)
-    conn = sqlite3.connect(_db_path(), timeout=10)
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS titles (qkey TEXT PRIMARY KEY, id TEXT UNIQUE, kind TEXT, found INTEGER,"
-        " tmdb_id INTEGER, title TEXT, year INTEGER, plot TEXT, genres TEXT, certs TEXT, poster TEXT,"
-        " backdrop TEXT, episodes TEXT, fetched REAL, wanted REAL, ep_info TEXT DEFAULT NULL)"
-    )
-    from backend.db_schema import ensure_columns
+_SCHEMA_LOCK = threading.Lock()
+_SCHEMA_READY: set[tuple[str, int]] = set()
 
-    ensure_columns(conn, "videos_meta.db")  # the episodes' details, on a cache from before them
+
+def _file_key(path: str) -> tuple[str, int]:
+    abs_p = os.path.abspath(path)
+    try:
+        ino = os.stat(abs_p).st_ino
+    except OSError:
+        ino = 0
+    return (abs_p, ino)
+
+
+def _ensure_ready(path: str) -> None:
+    key = _file_key(path)
+    if key[1] != 0 and key in _SCHEMA_READY:
+        return
+    with _SCHEMA_LOCK:
+        key = _file_key(path)
+        if key[1] != 0 and key in _SCHEMA_READY:
+            return
+        os.makedirs(os.path.join(cache_dir(), "img"), exist_ok=True)
+        conn = sqlite3.connect(path, timeout=10)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
+            conn.execute("PRAGMA temp_store=MEMORY;")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS titles (qkey TEXT PRIMARY KEY, id TEXT UNIQUE, kind TEXT, found INTEGER,"
+                " tmdb_id INTEGER, title TEXT, year INTEGER, plot TEXT, genres TEXT, certs TEXT, poster TEXT,"
+                " backdrop TEXT, episodes TEXT, fetched REAL, wanted REAL, ep_info TEXT DEFAULT NULL)"
+            )
+            from backend.db_schema import ensure_columns
+
+            ensure_columns(conn, "videos_meta.db")  # the episodes' details, on a cache from before them
+            conn.commit()
+        finally:
+            conn.close()
+        new_key = _file_key(path)
+        if new_key[1] != 0:
+            _SCHEMA_READY.add(new_key)
+
+
+def _connect(*, readonly: bool = False) -> sqlite3.Connection:
+    path = _db_path()
+    _ensure_ready(path)
+    if readonly:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
+        conn.execute("PRAGMA query_only=ON;")
+    else:
+        conn = sqlite3.connect(path, timeout=10)
+        conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA temp_store=MEMORY;")
+    conn.execute("PRAGMA cache_size=-16000;")
     return conn
 
 
@@ -332,7 +375,7 @@ def rows() -> dict[str, dict[str, Any]]:
     found: dict[str, dict[str, Any]] = {}
     if stamp is not None:
         try:
-            conn = _connect()
+            conn = _connect(readonly=True)
             conn.row_factory = sqlite3.Row
             try:
                 found = {r["qkey"]: _row(r) for r in conn.execute("SELECT * FROM titles")}

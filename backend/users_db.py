@@ -47,11 +47,11 @@ def get_users_db_connection(db_path: str | None = None) -> sqlite3.Connection:
 @contextmanager
 def users_db_session(db_path: str | None = None, readonly: bool = False):
     if readonly:
-        conn = get_users_db_connection(db_path)
-        try:
+        from backend.sqlite_conn import pooled_readonly
+
+        target = db_path or getattr(config, "USERS_DB_PATH", USERS_DB_PATH)
+        with pooled_readonly("users", target) as conn:
             yield conn
-        finally:
-            conn.close()
     else:
         with _db_lock:
             conn = get_users_db_connection(db_path)
@@ -1497,7 +1497,11 @@ def _locked_of(row: Any) -> bool:
 # but the running service still held them in memory: that process replaces this file in the data
 # folder, and the service drops every session and token it holds at its next request.
 ENDED_ELSEWHERE = ".sessions-ended"
+ENDED_CHECK_INTERVAL_S = 1.0
 _ended_seen: tuple[int, int] = (-1, -1)
+_ended_checked_at: float = -1e9
+_ended_checked_path: str = ""
+_ended_lock = threading.Lock()
 
 
 def _ended_file() -> str:
@@ -1506,25 +1510,75 @@ def _ended_file() -> str:
 
 def note_sessions_ended() -> None:
     """Said by a process other than the service after it ended sessions or tokens in the database."""
+    global _ended_checked_at
     from backend.fsutil import atomic_write_json
 
     atomic_write_json(_ended_file(), {"at": time.time()})  # a new file each time (os.replace)
+    with _ended_lock:
+        _ended_checked_at = -1e9
+
+
+def _ended_check_fresh() -> bool:
+    path = _ended_file()
+    return path == _ended_checked_path and (time.monotonic() - _ended_checked_at) < ENDED_CHECK_INTERVAL_S
 
 
 def _drop_if_ended_elsewhere() -> None:
-    global _ended_seen
-    try:
-        st = os.stat(_ended_file())
-        stamp = (st.st_ino, st.st_mtime_ns)
-    except OSError:
-        stamp = (0, 0)
-    if stamp == _ended_seen:
+    global _ended_seen, _ended_checked_at, _ended_checked_path
+    path = _ended_file()
+    now_mono = time.monotonic()
+    if path == _ended_checked_path and (now_mono - _ended_checked_at) < ENDED_CHECK_INTERVAL_S:
         return
+    with _ended_lock:
+        now_mono = time.monotonic()
+        if path == _ended_checked_path and (now_mono - _ended_checked_at) < ENDED_CHECK_INTERVAL_S:
+            return
+        try:
+            st = os.stat(path)
+            stamp = (st.st_ino, st.st_mtime_ns)
+        except OSError:
+            stamp = (0, 0)
+        _ended_checked_at = now_mono
+        _ended_checked_path = path
+        if stamp == _ended_seen:
+            return
+        with _SESSION_CACHE_LOCK:
+            _SESSION_CACHE.clear()
+        with _TOKEN_CACHE_LOCK:
+            _TOKEN_CACHE.clear()
+        _ended_seen = stamp
+
+
+def get_cached_session_fast(raw_token: str, db_path: str | None = None) -> dict[str, Any] | None:
+    """Zero-syscall warm `_SESSION_CACHE` hit for `auth_middleware` on the asyncio event loop.
+
+    Returns `None` on a cache miss OR whenever the 1 s `_drop_if_ended_elsewhere()` stat check is
+    due, so callers fall back to `asyncio.to_thread(get_current_session, token)` without ever
+    touching disk or SQLite on the event loop.
+    """
+    if not raw_token or not _ended_check_fresh():
+        return None
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    now = time.time()
     with _SESSION_CACHE_LOCK:
-        _SESSION_CACHE.clear()
-    with _TOKEN_CACHE_LOCK:
-        _TOKEN_CACHE.clear()
-    _ended_seen = stamp
+        s = _SESSION_CACHE.get(token_hash)
+        if s is None:
+            return None
+        if (
+            s["expires_at"] > now
+            and not _idle_too_long(s.get("last_active_at", 0), s.get("is_remembered", False), now)
+            and not _helper_over(s, now)
+        ):
+            if now - s.get("last_active_at", 0) > 60:
+                s["last_active_at"] = now
+                threading.Thread(
+                    target=_update_session_activity_sync,
+                    args=(token_hash, now, db_path),
+                    daemon=True,
+                ).start()
+            return s
+        del _SESSION_CACHE[token_hash]
+        return None
 
 
 def forget_cached_tokens() -> None:

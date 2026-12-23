@@ -28,6 +28,30 @@ _MIN_SNOOZE_DAYS = 1
 _MAX_SNOOZE_DAYS = 365
 
 _lock = threading.Lock()
+_badge_gen = 0
+_badge_gen_lock = threading.Lock()
+
+
+def badge_generation() -> int:
+    """Monotonic counter bumped whenever security/policy/user/MFA/firewall state mutates."""
+    with _badge_gen_lock:
+        return _badge_gen
+
+
+def note_badge_change() -> int:
+    """Invalidates cached Security Hub badge snapshots after a security-relevant mutation."""
+    global _badge_gen
+    with _badge_gen_lock:
+        _badge_gen += 1
+        return _badge_gen
+
+
+def policy_mtime_ns() -> int:
+    """Modification stamp of security_policy.json (0 when absent) for badge cache keying."""
+    try:
+        return os.stat(_policy_path()).st_mtime_ns
+    except OSError:
+        return 0
 
 
 class SecurityPolicyError(ValueError):
@@ -123,6 +147,7 @@ def _read_raw() -> dict[str, Any]:
 
 def _write_locked(policy: dict[str, Any]) -> None:
     atomic_write_json(_policy_path(), policy, indent=2)
+    note_badge_change()
 
 
 def validate_check_id(check_id: str) -> str:

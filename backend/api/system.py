@@ -110,7 +110,7 @@ def _health_checks() -> dict[str, str]:
         try:
             from backend.users_db import users_db_session
 
-            with users_db_session(None) as conn:
+            with users_db_session(None, readonly=True) as conn:
                 conn.execute("SELECT count(*) FROM users").fetchone()  # a real table, not just a file
             _DB_CHECK.update(state="ok", at=now)
         except Exception:

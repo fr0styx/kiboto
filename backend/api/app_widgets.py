@@ -29,16 +29,28 @@ def _person(principal: AuthenticatedPrincipal) -> dict[str, Any] | None:
     return app_use.person(principal.user_id, principal.username, principal.scopes)
 
 
+def _collect_app_widgets(principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    user = _person(principal)
+    widgets = app_widgets.available(user) if user else []
+    admin = principal.has_any_scope("system:config")
+    offered = app_widgets.offered() if admin else []
+    return {"widgets": widgets, "offered": offered, "sizes": app_widgets.SIZES}
+
+
 @router.get("/app-widgets")
 async def get_app_widgets(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """The widgets the signed-in person may add to the desktop (each with its frame's address, good
     for some hours), and for administrators every installed app that offers widgets, with whether
     it is allowed."""
-    user = _person(principal)
-    widgets = await asyncio.to_thread(app_widgets.available, user) if user else []
-    admin = principal.has_any_scope("system:config")
-    offered = await asyncio.to_thread(app_widgets.offered) if admin else []
-    return {"widgets": widgets, "offered": offered, "sizes": app_widgets.SIZES}
+    return await asyncio.to_thread(_collect_app_widgets, principal)
+
+
+def _set_app_widget_allowed(name: str, allowed: bool) -> dict[str, Any]:
+    if allowed and name not in {o["app"] for o in app_widgets.offered()}:
+        raise ApiError(
+            404, "There is no app of that name for you.", "app_use_not_found", text=said("app_use_not_found")
+        )
+    return {"app": name, "allowed": app_widgets.set_allowed(name, allowed)}
 
 
 @router.put("/app-widgets/allowed/{name}", dependencies=[Depends(require_scope("system:config"))])
@@ -47,15 +59,18 @@ async def put_app_widgets_allowed(name: str, body: AllowIn) -> dict[str, Any]:
     until allowed)."""
     if not _NAME.match(name or ""):
         raise ApiError(400, "Invalid app name", "invalid_app_name")
-    if body.allowed and name not in {o["app"] for o in await asyncio.to_thread(app_widgets.offered)}:
-        raise ApiError(
-            404, "There is no app of that name for you.", "app_use_not_found", text=said("app_use_not_found")
-        )
-    return {"app": name, "allowed": await asyncio.to_thread(app_widgets.set_allowed, name, body.allowed)}
+    return await asyncio.to_thread(_set_app_widget_allowed, name, body.allowed)
 
 
 def _plain(status: int) -> Response:
     return Response(status_code=status, media_type="text/plain", headers={"Cache-Control": "no-store"})
+
+
+def _resolve_widget_upstream(grant: dict[str, Any], sub: str, query: str) -> tuple[int, str]:
+    if not app_widgets.may_see(grant):
+        return 403, ""
+    url = app_widgets.upstream(grant, sub, query)
+    return (200, url) if url else (503, "")
 
 
 @router.get("/app-widgets/f/{token}/{sub:path}", include_in_schema=False)
@@ -65,12 +80,10 @@ async def get_app_widget_file(token: str, sub: str, request: Request) -> Respons
     grant = app_widgets.opened(token)
     if not grant or not app_widgets.sub_ok(sub):
         return _plain(404)
-    if not await asyncio.to_thread(app_widgets.may_see, grant):
-        return _plain(403)
     query = request.scope.get("query_string", b"").decode("latin-1")[:1024]
-    url = await asyncio.to_thread(app_widgets.upstream, grant, sub, query)
-    if not url:
-        return _plain(503)
+    code, url = await asyncio.to_thread(_resolve_widget_upstream, grant, sub, query)
+    if code != 200:
+        return _plain(code)
     status, body, kind = await app_widgets.fetch(url)
     origin = f"{'https' if request_is_https(request) else 'http'}://{request.headers.get('host', '')}"
     return Response(

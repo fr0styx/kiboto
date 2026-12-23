@@ -215,16 +215,66 @@ def applies_to(path: str) -> bool:
     return os.path.basename(path) in ENCRYPTED_NAMES
 
 
+_HEADER_CACHE_LOCK = threading.Lock()
+# abs_path -> (st_ino, size_nonzero, is_encrypted, salt)
+_HEADER_CACHE: dict[str, tuple[int, bool, bool, bytes]] = {}
+
+
+def clear_header_cache(path: str | None = None) -> None:
+    """Invalidates cached header/salt metadata (all paths or one path)."""
+    with _HEADER_CACHE_LOCK:
+        if path is None:
+            _HEADER_CACHE.clear()
+        else:
+            _HEADER_CACHE.pop(os.path.abspath(path), None)
+
+
+def _header_state(path: str) -> tuple[bool, bool, bytes]:
+    """Returns (is_plain, is_enc, salt) with per-path inode/size_nonzero caching to avoid double open()."""
+    abs_p = os.path.abspath(path)
+    try:
+        st = os.stat(abs_p)
+    except OSError:
+        return False, False, _KDF_SALT
+    size_nonzero = st.st_size > 0
+    if not size_nonzero:
+        return False, False, _KDF_SALT
+    with _HEADER_CACHE_LOCK:
+        cached = _HEADER_CACHE.get(abs_p)
+    if cached is not None and cached[0] == st.st_ino and cached[1] is size_nonzero:
+        is_enc = cached[2]
+        return (not is_enc), is_enc, cached[3]
+    try:
+        with open(abs_p, "rb") as f:
+            head = f.read(16)
+    except OSError:
+        return False, False, _KDF_SALT
+    if head == SQLITE_HEADER:
+        with _HEADER_CACHE_LOCK:
+            _HEADER_CACHE[abs_p] = (st.st_ino, True, False, _KDF_SALT)
+        return True, False, _KDF_SALT
+    if len(head) == 16:
+        salt = _salt_of(path)
+        with _HEADER_CACHE_LOCK:
+            _HEADER_CACHE[abs_p] = (st.st_ino, True, True, salt)
+        return False, True, salt
+    return False, False, _KDF_SALT
+
+
 def apply_key(conn: Any, path: str) -> None:
     """Keys a fresh connection to an AI database. Must run before any other statement.
 
     Plain files that are still waiting for conversion are opened without a key; new and
     encrypted files get the key."""
-    if enabled() and applies_to(path) and not is_plaintext(path):
-        if is_encrypted(path):
-            conn.execute(f"PRAGMA key = {_sql_for(path, _salt_of(path))}")
-        else:
-            conn.execute(f"PRAGMA key = {_key_sql()}")  # a new file takes the current key
+    if not (enabled() and applies_to(path)):
+        return
+    is_plain, is_enc, salt = _header_state(path)
+    if is_plain:
+        return
+    if is_enc:
+        conn.execute(f"PRAGMA key = {_sql_for(path, salt)}")
+    else:
+        conn.execute(f"PRAGMA key = {_key_sql()}")  # a new file takes the current key
 
 
 def driver(path: str, cipher: bool = False) -> Any:
@@ -316,6 +366,7 @@ def _encrypt_in_place(path: str, old_salt: bytes | None = None, old_key: str = "
     with open(tmp, "rb") as f:
         os.fsync(f.fileno())
     os.replace(tmp, path)
+    clear_header_cache(path)
     for suffix in ("-wal", "-shm"):
         try:
             os.remove(path + suffix)  # the plain WAL is empty after the checkpoint and would not match

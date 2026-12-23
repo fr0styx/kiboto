@@ -180,14 +180,19 @@ def test_searches_share_one_warm_connection(engine):
     assert isinstance(a, re_mod._LentConnection)
     cur = a.execute("SELECT 1 UNION SELECT 2")
     cur.fetchone()  # left unfinished
-    b = engine._search_conn()  # lent out: a fresh one
-    assert not isinstance(b, re_mod._LentConnection)
-    b.close()
+    # Bounded pool lends up to WARM_POOL_MAX concurrent warm connections before overflowing
+    extra = [engine._search_conn() for _ in range(re_mod.WARM_POOL_MAX - 1)]
+    assert all(isinstance(c, re_mod._LentConnection) for c in extra)
+    overflow = engine._search_conn()
+    assert not isinstance(overflow, re_mod._LentConnection)
+    overflow.close()
+    for c in extra:
+        c.close()
     a.close()
     with pytest.raises(re_mod.sqlite3.ProgrammingError):
         cur.fetchone()  # given back with its cursors closed: no read snapshot is kept
     c = engine._search_conn()
-    assert c._conn is a._conn  # the same warm connection
+    assert c._conn in {a._conn, *(x._conn for x in extra)}  # reused from the warm pool
     assert int(c.execute("PRAGMA cache_size").fetchone()[0]) <= -re_mod.READ_CACHE_KIB
     c.close()
 

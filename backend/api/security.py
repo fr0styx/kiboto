@@ -378,6 +378,9 @@ def put_mfa_policy(
             detail="Turn on two-step sign-in for yourself first: your own role would require it.",
         )
     roles = mfa_policy.set_required_roles(req.required_roles)
+    from backend.services import security_policy
+
+    security_policy.note_badge_change()
     log_security_event(
         "security.mfa_policy.update",
         "success",

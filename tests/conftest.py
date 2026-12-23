@@ -1220,6 +1220,20 @@ def _fresh_idle_caches():
     rag_reindex_status._REINDEX_CACHE = {"status": "idle"}
     rag_reindex_status._REINDEX_CACHE_TIME = 0.0
     rag_reindex_status._REINDEX_KEY = ""
+    rag_reindex_status._LAST_DB_STAMP = None
+    from backend import sqlite_conn
+    from backend.api import catalog as catalog_api
+    from backend.api import security_hub
+    from backend.api.files import browse as files_browse
+    from backend.hardware import pal_storage
+    from backend.services import calendar_store
+
+    security_hub.invalidate_badge_cache()
+    pal_storage.invalidate_storage_cache()
+    files_browse.clear_roots_cache()
+    calendar_store.clear_read_cache()
+    catalog_api.invalidate_catalog_cache()
+    sqlite_conn.close_ro_pools()
     rag_reindex_status.REINDEX_STATUS.clear()
     rag_reindex_status.REINDEX_STATUS.update(_REINDEX_STATUS_AT_START)
     from backend.hardware import share_compression
