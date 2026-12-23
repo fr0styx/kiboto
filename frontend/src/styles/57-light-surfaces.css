@@ -201,29 +201,37 @@ body.theme-light .dock-item.active-window::after { background: var(--role-primar
 /* the unread count: white on the danger red (text1 on it read 2.4:1) */
 body.theme-light #dock-notif-badge { background: var(--role-danger); color: var(--role-on-danger); border-color: var(--role-n0); }
 
-/* Sign-in and lock screens: lush atmospheric backdrop, frosted floating card, real primary submit button */
+/* Sign-in and lock screens: Direction A wallpaper continuity scrim, luminous n0 glass card, real primary CTA */
 body.theme-light #login-overlay,
 body.theme-light #lock-overlay {
   background:
-    radial-gradient(ellipse 85% 60% at 50% 15%, var(--role-primary-soft) 0%, transparent 60%),
-    radial-gradient(ellipse 70% 55% at 85% 88%, var(--role-primary-selected) 0%, transparent 55%),
-    linear-gradient(160deg, var(--role-n1) 0%, var(--role-desktop) 100%);
+    radial-gradient(ellipse 75% 65% at 50% 42%, rgba(var(--role-n1-rgb), 0.34), rgba(var(--role-n2-rgb), 0.68));
 }
 body.theme-light #login-overlay .lgn-div1,
 body.theme-light #lock-overlay .lck-div1 {
   background: rgba(var(--role-n0-rgb), 0.92);
   -webkit-backdrop-filter: blur(24px) saturate(185%);
   backdrop-filter: blur(24px) saturate(185%);
-  border-color: rgba(var(--role-n0-rgb), 0.85);
+  border-color: rgba(var(--role-ink-rgb), 0.14);
   box-shadow: var(--kb-elev-3), inset 0 1px 0 rgba(var(--role-n0-rgb), 0.96);
 }
-body.theme-light #login-btn {
+body.theme-light #login-overlay .lgn-trust-pill,
+body.theme-light #login-overlay .lgn-utility-bar {
+  background: rgba(var(--role-n0-rgb), 0.84);
+  border-color: rgba(var(--role-ink-rgb), 0.14);
+  color: var(--role-n11);
+}
+body.theme-light #login-btn,
+body.theme-light #btn-submit-mfa,
+body.theme-light #lock-unlock-btn {
   background: var(--role-primary);
   border-color: transparent;
   color: var(--role-on-primary);
   box-shadow: 0 2px 8px rgba(var(--role-primary-rgb), 0.28);
 }
-body.theme-light #login-btn:hover {
+body.theme-light #login-btn:hover,
+body.theme-light #btn-submit-mfa:hover,
+body.theme-light #lock-unlock-btn:hover {
   background: var(--role-primary-hover);
   border-color: transparent;
   color: var(--role-on-primary);
@@ -237,7 +245,7 @@ body.theme-light #lock-overlay :is(.lck-password, .lck-timeout-select) {
 body.theme-light #login-overlay :is(.lgn-username, .lgn-password, .lgn-mfa-challenge-code):focus,
 body.theme-light #lock-overlay :is(.lck-password, .lck-timeout-select):focus {
   border-color: var(--role-primary);
-  box-shadow: 0 0 0 3px rgba(var(--role-primary-rgb), 0.18);
+  box-shadow: 0 0 0 3px rgba(var(--role-primary-rgb), 0.22);
 }
 
 /* Widget glass before widgets.js has run (index.html's early style) and the top bar's AI dot */

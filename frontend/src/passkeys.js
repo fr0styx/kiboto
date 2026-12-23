@@ -67,17 +67,62 @@ export function credentialJSON(cred) {
   };
 }
 
-async function postJSON(fetchImpl, url, body) {
-  const res = await fetchImpl(url, {
+async function postJSON(fetchImpl, url, body, signal) {
+  const init = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
     body: JSON.stringify(body),
-  });
+  };
+  if (signal) init.signal = signal;
+  const res = await fetchImpl(url, init);
   const data = await res.json().catch(() => ({}));
   // in the reader's language, as every other error (OS9-UI-6)
-  if (!res.ok) throw Object.assign(ApiError.fromBody(res.status, data, res.statusText), { data });
+  if (!res.ok) throw Object.assign(ApiError.fromBody(res.status, data, res.statusText), { data, status: res.status });
   return data;
+}
+
+/** Tell the browser's passkey manager to drop a stale credential when the server returns 404. */
+export function notifyUnknownPasskey(
+  rpId,
+  credentialId,
+  pkc = typeof PublicKeyCredential !== 'undefined' ? PublicKeyCredential : null
+) {
+  const fn = /** @type {any} */ (pkc)?.signalUnknownCredential;
+  if (!rpId || !credentialId || typeof fn !== 'function') return;
+  try {
+    Promise.resolve(fn.call(pkc, { rpId, credentialId })).catch(() => {});
+  } catch {
+    /* unsupported or blocked by browser */
+  }
+}
+
+/** Checks whether Passkey Conditional UI (autofill-assisted sign-in) is available in this browser. */
+export async function passkeyConditionalAvailable(
+  pkc = typeof PublicKeyCredential !== 'undefined' ? PublicKeyCredential : null
+) {
+  if (typeof pkc?.isConditionalMediationAvailable !== 'function') return false;
+  try {
+    return Boolean(await pkc.isConditionalMediationAvailable());
+  } catch {
+    return false;
+  }
+}
+
+async function finishPasskeyAssertion(fetchImpl, opts, cred, signal) {
+  const rpId = opts?.options?.publicKey?.rpId || (typeof window !== 'undefined' ? window.location?.hostname : '');
+  try {
+    return await postJSON(
+      fetchImpl,
+      '/api/auth/passkey/login',
+      { ticket: opts.ticket, credential: credentialJSON(cred) },
+      signal
+    );
+  } catch (err) {
+    const status = /** @type {any} */ (err)?.status;
+    if (status === 404 && cred?.id) notifyUnknownPasskey(rpId, cred.id);
+    throw err;
+  }
 }
 
 /** Signs in with a passkey: alone, or with the token the password step gave (the second step).
@@ -87,14 +132,47 @@ export async function passkeySignIn({
   rememberMe = true,
   fetchImpl = window.fetch.bind(window),
   credentials = navigator.credentials,
+  signal = undefined,
 } = {}) {
-  const opts = await postJSON(fetchImpl, '/api/auth/passkey/login/options', {
-    mfa_token: mfaToken,
-    remember_me: rememberMe,
-  });
-  const cred = await credentials.get({ publicKey: requestOptions(opts.options.publicKey) });
+  const opts = await postJSON(
+    fetchImpl,
+    '/api/auth/passkey/login/options',
+    {
+      mfa_token: mfaToken,
+      remember_me: rememberMe,
+    },
+    signal
+  );
+  const getOpts = { publicKey: requestOptions(opts.options.publicKey) };
+  if (signal) getOpts.signal = signal;
+  const cred = await credentials.get(getOpts);
   if (!cred) throw new Error(t('passkey.none_chosen', 'No passkey was chosen.'));
-  return postJSON(fetchImpl, '/api/auth/passkey/login', { ticket: opts.ticket, credential: credentialJSON(cred) });
+  return finishPasskeyAssertion(fetchImpl, opts, cred, signal);
+}
+
+/** Starts a non-modal Passkey Conditional UI request for username autofill; abort via signal before modal clicks. */
+export async function passkeyConditionalSignIn({
+  rememberMe = true,
+  fetchImpl = window.fetch.bind(window),
+  credentials = navigator.credentials,
+  signal = undefined,
+} = {}) {
+  if (!(await passkeyConditionalAvailable())) return null;
+  const opts = await postJSON(
+    fetchImpl,
+    '/api/auth/passkey/login/options',
+    {
+      mfa_token: '',
+      remember_me: rememberMe,
+    },
+    signal
+  );
+  /** @type {CredentialRequestOptions} */
+  const getOpts = { publicKey: requestOptions(opts.options.publicKey), mediation: 'conditional' };
+  if (signal) getOpts.signal = signal;
+  const cred = await credentials.get(getOpts);
+  if (!cred) return null;
+  return finishPasskeyAssertion(fetchImpl, opts, cred, signal);
 }
 
 /**
