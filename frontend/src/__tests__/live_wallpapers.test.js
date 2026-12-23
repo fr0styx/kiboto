@@ -573,30 +573,61 @@ describe('live animated wallpapers', () => {
     expect(root.classList.contains('is-paused')).toBe(true);
     closedBackdrop.remove();
 
-    // Direct childList removal on document.body must automatically resume via MutationObserver
-    await vi.waitFor(() => expect(root.classList.contains('is-running')).toBe(true));
+    const drainRaf = () => {
+      for (const [id, cb] of [...rafCallbacks.entries()]) {
+        rafCallbacks.delete(id);
+        cb(16);
+      }
+    };
+
+    // Direct childList removal on document.body must automatically resume via MutationObserver + RAF
+    await vi.waitFor(() => {
+      drainRaf();
+      expect(root.classList.contains('is-running')).toBe(true);
+    });
 
     // .is-maximized (Kib / Cinema) occludes desktop, and removing it auto-resumes
     const kibWin = document.createElement('div');
     kibWin.className = 'is-maximized';
     document.body.appendChild(kibWin);
-    await vi.waitFor(() => expect(root.classList.contains('is-paused')).toBe(true));
+    await vi.waitFor(() => {
+      drainRaf();
+      expect(root.classList.contains('is-paused')).toBe(true);
+    });
     kibWin.remove();
-    await vi.waitFor(() => expect(root.classList.contains('is-running')).toBe(true));
+    await vi.waitFor(() => {
+      drainRaf();
+      expect(root.classList.contains('is-running')).toBe(true);
+    });
   });
 
   it('pauses active live wallpapers and suppresses mounts on body.phone-shell and body.lcd-direct', async () => {
+    const drainRaf = () => {
+      for (const [id, cb] of [...rafCallbacks.entries()]) {
+        rafCallbacks.delete(id);
+        cb(16);
+      }
+    };
     const wpHost = document.getElementById('desktop-wallpaper');
     const root = LIVE.mountLiveWallpaper(wpHost, 'live-tahoe-silk');
     expect(root.classList.contains('is-running')).toBe(true);
 
     document.body.classList.add('phone-shell');
-    await vi.waitFor(() => expect(root.classList.contains('is-paused')).toBe(true));
+    await vi.waitFor(() => {
+      drainRaf();
+      expect(root.classList.contains('is-paused')).toBe(true);
+    });
     document.body.classList.remove('phone-shell');
-    await vi.waitFor(() => expect(root.classList.contains('is-running')).toBe(true));
+    await vi.waitFor(() => {
+      drainRaf();
+      expect(root.classList.contains('is-running')).toBe(true);
+    });
 
     document.body.classList.add('lcd-direct');
-    await vi.waitFor(() => expect(root.classList.contains('is-paused')).toBe(true));
+    await vi.waitFor(() => {
+      drainRaf();
+      expect(root.classList.contains('is-paused')).toBe(true);
+    });
 
     // Suppresses new mounts while lcd-direct or phone-shell is active
     LIVE.unmountLiveWallpaper(wpHost);

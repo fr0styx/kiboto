@@ -8,7 +8,6 @@ import { state } from '../../state.js';
 import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { _dockPosition } from './dock-settings.js';
-import { initWindowKeyboardShortcuts } from './shortcuts.js';
 import { bringToFront } from './window-drag.js';
 import { saveOpenWindowsState } from './window-state.js';
 
@@ -384,8 +383,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
-
-  initWindowKeyboardShortcuts();
 
   KibotoEventBus.on('stats:updated', () => {
     updateNotificationBadge();

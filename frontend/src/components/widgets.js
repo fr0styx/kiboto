@@ -938,9 +938,47 @@ function getTzAbbrFormatter(tz) {
   return formatter;
 }
 
+let _lastClockMinuteKey = '';
+let _lastClockDateKey = '';
+let _lastClockTimeEl = null;
+let _lastClockDateEl = null;
+
+function resetClockCache() {
+  _lastClockMinuteKey = '';
+  _lastClockDateKey = '';
+  _lastClockTimeEl = null;
+  _lastClockDateEl = null;
+}
+
+function isWidgetMaximizedWindowVisible() {
+  const nodes = document.querySelectorAll(
+    '[data-snapped="maximize"], [data-maximized="true"], .maximized, .is-maximized'
+  );
+  for (let i = 0; i < nodes.length; i++) {
+    const el = /** @type {HTMLElement} */ (nodes[i]);
+    if (!el.isConnected || el.hidden || el.classList.contains('window-minimized')) continue;
+    if (el.style.display === 'none' || el.style.visibility === 'hidden') continue;
+    const modalOverlay = el.closest('.smart-modal-backdrop, .modal-overlay');
+    if (modalOverlay && !modalOverlay.classList.contains('open')) continue;
+    return true;
+  }
+  return false;
+}
+
 export function widgetsObscured() {
   if (typeof document === 'undefined') return false;
-  return Boolean(document.hidden || document.body?.classList.contains('phone-page-open'));
+  if (document.hidden || document.body?.classList.contains('phone-page-open')) return true;
+  if (
+    document.documentElement.classList.contains('is-desktop-locked') ||
+    document.body?.classList.contains('desktop-locked')
+  ) {
+    return true;
+  }
+  const saver = document.getElementById('desktop-screensaver');
+  if (saver && saver.style.display !== 'none' && (saver.classList.contains('active') || Boolean(saver.style.display))) {
+    return true;
+  }
+  return isWidgetMaximizedWindowVisible();
 }
 
 export function updateClock() {
@@ -957,6 +995,19 @@ export function updateClock() {
   const ampmEl = document.getElementById('w-clock-ampm');
   const dateEl = document.getElementById('w-clock-date');
   const tzBadge = document.getElementById('w-clock-tz');
+
+  const locale = currentLocale();
+  const minuteBucket = Math.floor(now.getTime() / 60000);
+  const minuteKey = `${minuteBucket}|${format}|${tz}|${locale}`;
+
+  // Fast path: within the same minute & config, only update the seconds text node (zero Intl allocations).
+  if (minuteKey === _lastClockMinuteKey && _lastClockTimeEl === timeEl) {
+    if (secEl) {
+      const nextSec = `:${String(now.getSeconds()).padStart(2, '0')}`;
+      if (secEl.textContent !== nextSec) secEl.textContent = nextSec;
+    }
+    return;
+  }
 
   let hoursStr = '';
   let minutes = '';
@@ -993,6 +1044,9 @@ export function updateClock() {
     hoursStr = format === '12' ? String(hours) : String(hours).padStart(2, '0');
   }
 
+  _lastClockMinuteKey = minuteKey;
+  _lastClockTimeEl = timeEl;
+
   if (timeEl && timeEl.childNodes[0]) {
     timeEl.childNodes[0].nodeValue = `${hoursStr}:${minutes}`;
   }
@@ -1002,7 +1056,10 @@ export function updateClock() {
   if (ampmEl) {
     ampmEl.textContent = ampm;
   }
-  if (dateEl) {
+  const dateKey = `${Math.floor(now.getTime() / 900000)}|${tz}|${locale}`;
+  if (dateEl && (dateKey !== _lastClockDateKey || _lastClockDateEl !== dateEl || !dateEl.textContent)) {
+    _lastClockDateKey = dateKey;
+    _lastClockDateEl = dateEl;
     try {
       /** @type {Intl.DateTimeFormatOptions} */ const dateOpts = {
         weekday: 'long',
@@ -2263,8 +2320,19 @@ function resetWidgets() {
 }
 
 let _driveGridTall = -1;
+let _lastDriveGridSig = '';
+let _lastDriveCount = -1;
+let _driveMeasureRaf = 0;
 
 export function initWidgets() {
+  _driveGridTall = -1;
+  _lastDriveGridSig = '';
+  _lastDriveCount = -1;
+  if (_driveMeasureRaf && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(_driveMeasureRaf);
+    _driveMeasureRaf = 0;
+  }
+  resetClockCache();
   loadWidgetConfig();
   applyWidgetConfig();
   // Widget settings and the clock/calendar pop-ups are in Mission Control (FE-04)
@@ -2453,36 +2521,67 @@ export function initWidgets() {
     const driveSummary = document.getElementById('w-drive-temp-summary');
     if (driveGrid && stats.disks && Array.isArray(stats.disks)) {
       const disks = stats.disks;
-      if (driveSummary) {
-        const activeCount = disks.filter((d) => !d.standby && d.temp !== null && d.temp !== undefined).length;
-        driveSummary.textContent = `${activeCount}/${disks.length} Active`;
+      let activeCount = 0;
+      const sigParts = new Array(disks.length);
+      for (let i = 0; i < disks.length; i++) {
+        const d = disks[i];
+        const isStandby = Boolean(d.standby || d.temp === null || d.temp === undefined);
+        if (!isStandby) activeCount += 1;
+        sigParts[i] = `${d.bay ?? ''}|${d.name || ''}|${isStandby ? 1 : 0}|${d.temp ?? ''}`;
       }
-      driveGrid.innerHTML = disks
-        .map((d, idx) => {
-          const bayLabel = d.bay !== undefined ? `Bay ${d.bay}` : d.name || `Disk ${idx + 1}`;
-          const isStandby = d.standby || d.temp === null || d.temp === undefined;
-          const tempText = isStandby ? 'SLEEP' : `${d.temp}°C`;
-          const tempClass = isStandby
-            ? 'temp-standby'
-            : d.temp >= 45
-              ? 'temp-hot'
-              : d.temp >= 35
-                ? 'temp-warm'
-                : 'temp-cool';
-          return `
+      const nextSig = sigParts.join(';');
+      const countChanged = disks.length !== _lastDriveCount;
+      const needsDomWrite = nextSig !== _lastDriveGridSig || (disks.length > 0 && driveGrid.childElementCount === 0);
+
+      if (needsDomWrite) {
+        _lastDriveGridSig = nextSig;
+        if (driveSummary) {
+          driveSummary.textContent = `${activeCount}/${disks.length} Active`;
+        }
+        driveGrid.innerHTML = disks
+          .map((d, idx) => {
+            const bayLabel = d.bay !== undefined ? `Bay ${d.bay}` : d.name || `Disk ${idx + 1}`;
+            const isStandby = d.standby || d.temp === null || d.temp === undefined;
+            const tempText = isStandby ? 'SLEEP' : `${d.temp}°C`;
+            const tempClass = isStandby
+              ? 'temp-standby'
+              : d.temp >= 45
+                ? 'temp-hot'
+                : d.temp >= 35
+                  ? 'temp-warm'
+                  : 'temp-cool';
+            return `
           <div class="drive-temp-cell ${tempClass}" title="${escapeHtml(d.name || '')} - ${tempText}">
             <span class="drive-temp-bay">${escapeHtml(bayLabel)}</span>
             <span class="drive-temp-val">${tempText}</span>
           </div>
         `;
-        })
-        .join('');
-      // its height, so the next refresh keeps the room from the first frame (boot-hints.js)
+          })
+          .join('');
+      }
+
+      // Drop the boot placeholder style once real data arrives, and measure height inside RAF only on count change.
       document.getElementById('kiboto-tall-early-style')?.remove();
-      const tall = driveGrid.offsetParent ? driveGrid.offsetHeight : -1;
-      if (tall >= 0 && tall !== _driveGridTall) {
-        _driveGridTall = tall;
-        KibotoEventBus.emit('boot:tall', { id: 'w-drive-temp-grid', px: tall });
+      if (countChanged) {
+        _lastDriveCount = disks.length;
+        const measureHeight = () => {
+          _driveMeasureRaf = 0;
+          const el = document.getElementById('w-drive-temp-grid');
+          if (!el) return;
+          const tall = el.offsetParent ? el.offsetHeight : -1;
+          if (tall >= 0 && tall !== _driveGridTall) {
+            _driveGridTall = tall;
+            KibotoEventBus.emit('boot:tall', { id: 'w-drive-temp-grid', px: tall });
+          }
+        };
+        if (_driveMeasureRaf && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(_driveMeasureRaf);
+        }
+        if (typeof requestAnimationFrame === 'function') {
+          _driveMeasureRaf = requestAnimationFrame(measureHeight);
+        } else {
+          measureHeight();
+        }
       }
     }
 
@@ -2804,7 +2903,16 @@ export function initWidgets() {
     };
     document.addEventListener('visibilitychange', refreshVisible);
     KibotoEventBus.on('phone:home-visible', refreshVisible);
-    if (typeof window !== 'undefined') window.addEventListener('kiboto:lang-changed', onLangChanged);
+    KibotoEventBus.on('auth:unlocked', refreshVisible);
+    KibotoEventBus.on('auth:login', refreshVisible);
+    KibotoEventBus.on('window:state-changed', refreshVisible);
+    KibotoEventBus.on('screensaver:deactivated', refreshVisible);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('kiboto:lang-changed', () => {
+        resetClockCache();
+        onLangChanged();
+      });
+    }
     KibotoEventBus.on('auth:logout', () => resetTopbarAi(true));
     KibotoEventBus.on('session:user', () => resetTopbarAi(false));
   }

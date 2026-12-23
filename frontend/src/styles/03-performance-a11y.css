@@ -67,6 +67,10 @@
   background: var(--card) !important;
 }
 
+.window-dragging {
+  will-change: transform;
+}
+
 #screen,
 #mini-lcd-canvas,
 .mini-preview-inner {
