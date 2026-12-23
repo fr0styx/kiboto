@@ -116,6 +116,11 @@ def _resolve_btrfs_pool(pool_id: str) -> tuple[str, bool]:
     return mount, bool(getattr(pool, "read_only", False))
 
 
+def mount_of(pool_id: str) -> str:
+    """A Btrfs pool's mount point, looked up from its id (compression savings, later-compression)."""
+    return _resolve_btrfs_pool(pool_id)[0]
+
+
 def status_here(
     pool_id: str, do: Run | None = None, resolver: Callable[[str], tuple[str, bool]] | None = None
 ) -> dict[str, Any]:

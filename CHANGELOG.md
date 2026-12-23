@@ -330,6 +330,8 @@ Security: Apps & Hardware suggests what to do about each app's findings from the
 
 Papers: From e-mail takes in the PDF and picture attachments of a mailbox's unread mail into your Inbox, with the mail's sender, subject and date. Add a mailbox with its IMAP server and an app password (Gmail and Outlook too: Kiboto doesn't open their sign-in pages), pick the folder to watch, how often to look (15 minutes unless you choose 5, 30 or 60) and the largest attachment to take. Afterwards Kiboto marks the mail read or moves it to a folder named Kiboto; it never deletes mail. Off until you add a mailbox; for adults only, up to 3 each. A mailbox that fails 5 times in a row pauses and tells you once.
 
+Storage: a btrfs pool's details offer administrators Measure savings, to see how much space compression saves on it. It reads every file on the pool, so it asks first, can take a long time and wakes sleeping drives; it never runs by itself. While it runs it shows in Jobs with Cancel, and the result is kept with its date (for example "Measured 3 Dec: compression saves 40 GB (1.3×)") until you measure again.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

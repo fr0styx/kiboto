@@ -158,7 +158,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "A ZFS pool's card in Settings › Storage says how much space compression saves and the ratio (\"Compression saves 120 GB (1.4×)\"), its details list it too, and a shared folder that is its own dataset says what it saves in its Compression dialog. Read-only, from the numbers ZFS already keeps, refreshed with the pool list. A btrfs pool says its savings are not shown, as reading them needs a walk over every file."
+          "note": "A ZFS pool's card in Settings › Storage says how much space compression saves and the ratio (\"Compression saves 120 GB (1.4×)\"), its details list it too, and a shared folder that is its own dataset says what it saves in its Compression dialog. Read-only, from the numbers ZFS already keeps, refreshed with the pool list. A btrfs pool's details offer administrators Measure savings, which warns first: it reads every file on the pool with compsize (through Kiboto's root service), can take long and wakes sleeping drives; it never runs by itself. It shows as a job with Cancel, and the result is kept with its date (\"Measured 3 Dec: compression saves 40 GB (1.3×)\") until it is measured again. Companion measures a btrfs pool only where its container sees the pool's own mount; elsewhere it says this is for Kiboto OS."
         },
         {
           "id": "zfs_history",

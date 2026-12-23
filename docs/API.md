@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1825 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1828 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1723,6 +1723,9 @@ request and response schemas.
 | `POST` | `/api/v1/storage/pools/{pool_id}/btrfs-balance/cancel` | `storage:admin` | Cancels an active background Btrfs balance on a managed pool |
 | `GET` | `/api/v1/storage/pools/{pool_id}/btrfs-maintenance` | `storage:read` | Returns Btrfs space allocation breakdown, per-device I/O error counters, and balance progress |
 | `GET` | `/api/v1/storage/pools/{pool_id}/btrfs-subvolumes` | `storage:read` | Returns Btrfs subvolumes, snapshots, read-only flags, and optional qgroup space usage |
+| `GET` | `/api/v1/storage/pools/{pool_id}/compress-savings` | any of `storage:read`, `system:view` | A Btrfs pool's kept measurement of what compression saves, one under way, and whether it can be measured here |
+| `POST` | `/api/v1/storage/pools/{pool_id}/compress-savings/cancel` | `storage:admin` | Ends the measurement under way on a Btrfs pool; the measurement kept before stays |
+| `POST` | `/api/v1/storage/pools/{pool_id}/compress-savings/measure` | `storage:admin` | Starts measuring what compression saves on a Btrfs pool: reads every file (wakes sleeping drives) |
 | `GET` | `/api/v1/storage/pools/{pool_id}/datasets` | `storage:read` | Lists ZFS datasets in a pool with data vs |
 | `PUT` | `/api/v1/storage/pools/{pool_id}/datasets/quota` | `storage:admin` | Sets or clears (0 = unlimited) a ZFS dataset quota on a managed pool |
 | `POST` | `/api/v1/storage/pools/{pool_id}/erase` | `storage:admin` | Deletes the pool and erases its drives: only drives its own tool lists and whose labels carry its id; one that cannot be confirmed refuse… |

@@ -885,6 +885,7 @@ export default {
   "install.starting": "Starting “{name}”…",
   "install.storage": "Preparing its folders under {path}…",
   "install.unsafe_folders": "The template asks for host folders ({folders}); only folders inside the app’s own folder are allowed.",
+  "jobs.compress_measure": "Compression savings of {pool}",
   "jobs.d.ai_index": "{indexed} indexed, {unchanged} unchanged, {waiting} waiting for sleeping disks",
   "jobs.d.app_updating": "Updating {name}",
   "jobs.d.apply_checking": "Checking that everything runs",

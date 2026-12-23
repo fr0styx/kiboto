@@ -37,10 +37,10 @@ describe('compression savings on a pool', () => {
     expect(savingsDetail({ ...none, compression: 'off' })).toBe('Compression: off');
   });
 
-  it("says a btrfs pool's savings are not shown, and stays quiet where there is no compression", () => {
+  it("says a btrfs pool's savings are not measured yet, and stays quiet where there is no compression", () => {
     const btrfs = pool({ fs_type: 'btrfs', compress_savings: { shown: false } });
     expect(savingsLine(btrfs)).toBe('');
-    expect(savingsDetail(btrfs)).toBe('Compression savings: not shown on this pool');
+    expect(savingsDetail(btrfs)).toBe('Compression savings: not measured yet'); // Measure savings: later_btrfs_measure
     expect(savingsDetail(pool({ fs_type: 'xfs' }))).toBe('');
     expect(savingsLine(pool({ fs_type: 'xfs' }))).toBe('');
   });
@@ -73,7 +73,7 @@ describe('compression savings on a pool', () => {
       ],
     });
     const items = [...host.querySelectorAll('.topo-pool-saves')].map((e) => e.textContent);
-    expect(items).toEqual(['Compression saves 500 GB (2.0×)', 'Compression savings: not shown on this pool']);
+    expect(items).toEqual(['Compression saves 500 GB (2.0×)', 'Compression savings: not measured yet']);
   });
 });
 

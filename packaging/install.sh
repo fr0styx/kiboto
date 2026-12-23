@@ -53,7 +53,9 @@ KERNEL="linux-image-amd64 linux-headers-amd64"
 # lxc-create's local template unpacks the .tar.xz images with xz.
 # tmux holds Terminal's kept host shells in a service of their own, so they outlive a Kiboto restart or
 # update (backend/services/term_tmux.py; only while "Keep sessions running" is on).
-TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs e2fsprogs parted gdisk cryptsetup-bin fuse3 gocryptfs mergerfs \
+# btrfs-compsize (the compsize program) measures what compression saves on a btrfs pool, only when an
+# administrator asks (the host door's storage.btrfs_compsize).
+TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs btrfs-compsize e2fsprogs parted gdisk cryptsetup-bin fuse3 gocryptfs mergerfs \
 restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm virtiofsd \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \

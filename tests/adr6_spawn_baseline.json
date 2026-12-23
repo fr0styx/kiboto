@@ -16,6 +16,7 @@
  "backend/hardware/net/ports.py": 2,
  "backend/hardware/net/tailscale.py": 1,
  "backend/hardware/pal/base.py": 2,
+ "backend/hardware/pal/btrfs_compsize.py": 1,
  "backend/hardware/pal/generic_linux.py": 1,
  "backend/hardware/smart_read.py": 2,
  "backend/hardware/storage_diagnostics.py": 2,

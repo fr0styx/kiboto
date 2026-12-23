@@ -1024,6 +1024,9 @@ def _no_background_threads_of_their_own(monkeypatch):
 # rule 31).
 _PROCESS_STORES = (
     ("app_logos", "_INDEX"),
+    ("btrfs_savings", "_FAILED"),
+    ("btrfs_savings", "_KEPT"),
+    ("btrfs_savings", "_RUNNING"),
     ("calendar_invites", "_SENT"),
     ("calendar_invites", "_TOLD_SHARED"),
     ("dup_finder", "_RUNNING"),

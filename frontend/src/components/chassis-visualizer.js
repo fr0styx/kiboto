@@ -19,7 +19,7 @@ import { setIconLabel } from '../ui/primitives.js';
 import { installSftpSettings, portLine } from './sftp-settings.js';
 import { addLateIcons } from '../icons/late-icons.js';
 import { wireMixedPath } from './pool-mixed.js';
-import { savingsDetail } from './pool-savings.js';
+import { savingsHtml } from './pool-savings.js';
 import {
   encryptChoice,
   encryptedShareRow,
@@ -818,13 +818,20 @@ export function renderStructuredPoolsTopology(container, data) {
   );
   // how far a running "Check for errors" is, on its pool's card (not in the first load)
   import('./pool-scrub-progress.js').then((m) => m.refresh(poolsContainer)).catch(() => {});
+  if (pools.some((p) => p.compress_savings?.measuring)) measureModule((m) => m.watch(poolsContainer));
+}
+
+/** Measure savings on a btrfs pool (later-compression), loaded when it is first needed; it is given the
+ *  item's drawing so it imports nothing of this page's. */
+function measureModule(use) {
+  import('./pool-savings-measure.js').then((m) => use(m.withDrawing(savingsHtml))).catch(() => {});
 }
 
 function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
   const usedStr = formatBytes(pool.used_bytes);
   const totalStr = formatBytes(pool.total_bytes);
   const freeStr = formatBytes(pool.free_bytes);
-  const savesStr = savingsDetail(pool); // later-compression
+  const savesHtml = savingsHtml(pool); // later-compression: what compression saves, Measure savings on btrfs
   const pct = pool.used_pct || 0;
   const barColor = pct > 90 ? 'var(--alert, #ef4444)' : pct > 75 ? 'var(--warn, #f59e0b)' : 'var(--accent, #3bf58b)';
 
@@ -886,7 +893,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       <div class="topo-usage-track">
         <div class="topo-usage-fill" style="width: ${Math.min(100, Math.max(0, pct))}%; background: ${barColor};"></div>
       </div>
-      ${savesStr ? `<div class="topo-pool-saves">${escapeHtml(savesStr)}</div>` : ''}
+      ${savesHtml}
     </div>
 
     <div class="topo-members-section">
@@ -929,6 +936,13 @@ function bindTopologyTreeEvents(tree, container) {
     if (healthBtn) {
       e.stopPropagation();
       openHealthOf(healthBtn.dataset.dev);
+      return;
+    }
+
+    const measureBtn = e.target.closest('.btn-pool-measure, .btn-pool-measure-cancel');
+    if (measureBtn) {
+      e.stopPropagation();
+      measureModule((m) => m.onClick(measureBtn));
       return;
     }
 

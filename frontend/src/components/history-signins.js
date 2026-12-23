@@ -93,6 +93,7 @@ const WORDS = {
   'share.activity_recording': ['seclog.share_recording', '{user} changed file activity recording for a shared folder'],
   'storage.btrfs_balance': ['seclog.balance', '{user} started rebalancing a pool'],
   'storage.btrfs_balance_cancel': ['seclog.balance_stop', '{user} stopped rebalancing a pool'],
+  'storage.compress_measure': ['seclog.compress_measure', '{user} started measuring what compression saves on a pool'],
   'storage.drive_erase': ['seclog.drive_erase', '{user} erased a drive'],
   'storage.drive_replace': ['seclog.drive_replace', '{user} replaced a drive'],
   'storage.pool_aux_add': ['seclog.aux_add', '{user} added a cache or log drive to a pool'],

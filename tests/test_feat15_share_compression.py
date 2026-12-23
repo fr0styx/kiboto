@@ -316,6 +316,7 @@ def test_api_pool_rows_carry_their_savings(client, auth_headers, monkeypatch):
     )
     rows = {r["id"]: r for r in client.get("/api/storage/pools", headers=auth_headers).json()["pools"]}
     assert rows["tank"]["compress_savings"] == {"shown": True, "saved_bytes": 5}
-    assert rows["fast"]["compress_savings"] == {"shown": False}
+    assert rows["fast"]["compress_savings"]["shown"] is False  # measured when asked (btrfs_savings)
+    assert "can_measure" in rows["fast"]["compress_savings"]
     assert "compress_savings" not in rows["old"]
     assert seen == [("zfs", "tank"), ("btrfs", "fast"), ("xfs", "old")]

@@ -63,6 +63,7 @@ LONG = {  # seconds an operation may take, where the default is too short
     "lxc.delete": 900,  # a container's disk removed
     "lxc.desktop": 2500,  # Add a desktop's install step: Xfce, TigerVNC and xrdp from the machine's own servers
     "packages.netboot": 1500,  # Debian's package lists read again, then dnsmasq-base and ipxe
+    "storage.btrfs_compsize": 2 * 3600 + 120,  # every file of a Btrfs pool read, at most btrfs_compsize.LIMIT_SECS
 }
 
 
@@ -120,6 +121,10 @@ def call(op: str, *, timeout: float | None = None, sock: str | None = None, **ar
             data = _exchange(s, json.dumps({"op": op, "args": args}).encode() + b"\n")
         except OSError as e:
             raise DoorLost(f"the door did not finish answering ({e.__class__.__name__})") from e
+    return _result(data)
+
+
+def _result(data: bytes) -> Any:
     try:
         reply = json.loads(data or b"{}")
     except ValueError as e:
@@ -127,6 +132,42 @@ def call(op: str, *, timeout: float | None = None, sock: str | None = None, **ar
     if reply.get("ok"):
         return reply.get("result")
     raise DoorError(str(reply.get("error") or "the door refused it"), str(reply.get("kind") or ""), reply.get("text"))
+
+
+class DoorStopped(DoorError):
+    """The caller stopped a watched operation (call_watched): the door ends it when the connection closes."""
+
+    def __init__(self) -> None:
+        super().__init__("stopped by its caller", "stopped")
+
+
+def call_watched(op: str, stop: Callable[[], bool], *, every: float = 1.0, sock: str | None = None, **args: Any) -> Any:
+    """call() for a long operation its caller may stop (an operation the door gives `gone`): `stop()`
+    is asked every `every` seconds while it runs, and once it says yes the connection is closed, which
+    the door takes as Cancel, and DoorStopped is raised."""
+    end = time.monotonic() + LONG.get(op, 120)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(every)
+        s.connect(sock or SOCK)
+        s.sendall(json.dumps({"op": op, "args": args}).encode() + b"\n")
+        data = b""
+        while not data.endswith(b"\n"):
+            if stop():
+                raise DoorStopped()  # leaving `with` closes the connection: the door sees it
+            if time.monotonic() >= end:
+                raise DoorLost("the door did not finish answering (timeout)")
+            try:
+                chunk = s.recv(65536)
+            except TimeoutError:
+                continue
+            except OSError as e:
+                raise DoorLost(f"the door did not finish answering ({e.__class__.__name__})") from e
+            if not chunk:
+                break
+            data += chunk
+            if len(data) > MAX_REPLY:
+                raise DoorError("the door's answer was too long")
+    return _result(data)
 
 
 def _exchange(s: socket.socket, request: bytes) -> bytes:

@@ -18,6 +18,7 @@ import json
 import os
 import pwd
 import re
+import select
 import socket
 import stat
 import struct
@@ -47,6 +48,9 @@ class Operation:
     # how many calls of an operation that waits long may run at once (0: only the door's own limit),
     # so calls of one operation can never take every one of the door's places
     at_once: int = 0
+    # a long operation the caller may stop: it is given `gone`, which says whether the caller has
+    # closed its connection (its Cancel), and ends its own program then
+    watches: bool = False
     gate: threading.BoundedSemaphore | None = field(default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -1469,6 +1473,15 @@ def _btrfs_subvols(**kw: Any) -> Any:
     return btrfs_subvolumes.list_subvolumes_here(kw["pool_id"])
 
 
+def _btrfs_compsize(pool_id: str, gone: Callable[[], bool]) -> Any:
+    """What compression saves on a Btrfs pool (later-compression): compsize over the pool's own mount
+    point, looked up here from the id (never a path from the caller); only the totals go back."""
+    from backend.hardware.pal import btrfs_compsize, pool_rules
+
+    pool_rules.pool_id(pool_id)
+    return btrfs_compsize.measure_here(pool_id, gone)
+
+
 def _btrfs_inode_paths(pool_id: str, root: int, inode: int) -> Any:
     """The paths of one damaged file of a Btrfs pool, from its subvolume id and inode number
     (feat-btrfs-path): read only; the pool and the subvolume are looked up here, never sent."""
@@ -1929,6 +1942,9 @@ OPERATIONS: dict[str, Operation] = {
     "storage.btrfs_inode_paths": Operation(
         _btrfs_inode_paths, {"pool_id": TEXT, "root": NUMBER, "inode": NUMBER}, max_len=128
     ),
+    # what compression saves on a Btrfs pool: reads every file, so only when an administrator asks;
+    # two pools at most at once, and Cancel (the caller closing the connection) ends it
+    "storage.btrfs_compsize": Operation(_btrfs_compsize, {"pool_id": TEXT}, max_len=128, at_once=2, watches=True),
     "machine.timers": Operation(_machine_timers, {}, max_len=64),
     "machine.logins": Operation(_machine_logins, {"limit": NUMBER}, max_len=64),
     "machine.boot_profile": Operation(_machine_boot_profile, {"limit": NUMBER}, max_len=64),
@@ -2394,6 +2410,8 @@ def handle(request: Any, uid: int, *, connection: socket.socket | None = None) -
                 raise ValueError("Missing terminal connection")
             op.run(connection=connection, **args)
             result = None
+        elif op.watches:
+            result = op.run(gone=_gone(connection), **args)
         else:
             result = op.run(**args)
     except (OSError, ValueError, RuntimeError, TypeError, LookupError, PlatformCapabilityError) as e:  # told
@@ -2406,6 +2424,25 @@ def handle(request: Any, uid: int, *, connection: socket.socket | None = None) -
             op.gate.release()
     _audit(uid, name, "done", "")
     return {"ok": True, "result": result}
+
+
+def _gone(conn: socket.socket | None) -> Callable[[], bool]:
+    """Whether the caller of a watching operation has closed its connection: after its one request
+    line it sends nothing more, so the connection turning readable with no data left means it left."""
+
+    def gone() -> bool:
+        if conn is None:
+            return False
+        try:
+            looking = select.poll()  # poll, not select: a door with many connections has high fd numbers
+            looking.register(conn, select.POLLIN | select.POLLHUP | select.POLLERR)
+            return bool(looking.poll(0)) and conn.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b""
+        except BlockingIOError:
+            return False
+        except OSError:
+            return True  # reset, or closed under us: the caller is gone either way
+
+    return gone
 
 
 def _kind(e: Exception) -> str:
@@ -2521,6 +2558,8 @@ def _serve_one(conn: socket.socket, uids: set[int]) -> None:
             reply = handle(request, uid, connection=conn)
             if reply["ok"]:
                 return  # the sole reply was the descriptor, and the caller has now closed the connection
+        elif isinstance(request, dict) and getattr(OPERATIONS.get(str(request.get("op"))), "watches", False):
+            reply = handle(request, uid, connection=conn)  # it looks whether its caller went away (Cancel)
         else:
             reply = handle(request, uid)
         answer = json.dumps(reply, default=str).encode() + b"\n"

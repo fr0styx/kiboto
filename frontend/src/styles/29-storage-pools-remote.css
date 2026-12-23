@@ -141,6 +141,33 @@
   color: var(--kb-text-muted);
 }
 
+/* a btrfs pool's Measure savings: the line with its button, the bar while it runs, why it failed */
+.pool-measure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pool-measure-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.pool-measure-text {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.pool-measure .jobs-bar {
+  margin-top: 0;
+}
+
+.pool-measure-failed {
+  color: var(--kb-text-warn);
+}
+
 .topo-usage-track {
   height: 8px;
   background: var(--kb-glaze-8);

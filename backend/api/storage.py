@@ -180,6 +180,10 @@ def _with_savings(row: dict[str, Any]) -> dict[str, Any]:
     from backend.hardware import share_compression
 
     found = share_compression.pool_savings(str(row.get("fs_type") or ""), str(row.get("id") or "") or None)
+    if found and found.get("shown") is False:  # btrfs: measured when an administrator asks
+        from backend.services import btrfs_savings
+
+        found.update(btrfs_savings.state_of(str(row.get("id") or ""), str(row.get("mountpoint") or "")))
     if found:
         row["compress_savings"] = found
     return row
@@ -2361,6 +2365,63 @@ def cancel_btrfs_balance(
         details={"pool": pool_id},
     )
     return res
+
+
+def _btrfs_pool(pool_id: str) -> Any:
+    """A Btrfs pool by its id, for measuring what compression saves on it (later-compression)."""
+    pool = next((p for p in get_storage_platform().list_pools() if p.id == pool_id), None)
+    if pool is None:
+        raise HTTPException(status_code=404, detail="No such pool.")
+    if str(pool.fs_type or "").lower() != "btrfs":
+        raise HTTPException(status_code=400, detail="Only a Btrfs pool's savings are measured; ZFS keeps its own.")
+    return pool
+
+
+@router.get("/pools/{pool_id}/compress-savings", dependencies=[Depends(require_scope("storage:read", "system:view"))])
+def get_compress_savings(pool_id: PoolId) -> dict[str, Any]:
+    """A Btrfs pool's kept measurement of what compression saves, one under way, and whether it can be measured here."""
+    from backend.services import btrfs_savings
+
+    pool = _btrfs_pool(pool_id)
+    return btrfs_savings.state_of(pool_id, str(pool.mountpoint or ""))
+
+
+@router.post("/pools/{pool_id}/compress-savings/measure", dependencies=[Depends(require_scope("storage:admin"))])
+def measure_compress_savings(
+    pool_id: PoolId, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Starts measuring what compression saves on a Btrfs pool: reads every file (wakes sleeping drives)."""
+    from backend.services import btrfs_savings
+    from backend.users_db import log_security_event
+
+    pool = _btrfs_pool(pool_id)
+    mount = str(pool.mountpoint or "")
+    if not btrfs_savings.can_measure(mount):
+        raise HTTPException(status_code=409, detail="This pool's savings can be measured on Kiboto OS only.")
+    try:
+        btrfs_savings.start(pool_id, str(pool.name or pool_id), owner=principal.username)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail="This pool is being measured already.") from e
+    log_security_event(
+        "storage.compress_measure",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=client_ip(request),
+        details={"pool": pool_id},
+    )
+    return btrfs_savings.state_of(pool_id, mount)
+
+
+@router.post("/pools/{pool_id}/compress-savings/cancel", dependencies=[Depends(require_scope("storage:admin"))])
+def cancel_compress_savings(pool_id: PoolId) -> dict[str, Any]:
+    """Ends the measurement under way on a Btrfs pool; the measurement kept before stays."""
+    from backend.services import btrfs_savings
+
+    pool = _btrfs_pool(pool_id)
+    if not btrfs_savings.cancel(pool_id):
+        raise HTTPException(status_code=409, detail="No measurement of this pool is running.")
+    return btrfs_savings.state_of(pool_id, str(pool.mountpoint or ""))
 
 
 class ZfsDatasetQuotaRequest(BaseModel):

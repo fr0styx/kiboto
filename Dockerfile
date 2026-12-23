@@ -120,10 +120,13 @@ RUN echo "Debian packages of ${APT_DAY:-the cached day}" && apt-get update && ap
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/kiboto/venv \
     && test -d "$KIBOTO_SITE"
-# Core: disks, SMART, UPS, USB, btrfs and software RAID (REL-4, D2), XFS project quotas (FEAT-10)
+# Core: disks, SMART, UPS, USB, btrfs and software RAID (REL-4, D2), XFS project quotas (FEAT-10), and
+# btrfs-compsize (the compsize program; GPL-2.0, about 40 kB), which measures what compression saves on
+# a btrfs pool when an administrator asks (later-compression)
 RUN echo "Debian packages of ${APT_DAY:-the cached day}" && apt-get update && apt-get install -y --no-install-recommends \
     smartmontools \
     btrfs-progs \
+    btrfs-compsize \
     xfsprogs \
     mdadm \
     nvme-cli \
