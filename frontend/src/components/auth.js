@@ -78,6 +78,19 @@ function loginLabels() {
     light: t('login.theme_light', 'Light'),
     showPw: t('login.show_password', 'Show password'),
     hidePw: t('login.hide_password', 'Hide password'),
+    bgTitle: t('login.bg_title', 'Sign-in background'),
+    bgDefault: t('login.bg_default', 'Default'),
+    bgPlain: t('login.bg_plain', 'Plain'),
+    bgClose: t('login.bg_close', 'Close'),
+    bgCats: {
+      all: t('login.bg_cat_all', 'All'),
+      scenic: t('login.bg_cat_scenic', 'Scenic'),
+      gradient: t('login.bg_cat_gradient', 'Gradients'),
+      live: t('login.bg_cat_live', 'Live'),
+      cyber: t('login.bg_cat_neon', 'Neon'),
+      oled: t('login.bg_cat_black', 'Black'),
+    },
+    presetName: (wp) => t(wp.nameKey, wp.fallbackName),
   };
 }
 
@@ -97,20 +110,40 @@ function syncAltDivider() {
   divider.hidden = !((pk && !pk.hidden) || (sso && !sso.hidden));
 }
 
-/** Updates the top identity/trust pill and bottom theme toggle label from cached hints. */
+/** Updates the top identity/trust pill, heading hostname, and bottom utility controls from cached hints. */
 export function updateLoginChrome() {
   syncAltDivider();
   if (_chromeMod) {
     _chromeMod.paintLoginChrome(loginLabels());
     _chromeMod.bindLoginThemeToggle(loginLabels);
+    _chromeMod.bindLoginBgPicker(loginLabels);
+    _chromeMod.syncLoginWallpaper();
     return Promise.resolve();
   }
   return loadChrome()
     .then((m) => {
       m.paintLoginChrome(loginLabels());
       m.bindLoginThemeToggle(loginLabels);
+      m.bindLoginBgPicker(loginLabels);
+      m.syncLoginWallpaper();
     })
     .catch(() => {});
+}
+
+function clearLoginWallpaper() {
+  if (_chromeMod) {
+    _chromeMod.clearLoginWallpaperOverride();
+    return;
+  }
+  const wpLayer = document.getElementById('desktop-wallpaper');
+  if (wpLayer && wpLayer.dataset.loginBg) {
+    wpLayer.style.removeProperty('background-image');
+    wpLayer.style.removeProperty('background-size');
+    wpLayer.style.removeProperty('background-position');
+    wpLayer.style.removeProperty('background-repeat');
+    wpLayer.style.removeProperty('display');
+    delete wpLayer.dataset.loginBg;
+  }
 }
 
 const resetPasswordField = (i, tId, cId) => _chromeMod?.resetPasswordField(i, tId, cId);
@@ -461,10 +494,38 @@ export async function keepNetworkFromLink(win = window) {
   return kept;
 }
 
+/** Applies public hostname and built-in login background hints from /api/auth/first-run. */
+export function applyServerMeta(meta) {
+  if (!meta || typeof meta !== 'object') return;
+  const host = typeof meta.hostname === 'string' ? meta.hostname.trim() : '';
+  if (host) {
+    try {
+      localStorage.setItem('kiboto_server_name', host);
+    } catch {
+      /* storage unavailable */
+    }
+    const nameEl = document.getElementById('login-server-name');
+    const headingEl = document.getElementById('login-heading');
+    if (nameEl) nameEl.textContent = host;
+    if (headingEl) headingEl.textContent = host;
+  }
+  const bg = typeof meta.login_bg === 'string' ? meta.login_bg.trim() : '';
+  if (/^\/wallpapers\/[a-z0-9-]+\.(?:svg|webp)$/.test(bg)) {
+    if (_chromeMod) _chromeMod.applyServerLoginBg(bg);
+    else
+      loadChrome()
+        .then((m) => m.applyServerLoginBg(bg))
+        .catch(() => {});
+  }
+}
+
 /** Says on the sign-in page where the first-time password is found, while nobody has signed in yet. */
 export async function showFirstRunHint() {
   const line = document.getElementById('login-first-run');
-  if (!line) return;
+  const hasMetaTarget = Boolean(
+    line || document.getElementById('login-heading') || document.getElementById('login-server-name')
+  );
+  if (!hasMetaTarget) return;
   let state;
   try {
     const res = await window.fetch('/api/auth/first-run');
@@ -472,6 +533,8 @@ export async function showFirstRunHint() {
   } catch (e) {
     state = null; // the page works without the hint
   }
+  applyServerMeta(state);
+  if (!line) return;
   line.hidden = !state?.waiting;
   if (!state?.waiting) return;
   line.textContent =
@@ -698,6 +761,7 @@ export function finishSignIn(data) {
   if (data.shares_note)
     // settings came back: the shared folders from other computers (Kiboto OS)
     import('./shares-after-restore.js').then((m) => m.sayAtSignIn(data.shares_note)).catch(() => {});
+  clearLoginWallpaper();
   document.documentElement.classList.remove('auth-required');
   document.documentElement.classList.add('has-auth-session');
   if (dock) dock.style.display = '';
@@ -815,6 +879,7 @@ async function submitMfaChallenge() {
       _unlockStep = false;
       if (data.token) auth.setToken(data.token, { pageKey: data.page_key });
       if (data.user) setCurrentUser(data.user);
+      clearLoginWallpaper();
       document.documentElement.classList.remove('auth-required');
       document.documentElement.classList.add('has-auth-session');
       if (dock) dock.style.display = '';

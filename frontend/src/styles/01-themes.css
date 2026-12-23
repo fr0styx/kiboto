@@ -112,3 +112,7 @@ body.theme-oled:not(.theme-light) :is(#login-overlay .lgn-div1, #lock-overlay .l
 body.theme-oled:not(.theme-light) :is(#login-overlay .lgn-username, #login-overlay .lgn-password, #login-overlay .lgn-mfa-challenge-code, #lock-overlay .lck-password, #lock-overlay .lck-timeout-select) {
   background: var(--c-raised);
 }
+body.theme-oled:not(.theme-light) .user-profile-flyout {
+  background: var(--c-bg);
+  border-color: var(--kb-line-18);
+}
