@@ -1,12 +1,11 @@
 /**
  * Kiboto Authentication & Lock Screen Component
- * Handles Dual-Mode Login, MFA/TOTP Challenge Interception, and Inactivity Auto-Lock.
+ * Handles Dual-Mode Login, MFA/TOTP Challenge Interception, Passkey Conditional UI, and Inactivity Auto-Lock.
  */
-import { ApiError, auth, pageHeaders } from '../api.js';
+import { auth, pageHeaders } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
 import { state } from '../state.js';
-import { escapeHtml } from '../utils.js';
 import { showToast } from '../toast.js';
 import { fetchCurrentProfile, getCurrentUser, setCurrentUser, promptRequiredMfa } from './session.js';
 import { flushDesktopPrefs } from '../account-desktop-prefs.js';
@@ -16,6 +15,7 @@ import { passkeysAvailable } from '../passkeys-check.js';
 import { listenLockSync, sayLock } from './lock-sync.js';
 
 import { formatDate, formatTime } from '../format.js';
+
 let _pendingMfaToken = null;
 let _selectedUser = null;
 // The sign-in form is on screen and drawn. Every background request that finds nobody signed in
@@ -32,6 +32,14 @@ let _clockInterval = null;
 let _unlockStep = false;
 let _timeoutAtLock = '';
 let _ssoLoaded = false;
+let _loginInFlight = false;
+let _passkeyInFlight = false;
+let _unlockInFlight = false;
+
+const DEFAULT_IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // 4 hours default (can be set to Never / 7d in UI)
+let _cachedIdleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS;
+let _lastActivityAt = 0;
+let _idleTrackerBound = false;
 
 function ensureSsoLogin() {
   if (_ssoLoaded) return;
@@ -40,13 +48,12 @@ function ensureSsoLogin() {
     .then((m) => m.initSsoLogin())
     .then((ok) => {
       if (ok === false) _ssoLoaded = false;
+      syncAltDivider();
     })
     .catch(() => {
       _ssoLoaded = false;
     }); // M6
 }
-
-const DEFAULT_IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // 4 hours default (can be set to Never / 7d in UI)
 
 export function isLcdMode() {
   return !!(
@@ -60,6 +67,105 @@ export function isDesktopLocked() {
   return _isLocked;
 }
 
+let _chromeMod = null;
+
+function loginLabels() {
+  return {
+    localHttps: t('login.transport_local_https', 'Local · HTTPS'),
+    https: t('login.transport_https', 'HTTPS'),
+    local: t('login.transport_local', 'Local network'),
+    dark: t('login.theme_dark', 'Dark'),
+    light: t('login.theme_light', 'Light'),
+    showPw: t('login.show_password', 'Show password'),
+    hidePw: t('login.hide_password', 'Hide password'),
+  };
+}
+
+function loadChrome() {
+  if (_chromeMod) return Promise.resolve(_chromeMod);
+  return import('./login-chrome.js').then((m) => {
+    _chromeMod = m;
+    return m;
+  });
+}
+
+function syncAltDivider() {
+  const divider = document.getElementById('login-alt-divider');
+  if (!divider) return;
+  const pk = document.getElementById('login-passkey-btn');
+  const sso = document.getElementById('login-sso-btn');
+  divider.hidden = !((pk && !pk.hidden) || (sso && !sso.hidden));
+}
+
+/** Updates the top identity/trust pill and bottom theme toggle label from cached hints. */
+export function updateLoginChrome() {
+  syncAltDivider();
+  if (_chromeMod) {
+    _chromeMod.paintLoginChrome(loginLabels());
+    _chromeMod.bindLoginThemeToggle(loginLabels);
+    return Promise.resolve();
+  }
+  return loadChrome()
+    .then((m) => {
+      m.paintLoginChrome(loginLabels());
+      m.bindLoginThemeToggle(loginLabels);
+    })
+    .catch(() => {});
+}
+
+const resetPasswordField = (i, tId, cId) => _chromeMod?.resetPasswordField(i, tId, cId);
+const pulseKibError = () => _chromeMod?.pulseKibError();
+const bindPasswordField = (i, tId, cId) => {
+  if (document.getElementById(tId) || document.getElementById(cId)) {
+    loadChrome()
+      .then((m) => m.bindPasswordField(i, tId, cId, loginLabels))
+      .catch(() => {});
+  }
+};
+function setBusy(el, on) {
+  if (!el) return;
+  if ('disabled' in el) el.disabled = on;
+  if (on) el.setAttribute('aria-busy', 'true');
+  else el.removeAttribute('aria-busy');
+}
+function fadeOutOverlay(el, markSuccess = false) {
+  if (!el) return;
+  if (markSuccess) {
+    el.classList.remove('is-error', 'is-pw-focus');
+    el.classList.add('is-success');
+  }
+  el.style.transition = 'opacity 0.25s ease';
+  el.style.opacity = '0';
+  setTimeout(() => {
+    el.style.display = 'none';
+    el.style.opacity = '1';
+    if (markSuccess) el.classList.remove('is-success');
+  }, 250);
+}
+
+/** Cancels any pending Passkey Conditional UI request. */
+export function abortConditionalPasskey() {
+  _chromeMod?.abortConditional();
+}
+
+/** Starts guarded Passkey Conditional UI on the login screen when supported. */
+export function startConditionalPasskey() {
+  if (isLcdMode() || !document.documentElement.classList.contains('auth-required') || !passkeysAvailable()) {
+    return Promise.resolve(false);
+  }
+  return loadChrome()
+    .then((m) =>
+      m.runConditionalPasskey({
+        isBusy: () => _passkeyInFlight,
+        onSuccess: (data) => {
+          _pendingMfaToken = null;
+          finishSignIn(data);
+        },
+      })
+    )
+    .catch(() => false);
+}
+
 export function initAuth() {
   if (isLcdMode()) {
     try {
@@ -71,25 +177,43 @@ export function initAuth() {
 
   const overlay = document.getElementById('login-overlay');
   const dock = document.getElementById('os-dock-container');
-  const loginBtn = document.getElementById('login-btn');
-  const loginPwd = document.getElementById('login-password');
+  const loginBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('login-btn'));
+  const loginPwd = /** @type {HTMLInputElement | null} */ (document.getElementById('login-password'));
   if (!auth.hasToken?.() || (typeof window !== 'undefined' && window.location.search.includes('sso_error='))) {
     ensureSsoLogin();
   }
-  const loginUser = /** @type {HTMLInputElement} */ (document.getElementById('login-username'));
+  const loginUser = /** @type {HTMLInputElement | null} */ (document.getElementById('login-username'));
+
+  if (document.documentElement.classList.contains('auth-required')) updateLoginChrome();
+  bindPasswordField('login-password', 'login-pw-toggle', 'login-caps-hint');
+  window.addEventListener('kiboto:lang-changed', updateLoginChrome);
+
+  if (loginPwd && overlay) {
+    loginPwd.addEventListener('focus', () => overlay.classList.add('is-pw-focus'));
+    loginPwd.addEventListener('blur', () => overlay.classList.remove('is-pw-focus'));
+  }
+
+  if (document.documentElement.classList.contains('auth-required')) {
+    setBehindLockInert(true);
+    startConditionalPasskey();
+  }
 
   // Handle auth:required
   KibotoEventBus.on('auth:required', () => {
     document.documentElement.classList.remove('has-auth-session');
     document.documentElement.classList.add('auth-required');
+    setBehindLockInert(true);
     if (overlay) {
+      overlay.classList.remove('is-success', 'is-error');
       overlay.style.removeProperty('opacity');
       overlay.style.display = 'flex';
+      updateLoginChrome();
       ensureSsoLogin();
       if (!_formDrawn) {
         _formDrawn = true;
         renderLoginChooser();
       }
+      startConditionalPasskey();
     }
     if (dock) dock.style.display = 'none';
   });
@@ -144,7 +268,7 @@ export function initAuth() {
     });
   }
 
-  // Selected user card click / change account handlers
+  // Selected user card click / change account handlers (CSS handles hover states)
   const userSelectedCard = document.getElementById('login-user-selected-card');
   const changeUserBtn = document.getElementById('login-change-user-btn');
 
@@ -167,14 +291,6 @@ export function initAuth() {
   if (userSelectedCard) {
     // the card is a plain box a mouse may click; Switch inside it is the one control (A11-UX-21)
     userSelectedCard.addEventListener('click', triggerChangeUser);
-    userSelectedCard.addEventListener('mouseenter', () => {
-      userSelectedCard.style.background = 'var(--role-primary-selected-hover, rgba(51,205,184,0.18))';
-      userSelectedCard.style.borderColor = 'var(--role-primary, rgba(79,216,196,0.5))';
-    });
-    userSelectedCard.addEventListener('mouseleave', () => {
-      userSelectedCard.style.background = 'var(--role-primary-selected, rgba(51,205,184,0.1))';
-      userSelectedCard.style.borderColor = 'var(--kb-stroke-4, rgba(79,216,196,0.3))';
-    });
   }
   if (changeUserBtn) {
     changeUserBtn.addEventListener('click', (e) => {
@@ -209,13 +325,16 @@ export function initAuth() {
       // UX-20: the mode lives on the field, never in its (translated) placeholder
       const isRecovery = codeInput.dataset.mode === 'recovery';
       codeInput.dataset.mode = isRecovery ? 'totp' : 'recovery';
+      _showMfaError('');
       if (isRecovery) {
         codeInput.placeholder = t('ui.6_digit_code_e_g', '6-Digit Code (e.g. 123456)');
         codeInput.maxLength = 6;
+        codeInput.inputMode = 'numeric';
         btnToggleRecovery.textContent = t('ui.use_8_character_recovery_code', 'Use 8-character recovery code');
       } else {
         codeInput.placeholder = t('ui.8_char_recovery_code_xxxx', '8-Char recovery code (xxxx-xxxx)');
         codeInput.maxLength = 10;
+        codeInput.inputMode = 'text';
         btnToggleRecovery.textContent = t('ui.use_6_digit_authenticator_code', 'Use 6-digit authenticator code');
       }
       codeInput.value = '';
@@ -228,6 +347,7 @@ export function initAuth() {
     btnBackToLogin.addEventListener('click', (e) => {
       e.preventDefault();
       _pendingMfaToken = null;
+      _showMfaError('');
       if (_unlockStep) {
         backToLockScreen();
         return;
@@ -241,6 +361,7 @@ export function initAuth() {
   const passkeyBtn = document.getElementById('login-passkey-btn');
   if (passkeyBtn && passkeysAvailable()) {
     passkeyBtn.hidden = false;
+    syncAltDivider();
     passkeyBtn.addEventListener('click', () => signInWithPasskey(''));
   }
   const usePasskey = document.getElementById('mfa-use-passkey');
@@ -251,25 +372,34 @@ export function initAuth() {
     });
   }
 
-  // The credentials step is a real form (for password managers); sign-in runs from the
-  // button and Enter handlers, so the browser's own submit never reloads the page.
+  // The credentials step is a real form (for password managers and Enter key submission).
   const credsForm = document.getElementById('login-step-credentials');
   if (credsForm && credsForm.tagName === 'FORM') {
-    credsForm.addEventListener('submit', (e) => e.preventDefault());
+    credsForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      doLogin();
+    });
   }
 
-  // Login form submit
+  // Fallback click/Enter wiring for legacy test fixtures where #login-btn is type="button"
   if (loginBtn) {
-    loginBtn.addEventListener('click', () => doLogin());
+    loginBtn.addEventListener('click', () => {
+      if (!credsForm || credsForm.tagName !== 'FORM' || loginBtn.type !== 'submit') {
+        doLogin();
+      }
+    });
   }
   if (loginPwd) {
     loginPwd.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') doLogin();
+      if (e.key === 'Enter' && (!credsForm || credsForm.tagName !== 'FORM' || loginBtn?.type !== 'submit')) {
+        doLogin();
+      }
     });
   }
   if (loginUser) {
     loginUser.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
+        e.preventDefault();
         if (loginPwd) loginPwd.focus();
       }
     });
@@ -320,17 +450,8 @@ export async function keepNetworkFromLink(win = window) {
   params.delete('keep-network');
   const rest = params.toString();
   win.history.replaceState(null, '', win.location.pathname + (rest ? `?${rest}` : '') + win.location.hash);
-  let kept;
-  try {
-    const res = await win.fetch('/api/network/host/keep', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ canary_id: key }),
-    });
-    kept = res.ok && Boolean((await res.json()).kept);
-  } catch (e) {
-    kept = false; // said below
-  }
+  const { confirmKeepNetwork } = await loadChrome();
+  const kept = await confirmKeepNetwork(win, key);
   showToast(
     kept
       ? t('net.trial_kept', 'The new network settings are kept.')
@@ -383,35 +504,13 @@ export async function renderLoginChooser(options = {}) {
     const users = await res.json();
 
     if (!Array.isArray(users) || users.length === 0) {
+      chooserContainer.textContent = '';
       if (!settled()) setLoginMode('manual', { focus: focus() });
       return;
     }
 
-    // Render user tiles
-    chooserContainer.innerHTML = users
-      .map((u) => {
-        const letter = (u.display_name?.[0] || u.username?.[0] || 'U').toUpperCase();
-        return `
-        <button type="button" class="login-user-card" data-username="${escapeHtml(u.username)}" data-display="${escapeHtml(u.display_name || u.username)}">
-          <div style="width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg, var(--role-primary, #0a7a70), var(--role-primary-pressed, #08695f)); display:flex; align-items:center; justify-content:center; font-weight:800; color:var(--role-on-primary, #fff); font-size:14px; border:1px solid var(--kb-line-20);">
-            ${escapeHtml(letter)}
-          </div>
-          <div style="text-align:left; flex:1; min-width:0;">
-            <div style="font-weight:700; color:var(--kb-text-strong); font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(u.display_name || u.username)}</div>
-            <div style="font-size:var(--kb-fs-xs); color:var(--muted);">@${escapeHtml(u.username)}</div>
-          </div>
-          <div style="color:var(--muted); font-size:14px;" aria-hidden="true">➔</div>
-        </button>
-      `;
-      })
-      .join('');
-
-    // Attach click handlers to user cards
-    chooserContainer.querySelectorAll('.login-user-card').forEach((card) => {
-      card.addEventListener('click', () => {
-        selectUserForLogin(card.dataset.username, card.dataset.display);
-      });
-    });
+    const { renderUserTiles } = await loadChrome();
+    renderUserTiles(users, chooserContainer, (u, d) => selectUserForLogin(u, d));
 
     if (settled()) return;
     if (forceChooser) {
@@ -451,12 +550,17 @@ function selectUserForLogin(username, displayName, { focus = true } = {}) {
   const userSelectedCard = document.getElementById('login-user-selected-card');
   const selectedName = document.getElementById('login-selected-name');
   const selectedInitial = document.getElementById('login-selected-initial');
-  const loginUser = /** @type {HTMLInputElement} */ (document.getElementById('login-username'));
+  const loginUser = /** @type {HTMLInputElement | null} */ (document.getElementById('login-username'));
   const loginPwd = document.getElementById('login-password');
   const manualFields = document.getElementById('login-manual-fields');
   const btnToggleManual = document.getElementById('login-toggle-manual');
 
-  if (loginUser) loginUser.value = username;
+  if (loginUser) {
+    loginUser.value = username;
+    // Notify bindSigninLook so the chosen person's look previews immediately
+    loginUser.dispatchEvent(new Event('input', { bubbles: true }));
+    loginUser.dispatchEvent(new Event('change', { bubbles: true }));
+  }
   if (chooserContainer) chooserContainer.style.display = 'none';
   if (manualFields) manualFields.style.display = 'none';
 
@@ -478,7 +582,7 @@ function setLoginMode(mode, { focus = true } = {}) {
   const userSelectedCard = document.getElementById('login-user-selected-card');
   const btnToggleManual = document.getElementById('login-toggle-manual');
   const btnToggleChooser = document.getElementById('login-toggle-chooser');
-  const loginUser = /** @type {HTMLInputElement} */ (document.getElementById('login-username'));
+  const loginUser = /** @type {HTMLInputElement | null} */ (document.getElementById('login-username'));
 
   if (mode === 'chooser') {
     _selectedUser = null;
@@ -494,7 +598,8 @@ function setLoginMode(mode, { focus = true } = {}) {
     if (manualFields) manualFields.style.display = 'block';
     if (userSelectedCard) userSelectedCard.style.display = 'none';
     if (btnToggleManual) btnToggleManual.style.display = 'none';
-    if (btnToggleChooser) btnToggleChooser.style.display = 'block';
+    const hasChooserUsers = Boolean(chooserContainer && chooserContainer.querySelector('.login-user-card'));
+    if (btnToggleChooser) btnToggleChooser.style.display = hasChooserUsers ? 'block' : 'none';
     if (loginUser) {
       if (!loginUser.value) loginUser.value = 'admin';
       if (focus) loginUser.focus();
@@ -507,13 +612,24 @@ function _showLoginError(msg) {
   if (!el) return;
   el.textContent = msg || '';
   el.hidden = !msg;
+  if (msg) pulseKibError();
+}
+
+function _showMfaError(msg) {
+  const el = document.getElementById('mfa-error');
+  if (!el) return false;
+  el.textContent = msg || '';
+  el.hidden = !msg;
+  if (msg) pulseKibError();
+  return true;
 }
 
 async function doLogin() {
-  const loginBtn = document.getElementById('login-btn');
-  const loginPwd = /** @type {HTMLInputElement} */ (document.getElementById('login-password'));
-  const loginUser = document.getElementById('login-username');
-  const rememberMe = /** @type {HTMLInputElement} */ (document.getElementById('login-remember-me'));
+  if (_loginInFlight) return;
+  const loginBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('login-btn'));
+  const loginPwd = /** @type {HTMLInputElement | null} */ (document.getElementById('login-password'));
+  const loginUser = /** @type {HTMLInputElement | null} */ (document.getElementById('login-username'));
+  const rememberMe = /** @type {HTMLInputElement | null} */ (document.getElementById('login-remember-me'));
 
   if (!loginPwd) return;
 
@@ -521,52 +637,40 @@ async function doLogin() {
   const password = loginPwd.value;
   const isRemembered = rememberMe ? rememberMe.checked : true;
 
+  _loginInFlight = true;
   _showLoginError('');
+  setBusy(loginBtn, true);
   if (loginBtn) loginBtn.textContent = t('login.authenticating', 'Signing in…');
 
   try {
-    const res = await window.fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username,
-        password,
-        remember_me: isRemembered,
-      }),
-      credentials: 'include',
+    const { runLoginRequest } = await loadChrome();
+    const out = await runLoginRequest({
+      username,
+      password,
+      rememberMe: isRemembered,
+      msgs: {
+        invalid: t('login.invalid_msg', 'Wrong username or password.'),
+        tooMany: (seconds) => t('login.too_many', 'Too many attempts. Try again in {seconds} s.', { seconds }),
+        network: t('login.error_network', "Couldn't reach Kiboto. Check the connection and try again."),
+      },
     });
-
-    const data = await res.json();
-
-    // Check if 2FA challenge is required
-    if (res.ok && data.status === 'mfa_required' && data.mfa_token) {
-      _pendingMfaToken = data.mfa_token;
+    if (out.kind === 'mfa') {
+      _pendingMfaToken = out.data.mfa_token;
+      resetPasswordField('login-password', 'login-pw-toggle', 'login-caps-hint');
       showMfaChallengeView(username);
-      showSecondStepChoices(data);
-      if (loginBtn) loginBtn.textContent = t('login.btn', 'Sign in');
+      showSecondStepChoices(out.data);
       return;
     }
-
-    if (res.ok && (data.status === 'ok' || data.token)) {
-      if (loginBtn) loginBtn.textContent = t('login.btn', 'Sign in');
+    if (out.kind === 'ok') {
       loginPwd.value = '';
-      finishSignIn(data);
+      resetPasswordField('login-password', 'login-pw-toggle', 'login-caps-hint');
+      finishSignIn(out.data);
     } else {
-      // The message stays on screen and is announced (role="alert") until the next attempt.
-      // in the reader's language: what the server said, or what its error code means (OS9-UI-6)
-      let msg =
-        res.status === 401
-          ? t('login.invalid_msg', 'Wrong username or password.')
-          : ApiError.fromBody(res.status, data).message || t('login.invalid_msg', 'Wrong username or password.');
-      if (res.status === 429) {
-        const retry = parseInt(res.headers.get('Retry-After') || '0', 10);
-        msg = t('login.too_many', 'Too many attempts. Try again in {seconds} s.', { seconds: Math.max(retry, 1) });
-      }
-      _showLoginError(msg);
-      if (loginBtn) loginBtn.textContent = t('login.btn', 'Sign in');
+      _showLoginError(out.msg);
     }
-  } catch (e) {
-    _showLoginError(t('login.error_network', "Couldn't reach Kiboto. Check the connection and try again."));
+  } finally {
+    _loginInFlight = false;
+    setBusy(loginBtn, false);
     if (loginBtn) loginBtn.textContent = t('login.btn', 'Sign in');
   }
 }
@@ -574,6 +678,7 @@ async function doLogin() {
 /** After a good sign-in (password, code or passkey): keep the session, show the desktop, and open
  * the setup wizard or the two-step setup when the account needs it. */
 export function finishSignIn(data) {
+  abortConditionalPasskey();
   const overlay = document.getElementById('login-overlay');
   const dock = document.getElementById('os-dock-container');
   const wasLocked = _isLocked;
@@ -582,6 +687,8 @@ export function finishSignIn(data) {
     _unlockStep = false;
     clearLockState();
     sayLock('unlocked');
+  } else {
+    setBehindLockInert(false);
   }
   if (data.token) auth.setToken(data.token, { pageKey: data.page_key });
   if (data.user) setCurrentUser(data.user);
@@ -594,14 +701,7 @@ export function finishSignIn(data) {
   document.documentElement.classList.remove('auth-required');
   document.documentElement.classList.add('has-auth-session');
   if (dock) dock.style.display = '';
-  if (overlay) {
-    overlay.style.transition = 'opacity 0.25s ease';
-    overlay.style.opacity = '0';
-    setTimeout(() => {
-      overlay.style.display = 'none';
-      overlay.style.opacity = '1';
-    }, 250);
-  }
+  fadeOutOverlay(overlay, true);
   KibotoEventBus.emit('auth:login');
   // the setup wizard, the own-password dialog or two-step setup (SET-19)
   setTimeout(
@@ -612,8 +712,16 @@ export function finishSignIn(data) {
 
 /** Signs in with a passkey (RES-3): alone, or as the second step with the password step's token. */
 export async function signInWithPasskey(mfaToken = '') {
+  if (_passkeyInFlight) return false;
+  abortConditionalPasskey();
+  _passkeyInFlight = true;
   const remember = /** @type {HTMLInputElement | null} */ (document.getElementById('login-remember-me'));
+  const pkBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('login-passkey-btn'));
+  const mfaPk = document.getElementById('mfa-use-passkey');
   _showLoginError('');
+  _showMfaError('');
+  setBusy(pkBtn, true);
+  setBusy(mfaPk, true);
   try {
     const { passkeySignIn } = await import('../passkeys.js'); // loaded only when used (first-load budget)
     const data = await passkeySignIn({ mfaToken, rememberMe: remember ? remember.checked : true });
@@ -624,9 +732,16 @@ export async function signInWithPasskey(mfaToken = '') {
     const e = /** @type {any} */ (err);
     if (e && e.name === 'NotAllowedError') return false; // the person closed the browser's passkey window
     const msg = (e && e.message) || String(e);
-    if (mfaToken) showToast(msg, 'error');
-    else _showLoginError(msg);
+    if (mfaToken) {
+      if (!_showMfaError(msg)) showToast(msg, 'error');
+    } else {
+      _showLoginError(msg);
+    }
     return false;
+  } finally {
+    _passkeyInFlight = false;
+    setBusy(pkBtn, false);
+    setBusy(mfaPk, false);
   }
 }
 
@@ -645,8 +760,9 @@ function showMfaChallengeView(username) {
   const credsStep = document.getElementById('login-step-credentials');
   const mfaStep = document.getElementById('login-step-mfa');
   const mfaUserTxt = document.getElementById('mfa-user-target');
-  const codeInput = /** @type {HTMLInputElement} */ (document.getElementById('mfa-challenge-code'));
+  const codeInput = /** @type {HTMLInputElement | null} */ (document.getElementById('mfa-challenge-code'));
 
+  _showMfaError('');
   if (credsStep) credsStep.style.display = 'none';
   if (mfaStep) mfaStep.style.display = 'block';
   if (mfaUserTxt) mfaUserTxt.textContent = t('signin.mfa_for', 'Signing in as @{username}', { username });
@@ -662,8 +778,8 @@ export function isRecoveryCode(codeInput, rawCode) {
 }
 
 async function submitMfaChallenge() {
-  const codeInput = /** @type {HTMLInputElement} */ (document.getElementById('mfa-challenge-code'));
-  const btnSubmit = /** @type {HTMLButtonElement} */ (document.getElementById('btn-submit-mfa'));
+  const codeInput = /** @type {HTMLInputElement | null} */ (document.getElementById('mfa-challenge-code'));
+  const btnSubmit = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-submit-mfa'));
   const overlay = document.getElementById('login-overlay');
   const dock = document.getElementById('os-dock-container');
 
@@ -678,38 +794,31 @@ async function submitMfaChallenge() {
     recovery_code: isRecovery ? rawCode : undefined,
   };
 
-  if (btnSubmit) {
-    btnSubmit.disabled = true;
-    btnSubmit.textContent = t('signin.verifying', 'Checking…');
-  }
+  _showMfaError('');
+  setBusy(btnSubmit, true);
+  if (btnSubmit) btnSubmit.textContent = t('signin.verifying', 'Checking…');
 
   try {
-    const res = await window.fetch(_unlockStep ? '/api/auth/unlock' : '/api/auth/mfa/challenge', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...pageHeaders() },
-      credentials: 'include',
-      body: JSON.stringify(payload),
+    const { runMfaRequest } = await loadChrome();
+    const out = await runMfaRequest({
+      url: _unlockStep ? '/api/auth/unlock' : '/api/auth/mfa/challenge',
+      headers: pageHeaders(),
+      payload,
+      msgs: {
+        failed: (detail) => t('toast.2fa_verification_failed', '2FA Verification Failed: {detail}', { detail }),
+        error: (error) => t('toast.verification_error', 'Verification error: {error}', { error }),
+      },
     });
-
-    const data = await res.json();
-    if (res.ok && data.status === 'ok') {
+    if (out.kind === 'ok') {
+      const { data } = out;
+      abortConditionalPasskey();
       _unlockStep = false;
       if (data.token) auth.setToken(data.token, { pageKey: data.page_key });
       if (data.user) setCurrentUser(data.user);
-
       document.documentElement.classList.remove('auth-required');
       document.documentElement.classList.add('has-auth-session');
       if (dock) dock.style.display = '';
-
-      if (overlay) {
-        overlay.style.transition = 'opacity 0.25s ease';
-        overlay.style.opacity = '0';
-        setTimeout(() => {
-          overlay.style.display = 'none';
-          overlay.style.opacity = '1';
-        }, 250);
-      }
-
+      fadeOutOverlay(overlay, true);
       _pendingMfaToken = null;
       codeInput.value = '';
       if (_isLocked) {
@@ -717,22 +826,18 @@ async function submitMfaChallenge() {
         resetInactivityTimer();
         sayLock('unlocked');
         KibotoEventBus.emit('auth:unlocked');
+      } else {
+        setBehindLockInert(false);
       }
       KibotoEventBus.emit('auth:login');
     } else {
-      // the reason in the reader's language (OS9-UI-6)
-      const detail = ApiError.fromBody(res.status, data).message;
-      showToast(t('toast.2fa_verification_failed', '2FA Verification Failed: {detail}', { detail }), 'error');
+      if (!_showMfaError(out.msg)) showToast(out.msg, 'error');
       codeInput.value = '';
       codeInput.focus();
     }
-  } catch (err) {
-    showToast(t('toast.verification_error', 'Verification error: {error}', { error: err.message }), 'error');
   } finally {
-    if (btnSubmit) {
-      btnSubmit.disabled = false;
-      btnSubmit.textContent = t('signin.verify', 'Verify and sign in');
-    }
+    setBusy(btnSubmit, false);
+    if (btnSubmit) btnSubmit.textContent = t('signin.verify', 'Verify and sign in');
   }
 }
 
@@ -741,22 +846,40 @@ async function submitMfaChallenge() {
 // ==============================================================================
 
 export function initLockOverlay() {
-  const unlockBtn = document.getElementById('lock-unlock-btn');
-  const unlockPwd = document.getElementById('lock-password');
+  const lockForm = document.getElementById('lock-unlock-form');
+  const unlockBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('lock-unlock-btn'));
+  const unlockPwd = /** @type {HTMLInputElement | null} */ (document.getElementById('lock-password'));
   const switchBtn = document.getElementById('lock-switch-btn');
-  const timeoutSelect = /** @type {HTMLSelectElement} */ (document.getElementById('lock-timeout-select'));
+  const timeoutSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('lock-timeout-select'));
 
-  if (unlockBtn) unlockBtn.addEventListener('click', unlockDesktop);
-  if (unlockPwd) {
-    unlockPwd.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') unlockDesktop();
+  bindPasswordField('lock-password', 'lock-pw-toggle', 'lock-caps-hint');
+
+  if (lockForm && !lockForm.dataset.bound) {
+    lockForm.dataset.bound = '1';
+    lockForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      unlockDesktop();
     });
   }
-  if (switchBtn) {
+  if (unlockBtn && !unlockBtn.dataset.bound) {
+    unlockBtn.dataset.bound = '1';
+    unlockBtn.addEventListener('click', () => {
+      if (!lockForm || unlockBtn.type !== 'submit') unlockDesktop();
+    });
+  }
+  if (unlockPwd && !unlockPwd.dataset.enterBound) {
+    unlockPwd.dataset.enterBound = '1';
+    unlockPwd.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (!lockForm || unlockBtn?.type !== 'submit')) unlockDesktop();
+    });
+  }
+  if (switchBtn && !switchBtn.dataset.bound) {
+    switchBtn.dataset.bound = '1';
     switchBtn.addEventListener('click', switchUser);
   }
 
-  if (timeoutSelect) {
+  if (timeoutSelect && !timeoutSelect.dataset.bound) {
+    timeoutSelect.dataset.bound = '1';
     const cur = localStorage.getItem('kiboto_auto_lock_timeout_ms') || String(DEFAULT_IDLE_TIMEOUT_MS);
     timeoutSelect.value = cur;
     timeoutSelect.addEventListener('change', () => {
@@ -789,13 +912,14 @@ function saveLockTimeout(_val) {
 const LOCK_INERT = 'data-lock-inert';
 
 /**
- * While locked, everything but the lock and sign-in screens is inert: the CSS only stops it being drawn, and parts
- * that set their own visibility (the phone's Home widgets) were still read by screen readers and reached with Tab
- * behind the lock screen (OS10-UI-15). Only what the lock made inert is let go again.
+ * While locked or signed out, everything but the lock, sign-in, and offline-banner screens is inert:
+ * the CSS only stops it being drawn, and parts that set their own visibility (the phone's Home widgets)
+ * were still read by screen readers and reached with Tab behind the lock screen (OS10-UI-15). Only what
+ * the lock/login made inert is let go again.
  */
 export function setBehindLockInert(on, body = document.body) {
   for (const el of Array.from(body.children)) {
-    if (el.id === 'lock-overlay' || el.id === 'login-overlay') continue;
+    if (el.id === 'lock-overlay' || el.id === 'login-overlay' || el.id === 'kb-offline-banner') continue;
     if (on && !el.hasAttribute('inert')) {
       el.setAttribute('inert', '');
       el.setAttribute(LOCK_INERT, '');
@@ -843,6 +967,7 @@ async function checkUnlockedElsewhere() {
   if (lockOverlay) lockOverlay.style.display = 'none';
   const pwdInput = /** @type {HTMLInputElement | null} */ (document.getElementById('lock-password'));
   if (pwdInput) pwdInput.value = '';
+  resetPasswordField('lock-password', 'lock-pw-toggle', 'lock-caps-hint');
   resetInactivityTimer();
   KibotoEventBus.emit('auth:unlocked');
 }
@@ -883,6 +1008,7 @@ export function lockDesktop(opts) {
   document.documentElement.classList.add('is-desktop-locked');
   document.body.classList.add('desktop-locked');
   setBehindLockInert(true);
+  loadChrome().catch(() => {});
   lockOverlay.style.display = 'flex';
   lockOverlay.style.opacity = '1';
 
@@ -896,14 +1022,17 @@ export function lockDesktop(opts) {
   clearInterval(_clockInterval);
   _clockInterval = setInterval(updateLockClock, 1000);
 
-  const pwdInput = /** @type {HTMLInputElement} */ (document.getElementById('lock-password'));
+  const userHint = /** @type {HTMLInputElement | null} */ (document.getElementById('lock-username-hint'));
+  if (userHint) userHint.value = getCurrentUser()?.username || '';
+  const pwdInput = /** @type {HTMLInputElement | null} */ (document.getElementById('lock-password'));
   const errorEl = document.getElementById('lock-error');
-  const timeoutSelect = /** @type {HTMLSelectElement} */ (document.getElementById('lock-timeout-select'));
+  const timeoutSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('lock-timeout-select'));
   if (timeoutSelect) {
     timeoutSelect.value = localStorage.getItem('kiboto_auto_lock_timeout_ms') || String(DEFAULT_IDLE_TIMEOUT_MS);
     _timeoutAtLock = timeoutSelect.value;
   }
   if (errorEl) errorEl.style.display = 'none';
+  resetPasswordField('lock-password', 'lock-pw-toggle', 'lock-caps-hint');
   if (pwdInput) {
     pwdInput.value = '';
     setTimeout(() => pwdInput.focus(), 100);
@@ -913,29 +1042,32 @@ export function lockDesktop(opts) {
 }
 
 export async function unlockDesktop() {
-  const pwdInput = /** @type {HTMLInputElement} */ (document.getElementById('lock-password'));
+  if (_unlockInFlight) return;
+  const pwdInput = /** @type {HTMLInputElement | null} */ (document.getElementById('lock-password'));
   const errorEl = document.getElementById('lock-error');
   const lockOverlay = document.getElementById('lock-overlay');
-  const unlockBtn = /** @type {HTMLButtonElement} */ (document.getElementById('lock-unlock-btn'));
+  const unlockBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('lock-unlock-btn'));
 
   if (!pwdInput) return;
   const password = pwdInput.value;
   if (!password) return;
 
-  if (unlockBtn) unlockBtn.disabled = true;
+  _unlockInFlight = true;
+  setBusy(unlockBtn, true);
 
   try {
-    // the same person, the same session: only their password (and second step) unlocks it
-    const res = await window.fetch('/api/auth/unlock', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...pageHeaders() },
-      body: JSON.stringify({ password }),
-      credentials: 'include',
+    const { runUnlockRequest } = await loadChrome();
+    const out = await runUnlockRequest({
+      password,
+      headers: pageHeaders(),
+      msgs: {
+        tooMany: (seconds) => t('login.too_many', 'Too many attempts. Try again in {seconds} s.', { seconds }),
+        wrong: t('ui.incorrect_password', 'Incorrect password'),
+        conn: t('ui.connection_error', 'Connection error'),
+      },
     });
-
-    const data = await res.json();
-    if (res.ok && data.status === 'mfa_required') {
-      _pendingMfaToken = data.mfa_token;
+    if (out.kind === 'mfa') {
+      _pendingMfaToken = out.data.mfa_token;
       _unlockStep = true;
       if (lockOverlay) lockOverlay.style.display = 'none';
       clearInterval(_clockInterval);
@@ -944,55 +1076,36 @@ export async function unlockDesktop() {
         overlay.style.removeProperty('opacity');
         overlay.style.display = 'flex';
       }
-      showSecondStepChoices(data);
+      showSecondStepChoices(out.data);
       showMfaChallengeView(getCurrentUser()?.username || '');
       pwdInput.value = '';
+      resetPasswordField('lock-password', 'lock-pw-toggle', 'lock-caps-hint');
       return;
     }
-
-    if (res.ok && data.status === 'ok') {
-      const timeoutSelect = /** @type {HTMLSelectElement} */ (document.getElementById('lock-timeout-select'));
+    if (out.kind === 'ok') {
+      const timeoutSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('lock-timeout-select'));
       clearLockState();
-
-      if (lockOverlay) {
-        lockOverlay.style.transition = 'opacity 0.25s ease';
-        lockOverlay.style.opacity = '0';
-        setTimeout(() => {
-          lockOverlay.style.display = 'none';
-          lockOverlay.style.opacity = '1';
-        }, 250);
-      }
-
+      fadeOutOverlay(lockOverlay);
       if (timeoutSelect) {
         localStorage.setItem('kiboto_auto_lock_timeout_ms', timeoutSelect.value);
         if (timeoutSelect.value !== _timeoutAtLock) saveLockTimeout(timeoutSelect.value);
       }
       pwdInput.value = '';
+      resetPasswordField('lock-password', 'lock-pw-toggle', 'lock-caps-hint');
       resetInactivityTimer();
-      fetchCurrentProfile(); // a tab opened while locked knew only the lock card's part of the account
+      fetchCurrentProfile();
       sayLock('unlocked');
       KibotoEventBus.emit('auth:unlocked');
     } else {
       if (errorEl) {
-        // too many tries: how long to wait, in the reader's language (OS9-UI-6)
-        const retry = parseInt(res.headers?.get?.('Retry-After') || String(data.retry_after || 0), 10) || 0;
-        errorEl.textContent =
-          res.status === 429 && retry
-            ? t('login.too_many', 'Too many attempts. Try again in {seconds} s.', { seconds: retry })
-            : res.status === 429 && data.detail
-              ? ApiError.fromBody(res.status, data).message
-              : t('ui.incorrect_password', 'Incorrect password');
+        errorEl.textContent = out.msg;
         errorEl.style.display = 'block';
       }
       pwdInput.select();
     }
-  } catch (err) {
-    if (errorEl) {
-      errorEl.textContent = t('ui.connection_error', 'Connection error');
-      errorEl.style.display = 'block';
-    }
   } finally {
-    if (unlockBtn) unlockBtn.disabled = false;
+    _unlockInFlight = false;
+    setBusy(unlockBtn, false);
   }
 }
 
@@ -1015,23 +1128,30 @@ function showSignIn() {
   if (credsStep) credsStep.style.display = 'block';
   if (mfaStep) mfaStep.style.display = 'none';
 
-  const loginPwd = /** @type {HTMLInputElement} */ (document.getElementById('login-password'));
+  const loginPwd = /** @type {HTMLInputElement | null} */ (document.getElementById('login-password'));
   if (loginPwd) loginPwd.value = '';
+  resetPasswordField('login-password', 'login-pw-toggle', 'login-caps-hint');
   // the person who left is not the one signing in next (with no people list the form shows as it is)
-  const loginUser = /** @type {HTMLInputElement} */ (document.getElementById('login-username'));
+  const loginUser = /** @type {HTMLInputElement | null} */ (document.getElementById('login-username'));
   if (loginUser) loginUser.value = '';
+  _showLoginError('');
+  _showMfaError('');
 
   document.documentElement.classList.remove('has-auth-session');
   document.documentElement.classList.add('auth-required');
+  setBehindLockInert(true);
 
   const overlay = document.getElementById('login-overlay');
   const dock = document.getElementById('os-dock-container');
   if (overlay) {
+    overlay.classList.remove('is-success', 'is-error');
     overlay.style.removeProperty('opacity');
     overlay.style.display = 'flex';
+    updateLoginChrome();
     ensureSsoLogin();
     _formDrawn = true;
     renderLoginChooser({ forceChooser: true });
+    startConditionalPasskey();
   }
   if (dock) dock.style.display = 'none';
 }
@@ -1070,6 +1190,7 @@ function saveLastChanges() {
  * are saved only for an unlocked one.
  */
 export async function switchUser() {
+  abortConditionalPasskey();
   if (!_isLocked) await saveLastChanges();
   await endSession();
   forgetLock();
@@ -1080,6 +1201,7 @@ export async function switchUser() {
 }
 
 export async function logout() {
+  abortConditionalPasskey();
   await saveLastChanges();
   forgetLock();
   await endSession();
@@ -1088,27 +1210,72 @@ export async function logout() {
   KibotoEventBus.emit('auth:required');
 }
 
-// Inactivity Idle Tracker
+// ==============================================================================
+// Inactivity Idle Tracker (O(1) timestamp updates, cached timeout, zero per-event storage reads)
+// ==============================================================================
+
+function readIdleTimeoutMs() {
+  try {
+    const raw = localStorage.getItem('kiboto_auto_lock_timeout_ms');
+    const parsed = parseInt(raw || `${DEFAULT_IDLE_TIMEOUT_MS}`, 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_IDLE_TIMEOUT_MS;
+  } catch {
+    return DEFAULT_IDLE_TIMEOUT_MS;
+  }
+}
+
+function noteUserActivity() {
+  if (_isLocked || isLcdMode()) return;
+  _lastActivityAt = Date.now();
+  if (!_autoLockTimer && _cachedIdleTimeoutMs > 0) {
+    armIdleTimer(_cachedIdleTimeoutMs);
+  }
+}
+
+function armIdleTimer(delayMs) {
+  clearTimeout(_autoLockTimer);
+  _autoLockTimer = null;
+  if (_isLocked || isLcdMode() || delayMs <= 0) return;
+  _autoLockTimer = setTimeout(() => {
+    _autoLockTimer = null;
+    if (_isLocked || isLcdMode() || _cachedIdleTimeoutMs <= 0) return;
+    const elapsed = Date.now() - _lastActivityAt;
+    const remaining = _cachedIdleTimeoutMs - elapsed;
+    if (remaining > 50) {
+      armIdleTimer(remaining);
+      return;
+    }
+    // Don't auto-lock if login screen is currently active
+    if (!document.documentElement.classList.contains('auth-required')) {
+      lockDesktop();
+    }
+  }, delayMs);
+}
+
 function initInactivityTracker() {
   if (isLcdMode()) return;
-  const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
-  events.forEach((evt) => {
-    window.addEventListener(evt, resetInactivityTimer, { passive: true });
-  });
+  if (!_idleTrackerBound) {
+    _idleTrackerBound = true;
+    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((evt) => {
+      window.addEventListener(evt, noteUserActivity, { passive: true });
+    });
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'kiboto_auto_lock_timeout_ms') {
+        resetInactivityTimer();
+      }
+    });
+  }
   resetInactivityTimer();
 }
 
-function resetInactivityTimer() {
-  if (_isLocked || isLcdMode()) return;
-  clearTimeout(_autoLockTimer);
-
-  const timeoutMs = parseInt(localStorage.getItem('kiboto_auto_lock_timeout_ms') || `${DEFAULT_IDLE_TIMEOUT_MS}`, 10);
-  if (timeoutMs > 0) {
-    _autoLockTimer = setTimeout(() => {
-      // Don't auto-lock if login screen is currently active
-      if (!document.documentElement.classList.contains('auth-required')) {
-        lockDesktop();
-      }
-    }, timeoutMs);
+export function resetInactivityTimer() {
+  _cachedIdleTimeoutMs = readIdleTimeoutMs();
+  _lastActivityAt = Date.now();
+  if (_isLocked || isLcdMode()) {
+    clearTimeout(_autoLockTimer);
+    _autoLockTimer = null;
+    return;
   }
+  armIdleTimer(_cachedIdleTimeoutMs);
 }

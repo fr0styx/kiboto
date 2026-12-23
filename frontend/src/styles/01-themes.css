@@ -85,3 +85,30 @@ body.theme-oled:not(.theme-light) :is(.drawer-card, .network-card, .mgmt-app-car
    colour of Lagoon light under everything until the look is applied */
 html.kb-light-first { color-scheme: light; background: #f2f5f5; }
 html.kb-oled-first { background: #000; }
+
+/* Canonical Kib #3 Neo-Flat Pop brand tokens (available on Frame 0 for the login screen;
+   never recolored per palette or light/OLED mode). */
+:root {
+  --kib-nf-drop: #07191c;
+  --kib-nf-case: #0f8a7d;
+  --kib-nf-case-hi: #1ea899;
+  --kib-nf-ink: #07191c;
+  --kib-nf-visor: #0b181b;
+  --kib-nf-eye: #4ef0d8;
+  --kib-nf-led: #f6b44c;
+}
+
+/* OLED login and lock screens: solid pure black backdrop and flat zero-emission card */
+body.theme-oled:not(.theme-light) :is(#login-overlay, #lock-overlay) {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) :is(#login-overlay .lgn-div1, #lock-overlay .lck-div1, #login-overlay .lgn-trust-pill, #login-overlay .lgn-utility-bar) {
+  background: var(--card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--kb-line-18);
+  box-shadow: none;
+}
+body.theme-oled:not(.theme-light) :is(#login-overlay .lgn-username, #login-overlay .lgn-password, #login-overlay .lgn-mfa-challenge-code, #lock-overlay .lck-password, #lock-overlay .lck-timeout-select) {
+  background: var(--c-raised);
+}

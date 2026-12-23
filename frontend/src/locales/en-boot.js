@@ -193,7 +193,6 @@ export default {
   "kibs.asleep": "Kib is waiting for a drive to wake: {n, plural, one {# folder} other {# folders}}",
   "kibs.failed": "{n, plural, one {# file} other {# files}} could not be read.",
   "kibs.ready_2": "Kib can read {folders, plural, one {# folder} other {# folders}}. It knows {files, plural, one {# file} other {# files}}.",
-  "login.placeholder": "Admin password",
   "look.accent_reset": "Using {theme}’s own colour",
   "look.mode_sun_hint": "Light from sunrise to sunset where this Kiboto is, dark after",
   "look.theme_coral_desc": "Warm rose and coral",

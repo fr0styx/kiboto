@@ -141,28 +141,29 @@
 .login-user-card {
   user-select: none;
   width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer;
-  background: var(--kb-glaze-4); border: 1px solid var(--kb-line-10); border-radius: 10px;
-  padding: 12px 14px; display: flex; align-items: center; gap: 12px;
-  transition: 0.2s ease; transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+  background: var(--kb-glaze-5); border: 1px solid var(--kb-line-12); border-radius: 12px;
+  padding: 10px 12px; display: flex; align-items: center; gap: 12px;
+  transition: 0.16s ease; transition-property: background-color, border-color, color, box-shadow, opacity, transform;
 }
 /* the sign-in screen's accounts are buttons, lit on hover and keyboard focus alike */
-.login-user-card:is(:hover, :focus-visible) { background: var(--kb-glaze-12); border-color: var(--kb-line-18); }
+.login-user-card:is(:hover, :focus-visible) {
+  background: var(--kb-glaze-10);
+  border-color: rgba(var(--c-primary-rgb), 0.45);
+}
 .login-user-card:hover {
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(var(--c-primary-rgb), 0.15);
 }
-
-/* Desktop lock overlay: opaque on its own, so it hides the desktop without any blur (eco mode and
-   reduced transparency turn every blur off). Shown by the lock class (index.html) or by auth.js. */
-#lock-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 99998;
-  background-color: var(--lt-b-080e10ff, #080e10);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
+.login-user-card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.lgn-card-avatar {
+  width: 38px; height: 38px; border-radius: 50%; flex: 0 0 38px;
+  background: linear-gradient(135deg, #0a7a70, #08695f);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; color: #fff; font-size: var(--kb-fs);
+  border: 1px solid var(--kb-line-20);
 }
 
 /* Mission Control Users Pane */
@@ -210,25 +211,44 @@
 #user-profile-flyout .ufl-btn-soft { width:100%; display:flex; align-items:center; gap:10px; padding:9px 12px; background:transparent; border:none; border-radius:6px; color:var(--kb-text-soft); font-size:13px; font-weight:600; cursor:pointer; text-align:left; transition:background 0.15s ease; }
 #user-profile-flyout .ufl-btn-crit { width:100%; display:flex; align-items:center; gap:10px; padding:9px 12px; background:transparent; border:none; border-radius:6px; color:var(--crit); font-size:13px; font-weight:600; cursor:pointer; text-align:left; transition:background 0.15s ease; }
 
-/* The sign-in and lock screens (index.html): each rule is the inline style it replaced; a display the
-   sign-in code can switch (on an element with an id, or none) stays inline (NUX-15) */
-#login-overlay { position: fixed; inset: 0; z-index: 999999; background: var(--lt-b-080e10ff, #080e10); align-items: center; justify-content: center; }
-#login-overlay .lgn-div1 { background: var(--card); padding: 36px 32px; border-radius: 14px; text-align: center; border: 1px solid var(--kb-line-12); width: 340px; box-shadow: var(--kb-elev-3, 0 25px 60px rgba(0,0,0,0.85)); position: relative; }
-#login-overlay .lgn-user-selected-card { align-items: center; gap: 12px; background: rgba(var(--c-primary-rgb), 0.1); border: 1px solid rgba(var(--c-primary-text-rgb), 0.3); border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; cursor: pointer; transition: 0.18s ease; transition-property: background-color, border-color, color, box-shadow, opacity, transform, filter, width, height, max-height, left, right, top, bottom; user-select: none; }
-#login-overlay .lgn-selected-initial { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #0a7a70, #08695f); align-items: center; justify-content: center; font-weight: 800; color: #fff; font-size: 13px; }
+/* Direction A — OS Wallpaper Stage Frame-0 critical shell (secondary states in login-chrome-lazy.css) */
+#login-overlay, #lock-overlay {
+  position: fixed; inset: 0; overflow-y: auto; flex-direction: column; align-items: center;
+  justify-content: space-between; gap: 16px;
+  padding: max(16px, var(--sat)) max(12px, var(--sar)) max(16px, var(--sab)) max(12px, var(--sal));
+  background: radial-gradient(ellipse 75% 65% at 50% 42%, rgba(var(--kb-scrim-rgb), 0.36), rgba(var(--kb-scrim-rgb), 0.74));
+}
+#login-overlay { z-index: 999999; }
+#lock-overlay { z-index: 999990; display: none; justify-content: center; }
+
+:is(#login-overlay .lgn-trust-pill, #login-overlay .lgn-utility-bar) {
+  display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; max-width: calc(100vw - 24px);
+  border-radius: 999px; background: var(--lt-b-152123d9, rgba(21,33,35,0.85));
+  -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid var(--kb-line-12); color: var(--kb-text); font-size: var(--kb-fs-xs); font-weight: 500;
+}
+
+:is(#login-overlay .lgn-div1, #lock-overlay .lck-div1) {
+  background: rgba(var(--win-tint, 18, 31, 33), 0.9);
+  -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
+  padding: 30px 28px 26px; border-radius: 20px; text-align: center; border: 1px solid var(--kb-line-12);
+  width: min(404px, calc(100vw - 24px)); margin: auto 0; flex-shrink: 0; position: relative;
+  box-shadow: var(--kb-elev-3, 0 25px 60px rgba(0,0,0,0.85)), inset 0 1px 0 var(--kb-line-10);
+}
+#login-overlay .lgn-selected-initial { display: flex; width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; background: linear-gradient(135deg, #0a7a70, #08695f); align-items: center; justify-content: center; font-weight: 800; color: #fff; font-size: 13px; }
 #login-overlay .lgn-div2 { font-size: var(--kb-fs-xs); color: var(--lt-ink-brand, var(--accent-cyan-hi, #4fd8c4)); display: flex; align-items: center; gap: 4px; }
-#login-overlay .lgn-username { width: 100%; padding: 11px 12px; background: var(--lt-b-00000080, rgba(0,0,0,0.5)); border: 1px solid var(--kb-line-15); color: var(--kb-text-strong); border-radius: 6px; box-sizing: border-box; text-align: center; font-size: 14px; outline: none; margin-bottom: 10px; }
-#login-overlay .lgn-password { width: 100%; padding: 11px 12px; background: var(--lt-b-00000080, rgba(0,0,0,0.5)); border: 1px solid var(--kb-line-18); color: var(--kb-text-strong); border-radius: 6px; margin-bottom: 12px; box-sizing: border-box; text-align: center; font-size: 15px; outline: none; }
-#login-overlay .lgn-div3 { width: 48px; height: 48px; border-radius: 50%; background: rgba(var(--c-primary-text-rgb), 0.15); border: 1px solid rgba(var(--c-primary-text-rgb), 0.35); display: flex; align-items: center; justify-content: center; font-size: 24px; margin: 0 auto 16px auto; }
-#login-overlay .lgn-mfa-challenge-code { width: 100%; padding: 12px; background: var(--lt-b-00000080, rgba(0,0,0,0.5)); border: 1px solid rgba(var(--c-primary-text-rgb), 0.4); color: var(--kb-text-accent); border-radius: 6px; margin-bottom: 16px; box-sizing: border-box; text-align: center; font-size: 20px; font-weight: 800; letter-spacing: 6px; outline: none; font-family: monospace; }
-#lock-overlay { position: fixed; inset: 0; z-index: 999990; background-color: var(--lt-b-080e10ff, #080e10); background-image: radial-gradient(circle at 50% 20%, rgba(var(--c-primary-rgb), 0.12) 0%, transparent 70%); align-items: center; justify-content: center; }
-#lock-overlay .lck-div1 { background: var(--lt-b-152123d9, rgba(21,33,35,0.85)); padding: 40px 36px; border-radius: 16px; text-align: center; border: 1px solid var(--kb-line-14); width: 340px; box-shadow: var(--kb-elev-3, 0 30px 80px rgba(0,0,0,0.9)); }
-#lock-overlay .lck-avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #0a7a70, #08695f); align-items: center; justify-content: center; font-weight: 800; color: #fff; font-size: 14px; border: 1px solid var(--lt-r-ffffff40, rgba(255,255,255,0.25)); }
+#login-overlay .lgn-mfa-challenge-code, #lock-overlay .lck-timeout-select { background: var(--lt-b-00000080, rgba(0,0,0,0.5)); }
+#login-overlay .lgn-username { background: var(--lt-b-00000080, rgba(0,0,0,0.5)); }
+:is(#login-overlay .lgn-username, #login-overlay .lgn-password, #lock-overlay .lck-password) {
+  width: 100%; height: 42px; padding: 0 13px; background: var(--lt-b-00000080, rgba(0,0,0,0.5));
+  border: 1px solid var(--kb-line-15); color: var(--kb-text-strong); border-radius: 10px;
+  box-sizing: border-box; text-align: left; font: inherit; font-size: var(--kb-fs);
+}
+#login-overlay .lgn-password { padding-right: 44px; }
+#lock-overlay .lck-password { padding-right: 84px; }
+:is(#login-overlay, #lock-overlay) :is(.lgn-username, .lgn-password, .lgn-mfa-challenge-code, .lck-password, .lck-timeout-select):focus { outline: none; border-color: var(--focus-ring); box-shadow: var(--focus-shadow); }
+#lock-overlay .lck-avatar { display: flex; width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; background: linear-gradient(135deg, #0a7a70, #08695f); align-items: center; justify-content: center; font-weight: 800; color: #fff; font-size: 14px; border: 1px solid var(--lt-r-ffffff40, rgba(255,255,255,0.25)); }
 #lock-overlay .lck-role-badge { font-size: var(--kb-fs-xs); color: var(--lt-ink-brand, var(--accent-cyan-hi, #4fd8c4)); font-weight: 600; }
-#lock-overlay .lck-password { width: 100%; padding: 12px 42px 12px 14px; background: var(--lt-b-00000080, rgba(0,0,0,0.5)); border: 1px solid var(--kb-line-20); color: var(--kb-text-strong); border-radius: 8px; box-sizing: border-box; font-size: 14px; outline: none; }
-#lock-overlay .lck-unlock-btn { position: absolute; right: 6px; top: 6px; bottom: 6px; width: 32px; background: var(--ok2); border: none; border-radius: 6px; color: var(--accent-contrast-fg); font-weight: 800; cursor: pointer; align-items: center; justify-content: center; }
-#lock-overlay .lck-timeout-select { background: var(--lt-b-00000080, rgba(0,0,0,0.5)); border: 1px solid var(--kb-line-18); color: var(--kb-text-strong); border-radius: 6px; padding: 4px 8px; font-size: var(--kb-fs-xs); cursor: pointer; outline: none; }
-#lock-overlay .lck-error { font-size: var(--kb-fs-xs); color: var(--crit); margin-bottom: 12px; }
 
 /* A person's picture or coloured initial (components/avatar.js): the top bar, the user menu, the lock
    card, Start, People and My account. The colour names are design tokens; the mix keeps the letter
@@ -259,8 +279,17 @@
 #topbar-user-avatar-initial.has-picture { position: absolute; inset: 0; border-radius: 50%; }
 .kb-avatar-img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 
-/* Single sign-on and passkey buttons and the error lines on the sign-in screen (M6, sso.js) */
-.login-sso-btn { width: 100%; padding: 11px; font-size: 13px; font-weight: 700; margin-top: 10px; background: rgba(var(--c-primary-text-rgb), 0.12); }
-.login-sso-error { margin: 10px 0 0; font-size: var(--kb-fs-xs); color: var(--kb-confirm-danger-title); }
+/* Single sign-on and passkey buttons (M6, sso.js) */
+.login-sso-btn { width: 100%; min-height: 40px; padding: 8px 14px; border-radius: 10px; font-size: var(--kb-fs-sm); font-weight: 600; margin-top: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--kb-glaze-6); border-color: var(--kb-line-14); color: var(--kb-text-strong); }
+.login-sso-btn:hover { background: var(--kb-glaze-12); border-color: rgba(var(--c-primary-rgb), 0.45); }
+.login-sso-btn[hidden], .login-sso-error[hidden] { display: none; }
+:is(#login-overlay, #lock-overlay) :is(button, a, summary, select, input[type="checkbox"]):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+[data-performance-mode="eco"] :is(#login-overlay, #lock-overlay) { background: var(--c-bg); }
+[data-performance-mode="eco"] :is(#login-overlay, #lock-overlay) :is(.lgn-div1, .lck-div1, .lgn-trust-pill, .lgn-utility-bar) { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #login-overlay, #lock-overlay { background: var(--c-bg); }
+  :is(#login-overlay, #lock-overlay) :is(.lgn-div1, .lck-div1, .lgn-trust-pill, .lgn-utility-bar) { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 
 .ufl-phone-quick { display: none; }
