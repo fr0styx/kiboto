@@ -789,3 +789,117 @@ async def test_review_regressions_snippet_id_strictness_and_user_compat(
     ws_no_user = FakeWebSocket(query_params={"shell": "/bin/sh"})
     await docker_api.websocket_docker_terminal(ws_no_user, "web1")  # type: ignore[arg-type]
     assert seen == [("web1", "/bin/sh")]
+
+
+@pytest.mark.asyncio
+async def test_docker_ws_auth_no_fallback_and_alpine_idle_timeout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    from backend import auth, page_key, users_db
+    from backend.api import docker as docker_api
+    from backend.api import terminal as term_api
+    from backend.services import docker_terminal
+
+    # 1. docker._authenticate_ws never falls back to validate_user_session or validate_scoped_api_token
+    monkeypatch.setattr(auth, "validate_websocket_origin", lambda *a, **kw: True)
+    monkeypatch.setattr(page_key, "websocket_refused", lambda *a, **kw: False)
+    monkeypatch.setattr(auth, "get_current_session", lambda _tok: None)
+    monkeypatch.setattr(
+        users_db,
+        "validate_user_session",
+        lambda _tok: pytest.fail("must not fall back to validate_user_session"),
+    )
+    monkeypatch.setattr(
+        users_db,
+        "validate_scoped_api_token",
+        lambda _tok: pytest.fail("must not fall back to validate_scoped_api_token"),
+    )
+    ws_denied = FakeWebSocket(query_params={"ticket": "zst_expired"})
+    assert await docker_api._authenticate_ws(ws_denied, ("containers:exec",)) is None  # type: ignore[arg-type]
+
+    # 2. auto shell mode validates and uses /bin/sh -c fallback command
+    assert docker_terminal.validate_container_shell("auto") == "auto"
+
+    # 3. Alpine missing-shell fallback & idle timeout on non-kept container terminal
+    monkeypatch.setattr(docker_terminal.os.path, "exists", lambda _p: True)
+    created_shells: list[str] = []
+
+    async def fake_create(cid: str, shell: str = "/bin/sh", user: str = "") -> str | None:
+        created_shells.append(shell)
+        return f"exec-{len(created_shells)}"
+
+    class FakeReader:
+        def __init__(self, chunks: list[bytes]) -> None:
+            self._chunks = list(chunks)
+
+        async def read(self, _n: int = 4096) -> bytes:
+            if self._chunks:
+                return self._chunks.pop(0)
+            await asyncio.sleep(5)
+            return b""
+
+    class FakeWriter:
+        def write(self, _d: bytes) -> None:
+            return None
+
+        async def drain(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+        async def wait_closed(self) -> None:
+            return None
+
+    hijack_calls = 0
+
+    async def fake_open_unix(_path: str):
+        nonlocal hijack_calls
+        hijack_calls += 1
+        if hijack_calls == 1:
+            # Simulate Alpine container where /bin/bash does not exist
+            return FakeReader(
+                [b"HTTP/1.1 101 UPGRADED\r\n\r\nOCI runtime exec failed: stat /bin/bash: no such file or directory"]
+            ), FakeWriter()
+        return FakeReader([b"HTTP/1.1 101 UPGRADED\r\n\r\n# "]), FakeWriter()
+
+    monkeypatch.setattr(docker_terminal, "_docker_create_exec", fake_create)
+    monkeypatch.setattr(docker_terminal.asyncio, "open_unix_connection", fake_open_unix)
+
+    sent_bytes: list[bytes] = []
+    sent_texts: list[str] = []
+
+    ws_idle = FakeWebSocket()
+
+    async def send_b(b: bytes) -> None:
+        sent_bytes.append(b)
+
+    async def send_t(t: str) -> None:
+        sent_texts.append(t)
+
+    async def slow_recv() -> dict[str, Any]:
+        await asyncio.sleep(5)
+        return {"type": "websocket.disconnect"}
+
+    ws_idle.send_bytes = send_b  # type: ignore[attr-defined]
+    ws_idle.send_text = send_t  # type: ignore[attr-defined]
+    ws_idle.receive = slow_recv  # type: ignore[attr-defined]
+
+    await docker_terminal.stream_container_terminal(
+        ws_idle,  # type: ignore[arg-type]
+        "alpine1",
+        shell="/bin/bash",
+        idle_timeout_seconds=1,
+    )
+    assert created_shells == ["/bin/bash", "/bin/sh"]
+    assert sent_bytes == [b"# "]
+    assert any("inactivity" in t for t in sent_texts)
+    assert ws_idle.closed == [(4000, "Idle timeout")]
+
+    # 4. _safe_cwd validates directories inside ALLOWED_BROWSE_ROOTS
+    from backend.services import path_access
+
+    sub = tmp_path / "proj"
+    sub.mkdir()
+    monkeypatch.setattr(path_access, "ALLOWED_BROWSE_ROOTS", (str(tmp_path),))
+    assert term_api._safe_cwd(str(sub)) == str(sub.resolve())
+    assert term_api._safe_cwd("/etc/passwd") == ""
+    assert term_api._safe_cwd("") == ""
