@@ -205,13 +205,18 @@ def tick(now: float | None = None, get: Callable = _get_json, send: Callable | N
     return len(alerts)
 
 
-def check_connection(get: Callable = _get_json) -> dict[str, Any]:
+def check_connection(get: Callable = _get_json, url: str | None = None) -> dict[str, Any]:
     """Whether Frigate answers, its version and its cameras."""
-    s = settings()
+    if url is not None and url.strip():
+        target = url.strip().rstrip("/")
+        if not _URL.match(target + "/"):
+            return {"ok": False, "error": "Use Frigate's address, like http://frigate:5000."}
+    else:
+        target = str(settings()["url"])
     try:
-        cfg = get(f"{s['url']}/api/config")
-        version = get(f"{s['url']}/api/version")
+        cfg = get(f"{target}/api/config")
+        version = get(f"{target}/api/version")
     except (OSError, ValueError, urllib.error.URLError) as e:
-        return {"ok": False, "error": f"Frigate didn't answer at {s['url']}: {getattr(e, 'reason', e)}"}
+        return {"ok": False, "error": f"Frigate didn't answer at {target}: {getattr(e, 'reason', e)}"}
     cams = sorted((cfg or {}).get("cameras") or {}) if isinstance(cfg, dict) else []
     return {"ok": True, "version": str(version or ""), "cameras": cams}

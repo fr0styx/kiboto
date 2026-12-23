@@ -322,34 +322,50 @@ function markTabs(pane) {
   document.getElementById('kib-phone-paper')?.setAttribute('aria-pressed', pane === PAPER ? 'true' : 'false');
 }
 
-/** Shows one pane and marks its tab; My chats, Pin chat, More and what Kib can see go with Ask. */
-export function showKibPane(pane) {
+/** Shows one pane and marks its tab; My chats, Pin chat, More and what Kib can see go with Ask.
+ * @param {string} pane
+ * @param {{ query?: string } | null} [opts]
+ */
+export async function showKibPane(pane, opts = null) {
   if (pane === PAPER) {
-    syncKibPaper().then((on) => {
-      if (!on) return showKibPane('mgmt-pane-ai-chat');
-      markTabs(PAPER);
-      import('./management/kib-paperwork.js').then((m) => m.drawPaperwork()).catch(() => {});
-    });
+    const on = await syncKibPaper();
+    if (!on) return showKibPane('mgmt-pane-ai-chat', opts);
+    markTabs(PAPER);
+    import('./management/kib-paperwork.js').then((m) => m.drawPaperwork()).catch(() => {});
     return;
   }
   markTabs(pane);
-  import('./management/ai.js')
-    .then((ai) => {
-      if ('initAiKnowledgeEngine' in ai && typeof ai.initAiKnowledgeEngine === 'function') ai.initAiKnowledgeEngine();
-      ai.fetchAndRenderAiStatus();
-      import('./management/kib-access.js').then((m) => m.loadKibExtras(pane)).catch(() => {}); // each person's Immich with Search
-      if (pane === 'mgmt-pane-ai-chat') document.getElementById('ai-chat-input')?.focus();
-      else ai.runAiVisualSearch(); // the words in the field, or what Find does before a search
-    })
-    .catch(() => {});
+  try {
+    const ai = await import('./management/ai.js');
+    if ('initAiKnowledgeEngine' in ai && typeof ai.initAiKnowledgeEngine === 'function') ai.initAiKnowledgeEngine();
+    ai.fetchAndRenderAiStatus();
+    import('./management/kib-access.js').then((m) => m.loadKibExtras(pane)).catch(() => {}); // each person's Immich with Search
+    const q = String(opts?.query || '').trim();
+    if (pane === 'mgmt-pane-ai-chat') {
+      const chatInput = /** @type {HTMLInputElement | null} */ (document.getElementById('ai-chat-input'));
+      if (q) {
+        if (chatInput) chatInput.value = q;
+        void ai.sendAiChatMessage(q);
+      } else {
+        chatInput?.focus();
+      }
+    } else {
+      const ragInput = /** @type {HTMLInputElement | null} */ (document.getElementById('ai-rag-query-input'));
+      if (q && ragInput) ragInput.value = q;
+      ai.runAiVisualSearch(q || undefined);
+    }
+  } catch {
+    // AI module unavailable
+  }
 }
 
 /**
  * Opens the Kib window on Ask, Find photos and files or its settings (SETTINGS). Settings' markup is
  * loaded first if it is not yet, since the panes live there until the window takes them.
  * @param {string} [pane]
+ * @param {{ query?: string } | null} [opts]
  */
-export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
+export async function openKibWindow(pane = 'mgmt-pane-ai-chat', opts = null) {
   await ensureManagementDom('mgmt-sec-ai');
   const win = ensureKibWindow();
   adoptPanes(win);
@@ -372,7 +388,7 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
   if (pane === SETTINGS) await showKibSettings();
   else {
     if (win.classList.contains('is-settings')) closeKibSettings();
-    showKibPane(kibPane(pane));
+    await showKibPane(kibPane(pane), opts);
   }
   api
     .get('/api/ai/access/me')

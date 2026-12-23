@@ -23,6 +23,7 @@ import { favorites, loadFavorites, removeFavorite, isFavorite, toggleFavorite } 
 import { loadLabels, labelsInUse, labelName, openLabelPicker, openLabelList } from './fm-labels.js';
 import { mayManageIndex, textIndexAction } from './fm-content-search.js';
 import { actionList, menuHtml } from './fm-menu-list.js';
+import { openFileInApp } from './fm-file-apps.js';
 import { cloudItemHtml, isFilesAdmin, openCloudAccess, openCloudConnect, openCloudItem } from './fm-cloud.js';
 import { FM_HOME, FM_SHARED, asleepMark, setPlaces } from './fm-places.js';
 import { sideIcon } from './fm-icons.js';
@@ -955,6 +956,9 @@ export class FmContextMenu {
       canTab: typeof fm.openInNewTab === 'function',
       canMany: typeof fm.renameMany === 'function',
       canIndex: mayManageIndex(currentUser()),
+      canSync: canOpen('sync', currentUser()),
+      canEdit: canOpen('editor', currentUser()),
+      user: currentUser(),
       favorite: fileItem ? Boolean(fileItem.is_dir && isFavorite(fileItem.path)) : isFavorite(fm.currentPath),
       compact: isCompact(),
       disc: one && !fileItem.is_dir && isImageName(fileItem.name),
@@ -1150,6 +1154,18 @@ export class FmContextMenu {
       case 'move-to':
       case 'copy-to':
         this.fm.sendSelectedTo(act === 'move-to' ? 'move' : 'copy');
+        break;
+      case 'open-editor':
+        if (item) KibotoEventBus.emit('app:open', { id: 'editor', arg: { path: item.path } });
+        break;
+      case 'open-docs':
+      case 'file-in-papers':
+      case 'import-contacts':
+      case 'import-calendar':
+        if (item) openFileInApp(act, item.path);
+        break;
+      case 'sync-folder':
+        openFileInApp('sync-folder', item && item.is_dir ? item.path : this.fm.currentPath);
         break;
       case 'text-index': // ADR 0020: asks the server about the folder, then does what fits
         textIndexAction(item && item.is_dir ? item.path : this.fm.currentPath);

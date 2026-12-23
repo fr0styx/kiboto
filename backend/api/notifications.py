@@ -299,9 +299,15 @@ def put_frigate_events(req: FrigateEventsIn) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
+class FrigateTestIn(BaseModel):
+    url: str | None = Field(default=None, max_length=200)
+
+
 @router.post("/frigate/test", dependencies=[Depends(require_scope("system:config"))])
-def test_frigate_events() -> dict[str, Any]:
-    """Whether Frigate answers at the saved address, its version and its cameras."""
+def test_frigate_events(req: FrigateTestIn | None = None) -> dict[str, Any]:
+    """Whether Frigate answers at the given or saved address, its version and its cameras."""
     from backend.services import frigate_events
 
+    if req is not None and req.url is not None:
+        return frigate_events.check_connection(url=req.url)
     return frigate_events.check_connection()

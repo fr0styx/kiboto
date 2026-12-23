@@ -1222,7 +1222,7 @@ def _push_camera(title: str, message: str, level: str, camera: str) -> list[str]
     if not who:
         return []
     try:
-        got = web_push.notify(title, message, level=level, users=who, kind="camera")
+        got = web_push.notify(title, message, level=level, users=who, kind="camera", url="/#/cameras")
     except (OSError, ValueError, RuntimeError, sqlite3.Error):
         logger.warning("[Notify] camera push failed", exc_info=True)
         return []

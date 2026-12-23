@@ -5,6 +5,8 @@ import { t } from '../i18n.js';
 import { serverSaid } from '../server-text.js';
 import { showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { canOpen, currentUser } from '../route-access.js';
+import { fileAppActions, isOfficeFile, openFileInApp, renderOfficePreviewCard } from './fm-file-apps.js';
 
 import { formatBytes } from '../format.js';
 import { ICONS, isImageName, isPreviewableName, loadFolderGallery, renderMarkdown } from './viewer-kit.js';
@@ -208,6 +210,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
           <div class="quicklook-btn-group">
             <button type="button" class="quicklook-btn" id="ql-info-toggle" style="display:none;" title="${t('preview.info', 'Photo details & EXIF')}" data-i18n-title="preview.info" aria-label="${t('preview.info', 'Photo details & EXIF')}" data-i18n-aria-label="preview.info" aria-pressed="false">${ICONS.info}</button>
             <button type="button" class="quicklook-btn" id="ql-filmstrip-toggle" style="display:none;" title="${t('preview.filmstrip', 'Toggle Filmstrip')}" data-i18n-title="preview.filmstrip" aria-label="${t('preview.filmstrip', 'Toggle Filmstrip')}" data-i18n-aria-label="preview.filmstrip" aria-pressed="true">${ICONS.filmstrip}</button>
+            <button type="button" class="btn-pill-toggle is-small" id="ql-app-action-btn" hidden></button>
             <button type="button" class="quicklook-btn" id="ql-edit-btn" hidden title="${t('preview.edit', 'Open in Editor')}" data-i18n-title="preview.edit" aria-label="${t('preview.edit', 'Open in Editor')}" data-i18n-aria-label="preview.edit">${ICONS.edit}</button>
             <button type="button" class="quicklook-btn" id="quicklook-copy-btn" title="${t('preview.copy', 'Copy image')}" aria-label="${t('preview.copy', 'Copy image')}">${ICONS.copy}</button>
             <button type="button" class="quicklook-btn" id="ql-download-btn" title="${t('preview.download', 'Download')}" data-i18n-title="preview.download" aria-label="${t('preview.download', 'Download')}" data-i18n-aria-label="preview.download">${ICONS.download}</button>
@@ -300,6 +303,13 @@ function bindModalGlobalEvents(overlay) {
 
   const copyBtn = overlay.querySelector('#quicklook-copy-btn');
   copyBtn?.addEventListener('click', () => triggerCopy());
+  const appActionBtn = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#ql-app-action-btn'));
+  appActionBtn?.addEventListener('click', () => {
+    const targetPath = _currentPath;
+    const act = appActionBtn.dataset.qlAppAct || '';
+    closeFilePreviewModal();
+    if (targetPath && act) openFileInApp(act, targetPath);
+  });
   const editBtn = overlay.querySelector('#ql-edit-btn');
   editBtn?.addEventListener('click', () => {
     const targetPath = _currentPath;
@@ -395,6 +405,13 @@ async function loadCurrentItem() {
   const imgTools = _activePreviewModal.querySelector('#quicklook-image-tools');
   const infoBtn = _activePreviewModal.querySelector('#ql-info-toggle');
   const filmstripBtn = _activePreviewModal.querySelector('#ql-filmstrip-toggle');
+  const appActionTop = /** @type {HTMLButtonElement | null} */ (
+    _activePreviewModal.querySelector('#ql-app-action-btn')
+  );
+  if (appActionTop) {
+    appActionTop.hidden = true;
+    appActionTop.dataset.qlAppAct = '';
+  }
   const editBtnTop = _activePreviewModal.querySelector('#ql-edit-btn');
   if (editBtnTop) editBtnTop.hidden = true;
 
@@ -498,8 +515,24 @@ async function loadCurrentItem() {
       if (imgTools) imgTools.style.display = 'none';
       if (infoBtn) infoBtn.style.display = 'none';
       if (filmstripBtn) filmstripBtn.style.display = 'none';
+      const user = currentUser();
       const editBtnEl = document.getElementById('ql-edit-btn');
-      if (editBtnEl) editBtnEl.hidden = res.type !== 'text';
+      if (editBtnEl) editBtnEl.hidden = res.type !== 'text' || !canOpen('editor', user);
+      const appBtnEl = /** @type {HTMLButtonElement | null} */ (document.getElementById('ql-app-action-btn'));
+      if (appBtnEl) {
+        const actions = fileAppActions(_currentName || '', user);
+        const primary = actions[0] || null;
+        if (primary && !isOfficeFile(_currentName || '')) {
+          appBtnEl.dataset.qlAppAct = primary.act;
+          appBtnEl.textContent = primary.label;
+          appBtnEl.title = primary.label;
+          appBtnEl.setAttribute('aria-label', primary.label);
+          appBtnEl.hidden = false;
+        } else {
+          appBtnEl.hidden = true;
+          appBtnEl.dataset.qlAppAct = '';
+        }
+      }
 
       if (res.type === 'media') {
         await renderMedia(bodyEl, metaEl, res);
@@ -515,6 +548,23 @@ async function loadCurrentItem() {
         } else {
           bodyEl.innerHTML = `<pre class="quicklook-code"><code>${escapeHtml(res.content || '')}</code></pre>`;
         }
+      } else if ((res.type === 'hex' || res.type === 'binary') && isOfficeFile(_currentName || '')) {
+        const ext =
+          String(_currentName || '')
+            .split('.')
+            .pop()
+            ?.toUpperCase() || '';
+        const canDocs = canOpen('docs', user);
+        metaEl.textContent = `${t('ql.office_kind', '{ext} document', { ext })}${szStr}`;
+        renderOfficePreviewCard(bodyEl, {
+          canDocs,
+          onOpenDocs: () => {
+            const targetPath = _currentPath;
+            closeFilePreviewModal();
+            if (targetPath) openFileInApp('open-docs', targetPath);
+          },
+          onDownload: () => triggerDownload(),
+        });
       } else if (res.type === 'hex' && isArchiveName(_currentName)) {
         // an archive is no hex dump to read: say what it is and what to do with it (SET-28)
         metaEl.textContent = `${t('ql.archive_kind', 'Archive')}${szStr}`;

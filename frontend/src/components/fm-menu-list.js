@@ -9,14 +9,15 @@
  */
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
+import { fileAppActions } from './fm-file-apps.js';
 
 /**
  * @typedef {{ act: string, icon: string, label: string, key?: string, danger?: boolean, checked?: boolean }} MenuEntry
  * @typedef {{ icons: MenuEntry[], main: MenuEntry[][], more: MenuEntry[] }} MenuList
  * @typedef {{
  *   item?: any, count?: number, mayWrite?: boolean, links?: boolean, inBin?: boolean, inImage?: boolean,
- *   canTab?: boolean, canMany?: boolean, canIndex?: boolean, favorite?: boolean, compact?: boolean, disc?: boolean,
- *   mod?: string,
+ *   canTab?: boolean, canMany?: boolean, canIndex?: boolean, canSync?: boolean, canEdit?: boolean, canApps?: boolean,
+ *   user?: any, favorite?: boolean, compact?: boolean, disc?: boolean, mod?: string,
  * }} MenuContext
  */
 
@@ -85,9 +86,10 @@ function folderList(c) {
         may && !c.compact && entry('upload-folder', '📂', t('fmup.upload_folder', 'Upload a folder…')),
       ],
     ]),
-    more: [c.canIndex && entry('text-index', '🔎', t('fmmenu.text_index', 'Text search for this folder…'))].filter(
-      Boolean
-    ),
+    more: [
+      c.canSync && entry('sync-folder', '🔄', t('fmmenu.sync_folder', 'Sync this folder…')),
+      c.canIndex && entry('text-index', '🔎', t('fmmenu.text_index', 'Text search for this folder…')),
+    ].filter(Boolean),
   };
 }
 
@@ -128,7 +130,14 @@ export function actionList(c) {
     icons: iconRow(c, one, item),
     main: keep([
       [
-        one && !dir && EDITABLE_RE.test(name) && entry('open-editor', '📝', t('fmmenu.open_editor', 'Open in Editor')),
+        ...(one && !dir && c.canApps !== false
+          ? fileAppActions(name, c.user).map((a) => entry(a.act, a.icon, a.label))
+          : []),
+        one &&
+          !dir &&
+          c.canEdit !== false &&
+          EDITABLE_RE.test(name) &&
+          entry('open-editor', '📝', t('fmmenu.open_editor', 'Open in Editor')),
         one && !dir && c.disc && entry('open-image', '💿', t('fmiso.open_folder', 'Open as folder')),
         dir && entry('new-window', '🪟', t('fm.ctx_new_window', 'Open in a new window')),
         dir && c.canTab && entry('new-tab', '🗂', t('fmtab.ctx_new_tab', 'Open in a new tab')),
@@ -165,6 +174,7 @@ export function actionList(c) {
         entry('photo-import', '🏠', t('fm.ctx_photo_import', 'Bring photos home…')),
       one && dir && entry('icloud-photos', '☁️', t('fm.ctx_icloud_photos', 'Download from iCloud photos…')),
       one && dir && c.links && may && entry('ask-files', '📥', t('fmshr.ask_ctx', 'Ask for files…')),
+      one && dir && c.canSync && entry('sync-folder', '🔄', t('fmmenu.sync_folder', 'Sync this folder…')),
       one && dir && c.canIndex && entry('text-index', '🔎', t('fmmenu.text_index', 'Text search for this folder…')),
     ].filter(Boolean),
   };

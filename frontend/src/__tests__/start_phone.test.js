@@ -279,9 +279,13 @@ describe('entries per person', () => {
     expect(Array.from(pinned.querySelectorAll('.phone-all-open'), (b) => b.dataset.key)).toEqual([
       'fm',
       'photos',
-      'videos',
+      'notes',
+      'docs',
+      'papers',
       'calendar',
-      'kib',
+      'contacts',
+      'sync',
+      'videos',
       'management',
     ]);
     expect(row('containers')).not.toBeNull();
