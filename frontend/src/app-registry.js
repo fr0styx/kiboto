@@ -267,6 +267,7 @@ export const APPS = [
     group: 'installed',
     // listed only for those who may see them, once Frigate is installed (start-model.js mayList)
     keywords: ['frigate', 'cctv', 'doorbell'],
+    route: 'cameras',
     windowId: 'cameras',
   },
   {

@@ -1001,7 +1001,7 @@ async function importIcsFromNasPath(importPath) {
 /**
  * Opens Calendar (or brings it forward), at a day when one is given (a reminder's link, a day
  * clicked on the desktop widget), at its Settings, or importing an `.ics` file from Files.
- * @param {{ day?: string, view?: string, importPath?: string }} [opts]
+ * @param {{ day?: string, view?: string, importPath?: string, action?: string }} [opts]
  */
 export function openCalendarApp(opts = {}) {
   const user = currentUser();
@@ -1034,6 +1034,7 @@ export function openCalendarApp(opts = {}) {
   const ready = load();
   if (!liveTimer) liveTimer = window.setInterval(liveTick, LIVE_MS);
   if (opts?.view === 'settings') ready.then(() => openSettings());
+  if (opts?.action === 'new') ready.then(() => openEditor('', '', state.day));
   // a phone's link to a file on an event (#/calendar/f<id>): the file opens over Calendar
   const link = String(opts?.day || '');
   if (FILE_LINK.test(link)) ready.then(() => F.openLinked(link.slice(1)));

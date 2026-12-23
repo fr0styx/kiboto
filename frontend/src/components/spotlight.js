@@ -82,7 +82,10 @@ export function relabelSpotlight() {
   before.forEach((i) => {
     if (!own.has(i.id)) _spotlightItems.push(i);
   });
-  if (_pages) [..._pages.pageItems(), ..._pages.tabItems(), ..._pages.taskItems()].forEach(registerSpotlightItem); // the page names in the new language
+  if (_pages)
+    [..._pages.pageItems(), ..._pages.tabItems(), ..._pages.taskItems(), ..._pages.quickActionItems()].forEach(
+      registerSpotlightItem
+    ); // the page names in the new language
   if (_settings) registerSpotlightItems(_settings.startItems());
 }
 
@@ -94,7 +97,9 @@ let _settings = null;
 export async function loadSpotlightPages() {
   await loadMatcher();
   if (!_pages) _pages = await import('./spotlight-pages.js');
-  [..._pages.pageItems(), ..._pages.tabItems(), ..._pages.taskItems()].forEach(registerSpotlightItem);
+  [..._pages.pageItems(), ..._pages.tabItems(), ..._pages.taskItems(), ..._pages.quickActionItems()].forEach(
+    registerSpotlightItem
+  );
   if (!_settings) {
     _settings = await import('./settings-search/settings-index.js').catch(() => null);
     if (_settings) registerSpotlightItems(_settings.startItems());
@@ -354,17 +359,10 @@ function askKibItem(query) {
     icon: isPhoto ? '🖼️' : '✨',
     category: 'ai',
     keywords: ['ai', 'rag', cleanPrompt],
-    run: () => {
-      if (typeof window.openManagementWindow === 'function') {
-        // photos: Find photos and files; a question: Ask, which answers (Find shows results only, kibcv-d)
-        window.openManagementWindow('mgmt-sec-ai', isPhoto ? 'mgmt-pane-ai-visual' : 'mgmt-pane-ai-chat');
-        setTimeout(() => {
-          const input = /** @type {HTMLInputElement | null} */ (
-            document.getElementById(isPhoto ? 'ai-rag-query-input' : 'ai-chat-input')
-          );
-          if (input) input.value = cleanPrompt;
-          document.getElementById(isPhoto ? 'btn-ai-rag-ask' : 'btn-ai-chat-send')?.click();
-        }, 80);
+    run: async () => {
+      const openKib = /** @type {any} */ (window).openKibWindow;
+      if (typeof openKib === 'function') {
+        await openKib(isPhoto ? 'mgmt-pane-ai-rag' : 'mgmt-pane-ai-chat', { query: cleanPrompt });
       }
     },
   };

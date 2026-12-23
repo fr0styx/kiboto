@@ -24,7 +24,7 @@ const DOCK_ID = 'cameras';
 export const LIVE_EVERY_MS = 3000;
 const LIVE_URL_SECS = 120; // a live picture's address is used at once
 
-const view = { tab: 'live', label: '', admin: false, cameras: /** @type {string[]} */ ([]), timer: 0, n: 0 };
+const view = { tab: 'live', label: '', admin: false, cameras: /** @type {string[]} */ ([]), timer: 0, n: 0, seq: 0 };
 
 /** A camera's name as people read it: Frigate's names use _ for spaces. */
 export function cameraName(name) {
@@ -36,6 +36,11 @@ export function cameraName(name) {
 export function labelText(label) {
   if (label === 'person') return t('cams.person', 'A person');
   if (label === 'car') return t('cams.car', 'A car');
+  if (label === 'dog') return t('cams.dog', 'A dog');
+  if (label === 'cat') return t('cams.cat', 'A cat');
+  if (label === 'bicycle') return t('cams.bicycle', 'A bicycle');
+  if (label === 'motorcycle') return t('cams.motorcycle', 'A motorcycle');
+  if (label === 'bird') return t('cams.bird', 'A bird');
   return String(label || '');
 }
 
@@ -79,7 +84,7 @@ export function whenText(secs) {
 export function eventsHtml(events, label) {
   const chip = (value, words) =>
     `<button type="button" class="btn-pill-toggle" data-cams-label="${value}" aria-pressed="${label === value}">${escapeHtml(words)}</button>`;
-  const chips = `<div class="cams-chips" role="group" aria-label="${escapeHtml(t('cams.filter', 'Show'))}" data-i18n-aria-label="cams.filter">${chip('', t('cams.all', 'People and cars'))}${chip('person', t('cams.people', 'People'))}${chip('car', t('cams.cars', 'Cars'))}</div>`;
+  const chips = `<div class="cams-chips" role="group" aria-label="${escapeHtml(t('cams.filter', 'Show'))}" data-i18n-aria-label="cams.filter">${chip('', t('cams.all_objects', 'Everything'))}${chip('person', t('cams.people', 'People'))}${chip('car', t('cams.cars', 'Cars'))}${chip('dog', t('cams.dogs', 'Dogs'))}${chip('cat', t('cams.cats', 'Cats'))}${chip('bicycle', t('cams.bicycles', 'Bicycles'))}${chip('motorcycle', t('cams.motorcycles', 'Motorcycles'))}${chip('bird', t('cams.birds', 'Birds'))}</div>`;
   if (!events.length)
     return `${chips}<p class="cams-empty">${escapeHtml(t('cams.no_events', 'Nothing seen lately.'))}</p>`;
   const rows = events
@@ -183,6 +188,7 @@ function markTabs() {
 
 /** Draws the chosen tab. */
 export async function show(tab = view.tab) {
+  const seq = ++view.seq;
   view.tab = tab;
   markTabs();
   const box = body();
@@ -191,14 +197,17 @@ export async function show(tab = view.tab) {
     if (tab === 'events') {
       const q = view.label ? `?label=${view.label}` : '';
       const res = await api.get(`/api/cameras/events${q}`);
+      if (seq !== view.seq) return;
       box.innerHTML = eventsHtml(res?.events || [], view.label);
     } else if (tab === 'settings') {
       const res = await api.get('/api/cameras/viewers');
+      if (seq !== view.seq) return;
       box.innerHTML = settingsHtml(res?.cameras || [], res?.people || []);
     } else {
       box.innerHTML = view.cameras.length ? liveHtml(view.cameras, view.n) : '';
     }
   } catch (err) {
+    if (seq !== view.seq) return;
     box.innerHTML = html`<p class="cams-empty" role="alert">${failed(err)}</p>`;
   }
 }

@@ -2321,6 +2321,7 @@ function renderList() {
               type="button"
               class="ppr-btn is-sm"
               data-ppr-act="load-more"
+              title="${_loadingMore ? t('ppr.loading_more', 'Loading…') : t('ppr.load_more', 'Load more')}"
               ${_loadingMore ? raw('disabled') : raw('')}
             >
               ${_loadingMore ? t('ppr.loading_more', 'Loading…') : t('ppr.load_more', 'Load more')}
@@ -2439,6 +2440,7 @@ function renderList() {
             type="button"
             class="ppr-btn is-sm"
             data-ppr-act="load-more"
+            title="${_loadingMore ? t('ppr.loading_more', 'Loading…') : t('ppr.load_more', 'Load more')}"
             ${_loadingMore ? raw('disabled') : raw('')}
           >
             ${_loadingMore ? t('ppr.loading_more', 'Loading…') : t('ppr.load_more', 'Load more')}
@@ -3929,6 +3931,7 @@ async function importFromNasPath(importPath) {
  * Opens Papers, optionally importing an existing NAS file path directly from Files.
  * @param {{ importPath?: string } | null} [opts]
  */
+/** @param {{ importPath?: string, upload?: boolean } | null} [opts] */
 export async function openPapersApp(opts = null) {
   const user = currentUser();
   if (!user || !canOpen('papers', user)) return;
@@ -3936,8 +3939,11 @@ export async function openPapersApp(opts = null) {
   applyPendingAppState(DOCK_ID);
   renderAll();
   await loadList();
+  if (!isOpen()) return;
   if (opts && typeof opts === 'object' && typeof opts.importPath === 'string' && opts.importPath.trim()) {
     await importFromNasPath(opts.importPath.trim());
+  } else if (opts && typeof opts === 'object' && opts.upload) {
+    /** @type {HTMLInputElement | null} */ (document.getElementById('ppr-upload-file'))?.click();
   }
 }
 

@@ -1849,7 +1849,7 @@ function renderSyncView() {
       <section class="ct-card">
         <div class="ct-card-head">
           <h3 class="ct-card-title">${t('ct.sync_passwords_title', 'Phone passwords')}</h3>
-          <button type="button" class="ct-btn is-sm is-primary" data-ct-act="phone-pass-add" ${canMakePass ? raw('') : raw('disabled')}>
+          <button type="button" class="ct-btn is-sm is-primary" data-ct-act="phone-pass-add" title="${canMakePass ? t('ct.sync_make_password', 'Make phone password') : syncOn ? t('ct.sync_pass_once', 'Type it on the phone now. It is not shown again.') : t('ct.sync_off_tip', 'Turn on phone sync in Calendar settings first.')}" ${canMakePass ? raw('') : raw('disabled')}>
             ${svgIcon('plus', 'is-sm')}<span>${t('ct.sync_make_password', 'Make phone password')}</span>
           </button>
         </div>
@@ -3325,18 +3325,18 @@ async function importContactsFromNasPath(importPath) {
   }
 }
 
-/**
- * Opens Contacts, optionally importing a `.vcf` or `.csv` file path from Files.
- * @param {{ importPath?: string } | null} [opts]
- */
+/** @param {{ importPath?: string, action?: string } | null} [opts] */
 export async function openContactsApp(opts = null) {
   const user = currentUser();
   if (!user || !canOpen('contacts', user)) return;
   showWindow();
   applyPendingAppState(DOCK_ID);
   await loadOverview();
+  if (!isOpen()) return;
   if (opts && typeof opts === 'object' && typeof opts.importPath === 'string' && opts.importPath.trim()) {
     await importContactsFromNasPath(opts.importPath.trim());
+  } else if (opts && typeof opts === 'object' && opts.action === 'new') {
+    startNewDraft();
   }
 }
 

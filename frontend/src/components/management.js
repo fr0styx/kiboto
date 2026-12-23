@@ -823,7 +823,8 @@ export function wireSharesButtons(doc = document) {
 export function initManagement() {
   window.__updateManagementTelemetry = updateManagementTelemetry;
   // the Kib window loads on first use (AI decision 1)
-  /** @type {any} */ (window).openKibWindow = (pane) => import('./kib-window.js').then((m) => m.openKibWindow(pane));
+  /** @type {any} */ (window).openKibWindow = (pane, opts) =>
+    import('./kib-window.js').then((m) => m.openKibWindow(pane, opts));
   if (
     state.isLcdDirect ||
     (typeof window !== 'undefined' && window.location.search.includes('mode=lcd')) ||
@@ -1096,7 +1097,9 @@ export function initManagement() {
     ) {
       if (kibPaneFor(paneId) !== paneId) {
         // Configuration is for people who manage Kib (SET-04)
-        /** @type {any} */ (window).openKibWindow('mgmt-pane-ai-chat'); // Ask Kib is in its own window now (AI decision 1)
+        const target =
+          paneId === 'mgmt-pane-ai-rag' || paneId === 'mgmt-pane-ai-visual' ? 'mgmt-pane-ai-rag' : 'mgmt-pane-ai-chat';
+        /** @type {any} */ (window).openKibWindow(target);
         return;
       }
       fetchAndRenderAiStatus();
