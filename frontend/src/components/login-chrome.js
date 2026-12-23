@@ -1,23 +1,23 @@
 import { ApiError } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
+import { loadLook, lookFor, wallpaperFor } from '../look.js';
 import { escapeHtml } from '../utils.js';
 /**
  * Lazy visual & progressive helpers for the Login and Lock screens (0 bytes on signed-in first load).
- * Handles the top server/transport trust pill, light/dark preview toggle, and Passkey Conditional UI.
+ * Handles the top server/transport trust pill, light/dark preview toggle, theme-synced wallpaper, and Passkey Conditional UI.
  */
 import '../styles/login-chrome-lazy.css';
 import { passkeysAvailable } from '../passkeys-check.js';
+import { collectionFor, collectionPicture } from './look-collections.js';
+import { CHOICE_KEY, LOGIN_BG_KEY, resolvePublicWallpaperUrl, syncLiveLayer } from './wallpapers.js';
 
 let _conditionalPkAbort = null;
-const LOGIN_BG_STORAGE = 'kiboto_login_wallpaper';
-const LOGIN_BG_RE = /^\/wallpapers\/[a-z0-9-]+\.(?:svg|webp)$/;
+const LOGIN_BG_RE =
+  /^(?:\/wallpapers\/[a-z0-9-]+\.(?:svg|webp)|\/api\/wallpapers\/download\/[\w.%!'()*~-]+(?:\?[\w.%=&-]*)?)$/;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0']);
-const BG_CATEGORIES = /** @type {const} */ (['all', 'scenic', 'gradient', 'live', 'cyber', 'oled']);
 
 let _serverLoginBg = '';
-let _bgCatalog = null;
-let _bgActiveCat = 'all';
-let _bgGetLabels = null;
-let _bgDocBound = false;
+let _signinLookListenerBound = false;
 
 function isLocalHost(host) {
   const h = String(host || '').toLowerCase();
@@ -31,19 +31,47 @@ function isLocalHost(host) {
   );
 }
 
-/** Validates a built-in login background URL under /wallpapers/. */
+/** Validates a public pre-auth login background URL (/wallpapers/* or /api/wallpapers/download/*). */
 export function isValidLoginBg(url) {
   return typeof url === 'string' && LOGIN_BG_RE.test(url);
 }
 
-function readStoredLoginBg() {
+function readStorage(key) {
   try {
-    const raw = localStorage.getItem(LOGIN_BG_STORAGE) || '';
-    if (raw === 'none' || isValidLoginBg(raw)) return raw;
+    return localStorage.getItem(key) || '';
   } catch {
-    /* storage unavailable */
+    return '';
   }
-  return '';
+}
+
+/** Resolves the public pre-auth wallpaper URL (or 'none' for theme gradient only) for the sign-in screen. */
+export function resolveLoginWallpaper(username = '') {
+  const activeUrl = readStorage('kiboto_active_wallpaper_url');
+  const personWp = username ? wallpaperFor(username) : null;
+
+  // 1. Explicit Sign-in screen background chosen inside Settings -> Look
+  const rawLoginOverride = personWp ? personWp.loginWp : readStorage(LOGIN_BG_KEY);
+  const resolvedOverride = resolvePublicWallpaperUrl(rawLoginOverride, activeUrl);
+  if (resolvedOverride === 'none' || isValidLoginBg(resolvedOverride)) return resolvedOverride;
+
+  // 2. Follow the user's active desktop / theme wallpaper
+  const rawDesktopChoice = personWp ? personWp.wp : readStorage(CHOICE_KEY);
+  const resolvedDesktop = resolvePublicWallpaperUrl(rawDesktopChoice, activeUrl);
+  if (resolvedDesktop === 'none' || isValidLoginBg(resolvedDesktop)) return resolvedDesktop;
+
+  // 3. Cached public desktop wallpaper URL (never /api/wallpapers/mine/* when signed out)
+  if (!personWp && isValidLoginBg(activeUrl)) return activeUrl;
+
+  // 4. Collection theme's signature wallpaper when a Collection look is active
+  const activeLook = (username && lookFor(username)) || loadLook();
+  if (activeLook?.theme && collectionFor(activeLook.theme)) {
+    return `/wallpapers/${collectionPicture(activeLook.theme)}.webp`;
+  }
+
+  // 5. Server-supplied household built-in preset fallback
+  if (isValidLoginBg(_serverLoginBg)) return _serverLoginBg;
+
+  return 'none';
 }
 
 /** Resolves the best display hostname for the sign-in heading and top trust pill. */
@@ -62,22 +90,13 @@ export function resolveLoginHostname(serverHostname = '') {
   return 'Kiboto';
 }
 
-/** Applies a built-in wallpaper, plain ('none'), or default ('') behind the login screen. */
+/** Applies a public wallpaper URL or plain theme gradient ('none') behind the login screen. */
 export function applyLoginWallpaper(value) {
   const earlyWp = document.getElementById('kiboto-wallpaper-early-style');
   if (earlyWp && earlyWp.parentNode) earlyWp.parentNode.removeChild(earlyWp);
   const wpLayer = document.getElementById('desktop-wallpaper');
   if (!wpLayer) return;
 
-  if (value === 'none') {
-    wpLayer.style.setProperty('background-image', 'none');
-    wpLayer.style.display = 'none';
-    wpLayer.dataset.loginBg = 'none';
-    if (document.documentElement.classList.contains('auth-required')) {
-      document.body?.style.removeProperty('background-image');
-    }
-    return;
-  }
   if (isValidLoginBg(value)) {
     wpLayer.style.display = 'block';
     wpLayer.style.setProperty('background-image', `url('${value}')`);
@@ -85,224 +104,63 @@ export function applyLoginWallpaper(value) {
     wpLayer.style.setProperty('background-position', 'center center');
     wpLayer.style.setProperty('background-repeat', 'no-repeat');
     wpLayer.dataset.loginBg = value;
+    syncLiveLayer(wpLayer, value);
     return;
   }
-  if (_serverLoginBg) {
-    applyLoginWallpaper(_serverLoginBg);
-    return;
-  }
-  if (wpLayer.dataset.loginBg) {
-    wpLayer.style.removeProperty('background-image');
-    wpLayer.style.removeProperty('background-size');
-    wpLayer.style.removeProperty('background-position');
-    wpLayer.style.removeProperty('background-repeat');
-    wpLayer.style.removeProperty('display');
-    delete wpLayer.dataset.loginBg;
+  // Theme gradient only ('none' or empty)
+  wpLayer.style.removeProperty('background-image');
+  wpLayer.style.display = 'none';
+  wpLayer.dataset.loginBg = 'none';
+  syncLiveLayer(wpLayer, '');
+  if (document.documentElement.classList.contains('auth-required')) {
+    document.body?.style.removeProperty('background-image');
   }
 }
 
-/** Applies the server-supplied built-in login background if the browser has no saved choice. */
+/** Records the server-supplied built-in household wallpaper fallback and refreshes the login stage. */
 export function applyServerLoginBg(url) {
   _serverLoginBg = isValidLoginBg(url) ? url : '';
-  if (_serverLoginBg && !readStoredLoginBg() && document.documentElement.classList.contains('auth-required')) {
-    applyLoginWallpaper(_serverLoginBg);
+  if (document.documentElement.classList.contains('auth-required')) {
+    syncLoginWallpaper();
   }
 }
 
-/** Syncs the login-only background layer when the login screen is shown. */
-export function syncLoginWallpaper() {
+/** Syncs the login background layer to the active theme/user wallpaper (or Look override). */
+export function syncLoginWallpaper(username = '') {
+  if (!_signinLookListenerBound) {
+    _signinLookListenerBound = true;
+    KibotoEventBus.on?.('signin:look-changed', (detail) => {
+      if (document.documentElement.classList.contains('auth-required')) {
+        syncLoginWallpaper(detail?.username || '');
+      }
+    });
+  }
   if (!document.documentElement.classList.contains('auth-required')) return;
-  const stored = readStoredLoginBg();
-  if (stored) applyLoginWallpaper(stored);
-  else if (_serverLoginBg) applyLoginWallpaper(_serverLoginBg);
+  const userInput = /** @type {HTMLInputElement | null} */ (document.getElementById('login-username'));
+  const targetUser = username || userInput?.value?.trim() || '';
+  applyLoginWallpaper(resolveLoginWallpaper(targetUser));
 }
 
-/** Closes the background picker and removes login-only wallpaper overrides upon sign-in. */
+/** Removes login-only wallpaper overrides upon sign-in (preserving matching desktop wallpaper to avoid flash). */
 export function clearLoginWallpaperOverride() {
-  closeBgPopover(false);
   const wpLayer = document.getElementById('desktop-wallpaper');
-  const hadLoginBg = Boolean(wpLayer?.dataset?.loginBg || readStoredLoginBg());
-  if (hadLoginBg) {
-    const earlyWp = document.getElementById('kiboto-wallpaper-early-style');
-    if (earlyWp && earlyWp.parentNode) earlyWp.parentNode.removeChild(earlyWp);
+  const activeUrl = readStorage('kiboto_active_wallpaper_url');
+  const loginBg = wpLayer?.dataset?.loginBg || '';
+  const sameAsDesktop = Boolean(loginBg && loginBg !== 'none' && loginBg === activeUrl);
+  const earlyWp = document.getElementById('kiboto-wallpaper-early-style');
+  if (earlyWp && earlyWp.parentNode && !sameAsDesktop) {
+    earlyWp.parentNode.removeChild(earlyWp);
   }
   if (wpLayer && wpLayer.dataset.loginBg) {
-    wpLayer.style.removeProperty('background-image');
-    wpLayer.style.removeProperty('background-size');
-    wpLayer.style.removeProperty('background-position');
-    wpLayer.style.removeProperty('background-repeat');
-    wpLayer.style.removeProperty('display');
     delete wpLayer.dataset.loginBg;
-  }
-}
-
-function closeBgPopover(restoreFocus = false) {
-  const popover = document.getElementById('login-bg-popover');
-  const toggle = document.getElementById('login-bg-toggle');
-  if (popover && !popover.hidden) {
-    popover.hidden = true;
-  }
-  if (toggle) {
-    toggle.setAttribute('aria-expanded', 'false');
-    if (restoreFocus) toggle.focus();
-  }
-}
-
-function renderBgPopover() {
-  const popover = document.getElementById('login-bg-popover');
-  if (!popover || !_bgCatalog) return;
-  const labels = _bgGetLabels ? _bgGetLabels() : {};
-  const stored = readStoredLoginBg();
-
-  const head = document.createElement('div');
-  head.className = 'lgn-bg-head';
-
-  const title = document.createElement('h2');
-  title.id = 'login-bg-title';
-  title.className = 'lgn-bg-title';
-  title.textContent = labels.bgTitle || '';
-
-  const actions = document.createElement('div');
-  actions.className = 'lgn-bg-actions';
-
-  const makeChip = (choice, text, active) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = active ? 'lgn-bg-chip is-active' : 'lgn-bg-chip';
-    btn.dataset.bgChoice = choice;
-    btn.setAttribute('aria-pressed', String(active));
-    btn.textContent = text;
-    btn.addEventListener('click', () => {
-      try {
-        if (choice) localStorage.setItem(LOGIN_BG_STORAGE, choice);
-        else localStorage.removeItem(LOGIN_BG_STORAGE);
-      } catch {
-        /* storage unavailable */
-      }
-      applyLoginWallpaper(choice);
-      renderBgPopover();
-    });
-    return btn;
-  };
-
-  actions.append(
-    makeChip('', labels.bgDefault || '', !stored),
-    makeChip('none', labels.bgPlain || '', stored === 'none')
-  );
-
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.className = 'lgn-bg-close';
-  closeBtn.setAttribute('aria-label', labels.bgClose || '');
-  closeBtn.textContent = '×';
-  closeBtn.addEventListener('click', () => closeBgPopover(true));
-  actions.append(closeBtn);
-
-  head.append(title, actions);
-
-  const cats = document.createElement('div');
-  cats.className = 'lgn-bg-cats';
-  const catLabels = labels.bgCats || {};
-  for (const cat of BG_CATEGORIES) {
-    const active = _bgActiveCat === cat;
-    const pill = document.createElement('button');
-    pill.type = 'button';
-    pill.className = active ? 'lgn-bg-cat is-active' : 'lgn-bg-cat';
-    pill.dataset.bgCat = cat;
-    pill.setAttribute('aria-pressed', String(active));
-    pill.textContent = catLabels[cat] || cat;
-    pill.addEventListener('click', () => {
-      _bgActiveCat = cat;
-      renderBgPopover();
-    });
-    cats.append(pill);
-  }
-
-  const grid = document.createElement('div');
-  grid.className = 'lgn-bg-grid';
-  const list = _bgActiveCat === 'all' ? _bgCatalog : _bgCatalog.filter((wp) => wp.category === _bgActiveCat);
-  for (const wp of list) {
-    const url = `/wallpapers/${wp.file}`;
-    if (!isValidLoginBg(url)) continue;
-    const active = stored === url;
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = active ? 'lgn-bg-tile is-active' : 'lgn-bg-tile';
-    tile.dataset.bgUrl = url;
-    tile.setAttribute('aria-pressed', String(active));
-
-    const img = document.createElement('img');
-    img.className = 'lgn-bg-thumb';
-    img.src = url;
-    img.alt = '';
-    img.loading = 'lazy';
-    img.decoding = 'async';
-
-    const name = document.createElement('span');
-    name.className = 'lgn-bg-name';
-    name.textContent = labels.presetName ? labels.presetName(wp) : wp.fallbackName;
-
-    tile.append(img, name);
-    tile.addEventListener('click', () => {
-      try {
-        localStorage.setItem(LOGIN_BG_STORAGE, url);
-      } catch {
-        /* storage unavailable */
-      }
-      applyLoginWallpaper(url);
-      renderBgPopover();
-    });
-    grid.append(tile);
-  }
-
-  popover.replaceChildren(head, cats, grid);
-}
-
-/** Binds the lazy built-in login background picker button and popover. */
-export function bindLoginBgPicker(getLabels) {
-  _bgGetLabels = getLabels;
-  const toggle = document.getElementById('login-bg-toggle');
-  if (!toggle || toggle.dataset.bound) return;
-  toggle.dataset.bound = '1';
-
-  toggle.addEventListener('click', async () => {
-    const popover = document.getElementById('login-bg-popover');
-    if (!popover) return;
-    if (!popover.hidden) {
-      closeBgPopover(false);
-      return;
+    if (!sameAsDesktop) {
+      wpLayer.style.removeProperty('background-image');
+      wpLayer.style.removeProperty('background-size');
+      wpLayer.style.removeProperty('background-position');
+      wpLayer.style.removeProperty('background-repeat');
+      wpLayer.style.removeProperty('display');
+      syncLiveLayer(wpLayer, '');
     }
-    if (!_bgCatalog) {
-      try {
-        const mod = await import('./wallpaper-presets.js');
-        _bgCatalog = mod.BUILTIN_WALLPAPERS;
-      } catch {
-        return;
-      }
-    }
-    renderBgPopover();
-    popover.hidden = false;
-    toggle.setAttribute('aria-expanded', 'true');
-  });
-
-  if (!_bgDocBound) {
-    _bgDocBound = true;
-    document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      const popover = document.getElementById('login-bg-popover');
-      if (popover && !popover.hidden) {
-        e.preventDefault();
-        closeBgPopover(true);
-      }
-    });
-    document.addEventListener('click', (e) => {
-      const popover = document.getElementById('login-bg-popover');
-      const btn = document.getElementById('login-bg-toggle');
-      if (!popover || popover.hidden) return;
-      const target = /** @type {Node | null} */ (e.target);
-      if (target && (popover.contains(target) || btn?.contains(target))) return;
-      closeBgPopover(false);
-    });
   }
 }
 
@@ -353,10 +211,6 @@ export function paintLoginChrome(labels) {
   );
   if (themeBtn) themeBtn.setAttribute('aria-pressed', String(isLight));
   if (themeLbl) themeLbl.textContent = isLight ? labels.dark : labels.light;
-  if (_bgCatalog) {
-    const popover = document.getElementById('login-bg-popover');
-    if (popover && !popover.hidden) renderBgPopover();
-  }
   syncAltDivider();
 }
 
@@ -378,6 +232,7 @@ export function bindLoginThemeToggle(getLabels) {
         storeLook(next);
         applyLook(next, document);
         paintLoginChrome(getLabels());
+        syncLoginWallpaper();
       })
       .catch(() => {});
   });

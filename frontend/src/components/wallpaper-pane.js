@@ -15,7 +15,9 @@ import { html, raw } from '../html.js';
 import { showToast, showPromptToast, showConfirmToast, showDangerConfirm } from '../toast.js';
 import { escapeHtml } from '../utils.js';
 import { getLanguage, t } from '../i18n.js';
+import { rememberCurrentWallpaper, sanitizePublicWallpaperChoice } from '../look.js';
 import {
+  LOGIN_BG_KEY,
   storeChoice,
   applyGlassSettings,
   applyWallpaperChoice,
@@ -51,9 +53,13 @@ KibotoEventBus.on('wallpaper:set', (e) => {
   syncWallpaperMotionUI(e?.url);
 });
 KibotoEventBus.on('desktop-prefs:applied', (d) => {
-  if ((d?.keys || []).includes(MOTION_KEY)) {
+  const keys = d?.keys || [];
+  if (keys.includes(MOTION_KEY)) {
     syncWallpaperMotionUI();
     if (document.querySelector('.kb-live-wp')) import('./wallpaper-live.js').then((m) => m.syncLiveWallpaperState());
+  }
+  if (keys.includes(LOGIN_BG_KEY)) {
+    syncLoginBgSelect(_view.files || []);
   }
 });
 
@@ -471,6 +477,7 @@ export function showWallpaperList(files, active, version, view = {}) {
     selectDropdown.value = pic && !pic.own ? pic.name : '';
   }
   syncUploadControls(view);
+  syncLoginBgSelect(files);
   renderWallpaperGallery(files, active, version, view);
 }
 
@@ -555,6 +562,7 @@ export function initWallpaperPane() {
   loadWallpapers({ force: true });
   initWallpaperReadabilityControls();
   initWallpaperMotionControls();
+  initLoginBgControls();
   initGlassControls();
 
   if (_wallpapersInitialized) return;
@@ -976,5 +984,75 @@ export function initWallpaperMotionControls() {
       setWallpaperMotion(el.dataset.wpMotion);
     });
     el.addEventListener('keydown', onWallpaperMotionKey);
+  });
+}
+
+/** Reads the person's stored Sign-in screen background choice ('' = same as desktop, 'none', 'preset:id', 'shared:name'). */
+export function readLoginBgChoice() {
+  try {
+    return sanitizePublicWallpaperChoice(localStorage.getItem(LOGIN_BG_KEY) || '');
+  } catch {
+    return '';
+  }
+}
+
+/** Saves the person's Sign-in screen background choice and syncs it to their account. */
+export function setLoginBgChoice(raw) {
+  const clean = sanitizePublicWallpaperChoice(raw);
+  try {
+    if (clean) localStorage.setItem(LOGIN_BG_KEY, clean);
+    else localStorage.removeItem(LOGIN_BG_KEY);
+  } catch {
+    /* storage blocked */
+  }
+  rememberCurrentWallpaper({ loginWp: clean });
+  KibotoEventBus.emit('desktop-prefs:changed');
+  if (!clean) {
+    showToast(t('look.login_bg_toast_same', 'Sign-in screen now matches your desktop wallpaper'), 'info');
+  } else if (clean === 'none') {
+    showToast(t('look.login_bg_toast_plain', 'Sign-in screen set to theme gradient'), 'info');
+  } else {
+    showToast(t('look.login_bg_toast_set', 'Sign-in screen background updated'), 'success');
+  }
+}
+
+/** Populates and syncs the Sign-in screen background <select> inside Settings -> Look -> Wallpaper. */
+export function syncLoginBgSelect(files = _view.files || []) {
+  const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('wallpaper-login-bg-select'));
+  if (!select) return;
+  const current = readLoginBgChoice();
+  const frag = document.createDocumentFragment();
+  frag.append(
+    new Option(t('look.login_bg_same', 'Same as desktop'), ''),
+    new Option(t('look.login_bg_plain', 'Theme gradient only'), 'none')
+  );
+  if (Array.isArray(files) && files.length) {
+    const sharedGroup = document.createElement('optgroup');
+    sharedGroup.label = t('look.login_bg_group_shared', 'Shared wallpapers');
+    for (const f of files) {
+      sharedGroup.append(new Option(f, `shared:${f}`));
+    }
+    frag.append(sharedGroup);
+  }
+  const builtinGroup = document.createElement('optgroup');
+  builtinGroup.label = t('look.login_bg_group_builtin', 'Built-in wallpapers');
+  for (const wp of BUILTIN_WALLPAPERS) {
+    builtinGroup.append(new Option(t(wp.nameKey, wp.fallbackName), `preset:${wp.id}`));
+  }
+  frag.append(builtinGroup);
+  select.replaceChildren(frag);
+  const hasMatch = Array.from(select.options).some((o) => o.value === current);
+  select.value = hasMatch ? current : '';
+}
+
+/** Binds the Sign-in screen background selector inside Settings -> Look -> Wallpaper. */
+export function initLoginBgControls() {
+  const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('wallpaper-login-bg-select'));
+  if (!select) return;
+  syncLoginBgSelect(_view.files || []);
+  if (select.dataset.loginBgBound) return;
+  select.dataset.loginBgBound = '1';
+  select.addEventListener('change', () => {
+    setLoginBgChoice(select.value);
   });
 }

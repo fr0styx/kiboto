@@ -34,18 +34,15 @@ vi.mock('../components/session.js', () => ({
 }));
 vi.mock('../components/setup-wizard-gate.js', () => ({ openSetupWizard: vi.fn() }));
 vi.mock('../components/sso.js', () => ({ initSsoLogin: vi.fn(async () => true) }));
-vi.mock('../look.js', () => ({
-  loadLook: vi.fn(() => ({
-    mode: 'dark',
-    theme: 'lagoon',
-    tint: 0,
-    trueBlack: false,
-    accent: '',
-    wallpaperAccent: false,
-  })),
-  storeLook: vi.fn(),
-  applyLook: vi.fn(),
-}));
+vi.mock('../look.js', async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    applyLook: vi.fn(),
+    storeLook: vi.fn(),
+    bindSigninLook: vi.fn(),
+  };
+});
 
 const ROOT = process.cwd();
 const readFile = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -105,21 +102,15 @@ const FULL_DOM = `
         <a href="#" id="mfa-back-btn">Back</a>
       </div>
     </main>
-    <div class="lgn-utility-wrap">
-      <div id="login-bg-popover" class="lgn-bg-popover" role="dialog" aria-labelledby="login-bg-title" hidden></div>
-      <footer id="login-utility-bar">
-        <select id="login-lang-select" class="language-picker-select">
-          <option value="en">English</option>
-          <option value="de">Deutsch</option>
-        </select>
-        <button type="button" id="login-theme-toggle" aria-pressed="false">
-          <span id="login-theme-label">Light</span>
-        </button>
-        <button type="button" id="login-bg-toggle" aria-expanded="false" aria-controls="login-bg-popover">
-          <span id="login-bg-label">Background</span>
-        </button>
-      </footer>
-    </div>
+    <footer id="login-utility-bar">
+      <select id="login-lang-select" class="language-picker-select">
+        <option value="en">English</option>
+        <option value="de">Deutsch</option>
+      </select>
+      <button type="button" id="login-theme-toggle" aria-pressed="false">
+        <span id="login-theme-label">Light</span>
+      </button>
+    </footer>
   </div>
   <div id="lock-overlay" style="display: none;">
     <div class="lck-div1">
@@ -472,75 +463,108 @@ describe('Login & Lock interactive fixes', () => {
     );
   });
 
-  it('opens lazy built-in login background picker, persists choice, supports Plain/Default, and clears on sign-in', async () => {
+  it('removes the login background picker and mirrors active desktop or collection theme wallpaper unless overridden in Look', async () => {
+    const html = readFile('frontend/index.html');
+    expect(html).not.toContain('id="login-bg-toggle"');
+    expect(html).not.toContain('id="login-bg-popover"');
+
     document.documentElement.classList.add('auth-required');
+    localStorage.setItem('kiboto_wallpaper_choice', 'preset:scenic-pine-fjord');
     await A.updateLoginChrome();
+    expect(document.getElementById('desktop-wallpaper').style.backgroundImage).toContain(
+      '/wallpapers/scenic-pine-fjord.webp'
+    );
 
-    const toggle = document.getElementById('login-bg-toggle');
-    const popover = document.getElementById('login-bg-popover');
-    expect(popover.hidden).toBe(true);
+    // Collection theme uses its signature collection wallpaper when no explicit wallpaper choice is stored
+    localStorage.removeItem('kiboto_wallpaper_choice');
+    localStorage.removeItem('kiboto_active_wallpaper_url');
+    localStorage.setItem('kiboto_look', JSON.stringify({ theme: 'snow', mode: 'light' }));
+    await A.updateLoginChrome();
+    expect(document.getElementById('desktop-wallpaper').style.backgroundImage).toContain(
+      '/wallpapers/scenic-collection-snow.webp'
+    );
 
-    toggle.click();
-    await vi.waitFor(() => expect(popover.hidden).toBe(false));
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    // Explicit Look Sign-in screen override takes precedence over desktop/theme wallpaper
+    localStorage.setItem('kiboto_login_wallpaper', 'preset:gradient-lagoon-silk');
+    await A.updateLoginChrome();
+    expect(document.getElementById('desktop-wallpaper').style.backgroundImage).toContain(
+      '/wallpapers/gradient-lagoon-silk.svg'
+    );
 
-    // Category filter pills present and filter tiles
-    const catBtn = /** @type {HTMLElement} */ (popover.querySelector('[data-bg-cat="gradient"]'));
-    expect(catBtn).not.toBeNull();
-    catBtn.click();
-    const tiles = popover.querySelectorAll('.lgn-bg-tile');
-    expect(tiles.length).toBeGreaterThan(0);
-
-    // Pick a built-in wallpaper
-    const firstTile = /** @type {HTMLElement} */ (tiles[0]);
-    const pickedUrl = firstTile.dataset.bgUrl;
-    firstTile.click();
-    expect(localStorage.getItem('kiboto_login_wallpaper')).toBe(pickedUrl);
-    expect(document.getElementById('desktop-wallpaper').style.backgroundImage).toContain(pickedUrl);
-    expect(popover.querySelector(`[data-bg-url="${pickedUrl}"]`).getAttribute('aria-pressed')).toBe('true');
-
-    // Plain chip sets 'none'
-    /** @type {HTMLElement} */ (popover.querySelector('[data-bg-choice="none"]')).click();
-    expect(localStorage.getItem('kiboto_login_wallpaper')).toBe('none');
+    // Plain override ('none') shows theme gradient only
+    localStorage.setItem('kiboto_login_wallpaper', 'none');
+    await A.updateLoginChrome();
     expect(document.getElementById('desktop-wallpaper').style.display).toBe('none');
 
-    // Default chip clears kiboto_login_wallpaper
-    /** @type {HTMLElement} */ (popover.querySelector('[data-bg-choice=""]')).click();
-    expect(localStorage.getItem('kiboto_login_wallpaper')).toBeNull();
-
-    // Pick again then test Escape closes popover
-    /** @type {HTMLElement} */ (popover.querySelector('.lgn-bg-tile')).click();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    expect(popover.hidden).toBe(true);
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-
-    // Reopen and verify finishSignIn closes popover and removes login-only wallpaper override
-    toggle.click();
-    await vi.waitFor(() => expect(popover.hidden).toBe(false));
+    // Signing in clears divergent login-only wallpaper override cleanly
+    localStorage.setItem('kiboto_login_wallpaper', 'preset:gradient-lagoon-silk');
+    await A.updateLoginChrome();
     A.finishSignIn({ status: 'ok', token: 'tok' });
-    expect(popover.hidden).toBe(true);
     expect(document.getElementById('desktop-wallpaper').dataset.loginBg).toBeUndefined();
     expect(document.getElementById('desktop-wallpaper').style.backgroundImage).toBe('');
   });
 
-  it('paints saved login wallpaper on Frame 0 in index.html head script and suppresses when plain', () => {
+  it('lets users choose a separate Sign-in screen background from Settings -> Look and remembers it per person', async () => {
+    const { initLoginBgControls, syncLoginBgSelect } = await import('../components/wallpaper-pane.js');
+    const { setLookOwner, wallpaperFor } = await import('../look.js');
+    setLookOwner('alice');
+
+    const sel = document.createElement('select');
+    sel.id = 'wallpaper-login-bg-select';
+    document.body.appendChild(sel);
+
+    initLoginBgControls();
+    syncLoginBgSelect(['family.webp']);
+    expect(Array.from(sel.options).map((o) => o.value)).toContain('shared:family.webp');
+    expect(Array.from(sel.options).map((o) => o.value)).toContain('preset:scenic-alpine-lake');
+
+    sel.value = 'preset:scenic-alpine-lake';
+    sel.dispatchEvent(new Event('change'));
+    expect(localStorage.getItem('kiboto_login_wallpaper')).toBe('preset:scenic-alpine-lake');
+    expect(wallpaperFor('alice')?.loginWp).toBe('preset:scenic-alpine-lake');
+
+    sel.value = '';
+    sel.dispatchEvent(new Event('change'));
+    expect(localStorage.getItem('kiboto_login_wallpaper')).toBeNull();
+    expect(wallpaperFor('alice')?.loginWp).toBe('');
+  });
+
+  it('paints active theme/desktop or Look login wallpaper on Frame 0 and skips private mine URLs pre-auth', () => {
     const html = readFile('frontend/index.html');
     const headScript = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-    document.head.innerHTML = '<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0a1113">';
-    document.documentElement.className = '';
+    const runHead = () => {
+      document.head.innerHTML = '<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0a1113">';
+      document.documentElement.className = '';
+      new Function(headScript)();
+    };
+
+    // 1. Explicit Look login override (preset:id)
     localStorage.clear();
-    localStorage.setItem('kiboto_login_wallpaper', '/wallpapers/gradient-lagoon-silk.svg');
-    new Function(headScript)();
+    localStorage.setItem('kiboto_login_wallpaper', 'preset:gradient-lagoon-silk');
+    runHead();
     expect(document.getElementById('kiboto-wallpaper-early-style')?.textContent).toContain(
       '/wallpapers/gradient-lagoon-silk.svg'
     );
 
-    // Plain ('none') suppresses early wallpaper even if desktop wallpaper was cached
-    document.getElementById('kiboto-wallpaper-early-style')?.remove();
-    document.documentElement.className = '';
+    // 2. Plain ('none') suppresses early wallpaper even if desktop wallpaper was cached
+    localStorage.clear();
     localStorage.setItem('kiboto_active_wallpaper_url', '/wallpapers/scenic-alpine-lake.webp');
     localStorage.setItem('kiboto_login_wallpaper', 'none');
-    new Function(headScript)();
+    runHead();
+    expect(document.getElementById('kiboto-wallpaper-early-style')).toBeNull();
+
+    // 3. Default follows active Collection theme when no explicit wallpaper is set
+    localStorage.clear();
+    localStorage.setItem('kiboto_look', JSON.stringify({ theme: 'tide', mode: 'dark' }));
+    runHead();
+    expect(document.getElementById('kiboto-wallpaper-early-style')?.textContent).toContain(
+      '/wallpapers/scenic-collection-tide.webp'
+    );
+
+    // 4. Never requests private /api/wallpapers/mine/* pre-auth (avoids 401 on sign-in)
+    localStorage.clear();
+    localStorage.setItem('kiboto_active_wallpaper_url', '/api/wallpapers/mine/private.jpg?v=1');
+    runHead();
     expect(document.getElementById('kiboto-wallpaper-early-style')).toBeNull();
   });
 

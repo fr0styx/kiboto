@@ -210,7 +210,7 @@ body.theme-light .user-profile-flyout {
 body.theme-light #login-overlay,
 body.theme-light #lock-overlay {
   background:
-    radial-gradient(ellipse 75% 65% at 50% 42%, rgba(var(--role-n1-rgb), 0.34), rgba(var(--role-n2-rgb), 0.68));
+    radial-gradient(ellipse 78% 68% at 50% 44%, rgba(var(--role-n1-rgb), 0.18), rgba(var(--role-n2-rgb), 0.48));
 }
 body.theme-light #login-overlay .lgn-div1,
 body.theme-light #lock-overlay .lck-div1 {

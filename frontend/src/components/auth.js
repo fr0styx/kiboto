@@ -78,19 +78,6 @@ function loginLabels() {
     light: t('login.theme_light', 'Light'),
     showPw: t('login.show_password', 'Show password'),
     hidePw: t('login.hide_password', 'Hide password'),
-    bgTitle: t('login.bg_title', 'Sign-in background'),
-    bgDefault: t('login.bg_default', 'Default'),
-    bgPlain: t('login.bg_plain', 'Plain'),
-    bgClose: t('login.bg_close', 'Close'),
-    bgCats: {
-      all: t('login.bg_cat_all', 'All'),
-      scenic: t('login.bg_cat_scenic', 'Scenic'),
-      gradient: t('login.bg_cat_gradient', 'Gradients'),
-      live: t('login.bg_cat_live', 'Live'),
-      cyber: t('login.bg_cat_neon', 'Neon'),
-      oled: t('login.bg_cat_black', 'Black'),
-    },
-    presetName: (wp) => t(wp.nameKey, wp.fallbackName),
   };
 }
 
@@ -116,7 +103,6 @@ export function updateLoginChrome() {
   if (_chromeMod) {
     _chromeMod.paintLoginChrome(loginLabels());
     _chromeMod.bindLoginThemeToggle(loginLabels);
-    _chromeMod.bindLoginBgPicker(loginLabels);
     _chromeMod.syncLoginWallpaper();
     return Promise.resolve();
   }
@@ -124,7 +110,6 @@ export function updateLoginChrome() {
     .then((m) => {
       m.paintLoginChrome(loginLabels());
       m.bindLoginThemeToggle(loginLabels);
-      m.bindLoginBgPicker(loginLabels);
       m.syncLoginWallpaper();
     })
     .catch(() => {});
