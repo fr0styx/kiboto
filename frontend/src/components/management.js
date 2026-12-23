@@ -5,6 +5,7 @@ import {
   isManagementDomReady,
   isManagementSectionReady,
   onManagementDom,
+  prefetchManagementSection,
   resolveLazySectionId,
 } from '../management-dom.js';
 import { syncWidgetSettingsUI } from './widgets.js';
@@ -169,9 +170,9 @@ export function watchSubnavScroll(pane) {
     // pane sends no scroll event: the strip stayed clear over the text under it
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sized).observe(pane);
   }
-  stripPadding(pane);
   update();
-  requestAnimationFrame(update); // after a jump to a section in the same turn
+  // Defer offsetHeight read in stripPadding so showSection() never forces synchronous layout
+  requestAnimationFrame(sized);
 }
 
 /** The window's title icon: the page's own from the sidebar (Kib's face for Kib), Settings' on the
@@ -1260,9 +1261,11 @@ export function initManagement() {
 
     const currentEntry = highlightEntry(targetId, scrollTo ? askedPart : desiredSubPane);
     if (currentEntry && typeof currentEntry.scrollIntoView === 'function') {
-      try {
-        currentEntry.scrollIntoView({ behavior: smoothScroll(), inline: 'center', block: 'nearest' });
-      } catch (_) {}
+      requestAnimationFrame(() => {
+        try {
+          currentEntry.scrollIntoView({ behavior: smoothScroll(), inline: 'center', block: 'nearest' });
+        } catch (_) {}
+      });
     }
 
     let sectionName = t('mgmt.title', 'Settings');
@@ -1416,13 +1419,26 @@ export function initManagement() {
     wireTablists(scope);
   });
 
+  const sidebarEl = /** @type {HTMLElement | null} */ (
+    document.getElementById('mgmt-sidebar') || document.querySelector('.mgmt-sidebar')
+  );
+  if (sidebarEl && sidebarEl.dataset.kbPrefetchBound !== '1') {
+    sidebarEl.dataset.kbPrefetchBound = '1';
+    const warmSidebarTarget = (e) => {
+      const item = /** @type {HTMLElement | null} */ (
+        e.target instanceof Element ? e.target.closest('.mgmt-sidebar-item[data-mgmt-target]') : null
+      );
+      const targetId = item?.dataset.mgmtTarget;
+      if (targetId && isLazyManagementSection(targetId) && !isManagementSectionReady(targetId)) {
+        prefetchManagementSection(targetId);
+      }
+    };
+    sidebarEl.addEventListener('pointerenter', warmSidebarTarget, { capture: true, passive: true });
+    sidebarEl.addEventListener('pointerdown', warmSidebarTarget, { passive: true });
+  }
+
   document.querySelectorAll('.mgmt-sidebar-item').forEach((item) => {
     item.addEventListener('click', () => {
-      if (typeof item.scrollIntoView === 'function') {
-        try {
-          item.scrollIntoView({ behavior: smoothScroll(), inline: 'center', block: 'nearest' });
-        } catch (_) {}
-      }
       const targetId = item.dataset.mgmtTarget;
       if (item.dataset.mgmtAction === 'files') {
         if (typeof window.openFileManager === 'function') window.openFileManager();

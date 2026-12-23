@@ -648,8 +648,40 @@ export function attachTouchScrubRail(railEl, opts) {
 
   let scrubbing = false;
   let lastLetter = '';
+  let moveRaf = 0;
+  let pendingClientY = 0;
+  /** @type {Array<{ el: HTMLElement, top: number, bottom: number, height: number, letter: string }>} */
+  let cachedItems = [];
+  /** @type {{ top: number, height: number } | null} */
+  let cachedRailRect = null;
   /** @type {HTMLDivElement | null} */
   let bubbleEl = null;
+
+  const cancelMoveRaf = () => {
+    if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
+    moveRaf = 0;
+  };
+
+  const clearCache = () => {
+    cachedItems = [];
+    cachedRailRect = null;
+  };
+
+  const cacheGeometry = () => {
+    const items = /** @type {HTMLElement[]} */ ([...railEl.querySelectorAll(itemSelector)]);
+    cachedItems = items.map((el) => {
+      const rect = el.getBoundingClientRect();
+      return {
+        el,
+        top: rect.top,
+        bottom: rect.bottom,
+        height: rect.height,
+        letter: el.getAttribute(letterAttr) || (el.textContent || '').trim(),
+      };
+    });
+    const r = railEl.getBoundingClientRect();
+    cachedRailRect = { top: r.top, height: r.height };
+  };
 
   const showBubble = (letter) => {
     if (!document.body) return;
@@ -672,28 +704,21 @@ export function attachTouchScrubRail(railEl, opts) {
 
   /** @param {number} clientY */
   const pickAtY = (clientY) => {
-    const items = /** @type {HTMLElement[]} */ ([...railEl.querySelectorAll(itemSelector)]);
-    if (!items.length) return null;
-    for (const item of items) {
-      const rect = item.getBoundingClientRect();
-      if (rect.height > 0 && clientY >= rect.top && clientY <= rect.bottom) {
-        return item;
+    if (!cachedItems.length) return null;
+    for (const entry of cachedItems) {
+      if (entry.height > 0 && clientY >= entry.top && clientY <= entry.bottom) {
+        return entry;
       }
     }
-    const railRect = railEl.getBoundingClientRect();
-    if (railRect.height > 0) {
-      const ratio = Math.max(0, Math.min(0.999, (clientY - railRect.top) / railRect.height));
-      return items[Math.floor(ratio * items.length)] || items[0];
+    if (cachedRailRect && cachedRailRect.height > 0) {
+      const ratio = Math.max(0, Math.min(0.999, (clientY - cachedRailRect.top) / cachedRailRect.height));
+      return cachedItems[Math.floor(ratio * cachedItems.length)] || cachedItems[0];
     }
-    return items[0];
+    return cachedItems[0];
   };
 
-  /** @param {PointerEvent} e */
-  const handlePoint = (e) => {
-    const direct = e.target instanceof Element ? e.target.closest(itemSelector) : null;
-    const item = e.type === 'pointerdown' && direct instanceof HTMLElement ? direct : pickAtY(e.clientY);
-    if (!item) return;
-    const letter = item.getAttribute(letterAttr) || (item.textContent || '').trim();
+  /** @param {HTMLElement} item @param {string} letter */
+  const selectEntry = (item, letter) => {
     if (!letter) return;
     showBubble(letter);
     if (letter !== lastLetter) {
@@ -705,8 +730,10 @@ export function attachTouchScrubRail(railEl, opts) {
   /** @param {PointerEvent} e */
   const onPointerDown = (e) => {
     if (e.button !== undefined && e.button !== 0) return;
+    cancelMoveRaf();
     scrubbing = true;
     lastLetter = '';
+    cacheGeometry();
     if (typeof railEl.setPointerCapture === 'function' && e.pointerId !== undefined) {
       try {
         railEl.setPointerCapture(e.pointerId);
@@ -714,20 +741,38 @@ export function attachTouchScrubRail(railEl, opts) {
         // ignore if synthetic pointerId cannot be captured
       }
     }
-    handlePoint(e);
+    const direct = e.target instanceof Element ? e.target.closest(itemSelector) : null;
+    if (direct instanceof HTMLElement) {
+      const letter = direct.getAttribute(letterAttr) || (direct.textContent || '').trim();
+      selectEntry(direct, letter);
+      return;
+    }
+    const picked = pickAtY(e.clientY);
+    if (picked) selectEntry(picked.el, picked.letter);
   };
 
   /** @param {PointerEvent} e */
   const onPointerMove = (e) => {
     if (!scrubbing) return;
-    handlePoint(e);
+    pendingClientY = e.clientY;
+    if (moveRaf) return;
+    const run = () => {
+      moveRaf = 0;
+      if (!scrubbing) return;
+      const picked = pickAtY(pendingClientY);
+      if (picked) selectEntry(picked.el, picked.letter);
+    };
+    if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(run);
+    else run();
   };
 
   /** @param {PointerEvent} e */
   const onPointerEnd = (e) => {
     if (!scrubbing) return;
+    cancelMoveRaf();
     scrubbing = false;
     lastLetter = '';
+    clearCache();
     if (typeof railEl.releasePointerCapture === 'function' && e.pointerId !== undefined) {
       try {
         railEl.releasePointerCapture(e.pointerId);
@@ -744,6 +789,9 @@ export function attachTouchScrubRail(railEl, opts) {
   railEl.addEventListener('pointercancel', onPointerEnd);
 
   return () => {
+    cancelMoveRaf();
+    scrubbing = false;
+    clearCache();
     railEl.removeEventListener('pointerdown', onPointerDown);
     railEl.removeEventListener('pointermove', onPointerMove);
     railEl.removeEventListener('pointerup', onPointerEnd);

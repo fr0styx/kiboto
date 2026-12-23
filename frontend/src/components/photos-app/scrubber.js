@@ -83,9 +83,40 @@ export function mountScrubber(host, api) {
   const thumb = /** @type {HTMLElement} */ (host.querySelector('[data-pa-thumb]'));
   const bubble = /** @type {HTMLElement} */ (host.querySelector('[data-pa-bubble]'));
   const opts = { signal: api.signal };
-  const height = () => rail.clientHeight || 400;
+  thumb.style.top = '0';
+  bubble.style.top = '0';
+  let railHeight = rail.clientHeight || 0;
+  const ro =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver((entries) => {
+          const h = entries[0]?.contentRect?.height || rail.clientHeight || 0;
+          if (h > 0) railHeight = h;
+        })
+      : null;
+  ro?.observe(rail);
+  const height = () => {
+    if (railHeight > 0) return railHeight;
+    const h = rail.clientHeight;
+    if (h > 0) railHeight = h;
+    return railHeight || 400;
+  };
   let now = 0;
   let dragging = false;
+  let lastYear = /** @type {string | null} */ (null);
+  let moveRaf = 0;
+  let pendingClientY = 0;
+  const cancelMoveRaf = () => {
+    if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
+    moveRaf = 0;
+  };
+  api.signal.addEventListener(
+    'abort',
+    () => {
+      ro?.disconnect();
+      cancelMoveRaf();
+    },
+    { once: true }
+  );
 
   const monthAt = (/** @type {number} */ y) => {
     const list = api.months();
@@ -93,9 +124,9 @@ export function mountScrubber(host, api) {
     while (i < list.length - 1 && list[i + 1].top <= y) i++;
     return i;
   };
-  const yOf = (/** @type {MouseEvent} */ e) => {
+  const yAt = (/** @type {number} */ clientY) => {
     const r = rail.getBoundingClientRect();
-    return Math.min(Math.max(e.clientY - r.top, 0), height());
+    return Math.min(Math.max(clientY - r.top, 0), height());
   };
   const show = (/** @type {number} */ y) => {
     const list = api.months();
@@ -103,21 +134,22 @@ export function mountScrubber(host, api) {
     const m = list[monthAt(at)];
     if (!m) return at;
     bubble.textContent = api.title(m.key);
-    bubble.style.top = `${Math.round(y)}px`;
+    bubble.style.transform = `translate3d(0, ${Math.round(y)}px, 0) translateY(-50%)`;
     bubble.hidden = false;
     return at;
   };
-  const drag = (/** @type {PointerEvent} */ e) => {
-    api.jump(show(yOf(e)));
+  const dragAt = (/** @type {number} */ clientY) => {
+    api.jump(show(yAt(clientY)));
   };
 
   rail.addEventListener(
     'pointerdown',
     (e) => {
+      cancelMoveRaf();
       dragging = true;
       rail.classList.add('is-dragging');
       rail.setPointerCapture?.(e.pointerId);
-      drag(e);
+      dragAt(e.clientY);
       e.preventDefault();
     },
     opts
@@ -125,12 +157,21 @@ export function mountScrubber(host, api) {
   rail.addEventListener(
     'pointermove',
     (e) => {
-      if (dragging) drag(e);
-      else show(yOf(e));
+      pendingClientY = e.clientY;
+      if (moveRaf) return;
+      const run = () => {
+        moveRaf = 0;
+        if (api.signal.aborted) return;
+        if (dragging) dragAt(pendingClientY);
+        else show(yAt(pendingClientY));
+      };
+      if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(run);
+      else run();
     },
     opts
   );
   const end = () => {
+    cancelMoveRaf();
     dragging = false;
     rail.classList.remove('is-dragging');
     bubble.hidden = true;
@@ -157,6 +198,7 @@ export function mountScrubber(host, api) {
     /** Draws the year labels again (the months' places changed). */
     marks() {
       const list = api.months();
+      lastYear = null;
       rail.setAttribute('aria-valuemax', String(Math.max(0, list.length - 1)));
       years.innerHTML = String(
         html`${yearMarks(list, api.total(), height()).map(
@@ -176,11 +218,14 @@ export function mountScrubber(host, api) {
       rail.setAttribute('aria-valuenow', String(i));
       if (m) rail.setAttribute('aria-valuetext', api.title(m.key));
       const year = m ? m.key.slice(0, 4) : '';
-      years.querySelectorAll('[data-year]').forEach((el) => {
-        el.classList.toggle('is-now', /** @type {HTMLElement} */ (el).dataset.year === year);
-      });
+      if (year !== lastYear) {
+        lastYear = year;
+        years.querySelectorAll('[data-year]').forEach((el) => {
+          el.classList.toggle('is-now', /** @type {HTMLElement} */ (el).dataset.year === year);
+        });
+      }
       const total = api.total();
-      thumb.style.top = `${Math.round(total > 0 ? (y / total) * height() : 0)}px`;
+      thumb.style.transform = `translate3d(0, ${Math.round(total > 0 ? (y / total) * height() : 0)}px, 0)`;
     },
   };
 }

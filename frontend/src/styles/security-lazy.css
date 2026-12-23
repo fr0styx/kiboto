@@ -868,6 +868,15 @@
   gap: 12px;
   padding: 10px 4px;
   border-top: 1px solid var(--kb-line-6);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+@supports not (content-visibility: auto) {
+  .sechub-list-item,
+  .sechub-check-item {
+    contain: layout style paint;
+  }
 }
 
 .sechub-list-item:first-child {
@@ -1046,6 +1055,8 @@
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
 }
 
 .sechub-check-top {
