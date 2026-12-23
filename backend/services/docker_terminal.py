@@ -191,7 +191,7 @@ def _default_idle_timeout() -> int:
 
     try:
         return int(host_terminal.load_settings().get("idle_timeout_seconds") or host_terminal.DEFAULT_IDLE_TIMEOUT)
-    except Exception:
+    except (OSError, ValueError, TypeError):
         ignored("backend.services.docker_terminal._default_idle_timeout")
         return 900
 

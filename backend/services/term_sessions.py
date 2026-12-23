@@ -939,12 +939,14 @@ class Broker:
                 continue
             viewers = list(s.viewers.values())
             alive_viewer = False
+            session_revoked: list[Viewer] = []
             for v in viewers:
                 if v.sign_in_token and _is_ok(v.sign_in_token):
                     alive_viewer = True
                 elif v.sign_in_token:
-                    revoked_viewers.append(v)
+                    session_revoked.append(v)
             if alive_viewer:
+                revoked_viewers.extend(session_revoked)
                 continue
             doomed.append(s.id)
         for v in revoked_viewers:
