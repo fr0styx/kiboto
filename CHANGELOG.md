@@ -542,6 +542,8 @@ Updates: when running light machines hold back an update of the Kiboto container
 
 Security hardening from code review: light machines.
 
+Light machines: Add a desktop works on a machine stored on an ext4 pool, and says in plain words what stopped an install inside the machine.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

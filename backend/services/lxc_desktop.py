@@ -34,7 +34,7 @@ from typing import Any
 
 from backend import door
 from backend.config import logger
-from backend.services import lxc_host, lxc_machines, lxc_rules
+from backend.services import lxc_disks, lxc_host, lxc_machines, lxc_rules
 from backend.services.lxc_rules import Refused
 
 DISTROS = lxc_machines.DESKTOP_DISTROS
@@ -137,6 +137,10 @@ def _must(name: str, argv: list[str], step: str, data: bytes | None = None) -> s
         # what the program said goes to the log only for steps that never see a password
         if data is None:
             logger.warning("[Light machines] %s: %s failed: %s", name, argv[0], text[-300:])
+        if rc == TIMED_OUT:
+            raise DesktopError("failed", f"{argv[0]} inside {name} took too long and was stopped.")
+        if argv[0] == "apt-get":
+            raise _apt_error(name, text, rc)
         raise DesktopError("failed", f"{argv[0]} failed inside {name} (exit {rc}).")
     return text
 
@@ -144,6 +148,39 @@ def _must(name: str, argv: list[str], step: str, data: bytes | None = None) -> s
 def _offline(text: str) -> bool:
     low = text.lower()
     return any(w in low for w in ("temporary failure resolving", "could not resolve", "network is unreachable"))
+
+
+TIMED_OUT = 124  # proc.run_bounded's exit code for a program stopped at its time limit
+PACKAGE = r"([a-z0-9][a-z0-9+.:~-]{0,99})"  # a Debian package name as apt and dpkg print it
+APT_SAYS = (
+    (re.compile(r"Could not get lock|Unable to acquire the dpkg frontend lock|is another process using it"), "lock"),
+    (re.compile(r"You don't have enough free space|No space left on device"), "space"),
+    (re.compile(r"dpkg: error processing package " + PACKAGE + r" \(--configure\)"), "setup"),
+    (re.compile(r"dpkg: error processing archive \S*?/" + PACKAGE + r"_[^/\s]*\.deb"), "unpack"),
+    (re.compile(r"Unable to locate package " + PACKAGE), "missing"),
+    (re.compile(r"dpkg was interrupted"), "interrupted"),
+)
+
+
+def _apt_error(name: str, text: str, rc: int) -> DesktopError:
+    """What stopped apt-get inside the machine, in plain words (its last lines go to the log only)."""
+    for pattern, why in APT_SAYS:
+        found = pattern.search(text)
+        if not found:
+            continue
+        pkg = found.group(1) if found.groups() else ""
+        if why == "space":
+            return DesktopError("disk", f"{name} ran out of space while installing.")
+        words = {
+            "lock": f"Another program is installing software inside {name}. Try again when it has finished.",
+            "setup": f"The package {pkg} could not be set up inside {name}.",
+            "unpack": f"The package {pkg} could not be unpacked inside {name}.",
+            "missing": f"The package servers of {name} don't offer {pkg}.",
+            "interrupted": f"An earlier install inside {name} was interrupted. Run dpkg --configure -a in its "
+            "terminal, then try again.",
+        }[why]
+        return DesktopError("failed", words)
+    return DesktopError("failed", f"Installing software inside {name} stopped (apt-get exit {rc}).")
 
 
 def _machine(name: str) -> dict[str, Any]:
@@ -223,6 +260,7 @@ def step_here(name: str, step: str, user: str, secret: str) -> dict[str, Any]:
     user = check_user(user)
     distro = str(rec["spec"]["distro"])
     if step == "check":
+        _tidy_acls(name, rec)
         rc, text = _attach(name, ["df", "-Pk", "/"], TIMEOUTS[step])
         rows = text.splitlines()
         free = rows[-1].split()[3] if rc == 0 and len(rows) >= 2 and len(rows[-1].split()) >= 4 else ""
@@ -268,6 +306,15 @@ def step_here(name: str, step: str, user: str, secret: str) -> dict[str, Any]:
                 30,
             )
     return {"step": step}
+
+
+def _tidy_acls(name: str, rec: dict[str, Any]) -> None:
+    """A disk made before its pool's handed-down access lists were left out loses them first (lxc_disks.tidy_acls):
+    with them, package scripts that copy a file with its permissions fail inside the machine."""
+    try:
+        lxc_disks.tidy_acls(rec)
+    except (OSError, ValueError, LookupError) as e:
+        logger.warning("[Light machines] %s: access lists not tidied: %s", name, e)
 
 
 def _user_here(name: str, user: str, password: str) -> None:

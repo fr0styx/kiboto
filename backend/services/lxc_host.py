@@ -447,6 +447,7 @@ def make_disk(name: str, pool: str) -> dict[str, str]:
     if companion():
         rootfs = os.path.join(_dir_of(name), "rootfs")
         _make_dir(rootfs, 0o711)
+        lxc_disks.no_handed_down(rootfs)
         return {"rootfs": rootfs, "backing": "dir", "dataset": ""}
     pool = check_pool(pool)
     rootfs = os.path.join(pool, "lxc", name)
@@ -460,6 +461,7 @@ def make_disk(name: str, pool: str) -> dict[str, str]:
         _must(["btrfs", "subvolume", "create", rootfs], 60, "btrfs subvolume create")
         return {"rootfs": rootfs, "backing": "btrfs", "dataset": ""}
     _make_dir(rootfs, 0o711)
+    lxc_disks.no_handed_down(rootfs)  # what the pool's folder hands down is a host number the machine lacks
     return {"rootfs": rootfs, "backing": "dir", "dataset": ""}
 
 
@@ -867,6 +869,15 @@ def _rate_limits(spec: dict[str, Any]) -> None:
                 break
 
 
+def _tidy_acls(rec: dict[str, Any]) -> None:
+    """A disk made before its pool's handed-down access lists were left out loses them (lxc_disks.tidy_acls); the
+    machine starts either way."""
+    try:
+        lxc_disks.tidy_acls(rec)
+    except (OSError, ValueError, LookupError) as e:
+        logger.warning("[Light machines] %s: access lists not tidied: %s", rec["spec"]["name"], e)
+
+
 def start_here(name: str) -> dict[str, Any]:
     rec = _record_of(name)
     if companion() and companion_ids() != rec.get("id_base"):
@@ -886,6 +897,7 @@ def start_here(name: str) -> dict[str, Any]:
     _vlans_ok(spec, placed["links"])
     if _uses_nat(placed["links"]):
         ensure_nat()
+    _tidy_acls(rec)
     lxc_guest.write_all(rec["disk"]["rootfs"], spec, lxc_disks.first_id(rec))
     devices = lxc_disks.place_devices(_dir_of(name), rec)
     # Companion has no door (Kiboto itself is root there): its shared folders are mounted by their paths

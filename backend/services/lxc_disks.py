@@ -90,6 +90,7 @@ def make_extra(rec: dict[str, Any], did: str, gb: int, run: Run) -> dict[str, st
         _must(run, ["btrfs", "subvolume", "create", path], 60, "btrfs subvolume create")
     else:
         os.mkdir(path, 0o755)
+        no_handed_down(path)
     if os.path.islink(path) or not os.path.isdir(path) or os.path.realpath(path) != path:
         raise Refused(f"{path} is not a plain folder.")
     first = first_id(rec)
@@ -141,6 +142,149 @@ def apply_disks(rec: dict[str, Any], old: dict[str, Any], new: dict[str, Any], r
 def drop_all_extra(rec: dict[str, Any], run: Run) -> None:
     for did in sorted(rec.get("extra") or {}):
         drop_extra(rec, did, run)
+
+
+# --- access lists a pool hands down -----------------------------------------------------------------
+# A pool's top folder has a default access list for Kiboto's web user (web_user.let_into_pools). On a pool of
+# plain folders (ext4 and the like) a machine's disk made in it took that list, and so did every file put in the
+# disk afterwards: a host account number the machine does not have. The machine's own programs then fail where
+# they copy a file with its permissions (cp -a, in package scripts: "preserving permissions ... Invalid argument"),
+# and the web user could read inside the machine. A new disk folder starts without it (no_handed_down); a disk
+# made before is tidied (tidy_acls) at the machine's next start and before a desktop is added.
+
+ACL_USER, ACL_GROUP_OBJ, ACL_GROUP, ACL_MASK = 0x02, 0x04, 0x08, 0x10
+
+
+def no_handed_down(path: str) -> None:
+    """A disk folder root just made: without the access lists its pool's folder handed down to it."""
+    drop = getattr(os, "removexattr", None)
+    if drop is None:
+        return
+    for name in ACLS:
+        with contextlib.suppress(OSError):  # none there, or a file system without access lists
+            drop(path, name, follow_symlinks=False)
+
+
+def kept_acl(raw: bytes, lo: int, hi: int, *, default: bool) -> bytes | None:
+    """A POSIX access list (as Linux stores it) without its named users and groups outside lo..hi-1 (numbers the
+    machine does not have). None: nothing to change. b"": the list goes (a default list with no one named left).
+    An access list with no one named left keeps the rights its group had (group & mask): the kernel turns it back
+    into plain mode bits."""
+    if len(raw) < 4 or (len(raw) - 4) % 8:
+        return None
+    entries = [struct.unpack_from("<HHI", raw, at) for at in range(4, len(raw), 8)]
+    kept = [e for e in entries if e[0] not in (ACL_USER, ACL_GROUP) or lo <= e[2] < hi]
+    if len(kept) == len(entries):
+        return None
+    if any(e[0] in (ACL_USER, ACL_GROUP) for e in kept):
+        out = kept
+    elif default:
+        return b""
+    else:
+        mask = next((e[1] for e in entries if e[0] == ACL_MASK), 0o7)
+        out = [(t, p & mask if t == ACL_GROUP_OBJ else p, i) for t, p, i in kept if t != ACL_MASK]
+    return raw[:4] + b"".join(struct.pack("<HHI", *e) for e in out)
+
+
+def _tidy_one(target: str | int, names: tuple[str, ...], lo: int, hi: int) -> int:
+    """`target`'s lists tidied (a held folder's descriptor, or a path whose last part is never followed)."""
+    get, put, drop = (getattr(os, f, None) for f in ("getxattr", "setxattr", "removexattr"))
+    if get is None or put is None or drop is None:
+        return 0
+    how = {} if isinstance(target, int) else {"follow_symlinks": False}  # a descriptor is never a link
+    changed = 0
+    for name in names:
+        try:
+            new = kept_acl(get(target, name, **how), lo, hi, default=name == ACLS[1])
+            if new is None:
+                continue
+            if new:
+                put(target, name, new, **how)
+            else:
+                drop(target, name, **how)
+            changed += 1
+        except OSError:  # no list, a link, or gone meanwhile
+            continue
+    return changed
+
+
+def tidy_tree(top: str, lo: int, hi: int) -> int:
+    """Every file under `top` without named access-list entries outside lo..hi-1; how many lists changed. Only when
+    `top` itself carries one (what was handed down is on the top folder too, which is tidied last, so a stop half-way
+    is finished next time). Safe while the machine runs: folders are walked through held descriptors (os.fwalk, never
+    through a link) and a file is opened from its held folder without following a link, then tidied through that descriptor (a file
+    with a second name is left alone); nothing on another file system is entered."""
+    try:
+        st = os.lstat(top)
+    except OSError:
+        return 0
+    if not stat.S_ISDIR(st.st_mode) or os.path.realpath(top) != top or not _tidy_needed(top, lo, hi):
+        return 0
+    changed = 0
+    for path, dirs, files, dfd in os.fwalk(top, follow_symlinks=False):
+        dirs[:] = [d for d in dirs if _own_folder(d, dfd, st.st_dev)]  # no link to a folder is even opened
+        if path != top:
+            changed += _tidy_one(dfd, ACLS, lo, hi)
+        for f in files:
+            changed += _tidy_file(f, dfd, lo, hi)
+    fd = os.open(top, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        changed += _tidy_one(fd, ACLS, lo, hi)
+    finally:
+        os.close(fd)
+    return changed
+
+
+def _tidy_file(name: str, dfd: int, lo: int, hi: int) -> int:
+    """One plain file's list tidied through a descriptor held on it: never a link, a device, a pipe or a socket, and
+    never a file with a second name (a hard link could point at a household file the machine also sees through a
+    shared folder on the same pool; its people's entries are not the machine's to change)."""
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY, dir_fd=dfd)
+    except OSError:  # a link, gone meanwhile, or not ours to open
+        return 0
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            return 0
+        return _tidy_one(fd, ACLS[:1], lo, hi)
+    finally:
+        os.close(fd)
+
+
+def _own_folder(name: str, dfd: int, dev: int) -> bool:
+    try:
+        st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+    except OSError:
+        return False
+    return stat.S_ISDIR(st.st_mode) and st.st_dev == dev
+
+
+def _tidy_needed(top: str, lo: int, hi: int) -> bool:
+    get = getattr(os, "getxattr", None)
+    if get is None:
+        return False
+    for name in ACLS:
+        try:
+            raw = get(top, name, follow_symlinks=False)
+        except OSError:
+            continue
+        if kept_acl(raw, lo, hi, default=name == ACLS[1]) is not None:
+            return True
+    return False
+
+
+def tidy_acls(rec: dict[str, Any]) -> int:
+    """The machine's disk and extra disks without access-list entries for numbers it does not have (see above); a
+    Privileged machine has the host's own numbers and is left alone. How many lists changed."""
+    first = first_id(rec)
+    if not first:
+        return 0
+    tops = [rec["disk"]["rootfs"], *(p["path"] for p in (rec.get("extra") or {}).values())]
+    changed = sum(tidy_tree(top, first, first + lxc_rules.SLICE) for top in tops)
+    if changed:
+        logger.info("[Light machines] %s: %s access lists handed down by the pool were tidied", tops[0], changed)
+    return changed
 
 
 # --- owner numbers when Privileged changes --------------------------------------------------------
