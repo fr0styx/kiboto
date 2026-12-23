@@ -299,6 +299,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
     if (
       e.button !== 0 ||
       e.target.closest('button') ||
+      e.target.closest('.os-window-controls') ||
       e.target.closest('input') ||
       e.target.closest('.modal-ctrl-btn') ||
       e.target.closest('[data-no-drag]') // something to tap inside the title row (the File Explorer's path on a phone)
@@ -488,7 +489,10 @@ export function makeDraggable(dragEl, handleEl, customId) {
       }
     };
 
+    let dragEnded = false;
     const stopDrag = () => {
+      if (dragEnded) return;
+      dragEnded = true;
       if (dragRaf) {
         cancelAnimationFrame(dragRaf);
         dragRaf = 0;
@@ -498,6 +502,9 @@ export function makeDraggable(dragEl, handleEl, customId) {
       window.removeEventListener('pointermove', drag);
       window.removeEventListener('pointerup', stopDrag);
       window.removeEventListener('pointercancel', stopDrag);
+      window.removeEventListener('blur', stopDrag);
+      window.removeEventListener('contextmenu', stopDrag);
+      handleEl.removeEventListener('lostpointercapture', stopDrag);
       relCap(handleEl, pointerId);
 
       if (!didDrag) return;
@@ -534,10 +541,19 @@ export function makeDraggable(dragEl, handleEl, customId) {
     window.addEventListener('pointermove', drag);
     window.addEventListener('pointerup', stopDrag);
     window.addEventListener('pointercancel', stopDrag);
+    window.addEventListener('blur', stopDrag);
+    window.addEventListener('contextmenu', stopDrag);
+    handleEl.addEventListener('lostpointercapture', stopDrag);
   };
 
   const onDblClick = (e) => {
-    if (e.target.closest('button') || e.target.closest('input') || e.target.closest('.modal-ctrl-btn')) return;
+    if (
+      e.target.closest('button') ||
+      e.target.closest('.os-window-controls') ||
+      e.target.closest('input') ||
+      e.target.closest('.modal-ctrl-btn')
+    )
+      return;
     if (isCompact()) return;
     toggleWindowMaximize(dragEl, winId);
     KibotoEventBus.emit('window:state-changed', { id: winId, action: 'maximize-toggle' });
@@ -618,7 +634,10 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
       }
     };
 
+    let resizeEnded = false;
     const onPointerUp = () => {
+      if (resizeEnded) return;
+      resizeEnded = true;
       if (resizeRaf) {
         cancelAnimationFrame(resizeRaf);
         resizeRaf = 0;
@@ -629,6 +648,9 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('blur', onPointerUp);
+      window.removeEventListener('contextmenu', onPointerUp);
+      resizerEl.removeEventListener('lostpointercapture', onPointerUp);
       relCap(resizerEl, pointerId);
 
       if (winId) {
@@ -646,5 +668,8 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('blur', onPointerUp);
+    window.addEventListener('contextmenu', onPointerUp);
+    resizerEl.addEventListener('lostpointercapture', onPointerUp);
   });
 }

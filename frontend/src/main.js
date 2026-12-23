@@ -589,6 +589,13 @@ document.addEventListener('DOMContentLoaded', () => {
     globals: ['openFileManager', 'openNewFileManagerWindow', 'navigateToPath', 'openRecycleBin'],
     openGlobal: 'openFileManager',
   });
+  document.getElementById('rb-desktop-icon')?.addEventListener(
+    'pointerenter',
+    () => {
+      prefetchWindow('file-manager-window')?.catch?.(() => {});
+    },
+    { once: true }
+  );
   (window.requestIdleCallback || ((fn) => setTimeout(fn, 1500)))(
     () => {
       forDesktopUser(

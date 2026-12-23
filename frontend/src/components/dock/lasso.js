@@ -103,11 +103,15 @@ export function initDesktopLasso() {
       document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('pointerup', onPointerUp);
       document.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('blur', onPointerUp);
+      window.removeEventListener('contextmenu', onPointerUp);
     };
 
     document.addEventListener('pointermove', onPointerMove);
     document.addEventListener('pointerup', onPointerUp);
     document.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('blur', onPointerUp);
+    window.addEventListener('contextmenu', onPointerUp);
   });
 
   document._desktopLassoInitialized = true;

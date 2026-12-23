@@ -1492,10 +1492,15 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   display: inline-block;
   transition: transform 0.15s, opacity 0.15s, background-color 0.15s;
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   background-position: center;
   background-repeat: no-repeat;
   background-size: 8px 8px;
+}
+.win-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }
 .win-btn:hover {
   transform: scale(1.1);

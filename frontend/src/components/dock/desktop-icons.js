@@ -121,17 +121,25 @@ export function initDraggableDesktopIcons() {
     document.body.appendChild(ctxMenu);
   }
 
+  const hideMenuOnKey = (ev) => {
+    if (ev.key === 'Escape') hideMenu();
+  };
+
   const hideMenu = (ev) => {
-    if (ev && ev.target && ev.target.closest('#desktop-ctx-menu')) return;
+    if (ev && ev.target && ev.target.closest?.('#desktop-ctx-menu')) return;
     if (ctxMenu) ctxMenu.style.display = 'none';
     document.removeEventListener('pointerdown', hideMenu);
     document.removeEventListener('click', hideMenu);
+    document.removeEventListener('keydown', hideMenuOnKey);
+    window.removeEventListener('blur', hideMenu);
   };
 
   const wireHide = () => {
     setTimeout(() => {
       document.addEventListener('pointerdown', hideMenu);
       document.addEventListener('click', hideMenu);
+      document.addEventListener('keydown', hideMenuOnKey);
+      window.addEventListener('blur', hideMenu);
     }, 100);
   };
 
@@ -292,7 +300,10 @@ export function initDraggableDesktopIcons() {
     if (typeof (/** @type {HTMLElement} */ (e.target)?.closest) !== 'function') return;
     if (
       /** @type {HTMLElement} */ (e.target).closest(
-        '.smart-modal-window, .os-window, #console-window, .os-context-menu, #os-dock-container, .suite-navbar, .slide-drawer'
+        'input, textarea, select, [contenteditable="true"], .monaco-editor, #ci-logs-terminal, .terminal, .code-editor, a[href], ' +
+          '.smart-modal-window, .smart-modal-backdrop, .os-window, .management-window, #management-window, ' +
+          '#console-window, .notif-center-window, #notif-center-panel, .desktop-widget, #kb-start, ' +
+          '.os-context-menu, #os-dock-container, .suite-navbar, .slide-drawer'
       )
     ) {
       return;
@@ -777,6 +788,9 @@ export function initDraggableDesktopIcons() {
       initTop = 0;
     let didDrag = false;
     let dragThresholdPassed = false;
+    let didDragResetTimer = 0;
+    let cancelActiveDrag = null;
+    const DESKTOP_DRAG_THRESHOLD_PX = 10;
 
     const pickUp = () => {
       dragThresholdPassed = true;
@@ -789,6 +803,10 @@ export function initDraggableDesktopIcons() {
       if (!touch && e.button !== 0) return;
       if (isCompact()) return;
 
+      cancelActiveDrag?.();
+      clearTimeout(didDragResetTimer);
+      didDragResetTimer = 0;
+
       startX = e.clientX;
       startY = e.clientY;
       ({ left: initLeft, top: initTop } = standsAt(el));
@@ -796,6 +814,7 @@ export function initDraggableDesktopIcons() {
       let curLeft = initLeft;
       let curTop = initTop;
       let dragRaf = 0;
+      let ended = false;
       didDrag = false;
       dragThresholdPassed = false;
       // a finger picks the icon up only once held still for a moment
@@ -819,7 +838,7 @@ export function initDraggableDesktopIcons() {
           if (Math.hypot(dx, dy) > 10) end(false); // a swipe, not a hold
           return;
         }
-        if (!dragThresholdPassed && Math.hypot(dx, dy) > 5) pickUp();
+        if (!dragThresholdPassed && Math.hypot(dx, dy) > DESKTOP_DRAG_THRESHOLD_PX) pickUp();
         if (dragThresholdPassed) {
           mEvt.preventDefault();
           curLeft = Math.max(ORIGIN_X, Math.min(max.left, initLeft + dx));
@@ -831,6 +850,9 @@ export function initDraggableDesktopIcons() {
       };
 
       const end = (drop) => {
+        if (ended) return;
+        ended = true;
+        cancelActiveDrag = null;
         clearTimeout(timer);
         if (dragRaf) {
           cancelAnimationFrame(dragRaf);
@@ -839,7 +861,12 @@ export function initDraggableDesktopIcons() {
         document.removeEventListener('pointermove', onPointerMove);
         document.removeEventListener('pointerup', onPointerUp);
         document.removeEventListener('pointercancel', onPointerCancel);
-        if (!dragThresholdPassed) return;
+        window.removeEventListener('blur', onPointerCancel);
+        window.removeEventListener('contextmenu', onPointerCancel);
+        if (!dragThresholdPassed) {
+          didDrag = false;
+          return;
+        }
         el.classList.remove('dragging');
         el.style.removeProperty('transform');
         if (drop) {
@@ -849,18 +876,25 @@ export function initDraggableDesktopIcons() {
         } else {
           el.style.left = `${initLeft}px`;
           el.style.top = `${initTop}px`;
-        }
-        setTimeout(() => {
           didDrag = false;
           dragThresholdPassed = false;
+          return;
+        }
+        didDragResetTimer = window.setTimeout(() => {
+          didDrag = false;
+          dragThresholdPassed = false;
+          didDragResetTimer = 0;
         }, 60);
       };
       const onPointerUp = () => end(true);
       const onPointerCancel = () => end(false);
+      cancelActiveDrag = () => end(false);
 
       document.addEventListener('pointermove', onPointerMove);
       document.addEventListener('pointerup', onPointerUp);
       document.addEventListener('pointercancel', onPointerCancel);
+      window.addEventListener('blur', onPointerCancel);
+      window.addEventListener('contextmenu', onPointerCancel);
     };
 
     el.addEventListener('pointerdown', onPointerDown);
