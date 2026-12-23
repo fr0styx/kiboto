@@ -299,6 +299,48 @@ class _Here:
         return "apps" if any(ip.version == n.version and ip in n for n in self.networks) else ""
 
 
+def resolve_away_from_here(host: str) -> tuple[list[str], str]:
+    """Resolves `host` once and checks every resolved IP against loopback, link-local,
+    unspecified, cloud metadata, this machine's own/host addresses, and container/VM bridge
+    subnets. Returns (pinned_ips, '') when safe, or ([], refusal_reason) when refused."""
+    name = str(host or "").strip().strip("[]").lower().rstrip(".")
+    if not name:
+        return [], "Host is empty."
+    if name == "localhost" or name.endswith(".localhost"):
+        return [], f"{host} is this machine itself. Use the address of the server on the internet or the home network."
+    try:
+        ips = [ipaddress.ip_address(name.split("%")[0])]
+    except ValueError:
+        ips = _resolve_host_ips(name)
+    if not ips:
+        return [], f"{host} could not be found. Check the address."
+    here = None
+    pinned: list[str] = []
+    seen: set[str] = set()
+    for raw_ip in ips:
+        mapped = getattr(raw_ip, "ipv4_mapped", None)
+        ip = mapped or raw_ip
+        if is_loopback_or_metadata(ip):
+            return [], f"{host} is this machine itself or a reserved address, which your own cloud accounts cannot use."
+        here = _Here() if here is None else here
+        what = here.holds(ip)
+        if what == "self":
+            return (
+                [],
+                f"{host} is this machine itself. Use the address of the server on the internet or the home network.",
+            )
+        if what == "apps":
+            return (
+                [],
+                f"{host} is an app or a virtual machine on this machine, which your own cloud accounts cannot use.",
+            )
+        ip_str = str(raw_ip)
+        if ip_str not in seen:
+            seen.add(ip_str)
+            pinned.append(ip_str)
+    return pinned, ""
+
+
 def this_machine(host: str) -> str:
     """Why a server named in a person's own cloud account may not be used ('' when it may): it is
     this machine (loopback, one of its own addresses, or the host's when Kiboto runs in a
@@ -307,27 +349,8 @@ def this_machine(host: str) -> str:
     name = str(host or "").strip().strip("[]").lower().rstrip(".")
     if not name:
         return ""
-    if name == "localhost" or name.endswith(".localhost"):
-        return f"{host} is this machine itself. Use the address of the server on the internet or the home network."
-    try:
-        ips = [ipaddress.ip_address(name.split("%")[0])]
-    except ValueError:
-        ips = _resolve_host_ips(name)
-    if not ips:
-        return f"{host} could not be found. Check the address."
-    here = None
-    for ip in ips:
-        mapped = getattr(ip, "ipv4_mapped", None)
-        ip = mapped or ip
-        if is_loopback_or_metadata(ip):
-            return f"{host} is this machine itself or a reserved address, which your own cloud accounts cannot use."
-        here = _Here() if here is None else here
-        what = here.holds(ip)
-        if what == "self":
-            return f"{host} is this machine itself. Use the address of the server on the internet or the home network."
-        if what == "apps":
-            return f"{host} is an app or a virtual machine on this machine, which your own cloud accounts cannot use."
-    return ""
+    _, why = resolve_away_from_here(host)
+    return why
 
 
 def on_this_machine(url: str) -> str:

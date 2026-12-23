@@ -36,6 +36,7 @@ from typing import Any
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from backend import users_db
 from backend.services import folder_keyslots as fk
 from backend.services import notes_store as ns
 from backend.services.calendar_store import Who
@@ -44,7 +45,8 @@ OPEN_FOR_S = 15 * 60
 MIN_PASSPHRASE = 8
 MAX_PASSPHRASE = 1024
 _SEALED_V = "v1"
-_OPEN: dict[tuple[str, str], tuple[bytes, float]] = {}  # (session hash, notebook id) -> (key, open until)
+# (session hash, notebook id) -> (key, open until, owner_id)
+_OPEN: dict[tuple[str, str], tuple[bytes, float, str]] = {}
 _OPEN_LOCK = threading.Lock()
 _now = time.time
 
@@ -112,12 +114,12 @@ def _box(conn: sqlite3.Connection, notebook_id: str) -> str:
     return str(row["box"])
 
 
-def _remember(session: str, notebook_id: str, key: bytes) -> float:
+def _remember(session: str, notebook_id: str, key: bytes, owner_id: str = "") -> float:
     until = _now() + OPEN_FOR_S
     with _OPEN_LOCK:
-        for k in [k for k, (_key, t) in _OPEN.items() if t <= _now()]:
+        for k in [k for k, v in _OPEN.items() if v[1] <= _now()]:
             _OPEN.pop(k, None)
-        _OPEN[(session, notebook_id)] = (key, until)
+        _OPEN[(session, notebook_id)] = (key, until, owner_id)
     return until
 
 
@@ -125,6 +127,35 @@ def _forget_everywhere(notebook_id: str) -> None:
     with _OPEN_LOCK:
         for k in [k for k in _OPEN if k[1] == notebook_id]:
             _OPEN.pop(k, None)
+
+
+def forget_session(session_hash_prefix: str) -> int:
+    """Evicts open locked-notebook keys for a locked or revoked session (full hash or prefix)."""
+    prefix = str(session_hash_prefix or "")
+    if not prefix:
+        return 0
+    with _OPEN_LOCK:
+        gone = [k for k in _OPEN if k[0].startswith(prefix)]
+        for k in gone:
+            _OPEN.pop(k, None)
+    return len(gone)
+
+
+def forget_user(user_id: str) -> int:
+    """Evicts all open locked-notebook keys belonging to `user_id` (e.g. sign out everywhere)."""
+    uid = str(user_id or "")
+    if not uid:
+        return 0
+    with _OPEN_LOCK:
+        gone = [k for k, v in _OPEN.items() if v[2] == uid]
+        for k in gone:
+            _OPEN.pop(k, None)
+    return len(gone)
+
+
+users_db.on_sessions_ended(forget_user)
+users_db.on_session_closed(forget_session)
+ns.on_notebook_deleted(_forget_everywhere)
 
 
 def open_until(session: str, notebook_ids: list[str]) -> dict[str, float]:
@@ -236,7 +267,7 @@ def lock(who: Who, session: str, notebook_id: str, passphrase: str) -> dict[str,
     ns.scrub()  # the plain words are gone from the file too, not only from its tables
     for n in taken:  # anything that indexed the plain note lets it go
         ns.index_note_for_rag({"id": n["id"], "scope": ns.MINE, "owner_id": who.uid, "deleted_at": now})
-    until = _remember(session, notebook_id, key)
+    until = _remember(session, notebook_id, key, who.uid)
     return {"locked": True, "notes": len(taken), "open_until": until, "new_notebook_id": made or None}
 
 
@@ -251,7 +282,7 @@ def open_notebook(who: Who, session: str, notebook_id: str, passphrase: str) -> 
     with ns.reading() as conn:
         _own_notebook(conn, who, notebook_id)
         key = _unwrap(conn, notebook_id, passphrase)
-    return {"open_until": _remember(session, notebook_id, key)}
+    return {"open_until": _remember(session, notebook_id, key, who.uid)}
 
 
 def close_notebook(who: Who, session: str, notebook_id: str) -> dict[str, Any]:

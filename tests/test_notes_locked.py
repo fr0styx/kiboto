@@ -408,3 +408,52 @@ def test_through_the_app_with_two_sign_ins_and_a_limit_on_wrong_passphrases(
     rate_limit.reset()
     assert client.post(f"/api/notes/locked/{nb_id}/open", json={"passphrase": PASS}, headers=two).status_code == 200
     assert client.get(f"/api/notes/locked/{nb_id}/notes", headers=two).json()["notes"][0]["title"] == "Dear diary"
+
+
+@pytest.mark.asyncio
+async def test_locked_notebook_keys_evict_on_desktop_lock_session_end_and_notebook_delete(isolated: Path):
+    import secrets
+
+    from backend import users_db
+
+    u_alice = users_db.create_user(f"nla_{secrets.token_hex(4)}", "Alice", "GoodPass123!")
+    u_bob = users_db.create_user(f"nlb_{secrets.token_hex(4)}", "Bob", "GoodPass123!")
+    alice = _person(u_alice["id"])
+    bob = _person(u_bob["id"])
+    nb_a, _ = await _setup(alice)
+    nb_b, _ = await _setup(bob)
+
+    # Create real sessions in users_db for Alice (2 sessions) and Bob (1 session)
+    tok_a1 = users_db.create_user_session(u_alice["id"], u_alice["username"], "127.0.0.1", "ua")
+    tok_a2 = users_db.create_user_session(u_alice["id"], u_alice["username"], "127.0.0.1", "ua")
+    tok_b1 = users_db.create_user_session(u_bob["id"], u_bob["username"], "127.0.0.1", "ua")
+    await _lock(alice, nb_a, tok_a1)
+    await lapi.open_notebook(nb_a, lapi.Passphrase(passphrase=PASS), _req(tok_a2), principal=alice)
+    await _lock(bob, nb_b, tok_b1)
+
+    # 1. Desktop lock evicts only tok_a1's key
+    assert users_db.set_session_locked(tok_a1, True) is True
+    with pytest.raises(ApiError) as locked_err:
+        await lapi.list_locked_notes(nb_a, _req(tok_a1), principal=alice)
+    assert locked_err.value.status_code == 423
+    assert (await lapi.list_locked_notes(nb_a, _req(tok_a2), principal=alice))["notes"]
+
+    # 2. Revoking single session evicts tok_a2's key
+    users_db.revoke_user_session(tok_a2)
+    with pytest.raises(ApiError) as rev_err:
+        await lapi.list_locked_notes(nb_a, _req(tok_a2), principal=alice)
+    assert rev_err.value.status_code == 423
+
+    # 3. sessions_ended / revoke_all_sessions_for_user evicts Alice's keys, not Bob's
+    tok_a3 = users_db.create_user_session(u_alice["id"], u_alice["username"], "127.0.0.1", "ua")
+    await lapi.open_notebook(nb_a, lapi.Passphrase(passphrase=PASS), _req(tok_a3), principal=alice)
+    users_db.revoke_all_sessions_for_user(u_alice["id"])
+    with pytest.raises(ApiError) as all_err:
+        await lapi.list_locked_notes(nb_a, _req(tok_a3), principal=alice)
+    assert all_err.value.status_code == 423
+    assert (await lapi.list_locked_notes(nb_b, _req(tok_b1), principal=bob))["notes"]
+
+    # 4. Deleting a locked notebook evicts its key from _OPEN immediately
+    assert (nl.session_of(tok_b1), nb_b) in nl._OPEN
+    await api.delete_notebook(nb_b, principal=bob)
+    assert all(k[1] != nb_b for k in nl._OPEN)

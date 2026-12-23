@@ -74,6 +74,7 @@ class Box:
     uidvalidity: int = 7
     next_uid: int = 1
     move: bool = True
+    size_override: int | None = None
     commands: list[str] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -259,9 +260,17 @@ class Session:
             return
         i, msg = found[0]
         if sub == "FETCH" and "RFC822.SIZE" in what:
-            self.send(f"* {i + 1} FETCH (UID {msg[0]} RFC822.SIZE {len(msg[2])})\r\n{tag} OK done\r\n")
+            reported = len(msg[2]) if self.box.size_override is None else self.box.size_override
+            self.send(f"* {i + 1} FETCH (UID {msg[0]} RFC822.SIZE {reported})\r\n{tag} OK done\r\n")
         elif sub == "FETCH":
-            self.send(f"* {i + 1} FETCH (UID {msg[0]} BODY[] {{{len(msg[2])}}}\r\n".encode() + msg[2] + b")\r\n")
+            part = msg[2]
+            m_partial = re.search(r"<(\d+)\.(\d+)>", what)
+            suffix = ""
+            if m_partial:
+                start, count = int(m_partial.group(1)), int(m_partial.group(2))
+                part = part[start : start + count]
+                suffix = f"<{start}>"
+            self.send(f"* {i + 1} FETCH (UID {msg[0]} BODY[]{suffix} {{{len(part)}}}\r\n".encode() + part + b")\r\n")
             self.send(f"{tag} OK done\r\n")
         elif sub == "STORE":
             msg[1].add("\\Seen")

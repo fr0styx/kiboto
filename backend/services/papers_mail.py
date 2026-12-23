@@ -25,6 +25,7 @@ import contextlib
 import imaplib
 import os
 import re
+import socket
 import sqlite3
 import ssl
 import threading
@@ -50,6 +51,7 @@ DEFAULT_MAX_MB = 20
 PAUSE_AFTER = 5
 MAX_MESSAGES = 50
 MAX_MESSAGE_BYTES = 60 * 1024 * 1024
+MAX_ATTACHMENTS_PER_MAIL = 20
 MAX_FOLDERS = 200
 TIMEOUT = 30.0
 OWN_FOLDER = "Kiboto"
@@ -246,7 +248,6 @@ def _choice(value: Any, choices: tuple[Any, ...], default: Any, code: str, what:
 
 def _clean(data: dict[str, Any], old: sqlite3.Row | None = None) -> dict[str, Any]:
     """The mailbox's settings from what was sent, over the old ones; MailRefused names a bad field."""
-    from backend.services import ssrf_guard
 
     def pick(name: str) -> Any:
         value = data.get(name)
@@ -255,8 +256,12 @@ def _clean(data: dict[str, Any], old: sqlite3.Row | None = None) -> dict[str, An
     host = str(pick("host") or "").strip().lower().rstrip(".")
     if not _HOST.match(host):
         raise MailRefused(400, "mail_host", "Type the mail server's name, such as imap.example.com.")
-    if not ssrf_guard.validate_mail_host(host)[0]:
-        raise MailRefused(400, "mail_host", "That mail server name points at this machine or a private service.")
+    try:
+        _resolve_host(host)
+    except MailProblem:
+        raise MailRefused(
+            400, "mail_host", "That mail server name points at this machine or a private service."
+        ) from None
     security = _choice(pick("security"), SECURITY, "tls", "mail_security", "Security")
     port = pick("port")
     port = int(port) if port not in (None, "") else (993 if security == "tls" else 143)
@@ -450,27 +455,92 @@ def _tls() -> ssl.SSLContext:
     return ssl.create_default_context()
 
 
-def _sign_in(cfg: dict[str, Any]) -> imaplib.IMAP4:
-    """A signed-in connection, over TLS or STARTTLS only; MailProblem says why not."""
+def _resolve_host(host: str) -> list[str]:
+    """Resolves `host` once and validates every IP against loopback, metadata, this machine's own
+    addresses, and container/VM bridge subnets; raises MailProblem('host') if refused."""
     from backend.services import ssrf_guard
 
-    host, port = str(cfg["host"]), int(cfg["port"])
     if not ssrf_guard.validate_mail_host(host)[0]:
         raise MailProblem("host")
-    try:
-        if cfg["security"] == "tls":
-            conn: imaplib.IMAP4 = imaplib.IMAP4_SSL(host, port, ssl_context=_tls(), timeout=TIMEOUT)
-        else:
-            conn = imaplib.IMAP4(host, port, timeout=TIMEOUT)
+    ips, why = ssrf_guard.resolve_away_from_here(host)
+    if why or not ips:
+        raise MailProblem("host")
+    return ips
+
+
+class _PinnedIMAP4(imaplib.IMAP4):
+    """IMAP4 connecting to a pre-validated IP while keeping `self.host` for STARTTLS SNI/cert checks."""
+
+    def __init__(self, host: str, port: int, pinned_ip: str, timeout: float | None = None) -> None:
+        self._pinned_ip = pinned_ip
+        super().__init__(host, port, timeout=timeout)
+
+    def _create_socket(self, timeout: float | None) -> socket.socket:
+        if timeout is not None and not timeout:
+            raise ValueError("Non-blocking socket (timeout=0) is not supported")
+        address = (self._pinned_ip, self.port)
+        if timeout is not None:
+            return socket.create_connection(address, timeout)
+        return socket.create_connection(address)
+
+
+class _PinnedIMAP4_SSL(imaplib.IMAP4_SSL):
+    """IMAP4_SSL connecting to a pre-validated IP while keeping `self.host` for TLS SNI/cert checks."""
+
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        pinned_ip: str,
+        ssl_context: ssl.SSLContext | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        self._pinned_ip = pinned_ip
+        super().__init__(host, port, ssl_context=ssl_context, timeout=timeout)
+
+    def _create_socket(self, timeout: float | None) -> ssl.SSLSocket:
+        if timeout is not None and not timeout:
+            raise ValueError("Non-blocking socket (timeout=0) is not supported")
+        address = (self._pinned_ip, self.port)
+        sock = socket.create_connection(address, timeout) if timeout is not None else socket.create_connection(address)
+        wrapped = False
+        try:
+            tls_sock = self.ssl_context.wrap_socket(sock, server_hostname=self.host)
+            wrapped = True
+            return tls_sock
+        finally:
+            if not wrapped:
+                sock.close()
+
+
+def _connect_pinned(host: str, port: int, security: str, ips: list[str]) -> imaplib.IMAP4:
+    """Connects to the first reachable pinned IP over TLS or STARTTLS, verifying TLS against `host`."""
+    last_err: Exception | None = None
+    for pinned_ip in ips:
+        try:
+            if security == "tls":
+                return _PinnedIMAP4_SSL(host, port, pinned_ip, ssl_context=_tls(), timeout=TIMEOUT)
+            conn: imaplib.IMAP4 = _PinnedIMAP4(host, port, pinned_ip, timeout=TIMEOUT)
             try:
                 conn.starttls(ssl_context=_tls())
             except (imaplib.IMAP4.error, ssl.SSLError, OSError):
                 _close(conn)
                 raise MailProblem("tls") from None
-    except ssl.SSLError:
-        raise MailProblem("tls") from None
-    except (OSError, imaplib.IMAP4.error, EOFError):
-        raise MailProblem("connect") from None
+            return conn
+        except ssl.SSLError:
+            raise MailProblem("tls") from None
+        except MailProblem:
+            raise
+        except (OSError, imaplib.IMAP4.error, EOFError) as exc:
+            last_err = exc
+    raise MailProblem("connect") from last_err
+
+
+def _sign_in(cfg: dict[str, Any]) -> imaplib.IMAP4:
+    """A signed-in connection, over TLS or STARTTLS only; MailProblem says why not."""
+    host, port = str(cfg["host"]), int(cfg["port"])
+    ips = _resolve_host(host)
+    conn = _connect_pinned(host, port, str(cfg["security"]), ips)
     user, password = str(cfg["username"]), str(cfg["password"])
     try:
         if user.isascii() and password.isascii():
@@ -588,7 +658,7 @@ def _size(conn: imaplib.IMAP4, uid: int) -> int:
 
 
 def _message(conn: imaplib.IMAP4, uid: int) -> bytes:
-    for item in _uid(conn, "FETCH", str(uid), "(BODY.PEEK[])"):
+    for item in _uid(conn, "FETCH", str(uid), f"(BODY.PEEK[]<0.{MAX_MESSAGE_BYTES + 1}>)"):
         if isinstance(item, tuple) and len(item) > 1 and isinstance(item[1], bytes):
             return item[1]
     return b""
@@ -666,7 +736,13 @@ def take_mail(who: Who, box_id: str, raw: bytes, max_bytes: int) -> dict[str, in
         return counts
     note = _mail_note(msg)
     hints = {"sender": note["from_name"] or note["from"], "doc_date": note["date"]}
-    for name, ctype, part in _attachments(msg):
+    attachments = _attachments(msg)
+    if len(attachments) > MAX_ATTACHMENTS_PER_MAIL:
+        excess = len(attachments) - MAX_ATTACHMENTS_PER_MAIL
+        counts["found"] += excess
+        counts["skipped"] += excess
+        attachments = attachments[:MAX_ATTACHMENTS_PER_MAIL]
+    for name, ctype, part in attachments:
         counts["found"] += 1
         try:
             payload = part.get_payload(decode=True)
@@ -724,14 +800,18 @@ def _look(who: Who, row: sqlite3.Row) -> dict[str, int]:
         ready = [False]
         for uid in _new_unread(conn, after_uid):
             size = _size(conn, uid)
-            if size > MAX_MESSAGE_BYTES:
+            if size <= 0 or size > MAX_MESSAGE_BYTES:
                 counts["skipped"] += 1
             else:
-                got = take_mail(who, box_id, _message(conn, uid), int(row["max_mb"]) * 1024 * 1024)
-                counts["taken"] += got["taken"]
-                counts["skipped"] += got["skipped"]
-                if got["found"] and got["found"] > got["skipped"]:
-                    _done_with(conn, uid, str(row["after"]), ready)
+                raw = _message(conn, uid)
+                if not raw or len(raw) > MAX_MESSAGE_BYTES:
+                    counts["skipped"] += 1
+                else:
+                    got = take_mail(who, box_id, raw, int(row["max_mb"]) * 1024 * 1024)
+                    counts["taken"] += got["taken"]
+                    counts["skipped"] += got["skipped"]
+                    if got["found"] and got["found"] > got["skipped"]:
+                        _done_with(conn, uid, str(row["after"]), ready)
             with _writing() as db:
                 db.execute(
                     "UPDATE papers_mailboxes SET uidvalidity = ?, last_uid = ? WHERE id = ?", (valid, uid, box_id)

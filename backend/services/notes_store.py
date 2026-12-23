@@ -79,6 +79,13 @@ MIRROR_WRITE_SCOPES = ("shares:manage", "shares:user_write", "storage:write", "s
 
 _WRITE = threading.Lock()
 _RAG_HOOKS: list[Callable[[dict[str, Any]], None]] = []
+_DELETE_NOTEBOOK_HOOKS: list[Callable[[str], None]] = []
+
+
+def on_notebook_deleted(hook: Callable[[str], None]) -> None:
+    if hook not in _DELETE_NOTEBOOK_HOOKS:
+        _DELETE_NOTEBOOK_HOOKS.append(hook)
+
 
 _INLINE_TAG_RE = re.compile(r"(?<![A-Za-z0-9_/#])#([A-Za-z0-9][A-Za-z0-9_-]{0,39})")
 _CHECKLIST_RE = re.compile(r"^(\s*[-*+]\s+\[)([ xX])(\]\s*.*)$")
@@ -1273,6 +1280,12 @@ def delete_notebook(who: Who, notebook_id: str, principal: Any = None) -> dict[s
         # a locked notebook's notes go with it for good: sealed, they can't wait in Recently Deleted
         gone_locked = conn.execute("DELETE FROM locked_notes WHERE notebook_id = ?", (notebook_id,)).rowcount
         conn.execute("DELETE FROM notebook_locks WHERE notebook_id = ?", (notebook_id,))
+
+    for hook in list(_DELETE_NOTEBOOK_HOOKS):
+        try:
+            hook(notebook_id)
+        except (OSError, ValueError, RuntimeError, KeyError):
+            ignored("notes_store.delete_notebook.hook")
 
     if principal is not None and to_remove:
         try:

@@ -33,6 +33,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, Field
 
 from backend import (
+    box_session,
     page_key,
     rate_limit,
     users_db,  # noqa: E402
@@ -221,11 +222,13 @@ def _decide(request: Request, client: dict[str, Any], params: dict[str, Any], ti
     lang = _lang(request)
     token, sess = _session(request)
     none = "none" in str(params.get("prompt") or "").split()
-    if not sess or not page_key.keyed(token) or sess.get("is_api_token"):
+    from_box = bool(sess and box_session.opened_from(sess))
+    if not sess or not page_key.keyed(token) or sess.get("is_api_token") or from_box:
         if none:
             return RedirectResponse(op.error_redirect(params, client, "login_required"), status_code=303)
-        # back from the sign-in screen without a session: that screen waits for a real sign-in now
-        again = bool(ticket)
+        # back from the sign-in screen without a session (or with an unconfirmed cross-box session):
+        # the sign-in screen waits for a real local sign-in now
+        again = bool(ticket) or from_box
         ticket = ticket or sso_store.put_request(client["client_id"], params)[0]
         return RedirectResponse(_to_signin(ticket, again), status_code=303)
     user = op._user(str(sess["user_id"]))
@@ -373,6 +376,8 @@ async def sso_continue(request: Request) -> Response:
     if refused is not None:
         return refused
     assert sess is not None
+    if box_session.opened_from(sess):
+        return JSONResponse({"error": box_session.CONFIRM}, status_code=403, headers=NO_STORE)
     body = await _json_body(request)
     pending = sso_store.take_request(str(body.get("ticket") or "")[:128], str(body.get("csrf") or "")[:128], str(sess["user_id"]))  # fmt: skip
     client = sso_clients.get(pending["client_id"]) if pending else None

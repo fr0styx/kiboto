@@ -317,12 +317,15 @@ def safe_next(value: str) -> str:
     return value
 
 
-def same_origin(headers: Any) -> bool:
+def same_origin(headers: Any, scheme: str = "") -> bool:
     """A form or WebSocket from another site is refused; a request without Origin is a plain one."""
     origin = headers.get("origin")
     if not origin:
         return True
-    return origin in (f"https://{headers.get('host', '')}", f"http://{headers.get('host', '')}")
+    host = headers.get("host", "")
+    if scheme:
+        return origin == f"{scheme}://{host}"
+    return origin in (f"https://{host}", f"http://{host}")
 
 
 def strip_cookies(header: str, private: tuple[str, ...]) -> str:
@@ -462,7 +465,7 @@ class GateApp:
 
     async def post_sign_in(self, request: Request) -> Response:
         lang = language(request.headers)
-        if not same_origin(request.headers):
+        if not same_origin(request.headers, self.scheme(request)):
             return PlainTextResponse("Refused.", status_code=403)
         f = await self.form(request)
         nxt = safe_next(f.get("next", "/"))
@@ -508,7 +511,7 @@ class GateApp:
     async def sign_out_page(self, request: Request) -> Response:
         lang = language(request.headers)
         if request.method == "POST":
-            if not same_origin(request.headers):
+            if not same_origin(request.headers, self.scheme(request)):
                 return PlainTextResponse("Refused.", status_code=403)
             self.sessions.end(request.cookies.get(cookie_name(self.funnel_port), ""), self.hooks)
             out = (
@@ -747,7 +750,7 @@ class GateApp:
         return out
 
     async def websocket(self, ws: WebSocket) -> None:
-        user = self.user_of(ws.cookies) if same_origin(ws.headers) else None
+        user = self.user_of(ws.cookies) if same_origin(ws.headers, self.scheme(ws)) else None
         if not user:
             await ws.close(code=4401)
             return
@@ -756,7 +759,13 @@ class GateApp:
             await ws.close(code=1013)
             return
         peer = ws.client.host if ws.client else ""
-        await bridge(ws, target, self.upstream_headers(ws.headers, peer, self.scheme(ws), user))
+        cookies = dict(ws.cookies)
+        await bridge(
+            ws,
+            target,
+            self.upstream_headers(ws.headers, peer, self.scheme(ws), user),
+            still_allowed=lambda: bool(self.user_of(cookies)),
+        )
 
     def starlette(self) -> Starlette:
         return Starlette(
@@ -767,7 +776,12 @@ class GateApp:
         )
 
 
-async def bridge(ws: WebSocket, target: Target, headers: list[tuple[str, str]]) -> None:
+async def bridge(
+    ws: WebSocket,
+    target: Target,
+    headers: list[tuple[str, str]],
+    still_allowed: Callable[[], bool] | None = None,
+) -> None:
     """Carries a WebSocket between the visitor and the app. The connection to the app is opened on a
     socket of its own, so the app sees the visitor's Host header, as it does for pages."""
     from websockets.asyncio.client import connect
@@ -805,11 +819,13 @@ async def bridge(ws: WebSocket, target: Target, headers: list[tuple[str, str]]) 
         await ws.close(code=1011)
         return
     await ws.accept(subprotocol=upstream.subprotocol)
-    await _pump(ws, upstream)
+    await _pump(ws, upstream, still_allowed=still_allowed)
 
 
-async def _pump(ws: WebSocket, upstream: Any) -> None:
+async def _pump(ws: WebSocket, upstream: Any, still_allowed: Callable[[], bool] | None = None) -> None:
     from websockets.exceptions import ConnectionClosed
+
+    close_code = [1000]
 
     async def to_app() -> None:
         while True:
@@ -825,16 +841,29 @@ async def _pump(ws: WebSocket, upstream: Any) -> None:
             else:
                 await ws.send_text(data)
 
+    async def recheck() -> None:
+        assert still_allowed is not None
+        while True:
+            wait = max(0.05, CHECK_EVERY + 0.05) if CHECK_EVERY > 0 else 0.05
+            await asyncio.sleep(wait)
+            if not await asyncio.to_thread(still_allowed):
+                close_code[0] = 4401
+                return
+
     tasks = [asyncio.ensure_future(to_app()), asyncio.ensure_future(to_visitor())]
+    if still_allowed is not None:
+        tasks.append(asyncio.ensure_future(recheck()))
     try:
         await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     finally:
         for task in tasks:
             task.cancel()
+        with contextlib.suppress(Exception):
+            await asyncio.gather(*tasks, return_exceptions=True)
         with contextlib.suppress(ConnectionClosed, OSError, RuntimeError, WebSocketDisconnect):
             await upstream.close()
         with contextlib.suppress(RuntimeError, WebSocketDisconnect):
-            await ws.close()
+            await ws.close(code=close_code[0])
 
 
 def _bound(family: socket.AddressFamily, host: str, port: int) -> socket.socket:

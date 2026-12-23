@@ -365,3 +365,67 @@ def test_the_gate_pages_say_their_language(kiboto, upstream):
     assert page.text.startswith("<!doctype html><html lang='de'>")
     assert client.get(g.SIGN_IN).text.startswith("<!doctype html><html lang='en'>")
     assert g._page("x", "", lang="xx' onload='y").body.startswith(b"<!doctype html><html lang='en'>")
+
+
+def test_https_gate_rejects_http_origin_and_home_http_gate_rejects_https_origin(kiboto, upstream, ws_upstream):
+    from starlette.websockets import WebSocketDisconnect
+
+    # HTTPS gate (home=False): rejects http:// Origin on sign-in, sign-out, and WebSocket
+    client, _ = _client(kiboto, upstream.server_port)
+    assert (
+        client.post(
+            g.SIGN_IN, data={"username": "alice", "password": "pw"}, headers={"origin": f"http://{HOST}"}
+        ).status_code
+        == 403
+    )
+    assert _sign_in(client).status_code == 303
+    assert client.post(g.SIGN_OUT, headers={"origin": f"http://{HOST}"}).status_code == 403
+    ws_client, _ = _client(kiboto, ws_upstream)
+    assert _sign_in(ws_client).status_code == 303
+    with (
+        pytest.raises(WebSocketDisconnect) as exc,
+        ws_client.websocket_connect(f"wss://{HOST}/socket", headers={"origin": f"http://{HOST}"}) as ws,
+    ):
+        ws.receive_text()
+    assert exc.value.code == 4401
+
+    # Home HTTP gate (home=True): accepts http:// Origin and rejects https:// Origin
+    home_gate = g.GateApp(
+        "jellyfin",
+        47120,
+        lambda: g.Target(upstream.server_port),
+        lambda: "admins",
+        kiboto.hooks(),
+        g.Sessions(),
+        home=True,
+    )
+    home_client = TestClient(home_gate.starlette(), base_url=f"http://{HOST}")
+    assert (
+        home_client.post(
+            g.SIGN_IN, data={"username": "alice", "password": "pw"}, headers={"origin": f"https://{HOST}"}
+        ).status_code
+        == 403
+    )
+    assert (
+        home_client.post(
+            g.SIGN_IN,
+            data={"username": "alice", "password": "pw"},
+            headers={"origin": f"http://{HOST}"},
+            follow_redirects=False,
+        ).status_code
+        == 303
+    )
+
+
+def test_open_websocket_closes_when_kiboto_session_is_revoked(kiboto, ws_upstream, monkeypatch):
+    from starlette.websockets import WebSocketDisconnect
+
+    monkeypatch.setattr(g, "CHECK_EVERY", 0.05)
+    client, _ = _client(kiboto, ws_upstream)
+    assert _sign_in(client).status_code == 303
+    with client.websocket_connect(f"wss://{HOST}/socket", headers={"origin": f"https://{HOST}"}) as ws:
+        assert json.loads(ws.receive_text())["host"] == HOST
+        kiboto.valid.pop("tok-alice")
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_text()
+        assert exc.value.code == 4401

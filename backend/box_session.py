@@ -37,6 +37,8 @@ ANY = (
     "/api/terminal",
     "/api/docker/containers/{x}/exec",
     "/api/docker/containers/{x}/terminal",
+    "/api/containers/{x}/screen",
+    "/api/containers/{x}/desktop",
     "/api/vms/{x}/console",
     "/api/vms/{x}/console-shares",
     "/api/vms/{x}/serial",
@@ -71,6 +73,9 @@ CHANGES = (
     # encryption keys, unlocking and locking
     "/api/encrypted-folders",
     "/api/storage/encrypted-shares",
+    "/api/notes/locked",
+    # light machines (containers)
+    "/api/containers",
     # firewall, remote access, Headscale, sign-in for apps, what apps may do on the machine
     "/api/security",
     "/api/network/remote-access",

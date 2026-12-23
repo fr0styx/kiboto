@@ -42,3 +42,39 @@ def test_the_door_keeps_the_length_in_bounds(monkeypatch):
     host_door._dmesg(10**9)
     host_door._dmesg(0)
     assert seen == [1000, 1]
+
+
+def test_dmesg_and_machine_key_errors_return_static_strings(monkeypatch):
+    import subprocess
+
+    from backend import machine_key
+
+    def raise_err(exc):
+        def _run(*a, **kw):
+            raise exc
+
+        return _run
+
+    for exc, expected in (
+        (subprocess.TimeoutExpired(["dmesg"], 2.0), "dmesg timed out"),
+        (FileNotFoundError("/secret/internal/dmesg"), "dmesg not found"),
+        (PermissionError("/secret/internal/kmsg"), "dmesg permission denied"),
+    ):
+        monkeypatch.setattr(kernel_telemetry.subprocess, "run", raise_err(exc))
+        got = kernel_telemetry.dmesg_here()
+        assert got["available"] is False and got["error"] == expected
+        assert "/secret/internal" not in got["error"]
+
+    monkeypatch.setattr(door, "via", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("internal stack /etc/secret")))
+    got = kernel_telemetry.get_categorized_dmesg()
+    assert got["available"] is False and got["error"] == "dmesg unavailable"
+
+    for exc, expected in (
+        (subprocess.TimeoutExpired(["btrfs"], 60), "command timed out"),
+        (FileNotFoundError("/secret/bin/btrfs"), "command not found"),
+        (PermissionError("/secret/bin/btrfs"), "permission denied"),
+        (OSError("raw kernel detail /dev/secret"), "command failed"),
+    ):
+        monkeypatch.setattr(machine_key.subprocess, "run", raise_err(exc))
+        code, out, err = machine_key.run(["btrfs"])
+        assert (code, out, err) == (127, "", expected)

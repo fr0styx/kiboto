@@ -1242,6 +1242,7 @@ def request_stream_ticket(request: Request):
         token_id=user.get("token_id", ""),
         api_token=bool(user.get("is_api_token")),  # still an API token's ticket (OS9-10)
         session_created=None if user.get("is_api_token") else _session_created(request),
+        source_token=extract_token(request) or "",
     )
     return {"status": "ok", "ticket": ticket, "expires_in": 60}
 

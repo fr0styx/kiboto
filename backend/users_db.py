@@ -1642,6 +1642,8 @@ def set_session_locked(raw_token: str, locked: bool, db_path: str | None = None)
         cached = _SESSION_CACHE.get(token_hash)
         if cached is not None:
             cached["locked"] = locked
+    if found and locked:
+        _session_closed(token_hash)
     return found
 
 
@@ -1684,6 +1686,7 @@ def end_locked_session(raw_token: str, user_id: str, db_path: str | None = None)
         _bump_people()  # the devices list follows (SET-19)
         with _SESSION_CACHE_LOCK:
             _SESSION_CACHE.pop(token_hash, None)
+        _session_closed(token_hash)
     return ended
 
 
@@ -1718,6 +1721,7 @@ def revoke_user_session(raw_token: str, db_path: str | None = None) -> None:
         _SESSION_CACHE.pop(token_hash, None)
     with users_db_session(db_path) as conn:
         conn.execute("DELETE FROM sessions WHERE session_id_hash = ?", (token_hash,))
+    _session_closed(token_hash)
 
 
 def revoke_session_by_hash(session_id_hash_prefix: str, user_id: str, db_path: str | None = None) -> bool:
@@ -1735,6 +1739,8 @@ def revoke_session_by_hash(session_id_hash_prefix: str, user_id: str, db_path: s
         ]
         for k in to_del:
             _SESSION_CACHE.pop(k, None)
+    if deleted:
+        _session_closed(session_id_hash_prefix)
     return deleted
 
 
@@ -1757,11 +1763,27 @@ def revoke_all_sessions_for_user(user_id: str, except_token: str | None = None, 
 # new password): for sessions kept elsewhere, such as the family portal's, which this module must
 # not import. Those kept reading the person's files after "sign out everywhere" (OS10-SEC-7).
 _SESSIONS_ENDED_HOOKS: list[Any] = []
+_SESSION_CLOSED_HOOKS: list[Any] = []
 
 
 def on_sessions_ended(hook: Any) -> None:
     if hook not in _SESSIONS_ENDED_HOOKS:
         _SESSIONS_ENDED_HOOKS.append(hook)
+
+
+def on_session_closed(hook: Any) -> None:
+    if hook not in _SESSION_CLOSED_HOOKS:
+        _SESSION_CLOSED_HOOKS.append(hook)
+
+
+def _session_closed(session_hash_prefix: str) -> None:
+    if not session_hash_prefix:
+        return
+    for hook in list(_SESSION_CLOSED_HOOKS):
+        try:
+            hook(session_hash_prefix)
+        except (OSError, ValueError, RuntimeError, KeyError):
+            logger.warning("[Users] session-closed hook failed", exc_info=True)
 
 
 def sessions_ended(user_id: str) -> int:
@@ -1883,6 +1905,8 @@ def revoke_session_by_prefix(session_id_prefix: str, db_path: str | None = None)
     with _SESSION_CACHE_LOCK:
         for k in [k for k in _SESSION_CACHE if k.startswith(prefix)]:
             _SESSION_CACHE.pop(k, None)
+    if deleted:
+        _session_closed(prefix)
     return deleted
 
 
