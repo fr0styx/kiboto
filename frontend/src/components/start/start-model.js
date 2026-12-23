@@ -19,7 +19,7 @@ export const LAYOUT_STORE = 'kiboto_start_layout_v1'; // gitleaks:allow (a stora
 /** How many recently opened apps Start shows. */
 export const RECENT_MAX = 6;
 /** The first row of Pinned: apps shared with the person fill it after the role's pins. */
-export const PIN_ROW = 8;
+export const PIN_ROW = 12;
 /** How many household apps the "seen" and "hidden" lists remember (the account keeps 64 KiB in all). */
 const LIST_MAX = 200;
 /** The roles whose Start starts as one A–Z list: no Pinned, no groups, no Recent and no Start options.
@@ -77,13 +77,25 @@ export function mountLayoutSwitch(pane, roleId) {
  * row after these (stage 3).
  */
 export const DEFAULT_PINS = {
-  superadmin: ['fm', 'photos', 'videos', 'kib', 'containers', 'backup', 'management'],
-  storage_admin: ['fm', 'photos', 'videos', 'storage', 'drive-health', 'backup', 'management'],
+  superadmin: [
+    'fm',
+    'photos',
+    'notes',
+    'docs',
+    'papers',
+    'calendar',
+    'contacts',
+    'sync',
+    'videos',
+    'kib',
+    'management',
+  ],
+  storage_admin: ['fm', 'photos', 'videos', 'notes', 'docs', 'sync', 'storage', 'drive-health', 'backup', 'management'],
   app_operator: ['fm', 'containers', 'management'],
   backup_operator: ['fm', 'backup', 'storage', 'management'],
   auditor: ['activity', 'drive-health', 'management'],
   // Earlier versions left Start (D4): pinned for no role; a pin a person or household kept opens File Explorer
-  share_user: ['fm', 'photos', 'videos', 'calendar', 'kib', 'management'],
+  share_user: ['fm', 'photos', 'notes', 'docs', 'papers', 'calendar', 'contacts', 'sync', 'videos', 'management'],
   kid: ['photos', 'videos', 'fm'],
   guest: ['fm', 'photos', 'videos'],
 };

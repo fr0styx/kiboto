@@ -482,8 +482,8 @@ async def test_sign_out_everywhere_ends_host_sessions_not_shown_by_a_signed_in_b
     await _settle()
     await asyncio.sleep(0.05)
     await _settle()
-    assert brk.get(background.id) is None and brk.get(stolen.id) is None
-    assert brk.get(shown.id) is not None and brk.get(app.id) is not None and brk.get(other.id) is not None
+    assert brk.get(background.id) is None and brk.get(stolen.id) is None and brk.get(app.id) is None
+    assert brk.get(shown.id) is not None and brk.get(other.id) is not None
     assert {e["reason"] for e in brk.ended} == {"signed_out_everywhere"}
     assert await t2 == "ended"
     ws_ok.leave()
@@ -780,3 +780,41 @@ def test_keep_settings_default_off_and_survive_the_other_settings(tmp_path: Path
     assert host_terminal.load_keep_settings() == {"keep_sessions": False, "background_limit_seconds": 28800}
     (tmp_path / "terminal_settings.json").write_text("[]")
     assert host_terminal.load_keep_settings()["keep_sessions"] is False
+
+
+async def test_resume_token_not_burned_while_screen_open_and_revoked_viewer_kicked(env: dict[str, Any]):
+    brk: Broker = env["broker"]
+    s, _ = await _make(brk)
+    ws = FakeWS()
+    task = await _open(brk, s, ws, sign_in_token="revoked")
+    token = ws.notes("resume")[0]["token"]
+    # Premature resume before old socket closes returns False WITHOUT burning the token
+    assert brk.take_resume(token, "u-sam", s.id) is False
+    assert token in brk.resume
+    ws.leave(1006)
+    await task
+    # Once armed, the same token succeeds!
+    assert brk.take_resume(token, "u-sam", s.id) is True
+
+    # sweep_once actively disconnects attached viewers whose sign_in_token was revoked
+    ws_revoked = FakeWS()
+    t_rev = await _open(brk, s, ws_revoked, sign_in_token="revoked")
+    await brk.sweep_once()
+    assert await t_rev == "signed_out"
+    assert ws_revoked.closed[-1][0] == 1008
+
+    # end_signed_out ends light sessions and disconnects revoked co-viewers on surviving sessions
+    light, _ = await _make(brk, kind="light", container_id="box1")
+    ws_ok, ws_bad = FakeWS(), FakeWS()
+    t_ok = await _open(brk, s, ws_ok, sign_in_token="still-signed-in")
+    t_bad = await _open(brk, s, ws_bad, sign_in_token="revoked")
+    await asyncio.to_thread(brk.end_signed_out, "u-sam")
+    await _settle()
+    await asyncio.sleep(0.05)
+    await _settle()
+    assert brk.get(light.id) is None
+    assert brk.get(s.id) is not None
+    assert await t_bad == "signed_out"
+    ws_ok.leave()
+    await t_ok
+    await brk.end_all("keeping_off")

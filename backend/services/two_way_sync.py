@@ -36,6 +36,7 @@ PAIRS_FILE = os.path.join(DATA_DIR, "two_way_sync.json")
 WORKDIR = os.path.join(DATA_DIR, "bisync")
 PREVIEW_VALID_SECS = 24 * 3600
 RUN_TIMEOUT = 6 * 3600
+BLOCKED_COOLDOWN_SECS = 15 * 60
 HISTORY_MAX = 150
 MAX_IGNORE_FILTERS = 50
 MAX_IGNORE_LEN = 128
@@ -49,6 +50,10 @@ _TIME_HHMM = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 _RUNNING: set[str] = set()
 _LOCK = threading.Lock()
 FOLDER_MOVED = "folder_moved"
+WAITING_DRIVE = "waiting_drive"
+FOLDER_LOCKED = "folder_locked"
+WRITES_FROZEN = "writes_frozen"
+BLOCKED_CODES = frozenset({WAITING_DRIVE, FOLDER_LOCKED, WRITES_FROZEN})
 MOVED_TEXT = (
     "The folder on this Kiboto was moved, replaced or made a link, so this sync stopped. "
     "Put the folder back or choose it again, then preview it again."
@@ -57,6 +62,10 @@ MOVED_TEXT = (
 
 class FolderMoved(ValueError):
     """The pair's folder here is not the folder it was set up with (HTTP 409): nothing ran."""
+
+
+class SyncBlocked(ValueError):
+    """The pair cannot run right now (sleeping disk, locked encrypted folder, or frozen writes)."""
 
 
 def _state_file() -> str:
@@ -193,8 +202,25 @@ def list_history() -> list[dict[str, Any]]:
 
 @json_locked(lambda *a, **k: _history_file())
 def append_history(entry: dict[str, Any]) -> dict[str, Any]:
-    """Prepend one run/preview history entry to the bounded ring buffer (max 150, 0o600)."""
+    """Prepend one run/preview history entry to the bounded ring buffer (max 150, 0o600).
+
+    Repeated identical blocked entries for the same pair are coalesced in place so a sleeping
+    disk or locked encrypted folder never floods sync_history.json.
+    """
     runs = list_history()
+    if (
+        entry.get("status") == "blocked"
+        and runs
+        and runs[0].get("status") == "blocked"
+        and runs[0].get("pair_id") == entry.get("pair_id")
+        and runs[0].get("kind") == entry.get("kind")
+        and runs[0].get("error") == entry.get("error")
+    ):
+        top = runs[0]
+        top["finished_at"] = float(entry["finished_at"])
+        top["duration_s"] = round(max(0.0, top["finished_at"] - float(top.get("started_at") or top["finished_at"])), 2)
+        atomic_write_json(_history_file(), {"runs": runs})
+        return top
     runs.insert(0, entry)
     if len(runs) > HISTORY_MAX:
         runs = runs[:HISTORY_MAX]
@@ -571,6 +597,8 @@ def parse(text: str, direction: str = "two-way") -> dict[str, Any]:
                 break
     summary: dict[str, Any] = {k: len(v) for k, v in out.items()}
     summary["files"] = {k: v[:20] for k, v in out.items() if v}
+    if out["conflicts"]:
+        summary["_all_conflicts"] = list(out["conflicts"])
     summary["bytes_transferred"] = bytes_transferred
     summary["too_many_deletes"] = "too many deletes" in (text or "").lower() or "safety abort" in (text or "").lower()
     return summary
@@ -612,14 +640,28 @@ def _blocked(pair: dict[str, Any]) -> str | None:
     return None
 
 
-def _newer_wins(pair: dict[str, Any], run: Callable) -> str | None:
+def _blocked_code(why: str) -> str:
+    low = (why or "").lower()
+    if "encrypted folder" in low or "locked" in low:
+        return FOLDER_LOCKED
+    if "ransomware" in low or "frozen" in low:
+        return WRITES_FROZEN
+    return WAITING_DRIVE
+
+
+def _blocked_info(pair: dict[str, Any]) -> tuple[str, str] | None:
+    why = _blocked(pair)
+    return (_blocked_code(why), why) if why else None
+
+
+def _newer_wins(pair: dict[str, Any], run: Callable, extra_flags: list[str] | None = None) -> str | None:
     """Before a first two-way run (or one after bisync lost track): each side's newer files are
     copied to the other, nothing is deleted. bisync --resync then finds them equal, so it can't
     overwrite edits made in the cloud with this NAS's older copy, which it would otherwise do
     (NREL-12). Returns why it failed, or None."""
     excludes = pair_flags(pair)
     bw = bwlimit_for(pair)
-    extra = [*excludes, *([f"--bwlimit={bw}"] if bw else [])]
+    extra = [*excludes, *([f"--bwlimit={bw}"] if bw else []), *(extra_flags or [])]
     for src, dst in ((pair["local"], pair["remote"]), (pair["remote"], pair["local"])):
         cmd = [rclone_bin.path(), "copy", src, dst, "--update", "--config", RCLONE_CONFIG_FILE, "-v", *extra]
         cmd += _backup_flag(pair, "--backup-dir") if dst == pair["local"] else []
@@ -864,7 +906,7 @@ def _run_rclone(
         os.makedirs(WORKDIR, exist_ok=True)
         os.chmod(WORKDIR, 0o700)  # rclone's own notes on the pair: nobody else's, whatever its umask
         if not dry_run and not pair.get("baseline"):
-            failed = _newer_wins(pair, runner)
+            failed = _newer_wins(pair, runner, extra)
             if failed:
                 return {**parse("", direction=direction), "ok": False, "error": failed}
     how = {} if dry_run else _as_the_folder(pair)
@@ -896,6 +938,25 @@ def _run_rclone(
 def blocked(pair: dict[str, Any]) -> str | None:
     """Why a pair may not run now (a locked folder, writes held, a sleeping disk), or None."""
     return _blocked(pair)
+
+
+def blocked_info(pair: dict[str, Any]) -> tuple[str, str] | None:
+    """Returns (code, message) when a pair cannot run right now, or None."""
+    return _blocked_info(pair)
+
+
+def record_blocked(pair: dict[str, Any], code: str, why: str, *, kind: str = "run") -> dict[str, Any]:
+    """Record a coalesced blocked run/preview without waking disks or resetting pair state."""
+    now = time.time()
+    _record_history(
+        pair,
+        kind=kind,
+        status="blocked",
+        started_at=now,
+        finished_at=now,
+        error=why,
+    )
+    return _update(str(pair["id"]), last_result=why, last_result_code=code, last_blocked_at=now)
 
 
 def execute(pair: dict[str, Any], dry_run: bool, run: Callable | None = None) -> dict[str, Any]:
@@ -935,16 +996,27 @@ def preview(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
     """The dry run: what the next real run would copy, delete and keep twice."""
     pair = get_pair(pair_id)
     started_at = time.time()
+    blocked_hit = _blocked_info(pair)
+    if blocked_hit:
+        code, why = blocked_hit
+        record_blocked(pair, code, why, kind="preview")
+        raise SyncBlocked(why)
     fd = _hold(pair, "preview")
     try:
         summary = {**_run(pair, True, run, held=fd), "at": time.time(), "first_run": not pair.get("baseline")}
     finally:
         os.close(fd)
+    summary.pop("_all_conflicts", None)
     if summary.get("moved"):
         _stop_moved(pair, "preview", started_at)
         raise FolderMoved(MOVED_TEXT)
     finished_at = time.time()
-    again = {"last_result": "", "last_result_code": ""} if pair.get("last_result_code") == FOLDER_MOVED else {}
+    prev_code = str(pair.get("last_result_code") or "")
+    again: dict[str, Any] = (
+        {"last_result": "", "last_result_code": "", "last_blocked_at": 0}
+        if prev_code == FOLDER_MOVED or prev_code in BLOCKED_CODES
+        else {"last_blocked_at": 0}
+    )
     _update(pair_id, preview=summary, state="previewed" if summary["ok"] else "new", **again)
     status = "ok" if summary["ok"] else ("too_many_deletes" if summary.get("too_many_deletes") else "error")
     _record_history(
@@ -980,17 +1052,19 @@ def run_now(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
     if is_paused(pair_id):
         raise ValueError("This sync is paused; resume it before running.")
     started_at = time.time()
-    why = _blocked(pair)
-    if why:
+    blocked_hit = _blocked_info(pair)
+    if blocked_hit:
+        code, why = blocked_hit
+        now = time.time()
         _record_history(
             pair,
             kind="run",
             status="blocked",
             started_at=started_at,
-            finished_at=time.time(),
+            finished_at=now,
             error=why,
         )
-        return _update(pair_id, last_result=why, last_result_code="")
+        return _update(pair_id, last_result=why, last_result_code=code, last_blocked_at=now)
     fd = _hold(pair, "run")
     try:
         with _LOCK:
@@ -1011,11 +1085,19 @@ def run_now(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
 
     direction = str(pair.get("direction") or "two-way")
     conflict_policy = str(pair.get("conflict_policy") or "keep_both")
-    raw_conflicts = (summary.get("files") or {}).get("conflicts") or []
+    all_conflicts = summary.pop("_all_conflicts", None)
+    raw_conflicts = (
+        all_conflicts if isinstance(all_conflicts, list) else ((summary.get("files") or {}).get("conflicts") or [])
+    )
     if raw_conflicts and direction == "two-way" and conflict_policy == "keep_both":
         _ingest_conflicts(pair, list(raw_conflicts))
 
-    fields: dict[str, Any] = {"last_run": finished_at, "last_summary": summary, "last_result_code": ""}
+    fields: dict[str, Any] = {
+        "last_run": finished_at,
+        "last_summary": summary,
+        "last_result_code": "",
+        "last_blocked_at": 0,
+    }
     hist_status = "ok"
     if summary["ok"]:
         fields.update(baseline=True, last_result="ok")
@@ -1151,6 +1233,9 @@ def run_due(now: float | None = None, start: Callable[[str], Any] | None = None)
     started = []
     for p in _pairs().values():
         if p.get("state") != "active" or p["id"] in _RUNNING or is_paused(p["id"]):
+            continue
+        blocked_at = float(p.get("last_blocked_at") or 0)
+        if blocked_at and now - blocked_at < BLOCKED_COOLDOWN_SECS:
             continue
         if now - float(p.get("last_run") or 0) < p.get("every_hours", 6) * 3600:
             continue

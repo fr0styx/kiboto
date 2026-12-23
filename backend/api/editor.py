@@ -67,7 +67,7 @@ SUPPORTED_ENCODINGS: tuple[EncodingName, ...] = (
 )
 _UTF16_ENCODINGS: frozenset[str] = frozenset({"utf-16-le", "utf-16-be"})
 
-CheckLanguage = Literal["json", "yaml", "toml", "xml", "ini"]
+CheckLanguage = Literal["json", "jsonc", "yaml", "toml", "xml", "ini", "systemd"]
 
 _TOML_POS_RE = re.compile(r"\(at line (\d+), column (\d+)\)")
 _XML_UNSAFE_DECL_RE = re.compile(r"<!\s*(?:ENTITY|DOCTYPE)\b", re.IGNORECASE)
@@ -80,13 +80,13 @@ _EXT_LANGUAGE: dict[str, str] = {
     ".text": "plaintext",
     ".log": "log",
     ".json": "json",
-    ".jsonc": "json",
+    ".jsonc": "jsonc",
     ".yaml": "yaml",
     ".yml": "yaml",
     ".toml": "toml",
     ".ini": "ini",
     ".cfg": "ini",
-    ".conf": "ini",
+    ".conf": "plaintext",
     ".env": "ini",
     ".properties": "ini",
     ".sh": "shell",
@@ -111,22 +111,23 @@ _EXT_LANGUAGE: dict[str, str] = {
     ".csv": "csv",
     ".tsv": "csv",
     ".dockerfile": "dockerfile",
-    ".service": "ini",
-    ".timer": "ini",
-    ".socket": "ini",
-    ".mount": "ini",
-    ".caddyfile": "ini",
+    ".service": "systemd",
+    ".timer": "systemd",
+    ".socket": "systemd",
+    ".mount": "systemd",
+    ".caddyfile": "plaintext",
 }
 
 _NAME_LANGUAGE: dict[str, str] = {
     "dockerfile": "dockerfile",
     "makefile": "shell",
-    "caddyfile": "ini",
+    "caddyfile": "plaintext",
+    "nginx.conf": "plaintext",
     "compose.yaml": "yaml",
     "compose.yml": "yaml",
     ".env": "ini",
-    ".gitignore": "ini",
-    ".dockerignore": "ini",
+    ".gitignore": "plaintext",
+    ".dockerignore": "plaintext",
     ".editorconfig": "ini",
 }
 
@@ -349,7 +350,17 @@ def _can_write(path: str, parent: str, target: str, principal: AuthenticatedPrin
         refuse_system_folder(target)
     except StarletteHTTPException:
         return False
-    return os.access(parent, os.W_OK | os.X_OK) and os.access(target, os.W_OK)
+    if not os.access(parent, os.W_OK | os.X_OK):
+        return False
+    if os.path.exists(target):
+        try:
+            st = os.stat(target, follow_symlinks=False)
+        except OSError:
+            return False
+        if (stat.S_IMODE(st.st_mode) & 0o222) == 0:
+            return False
+        return os.access(target, os.W_OK)
+    return True
 
 
 def _resolve_parent_and_child(raw_path: str, principal: AuthenticatedPrincipal, *, write: bool) -> tuple[str, str, str]:
@@ -448,6 +459,7 @@ def _atomic_write(parent: str, target: str, raw: bytes, mode: int, before_st: os
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(tmp_path, flags, mode)
     try:
+        os.fchmod(fd, mode)
         view = memoryview(raw)
         written = 0
         while written < len(view):
@@ -479,6 +491,10 @@ def _observe_write(path: str, principal: AuthenticatedPrincipal) -> None:
 def _save_sync(req: EditorSaveRequest, principal: AuthenticatedPrincipal) -> EditorSaveResponse:
     parent, target, name = _resolve_parent_and_child(req.path, principal, write=True)
     existed, mode, eol, encoding, before_st = _check_save_conflict(target, req)
+    if existed and not _can_write(req.path, parent, target, principal):
+        raise HTTPException(status_code=403, detail="Permission denied or file is read-only.")
+    if not existed and not os.access(parent, os.W_OK | os.X_OK):
+        raise HTTPException(status_code=403, detail="Permission denied or folder is read-only.")
     raw = _encode_text(req.content, eol, encoding)
     try:
         st = _atomic_write(parent, target, raw, mode, before_st)
@@ -533,15 +549,59 @@ def _xml_depth_exceeds(root: ET.Element, limit: int = MAX_FORMAT_DEPTH) -> bool:
     return False
 
 
-def _check_json(content: str, do_format: bool, indent: Literal[2, 4]) -> EditorCheckResponse:
+def _strip_jsonc_comments(text: str) -> str:
+    """Strips // line comments and /* */ block comments outside JSON strings, preserving newlines for line accuracy."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_str = False
+    while i < n:
+        ch = text[i]
+        if in_str:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+            i += 2
+            while i < n and text[i] != "\n":
+                i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i < n:
+                if text[i] == "*" and i + 1 < n and text[i + 1] == "/":
+                    i += 2
+                    break
+                if text[i] == "\n":
+                    out.append("\n")
+                i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _check_json(
+    content: str, do_format: bool, indent: Literal[2, 4], *, allow_comments: bool = False
+) -> EditorCheckResponse:
+    payload = _strip_jsonc_comments(content) if allow_comments else content
     try:
-        parsed = json.loads(content)
+        parsed = json.loads(payload)
     except json.JSONDecodeError as exc:
         return EditorCheckResponse(valid=False, error=exc.msg, line=exc.lineno, col=exc.colno)
     if _json_depth_exceeds(parsed, limit=MAX_PARSE_DEPTH):
         return EditorCheckResponse(valid=False, error="Nesting depth exceeds safe limit.")
     formatted: str | None = None
-    if do_format:
+    if do_format and not allow_comments:
         if _json_depth_exceeds(parsed):
             return EditorCheckResponse(valid=False, error="Nesting depth exceeds formatting limit.")
         formatted = json.dumps(parsed, indent=indent, ensure_ascii=False) + "\n"
@@ -550,9 +610,9 @@ def _check_json(content: str, do_format: bool, indent: Literal[2, 4]) -> EditorC
     return EditorCheckResponse(valid=True, formatted=formatted)
 
 
-def _check_yaml(content: str) -> EditorCheckResponse:
+def _check_yaml(content: str, do_format: bool = False, indent: Literal[2, 4] = 2) -> EditorCheckResponse:
     try:
-        list(yaml.load_all(content, Loader=_BoundedSafeLoader))
+        docs = list(yaml.load_all(content, Loader=_BoundedSafeLoader))
     except _YamlAliasLimitError:
         return EditorCheckResponse(valid=False, error=f"Too many YAML aliases (limit {MAX_YAML_ALIASES}).")
     except _YamlDepthLimitError:
@@ -567,7 +627,19 @@ def _check_yaml(content: str) -> EditorCheckResponse:
             if isinstance(exc.problem, str) and exc.problem:
                 msg = exc.problem
         return EditorCheckResponse(valid=False, error=msg, line=line, col=col)
-    return EditorCheckResponse(valid=True)
+    formatted: str | None = None
+    if do_format:
+        if any(_json_depth_exceeds(doc) for doc in docs):
+            return EditorCheckResponse(valid=False, error="Nesting depth exceeds formatting limit.")
+        if not docs or (len(docs) == 1 and docs[0] is None):
+            formatted = ""
+        elif len(docs) == 1:
+            formatted = yaml.safe_dump(docs[0], indent=indent, sort_keys=False, allow_unicode=True)
+        else:
+            formatted = yaml.safe_dump_all(docs, indent=indent, sort_keys=False, allow_unicode=True)
+        if len(formatted.encode("utf-8")) > MAX_EDITOR_BYTES:
+            raise ApiError(413, "Formatted output exceeds the 2 MB Editor limit.", "file_too_large")
+    return EditorCheckResponse(valid=True, formatted=formatted)
 
 
 def _check_toml(content: str) -> EditorCheckResponse:
@@ -613,9 +685,9 @@ def _check_xml(content: str, do_format: bool, indent: Literal[2, 4]) -> EditorCh
     return EditorCheckResponse(valid=True, formatted=formatted)
 
 
-def _check_ini(content: str) -> EditorCheckResponse:
+def _check_ini(content: str, *, strict: bool = True) -> EditorCheckResponse:
     def _parse(text: str) -> None:
-        parser = configparser.ConfigParser(interpolation=None, strict=True)
+        parser = configparser.ConfigParser(interpolation=None, strict=strict)
         parser.read_string(text)
 
     line_offset = 0
@@ -657,13 +729,17 @@ def _check_sync(req: EditorCheckRequest) -> EditorCheckResponse:
     try:
         if req.language == "json":
             return _check_json(req.content, req.format, req.indent)
+        if req.language == "jsonc":
+            return _check_json(req.content, req.format, req.indent, allow_comments=True)
         if req.language == "yaml":
-            return _check_yaml(req.content)
+            return _check_yaml(req.content, req.format, req.indent)
         if req.language == "toml":
             return _check_toml(req.content)
         if req.language == "xml":
             return _check_xml(req.content, req.format, req.indent)
-        return _check_ini(req.content)
+        if req.language == "systemd":
+            return _check_ini(req.content, strict=False)
+        return _check_ini(req.content, strict=True)
     except RecursionError:
         return EditorCheckResponse(valid=False, error="Nesting depth exceeds safe limit.")
 

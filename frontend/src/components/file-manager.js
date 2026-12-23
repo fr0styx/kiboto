@@ -87,6 +87,7 @@ import { renderStatus, selectedBytes, installSizeSlider } from './fm-statusbar.j
 import { installTray } from './fm-transfer-tray.js';
 import { dropAction, markDrop, settleDrop } from './fm-drop.js';
 import { actionList, flatList } from './fm-menu-list.js';
+import { openFileInApp, primaryAppForFile } from './fm-file-apps.js';
 import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-sizes.js';
 import { cloudDeleteText } from './fm-cloud.js';
 import { closeCrumbMenu, folderLabel, renderCrumbs, wherePath } from './fm-breadcrumbs.js';
@@ -645,7 +646,12 @@ export class FileManagerWindow {
     } else if (file.is_dir) {
       this.loadPath(file.path);
     } else {
-      this.handleAction('preview', file.path, file.name);
+      const app = primaryAppForFile(file.name, currentUser());
+      if (app) {
+        KibotoEventBus.emit('app:open', { id: app.id, arg: app.arg(file.path) });
+      } else {
+        this.handleAction('preview', file.path, file.name);
+      }
     }
   }
 
@@ -3196,6 +3202,14 @@ export class FileManagerWindow {
       openFilePreviewModal(path, oldName);
     } else if (act === 'open-editor') {
       KibotoEventBus.emit('app:open', { id: 'editor', arg: { path } });
+    } else if (
+      act === 'open-docs' ||
+      act === 'file-in-papers' ||
+      act === 'import-contacts' ||
+      act === 'import-calendar' ||
+      act === 'sync-folder'
+    ) {
+      openFileInApp(act, path);
     } else if (act === 'share') {
       openShareLinkModal(path, oldName);
     } else if (act === 'ask-files') {

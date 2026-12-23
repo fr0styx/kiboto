@@ -4377,7 +4377,7 @@ function syncChromeFromState() {
 
 /**
  * Opens Notes, preserving an active dirty draft if already open, and supports deep-linking / quick capture.
- * @param {{ noteId?: string, action?: 'new', title?: string, body?: string, tags?: string[], notebookId?: string } | null} [opts]
+ * @param {{ noteId?: string, action?: string, title?: string, body?: string, tags?: string[], notebookId?: string } | null} [opts]
  */
 export async function openNotesApp(opts = null) {
   const user = currentUser();

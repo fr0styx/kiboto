@@ -188,12 +188,12 @@ async def _join(websocket: WebSocket, principal: AuthenticatedPrincipal) -> tupl
     if not isinstance(ck, str) or not 8 <= len(ck) <= 64:
         raise rooms.OpError("bad client key")
     target = await asyncio.to_thread(live_target, msg["path"], principal)
+    name = await asyncio.to_thread(_shown_name, principal)
     room = rooms.room_for(target) or await _make_room(target, principal)
     joined = False
     try:
         for old in [p for p in room.people.values() if p.user_id == principal.user_id and p.ck == ck]:
             _drop(room, old)  # the same tab again: its last socket is gone
-        name = await asyncio.to_thread(_shown_name, principal)
         person = room.add(secrets.token_urlsafe(6), ck, principal.user_id, name)
         joined = True
     finally:
@@ -286,16 +286,25 @@ async def _save(room: rooms.Room, person: rooms.Person, principal: Authenticated
 
 
 async def _reload(room: rooms.Room, person: rooms.Person, principal: AuthenticatedPrincipal) -> None:
+    if room.saving:
+        rooms.tell(person, {"t": "err", "code": "busy"})
+        return
+    room.saving = True
     try:
         res = await asyncio.to_thread(read_for, room.path, principal)
     except StarletteHTTPException as exc:
         rooms.tell(person, {"t": "err", "code": getattr(exc, "error", "") or "load_failed", "msg": str(exc.detail)})
         return
+    finally:
+        room.saving = False
     room.reset(rooms.to_bytes(res.content), res.etag, res.eol, res.encoding, (res.mtime_ns, res.size))
-    for p in room.people.values():
+    slow: list[rooms.Person] = []
+    for p in list(room.people.values()):
         msg = room.hello(p)
         msg.update(t="reset", by=person.cid)
-        rooms.tell(p, msg)
+        if not rooms.tell(p, msg):
+            slow.append(p)
+    _drop_slow(room, slow)
 
 
 async def _handle(room: rooms.Room, person: rooms.Person, principal: AuthenticatedPrincipal, msg: Any) -> None:
@@ -327,9 +336,11 @@ async def editor_live_socket(websocket: WebSocket) -> None:
     """A file's room for editing together: edits, cursors, saves and changes made on disk."""
     principal = await _principal(websocket)
     if isinstance(principal, tuple):
+        await websocket.accept()
         await websocket.close(code=principal[0], reason=principal[1])
         return
     if not principal:
+        await websocket.accept()
         await websocket.close(code=1008, reason="Unauthorized")
         return
     await websocket.accept()

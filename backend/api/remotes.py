@@ -241,7 +241,7 @@ def _sync_errors(fn, *args, **kwargs):
         return fn(*args, **kwargs)
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e).strip("'")) from None
-    except two_way_sync.FolderMoved as e:  # the pair's folder here moved: it stopped, nothing ran
+    except (two_way_sync.FolderMoved, two_way_sync.SyncBlocked) as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None

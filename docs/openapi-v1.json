@@ -13724,10 +13724,12 @@
      "language": {
       "enum": [
        "json",
+       "jsonc",
        "yaml",
        "toml",
        "xml",
-       "ini"
+       "ini",
+       "systemd"
       ],
       "title": "Language",
       "type": "string"
@@ -17655,6 +17657,24 @@
      }
     },
     "title": "FrigateEventsIn",
+    "type": "object"
+   },
+   "FrigateTestIn": {
+    "properties": {
+     "url": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     }
+    },
+    "title": "FrigateTestIn",
     "type": "object"
    },
    "FsActivityResponse": {
@@ -142193,8 +142213,25 @@
   },
   "/api/v1/notifications/frigate/test": {
    "post": {
-    "description": "Whether Frigate answers at the saved address, its version and its cameras.",
+    "description": "Whether Frigate answers at the given or saved address, its version and its cameras.",
     "operationId": "test_frigate_events_api_v1_notifications_frigate_test_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/FrigateTestIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -142213,6 +142250,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "Test Frigate Events",

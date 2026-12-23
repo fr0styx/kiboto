@@ -44,8 +44,10 @@ export const LANG_LABELS = {
   markdown: 'Markdown',
   yaml: 'YAML',
   json: 'JSON',
+  jsonc: 'JSONC',
   toml: 'TOML',
   ini: 'Config',
+  systemd: 'Systemd',
   shell: 'Shell',
   python: 'Python',
   javascript: 'JavaScript',
@@ -80,8 +82,8 @@ export function encodingLabel(enc) {
   return ENCODING_LABELS[key] || String(enc || 'UTF-8').toUpperCase();
 }
 
-export const CHECKABLE_LANGS = new Set(['json', 'yaml', 'toml', 'xml', 'ini']);
-export const FORMATTABLE_LANGS = new Set(['json', 'xml']);
+export const CHECKABLE_LANGS = new Set(['json', 'jsonc', 'yaml', 'toml', 'xml', 'ini', 'systemd']);
+export const FORMATTABLE_LANGS = new Set(['json', 'yaml', 'xml']);
 
 const CODE_KEYWORDS = new Set([
   'and',
@@ -183,6 +185,8 @@ const MD_RE = /`[^`]+`|\*\*[^*]+\*\*/g;
 const KV_VAL_RE = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b(?:true|false|null|yes|no|on|off)\b|\b\d+(?:\.\d+)?\b/gi;
 const JSON_RE =
   /"(?:[^"\\]|\\.)*"(?=\s*:)|"(?:[^"\\]|\\.)*"|\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/g;
+const JSONC_RE =
+  /\/\/.*$|\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\.)*"(?=\s*:)|"(?:[^"\\]|\\.)*"|\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/g;
 const HTML_RE = /<!--[\s\S]*?-->|<\/?[\w:-]+|\/?>|[\w:-]+(?==")|"(?:[^"\\]|\\.)*"/g;
 const LOG_RE =
   /\b(?:ERROR|FATAL|CRIT|CRITICAL|FAIL|FAILED)\b|\b(?:WARN|WARNING)\b|\b(?:INFO|OK|PASS|PASSED)\b|\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\b/g;
@@ -201,9 +205,10 @@ function highlightLine(rawLine, lang) {
     if (task) return tok('key', task[1]) + highlightLine(task[2], 'markdown');
     return scanLine(rawLine, MD_RE, (m) => (m[0].startsWith('`') ? tok('str', m[0]) : tok('kw', m[0])));
   }
-  if (lang === 'yaml' || lang === 'toml' || lang === 'ini') {
+  if (lang === 'yaml' || lang === 'toml' || lang === 'ini' || lang === 'systemd') {
     const trimmed = rawLine.trimStart();
-    if (trimmed.startsWith('#') || (lang === 'ini' && trimmed.startsWith(';'))) return tok('cmt', rawLine);
+    if (trimmed.startsWith('#') || ((lang === 'ini' || lang === 'systemd') && trimmed.startsWith(';')))
+      return tok('cmt', rawLine);
     if (lang !== 'yaml' && /^\[[^\]]+\]\s*$/.test(trimmed)) return tok('head', rawLine);
     const kv = rawLine.match(/^(\s*(?:-\s+)?)([\w.-]+)(\s*[:=]\s*)(.*)$/);
     if (kv) {
@@ -217,9 +222,10 @@ function highlightLine(rawLine, lang) {
     }
     return escapeHtml(rawLine);
   }
-  if (lang === 'json') {
-    return scanLine(rawLine, JSON_RE, (m) => {
+  if (lang === 'json' || lang === 'jsonc') {
+    return scanLine(rawLine, lang === 'jsonc' ? JSONC_RE : JSON_RE, (m) => {
       const s = m[0];
+      if (s.startsWith('//') || s.startsWith('/*')) return tok('cmt', s);
       if (s.startsWith('"')) {
         const rest = rawLine.slice(m.index + s.length);
         return /^\s*:/.test(rest) ? tok('key', s) : tok('str', s);
@@ -485,14 +491,61 @@ export function parseLineColInput(input) {
 }
 
 /**
- * Fast client-side JSON validation with line/column extraction.
+ * Strips // line comments and /* *\/ block comments outside JSON strings while keeping newlines for line/col accuracy.
  * @param {string} text
+ * @returns {string}
+ */
+export function stripJsoncComments(text) {
+  const s = String(text ?? '');
+  let out = '';
+  let inStr = false;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    if (inStr) {
+      out += ch;
+      if (ch === '\\' && i + 1 < s.length) {
+        out += s[i + 1];
+        i += 1;
+        continue;
+      }
+      if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+    } else if (ch === '/' && s[i + 1] === '/') {
+      i += 2;
+      while (i < s.length && s[i] !== '\n') i += 1;
+      if (i < s.length) out += '\n';
+    } else if (ch === '/' && s[i + 1] === '*') {
+      i += 2;
+      while (i < s.length) {
+        if (s[i] === '*' && s[i + 1] === '/') {
+          i += 1;
+          break;
+        }
+        if (s[i] === '\n') out += '\n';
+        i += 1;
+      }
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/**
+ * Fast client-side JSON / JSONC validation with line/column extraction.
+ * @param {string} text
+ * @param {{ comments?: boolean }} [opts]
  * @returns {{ valid: boolean, error: string | null, line: number | null, col: number | null }}
  */
-export function validateJsonClient(text) {
+export function validateJsonClient(text, opts = {}) {
   const raw = String(text ?? '');
+  const payload = opts?.comments ? stripJsoncComments(raw) : raw;
   try {
-    JSON.parse(raw);
+    JSON.parse(payload);
     return { valid: true, error: null, line: null, col: null };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err || 'Invalid JSON');
@@ -502,7 +555,7 @@ export function validateJsonClient(text) {
     }
     const pos = msg.match(/position\s+(\d+)/i);
     if (pos) {
-      const loc = offsetToLineCol(raw, Number(pos[1]));
+      const loc = offsetToLineCol(payload, Number(pos[1]));
       return { valid: false, error: msg, line: loc.line, col: loc.col };
     }
     return { valid: false, error: msg, line: 1, col: 1 };

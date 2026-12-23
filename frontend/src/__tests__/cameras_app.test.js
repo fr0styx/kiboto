@@ -70,7 +70,8 @@ describe('Cameras', () => {
     expect(cams.stateLine(STATE)).toBe('');
     expect(cams.cameraName('front_door')).toBe('Front door');
     expect(cams.labelText('person')).toBe('A person');
-    expect(cams.labelText('dog')).toBe('dog');
+    expect(cams.labelText('dog')).toBe('A dog');
+    expect(cams.labelText('giraffe')).toBe('giraffe');
   });
 
   it('opens on the live pictures, signed, and asks again only while the window is in view', async () => {

@@ -11,6 +11,7 @@ import { whoLine, entryRow } from '../components/activity-rows.js';
 import { signinSentence } from '../components/history-signins.js';
 import {
   SYSTEM_SHORTCUTS,
+  allShortcuts,
   offeredShortcuts,
   createShortcutElement,
   openAddDesktopShortcutModal,
@@ -173,7 +174,7 @@ describe('the shortcuts each role is offered', () => {
     _resetShortcutsForTesting();
   });
 
-  const EXPECTED = {
+  const EXPECTED_SYSTEM = {
     admin: SYSTEM_SHORTCUTS.map((s) => s.id),
     viewer: [
       'storage-desktop-icon',
@@ -185,25 +186,31 @@ describe('the shortcuts each role is offered', () => {
     family: ['activity-app-desktop-icon'],
     child: ['activity-app-desktop-icon'],
   };
+  const systemIds = new Set(SYSTEM_SHORTCUTS.map((s) => s.id));
 
-  for (const [role, ids] of Object.entries(EXPECTED)) {
+  for (const [role, ids] of Object.entries(EXPECTED_SYSTEM)) {
     it(`${role}: only the places the pages let them open`, () => {
       const user = ROLES[role];
-      expect(offeredShortcuts(user).map((s) => s.id)).toEqual(ids);
-      for (const s of offeredShortcuts(user)) expect(!s.route || canOpen(s.route, user)).toBe(true);
+      const offered = offeredShortcuts(user);
+      expect(offered.filter((s) => systemIds.has(s.id)).map((s) => s.id)).toEqual(ids);
+      for (const s of offered) expect(!s.route || canOpen(s.route, user)).toBe(true);
     });
   }
 
   it('every shortcut to a Settings page names its gate; only the Activity app has none', () => {
     expect(SYSTEM_SHORTCUTS.filter((s) => !s.route).map((s) => s.id)).toEqual(['activity-app-desktop-icon']);
-    expect(offeredShortcuts(null)).toHaveLength(SYSTEM_SHORTCUTS.length); // not known yet: all shown
+    expect(offeredShortcuts(null)).toHaveLength(allShortcuts().length); // not known yet: all shown
   });
 
   it('the dialog lists only what the signed-in child may open', () => {
     KibotoEventBus.emit('session:user', ROLES.child);
     openAddDesktopShortcutModal();
     const cards = document.querySelectorAll('#pane-system-shortcuts .shortcut-toggle-btn');
-    expect([...cards].map((b) => b.dataset.shortcutId)).toEqual(['activity-app-desktop-icon']);
+    const shownIds = [...cards].map((b) => b.dataset.shortcutId);
+    expect(shownIds).toEqual(offeredShortcuts(ROLES.child).map((s) => s.id));
+    expect(shownIds).toContain('activity-app-desktop-icon');
+    expect(shownIds).not.toContain('containers-desktop-icon');
+    expect(shownIds).not.toContain('settings-desktop-icon');
     closeAddDesktopShortcutModal();
   });
 

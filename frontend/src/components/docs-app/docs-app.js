@@ -5954,12 +5954,12 @@ function bindEvents(win) {
   });
 }
 
-/**
- * Opens the Docs Office Suite window. Refuses silently when the current role cannot open 'docs'.
- * @param {{ path?: string } | string | null} [opts]
- */
 KibotoEventBus.on('auth:logout', () => closeDocsApp(true));
 
+/**
+ * Opens the Docs Office Suite window. Refuses silently when the current role cannot open 'docs'.
+ * @param {{ path?: string, create?: "doc" | "sheet" | "deck" } | string | null} [opts]
+ */
 export async function openDocsApp(opts = null) {
   const user = currentUser();
   if (!user || !canOpen('docs', user)) return;
@@ -5967,7 +5967,9 @@ export async function openDocsApp(opts = null) {
   if (isPhoneLayout() && _docMode === 'split') _docMode = 'edit';
   showWindow();
   const path = typeof opts === 'string' ? opts : opts?.path || '';
-  if (!path && !alreadyOpen && peekPendingAppState(DOCK_ID)) {
+  const createKind = opts && typeof opts === 'object' ? opts.create : '';
+  const wantCreate = createKind === 'doc' || createKind === 'sheet' || createKind === 'deck';
+  if (!path && !wantCreate && !alreadyOpen && peekPendingAppState(DOCK_ID)) {
     const pending = peekPendingAppState(DOCK_ID);
     if (pending?.snap?.view === 'editor' && pending?.snap?.path) {
       await applyPendingAppState(DOCK_ID);
@@ -6003,12 +6005,22 @@ export async function openDocsApp(opts = null) {
       await doOpenPath();
     }
   } else {
-    if (alreadyOpen && _view === 'editor' && _doc) {
+    if (alreadyOpen && _view === 'editor' && _doc && !wantCreate) {
       return;
     }
-    _view = 'home';
-    _sidebarCollapsed = false;
-    await fetchHomeData();
+    const doHomeOrCreate = async () => {
+      _view = 'home';
+      _sidebarCollapsed = false;
+      await fetchHomeData();
+      if (wantCreate && isOpen()) {
+        startCreate(createKind);
+      }
+    };
+    if (wantCreate && alreadyOpen && _dirty) {
+      confirmDiscardIfDirty(() => void doHomeOrCreate());
+    } else {
+      await doHomeOrCreate();
+    }
   }
 }
 

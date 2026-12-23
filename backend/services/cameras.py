@@ -44,14 +44,16 @@ from backend.services.camera_access import (  # noqa: F401 - the API reads them 
 
 IMAGES = ("blakeblackshear/frigate",)  # the catalog's image (ghcr.io/blakeblackshear/frigate)
 API_PORT = 5000  # Frigate's API inside its container, without a sign-in: never published
-LABELS = ("person", "car")  # the window's filter
+LABELS = ("person", "car", "dog", "cat", "bicycle", "motorcycle", "bird")  # the window's filter
 EVENTS_MAX = 40
 TIMEOUT_S = 8.0
 MAX_PICTURE = 6_000_000
 MAX_ANSWER = 8_000_000
 FOUND_FOR_S = 60.0  # how long "Frigate is installed" is kept for Start's list (/api/auth/me)
-_EVENT = re.compile(r"^[A-Za-z0-9._\-]{1,96}$")
+BASE_TTL_S = 45.0  # cache Frigate's internal URL across thumbnail/event bursts
+_EVENT = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._\-]{1,96}$")
 _FOUND: dict[str, float] = {"at": -1e9, "yes": 0.0}
+_BASE_CACHE: dict[str, Any] = {"at": -1e9, "url": ""}
 # tests put an httpx.MockTransport here: Frigate is never reached for real in tests
 TRANSPORT: httpx.BaseTransport | None = None
 
@@ -111,18 +113,32 @@ def listed_for(user: dict[str, Any]) -> bool:
     return ok and installed_now()
 
 
-def _base() -> str:
+def clear_base_cache() -> None:
+    """Forget the cached Frigate URL (e.g., on connection error or container state change)."""
+    _BASE_CACHE.update(at=-1e9, url="")
+
+
+def _base(now: float | None = None) -> str:
     from backend.services import app_networks
     from backend.services.app_wiring_write import api_base
 
+    ts = time.monotonic() if now is None else now
+    cached_url = str(_BASE_CACHE.get("url") or "")
+    if cached_url and ts - float(_BASE_CACHE.get("at") or -1e9) < BASE_TTL_S:
+        return cached_url
+
     c = find_frigate()
     if c is None:
+        clear_base_cache()
         raise CamerasError("Frigate is not installed. Install it from App Center first.")
     if str(c.get("State") or "") != "running":
+        clear_base_cache()
         raise CamerasError("Frigate is not running. Start it in App Center first.")
     base = api_base(c, API_PORT, app_networks._me())
     if not base:
+        clear_base_cache()
         raise CamerasError("Kiboto can't reach Frigate: it shares no network with Kiboto.")
+    _BASE_CACHE.update(at=ts, url=base)
     return base
 
 
@@ -131,6 +147,7 @@ def _get(path: str, params: dict[str, Any] | None = None, limit: int = MAX_ANSWE
         with httpx.Client(timeout=TIMEOUT_S, transport=TRANSPORT, follow_redirects=False) as client:
             r = client.get(_base() + path, params=params)
     except httpx.HTTPError as e:
+        clear_base_cache()
         raise CamerasError("Frigate does not answer. Is it running?") from e
     if r.status_code == 404:
         raise NotFound("Frigate has no such camera or event.")
@@ -171,9 +188,11 @@ def status() -> dict[str, Any]:
         out["problem"] = str(e)
         return out
     if c is None:
+        clear_base_cache()
         return out
     out.update(installed=True, running=str(c.get("State") or "") == "running")
     if not out["running"]:
+        clear_base_cache()
         return out
     try:
         out["cameras"] = camera_names()

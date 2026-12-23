@@ -481,4 +481,28 @@ describe('editing together in Editor', () => {
     expect(ws2.readyState).toBe(3);
     expect(win().querySelectorAll('.ed-tab').length).toBe(0);
   });
+
+  it('appends trailing newline in layerHtml and rejoins/syncs on confirm-revert', async () => {
+    const out = String(live.layerHtml('hello', [{ cid: 'c2', name: 'Jo', colour: 1, sel: [0, 5] }]));
+    expect(out.endsWith('\n')).toBe(true);
+
+    // Held session rejoins after confirm-revert
+    const ws1 = await openLive();
+    const ta = /** @type {HTMLTextAreaElement} */ (win().querySelector('#ed-textarea'));
+    ta.value = 'local dirty edit';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ws1.tell(
+      hello({
+        doc: 'server edit',
+        saved: 'milk\neggs\n',
+        people: [
+          { cid: 'c1', name: 'Sam', colour: 0, sel: [0, 0] },
+          { cid: 'c2', name: 'Jo', colour: 1, sel: [0, 0] },
+        ],
+      })
+    );
+    click('[data-ed-act="request-revert"]');
+    click('[data-ed-act="confirm-revert"]');
+    await vi.waitFor(() => expect(FakeSocket.all.length).toBe(2));
+  });
 });

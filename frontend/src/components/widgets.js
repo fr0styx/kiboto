@@ -312,7 +312,7 @@ export function applyWidgetConfig() {
         )
           return;
         if (typeof window.openManagementWindow === 'function') {
-          window.openManagementWindow('mgmt-sec-ai', 'mgmt-pane-ai-rag');
+          window.openManagementWindow('mgmt-sec-ai', 'mgmt-pane-ai-index');
         }
       });
       wAiAccel.addEventListener('keydown', (e) => {
@@ -320,7 +320,7 @@ export function applyWidgetConfig() {
           if (e.target === wAiAccel) {
             e.preventDefault();
             if (typeof window.openManagementWindow === 'function') {
-              window.openManagementWindow('mgmt-sec-ai', 'mgmt-pane-ai-rag');
+              window.openManagementWindow('mgmt-sec-ai', 'mgmt-pane-ai-index');
             }
           }
         }

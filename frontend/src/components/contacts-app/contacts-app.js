@@ -2910,12 +2910,60 @@ function wireEvents(win) {
   });
 }
 
-export async function openContactsApp() {
+/** @param {string} filePath */
+async function importContactFileFromNas(filePath) {
+  if (_busy) return;
+  const isCsv = filePath.toLowerCase().endsWith('.csv');
+  _busy = true;
+  try {
+    const resp = await fetch(signedUrl(`/api/fs/download?path=${encodeURIComponent(filePath)}`, SHORT_URL_SECS), {
+      credentials: 'same-origin',
+    });
+    if (!resp.ok) throw new Error(t('ct.import_failed', 'Could not import .vcf file.'));
+    const text = await resp.text();
+    const book = activeWriteBook();
+    const res = isCsv
+      ? await api.post(`/api/contacts/${book}/import-csv`, { csv: text })
+      : await api.post(`/api/contacts/${book}/import`, { vcf: text });
+    if (!isOpen()) return;
+    const n = Number(res?.imported || 0);
+    if (n > 0) {
+      showToast(t('ct.imported_toast', 'Imported {n, plural, one {# contact} other {# contacts}}', { n }), 'success');
+    } else {
+      showToast(
+        t('ct.import_none', 'No new contacts imported (skipped: {skipped}, errors: {errors})', {
+          skipped: Number(res?.skipped || 0),
+          errors: Number(res?.errors || 0),
+        }),
+        'warning'
+      );
+    }
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    showToast(
+      (err && /** @type {any} */ (err).message) || t('ct.import_failed', 'Could not import .vcf file.'),
+      'error'
+    );
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+/** @param {{ importPath?: string, action?: string } | null} [opts] */
+export async function openContactsApp(opts = null) {
   const user = currentUser();
   if (user && !canOpen('contacts', user)) return;
   showWindow();
   applyPendingAppState(DOCK_ID);
   await loadOverview();
+  if (!isOpen()) return;
+  if (opts && typeof opts === 'object' && opts.importPath) {
+    await importContactFileFromNas(String(opts.importPath));
+  } else if (opts && typeof opts === 'object' && opts.action === 'new') {
+    startNewDraft();
+  }
 }
 
 export default { openContactsApp, closeContactsApp, resizePhotoToDataUrl };

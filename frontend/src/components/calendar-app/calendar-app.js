@@ -14,6 +14,7 @@ import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.
 import { html } from '../../html.js';
 import { formatDate } from '../../format.js';
 import { api } from '../../api.js';
+import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { showToast } from '../../toast.js';
 import { makeDraggable, bringToFront } from '../dock.js';
 import { getActiveCountry, getHolidaysForYear } from '../widgets.js';
@@ -882,6 +883,68 @@ function ensureWindow() {
  * clicked on the desktop widget), or at its Settings.
  * @param {{ day?: string, view?: string }} [opts]
  */
+/** Parse the first VEVENT from an .ics string to pre-fill the event editor. */
+function parseFirstIcsEvent(raw) {
+  const unfolded = String(raw || '').replace(/\r?\n[ \t]/g, '');
+  const m = unfolded.match(/BEGIN:VEVENT([\s\S]*?)END:VEVENT/i);
+  if (!m) return null;
+  const pick = (/** @type {string} */ prop) => {
+    const line = m[1].match(new RegExp(`^${prop}(?:;[^:]*)?:(.*)$`, 'im'));
+    return line
+      ? line[1]
+          .trim()
+          .replace(/\\n/gi, '\n')
+          .replace(/\\([,;\\])/g, '$1')
+      : '';
+  };
+  const dt = (/** @type {string} */ v) => {
+    const d = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/);
+    if (!d) return { day: '', time: '', allDay: true };
+    return { day: `${d[1]}-${d[2]}-${d[3]}`, time: d[4] ? `${d[4]}:${d[5]}` : '', allDay: !d[4] };
+  };
+  const s = dt(pick('DTSTART'));
+  const e = dt(pick('DTEND'));
+  return {
+    title: pick('SUMMARY'),
+    location: pick('LOCATION'),
+    notes: pick('DESCRIPTION'),
+    day: s.day,
+    time: s.time,
+    endDay: e.day,
+    endTime: e.time,
+    allDay: s.allDay,
+  };
+}
+
+/** @param {string} filePath */
+async function importIcsFromNas(filePath) {
+  try {
+    const resp = await fetch(signedUrl(`/api/fs/download?path=${encodeURIComponent(filePath)}`, SHORT_URL_SECS), {
+      credentials: 'same-origin',
+    });
+    if (!resp.ok) throw new Error(t('calx.ics_import_failed', 'Could not read that .ics file.'));
+    const ev = parseFirstIcsEvent(await resp.text());
+    if (!ev) {
+      showToast(t('calx.ics_empty', 'No calendar event found in this .ics file.'), 'warning');
+      return;
+    }
+    const opened = await openEditor('', '', ev.day || state.day, ev.time || '');
+    if (!opened || !E.draft.form) return;
+    if (ev.title) E.draft.form.title = ev.title;
+    if (ev.location) E.draft.form.location = ev.location;
+    if (ev.notes) E.draft.form.notes = ev.notes;
+    if (ev.allDay) E.draft.form.all_day = true;
+    if (ev.endDay && 'end_date' in E.draft.form) E.draft.form.end_date = ev.endDay;
+    if (ev.endTime && 'end_time' in E.draft.form) E.draft.form.end_time = ev.endTime;
+    renderLayer();
+  } catch (err) {
+    showToast(
+      (err && /** @type {any} */ (err).message) || t('calx.ics_import_failed', 'Could not read that .ics file.'),
+      'error'
+    );
+  }
+}
+
 export function openCalendarApp(opts = {}) {
   const fresh = !win();
   const w = ensureWindow();
@@ -911,6 +974,8 @@ export function openCalendarApp(opts = {}) {
   const ready = load();
   if (!liveTimer) liveTimer = window.setInterval(liveTick, LIVE_MS);
   if (opts?.view === 'settings') ready.then(() => openSettings());
+  if (opts?.action === 'new') ready.then(() => openEditor('', '', state.day));
+  if (opts?.importPath) ready.then(() => importIcsFromNas(String(opts.importPath)));
   // a phone's link to a file on an event (#/calendar/f<id>): the file opens over Calendar
   const link = String(opts?.day || '');
   if (FILE_LINK.test(link)) ready.then(() => F.openLinked(link.slice(1)));

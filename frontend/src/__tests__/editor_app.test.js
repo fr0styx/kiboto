@@ -131,7 +131,7 @@ describe('editor-formats', () => {
   });
 
   it('validates JSON locally, maps line/col offsets, computes diff stats, searches regex/whole-word, and indents blocks', () => {
-    expect(Object.keys(LANG_LABELS).length).toBe(17);
+    expect(Object.keys(LANG_LABELS).length).toBe(19);
     expect(encodingLabel('utf-8-sig')).toBe('UTF-8 BOM');
     expect(encodingLabel('cp1252')).toBe('Windows-1252');
 
@@ -1104,6 +1104,119 @@ describe('editor-app UI', () => {
       ).not.toThrow();
     } finally {
       spySet.mockRestore();
+    }
+  });
+
+  it('surfaces Diff button when dirty, supports YAML format, JSONC validation, admin Terminal launch, draft cleanup, and Save As dedupe', async () => {
+    currentUserMock.mockReturnValue({ id: 'u1', username: 'admin', role_id: 'admin', scopes: ['*'] });
+    const emitSpy = vi.spyOn(KibotoEventBus, 'emit');
+    try {
+      apiGet.mockResolvedValueOnce({
+        path: '/shares/conf/app.jsonc',
+        name: 'app.jsonc',
+        content: '// comment\n{"a": 1}\n',
+        size: 20,
+        mtime_ns: 100,
+        etag: 'e-jc',
+        eol: 'lf',
+        encoding: 'utf-8',
+        writable: true,
+        language: 'jsonc',
+      });
+      await openEditorApp({ path: '/shares/conf/app.jsonc' });
+      const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+      expect(win.querySelector('#ed-info-validation')?.textContent).toBe('Valid');
+      // Clean tab has no header Diff button; admin sees Open folder in Terminal button
+      expect(win.querySelector('#ed-header-actions [data-ed-act="toggle-diff"]')).toBeNull();
+      const termBtn = win.querySelector('[data-ed-act="open-folder-terminal"]');
+      expect(termBtn).toBeTruthy();
+      termBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(emitSpy).toHaveBeenCalledWith('app:open', {
+        id: 'terminal',
+        arg: { host: true, cwd: '/shares/conf' },
+      });
+
+      // Dirty tab shows Diff button beside Save; replaceCurrent/replaceAll write draft; closeTab/reloadTab clear draft
+      const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+      ta.value = '// comment\n{"a": 2}\n';
+      ta.selectionStart = 5;
+      ta.scrollTop = 42;
+      ta.dispatchEvent(new Event('input'));
+      expect(win.querySelector('#ed-header-actions [data-ed-act="toggle-diff"]')).toBeTruthy();
+
+      // Open a second YAML tab -> departing tab's cursor/scroll preserved; YAML tab has Format button
+      apiGet.mockResolvedValueOnce({
+        path: '/shares/conf/deploy.yaml',
+        name: 'deploy.yaml',
+        content: 'a: 1\n',
+        size: 5,
+        mtime_ns: 100,
+        etag: 'e-y',
+        eol: 'lf',
+        encoding: 'utf-8',
+        writable: true,
+        language: 'yaml',
+      });
+      await openEditorApp({ path: '/shares/conf/deploy.yaml' });
+      expect(win.querySelector('[data-ed-act="format-doc"]')).toBeTruthy();
+
+      // Reload clears draft for app.jsonc
+      const tabs = win.querySelectorAll('[data-ed-tab]');
+      tabs[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      apiGet.mockResolvedValueOnce({
+        path: '/shares/conf/app.jsonc',
+        name: 'app.jsonc',
+        content: '// comment\n{"a": 1}\n',
+        size: 20,
+        mtime_ns: 200,
+        etag: 'e-jc2',
+        eol: 'lf',
+        encoding: 'utf-8',
+        writable: true,
+        language: 'jsonc',
+      });
+      win.querySelector('[data-ed-act="reload"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() =>
+        expect(window.sessionStorage.getItem('kiboto:editor:draft:admin:/shares/conf/app.jsonc')).toBeNull()
+      );
+
+      // Save As overwriting another open tab's path dedupes the duplicate tab
+      apiPut.mockResolvedValueOnce({
+        status: 'ok',
+        path: '/shares/conf/deploy.yaml',
+        name: 'deploy.yaml',
+        size: 20,
+        mtime_ns: 300,
+        etag: 'e-y2',
+        eol: 'lf',
+        encoding: 'utf-8',
+        language: 'yaml',
+      });
+      win.querySelector('[data-ed-act="save-as"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const pathInput = /** @type {HTMLInputElement} */ (win.querySelector('#ed-path-input'));
+      pathInput.value = '/shares/conf/deploy.yaml';
+      win.querySelector('#ed-path-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(win.querySelectorAll('[data-ed-tab]').length).toBe(1));
+
+      // Non-admin user does not see Open folder in Terminal button
+      currentUserMock.mockReturnValue({ id: 'u2', username: 'guest', role_id: 'share_user', scopes: ['shares:read'] });
+      apiGet.mockResolvedValueOnce({
+        path: '/shares/conf/readme.txt',
+        name: 'readme.txt',
+        content: 'hi',
+        size: 2,
+        mtime_ns: 100,
+        etag: 'e-r',
+        eol: 'lf',
+        encoding: 'utf-8',
+        writable: false,
+        language: 'plaintext',
+      });
+      await openEditorApp({ path: '/shares/conf/readme.txt' });
+      expect(win.querySelector('[data-ed-act="open-folder-terminal"]')).toBeNull();
+    } finally {
+      emitSpy.mockRestore();
+      currentUserMock.mockReturnValue({ username: 'alice' });
     }
   });
 });

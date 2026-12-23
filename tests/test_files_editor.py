@@ -321,12 +321,17 @@ async def test_editor_check_all_languages_format_and_security():
     assert bad_json.line == 2
     assert bad_json.col is not None
 
-    # YAML valid (multi-doc), never auto-formats, invalid with line/col, alias bomb rejected
+    # YAML valid (multi-doc) formats cleanly with 2 or 4 spaces, invalid with line/col, alias bomb rejected
     ok_yaml = await editor.fs_editor_check(
         editor.EditorCheckRequest(content="# comment\na: 1\n---\nb: 2\n", language="yaml", format=True)
     )
     assert ok_yaml.valid is True
-    assert ok_yaml.formatted is None
+    assert ok_yaml.formatted == "a: 1\n---\nb: 2\n"
+    ok_yaml4 = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content="parent:\n  child: 1\n", language="yaml", format=True, indent=4)
+    )
+    assert ok_yaml4.valid is True
+    assert ok_yaml4.formatted == "parent:\n    child: 1\n"
 
     bad_yaml = await editor.fs_editor_check(editor.EditorCheckRequest(content="a: [1, 2\nb: 3\n", language="yaml"))
     assert bad_yaml.valid is False
@@ -501,3 +506,68 @@ async def test_editor_check_dos_recursion_format_caps_and_hardening(sandbox: Pat
             await editor.fs_editor_read(str(f), admin)
         assert exc_b.value.status_code == 415
         assert exc_b.value.error == "binary_file"
+
+
+@pytest.mark.asyncio
+async def test_atomic_write_preserves_group_bits_and_rejects_readonly_0444(sandbox: Path):
+    admin = _principal("*")
+    # Preserve 0o664 group-write bits even under umask 0o022
+    shared = sandbox / "shared.yaml"
+    shared.write_text("a: 1\n", encoding="utf-8")
+    os.chmod(shared, 0o664)
+    old_umask = os.umask(0o022)
+    try:
+        res = await editor.fs_editor_read(str(shared), admin)
+        assert res.writable is True
+        await editor.fs_editor_save(
+            editor.EditorSaveRequest(path=str(shared), content="a: 2\n", expected_etag=res.etag),
+            admin,
+        )
+        assert (os.stat(shared).st_mode & 0o777) == 0o664
+    finally:
+        os.umask(old_umask)
+
+    # Read-only 0o444 file reports writable=False and returns 403 on save without overwriting
+    ro = sandbox / "locked.txt"
+    ro.write_text("original\n", encoding="utf-8")
+    os.chmod(ro, 0o444)
+    try:
+        ro_read = await editor.fs_editor_read(str(ro), admin)
+        assert ro_read.writable is False
+        with pytest.raises(HTTPException) as exc_info:
+            await editor.fs_editor_save(
+                editor.EditorSaveRequest(path=str(ro), content="hacked\n", expected_etag=ro_read.etag),
+                admin,
+            )
+        assert exc_info.value.status_code == 403
+        assert ro.read_text(encoding="utf-8") == "original\n"
+    finally:
+        os.chmod(ro, 0o644)
+
+
+@pytest.mark.asyncio
+async def test_non_ini_configs_jsonc_and_systemd_validation():
+    for fname in ("Caddyfile", "site.caddyfile", "nginx.conf", "app.conf", ".gitignore", ".dockerignore"):
+        assert editor.detect_language(fname) == "plaintext"
+    assert editor.detect_language("settings.jsonc") == "jsonc"
+    for unit in ("kiboto.service", "backup.timer", "api.socket", "data.mount"):
+        assert editor.detect_language(unit) == "systemd"
+
+    # JSONC strips // and /* */ comments while preserving string literals and line numbers
+    ok_jsonc = await editor.fs_editor_check(
+        editor.EditorCheckRequest(
+            content='// header\n{\n  /* block\n     comment */\n  "url": "https://a//b",\n  "n": 1\n}\n',
+            language="jsonc",
+        )
+    )
+    assert ok_jsonc.valid is True
+    bad_jsonc = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content='// line 1\n/* line 2\n   line 3 */\n{"a": @}\n', language="jsonc")
+    )
+    assert bad_jsonc.valid is False
+    assert bad_jsonc.line == 4
+
+    # Systemd units allow repeated keys (strict=False)
+    unit_text = "[Unit]\nAfter=network.target\nAfter=zfs.target\n[Service]\nEnvironment=A=1\nEnvironment=B=2\n"
+    ok_sysd = await editor.fs_editor_check(editor.EditorCheckRequest(content=unit_text, language="systemd"))
+    assert ok_sysd.valid is True

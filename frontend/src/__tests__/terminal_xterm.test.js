@@ -63,6 +63,9 @@ vi.mock('@xterm/xterm', () => {
     onBell(cb) {
       this._bell.push(cb);
     }
+    attachCustomKeyEventHandler(fn) {
+      this._customKeyHandler = fn;
+    }
     getSelection() {
       return this._selectionText;
     }
@@ -422,5 +425,77 @@ describe('VM serial key mapping', () => {
     expect(serialKeyToData({ key: 'c', ctrlKey: true })).toBe('\x03');
     expect(serialKeyToData({ key: 'x' })).toBe('x');
     expect(serialKeyToData({ key: 'Shift' })).toBeNull();
+  });
+});
+
+describe('TerminalView custom copy/paste keybindings', () => {
+  it('handles Ctrl+Shift+C, Ctrl+Shift+V, and smart Ctrl+C (copy on selection, SIGINT otherwise)', async () => {
+    const { createTerminalView } = await import('../components/terminal-view.js');
+    const host = document.createElement('div');
+    const onCopy = vi.fn();
+    const onPaste = vi.fn();
+    const view = createTerminalView(host, { onCopy, onPaste });
+    await view.ready;
+    const term = instances[instances.length - 1];
+    expect(typeof term._customKeyHandler).toBe('function');
+
+    // Ctrl+C with NO selection passes through to xterm (SIGINT)
+    term._selectionText = '';
+    expect(
+      term._customKeyHandler({
+        type: 'keydown',
+        ctrlKey: true,
+        shiftKey: false,
+        altKey: false,
+        metaKey: false,
+        key: 'c',
+      })
+    ).toBe(true);
+    expect(onCopy).not.toHaveBeenCalled();
+
+    // Ctrl+C WITH selection copies and clears selection, blocking SIGINT
+    term._selectionText = 'hello world';
+    expect(
+      term._customKeyHandler({
+        type: 'keydown',
+        ctrlKey: true,
+        shiftKey: false,
+        altKey: false,
+        metaKey: false,
+        key: 'c',
+      })
+    ).toBe(false);
+    expect(onCopy).toHaveBeenCalledWith('hello world');
+    expect(term.clearedSel).toBeGreaterThan(0);
+
+    // Ctrl+Shift+C copies selection and blocks xterm
+    onCopy.mockClear();
+    term._selectionText = 'line 2';
+    expect(
+      term._customKeyHandler({
+        type: 'keydown',
+        ctrlKey: true,
+        shiftKey: true,
+        altKey: false,
+        metaKey: false,
+        key: 'C',
+      })
+    ).toBe(false);
+    expect(onCopy).toHaveBeenCalledWith('line 2');
+
+    // Ctrl+Shift+V invokes onPaste and blocks xterm
+    expect(
+      term._customKeyHandler({
+        type: 'keydown',
+        ctrlKey: true,
+        shiftKey: true,
+        altKey: false,
+        metaKey: false,
+        key: 'V',
+      })
+    ).toBe(false);
+    expect(onPaste).toHaveBeenCalledTimes(1);
+
+    view.dispose();
   });
 });

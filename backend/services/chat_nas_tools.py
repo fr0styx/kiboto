@@ -743,6 +743,17 @@ def _notes_citations_for_query(query: str, principal: Any, limit: int = 4) -> li
     return citations
 
 
+def _append_note_citations(raw_citations: list[dict[str, Any]], query: str, principal: Any) -> None:
+    note_hits = _notes_citations_for_query(query, principal, limit=4)
+    if not note_hits:
+        return
+    seen_paths = {str(c.get("path") or "") for c in raw_citations}
+    for nh in note_hits:
+        if nh["path"] not in seen_paths:
+            raw_citations.append(nh)
+            seen_paths.add(nh["path"])
+
+
 def _focus_refused(target_folder: str, principal: Any) -> bool:
     """The person may not read the folder or file a question is about; a file their age limit hides
     (or its subtitles) is not read to them either (FM-20)."""
@@ -857,13 +868,7 @@ def tool_search_nas_knowledge(
         if target_folder and not folder_manifest:
             folder_manifest = rag.get_folder_manifest(target_folder, principal)
         if not target_folder:
-            note_hits = _notes_citations_for_query(effective_query, principal, limit=4)
-            if note_hits:
-                seen_paths = {str(c.get("path") or "") for c in raw_citations}
-                for nh in note_hits:
-                    if nh["path"] not in seen_paths:
-                        raw_citations.append(nh)
-                        seen_paths.add(nh["path"])
+            _append_note_citations(raw_citations, effective_query, principal)
 
     neural_scores = not similarity_profile(rag.get_config().get("embedding_model"))["strict_terms"]
     if strict_relevance:
