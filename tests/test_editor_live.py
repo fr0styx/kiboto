@@ -470,8 +470,8 @@ def test_no_principal_is_closed_before_joining(live, monkeypatch):
     for fn, code in ((nobody, 1008), (held, 4403)):
         monkeypatch.setattr(editor_live, "_principal", fn)
         with pytest.raises(WebSocketDisconnect) as exc:
-            with live.client.websocket_connect("/api/fs/editor/live/ws"):
-                pass
+            with live.client.websocket_connect("/api/fs/editor/live/ws") as ws:
+                ws.receive_text()
         assert exc.value.code == code
 
 
@@ -756,3 +756,34 @@ def test_editor_live_rechecks_session_on_action_and_periodically(live, monkeypat
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_json()
         assert exc.value.code == 4423
+
+
+@pytest.mark.asyncio
+async def test_reload_rejected_while_saving_and_drops_slow_viewers(live, monkeypatch):
+    from backend.auth import AuthenticatedPrincipal
+
+    principal = AuthenticatedPrincipal({"user_id": "u1", "username": "sam", "scopes": ["shares:user_write"]})
+    room = rooms.Room(
+        path=str(live.target),
+        doc=rooms.to_bytes("hello"),
+        etag="e1",
+        eol="lf",
+        encoding="utf-8",
+        sig=(1, 5),
+    )
+    p1 = room.add("c1", "ck-11111111", "u1", "Sam")
+    p2 = room.add("c2", "ck-22222222", "u2", "Alex")
+
+    # 1. Reload rejected while saving is active
+    room.saving = True
+    await editor_live._reload(room, p1, principal)
+    assert p1.out.get_nowait() == {"t": "err", "code": "busy"}
+    room.saving = False
+
+    # 2. Slow viewer dropped during reload broadcast
+    for _ in range(rooms.MAX_QUEUE):
+        p2.out.put_nowait({"t": "noop"})
+    await editor_live._reload(room, p1, principal)
+    assert p2.dropped is True
+    assert "c2" not in room.people
+    assert p1.out.get_nowait()["t"] == "reset"

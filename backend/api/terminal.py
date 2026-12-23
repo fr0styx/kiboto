@@ -8,6 +8,7 @@ WebSocket endpoint with History security audit logging.
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket
@@ -31,6 +32,7 @@ from backend.auth import (
 )
 from backend.config import logger
 from backend.errors import ApiError, error_response
+from backend.fsutil import resolve_within
 from backend.logging_config import one_line
 from backend.services import (
     elevation_password,
@@ -635,8 +637,9 @@ async def websocket_host_terminal(websocket: WebSocket) -> None:
         await websocket.accept()
         await websocket.close(code=1008, reason="Host shell is turned off")
         return
+    cwd = await asyncio.to_thread(_safe_cwd, websocket.query_params.get("cwd") or "")
     if websocket.query_params.get("keep") == "1" and await _keeping():
-        await _serve_new_kept_host(websocket, principal)
+        await _serve_new_kept_host(websocket, principal, cwd=cwd)
         return
 
     # Acquire concurrency slot BEFORE consuming the single-use permit so a slot-cap
@@ -667,10 +670,10 @@ async def websocket_host_terminal(websocket: WebSocket) -> None:
             actor_ip=ip,
             details={"edition": runtime.edition()},
         )
-        duration = await host_terminal.stream_host_terminal(
-            websocket,
-            idle_timeout_seconds=int(cfg["idle_timeout_seconds"]),
-        )
+        stream_kw: dict[str, Any] = {"idle_timeout_seconds": int(cfg["idle_timeout_seconds"])}
+        if cwd:
+            stream_kw["cwd"] = cwd
+        duration = await host_terminal.stream_host_terminal(websocket, **stream_kw)
     finally:
         host_terminal.release_slot(principal.user_id)
         if opened:
@@ -773,7 +776,20 @@ def _name_param(websocket: WebSocket) -> tuple[str, str]:
         return "", str(exc)
 
 
-async def _serve_new_kept_host(websocket: WebSocket, principal: AuthenticatedPrincipal) -> None:
+def _safe_cwd(raw_cwd: str) -> str:
+    """Resolves an optional starting directory inside allowed browse roots; returns '' if invalid or not a folder."""
+    cleaned = str(raw_cwd or "").strip()
+    if not cleaned or "\x00" in cleaned:
+        return ""
+    from backend.services.path_access import ALLOWED_BROWSE_ROOTS
+
+    canonical = resolve_within(os.path.normpath(cleaned), ALLOWED_BROWSE_ROOTS)
+    if canonical is None or not os.path.isdir(canonical):
+        return ""
+    return canonical
+
+
+async def _serve_new_kept_host(websocket: WebSocket, principal: AuthenticatedPrincipal, *, cwd: str = "") -> None:
     name, bad = _name_param(websocket)
     refused = bad or _room_refusal(principal, "host", client_ip(websocket))
     if refused:
@@ -783,7 +799,8 @@ async def _serve_new_kept_host(websocket: WebSocket, principal: AuthenticatedPri
         await _refuse(websocket, "An administrator's password is needed for a host shell")
         return
     await websocket.accept()
-    await _start_and_serve(websocket, principal, kind="host", holder=term_sessions.make_host_holder(), name=name)
+    holder = term_sessions.make_host_holder(cwd=cwd) if cwd else term_sessions.make_host_holder()
+    await _start_and_serve(websocket, principal, kind="host", holder=holder, name=name)
 
 
 def _light_room() -> str:

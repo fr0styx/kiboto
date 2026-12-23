@@ -786,4 +786,89 @@ describe('terminal-app', () => {
       }
     }
   });
+
+  it('tears down on dock onClose and auth:logout, supports Ctrl+K jump palette, sidebar filter, cwd, touch keys, and focus frame', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    apiGet.mockResolvedValue({
+      edition: 'os',
+      host_shell_available: true,
+      host_shell_enabled: true,
+      idle_timeout_seconds: 900,
+      max_tabs: 8,
+      containers: [
+        { id: 'c-nginx', name: 'nginx-proxy', image: 'nginx:alpine', status: 'Up', state: 'running' },
+        { id: 'c-pg', name: 'postgres-db', image: 'postgres:16', status: 'Up', state: 'running' },
+      ],
+      quick_checks: [],
+    });
+    apiPost.mockResolvedValueOnce({ permit: 'p-cwd' }).mockResolvedValueOnce({ ticket: 't-cwd' });
+
+    const prevDock = window.DockManager;
+    window.DockManager = {
+      windows: {},
+      register: vi.fn((id, el) => {
+        window.DockManager.windows[id] = { el };
+      }),
+      restore: vi.fn(),
+      unregister: vi.fn((id) => {
+        delete window.DockManager.windows[id];
+      }),
+      minimize: vi.fn(),
+    };
+    try {
+      await openTerminalApp({ cwd: '/shares/configs' });
+      const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+      await vi.waitFor(() => expect(wsInstances.length).toBe(1));
+      expect(wsInstances[0].url).toContain('cwd=%2Fshares%2Fconfigs');
+      wsInstances[0].emitOpen();
+
+      // Touch keys include Ctrl+R, Enter, Paste and prevent blur on pointerdown
+      expect(win.querySelector('[data-tm-key="ctrl-r"]')).toBeTruthy();
+      expect(win.querySelector('[data-tm-key="enter"]')).toBeTruthy();
+      expect(win.querySelector('[data-tm-act="touch-paste"]')).toBeTruthy();
+      const pd = new Event('pointerdown', { bubbles: true, cancelable: true });
+      win.querySelector('[data-tm-key="enter"]')?.dispatchEvent(pd);
+      expect(pd.defaultPrevented).toBe(true);
+
+      // Sidebar filter narrows containers
+      const filterInp = /** @type {HTMLInputElement} */ (win.querySelector('#tm-side-filter'));
+      expect(filterInp).toBeTruthy();
+      filterInp.value = 'postgres';
+      filterInp.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(win.querySelectorAll('[data-tm-open-cid]').length).toBe(1);
+      expect(win.querySelector('[data-tm-open-cid="c-pg"]')).toBeTruthy();
+
+      // Ctrl+K opens Fuzzy Jump Palette and Enter launches selected container
+      win.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+      const palInp = /** @type {HTMLInputElement | null} */ (win.querySelector('#tm-palette-input'));
+      expect(palInp).toBeTruthy();
+      palInp.value = 'ngxp';
+      palInp.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(win.querySelectorAll('[data-tm-palette-idx]').length).toBeGreaterThan(0);
+      apiPost.mockResolvedValueOnce({ permit: 'p-ng' }).mockResolvedValueOnce({ ticket: 't-ng' });
+      win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(wsInstances.length).toBe(2));
+      expect(wsInstances[1].url).toContain('/api/docker/containers/c-nginx/terminal/ws');
+      expect(win.querySelector('#tm-palette-input')).toBeNull();
+
+      // Switching tabs sends {"type":"focus"} to the newly focused open socket
+      wsInstances[1].emitOpen();
+      win.querySelectorAll('[data-tm-tab]')[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(wsInstances[0].sent.some((m) => m === JSON.stringify({ type: 'focus' }))).toBe(true);
+
+      // DockManager.windows.terminal.onClose is registered and closes Terminal cleanly
+      expect(typeof window.DockManager.windows.terminal.onClose).toBe('function');
+      window.DockManager.windows.terminal.onClose();
+      expect(document.getElementById(WIN_ID)).toBeNull();
+
+      // auth:logout tears down open Terminal window immediately
+      apiPost.mockResolvedValueOnce({ permit: 'p-l2' }).mockResolvedValueOnce({ ticket: 't-l2' });
+      await openTerminalApp({ host: true });
+      expect(document.getElementById(WIN_ID)).not.toBeNull();
+      KibotoEventBus.emit('auth:logout');
+      expect(document.getElementById(WIN_ID)).toBeNull();
+    } finally {
+      window.DockManager = prevDock;
+    }
+  });
 });
