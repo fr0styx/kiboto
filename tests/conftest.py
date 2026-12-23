@@ -1200,6 +1200,12 @@ def _fresh_idle_caches():
     rag_reindex_status._REINDEX_KEY = ""
     rag_reindex_status.REINDEX_STATUS.clear()
     rag_reindex_status.REINDEX_STATUS.update(_REINDEX_STATUS_AT_START)
+    from backend.hardware import share_compression
+    from backend.services import monitor_alerts
+
+    share_compression._SAVINGS_CACHE.clear()  # one test's pool savings are not the next test's
+    monitor_alerts._track.clear()  # nor is a level one test's readings crossed (later-monitor)
+    monitor_alerts._last["at"] = 0.0
 
 
 def _install_response_hook():

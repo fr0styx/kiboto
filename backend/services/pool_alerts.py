@@ -488,6 +488,12 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
     if send is None:
         from backend.services.notifications import send_notification as send
     items = {i["id"]: i for i in current(max_age=0, now=now)}
+    from backend.services import monitor_levels
+
+    # an administrator's own pool levels in Monitor tell a full pool instead, once (later-monitor)
+    to_monitor = monitor_levels.owns("pool_full")
+    if to_monitor:
+        items = {k: i for k, i in items.items() if i.get("kind") != "pool_full"}
     sent: dict[str, list[str]] = {"new": [], "reminded": [], "fixed": []}
     if not _cache.get("ok", True):
         # nothing is "fixed" on a failed read; a read that keeps failing is said once (NREL-8)
@@ -546,6 +552,8 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
                 prev["level"] = item["level"]
         for pid in [p for p in state if p not in items and p.startswith("pool:")]:
             gone = state.pop(pid)
+            if to_monitor and (gone.get("item") or {}).get("kind") == "pool_full":
+                continue  # not fixed: left to Monitor's own levels
             was = _text(gone["item"], lang)[0] if isinstance(gone.get("item"), dict) else gone.get("title") or pid
             send(
                 title=i18n.t("alert.pool.fixed.title", "Kiboto: fixed — {title}", {"title": was}, lang),

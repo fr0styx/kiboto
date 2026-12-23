@@ -350,5 +350,9 @@
   "de-bkguide": 1700,
   "zh-bkguide": 1480,
   "fr-bkguide": 1600,
-  "es-bkguide": 1460
+  "es-bkguide": 1460,
+  "de-monalert": 1000,
+  "zh-monalert": 900,
+  "fr-monalert": 1050,
+  "es-monalert": 950
 }

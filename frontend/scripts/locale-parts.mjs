@@ -44,6 +44,8 @@ export const PARTS = {
   terminal: ['src/components/terminal-app/terminal-app.js'],
   contacts: ['src/components/contacts-app/contacts-app.js'],
   monitor: ['src/components/monitor-app/monitor-app.js'],
+  // Monitor's alert levels and the level lines on its History charts (later-monitor): words of their own
+  monalert: ['src/components/monitor-app/alert-levels.js'],
   notes: ['src/components/notes-app/notes-app.js'],
   papers: ['src/components/papers-app/papers-app.js'],
   sync: ['src/components/sync-app/sync-app.js'],

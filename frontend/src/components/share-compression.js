@@ -7,6 +7,7 @@ import { t } from '../i18n.js';
 import { formatNumber } from '../format.js';
 import { html } from '../html.js';
 import { showToast } from '../toast.js';
+import { shareSavings } from './pool-savings.js';
 
 // The choices by what they do, the algorithm in brackets (NUX-21)
 const PLAIN = {
@@ -45,6 +46,8 @@ export function compressionBody(name, info) {
   line(t('compress.now', 'Now: {value}', { value: describeValue(info.value) }), 'share-compress-now');
   const ratio = ratioText(info.ratio);
   if (ratio) line(ratio);
+  const saves = shareSavings(info); // its own dataset: what that saves (later-compression)
+  if (saves) line(saves, 'share-compress-saves');
   if (info.note) line(info.note, 'muted');
   if (info.asleep)
     line(

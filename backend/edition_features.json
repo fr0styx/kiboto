@@ -116,6 +116,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "compression_savings": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "consumer_bundles": {
    "beside": "yes",
    "linux": "yes",
@@ -475,6 +480,11 @@
    "beside": "check",
    "linux": "check",
    "os": "check"
+  },
+  "monitor_alert_levels": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
   },
   "move_to_os": {
    "beside": "no",

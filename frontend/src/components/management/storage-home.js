@@ -17,6 +17,7 @@ import { t } from '../../i18n.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { state } from '../../state.js';
 import { showConfirmToast, showToast } from '../../toast.js';
+import { savingsLine } from '../pool-savings.js';
 import { driveCounts, markStorage } from './status-box.js';
 
 const el = (root, id) => (/** @type {HTMLElement | null} */ (root.getElementById ? root.getElementById(id) : null));
@@ -130,6 +131,13 @@ function poolRow(p) {
   said.dataset.tone = tone;
   said.textContent = line;
   text.append(head, bar, said);
+  const saves = savingsLine(p); // what compression saves, where the pool's filesystem says (later-compression)
+  if (saves) {
+    const more = document.createElement('span');
+    more.className = 'sth-muted sth-pool-saves';
+    more.textContent = saves;
+    text.append(more);
+  }
   const chev = document.createElement('span');
   chev.className = 'sth-chev';
   chev.setAttribute('aria-hidden', 'true');

@@ -1,0 +1,470 @@
+/* Monitor › Alert levels (later-monitor) and the level lines on the History charts.
+   Loaded with components/monitor-app/alert-levels.js, only when the view opens or a chart marks a level. */
+
+.mal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-space-3);
+}
+
+.mal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kb-space-3);
+}
+
+.mal-head > div {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mal-head h2 {
+  margin: 0;
+  font-size: var(--kb-fs-lg, 1rem);
+  font-weight: 700;
+}
+
+.mal-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--kb-radius);
+  background: transparent;
+  color: var(--kb-text);
+  cursor: pointer;
+}
+
+.mal-close:hover {
+  background: var(--kb-glaze-10);
+}
+
+.mal-close:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand));
+  outline-offset: 2px;
+}
+
+.mal-close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.mal-table {
+  display: flex;
+  flex-direction: column;
+}
+
+/* one reading: name, warning, critical, minutes, switch */
+.mal-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 120px 110px 56px;
+  grid-template-areas: 'name warn crit min on';
+  gap: var(--kb-space-3);
+  align-items: center;
+  min-height: 46px;
+  padding: 3px 4px;
+  border-top: 1px solid var(--kb-line-10);
+}
+
+.mal-cols {
+  min-height: 0;
+  padding-bottom: 6px;
+  border-top: 0;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-muted);
+}
+
+/* the drives' header shows only in narrow windows, where the column header is gone */
+.mal-drive-cols {
+  display: none;
+}
+
+.mal-drive {
+  min-height: 38px;
+  padding-left: 22px;
+  border-top: 0;
+}
+
+.mal-name {
+  grid-area: name;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mal-drive .mal-name {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.mal-name b {
+  font-size: var(--kb-fs);
+}
+
+.mal-dev {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.mal-cell {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mal-warn {
+  grid-area: warn;
+}
+
+.mal-crit {
+  grid-area: crit;
+}
+
+.mal-min {
+  grid-area: min;
+}
+
+.mal-note {
+  grid-column: 2 / 4;
+}
+
+.mal-on {
+  grid-area: on;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* the field labels show only where the header row is gone (narrow windows, phones) */
+.mal-lab {
+  display: none;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-muted);
+}
+
+.mal .is-warn {
+  color: var(--mon-ink-warn, var(--warn));
+}
+
+.mal .is-crit {
+  color: var(--mon-ink-crit, var(--crit));
+}
+
+.mal-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--kb-radius);
+  background: var(--mon-inset-bg, var(--bg));
+  box-sizing: border-box;
+}
+
+/* the light look draws every field white (light-lazy.css): the box around it is white too */
+body.theme-light .mal-field {
+  background: var(--role-n0);
+}
+
+.mal-field:focus-within {
+  border-color: var(--brand);
+  box-shadow: var(--focus-shadow);
+}
+
+.mal-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--kb-text);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  outline: none;
+  appearance: textfield;
+}
+
+.mal-field input::-webkit-inner-spin-button,
+.mal-field input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.mal-field.is-warn input {
+  color: var(--mon-ink-warn, var(--warn));
+}
+
+.mal-field.is-crit input {
+  color: var(--mon-ink-crit, var(--crit));
+}
+
+.mal-field small {
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--kb-text-muted);
+}
+
+.mal-switch {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 40px;
+  min-width: 40px;
+  height: 24px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--kb-glaze-15);
+  cursor: pointer;
+}
+
+.mal-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--kb-text-soft);
+  transition: transform 0.15s;
+}
+
+.mal-switch:checked {
+  background: var(--brand);
+}
+
+.mal-switch:checked::after {
+  transform: translateX(16px);
+  background: var(--bg);
+}
+
+.mal-switch:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand));
+  outline-offset: 2px;
+}
+
+body.theme-light .mal-switch:not(:checked) {
+  background: var(--role-n3);
+  box-shadow: inset 0 0 0 1px var(--role-border);
+}
+
+body.theme-light .mal-switch:not(:checked)::after {
+  background: var(--role-n10);
+}
+
+.mal-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-3);
+  padding-top: var(--kb-space-3);
+  border-top: 1px solid var(--kb-line-10);
+}
+
+.mal-foot > p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.mal-error {
+  color: var(--mon-ink-crit, var(--crit));
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+}
+
+/* narrow windows and phones: each reading a small card, the labels over the fields */
+@container mon-shell (max-width: 720px) {
+  .mal-cols {
+    display: none;
+  }
+
+  .mal-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      'name name on'
+      'warn crit min';
+    gap: var(--kb-space-2);
+    padding: 12px 0;
+  }
+
+  .mal-drive {
+    grid-template-areas: 'name warn crit';
+    align-items: end;
+    padding: 4px 0 8px;
+  }
+
+  .mal-drive .mal-name {
+    align-self: center;
+  }
+
+  .mal-note {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    align-self: end;
+  }
+
+  /* the whole corner takes the tap, not only the switch */
+  .mal-on {
+    justify-content: flex-end;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .mal-lab {
+    display: block;
+  }
+
+  .mal-field {
+    min-height: 44px;
+  }
+
+  .mal-reset-head {
+    display: none;
+  }
+
+  .mal-drive .mal-lab {
+    display: none;
+  }
+
+  .mal-drive-cols {
+    display: grid;
+    padding: 0;
+    font-size: var(--kb-fs-xs);
+    font-weight: 700;
+    color: var(--kb-text-muted);
+  }
+
+  .mal-drive-cols > :first-child {
+    grid-area: name;
+  }
+
+  .mal-drive-cols > :nth-child(2) {
+    grid-area: warn;
+  }
+
+  .mal-drive-cols > :nth-child(3) {
+    grid-area: crit;
+  }
+
+  .mal-foot {
+    flex-wrap: wrap;
+  }
+
+  .mal-foot .btn-pill-toggle {
+    min-height: 44px;
+  }
+}
+
+/* phones: Back to defaults moves under Save so the head keeps the title and the close button */
+.mal-reset-foot {
+  display: none;
+}
+
+.mal-reset-head {
+  flex: none;
+}
+
+@container mon-shell (max-width: 720px) {
+  .mal-reset-foot {
+    display: inline-flex;
+  }
+
+  .mal-close {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+:is(body.mobile-mode, body.phone-shell) .mal-switch {
+  width: 48px;
+  min-width: 48px;
+  height: 28px;
+  border-radius: 14px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .mal-switch::after {
+  width: 22px;
+  height: 22px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .mal-switch:checked::after {
+  transform: translateX(20px);
+}
+
+/* History charts: a dashed line at each level that is on, its words at the right end */
+.mon-chart-mark {
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.mon-chart-mark.is-warn {
+  stroke: var(--mon-ink-warn, var(--warn));
+}
+
+.mon-chart-mark.is-crit {
+  stroke: var(--mon-ink-crit, var(--crit));
+}
+
+.mon-chart-mark-label {
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.mon-chart-mark-label.is-warn {
+  fill: var(--mon-ink-warn, var(--warn));
+}
+
+.mon-chart-mark-label.is-crit {
+  fill: var(--mon-ink-crit, var(--crit));
+}
+
+/* the Alert levels button while its view is open: the app's own accent, not the paused amber */
+.monitor-window .btn-pill-toggle[data-mon-action='alert-levels'][aria-pressed='true'] {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, var(--mon-card-bg));
+  color: var(--mon-ink-brand, var(--kb-text-accent));
+}
+
+/* narrow windows and phones draw the chart small: the levels' words go to the legend instead */
+.mon-legend-mark {
+  display: none;
+}
+
+.mon-legend-dash {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--mon-ink-warn, var(--warn));
+}
+
+.mon-legend-dash.is-crit {
+  border-top-color: var(--mon-ink-crit, var(--crit));
+}
+
+@container mon-shell (max-width: 620px) {
+  .mon-legend-mark {
+    display: inline-flex;
+  }
+
+  .mon-chart-mark-label {
+    display: none;
+  }
+}

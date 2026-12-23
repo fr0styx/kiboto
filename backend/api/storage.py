@@ -175,6 +175,16 @@ def _in_container() -> bool:
     return runtime.in_container()
 
 
+def _with_savings(row: dict[str, Any]) -> dict[str, Any]:
+    """A pool row with what compression saves on it, where its filesystem says (later-compression)."""
+    from backend.hardware import share_compression
+
+    found = share_compression.pool_savings(str(row.get("fs_type") or ""), str(row.get("id") or "") or None)
+    if found:
+        row["compress_savings"] = found
+    return row
+
+
 @router.get("/pools", dependencies=[Depends(require_scope("storage:read", "system:view"))])
 def get_storage_pools() -> dict[str, Any]:
     """
@@ -183,7 +193,7 @@ def get_storage_pools() -> dict[str, Any]:
     """
     adapter = get_storage_platform()
     pools = adapter.list_pools()
-    rows = [_with_erasable(p.model_dump(), p, adapter) for p in pools]
+    rows = [_with_savings(_with_erasable(p.model_dump(), p, adapter)) for p in pools]
     if any(r.get("encrypted") for r in rows) and _keys_unseen():
         for r in rows:  # why auto-unlock is off: the stored keys' place did not mount (OS10-STORAGE-9)
             if r.get("encrypted"):

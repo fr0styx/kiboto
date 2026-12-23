@@ -107,8 +107,30 @@ def _ratio(value: str | None) -> float | None:
         return None
 
 
+def _bytes(value: str | None) -> int | None:
+    try:
+        n = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None  # zfs says "-" where it has no number
+    return n if n >= 0 else None
+
+
+def savings_of(props: dict[str, str]) -> dict[str, Any] | None:
+    """What compression saves, from ZFS's own numbers: the data's size before compression
+    (logicalused) against the space it takes on the drives (used). None when either is missing."""
+    logical, used = _bytes(props.get("logicalused")), _bytes(props.get("used"))
+    if logical is None or used is None:
+        return None
+    return {
+        "ratio": _ratio(props.get("compressratio")),
+        "saved_bytes": max(0, logical - used),
+        "logical_bytes": logical,
+    }
+
+
 _POOL_CACHE: dict[tuple, tuple[float, str | None]] = {}
 POOL_CACHE_SECONDS = 600  # pool lists are read often; the setting rarely changes (idle budget, B15)
+_SAVINGS_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
 def pool_compression(
@@ -121,6 +143,25 @@ def pool_compression(
         return hit[1]
     value = _pool_compression(fs_type, mountpoint, dataset, run)
     _POOL_CACHE[key] = (time.monotonic(), value)
+    return value
+
+
+def pool_savings(fs_type: str, dataset: str | None, run: Callable = run_bounded) -> dict[str, Any]:
+    """What compression saves on a pool, for its card and its details (later-compression):
+    {"shown": True, "ratio", "saved_bytes", "logical_bytes"} on ZFS, from numbers the kernel keeps
+    (nothing is woken); {"shown": False} on btrfs, whose numbers need a walk over every file with a
+    tool the image does not carry; {} where the filesystem has no compression or ZFS can't say.
+    Read with the pool rows' compression, at most every POOL_CACHE_SECONDS."""
+    if fs_type == "btrfs":
+        return {"shown": False}
+    if fs_type != "zfs" or not dataset:
+        return {}
+    hit = _SAVINGS_CACHE.get(dataset)
+    if hit and time.monotonic() - hit[0] < POOL_CACHE_SECONDS and run is run_bounded:
+        return hit[1]
+    found = savings_of(_zfs_get(dataset, "compressratio,logicalused,used", run))
+    value = {"shown": True, **found} if found else {}
+    _SAVINGS_CACHE[dataset] = (time.monotonic(), value)
     return value
 
 
@@ -164,7 +205,7 @@ def read(path: str, *, asleep: Callable[[str], bool] = lambda _p: False, run: Ca
         return info
     if fs == "zfs":
         dataset = m["device"]
-        props = _zfs_get(dataset, "compression,compressratio", run)
+        props = _zfs_get(dataset, "compression,compressratio,logicalused,used", run)
         if not props:
             info.update(supported=False, reason="The ZFS tools can't read this dataset here")
             return info
@@ -177,6 +218,8 @@ def read(path: str, *, asleep: Callable[[str], bool] = lambda _p: False, run: Ca
         )
         if not own:
             info["note"] = f"Set for the whole dataset {dataset}; this share is a folder in it"
+        elif saved := savings_of(props):
+            info["saved_bytes"] = saved["saved_bytes"]  # the share's own dataset: its own numbers
         return info
     # btrfs: the folder's own setting, else the mount option
     mount_value = btrfs_mount_option(m["options"])
@@ -217,4 +260,5 @@ def set_value(
     if res.returncode != 0:
         raise CompressionError((res.stderr or res.stdout or "The change was refused").strip()[:300])
     _POOL_CACHE.clear()
+    _SAVINGS_CACHE.clear()
     return read(path, asleep=asleep, run=run)

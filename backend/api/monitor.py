@@ -11,6 +11,7 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from backend import runtime
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
@@ -19,7 +20,7 @@ from backend.hardware import disk_io, docker_stats
 from backend.hardware import network as hw_network
 from backend.hardware.pal import zfs_arc
 from backend.hardware.pal_storage import get_storage_platform
-from backend.services import net_sockets, resource_pressure
+from backend.services import monitor_alerts, net_sockets, resource_pressure
 from backend.services.stats_collector import collect
 from backend.state import Z_STATE
 
@@ -165,3 +166,54 @@ async def get_monitor_network(
         "interfaces": interfaces,
         "sockets": sockets,
     }
+
+
+class ReadingLevels(BaseModel):
+    on: bool = False
+    warn: float | None = None
+    crit: float | None = None
+    minutes: int = Field(default=monitor_alerts.MINUTES_DEFAULT, ge=1, le=monitor_alerts.MINUTES_MAX)
+
+
+class DriveLevels(BaseModel):
+    warn: float | None = None
+    crit: float | None = None
+
+
+class AlertLevelsRequest(BaseModel):
+    readings: dict[str, ReadingLevels] = Field(default_factory=dict, max_length=len(monitor_alerts.SPEC))
+    # a drive's id (its serial number, else its name) -> its levels; null puts it back to Kiboto's
+    drives: dict[str, DriveLevels | None] = Field(default_factory=dict, max_length=monitor_alerts.MAX_DRIVES)
+    reset: bool = False
+
+
+def _alert_levels(principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    out = monitor_alerts.page()
+    out["can_change"] = bool(principal.is_system or principal.has_scope("system:config"))
+    return out
+
+
+@router.get("/alert-levels", dependencies=[Depends(require_scope("system:view"))])
+async def get_alert_levels(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """Each reading's own alert levels (later-monitor): its switch, warning and critical levels, the
+    minutes it must stay past one, and Kiboto's own levels; the drives with theirs. The charts draw
+    the levels of the readings that are on; only an administrator changes them."""
+    _ensure_monitor_role(principal)
+    return await asyncio.to_thread(_alert_levels, principal)
+
+
+@router.put("/alert-levels", dependencies=[Depends(require_scope("system:config"))])
+async def put_alert_levels(
+    req: AlertLevelsRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Keeps an administrator's alert levels; `reset` turns every reading off with Kiboto's levels."""
+    body = {
+        "readings": {k: v.model_dump() for k, v in req.readings.items()},
+        "drives": {k: (v.model_dump() if v is not None else None) for k, v in req.drives.items()},
+        "reset": req.reset,
+    }
+    try:
+        await asyncio.to_thread(monitor_alerts.save, body)
+    except monitor_alerts.LevelError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    return await asyncio.to_thread(_alert_levels, principal)

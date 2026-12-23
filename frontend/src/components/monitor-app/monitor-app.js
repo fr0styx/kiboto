@@ -115,6 +115,12 @@ let _winStateObserver = null;
 let _chartRegistry = new Map();
 /** @type {Map<string, number>} */
 let _chartScrubIdx = new Map();
+/** Alert levels (later-monitor): what GET /api/monitor/alert-levels answered, for the chart lines and the view. */
+let _levels = null;
+let _levelsTried = false;
+let _alertsOpen = false;
+/** @type {any} components/monitor-app/alert-levels.js once imported (its own words and sheet) */
+let _alertMod = null;
 
 function isOpen() {
   return Boolean(document.getElementById(WIN_ID));
@@ -267,7 +273,10 @@ function swatchClass(tone) {
   return 'mon-swatch-brand';
 }
 
-function chartSvg(seriesList, { id = 'chart', unit = '%', fixedMax = null, ariaLabel = '', nullLabel = '—' }) {
+function chartSvg(
+  seriesList,
+  { id = 'chart', unit = '%', fixedMax = null, ariaLabel = '', nullLabel = '—', marks = /** @type {any[]} */ ([]) }
+) {
   const valid = seriesList.filter((s) => s.points.some((p) => p.y !== null && Number.isFinite(p.y)));
   if (!valid.length) {
     return html`<div class="mon-chart-empty">
@@ -288,7 +297,8 @@ function chartSvg(seriesList, { id = 'chart', unit = '%', fixedMax = null, ariaL
       if (p.y !== null && Number.isFinite(p.y)) allY.push(p.y);
     }
   }
-  const hi = fixedMax != null ? fixedMax : Math.max(...allY, 1) * 1.1;
+  const markValues = marks.map((m) => m.value).filter((v) => Number.isFinite(v));
+  const hi = fixedMax != null ? fixedMax : Math.max(...allY, ...markValues, 1) * 1.1;
   const w = 560;
   const h = 176;
   const padL = 56;
@@ -332,6 +342,9 @@ function chartSvg(seriesList, { id = 'chart', unit = '%', fixedMax = null, ariaL
     });
   });
 
+  const markLines = levelLines(marks, { hi, padL, padT, plotH, right: w - padR });
+  const label = marks.length ? `${ariaLabel}. ${marks.map((m) => m.label).join(', ')}` : ariaLabel;
+
   const minV = Math.min(...allY);
   const maxV = Math.max(...allY);
   const avgV = allY.reduce((a, b) => a + b, 0) / allY.length;
@@ -344,13 +357,19 @@ function chartSvg(seriesList, { id = 'chart', unit = '%', fixedMax = null, ariaL
     data-mon-chart="${id}"
     tabindex="0"
     role="group"
-    aria-label="${ariaLabel}"
+    aria-label="${label}"
   >
     <div class="mon-chart-legend">
       ${valid.map(
         (s) => html`<span class="mon-legend-item">
           <span class="mon-legend-swatch ${swatchClass(s.tone)}" aria-hidden="true"></span>
           <span>${s.name}</span>
+        </span>`
+      )}
+      ${marks.map(
+        (m) => html`<span class="mon-legend-item mon-legend-mark">
+          <span class="mon-legend-dash ${m.level === 'crit' ? 'is-crit' : 'is-warn'}" aria-hidden="true"></span>
+          <span>${m.label}</span>
         </span>`
       )}
     </div>
@@ -363,6 +382,7 @@ function chartSvg(seriesList, { id = 'chart', unit = '%', fixedMax = null, ariaL
       <text class="mon-chart-axis" x="${padL - 6}" y="${padT + plotH + 4}" text-anchor="end">${fmtAxis(0)}</text>
       ${startLabel ? html`<text class="mon-chart-axis" x="${padL}" y="${h - 6}" text-anchor="start">${startLabel}</text>` : ''}
       ${endLabel ? html`<text class="mon-chart-axis" x="${w - padR}" y="${h - 6}" text-anchor="end">${endLabel}</text>` : ''}
+      ${markLines}
       ${lines}
       <line class="mon-chart-cursor" x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" hidden></line>
     </svg>
@@ -376,6 +396,88 @@ function chartSvg(seriesList, { id = 'chart', unit = '%', fixedMax = null, ariaL
       <span>${t('mon.stat_max', 'Max')}: <strong>${fmtVal(maxV)}</strong></span>
     </div>
   </div>`;
+}
+
+/**
+ * The dashed level lines of the alert levels that are on (later-monitor), top one first, each with its words
+ * at the right end; words that would sit on the ones above move under their line.
+ */
+function levelLines(marks, { hi, padL, padT, plotH, right }) {
+  const at = (v) => Math.round((padT + plotH - (Math.max(0, Math.min(hi, v)) / hi) * plotH) * 10) / 10;
+  let lastText = -Infinity;
+  return marks
+    .filter((m) => Number.isFinite(m.value))
+    .map((m) => ({ ...m, y: at(m.value) }))
+    .sort((a, b) => a.y - b.y)
+    .map((m) => {
+      let ty = Math.max(m.y - 4, padT + 8);
+      if (ty < lastText + 12) ty = Math.max(m.y + 12, lastText + 12);
+      lastText = ty;
+      const tone = m.level === 'crit' ? 'is-crit' : 'is-warn';
+      return html`<line class="mon-chart-mark ${tone}" x1="${padL}" y1="${m.y}" x2="${right}" y2="${m.y}"></line>
+        <text class="mon-chart-mark-label ${tone}" x="${right - 4}" y="${ty}" text-anchor="end">${m.label}</text>`;
+    });
+}
+
+/** The level lines a History chart draws: none until the alert levels are read. */
+function chartMarks(id) {
+  return _alertMod && _levels ? _alertMod.marksFor(_levels, id) : [];
+}
+
+async function alertModule() {
+  if (!_alertMod) _alertMod = await import('./alert-levels.js');
+  return _alertMod;
+}
+
+/** Reads the alert levels once per opening (the History lines, the view); a refusal leaves no lines. */
+async function loadAlertLevels() {
+  _levelsTried = true;
+  try {
+    const mod = await alertModule();
+    const next = await mod.loadLevels();
+    if (isOpen()) _levels = next;
+  } catch {
+    // the module could not be fetched: the charts draw no lines and the view says so
+  }
+}
+
+async function openAlertLevels() {
+  if (_alertsOpen) return closeAlertLevels();
+  await loadAlertLevels();
+  const host = document.getElementById('mon-alerts-root');
+  const panel = document.getElementById('mon-panel-root');
+  if (!isOpen() || !host || !panel) return;
+  if (!_levels || !_alertMod) {
+    showToast(t('mon.alerts_failed', 'Could not read the alert levels.'), 'error');
+    return;
+  }
+  _alertsOpen = true;
+  panel.hidden = true;
+  host.hidden = false;
+  _alertMod.mountView(host, _levels, {
+    onSaved: (next) => {
+      _levels = next;
+    },
+    onClose: () => closeAlertLevels(true),
+  });
+  renderTopActions();
+  host.querySelector('input')?.focus({ preventScroll: true });
+}
+
+function closeAlertLevels(refocus = false) {
+  if (!_alertsOpen) return;
+  _alertsOpen = false;
+  const host = document.getElementById('mon-alerts-root');
+  const panel = document.getElementById('mon-panel-root');
+  if (host) {
+    host.hidden = true;
+    host.onclick = null;
+    host.innerHTML = '';
+  }
+  if (panel) panel.hidden = false;
+  renderTopActions();
+  renderPanel();
+  if (refocus) document.querySelector('[data-mon-action="alert-levels"]')?.focus?.();
 }
 
 function updateChartScrub(wrap, idx) {
@@ -651,6 +753,21 @@ function renderTopActions() {
       : t('mon.export_json_title', 'Download current telemetry snapshot as JSON');
 
   host.innerHTML = html`
+    ${
+      getCaps().is_admin
+        ? raw(
+            uiButton({
+              label: t('mon.alert_levels', 'Alert levels'),
+              extra: {
+                'data-mon-action': 'alert-levels',
+                'data-mobile-overflow': '1',
+                'aria-pressed': _alertsOpen ? 'true' : 'false',
+                title: t('mon.alert_levels_title', 'Your own warning and critical levels for alerts'),
+              },
+            })
+          )
+        : ''
+    }
     ${raw(
       uiButton({
         label: _paused ? t('mon.resume', 'Resume') : t('mon.pause', 'Pause'),
@@ -1512,7 +1629,13 @@ function renderHistory() {
             { name: t('mon.series_cpu', 'CPU'), tone: 'mon-tone-brand', points: cpuPts },
             { name: t('mon.series_mem', 'Memory'), tone: 'mon-tone-ok', points: memPts },
           ],
-          { id: 'cpu-mem', unit: '%', fixedMax: 100, ariaLabel: t('mon.chart_cpu_mem', 'CPU & Memory (%)') }
+          {
+            id: 'cpu-mem',
+            unit: '%',
+            fixedMax: 100,
+            ariaLabel: t('mon.chart_cpu_mem', 'CPU & Memory (%)'),
+            marks: chartMarks('cpu-mem'),
+          }
         )}
       </section>
 
@@ -1522,6 +1645,7 @@ function renderHistory() {
           id: 'cpu-temp',
           unit: '°C',
           ariaLabel: t('mon.chart_cpu_temp', 'CPU Temperature (°C)'),
+          marks: chartMarks('cpu-temp'),
         })}
       </section>
 
@@ -1554,6 +1678,7 @@ function renderHistory() {
           unit: '°C',
           ariaLabel: t('mon.chart_drive_temps', 'Drive Temperatures (°C)'),
           nullLabel: t('mon.sleep_badge', 'Asleep'),
+          marks: chartMarks('drive-temps'),
         })}
       </section>
 
@@ -1565,6 +1690,7 @@ function renderHistory() {
                 id: 'fans',
                 unit: ' RPM',
                 ariaLabel: t('mon.chart_fans', 'Fan Speeds (RPM)'),
+                marks: chartMarks('fans'),
               })}
             </section>`
           : ''
@@ -2518,6 +2644,20 @@ async function loadHistory(range = _range) {
   const seq = ++_histSeq;
   _loadingHistory = true;
   if (isOpen()) renderBody();
+  if (!_levelsTried) {
+    // the level lines come when the alert levels are read, without holding the charts back
+    void loadAlertLevels().then(() => {
+      if (
+        isOpen() &&
+        _tab === 'history' &&
+        chartMarks('cpu-mem').length +
+          chartMarks('cpu-temp').length +
+          chartMarks('drive-temps').length +
+          chartMarks('fans').length
+      )
+        renderPanel();
+    });
+  }
   try {
     const data = await api.get(`/api/history?range=${encodeURIComponent(range)}`);
     if (!isOpen() || seq !== _histSeq) return;
@@ -2615,6 +2755,7 @@ async function refreshActiveTab() {
 async function switchTab(nextTab) {
   if (!VALID_TABS.has(nextTab)) return;
   _tab = /** @type {any} */ (nextTab);
+  closeAlertLevels();
   syncProcTimer();
   renderBody();
   if (_tab === 'history') await loadHistory(_range);
@@ -2730,6 +2871,7 @@ function bindEvents(win) {
       else if (action === 'refresh-io') void loadStorageIo();
       else if (action === 'toggle-pause') togglePause();
       else if (action === 'export-snapshot') exportSnapshot();
+      else if (action === 'alert-levels') void openAlertLevels();
       else if (action === 'toggle-apps-running') {
         _appsRunningOnly = !_appsRunningOnly;
         renderPanel();
@@ -2894,6 +3036,7 @@ function buildWindow() {
             aria-label="${t('mon.tabs_label', 'Monitor sections')}"
           ></div>
         </header>
+        <div id="mon-alerts-root" class="mon-content" hidden></div>
         <div id="mon-panel-root" class="mon-content" role="tabpanel" aria-labelledby="mon-tab-overview"></div>
       </div>
     </div>
@@ -3009,6 +3152,9 @@ export function closeMonitorApp() {
   _chartRegistry.clear();
   _chartScrubIdx.clear();
   _errorMsg = '';
+  _levels = null;
+  _levelsTried = false;
+  _alertsOpen = false;
   const win = document.getElementById(WIN_ID);
   if (win) win.remove();
   dm()?.unregister?.(DOCK_ID);

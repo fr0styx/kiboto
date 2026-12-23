@@ -4,7 +4,7 @@
   "inlineStyles": 615,
   "emojiIcons": 2,
   "colours": 1906,
-  "primitiveUses": 69,
+  "primitiveUses": 73,
   "importantPerFile": {
     "frontend/index.html": 31,
     "frontend/src/lcd-direct.css": 299,

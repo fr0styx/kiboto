@@ -19,6 +19,7 @@ import { setIconLabel } from '../ui/primitives.js';
 import { installSftpSettings, portLine } from './sftp-settings.js';
 import { addLateIcons } from '../icons/late-icons.js';
 import { wireMixedPath } from './pool-mixed.js';
+import { savingsDetail } from './pool-savings.js';
 import {
   encryptChoice,
   encryptedShareRow,
@@ -823,6 +824,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
   const usedStr = formatBytes(pool.used_bytes);
   const totalStr = formatBytes(pool.total_bytes);
   const freeStr = formatBytes(pool.free_bytes);
+  const savesStr = savingsDetail(pool); // later-compression
   const pct = pool.used_pct || 0;
   const barColor = pct > 90 ? 'var(--alert, #ef4444)' : pct > 75 ? 'var(--warn, #f59e0b)' : 'var(--accent, #3bf58b)';
 
@@ -884,6 +886,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       <div class="topo-usage-track">
         <div class="topo-usage-fill" style="width: ${Math.min(100, Math.max(0, pct))}%; background: ${barColor};"></div>
       </div>
+      ${savesStr ? `<div class="topo-pool-saves">${escapeHtml(savesStr)}</div>` : ''}
     </div>
 
     <div class="topo-members-section">

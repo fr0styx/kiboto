@@ -306,6 +306,10 @@ Notes: lock one of your own notebooks with a passphrase; its notes stay encrypte
 
 Backup: Open without Kiboto shows how to get files back from a copy on any computer, with a recovery sheet to print.
 
+Storage: a ZFS pool's card in Settings › Storage says how much space compression saves and the ratio (for example "Compression saves 120 GB (1.4×)"), and the pool's details list it too. A shared folder that is its own dataset says what it saves in its Compression dialog. A btrfs pool says its savings are not shown.
+
+Monitor: Alert levels, for administrators. Set your own warning and critical levels for CPU temperature, each drive's temperature, CPU load, memory, pool fullness and fan speed, and for how many minutes a reading must stay past one. Each reading starts off with Kiboto's own levels; once on, it tells you once through Notifications and once more when it is back to normal. The levels show as dashed lines on the History charts.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

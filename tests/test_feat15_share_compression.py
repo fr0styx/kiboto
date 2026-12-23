@@ -28,7 +28,7 @@ class FakeTools:
 
     def __init__(self):
         self.zfs = {
-            "tank/media": {"compression": "lz4", "compressratio": "1.52x"},
+            "tank/media": {"compression": "lz4", "compressratio": "1.52x", "logicalused": "1520", "used": "1000"},
             "tank": {"compression": "zstd", "compressratio": "1.10x"},
         }
         self.btrfs = {}
@@ -44,7 +44,7 @@ class FakeTools:
             if ds not in self.zfs:
                 return subprocess.CompletedProcess(cmd, 1, "", "dataset does not exist")
             props = cmd[-2].split(",")
-            out = "".join(f"{p}\t{self.zfs[ds][p]}\n" for p in props)
+            out = "".join(f"{p}\t{self.zfs[ds].get(p, '-')}\n" for p in props)  # zfs says "-" for none
             return subprocess.CompletedProcess(cmd, 0, out, "")
         if cmd[:2] == ["zfs", "set"]:
             key, _, value = cmd[2].partition("=")
@@ -236,3 +236,86 @@ def test_md_and_unraid_cache_pool_rows(tools, monkeypatch):
     monkeypatch.setattr(unraid, "pool_compression", lambda *a: a)
     assert unraid._cache_pool_compression({"fs_type": "zfs"}, "cache") == ("zfs", "/mnt/cache", "cache")
     assert unraid._cache_pool_compression({"mountpoint": "/mnt/fast"}, "fast") == ("btrfs", "/mnt/fast", "fast")
+
+
+# --- what compression saves (later-compression) ---
+
+
+def test_pool_savings_are_zfss_own_numbers_and_btrfs_says_it_cant(tools):
+    tools.zfs["tank"].update(logicalused="1400000000000", used="1000000000000", compressratio="1.40x")
+    assert sc.pool_savings("zfs", "tank", run=tools) == {
+        "shown": True,
+        "ratio": 1.4,
+        "saved_bytes": 400000000000,
+        "logical_bytes": 1400000000000,
+    }
+    assert tools.calls[-1] == [
+        "zfs",
+        "get",
+        "-H",
+        "-p",
+        "-o",
+        "property,value",
+        "compressratio,logicalused,used",
+        "tank",
+    ]
+    assert sc.pool_savings("btrfs", "/mnt/pool", run=tools) == {"shown": False}  # needs a walk over every file
+    assert sc.pool_savings("xfs", "x", run=tools) == {} and sc.pool_savings("zfs", None, run=tools) == {}
+    assert sc.pool_savings("zfs", "gone", run=tools) == {}  # zfs can't say
+    tools.zfs["tank"].update(logicalused="900", used="1000")  # more on the drives than the data (copies=2)
+    assert sc.pool_savings("zfs", "tank", run=tools)["saved_bytes"] == 0
+
+
+def test_pool_savings_are_read_at_most_every_ten_minutes(tools, monkeypatch):
+    tools.zfs["tank"].update(logicalused="200", used="100")
+    monkeypatch.setattr(sc, "run_bounded", tools)
+    monkeypatch.setattr(sc, "_call", lambda run, cmd, timeout: tools(cmd, timeout))
+    sc._SAVINGS_CACHE.clear()
+    first = sc.pool_savings("zfs", "tank", run=sc.run_bounded)
+    tools.zfs["tank"].update(logicalused="300")
+    assert sc.pool_savings("zfs", "tank", run=sc.run_bounded) == first  # cached
+    monkeypatch.setattr(sc.time, "monotonic", lambda: 1e12)
+    assert sc.pool_savings("zfs", "tank", run=sc.run_bounded)["saved_bytes"] == 200
+
+
+def test_a_shares_own_dataset_says_what_it_saves(tools):
+    info = sc.read("/mnt/tank/media", run=tools)
+    assert info["saved_bytes"] == 520 and info["ratio"] == 1.52
+    assert "saved_bytes" not in sc.read("/mnt/tank/media/films", run=tools)  # a folder in it: the dataset's only
+    assert sc.savings_of({"logicalused": "-", "used": "5"}) is None
+    assert sc.savings_of({"logicalused": "5", "used": "-1"}) is None
+
+
+def test_api_pool_rows_carry_their_savings(client, auth_headers, monkeypatch):
+    from backend.api import storage
+    from backend.hardware.pal.base import StoragePool
+
+    pools = [
+        StoragePool(id="tank", name="tank", pool_type="zfs_mirror", fs_type="zfs"),
+        StoragePool(id="fast", name="fast", pool_type="btrfs_raid", fs_type="btrfs"),
+        StoragePool(id="old", name="old", pool_type="single", fs_type="xfs"),
+    ]
+    caps = SimpleNamespace(
+        is_observer_mode=False, can_trigger_scrub=True, can_export_pools=False, can_destroy_pools=False
+    )
+    adapter = SimpleNamespace(
+        list_pools=lambda: pools,
+        get_capabilities=lambda: caps,
+        get_platform_type=lambda: SimpleNamespace(value="generic"),
+        is_storage_busy=lambda: False,
+    )
+    monkeypatch.setattr(storage, "get_storage_platform", lambda: adapter)
+    seen = []
+    monkeypatch.setattr(
+        sc,
+        "pool_savings",
+        lambda fs, ds: (
+            seen.append((fs, ds))
+            or ({"shown": True, "saved_bytes": 5} if fs == "zfs" else {"shown": False} if fs == "btrfs" else {})
+        ),
+    )
+    rows = {r["id"]: r for r in client.get("/api/storage/pools", headers=auth_headers).json()["pools"]}
+    assert rows["tank"]["compress_savings"] == {"shown": True, "saved_bytes": 5}
+    assert rows["fast"]["compress_savings"] == {"shown": False}
+    assert "compress_savings" not in rows["old"]
+    assert seen == [("zfs", "tank"), ("btrfs", "fast"), ("xfs", "old")]

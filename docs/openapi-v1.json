@@ -889,6 +889,40 @@
     "title": "AiChatRequest",
     "type": "object"
    },
+   "AlertLevelsRequest": {
+    "properties": {
+     "drives": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/DriveLevels"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "maxProperties": 64,
+      "title": "Drives",
+      "type": "object"
+     },
+     "readings": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ReadingLevels"
+      },
+      "maxProperties": 6,
+      "title": "Readings",
+      "type": "object"
+     },
+     "reset": {
+      "default": false,
+      "title": "Reset",
+      "type": "boolean"
+     }
+    },
+    "title": "AlertLevelsRequest",
+    "type": "object"
+   },
    "AlertsIn": {
     "properties": {
      "alerts": {
@@ -13399,6 +13433,34 @@
      "serial"
     ],
     "title": "DriveForget",
+    "type": "object"
+   },
+   "DriveLevels": {
+    "properties": {
+     "crit": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Crit"
+     },
+     "warn": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Warn"
+     }
+    },
+    "title": "DriveLevels",
     "type": "object"
    },
    "DriveNotes": {
@@ -75295,6 +75357,46 @@
     "title": "RawCrop",
     "type": "object"
    },
+   "ReadingLevels": {
+    "properties": {
+     "crit": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Crit"
+     },
+     "minutes": {
+      "default": 5,
+      "maximum": 120.0,
+      "minimum": 1.0,
+      "title": "Minutes",
+      "type": "integer"
+     },
+     "on": {
+      "default": false,
+      "title": "On",
+      "type": "boolean"
+     },
+     "warn": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Warn"
+     }
+    },
+    "title": "ReadingLevels",
+    "type": "object"
+   },
    "ReauthIn": {
     "description": "Adding or removing a passkey asks who you are again, like turning off two-step sign-in.",
     "properties": {
@@ -132897,6 +132999,83 @@
      "shares:user_write",
      "storage:write",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/monitor/alert-levels": {
+   "get": {
+    "description": "Each reading's own alert levels (later-monitor): its switch, warning and critical levels, the\nminutes it must stay past one, and Kiboto's own levels; the drives with theirs. The charts draw\nthe levels of the readings that are on; only an administrator changes them.",
+    "operationId": "get_alert_levels_api_v1_monitor_alert_levels_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Alert Levels Api V1 Monitor Alert Levels Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Alert Levels",
+    "tags": [
+     "Monitor"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Keeps an administrator's alert levels; `reset` turns every reading off with Kiboto's levels.",
+    "operationId": "put_alert_levels_api_v1_monitor_alert_levels_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AlertLevelsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Alert Levels Api V1 Monitor Alert Levels Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Alert Levels",
+    "tags": [
+     "Monitor"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

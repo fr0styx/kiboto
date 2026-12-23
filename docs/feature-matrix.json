@@ -153,6 +153,14 @@
           "note": "Lists every dataset in an OpenZFS pool with live data bytes, snapshot bytes, compression ratio, and current quota; on Kiboto OS and plain Linux sets or clears per-dataset quotas through the host door. Tried on a virtual machine, not yet on real hardware."
         },
         {
+          "id": "compression_savings",
+          "name": "What compression saves, per pool and shared folder",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "A ZFS pool's card in Settings › Storage says how much space compression saves and the ratio (\"Compression saves 120 GB (1.4×)\"), its details list it too, and a shared folder that is its own dataset says what it saves in its Compression dialog. Read-only, from the numbers ZFS already keeps, refreshed with the pool list. A btrfs pool says its savings are not shown, as reading them needs a walk over every file."
+        },
+        {
           "id": "zfs_history",
           "name": "ZFS pool command history and kernel event log",
           "beside": "view",
@@ -448,6 +456,14 @@
           "linux": "yes",
           "os": "yes",
           "note": "Zero-wake real-time CPU (User/System/I/O-wait + per-core bars), segmented Memory composition (Active/ZFS ARC/Cache/Swap), per-interface Network & TCP/UDP socket health, GPU/NPU/cooling fan/UPS telemetry, 1h–30d interactive scrubbable history charts (with 6h window, CPU temp & fan RPM), Pause/Resume with buffered updates, visibility-aware polling pause when hidden, stacked mobile card tables, CSV/JSON snapshot export, live per-container CPU/RAM/network correlation, live process CPU% delta, and /proc/diskstats I/O sampling without waking sleeping drives."
+        },
+        {
+          "id": "monitor_alert_levels",
+          "name": "Monitor alert levels",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Administrators set their own warning and critical levels for CPU temperature, each drive's temperature, CPU load, memory, pool fullness and fan speed, with how many minutes a reading must stay past one (5 by default). Each reading has its own switch and starts off with Kiboto's own levels; once on, its alert goes out once through Notifications, and once more when it is back to normal, in place of the built-in alert for that reading (a stopped fan is still told at once). The levels are drawn as dashed lines on Monitor's History charts."
         },
         {
           "id": "notes_app",

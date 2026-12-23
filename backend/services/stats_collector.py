@@ -68,7 +68,7 @@ from backend.hardware.storage import (
 from backend.hardware.unraid import read_unraid_status
 from backend.hardware.ups import read_ups_status
 from backend.ignored_errors import ignored
-from backend.services import app_logos, front_screen, listing_cache, memory_watch
+from backend.services import app_logos, front_screen, listing_cache, memory_watch, monitor_levels
 from backend.services.alert_rules import evaluate_system_alerts
 from backend.services.broadcaster import broadcaster
 from backend.services.copy_engine import check_media_slot_transitions, read_media_slots
@@ -187,7 +187,8 @@ def _check_health(bad, cpu_temp, ctrl_cpu_fan, fans, has_crit, now, all_disks=No
             text=_text("fan_stall", fans=", ".join(stalled_names)),
         )
 
-    due = _cpu_alert_due(cpu_temp, cpu_warn_threshold, cpu_crit_threshold)
+    # an administrator's own CPU levels in Monitor tell it instead, once (later-monitor)
+    due = "" if monitor_levels.owns("cpu_temp") else _cpu_alert_due(cpu_temp, cpu_warn_threshold, cpu_crit_threshold)
     if due == "crit":
         add_event(
             "error",
@@ -229,15 +230,27 @@ def _check_health(bad, cpu_temp, ctrl_cpu_fan, fans, has_crit, now, all_disks=No
 
         # the warning level set under Notifications is the one the verdict and the alerts use
         drive_health.set_hdd_warn(notif_cfg.get("hdd_temp_threshold"))
-        drive_alerts.check_temperatures(
-            all_disks or bad,
-            notif_cfg.get("hdd_temp_threshold", 50),
-            _async_notify,
-            limits=temp_limits_for_devs(drive_serials_by_dev()),
-        )
+        if not monitor_levels.owns("drive_temp"):  # else Monitor's own drive levels tell it (later-monitor)
+            drive_alerts.check_temperatures(
+                all_disks or bad,
+                notif_cfg.get("hdd_temp_threshold", 50),
+                _async_notify,
+                limits=temp_limits_for_devs(drive_serials_by_dev()),
+            )
     except Exception:
         logger.debug("stats_collector: drive temperature check failed", exc_info=True)
     return {"is_crit": is_crit, "is_warn": is_warn}
+
+
+def _check_alert_levels(data: dict) -> None:
+    """An administrator's own alert levels in Monitor, against this tick's readings (later-monitor);
+    the check itself runs every few seconds at most and only for readings that are switched on."""
+    try:
+        from backend.services import monitor_alerts
+
+        monitor_alerts.check(data, send=_async_notify)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        logger.debug("stats_collector: alert levels check failed", exc_info=True)
 
 
 # How the bar looks when something takes it over (the packets _update_leds sends), for the
@@ -803,6 +816,7 @@ def stats_collector_daemon():
             data = _r["data"]
 
             _publish(data, disks, fans, net, now)
+            _check_alert_levels(data)
 
         except Exception as e:
             logger.error(f"CRASH in stats collector: {e}")
