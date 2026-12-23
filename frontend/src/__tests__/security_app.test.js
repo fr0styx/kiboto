@@ -1041,8 +1041,10 @@ describe('security-app', () => {
     const search = win.querySelector('#sechub-block-search');
     search.value = 'Temp brute';
     search.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(win.textContent).toContain('203.0.113.5');
-    expect(win.textContent).not.toContain('203.0.113.9');
+    await vi.waitFor(() => {
+      expect(win.textContent).toContain('203.0.113.5');
+      expect(win.textContent).not.toContain('203.0.113.9');
+    });
 
     // Active sessions: sign out another user (uses showDangerConfirm) & revoke other self sessions
     win.querySelector('[data-sh-revoke-session="333333333333"]').click();
@@ -1176,8 +1178,10 @@ describe('security-app', () => {
     expect(win.querySelector('#sechub-block-search')).toBe(searchInput);
     expect(fwDetails.open).toBe(true);
     expect(win.querySelector('#sechub-ip-policy-form input[name="fail_limit"]').value).toBe('42');
-    expect(win.querySelector('#sechub-blocks-list')?.textContent).toContain('203.0.113.9');
-    expect(win.querySelector('#sechub-blocks-list')?.textContent).not.toContain('203.0.113.5');
+    await vi.waitFor(() => {
+      expect(win.querySelector('#sechub-blocks-list')?.textContent).toContain('203.0.113.9');
+      expect(win.querySelector('#sechub-blocks-list')?.textContent).not.toContain('203.0.113.5');
+    });
 
     // Segmented block filter also preserves DOM identity
     win.querySelector('[data-sh-block-filter="temp"]').click();

@@ -2,40 +2,30 @@
    the always-loaded dialogs and menus): these rules replace its inline styles (NUX-15). Each block is
    scoped to its section's id, so a rule has an id's weight like the inline style it replaces. */
 
-/* Login screen: classes instead of inline styles (NUX-15), same look */
-#login-overlay .lgn-ok { width: 44px; height: 44px; color: var(--ok2); margin-bottom: 16px; }
-#login-overlay .lgn-fs16-strong { margin: 0 0 6px 0; font-size: 16px; letter-spacing: 2px; color: var(--kb-text-strong); }
-#login-overlay .lgn-xs-muted { margin: 0 0 20px 0; font-size: var(--kb-fs-xs); color: var(--muted); }
-#login-overlay .lgn-x { flex-direction: column; gap: 8px; margin-bottom: 16px; max-height: 200px; overflow-y: auto; }
+/* Login screen: Direction A layout, typography & interactive controls */
+#login-overlay .lgn-head { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 18px; }
+#login-overlay .lgn-fs16-strong { margin: 0; font-size: 1.3125rem; font-weight: 700; letter-spacing: -0.02em; color: var(--kb-text-strong); line-height: 1.25; }
+#login-overlay .lgn-xs-muted { margin: 0; font-size: var(--kb-fs-sm); color: var(--muted); line-height: 1.45; }
+#login-overlay .lgn-x { flex-direction: column; gap: 8px; margin-bottom: 14px; max-height: 220px; overflow-y: auto; }
+#login-overlay .lgn-x:empty { display: none; margin-bottom: 0; }
 #login-overlay .lgn-grow { text-align: left; flex: 1; min-width: 0; }
-#login-overlay .lgn-fs13-bold-strong { font-weight: 700; color: var(--kb-text-strong); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#login-overlay .lgn-fs13-bold-strong { font-weight: 700; color: var(--kb-text-strong); font-size: var(--kb-fs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #login-overlay .lgn-xs { font-size: var(--kb-fs-xs); }
+#login-overlay .lgn-field { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+#login-overlay .lgn-label { font-size: var(--kb-fs-xs); font-weight: 600; color: var(--muted); }
 #login-overlay .lgn-x-2 { margin-bottom: 12px; }
-#login-overlay .lgn-row-xs-muted { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin-bottom: 18px; font-size: var(--kb-fs-xs); color: var(--muted); cursor: pointer; }
-#login-overlay .lgn-x-3 { accent-color: var(--ok2); cursor: pointer; }
+#login-overlay .lgn-pw-field { margin-bottom: 12px; }
+#login-overlay .lgn-pw-wrap { position: relative; display: flex; align-items: center; }
+#login-overlay .lgn-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+#login-overlay .lgn-row-xs-muted { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; font-size: var(--kb-fs-sm); color: var(--muted); cursor: pointer; }
+#login-overlay .lgn-x-3 { accent-color: var(--c-primary); width: 16px; height: 16px; cursor: pointer; }
 #login-overlay .lgn-x-4 { cursor: pointer; user-select: none; }
-#login-overlay .lgn-fs14-bold { width: 100%; padding: 12px; font-size: 14px; font-weight: 700; }
-#login-overlay .lgn-xs-2 { margin-top: 16px; font-size: var(--kb-fs-xs); }
+#login-overlay .lgn-fs14-bold { width: 100%; min-height: 42px; padding: 10px 14px; font-size: var(--kb-fs); font-weight: 700; border-radius: 10px; }
+#login-overlay .lgn-xs-2 { margin-top: 14px; font-size: var(--kb-fs-xs); display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #login-overlay .lgn-muted { color: var(--muted); text-decoration: none; }
-#login-overlay .lgn-fs16-strong-2 { margin: 0 0 6px 0; font-size: 16px; letter-spacing: 1px; color: var(--kb-text-strong); }
-#login-overlay .lgn-fs135-bold { width: 100%; padding: 12px; font-size: 13.5px; font-weight: 700; }
-#login-overlay .lgn-col-xs { margin-top: 16px; font-size: var(--kb-fs-xs); display: flex; flex-direction: column; gap: 8px; }
-#login-overlay .lgn-accent { color: var(--kb-text-accent); text-decoration: none; }
-#login-overlay .lgn-forgot { margin-top: 12px; font-size: var(--kb-fs-xs); color: var(--muted); text-align: left; }
-#login-overlay .lgn-forgot summary { cursor: pointer; text-align: center; }
-#login-overlay .lgn-forgot p { margin: 8px 0 0; }
-#login-overlay .lgn-forgot code { font-family: var(--font-mono); overflow-wrap: anywhere; color: var(--kb-text-strong); }
-
-/* Lock screen: classes instead of inline styles (NUX-15), same look */
-#lock-overlay .lck-fs42-bold-strong-mono { font-size: 42px; font-weight: 800; color: var(--kb-text-strong); letter-spacing: -1px; font-family: var(--font-mono); }
-#lock-overlay .lck-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); margin-bottom: 24px; }
-#lock-overlay .lck-row-box { display: flex; align-items: center; justify-content: center; gap: 12px; background: var(--kb-glaze-5); border: 1px solid var(--kb-line-10); border-radius: 10px; padding: 12px; margin-bottom: 20px; }
-#lock-overlay .lck-grow { text-align: left; min-width: 0; flex: 1; }
-#lock-overlay .lck-fs135-bold-strong { font-weight: 700; color: var(--kb-text-strong); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#lock-overlay .lck-x { position: relative; margin-bottom: 12px; }
-#lock-overlay .lck-row-xs-muted { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-size: var(--kb-fs-xs); color: var(--muted); padding: 0 2px; }
-#lock-overlay .lck-row { cursor: pointer; display: flex; align-items: center; gap: 5px; user-select: none; }
-#lock-overlay .lck-xs-muted-box { background: transparent; border: none; color: var(--muted); font-size: var(--kb-fs-xs); cursor: pointer; text-decoration: underline; }
+#login-overlay .lgn-link { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; padding: 4px 6px; }
+#login-overlay .lgn-link:hover { text-decoration: underline; color: var(--kb-text-strong); }
+#login-overlay .lgn-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* Desktop widgets: classes instead of inline styles (NUX-15), same look */
 #desktop-widgets-container .dsk-x { cursor: pointer; }

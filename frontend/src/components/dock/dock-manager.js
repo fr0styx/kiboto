@@ -170,8 +170,13 @@ function showDockTooltip(dockItem, id, title, icon, isMinimized, isClosed = fals
     .catch(() => null);
 }
 function wireTip(el, id, title, icon, isMin, isClosed = false) {
-  el.addEventListener('mouseenter', () => showDockTooltip(el, id, title, icon, isMin, isClosed));
-  el.addEventListener('focus', () => keyboardFocused(el) && showDockTooltip(el, id, title, icon, isMin, isClosed));
+  el._dockTip = { title, icon, isMin, isClosed };
+  const open = () => {
+    const tip = el._dockTip || { title, icon, isMin, isClosed };
+    showDockTooltip(el, id, tip.title, tip.icon, tip.isMin, tip.isClosed);
+  };
+  el.addEventListener('mouseenter', open);
+  el.addEventListener('focus', () => keyboardFocused(el) && open());
   el.addEventListener('mouseleave', hideDockTooltip);
   el.addEventListener('blur', hideDockTooltip);
 }
@@ -291,6 +296,7 @@ export const DockManager = {
       hideWinEl(el);
     }
     this.render();
+    KibotoEventBus.emit('window:state-changed', { id, action: 'register' });
     if (!initialMinimized) {
       restoredWindowOpened(id);
       scheduleSaveOpenWindowsState();
@@ -317,6 +323,7 @@ export const DockManager = {
     }
     if (this.activeId === id) this.activeId = null;
     this.render();
+    KibotoEventBus.emit('window:state-changed', { id, action: 'unregister' });
     scheduleSaveOpenWindowsState();
   },
 
@@ -325,7 +332,8 @@ export const DockManager = {
     if (!rec) return;
     rec.minimized = true;
     if (!isLazyStub(rec) && rec.el) hideWinEl(rec.el);
-    this.render();
+    this.updateWindowState(id);
+    KibotoEventBus.emit('window:state-changed', { id, action: 'minimize' });
     scheduleSaveOpenWindowsState();
   },
 
@@ -348,7 +356,8 @@ export const DockManager = {
     if (id === 'console' && window.updateLcdPages && state.latestStats) {
       window.updateLcdPages(state.latestStats);
     }
-    this.render();
+    this.updateWindowState(id);
+    KibotoEventBus.emit('window:state-changed', { id, action: 'restore' });
     restoredWindowOpened(id);
     scheduleSaveOpenWindowsState();
   },
@@ -362,8 +371,7 @@ export const DockManager = {
       ? el
       : el?.querySelector?.('.file-manager-window') || el;
     if (winEl) bringToFront(winEl);
-    this.activeId = id;
-    this.render();
+    this.setActiveId(id);
   },
 
   toggle(id) {
@@ -392,18 +400,114 @@ export const DockManager = {
     return ids.includes(this.activeId) ? this.activeId : ids[0];
   },
 
+  _computeDisplayedIds(allWins) {
+    const fmRunning = Object.entries(allWins).some(([k, v]) => isFmAppId(k) && !v.closed);
+    const displayedIds = [...this.getPinnedApps()];
+    if (fmRunning && !displayedIds.includes('fm')) displayedIds.push('fm');
+    Object.keys(allWins).forEach((id) => {
+      if (!allWins[id].closed && !isFmAppId(id) && !displayedIds.includes(id)) displayedIds.push(id);
+    });
+    return displayedIds;
+  },
+
   setActiveId(id) {
     this.activeId = id;
     const dock = document.getElementById('os-dock');
     if (!dock) return;
     const isFm = isFmAppId(id);
+    const fmAnyVisible =
+      isFm && Object.entries(this.windows).some(([k, v]) => isFmAppId(k) && !v.closed && !v.minimized);
     dock.querySelectorAll('.dock-item').forEach((item) => {
-      const winId = item.dataset.windowId;
+      const winId = /** @type {HTMLElement} */ (item).dataset.windowId;
       if (!winId) return;
-      const isActive = winId === id || (isFm && winId === 'fm');
+      const rec = this.windows[winId];
+      const isActive = isFm
+        ? winId === 'fm' && fmAnyVisible
+        : winId === id && Boolean(rec && !rec.closed && !rec.minimized);
       item.classList.toggle('active-window', isActive);
       item.querySelector('.dock-indicator-dot')?.classList.toggle('active-dot', isActive);
     });
+  },
+
+  updateWindowState(id) {
+    if (document.body?.classList?.contains('phone-shell')) return;
+    syncDesktopTabOrder(this.windows);
+    const dock = document.getElementById('os-dock');
+    if (!dock || _renderedWithBootHints || readBootDockHints()) {
+      this.render();
+      return;
+    }
+    const desiredIds = this._computeDisplayedIds(this.windows);
+    const existingButtons = Array.from(dock.querySelectorAll('.dock-item[data-window-id]'));
+    if (
+      existingButtons.length !== desiredIds.length ||
+      existingButtons.some((btn, idx) => /** @type {HTMLElement} */ (btn).dataset.windowId !== desiredIds[idx])
+    ) {
+      this.render();
+      return;
+    }
+    const dockId = isFmAppId(id) ? 'fm' : id;
+    const item = /** @type {HTMLElement | null} */ (
+      existingButtons.find((btn) => /** @type {HTMLElement} */ (btn).dataset.windowId === dockId) || null
+    );
+    if (!item) {
+      this.render();
+      return;
+    }
+    const isFm = dockId === 'fm';
+    const fmWindows = isFm
+      ? Object.entries(this.windows)
+          .filter(([k, v]) => isFmAppId(k) && !v.closed)
+          .map(([k, v]) => ({ id: k, ...v }))
+      : [];
+    const entry = this.windows[dockId];
+    const isRunning = isFm ? fmWindows.length > 0 : Boolean(entry && !entry.closed);
+    const allMin = isFm ? fmWindows.every((w) => w.minimized) : Boolean(entry?.minimized);
+    const wasClosed = item.classList.contains('pinned-closed');
+    // Running <-> closed changes click handler / prefetch semantics; rebuild only on that transition.
+    if (wasClosed !== !isRunning) {
+      this.render();
+      return;
+    }
+    item.classList.toggle('minimized', isRunning && allMin);
+    if (isFm) {
+      const existingBadge = item.querySelector('.dock-count-badge');
+      if (fmWindows.length > 1) {
+        if (existingBadge) existingBadge.textContent = String(fmWindows.length);
+        else {
+          const badge = document.createElement('span');
+          badge.className = 'dock-count-badge';
+          badge.textContent = String(fmWindows.length);
+          item.appendChild(badge);
+        }
+      } else if (existingBadge) {
+        existingBadge.remove();
+      }
+    }
+    if (/** @type {any} */ (item)._dockTip) {
+      /** @type {any} */ (item)._dockTip.isMin = !isRunning || allMin;
+      /** @type {any} */ (item)._dockTip.isClosed = !isRunning;
+    }
+    this.setActiveId(this.activeId);
+  },
+
+  updateTitle(id, title) {
+    if (!id || !title) return;
+    if (this.windows[id]) this.windows[id].title = title;
+    const dock = document.getElementById('os-dock');
+    if (!dock) return;
+    const dockId = isFmAppId(id) ? 'fm' : id;
+    const item = /** @type {HTMLElement | null} */ (dock.querySelector(`.dock-item[data-window-id="${dockId}"]`));
+    if (!item) return;
+    item.setAttribute('aria-label', title);
+    if (/** @type {any} */ (item)._dockTip) {
+      /** @type {any} */ (item)._dockTip.title = title;
+    }
+    const tooltip = document.getElementById('dock-hover-tooltip');
+    if (tooltip && tooltip.classList.contains('visible') && tooltip.dataset.currentWindowId === dockId) {
+      const textEl = document.getElementById('dock-tooltip-text');
+      if (textEl) textEl.textContent = title;
+    }
   },
 
   render() {
@@ -506,10 +610,15 @@ export const DockManager = {
           else KNOWN_APPS.fm?.launch?.();
         });
       }
-      if (!isRealRunning && !isFm) {
-        item.addEventListener('pointerenter', () => Promise.resolve(prefetchWindow(id)).catch(() => {}), {
-          once: true,
-        });
+      if (!isRealRunning) {
+        let prefetched = false;
+        const triggerPrefetch = () => {
+          if (prefetched) return;
+          prefetched = true;
+          Promise.resolve(prefetchWindow(id)).catch(() => {});
+        };
+        item.addEventListener('pointerenter', triggerPrefetch, { once: true });
+        item.addEventListener('pointerdown', triggerPrefetch, { once: true });
       }
       wireTip(item, id, win.title, win.icon, !isRunning || allMin, !isRunning);
       item.addEventListener('click', () => {
@@ -574,6 +683,7 @@ export const DockManager = {
     if (dock.classList.contains('dock-magnify-enabled')) {
       dockButtons.forEach((item) => item.style.setProperty('--dock-item-scale', '1'));
     }
+    KibotoEventBus.emit('dock:rendered');
   },
 };
 

@@ -366,9 +366,9 @@ export function setPhoneHeader(opts = {}) {
 }
 
 /** Resets custom Top App Bar overrides back to automatic page-title extraction. */
-export function clearPhoneHeader() {
+export function clearPhoneHeader(page) {
   _headerOverride = null;
-  renderPhoneHeader();
+  renderPhoneHeader(page === undefined ? topPage() : page);
 }
 
 if (typeof globalThis !== 'undefined') {
@@ -468,13 +468,22 @@ export function tabForPage(page) {
   return ['settings', 'all', 'kib', 'files'].includes(openedFrom) ? openedFrom : 'home';
 }
 
-function closeAllPages() {
-  let el = topPage();
-  let guard = 0;
-  while (el && guard++ < 10) {
+/** All currently open pages in z-index descending order (single pass over PAGE_SELECTOR). */
+function openPages(root = document) {
+  /** @type {Array<{ el: HTMLElement, z: number }>} */
+  const list = [];
+  root.querySelectorAll(PAGE_SELECTOR).forEach((el) => {
+    const zi = openZIndex(el);
+    if (zi !== null) list.push({ el: /** @type {HTMLElement} */ (el), z: zi });
+  });
+  list.sort((a, b) => b.z - a.z);
+  return list.map((entry) => entry.el);
+}
+
+function closeAllPages(pages = openPages()) {
+  for (const el of pages) {
     closePage(el);
-    if (topPage() === el) el.style.display = 'none';
-    el = topPage();
+    if (isOpen(el)) el.style.display = 'none';
   }
 }
 
@@ -490,7 +499,8 @@ function openTab(id, label = '') {
   navTarget = isLauncherTab ? 'launcher' : 'page';
   awaitingPage = isLauncherTab ? 0 : Date.now() + PAGE_WAIT_MS;
   if (awaitingPage) scheduleAwaitFallback();
-  const curTop = topPage();
+  const pages = openPages();
+  const curTop = pages[0] || null;
   const alreadyMatchesTab =
     (id === 'files' && Boolean(curTop?.matches('.file-manager-window'))) ||
     (id === 'kib' && curTop?.id === 'kib-window') ||
@@ -500,8 +510,8 @@ function openTab(id, label = '') {
   if (needsShell) showLoadingShell(label);
   else hideLoadingShell();
   closeHardwarePanel();
-  closeAllPages();
-  clearPhoneHeader();
+  closeAllPages(pages);
+  clearPhoneHeader(null);
   if (id === 'home') showView('home');
   else if (id === 'all') showAllApps(gen);
   else {
@@ -746,14 +756,22 @@ function startEdgeSwipeBack() {
     .catch(() => {});
 }
 
-const RELEVANT_SELECTOR = `${PAGE_SELECTOR}, dialog, ${DIALOGS}, #mobile-bottom-sheet, #hw-drawer, #phone-shell`;
+const RELEVANT_SELECTOR = `${PAGE_SELECTOR}, dialog, ${DIALOGS}, #mobile-bottom-sheet, #hw-drawer, #phone-shell, #management-modal-overlay, .smart-modal-backdrop`;
+const IGNORED_SUBTREE_SELECTOR = '.fm-viewport, .pa-main, #mon-panel-root, .kib-chat-messages';
 let _lastHwdOpen = false;
 
-function nodeRelevant(node) {
+function inIgnoredSubtree(node) {
+  if (!node || node.nodeType !== 1) return false;
+  return Boolean(/** @type {Element} */ (node).closest?.(IGNORED_SUBTREE_SELECTOR));
+}
+
+function nodeRelevant(node, checkSubtree = true) {
   if (!node || node.nodeType !== 1) return false;
   const el = /** @type {Element} */ (node);
   if (el === document.body) return false;
+  if (inIgnoredSubtree(el)) return false;
   if (el.matches(RELEVANT_SELECTOR)) return true;
+  if (!checkSubtree) return false;
   return el.childElementCount > 0 && Boolean(el.querySelector(RELEVANT_SELECTOR));
 }
 
@@ -765,10 +783,11 @@ export function isRelevantDomChange(records) {
         if (r.attributeName === 'class' && hardwarePanelOpen() !== _lastHwdOpen) return true;
         continue;
       }
-      if (nodeRelevant(r.target)) return true;
+      if (nodeRelevant(r.target, false)) return true;
     } else if (r.type === 'childList') {
-      for (const n of r.addedNodes || []) if (nodeRelevant(n)) return true;
-      for (const n of r.removedNodes || []) if (nodeRelevant(n)) return true;
+      if (inIgnoredSubtree(r.target)) continue;
+      for (const n of r.addedNodes || []) if (nodeRelevant(n, true)) return true;
+      for (const n of r.removedNodes || []) if (nodeRelevant(n, true)) return true;
     }
   }
   return false;

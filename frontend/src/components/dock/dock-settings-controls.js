@@ -1,5 +1,6 @@
 // Dock settings UI controls (loaded lazily when Settings -> Look opens).
 
+import { KibotoEventBus } from '../../event-bus.js';
 import { prefersReducedMotion } from '../../motion.js';
 import { t } from '../../i18n.js';
 import { formatFixed } from '../../format.js';
@@ -12,25 +13,81 @@ export function initParabolicDockMagnification(dockEl) {
   dockEl._parabolicBound = true;
   const radius = 130;
 
-  dockEl.addEventListener('pointermove', (e) => {
-    const { magnification, position, scale: maxScale } = getDockSettings();
-    if (!magnification || prefersReducedMotion()) return;
+  /** @type {Array<{ el: HTMLElement, center: number }>} */
+  let cachedItems = [];
+  /** @type {{ magnification: boolean, position: string, scale: number } | null} */
+  let cachedSettings = null;
+  let cachedVertical = false;
+  let magRaf = 0;
+  let lastPointerPos = 0;
+
+  const invalidateCache = () => {
+    cachedItems = [];
+    cachedSettings = null;
+  };
+
+  const measureCache = () => {
+    const settings = getDockSettings();
+    cachedSettings = settings;
+    cachedVertical = settings.position === 'left';
     const items = Array.from(dockEl.querySelectorAll('.dock-item'));
-    if (!items.length) return;
-    const isVertical = position === 'left';
-    const pointerPos = isVertical ? (e.clientY ?? 0) : (e.clientX ?? 0);
-    items.forEach((item) => {
+    // Read all unscaled item centers in a single read pass (no writes interleaved).
+    cachedItems = items.map((el) => {
+      const item = /** @type {HTMLElement} */ (el);
       const rect = item.getBoundingClientRect();
-      const center = isVertical ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
-      const distance = Math.abs(pointerPos - center);
-      const scale = distance < radius ? 1 + (maxScale - 1) * Math.cos((distance / radius) * (Math.PI / 2)) : 1;
-      item.style.setProperty('--dock-item-scale', scale.toFixed(3));
+      return {
+        el: item,
+        center: cachedVertical ? rect.top + rect.height / 2 : rect.left + rect.width / 2,
+      };
     });
+  };
+
+  const applyFrame = () => {
+    magRaf = 0;
+    if (!cachedSettings || !cachedSettings.magnification || prefersReducedMotion() || !cachedItems.length) return;
+    const maxScale = cachedSettings.scale;
+    const pointerPos = lastPointerPos;
+    // Pure write-only pass using cached item centers (zero getBoundingClientRect on pointermove).
+    for (let i = 0; i < cachedItems.length; i++) {
+      const entry = cachedItems[i];
+      const distance = Math.abs(pointerPos - entry.center);
+      const scale = distance < radius ? 1 + (maxScale - 1) * Math.cos((distance / radius) * (Math.PI / 2)) : 1;
+      entry.el.style.setProperty('--dock-item-scale', scale.toFixed(3));
+    }
+  };
+
+  dockEl.addEventListener('pointerenter', () => {
+    measureCache();
+  });
+
+  dockEl.addEventListener('pointermove', (e) => {
+    if (!cachedSettings || !cachedItems.length || !cachedItems[0].el.isConnected) {
+      measureCache();
+    }
+    if (!cachedSettings || !cachedSettings.magnification || prefersReducedMotion() || !cachedItems.length) return;
+    lastPointerPos = cachedVertical ? (e.clientY ?? 0) : (e.clientX ?? 0);
+    if (!magRaf) {
+      magRaf = requestAnimationFrame(applyFrame);
+    }
   });
 
   dockEl.addEventListener('pointerleave', () => {
-    dockEl.querySelectorAll('.dock-item').forEach((item) => item.style.setProperty('--dock-item-scale', '1'));
+    if (magRaf) {
+      cancelAnimationFrame(magRaf);
+      magRaf = 0;
+    }
+    const items = cachedItems.length ? cachedItems.map((c) => c.el) : Array.from(dockEl.querySelectorAll('.dock-item'));
+    for (let i = 0; i < items.length; i++) {
+      /** @type {HTMLElement} */ (items[i]).style.setProperty('--dock-item-scale', '1');
+    }
+    invalidateCache();
   });
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', invalidateCache);
+  }
+  KibotoEventBus.on?.('dock:geometry-changed', invalidateCache);
+  KibotoEventBus.on?.('dock:rendered', invalidateCache);
 }
 
 export function syncDockSettingsControlsUI() {

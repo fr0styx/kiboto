@@ -240,18 +240,26 @@
     height: 100%;
     overflow: hidden;
   }
-  html.auth-required body {
-    background-color: #080e10 !important;
-    background: radial-gradient(circle at 50% 20%, #162528 0%, #080e10 70%) !important;
+  html.kb-light-first, html.kb-light-first body {
+    background-color: #f2f5f5;
+    color: #0a2926;
   }
   #login-overlay {
     display: flex;
     position: fixed;
     inset: 0;
     z-index: 999999;
-    background: #080e10;
+    background: rgba(6, 12, 14, 0.52);
     align-items: center;
     justify-content: center;
+  }
+  html.kb-light-first #login-overlay,
+  html.kb-light-first #lock-overlay {
+    background: rgba(242, 245, 245, 0.56);
+  }
+  html.kb-oled-first #login-overlay,
+  html.kb-oled-first #lock-overlay {
+    background: var(--c-bg);
   }
   html.has-auth-session #login-overlay {
     display: none !important;
@@ -268,15 +276,10 @@
   html.is-desktop-locked body {
     overflow: hidden;
   }
-  /* While the desktop is locked nothing of it is drawn, with or without blur (eco mode and reduced
-     transparency turn every blur off): the windows, widgets, dock, top bar and toasts are not
-     painted (opacity takes the whole subtree, whatever a part of it says about its own visibility)
-     and can't be reached. Only the lock screen and the sign-in screen (switch account, the unlock's
-     second step) stay. In a cascade layer, as no-blur and hidden-attr are: an important declaration
-     in a layer wins over every unlayered one. */
+  /* Hide desktop behind lock screen even without blur; keep lock, login and offline banner visible. */
   @layer desktop-locked {
-    html.is-desktop-locked body > :not(#lock-overlay):not(#login-overlay),
-    body.desktop-locked > :not(#lock-overlay):not(#login-overlay) {
+    html.is-desktop-locked body > :not(#lock-overlay):not(#login-overlay):not(#kb-offline-banner),
+    body.desktop-locked > :not(#lock-overlay):not(#login-overlay):not(#kb-offline-banner) {
       opacity: 0 !important;
       visibility: hidden !important;
       pointer-events: none !important;
@@ -285,6 +288,7 @@
   html.phone-preboot #desktop-icons-container,
   html.phone-preboot #os-dock-container,
   html.phone-preboot .getting-started-card,
+  html.auth-required .kb-skip-link,
   html.auth-required .studio-viewport-wrapper,
   html.auth-required .suite-navbar,
   html.auth-required #desktop-icons-container,
@@ -307,60 +311,112 @@
 <div id="desktop-wallpaper-dimmer" class="desktop-wallpaper-dimmer" aria-hidden="true"></div>
 
 <div id="login-overlay">
-  <div class="lgn-div1">
-    
-    <!-- Step 1: Credentials (Dual Mode: Chooser vs Classic) -->
-    <form id="login-step-credentials" novalidate>
-      <svg class="ic lgn-ok"><use href="#i-chip"/></svg>
-      <h2 class="lgn-fs16-strong" data-i18n="login.title">Kiboto</h2>
-      <p class="lgn-xs-muted" id="login-identity-txt" data-i18n="login.auth_required">Authentication required</p>
-      <p class="lgn-xs-muted" id="login-first-run" hidden></p>
+  <header class="lgn-trust-pill" id="login-trust-pill">
+    <span class="lgn-trust-dot" aria-hidden="true"></span>
+    <span class="lgn-trust-name" id="login-server-name" data-sample>Kiboto</span>
+    <span class="lgn-trust-sep" id="login-edition-sep" aria-hidden="true" hidden>·</span>
+    <span class="lgn-trust-edition" id="login-edition" data-sample hidden></span>
+    <span class="lgn-trust-sep" aria-hidden="true">·</span>
+    <span class="lgn-trust-transport" id="login-transport">
+      <svg class="ic lgn-ic lgn-ic-sm" aria-hidden="true"><use href="#i-shield"/></svg>
+      <span id="login-transport-txt" data-i18n="login.transport_local">Local network</span>
+    </span>
+  </header>
 
-      <!-- Mode A: Account Chooser Grid -->
+  <main class="lgn-div1">
+
+    <form id="login-step-credentials" novalidate>
+      <div class="lgn-head">
+        <span class="lgn-kib-emblem" aria-hidden="true">
+          <svg width="56" height="56" viewBox="2 3 60 60" fill="none" aria-hidden="true" focusable="false">
+            <g class="lgn-kib-body">
+              <g transform="translate(2 2)" fill="var(--kib-nf-drop)">
+                <path d="M19 7H45A13 13 0 0 1 58 20V38.5A2.5 2.5 0 0 1 55.5 41H8.5A2.5 2.5 0 0 1 6 38.5V20A13 13 0 0 1 19 7Z"/>
+                <path d="M8.5 43.5H55.5A2.5 2.5 0 0 1 58 46V46A13 13 0 0 1 45 59H19A13 13 0 0 1 6 46V46A2.5 2.5 0 0 1 8.5 43.5Z"/>
+              </g>
+              <path d="M19 7H45A13 13 0 0 1 58 20V38.5A2.5 2.5 0 0 1 55.5 41H8.5A2.5 2.5 0 0 1 6 38.5V20A13 13 0 0 1 19 7Z" fill="var(--kib-nf-case)" stroke="var(--kib-nf-ink)" stroke-width="2.2" stroke-linejoin="round"/>
+              <path d="M18 9.2 H46" stroke="var(--kib-nf-case-hi)" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M8.5 43.5H55.5A2.5 2.5 0 0 1 58 46V46A13 13 0 0 1 45 59H19A13 13 0 0 1 6 46V46A2.5 2.5 0 0 1 8.5 43.5Z" fill="var(--kib-nf-case)" stroke="var(--kib-nf-ink)" stroke-width="2.2" stroke-linejoin="round"/>
+              <path d="M19 14H45A6.5 6.5 0 0 1 51.5 20.5V28A6.5 6.5 0 0 1 45 34.5H19A6.5 6.5 0 0 1 12.5 28V20.5A6.5 6.5 0 0 1 19 14Z" fill="var(--kib-nf-visor)"/>
+              <g class="lgn-kib-eyes">
+                <g class="lgn-kib-pill">
+                  <rect x="21.5" y="18.5" width="6.2" height="10.5" rx="3.1" fill="var(--kib-nf-eye)"/>
+                  <rect x="36.3" y="18.5" width="6.2" height="10.5" rx="3.1" fill="var(--kib-nf-eye)"/>
+                </g>
+                <g class="lgn-kib-smile" fill="none" stroke="var(--kib-nf-eye)" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20.4 25.5 Q24.6 19.7 28.8 25.5"/>
+                  <path d="M35.2 25.5 Q39.4 19.7 43.6 25.5"/>
+                </g>
+              </g>
+              <circle cx="48.8" cy="51.25" r="3.2" fill="var(--kib-nf-led)"/>
+            </g>
+          </svg>
+        </span>
+        <h1 class="lgn-fs16-strong" data-i18n="login.heading">Sign in</h1>
+        <p class="lgn-xs-muted" id="login-identity-txt" data-i18n="login.subtitle">Your files and apps stay on this box.</p>
+      </div>
+      <p class="lgn-first-run" id="login-first-run" hidden></p>
+
       <div class="lgn-x" id="login-users-chooser" style="display: flex;">
-        <!-- Populated dynamically via JS -->
       </div>
 
-      <!-- Selected Account Card (When clicked from chooser) -->
       <div id="login-user-selected-card" title="Click to change account" data-i18n-title="ui.click_to_change_account" class="lgn-user-selected-card" style="display: none;">
-        <div id="login-selected-initial" class="lgn-selected-initial" style="display: flex;">A</div>
+        <div id="login-selected-initial" class="lgn-selected-initial">A</div>
         <div class="lgn-grow">
           <div class="lgn-fs13-bold-strong" id="login-selected-name" data-sample>—</div>
           <div class="lgn-div2">
-            <span data-i18n="signin.change_user">Change user</span> <span class="lgn-xs">▼</span>
+            <span data-i18n="signin.change_user">Change user</span> <span class="lgn-xs" aria-hidden="true">▾</span>
           </div>
         </div>
         <button type="button" id="login-change-user-btn" class="btn-pill-toggle is-small" data-i18n="signin.switch">Switch</button>
       </div>
 
-      <!-- Mode B: Manual Username Input (Hidden in Chooser mode) -->
-      <div class="lgn-x-2" id="login-manual-fields" style="display: none;">
-        <label for="login-username" class="sr-only" data-i18n="login.username_label">Username</label>
-        <input type="text" id="login-username" placeholder="Username" data-i18n-placeholder="mgmt.ups_field_user" autocomplete="username" class="lgn-username">
+      <div class="lgn-x-2 lgn-field" id="login-manual-fields">
+        <label for="login-username" class="lgn-label" data-i18n="login.username_label">Username</label>
+        <input type="text" id="login-username" placeholder="Enter your username" data-i18n-placeholder="login.username_placeholder" autocomplete="username webauthn" spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="next" class="lgn-username">
       </div>
 
-      <!-- Password Input -->
-      <label for="login-password" class="sr-only" data-i18n="login.password_label">Password</label>
-      <input type="password" id="login-password" placeholder="Password" autocomplete="current-password" data-i18n-placeholder="login.placeholder" class="lgn-password">
-
-      <!-- Remember Me -->
-      <div class="lgn-row-xs-muted">
-        <input class="lgn-x-3" type="checkbox" id="login-remember-me" checked>
-        <label class="lgn-x-4" for="login-remember-me" data-i18n="signin.keep_signed_in">Keep me signed in</label>
+      <div class="lgn-field lgn-pw-field">
+        <label for="login-password" class="lgn-label" data-i18n="login.password_label">Password</label>
+        <div class="lgn-pw-wrap">
+          <input type="password" id="login-password" placeholder="Enter your password" autocomplete="current-password" enterkeyhint="go" data-i18n-placeholder="login.placeholder" class="lgn-password">
+          <button type="button" id="login-pw-toggle" class="lgn-eye-btn" aria-label="Show password" data-i18n-aria-label="login.show_password" aria-pressed="false">
+            <svg class="lgn-ic lgn-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><g id="lgn-ico-eye"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></g></svg>
+            <svg class="lgn-ic lgn-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><g id="lgn-ico-eyex"><path d="M17.9 17.9A10 10 0 0 1 12 19c-6.4 0-10-7-10-7a18 18 0 0 1 5.1-5.9M9.9 4.2A9 9 0 0 1 12 4c6.4 0 10 7 10 7a18 18 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20"/></g></svg>
+          </button>
+        </div>
+        <p id="login-caps-hint" class="lgn-caps-hint" role="status" aria-live="polite" hidden data-i18n="login.caps_lock_on">Caps Lock is on</p>
       </div>
 
-      <button type="button" id="login-btn" class="suite-toolkit-btn lgn-fs14-bold" data-i18n="login.btn">Sign in</button>
-      <button type="button" id="login-sso-btn" class="suite-toolkit-btn login-sso-btn" hidden data-i18n="signin.sso">Sign in with SSO</button>
-      <button type="button" id="login-passkey-btn" class="suite-toolkit-btn login-sso-btn" hidden data-i18n="signin.passkey">Sign in with a passkey</button>
+      <div class="lgn-meta-row">
+        <div class="lgn-row-xs-muted">
+          <input class="lgn-x-3" type="checkbox" id="login-remember-me" checked>
+          <label class="lgn-x-4" for="login-remember-me" data-i18n="signin.keep_signed_in">Keep me signed in</label>
+        </div>
+      </div>
+
       <p id="login-error" class="login-sso-error" role="alert" hidden></p>
       <p id="login-sso-error" class="login-sso-error" role="alert" hidden></p>
 
-      <!-- Toggle Links -->
-      <div class="lgn-xs-2">
-        <a class="lgn-muted" href="#" id="login-toggle-manual" data-i18n="signin.other_account">Sign in with a different account</a>
-        <a class="lgn-muted" href="#" id="login-toggle-chooser" style="display: none;" data-i18n="signin.back_to_list">← Back to the list of accounts</a>
+      <button type="submit" id="login-btn" class="btn-pill-toggle is-primary is-block lgn-fs14-bold" data-i18n="login.btn">Sign in</button>
+
+      <div id="login-alt-divider" class="lgn-or" hidden>
+        <span data-i18n="login.or">or</span>
       </div>
-      <!-- a forgotten password: who to ask, and the console command (OS9-UI-12; public in the docs) -->
+
+      <button type="button" id="login-passkey-btn" class="btn-pill-toggle is-block login-sso-btn" hidden>
+        <svg class="lgn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M21 2l-9.6 9.6M15.5 7.5 19 11"/></svg>
+        <span data-i18n="signin.passkey">Sign in with a passkey</span>
+      </button>
+      <button type="button" id="login-sso-btn" class="btn-pill-toggle is-block login-sso-btn" hidden>
+        <svg class="ic lgn-ic" aria-hidden="true"><use href="#i-shield"/></svg>
+        <span id="login-sso-label" data-i18n="signin.sso">Sign in with SSO</span>
+      </button>
+
+      <div class="lgn-xs-2">
+        <a class="lgn-muted lgn-link" href="#" id="login-toggle-manual" style="display: none;" data-i18n="signin.other_account">Sign in with a different account</a>
+        <a class="lgn-muted lgn-link" href="#" id="login-toggle-chooser" style="display: none;" data-i18n="signin.back_to_list">← Back to the list of accounts</a>
+      </div>
       <details class="lgn-forgot" id="login-forgot">
         <summary class="lgn-muted" data-i18n="login.forgot">Forgot your password?</summary>
         <p data-i18n="login.forgot_person">Ask an administrator of this Kiboto to set a new one for you.</p>
@@ -370,51 +426,77 @@
       </details>
     </form>
 
-    <!-- Step 2: 2FA / TOTP Challenge Interception -->
     <div id="login-step-mfa" style="display: none;">
-      <div class="lgn-div3">
-        🛡️
+      <div class="lgn-div3" aria-hidden="true">
+        <svg class="ic lgn-mfa-ic" aria-hidden="true"><use href="#i-shield"/></svg>
       </div>
       <h2 class="lgn-fs16-strong-2" data-i18n="signin.mfa_title">Two-step sign-in</h2>
       <p class="lgn-xs-muted" id="mfa-user-target" data-i18n="signin.mfa_prompt">Enter the code from your authenticator app</p>
 
-      <form id="form-mfa-challenge">
-        <input type="text" id="mfa-challenge-code" placeholder="6-Digit Code" data-i18n-placeholder="ui.6_digit_code" maxlength="6" autocomplete="one-time-code" class="lgn-mfa-challenge-code" aria-label="6-Digit Code" data-i18n-aria-label="ui.6_digit_code">
-        <button type="submit" id="btn-submit-mfa" class="suite-toolkit-btn ok lgn-fs135-bold" data-i18n="signin.verify">Verify and sign in</button>
+      <form id="form-mfa-challenge" novalidate>
+        <input type="text" id="mfa-challenge-code" placeholder="6-Digit Code" data-i18n-placeholder="ui.6_digit_code" maxlength="6" autocomplete="one-time-code" inputmode="numeric" spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="go" class="lgn-mfa-challenge-code" aria-label="6-Digit Code" data-i18n-aria-label="ui.6_digit_code">
+        <p id="mfa-error" class="login-sso-error" role="alert" hidden></p>
+        <button type="submit" id="btn-submit-mfa" class="btn-pill-toggle is-primary is-block lgn-fs135-bold" data-i18n="signin.verify">Verify and sign in</button>
       </form>
 
       <div class="lgn-col-xs">
-        <a class="lgn-accent" href="#" id="mfa-use-passkey" hidden data-i18n="signin.use_passkey">Use a passkey</a>
-        <a class="lgn-accent" href="#" id="mfa-toggle-recovery" data-i18n="ui.use_8_character_recovery_code">Use 8-character recovery code</a>
-        <a class="lgn-muted" href="#" id="mfa-back-btn" data-i18n="signin.back_to_password">← Back to the password</a>
+        <a class="lgn-accent lgn-link" href="#" id="mfa-use-passkey" hidden data-i18n="signin.use_passkey">Use a passkey</a>
+        <a class="lgn-accent lgn-link" href="#" id="mfa-toggle-recovery" data-i18n="ui.use_8_character_recovery_code">Use 8-character recovery code</a>
+        <a class="lgn-muted lgn-link" href="#" id="mfa-back-btn" data-i18n="signin.back_to_password">← Back to the password</a>
       </div>
     </div>
 
-  </div>
+  </main>
+
+  <footer class="lgn-utility-bar" id="login-utility-bar">
+    <label class="lgn-util-lang" for="login-lang-select">
+      <svg class="ic lgn-ic lgn-ic-sm" aria-hidden="true"><use href="#i-globe"/></svg>
+      <select id="login-lang-select" class="language-picker-select lgn-lang-select" aria-label="Select Display Language" data-i18n-aria-label="ui.select_display_language">
+        <option value="en" lang="en" translate="no">English</option>
+        <option value="de" lang="de" translate="no">Deutsch</option>
+        <option value="fr" lang="fr" translate="no">Français</option>
+        <option value="es" lang="es" translate="no">Español</option>
+        <option value="zh" lang="zh" translate="no">中文</option>
+      </select>
+    </label>
+    <span class="lgn-util-sep" aria-hidden="true"></span>
+    <button type="button" id="login-theme-toggle" class="lgn-util-btn" aria-pressed="false" aria-label="Switch light or dark theme" data-i18n-aria-label="login.toggle_theme">
+      <svg class="lgn-ic lgn-ic-sm lgn-ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></svg>
+      <svg class="lgn-ic lgn-ic-sm lgn-ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+      <span id="login-theme-label" data-i18n="login.theme_light">Light</span>
+    </button>
+  </footer>
 </div>
 
-<!-- Inactivity Auto-Lock & Manual Lock Screen Overlay -->
 <div id="lock-overlay">
   <div class="lck-div1">
     <div class="lck-fs42-bold-strong-mono" id="lock-clock">12:00</div>
     <div class="lck-xs-muted" id="lock-date" data-sample>—</div>
 
     <div class="lck-row-box">
-      <div id="lock-avatar" class="lck-avatar" style="display: flex;">A</div>
+      <div id="lock-avatar" class="lck-avatar">A</div>
       <div class="lck-grow">
         <div class="lck-fs135-bold-strong" id="lock-display-name" data-sample>—</div>
         <div id="lock-role-badge" class="lck-role-badge" data-sample>—</div>
       </div>
     </div>
 
-    <div class="lck-x">
-      <input type="password" id="lock-password" placeholder="Enter password to unlock" data-i18n-placeholder="ui.enter_password_to_unlock" autocomplete="current-password" class="lck-password" aria-label="Enter password to unlock" data-i18n-aria-label="ui.enter_password_to_unlock">
-      <button id="lock-unlock-btn" aria-label="Unlock" data-i18n-aria-label="lock.unlock" class="lck-unlock-btn" style="display: flex;">➔</button>
-    </div>
+    <form id="lock-unlock-form" class="lck-x" novalidate>
+      <input type="text" id="lock-username-hint" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true" value="">
+      <div class="lck-pw-wrap">
+        <input type="password" id="lock-password" placeholder="Enter password to unlock" data-i18n-placeholder="ui.enter_password_to_unlock" autocomplete="current-password" enterkeyhint="go" class="lck-password" aria-label="Enter password to unlock" data-i18n-aria-label="ui.enter_password_to_unlock">
+        <button type="button" id="lock-pw-toggle" class="lgn-eye-btn lck-eye-btn" aria-label="Show password" data-i18n-aria-label="login.show_password" aria-pressed="false">
+          <svg class="lgn-ic lgn-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#lgn-ico-eye"/></svg>
+          <svg class="lgn-ic lgn-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="#lgn-ico-eyex"/></svg>
+        </button>
+        <button type="submit" id="lock-unlock-btn" aria-label="Unlock" data-i18n-aria-label="lock.unlock" class="btn-pill-toggle is-primary lck-unlock-btn">➔</button>
+      </div>
+      <p id="lock-caps-hint" class="lgn-caps-hint" role="status" aria-live="polite" hidden data-i18n="login.caps_lock_on">Caps Lock is on</p>
+    </form>
 
     <div class="lck-row-xs-muted">
       <label class="lck-row" for="lock-timeout-select">
-        <span aria-hidden="true">⏱️</span>
+        <svg class="ic lgn-ic lgn-ic-sm" aria-hidden="true"><use href="#i-clock"/></svg>
         <span data-i18n="lock.stay_unlocked">Auto-lock after:</span>
       </label>
       <select id="lock-timeout-select" class="tz-select-input lck-timeout-select">
@@ -427,9 +509,9 @@
       </select>
     </div>
 
-    <div id="lock-error" class="lck-error" style="display: none;" data-i18n="lock.wrong_password">Wrong password</div>
+    <div id="lock-error" class="lck-error" role="alert" style="display: none;" data-i18n="lock.wrong_password">Wrong password</div>
 
-    <button class="lck-xs-muted-box" id="lock-switch-btn" data-i18n="lock.switch_account">Switch account</button>
+    <button type="button" class="btn-pill-toggle is-ghost is-small lck-xs-muted-box" id="lock-switch-btn" data-i18n="lock.switch_account">Switch account</button>
   </div>
 </div>
 

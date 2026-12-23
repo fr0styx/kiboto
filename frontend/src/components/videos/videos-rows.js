@@ -77,10 +77,10 @@ export function moveIn(e) {
  * buttons and the keys. Returns a function that undoes it (before Home is drawn again).
  */
 export function bindRows(root) {
-  const stops = rowsIn(root).map((row) => {
-    rove(row);
-    return watchSideScroll(row);
-  });
+  const rows = rowsIn(root);
+  // Read pass first (rove reads getClientRects), then Write pass (watchSideScroll mutates data-more)
+  for (const row of rows) rove(row);
+  const stops = rows.map((row) => watchSideScroll(row));
   const onKey = (e) => moveIn(e);
   const onFocus = (e) => {
     const card = /** @type {HTMLElement} */ (e.target).closest?.('.vapp-card');

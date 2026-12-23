@@ -286,7 +286,7 @@ describe('Wave 5 Shared Mobile Primitives', () => {
   });
 
   describe('attachTouchScrubRail', () => {
-    it('scrubs letters on pointerdown/pointermove with floating bubble and cleans up on pointerup', () => {
+    it('scrubs letters on pointerdown/pointermove with floating bubble and cleans up on pointerup', async () => {
       const rail = document.createElement('div');
       rail.innerHTML = `
         <button type="button" class="ct-az-btn" data-ct-az="A">A</button>
@@ -348,11 +348,13 @@ describe('Wave 5 Shared Mobile Primitives', () => {
 
       // Scrub down to C
       rail.dispatchEvent(mkPtr('pointermove', 75));
+      await new Promise((r) => requestAnimationFrame(() => r()));
       expect(selected).toEqual(['A', 'C']);
       expect(bubble.textContent).toBe('C');
 
       // Moving within C does not fire duplicate onSelect
       rail.dispatchEvent(mkPtr('pointermove', 80));
+      await new Promise((r) => requestAnimationFrame(() => r()));
       expect(selected).toEqual(['A', 'C']);
 
       // Release removes bubble

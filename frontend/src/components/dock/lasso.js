@@ -41,6 +41,12 @@ export function initDesktopLasso() {
     startX = e.clientX;
     startY = e.clientY;
 
+    // Cache all desktop icon bounding rects once on pointerdown to avoid per-move layout thrashing.
+    const iconEntries = Array.from(document.querySelectorAll('.chassis-hero-box')).map((icon) => ({
+      el: icon,
+      rect: icon.getBoundingClientRect(),
+    }));
+
     lassoEl = document.createElement('div');
     lassoEl.id = 'desktop-lasso-rect';
     lassoEl.style.left = `${startX}px`;
@@ -49,11 +55,13 @@ export function initDesktopLasso() {
     lassoEl.style.height = '0px';
     document.body.appendChild(lassoEl);
 
-    const onPointerMove = (mEvt) => {
-      if (!isLassoing || !lassoEl) return;
-      const currentX = mEvt.clientX;
-      const currentY = mEvt.clientY;
+    let currentX = startX;
+    let currentY = startY;
+    let lassoRaf = 0;
 
+    const flushLasso = () => {
+      lassoRaf = 0;
+      if (!isLassoing || !lassoEl) return;
       const left = Math.min(startX, currentX);
       const top = Math.min(startY, currentY);
       const width = Math.abs(currentX - startX);
@@ -64,20 +72,29 @@ export function initDesktopLasso() {
       lassoEl.style.width = `${width}px`;
       lassoEl.style.height = `${height}px`;
 
-      const lassoRect = { left, top, right: left + width, bottom: top + height };
-      document.querySelectorAll('.chassis-hero-box').forEach((icon) => {
-        const iRect = icon.getBoundingClientRect();
-        const overlaps = !(
-          lassoRect.right < iRect.left ||
-          lassoRect.left > iRect.right ||
-          lassoRect.bottom < iRect.top ||
-          lassoRect.top > iRect.bottom
-        );
-        icon.classList.toggle('desktop-icon-selected', overlaps);
-      });
+      const right = left + width;
+      const bottom = top + height;
+      for (let i = 0; i < iconEntries.length; i++) {
+        const { el, rect: iRect } = iconEntries[i];
+        const overlaps = !(right < iRect.left || left > iRect.right || bottom < iRect.top || top > iRect.bottom);
+        el.classList.toggle('desktop-icon-selected', overlaps);
+      }
+    };
+
+    const onPointerMove = (mEvt) => {
+      if (!isLassoing || !lassoEl) return;
+      currentX = mEvt.clientX;
+      currentY = mEvt.clientY;
+      if (!lassoRaf) {
+        lassoRaf = requestAnimationFrame(flushLasso);
+      }
     };
 
     const onPointerUp = () => {
+      if (lassoRaf) {
+        cancelAnimationFrame(lassoRaf);
+        lassoRaf = 0;
+      }
       isLassoing = false;
       if (lassoEl) {
         lassoEl.remove();
@@ -85,10 +102,12 @@ export function initDesktopLasso() {
       }
       document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('pointercancel', onPointerUp);
     };
 
     document.addEventListener('pointermove', onPointerMove);
     document.addEventListener('pointerup', onPointerUp);
+    document.addEventListener('pointercancel', onPointerUp);
   });
 
   document._desktopLassoInitialized = true;
