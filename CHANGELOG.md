@@ -562,6 +562,12 @@ Kept start page: turning Keep Kiboto's start page off reaches every browser at i
 
 Storage: a btrfs pool on drives of different sizes shows the free space and size it really holds, and the new-pool sheet's space for drives of different sizes no longer says more than fits.
 
+Sign in with Kiboto: Grafana lets in a person with no e-mail address (it is told a placeholder, as the other apps that need one are).
+
+Header sign-in: signing out of Kiboto also signs that browser out of the apps it opened through Continue as; your other devices stay signed in.
+
+Removing an app removes its Sign in with Kiboto client and gives its own web name back, and a client left by an app removed before can be removed with Disconnect.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

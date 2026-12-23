@@ -20,7 +20,9 @@ An app set to "Only through Kiboto's sign-in" (ADR 0010, kept in APPS_HOME_FILE 
 is closed to every network: a connection to its web port is sent to Kiboto's sign-in for it (a
 gate at home on a port of its own) before Docker's own forwarding sees it, and any connection that
 still reaches its published ports is dropped, so the app is never reachable around the sign-in.
-Apps in other containers still reach it (their bridges are left alone).
+Its container's own addresses are closed the same way: a connection the machine would pass on to
+them from any network is dropped (app_access.py keeps them current). Apps in other containers still
+reach it (their bridges are left alone), and so does the gate itself (on this machine, not passed on).
 
 Kiboto manages the firewall on a machine it runs (Kiboto OS), through the host door, and on a
 system that says so with KIBOTO_OWNS_FIREWALL=1. In a container on Unraid or TrueNAS the host's
@@ -58,7 +60,7 @@ FROM_IMAGE = "/etc/kiboto/from-install-image"
 HOME_FILE = "/etc/kiboto/home-networks"
 # The host ports of apps set to "Home only" (backend/services/app_access.py keeps it): devices in the
 # private network (Tailscale, NetBird) may not reach them; every other app's ports they may. Also
-# "sign_in_only": [{name, web, gate, ports}] for the apps only Kiboto's sign-in lets people into
+# "sign_in_only": [{name, web, gate, ports, addresses}] for the apps only Kiboto's sign-in lets people into
 APPS_HOME_FILE = os.path.join(DATA_DIR, "firewall_apps_home.json")
 TABLE = "kiboto"
 LAN4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
@@ -587,8 +589,23 @@ def sign_in_only_apps() -> list[dict[str, Any]]:
         web, gate = _port(r.get("web")), _port(r.get("gate"))
         ports = tuple(sorted({p for p in (r.get("ports") or []) if _port(p)}))
         if web and gate and ports:
-            out.append({"web": web, "gate": gate, "ports": ports})
+            addresses = _container_addresses(r.get("addresses"))
+            out.append({"web": web, "gate": gate, "ports": ports, **({"addresses": addresses} if addresses else {})})
     return out
+
+
+def _container_addresses(raw: Any) -> tuple[str, ...]:
+    """The container addresses of a row: plain unicast IPv4 and IPv6 addresses only (the file is the
+    web process's; nothing else ever reaches the rules)."""
+    found = set()
+    for value in raw if isinstance(raw, list) else []:
+        try:
+            ip = ipaddress.ip_address(str(value))
+        except ValueError:
+            continue
+        if not (ip.is_loopback or ip.is_multicast or ip.is_unspecified or ip.is_link_local or ip.is_reserved):
+            found.add(ip)
+    return tuple(str(ip) for ip in sorted(found, key=lambda ip: (ip.version, ip)))
 
 
 def _sign_in_only_nat() -> list[str]:
@@ -614,6 +631,20 @@ def _sign_in_only_drop() -> list[str]:
         f'    ct status dnat iifname != {{ "docker0", "br-*" }} meta l4proto {{ tcp, udp }} '
         f"ct original proto-dst {_set(tuple(ports))} drop  # only through Kiboto's sign-in"
     ]
+
+
+def _sign_in_only_containers() -> list[str]:
+    """The containers of such apps, at their own addresses: a connection the machine would pass on to
+    them from anything but a container bridge is dropped (the gate reaches the app from this machine
+    itself, which is no forwarded connection; apps on their Docker networks still reach it)."""
+    found = {a for row in sign_in_only_apps() for a in row.get("addresses", ())}
+    v4 = tuple(a for a in sorted(found) if ":" not in a)
+    v6 = tuple(a for a in sorted(found) if ":" in a)
+    keep = '"docker0", "br-*"'
+    lines = [f"    iifname != {{ {keep} }} ip daddr {_set(v4)} drop  # only through Kiboto's sign-in"] if v4 else []
+    if v6:
+        lines.append(f"    iifname != {{ {keep} }} ip6 daddr {_set(v6)} drop  # only through Kiboto's sign-in")
+    return lines
 
 
 def _sign_in_only_input() -> list[str]:
@@ -739,7 +770,7 @@ def _forward(outside: dict[str, Any], v4: tuple[str, ...], v6: tuple[str, ...]) 
     """What Docker publishes for an app reaches its container through the forward hook, after its
     address was rewritten (dnat): those connections end here when they come from outside (unless
     "apps" is ticked), and from anywhere for an app only Kiboto's sign-in lets in."""
-    closed = _sign_in_only_drop()
+    closed = _sign_in_only_drop() + _sign_in_only_containers()
     lines = [
         "  chain forward {",
         "    type filter hook forward priority -1; policy accept;",

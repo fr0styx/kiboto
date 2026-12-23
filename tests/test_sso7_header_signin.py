@@ -650,6 +650,86 @@ def test_end_to_end_a_code_is_good_once_and_only_with_this_gates_verifier(provid
     assert app_gate_sso.check(ok["token"]) is None and app_gate_sso.check("not-ours") is None
 
 
+def _gate_sign_in(tc, key):
+    """A header sign-in through "Continue as" in this browser; its gate token."""
+    back = f"http://{HOME}{g.BACK}"
+    verifier, challenge = g.pkce_pair()
+    url = app_gate_sso.start("wiki", back, secrets.token_hex(4), challenge)
+    code = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(_through_provider(tc, key, url)).query))
+    ok = app_gate_sso.finish("wiki", {"code": code["code"], "iss": ISS}, back, verifier)
+    assert ok["status"] == "ok"
+    return ok["token"]
+
+
+def test_signing_out_of_kiboto_ends_the_header_sign_ins_made_with_that_session(provider, upstream, monkeypatch):
+    from backend.main import app as kiboto_app
+
+    monkeypatch.setattr(app_use, "may", lambda *a, **k: True)
+    name = f"hs{secrets.token_hex(4)}"
+    user, laptop, laptop_key = _browser(name)
+    phone = TestClient(kiboto_app, base_url=PROVIDER)
+    phone_key = phone.post("/api/auth/login", json={"username": name, "password": "GoodPass123!"}).json()["page_key"]
+    on_laptop, on_phone = _gate_sign_in(laptop, laptop_key), _gate_sign_in(phone, phone_key)
+    again_on_laptop = _gate_sign_in(laptop, laptop_key)
+    # the gate in front of the app, with this sign-in, opens the page
+    monkeypatch.setattr(aa, "target", lambda n: g.Target(upstream.server_port))
+    gate = aa.gate_for("wiki", 47120, home=True)
+    gate.who = lambda: {"mode": "everyone"}
+    browser = TestClient(gate.starlette(), base_url=f"http://{HOME}")
+    to = browser.get(g.SIGN_IN + "?next=%2Fpage", follow_redirects=False)
+    landed = browser.get(_through_provider(laptop, laptop_key, to.headers["location"]).replace(f"http://{HOME}", ""))
+    assert landed.status_code == 200 and browser.get("/page").status_code == 200
+    r = laptop.post("/api/auth/logout", headers={"Origin": PROVIDER, "X-Kiboto-Page": laptop_key})
+    assert r.status_code == 200, r.text
+    monkeypatch.setattr(g, "CHECK_EVERY", -1.0)
+    assert browser.get("/page").status_code == 401  # the gate lets them go at its next check
+    assert app_gate_sso.check(on_laptop) is None and app_gate_sso.check(again_on_laptop) is None
+    assert app_gate_sso.check(on_phone)["username"] == user["username"]  # the phone's own sign-in stays
+
+
+def test_a_device_signed_out_from_the_devices_list_ends_its_header_sign_ins(provider, monkeypatch):
+    from backend import users_db
+
+    monkeypatch.setattr(app_use, "may", lambda *a, **k: True)
+    user, tc, key = _browser(f"hs{secrets.token_hex(4)}")
+    token = _gate_sign_in(tc, key)
+    (sess,) = users_db.list_user_sessions(str(user["id"]))
+    assert users_db.revoke_session_by_hash(sess["session_id_hash"][:16], str(user["id"])) is True
+    assert app_gate_sso.check(token) is None
+    _user2, tc2, key2 = _browser(f"hs{secrets.token_hex(4)}")
+    token2 = _gate_sign_in(tc2, key2)
+    assert users_db.revoke_session_by_prefix(users_db.list_user_sessions(str(_user2["id"]))[0]["session_id_hash"][:12])
+    assert app_gate_sso.check(token2) is None
+    assert users_db.revoke_session_by_prefix("zz") is False  # not a session id: nothing ends
+
+
+def test_a_sign_out_that_cant_end_its_header_sign_ins_is_logged_and_still_signs_out(monkeypatch, caplog):
+    from backend import users_db
+
+    def broken(hashes):
+        raise RuntimeError("database is locked")
+
+    seen: list = []
+    monkeypatch.setattr(users_db, "_SESSION_ENDED_HOOKS", [])
+    users_db.on_session_ended(broken)
+    users_db.on_session_ended(seen.append)
+    users_db.on_session_ended(seen.append)  # once only
+    users_db.session_ended(["h1"])
+    users_db.session_ended([])  # nothing ended: nobody is told
+    assert seen == [["h1"]] and "were not ended" in caplog.text
+    op._note_code("c" * 64, "s" * 64, now=0.0)
+    op._note_code("d" * 64, "s" * 64)  # the old code has run out: it is let go
+    assert list(op._CODE_SESSION) == ["d" * 64]
+    op._note_chain("unknown", "chain-x")  # a code no session gave (an app's own): nothing kept
+    assert op._SESSION_CHAINS == {}
+    monkeypatch.setattr(op, "MAX_LINKS", 1)
+    op._note_code("e" * 64, "t" * 64)
+    op._note_chain("e" * 64, "chain-1")
+    op._note_code("f" * 64, "u" * 64)
+    op._note_chain("f" * 64, "chain-2")
+    assert list(op._SESSION_CHAINS) == ["u" * 64] and list(op._CODE_SESSION) == []
+
+
 def test_continue_as_is_never_offered_for_an_address_that_is_not_the_apps(provider):
     _v, challenge = g.pkce_pair()
     assert app_gate_sso.start("wiki", "http://evil.example:8096/.kiboto/back", "s", challenge) == ""

@@ -686,3 +686,107 @@ def test_the_secret_is_random_per_app(tmp_path):
     _, _, _, b, _ = _install(tmp_path, "grafana", "g2", 3006)
     assert a[sso_apps.SECRET_NAME] != b[sso_apps.SECRET_NAME] and len(a[sso_apps.SECRET_NAME]) >= 40
     assert secrets.compare_digest(a[sso_apps.SECRET_NAME], a[sso_apps.SECRET_NAME])
+
+
+# --- an app with no address, a removed app ------------------------------------------------------
+
+
+def test_grafana_is_told_a_placeholder_when_the_person_has_no_address(tmp_path, monkeypatch):
+    assert catalog_sso.SSO_BLOCKS["grafana"]["placeholder_email"] is True  # it refuses a sign-in without one
+    _install(tmp_path)
+    client = sso_clients.get(sso_apps.record("grafana")["client_id"])
+    assert client["placeholder_email"] is True
+    monkeypatch.setattr(sso_store, "email_record", lambda user_id: {})
+    person = {"id": "u-1", "email": ""}
+    assert op.email_claims(person, client) == {"email": "u-1@users.nas.home.arpa", "email_verified": False}
+    # a Grafana client made before its block asked for one gets it too; other clients don't
+    old = {**client, "placeholder_email": False}
+    assert op.email_claims(person, old)["email"] == "u-1@users.nas.home.arpa"
+    assert op.email_claims(person, {**old, "source": "manual"}) == {}
+    assert op.email_claims(person, {**old, "catalog_id": "nextcloud"}) == {}
+
+
+def test_a_client_left_by_a_removed_app_can_be_disconnected(grafana):
+    tc = _tc()
+    admin = _admin(tc)
+    client_id = tc.post("/api/sso-provider/installed/grafana/on", json={"host": "nas.local"}, headers=admin).json()["client_id"]  # fmt: skip
+    grafana.name = "gone"  # the app's container is not there any more: nothing to put back in it
+    r = tc.delete(f"/api/sso-provider/clients/{client_id}", headers=admin)
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert sso_clients.get(client_id) is None and sso_apps.record("grafana") is None
+    assert tc.delete(f"/api/sso-provider/clients/{client_id}", headers=admin).status_code == 404
+
+
+@pytest.fixture
+def names(monkeypatch, tmp_path):
+    from backend.services import app_names_store, nas_name
+
+    monkeypatch.setattr(app_names_store, "STATE_FILE", str(tmp_path / "app_names.json"))
+    app_names_store.write({"grafana": {"name": "grafana", "on": True}, "wiki": {"name": "wiki", "on": True}})
+    told: list = []
+    monkeypatch.setattr(nas_name, "ensure_soon", lambda: told.append("announce"))
+    return told
+
+
+def test_removing_the_app_removes_its_client_and_gives_its_name_back(grafana, names, monkeypatch):
+    from backend.services import app_names_store, whole_app
+
+    tc = _tc()
+    client_id = tc.post("/api/sso-provider/installed/grafana/on", json={"host": "nas.local"}, headers=_admin(tc)).json()["client_id"]  # fmt: skip
+    monkeypatch.setattr("backend.services.docker_stacks.app_details", lambda s: {"containers": [{"id": "c1", "name": "grafana"}]})  # fmt: skip
+    monkeypatch.setattr("backend.services.docker_cleanup.destroy_container", lambda cid, **kw: None)
+    monkeypatch.setattr(whole_app, "_compose_folders", lambda stack, parts: [])
+    from backend.services import removed_app_records
+
+    assert removed_app_records.after_app(whole_app.remove_app("grafana", keep_backup=False))["success"] is True
+    assert sso_clients.get(client_id) is None and sso_apps.record("grafana") is None
+    assert app_names_store.read() == {"wiki": {"name": "wiki", "on": True}} and names == ["announce"]
+    assert any(r["event_type"] == "sso.app.off" for r in query_security_audit_logs(limit=50))
+
+
+def test_a_part_that_stays_keeps_the_apps_records_and_a_failed_clean_up_is_only_logged(grafana, names, monkeypatch, caplog):  # fmt: skip
+    import sqlite3
+
+    from backend.services import app_names_store, removed_app_records, whole_app
+
+    tc = _tc()
+    tc.post("/api/sso-provider/installed/grafana/on", json={"host": "nas.local"}, headers=_admin(tc))
+
+    def stays(cid, **kw):
+        raise RuntimeError("busy")
+
+    monkeypatch.setattr("backend.services.docker_stacks.app_details", lambda s: {"containers": [{"id": "c1", "name": "grafana"}]})  # fmt: skip
+    monkeypatch.setattr("backend.services.docker_cleanup.destroy_container", stays)
+    assert removed_app_records.after_app(whole_app.remove_app("grafana", keep_backup=False))["success"] is False
+    assert sso_apps.record("grafana") is not None and "grafana" in app_names_store.read()
+
+    def broken(name, by=""):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(sso_apps, "app_removed", broken)
+    removed_app_records.forget(["grafana", "grafana", ""])
+    assert "its sign-in client of the removed app grafana stays" in caplog.text
+    assert "grafana" not in app_names_store.read()  # the name is given back all the same
+
+
+def test_the_app_route_forgets_the_parts_that_went_and_the_app_once_all_went(client, auth_headers, monkeypatch):
+    from backend.services import removed_app_records, whole_app
+
+    forgot: list = []
+    monkeypatch.setattr(removed_app_records, "forget", forgot.append)
+    done = {"success": True, "kept": False, "app": "shop", "removed": ["shop-web-1", "shop-db-1"]}
+    monkeypatch.setattr(whole_app, "remove_app", lambda name, keep=True: done)
+    assert client.delete("/api/docker/stacks/shop?keep_backup=false", headers=auth_headers).status_code == 200
+    done.update(success=False, removed=["shop-web-1"])
+    client.delete("/api/docker/stacks/shop?keep_backup=false", headers=auth_headers)
+    assert forgot == [["shop-web-1", "shop-db-1", "shop"], ["shop-web-1"]]
+
+
+def test_removing_one_container_forgets_what_was_kept_by_its_name(client, auth_headers, names, monkeypatch):
+    from backend.services import app_names_store, docker_cleanup
+
+    answer = {"success": True, "archived": False, "container_id": "c1", "image_ref": "grafana", "image_removed": False,
+              "message": "ok", "name": "grafana", "removed": True, "volumes_removed": False}  # fmt: skip
+    monkeypatch.setattr(docker_cleanup, "destroy_container", lambda cid, **kw: answer)
+    assert client.delete("/api/docker/containers/grafana", headers=auth_headers).status_code == 200
+    assert app_names_store.read() == {"wiki": {"name": "wiki", "on": True}}

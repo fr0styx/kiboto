@@ -51,6 +51,7 @@ def gated(monkeypatch: Any, tmp_path: Any, rows: list[dict[str, Any]], calls: li
     monkeypatch.setattr(aa, "on_host_network", lambda: True)
     monkeypatch.setattr(aa, "sync_tailnet", lambda: "")
     monkeypatch.setattr(aa, "_audit", lambda *a: calls.append(["audit", *a]))
+    monkeypatch.setattr(aa, "_addresses_now", lambda: {})  # never this machine's own Docker
     gates = Gates(calls)
     gates.box = box  # type: ignore[attr-defined]
     monkeypatch.setattr(app_gate, "GATES", gates)

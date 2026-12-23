@@ -255,6 +255,85 @@ def test_the_firewall_reads_only_sound_rows(box, tmp_path):
     assert firewall.sign_in_only_apps() == [{"web": 1, "gate": 2, "ports": (3,)}]
 
 
+def _forward(rules):
+    return rules.split("chain forward")[1].split("chain prerouting")[0]
+
+
+def test_the_containers_own_addresses_are_closed_too(box, monkeypatch):
+    box["rows"][0] = {**box["rows"][0], "full_id": "a" * 64}
+    monkeypatch.setattr(aa, "_addresses_now", lambda: {"a" * 64: ["10.212.0.4", "fd00:db8::4"], "b" * 64: ["10.0.0.9"]})
+    aa.change("jellyfin", "home", sign_in_only=True)
+    (row,) = firewall.sign_in_only_apps()
+    assert row["addresses"] == ("10.212.0.4", "fd00:db8::4")
+    chain = _forward(firewall.ruleset({"enabled": True, "outside": {}}, onlink=()))
+    v4 = 'iifname != { "docker0", "br-*" } ip daddr { 10.212.0.4 } drop  # only through Kiboto\'s sign-in'
+    v6 = 'iifname != { "docker0", "br-*" } ip6 daddr { fd00:db8::4 } drop  # only through Kiboto\'s sign-in'
+    assert v4 in chain and v6 in chain and "10.0.0.9" not in chain  # only the gated app's container
+    assert chain.index("ct state established,related accept") < chain.index(v4)  # its own replies pass
+    ticked = _forward(firewall.ruleset({"enabled": True, "outside": {"apps": True}}, onlink=()))
+    assert v4 in ticked  # "apps from outside" opens the gate, never the container
+
+
+def test_a_container_started_again_at_another_address_is_closed_there(box, monkeypatch):
+    box["rows"][0] = {**box["rows"][0], "full_id": "a" * 64}
+    now = {"a" * 64: ["10.212.0.4"]}
+    monkeypatch.setattr(aa, "_addresses_now", lambda: now)
+    aa.change("jellyfin", "home", sign_in_only=True)
+    box["calls"].clear()
+    now["a" * 64] = ["10.212.0.7"]
+    assert aa.sync_firewall() is True and ["firewall_reload"] in box["calls"]
+    assert firewall.sign_in_only_apps()[0]["addresses"] == ("10.212.0.7",)
+    assert aa.sync_firewall() is False  # nothing changed: the rules are not loaded again
+
+
+def test_docker_not_answering_keeps_the_addresses_closed_and_a_stopped_app_has_none(box, monkeypatch):
+    box["rows"][0] = {**box["rows"][0], "full_id": "a" * 64}
+    docker: dict = {"answer": {"a" * 64: ["10.212.0.4"]}}
+    monkeypatch.setattr(aa, "_addresses_now", lambda: docker["answer"])
+    aa.change("jellyfin", "home", sign_in_only=True)
+    docker["answer"] = None  # Docker did not answer
+    aa.sync_firewall()
+    assert firewall.sign_in_only_apps()[0]["addresses"] == ("10.212.0.4",)
+    docker["answer"] = {}  # it stopped: Docker gives it no address any more
+    aa.sync_firewall()
+    (row,) = firewall.sign_in_only_apps()
+    assert "addresses" not in row and row["ports"] == (8096,)  # its ports stay closed
+
+
+def test_the_addresses_are_read_from_dockers_list(monkeypatch):
+    from backend import docker_client
+
+    two = {"IPAddress": "172.20.0.2", "GlobalIPv6Address": "fd00::2"}
+    rows = [
+        {"Id": "a" * 64, "NetworkSettings": {"Networks": {"one": {"IPAddress": "10.212.0.4"}, "two": two}}},
+        {"Id": "b" * 64, "NetworkSettings": {"Networks": {"host": {"IPAddress": ""}}}},
+        "x",
+    ]
+    monkeypatch.setattr(docker_client, "request", lambda method, path, timeout=0: (200, rows))
+    assert aa._addresses_now() == {"a" * 64: ["10.212.0.4", "172.20.0.2", "fd00::2"]}
+    monkeypatch.setattr(docker_client, "request", lambda method, path, timeout=0: (500, {}))
+    assert aa._addresses_now() is None
+
+    def gone(method, path, timeout=0):
+        raise docker_client.DockerUnavailable(503, "no socket", path)
+
+    monkeypatch.setattr(docker_client, "request", gone)
+    assert aa._addresses_now() is None
+
+
+def test_only_plain_addresses_reach_the_rules(box):
+    import json
+
+    bad = ["127.0.0.1", "0.0.0.0", "224.0.0.1", "fe80::1", "10.1.2.3; flush ruleset", "::1", 5, "240.0.0.1"]
+    with open(firewall.APPS_HOME_FILE, "w") as f:
+        json.dump({"sign_in_only": [{"web": 1, "gate": 2, "ports": [3], "addresses": ["10.0.0.2", *bad]}]}, f)
+    assert firewall.sign_in_only_apps()[0]["addresses"] == ("10.0.0.2",)
+    with open(firewall.APPS_HOME_FILE, "w") as f:
+        json.dump({"sign_in_only": [{"web": 1, "gate": 2, "ports": [3], "addresses": "10.0.0.2"}]}, f)
+    assert "addresses" not in firewall.sign_in_only_apps()[0]
+    assert " daddr {" not in firewall.ruleset({"enabled": True, "outside": {}}, onlink=())
+
+
 def test_turning_it_off_opens_the_address_before_the_gate_stops(box):
     port = aa.change("jellyfin", "home", sign_in_only=True)["gate_port"]
     box["calls"].clear()
