@@ -276,9 +276,11 @@ def test_two_people_edit_one_file_and_one_save_writes_it(live):
         alex.send_json({"t": "join", "path": str(live.target), "ck": "ck-alex-001"})
         assert alex.receive_json()["room"] == hello["room"]
         assert len(_until(sam, "people")["people"]) == 2
+        # Sam's change is accepted first; Alex's is still based on rev 0, so the
+        # server has to merge it. Sending both at once made the order a race.
         sam.send_json({"t": "op", "rev": 0, "op": [10, "bread\n"], "seq": 1, "sel": [16, 16]})
-        alex.send_json({"t": "op", "rev": 0, "op": ["tea\n", 10], "seq": 1, "sel": [4, 4]})
         assert _until(sam, "ack")["rev"] == 1
+        alex.send_json({"t": "op", "rev": 0, "op": ["tea\n", 10], "seq": 1, "sel": [4, 4]})
         theirs = _until(sam, "op")
         assert theirs == {"t": "op", "rev": 2, "op": ["tea\n", 16], "cid": theirs["cid"], "sel": [4, 4]}
         assert _until(alex, "op")["op"] == [10, "bread\n"]

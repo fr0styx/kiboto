@@ -42,8 +42,13 @@ const view = (over = {}) => ({
 });
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
+// The header part loads lazily: wait by time (a busy runner can take a while), and say so if it never comes.
 const until = async (fn) => {
-  for (let i = 0; i < 50 && !fn(); i++) await flush();
+  const end = Date.now() + 5000;
+  while (!fn()) {
+    if (Date.now() > end) throw new Error('waited 5 s for the sheet to finish');
+    await new Promise((r) => setTimeout(r, 10));
+  }
 };
 
 describe('header sign-in on the Who can open sheet', () => {
