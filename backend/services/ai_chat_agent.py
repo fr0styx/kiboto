@@ -781,6 +781,14 @@ def _routed(name: str, principal: Any, args: dict[str, Any] | None = None) -> di
 
 
 _LOCAL_RAG_KEYWORDS = (
+    "note",
+    "notes",
+    "notebook",
+    "notiz",
+    "notizen",
+    "nota",
+    "notas",
+    "笔记",
     "recipe",
     "recipes",
     "pasta",

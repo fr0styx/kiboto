@@ -2984,6 +2984,39 @@ body.theme-light .docapp-heading-select option {
   }
 }
 
+.docs-window .docapp-md-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: var(--kb-space-2, 8px) 0;
+  border-radius: var(--kb-radius-sm, 6px);
+}
+
+.docs-window .docapp-saveas-folder-row {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-2, 8px);
+}
+
+.docs-window .docapp-saveas-folder-row .docapp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.docs-window .docapp-quick-tpl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-space-2, 8px);
+  margin: var(--kb-space-2, 8px) 0 var(--kb-space-3, 12px);
+}
+
+.docs-window .docapp-quick-tpl-label {
+  font-size: var(--kb-fs-xs, 12px);
+  font-weight: 600;
+  color: var(--kb-text-muted);
+}
+
 /* light theme: the search box is one white field on a phone too (the input inside is white) */
 body.theme-light .docapp-lib-head .docapp-search-wrap {
   background-color: var(--role-n0);

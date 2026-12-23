@@ -298,6 +298,7 @@ def remove_lock(who: Who, session: str, notebook_id: str, passphrase: str) -> di
     with ns.reading() as conn:
         _own_notebook(conn, who, notebook_id)
         key = _unwrap(conn, notebook_id, passphrase)
+    rag_restored: list[dict[str, Any]] = []
     with ns.writing() as conn:
         nb = _own_notebook(conn, who, notebook_id)
         rows = conn.execute("SELECT * FROM locked_notes WHERE notebook_id = ?", (notebook_id,)).fetchall()
@@ -308,7 +309,15 @@ def remove_lock(who: Who, session: str, notebook_id: str, passphrase: str) -> di
         ns.put_back_notes(conn, nb, plain)
         conn.execute("DELETE FROM locked_notes WHERE notebook_id = ?", (notebook_id,))
         conn.execute("DELETE FROM notebook_locks WHERE notebook_id = ?", (notebook_id,))
+        nb_name = str(nb["name"])
+        for r in conn.execute(
+            "SELECT * FROM notes WHERE notebook_id = ? AND deleted_at IS NULL",
+            (notebook_id,),
+        ).fetchall():
+            rag_restored.append(ns._note_dict(r, who, nb_name))
     _forget_everywhere(notebook_id)
+    for note in rag_restored:
+        ns.index_note_for_rag(note)
     return {"locked": False, "notes": len(plain)}
 
 

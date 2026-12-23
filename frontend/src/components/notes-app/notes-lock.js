@@ -21,7 +21,8 @@ const EARLY_MS = 5000;
 /**
  * What the lock may do in the Notes window.
  * @typedef {{ notebook: () => any, rerender: () => void, reload: () => Promise<void>,
- *   toast: (msg: string, kind?: string) => void, beforeLeave: () => Promise<void> }} LockCtx
+ *   toast: (msg: string, kind?: string) => void, beforeLeave: () => Promise<boolean | void>,
+ *   isDirty?: () => boolean }} LockCtx
  */
 
 /** @type {Map<string, number>} notebook id -> when it locks again here (ms) */
@@ -132,7 +133,22 @@ export async function fillLocked(overview, nb, search, ctx) {
   try {
     const res = await api.get(`${base(nb.id)}/notes`);
     remember(nb.id, res?.open_until, () => void lockNow(nb.id, ctx));
-    if (!search.trim()) overview.notes = Array.isArray(res?.notes) ? res.notes : [];
+    const notes = Array.isArray(res?.notes) ? res.notes : [];
+    const q = String(search || '')
+      .trim()
+      .toLowerCase();
+    if (!q) {
+      overview.notes = notes;
+    } else {
+      overview.notes = notes.filter((n) => {
+        const tagStr = Array.isArray(n?.tags) ? n.tags.join(' ') : '';
+        return `${n?.title || ''}
+${n?.body || ''}
+${tagStr}`
+          .toLowerCase()
+          .includes(q);
+      });
+    }
     return true;
   } catch (err) {
     if (err && err.status === 423) {
@@ -342,6 +358,10 @@ export async function handleAction(act, ctx) {
     form = null;
     ctx.rerender();
   } else if (act === 'ntl-export-first') {
+    if (ctx.isDirty?.()) {
+      const ok = await ctx.beforeLeave();
+      if (ok === false) return true;
+    }
     await api
       .downloadBlob(`/api/notes/notebooks/${encodeURIComponent(nb.id)}/export.zip`, 'kiboto-notes.zip')
       .catch((err) => ctx.toast(said(err, t('ntl.export_failed', 'Could not download the copy.'))));

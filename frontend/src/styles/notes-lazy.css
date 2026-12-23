@@ -2657,7 +2657,39 @@ body.phone-shell .notes-window .nt-phone-top { display: none; }
 }
 
 .notes-window .nt-lock-warn strong {
-  color: var(--warn);
+  color: var(--kb-text-warn);
+}
+
+.notes-window .nt-preview h5,
+.notes-window .nt-preview h6 {
+  margin: var(--kb-space-3) 0 var(--kb-space-1);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+
+.notes-window .nt-preview h5 {
+  font-size: var(--kb-fs-md);
+}
+
+.notes-window .nt-preview h6 {
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-muted);
+}
+
+.notes-window .nt-md-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: var(--kb-space-2) 0;
+  border-radius: var(--kb-radius-sm, 6px);
+}
+
+.notes-window .nt-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--kb-space-2);
+  margin-top: var(--kb-space-3);
 }
 
 .notes-window .nt-lock-form {

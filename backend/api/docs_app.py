@@ -73,6 +73,7 @@ class DocsStatusResponse(BaseModel):
     extensions: dict[str, list[str]] = Field(default_factory=dict)
     max_bytes: int = svc.MAX_DOC_BYTES
     recent_count: int = 0
+    default_folder: str = ""
     engine: EngineStatusResponse
 
 
@@ -204,6 +205,7 @@ def _status_sync(principal: AuthenticatedPrincipal) -> DocsStatusResponse:
         },
         max_bytes=svc.MAX_DOC_BYTES,
         recent_count=len(recent),
+        default_folder=svc.default_documents_folder(principal),
         engine=EngineStatusResponse(**engine),
     )
 

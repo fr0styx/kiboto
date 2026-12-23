@@ -648,8 +648,35 @@ def normalize_sheets_book(
     return normalized, active
 
 
+def _detect_csv_delimiter(content: str, name: str) -> str:
+    """Detects ',', ';', or '\t' outside quoted fields across the first 10 non-empty lines."""
+    low = os.path.basename(name or "").lower()
+    if low.endswith(".tsv"):
+        return "\t"
+    counts = {",": 0, ";": 0, "\t": 0}
+    checked = 0
+    for line in (content or "").splitlines():
+        if not line.strip():
+            continue
+        in_quotes = False
+        for ch in line:
+            if ch == '"':
+                in_quotes = not in_quotes
+            elif not in_quotes and ch in counts:
+                counts[ch] += 1
+        checked += 1
+        if checked >= 10:
+            break
+    if counts[";"] > counts[","] and counts[";"] >= counts["\t"]:
+        return ";"
+    if counts["\t"] > counts[","] and counts["\t"] > counts[";"]:
+        return "\t"
+    return ","
+
+
 def parse_sheet(content: str, name: str) -> dict[str, Any]:
     """Parses .ksheet.json (v1 or v2 multi-sheet), .csv, or .tsv text into a normalized spreadsheet payload."""
+    content = str(content or "").lstrip("\ufeff")
     low = os.path.basename(name or "").lower()
     if low.endswith(".ksheet.json"):
         try:
@@ -683,7 +710,7 @@ def parse_sheet(content: str, name: str) -> dict[str, Any]:
                 "active_sheet": 0,
             }
         raise ApiError(400, "Spreadsheet JSON must contain a rows or sheets array.", "invalid_sheet")
-    delimiter = "\t" if low.endswith(".tsv") else ","
+    delimiter = _detect_csv_delimiter(content, name)
     reader = csv.reader(io.StringIO(content or ""), delimiter=delimiter)
     raw_rows: list[list[str]] = []
     try:
@@ -698,7 +725,7 @@ def parse_sheet(content: str, name: str) -> dict[str, Any]:
         if raw_rows
         else [["" for _ in range(DEFAULT_SHEET_COLS)] for _ in range(DEFAULT_SHEET_ROWS)]
     )
-    fmt = "tsv" if delimiter == "\t" else "csv"
+    fmt = "tsv" if low.endswith(".tsv") else "csv"
     return {
         "format": fmt,
         "delimiter": delimiter,
@@ -819,12 +846,17 @@ def compute_etag(st: os.stat_result) -> str:
     return f"{st.st_mtime_ns}:{st.st_size}"
 
 
-def _decode_utf8(raw: bytes) -> str:
+def _decode_utf8(raw: bytes, *, allow_latin1: bool = False) -> str:
     if b"\x00" in raw:
         raise ApiError(415, "Binary files cannot be opened in native Docs.", "binary_file")
     try:
-        return raw.decode("utf-8").replace("\r\n", "\n")
+        return raw.decode("utf-8-sig").lstrip("\ufeff").replace("\r\n", "\n")
     except UnicodeDecodeError:
+        if allow_latin1:
+            try:
+                return raw.decode("cp1252").lstrip("\ufeff").replace("\r\n", "\n")
+            except UnicodeDecodeError:
+                return raw.decode("latin-1").lstrip("\ufeff").replace("\r\n", "\n")
         raise ApiError(415, "File is not valid UTF-8 text.", "binary_file") from None
 
 
@@ -1147,6 +1179,46 @@ def _map_write_os_error(exc: OSError, action: str, name: str) -> HTTPException:
     return HTTPException(status_code=500, detail=f"Unable to {action} document.")
 
 
+def default_documents_folder(principal: AuthenticatedPrincipal) -> str:
+    """Returns the user's default Documents folder path without stating any storage drives."""
+    username = str(getattr(principal, "username", "") or "").strip()
+    if not username:
+        return ""
+    from backend.services import user_spaces
+
+    home = str(user_spaces.home_of(username) or "").strip()
+    if not home:
+        return ""
+    return os.path.join(os.path.normpath(home), "Documents")
+
+
+def _maybe_ensure_default_documents(folder_clean: str, principal: AuthenticatedPrincipal) -> None:
+    """Creates the user's own Documents subfolder if their home exists and is writable."""
+    default_dir = default_documents_folder(principal)
+    if not default_dir or os.path.normpath(folder_clean) != os.path.normpath(default_dir):
+        return
+    if os.path.isdir(default_dir):
+        return
+    home = os.path.dirname(default_dir)
+    if not home or not os.path.isdir(home):
+        return
+    check_user_path_access(default_dir, principal, write=True)
+    refuse_private_inside(default_dir, principal)
+    canonical_home = resolve_within(home, ALLOWED_BROWSE_ROOTS)
+    if canonical_home is None:
+        return
+    try:
+        target = child_path(canonical_home, "Documents")
+    except ValueError:
+        return
+    refuse_encrypted_mount(target)
+    refuse_system_folder(target)
+    try:
+        owned.make_dirs(target)
+    except OSError:
+        ignored("docs_suite._maybe_ensure_default_documents")
+
+
 def create_document(
     folder: str,
     name: str,
@@ -1164,6 +1236,7 @@ def create_document(
     folder_clean = str(folder or "").strip()
     if not folder_clean or "\x00" in folder_clean:
         raise HTTPException(status_code=400, detail="Destination folder is required.")
+    _maybe_ensure_default_documents(folder_clean, principal)
     raw_target = os.path.join(folder_clean, filename)
     parent, target, final_name = resolve_doc_path(raw_target, principal, write=True)
     if os.path.exists(target):
@@ -1186,8 +1259,11 @@ def open_document(path: str, principal: AuthenticatedPrincipal, *, no_wake: bool
     if no_wake and asleep_by_words(path):
         raise_drive_asleep(path)
     parent, target, name = resolve_doc_path(path, principal, write=False)
+    if not os.path.isdir(target) and not is_supported_name(name):
+        raise ApiError(415, "This file type is not supported by native Docs.", "unsupported_doc_type")
     raw, st = _safe_read_regular(target)
-    text = _decode_utf8(raw)
+    allow_latin1 = name.lower().endswith((".csv", ".tsv"))
+    text = _decode_utf8(raw, allow_latin1=allow_latin1)
     kind = detect_kind(name)
     writable = _can_write(path, parent, target, principal)
     versions_count = _versions_count(target)

@@ -63,6 +63,7 @@ vi.mock('../components/dock.js', () => ({
 }));
 
 import { ApiError } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
 import {
   WIN_ID,
   _resetDocsForTesting,
@@ -1541,5 +1542,188 @@ describe('peer review regressions', () => {
     expect(document.getElementById('docapp-print-root')).toBeNull();
     expect(document.body.classList.contains('docapp-printing')).toBe(false);
     printSpy.mockRestore();
+  });
+
+  it('supports ^ exponent operator, formula rewriting on sort/delete/tab rename, BOM & semicolon CSV, and inline code stashing', async () => {
+    const formulaMod = await import('../components/docs-app/sheet-formula.js');
+    // ^ exponent operator (right-associative + #NUM! guard)
+    const ev = formulaMod.evaluateSheet([['=2^3', '=2^3^2', '=0^-1']]);
+    expect(ev[0][0].display).toBe('8');
+    expect(ev[0][1].display).toBe('512');
+    expect(ev[0][2].error).toBe('#NUM!');
+
+    // Formula rewriting helpers
+    expect(formulaMod.rewriteFormulaForSheetRename('=Budget!B2 + SUM(Budget!B3:B5)', 'Budget', 'Q1 Budget')).toBe(
+      "='Q1 Budget'!B2 + SUM('Q1 Budget'!B3:B5)"
+    );
+    expect(formulaMod.rewriteFormulaForRowDelete('=SUM(B2:B6) + B2', 1, 'Sheet 1', 'Sheet 1')).toBe(
+      '=SUM(B2:B5) + #REF!'
+    );
+    expect(formulaMod.rewriteFormulaForColDelete('=SUM(B2:D2) + C2', 1, 'Sheet 1', 'Sheet 1')).toBe('=SUM(B2:C2) + B2');
+
+    // BOM stripping + semicolon auto-detection
+    const parsedSemi = parseCsvText('\uFEFFName;Amount\nRent;1200\nPower;85');
+    expect(parsedSemi).toEqual([
+      ['Name', 'Amount'],
+      ['Rent', '1200'],
+      ['Power', '85'],
+    ]);
+
+    // renderInlineMd stashes code spans before bold/italic/links and renders ![alt](url)
+    const md = renderDocMarkdown('Use `a*b*c` and ![Diagram](https://example.com/pic.png)');
+    expect(md).toContain('<code>a*b*c</code>');
+    expect(md).not.toContain('<em>b</em>');
+    expect(md).toContain('<img class="docapp-md-img" src="https://example.com/pic.png" alt="Diagram"');
+  });
+
+  it('resets dirty doc on auth:logout, protects concurrent edits via _editSeq, guards openDocsApp, hides Apps/auditor controls, and supports quick-start + Save As folder picker + Share', async () => {
+    // 1. Auditor sees no New/Create buttons and non-admin hides App Center link
+    currentUser.mockReturnValue({ role_id: 'auditor', username: 'aud', scopes: ['system:view'] });
+    canOpen.mockImplementation((route) => route !== 'apps' && route !== 'links');
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/docs/recent') return Promise.resolve({ items: [] });
+      if (url === '/api/docs/engine') return Promise.resolve({ installed: false, running: false });
+      if (url === '/api/docs/status') return Promise.resolve({ default_folder: '/mnt/user/homes/aud/Documents' });
+      return Promise.resolve({});
+    });
+    await openDocsApp();
+    let win = document.getElementById(WIN_ID);
+    expect(win.querySelector('#docapp-main')).not.toBeNull();
+    expect(win.querySelector('[data-docapp-act="open-engine"]')).toBeNull();
+    expect(win.querySelector('[data-docapp-quick-tpl]')).toBeNull();
+    closeDocsApp(true);
+
+    // 2. Normal user: 1-click quick template creation in default Documents folder + Share button + Save As picker
+    currentUser.mockReturnValue({
+      role_id: 'share_user',
+      username: 'alice',
+      home_directory: '/mnt/user/homes/alice',
+    });
+    canOpen.mockReturnValue(true);
+    apiPost.mockResolvedValueOnce({
+      path: '/mnt/user/homes/alice/Documents/Meeting Notes.kdoc.md',
+      name: 'Meeting Notes.kdoc.md',
+      kind: 'doc',
+      content: '# Meeting Notes',
+      size: 15,
+      mtime_ns: 1,
+      etag: 'etag-1',
+      writable: true,
+      versions_count: 0,
+      sheet: null,
+      slides: null,
+    });
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/docs/recent') return Promise.resolve({ items: [] });
+      if (url === '/api/docs/engine') return Promise.resolve({ installed: false, running: false });
+      if (url === '/api/docs/status') return Promise.resolve({ default_folder: '/mnt/user/homes/alice/Documents' });
+      return Promise.resolve({});
+    });
+    await openDocsApp();
+    win = document.getElementById(WIN_ID);
+    win.querySelector('[data-docapp-quick-tpl="doc:meeting_notes"]').click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/api/docs/create',
+        expect.objectContaining({
+          folder: '/mnt/user/homes/alice/Documents',
+          kind: 'doc',
+          template_id: 'meeting_notes',
+        })
+      )
+    );
+    await vi.waitFor(() => expect(win.querySelector('#docapp-doc-textarea')).not.toBeNull());
+
+    // Share button in studio bar calls window.openShareLinkModal
+    const shareSpy = vi.fn();
+    /** @type {any} */ (window).openShareLinkModal = shareSpy;
+    win.querySelector('[data-docapp-act="share-doc"]').click();
+    expect(shareSpy).toHaveBeenCalledWith(
+      '/mnt/user/homes/alice/Documents/Meeting Notes.kdoc.md',
+      'Meeting Notes.kdoc.md',
+      expect.anything()
+    );
+    delete (/** @type {any} */ (window).openShareLinkModal);
+
+    // Save As folder picker button uses window.openFolderBrowser
+    win.querySelector('[data-docapp-act="toggle-inspector"]').click();
+    win.querySelector('[data-docapp-act="toggle-saveas"]').click();
+    /** @type {any} */ (window).openFolderBrowser = vi.fn((_start, cb) => cb('/mnt/user/Shared/Docs'));
+    win.querySelector('[data-docapp-act="pick-saveas-folder"]').click();
+    expect(/** @type {HTMLInputElement} */ (document.getElementById('docapp-saveas-folder')).value).toBe(
+      '/mnt/user/Shared/Docs'
+    );
+    delete (/** @type {any} */ (window).openFolderBrowser);
+
+    // 3. Edit generation counter (_editSeq): edits typed while PUT is in flight are NEVER clobbered
+    let resolveFirstPut;
+    apiPut
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirstPut = resolve;
+          })
+      )
+      .mockResolvedValueOnce({
+        path: '/mnt/user/homes/alice/Documents/Meeting Notes.kdoc.md',
+        name: 'Meeting Notes.kdoc.md',
+        kind: 'doc',
+        content: '# Meeting Notes v2 + extra',
+        size: 26,
+        mtime_ns: 3,
+        etag: 'etag-3',
+        writable: true,
+        versions_count: 2,
+        sheet: null,
+        slides: null,
+      });
+    const ta = /** @type {HTMLTextAreaElement} */ (document.getElementById('docapp-doc-textarea'));
+    ta.value = '# Meeting Notes v2';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    win.querySelector('[data-docapp-act="save"]').click();
+    // User keeps typing while PUT #1 is in flight!
+    const taLive = /** @type {HTMLTextAreaElement} */ (document.getElementById('docapp-doc-textarea'));
+    taLive.value = '# Meeting Notes v2 + extra';
+    taLive.dispatchEvent(new Event('input', { bubbles: true }));
+    resolveFirstPut({
+      path: '/mnt/user/homes/alice/Documents/Meeting Notes.kdoc.md',
+      name: 'Meeting Notes.kdoc.md',
+      kind: 'doc',
+      content: '# Meeting Notes v2',
+      size: 18,
+      mtime_ns: 2,
+      etag: 'etag-2',
+      writable: true,
+      versions_count: 1,
+      sheet: null,
+      slides: null,
+    });
+    await vi.waitFor(() => expect(apiPut).toHaveBeenCalledTimes(2));
+    expect(/** @type {HTMLTextAreaElement} */ (document.getElementById('docapp-doc-textarea')).value).toBe(
+      '# Meeting Notes v2 + extra'
+    );
+
+    // 4. openDocsApp(null) keeps active doc open; openDocsApp({ path }) guards dirty doc with okText
+    const taDirty = /** @type {HTMLTextAreaElement} */ (document.getElementById('docapp-doc-textarea'));
+    taDirty.value = 'Unsaved User A text';
+    taDirty.dispatchEvent(new Event('input', { bubbles: true }));
+    await openDocsApp(null);
+    expect(document.getElementById('docapp-doc-textarea')).not.toBeNull();
+
+    showDangerConfirm.mockClear();
+    await openDocsApp({ path: '/mnt/user/homes/alice/Documents/Other.kdoc.md' });
+    expect(showDangerConfirm).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      expect.any(Function),
+      expect.any(Function),
+      expect.objectContaining({ okText: expect.any(String) })
+    );
+
+    // 5. CRITICAL: auth:logout forces closeDocsApp(true) with ZERO confirm modal so User A never leaks to User B
+    showDangerConfirm.mockClear();
+    KibotoEventBus.emit('auth:logout');
+    expect(showDangerConfirm).not.toHaveBeenCalled();
+    expect(document.getElementById(WIN_ID)?.classList.contains('open')).toBe(false);
   });
 });

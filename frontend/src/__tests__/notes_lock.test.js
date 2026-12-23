@@ -4,6 +4,7 @@
  */
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KibotoEventBus } from '../event-bus.js';
 
 const apiGet = vi.fn();
 const apiPost = vi.fn();
@@ -384,5 +385,65 @@ describe('locked notebooks in Notes', () => {
     showDangerConfirm.mockImplementationOnce(() => {});
     click(win.querySelector('[data-nt-act="delete-nb"]'));
     expect(showDangerConfirm.mock.calls.at(-1)?.[1]).toContain('deleted for good');
+  });
+
+  it('filters decrypted notes client-side inside an open locked notebook and wipes memory/DOM on auth:session-locked', async () => {
+    let unlocked = true;
+    const notes = [
+      {
+        id: 'ln-1',
+        notebook_id: 'nb-lk',
+        notebook_name: 'Diary',
+        scope: 'personal',
+        locked: true,
+        title: 'Alpha Secret',
+        body: 'First sealed body',
+        excerpt: 'First sealed body',
+        tags: ['finance'],
+        pinned: false,
+        can_edit: true,
+        etag: 'e1',
+        updated_at: 200,
+      },
+      {
+        id: 'ln-2',
+        notebook_id: 'nb-lk',
+        notebook_name: 'Diary',
+        scope: 'personal',
+        locked: true,
+        title: 'Beta Secret',
+        body: 'Second sealed body',
+        excerpt: 'Second sealed body',
+        tags: ['health'],
+        pinned: false,
+        can_edit: true,
+        etag: 'e2',
+        updated_at: 199,
+      },
+    ];
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/notes/locked/nb-lk/notes') {
+        if (!unlocked) return Promise.reject(fail(423));
+        return Promise.resolve({ notes, open_until: nowSecs() + 900 });
+      }
+      return Promise.resolve(overview());
+    });
+
+    const win = await openDiary();
+    await vi.waitFor(() => expect(win.querySelectorAll('[data-nt-select]').length).toBe(2));
+
+    // Client-side search filters open locked notes without losing results
+    const searchIn = /** @type {HTMLInputElement} */ (document.getElementById('nt-search-input'));
+    searchIn.value = 'Beta';
+    searchIn.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelectorAll('[data-nt-select]').length).toBe(1));
+    expect(win.querySelector('[data-nt-select="ln-2"]')).not.toBeNull();
+
+    // auth:session-locked wipes decrypted DOM/memory and cancels relock timers immediately
+    unlocked = false;
+    KibotoEventBus.emit('auth:session-locked');
+    expect(lk.isOpenHere('nb-lk')).toBe(false);
+    expect(document.getElementById('nt-body-input')).toBeNull();
+    expect(win.querySelector('[data-ntl-open-form="nb-lk"]')).not.toBeNull();
   });
 });

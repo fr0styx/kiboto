@@ -163,7 +163,17 @@ function tokenize(src) {
       i += 2;
       continue;
     }
-    if (ch === '+' || ch === '-' || ch === '*' || ch === '/' || ch === '=' || ch === '<' || ch === '>' || ch === '&') {
+    if (
+      ch === '+' ||
+      ch === '-' ||
+      ch === '*' ||
+      ch === '/' ||
+      ch === '^' ||
+      ch === '=' ||
+      ch === '<' ||
+      ch === '>' ||
+      ch === '&'
+    ) {
       tokens.push({ type: 'op', value: ch });
       i += 1;
       continue;
@@ -768,11 +778,26 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
     };
 
     /** @returns {number | string} */
+    const parsePower = () => {
+      let base = parseUnary();
+      if (peek().type === 'op' && peek().value === '^') {
+        consume();
+        const exp = parsePower();
+        const a = toNumber(base);
+        const b = toNumber(exp);
+        const res = Math.pow(a, b);
+        if (!Number.isFinite(res)) throw new FormulaError('#NUM!');
+        return res;
+      }
+      return base;
+    };
+
+    /** @returns {number | string} */
     const parseMulDiv = () => {
-      let left = parseUnary();
+      let left = parsePower();
       while (peek().type === 'op' && (peek().value === '*' || peek().value === '/')) {
         const op = consume().value;
-        const right = parseUnary();
+        const right = parsePower();
         const a = toNumber(left);
         const b = toNumber(right);
         if (op === '*') {
@@ -871,4 +896,233 @@ export function evaluateSheet(rows, options = null) {
   return safeRows.map((row, r) =>
     (Array.isArray(row) ? row : []).map((_cell, c) => evaluateCell(safeRows, r, c, cache, new Set(), 0, options))
   );
+}
+
+/**
+ * Formats a sheet prefix for formulas, single-quoting when needed.
+ * @param {string} name
+ */
+function formatSheetPrefix(name) {
+  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return `${name}!`;
+  return `'${name.replace(/'/g, "''")}'!`;
+}
+
+/**
+ * Formats a single cell coordinate with optional `$` absolute markers.
+ * @param {number} c
+ * @param {number} r
+ * @param {boolean} cAbs
+ * @param {boolean} rAbs
+ */
+function formatCellCoord(c, r, cAbs, rAbs) {
+  return `${cAbs ? '$' : ''}${colIndexToLetter(c)}${rAbs ? '$' : ''}${r + 1}`;
+}
+
+const FORMULA_REF_RE =
+  /(?:'((?:[^']|'')+)'!|([A-Za-z_][A-Za-z0-9_]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?/g;
+
+/**
+ * Rewrites cell and range references inside a `=...` formula while leaving string literals untouched.
+ * @param {string} formula
+ * @param {(ref: {
+ *   sheetName: string | null,
+ *   isRange: boolean,
+ *   c1: number, r1: number, c1Abs: boolean, r1Abs: boolean,
+ *   c2: number, r2: number, c2Abs: boolean, r2Abs: boolean,
+ * }) => { refError?: boolean, sheetName?: string | null, c1?: number, r1?: number, c2?: number, r2?: number } | null} mapper
+ * @returns {string}
+ */
+export function rewriteFormulaRefs(formula, mapper) {
+  const raw = String(formula ?? '');
+  if (!raw.startsWith('=')) return raw;
+  let out = '';
+  let i = 0;
+  while (i < raw.length) {
+    const qStart = raw.indexOf('"', i);
+    const segEnd = qStart === -1 ? raw.length : qStart;
+    const seg = raw.slice(i, segEnd);
+    out += seg.replace(
+      FORMULA_REF_RE,
+      (match, qSheet, plainSheet, c1AbsS, c1Letters, r1AbsS, r1Num, c2AbsS, c2Letters, r2AbsS, r2Num, offset, str) => {
+        const afterIdx = offset + match.length;
+        if (!qSheet && !plainSheet && !c2Letters && str[afterIdx] === '(') return match;
+        if (offset > 0 && /[A-Za-z0-9_$]/.test(str[offset - 1]) && !qSheet && !plainSheet) return match;
+        const c1 = letterToColIndex(c1Letters);
+        const r1 = parseInt(r1Num, 10) - 1;
+        if (c1 < 0 || r1 < 0) return match;
+        const isRange = Boolean(c2Letters && r2Num);
+        const c2 = isRange ? letterToColIndex(c2Letters) : c1;
+        const r2 = isRange ? parseInt(r2Num, 10) - 1 : r1;
+        if (isRange && (c2 < 0 || r2 < 0)) return match;
+        const sheetName = qSheet ? qSheet.replace(/''/g, "'") : plainSheet || null;
+        const res = mapper({
+          sheetName,
+          isRange,
+          c1,
+          r1,
+          c1Abs: c1AbsS === '$',
+          r1Abs: r1AbsS === '$',
+          c2,
+          r2,
+          c2Abs: c2AbsS === '$',
+          r2Abs: r2AbsS === '$',
+        });
+        if (!res) return match;
+        if (res.refError) return '#REF!';
+        const nextSheet = res.sheetName !== undefined ? res.sheetName : sheetName;
+        const prefix = nextSheet ? formatSheetPrefix(nextSheet) : '';
+        const nc1 = res.c1 !== undefined ? res.c1 : c1;
+        const nr1 = res.r1 !== undefined ? res.r1 : r1;
+        if (!isRange) return `${prefix}${formatCellCoord(nc1, nr1, c1AbsS === '$', r1AbsS === '$')}`;
+        const nc2 = res.c2 !== undefined ? res.c2 : c2;
+        const nr2 = res.r2 !== undefined ? res.r2 : r2;
+        return `${prefix}${formatCellCoord(nc1, nr1, c1AbsS === '$', r1AbsS === '$')}:${formatCellCoord(nc2, nr2, c2AbsS === '$', r2AbsS === '$')}`;
+      }
+    );
+    if (qStart === -1) break;
+    let j = qStart + 1;
+    while (j < raw.length) {
+      if (raw[j] === '"') {
+        if (raw[j + 1] === '"') {
+          j += 2;
+          continue;
+        }
+        j += 1;
+        break;
+      }
+      j += 1;
+    }
+    out += raw.slice(qStart, j);
+    i = j;
+  }
+  return out;
+}
+
+/**
+ * Rewrites cross-sheet references after a sheet tab is renamed.
+ * @param {string} formula
+ * @param {string} oldName
+ * @param {string} newName
+ */
+export function rewriteFormulaForSheetRename(formula, oldName, newName) {
+  const oldLow = String(oldName || '').toLowerCase();
+  if (!oldLow || !newName) return String(formula ?? '');
+  return rewriteFormulaRefs(formula, (ref) => {
+    if (ref.sheetName && ref.sheetName.toLowerCase() === oldLow) {
+      return { sheetName: newName };
+    }
+    return null;
+  });
+}
+
+/**
+ * @param {string | null} refSheet
+ * @param {string} targetSheet
+ * @param {string} formulaSheet
+ */
+function targetsSheet(refSheet, targetSheet, formulaSheet) {
+  if (refSheet === null) return formulaSheet.toLowerCase() === targetSheet.toLowerCase();
+  return refSheet.toLowerCase() === targetSheet.toLowerCase();
+}
+
+/**
+ * Rewrites cell and range references after deleting `deletedRow` in `targetSheet`.
+ * @param {string} formula
+ * @param {number} deletedRow
+ * @param {string} targetSheet
+ * @param {string} formulaSheet
+ */
+export function rewriteFormulaForRowDelete(formula, deletedRow, targetSheet, formulaSheet) {
+  return rewriteFormulaRefs(formula, (ref) => {
+    if (!targetsSheet(ref.sheetName, targetSheet, formulaSheet)) return null;
+    if (!ref.isRange) {
+      if (ref.r1 === deletedRow) return { refError: true };
+      if (ref.r1 > deletedRow) return { r1: ref.r1 - 1 };
+      return null;
+    }
+    const lo = Math.min(ref.r1, ref.r2);
+    const hi = Math.max(ref.r1, ref.r2);
+    if (lo === deletedRow && hi === deletedRow) return { refError: true };
+    const nLo = lo > deletedRow ? lo - 1 : lo;
+    const nHi = hi >= deletedRow ? hi - 1 : hi;
+    if (nLo > nHi) return { refError: true };
+    return ref.r1 <= ref.r2 ? { r1: nLo, r2: nHi } : { r1: nHi, r2: nLo };
+  });
+}
+
+/**
+ * Rewrites cell and range references after deleting `deletedCol` in `targetSheet`.
+ * @param {string} formula
+ * @param {number} deletedCol
+ * @param {string} targetSheet
+ * @param {string} formulaSheet
+ */
+export function rewriteFormulaForColDelete(formula, deletedCol, targetSheet, formulaSheet) {
+  return rewriteFormulaRefs(formula, (ref) => {
+    if (!targetsSheet(ref.sheetName, targetSheet, formulaSheet)) return null;
+    if (!ref.isRange) {
+      if (ref.c1 === deletedCol) return { refError: true };
+      if (ref.c1 > deletedCol) return { c1: ref.c1 - 1 };
+      return null;
+    }
+    const lo = Math.min(ref.c1, ref.c2);
+    const hi = Math.max(ref.c1, ref.c2);
+    if (lo === deletedCol && hi === deletedCol) return { refError: true };
+    const nLo = lo > deletedCol ? lo - 1 : lo;
+    const nHi = hi >= deletedCol ? hi - 1 : hi;
+    if (nLo > nHi) return { refError: true };
+    return ref.c1 <= ref.c2 ? { c1: nLo, c2: nHi } : { c1: nHi, c2: nLo };
+  });
+}
+
+/**
+ * Remaps moved row references after sorting a data block (`origToNew` maps old row -> new row).
+ * @param {string} formula
+ * @param {Map<number, number>} origToNew
+ * @param {string} targetSheet
+ * @param {string} formulaSheet
+ */
+export function rewriteFormulaForRowRemap(formula, origToNew, targetSheet, formulaSheet) {
+  return rewriteFormulaRefs(formula, (ref) => {
+    if (!targetsSheet(ref.sheetName, targetSheet, formulaSheet)) return null;
+    if (!ref.isRange) {
+      const mapped = origToNew.get(ref.r1);
+      return mapped !== undefined && mapped !== ref.r1 ? { r1: mapped } : null;
+    }
+    if (ref.r1 === ref.r2) {
+      const mapped = origToNew.get(ref.r1);
+      return mapped !== undefined && mapped !== ref.r1 ? { r1: mapped, r2: mapped } : null;
+    }
+    return null;
+  });
+}
+
+/**
+ * Returns true if a row contains a vertical aggregate/summary formula referencing rows above it
+ * (so sorting data rows keeps trailing Total/Summary rows pinned at the bottom).
+ * @param {string[]} row
+ * @param {number} rowIdx
+ * @param {number} startRow
+ */
+export function isSummaryFormulaRow(row, rowIdx, startRow) {
+  if (!Array.isArray(row)) return false;
+  for (const cell of row) {
+    const val = String(cell ?? '').trim();
+    if (!val.startsWith('=')) continue;
+    let isSummary = false;
+    rewriteFormulaRefs(val, (ref) => {
+      if (ref.sheetName !== null) return null;
+      if (
+        ref.isRange &&
+        ref.r1 !== ref.r2 &&
+        Math.min(ref.r1, ref.r2) >= startRow &&
+        Math.max(ref.r1, ref.r2) < rowIdx
+      ) {
+        isSummary = true;
+      }
+      return null;
+    });
+    if (isSummary) return true;
+  }
+  return false;
 }

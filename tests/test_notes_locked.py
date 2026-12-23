@@ -457,3 +457,49 @@ async def test_locked_notebook_keys_evict_on_desktop_lock_session_end_and_notebo
     assert (nl.session_of(tok_b1), nb_b) in nl._OPEN
     await api.delete_notebook(nb_b, principal=bob)
     assert all(k[1] != nb_b for k in nl._OPEN)
+
+
+@pytest.mark.asyncio
+async def test_locked_export_zip_423_rename_counts_mirror_rw_and_remove_lock_rag(isolated: Path):
+    alice = _person("u-alice")
+    tok = "sess-alice-reaudit"
+
+    nb = (await api.create_notebook(api.NotebookCreate(scope="personal", name="Vault"), principal=alice))["notebook"]
+    note = (
+        await api.create_note(
+            api.NoteCreate(notebook_id=nb["id"], scope="personal", title="Tax Pin", body="Quarterly tax details"),
+            principal=alice,
+        )
+    )["note"]
+    await _lock(alice, nb["id"], tok)
+
+    # 1. Plain export.zip on a locked notebook returns HTTP 423 (never 200 empty ZIP)
+    with pytest.raises(ApiError) as exc_zip:
+        await api.export_notebook_zip(nb["id"], principal=alice)
+    assert exc_zip.value.status_code == 423
+    assert exc_zip.value.error == "notebook_locked"
+
+    # 2. rename_notebook returns accurate locked=True and note_count from locked_notes
+    renamed = (await api.rename_notebook(nb["id"], api.NotebookRename(name="Vault 2026"), principal=alice))["notebook"]
+    assert renamed["locked"] is True
+    assert renamed["note_count"] == 1
+
+    # 3. configure_notebook_mirror rejects locked notebooks even inside _rw()
+    with pytest.raises(ApiError) as exc_mirror:
+        await api.configure_notebook_mirror(
+            nb["id"],
+            api.NotebookMirrorConfig(enabled=True, folder_path="/tmp/mirror"),
+            principal=alice,
+        )
+    assert exc_mirror.value.status_code == 409
+
+    # 4. remove_lock re-indexes restored plain notes into RAG
+    indexed: list[dict[str, object]] = []
+    ns.register_rag_hook(indexed.append)
+    try:
+        res = await lapi.remove_lock(nb["id"], lapi.Passphrase(passphrase=PASS), _req(tok), principal=alice)
+        assert res["locked"] is False
+        assert res["notes"] == 1
+        assert any(n.get("id") == note["id"] and n.get("title") == "Tax Pin" for n in indexed)
+    finally:
+        ns.unregister_rag_hook(indexed.append)

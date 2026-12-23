@@ -1023,3 +1023,51 @@ async def test_review_regressions_security_csv_limits_and_rename_guard(sandbox: 
         principal=alice,
     )
     assert fallback_renamed.name == "RaceFallback.kdoc.md"
+
+
+@pytest.mark.asyncio
+async def test_docs_reaudit_csv_excel_compat_unsupported_ext_and_default_folder(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch
+):
+    alice = _person("u-alice", username="alice")
+
+    # 1. Unsupported extensions rejected with 415 on open_document
+    py_file = sandbox / "script.py"
+    py_file.write_text("print('hi')\n", encoding="utf-8")
+    with pytest.raises(ApiError) as exc_unsup:
+        await api.get_docs_open(path=str(py_file), principal=alice)
+    assert exc_unsup.value.status_code == 415
+    assert exc_unsup.value.error == "unsupported_doc_type"
+
+    # 2. Excel CSV with UTF-8 BOM + semicolon delimiter auto-detected
+    semi_csv = sandbox / "budget_eu.csv"
+    semi_csv.write_bytes("\ufeffArtikel;Betrag\r\nMiete;1200\r\nStrom;85\r\n".encode("utf-8"))
+    opened_semi = await api.get_docs_open(path=str(semi_csv), principal=alice)
+    assert opened_semi.sheet is not None
+    assert opened_semi.sheet.delimiter == ";"
+    assert opened_semi.sheet.rows[0][:2] == ["Artikel", "Betrag"]
+    assert opened_semi.sheet.rows[1][:2] == ["Miete", "1200"]
+
+    # 3. Windows-1252 / Latin-1 fallback works on CSV (while .md stays strict UTF-8)
+    win1252_csv = sandbox / "cafes.csv"
+    win1252_csv.write_bytes("Name;Preis\r\nCaf\xe9;4,50\x80\r\n".encode("latin-1"))
+    opened_win = await api.get_docs_open(path=str(win1252_csv), principal=alice)
+    assert opened_win.sheet is not None
+    assert opened_win.sheet.rows[1][0] == "Café"
+
+    # 4. /status returns default_folder without touching disk, and create auto-creates Documents inside home
+    alice_home = sandbox / "homes" / "alice"
+    alice_home.mkdir(parents=True, exist_ok=True)
+    from backend.services import user_spaces
+
+    monkeypatch.setattr(user_spaces, "home_of", lambda _u: str(alice_home))
+    status = await api.get_docs_status(principal=alice)
+    assert status.default_folder == str(alice_home / "Documents")
+    assert not (alice_home / "Documents").exists()  # /status never touches disk
+
+    created = await api.post_docs_create(
+        api.DocCreateRequest(folder=status.default_folder, name="QuickStart", kind="doc", blank=True),
+        principal=alice,
+    )
+    assert (alice_home / "Documents" / "QuickStart.kdoc.md").is_file()
+    assert created.path.endswith("QuickStart.kdoc.md")
