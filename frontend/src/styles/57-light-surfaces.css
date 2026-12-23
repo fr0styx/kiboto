@@ -200,6 +200,11 @@ body.theme-light .dock-item.active-window svg { color: var(--role-primary-strong
 body.theme-light .dock-item.active-window::after { background: var(--role-primary); }
 /* the unread count: white on the danger red (text1 on it read 2.4:1) */
 body.theme-light #dock-notif-badge { background: var(--role-danger); color: var(--role-on-danger); border-color: var(--role-n0); }
+body.theme-light .user-profile-flyout {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+  box-shadow: var(--kb-elev-3);
+}
 
 /* Sign-in and lock screens: Direction A wallpaper continuity scrim, luminous n0 glass card, real primary CTA */
 body.theme-light #login-overlay,

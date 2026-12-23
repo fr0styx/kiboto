@@ -56,6 +56,7 @@ const A = await import('../components/auth.js');
 const pkReal = await vi.importActual('../passkeys.js');
 
 const FULL_DOM = `
+  <div id="desktop-wallpaper"></div>
   <div id="kb-offline-banner">Offline</div>
   <div id="os-dock-container"></div>
   <div id="desktop-shell">Desktop</div>
@@ -68,6 +69,7 @@ const FULL_DOM = `
     </header>
     <main class="lgn-div1">
       <form id="login-step-credentials" novalidate>
+        <h1 id="login-heading" data-sample>Kiboto</h1>
         <p id="login-first-run" hidden></p>
         <div id="login-users-chooser" style="display: flex;"></div>
         <div id="login-user-selected-card" style="display: none;">
@@ -103,15 +105,21 @@ const FULL_DOM = `
         <a href="#" id="mfa-back-btn">Back</a>
       </div>
     </main>
-    <footer id="login-utility-bar">
-      <select id="login-lang-select" class="language-picker-select">
-        <option value="en">English</option>
-        <option value="de">Deutsch</option>
-      </select>
-      <button type="button" id="login-theme-toggle" aria-pressed="false">
-        <span id="login-theme-label">Light</span>
-      </button>
-    </footer>
+    <div class="lgn-utility-wrap">
+      <div id="login-bg-popover" class="lgn-bg-popover" role="dialog" aria-labelledby="login-bg-title" hidden></div>
+      <footer id="login-utility-bar">
+        <select id="login-lang-select" class="language-picker-select">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+        </select>
+        <button type="button" id="login-theme-toggle" aria-pressed="false">
+          <span id="login-theme-label">Light</span>
+        </button>
+        <button type="button" id="login-bg-toggle" aria-expanded="false" aria-controls="login-bg-popover">
+          <span id="login-bg-label">Background</span>
+        </button>
+      </footer>
+    </div>
   </div>
   <div id="lock-overlay" style="display: none;">
     <div class="lck-div1">
@@ -423,5 +431,129 @@ describe('Login & Lock interactive fixes', () => {
     }
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+
+  it('renders hostname below Kib mascot without data-i18n overwrite and separates Username label in .lgn-field', () => {
+    const html = readFile('frontend/index.html');
+    expect(html).toContain('<h1 class="lgn-fs16-strong" id="login-heading" data-sample>Kiboto</h1>');
+    expect(html).not.toContain('data-i18n="login.heading"');
+    expect(html).toMatch(
+      /<div class="lgn-x-2" id="login-manual-fields">\s*<div class="lgn-field">\s*<label for="login-username"/
+    );
+    expect(html).not.toContain('class="lgn-x-2 lgn-field" id="login-manual-fields"');
+  });
+
+  it('paints server hostname into both #login-heading and #login-server-name and applies server login_bg', async () => {
+    document.documentElement.classList.add('auth-required');
+    window.fetch = /** @type {any} */ (
+      vi.fn(async (url) => {
+        if (url === '/api/auth/first-run') {
+          return {
+            ok: true,
+            json: async () => ({
+              waiting: false,
+              where: 'file',
+              hostname: 'Studio NAS',
+              login_bg: '/wallpapers/scenic-alpine-lake.webp',
+            }),
+          };
+        }
+        return { ok: true, json: async () => [] };
+      })
+    );
+    await A.showFirstRunHint();
+    expect(document.getElementById('login-heading').textContent).toBe('Studio NAS');
+    expect(document.getElementById('login-server-name').textContent).toBe('Studio NAS');
+    expect(localStorage.getItem('kiboto_server_name')).toBe('Studio NAS');
+    await vi.waitFor(() =>
+      expect(document.getElementById('desktop-wallpaper').style.backgroundImage).toContain(
+        '/wallpapers/scenic-alpine-lake.webp'
+      )
+    );
+  });
+
+  it('opens lazy built-in login background picker, persists choice, supports Plain/Default, and clears on sign-in', async () => {
+    document.documentElement.classList.add('auth-required');
+    await A.updateLoginChrome();
+
+    const toggle = document.getElementById('login-bg-toggle');
+    const popover = document.getElementById('login-bg-popover');
+    expect(popover.hidden).toBe(true);
+
+    toggle.click();
+    await vi.waitFor(() => expect(popover.hidden).toBe(false));
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    // Category filter pills present and filter tiles
+    const catBtn = /** @type {HTMLElement} */ (popover.querySelector('[data-bg-cat="gradient"]'));
+    expect(catBtn).not.toBeNull();
+    catBtn.click();
+    const tiles = popover.querySelectorAll('.lgn-bg-tile');
+    expect(tiles.length).toBeGreaterThan(0);
+
+    // Pick a built-in wallpaper
+    const firstTile = /** @type {HTMLElement} */ (tiles[0]);
+    const pickedUrl = firstTile.dataset.bgUrl;
+    firstTile.click();
+    expect(localStorage.getItem('kiboto_login_wallpaper')).toBe(pickedUrl);
+    expect(document.getElementById('desktop-wallpaper').style.backgroundImage).toContain(pickedUrl);
+    expect(popover.querySelector(`[data-bg-url="${pickedUrl}"]`).getAttribute('aria-pressed')).toBe('true');
+
+    // Plain chip sets 'none'
+    /** @type {HTMLElement} */ (popover.querySelector('[data-bg-choice="none"]')).click();
+    expect(localStorage.getItem('kiboto_login_wallpaper')).toBe('none');
+    expect(document.getElementById('desktop-wallpaper').style.display).toBe('none');
+
+    // Default chip clears kiboto_login_wallpaper
+    /** @type {HTMLElement} */ (popover.querySelector('[data-bg-choice=""]')).click();
+    expect(localStorage.getItem('kiboto_login_wallpaper')).toBeNull();
+
+    // Pick again then test Escape closes popover
+    /** @type {HTMLElement} */ (popover.querySelector('.lgn-bg-tile')).click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(popover.hidden).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    // Reopen and verify finishSignIn closes popover and removes login-only wallpaper override
+    toggle.click();
+    await vi.waitFor(() => expect(popover.hidden).toBe(false));
+    A.finishSignIn({ status: 'ok', token: 'tok' });
+    expect(popover.hidden).toBe(true);
+    expect(document.getElementById('desktop-wallpaper').dataset.loginBg).toBeUndefined();
+    expect(document.getElementById('desktop-wallpaper').style.backgroundImage).toBe('');
+  });
+
+  it('paints saved login wallpaper on Frame 0 in index.html head script and suppresses when plain', () => {
+    const html = readFile('frontend/index.html');
+    const headScript = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    document.head.innerHTML = '<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0a1113">';
+    document.documentElement.className = '';
+    localStorage.clear();
+    localStorage.setItem('kiboto_login_wallpaper', '/wallpapers/gradient-lagoon-silk.svg');
+    new Function(headScript)();
+    expect(document.getElementById('kiboto-wallpaper-early-style')?.textContent).toContain(
+      '/wallpapers/gradient-lagoon-silk.svg'
+    );
+
+    // Plain ('none') suppresses early wallpaper even if desktop wallpaper was cached
+    document.getElementById('kiboto-wallpaper-early-style')?.remove();
+    document.documentElement.className = '';
+    localStorage.setItem('kiboto_active_wallpaper_url', '/wallpapers/scenic-alpine-lake.webp');
+    localStorage.setItem('kiboto_login_wallpaper', 'none');
+    new Function(headScript)();
+    expect(document.getElementById('kiboto-wallpaper-early-style')).toBeNull();
+  });
+
+  it('keeps .user-profile-flyout solid opaque across dark, light, and OLED stylesheets', () => {
+    const baseCss = readFile('frontend/src/styles/30-users-lock-screen.css');
+    const lightCss = readFile('frontend/src/styles/57-light-surfaces.css');
+    const oledCss = readFile('frontend/src/styles/01-themes.css');
+    expect(baseCss).toMatch(
+      /\.user-profile-flyout\s*\{[^}]*background:\s*var\(--card\);[^}]*backdrop-filter:\s*none;/s
+    );
+    expect(lightCss).toMatch(/body\.theme-light\s+\.user-profile-flyout\s*\{[^}]*background:\s*var\(--role-n0\);/s);
+    expect(oledCss).toMatch(
+      /body\.theme-oled:not\(\.theme-light\)\s+\.user-profile-flyout\s*\{[^}]*background:\s*var\(--c-bg\);/s
+    );
   });
 });

@@ -1872,13 +1872,63 @@ def _apply_quota(username: str, quota_bytes: int) -> None:
         logger.warning("[Users] %s: the new limit didn't reach the filesystem: %s", username, e)
 
 
+_DOCKER_ID_RE = re.compile(r"^[0-9a-f]{12}$")
+
+
+def _login_hostname() -> str:
+    """Public display hostname for the sign-in screen, skipping random container IDs."""
+    from backend.services import host_basics, identity, nas_name
+
+    try:
+        server_name = str(identity.get_identity().get("server_name") or "").strip()
+        if server_name:
+            return server_name
+    except (OSError, ValueError, TypeError):
+        ignored("auth.first_run.identity")
+    try:
+        host = str(host_basics.host_name() or "").strip()
+        if host and not _DOCKER_ID_RE.fullmatch(host.lower()) and host.lower() != "localhost":
+            return host
+    except (OSError, ValueError, TypeError):
+        ignored("auth.first_run.host_name")
+    try:
+        cfg = nas_name.config()
+        if cfg.get("enabled"):
+            name = str(cfg.get("name") or "").strip()
+            if name:
+                return f"{name}.local"
+    except (OSError, ValueError, TypeError):
+        ignored("auth.first_run.nas_name")
+    return ""
+
+
+def _login_bg_url() -> str:
+    """Built-in wallpaper URL for the sign-in screen when a built-in preset is active."""
+    from backend.services import wallpaper_choice
+
+    try:
+        cfg = read_json(config.WALLPAPER_CONFIG_FILE, {})
+        active = cfg.get("active") if isinstance(cfg, dict) else None
+        kind, preset_id = wallpaper_choice.parse(active)
+        if kind == "preset":
+            return wallpaper_choice.preset_url(preset_id) or ""
+    except (OSError, ValueError, TypeError):
+        ignored("auth.first_run.login_bg")
+    return ""
+
+
 @router.get("/auth/first-run")
 def first_run_state() -> dict[str, Any]:
     """Whether the first sign-in is still waiting, and where its password is found: so the sign-in
     page can say it. Tells nothing an attempt to sign in would not."""
     from backend import first_run
 
-    return {"waiting": first_run.waiting(), "where": first_run.where()}
+    return {
+        "waiting": first_run.waiting(),
+        "where": first_run.where(),
+        "hostname": _login_hostname(),
+        "login_bg": _login_bg_url(),
+    }
 
 
 @router.get("/auth/users-list")

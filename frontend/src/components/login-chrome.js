@@ -8,6 +8,16 @@ import '../styles/login-chrome-lazy.css';
 import { passkeysAvailable } from '../passkeys-check.js';
 
 let _conditionalPkAbort = null;
+const LOGIN_BG_STORAGE = 'kiboto_login_wallpaper';
+const LOGIN_BG_RE = /^\/wallpapers\/[a-z0-9-]+\.(?:svg|webp)$/;
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0']);
+const BG_CATEGORIES = /** @type {const} */ (['all', 'scenic', 'gradient', 'live', 'cyber', 'oled']);
+
+let _serverLoginBg = '';
+let _bgCatalog = null;
+let _bgActiveCat = 'all';
+let _bgGetLabels = null;
+let _bgDocBound = false;
 
 function isLocalHost(host) {
   const h = String(host || '').toLowerCase();
@@ -21,6 +31,281 @@ function isLocalHost(host) {
   );
 }
 
+/** Validates a built-in login background URL under /wallpapers/. */
+export function isValidLoginBg(url) {
+  return typeof url === 'string' && LOGIN_BG_RE.test(url);
+}
+
+function readStoredLoginBg() {
+  try {
+    const raw = localStorage.getItem(LOGIN_BG_STORAGE) || '';
+    if (raw === 'none' || isValidLoginBg(raw)) return raw;
+  } catch {
+    /* storage unavailable */
+  }
+  return '';
+}
+
+/** Resolves the best display hostname for the sign-in heading and top trust pill. */
+export function resolveLoginHostname(serverHostname = '') {
+  const direct = String(serverHostname || '').trim();
+  if (direct) return direct;
+  let cached = '';
+  try {
+    cached = (localStorage.getItem('kiboto_box_name') || localStorage.getItem('kiboto_server_name') || '').trim();
+  } catch {
+    /* storage unavailable */
+  }
+  if (cached) return cached;
+  const locHost = typeof window !== 'undefined' ? String(window.location?.hostname || '').trim() : '';
+  if (locHost && !LOOPBACK_HOSTS.has(locHost.toLowerCase())) return locHost;
+  return 'Kiboto';
+}
+
+/** Applies a built-in wallpaper, plain ('none'), or default ('') behind the login screen. */
+export function applyLoginWallpaper(value) {
+  const earlyWp = document.getElementById('kiboto-wallpaper-early-style');
+  if (earlyWp && earlyWp.parentNode) earlyWp.parentNode.removeChild(earlyWp);
+  const wpLayer = document.getElementById('desktop-wallpaper');
+  if (!wpLayer) return;
+
+  if (value === 'none') {
+    wpLayer.style.setProperty('background-image', 'none');
+    wpLayer.style.display = 'none';
+    wpLayer.dataset.loginBg = 'none';
+    if (document.documentElement.classList.contains('auth-required')) {
+      document.body?.style.removeProperty('background-image');
+    }
+    return;
+  }
+  if (isValidLoginBg(value)) {
+    wpLayer.style.display = 'block';
+    wpLayer.style.setProperty('background-image', `url('${value}')`);
+    wpLayer.style.setProperty('background-size', 'cover');
+    wpLayer.style.setProperty('background-position', 'center center');
+    wpLayer.style.setProperty('background-repeat', 'no-repeat');
+    wpLayer.dataset.loginBg = value;
+    return;
+  }
+  if (_serverLoginBg) {
+    applyLoginWallpaper(_serverLoginBg);
+    return;
+  }
+  if (wpLayer.dataset.loginBg) {
+    wpLayer.style.removeProperty('background-image');
+    wpLayer.style.removeProperty('background-size');
+    wpLayer.style.removeProperty('background-position');
+    wpLayer.style.removeProperty('background-repeat');
+    wpLayer.style.removeProperty('display');
+    delete wpLayer.dataset.loginBg;
+  }
+}
+
+/** Applies the server-supplied built-in login background if the browser has no saved choice. */
+export function applyServerLoginBg(url) {
+  _serverLoginBg = isValidLoginBg(url) ? url : '';
+  if (_serverLoginBg && !readStoredLoginBg() && document.documentElement.classList.contains('auth-required')) {
+    applyLoginWallpaper(_serverLoginBg);
+  }
+}
+
+/** Syncs the login-only background layer when the login screen is shown. */
+export function syncLoginWallpaper() {
+  if (!document.documentElement.classList.contains('auth-required')) return;
+  const stored = readStoredLoginBg();
+  if (stored) applyLoginWallpaper(stored);
+  else if (_serverLoginBg) applyLoginWallpaper(_serverLoginBg);
+}
+
+/** Closes the background picker and removes login-only wallpaper overrides upon sign-in. */
+export function clearLoginWallpaperOverride() {
+  closeBgPopover(false);
+  const wpLayer = document.getElementById('desktop-wallpaper');
+  const hadLoginBg = Boolean(wpLayer?.dataset?.loginBg || readStoredLoginBg());
+  if (hadLoginBg) {
+    const earlyWp = document.getElementById('kiboto-wallpaper-early-style');
+    if (earlyWp && earlyWp.parentNode) earlyWp.parentNode.removeChild(earlyWp);
+  }
+  if (wpLayer && wpLayer.dataset.loginBg) {
+    wpLayer.style.removeProperty('background-image');
+    wpLayer.style.removeProperty('background-size');
+    wpLayer.style.removeProperty('background-position');
+    wpLayer.style.removeProperty('background-repeat');
+    wpLayer.style.removeProperty('display');
+    delete wpLayer.dataset.loginBg;
+  }
+}
+
+function closeBgPopover(restoreFocus = false) {
+  const popover = document.getElementById('login-bg-popover');
+  const toggle = document.getElementById('login-bg-toggle');
+  if (popover && !popover.hidden) {
+    popover.hidden = true;
+  }
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) toggle.focus();
+  }
+}
+
+function renderBgPopover() {
+  const popover = document.getElementById('login-bg-popover');
+  if (!popover || !_bgCatalog) return;
+  const labels = _bgGetLabels ? _bgGetLabels() : {};
+  const stored = readStoredLoginBg();
+
+  const head = document.createElement('div');
+  head.className = 'lgn-bg-head';
+
+  const title = document.createElement('h2');
+  title.id = 'login-bg-title';
+  title.className = 'lgn-bg-title';
+  title.textContent = labels.bgTitle || '';
+
+  const actions = document.createElement('div');
+  actions.className = 'lgn-bg-actions';
+
+  const makeChip = (choice, text, active) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = active ? 'lgn-bg-chip is-active' : 'lgn-bg-chip';
+    btn.dataset.bgChoice = choice;
+    btn.setAttribute('aria-pressed', String(active));
+    btn.textContent = text;
+    btn.addEventListener('click', () => {
+      try {
+        if (choice) localStorage.setItem(LOGIN_BG_STORAGE, choice);
+        else localStorage.removeItem(LOGIN_BG_STORAGE);
+      } catch {
+        /* storage unavailable */
+      }
+      applyLoginWallpaper(choice);
+      renderBgPopover();
+    });
+    return btn;
+  };
+
+  actions.append(
+    makeChip('', labels.bgDefault || '', !stored),
+    makeChip('none', labels.bgPlain || '', stored === 'none')
+  );
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'lgn-bg-close';
+  closeBtn.setAttribute('aria-label', labels.bgClose || '');
+  closeBtn.textContent = '×';
+  closeBtn.addEventListener('click', () => closeBgPopover(true));
+  actions.append(closeBtn);
+
+  head.append(title, actions);
+
+  const cats = document.createElement('div');
+  cats.className = 'lgn-bg-cats';
+  const catLabels = labels.bgCats || {};
+  for (const cat of BG_CATEGORIES) {
+    const active = _bgActiveCat === cat;
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = active ? 'lgn-bg-cat is-active' : 'lgn-bg-cat';
+    pill.dataset.bgCat = cat;
+    pill.setAttribute('aria-pressed', String(active));
+    pill.textContent = catLabels[cat] || cat;
+    pill.addEventListener('click', () => {
+      _bgActiveCat = cat;
+      renderBgPopover();
+    });
+    cats.append(pill);
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'lgn-bg-grid';
+  const list = _bgActiveCat === 'all' ? _bgCatalog : _bgCatalog.filter((wp) => wp.category === _bgActiveCat);
+  for (const wp of list) {
+    const url = `/wallpapers/${wp.file}`;
+    if (!isValidLoginBg(url)) continue;
+    const active = stored === url;
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = active ? 'lgn-bg-tile is-active' : 'lgn-bg-tile';
+    tile.dataset.bgUrl = url;
+    tile.setAttribute('aria-pressed', String(active));
+
+    const img = document.createElement('img');
+    img.className = 'lgn-bg-thumb';
+    img.src = url;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+
+    const name = document.createElement('span');
+    name.className = 'lgn-bg-name';
+    name.textContent = labels.presetName ? labels.presetName(wp) : wp.fallbackName;
+
+    tile.append(img, name);
+    tile.addEventListener('click', () => {
+      try {
+        localStorage.setItem(LOGIN_BG_STORAGE, url);
+      } catch {
+        /* storage unavailable */
+      }
+      applyLoginWallpaper(url);
+      renderBgPopover();
+    });
+    grid.append(tile);
+  }
+
+  popover.replaceChildren(head, cats, grid);
+}
+
+/** Binds the lazy built-in login background picker button and popover. */
+export function bindLoginBgPicker(getLabels) {
+  _bgGetLabels = getLabels;
+  const toggle = document.getElementById('login-bg-toggle');
+  if (!toggle || toggle.dataset.bound) return;
+  toggle.dataset.bound = '1';
+
+  toggle.addEventListener('click', async () => {
+    const popover = document.getElementById('login-bg-popover');
+    if (!popover) return;
+    if (!popover.hidden) {
+      closeBgPopover(false);
+      return;
+    }
+    if (!_bgCatalog) {
+      try {
+        const mod = await import('./wallpaper-presets.js');
+        _bgCatalog = mod.BUILTIN_WALLPAPERS;
+      } catch {
+        return;
+      }
+    }
+    renderBgPopover();
+    popover.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+  });
+
+  if (!_bgDocBound) {
+    _bgDocBound = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const popover = document.getElementById('login-bg-popover');
+      if (popover && !popover.hidden) {
+        e.preventDefault();
+        closeBgPopover(true);
+      }
+    });
+    document.addEventListener('click', (e) => {
+      const popover = document.getElementById('login-bg-popover');
+      const btn = document.getElementById('login-bg-toggle');
+      if (!popover || popover.hidden) return;
+      const target = /** @type {Node | null} */ (e.target);
+      if (target && (popover.contains(target) || btn?.contains(target))) return;
+      closeBgPopover(false);
+    });
+  }
+}
+
 /** Syncs the "or" divider visibility based on whether passkey or SSO buttons are shown. */
 export function syncAltDivider() {
   const divider = document.getElementById('login-alt-divider');
@@ -30,22 +315,23 @@ export function syncAltDivider() {
   divider.hidden = !((pk && !pk.hidden) || (sso && !sso.hidden));
 }
 
-/** Updates the top identity/trust pill and bottom theme toggle label from cached hints. */
+/** Updates the top identity/trust pill, heading hostname, and bottom utility controls from cached hints. */
 export function paintLoginChrome(labels) {
   const nameEl = document.getElementById('login-server-name');
+  const headingEl = document.getElementById('login-heading');
   const editionEl = document.getElementById('login-edition');
   const editionSep = document.getElementById('login-edition-sep');
   const transportEl = document.getElementById('login-transport-txt');
 
-  let serverName = '';
+  const hostLabel = resolveLoginHostname();
   let edition = '';
   try {
-    serverName = localStorage.getItem('kiboto_box_name') || localStorage.getItem('kiboto_server_name') || '';
     edition = localStorage.getItem('kiboto_edition') || '';
   } catch {
     /* storage unavailable */
   }
-  if (nameEl) nameEl.textContent = serverName || 'Kiboto';
+  if (nameEl) nameEl.textContent = hostLabel;
+  if (headingEl) headingEl.textContent = hostLabel;
   if (editionEl && editionSep) {
     editionEl.textContent = edition;
     editionEl.hidden = !edition;
@@ -67,6 +353,10 @@ export function paintLoginChrome(labels) {
   );
   if (themeBtn) themeBtn.setAttribute('aria-pressed', String(isLight));
   if (themeLbl) themeLbl.textContent = isLight ? labels.dark : labels.light;
+  if (_bgCatalog) {
+    const popover = document.getElementById('login-bg-popover');
+    if (popover && !popover.hidden) renderBgPopover();
+  }
   syncAltDivider();
 }
 
