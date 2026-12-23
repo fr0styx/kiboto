@@ -792,6 +792,10 @@ export function initDraggableDesktopIcons() {
       startX = e.clientX;
       startY = e.clientY;
       ({ left: initLeft, top: initTop } = standsAt(el));
+      const max = maxSpot(el);
+      let curLeft = initLeft;
+      let curTop = initTop;
+      let dragRaf = 0;
       didDrag = false;
       dragThresholdPassed = false;
       // a finger picks the icon up only once held still for a moment
@@ -803,6 +807,11 @@ export function initDraggableDesktopIcons() {
           }, LONG_PRESS_MS)
         : 0;
 
+      const flushDrag = () => {
+        dragRaf = 0;
+        el.style.transform = `translate3d(${Math.round(curLeft - initLeft)}px, ${Math.round(curTop - initTop)}px, 0px)`;
+      };
+
       const onPointerMove = (mEvt) => {
         const dx = mEvt.clientX - startX;
         const dy = mEvt.clientY - startY;
@@ -813,21 +822,31 @@ export function initDraggableDesktopIcons() {
         if (!dragThresholdPassed && Math.hypot(dx, dy) > 5) pickUp();
         if (dragThresholdPassed) {
           mEvt.preventDefault();
-          const max = maxSpot(el);
-          el.style.left = `${Math.max(ORIGIN_X, Math.min(max.left, initLeft + dx))}px`;
-          el.style.top = `${Math.max(ORIGIN_Y, Math.min(max.top, initTop + dy))}px`;
+          curLeft = Math.max(ORIGIN_X, Math.min(max.left, initLeft + dx));
+          curTop = Math.max(ORIGIN_Y, Math.min(max.top, initTop + dy));
+          if (!dragRaf) {
+            dragRaf = requestAnimationFrame(flushDrag);
+          }
         }
       };
 
       const end = (drop) => {
         clearTimeout(timer);
+        if (dragRaf) {
+          cancelAnimationFrame(dragRaf);
+          dragRaf = 0;
+        }
         document.removeEventListener('pointermove', onPointerMove);
         document.removeEventListener('pointerup', onPointerUp);
         document.removeEventListener('pointercancel', onPointerCancel);
         if (!dragThresholdPassed) return;
         el.classList.remove('dragging');
-        if (drop) settleIcon(el, id);
-        else {
+        el.style.removeProperty('transform');
+        if (drop) {
+          el.style.left = `${Math.round(curLeft)}px`;
+          el.style.top = `${Math.round(curTop)}px`;
+          settleIcon(el, id);
+        } else {
           el.style.left = `${initLeft}px`;
           el.style.top = `${initTop}px`;
         }

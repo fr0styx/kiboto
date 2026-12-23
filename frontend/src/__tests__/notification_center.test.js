@@ -107,7 +107,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     expect(panel.style.top).toBe('220px');
   });
 
-  it('makes Notification Center resizable via dedicated resizer grip and saves expanded dimensions', () => {
+  it('makes Notification Center resizable via dedicated resizer grip and saves expanded dimensions', async () => {
     const panel = document.getElementById('notif-center-panel');
     const resizer = document.getElementById('notif-center-resizer');
 
@@ -128,10 +128,12 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     // Simulate pointerdown on resizer
     const pDown = new MouseEvent('pointerdown', { clientX: 480, clientY: 580, button: 0, bubbles: true });
     resizer.dispatchEvent(pDown);
+    expect(panel.classList.contains('window-resizing')).toBe(true);
 
-    // Simulate pointermove to expand window
+    // Simulate pointermove to expand window (coalesced in RAF)
     const pMove = new MouseEvent('pointermove', { clientX: 600, clientY: 750, bubbles: true });
     window.dispatchEvent(pMove);
+    await new Promise((r) => requestAnimationFrame(r));
 
     expect(parseInt(panel.style.width, 10)).toBe(500); // 380 + (600 - 480) = 500
     expect(parseInt(panel.style.height, 10)).toBe(650); // 480 + (750 - 580) = 650
@@ -147,6 +149,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     });
     const pUp = new MouseEvent('pointerup', { clientX: 600, clientY: 750, bubbles: true });
     window.dispatchEvent(pUp);
+    expect(panel.classList.contains('window-resizing')).toBe(false);
 
     const bounds = loadSavedWindowBounds();
     expect(bounds['notif-center']).toBeDefined();

@@ -204,7 +204,17 @@ export function initKibBuddy(doc = document) {
     alert: false,
     secAlert: false,
   };
+  /** @type {DOMRect | null} */
+  let cachedBtnRect = null;
+  let eyeRaf = 0;
+  let lastEyeX = 0;
+  let lastEyeY = 0;
   const resetEyes = () => {
+    if (eyeRaf) {
+      cancelAnimationFrame(eyeRaf);
+      eyeRaf = 0;
+    }
+    cachedBtnRect = null;
     btn.style.removeProperty('--kb-eye-x');
     btn.style.removeProperty('--kb-eye-y');
   };
@@ -250,19 +260,32 @@ export function initKibBuddy(doc = document) {
   btn.addEventListener('animationcancel', finishTap);
 
   // Clamped pointer-tracking eyes (skipped on reduced-motion, eco mode, standby, indexing or storage checks)
+  const flushEyes = () => {
+    eyeRaf = 0;
+    const rect = cachedBtnRect;
+    if (!rect || !rect.width || !rect.height) return;
+    const nx = ((lastEyeX - (rect.left + rect.width / 2)) / (rect.width / 2)) * 2.2;
+    const ny = ((lastEyeY - (rect.top + rect.height / 2)) / (rect.height / 2)) * 1.2;
+    const cx = Math.max(-2.2, Math.min(2.2, nx));
+    const cy = Math.max(-1.2, Math.min(1.2, ny));
+    btn.style.setProperty('--kb-eye-x', `${Math.round(cx * 100) / 100}px`);
+    btn.style.setProperty('--kb-eye-y', `${Math.round(cy * 100) / 100}px`);
+  };
+  btn.addEventListener('pointerenter', () => {
+    cachedBtnRect = btn.getBoundingClientRect();
+  });
   btn.addEventListener('pointermove', (e) => {
     if (prefersReducedMotion()) return;
     if (doc.body?.getAttribute('data-performance-mode') === 'eco') return;
     const st = btn.dataset.state;
     if (st === 'standby' || st === 'indexing' || st === 'checking') return;
-    const rect = btn.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const nx = ((e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2)) * 2.2;
-    const ny = ((e.clientY - (rect.top + rect.height / 2)) / (rect.height / 2)) * 1.2;
-    const cx = Math.max(-2.2, Math.min(2.2, nx));
-    const cy = Math.max(-1.2, Math.min(1.2, ny));
-    btn.style.setProperty('--kb-eye-x', `${Math.round(cx * 100) / 100}px`);
-    btn.style.setProperty('--kb-eye-y', `${Math.round(cy * 100) / 100}px`);
+    if (!cachedBtnRect) cachedBtnRect = btn.getBoundingClientRect();
+    if (!cachedBtnRect.width || !cachedBtnRect.height) return;
+    lastEyeX = e.clientX;
+    lastEyeY = e.clientY;
+    if (!eyeRaf) {
+      eyeRaf = requestAnimationFrame(flushEyes);
+    }
   });
   btn.addEventListener('pointerleave', resetEyes);
   btn.addEventListener('blur', resetEyes);

@@ -12,6 +12,7 @@ import {
 } from './snap.js';
 import { applySavedBounds, saveOpenWindowsState, saveWindowBounds } from './window-state.js';
 import { COMPACT_MAX, isCompact } from '../../device.js';
+import { KibotoEventBus } from '../../event-bus.js';
 
 /**
  * Kiboto Dock & Window Manager
@@ -323,18 +324,28 @@ export function makeDraggable(dragEl, handleEl, customId) {
       const xPrefix = hasTranslateX50 ? 'translateX(-50%) ' : '';
 
       dragEl.classList.add('window-dragging');
+      let swipeRaf = 0;
 
       const onTouchMove = (eMove) => {
         const dy = eMove.clientY - touchStartY;
         if (dy > 0) {
           currentDy = dy;
-          dragEl.style.transition = 'none';
-          dragEl.style.transform = `${xPrefix}translateY(${Math.round(dy * 0.75)}px)`;
-          dragEl.style.opacity = String(Math.max(0.3, 1 - dy / 300));
+          if (!swipeRaf) {
+            swipeRaf = requestAnimationFrame(() => {
+              swipeRaf = 0;
+              dragEl.style.transition = 'none';
+              dragEl.style.transform = `${xPrefix}translateY(${Math.round(currentDy * 0.75)}px)`;
+              dragEl.style.opacity = String(Math.max(0.3, 1 - currentDy / 300));
+            });
+          }
         }
       };
 
       const onTouchEnd = () => {
+        if (swipeRaf) {
+          cancelAnimationFrame(swipeRaf);
+          swipeRaf = 0;
+        }
         window.removeEventListener('pointermove', onTouchMove);
         window.removeEventListener('pointerup', onTouchEnd);
         window.removeEventListener('pointercancel', onTouchEnd);
@@ -378,6 +389,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
     e.preventDefault();
 
     const ghost = getOrCreateSnapGhost();
+    const ghostBadge = ghost.querySelector('.snap-ghost-indicator');
     activeSnap = null;
 
     const initialRect = dragEl.getBoundingClientRect();
@@ -388,9 +400,41 @@ export function makeDraggable(dragEl, handleEl, customId) {
     const wasSnapped = Boolean(dragEl.dataset.snapped);
     const wasConsoleMax = Boolean(dragEl.dataset.maximized);
     let didDrag = false;
+    let curDx = 0;
+    let curDy = 0;
+    let lastClientX = initialMouseX;
+    let lastClientY = initialMouseY;
+    let dragRaf = 0;
 
     const pointerId = e.pointerId;
     setCap(handleEl, pointerId);
+
+    const updateSnapGhost = (clientX, clientY) => {
+      const zone = evaluateSnapZone(clientX, clientY);
+      if (zone === activeSnap) return;
+      activeSnap = zone || null;
+      if (activeSnap) {
+        const geom = getSnapGeometry(activeSnap);
+        if (geom) {
+          Object.assign(ghost.style, {
+            display: 'flex',
+            left: `${geom.left}px`,
+            top: `${geom.top}px`,
+            width: `${geom.width}px`,
+            height: `${geom.height}px`,
+          });
+          if (ghostBadge) ghostBadge.textContent = geom.label;
+        }
+      } else {
+        ghost.style.display = 'none';
+      }
+    };
+
+    const flushDragFrame = () => {
+      dragRaf = 0;
+      dragEl.style.transform = `translate3d(${Math.round(curDx)}px, ${Math.round(curDy)}px, 0px)`;
+      updateSnapGhost(lastClientX, lastClientY);
+    };
 
     const drag = (eMove) => {
       eMove.preventDefault();
@@ -419,12 +463,15 @@ export function makeDraggable(dragEl, handleEl, customId) {
           startY = Math.max(48, Math.round(eMove.clientY - 20));
           initialMouseX = eMove.clientX;
           initialMouseY = eMove.clientY;
+          KibotoEventBus.emit('window:state-changed', { id: winId, action: 'unsnap' });
         }
 
         Object.assign(dragEl.style, {
           transition: 'none',
           position: 'fixed',
-          transform: 'none',
+          left: `${Math.round(startX)}px`,
+          top: `${Math.round(startY)}px`,
+          transform: 'translate3d(0px, 0px, 0px)',
           margin: '0',
           bottom: 'auto',
           right: 'auto',
@@ -432,33 +479,20 @@ export function makeDraggable(dragEl, handleEl, customId) {
         dragEl.classList.add('window-dragging');
       }
 
-      const dx = eMove.clientX - initialMouseX;
-      const dy = eMove.clientY - initialMouseY;
-      dragEl.style.left = `${Math.round(startX + dx)}px`;
-      dragEl.style.top = `${Math.round(startY + dy)}px`;
-
-      const zone = evaluateSnapZone(eMove.clientX, eMove.clientY);
-      if (zone) {
-        activeSnap = zone;
-        const geom = getSnapGeometry(activeSnap);
-        if (geom) {
-          Object.assign(ghost.style, {
-            display: 'flex',
-            left: `${geom.left}px`,
-            top: `${geom.top}px`,
-            width: `${geom.width}px`,
-            height: `${geom.height}px`,
-          });
-          const badge = ghost.querySelector('.snap-ghost-indicator');
-          if (badge) badge.textContent = geom.label;
-        }
-      } else {
-        activeSnap = null;
-        ghost.style.display = 'none';
+      curDx = eMove.clientX - initialMouseX;
+      curDy = eMove.clientY - initialMouseY;
+      lastClientX = eMove.clientX;
+      lastClientY = eMove.clientY;
+      if (!dragRaf) {
+        dragRaf = requestAnimationFrame(flushDragFrame);
       }
     };
 
     const stopDrag = () => {
+      if (dragRaf) {
+        cancelAnimationFrame(dragRaf);
+        dragRaf = 0;
+      }
       dragEl.classList.remove('window-dragging');
       ghost.style.display = 'none';
       window.removeEventListener('pointermove', drag);
@@ -468,8 +502,16 @@ export function makeDraggable(dragEl, handleEl, customId) {
 
       if (!didDrag) return;
 
+      activeSnap = evaluateSnapZone(lastClientX, lastClientY) || null;
+      const finalLeft = Math.round(startX + curDx);
+      const finalTop = Math.round(startY + curDy);
+      dragEl.style.left = `${finalLeft}px`;
+      dragEl.style.top = `${finalTop}px`;
+      dragEl.style.transform = 'none';
+
       if (activeSnap) {
         applyWindowSnap(dragEl, activeSnap, winId);
+        KibotoEventBus.emit('window:state-changed', { id: winId, action: 'snap', zone: activeSnap });
       } else if (winId) {
         dragEl.dataset.snapped = '';
         const finalRect = dragEl.getBoundingClientRect();
@@ -498,6 +540,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
     if (e.target.closest('button') || e.target.closest('input') || e.target.closest('.modal-ctrl-btn')) return;
     if (isCompact()) return;
     toggleWindowMaximize(dragEl, winId);
+    KibotoEventBus.emit('window:state-changed', { id: winId, action: 'maximize-toggle' });
   };
 
   handleEl.addEventListener('pointerdown', onPointerDown);
@@ -542,6 +585,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     const maxW = Math.max(minW, window.innerWidth - rect.left - 12);
     const maxH = Math.max(minH, window.innerHeight - rect.top - 70);
 
+    dragEl.classList.add('window-resizing');
     dragEl.style.transition = 'none';
     const prevUserSelect = document.body.style.userSelect;
     document.body.style.userSelect = 'none';
@@ -549,17 +593,38 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     const pointerId = e.pointerId;
     setCap(resizerEl, pointerId);
 
+    let pendingW = startW;
+    let pendingH = startH;
+    let hasResized = false;
+    let resizeRaf = 0;
+
+    const applyResize = () => {
+      dragEl.style.width = `${Math.round(pendingW)}px`;
+      dragEl.style.height = `${Math.round(pendingH)}px`;
+    };
+
     const onPointerMove = (eMove) => {
       eMove.preventDefault();
       const dx = eMove.clientX - startX;
       const dy = eMove.clientY - startY;
-      const newW = Math.max(minW, Math.min(maxW, startW + dx));
-      const newH = Math.max(minH, Math.min(maxH, startH + dy));
-      dragEl.style.width = `${Math.round(newW)}px`;
-      dragEl.style.height = `${Math.round(newH)}px`;
+      pendingW = Math.max(minW, Math.min(maxW, startW + dx));
+      pendingH = Math.max(minH, Math.min(maxH, startH + dy));
+      hasResized = true;
+      if (!resizeRaf) {
+        resizeRaf = requestAnimationFrame(() => {
+          resizeRaf = 0;
+          applyResize();
+        });
+      }
     };
 
     const onPointerUp = () => {
+      if (resizeRaf) {
+        cancelAnimationFrame(resizeRaf);
+        resizeRaf = 0;
+      }
+      if (hasResized) applyResize();
+      dragEl.classList.remove('window-resizing');
       document.body.style.userSelect = prevUserSelect;
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);

@@ -84,10 +84,32 @@ let _livePollTicks = 0;
 let _unsubJobs = null;
 /** @type {(() => void) | null} */
 let _unsubRefresh = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _blockSearchTimer = null;
+/** @type {(() => void) | null} */
+let _onVisibilityChange = null;
+/** @type {MutationObserver | null} */
+let _winStateObserver = null;
+let _deferredRefresh = false;
 
 function isOpen() {
   const win = document.getElementById(WIN_ID);
   return Boolean(win && win.classList.contains('open'));
+}
+
+function isSecurityActive() {
+  const win = document.getElementById(WIN_ID);
+  if (
+    !win ||
+    !win.classList.contains('open') ||
+    win.classList.contains('window-minimized') ||
+    win.hidden ||
+    win.hasAttribute('inert') ||
+    win.style.display === 'none'
+  ) {
+    return false;
+  }
+  return !(typeof document !== 'undefined' && document.hidden);
 }
 
 function svgIcon(name, cls = 'sechub-svg') {
@@ -338,6 +360,19 @@ export function closeSecurityApp() {
   _overflowBar?.destroy();
   _overflowBar = null;
   stopLivePoll();
+  if (_blockSearchTimer !== null) {
+    clearTimeout(_blockSearchTimer);
+    _blockSearchTimer = null;
+  }
+  _deferredRefresh = false;
+  if (_onVisibilityChange && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', _onVisibilityChange);
+    _onVisibilityChange = null;
+  }
+  if (_winStateObserver) {
+    _winStateObserver.disconnect();
+    _winStateObserver = null;
+  }
   _unsubJobs?.();
   _unsubJobs = null;
   _unsubRefresh?.();
@@ -2834,9 +2869,63 @@ function renderHardwareTab() {
   `;
 }
 
+function secCssEscape(value) {
+  return String(value).replace(/["\\]/g, '\\$&');
+}
+
+function captureSecFocus(root) {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !root.contains(active)) return null;
+  const sel =
+    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
+      ? [active.selectionStart, active.selectionEnd]
+      : null;
+  if (active.id) {
+    return { selector: `#${secCssEscape(active.id)}`, sel };
+  }
+  const form = active.closest('form[id]');
+  const name = active.getAttribute('name');
+  if (form && name) {
+    return { selector: `#${secCssEscape(form.id)} [name="${secCssEscape(name)}"]`, sel };
+  }
+  for (const attr of [
+    'data-sh-act',
+    'data-sh-block-filter',
+    'data-sh-port-filter',
+    'data-sh-action-url',
+    'data-sh-revoke-session',
+    'data-sh-unblock',
+    'data-sh-remove-allow',
+  ]) {
+    const val = active.getAttribute(attr);
+    if (val != null) return { selector: `[${attr}="${secCssEscape(val)}"]`, sel: null };
+  }
+  return null;
+}
+
+function restoreSecFocus(root, snap) {
+  if (!snap) return;
+  const target = root.querySelector(snap.selector);
+  if (!(target instanceof HTMLElement)) return;
+  target.focus({ preventScroll: true });
+  if (snap.sel && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+    const [start, end] = snap.sel;
+    if (start != null && end != null) {
+      try {
+        target.setSelectionRange(start, end);
+      } catch {}
+    }
+  }
+}
+
 function renderPanel(win) {
   const root = win.querySelector('#sechub-panel-root');
   if (!root) return;
+
+  const prevRootScroll = root.scrollTop;
+  const prevInnerPanel = root.querySelector('#sechub-panel');
+  const prevPanelScroll = prevInnerPanel ? prevInnerPanel.scrollTop : 0;
+  const focusSnap = captureSecFocus(root);
 
   let body;
   if (_loading && !_data) {
@@ -2867,6 +2956,10 @@ function renderPanel(win) {
       ${body}
     </div>
   `);
+  root.scrollTop = prevRootScroll;
+  const nextInnerPanel = root.querySelector('#sechub-panel');
+  if (nextInnerPanel) nextInnerPanel.scrollTop = prevPanelScroll;
+  restoreSecFocus(root, focusSnap);
   mountFixes(win);
 }
 
@@ -2914,14 +3007,14 @@ function stopLivePoll() {
 }
 
 function syncLivePoll() {
-  if (!isOpen() || !isLiveScanActive()) {
+  if (!isSecurityActive() || !isLiveScanActive()) {
     stopLivePoll();
     return;
   }
   if (_livePollTimer !== null || _livePollTicks >= LIVE_POLL_MAX) return;
   _livePollTimer = setTimeout(() => {
     _livePollTimer = null;
-    if (!isOpen() || !isLiveScanActive()) {
+    if (!isSecurityActive() || !isLiveScanActive()) {
       _livePollTicks = 0;
       return;
     }
@@ -3449,8 +3542,13 @@ function wireEvents(win) {
     }
     if (el.id === 'sechub-block-search') {
       _blockSearch = el.value;
-      const box = win.querySelector('#sechub-blocks-list');
-      if (box) box.innerHTML = String(renderBlocksList(_data?.network?.ip_blocks || []));
+      if (_blockSearchTimer !== null) clearTimeout(_blockSearchTimer);
+      _blockSearchTimer = setTimeout(() => {
+        _blockSearchTimer = null;
+        const curWin = document.getElementById(WIN_ID);
+        const box = curWin?.querySelector('#sechub-blocks-list');
+        if (box) box.innerHTML = String(renderBlocksList(_data?.network?.ip_blocks || []));
+      }, 120);
       return;
     }
     if (el.closest('#sechub-allowlist-form')) {
@@ -3639,6 +3737,36 @@ function ensureWindow() {
   }
   const panelRoot = /** @type {HTMLElement | null} */ (win.querySelector('#sechub-panel-root'));
   if (panelRoot) _stopTableCards = attachMobileCardTables(panelRoot);
+  const handleActiveStateChange = () => {
+    if (!isOpen()) return;
+    if (!isSecurityActive()) {
+      stopLivePoll();
+      return;
+    }
+    syncLivePoll();
+    if ((_deferredRefresh || isLiveScanActive()) && !_loading && !_busy) {
+      _deferredRefresh = false;
+      void loadSummary({ silent: true });
+    }
+  };
+  if (typeof document !== 'undefined' && !_onVisibilityChange) {
+    _onVisibilityChange = handleActiveStateChange;
+    document.addEventListener('visibilitychange', _onVisibilityChange);
+  }
+  if (typeof MutationObserver !== 'undefined' && !_winStateObserver) {
+    let wasActive = isSecurityActive();
+    _winStateObserver = new MutationObserver(() => {
+      const nowActive = isSecurityActive();
+      if (nowActive === wasActive) return;
+      wasActive = nowActive;
+      handleActiveStateChange();
+    });
+    _winStateObserver.observe(win, {
+      subtree: false,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'inert'],
+    });
+  }
   wireEvents(win);
   return win;
 }
@@ -3671,14 +3799,24 @@ export async function openSecurityApp(opts = null) {
   showWindow();
   if (!_unsubJobs) {
     const onJobs = () => {
-      if (isOpen() && isLiveScanActive() && !_loading && !_busy) void loadSummary({ silent: true });
+      if (!isOpen() || !isLiveScanActive()) return;
+      if (!isSecurityActive()) {
+        _deferredRefresh = true;
+        return;
+      }
+      if (!_loading && !_busy) void loadSummary({ silent: true });
     };
     const off = KibotoEventBus.on('jobs:updated', onJobs);
     _unsubJobs = typeof off === 'function' ? off : () => KibotoEventBus.off('jobs:updated', onJobs);
   }
   if (!_unsubRefresh) {
     const onRefresh = () => {
-      if (isOpen() && !_loading && !_busy) void loadSummary({ silent: true });
+      if (!isOpen()) return;
+      if (!isSecurityActive()) {
+        _deferredRefresh = true;
+        return;
+      }
+      if (!_loading && !_busy) void loadSummary({ silent: true });
     };
     const off = KibotoEventBus.on('security:summary-refresh', onRefresh);
     _unsubRefresh = typeof off === 'function' ? off : () => KibotoEventBus.off('security:summary-refresh', onRefresh);

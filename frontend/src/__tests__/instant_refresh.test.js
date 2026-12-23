@@ -236,7 +236,7 @@ describe('the widgets at start-up', () => {
     vi.useFakeTimers();
     const send = (stats) => {
       KibotoEventBus.emit('stats:updated', stats);
-      vi.advanceTimersByTime(20); // the bus sends the numbers on the next frame
+      vi.advanceTimersByTime(40); // bus RAF + deferred drive-grid height measurement RAF
     };
     initWidgets();
     const disks = { disks: [{ name: 'sda', temp: 31 }] };

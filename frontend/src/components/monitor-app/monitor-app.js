@@ -115,6 +115,16 @@ let _winStateObserver = null;
 let _chartRegistry = new Map();
 /** @type {Map<string, number>} */
 let _chartScrubIdx = new Map();
+/** @type {WeakMap<Element, DOMRect>} */
+let _chartRects = new WeakMap();
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _procSearchTimer = null;
+let _scrubRaf = 0;
+/** @type {Element | null} */
+let _scrubWrap = null;
+let _scrubClientX = 0;
+/** @type {(() => void) | null} */
+let _onChartResize = null;
 /** Alert levels (later-monitor): what GET /api/monitor/alert-levels answered, for the chart lines and the view. */
 let _levels = null;
 let _levelsTried = false;
@@ -1241,20 +1251,20 @@ function renderOverview() {
         <div class="mon-strip-info">
           <div class="mon-strip-head">
             <span class="mon-strip-title">${t('mon.kpi_cpu', 'CPU')}</span>
-            ${cpuTemp != null ? html`<span class="mon-pill mon-mono">${Math.round(num(cpuTemp))}°C</span>` : ''}
+            <span data-mon-live="cpu-temp">${cpuTemp != null ? html`<span class="mon-pill mon-mono">${Math.round(num(cpuTemp))}°C</span>` : ''}</span>
           </div>
-          <div class="mon-strip-val">${formatFixed(cpuPct, 1)}%</div>
+          <div class="mon-strip-val" data-mon-live="cpu-val">${formatFixed(cpuPct, 1)}%</div>
           <div class="mon-strip-sub">${s.cpu?.model || s.name || t('mon.host_cpu', 'Processor load')}</div>
         </div>
-        <div class="mon-spark-box">
+        <div class="mon-spark-box" data-mon-live="cpu-spark">
           ${sparklineSvg(_cpuRing, 100, `mon-tone-${cpuTone}`, t('mon.spark_cpu', 'Live CPU utilization'))}
         </div>
       </div>
       <div class="mon-meter-row">
-        ${thresholdBarSvg(cpuPct, 100, 65, cpuTone)}
+        <span data-mon-live="cpu-bar">${thresholdBarSvg(cpuPct, 100, 65, cpuTone)}</span>
         <span class="mon-hint">${t('mon.cpu_meter_label', 'CPU load')} · ${t('mon.tick_hint', 'tick = warning limit')}</span>
       </div>
-      ${
+      <div data-mon-live="cpu-bd">${
         cpuBd?.available
           ? html`<div class="mon-cpu-bd mon-mono">
               <span>${t('mon.cpu_bd_user', 'User')} ${formatFixed(num(cpuBd.user_pct, 0), 1)}%</span>
@@ -1266,7 +1276,7 @@ function renderOverview() {
               </span>
             </div>`
           : ''
-      }
+      }</div>
       ${
         perCores.length
           ? html`<details class="mon-cores-details"${_coresOpen ? raw(' open') : raw('')}>
@@ -1275,7 +1285,7 @@ function renderOverview() {
                   n: perCores.length,
                 })}
               </summary>
-              <div class="mon-cores-grid">
+              <div class="mon-cores-grid" data-mon-live="cpu-cores">
                 ${perCores.map((c) => {
                   const u = num(c.util_pct, 0);
                   const tone = u >= 85 ? 'crit' : u >= 65 ? 'warn' : 'brand';
@@ -1296,9 +1306,9 @@ function renderOverview() {
         <div class="mon-strip-info">
           <div class="mon-strip-head">
             <span class="mon-strip-title">${t('mon.kpi_memory', 'Memory')}</span>
-            <span class="mon-pill mon-mono">${formatFixed(memPct, 0)}%</span>
+            <span class="mon-pill mon-mono" data-mon-live="mem-pct">${formatFixed(memPct, 0)}%</span>
           </div>
-          <div class="mon-strip-val">${memDetail}</div>
+          <div class="mon-strip-val" data-mon-live="mem-val">${memDetail}</div>
           <div class="mon-strip-sub">
             ${
               memInfo.cached_bytes
@@ -1310,11 +1320,11 @@ function renderOverview() {
             }
           </div>
         </div>
-        <div class="mon-spark-box">
+        <div class="mon-spark-box" data-mon-live="mem-spark">
           ${sparklineSvg(_memRing, 100, 'mon-tone-ok', t('mon.spark_mem', 'Live memory utilization'))}
         </div>
       </div>
-      ${renderMemoryComposition(s, memInfo, arc)}
+      <div data-mon-live="mem-comp">${renderMemoryComposition(s, memInfo, arc)}</div>
     </section>
 
     <section class="mon-strip-card">
@@ -1322,9 +1332,9 @@ function renderOverview() {
         <div class="mon-strip-info">
           <div class="mon-strip-head">
             <span class="mon-strip-title">${t('mon.kpi_network', 'Network')}</span>
-            ${linkText ? html`<span class="mon-pill mon-mono">${linkText}</span>` : ''}
+            <span data-mon-live="net-link">${linkText ? html`<span class="mon-pill mon-mono">${linkText}</span>` : ''}</span>
           </div>
-          <div class="mon-strip-val mon-net-val">
+          <div class="mon-strip-val mon-net-val" data-mon-live="net-val">
             <span class="mon-net-pair">
               <span class="mon-net-dir">${t('mon.net_rx_short', 'Down')}</span>
               <span>↓ ${rxLabel}</span>
@@ -1338,7 +1348,7 @@ function renderOverview() {
             ${!s.net?.iface || s.net.iface === 'combined' ? t('mon.all_ports', 'All ports') : s.net.iface}
           </div>
         </div>
-        <div class="mon-spark-box">
+        <div class="mon-spark-box" data-mon-live="net-spark">
           ${sparklineSvg(_netRing, null, 'mon-tone-warn', t('mon.spark_net', 'Live network throughput'))}
         </div>
       </div>
@@ -1576,13 +1586,133 @@ function renderOverview() {
     </div>
   </section>`;
 
-  return html`<div class="mon-stack">
-    ${verdictBanner}
+  return html`<div class="mon-stack" data-mon-panel-tab="overview">
+    <div id="mon-ov-verdict-host">${verdictBanner}</div>
     <div class="mon-ov-grid">
       <div class="mon-ov-main">${liveStrips}${psiSection}</div>
-      <aside class="mon-ov-rail">${thermalsCard}${coolingHwCard}${vitalsCard}</aside>
+      <aside class="mon-ov-rail" id="mon-ov-rail-host">${thermalsCard}${coolingHwCard}${vitalsCard}</aside>
     </div>
   </div>`;
+}
+
+function patchOverviewLive(panel) {
+  const host = panel.querySelector('[data-mon-panel-tab="overview"]');
+  if (!host) {
+    renderPanel();
+    return;
+  }
+  const s = getStats();
+  const cpuPct = num(s.cpu?.util ?? s.cpu?.load, 0);
+  const cpuTemp = s.cpu?.temp;
+  const cpuBd = s.cpu?.breakdown || _summary?.cpu_breakdown || null;
+  const memPct = num(s.mem?.pct ?? s.mem?.percent, 0);
+  const memDetail = s.mem?.used && s.mem?.total ? `${s.mem.used} / ${s.mem.total}` : `${formatFixed(memPct, 0)}%`;
+  const rxLabel = s.net?.rx || fmtRate(s.net?.rx_rate);
+  const txLabel = s.net?.tx || fmtRate(s.net?.tx_rate);
+  const linkText = fmtLinkSpeed(s.net?.link_speed_mbps);
+  const pressure = _summary?.pressure;
+  const memInfo = pressure?.memory || {};
+  const arc = _summary?.zfs_arc;
+  const cpuTone = cpuPct >= 85 ? 'crit' : cpuPct >= 65 ? 'warn' : 'brand';
+  const iowaitHigh = cpuBd?.available && num(cpuBd.iowait_pct, 0) >= 10;
+  const perCores = cpuBd?.available && Array.isArray(cpuBd.per_core) ? cpuBd.per_core : [];
+
+  const setText = (slot, text) => {
+    const el = host.querySelector(`[data-mon-live="${slot}"]`);
+    if (el && el.textContent !== text) el.textContent = text;
+  };
+  const setHtml = (slot, markup) => {
+    const el = host.querySelector(`[data-mon-live="${slot}"]`);
+    const next = String(markup);
+    if (el && el.innerHTML !== next) el.innerHTML = next;
+  };
+
+  setText('cpu-val', `${formatFixed(cpuPct, 1)}%`);
+  setHtml(
+    'cpu-temp',
+    cpuTemp != null ? html`<span class="mon-pill mon-mono">${Math.round(num(cpuTemp))}°C</span>` : ''
+  );
+  setHtml('cpu-spark', sparklineSvg(_cpuRing, 100, `mon-tone-${cpuTone}`, t('mon.spark_cpu', 'Live CPU utilization')));
+  setHtml('cpu-bar', thresholdBarSvg(cpuPct, 100, 65, cpuTone));
+  setHtml(
+    'cpu-bd',
+    cpuBd?.available
+      ? html`<div class="mon-cpu-bd mon-mono">
+          <span>${t('mon.cpu_bd_user', 'User')} ${formatFixed(num(cpuBd.user_pct, 0), 1)}%</span>
+          <span aria-hidden="true">·</span>
+          <span>${t('mon.cpu_bd_system', 'System')} ${formatFixed(num(cpuBd.system_pct, 0), 1)}%</span>
+          <span aria-hidden="true">·</span>
+          <span class="${iowaitHigh ? 'mon-bd-warn' : ''}">
+            ${t('mon.cpu_bd_iowait', 'I/O wait')} ${formatFixed(num(cpuBd.iowait_pct, 0), 1)}%
+          </span>
+        </div>`
+      : ''
+  );
+  if (perCores.length) {
+    setHtml(
+      'cpu-cores',
+      perCores.map((c) => {
+        const u = num(c.util_pct, 0);
+        const tone = u >= 85 ? 'crit' : u >= 65 ? 'warn' : 'brand';
+        return html`<div class="mon-core-cell">
+          <span class="mon-core-id mon-mono">C${c.core}</span>
+          ${thresholdBarSvg(u, 100, null, tone)}
+          <span class="mon-core-pct mon-mono">${Math.round(u)}%</span>
+        </div>`;
+      })
+    );
+  }
+  setText('mem-pct', `${formatFixed(memPct, 0)}%`);
+  setText('mem-val', memDetail);
+  setHtml('mem-spark', sparklineSvg(_memRing, 100, 'mon-tone-ok', t('mon.spark_mem', 'Live memory utilization')));
+  setHtml('mem-comp', renderMemoryComposition(s, memInfo, arc));
+  setHtml('net-link', linkText ? html`<span class="mon-pill mon-mono">${linkText}</span>` : '');
+  setHtml(
+    'net-val',
+    html`<span class="mon-net-pair">
+        <span class="mon-net-dir">${t('mon.net_rx_short', 'Down')}</span>
+        <span>↓ ${rxLabel}</span>
+      </span>
+      <span class="mon-net-pair">
+        <span class="mon-net-dir">${t('mon.net_tx_short', 'Up')}</span>
+        <span>↑ ${txLabel}</span>
+      </span>`
+  );
+  setHtml('net-spark', sparklineSvg(_netRing, null, 'mon-tone-warn', t('mon.spark_net', 'Live network throughput')));
+
+  // Patch verdict and right rail only when their rendered HTML actually changes (preserving PSI <details> and focus).
+  const verdict = evaluateVerdict(s, pressure);
+  const verdictOpen = 'ctaOpen' in verdict ? verdict.ctaOpen : '';
+  const verdictTab = 'ctaTab' in verdict ? verdict.ctaTab : 'history';
+  const ctaExtra = verdictOpen ? { 'data-mon-open': verdictOpen } : { 'data-mon-tab': verdictTab || 'history' };
+  const verdictHtml = String(html`<section class="mon-verdict is-${verdict.level}" aria-live="polite">
+    <div class="mon-verdict-icon" aria-hidden="true">${verdictIconSvg(verdict.level)}</div>
+    <div class="mon-verdict-copy">
+      ${statusPill(verdict.level, verdict.tag)}
+      <p class="mon-verdict-text">${verdict.text}</p>
+    </div>
+    <div class="mon-verdict-cta">
+      ${raw(uiButton({ label: verdict.ctaLabel, variant: 'primary', extra: ctaExtra }))}
+    </div>
+  </section>`);
+  const verdictHost = host.querySelector('#mon-ov-verdict-host');
+  if (verdictHost && verdictHost.innerHTML !== verdictHtml) {
+    const snap = capturePanelFocus(verdictHost);
+    verdictHost.innerHTML = verdictHtml;
+    restorePanelFocus(verdictHost, snap);
+  }
+
+  const railHost = host.querySelector('#mon-ov-rail-host');
+  if (railHost) {
+    const temp = document.createElement('div');
+    temp.innerHTML = String(renderOverview());
+    const nextRail = temp.querySelector('#mon-ov-rail-host');
+    if (nextRail && railHost.innerHTML !== nextRail.innerHTML) {
+      const snap = capturePanelFocus(railHost);
+      railHost.innerHTML = nextRail.innerHTML;
+      restorePanelFocus(railHost, snap);
+    }
+  }
 }
 
 function renderHistory() {
@@ -1827,7 +1957,7 @@ function renderProcesses() {
   });
   const maxAppMem = Math.max(...containers.map((c) => num(c.mem_used, 0)), 1);
 
-  return html`<div class="mon-stack">
+  return html`<div class="mon-stack" data-mon-panel-tab="processes">
     <div class="mon-toolbar">
       <label class="mon-search-wrap">
         <svg class="ic mon-ic" viewBox="0 0 24 24" aria-hidden="true">${raw('<use href="#i-search"></use>')}</svg>
@@ -1865,7 +1995,7 @@ function renderProcesses() {
     <section class="mon-panel">
       <div class="mon-panel-head">
         <h2>${t('mon.procs_heading', 'Host Processes')}</h2>
-        <span class="mon-muted mon-mono">
+        <span class="mon-muted mon-mono" id="mon-procs-count">
           ${
             _processes
               ? t('mon.procs_total', '{n, plural, one {# process total} other {# processes total}}', {
@@ -1875,7 +2005,7 @@ function renderProcesses() {
           }
         </span>
       </div>
-      ${
+      <div id="mon-procs-table-host">${
         filtered.length
           ? html`<div
               class="kb-datatable-wrap"
@@ -1999,7 +2129,7 @@ function renderProcesses() {
               </table>
             </div>`
           : html`<p class="mon-muted">${t('mon.no_procs', 'No matching processes found.')}</p>`
-      }
+      }</div>
     </section>
 
     ${
@@ -2054,7 +2184,7 @@ function renderProcesses() {
                 }
               </div>
             </div>
-            ${
+            <div id="mon-apps-table-host">${
               containers.length
                 ? html`<div
                     class="kb-datatable-wrap"
@@ -2143,11 +2273,72 @@ function renderProcesses() {
                     </table>
                   </div>`
                 : html`<p class="mon-muted">${t('mon.no_apps', 'No running containers reported.')}</p>`
-            }
+            }</div>
           </section>`
         : ''
     }
   </div>`;
+}
+
+function syncOpenProcPids(root) {
+  const existingProcs = root.querySelectorAll('details.mon-proc-details[data-pid]');
+  for (const det of existingProcs) {
+    if (det instanceof HTMLDetailsElement) {
+      const pid = det.getAttribute('data-pid');
+      if (pid) {
+        if (det.open) _openProcPids.add(pid);
+        else _openProcPids.delete(pid);
+      }
+    }
+  }
+}
+
+function patchTbodyOrHost(curHost, nextHost) {
+  if (!curHost || !nextHost) return;
+  const curTbody = curHost.querySelector('tbody');
+  const nextTbody = nextHost.querySelector('tbody');
+  if (curTbody && nextTbody) {
+    if (curTbody.innerHTML !== nextTbody.innerHTML) {
+      const snap = capturePanelFocus(curTbody);
+      curTbody.innerHTML = nextTbody.innerHTML;
+      restorePanelFocus(curTbody, snap);
+    }
+  } else if (curHost.innerHTML !== nextHost.innerHTML) {
+    const snap = capturePanelFocus(curHost);
+    curHost.innerHTML = nextHost.innerHTML;
+    restorePanelFocus(curHost, snap);
+  }
+}
+
+function patchProcessesPanel({ includeProcs = true, includeApps = true } = {}) {
+  const panel = document.getElementById('mon-panel-root');
+  if (!panel) return;
+  const tabRoot = panel.querySelector('[data-mon-panel-tab="processes"]');
+  if (!tabRoot) {
+    renderPanel();
+    return;
+  }
+  syncOpenProcPids(tabRoot);
+  const temp = document.createElement('div');
+  temp.innerHTML = String(renderProcesses());
+
+  if (includeProcs) {
+    const curCount = tabRoot.querySelector('#mon-procs-count');
+    const nextCount = temp.querySelector('#mon-procs-count');
+    if (curCount && nextCount && curCount.textContent !== nextCount.textContent) {
+      curCount.textContent = nextCount.textContent;
+    }
+    patchTbodyOrHost(tabRoot.querySelector('#mon-procs-table-host'), temp.querySelector('#mon-procs-table-host'));
+  }
+  if (includeApps) {
+    const curApps = tabRoot.querySelector('#mon-apps-table-host');
+    const nextApps = temp.querySelector('#mon-apps-table-host');
+    if (curApps && nextApps) {
+      patchTbodyOrHost(curApps, nextApps);
+    } else if (!curApps && nextApps) {
+      renderPanel();
+    }
+  }
 }
 
 function renderStorage() {
@@ -2552,11 +2743,34 @@ function renderConnections() {
         </p>
       </section>`;
 
-  return html`<div class="mon-stack">
-    ${renderNetworkPanels()}
+  return html`<div class="mon-stack" data-mon-panel-tab="connections">
+    <div id="mon-conn-net-host">${renderNetworkPanels()}</div>
     ${sharePanels}
     ${renderSocketsFold()}
   </div>`;
+}
+
+function patchConnectionsLive(panel) {
+  const tabRoot = panel.querySelector('[data-mon-panel-tab="connections"]');
+  const netHost = tabRoot?.querySelector('#mon-conn-net-host');
+  if (!netHost) {
+    renderPanel();
+    return;
+  }
+  const nextHtml = String(renderNetworkPanels());
+  if (netHost.innerHTML !== nextHtml) {
+    const snap = capturePanelFocus(netHost);
+    netHost.innerHTML = nextHtml;
+    restorePanelFocus(netHost, snap);
+  }
+}
+
+function patchLivePanel() {
+  const panel = document.getElementById('mon-panel-root');
+  if (!panel || _errorMsg) return;
+  if (_tab === 'overview') patchOverviewLive(panel);
+  else if (_tab === 'processes') patchProcessesPanel({ includeProcs: false, includeApps: true });
+  else if (_tab === 'connections') patchConnectionsLive(panel);
 }
 
 function renderTabs() {
@@ -2689,6 +2903,7 @@ function renderPanel() {
     content = renderConnections();
   }
 
+  _chartRects = new WeakMap();
   panel.innerHTML = content;
   panel.scrollTop = prevScroll;
   restorePanelFocus(panel, focusSnap);
@@ -2771,7 +2986,10 @@ async function loadProcesses({ silent = false } = {}) {
   } finally {
     if (seq === _procSeq) {
       _loadingProcs = false;
-      if (isOpen()) renderPanel();
+      if (isOpen() && _tab === 'processes') {
+        if (silent) patchProcessesPanel({ includeProcs: true, includeApps: false });
+        else renderPanel();
+      }
     }
   }
 }
@@ -2990,7 +3208,13 @@ function bindEvents(win) {
     const target = /** @type {HTMLInputElement} */ (e.target);
     if (target.id === 'mon-proc-search') {
       _procFilter = target.value;
-      renderPanel();
+      if (_procSearchTimer !== null) clearTimeout(_procSearchTimer);
+      _procSearchTimer = setTimeout(() => {
+        _procSearchTimer = null;
+        if (isOpen() && _tab === 'processes') {
+          patchProcessesPanel({ includeProcs: true, includeApps: true });
+        }
+      }, 130);
     }
   });
 
@@ -3016,20 +3240,45 @@ function bindEvents(win) {
     true
   );
 
+  const flushChartScrub = () => {
+    _scrubRaf = 0;
+    const wrap = _scrubWrap;
+    if (!wrap || !wrap.isConnected) return;
+    const id = wrap.getAttribute('data-mon-chart');
+    const meta = id ? _chartRegistry.get(id) : null;
+    const rect = _chartRects.get(wrap);
+    if (!meta || !rect || !rect.width) return;
+    const svgX = ((_scrubClientX - rect.left) / rect.width) * 560;
+    const ratio = Math.max(0, Math.min(1, (svgX - meta.padL) / Math.max(1, meta.plotW)));
+    const idx = Math.round(ratio * Math.max(0, meta.maxLen - 1));
+    updateChartScrub(wrap, idx);
+  };
+
+  win.addEventListener(
+    'pointerenter',
+    (e) => {
+      const target = e.target;
+      if (target instanceof HTMLElement && target.matches('.mon-chart-wrap[data-mon-chart]')) {
+        const svg = target.querySelector('.mon-chart-svg');
+        if (svg) _chartRects.set(target, svg.getBoundingClientRect());
+      }
+    },
+    true
+  );
+
   win.addEventListener('pointermove', (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target : null);
     const wrap = target?.closest('.mon-chart-wrap[data-mon-chart]');
     if (!wrap) return;
-    const id = wrap.getAttribute('data-mon-chart');
-    const meta = id ? _chartRegistry.get(id) : null;
-    const svg = wrap.querySelector('.mon-chart-svg');
-    if (!meta || !svg) return;
-    const rect = svg.getBoundingClientRect();
-    if (!rect.width) return;
-    const svgX = ((e.clientX - rect.left) / rect.width) * 560;
-    const ratio = Math.max(0, Math.min(1, (svgX - meta.padL) / Math.max(1, meta.plotW)));
-    const idx = Math.round(ratio * Math.max(0, meta.maxLen - 1));
-    updateChartScrub(wrap, idx);
+    if (!_chartRects.has(wrap)) {
+      const svg = wrap.querySelector('.mon-chart-svg');
+      if (svg) _chartRects.set(wrap, svg.getBoundingClientRect());
+    }
+    _scrubWrap = wrap;
+    _scrubClientX = e.clientX;
+    if (!_scrubRaf) {
+      _scrubRaf = requestAnimationFrame(flushChartScrub);
+    }
   });
 
   win.addEventListener(
@@ -3037,6 +3286,14 @@ function bindEvents(win) {
     (e) => {
       const target = e.target;
       if (target instanceof HTMLElement && target.matches('.mon-chart-wrap[data-mon-chart]')) {
+        if (_scrubWrap === target) {
+          if (_scrubRaf) {
+            cancelAnimationFrame(_scrubRaf);
+            _scrubRaf = 0;
+          }
+          _scrubWrap = null;
+        }
+        _chartRects.delete(target);
         updateChartScrub(target, null);
       }
     },
@@ -3172,10 +3429,25 @@ function buildWindow() {
   if (topActions) _overflowBar = attachMobileOverflowBar(topActions);
   const panelRoot = /** @type {HTMLElement | null} */ (win.querySelector('#mon-panel-root'));
   if (panelRoot) _stopCardTables = attachMobileCardTables(panelRoot, 'table.kb-datatable');
+  const flushPendingIfActive = () => {
+    if (!isOpen() || _paused || !isMonitorActive() || !_pendingStats) return;
+    _liveStats = { ...(_liveStats || {}), ..._pendingStats };
+    _pendingStats = null;
+    pushSample(_liveStats);
+    renderMetaLine();
+    patchLivePanel();
+  };
+  if (typeof window !== 'undefined' && !_onChartResize) {
+    _onChartResize = () => {
+      _chartRects = new WeakMap();
+    };
+    window.addEventListener('resize', _onChartResize);
+  }
   if (typeof document !== 'undefined' && !_onVisibilityChange) {
     _onVisibilityChange = () => {
       if (!isOpen()) return;
       syncProcTimer();
+      flushPendingIfActive();
       if (isMonitorActive() && _tab === 'processes' && !_paused && !_loadingProcs) {
         void loadProcesses({ silent: true });
       }
@@ -3190,8 +3462,11 @@ function buildWindow() {
       if (nowActive === wasActive) return;
       wasActive = nowActive;
       syncProcTimer();
-      if (nowActive && _tab === 'processes' && !_paused && !_loadingProcs) {
-        void loadProcesses({ silent: true });
+      if (nowActive) {
+        flushPendingIfActive();
+        if (_tab === 'processes' && !_paused && !_loadingProcs) {
+          void loadProcesses({ silent: true });
+        }
       }
     });
     _winStateObserver.observe(win, {
@@ -3207,6 +3482,20 @@ function buildWindow() {
 
 export function closeMonitorApp() {
   stopProcTimer();
+  if (_procSearchTimer !== null) {
+    clearTimeout(_procSearchTimer);
+    _procSearchTimer = null;
+  }
+  if (_scrubRaf) {
+    cancelAnimationFrame(_scrubRaf);
+    _scrubRaf = 0;
+  }
+  _scrubWrap = null;
+  _chartRects = new WeakMap();
+  if (_onChartResize && typeof window !== 'undefined') {
+    window.removeEventListener('resize', _onChartResize);
+    _onChartResize = null;
+  }
   if (_unsubStats) {
     _unsubStats();
     _unsubStats = null;
@@ -3302,20 +3591,24 @@ export async function openMonitorApp(opts = null) {
   if (!_unsubStats) {
     const onStats = (stats) => {
       if (!isOpen() || !stats || typeof stats !== 'object') return;
-      if (_paused) {
+      if (_paused || !isMonitorActive()) {
         _pendingStats = { ...(_pendingStats || {}), ...stats };
         return;
       }
       _liveStats = { ...(_liveStats || {}), ...stats };
       pushSample(_liveStats);
       renderMetaLine();
-      if (_tab === 'overview' || _tab === 'processes' || _tab === 'connections') renderPanel();
+      if (_tab === 'overview' || _tab === 'processes' || _tab === 'connections') patchLivePanel();
     };
     const off = KibotoEventBus.on('stats:updated', onStats);
     _unsubStats = typeof off === 'function' ? off : () => KibotoEventBus.off('stats:updated', onStats);
   }
 
-  if (state.latestStats && !_liveStats) {
+  if (!_paused && _pendingStats) {
+    _liveStats = { ...(_liveStats || {}), ..._pendingStats };
+    _pendingStats = null;
+    pushSample(_liveStats);
+  } else if (state.latestStats && !_liveStats) {
     _liveStats = state.latestStats;
     pushSample(state.latestStats);
   }
