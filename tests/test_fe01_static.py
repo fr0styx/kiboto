@@ -61,3 +61,86 @@ def test_a_compressed_copy_is_revalidated_with_304(tmp_path):
         "/sprite.svg", headers={"Accept-Encoding": "identity", "If-None-Match": plain.headers["etag"]}
     )
     assert again_plain.status_code == 304
+
+
+def test_bundled_wallpapers_get_long_cache_control(tmp_path):
+    from backend.static_files import WALLPAPER_CACHE
+
+    (tmp_path / "wallpapers").mkdir()
+    (tmp_path / "wallpapers" / "scenic-alpine.webp").write_bytes(b"WEBP-DATA")
+    client, _ = _app(tmp_path)
+    r = client.get("/wallpapers/scenic-alpine.webp")
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == WALLPAPER_CACHE
+
+
+def test_immutable_assets_cache_stat_and_etag_in_memory(tmp_path, monkeypatch):
+    import os
+
+    client, js = _app(tmp_path)
+    # Prime cache on first request
+    r1 = client.get("/assets/app-abc123.js", headers={"Accept-Encoding": "br"})
+    assert r1.status_code == 200 and r1.headers["content-encoding"] == "br"
+    etag_br = r1.headers["etag"]
+
+    stat_calls = []
+    real_stat = os.stat
+
+    def spy_stat(path, *args, **kwargs):
+        if "app-abc123.js" in str(path):
+            stat_calls.append(str(path))
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", spy_stat)
+    r2 = client.get("/assets/app-abc123.js", headers={"Accept-Encoding": "br"})
+    r3 = client.get("/assets/app-abc123.js", headers={"Accept-Encoding": "br", "If-None-Match": etag_br})
+    r4 = client.get("/assets/app-abc123.js", headers={"Accept-Encoding": "gzip"})
+    r5 = client.get("/assets/app-abc123.js", headers={"Accept-Encoding": "identity"})
+    assert r2.status_code == 200 and r2.content == b"BROTLI"
+    assert r3.status_code == 304 and r3.headers["etag"] == etag_br
+    assert r4.status_code == 200 and r4.content == js
+    assert r5.status_code == 200 and r5.content == js
+    assert stat_calls == []
+
+
+def test_serve_index_caches_bytes_and_emits_build_header(tmp_path, monkeypatch):
+    from backend import main
+
+    (tmp_path / "index.html").write_text('<html><body class="studio-workbench">v1</body></html>', encoding="utf-8")
+    (tmp_path / "index.html.br").write_bytes(b"BR-INDEX-V1")
+    monkeypatch.setattr(main, "STATIC_DIR", str(tmp_path))
+    monkeypatch.setenv("BUILD_COMMIT", "deadbeef12345678")
+    main._INDEX_CACHE.clear()
+
+    client = TestClient(main.app)
+    r1 = client.get("/", headers={"Accept-Encoding": "br"})
+    assert r1.status_code == 200
+    assert r1.content == b"BR-INDEX-V1"
+    assert r1.headers["x-kiboto-build"] == "deadbeef1234"
+
+    # Second hit serves from _INDEX_CACHE without re-opening disk
+    orig_open = open
+    opens = []
+
+    def spy_open(path, *args, **kwargs):
+        if "index.html" in str(path):
+            opens.append(str(path))
+        return orig_open(path, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", spy_open)
+    r2 = client.get("/", headers={"Accept-Encoding": "br"})
+    assert r2.status_code == 200 and r2.content == b"BR-INDEX-V1"
+    assert opens == []
+
+    # LCD variant still rewrites class and caches separately
+    monkeypatch.undo()
+    monkeypatch.setattr(main, "STATIC_DIR", str(tmp_path))
+    monkeypatch.setenv("BUILD_COMMIT", "deadbeef12345678")
+    r_lcd = client.get("/?mode=lcd")
+    assert r_lcd.status_code == 200
+    assert "studio-workbench lcd-direct" in r_lcd.text
+    assert r_lcd.headers["x-kiboto-build"] == "deadbeef1234"
+
+    # /api/* responses also carry X-Kiboto-Build via _BuildHeaderMiddleware
+    r_api = client.get("/api/health")
+    assert r_api.headers["x-kiboto-build"] == "deadbeef1234"

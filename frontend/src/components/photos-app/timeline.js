@@ -189,6 +189,8 @@ export class Timeline {
     /** @type {Loaded|null} */ this.cache = null;
     this.height = 0;
     /** @type {ReturnType<typeof setTimeout>|undefined} */ this.calm = undefined;
+    /** @type {number} */ this._scrollRaf = 0;
+    /** @type {HTMLElement|null} */ this._tabStopEl = null;
     /** @type {ReturnType<typeof mountScrubber>|null} */ this.rail = null;
     this.asleep = 'none';
     this.pressed = false; // a long press started choosing: its click is not an open
@@ -198,7 +200,27 @@ export class Timeline {
     return this.ac.signal.aborted || !this.ctx.isCurrent(this.my);
   }
 
+  cancelScrollRaf() {
+    if (this._scrollRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._scrollRaf);
+    this._scrollRaf = 0;
+  }
+
+  /** Coalesces timeline scroll work (render + pump) into one animation frame. */
+  scheduleRender() {
+    if (this._scrollRaf || this.dead) return;
+    const run = () => {
+      this._scrollRaf = 0;
+      if (this.dead) return;
+      this.render();
+      this.pump();
+    };
+    if (typeof requestAnimationFrame === 'function') this._scrollRaf = requestAnimationFrame(run);
+    else run();
+  }
+
   stop() {
+    this.cancelScrollRaf();
+    this._tabStopEl = null;
     this.ac.abort();
     this.drawn.abort();
     this.ctx.tools.hidden = true;
@@ -346,6 +368,8 @@ export class Timeline {
   /** Draws the zoom level shown, opening at month `at`. */
   draw(at = '') {
     const box = this.ctx.main;
+    this.cancelScrollRaf();
+    this._tabStopEl = null;
     this.rendered.clear();
     this.vt = null;
     this.rail = null;
@@ -578,15 +602,24 @@ export class Timeline {
         this.rendered.delete(k);
       }
     const chosen = this.ctx.chosen();
+    const frag = document.createDocumentFragment();
     for (const [k, [m, r]] of want) {
       if (this.rendered.has(k)) continue;
       const el = this.rowEl(m, r, chosen);
       el.style.top = `${m.top + r.y}px`;
       el.style.height = `${r.h}px`;
-      this.vt.append(el);
+      frag.append(el);
       this.rendered.set(k, el);
     }
-    this.tabStop(top);
+    if (frag.childNodes.length) this.vt.append(frag);
+    if (
+      !this._tabStopEl ||
+      !this._tabStopEl.isConnected ||
+      !this.vt.contains(this._tabStopEl) ||
+      (this.focus >= 0 && Number(this._tabStopEl.dataset.i) !== this.focus)
+    ) {
+      this.tabStop(top);
+    }
     this.chrome(top);
   }
 
@@ -634,6 +667,7 @@ export class Timeline {
       stop = tiles.find((b) => Number(b.dataset.i) >= (f?.offset ?? 0)) || tiles[0];
     }
     for (const b of tiles) b.tabIndex = b === stop ? 0 : -1;
+    this._tabStopEl = stop || null;
   }
 
   /** The month bar and the rail follow the month at the top. */
@@ -688,8 +722,7 @@ export class Timeline {
     box.addEventListener(
       'scroll',
       () => {
-        this.render();
-        this.pump();
+        this.scheduleRender();
         // The month bar is looked up again on every read; keep the one this scroll marked, so a window
         // closed within the pause has nothing left to look up.
         const bar = this.ctx.bar;
@@ -697,9 +730,16 @@ export class Timeline {
         clearTimeout(this.calm);
         this.calm = setTimeout(() => bar?.classList.remove('is-scrolling'), 1200);
       },
-      opts
+      { ...opts, passive: true }
     );
-    opts.signal?.addEventListener('abort', () => clearTimeout(this.calm), { once: true });
+    opts.signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(this.calm);
+        this.cancelScrollRaf();
+      },
+      { once: true }
+    );
     vt.addEventListener(
       'error',
       (e) => /** @type {Element} */ (e.target).closest?.('.pa-tile')?.classList.add('is-plain'),

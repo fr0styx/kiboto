@@ -104,9 +104,11 @@ const open = async (prefs = {}) => {
   await flush();
   return now();
 };
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const scroll = async (y) => {
   view().scrollTop = y;
   view().dispatchEvent(new Event('scroll'));
+  await nextFrame();
   await flush();
 };
 
@@ -251,10 +253,13 @@ describe('the scrubber', () => {
     expect(bubble.hidden).toBe(false);
     expect(view().scrollTop).toBe(Math.round(t.height / 2));
     rail.dispatchEvent(new MouseEvent('pointermove', { clientY: 400, bubbles: true }));
+    await nextFrame();
     expect(bubble.textContent).toBe(monthTitle('2022-05'));
+    expect(bubble.style.transform).toContain('translate3d(0,');
     rail.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
     expect(bubble.hidden).toBe(true);
     rail.dispatchEvent(new MouseEvent('pointermove', { clientY: 0, bubbles: true })); // hover: the label only
+    await nextFrame();
     expect(bubble.textContent).toBe(monthTitle('2024-03'));
     rail.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true }));
     expect(bubble.hidden).toBe(true);

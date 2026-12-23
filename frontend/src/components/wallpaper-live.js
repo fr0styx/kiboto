@@ -6,6 +6,7 @@
  */
 import '../styles/themes/wallpaper-live-palettes.css';
 import '../styles/wallpaper-live-lazy.css';
+import { KibotoEventBus } from '../event-bus.js';
 import { prefersReducedMotion, onReducedMotionChange } from '../motion.js';
 import { readWallpaperMotion } from './wallpaper-motion.js';
 export { MOTION_KEY, readWallpaperMotion } from './wallpaper-motion.js';
@@ -409,7 +410,11 @@ let _watchersBound = false;
 let _stopReducedMotion = null;
 let _observer = null;
 let _childObserver = null;
+let _targetObserver = null;
+/** @type {Array<() => void>} */
+let _busUnsubs = [];
 let _syncQueued = false;
+let _syncRafId = 0;
 
 function cancelLoop(inst) {
   if (inst.rafId) {
@@ -549,13 +554,71 @@ export function syncLiveWallpaperState() {
   }
 }
 
+const OCCLUDER_SELECTOR =
+  '[data-snapped="maximize"], [data-maximized="true"], .maximized, .is-maximized, #lock-overlay, #login-overlay, #desktop-screensaver, .os-window, .modal-overlay, .smart-modal-backdrop';
+
+const LIFECYCLE_EVENTS = [
+  'window:open',
+  'window:state-changed',
+  'app:open',
+  'app:launched',
+  'auth:locked',
+  'auth:unlocked',
+  'auth:login',
+  'auth:logout',
+  'auth:required',
+  'auth:session-locked',
+  'screensaver:activated',
+  'screensaver:deactivated',
+  'desktop_theme:changed',
+  'desktop-prefs:changed',
+  'desktop-prefs:applied',
+  'dom:management-ready',
+  'dom:management-section-ready',
+];
+
+function nodeMayAffectOcclusion(node) {
+  if (!node || node.nodeType !== 1) return false;
+  const el = /** @type {Element} */ (node);
+  if (el.classList?.contains('kb-live-wp')) return false;
+  return Boolean(el.matches?.(OCCLUDER_SELECTOR) || el.querySelector?.(OCCLUDER_SELECTOR));
+}
+
 function queueSync() {
   if (_syncQueued) return;
   _syncQueued = true;
-  queueMicrotask(() => {
+  const run = () => {
     _syncQueued = false;
+    _syncRafId = 0;
     if (_instances.size) syncLiveWallpaperState();
-  });
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    _syncRafId = requestAnimationFrame(run);
+  } else {
+    queueMicrotask(run);
+  }
+}
+
+function observeTargetedContainers() {
+  if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+  _targetObserver?.disconnect();
+  _targetObserver = new MutationObserver(() => queueSync());
+  const targets = [
+    document.getElementById('desktop-screensaver'),
+    document.getElementById('lock-overlay'),
+    document.getElementById('login-overlay'),
+    document.getElementById('management-modal-overlay'),
+    document.getElementById('mgmt-sec-wallpaper'),
+  ];
+  for (const el of targets) {
+    if (el) {
+      _targetObserver.observe(el, {
+        subtree: false,
+        attributes: true,
+        attributeFilter: ['class', 'hidden', 'style'],
+      });
+    }
+  }
 }
 
 function onVisibilityOrPage() {
@@ -578,32 +641,59 @@ function bindGlobalWatchers() {
   window.addEventListener('pageshow', onVisibilityOrPage);
   _stopReducedMotion = onReducedMotionChange(() => syncLiveWallpaperState());
 
-  if (typeof MutationObserver !== 'undefined') {
-    _observer = new MutationObserver((records) => {
-      for (const rec of records) {
-        const target = /** @type {Element | null} */ (rec.target);
-        if (target && target.closest?.('.kb-live-wp')) continue;
-        queueSync();
-        break;
-      }
+  for (const ev of LIFECYCLE_EVENTS) {
+    const off = KibotoEventBus.on?.(ev, () => {
+      if (ev === 'dom:management-ready' || ev === 'dom:management-section-ready') observeTargetedContainers();
+      queueSync();
     });
-    _observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    if (typeof off === 'function') _busUnsubs.push(off);
+  }
+
+  if (typeof MutationObserver !== 'undefined') {
+    _observer = new MutationObserver(() => queueSync());
+    _observer.observe(document.documentElement, {
+      subtree: false,
+      attributes: true,
+      attributeFilter: ['class', 'data-performance-mode'],
+    });
     if (document.body) {
       _observer.observe(document.body, {
-        subtree: true,
+        subtree: false,
         attributes: true,
-        attributeFilter: ['class', 'data-performance-mode', 'data-snapped', 'data-maximized', 'style', 'hidden'],
+        attributeFilter: ['class', 'data-performance-mode'],
       });
-      // Separate observer for direct body children (calling observe() twice on the same target replaces options).
-      _childObserver = new MutationObserver(() => queueSync());
+      // Watch direct body children only for top-level windows/overlays mounting or unmounting.
+      _childObserver = new MutationObserver((records) => {
+        for (const rec of records) {
+          for (const n of rec.addedNodes) {
+            if (nodeMayAffectOcclusion(n)) {
+              observeTargetedContainers();
+              queueSync();
+              return;
+            }
+          }
+          for (const n of rec.removedNodes) {
+            if (nodeMayAffectOcclusion(n)) {
+              queueSync();
+              return;
+            }
+          }
+        }
+      });
       _childObserver.observe(document.body, { childList: true });
     }
+    observeTargetedContainers();
   }
 }
 
 function unbindGlobalWatchers() {
   if (!_watchersBound) return;
   _watchersBound = false;
+  if (_syncRafId && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(_syncRafId);
+    _syncRafId = 0;
+  }
+  _syncQueued = false;
   if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityOrPage);
   if (typeof window !== 'undefined') {
     window.removeEventListener('pagehide', onPageHide);
@@ -611,10 +701,18 @@ function unbindGlobalWatchers() {
   }
   _stopReducedMotion?.();
   _stopReducedMotion = null;
+  for (const off of _busUnsubs) {
+    try {
+      off();
+    } catch {}
+  }
+  _busUnsubs = [];
   _observer?.disconnect();
   _observer = null;
   _childObserver?.disconnect();
   _childObserver = null;
+  _targetObserver?.disconnect();
+  _targetObserver = null;
 }
 
 /**
@@ -689,6 +787,7 @@ export function mountLiveWallpaper(host, sceneId, opts = {}) {
   };
   _instances.set(host, inst);
   bindGlobalWatchers();
+  if (preview) observeTargetedContainers();
   applyInstanceState(inst);
   return root;
 }

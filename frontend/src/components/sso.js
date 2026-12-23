@@ -30,8 +30,13 @@ export async function initSsoLogin(win = window) {
     if (!res.ok) return false;
     const cfg = await res.json();
     if (cfg.enabled) {
-      btn.textContent = t('login.sso_btn', 'Sign in with {label}', { label: cfg.label || 'SSO' });
+      const labelEl = document.getElementById('login-sso-label');
+      const labelText = t('login.sso_btn', 'Sign in with {label}', { label: cfg.label || 'SSO' });
+      if (labelEl && btn.contains(labelEl)) labelEl.textContent = labelText;
+      else btn.textContent = labelText;
       btn.hidden = false;
+      const divider = document.getElementById('login-alt-divider');
+      if (divider) divider.hidden = false;
       btn.onclick = () => {
         win.location.href = '/api/auth/oidc/login';
       };

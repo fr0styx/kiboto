@@ -738,6 +738,8 @@ body.theme-light .mon-status.is-crit {
   gap: 3px var(--kb-space-2);
   align-items: center;
   font-size: var(--kb-fs-xs);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 34px;
 }
 
 .mon-temp-name {
@@ -1290,6 +1292,8 @@ body.theme-light .mon-status.is-crit {
   gap: 6px;
   padding-top: 8px;
   border-top: 1px solid var(--kb-line-8);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
 }
 
 .mon-hw-row:first-child {
@@ -1596,6 +1600,16 @@ body.theme-light .mon-status.is-crit {
   gap: var(--kb-space-3);
   padding: var(--kb-space-2) 0;
   border-top: 1px solid var(--kb-line-8);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
+
+@supports not (content-visibility: auto) {
+  .mon-temp-row,
+  .mon-hw-row,
+  .mon-conn-row {
+    contain: layout style paint;
+  }
 }
 
 .mon-conn-row:first-child {

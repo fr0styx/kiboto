@@ -2,6 +2,8 @@
  * Kiboto Dashboard Layout & Mini-Preview Canvas
  * Handles dynamic modular tile reordering, visibility toggling, scaling, and presets.
  */
+import '../styles/02-lcd-themes.css';
+import '../styles/06-lcd-bigip-layout.css';
 import { api } from '../api.js';
 import { state, defaultVis } from '../state.js';
 import '../toast.js';

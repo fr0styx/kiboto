@@ -58,10 +58,11 @@ function offlinePage(languages) {
 }
 
 const SHELL_CACHE = 'kiboto-shell-v1';
-const SHELL_PRECACHE = ['/manifest.json', '/img/icon-192.png'];
+const SHELL_PRECACHE = ['/manifest.json', '/img/icon-192.png', '/zi-sprite.svg'];
 // hashed /assets/ files of every release piled up in the cache, and a phone that evicts the site drops
 // the worker with it (push, the share sheet): the oldest go once there are more (OS9-UI-22)
 const ASSETS_KEPT = 300;
+const WALLPAPERS_KEPT = 6;
 const NAV_TIMEOUT_MS = 6000;
 const PRUNE_EVERY_MS = 30 * 1000;
 const PRUNE_EVERY_PUTS = 20;
@@ -76,6 +77,35 @@ function isImmutableStaticAsset(pathname) {
     pathname === '/manifest.json' ||
     pathname === '/zi-sprite.svg'
   );
+}
+
+function isBundledWallpaper(pathname) {
+  return pathname.startsWith('/wallpapers/');
+}
+
+async function dropOldWallpapers(cache, keep = WALLPAPERS_KEPT) {
+  const items = (await cache.keys()).filter((r) => new URL(r.url).pathname.startsWith('/wallpapers/'));
+  await Promise.all(items.slice(0, Math.max(0, items.length - keep)).map((r) => cache.delete(r)));
+}
+
+/** Cache-first bundled wallpapers with a bounded LRU cap so multi-MB backgrounds stay fast without bloating storage. */
+async function fromWallpaperCache(req) {
+  const cache = await caches.open(SHELL_CACHE);
+  const hit = await cache.match(req);
+  if (hit) {
+    // refresh LRU position by re-inserting at the tail of cache.keys()
+    cache
+      .delete(req)
+      .then(() => cache.put(req, hit.clone()))
+      .catch(() => {});
+    return hit;
+  }
+  const res = await fetch(req);
+  if (res && res.ok) {
+    await cache.put(req, res.clone()).catch(() => {});
+    await dropOldWallpapers(cache).catch(() => {});
+  }
+  return res;
 }
 
 /** Icons, the sprite, and the manifest change without a new address: served from cache, then refreshed. */
@@ -322,6 +352,10 @@ self.addEventListener('fetch', (event) => {
   }
   if (req.method === 'GET' && isImmutableStaticAsset(url.pathname)) {
     event.respondWith(fromShellCache(event, req, url.pathname));
+    return;
+  }
+  if (req.method === 'GET' && isBundledWallpaper(url.pathname)) {
+    event.respondWith(fromWallpaperCache(req));
     return;
   }
   if (req.mode === 'navigate') {

@@ -313,6 +313,8 @@ export class FileManagerWindow {
     this._onFilters = null;
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     this._liveTimer = undefined;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    this._searchDebounceTimer = undefined;
   }
 
   // The pane's state, read and written through the window (fm-pane.js): tabs and split view give
@@ -1623,6 +1625,8 @@ export class FileManagerWindow {
       this.tabSet = null;
     }
     clearTimeout(this._liveTimer);
+    clearTimeout(this._searchDebounceTimer);
+    this._searchDebounceTimer = undefined;
     for (const obs of [this._crumbObserver, this.resizeObserver]) {
       try {
         obs?.disconnect();
@@ -1674,6 +1678,8 @@ export class FileManagerWindow {
   showPane() {
     const pane = this.pane;
     clearTimeout(this._liveTimer); // a search typed in the other tab stays there
+    clearTimeout(this._searchDebounceTimer);
+    this._searchDebounceTimer = undefined;
     if (this.searchInput) {
       this.searchInput.value = pane.serverSearch?.recent
         ? ''
@@ -1924,10 +1930,23 @@ export class FileManagerWindow {
     this.searchQuery = (val || '').trim();
     this.lastSearch = this.searchQuery;
     this._serverSearch = null; // typing narrows this folder's list again
-    contentBar(this, null);
-    narrowBySearch(this);
-    this.renderViewport();
-    this.liveSearch(); // and the server's results follow a moment later (FM phase 2)
+    clearTimeout(this._searchDebounceTimer);
+    this._searchDebounceTimer = undefined;
+    const apply = () => {
+      contentBar(this, null);
+      narrowBySearch(this);
+      this.renderViewport();
+      this.liveSearch(); // and the server's results follow a moment later (FM phase 2)
+    };
+    // Micro-debounce rapid typing in large folders (>500 entries) so keystrokes paint smoothly
+    if ((this.allEntries?.length || 0) > 500) {
+      this._searchDebounceTimer = setTimeout(() => {
+        this._searchDebounceTimer = undefined;
+        apply();
+      }, 50);
+      return;
+    }
+    apply();
   }
 
   /** Narrows the shown list to the typed words; items that arrive later join it (applyHidden). */
@@ -2537,9 +2556,38 @@ export class FileManagerWindow {
     if (!keepView) {
       // another folder: a search or Recent still on its way belongs to the one being left
       clearTimeout(this._liveTimer);
+      clearTimeout(this._searchDebounceTimer);
+      this._searchDebounceTimer = undefined;
       this.searchAbortController?.abort();
     }
     const sig = this.abortController.signal;
+    const optimistic = !background && !keepView && path !== this.currentPath;
+    const prevPath = this.currentPath;
+    const applyFolderTitle = (p) => {
+      if (!this.titleFolderSpan) return;
+      const name = String(p || '')
+        .split('/')
+        .filter(Boolean)
+        .pop();
+      this.titleFolderSpan.textContent = name ? `— ${folderLabel(p)}` : '';
+    };
+    const clearOptimistic = (restore = false) => {
+      if (this.abortController?.signal !== sig) return;
+      this.windowEl?.classList.remove('fm-navigating');
+      this.viewport?.removeAttribute('aria-busy');
+      if (restore && optimistic) {
+        if (this.pathInput) this.pathInput.value = prevPath;
+        applyFolderTitle(prevPath);
+        if (this.sidebarTree) this.sidebarTree.updateActive(prevPath);
+      }
+    };
+    if (optimistic) {
+      this.windowEl?.classList.add('fm-navigating');
+      this.viewport?.setAttribute('aria-busy', 'true');
+      if (this.pathInput) this.pathInput.value = path;
+      applyFolderTitle(path);
+      if (this.sidebarTree) this.sidebarTree.updateActive(path);
+    }
     const scrollBefore = keepView && this.viewport ? (opts.scrollTo ?? this.viewport.scrollTop) : 0;
     const noWake = Boolean(opts.noWake);
     const order = `${listingQuery(this)}${opts.fresh ? '&fresh=1' : ''}${noWake ? '&no_wake=1' : ''}`;
@@ -2553,6 +2601,7 @@ export class FileManagerWindow {
             background ? { signal: sig, _confirmRetry: true } : { signal: sig }
           );
       loaded();
+      clearOptimistic(false);
       const samePlace = res.current === this.currentPath;
       this.currentPath = res.current;
       this._stuck = null; // a folder opened: no "couldn't be opened" stays drawn over it
@@ -2647,7 +2696,11 @@ export class FileManagerWindow {
       saveTabsSoon(this);
     } catch (err) {
       loaded();
-      if (err?.name === 'AbortError' || background) return; // a refresh in the background stays quiet
+      if (err?.name === 'AbortError' || background) {
+        clearOptimistic(err?.name === 'AbortError');
+        return; // a refresh in the background stays quiet
+      }
+      clearOptimistic(true);
       if (
         (err?.error === 'cancelled' && err?.status === 428) ||
         (err?.status === 409 && (err?.error === 'drive_asleep' || err?.asleep))
@@ -2858,7 +2911,7 @@ export class FileManagerWindow {
     this.renderRows();
   }
 
-  /** Icon view: the cards in view, built again on each draw (their number is small). */
+  /** Icon view: recycles `.fm-grid-card` nodes by `dataset.key` so visible thumbnails never re-decode on scroll. */
   renderCards() {
     const count = this.fileList.length;
     const cellWidth = 110;
@@ -2883,54 +2936,131 @@ export class FileManagerWindow {
     gridRole(this.list, count);
     this.list.setAttribute('aria-label', t('fm.grid_label', 'Files in this folder'));
     this.list.setAttribute('data-i18n-aria-label', 'fm.grid_label');
-    this.list.dataset.mode = 'cards';
-    const cards = [];
-    for (let i = startIndex; i < endIndex; i++) cards.push(this.cardFor(this.fileList[i], i));
-    this.list.replaceChildren(...cards);
+    if (this.list.dataset.mode !== 'cards') {
+      this.list.replaceChildren();
+      this.list.dataset.mode = 'cards';
+    }
+
+    /** @type {Map<string, HTMLElement>} */
+    const byKey = new Map();
+    /** @type {HTMLElement[]} */
+    const spares = [];
+    for (const child of [...this.list.children]) {
+      const el = /** @type {HTMLElement} */ (child);
+      const k = el.classList.contains('fm-grid-card') ? el.dataset.key : '';
+      if (k && !byKey.has(k)) byKey.set(k, el);
+      else spares.push(el);
+    }
+
+    /** @type {Array<{ file: any, i: number, key: string, size: any }>} */
+    const specs = [];
+    /** @type {Array<HTMLElement | null>} */
+    const ordered = [];
+    for (let i = startIndex; i < endIndex; i++) {
+      const file = this.fileList[i];
+      const size = file.is_dir ? this.folderSizeText(file) : null;
+      const key = this.cardKey(file, size);
+      const hit = byKey.get(key) || null;
+      if (hit) byKey.delete(key);
+      specs.push({ file, i, key, size });
+      ordered.push(hit);
+    }
+
+    // Recycle unused off-screen cards into the spare pool (or remove excess nodes)
+    for (const leftover of byKey.values()) spares.push(leftover);
+    /** @type {HTMLElement[]} */
+    const finalCards = [];
+    for (let k = 0; k < specs.length; k++) {
+      const { file, i, key, size } = specs[k];
+      let card = ordered[k];
+      if (!card) {
+        const spare = spares.pop();
+        card = spare && spare.classList.contains('fm-grid-card') ? spare : document.createElement('div');
+      }
+      this.fillCard(card, file, i, key, size);
+      finalCards.push(card);
+    }
+    for (const extra of spares) extra.remove();
+
+    // Reconcile children in place without detaching cards that are already in order
+    let cursor = this.list.firstElementChild;
+    for (const card of finalCards) {
+      if (card === cursor) {
+        cursor = cursor.nextElementSibling;
+      } else {
+        this.list.insertBefore(card, cursor);
+      }
+    }
     this.askFolderSizes(startIndex, endIndex);
   }
 
-  /** One card of the icon view. */
-  cardFor(file, i) {
-    const card = document.createElement('div');
-    card.className = 'fm-grid-card';
+  /** Stable render key for an icon-view card's inner DOM. */
+  cardKey(file, size) {
+    const up = file.name === '..';
+    const hasThumb = !up && !file.is_dir && Boolean(thumbKind(file.name) && !file.in_image && wantsPicture(file));
+    return [
+      file.path,
+      file.name,
+      file.is_dir ? 1 : 0,
+      file.size,
+      file.mtime,
+      size?.key || '',
+      this._inBin ? 1 : 0,
+      file._found ? 1 : 0,
+      hasThumb ? pictureUrl(file) : '',
+      hasThumb && thumbKind(file.name) === 'video' ? watchMark(file.path) : '',
+      choiceKey(),
+    ].join('|');
+  }
+
+  /** Puts `file` into a reused card element; rebuilds its innerHTML only when `dataset.key` changed. */
+  fillCard(card, file, i, key, size) {
+    const up = file.name === '..';
+    const isCardSelected = this.selectedPaths.has(file.path);
+    if (card.dataset.key !== key) {
+      card.dataset.key = key;
+      let preview;
+      if (up) preview = raw(ICONS.upBig);
+      else if (file.is_dir) preview = raw(ICONS.folderBig);
+      else if (thumbKind(file.name) && !file.in_image && wantsPicture(file)) {
+        const big = kindIcon(kindOf(file), 40);
+        const isVideo = thumbKind(file.name) === 'video';
+        preview = html`<img src="${pictureUrl(file)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${file.name}" data-img-fallback="hide-show-next:flex" /><div class="fm-fallback-img-icon fm-start-hidden">${raw(big)}</div>${isVideo ? raw('<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>') : ''}${isVideo ? raw(watchMark(file.path)) : ''}`;
+      } else preview = raw(kindIcon(kindOf(file), 40));
+      const meta = up ? '' : file.is_dir ? size?.text || t('fm.kind_folder', 'Folder') : formatBytes(file.size);
+      // One grid cell per card (a row of the grid); display: contents keeps the card's layout
+      card.innerHTML = html`<div class="fm-card-cell" role="gridcell">
+          ${up ? '' : html`<input type="checkbox" class="fm-checkbox fm-card-checkbox" ${raw(isCardSelected ? 'checked' : '')} data-path="${file.path}" aria-label="${t('fmw.select_named', 'Select {name}', { name: file.name })}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />`}
+          <div class="fm-card-preview">${preview}</div>
+          <div class="fm-card-info">
+            <div class="fm-card-name" title="${file.name}">${listName(file)}</div>
+            <div class="fm-card-meta">${meta}</div>
+          </div>
+          <div class="fm-card-actions">${up ? '' : this.moreButton(file)}</div>
+        </div>`;
+    }
+    card.classList.add('fm-grid-card');
     card.dataset.path = file.path;
     markLabel(card, file.path);
     card.dataset.name = file.name;
     card.dataset.index = String(i);
     card.setAttribute('role', 'row');
     card.setAttribute('aria-rowindex', String(i + 1));
-    const isCardSelected = this.selectedPaths.has(file.path);
     card.setAttribute('tabindex', isCardSelected ? '0' : '-1');
     card.setAttribute('aria-selected', isCardSelected ? 'true' : 'false');
-    if (isCardSelected) card.classList.add('selected');
-    if (isCut(file.path)) card.classList.add('fm-cut-pending');
-    const up = file.name === '..';
-    let preview;
-    if (up) preview = raw(ICONS.upBig);
-    else if (file.is_dir) preview = raw(ICONS.folderBig);
-    else if (thumbKind(file.name) && !file.in_image && wantsPicture(file)) {
-      const big = kindIcon(kindOf(file), 40);
-      const isVideo = thumbKind(file.name) === 'video';
-      preview = html`<img src="${pictureUrl(file)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${file.name}" data-img-fallback="hide-show-next:flex" /><div class="fm-fallback-img-icon fm-start-hidden">${raw(big)}</div>${isVideo ? raw('<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>') : ''}${isVideo ? raw(watchMark(file.path)) : ''}`;
-    } else preview = raw(kindIcon(kindOf(file), 40));
-    const meta = up
-      ? ''
-      : file.is_dir
-        ? this.folderSizeText(file).text || t('fm.kind_folder', 'Folder')
-        : formatBytes(file.size);
-    // One grid cell per card (a row of the grid); display: contents keeps the card's layout
-    card.innerHTML = html`<div class="fm-card-cell" role="gridcell">
-        ${up ? '' : html`<input type="checkbox" class="fm-checkbox fm-card-checkbox" ${raw(isCardSelected ? 'checked' : '')} data-path="${file.path}" aria-label="${t('fmw.select_named', 'Select {name}', { name: file.name })}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />`}
-        <div class="fm-card-preview">${preview}</div>
-        <div class="fm-card-info">
-          <div class="fm-card-name" title="${file.name}">${listName(file)}</div>
-          <div class="fm-card-meta">${meta}</div>
-        </div>
-        <div class="fm-card-actions">${up ? '' : this.moreButton(file)}</div>
-      </div>`;
+    card.classList.toggle('selected', isCardSelected);
+    card.classList.toggle('fm-cut-pending', isCut(file.path));
+    const chk = /** @type {HTMLInputElement | null} */ (card.querySelector('.fm-card-checkbox'));
+    if (chk) chk.checked = isCardSelected;
     if (!up) card.setAttribute('draggable', 'true');
+    else card.removeAttribute('draggable');
     return card;
+  }
+
+  /** One card of the icon view. */
+  cardFor(file, i) {
+    const size = file.is_dir ? this.folderSizeText(file) : null;
+    return this.fillCard(document.createElement('div'), file, i, this.cardKey(file, size), size);
   }
 
   /** The one "···" button of a row or card: the same menu as a right-click, with a name a screen reader says. */

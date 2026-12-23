@@ -1273,7 +1273,46 @@ register_error_handlers(app)
 # group and memory stream per body chunk on downloads and streams. Added inner to outer.
 from backend.asgi_middleware import CorrelationId, SecurityHeaders, http_function  # noqa: E402
 
+
+def _current_build() -> str:
+    from backend import settings as _settings
+
+    return (_settings.current("build_commit") or "")[:12]
+
+
+class _BuildHeaderMiddleware:
+    """Adds X-Kiboto-Build to index and /api responses so open pages seed the build without /api/health."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        if not (path == "/" or path == "/index.html" or path.startswith("/api/")):
+            await self.app(scope, receive, send)
+            return
+        build = _current_build()
+        if not build:
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_build(message: dict[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                from starlette.datastructures import MutableHeaders
+
+                h = MutableHeaders(scope=message)
+                if "x-kiboto-build" not in h:
+                    h["X-Kiboto-Build"] = build
+            await send(message)
+
+        await self.app(scope, receive, send_with_build)
+
+
 app.add_middleware(SecurityHeaders)
+app.add_middleware(_BuildHeaderMiddleware)
 
 
 def _sync_samba_ip_blocks() -> None:
@@ -1423,6 +1462,27 @@ def api_route_not_found(unmatched_path: str):
     raise HTTPException(status_code=404, detail=f"API route '/api/{unmatched_path}' not found.")
 
 
+_INDEX_CACHE: dict[tuple[str, int, int, bool], bytes] = {}
+_INDEX_CACHE_MAX = 8
+
+
+def _read_index_cached(file_path: str, st: os.stat_result, *, is_lcd: bool) -> bytes:
+    key = (file_path, st.st_mtime_ns, st.st_size, is_lcd)
+    cached = _INDEX_CACHE.get(key)
+    if cached is not None:
+        return cached
+    if is_lcd:
+        with open(file_path, encoding="utf-8") as f:
+            data = f.read().replace('class="studio-workbench', 'class="studio-workbench lcd-direct').encode("utf-8")
+    else:
+        with open(file_path, "rb") as f:
+            data = f.read()
+    if len(_INDEX_CACHE) >= _INDEX_CACHE_MAX:
+        _INDEX_CACHE.clear()
+    _INDEX_CACHE[key] = data
+    return data
+
+
 @app.get("/")
 @app.get("/index.html")
 def serve_index(request: Request):
@@ -1432,6 +1492,9 @@ def serve_index(request: Request):
     is_lcd = request.query_params.get("mode") == "lcd" or "mode=lcd" in str(request.query_params)
     # Revalidated on every load (no-cache), but an unchanged page is answered with 304 (PERF-5)
     headers = {"Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
+    build = _current_build()
+    if build:
+        headers["X-Kiboto-Build"] = build
     keep = ""
     if not is_lcd:
         from backend.services import start_page
@@ -1447,21 +1510,17 @@ def serve_index(request: Request):
         from backend.static_files import pick_precompressed
 
         picked = pick_precompressed(index_file, request.headers.get("accept-encoding", ""))
-    st = os.stat(picked[0] if picked else index_file)
+    target_path = picked[0] if picked else index_file
+    st = os.stat(target_path)
     variant = "lcd" if is_lcd else (picked[1] if picked else "identity")
     etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}-{variant}{"-keep" if keep == "1" else ""}"'
     headers["ETag"] = etag
     if etag in [t.strip() for t in request.headers.get("if-none-match", "").split(",")]:
         return Response(status_code=304, headers=headers)
+    body = _read_index_cached(target_path, st, is_lcd=is_lcd)
     if picked:
-        with open(picked[0], "rb") as f:
-            body = f.read()
         return Response(content=body, media_type="text/html", headers={**headers, "Content-Encoding": picked[1]})
-    with open(index_file, encoding="utf-8") as f:
-        html_str = f.read()
-    if is_lcd:
-        html_str = html_str.replace('class="studio-workbench', 'class="studio-workbench lcd-direct')
-    return Response(content=html_str, media_type="text/html", headers=headers)
+    return Response(content=body, media_type="text/html", headers=headers)
 
 
 @app.post("/share-target", include_in_schema=False)

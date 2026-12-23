@@ -26,6 +26,9 @@ const LAZY = [
   'responsive-lazy.css',
   'tablet-lazy.css',
   'stacked-mode-lazy.css',
+  '02-lcd-themes.css',
+  '06-lcd-bigip-layout.css',
+  'light-lazy.css',
 ];
 
 export function readStyleCss() {

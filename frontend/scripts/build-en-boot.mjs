@@ -72,7 +72,7 @@ async function collectEnBootAll(rootDir = ROOT) {
   walkHtml(path.join(rootDir, 'frontend'));
 
   for (const [k, v] of Object.entries(en)) {
-    if (typeof v === 'string' && (v.includes(', plural,') || k.startsWith('srv.'))) overrides[k] = v;
+    if (typeof v === 'string' && (v.includes(', plural,') || k.startsWith('srv.outside_hours_'))) overrides[k] = v;
     // keys built at run time (t(`sec.check.${id}`, the server's own words)) are invisible to the
     // scan above; the security check's names and fixes read in Kiboto's words, not the server's
     if (RUNTIME_PREFIXES.some((p) => k.startsWith(p))) overrides[k] = v;

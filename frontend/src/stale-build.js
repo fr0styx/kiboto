@@ -63,6 +63,26 @@ export function installStaleBuildGuard(win = window) {
  * offered once for that version. Checked every few minutes, when the tab is shown again and
  * as soon as the server answers again after the connection banner.
  */
+export const BUILD_FALLBACK_MS = 15 * 1000;
+
+/**
+ * Records the server build reported by an X-Kiboto-Build response header or /api/health.
+ * Seeds _loadedBuild on first sight (eliminating a boot-time /api/health fetch) and offers
+ * a reload once whenever the server switches to a newer build.
+ */
+export function noteServerBuild(build, win = window) {
+  const next = String(build || '').trim();
+  if (!next) return false;
+  if (_loadedBuild === null) {
+    _loadedBuild = next;
+    return false;
+  }
+  if (next === _loadedBuild || next === _offeredBuild) return false;
+  _offeredBuild = next;
+  _shownAt = 0; // a new version is always worth one offer
+  return offerReload(win);
+}
+
 export async function checkServerBuild(fetchFn = (input, init) => window.fetch(input, init), win = window) {
   let build;
   try {
@@ -72,19 +92,17 @@ export async function checkServerBuild(fetchFn = (input, init) => window.fetch(i
   } catch (e) {
     return false; // offline or restarting: the connection banner covers that
   }
-  if (!build) return false;
-  if (_loadedBuild === null) {
-    _loadedBuild = build;
-    return false;
-  }
-  if (build === _loadedBuild || build === _offeredBuild) return false;
-  _offeredBuild = build;
-  _shownAt = 0; // a new version is always worth one offer
-  return offerReload(win);
+  return noteServerBuild(build, win);
 }
 
 export function watchServerBuild(win = window, doc = document) {
-  checkServerBuild(undefined, win);
+  // Normal API responses carry X-Kiboto-Build and seed _loadedBuild via noteServerBuild();
+  // only fall back to /api/health after a short delay if no build header arrived yet.
+  if (_loadedBuild === null && typeof win.setTimeout === 'function') {
+    win.setTimeout(() => {
+      if (_loadedBuild === null && !doc.hidden) checkServerBuild(undefined, win);
+    }, BUILD_FALLBACK_MS);
+  }
   const timer = win.setInterval(() => {
     if (!doc.hidden) checkServerBuild(undefined, win);
   }, BUILD_CHECK_MS);

@@ -6,6 +6,7 @@ import { KibotoEventBus } from './event-bus.js';
 import { reportOffline, reportOnline } from './connection.js';
 import { explain } from './error-text.js';
 import { noteServerDate } from './signed-url.js';
+import { noteServerBuild } from './stale-build.js';
 
 // Defaults (FE-16): reads give up after 15 s, writes after 5 minutes; uploads and streams
 // have no limit. Pass { timeout: ms } (0 = none) to change it for one call.
@@ -355,6 +356,7 @@ async function request(endpoint, options = {}) {
   }
   reportOnline();
   noteServerDate(res.headers?.get?.('date'));
+  noteServerBuild(res.headers?.get?.('x-kiboto-build'));
 
   if (res.status === 401 && sentInEpoch !== _authEpoch) {
     // Sent before the latest sign-in: the new session is fine.

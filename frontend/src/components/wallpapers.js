@@ -264,7 +264,6 @@ export function knownWallpapers() {
 
 export function initWallpapers() {
   restoreSolidLook();
-  loadWallpapers(); // applies the active wallpaper right away
   // the Look page's gallery comes with its part: the pane's code, and the list the start-up asked for
   loadWithSection('mgmt-sec-wallpaper', () => Promise.all([loadPane(), _loadPromise]));
   onManagementDom(

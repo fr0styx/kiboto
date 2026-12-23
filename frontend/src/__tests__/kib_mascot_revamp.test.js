@@ -277,6 +277,7 @@ describe('kib-buddy runtime: real stats_collector schema, strict owner cache, ey
     Object.defineProperty(moveFar, 'clientX', { value: 400 });
     Object.defineProperty(moveFar, 'clientY', { value: -50 });
     btn.dispatchEvent(moveFar);
+    await new Promise((r) => requestAnimationFrame(r));
     expect(btn.style.getPropertyValue('--kb-eye-x')).toBe('2.2px');
     expect(btn.style.getPropertyValue('--kb-eye-y')).toBe('-1.2px');
     btn.dispatchEvent(new Event('pointerleave'));
