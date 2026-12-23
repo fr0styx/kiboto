@@ -44,6 +44,7 @@ from backend.api.drive_check import router as drive_check_router
 from backend.api.drives import router as drives_router
 from backend.api.duplicate_files import router as duplicate_files_router
 from backend.api.editor import router as editor_router  # noqa: E402
+from backend.api.editor_live import router as editor_live_router  # noqa: E402
 from backend.api.encrypted_convert import router as encrypted_convert_router
 from backend.api.encrypted_folders import router as encrypted_folders_router
 from backend.api.encrypted_share_people import router as encrypted_share_people_router
@@ -157,6 +158,7 @@ api_router.include_router(setup_router)
 api_router.include_router(snapshots_router)
 api_router.include_router(file_versions_router)
 api_router.include_router(editor_router)
+api_router.include_router(editor_live_router)
 api_router.include_router(damaged_files_router)
 api_router.include_router(offsite_router)
 api_router.include_router(passkeys_router)

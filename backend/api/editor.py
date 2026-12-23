@@ -692,3 +692,31 @@ async def fs_editor_save(
 async def fs_editor_check(req: EditorCheckRequest) -> EditorCheckResponse:
     """Stateless syntax validation and optional formatting for JSON, YAML, TOML, XML, and INI."""
     return await asyncio.to_thread(_check_sync, req)
+
+
+# Editing together (backend/api/editor_live.py) reads, checks and writes through the same steps as these routes.
+def live_target(path: str, principal: AuthenticatedPrincipal) -> str:
+    """The file's real path when this person may change it; 403 otherwise."""
+    parent, target, _name = _resolve_parent_and_child(path, principal, write=True)
+    if not os.path.isfile(target):
+        raise HTTPException(status_code=404, detail="Path does not exist.")
+    if not _can_write(path, parent, target, principal):
+        raise HTTPException(status_code=403, detail="You may not change this file.")
+    return target
+
+
+def read_for(path: str, principal: AuthenticatedPrincipal) -> EditorReadResponse:
+    return _read_sync(path, principal)
+
+
+def save_for(req: EditorSaveRequest, principal: AuthenticatedPrincipal) -> EditorSaveResponse:
+    return _save_sync(req, principal)
+
+
+def disk_mark(target: str) -> tuple[tuple[int, int], str] | None:
+    """((modified time, size), etag) of the file as it is on disk now; None when it can't be read."""
+    try:
+        raw, st = _safe_read_regular(target)
+    except (OSError, StarletteHTTPException):
+        return None
+    return (st.st_mtime_ns, len(raw)), _etag_bytes(raw)

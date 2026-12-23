@@ -442,6 +442,14 @@
           "note": "Multi-tab browser editor in Start and Spotlight (and from Files) for UTF-8, UTF-8 BOM, Windows-1252, Latin-1, and UTF-16 files with 17-language syntax highlighting, manual language override, JSON/YAML/TOML/XML/INI validation and JSON/XML formatting, Go to Line (Ctrl/Cmd+G), regex & whole-word Find/Replace, Diff vs. Saved, 409 Compare with Disk, Revert, smart multi-line indentation, per-user preferences, and atomic 0600 writes."
         },
         {
+          "id": "editor_together",
+          "name": "Editor: editing together with live cursors",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off until each person turns on Edit together in the Editor's File details (kept with their account in that browser). Then everyone with it on who may change the same text file and has it open edits one copy: each sees the others' cursors and selections with their names in their own colour, and the changes typed at once are merged on the server so none is lost. The header shows who is here and Live, or Paused while the connection is lost (the changes typed meanwhile are sent when it is back); File details lists them. Save writes the file once for everyone and everyone's tab shows it saved; a change made on disk by someone else shows the reload notice to all of them, and Reload reads the file again for everyone. A tab with unsaved changes joins only a room no one else has changed, so its own text is never mixed into theirs; the others stay alone until they save or revert. The server lets in only people who may change the file (checked on joining, with a one-use ticket or the session), at most 12 in a file and 64 files at once; nothing is kept once the last one leaves. No extra package: the merging is Kiboto's own. Tried in tests, not yet on a real machine."
+        },
+        {
           "id": "contacts_app",
           "name": "Contacts app and CardDAV phone sync",
           "beside": "yes",

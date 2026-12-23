@@ -186,6 +186,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "editor_together": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "encrypted_folders": {
    "beside": "check",
    "linux": "check",

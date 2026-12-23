@@ -336,6 +336,8 @@ Photos: with Stack bursts on, an iPhone's or a Pixel's burst stacks as one tile 
 
 Add a desktop shortcut describes every place in your language, and key names show as your keyboard prints them (Strg and Entf in German) in the desktop menu, Settings search and Files' keyboard shortcuts.
 
+Editor: Edit together. Turn it on in File details and everyone with it on who may change the same text file edits one copy: you see the others' cursors and selections with their names, and what you type at the same moment is merged so nobody's changes are lost. The header shows who is here; Save writes the file once for everyone, and a change made on disk by someone else shows the reload notice to all of you. Off until each person turns it on; a tab with unsaved changes stays on its own until they are saved or reverted.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

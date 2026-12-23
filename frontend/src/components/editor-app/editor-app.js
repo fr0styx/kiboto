@@ -102,6 +102,7 @@ const IC_PLUS =
  *   _pendingCursor?: number,
  *   _pendingScroll?: number,
  *   conflict: boolean,
+ *   savedHere?: boolean,
  *   pendingSaveAs: string,
  *   pendingRevert: boolean,
  *   previewMode: 'edit' | 'split' | 'preview',
@@ -115,10 +116,10 @@ const IC_PLUS =
  */
 
 /** @typedef {{ path: string, name: string, ts: number }} RecentEntry */
-/** @typedef {{ wordWrap: boolean, indent: 'spaces-2' | 'spaces-4' | 'tabs', fontSize: 'sm' | 'md' | 'lg' }} EditorPrefs */
+/** @typedef {{ wordWrap: boolean, indent: 'spaces-2' | 'spaces-4' | 'tabs', fontSize: 'sm' | 'md' | 'lg', together: boolean }} EditorPrefs */
 
 /** @type {EditorPrefs} */
-const DEFAULT_PREFS = { wordWrap: false, indent: 'spaces-2', fontSize: 'md' };
+const DEFAULT_PREFS = { wordWrap: false, indent: 'spaces-2', fontSize: 'md', together: false };
 
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('ed.title', 'Editor');
@@ -166,6 +167,7 @@ function normalizePrefs(rawPrefs) {
     wordWrap: Boolean(p.wordWrap),
     indent,
     fontSize,
+    together: p.together === true,
   };
 }
 
@@ -263,6 +265,86 @@ let _stopSideScroll = null;
 let _overflowBar = null;
 /** @type {Map<string, ReturnType<typeof setTimeout>>} */
 const _validationTimers = new Map();
+/** Editing together (editor-live.js): loaded only once the person turns it on. @type {null | typeof import('./editor-live.js')} */
+let _live = null;
+/** @type {null | Promise<typeof import('./editor-live.js')>} */
+let _liveLoading = null;
+
+function loadLive() {
+  if (_live) return Promise.resolve(_live);
+  _liveLoading ||= import('./editor-live.js').then((m) => {
+    m.setHooks({
+      activeTab,
+      changed: liveChanged,
+      header: (tab) => {
+        renderTabs();
+        if (activeTab()?.id === tab.id) renderHeaderActions(tab);
+      },
+      banners: (tab) => {
+        if (activeTab()?.id === tab.id) renderBanners(tab);
+      },
+      saved: (tab) => {
+        clearEditorDraft(tab.path);
+        recordRecentFile(tab.path, tab.name);
+        scheduleValidation(tab);
+      },
+      all: () => refreshChrome(activeTab()),
+    });
+    _live = m;
+    return m;
+  });
+  return _liveLoading;
+}
+
+/** Joins the file's room when Edit together is on (the room decides who may change the file). */
+function maybeJoin(tab) {
+  if (!_prefs.together || !tab?.path || !tab.writable || tab.loading) return;
+  void loadLive().then((m) => {
+    if (!_prefs.together || !_tabs.includes(tab)) return;
+    m.start(tab);
+    if (activeTab()?.id === tab.id) renderInspector(tab);
+  });
+}
+
+/** The text changed in the room (someone else typed, a save, a reload): this tab follows, keeping its cursor. */
+function liveChanged(tab, sel) {
+  tab.size = utf8Bytes(tab.content);
+  tab.dirty = isTabDirty(tab);
+  if (tab.dirty) writeEditorDraft(tab);
+  else clearEditorDraft(tab.path);
+  renderTabs();
+  if (activeTab()?.id !== tab.id) return;
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+  if (ta && ta.value !== tab.content) {
+    const { scrollTop, scrollLeft } = ta;
+    const keep = sel || [ta.selectionStart, ta.selectionEnd, ta.selectionDirection];
+    ta.value = tab.content;
+    ta.setSelectionRange(keep[0], keep[1], /** @type {'forward' | 'backward' | 'none'} */ (keep[2] || 'none'));
+    ta.scrollTop = scrollTop;
+    ta.scrollLeft = scrollLeft;
+  }
+  renderHeaderActions(tab);
+  updateCodeLayers(tab);
+  updateInspectorMetrics(tab);
+  scheduleValidation(tab);
+  if (_findOpen) refreshFindCount(tab);
+}
+
+function refreshChrome(tab) {
+  renderTabs();
+  renderHeaderActions(tab);
+  renderBanners(tab);
+  renderInspector(tab);
+  updateStatusbar(tab);
+}
+
+function toggleTogether(tab) {
+  _prefs = { ..._prefs, together: !_prefs.together };
+  persistPrefs();
+  if (_prefs.together) for (const x of _tabs) maybeJoin(x);
+  else _live?.stopAll();
+  refreshChrome(tab);
+}
 
 function indentUnit() {
   if (_prefs.indent === 'tabs') return '\t';
@@ -317,6 +399,7 @@ function recordRecentFile(filePath, name) {
 KibotoEventBus.on?.('session:user', (user) => {
   const changed = syncUserStorage(user);
   if (!changed) return;
+  if (!_prefs.together) _live?.stopAll();
   const win = document.getElementById(WIN_ID);
   if (!win) return;
   applyWorkspacePrefs();
@@ -415,6 +498,7 @@ export function closeEditorApp(force = false) {
     return;
   }
   clearAllValidationTimers();
+  _live?.stopAll();
   _pendingClose = null;
   _pathPrompt = null;
   _tabs = [];
@@ -696,6 +780,7 @@ function updateCodeLayers(tab) {
     preview.innerHTML = html`<article class="quicklook-markdown">${raw(renderMarkdown(tab.content || ''))}</article>`;
   }
   updateStatusbar(tab, ta);
+  _live?.paint(tab);
 }
 
 function updateInspectorMetrics(tab) {
@@ -730,7 +815,13 @@ function updateStatusbar(tab, ta = null) {
   const { line, col } = cursorPosition(textarea);
   const lines = tab.content.split('\n').length;
   const sizeText = formatBytes(tab.size);
-  const statusIcon = !tab.writable ? IC_LOCK : IC_CHECK;
+  const unsaved = !tab.loading && tab.writable && (tab.dirty || !tab.path);
+  // the same state as the header's pill: a dot while there are changes not on disk, a tick once they are
+  const statusIcon = unsaved
+    ? '<span class="ed-state-dot" aria-hidden="true"></span>'
+    : !tab.writable
+      ? IC_LOCK
+      : IC_CHECK;
   const statusClass = tab.loading
     ? 'ed-status-lead'
     : !tab.writable
@@ -743,10 +834,12 @@ function updateStatusbar(tab, ta = null) {
     : !tab.writable
       ? t('ed.read_only', 'Read-only')
       : tab.dirty
-        ? t('ed.unsaved', 'Unsaved')
-        : tab.path
-          ? t('ed.loaded_disk', 'Loaded from disk')
-          : t('ed.not_saved_yet', 'Not saved to a folder yet');
+        ? t('ed.not_saved', 'Not saved')
+        : !tab.path
+          ? t('ed.not_saved_yet', 'Not saved to a folder yet')
+          : tab.savedHere
+            ? t('ed.saved', 'Saved')
+            : t('ed.loaded_disk', 'Loaded from disk');
   const pathText = tab.path || t('ed.not_saved_yet', 'Not saved to a folder yet');
   const syntaxPill =
     tab.validation?.state === 'invalid'
@@ -841,6 +934,7 @@ function renderHeaderActions(tab) {
         ? t('ed.preview_only', 'Preview only')
         : t('ed.preview_edit', 'Back to edit');
   el.innerHTML = html`
+    ${_live ? _live.chipHtml(tab) : ''}
     ${renderStatePill(tab)}
     ${raw(uiButton({ label: t('ed.open', 'Open…'), extra: { 'data-ed-act': 'open-path', 'data-mobile-overflow': '1', title: t('ed.open_file', 'Open file…') } }))}
     ${raw(uiButton({ label: t('ed.find', 'Find'), extra: { 'data-ed-act': 'toggle-find', 'aria-pressed': _findOpen ? 'true' : 'false' } }))}
@@ -978,6 +1072,7 @@ function renderBanners(tab) {
       </span>
     </div>`);
   }
+  if (tab && _live) parts.push(String(_live.bannerHtml(tab)));
   if (tab?.asleep) {
     parts.push(html`<div class="ed-banner is-warn" role="alert" data-ed-asleep="${tab.path}">
       <span class="ed-banner-msg">${t('ed.drive_asleep', "This file's disk is asleep, so it wasn't opened automatically.")}</span>
@@ -1132,6 +1227,7 @@ function renderInspector(tab) {
       <button type="button" class="ed-sheet-back" data-ed-act="close-inspector">${raw(IC_BACK)}<span>${t('ed.back_to_file', 'Back to file')}</span></button>
       <span class="ed-sheet-title">${t('ed.file_details', 'File details')}</span>
     </div>
+    ${_prefs.together && _live ? _live.cardHtml(tab) : ''}
     <section class="ed-card">
       <h2 class="ed-card-title">${t('ed.file_details', 'File details')}</h2>
       <div class="ed-crumb-wrap">
@@ -1203,6 +1299,12 @@ function renderInspector(tab) {
               <option value="md" ${_prefs.fontSize === 'md' ? raw('selected') : raw('')}>${t('ed.size_md', 'Default')}</option>
               <option value="lg" ${_prefs.fontSize === 'lg' ? raw('selected') : raw('')}>${t('ed.size_lg', 'Large')}</option>
             </select>
+          </dd>
+        </div>
+        <div class="ed-fact-row">
+          <dt class="ed-fact-label" id="ed-together-label">${t('edtog.pref', 'Edit together')}</dt>
+          <dd class="ed-fact-val">
+            <button type="button" class="ed-switch" role="switch" aria-checked="${_prefs.together ? 'true' : 'false'}" aria-labelledby="ed-together-label" data-ed-act="toggle-together" title="${t('edtog.pref_hint', 'See the cursors and changes of others who open the same file, as they type')}"></button>
           </dd>
         </div>
         <div class="ed-fact-row">
@@ -1413,6 +1515,7 @@ function renderWorkspace(tab) {
       tab.dirty = isTabDirty(tab);
       if (tab.dirty) writeEditorDraft(tab);
       else clearEditorDraft(tab.path);
+      _live?.local(tab);
       renderTabs();
       renderHeaderActions(tab);
       updateCodeLayers(tab);
@@ -1426,9 +1529,19 @@ function renderWorkspace(tab) {
         hl.scrollLeft = ta.scrollLeft;
       }
       if (gutter) gutter.scrollTop = ta.scrollTop;
+      const layer = document.getElementById('ed-live-layer');
+      if (layer) {
+        layer.scrollTop = ta.scrollTop;
+        layer.scrollLeft = ta.scrollLeft;
+      }
     });
-    ta.addEventListener('keyup', () => updateStatusbar(tab, ta));
-    ta.addEventListener('click', () => updateStatusbar(tab, ta));
+    const moved = () => {
+      updateStatusbar(tab, ta);
+      _live?.selected(tab);
+    };
+    ta.addEventListener('keyup', moved);
+    ta.addEventListener('click', moved);
+    ta.addEventListener('select', moved);
     ta.addEventListener('keydown', (e) => {
       if (e.key === 'Tab' && tab.writable) {
         e.preventDefault();
@@ -1571,6 +1684,7 @@ function jumpToMatch(tab, delta = 0, opts = { focusEditor: true }) {
 }
 
 function applyInPlaceContentEdit(tab) {
+  _live?.local(tab);
   renderTabs();
   if (activeTab()?.id !== tab.id) return;
   const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
@@ -1721,6 +1835,7 @@ async function fetchTabContent(tab, { noWake = false, explicitEncoding = '', cur
     } else {
       tab.dirty = false;
     }
+    tab.savedHere = false;
     recordRecentFile(tab.path, tab.name);
   } catch (err) {
     if (err?.status === 409 && (err?.error === 'drive_asleep' || err?.asleep)) {
@@ -1734,6 +1849,7 @@ async function fetchTabContent(tab, { noWake = false, explicitEncoding = '', cur
     tab.loading = false;
     renderAll();
     if (!tab.error && !tab.asleep) {
+      maybeJoin(tab);
       scheduleValidation(tab);
       const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
       if (ta) {
@@ -1778,6 +1894,11 @@ export async function saveTab(tab, opts = {}) {
     return false;
   }
   const isSaveAs = Boolean(opts.path && opts.path !== tab.path);
+  if (!isSaveAs && _live?.isLive(tab)) {
+    const ok = await _live.save(tab, { force: Boolean(opts.force) });
+    refreshChrome(tab);
+    return ok;
+  }
   const createOnly = Boolean(opts.createOnly || (isSaveAs && !opts.force));
   tab.saving = true;
   renderHeaderActions(tab);
@@ -1809,6 +1930,7 @@ export async function saveTab(tab, opts = {}) {
     }
     tab.savedContent = tab.content;
     tab.dirty = false;
+    tab.savedHere = true;
     clearEditorDraft(tab.path);
     tab.conflict = false;
     if (opts.force) tab.diffMode = false;
@@ -1818,6 +1940,8 @@ export async function saveTab(tab, opts = {}) {
     tab.writable = true;
     recordRecentFile(tab.path, tab.name);
     showToast(t('ed.saved_toast', 'Saved {name}', { name: tab.name }), 'success');
+    if (tab.path !== prevPath) _live?.stop(tab);
+    maybeJoin(tab);
     return true;
   } catch (err) {
     const status = err instanceof ApiError ? err.status : err?.status;
@@ -1859,6 +1983,10 @@ async function saveAsCopy(tab) {
 
 async function reloadTab(tab, explicitEncoding = '') {
   if (!tab || !tab.path) return;
+  if (_live?.isLive(tab)) {
+    if (!explicitEncoding && _live.reload(tab)) return;
+    _live.stop(tab);
+  }
   tab.loading = true;
   tab.conflict = false;
   tab.diffMode = false;
@@ -1882,12 +2010,16 @@ async function reloadTab(tab, explicitEncoding = '') {
     tab.language = res.language || tab.language;
     tab.writable = Boolean(res.writable);
     tab.dirty = false;
+    tab.savedHere = false;
   } catch (err) {
     tab.error = (err && err.message) || t('ed.load_failed', 'Could not open this file.');
   } finally {
     tab.loading = false;
     renderAll();
-    if (!tab.error) scheduleValidation(tab);
+    if (!tab.error) {
+      maybeJoin(tab);
+      scheduleValidation(tab);
+    }
   }
 }
 
@@ -1997,6 +2129,7 @@ function closeTab(tabId, force = false) {
     return;
   }
   clearValidationTimer(tabId);
+  _live?.stop(tab);
   _tabs.splice(idx, 1);
   if (_activeId === tabId) {
     const next = _tabs[Math.min(idx, _tabs.length - 1)];
@@ -2247,6 +2380,13 @@ function wireEvents(win) {
       renderHeaderActions(tab);
       updateStatusbar(tab);
       renderInspector(tab);
+    } else if (act === 'toggle-together') {
+      toggleTogether(tab);
+    } else if (act === 'show-people' && tab) {
+      _inspectorOpen = true;
+      renderHeaderActions(tab);
+      renderInspector(tab);
+      document.getElementById('ed-live-card')?.scrollIntoView?.({ block: 'nearest' });
     } else if (act === 'reveal-path' && tab?.path) {
       const dir = tab.path.slice(0, tab.path.lastIndexOf('/')) || '/';
       KibotoEventBus.emit('app:open', { id: 'fm', arg: dir });
@@ -2449,6 +2589,9 @@ export async function openEditorApp(opts = null) {
 
 export function _resetEditorForTesting() {
   clearAllValidationTimers();
+  _live?.stopAll();
+  _live = null;
+  _liveLoading = null;
   _tabs = [];
   _activeId = '';
   _nextSeq = 1;

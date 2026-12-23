@@ -805,8 +805,13 @@
   color: var(--kb-text-ok);
 }
 
+/* changes not on disk: the header pill's dot in its colour, the words as strong as the rest of the line's lead */
 .ed-status-lead.is-warn {
-  color: var(--kb-text-warn);
+  color: var(--kb-text-strong);
+}
+
+.ed-status-lead.is-warn .ed-state-dot {
+  background: var(--kb-text-warn);
 }
 
 .ed-status-lead.is-ro {
@@ -1560,3 +1565,165 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
   -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 40px), transparent 100%);
   mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 40px), transparent 100%);
 }
+
+/* ---- Editing together (EditorTogether boards): the switch in File details, who is here in the header and
+   in the Editing together card, and the others' cursors and selections over the text. Each person has a
+   colour of their own (data-edl-c, 0–5), drawn from the theme's colours. ---- */
+.editor-window [data-edl-c='0'] { --edl-c: var(--c-info-text); }
+.editor-window [data-edl-c='1'] { --edl-c: var(--ss-aurora-3); }
+.editor-window [data-edl-c='2'] { --edl-c: var(--c-primary-text); }
+.editor-window [data-edl-c='3'] { --edl-c: var(--c-success); }
+.editor-window [data-edl-c='4'] { --edl-c: var(--c-accent); }
+.editor-window [data-edl-c='5'] { --edl-c: var(--crit); }
+
+.ed-switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ed-switch::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 2px;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--kb-glaze-15);
+  transition: background 0.15s;
+}
+
+.ed-switch::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--kb-text-soft);
+  transition: transform 0.15s;
+}
+
+.ed-switch[aria-checked='true']::before { background: var(--c-primary); }
+.ed-switch[aria-checked='true']::after { background: var(--accent-contrast-fg); transform: translateX(16px); }
+.ed-switch:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 12px; }
+
+.ed-live-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 11px 0 4px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ok) 28%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  color: var(--kb-text-strong);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.ed-live-chip.is-paused {
+  border-color: color-mix(in srgb, var(--warn) 34%, transparent);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--kb-text-warn);
+}
+
+.ed-live-faces { display: inline-flex; align-items: center; }
+.ed-live-faces > .ed-live-face + .ed-live-face { margin-left: -6px; }
+
+.ed-live-face {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--edl-c, var(--kb-line-12));
+  background: var(--c-raised);
+  color: var(--c-text);
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+.ed-live-chip:not(:has(.ed-live-faces)) { padding-left: 11px; }
+.ed-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+.ed-live-chip.is-paused .ed-live-dot { background: var(--warn); }
+
+.ed-live-card .ed-card-note.is-warn { color: var(--kb-text-warn); }
+
+.ed-live-people {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ed-live-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-strong);
+}
+
+.ed-live-person .ed-live-face { width: 26px; height: 26px; }
+.ed-live-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.ed-live-you { margin-left: auto; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+
+.ed-live-layer { color: transparent; }
+
+.ed-live-sel {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--edl-c) 26%, transparent);
+}
+
+.ed-live-caret {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 1.6em;
+  margin-left: -1px;
+  vertical-align: top;
+  border-left: 2px solid var(--edl-c);
+}
+
+.ed-live-flag {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  padding: 0 6px;
+  border: 1px solid var(--edl-c);
+  border-left-width: 2px;
+  border-radius: 4px 4px 4px 0;
+  background: var(--c-raised);
+  color: var(--c-text);
+  font-family: var(--font-sans);
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.ed-live-caret.is-top .ed-live-flag { top: 100%; bottom: auto; border-radius: 0 4px 4px 4px; }
+
+:is(body.phone-shell, body.mobile-mode) .ed-live-chip { min-height: 44px; min-width: 44px; padding: 0 10px 0 6px; }
+:is(body.phone-shell, body.mobile-mode) .ed-live-word { display: none; }
+:is(body.phone-shell, body.mobile-mode) .ed-switch { height: 44px; }
+:is(body.phone-shell, body.mobile-mode) .ed-switch::before { top: 10px; }
+:is(body.phone-shell, body.mobile-mode) .ed-switch::after { top: 13px; }

@@ -344,6 +344,15 @@ def _no_typing_under_way(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_editor_rooms(monkeypatch):
+    """Editing together (editor_rooms): each test starts with no open rooms, so a room one test left open
+    never takes in another test's people."""
+    from backend.services import editor_rooms
+
+    monkeypatch.setattr(editor_rooms, "ROOMS", {})
+
+
+@pytest.fixture(autouse=True)
 def _own_encrypted_places(monkeypatch, tmp_path):
     """The register of shared folders encrypted as a whole is each test's own: one registered in one
     test never hides another test's files from its indexers."""
