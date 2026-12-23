@@ -10,7 +10,8 @@ import { escapeHtml } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
 
 import { t } from '../i18n.js';
-import { canOpen, currentUser } from '../route-access.js';
+import { canOpen, currentUser, hasScope } from '../route-access.js';
+import { APPS } from '../app-registry.js';
 import { NO_ACCESS, mark } from '../hide-marks.js';
 import { PITCH_X, PITCH_Y, ORIGIN_X, ORIGIN_Y, GRID_MARK, stampGrid } from './dock/icon-grid.js';
 export const SHORTCUTS_STORAGE_KEY = 'kiboto_custom_desktop_shortcuts_v1'; // gitleaks:allow (a storage key name)
@@ -159,10 +160,52 @@ export const SYSTEM_SHORTCUTS = [
   },
 ];
 
+/** Built-in app shortcuts derived from app-registry.js:APPS (deduplicated against SYSTEM_SHORTCUTS). */
+function derivedAppShortcuts() {
+  const existingIds = new Set(SYSTEM_SHORTCUTS.map((s) => s.id));
+  const existingApps = new Set(SYSTEM_SHORTCUTS.map((s) => s.app).filter(Boolean));
+  const existingRoutes = new Set(SYSTEM_SHORTCUTS.map((s) => s.route).filter(Boolean));
+  return APPS.filter(
+    (a) =>
+      a.kind === 'app' &&
+      a.listed !== false &&
+      a.id !== 'console' &&
+      a.id !== 'notif' &&
+      !existingApps.has(a.id) &&
+      (!a.desktopIconId || !existingIds.has(a.desktopIconId)) &&
+      (!a.route || !existingRoutes.has(a.route))
+  ).map((a) => ({
+    id: a.desktopIconId || `app-${a.id}-desktop-icon`,
+    app: a.id,
+    route: a.route,
+    scopes: a.scopes,
+    get name() {
+      return a.title();
+    },
+    get title() {
+      return a.title();
+    },
+    icon: a.icon,
+    svg: true,
+    color: 'var(--kb-text-accent)',
+  }));
+}
+
+/** @returns {Array<Record<string, any>>} */
+function allShortcuts() {
+  return [...SYSTEM_SHORTCUTS, ...derivedAppShortcuts()];
+}
+
 /** The shortcuts this account may add: only places it can open, by the same gate the pages and
  *  Spotlight use (route-access.js); every one while the account isn't known yet. */
 export function offeredShortcuts(user = currentUser()) {
-  return SYSTEM_SHORTCUTS.filter((s) => !s.route || canOpen(s.route, user));
+  return allShortcuts().filter((s) => {
+    if (s.route && !canOpen(s.route, user)) return false;
+    if (user && s.scopes && !s.scopes.some((sc) => hasScope(user.scopes || [], sc))) return false;
+    if (user && s.app === 'kib' && !user.ai?.chat) return false;
+    if (user && s.app === 'cameras' && !user.cameras) return false;
+    return true;
+  });
 }
 
 export function getCustomShortcuts() {
@@ -292,7 +335,7 @@ export function createShortcutElement(shortcut) {
   el.setAttribute('tabindex', '0');
   // a shortcut to one of the places above shows that place's name today, in the reader's language
   // (it kept the name it was saved with: "Activity Monitor" for what is now Performance)
-  const current = SYSTEM_SHORTCUTS.find((s) => s.id === shortcut.id);
+  const current = allShortcuts().find((s) => s.id === shortcut.id);
   const name = current ? current.name : shortcut.name;
   el.title = (current ? current.title : shortcut.title) || name;
   el.dataset.shortcutId = shortcut.id;
@@ -715,7 +758,7 @@ function renderSystemShortcutsList(overlay) {
   container.querySelectorAll('.shortcut-toggle-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const scId = btn.dataset.shortcutId;
-      const scDef = SYSTEM_SHORTCUTS.find((s) => s.id === scId);
+      const scDef = allShortcuts().find((s) => s.id === scId);
       if (!scDef) return;
 
       if (isShortcutActive(scId)) {

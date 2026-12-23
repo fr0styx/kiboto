@@ -1168,7 +1168,7 @@ request and response schemas.
 | `POST` | `/api/v1/notifications/config` | `system:config` | Save notification settings, preserving existing secrets when masked |
 | `GET` | `/api/v1/notifications/frigate` | `system:config` | Frigate's detections as camera alerts (COMP-11): on or off, which objects and cameras |
 | `PUT` | `/api/v1/notifications/frigate` | `system:config` | Put Frigate Events |
-| `POST` | `/api/v1/notifications/frigate/test` | `system:config` | Whether Frigate answers at the saved address, its version and its cameras |
+| `POST` | `/api/v1/notifications/frigate/test` | `system:config` | Whether Frigate answers at the given or saved address, its version and its cameras |
 | `GET` | `/api/v1/notifications/notifications/me` | signed in | This person's own alerts: where they go and which kinds (Batch 6) |
 | `PUT` | `/api/v1/notifications/notifications/me` | signed in | Put My Alerts |
 | `GET` | `/api/v1/notifications/notifications/me/news` | signed in | The person's own news in their bell (notifcv-d): a folder shared with them, files that came in through their upload link |

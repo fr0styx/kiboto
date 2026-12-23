@@ -401,11 +401,14 @@ def get_overview(principal: Any) -> dict[str, Any]:
         job = active_jobs.get(pid)
         running = bool(pair.get("running")) or bool(job and job.get("status") == "running")
         last_result = str(pair.get("last_result") or "")
+        result_code = str(pair.get("last_result_code") or "")
         pair_state = str(pair.get("state") or "new")
         if running:
             status = "syncing"
         elif paused:
             status = "paused"
+        elif _is_blocked_result(last_result, result_code):
+            status = "waiting_drive"
         elif last_result and last_result != "ok":
             status = "error"
         elif pair_state == "active":
@@ -581,6 +584,26 @@ def _safe_move(src: str, dst: str) -> None:
     os.unlink(src)
 
 
+def _is_blocked_result(last_result: str, result_code: str = "") -> bool:
+    if result_code in two_way_sync.BLOCKED_CODES:
+        return True
+    low = (last_result or "").lower()
+    return "disk is asleep" in low or "encrypted folder and is locked" in low or "frozen by the ransomware guard" in low
+
+
+def _strip_bisync_path_suffix(path: str) -> tuple[str, bool]:
+    """Strip rclone bisync .path1/.path2 (or ..path1/..path2) suffix to restore the original filename."""
+    for suffix in ("..path1", "..path2", ".path1", ".path2"):
+        if path.endswith(suffix) and len(path) > len(suffix):
+            return path[: -len(suffix)], True
+    stem, ext = os.path.splitext(path)
+    if ext:
+        for suffix in ("..path1", "..path2", ".path1", ".path2"):
+            if stem.endswith(suffix) and len(stem) > len(suffix):
+                return f"{stem[: -len(suffix)]}{ext}", True
+    return path, False
+
+
 def _unique_copy_path(base_path: str) -> str:
     directory, filename = os.path.split(base_path)
     stem, ext = os.path.splitext(filename)
@@ -680,26 +703,36 @@ def resolve_conflict(conflict_id: str, resolution: str, principal: Any) -> dict[
     nas_real = _checked_conflict_path(raw_nas, principal) if raw_nas else ""
     other_real = _checked_conflict_path(raw_other, principal) if raw_other else ""
 
-    kept_path = nas_real or raw_nas
+    orig_candidate, is_bisync = _strip_bisync_path_suffix(nas_real) if nas_real else ("", False)
+    target_real = _checked_conflict_path(orig_candidate, principal) if (is_bisync and orig_candidate) else nas_real
+
+    kept_path = target_real or nas_real or raw_nas
     if resolution == "keep_nas":
         if not nas_real or not os.path.isfile(nas_real):
             raise FileNotFoundError("The NAS file for this conflict no longer exists on disk.")
         if other_real and other_real != nas_real and os.path.isfile(other_real):
             os.unlink(other_real)
+        if is_bisync and target_real and target_real != nas_real:
+            _safe_move(nas_real, target_real)
+            kept_path = target_real
     elif resolution == "keep_device":
         if not other_real or not os.path.isfile(other_real):
             raise FileNotFoundError("The device or cloud conflict copy no longer exists on disk.")
-        if not nas_real:
+        if not target_real:
             raise ValueError("Conflict is missing a target NAS path.")
-        if other_real != nas_real:
-            _safe_move(other_real, nas_real)
-        kept_path = nas_real
+        if other_real != target_real:
+            _safe_move(other_real, target_real)
+        if is_bisync and nas_real and nas_real != target_real and os.path.isfile(nas_real):
+            os.unlink(nas_real)
+        kept_path = target_real
     elif resolution == "keep_both":
         if not nas_real or not os.path.isfile(nas_real):
             raise FileNotFoundError("The NAS file for this conflict no longer exists on disk.")
         if not other_real or not os.path.isfile(other_real):
             raise FileNotFoundError("The device or cloud conflict copy no longer exists on disk.")
-        dest = _unique_copy_path(nas_real)
+        if is_bisync and target_real and target_real != nas_real:
+            _safe_move(nas_real, target_real)
+        dest = _unique_copy_path(target_real or nas_real)
         checked_dest = _checked_conflict_path(dest, principal)
         if other_real != checked_dest:
             _safe_move(other_real, checked_dest)
@@ -790,6 +823,12 @@ def run_pair(pair_id: str, principal: Any) -> dict[str, Any]:
     if pair_id in two_way_sync._RUNNING:
         raise SyncConflictError("This sync pair is already running.")
 
+    blocked_hit = two_way_sync.blocked_info(pair)
+    if blocked_hit:
+        code, why = blocked_hit
+        two_way_sync.record_blocked(pair, code, why, kind="run")
+        raise SyncConflictError(why)
+
     _record_trigger(pair_id)
     if _in_test_mode():
         return {"status": "queued", "pair_id": pair_id, "simulated": True}
@@ -811,7 +850,7 @@ def preview_pair(pair_id: str, principal: Any) -> dict[str, Any]:
         raise SyncConflictError("This sync pair is currently running.")
     try:
         summary = two_way_sync.preview(pair_id)
-    except two_way_sync.FolderMoved as exc:
+    except (two_way_sync.FolderMoved, two_way_sync.SyncBlocked) as exc:
         raise SyncConflictError(str(exc)) from None
     return {"pair_id": pair_id, **summary}
 
@@ -904,9 +943,10 @@ def retry_failed_pairs(principal: Any) -> dict[str, Any]:
         if not pid:
             continue
         last_result = str(pair.get("last_result") or "")
+        result_code = str(pair.get("last_result_code") or "")
         if pair.get("state") != "active" or paused_map.get(pid) or pid in two_way_sync._RUNNING:
             continue
-        if not last_result or last_result == "ok":
+        if not last_result or last_result == "ok" or _is_blocked_result(last_result, result_code):
             continue
         _record_trigger(pid)
         started.append(pid)

@@ -119,6 +119,7 @@ export const HELPER_OUT = [
   'papers',
   'docs',
   'calendar',
+  'cameras',
   'ask',
   'boxes',
 ];

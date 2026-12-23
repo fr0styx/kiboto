@@ -4032,7 +4032,8 @@ export function closeNotesApp() {
   }
 }
 
-export async function openNotesApp() {
+/** @param {{ action?: string } | null} [opts] */
+export async function openNotesApp(opts = null) {
   const user = currentUser();
   if (!user || !canOpen('notes', user)) return;
   _phoneStep = isPhoneMode() ? 'nav' : 'list';
@@ -4050,6 +4051,9 @@ export async function openNotesApp() {
   applyPendingAppState(DOCK_ID);
   setPhoneStep(_phoneStep);
   await loadOverview();
+  if (opts && typeof opts === 'object' && opts.action === 'new' && isOpen()) {
+    await createNewNote();
+  }
 }
 
 export default { openNotesApp, closeNotesApp };

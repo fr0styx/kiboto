@@ -237,8 +237,9 @@ describe('the household’s apps (stage 3)', () => {
     expect(pinIfRoom('docker:a', 'share_user', seen)).toBe(true);
     expect(storedPins()).toEqual(['fm', 'docker:a', 'management']);
     expect(pinIfRoom('docker:a', 'share_user', seen)).toBe(false); // there already
-    localStorage.setItem(PINS_STORE, JSON.stringify(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']));
-    expect(pinIfRoom('docker:z', 'share_user', new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']))).toBe(false);
+    const full = Array.from({ length: PIN_ROW }, (_, i) => `p${i}`);
+    localStorage.setItem(PINS_STORE, JSON.stringify(full));
+    expect(pinIfRoom('docker:z', 'share_user', new Set(full))).toBe(false);
     localStorage.setItem(PINS_STORE, JSON.stringify(['fm']));
     expect(pinIfRoom('docker:z', 'share_user', new Set(['fm']))).toBe(true);
     expect(storedPins()).toEqual(['fm', 'docker:z']); // no Settings: at the end
