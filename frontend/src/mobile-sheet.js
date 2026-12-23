@@ -49,17 +49,38 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     ly = 0,
     lt = 0,
     dy = 0,
-    vy = 0;
+    vy = 0,
+    sheetHeight = 0,
+    moveRaf = 0,
+    pendingRaw = 0;
 
   const setOp = (v) => {
     if (v) sheetEl.style.setProperty('--kb-sheet-backdrop-opacity', v);
     else sheetEl.style.removeProperty('--kb-sheet-backdrop-opacity');
     if (backdrop) backdrop.style.opacity = v;
   };
+  const cancelMoveRaf = () => {
+    if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
+    moveRaf = 0;
+  };
   const clear = () => {
+    cancelMoveRaf();
     sheetEl.style.transition = '';
     sheetEl.style.transform = '';
     setOp('');
+  };
+  const applyMoveFrame = () => {
+    moveRaf = 0;
+    if (!drag) return;
+    const raw = pendingRaw;
+    if (raw !== 0 && sheetEl.style.transition !== 'none') sheetEl.style.transition = 'none';
+    if (raw < 0) {
+      sheetEl.style.transform = `translateY(${-Math.min(maxOverDragPx, Math.round(-raw * rubberBandFactor))}px)`;
+      setOp('');
+      return;
+    }
+    sheetEl.style.transform = `translateY(${Math.round(raw)}px)`;
+    setOp(Math.max(0, Math.min(1, 1 - raw / (sheetHeight > 0 ? sheetHeight : 280))).toFixed(3));
   };
 
   const onDown = (e) => {
@@ -70,13 +91,15 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
         if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight + 1) return;
       }
     }
+    cancelMoveRaf();
     drag = true;
     captured = false;
     pid = e.pointerId;
     capTarget = e.currentTarget;
     y0 = ly = evY(e);
     t0 = lt = evT(e);
-    dy = vy = 0;
+    dy = vy = pendingRaw = 0;
+    sheetHeight = sheetEl.getBoundingClientRect?.().height || 0;
   };
 
   const onMove = (e) => {
@@ -85,7 +108,6 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
       now = evT(e),
       raw = y - y0,
       dt = now - lt;
-    if (raw !== 0 && sheetEl.style.transition !== 'none') sheetEl.style.transition = 'none';
     if (!captured && raw > 6 && pid !== undefined) {
       captured = true;
       try {
@@ -99,26 +121,24 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     } else if (now - t0 >= 8) {
       vy = raw / (now - t0);
     }
-    if (raw < 0) {
-      dy = 0;
-      sheetEl.style.transform = `translateY(${-Math.min(maxOverDragPx, Math.round(-raw * rubberBandFactor))}px)`;
-      return setOp('');
+    dy = raw < 0 ? 0 : raw;
+    pendingRaw = raw;
+    if (!moveRaf) {
+      if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(applyMoveFrame);
+      else applyMoveFrame();
     }
-    dy = raw;
-    sheetEl.style.transform = `translateY(${Math.round(raw)}px)`;
-    const h = sheetEl.getBoundingClientRect?.().height || 0;
-    setOp(Math.max(0, Math.min(1, 1 - raw / (h > 0 ? h : 280))).toFixed(3));
   };
 
   const onEnd = (e) => {
     if (!drag) return;
+    cancelMoveRaf();
     drag = false;
     captured = false;
     capTarget = null;
     const now = evT(e);
     if (now - lt > 100) vy = 0;
     else if (now - t0 >= 8 && dy > 0) vy = Math.max(vy, dy / (now - t0));
-    const h = sheetEl.getBoundingClientRect?.().height || 0;
+    const h = sheetHeight > 0 ? sheetHeight : sheetEl.getBoundingClientRect?.().height || 0;
     if (
       e.type !== 'pointercancel' &&
       (dy > (h > 0 ? h * dismissRatio : minDismissPx) || (dy >= 16 && vy > velocityThreshold))
@@ -139,6 +159,7 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     el.addEventListener('pointercancel', onEnd, { signal });
   }
   return () => {
+    cancelMoveRaf();
     drag = false;
     ctrl.abort();
   };

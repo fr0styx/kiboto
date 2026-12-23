@@ -27,6 +27,7 @@
 .vapp-find-btn, .vapp-top-status { display: none; }
 .vapp-back[hidden], .vapp-find[hidden], .vapp-find-btn[hidden] { display: none; }
 .vapp-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 18px; outline: none; container: vapp / size; }
+.vapp-section, .vapp-shelf { content-visibility: auto; contain-intrinsic-size: auto 280px; }
 .vapp-section + .vapp-section { margin-top: 18px; }
 .vapp-h { margin: 0 0 8px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text); text-transform: none; }
 .vapp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
@@ -40,6 +41,7 @@
 .vapp-row.is-wide { --vapp-tile: 240px; }
 .vapp-row.is-tall { --vapp-tile: 156px; }
 .vapp-row.is-grid { display: grid; margin: 0; padding: 2px 2px 8px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; overflow: visible; }
+.vapp-row.is-grid > .vapp-item, .vapp-grid .vapp-card { content-visibility: auto; contain-intrinsic-size: auto 260px; }
 /* the browse grids (vidui-b): tall tiles only with real posters, wide for frame grabs; Compact per person */
 .vapp-row.is-grid.is-tall { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .vapp-row.is-grid.is-wide { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
@@ -282,7 +284,7 @@
 .vapp-season[aria-selected="true"] { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.55); color: var(--kb-text-strong); font-weight: 600; }
 .vapp-spoil { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; font-size: var(--kb-fs-xs); color: var(--kb-text); cursor: pointer; }
 .vapp-episodes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--kb-line-8); }
-.vapp-ep { position: relative; display: flex; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--kb-line-8); }
+.vapp-ep { position: relative; display: flex; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--kb-line-8); content-visibility: auto; contain-intrinsic-size: auto 104px; }
 .vapp-ep:hover { background: var(--kb-glaze-12); }
 .vapp-ep-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 6px 10px 6px 6px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .vapp-poster.is-ep { flex: 0 0 160px; width: 160px; margin-bottom: 0; }
@@ -323,7 +325,7 @@
 
 /* the subtitle search over the window */
 .vapp-dialog { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--kb-shade-40); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
-.vapp-dialog-card { width: min(560px, 100%); max-height: 100%; overflow: auto; overscroll-behavior: contain; padding: 16px; border-radius: 14px; background: var(--kb-surface); border: 1px solid var(--kb-line-14); box-shadow: 0 12px 36px var(--kb-shade-40); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.vapp-dialog-card { width: min(560px, 100%); max-height: 100%; overflow: auto; overscroll-behavior: contain; padding: 16px; border-radius: 14px; background: var(--kb-menu-surface); border: 1px solid var(--kb-line-14); box-shadow: 0 12px 36px var(--kb-shade-40); }
 .vsubs-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .vsubs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--kb-line-10); }
 .vsubs-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -333,7 +335,10 @@
    and Household as cards in up to four columns (cards of one column stack) */
 .videos-window.is-vset .vapp-top { display: none; }
 .vset { display: flex; flex-direction: column; gap: 18px; }
-.vset-head { position: sticky; top: -14px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: -14px -16px 0; padding: 12px 16px; border-bottom: 1px solid var(--kb-line-8); background: var(--kb-surface); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.vset-head { position: sticky; top: -14px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: -14px -16px 0; padding: 12px 16px; border-bottom: 1px solid var(--kb-line-8); background: var(--kb-menu-surface); }
+@supports not (content-visibility: auto) {
+  .vapp-section, .vapp-shelf, .vapp-row.is-grid > .vapp-item, .vapp-grid .vapp-card, .vapp-ep { contain: layout style paint; }
+}
 .vset-back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--kb-line-10); border-radius: 10px; background: var(--kb-shade-25); color: var(--kb-text-strong); cursor: pointer; }
 .vset-back svg, .vset-saves svg, .vset-state svg, .vset-btn svg, .vlib-moon, .vlib-more-b svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .vset-title { margin: 0 4px 0 0; font-size: var(--kb-fs-heading); font-weight: 700; color: var(--kb-text-strong); }

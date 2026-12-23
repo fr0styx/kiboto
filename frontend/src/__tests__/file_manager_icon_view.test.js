@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { api } from '../api.js';
 import {
   initFileManager,
   handleFmKeydown,
@@ -223,5 +224,73 @@ describe('File Manager Icon View & Grid Mode', () => {
 
     // Second window reflects icon view as well
     expect(secWinEl.classList.contains('fm-mode-icon')).toBe(true);
+  });
+
+  it('recycles .fm-grid-card DOM nodes and thumbnails by dataset.key across renderCards() calls', () => {
+    const inst = getActiveFmInstance();
+    inst.setViewMode('icon');
+
+    const imgBefore = inst.list.querySelector('.fm-grid-card[data-name="vacation.jpg"] img');
+    const cardBefore = inst.list.querySelector('.fm-grid-card[data-name="vacation.jpg"]');
+    expect(cardBefore).not.toBeNull();
+    expect(cardBefore.dataset.key).toBeTruthy();
+
+    // Selecting and re-rendering reuses the exact same card and img nodes (zero thumbnail re-decode)
+    inst.selectedPaths.add('/mnt/user/vacation.jpg');
+    inst.renderCards();
+
+    const cardAfter = inst.list.querySelector('.fm-grid-card[data-name="vacation.jpg"]');
+    const imgAfter = inst.list.querySelector('.fm-grid-card[data-name="vacation.jpg"] img');
+    expect(cardAfter).toBe(cardBefore);
+    expect(imgAfter).toBe(imgBefore);
+    expect(cardAfter.classList.contains('selected')).toBe(true);
+  });
+
+  it('coalesces handleSearchInput via 50ms micro-debounce when folder has >500 entries', () => {
+    vi.useFakeTimers();
+    try {
+      const inst = getActiveFmInstance();
+      inst.allEntries = Array.from({ length: 600 }, (_, i) => ({
+        name: `item_${i}.txt`,
+        path: `/mnt/user/item_${i}.txt`,
+        is_dir: false,
+        size: 10,
+        mtime: 1700000000,
+      }));
+      inst.applyHidden();
+      const renderSpy = vi.spyOn(inst, 'renderViewport');
+
+      inst.handleSearchInput('item_5');
+      inst.handleSearchInput('item_59');
+      inst.handleSearchInput('item_599');
+      expect(inst.searchQuery).toBe('item_599');
+      expect(renderSpy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(50);
+      expect(renderSpy).toHaveBeenCalledTimes(1);
+      expect(inst.fileList.some((f) => f.name === 'item_599.txt')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('applies immediate optimistic navigation state on loadPath and clears it on failure', async () => {
+    const inst = getActiveFmInstance();
+    let rejectReq;
+    api.get.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectReq = reject;
+        })
+    );
+
+    const pending = inst.loadPath('/mnt/user/SlowFolder');
+    expect(inst.windowEl.classList.contains('fm-navigating')).toBe(true);
+    expect(inst.viewport.getAttribute('aria-busy')).toBe('true');
+
+    rejectReq(new Error('offline'));
+    await pending;
+    expect(inst.windowEl.classList.contains('fm-navigating')).toBe(false);
+    expect(inst.viewport.hasAttribute('aria-busy')).toBe(false);
   });
 });
