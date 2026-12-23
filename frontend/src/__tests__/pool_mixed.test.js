@@ -10,7 +10,8 @@ vi.mock('../toast.js', async (importOriginal) => {
   return { ...mod, showPromptToast: (title, msg, def, onOk) => onOk(globalThis.__mixedAnswers?.shift() ?? '') };
 });
 
-const { mirrorSpace, sizeText, spaceLines, growLines, showLines } = await import('../components/pool-mixed.js');
+const { fits, poolSpace, mirrorSpace, sizeText, spaceLines, growLines, showLines } =
+  await import('../components/pool-mixed.js');
 const { openCreateStoragePoolModal } = await import('../components/chassis-visualizer.js');
 const { bodyHtml, follow } = await import('../components/pool-grow.js');
 
@@ -21,20 +22,80 @@ const SHEET = page.slice(
   page.indexOf('<!-- Rename Storage Pool Modal -->')
 );
 
+const MIB = 1024 * 1024;
+const GIB = 1024 * MIB;
+const OWN = GIB + 32 * MIB; // btrfs's own first pieces on a pool over 50 GiB
+const G = 1e9;
+
+describe('what fits on drives of different sizes, per btrfs profile', () => {
+  // [profile, drives' free bytes, what fits]: the same table as tests/test_poolfix1_btrfs_space.py
+  const table = [
+    ['single', [4 * TB, 4 * TB, 4 * TB], 12 * TB],
+    ['single', [12 * TB, 4 * TB, 6 * TB], 22 * TB],
+    ['raid0', [12 * TB, 4 * TB, 6 * TB], 22 * TB],
+    ['dup', [4 * TB], 2 * TB],
+    ['raid1', [4 * TB, 4 * TB, 4 * TB], 6 * TB],
+    ['raid1', [12 * TB, 4 * TB, 6 * TB], 10 * TB],
+    ['raid1', [12 * TB, 2 * TB], 2 * TB],
+    ['raid1', [1 * TB, 1 * TB, 1 * TB, 1 * TB, 4 * TB], 4 * TB],
+    ['raid1', [4 * TB], 0],
+    ['raid1c3', [4 * TB, 4 * TB, 4 * TB], 4 * TB],
+    ['raid1c3', [12 * TB, 4 * TB, 6 * TB], 4 * TB],
+    ['raid1c3', [4 * TB, 4 * TB, 4 * TB, 4 * TB, 4 * TB], (20 * TB) / 3],
+    ['raid1c4', [12 * TB, 4 * TB, 6 * TB], 0],
+    ['raid1c4', [1 * TB, 1 * TB, 1 * TB, 1 * TB, 4 * TB], (4 * TB) / 3],
+    ['raid10', [12 * TB, 4 * TB, 6 * TB], 10 * TB],
+    ['raid10', [1 * TB, 1 * TB, 1 * TB, 1 * TB, 4 * TB], (8 * TB) / 3],
+    ['raid10', [4 * TB, 4 * TB, 4 * TB, 4 * TB], 8 * TB],
+    ['raid5', [4 * TB, 4 * TB, 4 * TB], 8 * TB],
+    ['raid5', [12 * TB, 4 * TB, 6 * TB], 10 * TB],
+    ['raid6', [1 * TB, 1 * TB, 1 * TB, 1 * TB, 4 * TB], 3 * TB],
+  ];
+  it.each(table)('%s on %j holds %d', (profile, free, held) => {
+    expect(Math.abs(fits(profile, free) - held) / Math.max(held, 1)).toBeLessThan(0.001);
+  });
+
+  it('a profile it does not know: no answer', () => {
+    expect(fits('raid7', [4 * TB, 4 * TB])).toBeNull();
+    expect(fits('RAID1', [4 * TB, 4 * TB])).toBe(4 * TB);
+  });
+
+  it('striped profiles with drives left out wait for the others to come down to them', () => {
+    // three equal drives in raid10: two at a time, all three used in turn
+    expect(Math.abs(fits('raid10', [4 * TB, 4 * TB, 4 * TB]) - 6 * TB) / (6 * TB)).toBeLessThan(0.001);
+    expect(fits('raid10', [4 * TB])).toBe(0);
+    expect(fits('raid6', [4 * TB, 4 * TB])).toBe(0);
+  });
+});
+
 describe('the space of a two-copy btrfs pool', () => {
-  it('equal drives: half of them, nothing left over', () => {
-    expect(mirrorSpace([4 * TB, 4 * TB])).toMatchObject({ usable: 4 * TB, unused: 0 });
-    expect(mirrorSpace([4 * TB, 4 * TB, 4 * TB])).toMatchObject({ usable: 6 * TB, unused: 0 });
+  it("equal drives: half of them, less btrfs's own first pieces", () => {
+    expect(mirrorSpace([4 * TB, 4 * TB])).toMatchObject({ usable: 4 * TB - MIB - OWN, unused: 0 });
+    expect(mirrorSpace([4 * TB, 4 * TB, 4 * TB])).toMatchObject({ unused: 0 });
+    expect(mirrorSpace([4 * TB, 4 * TB, 4 * TB]).usable).toBe(6 * TB - 1.5 * MIB - OWN);
   });
 
   it('mixed drives: the largest pairs with the others', () => {
-    expect(mirrorSpace([12 * TB, 4 * TB, 6 * TB])).toMatchObject({ usable: 10 * TB, unused: 2 * TB, largest: 12 * TB });
-    expect(mirrorSpace([8 * TB, 4 * TB, 4 * TB])).toMatchObject({ usable: 8 * TB, unused: 0 });
-    expect(mirrorSpace([3 * TB, 2 * TB, 2 * TB])).toMatchObject({ usable: 3.5 * TB, unused: 0 });
+    expect(mirrorSpace([12 * TB, 4 * TB, 6 * TB])).toMatchObject({
+      usable: 10 * TB - 2 * MIB - OWN,
+      unused: 2 * TB,
+      largest: 12 * TB,
+    });
+    expect(mirrorSpace([8 * TB, 4 * TB, 4 * TB])).toMatchObject({ usable: 8 * TB - 2 * MIB - OWN, unused: 0 });
+    expect(mirrorSpace([3 * TB, 2 * TB, 2 * TB]).usable).toBe(3.5 * TB - 1.5 * MIB - OWN);
   });
 
   it('one big drive: only as much as the others hold', () => {
-    expect(mirrorSpace([12 * TB, 2 * TB])).toMatchObject({ usable: 2 * TB, unused: 10 * TB });
+    expect(mirrorSpace([12 * TB, 2 * TB])).toMatchObject({ usable: 2 * TB - MIB - OWN, unused: 10 * TB });
+  });
+
+  it('small drives: what the pool really held in a trial (1, 1.5 and 3 GiB: 2.38 GB)', () => {
+    const space = mirrorSpace([GIB, 1.5 * GIB, 3 * GIB]);
+    expect(space.usable).toBe(2.5 * GIB - 2 * MIB - 288 * MIB);
+    expect(Math.abs(space.usable - 2382364672) / 2382364672).toBeLessThan(0.01);
+    expect(spaceLines([GIB, 1.5 * GIB, 3 * GIB])[0]).toContain('about 2.4 GB of space');
+    expect(poolSpace('raid10', [GIB, GIB, GIB, GIB]).usable).toBe(2 * GIB - 2 * MIB - 288 * MIB);
+    expect(poolSpace('raid7', [GIB, GIB]).usable).toBe(0);
   });
 
   it('fewer than two drives give nothing; unknown sizes are left out', () => {
@@ -44,6 +105,8 @@ describe('the space of a two-copy btrfs pool', () => {
   });
 
   it('says sizes as drive labels do', () => {
+    expect(sizeText(2.38 * G)).toBe('2.4 GB');
+    expect(sizeText(12 * G)).toBe('12 GB');
     expect(sizeText(12 * TB)).toBe('12 TB');
     expect(sizeText(1.5 * TB)).toBe('1.5 TB');
     expect(sizeText(500e9)).toBe('500 GB');
