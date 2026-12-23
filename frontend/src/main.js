@@ -18,7 +18,7 @@ import './style.css';
 import { initClientLogger } from './client-logger.js';
 import { startIconizer } from './icons.js';
 import { installDomActions } from './dom-actions.js';
-import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, initResponsiveStyles, isCompact, isPhone } from './device.js';
+import { initResponsiveStyles, isPhone } from './device.js';
 import { installDialogFocusRestore } from './a11y-dialogs.js';
 
 initResponsiveStyles();
@@ -110,36 +110,7 @@ import { initSetupWizardLauncher } from './components/setup-wizard-gate.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { lazyWindow, prefetchWindow, setFallbackPrefetch, whenTextsReady } from './lazy-windows.js';
 import { arbitrateInitialRoute, initRouter } from './router.js';
-let _phoneShellInit = null;
-function ensurePhoneShell() {
-  if (!_phoneShellInit) {
-    _phoneShellInit = import('./components/phone-shell.js')
-      .then((m) => {
-        m.initPhoneShell();
-        return m;
-      })
-      .catch(() => {
-        _phoneShellInit = null;
-        return null;
-      });
-  }
-  return _phoneShellInit;
-}
-function watchPhoneShell(bootImmediate) {
-  if (bootImmediate) {
-    ensurePhoneShell();
-    return;
-  }
-  if (typeof window === 'undefined' || !window.matchMedia) return;
-  const onEnter = (ev) => {
-    if (ev.matches) ensurePhoneShell();
-  };
-  for (const q of [PHONE_QUERY, COMPACT_QUERY, SHORT_TOUCH_QUERY]) {
-    const mq = window.matchMedia(q);
-    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onEnter);
-    else if (typeof mq.addListener === 'function') mq.addListener(onEnter);
-  }
-}
+import { initPhoneShell } from './components/phone-shell.js';
 import { warmPhoneApps } from './components/start/start-button.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
 import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu, before its dialog loads
@@ -607,7 +578,7 @@ document.addEventListener('DOMContentLoaded', () => {
   import('./components/jobs-centre.js').then((m) => m.initJobsCentre()).catch(() => {});
   initDriveHealthLazy();
   if (!phoneBoot) import('./components/getting-started.js').then((m) => m.initGettingStarted()).catch(() => {});
-  watchPhoneShell(phoneBoot || isCompact());
+  initPhoneShell();
   if (!state.isLcdDirect && !state.isVmConsoleDirect) watchServerBuild(); // offer a reload after an update
   // File Explorer loads on first use, or right after the first paint (B6 first-load budget)
   const ensureFiles = lazyWindow({
