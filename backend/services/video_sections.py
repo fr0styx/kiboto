@@ -268,9 +268,7 @@ def _resolution(eps: list[Entry]) -> str:
     return found.most_common(1)[0][0] if found else ""
 
 
-def _episode(
-    e: Entry, places: Places, since: float | None, local_ep: dict[str, Any] | None = None
-) -> dict[str, Any]:
+def _episode(e: Entry, places: Places, since: float | None, local_ep: dict[str, Any] | None = None) -> dict[str, Any]:
     """One episode's row: its card, its own name and picture, length (from the indexer's read when
     nobody played it yet), local .nfo or online air date and summary, and whether it is New."""
     from backend.services import video_meta
