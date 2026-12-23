@@ -139,8 +139,9 @@ class PtyHolder:
     name = "pty"
     survives_restart = False
 
-    def __init__(self, spawn: Callable[[], tuple[int, Any]] | None = None) -> None:
+    def __init__(self, spawn: Callable[[], tuple[int, Any]] | None = None, *, cwd: str = "") -> None:
         self._spawn = spawn
+        self._cwd = cwd
         self.fd = -1
         self.proc: Any = None
         self._stop = asyncio.Event()
@@ -153,7 +154,8 @@ class PtyHolder:
         if spawn is None:
             if settings.test_mode():
                 raise OSError("host shells are not started in test mode")
-            spawn = host_terminal.spawn_shell_pty
+            cwd = self._cwd
+            spawn = (lambda: host_terminal.spawn_shell_pty(cwd=cwd)) if cwd else host_terminal.spawn_shell_pty
         self.fd, self.proc = await asyncio.to_thread(spawn)
         host_terminal.resize_pty(self.fd, cols, rows)
         loop = self._loop = asyncio.get_running_loop()
@@ -420,10 +422,10 @@ def _read_meta() -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def make_host_holder() -> Holder:
+def make_host_holder(cwd: str = "") -> Holder:
     """The holder of a new kept host shell: in the tmux service where it can be had (Kiboto OS with tmux; it outlives
     Kiboto restarts and updates), else in memory."""
-    return TmuxHolder() if term_tmux.usable() else PtyHolder()
+    return TmuxHolder() if (not cwd and term_tmux.usable()) else PtyHolder(cwd=cwd)
 
 
 def make_app_holder(container_id: str, shell: str, user: str = "") -> Holder:
@@ -907,19 +909,49 @@ class Broker:
             n += await self.end(sid, reason, by_id=by_id, by_name=by_name, ip=ip)
         return n
 
+    async def _disconnect_viewer(self, v: Viewer, reason: str = "signed_out") -> None:
+        if v.close_with is not None:
+            return
+        v.detach_reason = reason
+        v.close_with = (1008, "Session ended")
+        v.wake.set()
+
     def end_signed_out(self, user_id: str) -> int:
         """users_db's hook after a person's sign-ins were ended (sign out everywhere, a lost device, a new password),
-        called from a worker thread: their host sessions end, except one a still signed-in browser shows."""
+        called from a worker thread: all of their kept sessions (host, container, light) end unless shown by a still
+        signed-in browser, and any revoked viewers are actively disconnected."""
         loop = self._loop
         if loop is None or not self.sessions:
             return 0
-        doomed = []
+        doomed: list[str] = []
+        revoked_viewers: list[Viewer] = []
+        token_ok: dict[str, bool] = {}
+
+        def _is_ok(tok: str) -> bool:
+            if not tok:
+                return False
+            if tok not in token_ok:
+                token_ok[tok] = bool(self.signed_in(tok))
+            return token_ok[tok]
+
         for s in list(self.sessions.values()):
-            if s.owner_id != user_id or s.kind != "host" or s.ended or not s.started:
+            if s.owner_id != user_id or s.ended or not s.started:
                 continue
-            if any(v.sign_in_token and self.signed_in(v.sign_in_token) for v in list(s.viewers.values())):
+            viewers = list(s.viewers.values())
+            alive_viewer = False
+            session_revoked: list[Viewer] = []
+            for v in viewers:
+                if v.sign_in_token and _is_ok(v.sign_in_token):
+                    alive_viewer = True
+                elif v.sign_in_token:
+                    session_revoked.append(v)
+            if alive_viewer:
+                revoked_viewers.extend(session_revoked)
                 continue
             doomed.append(s.id)
+        for v in revoked_viewers:
+            with contextlib.suppress(RuntimeError):
+                asyncio.run_coroutine_threadsafe(self._disconnect_viewer(v), loop)
         for sid in doomed:
             with contextlib.suppress(RuntimeError):  # the loop has stopped: the process is ending anyway
                 asyncio.run_coroutine_threadsafe(self.end(sid, "signed_out_everywhere"), loop)
@@ -1090,12 +1122,19 @@ class Broker:
             entry[2] = self.clock() + RESUME_SECONDS
 
     def take_resume(self, token: str, user_id: str, session_id: str) -> bool:
-        """Used up: True when it was this person's for this session, its screen has gone and it is still in time."""
-        entry = self.resume.pop(str(token or ""), None)
+        """Used up: True when it was this person's for this session, its screen has gone and it is still in time.
+        Does not burn the token if the old screen has not finished closing yet (brief half-open network drop)."""
+        key = str(token or "")
+        entry = self.resume.get(key)
         if entry is None:
             return False
         who, sid, until = entry
-        return who == user_id and sid == session_id and until != math.inf and until >= self.clock()
+        if who != user_id or sid != session_id:
+            return False
+        if until == math.inf:
+            return False
+        self.resume.pop(key, None)
+        return until >= self.clock()
 
     # ---- timers ----
 
@@ -1117,6 +1156,7 @@ class Broker:
         cfg = await asyncio.to_thread(self.load_settings)
         now = self.clock()
         owners: dict[str, bool] = {}
+        tokens_ok: dict[str, bool] = {}
         for s in list(self.sessions.values()):
             if not s.started or s.ended:
                 continue
@@ -1133,10 +1173,21 @@ class Broker:
                     self._note(v, {"type": "ending", "in_s": left, "reason": "life_limit"})
             idle = int(cfg.get("idle_timeout_seconds") or host_terminal.DEFAULT_IDLE_TIMEOUT)
             for v in list(s.viewers.values()):
-                if v.close_with is None and now - v.last_input >= idle:
+                if v.close_with is not None:
+                    continue
+                if v.sign_in_token:
+                    if v.sign_in_token not in tokens_ok:
+                        tokens_ok[v.sign_in_token] = await asyncio.to_thread(self.signed_in, v.sign_in_token)
+                    if not tokens_ok[v.sign_in_token]:
+                        v.detach_reason = "signed_out"
+                        v.close_with = (1008, "Session ended")
+                        v.wake.set()
+                        continue
+                if now - v.last_input >= idle:
                     v.detach_reason = "idle"
                     self._note(v, {"type": "idle", "minutes": max(1, round(idle / 60))})
                     v.close_with = (4000, "Closed after a time without typing")
+                    v.wake.set()
 
     def _why_end(self, s: Session, cfg: dict[str, Any], owner_ok: bool, now: float) -> str:
         if not owner_ok:

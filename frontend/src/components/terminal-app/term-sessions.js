@@ -30,6 +30,7 @@ const REASONS = {
   app_stopped: () => t('tsess.r_app_stopped', 'The app stopped.'),
   kiboto_restarted: () => t('tsess.r_kiboto_restarted', 'Kiboto restarted.'),
   machine_restarted: () => t('tsess.r_machine_restarted', 'This Kiboto restarted.'),
+  ended_away: () => t('tsess.r_ended_away', 'The session ended while Kiboto was away.'),
 };
 
 /** Why a session ended, in words. */

@@ -13719,10 +13719,12 @@
      "language": {
       "enum": [
        "json",
+       "jsonc",
        "yaml",
        "toml",
        "xml",
-       "ini"
+       "ini",
+       "systemd"
       ],
       "title": "Language",
       "type": "string"

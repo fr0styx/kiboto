@@ -1161,21 +1161,7 @@ async def _authenticate_ws(websocket: WebSocket, required_scopes: tuple = ("cont
     if page_key.websocket_refused(token, is_cookie_auth):
         return None  # a sign-in cookie alone opens no terminal: the page asks for a ticket (ADR 0025)
 
-    from backend.users_db import validate_scoped_api_token, validate_user_session
-
-    sess = get_current_session(token)
-    if not sess:
-        sess = validate_user_session(token)
-    if not sess:
-        api_tok = validate_scoped_api_token(token)
-        if api_tok:
-            sess = {
-                "user_id": api_tok.get("user_id"),
-                "username": api_tok.get("username"),
-                "role_id": api_tok.get("role_id"),
-                "scopes": api_tok.get("scopes", []),
-                "is_api_token": True,
-            }
+    sess = await asyncio.to_thread(get_current_session, token)
     if not sess:
         return None
 
