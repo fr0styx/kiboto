@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person
 from backend.errors import ApiError
+from backend.rate_limit import rate_limit
 from backend.services import calendar_store as cs
 from backend.services import papers_mail as mail
 from backend.services import papers_store as store
@@ -19,6 +20,10 @@ from backend.services import papers_store as store
 from .papers import WRITE
 
 router = APIRouter(prefix="/papers/mail", tags=["Papers"])
+
+FOLDERS_LIMIT = Depends(rate_limit("papers.mail_folders", 15, 300))
+ADD_LIMIT = Depends(rate_limit("papers.mail_add", 10, 600))
+CHECK_LIMIT = Depends(rate_limit("papers.mail_check", 10, 300))
 
 
 class MailboxIn(BaseModel):
@@ -73,7 +78,7 @@ async def list_mailboxes(principal: AuthenticatedPrincipal = Depends(get_current
     return {"mailboxes": boxes, "allowed": who.kind != "kid", **mail.limits()}
 
 
-@router.post("/folders", dependencies=[WRITE])
+@router.post("/folders", dependencies=[WRITE, FOLDERS_LIMIT])
 async def try_mailbox(
     req: MailboxTryIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:
@@ -84,7 +89,7 @@ async def try_mailbox(
     return await _run(who, mail.try_mailbox, data, box_id)
 
 
-@router.post("/accounts", status_code=201, dependencies=[WRITE])
+@router.post("/accounts", status_code=201, dependencies=[WRITE, ADD_LIMIT])
 async def add_mailbox(
     req: MailboxIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:
@@ -112,7 +117,7 @@ async def remove_mailbox(
     return {"ok": True}
 
 
-@router.post("/accounts/{mailbox_id}/check", dependencies=[WRITE])
+@router.post("/accounts/{mailbox_id}/check", dependencies=[WRITE, CHECK_LIMIT])
 async def check_mailbox(
     mailbox_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:

@@ -193,7 +193,13 @@ class Person:
     colour: int
     sel: tuple[int, int] = (0, 0)
     dropped: bool = False
+    close_code: int = 4408
+    close_reason: str = "Fell behind"
     out: asyncio.Queue[dict[str, Any] | None] = field(default_factory=lambda: asyncio.Queue(MAX_QUEUE))
+
+    @property
+    def client_key(self) -> tuple[str, str]:
+        return (self.user_id, self.ck)
 
     def card(self) -> dict[str, Any]:
         return {"cid": self.cid, "name": self.name, "colour": self.colour, "sel": list(self.sel)}
@@ -211,9 +217,9 @@ class Room:
     rev: int = 0
     saved: bytes = b""
     saved_rev: int = 0
-    history: list[tuple[Op, str, int]] = field(default_factory=list)
+    history: list[tuple[Op, tuple[str, str], int]] = field(default_factory=list)
     people: dict[str, Person] = field(default_factory=dict)
-    seqs: dict[str, int] = field(default_factory=dict)
+    seqs: dict[tuple[str, str], int] = field(default_factory=dict)
     disk_changed: bool = False
     saving: bool = False
     watcher: asyncio.Task | None = None
@@ -271,7 +277,7 @@ class Room:
         out: list[dict[str, Any]] = []
         for i, (op, ck, _seq) in enumerate(self.history[since - self.first_rev :]):
             rev = since + i + 1
-            out.append({"t": "ack", "rev": rev} if ck == person.ck else {"t": "op", "rev": rev, "op": op})
+            out.append({"t": "ack", "rev": rev} if ck == person.client_key else {"t": "op", "rev": rev, "op": op})
         return out
 
     def edit(self, person: Person, rev: Any, raw: Any, seq: Any, sel: Any) -> tuple[Op, int] | None:
@@ -281,7 +287,7 @@ class Room:
             raise OpError("unknown revision")
         if isinstance(seq, bool) or not isinstance(seq, int):
             raise OpError("bad sequence")
-        if seq <= self.seqs.get(person.ck, 0):
+        if seq <= self.seqs.get(person.client_key, 0):
             return None
         op = parse(raw)
         base, _after = lengths(op)
@@ -297,8 +303,8 @@ class Room:
             raise OpError("too long")
         self.doc = new_doc
         self.rev += 1
-        self.seqs[person.ck] = seq
-        self.history.append((op, person.ck, seq))
+        self.seqs[person.client_key] = seq
+        self.history.append((op, person.client_key, seq))
         if len(self.history) > MAX_HISTORY:
             del self.history[: len(self.history) - MAX_HISTORY]
         for other in self.people.values():
@@ -370,16 +376,22 @@ def open_room(path: str, make: Callable[[], Room]) -> Room:
     return room
 
 
-def leave(room: Room, person: Person) -> bool:
-    """Takes a person out (if still in); True when the room is now empty and gone."""
-    room.people.pop(person.cid, None)
+def close_if_empty(room: Room) -> bool:
+    """Removes an empty room from ROOMS and cancels its watcher if running."""
     if room.people:
         return False
     if ROOMS.get(room.path) is room:
         del ROOMS[room.path]
     if room.watcher is not None:
         room.watcher.cancel()
+        room.watcher = None
     return True
+
+
+def leave(room: Room, person: Person) -> bool:
+    """Takes a person out (if still in); True when the room is now empty and gone."""
+    room.people.pop(person.cid, None)
+    return close_if_empty(room)
 
 
 def reset_for_tests() -> None:

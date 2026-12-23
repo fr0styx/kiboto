@@ -669,3 +669,90 @@ def test_the_others_see_a_display_name(monkeypatch):
 
     monkeypatch.setattr(users_db, "get_user_by_id", broken)
     assert editor_live._shown_name(p) == "sam"
+
+
+def test_client_key_is_scoped_by_user_id_in_room_and_websocket(live):
+    # Room unit check: same ck for two different users does not collide in seqs or replay
+    room = _room("hello")
+    sam_p = room.add("c1", "shared-ck-1234", "u-sam", "sam")
+    alex_p = room.add("c2", "shared-ck-1234", "u-alex", "alex")
+    assert room.edit(sam_p, 0, [5, "1"], 1, None) == ([5, "1"], 1)
+    assert room.edit(alex_p, 1, [6, "2"], 1, None) == ([6, "2"], 2)  # seq=1 not dropped by Sam's seq=1
+    assert room.replay(sam_p, 0) == [{"t": "ack", "rev": 1}, {"t": "op", "rev": 2, "op": [6, "2"]}]
+    assert room.replay(alex_p, 0) == [{"t": "op", "rev": 1, "op": [5, "1"]}, {"t": "ack", "rev": 2}]
+
+    # WebSocket check: Alex joining with Sam's ck must NOT kick Sam
+    url = "/api/fs/editor/live/ws"
+    live.who["p"] = _principal("shares:user_write", username="sam")
+    with live.client.websocket_connect(url) as sam:
+        sam.send_json({"t": "join", "path": str(live.target), "ck": "shared-ck-1234"})
+        assert sam.receive_json()["t"] == "hello"
+        live.who["p"] = _principal("shares:user_write", username="alex")
+        with live.client.websocket_connect(url) as alex:
+            alex.send_json({"t": "join", "path": str(live.target), "ck": "shared-ck-1234"})
+            assert alex.receive_json()["t"] == "hello"
+            people = _until(sam, "people")["people"]
+            assert len(people) == 2
+
+
+def test_failed_join_does_not_leak_empty_room_or_watcher(live, monkeypatch):
+    monkeypatch.setattr(rooms, "MAX_PEOPLE", 0)
+    with live.client.websocket_connect("/api/fs/editor/live/ws") as ws:
+        ws.send_json({"t": "join", "path": str(live.target), "ck": "ck-sam-0001"})
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+    assert exc.value.code == editor_live.CLOSE_FULL
+    assert rooms.ROOMS == {}
+
+
+def test_editor_live_rechecks_session_on_action_and_periodically(live, monkeypatch):
+    active_sessions: dict[str, dict] = {
+        "sess-live-1": {
+            "user_id": "u-sam",
+            "username": "sam",
+            "role_id": "share_user",
+            "scopes": ["shares:user_write"],
+        }
+    }
+    held_state: dict[str, tuple[int, str] | None] = {"why": None}
+
+    async def real_principal(ws):
+        ws.state.recheck_token = "sess-live-1"
+        return _principal("shares:user_write", username="sam")
+
+    async def fake_held(ws, sess):
+        return held_state["why"]
+
+    monkeypatch.setattr(editor_live, "_principal", real_principal)
+    monkeypatch.setattr(editor_live, "get_current_session", lambda tok: active_sessions.get(tok))
+    monkeypatch.setattr(editor_live, "websocket_held_back", fake_held)
+    monkeypatch.setattr(editor_live, "RECHECK_S", 10.0)
+
+    # 1. Revoked session closes socket immediately on save (file untouched)
+    with live.client.websocket_connect("/api/fs/editor/live/ws") as ws:
+        ws.send_json({"t": "join", "path": str(live.target), "ck": "ck-sam-0001"})
+        assert ws.receive_json()["t"] == "hello"
+        ws.send_json({"t": "op", "rev": 0, "op": ["X", 10], "seq": 1, "sel": [1, 1]})
+        assert _until(ws, "ack")["rev"] == 1
+        active_sessions.clear()
+        ws.send_json({"t": "save"})
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 1008
+    assert live.target.read_bytes() == b"milk\r\neggs\r\n"
+
+    # 2. Periodic recheck closes idle socket when session becomes locked
+    active_sessions["sess-live-1"] = {
+        "user_id": "u-sam",
+        "username": "sam",
+        "role_id": "share_user",
+        "scopes": ["shares:user_write"],
+    }
+    monkeypatch.setattr(editor_live, "RECHECK_S", 0.05)
+    with live.client.websocket_connect("/api/fs/editor/live/ws") as ws:
+        ws.send_json({"t": "join", "path": str(live.target), "ck": "ck-sam-0001"})
+        assert ws.receive_json()["t"] == "hello"
+        held_state["why"] = (4423, "session_locked")
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 4423

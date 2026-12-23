@@ -80,8 +80,18 @@ def run(cmd: list[str], feed: str | None = None, timeout: float = 60) -> tuple[i
             cmd, input=feed, capture_output=True, text=True, timeout=timeout, check=False
         )
         return done.returncode, done.stdout or "", (done.stderr or "").strip()
+    except subprocess.TimeoutExpired as e:
+        logger.debug("[Key] command timed out: %s", e)
+        return 127, "", "command timed out"
+    except FileNotFoundError as e:
+        logger.debug("[Key] command not found: %s", e)
+        return 127, "", "command not found"
+    except PermissionError as e:
+        logger.debug("[Key] command permission denied: %s", e)
+        return 127, "", "permission denied"
     except (OSError, subprocess.SubprocessError) as e:
-        return 127, "", str(e)
+        logger.debug("[Key] command failed: %s", e)
+        return 127, "", "command failed"
 
 
 def _path(name: str) -> str:

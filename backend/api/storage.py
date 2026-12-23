@@ -2323,7 +2323,8 @@ def start_btrfs_balance(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        logger.warning("[StorageAPI] Btrfs balance start failed for %s: %s", pool_id, one_line(str(e)))
+        raise HTTPException(status_code=409, detail="Could not start Btrfs balance.") from e
     res["editable"] = True
     log_security_event(
         "storage.btrfs_balance",
@@ -2354,7 +2355,8 @@ def cancel_btrfs_balance(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        logger.warning("[StorageAPI] Btrfs balance cancel failed for %s: %s", pool_id, one_line(str(e)))
+        raise HTTPException(status_code=409, detail="Could not cancel Btrfs balance.") from e
     res["editable"] = True
     log_security_event(
         "storage.btrfs_balance_cancel",

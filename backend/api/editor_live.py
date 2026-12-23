@@ -49,6 +49,7 @@ from backend.services import editor_rooms as rooms
 router = APIRouter(tags=["Editor"])
 
 WATCH_S = 3.0
+RECHECK_S = 15.0
 JOIN_S = 15.0
 MAX_MESSAGE = 16 * 1024 * 1024  # a whole 2 MB file pasted at once, JSON-escaped
 CLOSE_BAD = 4400
@@ -77,7 +78,32 @@ async def _principal(websocket: WebSocket) -> Any:
     principal = AuthenticatedPrincipal(sess)
     if not principal.has_any_scope(*WRITE_SCOPES):
         return None
-    return await websocket_held_back(websocket, sess) or principal
+    held = await websocket_held_back(websocket, sess)
+    if held:
+        return held
+    recheck_token = (str(sess.get("source_token") or "") or cookie) if ticket else cookie
+    if hasattr(websocket, "state"):
+        websocket.state.recheck_token = recheck_token
+    return principal
+
+
+async def _still_allowed(
+    websocket: WebSocket, principal: AuthenticatedPrincipal
+) -> tuple[AuthenticatedPrincipal, None] | tuple[None, tuple[int, str]]:
+    """Re-verifies the underlying session and session_hold for an open socket."""
+    token = getattr(getattr(websocket, "state", None), "recheck_token", "") or ""
+    if not token:
+        return principal, None
+    sess = await asyncio.to_thread(get_current_session, token)
+    if not sess:
+        return None, (1008, "Session ended")
+    current = AuthenticatedPrincipal(sess)
+    if current.user_id != principal.user_id or not current.has_any_scope(*WRITE_SCOPES):
+        return None, (CLOSE_REFUSED, "Unauthorized")
+    held = await websocket_held_back(websocket, sess)
+    if held:
+        return None, held
+    return current, None
 
 
 def _sig(target: str) -> tuple[int, int] | None:
@@ -107,9 +133,11 @@ async def _watch(room: rooms.Room) -> None:
         _drop_slow(room, room.send({"t": "disk"}))
 
 
-def _drop(room: rooms.Room, person: rooms.Person) -> None:
+def _drop(room: rooms.Room, person: rooms.Person, code: int = CLOSE_SLOW, reason: str = "Fell behind") -> None:
     """Lets a person go: their socket is closed by its writer, which this wakes."""
     person.dropped = True
+    person.close_code = code
+    person.close_reason = reason
     room.people.pop(person.cid, None)
     with contextlib.suppress(asyncio.QueueFull):  # a full queue: the writer is busy and sees it next
         person.out.put_nowait(None)
@@ -138,10 +166,7 @@ async def _make_room(target: str, principal: AuthenticatedPrincipal) -> rooms.Ro
             sig=(res.mtime_ns, res.size),
         )
 
-    room = rooms.open_room(target, make)
-    if room.watcher is None:
-        room.watcher = asyncio.create_task(_watch(room))
-    return room
+    return rooms.open_room(target, make)
 
 
 def _shown_name(principal: AuthenticatedPrincipal) -> str:
@@ -164,10 +189,18 @@ async def _join(websocket: WebSocket, principal: AuthenticatedPrincipal) -> tupl
         raise rooms.OpError("bad client key")
     target = await asyncio.to_thread(live_target, msg["path"], principal)
     room = rooms.room_for(target) or await _make_room(target, principal)
-    for old in [p for p in room.people.values() if p.ck == ck]:
-        _drop(room, old)  # the same tab again: its last socket is gone
-    name = await asyncio.to_thread(_shown_name, principal)
-    person = room.add(secrets.token_urlsafe(6), ck, principal.user_id, name)
+    joined = False
+    try:
+        for old in [p for p in room.people.values() if p.user_id == principal.user_id and p.ck == ck]:
+            _drop(room, old)  # the same tab again: its last socket is gone
+        name = await asyncio.to_thread(_shown_name, principal)
+        person = room.add(secrets.token_urlsafe(6), ck, principal.user_id, name)
+        joined = True
+    finally:
+        if not joined:
+            rooms.close_if_empty(room)
+    if room.watcher is None:
+        room.watcher = asyncio.create_task(_watch(room))
     first: list[dict[str, Any]] = []
     since = msg.get("rev")
     resumed = room.replay(person, since) if msg.get("room") == room.id and isinstance(since, int) else None
@@ -194,7 +227,20 @@ async def _writer(websocket: WebSocket, person: rooms.Person) -> None:
         await websocket.send_text(json.dumps(msg))
     if person.dropped:
         with contextlib.suppress(RuntimeError, OSError):  # already closed by the browser
-            await websocket.close(code=CLOSE_SLOW, reason="Fell behind")
+            await websocket.close(code=person.close_code, reason=person.close_reason)
+
+
+async def _recheck_loop(
+    websocket: WebSocket, room: rooms.Room, person: rooms.Person, principal: AuthenticatedPrincipal
+) -> None:
+    while not person.dropped:
+        await asyncio.sleep(RECHECK_S)
+        if person.dropped:
+            return
+        _current, close_why = await _still_allowed(websocket, principal)
+        if close_why is not None:
+            _drop(room, person, code=close_why[0], reason=close_why[1])
+            return
 
 
 async def _save(room: rooms.Room, person: rooms.Person, principal: AuthenticatedPrincipal, msg: dict) -> None:
@@ -303,12 +349,22 @@ async def editor_live_socket(websocket: WebSocket) -> None:
         rooms.tell(person, msg)
     room.send({"t": "people", "people": room.cards()}, but=person)
     writer = asyncio.create_task(_writer(websocket, person))
+    checker = asyncio.create_task(_recheck_loop(websocket, room, person, principal))
     try:
         while not person.dropped:
             text = await websocket.receive_text()
             if len(text) > MAX_MESSAGE:
                 raise rooms.OpError("message too long")
-            await _handle(room, person, principal, json.loads(text))
+            parsed = json.loads(text)
+            if isinstance(parsed, dict) and parsed.get("t") in ("op", "save", "reload"):
+                current, close_why = await _still_allowed(websocket, principal)
+                if close_why is not None or current is None:
+                    code, reason = close_why or (1008, "Session ended")
+                    with contextlib.suppress(RuntimeError, OSError):
+                        await websocket.close(code=code, reason=reason)
+                    break
+                principal = current
+            await _handle(room, person, principal, parsed)
     except (rooms.OpError, ValueError) as exc:
         logger.info("[Editor] Live edit refused for %s: %s", one_line(principal.username), one_line(exc))
         with contextlib.suppress(RuntimeError, OSError):  # already closed by the browser
@@ -316,6 +372,7 @@ async def editor_live_socket(websocket: WebSocket) -> None:
     except (WebSocketDisconnect, RuntimeError) as exc:
         logger.debug("[Editor] Live edit socket of %s closed: %s", one_line(principal.username), type(exc).__name__)
     finally:
+        checker.cancel()
         writer.cancel()
         if not rooms.leave(room, person):
             room.send({"t": "people", "people": room.cards()})

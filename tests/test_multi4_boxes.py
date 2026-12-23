@@ -433,3 +433,19 @@ def test_the_new_routes_are_described(client, auth_headers):
     client.cookies.clear()
     assert client.post("/api/auth/box-session/confirm", json={}, headers=ORIGIN).status_code == 401
     assert PASSWORD
+
+
+def test_box_session_covers_light_containers_and_locked_notes():
+    sess = {"from_box": "box-a"}
+    # ANY: container screen and desktop refused for all methods
+    for method in ("GET", "POST", "DELETE"):
+        assert box_session.refused(method, "/api/containers/dev/screen", sess) is True
+        assert box_session.refused(method, "/api/containers/dev/screen/token", sess) is True
+        assert box_session.refused(method, "/api/containers/dev/screen/ws", sess) is True
+        assert box_session.refused(method, "/api/containers/dev/desktop", sess) is True
+    # CHANGES: container mutations and locked notes mutations refused, container list read allowed
+    assert box_session.refused("GET", "/api/containers", sess) is False
+    assert box_session.refused("POST", "/api/containers", sess) is True
+    assert box_session.refused("DELETE", "/api/containers/dev", sess) is True
+    assert box_session.refused("POST", "/api/notes/locked/nb1/open", sess) is True
+    assert box_session.refused("POST", "/api/notes/locked/nb1/lock", sess) is True

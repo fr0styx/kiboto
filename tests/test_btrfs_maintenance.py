@@ -190,3 +190,36 @@ def test_btrfs_maintenance_host_door_and_api_routes(client, auth_headers, monkey
         == 403
     )
     assert client.post("/api/storage/pools/media/btrfs-balance/cancel", headers=auth_headers).status_code == 403
+
+
+def test_btrfs_balance_runtime_errors_do_not_expose_raw_exception(client, auth_headers, monkeypatch):
+    from backend.hardware.pal import btrfs_maintenance as bm
+    from backend.hardware.pal.base import PlatformCapabilities, PlatformType
+
+    class FakeAdapter:
+        def get_platform_type(self):
+            return PlatformType.GENERIC_LINUX
+
+        def get_capabilities(self):
+            return PlatformCapabilities(
+                platform=PlatformType.GENERIC_LINUX,
+                is_observer_mode=False,
+                can_create_pools=True,
+                can_delete_pools=True,
+                can_manage_shares=True,
+            )
+
+    monkeypatch.setattr("backend.api.storage.get_storage_platform", lambda: FakeAdapter())
+    monkeypatch.setattr(
+        bm, "start_balance", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("secret_internal_trace"))
+    )
+    monkeypatch.setattr(
+        bm, "cancel_balance", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("secret_cancel_trace"))
+    )
+
+    r_start = client.post(
+        "/api/storage/pools/media/btrfs-balance", json={"dusage": 50, "musage": 50}, headers=auth_headers
+    )
+    assert r_start.status_code == 409 and "secret_internal_trace" not in r_start.text
+    r_cancel = client.post("/api/storage/pools/media/btrfs-balance/cancel", headers=auth_headers)
+    assert r_cancel.status_code == 409 and "secret_cancel_trace" not in r_cancel.text

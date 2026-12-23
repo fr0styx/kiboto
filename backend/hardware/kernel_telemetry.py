@@ -23,7 +23,8 @@ def get_categorized_dmesg(max_lines: int = 300) -> dict[str, Any]:
     try:
         got = door.via("diagnostics.dmesg", dmesg_here, max_lines=int(max_lines))
     except (OSError, RuntimeError, ValueError) as e:
-        return {"available": False, "error": str(e), "alerts": [], "recent_lines": []}
+        logger.debug("[DIAGNOSTICS] dmesg door call failed: %s", e)
+        return {"available": False, "error": "dmesg unavailable", "alerts": [], "recent_lines": []}
     return (
         got if isinstance(got, dict) else {"available": False, "error": "no answer", "alerts": [], "recent_lines": []}
     )
@@ -57,9 +58,15 @@ def dmesg_here(max_lines: int = 300) -> dict[str, Any]:
             )
             if fallback.returncode == 0 and fallback.stdout:
                 lines = fallback.stdout.strip().splitlines()
-    except (subprocess.TimeoutExpired, FileNotFoundError, PermissionError) as e:
-        logger.debug(f"[DIAGNOSTICS] dmesg collection skipped: {e}")
-        return {"available": False, "error": str(e), "alerts": [], "recent_lines": []}
+    except subprocess.TimeoutExpired as e:
+        logger.debug("[DIAGNOSTICS] dmesg collection skipped: %s", e)
+        return {"available": False, "error": "dmesg timed out", "alerts": [], "recent_lines": []}
+    except FileNotFoundError as e:
+        logger.debug("[DIAGNOSTICS] dmesg collection skipped: %s", e)
+        return {"available": False, "error": "dmesg not found", "alerts": [], "recent_lines": []}
+    except PermissionError as e:
+        logger.debug("[DIAGNOSTICS] dmesg collection skipped: %s", e)
+        return {"available": False, "error": "dmesg permission denied", "alerts": [], "recent_lines": []}
 
     error_patterns = [
         re.compile(r"(thermal|throttl|overheat|cpu\d+: core temperature above threshold)", re.IGNORECASE),
@@ -344,7 +351,8 @@ def get_media_slots_telemetry() -> dict[str, Any]:
             "copy_active": getattr(Z_STATE, "copy_active", False),
         }
     except Exception as e:
-        return {"error": str(e)}
+        logger.debug("[DIAGNOSTICS] media slots telemetry failed: %s", e)
+        return {"error": "media slots telemetry unavailable"}
 
 
 def collect_kernel_telemetry() -> dict[str, Any]:

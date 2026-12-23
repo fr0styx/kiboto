@@ -144369,12 +144369,19 @@
      },
      "422": {
       "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
      }
     },
     "summary": "Add Mailbox",
     "tags": [
      "Papers"
     ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 600
+    },
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
@@ -144530,12 +144537,19 @@
      },
      "422": {
       "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
      }
     },
     "summary": "Check Mailbox",
     "tags": [
      "Papers"
     ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 300
+    },
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
@@ -144577,12 +144591,19 @@
      },
      "422": {
       "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
      }
     },
     "summary": "Try Mailbox",
     "tags": [
      "Papers"
     ],
+    "x-rate-limit": {
+     "requests": 15,
+     "seconds": 300
+    },
     "x-required-scopes": [
      "system:config",
      "shares:user_write"

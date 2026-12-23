@@ -1197,3 +1197,39 @@ def test_address_lists_and_client_ids():
     client, secret = _app()
     assert sso_clients.secret_ok(client, secret) and not sso_clients.secret_ok(client, "")
     assert "secret_sha256" in client and secret not in json.dumps(client)
+
+
+def test_unconfirmed_cross_box_session_is_refused_in_authorize_and_continue(shared):
+    from backend import box_session, users_db
+
+    tc = _tc()
+    client, _ = _app()
+    user, key = _person(tc)
+    # Mark this session as opened from another box and not yet locally confirmed
+    sess_cookie = tc.cookies.get("kiboto_session") or ""
+    assert sess_cookie
+    token_hash = hashlib.sha256(sess_cookie.encode("utf-8")).hexdigest()
+    with users_db.users_db_session(None) as conn:
+        conn.execute("UPDATE sessions SET from_box = 'box-a' WHERE session_id_hash = ?", (token_hash,))
+    with users_db._SESSION_CACHE_LOCK:
+        users_db._SESSION_CACHE.clear()
+
+    # 1. /sso/authorize must NOT render Continue-as; redirects to local sign-in with signin=1
+    r = tc.get("/sso/authorize", params=_q(client), follow_redirects=False)
+    assert r.status_code == 303
+    loc = r.headers["location"]
+    assert "sso_return=" in loc and "signin=1" in loc
+
+    # 2. prompt=none must return login_required
+    r_none = tc.get("/sso/authorize", params=_q(client, prompt="none"), follow_redirects=False)
+    assert r_none.status_code == 303 and "error=login_required" in r_none.headers["location"]
+
+    # 3. Direct POST /sso/authorize/continue must return 403 box_session_confirm
+    ticket, _ = sso_store.put_request(client["client_id"], _q(client))
+    csrf = sso_store.new_csrf(ticket, str(user["id"]))
+    r_cont = tc.post(
+        "/sso/authorize/continue",
+        json={"ticket": ticket, "csrf": csrf},
+        headers={"Origin": ORIGIN, "X-Kiboto-Page": key},
+    )
+    assert r_cont.status_code == 403 and r_cont.json()["error"] == box_session.CONFIRM

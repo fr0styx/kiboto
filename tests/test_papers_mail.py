@@ -73,6 +73,7 @@ def imap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     server = FakeImap(box, cert, tls=True)
     monkeypatch.setattr(mail, "_tls", lambda: client_context(cert[0]))
     monkeypatch.setattr(ssrf_guard, "validate_mail_host", lambda host: (True, ""))
+    monkeypatch.setattr(ssrf_guard, "resolve_away_from_here", lambda host: (["127.0.0.1"], ""))
     yield box, server
     server.close()
 
@@ -298,6 +299,7 @@ def test_starttls_and_a_password_with_umlauts(papers, tmp_path, monkeypatch):
     server = FakeImap(box, cert, tls=False)
     monkeypatch.setattr(mail, "_tls", lambda: client_context(cert[0]))
     monkeypatch.setattr(ssrf_guard, "validate_mail_host", lambda host: (True, ""))
+    monkeypatch.setattr(ssrf_guard, "resolve_away_from_here", lambda host: (["127.0.0.1"], ""))
     try:
         box.deliver(a_mail("Bill", [("bill.pdf", "application/pdf", PDF)]))
         added = mail.add_mailbox(SAM_WHO, {**_form(server), "security": "starttls", "password": "Grüße-1234"})
@@ -478,3 +480,122 @@ def test_upload_hints_fill_only_what_the_file_does_not_say(papers):
     assert filed is False and paper["doc_date"] == "2026-01-15" and "Northgrid" in paper["sender"]
     bare, _ = store.upload_paper(SAM_WHO, filename="x.txt", content=b"hello there", hints={"sender": "Den"})
     assert bare["sender"] == "Den"
+
+
+def test_ssrf_blocks_own_ip_container_subnets_host_gateway_and_mixed_dns(papers, monkeypatch):
+    import ipaddress
+
+    monkeypatch.setattr(ssrf_guard, "own_addresses", lambda: {"192.168.50.10"})
+    monkeypatch.setattr(ssrf_guard, "_host_addresses", lambda: {"172.18.0.1"})
+    monkeypatch.setattr(ssrf_guard, "container_networks", lambda: [ipaddress.ip_network("172.17.0.0/16")])
+    for bad in ("192.168.50.10", "172.18.0.1", "172.17.0.5", "169.254.169.254", "127.0.0.1"):
+        with pytest.raises(mail.MailRefused) as refused:
+            mail.add_mailbox(SAM_WHO, {"host": bad, "username": "sam", "password": "x"})
+        assert refused.value.code == "mail_host"
+        with pytest.raises(mail.MailProblem) as prob:
+            mail._resolve_host(bad)
+        assert prob.value.code == "host"
+
+    # Mixed DNS (public IP + loopback) must be refused
+    monkeypatch.setattr(
+        ssrf_guard,
+        "_resolve_host_ips",
+        lambda host: [ipaddress.ip_address("93.184.216.34"), ipaddress.ip_address("127.0.0.1")],
+    )
+    with pytest.raises(mail.MailProblem) as mixed:
+        mail._resolve_host("rebind.example")
+    assert mixed.value.code == "host"
+
+    # A separate LAN mail server not on this machine or container bridge is allowed and pinned
+    monkeypatch.setattr(ssrf_guard, "_resolve_host_ips", lambda host: [ipaddress.ip_address("192.168.50.99")])
+    assert mail._resolve_host("mail.lan.example") == ["192.168.50.99"]
+
+
+def test_dns_pinning_connects_to_pinned_ip_and_verifies_tls_for_original_hostname(papers, tmp_path, monkeypatch):
+    import socket
+
+    cert = make_cert(tmp_path)
+    box = Box()
+    server = FakeImap(box, cert, tls=True)
+    monkeypatch.setattr(mail, "_tls", lambda: client_context(cert[0]))
+    monkeypatch.setattr(ssrf_guard, "validate_mail_host", lambda host: (True, ""))
+    monkeypatch.setattr(ssrf_guard, "resolve_away_from_here", lambda host: (["127.0.0.1"], ""))
+    seen_addrs: list[tuple[str, int]] = []
+    real_create = socket.create_connection
+
+    def spy_create(address, *args, **kwargs):
+        seen_addrs.append(address)
+        return real_create(address, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "create_connection", spy_create)
+    try:
+        # Original hostname "localhost" matches cert SAN; socket connects directly to pinned "127.0.0.1"
+        conn = mail._sign_in(_form(server, host="localhost"))
+        mail._close(conn)
+        assert seen_addrs == [("127.0.0.1", server.port)]
+        # Original hostname "wrong-host.example" does NOT match cert SAN even though pinned to 127.0.0.1
+        with pytest.raises(mail.MailProblem) as tls_err:
+            mail._sign_in(_form(server, host="wrong-host.example"))
+        assert tls_err.value.code == "tls"
+    finally:
+        server.close()
+
+
+def test_lying_size_bounded_partial_fetch_and_attachment_cap(papers, imap, monkeypatch):
+    box, server = imap
+    added = _add(server)
+
+    # 1. Server reports RFC822.SIZE = 0 -> rejected without fetching
+    box.size_override = 0
+    box.deliver(a_mail("ZeroSize", [("a.pdf", "application/pdf", PDF)]))
+    got = mail.check(added["id"], SAM_WHO)["mailbox"]
+    assert got["last_taken"] == 0 and got["last_skipped"] == 1
+
+    # 2. Server lies with small RFC822.SIZE on a message exceeding MAX_MESSAGE_BYTES -> bounded partial fetch rejects it
+    box.size_override = 50
+    monkeypatch.setattr(mail, "MAX_MESSAGE_BYTES", 500)
+    box.deliver(a_mail("BigLie", [("big.pdf", "application/pdf", PDF + b"x" * 1000)]))
+    got2 = mail.check(added["id"], SAM_WHO)["mailbox"]
+    assert got2["last_taken"] == 0 and got2["last_skipped"] == 1
+    assert store.list_papers(SAM_WHO, view="inbox")["items"] == []
+
+    # 3. Attachment cap: 25 distinct PDFs -> only MAX_ATTACHMENTS_PER_MAIL (20) ingested, 5 skipped, mail marked read
+    box.size_override = None
+    monkeypatch.setattr(mail, "MAX_MESSAGE_BYTES", 60 * 1024 * 1024)
+    many = [(f"doc-{i}.pdf", "application/pdf", PDF + f"% {i}\n".encode()) for i in range(25)]
+    uid = box.deliver(a_mail("Many", many))
+    got3 = mail.check(added["id"], SAM_WHO)["mailbox"]
+    assert got3["last_taken"] == mail.MAX_ATTACHMENTS_PER_MAIL == 20
+    assert got3["last_skipped"] == 5
+    assert box.flags(uid) == {r"\Seen"}
+
+
+def test_papers_mail_routes_are_rate_limited(papers, imap, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend import rate_limit
+    from backend.auth import get_current_principal
+
+    _box, server = imap
+    rate_limit.reset()
+    app = FastAPI()
+    app.include_router(api.router, prefix="/api")
+    app.dependency_overrides[get_current_principal] = lambda: SAM
+    monkeypatch.setattr(mail, "try_mailbox", lambda who, data, box_id="": {"folders": []})
+    monkeypatch.setattr(mail, "add_mailbox", lambda who, data: {"id": "b1"})
+    monkeypatch.setattr(mail, "check", lambda box_id, who: {"busy": False, "mailbox": {"id": box_id}})
+    tc = TestClient(app)
+
+    for _ in range(15):
+        assert tc.post("/api/papers/mail/folders", json=_form(server)).status_code == 200
+    assert tc.post("/api/papers/mail/folders", json=_form(server)).status_code == 429
+
+    for _ in range(10):
+        assert tc.post("/api/papers/mail/accounts", json=_form(server)).status_code == 201
+    assert tc.post("/api/papers/mail/accounts", json=_form(server)).status_code == 429
+
+    for _ in range(10):
+        assert tc.post("/api/papers/mail/accounts/b1/check").status_code == 200
+    assert tc.post("/api/papers/mail/accounts/b1/check").status_code == 429
+    rate_limit.reset()
