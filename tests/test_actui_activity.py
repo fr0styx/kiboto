@@ -105,6 +105,39 @@ def test_storage_admins_read_shared_folder_file_changes_only(client):
     assert client.get("/api/activity/summary", headers=headers).json()["counts"]["files"] == 1
 
 
+def test_storage_admins_handle_many_custom_home_roots_and_collapse_children(client, monkeypatch):
+    from backend.services import file_activity
+
+    many_homes = tuple((f"/srv/custom-homes/user-{i}", False) for i in range(600))
+    monkeypatch.setattr(file_activity, "other_homes", lambda homes=None: many_homes)
+    headers, _u = _signed_in("ax_store_many", role="storage_admin")
+    _file(NOW - 10, "delete", "/mnt/user/Shared/School/b.pdf")
+    _file(NOW - 20, "delete", "/srv/custom-homes/user-42/secret.txt")
+    r = client.get("/api/activity", headers=headers)
+    assert r.status_code == 200, r.text
+    assert [i["fields"]["path"] for i in r.json()["items"]] == ["/mnt/user/Shared/School/b.pdf"]
+
+    # other_homes collapses per-user homes inside a kept parent root without swallowing hyphenated siblings
+    monkeypatch.undo()
+    file_activity._other_homes.clear()
+    rows = [("/srv/old/homes/alice",), ("/srv/old/homes/bob",), ("/srv/old/homes-alt/carol",)]
+
+    class _Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, _sql):
+            return rows
+
+    monkeypatch.setattr("backend.config.POOL_PATH", "/srv/old")
+    monkeypatch.setattr("backend.users_db.users_db_session", lambda readonly=True: _Conn())
+    got = file_activity.other_homes("/mnt/user/homes")
+    assert got == (("/srv/old/homes", True), ("/srv/old/homes-alt/carol", False))
+
+
 def test_a_viewer_still_reads_everything(client):
     headers, _u = _signed_in("ax_view", role="auditor")
     _file(NOW - 10, "delete", "/mnt/user/Shared/a.pdf")

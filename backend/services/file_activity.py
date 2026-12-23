@@ -112,7 +112,12 @@ def other_homes(homes: str | None = None) -> tuple[tuple[str, bool], ...]:
         ignored("backend.services.file_activity.other_homes")
     # never a folder that holds the pool or the homes root: that would leave nothing to record
     keep = [d for d in sorted(found) if d.count("/") >= 2 and not _under(d, homes) and not _under(POOL_PATH, d)]
-    dirs = tuple((d, found[d]) for d in keep if not _under(homes, d))
+    kept: list[tuple[str, bool]] = []
+    for d in keep:
+        if _under(homes, d) or any(_under(d, prev) for prev, _ in kept):
+            continue
+        kept.append((d, found[d]))
+    dirs = tuple(kept)
     _other_homes[homes] = (time.time(), dirs)
     return dirs
 

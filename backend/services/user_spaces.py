@@ -329,7 +329,10 @@ def _serves_files() -> bool:
     from backend.hardware.pal_storage import get_storage_platform
 
     try:
-        return bool(get_storage_platform().get_capabilities().can_manage_shares)
+        plat = get_storage_platform()
+        if not hasattr(plat, "get_capabilities"):
+            return False
+        return bool(plat.get_capabilities().can_manage_shares)
     except (OSError, RuntimeError, ValueError):
         return False
 
