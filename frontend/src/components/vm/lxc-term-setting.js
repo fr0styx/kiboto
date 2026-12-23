@@ -1,5 +1,5 @@
 /**
- * "Ask my password before a light machine terminal" in Machines › Settings, in the Light machines card
+ * "Ask my password for a light machine’s terminal, desktop and Screen" in Machines › Settings, in the Light machines card
  * (administrators only; on by default). Turning it off asks the administrator's password once; either
  * change is recorded in Activity (PUT /api/terminal/light/settings).
  */
@@ -22,8 +22,8 @@ export async function readAsk() {
 function rowHtml(on) {
   return html`<label class="vmset-row">
     <span class="vmset-text">
-      <span class="vmset-label" id="vmset-light-ask-label">${t('lxct.ask', 'Ask my password before a light machine terminal')}</span>
-      <span class="vmx-hint">${t('lxct.ask_note', 'On: a light machine’s terminal asks your password, then remembers it in this browser for the time you choose. Off: administrators open light machine terminals without it. Changing this asks your password and is recorded in Activity.')}</span>
+      <span class="vmset-label" id="vmset-light-ask-label">${t('lxct.ask', 'Ask my password for a light machine’s terminal, desktop and Screen')}</span>
+      <span class="vmx-hint">${t('lxct.ask_note', 'On: a light machine’s terminal, adding or removing its desktop, and its Screen ask your password, then remember it in this browser for the time you choose. Off: administrators do these without it. Changing this asks your password and is recorded in Activity.')}</span>
     </span>
     <input type="checkbox" role="switch" class="vmset-switch" data-set="light-ask" aria-labelledby="vmset-light-ask-label" ${on ? 'checked' : ''} />
   </label>`;
@@ -63,7 +63,7 @@ export async function flipAsk(input) {
         title: t('lxct.off_title', 'Stop asking the password?'),
         body: t(
           'lxct.off_body',
-          'Administrators will open light machine terminals without their password. This is recorded in Activity.'
+          'Administrators will open light machine terminals and Screen, and add or remove desktops, without their password. This is recorded in Activity.'
         ),
         allow: t('lxct.off_allow', 'Stop asking'),
       });
@@ -71,8 +71,8 @@ export async function flipAsk(input) {
     }
     showToast(
       on
-        ? t('lxct.on_done', 'Light machine terminals ask the password again.')
-        : t('lxct.off_done', 'Light machine terminals no longer ask the password.'),
+        ? t('lxct.on_done', 'Light machine terminals, desktops and Screen ask the password again.')
+        : t('lxct.off_done', 'Light machine terminals, desktops and Screen no longer ask the password.'),
       'success'
     );
     return true;

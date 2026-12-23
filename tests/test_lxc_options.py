@@ -67,6 +67,7 @@ lxc.net.0.flags = up
 lxc.net.0.hwaddr = {mac}
 lxc.cgroup2.memory.max = 1073741824
 lxc.cgroup2.cpu.max = 200000 100000
+lxc.cgroup2.pids.max = 4096
 lxc.start.auto = 1
 lxc.mount.entry = /mnt/tank/photos mnt/photos none bind,create=dir,idmap=container,nosuid,nodev,ro 0 0
 lxc.apparmor.profile = generated
@@ -75,6 +76,7 @@ lxc.apparmor.raw = mount options=(rw, move) -> /**,
 
 
 def test_a_machine_made_before_keeps_its_configuration_line_for_line():
+    """Line for line, but for the process limit every light machine has from its next start (lxcsec-2)."""
     shares = [{"path": "/mnt/tank/photos", "target": "photos", "read_only": True}]
     spec = _spec(shares=shares, autostart=True)
     assert _config(spec) == GOLDEN.format(mac=r.hwaddr("web-1"))

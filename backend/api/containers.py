@@ -103,6 +103,7 @@ class LightMachineChange(BaseModel):
     autostart: bool | None = None
     cpu_limit: float | None = Field(None, ge=0, le=256, description="Processors at most; 0 for none.")
     cpu_weight: int | None = Field(None, ge=1, le=10000, description="Its share when processors are busy (100).")
+    pids_max: int | None = Field(None, ge=128, le=65536, description="Processes and threads at most (4096).")
     swap_mb: int | None = Field(None, ge=-1, le=1 << 20, description="-1: no limit.")
     disk_gb: int | None = Field(None, ge=0, le=65536, description="Its disk's size limit (only grows); 0: none.")
     disks: list[LightMachineDisk] | None = Field(None, max_length=8)
@@ -129,12 +130,24 @@ class LightMachineChange(BaseModel):
     mfa_code: str = Field("", max_length=64)
 
 
+PERMIT_WHY = (
+    "From POST /api/terminal/light/{name}/permit for this purpose; not needed while the administrator's password"
+    " is remembered in this session or the asking is off."
+)
+
+
 class LightDesktopIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     user: str = Field(..., min_length=1, max_length=32, description="Signs in on Screen and over Remote Desktop.")
     password: str = Field(
         "", max_length=lxc_desktop.PASSWORD_MAX, description="A new user's password ('' keeps an existing user's)."
     )
+    permit: str = Field("", max_length=128, description=PERMIT_WHY)
+
+
+class LightPermitIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    permit: str = Field("", max_length=128, description=PERMIT_WHY)
 
 
 class LightMachineStop(BaseModel):
@@ -288,22 +301,41 @@ async def delete_container(name: str, keep_disk: bool = Query(False)) -> dict[st
 @router.post("/{name}/desktop", dependencies=ADMIN, status_code=202)
 async def add_desktop(
     name: str, body: LightDesktopIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
-) -> dict[str, Any]:
+) -> Any:
     """Add a desktop: Xfce, a screen (TigerVNC) and Remote Desktop (xrdp) installed inside the running Debian or
-    Ubuntu machine from its own package servers, as a job. The password never comes back or goes to a log."""
-    job = await _do(lxc_desktop.start_add, _name(name), body.user, body.password, principal.username)
+    Ubuntu machine from its own package servers, as a job. The password never comes back or goes to a log. Asks the
+    administrator's password as a light machine's terminal does (409 elevation_needs_password without a permit)."""
+    if refused := await _light_refused(principal, _name(name), "desktop", body.permit):
+        return refused
+    job = await _do(lxc_desktop.start_add, name, body.user, body.password, principal.username)
     await _logged(principal, "lxc.desktop.add", name, body.user)
     return {"job_id": job}
 
 
 @router.delete("/{name}/desktop", dependencies=ADMIN, status_code=202)
 async def remove_desktop(
-    name: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)
-) -> dict[str, Any]:
-    """Remove the desktop: its services stopped and its packages uninstalled inside the machine (the user stays)."""
-    job = await _do(lxc_desktop.start_remove, _name(name), principal.username)
+    name: str,
+    body: LightPermitIn | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Any:
+    """Remove the desktop: its services stopped and its packages uninstalled inside the machine (the user stays).
+    Asks the administrator's password as Add a desktop does."""
+    if refused := await _light_refused(principal, _name(name), "desktop", body.permit if body else ""):
+        return refused
+    job = await _do(lxc_desktop.start_remove, name, principal.username)
     await _logged(principal, "lxc.desktop.remove", name, "")
     return {"job_id": job}
+
+
+async def _light_refused(principal: AuthenticatedPrincipal, name: str, purpose: str, permit: str) -> Any:
+    """None when this administrator may go on (light_pass.allowed: their permit for this, or the password remembered
+    in this session, or the asking off); else the 409 that asks for the password, as a terminal's permit does."""
+    from backend.api.terminal import light_password_needed
+    from backend.services import light_pass
+
+    if await asyncio.to_thread(light_pass.allowed, principal, name, purpose, permit):
+        return None
+    return light_password_needed(principal, name, purpose)
 
 
 async def _logged(principal: AuthenticatedPrincipal, event: str, name: str, user: str) -> None:
@@ -320,8 +352,11 @@ async def _logged(principal: AuthenticatedPrincipal, event: str, name: str, user
 
 
 @router.post("/{name}/screen/token", dependencies=ADMIN)
-async def screen_token(name: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
-    """A single-use ticket (a minute) that opens this machine's Screen for this administrator, and only this one."""
+async def screen_token(
+    name: str, body: LightPermitIn | None = None, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Any:
+    """A single-use ticket (a minute) that opens this machine's Screen for this administrator, and only this one.
+    Asks the administrator's password as a light machine's terminal does (409 elevation_needs_password)."""
     from backend.api.terminal import is_terminal_admin
 
     if not is_terminal_admin(principal):
@@ -329,6 +364,8 @@ async def screen_token(name: str, principal: AuthenticatedPrincipal = Depends(ge
     row = await _do(lxc_machines.one, _name(name))
     if (row.get("desktop") or {}).get("state") != "on":
         raise ApiError(409, f"{name} has no desktop. Add one first.", "lxc_no_desktop")
+    if refused := await _light_refused(principal, name, "screen", body.permit if body else ""):
+        return refused
     ticket = lxc_screen.issue(principal.user_id, name)
     return {"ticket": ticket, "ws_url": f"/api/containers/{name}/screen/ws?screen={ticket}", "expires_in": 60}
 

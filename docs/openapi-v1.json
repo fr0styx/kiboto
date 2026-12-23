@@ -46334,6 +46334,13 @@
       "title": "Password",
       "type": "string"
      },
+     "permit": {
+      "default": "",
+      "description": "From POST /api/terminal/light/{name}/permit for this purpose; not needed while the administrator's password is remembered in this session or the asking is off.",
+      "maxLength": 128,
+      "title": "Permit",
+      "type": "string"
+     },
      "user": {
       "description": "Signs in on Screen and over Remote Desktop.",
       "maxLength": 32,
@@ -46613,6 +46620,20 @@
        }
       ],
       "title": "Notes"
+     },
+     "pids_max": {
+      "anyOf": [
+       {
+        "maximum": 65536.0,
+        "minimum": 128.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Processes and threads at most (4096).",
+      "title": "Pids Max"
      },
      "privileged": {
       "anyOf": [
@@ -47110,6 +47131,20 @@
     "title": "LightMachineTarget",
     "type": "object"
    },
+   "LightPermitIn": {
+    "additionalProperties": false,
+    "properties": {
+     "permit": {
+      "default": "",
+      "description": "From POST /api/terminal/light/{name}/permit for this purpose; not needed while the administrator's password is remembered in this session or the asking is off.",
+      "maxLength": 128,
+      "title": "Permit",
+      "type": "string"
+     }
+    },
+    "title": "LightPermitIn",
+    "type": "object"
+   },
    "LightPermitRequest": {
     "properties": {
      "current_password": {
@@ -47120,6 +47155,17 @@
      "mfa_code": {
       "default": "",
       "title": "Mfa Code",
+      "type": "string"
+     },
+     "purpose": {
+      "default": "terminal",
+      "description": "What the permit opens: a terminal, Add or Remove the desktop, or Screen.",
+      "enum": [
+       "terminal",
+       "desktop",
+       "screen"
+      ],
+      "title": "Purpose",
       "type": "string"
      },
      "remember_seconds": {
@@ -106860,7 +106906,7 @@
   },
   "/api/v1/containers/{name}/desktop": {
    "delete": {
-    "description": "Remove the desktop: its services stopped and its packages uninstalled inside the machine (the user stays).",
+    "description": "Remove the desktop: its services stopped and its packages uninstalled inside the machine (the user stays).\nAsks the administrator's password as Add a desktop does.",
     "operationId": "remove_desktop_api_v1_containers__name__desktop_delete",
     "parameters": [
      {
@@ -106873,14 +106919,29 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/LightPermitIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "202": {
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Remove Desktop Api V1 Containers  Name  Desktop Delete",
-         "type": "object"
+         "title": "Response Remove Desktop Api V1 Containers  Name  Desktop Delete"
         }
        }
       },
@@ -106908,7 +106969,7 @@
     ]
    },
    "post": {
-    "description": "Add a desktop: Xfce, a screen (TigerVNC) and Remote Desktop (xrdp) installed inside the running Debian or\nUbuntu machine from its own package servers, as a job. The password never comes back or goes to a log.",
+    "description": "Add a desktop: Xfce, a screen (TigerVNC) and Remote Desktop (xrdp) installed inside the running Debian or\nUbuntu machine from its own package servers, as a job. The password never comes back or goes to a log. Asks the\nadministrator's password as a light machine's terminal does (409 elevation_needs_password without a permit).",
     "operationId": "add_desktop_api_v1_containers__name__desktop_post",
     "parameters": [
      {
@@ -106936,9 +106997,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Add Desktop Api V1 Containers  Name  Desktop Post",
-         "type": "object"
+         "title": "Response Add Desktop Api V1 Containers  Name  Desktop Post"
         }
        }
       },
@@ -107017,7 +107076,7 @@
   },
   "/api/v1/containers/{name}/screen/token": {
    "post": {
-    "description": "A single-use ticket (a minute) that opens this machine's Screen for this administrator, and only this one.",
+    "description": "A single-use ticket (a minute) that opens this machine's Screen for this administrator, and only this one.\nAsks the administrator's password as a light machine's terminal does (409 elevation_needs_password).",
     "operationId": "screen_token_api_v1_containers__name__screen_token_post",
     "parameters": [
      {
@@ -107030,14 +107089,29 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/LightPermitIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Screen Token Api V1 Containers  Name  Screen Token Post",
-         "type": "object"
+         "title": "Response Screen Token Api V1 Containers  Name  Screen Token Post"
         }
        }
       },
@@ -163100,7 +163174,7 @@
   },
   "/api/v1/terminal/light/settings": {
    "get": {
-    "description": "Whether a light machine's terminal asks the administrator's password (on by default).",
+    "description": "Whether a light machine's terminal, Add or Remove the desktop and Screen ask the administrator's password (on\nby default).",
     "operationId": "get_light_terminal_settings_api_v1_terminal_light_settings_get",
     "responses": {
      "200": {
@@ -163129,7 +163203,7 @@
     ]
    },
    "put": {
-    "description": "Turns the password before a light machine terminal on or off. Turning it off asks the administrator's\npassword; either change is written to the security log (Activity).",
+    "description": "Turns the password before a light machine terminal, desktop and Screen on or off. Turning it off asks the\nadministrator's password; either change is written to the security log (Activity).",
     "operationId": "put_light_terminal_settings_api_v1_terminal_light_settings_put",
     "requestBody": {
      "content": {

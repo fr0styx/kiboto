@@ -2,7 +2,8 @@
  * A desktop inside a light machine (lxc_desktop): on its tile, the Remote Desktop address (a machine on
  * the home network) or that Screen opens it (the private network), the steps while it is added and why
  * it could not be; the "Add a desktop…" and "Remove the desktop…" items; the Add a desktop dialog; and
- * Screen, the same viewer full machines use (console.js), through Kiboto (lxc_screen).
+ * Screen, the same viewer full machines use (console.js), through Kiboto (lxc_screen). Adding or removing the
+ * desktop and opening Screen ask the administrator's password as the machine's terminal does (lightPermit).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -16,6 +17,67 @@ await loadTexts('lxcdesk');
 const DISTROS = new Set(['debian', 'ubuntu']);
 const DISTRO_WORDS = { debian: 'Debian', ubuntu: 'Ubuntu' };
 const USER_RE = /^[a-z_][a-z0-9_-]{0,31}$/;
+
+/** How long the password is remembered in this browser session (as a light machine's terminal: light_pass). */
+const REMEMBER = [
+  { value: 900, label: () => t('lxcd.rem_15', '15 minutes') },
+  { value: 3600, label: () => t('lxcd.rem_60', '1 hour') },
+  { value: 0, label: () => t('lxcd.rem_out', 'Until I sign out') },
+];
+
+function askWords(purpose, name, remove) {
+  if (purpose === 'screen')
+    return {
+      title: t('lxcd.pw_screen_title', 'Open the screen of {name}?', { name }),
+      body: t('lxcd.pw_screen_body', 'Enter your password to see and use the desktop inside {name}.', { name }),
+      allow: t('lxcd.pw_screen_allow', 'Open Screen'),
+    };
+  return remove
+    ? {
+        title: t('lxcd.remove_title', 'Remove the desktop from {name}?', { name }),
+        body: t('lxcd.pw_remove_body', 'Enter your password to remove the desktop from {name}.', { name }),
+        allow: t('lxcd.remove_ok', 'Remove the desktop'),
+      }
+    : {
+        title: t('lxcd.pw_add_title', 'Install a desktop in {name}?', { name }),
+        body: t('lxcd.pw_add_body', 'Enter your password to install a desktop inside {name}.', { name }),
+        allow: t('lxcd.add_btn', 'Add the desktop'),
+      };
+}
+
+/**
+ * A permit for this machine's desktop or Screen (POST /api/terminal/light/{name}/permit): asked with the
+ * administrator's password unless it is remembered in this browser or the asking is off. null: cancelled.
+ * @param {string} name
+ * @param {'desktop' | 'screen'} purpose
+ * @param {boolean} [remove] the words for Remove the desktop
+ * @returns {Promise<string | null>}
+ */
+export async function lightPermit(name, purpose, remove = false) {
+  const url = `/api/terminal/light/${encodeURIComponent(name)}/permit`;
+  const { askElevationPassword, needsPassword } = await import('../elevation-password.js');
+  try {
+    return (await api.post(url, { purpose }))?.permit || null;
+  } catch (err) {
+    if (!needsPassword(err)) throw err;
+    const ans = await askElevationPassword(
+      /** @type {any} */ (err)?.body || err,
+      (creds) => api.post(url, { purpose, ...creds }),
+      {
+        ...askWords(purpose, name, remove),
+        password: t('lxcd.pw_label', "Your password (an admin's)"),
+        primary: true,
+        remember: {
+          label: t('lxcd.remember', 'Remember for'),
+          hint: t('lxcd.remember_hint', 'Only in this browser. Asked again after that.'),
+          value: 900,
+          choices: REMEMBER.map((c) => ({ value: c.value, label: c.label() })),
+        },
+      }
+    );
+    return ans?.permit || null;
+  }
+}
 
 /** @param {any} ct */
 export function desktopOf(ct) {
@@ -169,7 +231,12 @@ export function openAddDesktop(ct, onDone) {
     say('');
     add.disabled = true;
     try {
-      await api.post(`/api/containers/${encodeURIComponent(name)}/desktop`, { user, password: pw });
+      const permit = await lightPermit(name, 'desktop');
+      if (!permit) {
+        add.disabled = false; // the password was not given: the dialog stays as it was
+        return;
+      }
+      await api.post(`/api/containers/${encodeURIComponent(name)}/desktop`, { user, password: pw, permit });
       close();
       onDone?.();
     } catch (e) {
@@ -197,7 +264,9 @@ export function removeDesktop(ct, onDone) {
     ),
     async () => {
       try {
-        await api.delete(`/api/containers/${encodeURIComponent(name)}/desktop`);
+        const permit = await lightPermit(name, 'desktop', true);
+        if (!permit) return; // the password was not given: nothing changes
+        await api.delete(`/api/containers/${encodeURIComponent(name)}/desktop`, { body: { permit } });
         onDone?.();
       } catch (e) {
         showToast(
@@ -223,7 +292,24 @@ export async function copyRdp(ct) {
   }
 }
 
-/** Screen: the machine's desktop in the console viewer. */
-export function openScreen(ct) {
-  openVmConsole(`lxc-${ct.name}`, String(ct.name), 'gui', { light: String(ct.name) });
+/**
+ * Screen: the machine's desktop in the console viewer, once the password is given (or remembered, or not asked).
+ * Each reconnect takes a permit of its own (asked again only when the password is no longer remembered).
+ */
+export async function openScreen(ct) {
+  const name = String(ct.name);
+  let first = null;
+  try {
+    first = await lightPermit(name, 'screen');
+  } catch (e) {
+    showToast(/** @type {any} */ (e)?.message || t('lxcd.screen_failed', 'Screen could not be opened.'), 'error');
+    return;
+  }
+  if (!first) return; // the password was not given
+  const permit = () => {
+    const p = first;
+    first = null;
+    return p ? Promise.resolve(p) : lightPermit(name, 'screen').catch(() => null);
+  };
+  openVmConsole(`lxc-${name}`, name, 'gui', { light: name, permit });
 }

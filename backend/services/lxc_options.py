@@ -1,5 +1,5 @@
 """A light machine's further choices: the container options that make sense on
-Kiboto (swap, CPU limit and weight, disk size and extra disks, several network interfaces, DNS,
+Kiboto (swap, CPU limit and weight, process limit, disk size and extra disks, several network interfaces, DNS,
 start order, time zone, consoles, and the Advanced features), each checked here and each written as
 lines from lxc_rules' fixed list of keys.
 
@@ -26,10 +26,13 @@ class Refused(ValueError):
 
 
 # A missing key means what Kiboto did before. keyctl: LXC itself allows the call (a machine made
-# before kept that); a new machine is made with it off (NEW_MACHINE).
+# before kept that); a new machine is made with it off (NEW_MACHINE). pids_max is the one exception: every
+# light machine has a process limit (PIDS), a machine made before too, from its next start (its configuration
+# file is written again at each start), so a runaway fork inside never takes all of this Kiboto's processes.
 DEFAULTS: dict[str, Any] = {
     "cpu_limit": 0,
     "cpu_weight": 100,
+    "pids_max": 4096,
     "swap_mb": -1,
     "disk_gb": 0,
     "disks": [],
@@ -61,6 +64,7 @@ MAX_NICS = 8
 MAX_DEVICES = 8
 DISK_GB = (1, 65536)
 CPU_WEIGHT = (1, 10000)
+PIDS = (128, 65536)  # processes and threads at most (cgroup pids.max)
 STOP_WAIT = (10, 600)
 START_DELAY = (0, 600)
 START_ORDER = (0, 1000)
@@ -294,6 +298,7 @@ def check_mounts(value: Any) -> list[str]:
 def check_option(key: str, value: Any, check_network: Any) -> Any:
     whole = {
         "cpu_weight": (*CPU_WEIGHT, "The CPU weight"),
+        "pids_max": (*PIDS, "The process limit"),
         "start_order": (*START_ORDER, "The start order"),
         "start_delay": (*START_DELAY, "The wait after its start in seconds"),
         "stop_timeout": (*STOP_WAIT, "The time it gets to shut down in seconds"),
@@ -429,6 +434,7 @@ def size_lines(spec: dict[str, Any]) -> list[tuple[str, str]]:
     out.append(("lxc.cgroup2.cpu.max", cpu_quota(spec)))
     if o["cpu_weight"] != DEFAULTS["cpu_weight"]:
         out.append(("lxc.cgroup2.cpu.weight", str(o["cpu_weight"])))
+    out.append(("lxc.cgroup2.pids.max", str(o["pids_max"])))
     return out
 
 

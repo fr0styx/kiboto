@@ -8,7 +8,7 @@ WebSocket endpoint with History security audit logging.
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket
 from pydantic import BaseModel, Field
@@ -119,6 +119,9 @@ class HostPermitResponse(BaseModel):
 class LightPermitRequest(HostPermitRequest):
     remember_seconds: int | None = Field(
         default=None, description="Remember the password in this browser session: 900, 3600 or 0 (until sign-out)."
+    )
+    purpose: Literal["terminal", "desktop", "screen"] = Field(
+        default="terminal", description="What the permit opens: a terminal, Add or Remove the desktop, or Screen."
     )
 
 
@@ -476,15 +479,14 @@ async def post_light_permit(
         raise ApiError(409, str(exc), "lxc_unavailable") from None
     if req.remember_seconds is not None and req.remember_seconds not in light_pass.REMEMBER_CHOICES:
         raise ApiError(400, "Choose 15 minutes, 1 hour or until you sign out.", "bad_remember")
+    scope = light_pass.scope(name, req.purpose)
     ask = await asyncio.to_thread(light_pass.ask_password)
     if not ask or light_pass.has(principal):
         return LightPermitResponse(
-            permit=terminal_gate.issue(principal.user_id, f"light/{name}"),
-            expires_in=terminal_gate.PERMIT_SECONDS,
-            asked=False,
+            permit=terminal_gate.issue(principal.user_id, scope), expires_in=terminal_gate.PERMIT_SECONDS, asked=False
         )
     if not req.current_password:
-        return _needs_password_response(principal, name, "Opening a light machine terminal requires your password.")
+        return light_password_needed(principal, name, req.purpose)
     from backend.api.elevation_auth import check_person
 
     confirmation = await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
@@ -504,20 +506,37 @@ async def post_light_permit(
                 actor_username=principal.username,
                 actor_ip=CLIENT_IP_CTX.get(),
                 actor_user_agent=CLIENT_UA_CTX.get(),
-                details={"minutes": req.remember_seconds // 60, "until_sign_out": req.remember_seconds == 0},
+                details={
+                    "minutes": req.remember_seconds // 60,
+                    "until_sign_out": req.remember_seconds == 0,
+                    "for": req.purpose,
+                },
             )
     return LightPermitResponse(
-        permit=terminal_gate.issue(principal.user_id, f"light/{name}"),
+        permit=terminal_gate.issue(principal.user_id, scope),
         expires_in=terminal_gate.PERMIT_SECONDS,
         remembered_until=until,
     )
+
+
+LIGHT_ASKS = {
+    "terminal": "Opening a light machine terminal requires your password.",
+    "desktop": "Adding or removing a light machine's desktop requires your password.",
+    "screen": "Opening a light machine's screen requires your password.",
+}
+
+
+def light_password_needed(principal: AuthenticatedPrincipal, name: str, purpose: str) -> Any:
+    """The 409 the page answers with the password dialog (post_light_permit; Add a desktop and Screen too)."""
+    return _needs_password_response(principal, name, LIGHT_ASKS[purpose])
 
 
 @router.get("/terminal/light/settings", dependencies=[ADMIN], response_model=LightTerminalSettings)
 async def get_light_terminal_settings(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> LightTerminalSettings:
-    """Whether a light machine's terminal asks the administrator's password (on by default)."""
+    """Whether a light machine's terminal, Add or Remove the desktop and Screen ask the administrator's password (on
+    by default)."""
     _require_admin(principal)
     return LightTerminalSettings(ask_password=await asyncio.to_thread(light_pass.ask_password))
 
@@ -526,14 +545,16 @@ async def get_light_terminal_settings(
 async def put_light_terminal_settings(
     req: LightTerminalSettingsRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> Any:
-    """Turns the password before a light machine terminal on or off. Turning it off asks the administrator's
-    password; either change is written to the security log (Activity)."""
+    """Turns the password before a light machine terminal, desktop and Screen on or off. Turning it off asks the
+    administrator's password; either change is written to the security log (Activity)."""
     _require_admin(principal)
     was = await asyncio.to_thread(light_pass.ask_password)
     if was and not req.ask_password:
         if not req.current_password:
             return _needs_password_response(
-                principal, "Light machines", "Turning off the password for light machine terminals needs your password."
+                principal,
+                "Light machines",
+                "Turning off the password for light machine terminals, desktops and Screen needs your password.",
             )
         from backend.api.elevation_auth import check_person
 

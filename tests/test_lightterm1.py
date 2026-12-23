@@ -506,11 +506,12 @@ async def test_desktop_routes_are_admin_only_and_never_echo_the_password(monkeyp
     monkeypatch.setattr(lxc_desktop, "start_add", Mock(return_value="job-1"))
     monkeypatch.setattr(lxc_desktop, "start_remove", Mock(return_value="job-2"))
     admin = _person()
+    light_pass.grant(admin, 900)  # the password remembered (asking it: tests/test_lxcsec2.py)
     body = containers_api.LightDesktopIn(user="sam", password="s3cret-pass")
     assert await containers_api.add_desktop("lab", body, admin) == {"job_id": "job-1"}
     assert log.call_args.args[0] == "lxc.desktop.add"
     assert "s3cret-pass" not in json.dumps(log.call_args.kwargs["details"])
-    assert await containers_api.remove_desktop("lab", admin) == {"job_id": "job-2"}
+    assert await containers_api.remove_desktop("lab", None, admin) == {"job_id": "job-2"}
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError):
@@ -672,12 +673,13 @@ async def test_screen_token_and_socket_for_a_machine_with_a_desktop(monkeypatch)
     row = {"name": "lab", "state": "running", "ips": ["192.0.2.12"], "desktop": {"state": "none"}}
     monkeypatch.setattr(lxc_machines, "one", lambda name: row)
     with pytest.raises(ApiError) as err:
-        await containers_api.screen_token("lab", admin)
+        await containers_api.screen_token("lab", None, admin)
     assert err.value.status_code == 409
     row["desktop"] = {"state": "on"}
     with pytest.raises((HTTPException, ApiError)):
-        await containers_api.screen_token("lab", _principal("system:config", role="helper"))
-    reply = await containers_api.screen_token("lab", admin)
+        await containers_api.screen_token("lab", None, _principal("system:config", role="helper"))
+    light_pass.grant(admin, 900)  # the password remembered (asking it: tests/test_lxcsec2.py)
+    reply = await containers_api.screen_token("lab", None, admin)
     assert reply["ws_url"] == f"/api/containers/lab/screen/ws?screen={reply['ticket']}"
 
     monkeypatch.setattr(term_api, "_authenticate_ws", AsyncMock(return_value=admin))

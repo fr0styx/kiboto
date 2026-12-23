@@ -602,7 +602,7 @@ async function readLinks(share) {
   return groups;
 }
 
-/** The Light machines card, with "Ask my password before a light machine terminal" for an administrator (lightterm-1). */
+/** The Light machines card, with "Ask my password for a light machine’s terminal, desktop and Screen" for an administrator (lightterm-1, lxcsec-2). */
 async function lightCardWithAsk() {
   const { lightCard } = await import('./lxc-settings.js');
   if (!mayChangeHost()) return lightCard;

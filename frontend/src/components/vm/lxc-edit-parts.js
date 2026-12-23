@@ -69,6 +69,7 @@ const KEYS = {
   autostart: false,
   cpu_limit: 0,
   cpu_weight: 100,
+  pids_max: 4096,
   swap_mb: -1,
   disk_gb: 0,
   disks: [],
@@ -165,6 +166,11 @@ const SYSTEM = ['/proc', '/sys', '/dev', '/run'];
 
 /** Why the settings can't be sent yet, with the section to show, or null. */
 export function settingsProblem(s) {
+  if (!Number.isInteger(s.pids_max) || s.pids_max < 128 || s.pids_max > 65536)
+    return {
+      section: 'size',
+      words: t('lxcs.pids_bad', 'The process limit is a whole number from 128 to 65536.'),
+    };
   const disk = s.disks.find(
     (d) => !INSIDE.test(d.path) || SYSTEM.some((p) => d.path === p || d.path.startsWith(`${p}/`))
   );
@@ -364,6 +370,18 @@ function sizeSecHtml(s, ct, choices) {
         max: 10000,
         hint: t('lxcs.cpu_weight_h', 'Its share when the processors are busy. 100 is the usual.'),
       })}
+      ${field('pids_max', t('lxcs.pids', 'Process limit'), s.pids_max, {
+        type: 'number',
+        min: 128,
+        max: 65536,
+        hint:
+          ct?.state === 'running'
+            ? t(
+                'lxcs.pids_h_on',
+                'Programs and threads at once, at most. 4096 is the usual. Applies at its next start.'
+              )
+            : t('lxcs.pids_h', 'Programs and threads at once, at most. 4096 is the usual.'),
+      })}
     </div>`;
 }
 
@@ -504,7 +522,8 @@ function dnsHtml(s, ct) {
 }
 
 function sharesSecHtml(s, ct, choices) {
-  return html`${head('shares')}${sharesHtml(shareRows(s, choices))}`;
+  return html`${head('shares')}${sharesHtml(shareRows(s, choices))}
+    <p class="vmx-hint">${t('lxcs.share_owner', 'Files that root inside the machine makes in a shared folder belong to this Kiboto’s root. Other users inside match people here by their user number.')}</p>`;
 }
 
 function startHtml(s) {

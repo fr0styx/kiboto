@@ -134,8 +134,11 @@ it('shows Screen first with a desktop, the Remote Desktop address on the home ne
   $('[data-ct-act="desktop-copy"]').click();
   await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('192.0.2.12:3389'));
   vi.unstubAllGlobals();
+  api.post.mockResolvedValueOnce({ permit: 'p1' }); // the password remembered or not asked (lxcsec2.test.js)
   $('[data-ct-act="screen"]').click();
-  expect(openVmConsole).toHaveBeenCalledWith('lxc-lab', 'lab', 'gui', { light: 'lab' });
+  await vi.waitFor(() =>
+    expect(openVmConsole).toHaveBeenCalledWith('lxc-lab', 'lab', 'gui', { light: 'lab', permit: expect.any(Function) })
+  );
 
   draw(desk({ rdp: '' }), { ...lab, name: 'web', network_view: { mode: 'nat' }, desktop: { state: 'none' } });
   expect($('[data-ct="lab"] .vmlxd-nat').textContent).toContain("can't reach the private network");
@@ -161,7 +164,7 @@ it('shows the steps while a desktop is added, and why it failed with Try again',
 
 it('adds a desktop for a named user, never root, with matching passwords', async () => {
   const done = vi.fn();
-  api.post.mockResolvedValue({ job_id: 'j1' });
+  api.post.mockImplementation((url) => Promise.resolve(url.endsWith('/permit') ? { permit: 'p1' } : { job_id: 'j1' }));
   openAddDesktop(lab, done);
   expect($('#vmlxd-add .smart-modal-title').textContent).toBe('Add a desktop to lab');
   expect($('#vmlxd-add').textContent).toContain('from its own Debian packages');
@@ -181,7 +184,7 @@ it('adds a desktop for a named user, never root, with matching passwords', async
   set('pw2', 'one');
   add();
   await vi.waitFor(() => expect(done).toHaveBeenCalled());
-  expect(api.post).toHaveBeenCalledWith('/api/containers/lab/desktop', { user: 'sam', password: 'one' });
+  expect(api.post).toHaveBeenCalledWith('/api/containers/lab/desktop', { user: 'sam', password: 'one', permit: 'p1' });
   expect($('#vmlxd-add')).toBeNull();
 });
 
@@ -191,7 +194,9 @@ it('puts the password switch in the Light machines card for an administrator and
   const house = { containers_here: true, settings: { containers: true } };
   document.body.innerHTML = withAsk(lightCard, true)(house, true, { card });
   expect($('[data-set="light-ask"]').checked).toBe(true);
-  expect($('#vmset-light-ask-label').textContent).toBe('Ask my password before a light machine terminal');
+  expect($('#vmset-light-ask-label').textContent).toBe(
+    'Ask my password for a light machine’s terminal, desktop and Screen'
+  );
   expect(withAsk(lightCard, true)(house, false, { card })).not.toContain('light-ask');
   expect(withAsk(lightCard, null)(house, true, { card })).not.toContain('light-ask');
   expect(withAsk(lightCard, true)({ ...house, settings: {} }, true, { card })).not.toContain('light-ask');
@@ -212,5 +217,8 @@ it('puts the password switch in the Light machines card for an administrator and
     current_password: 'example',
     mfa_code: '',
   });
-  expect(showToast).toHaveBeenLastCalledWith('Light machine terminals no longer ask the password.', 'success');
+  expect(showToast).toHaveBeenLastCalledWith(
+    'Light machine terminals, desktops and Screen no longer ask the password.',
+    'success'
+  );
 });

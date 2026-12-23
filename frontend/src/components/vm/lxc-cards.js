@@ -408,7 +408,7 @@ export function runLight(name, act) {
   // a light machine's terminal opens in the Terminal app, as a tab of its own (kept, with its key bar)
   if (act === 'terminal' && ct.terminal && ct.state === 'running')
     return void KibotoEventBus.emit('app:open', { id: 'terminal', arg: { light: name } });
-  if (act === 'screen' && hasScreen(ct)) return openScreen(ct);
+  if (act === 'screen' && hasScreen(ct)) return void openScreen(ct);
   if (act === 'desktop-add' && ct.state === 'running') return openAddDesktop(ct, () => void refreshContainers());
   if (act === 'desktop-remove') return removeDesktop(ct, () => void refreshContainers());
   if (act === 'desktop-copy') return void copyRdp(ct);

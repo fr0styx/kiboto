@@ -717,6 +717,12 @@ function lightName() {
   return String(/** @type {any} */ (document.getElementById('vm-console-window'))?._lightName || '');
 }
 
+/** The permit a light machine's Screen connects with ('' for none asked here; null: the password was not given). */
+async function lightPermit() {
+  const ask = /** @type {any} */ (document.getElementById('vm-console-window'))?._lightPermit;
+  return typeof ask === 'function' ? ask() : '';
+}
+
 /** Reads the machine's clipboard channel (its desktop settings) when the Clipboard panel opens. */
 async function readClipChannel(vmId) {
   if (lightName()) {
@@ -794,9 +800,14 @@ async function initRealVncClient(container, vmId, vmName) {
   try {
     let tokenRes = null;
     try {
-      tokenRes = await api.post(
-        light ? `/api/containers/${encodeURIComponent(light)}/screen/token` : `/api/vms/${safeVmId}/console/token`
-      );
+      const permit = light ? await lightPermit() : '';
+      if (permit === null) {
+        setConsoleStatus(statusPill, 'disconnected'); // the password was not given: nothing to connect with
+        return;
+      }
+      tokenRes = light
+        ? await api.post(`/api/containers/${encodeURIComponent(light)}/screen/token`, { permit })
+        : await api.post(`/api/vms/${safeVmId}/console/token`);
     } catch (e) {
       console.warn('[VM Console] Ticket request failed:', e);
     }
@@ -1034,8 +1045,9 @@ async function initRealSerialTerminal(container, vmId, vmName) {
  * @param {string} vmId
  * @param {string} [vmName]
  * @param {string} [initialMode]
- * @param {{light?: string}} [opts] light: a light machine's Screen (its desktop, lxc_screen): no serial console,
- *   sharing, sound, separate window or Remote Desktop button
+ * @param {{light?: string, permit?: () => Promise<string | null>}} [opts] light: a light machine's Screen (its
+ *   desktop, lxc_screen): no serial console, sharing, sound, separate window or Remote Desktop button; permit: its
+ *   password's permit for each connection (lxc-desktop.js lightPermit; null: not given)
  */
 export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'gui', opts = {}) {
   let consoleWin = document.getElementById('vm-console-window');
@@ -1708,6 +1720,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
   consoleWin._vmId = vmId;
   consoleWin._userClosing = false;
   /** @type {any} */ (consoleWin)._lightName = opts?.light || '';
+  /** @type {any} */ (consoleWin)._lightPermit = opts?.light ? opts.permit || null : null;
   lightLook(consoleWin, Boolean(opts?.light));
   clipFor(vmId);
   if (!opts?.light)

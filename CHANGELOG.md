@@ -292,6 +292,12 @@ Machines: Add a desktop installs Xfce, a screen server (TigerVNC) and Remote Des
 
 Header sign-in: an app with no sign-in of its own can let in only the people it is shared with and be told who they are. On its Who can open it sheet, with Only through Kiboto's sign-in on, an administrator turns on Tell the app who signed in; people pick their account on Kiboto's Continue as page, and the app gets their user name, name, confirmed e-mail and group in Remote-User and the like, never such a header sent by a visitor.
 
+Light machines: Add a desktop, Remove the desktop and Screen ask the administrator's password, like the terminal (remembered, with the same off switch).
+
+Light machines: a process limit (4096 by default, changeable under Size) for every machine, from its next start.
+
+Light machines: Shared folders says who owns the files a machine makes there.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

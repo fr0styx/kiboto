@@ -1925,8 +1925,8 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/terminal/host/permit` | `system:config` | Verifies an administrator's password (+ MFA) and issues a 60-second host shell permit |
-| `GET` | `/api/v1/terminal/light/settings` | `system:config` | Whether a light machine's terminal asks the administrator's password (on by default) |
-| `PUT` | `/api/v1/terminal/light/settings` | `system:config` | Turns the password before a light machine terminal on or off |
+| `GET` | `/api/v1/terminal/light/settings` | `system:config` | Whether a light machine's terminal, Add or Remove the desktop and Screen ask the administrator's password (on by default) |
+| `PUT` | `/api/v1/terminal/light/settings` | `system:config` | Turns the password before a light machine terminal, desktop and Screen on or off |
 | `POST` | `/api/v1/terminal/light/{name}/permit` | `system:config` | One administrator, one light machine, one connection |
 | `GET` | `/api/v1/terminal/sessions` | `system:config` | The administrator's kept sessions, what of theirs ended today and why, and other administrators' sessions (owner, kind, started, screens… |
 | `DELETE` | `/api/v1/terminal/sessions/{session_id}` | `system:config` | Ends a kept session: the owner's own, or any administrator's (logged as ended by that administrator) |

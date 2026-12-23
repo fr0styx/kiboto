@@ -60,6 +60,7 @@ KEYS = frozenset(
         "lxc.cgroup2.memory.swap.max",
         "lxc.cgroup2.cpu.max",
         "lxc.cgroup2.cpu.weight",
+        "lxc.cgroup2.pids.max",
         "lxc.cgroup2.devices.allow",
         "lxc.start.auto",
         "lxc.start.order",
@@ -94,6 +95,7 @@ _WHOLE = r"[0-9]{1,12}"
 SHAPES = {
     "lxc.cgroup2.memory.swap.max": _WHOLE,
     "lxc.cgroup2.cpu.weight": _WHOLE,
+    "lxc.cgroup2.pids.max": _WHOLE,
     "lxc.start.order": _WHOLE,
     "lxc.start.delay": _WHOLE,
     "lxc.tty.max": _WHOLE,
