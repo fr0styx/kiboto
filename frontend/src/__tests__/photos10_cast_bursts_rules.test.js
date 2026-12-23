@@ -15,6 +15,7 @@ vi.mock('../toast.js', () => ({
 }));
 
 import { api } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
 import { showDangerConfirm, showToast } from '../toast.js';
 import * as C from '../components/photos-app/cast-slides.js';
 import * as B from '../components/photos-app/bursts.js';
@@ -44,7 +45,7 @@ const win = () => /** @type {HTMLElement} */ (document.getElementById('photos-wi
 beforeEach(() => {
   vi.clearAllMocks();
   document.body.innerHTML =
-    '<div id="photos-window"><main class="pa-main"><div class="pa-selbar" data-pa-selbar hidden></div></main></div>';
+    '<div id="photos-window" class="open"><main class="pa-main"><div class="pa-selbar" data-pa-selbar hidden></div></main></div>';
 });
 afterEach(() => C.forget());
 
@@ -200,6 +201,46 @@ describe('Play on TV: the bar', () => {
     C.forget();
     api.get.mockRejectedValueOnce(new Error('off'));
     expect(await C.resume(win())).toBeNull();
+  });
+
+  it('stops polling when Photos closes, on 401/403, and on auth:logout', async () => {
+    vi.useFakeTimers();
+    try {
+      // Closing window (removing .open) stops polling without issuing a request
+      C.follow(SHOW, win());
+      win().classList.remove('open');
+      await vi.advanceTimersByTimeAsync(C.POLL_MS * 2);
+      expect(api.get).not.toHaveBeenCalled();
+
+      // 401 and 403 stop polling and hide bar
+      for (const status of [401, 403]) {
+        win().classList.add('open');
+        C.follow(SHOW, win());
+        api.get.mockRejectedValueOnce(Object.assign(new Error('auth'), { status }));
+        await C.poll();
+        expect(/** @type {HTMLElement} */ (document.querySelector('[data-pa-castbar]')).hidden).toBe(true);
+        api.get.mockClear();
+        await vi.advanceTimersByTimeAsync(C.POLL_MS * 2);
+        expect(api.get).not.toHaveBeenCalled();
+      }
+
+      // auth:logout forgets the show, hides the bar, and stops timers
+      win().classList.add('open');
+      C.follow(SHOW, win());
+      KibotoEventBus.emit('auth:logout');
+      expect(/** @type {HTMLElement} */ (document.querySelector('[data-pa-castbar]')).hidden).toBe(true);
+      await vi.advanceTimersByTimeAsync(C.POLL_MS * 2);
+      expect(api.get).not.toHaveBeenCalled();
+
+      // photos:close forgets the show and stops timers
+      C.follow(SHOW, win());
+      KibotoEventBus.emit('photos:close');
+      expect(/** @type {HTMLElement} */ (document.querySelector('[data-pa-castbar]')).hidden).toBe(true);
+      await vi.advanceTimersByTimeAsync(C.POLL_MS * 2);
+      expect(api.get).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

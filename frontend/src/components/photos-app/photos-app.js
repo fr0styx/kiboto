@@ -148,17 +148,37 @@ export function windowHtml() {
 
 const $ = (/** @type {string} */ sel) => /** @type {HTMLElement|null} */ (document.querySelector(`#${WIN_ID} ${sel}`));
 
-function hide(/** @type {HTMLElement} */ win, /** @type {string} */ how) {
+/** @type {any} cast-slides.js once imported */
+let _castMod = null;
+
+function hide(/** @type {HTMLElement} */ win, /** @type {string} */ how, fromDock = false) {
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
-  const dm = /** @type {any} */ (window).DockManager;
-  if (dm) (how === 'close' ? dm.closeWindow : dm.minimize).call(dm, DOCK_ID);
   if (how === 'close') {
     S.pick = null; // a choice left half-made ends with the window, and so does its bar
     drawPickBar();
+    _castMod?.forget();
+    KibotoEventBus.emit?.('photos:close');
+  }
+  const dm = /** @type {any} */ (window).DockManager;
+  if (!dm) return;
+  if (how === 'close') {
+    if (fromDock || (typeof dm.unregister === 'function' && dm.windows?.[DOCK_ID]?.onClose)) {
+      dm.unregister?.(DOCK_ID);
+    } else {
+      dm.closeWindow?.(DOCK_ID);
+    }
+  } else {
+    dm.minimize?.(DOCK_ID);
   }
 }
+
+KibotoEventBus.on?.('auth:logout', () => {
+  _castMod?.forget();
+  const win = document.getElementById(WIN_ID);
+  if (win?.classList.contains('open')) hide(win, 'close', true);
+});
 
 function ensureWindow() {
   let win = document.getElementById(WIN_ID);
@@ -908,6 +928,7 @@ export async function openPhotos(
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
     if (!dm.windows?.[DOCK_ID]?.el) dm.register(DOCK_ID, win, '#i-camera', t('photos.title', 'Photos'));
+    if (dm.windows?.[DOCK_ID]) dm.windows[DOCK_ID].onClose = () => hide(win, 'close', true);
     dm.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');
@@ -941,7 +962,11 @@ export async function openPhotos(
   else if (!S.started) S.folder = S.overview?.prefs?.folder || ''; // where this person left Folders, on any device
   applyPrefs(S.overview?.prefs || null, false);
   // a slideshow of this person's still on a TV gets its bar back (cast-slides.js, only while casting is on)
-  if (S.overview?.cast) import('./cast-slides.js').then((m) => m.resume(win));
+  if (S.overview?.cast)
+    import('./cast-slides.js').then((m) => {
+      _castMod = m;
+      m.resume(win);
+    });
   S.started = true;
   const first = fresh && S.prefs?.start === 'folders' ? 'folders' : asked;
   const gone = hiddenViews(S.prefs);

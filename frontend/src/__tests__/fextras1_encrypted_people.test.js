@@ -1,5 +1,5 @@
 // fextras-1: an encrypted shared folder's lock strip in Files, a person's own password for it, and the list of who
-// may open it (Settings › Shared folders), each asking the folder's password or recovery key where the owner said.
+// may open it (Settings › Shared folders), each requiring the folder's password or recovery key where configured.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../api.js', () => ({ api: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() } }));

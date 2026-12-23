@@ -50,6 +50,13 @@ const PAGE_KEY_CACHE = 'kiboto-page-key';
 const PAGE_KEY_URL = '/__kiboto_page_key';
 
 export function keepPageKeyForWorker(key, store = typeof caches !== 'undefined' ? caches : null) {
+  if (!key) {
+    try {
+      globalThis.navigator?.serviceWorker?.controller?.postMessage({ type: 'kiboto:forget-start' });
+    } catch {
+      /* ignore when service worker is unavailable */
+    }
+  }
   if (!store) return Promise.resolve(false);
   return store
     .open(PAGE_KEY_CACHE)

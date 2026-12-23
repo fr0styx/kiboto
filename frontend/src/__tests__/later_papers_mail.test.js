@@ -301,4 +301,35 @@ describe('Papers › From e-mail', () => {
     expect(mail.lookProblem('full')).toBe('Papers is full');
     expect(mail.lookProblem('odd')).toBe('The mail server refused a request');
   });
+
+  it('clears cached mailboxes on closePapersApp, auth:logout, and 401/403', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) return Promise.resolve(listAnswer());
+      if (url === '/api/papers/mail/accounts') return Promise.resolve({ mailboxes: [BOX], allowed: true, ...LIMITS });
+      return Promise.resolve({ paper: PAPER });
+    });
+    await papers.openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(papers.WIN_ID));
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-tab="mail"]')).click();
+    await vi.waitFor(() => expect(win.querySelector('[data-pml-select="mb-1"]')).not.toBeNull());
+
+    const mail = await import('../components/papers-app/papers-mail.js');
+    expect(mail.countText()).toContain('1');
+    papers.closePapersApp();
+    expect(mail.countText()).toContain('0');
+
+    // Reload and test auth:logout
+    await mail.load();
+    expect(mail.countText()).toContain('1');
+    KibotoEventBus.emit('auth:logout');
+    expect(mail.countText()).toContain('0');
+
+    // Reload and test 401/403 clearing stale boxes
+    await mail.load();
+    expect(mail.countText()).toContain('1');
+    apiGet.mockRejectedValueOnce(Object.assign(new Error('denied'), { status: 403 }));
+    await mail.load();
+    expect(mail.countText()).toContain('0');
+  });
 });

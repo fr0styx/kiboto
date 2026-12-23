@@ -91,7 +91,7 @@ describe('the start page kept by the browser (later-sw)', () => {
     expect(res.headers.get('Content-Security-Policy')).toBe("script-src 'self'"); // its own page's rules
     await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
     answer(page('"v2"'));
-    expect(await w.state()).toEqual({ kept: true, reached: true, newer: true });
+    expect(await w.state()).toEqual({ kept: true, keep: true, reached: true, newer: true });
     expect((await (await w.store.open(w.START_CACHE)).match('/')).headers.get('ETag')).toBe('"v2"');
   });
 
@@ -108,7 +108,7 @@ describe('the start page kept by the browser (later-sw)', () => {
     expect(res.headers.get('ETag')).toBe('"v1-keep"'); // this visit still opens at once
     await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
     answer(page('"v1"', '0'));
-    expect(await w.state()).toEqual({ kept: true, reached: true, newer: false });
+    expect(await w.state()).toEqual({ kept: true, keep: false, reached: true, newer: false });
     expect(w.store.all.has(w.START_CACHE)).toBe(false); // the next visit goes to Kiboto
     // and a page that says 0 is never kept in the first place
     expect(await w.keepOrDrop(page('"v1"', '0'))).toBe(false);
@@ -121,7 +121,7 @@ describe('the start page kept by the browser (later-sw)', () => {
     await seedShell(w);
     const ev = navEvent();
     expect((await w.startPage(ev, ev.request)).headers.get('ETag')).toBe('"v1"');
-    expect(await w.state()).toEqual({ kept: true, reached: false, newer: false });
+    expect(await w.state()).toEqual({ kept: true, keep: true, reached: false, newer: false });
     expect(w.store.all.has(w.START_CACHE)).toBe(true); // a failed check never drops it
   });
 
@@ -134,7 +134,7 @@ describe('the start page kept by the browser (later-sw)', () => {
     const res = await w.startPage(ev, ev.request);
     expect(res.headers.get('ETag')).toBe('"v3"'); // from the server
     await Promise.all(ev.waits);
-    expect(await w.state()).toEqual({ kept: false, reached: true, newer: true });
+    expect(await w.state()).toEqual({ kept: false, keep: true, reached: true, newer: true });
 
     const off = worker({ fetchImpl: vi.fn(), online: false });
     await off.keepOrDrop(page('"v1"'));
@@ -158,18 +158,76 @@ describe('the start page kept by the browser (later-sw)', () => {
     expect(respondWith).not.toHaveBeenCalled();
   });
 
-  it('tells the page how its start went, and forgets the copy when asked', async () => {
+  it('tells the page how its start went, forgets when asked, and rejects cross-origin messages', async () => {
     const w = worker({ fetchImpl: vi.fn() });
     await w.keepOrDrop(page('"v1"'));
     const posted = [];
     const waits = [];
-    const source = { postMessage: (m) => posted.push(m) };
-    w.listeners.message({ data: { type: 'kiboto:start?' }, source, waitUntil: (p) => waits.push(p) });
+    const source = { url: 'http://x/', postMessage: (m) => posted.push(m) };
+
+    // cross-origin and missing-origin messages are ignored
+    w.listeners.message({
+      origin: 'https://evil.example',
+      data: { type: 'kiboto:start?' },
+      source: { url: 'https://evil.example/', postMessage: (m) => posted.push(m) },
+      waitUntil: (p) => waits.push(p),
+    });
+    w.listeners.message({
+      origin: 'https://evil.example',
+      data: { type: 'kiboto:forget-start' },
+      waitUntil: (p) => waits.push(p),
+    });
+    w.listeners.message({
+      origin: 'http://x',
+      data: { type: 'kiboto:start?' },
+      source: { url: 'http://x.evil.example/', postMessage: (m) => posted.push(m) },
+      waitUntil: (p) => waits.push(p),
+    });
     await Promise.all(waits);
-    expect(posted).toEqual([{ type: 'kiboto:start', kept: false, reached: true, newer: false }]);
-    w.listeners.message({ data: { type: 'kiboto:forget-start' }, waitUntil: (p) => waits.push(p) });
+    expect(posted).toEqual([]);
+    expect(w.store.all.has(w.START_CACHE)).toBe(true);
+
+    // same-origin messages succeed
+    w.listeners.message({
+      origin: 'http://x',
+      data: { type: 'kiboto:start?' },
+      source,
+      waitUntil: (p) => waits.push(p),
+    });
+    await Promise.all(waits);
+    expect(posted).toEqual([{ type: 'kiboto:start', kept: false, keep: false, reached: true, newer: false }]);
+    w.listeners.message({
+      origin: 'http://x',
+      data: { type: 'kiboto:forget-start' },
+      source,
+      waitUntil: (p) => waits.push(p),
+    });
     await Promise.all(waits);
     expect(w.store.all.has(w.START_CACHE)).toBe(false);
+  });
+
+  it('aborts the background check fetch and clears its timer on timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      let seenSignal = null;
+      const fetchImpl = vi.fn((_req, init) => {
+        seenSignal = init?.signal || null;
+        return new Promise(() => {});
+      });
+      const w = worker({ fetchImpl });
+      await w.keepOrDrop(page('"v1"'));
+      await seedShell(w);
+      const ev = navEvent();
+      await w.startPage(ev, ev.request);
+      await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
+      expect(seenSignal).toBeTruthy();
+      expect(seenSignal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(seenSignal.aborted).toBe(true);
+      expect(await w.state()).toEqual({ kept: true, keep: true, reached: false, newer: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -228,6 +286,71 @@ describe('the page side (pwa.js)', () => {
     expect(getRegistrations).toHaveBeenCalled();
     initPwa(/** @type {any} */ ({ ...win, location: { ...win.location, search: '' } }));
     expect(register).toHaveBeenCalledWith('/sw.js');
+  });
+
+  it('pre-warms start-offline on first load when keep is true, ignores cross-origin SW messages, and shows inline fallback if chunk fails', async () => {
+    let loaded = 0;
+    vi.doMock('../start-offline.js', () => {
+      loaded += 1;
+      return { showUnreachable: vi.fn() };
+    });
+    const { onStartState, askStartState } = await import('../pwa.js');
+    // First load after enabling keep-start: kept is false, keep is true, reached is true -> pre-warm
+    expect(onStartState({ type: 'kiboto:start', kept: false, keep: true, reached: true, newer: false })).toBe(true);
+    await vi.waitFor(() => expect(loaded).toBe(1));
+    // keep-start disabled -> no pre-warm
+    expect(onStartState({ type: 'kiboto:start', kept: false, keep: false, reached: true, newer: false })).toBe(false);
+
+    // askStartState rejects cross-origin messages
+    let onMsg = null;
+    const sw = {
+      controller: { postMessage: vi.fn() },
+      addEventListener: vi.fn((_ev, fn) => (onMsg = fn)),
+    };
+    const fakeWin = {
+      location: { origin: 'http://x', reload: vi.fn() },
+      document,
+    };
+    askStartState({ serviceWorker: sw }, /** @type {any} */ (fakeWin));
+    onMsg({
+      origin: 'https://evil.example',
+      data: { type: 'kiboto:start', kept: true, keep: true, reached: false, newer: false },
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.getElementById('kb-unreachable')).toBeNull();
+
+    // Cold-cache fallback when start-offline chunk fails to load
+    document.getElementById('kb-unreachable')?.remove();
+    expect(
+      onStartState(
+        { type: 'kiboto:start', kept: true, keep: true, reached: false, newer: false },
+        /** @type {any} */ (fakeWin),
+        () => Promise.reject(new Error('chunk unavailable'))
+      )
+    ).toBe(true);
+    await vi.waitFor(() => expect(document.getElementById('kb-unreachable')).not.toBeNull());
+    const fallback = /** @type {HTMLElement} */ (document.getElementById('kb-unreachable'));
+    expect(fallback.getAttribute('role')).toBe('alert');
+    /** @type {HTMLButtonElement} */ (fallback.querySelector('button')).click();
+    expect(fakeWin.location.reload).toHaveBeenCalled();
+    fallback.remove();
+  });
+
+  it('notifies the service worker to forget the kept start page on logout', async () => {
+    const postMessage = vi.fn();
+    const origNav = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { serviceWorker: { controller: { postMessage } } },
+    });
+    try {
+      const { keepPageKeyForWorker } = await import('../api.js');
+      const store = memoryCaches();
+      await keepPageKeyForWorker('', store);
+      expect(postMessage).toHaveBeenCalledWith({ type: 'kiboto:forget-start' });
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: origNav });
+    }
   });
 });
 

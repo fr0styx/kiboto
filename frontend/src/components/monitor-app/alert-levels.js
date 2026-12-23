@@ -55,13 +55,18 @@ function field(kind, value, unit, attrs, label) {
     min: t('monal.for', 'For at least'),
   }[kind];
   const cls = kind === 'min' ? '' : ` is-${kind}`;
+  const targetAttr = attrs.drive ? html`data-mal-d="${attrs.id}"` : html`data-mal-r="${attrs.id}"`;
   return html`<label class="mal-cell mal-${kind}">
     <span class="mal-lab${cls}">${lab}</span>
     <span class="mal-field${cls}">
       <input
         type="number"
         inputmode="decimal"
-        ${raw(attrs)}
+        min="${Number(attrs.min)}"
+        max="${Number(attrs.max)}"
+        step="1"
+        ${targetAttr}
+        data-mal-k="${attrs.key}"
         value="${value === null ? '' : String(value)}"
         placeholder="—"
         aria-label="${label}: ${lab}"
@@ -71,14 +76,10 @@ function field(kind, value, unit, attrs, label) {
   </label>`;
 }
 
-function levelAttrs(r) {
-  return `min="${Number(r.lo)}" max="${Number(r.hi)}" step="1"`;
-}
-
 function readingRow(r) {
   const name = readingName(r.id);
   const lv = (kind) =>
-    field(kind, num(r[kind]), r.unit, `${levelAttrs(r)} data-mal-r="${r.id}" data-mal-k="${kind}"`, name);
+    field(kind, num(r[kind]), r.unit, { min: r.lo, max: r.hi, id: r.id, key: kind, drive: false }, name);
   const levels =
     r.id === 'drive_temp'
       ? html`<span class="mal-note mon-hint">${t('monal.drive_below', 'Set for each drive below')}</span>`
@@ -86,7 +87,7 @@ function readingRow(r) {
   return html`<div class="mal-row" role="group" aria-label="${name}" data-mal-row="${r.id}">
     <span class="mal-name"><b>${name}</b><span class="mon-hint">${aboutLine(r)}</span></span>
     ${levels}
-    ${field('min', r.minutes, t('monal.min', 'min'), `min="1" max="120" step="1" data-mal-r="${r.id}" data-mal-k="minutes"`, name)}
+    ${field('min', r.minutes, t('monal.min', 'min'), { min: 1, max: 120, id: r.id, key: 'minutes', drive: false }, name)}
     <label class="mal-on">
       <input
         type="checkbox"
@@ -103,7 +104,7 @@ function readingRow(r) {
 function driveRow(d, r) {
   const label = d.name || d.dev;
   const lv = (kind) =>
-    field(kind, num(d[kind]), r.unit, `${levelAttrs(r)} data-mal-d="${d.id}" data-mal-k="${kind}"`, label);
+    field(kind, num(d[kind]), r.unit, { min: r.lo, max: r.hi, id: d.id, key: kind, drive: true }, label);
   return html`<div class="mal-row mal-drive" role="group" aria-label="${label}" data-mal-drive="${d.id}">
     <span class="mal-name"
       ><span class="mal-dev">${label}</span>${
@@ -173,8 +174,11 @@ export function readForm(host, data) {
   const readings = {};
   const val = (el) => (el instanceof HTMLInputElement ? num(el.value.trim()) : null);
   for (const r of data?.readings || []) {
-    const get = (k) => val(host.querySelector(`[data-mal-r="${r.id}"][data-mal-k="${k}"]`));
-    const on = Boolean(/** @type {HTMLInputElement | null} */ (host.querySelector(`[data-mal-on="${r.id}"]`))?.checked);
+    const escId = CSS.escape(String(r.id));
+    const get = (k) => val(host.querySelector(`[data-mal-r="${escId}"][data-mal-k="${k}"]`));
+    const on = Boolean(
+      /** @type {HTMLInputElement | null} */ (host.querySelector(`[data-mal-on="${escId}"]`))?.checked
+    );
     const out = {
       on,
       warn: r.id === 'drive_temp' ? null : get('warn'),

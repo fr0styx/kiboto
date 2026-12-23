@@ -18,7 +18,8 @@ vi.mock('../api.js', () => {
   return { ApiError, api: { get: apiGet, post: apiPost, put: apiPut } };
 });
 vi.mock('../toast.js', () => ({ showToast }));
-vi.mock('../route-access.js', () => ({ currentUser: () => ({ username: 'sam' }) }));
+const currentUserMock = vi.hoisted(() => vi.fn(() => ({ id: 'u1', username: 'sam' })));
+vi.mock('../route-access.js', () => ({ currentUser: () => currentUserMock() }));
 vi.mock('../i18n.js', () => ({
   getLanguage: () => 'en',
   loadTexts: vi.fn(() => Promise.resolve()),
@@ -37,6 +38,7 @@ vi.mock('../signed-url.js', () => ({ SHORT_URL_SECS: 60, signedUrl: (u) => u }))
 
 import { apply, compose, diffOp, lengths, moveIndex, push, transform } from '../components/editor-app/editor-ot.js';
 import * as live from '../components/editor-app/editor-live.js';
+import { KibotoEventBus } from '../event-bus.js';
 import { WIN_ID, _resetEditorForTesting, openEditorApp } from '../components/editor-app/editor-app.js';
 
 /** A small seeded random, so a failing case can be found again. */
@@ -222,11 +224,13 @@ describe('editing together in Editor', () => {
     apiPost.mockReset();
     apiPut.mockReset();
     showToast.mockReset();
+    currentUserMock.mockReturnValue({ id: 'u1', username: 'sam' });
     apiPost.mockImplementation((url) => Promise.resolve(url === '/api/auth/ticket' ? { ticket: 'zst_one-use' } : {}));
     _resetEditorForTesting();
   });
 
   afterEach(() => {
+    delete (/** @type {any} */ (window).DockManager);
     _resetEditorForTesting();
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -426,5 +430,55 @@ describe('editing together in Editor', () => {
     expect(out).toContain('ed-live-caret is-top');
     expect(out).toContain('<span class="ed-live-caret" data-edl-c="5"><span class="ed-live-flag">Den</span></span>');
     expect(out).not.toContain('<Jo>');
+  });
+
+  it('registers dock onClose to force-close dirty tabs and tear down live sockets', async () => {
+    const dm = {
+      windows: {},
+      register: vi.fn((id, el) => {
+        dm.windows[id] = { el };
+      }),
+      restore: vi.fn(),
+      unregister: vi.fn(),
+    };
+    /** @type {any} */ (window).DockManager = dm;
+    const ws = await openLive();
+    ws.tell(hello());
+    type('dirty change');
+    expect(typeof dm.windows.editor?.onClose).toBe('function');
+    dm.windows.editor.onClose();
+    expect(ws.readyState).toBe(3);
+    expect(document.getElementById(WIN_ID)).toBeNull();
+    expect(dm.unregister).toHaveBeenCalledWith('editor');
+  });
+
+  it('unconditionally stops live sockets and clears tabs on auth:logout and user-ID change', async () => {
+    const ws1 = await openLive();
+    ws1.tell(hello());
+    expect(win().querySelectorAll('.ed-tab').length).toBe(1);
+
+    // auth:logout clears tabs and stops socket
+    KibotoEventBus.emit('auth:logout');
+    expect(ws1.readyState).toBe(3);
+    expect(win().querySelectorAll('.ed-tab').length).toBe(0);
+
+    // Sign back in as u1, open live room again; give u2 together=true in storage too
+    currentUserMock.mockReturnValue({ id: 'u1', username: 'sam' });
+    window.localStorage.setItem('kiboto_editor_prefs_v1:alex', JSON.stringify({ together: true }));
+    await openEditorApp({ path: FILE.path });
+    if (win().querySelector('[data-ed-act="toggle-together"]')?.getAttribute('aria-checked') !== 'true') {
+      click('[data-ed-act="toggle-together"]');
+    }
+    await vi.waitFor(() => expect(FakeSocket.all.length).toBe(2));
+    const ws2 = FakeSocket.all[1];
+    ws2.open();
+    ws2.tell(hello());
+    expect(win().querySelectorAll('.ed-tab').length).toBe(1);
+
+    // Switching to another user ID (even with together=true!) still stops socket and clears tabs
+    currentUserMock.mockReturnValue({ id: 'u2', username: 'alex' });
+    KibotoEventBus.emit('session:user', { id: 'u2', username: 'alex' });
+    expect(ws2.readyState).toBe(3);
+    expect(win().querySelectorAll('.ed-tab').length).toBe(0);
   });
 });

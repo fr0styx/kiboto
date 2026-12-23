@@ -11,6 +11,7 @@
  * Its own words (part secfix) and sheet: security-app.js opens it with import() while the scan is on.
  */
 import { api } from '../../api.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { formatDate, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -380,3 +381,16 @@ export function mount(root, stamp) {
     load();
   }
 }
+
+/** Clears cached findings and UI state on close or sign-out. */
+export function reset() {
+  _data = null;
+  _error = '';
+  _loading = false;
+  _busy = false;
+  _stamp = -1;
+  _open.clear();
+  _root = null;
+}
+
+KibotoEventBus.on?.('auth:logout', reset);
