@@ -1518,19 +1518,23 @@ def note_sessions_ended() -> None:
         _ended_checked_at = -1e9
 
 
+def _mono_now() -> float:
+    return float(time.monotonic()) if hasattr(time, "monotonic") else float(time.time())
+
+
 def _ended_check_fresh() -> bool:
     path = _ended_file()
-    return path == _ended_checked_path and (time.monotonic() - _ended_checked_at) < ENDED_CHECK_INTERVAL_S
+    return path == _ended_checked_path and (_mono_now() - _ended_checked_at) < ENDED_CHECK_INTERVAL_S
 
 
 def _drop_if_ended_elsewhere() -> None:
     global _ended_seen, _ended_checked_at, _ended_checked_path
     path = _ended_file()
-    now_mono = time.monotonic()
+    now_mono = _mono_now()
     if path == _ended_checked_path and (now_mono - _ended_checked_at) < ENDED_CHECK_INTERVAL_S:
         return
     with _ended_lock:
-        now_mono = time.monotonic()
+        now_mono = _mono_now()
         if path == _ended_checked_path and (now_mono - _ended_checked_at) < ENDED_CHECK_INTERVAL_S:
             return
         try:
