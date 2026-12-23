@@ -210,10 +210,9 @@ def lock(who: Who, session: str, notebook_id: str, passphrase: str) -> dict[str,
         others = conn.execute(
             "SELECT id FROM notebooks WHERE scope = ? AND owner_id = ? AND id != ?", (ns.MINE, who.uid, notebook_id)
         ).fetchall()
+        made = ""
         if not [r for r in others if str(r["id"]) not in locked]:
-            raise Refused(
-                409, "last_open_notebook", "Keep one notebook under Mine unlocked: make another notebook first."
-            )
+            made = ns.add_open_notebook(conn, who)  # new notes need an open notebook: an empty one, no helper to make
         taken = ns.take_out_notes(conn, notebook_id)
         for n in taken:
             content = {k: n[k] for k in ("title", "body", "tags", "pinned", "created_by", "updated_by")}
@@ -238,7 +237,7 @@ def lock(who: Who, session: str, notebook_id: str, passphrase: str) -> dict[str,
     for n in taken:  # anything that indexed the plain note lets it go
         ns.index_note_for_rag({"id": n["id"], "scope": ns.MINE, "owner_id": who.uid, "deleted_at": now})
     until = _remember(session, notebook_id, key)
-    return {"locked": True, "notes": len(taken), "open_until": until}
+    return {"locked": True, "notes": len(taken), "open_until": until, "new_notebook_id": made or None}
 
 
 def _unwrap(conn: sqlite3.Connection, notebook_id: str, passphrase: str) -> bytes:

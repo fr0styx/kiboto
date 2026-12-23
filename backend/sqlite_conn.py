@@ -34,7 +34,8 @@ PROFILES: dict[str, dict[str, Any]] = {
     # Kiboto's own music server: the library, stars, plays and playlists (music_library.py, mkt-s)
     "music": {"crypto": False, "wal": True, "pragmas": _COMMON},
     # Built-in Notes app: notebooks, notes, revisions and FTS5 index on system disk (notes_store.py)
-    "notes": {"crypto": False, "wal": True, "pragmas": (*_COMMON, "foreign_keys=ON")},
+    # (secure_delete: what is deleted is overwritten, so a locked notebook's words never stay in free space)
+    "notes": {"crypto": False, "wal": True, "pragmas": (*_COMMON, "foreign_keys=ON", "secure_delete=ON")},
     # household paperwork metadata, OCR text, and FTS5 index (papers_store.py)
     "papers": {"crypto": False, "wal": True, "pragmas": (*_COMMON, "foreign_keys=ON")},
 }

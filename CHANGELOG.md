@@ -550,6 +550,16 @@ Security hardening from code review: light machines.
 
 Light machines: Add a desktop works on a machine stored on an ext4 pool, and says in plain words what stopped an install inside the machine.
 
+Notes: locking a notebook leaves no word of its notes readable in the notes database file, search index included.
+
+Notes: your only notebook under Mine can be locked; an empty one comes with the lock for new notes, and none is left that can't be deleted.
+
+Kib's Paperwork: a bank statement shows as a statement with its closing balance, and each document's sender is its own, not the index's folder line.
+
+Kib's Paperwork: a document moved with Move there (or in Files) shows at its new place at once.
+
+Kept start page: turning Keep Kiboto's start page off reaches every browser at its next visit.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

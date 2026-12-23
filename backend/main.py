@@ -1432,11 +1432,15 @@ def serve_index(request: Request):
     is_lcd = request.query_params.get("mode") == "lcd" or "mode=lcd" in str(request.query_params)
     # Revalidated on every load (no-cache), but an unchanged page is answered with 304 (PERF-5)
     headers = {"Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
+    keep = ""
     if not is_lcd:
         from backend.services import start_page
 
-        if start_page.keeps():  # the service worker keeps this copy; without it, drops its own
-            headers[start_page.KEEP_HEADER] = "1"
+        # The service worker keeps this copy only while the header says 1. A browser merges a 304
+        # into the copy it has, so the switch is in the ETag too: turned on or off, the next visit
+        # gets the whole page with the new header, never a 304 that leaves the old one in place.
+        keep = "1" if start_page.keeps() else "0"
+        headers[start_page.KEEP_HEADER] = keep
     picked = None
     if not is_lcd:
         # The page is the same for everyone: send the copy the build compressed (FE-01).
@@ -1445,7 +1449,7 @@ def serve_index(request: Request):
         picked = pick_precompressed(index_file, request.headers.get("accept-encoding", ""))
     st = os.stat(picked[0] if picked else index_file)
     variant = "lcd" if is_lcd else (picked[1] if picked else "identity")
-    etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}-{variant}"'
+    etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}-{variant}{"-keep" if keep == "1" else ""}"'
     headers["ETag"] = etag
     if etag in [t.strip() for t in request.headers.get("if-none-match", "").split(",")]:
         return Response(status_code=304, headers=headers)

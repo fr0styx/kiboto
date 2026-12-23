@@ -96,7 +96,8 @@ def _index(tmp_path):
     conn.executescript(
         """CREATE TABLE indexed_files (file_id INTEGER PRIMARY KEY, canonical_path TEXT, file_name TEXT, file_ext TEXT,
                share_name TEXT, visibility_tier TEXT, owner_username TEXT, mtime_ns INTEGER, parse_status TEXT);
-           CREATE TABLE document_chunks (file_id INTEGER, chunk_index INTEGER, chunk_level TEXT, chunk_text TEXT);"""
+           CREATE TABLE document_chunks (file_id INTEGER, chunk_index INTEGER, chunk_level TEXT, chunk_text TEXT,
+               raw_chunk_text TEXT NOT NULL DEFAULT '');"""
     )
     rag_tags.ensure_schema(conn)
     for fid, path, share, tier, owner, mtime, tags, text in ROWS:
@@ -105,8 +106,8 @@ def _index(tmp_path):
             "INSERT INTO indexed_files VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ok')",
             (fid, path, name, "." + name.rsplit(".", 1)[1], share, tier, owner, mtime * 1_000_000_000),
         )
-        conn.execute("INSERT INTO document_chunks VALUES (?, 0, 'parent', 'whole text, never read')", (fid,))
-        conn.execute("INSERT INTO document_chunks VALUES (?, 1, 'child', ?)", (fid, text))
+        conn.execute("INSERT INTO document_chunks VALUES (?, 0, 'parent', 'whole text, never read', '')", (fid,))
+        conn.execute("INSERT INTO document_chunks VALUES (?, 1, 'child', ?, '')", (fid, text))
         rag_tags.store(conn, fid, tags.split(","))
     conn.commit()
     conn.close()
@@ -138,6 +139,78 @@ def test_totals_per_month_add_up_each_currency(tmp_path):
     assert march["month"] == "2026-03" and march["count"] == 3
     assert march["totals"] == [{"currency": "EUR", "amount": 184.2}, {"currency": "USD", "amount": 12.5}]
     assert kib_paperwork.listing(rag, _Me("sam"), year="2025")["months"][0]["month"] == "2025-01"
+
+
+STATEMENT = (
+    "Contoso Bank\nAccount statement\nBank statement October 2026\nStatement date 31 October 2026\n"
+    "Opening balance EUR 1,200.00\nCard payment Northwind EUR 49.45\nClosing balance EUR 1,350.55"
+)
+BILL = "Northwind Energy\nInvoice date: 15.11.2026\nIBAN DE00 1234 for your transfer\nTotal due: EUR 84,20"
+
+
+def _paper(tmp_path, rows):
+    """An index like Kib's: each chunk's text after the index's breadcrumb, and its own words beside it."""
+    db = str(tmp_path / "paper.db")
+    conn = sqlite3.connect(db)
+    conn.executescript(
+        """CREATE TABLE indexed_files (file_id INTEGER PRIMARY KEY, canonical_path TEXT, file_name TEXT, file_ext TEXT,
+               share_name TEXT, visibility_tier TEXT, owner_username TEXT, mtime_ns INTEGER, parse_status TEXT);
+           CREATE TABLE document_chunks (file_id INTEGER, chunk_index INTEGER, chunk_level TEXT, chunk_text TEXT,
+               raw_chunk_text TEXT NOT NULL DEFAULT '');"""
+    )
+    rag_tags.ensure_schema(conn)
+    for fid, name, tags, text, raw_kept in rows:
+        conn.execute(
+            "INSERT INTO indexed_files VALUES (?, ?, ?, '.pdf', 'documents', 'public_share', '', ?, 'ok')",
+            (fid, f"/mnt/user/Documents/t5paper/{name}", name, fid * 1_000_000_000),
+        )
+        crumb = f"[Folder: t5paper | Doc: {text.splitlines()[0]} > {text.splitlines()[0]}]"
+        conn.execute(
+            "INSERT INTO document_chunks VALUES (?, 1, 'child', ?, ?)",
+            (fid, f"{crumb}\n{text}", text if raw_kept else ""),
+        )
+        rag_tags.store(conn, fid, tags.split(","))
+    conn.commit()
+    conn.close()
+    return _Rag(db)
+
+
+def test_a_bank_statement_is_a_statement_with_its_closing_balance(tmp_path):
+    rag = _paper(
+        tmp_path,
+        [
+            (1, "statement.pdf", "bank,bill,year:2026", STATEMENT, True),
+            (2, "power.pdf", "bill,bank,year:2026", BILL, True),
+            (3, "old-index.pdf", "bank,bill", STATEMENT.replace("Contoso", "Fabrikam"), False),  # no own words kept
+        ],
+    )
+    out = kib_paperwork.listing(rag, _Me("sam"))
+    by_id = {it["id"]: it for it in out["items"]}
+    st = by_id[1]
+    assert (st["kind"], st["amount"], st["currency"], st["date"]) == ("statement", 1350.55, "EUR", "2026-10-31")
+    assert st["sender"] == "Contoso Bank"  # the document's own first line, not the index's breadcrumb
+    bill = by_id[2]  # an IBAN on a bill keeps it a bill
+    assert (bill["kind"], bill["amount"], bill["sender"]) == ("bill", 84.2, "Northwind Energy")
+    assert (by_id[3]["kind"], by_id[3]["amount"], by_id[3]["sender"]) == ("statement", 1350.55, "Fabrikam Bank")
+    assert out["counts"] == {"bill": 1, "statement": 2, "contract": 0}
+    # a balance is money held, not paid: the month counts the statement but adds only the bill
+    months = {m["month"]: m for m in out["months"]}
+    assert months["2026-10"]["count"] == 2 and months["2026-10"]["totals"] == []
+    assert months["2026-11"]["totals"] == [{"currency": "EUR", "amount": 84.2}]
+
+
+def test_statement_words_and_closing_balances_in_several_languages():
+    kind = kib_paperwork.kind_of
+    assert kind({"bank", "bill"}, "Kontoauszug Nr. 10/2026\nAlter Kontostand 1.200,00 EUR") == "statement"
+    assert kind({"bank", "bill"}, "Invoice\nOpening hours 9-5\nIBAN FR76\nClosing balance due: 12.00") == "bill"
+    assert kind({"bill", "bank"}, "Electricity bill", "relevé de compte octobre.pdf") == "statement"
+    assert kind({"bill"}, "Bank statement") == "bill"  # without the bank tag nothing changes
+    assert kind({"bank"}, "IBAN only") == "statement"
+    cb = kib_paperwork.closing_balance
+    assert cb("Neuer Kontostand: 1.350,55 €") == (1350.55, "EUR")
+    assert cb("Closing balance: -$75.10") == (-75.1, "USD")
+    assert cb("Solde final 2 048,00 EUR") == (2048.0, "EUR")
+    assert cb("Opening balance EUR 1,200.00\nnothing closes here") == (None, "")
 
 
 def test_folders_the_person_keeps_from_kib_stay_out(tmp_path):

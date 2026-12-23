@@ -174,6 +174,16 @@ def folder_inside(path: str, folders: list[str]) -> str:
     return ""
 
 
+def _as_real(folders: list[str], path: str) -> list[str]:
+    """The folders as written and, for those that can hold the real `path` (one of its folder names is
+    theirs), as their real paths too: the index keeps real paths, the settings what was chosen. Only
+    those are resolved, so no folder on another drive is looked at."""
+    names = set(path.split("/"))
+    out = [os.path.normpath(f) for f in folders if f]
+    out += [os.path.realpath(f) for f in out if os.path.basename(f) in names]
+    return out
+
+
 SYNC_NICE = 10  # the background reading's processor priority (19 is the lowest)
 _KNOWN = (
     "SELECT file_id, canonical_path, mtime_ns, size_bytes, sha256_hash, index_version, parse_status FROM indexed_files"
@@ -330,6 +340,72 @@ class RagIndexingMixin:
             finally:
                 conn.close()
         return gone
+
+    def follow_moves(self, pairs: list[tuple[str, str]]) -> dict[str, int]:
+        """Items Kiboto just moved (old path, new path; a folder: everything under it). When the new
+        place is in a folder Kib reads and who may see the item stays the same, its entries move with
+        it, analysis and all, so Paperwork, Photos and search show the new place at once; otherwise
+        they go (as forget_paths) and the new place is learned at its next reading, if Kib reads it.
+        Reads nothing from the drives beyond the paths just moved. How many entries moved and went."""
+        out = {"moved": 0, "gone": 0}
+        if not pairs or not os.path.exists(self.db_path):
+            return out
+        cfg = self.get_config()
+        watched = [p for p in (cfg.get("watched_paths") or []) if p]
+        excluded = [p for p in (cfg.get("excluded_paths") or []) if p]
+        drop: list[str] = []
+        with self._write_lock:
+            self._ensure_schema()
+            conn = self._get_conn(readonly=False)
+            try:
+                for old, new in pairs:
+                    o = os.path.realpath(os.path.normpath(str(old or "")))  # the index keeps the real path
+                    n = os.path.realpath(os.path.normpath(str(new or "")))
+                    if o in (".", "/") or n in (".", "/") or o == n:
+                        continue
+                    read_there = (
+                        bool(folder_inside(n, _as_real(watched, n)) or folder_inside(str(new), watched))
+                        and not folder_inside(n, _as_real(excluded, n))
+                        and not left_out(n)
+                        and not is_protected(n)
+                    )
+                    prefix = o.rstrip("/") + "/"
+                    rows = conn.execute(
+                        "SELECT file_id, canonical_path, file_name, doc_title, visibility_tier, owner_username,"
+                        " share_name, allowed_users_csv FROM indexed_files"
+                        " WHERE canonical_path = ? OR substr(canonical_path, 1, ?) = ?",
+                        (o, len(prefix), prefix),
+                    ).fetchall()
+                    for r in rows:
+                        path = n + str(r["canonical_path"])[len(o) :]
+                        rbac = _core().classify_path_rbac(path)
+                        before = (r["visibility_tier"], r["owner_username"], r["share_name"], r["allowed_users_csv"])
+                        if not read_there or tuple(rbac) != tuple(before):
+                            drop.append(str(r["canonical_path"]))
+                            continue
+                        name = os.path.basename(path)
+                        title = r["doc_title"]
+                        if title == os.path.splitext(str(r["file_name"]))[0]:
+                            title = os.path.splitext(name)[0]
+                        stale = "SELECT file_id FROM indexed_files WHERE canonical_path = ? AND file_id != ?"
+                        self._drop_file_vectors(conn, stale, (path, r["file_id"]))
+                        conn.execute(
+                            "DELETE FROM indexed_files WHERE canonical_path = ? AND file_id != ?", (path, r["file_id"])
+                        )
+                        conn.execute(
+                            "UPDATE indexed_files SET canonical_path = ?, parent_dir = ?, file_name = ?, doc_title = ?,"
+                            " last_verified_at = ? WHERE file_id = ?",
+                            (path, os.path.dirname(path), name, title, time.time(), r["file_id"]),
+                        )
+                        for table in ("document_chunks", "photo_assets"):
+                            conn.execute(f"UPDATE {table} SET file_name = ? WHERE file_id = ?", (name, r["file_id"]))
+                        out["moved"] += 1
+                conn.commit()
+            finally:
+                conn.close()
+        if drop:
+            out["gone"] = self.forget_paths(drop)
+        return out
 
     def flush_index(self) -> dict[str, Any]:
         """

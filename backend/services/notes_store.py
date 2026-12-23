@@ -36,7 +36,7 @@ from typing import Any
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import owned, places
-from backend.config import DATA_DIR
+from backend.config import DATA_DIR, logger
 from backend.fsutil import child_path, no_link_below, resolve_within
 from backend.ignored_errors import ignored
 from backend.services import remote_guard
@@ -571,6 +571,26 @@ def _ensure_default_notebooks(conn: sqlite3.Connection, who: Who) -> tuple[str, 
             (household_id, HOUSEHOLD, "", "Household", now, now),
         )
     return personal_id, household_id
+
+
+def add_open_notebook(conn: sqlite3.Connection, who: Who) -> str:
+    """A new empty notebook under Mine, for when the person's last open one is being locked
+    (notes_locked.py): new notes land there, as in "General" on first use. Named "General", or
+    "General 2" and so on when a notebook of that name is already there."""
+    taken = {
+        str(r["name"]).lower()
+        for r in conn.execute("SELECT name FROM notebooks WHERE scope = ? AND owner_id = ?", (MINE, who.uid))
+    }
+    name, i = "General", 1
+    while name.lower() in taken:
+        i += 1
+        name = f"General {i}"
+    nb_id, now = _new_id(), time.time()
+    conn.execute(
+        "INSERT INTO notebooks (id, scope, owner_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (nb_id, MINE, who.uid, name, now, now),
+    )
+    return nb_id
 
 
 def _record_revision(
@@ -2555,6 +2575,10 @@ def take_out_notes(conn: sqlite3.Connection, notebook_id: str) -> list[dict[str,
         conn.execute("DELETE FROM note_links WHERE source_note_id = ?", (nid,))
         conn.execute("DELETE FROM note_revisions WHERE note_id = ?", (nid,))
         conn.execute("DELETE FROM notes WHERE id = ?", (nid,))
+    if out:
+        # The search index keeps a deleted note's words in its older segments (and in the delete
+        # marks) until they merge: merging them all now leaves none of the sealed notes' words there.
+        conn.execute("INSERT INTO notes_fts(notes_fts) VALUES ('optimize')")
     return out
 
 
@@ -2592,14 +2616,18 @@ def put_back_notes(conn: sqlite3.Connection, notebook: sqlite3.Row, notes: list[
 
 
 def scrub() -> None:
-    """Rewrites notes.db (VACUUM) and empties its write-ahead log, so no free page or old log frame
-    keeps the words of notes that were just sealed: locking a notebook leaves nothing readable."""
+    """Rewrites notes.db (VACUUM) and empties its write-ahead log, so no free page, unused space in a
+    page or old log frame keeps the words of notes that were just sealed: locking a notebook leaves
+    nothing readable. secure_delete (the notes profile in sqlite_conn) zeroes what is freed, the
+    rewritten pages included. A reader still on the log makes the checkpoint wait for it (busy_timeout)."""
     with _WRITE:
         conn = _open(True)
         try:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             conn.execute("VACUUM")
-            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            busy = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            if busy and int(busy[0]):
+                logger.warning("[Notes] a reader kept the write-ahead log busy: it is emptied at its next checkpoint")
         finally:
             conn.close()
 

@@ -411,6 +411,16 @@ def _parse_money_str(raw_num: str) -> float | None:
     return round(val, 2)
 
 
+def parse_money(raw_num: str) -> float | None:
+    """An amount as written ("1,350.55", "1.350,55", "84,20") as a number; None when it is none."""
+    return _parse_money_str(raw_num)
+
+
+def sender_of(text: str) -> str:
+    """Who a document is from, as extract_metadata finds it."""
+    return _extract_sender(text)
+
+
 def _extract_amount_currency(text: str) -> tuple[float | None, str]:
     m = _AMOUNT_LABELED_RE.search(text)
     if m:

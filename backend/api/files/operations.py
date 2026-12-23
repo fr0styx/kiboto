@@ -269,6 +269,34 @@ def forget_in_index(paths: list[str]) -> None:
         logger.warning("[FS] Kib's index still lists %d deleted item(s) until it reads the folder: %s", len(paths), e)
 
 
+def follow_moves_in_index(sources: list[str], carried: list[tuple[str, str]]) -> None:
+    """What Kib's index knows of moved items follows them now (Paperwork, Photos, search), not at the
+    folders' next reading: an item carried whole to a free name keeps its entries at the new place
+    when Kib reads it there; one merged or kept under another name lets them go. Only an index that
+    is open or on disk; a failure leaves them to that next reading."""
+    from backend.services import rag_engine
+
+    pairs = [(old, new) for old, new in carried if old and new]
+    gone = [s for s in sources if s not in {old for old, _ in pairs} and not os.path.lexists(s)]
+    if not pairs and not gone:
+        return
+    try:
+        if rag_engine._RAG_ENGINE is None and not os.path.exists(rag_engine.RAG_DB_PATH):
+            return
+        engine = rag_engine.get_rag_engine()
+        if pairs:
+            engine.follow_moves(pairs)
+        if gone:
+            engine.forget_paths(gone)
+    except (OSError, sqlite3.Error, RuntimeError, ValueError) as e:
+        logger.warning("[FS] Kib's index still lists %d moved item(s) until it reads the folder: %s", len(sources), e)
+
+
+def _index_follows_move(old: str, new: str, _owner: str) -> None:
+    """A background move (fs_transfer.MOVED_HOOKS): one item carried whole to a free name."""
+    follow_moves_in_index([old], [(old, new)])
+
+
 async def _delete_in_remote(target: str, principal: AuthenticatedPrincipal) -> dict:
     """An item in a cloud folder or server: never copied down to Kiboto's Recycle Bin. Deleted
     there, where Google Drive, OneDrive, Dropbox and Box keep it in their own bin (ADR 0021)."""
@@ -396,6 +424,8 @@ async def fs_transfer(req: FsTransferRequest, principal: AuthenticatedPrincipal 
 
     for old, new in carried:  # a moved file keeps its coloured label
         await asyncio.to_thread(labels.moved, old, new, principal.username)
+    if req.action == "move":  # and Kib's index shows it at its new place at once
+        await asyncio.to_thread(follow_moves_in_index, list(req.sources), carried)
     moved_from = [parent_of(s) for s in req.sources] if req.action == "move" else []
     return {**res, "dirs": await asyncio.to_thread(changed, [dest_canonical, *moved_from], principal)}
 
@@ -569,3 +599,14 @@ async def fs_archive_extract(
     )
     await asyncio.to_thread(record_activity, "extract", arc_canonical, principal, target=dest_canonical)
     return {"status": "ok", "task_id": task.id, "task": task.to_dict()}
+
+
+def _register_index_hook() -> None:
+    """A move made in the background (Files → Move to, cut and paste, drag) updates Kib's index too."""
+    from backend.services import fs_transfer
+
+    if _index_follows_move not in fs_transfer.MOVED_HOOKS:
+        fs_transfer.MOVED_HOOKS.append(_index_follows_move)
+
+
+_register_index_hook()

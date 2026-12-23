@@ -162,9 +162,9 @@ async function navigateWithTimeout(event, req, timeoutMs = NAV_TIMEOUT_MS) {
   }
 }
 
-// The start page kept for an instant open (later-sw), only while the server's answer carries KEEP_HEADER
-// (an administrator's switch, off unless turned on): without it the copy goes, so the switch is the kill
-// switch. Only the page itself is kept here; its scripts, styles and words are the hashed files above.
+// The start page kept for an instant open (later-sw), only while the server's answer says 1 in KEEP_HEADER
+// (an administrator's switch, off unless turned on): with 0 or none the copy goes, so the switch is the kill
+// switch (the switch is in the page's ETag too, so a browser never merges a 304 into a copy that says 1). Only the page itself is kept here; its scripts, styles and words are the hashed files above.
 // It is served only when every file it starts with is in the cache too, so a copy older than the
 // server's files is never shown; the page is fetched again behind it each time, a changed one replaces
 // it, and the page then hears that a new version waits (Kiboto's "Kiboto was updated" offer). A device

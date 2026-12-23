@@ -31,7 +31,7 @@ function memoryCaches() {
 
 function page(etag, keep = true, files = ['/assets/index-a1.js', '/assets/index-b2.css']) {
   const headers = { 'Content-Type': 'text/html', ETag: etag, 'Content-Security-Policy': "script-src 'self'" };
-  if (keep) headers['X-Kiboto-Keep-Start'] = '1';
+  if (keep) headers['X-Kiboto-Keep-Start'] = keep === true ? '1' : keep;
   const body = `<!doctype html><script type="module" src="${files[0]}"></script><link rel="stylesheet" href="${files[1]}">`;
   return new Response(body, { status: 200, headers });
 }
@@ -93,6 +93,26 @@ describe('the start page kept by the browser (later-sw)', () => {
     answer(page('"v2"'));
     expect(await w.state()).toEqual({ kept: true, reached: true, newer: true });
     expect((await (await w.store.open(w.START_CACHE)).match('/')).headers.get('ETag')).toBe('"v2"');
+  });
+
+  it('drops the kept copy behind it when the server says 0, as Kiboto does with the switch off', async () => {
+    // With the switch off Kiboto answers X-Kiboto-Keep-Start: 0 under a new ETag, so the browser gets
+    // the whole page (or a 304 it merges, which says 0 too), never its old copy's 1.
+    let answer;
+    const fetchImpl = vi.fn(() => new Promise((res) => (answer = res)));
+    const w = worker({ fetchImpl });
+    await w.keepOrDrop(page('"v1-keep"'));
+    await seedShell(w);
+    const ev = navEvent();
+    const res = await w.startPage(ev, ev.request);
+    expect(res.headers.get('ETag')).toBe('"v1-keep"'); // this visit still opens at once
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
+    answer(page('"v1"', '0'));
+    expect(await w.state()).toEqual({ kept: true, reached: true, newer: false });
+    expect(w.store.all.has(w.START_CACHE)).toBe(false); // the next visit goes to Kiboto
+    // and a page that says 0 is never kept in the first place
+    expect(await w.keepOrDrop(page('"v1"', '0'))).toBe(false);
+    expect(w.store.all.has(w.START_CACHE)).toBe(false);
   });
 
   it('says when Kiboto did not answer behind the kept copy', async () => {

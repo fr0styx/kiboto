@@ -174,7 +174,7 @@ async def test_only_the_owner_and_never_an_administrator(isolated: Path):
 
 
 @pytest.mark.asyncio
-async def test_household_and_mirrored_and_last_open_notebooks_cant_be_locked(isolated: Path, monkeypatch):
+async def test_household_and_mirrored_notebooks_cant_be_locked(isolated: Path, monkeypatch):
     alice = _person("u-alice")
     ov = await api.get_notes_overview(principal=alice)
     general = next(n for n in ov["notebooks"] if n["scope"] == "personal")
@@ -182,9 +182,6 @@ async def test_household_and_mirrored_and_last_open_notebooks_cant_be_locked(iso
     with pytest.raises(ApiError) as shared:
         await _lock(alice, household["id"])
     assert shared.value.status_code == 409 and shared.value.detail and "shared" in str(shared.value.detail)
-    with pytest.raises(ApiError) as last:
-        await _lock(alice, general["id"])
-    assert last.value.status_code == 409
     with pytest.raises(ApiError) as short:
         await lapi.lock_notebook(general["id"], lapi.Passphrase(passphrase="short"), _req("t"), principal=alice)
     assert short.value.status_code == 400
@@ -195,6 +192,74 @@ async def test_household_and_mirrored_and_last_open_notebooks_cant_be_locked(iso
     with pytest.raises(ApiError) as mirrored:
         await _lock(alice, nb_id)
     assert mirrored.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_the_only_notebook_locks_without_a_helper_and_nothing_is_left_behind(isolated: Path):
+    """Locking the last open notebook under Mine needs no second one made first: an empty open one
+    comes with the lock, and every notebook can be deleted again afterwards (none is stuck)."""
+    alice = _person("u-alice")
+    ov = await api.get_notes_overview(principal=alice)
+    general = next(n for n in ov["notebooks"] if n["scope"] == "personal")
+    await api.create_note(api.NoteCreate(notebook_id=general["id"], title="Keys", body="spare key"), principal=alice)
+    done = await _lock(alice, general["id"])
+    assert done["locked"] is True and done["notes"] == 1 and done["new_notebook_id"]
+
+    mine = [n for n in (await api.get_notes_overview(principal=alice))["notebooks"] if n["scope"] == "personal"]
+    assert sorted((n["name"], n["locked"]) for n in mine) == [("General", True), ("General 2", False)]
+    fresh = next(n for n in mine if not n["locked"])
+    assert fresh["id"] == done["new_notebook_id"] and fresh["note_count"] == 0
+    loose = (await api.create_note(api.NoteCreate(title="Loose"), principal=alice))["note"]
+    assert loose["notebook_id"] == fresh["id"]  # new notes land in the open one
+    # a second notebook that is still open is enough: no new one each time
+    other = (await api.create_notebook(api.NotebookCreate(scope="personal", name="Spare"), principal=alice))["notebook"]
+    assert (await _lock(alice, other["id"]))["new_notebook_id"] is None
+
+    # the lock comes off and the notebook that came with it can go: none is stuck
+    await lapi.remove_lock(general["id"], lapi.Passphrase(passphrase=PASS), _req("tok-alice-1"), principal=alice)
+    await api.delete_note(loose["id"], principal=alice)
+    assert (await api.delete_notebook(fresh["id"], principal=alice))["status"] == "ok"
+    await api.delete_notebook(other["id"], principal=alice)
+    mine = [n for n in (await api.get_notes_overview(principal=alice))["notebooks"] if n["scope"] == "personal"]
+    assert [n["name"] for n in mine] == ["General"]
+
+
+@pytest.mark.asyncio
+async def test_no_word_of_a_locked_note_stays_anywhere_in_the_file(isolated: Path):
+    """Not in the search index (it keeps words in lower case, in older segments and delete marks),
+    nor in freed space inside pages, nor in the write-ahead log: the file's bytes are read."""
+    alice = _person("u-alice")
+    ov = await api.get_notes_overview(principal=alice)
+    general = next(n for n in ov["notebooks"] if n["scope"] == "personal")
+    for i in range(40):  # other notes around it, so pages are shared and reused
+        await api.create_note(
+            api.NoteCreate(notebook_id=general["id"], title=f"Groceries {i}", body="milk bread " * 30), principal=alice
+        )
+    nb = (await api.create_notebook(api.NotebookCreate(scope="personal", name="Vault"), principal=alice))["notebook"]
+    note = (
+        await api.create_note(
+            api.NoteCreate(notebook_id=nb["id"], title="Quokkatitle", body="the safe code is wombatmarker 4711"),
+            principal=alice,
+        )
+    )["note"]
+    for i in range(3):  # earlier versions, and the index rewritten each time
+        note = (
+            await api.update_note(
+                note["id"],
+                api.NoteUpdate(body=f"wombatmarker draft {i} numbatword", if_match=note["etag"]),
+                principal=alice,
+            )
+        )["note"]
+    await _lock(alice, nb["id"])
+
+    for path in isolated.glob("notes.db*"):
+        raw = path.read_bytes().lower()
+        for word in (b"quokkatitle", b"wombatmarker", b"numbatword", b"safe code"):
+            assert word not in raw, (path.name, word)
+    # the other notes are still found, and what is deleted from here on is overwritten too
+    assert len((await api.get_notes_overview(q="groceries", principal=alice))["notes"]) == 40
+    with ns.writing() as conn:
+        assert conn.execute("PRAGMA secure_delete").fetchone()[0] == 1
 
 
 @pytest.mark.asyncio

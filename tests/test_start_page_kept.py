@@ -22,7 +22,7 @@ def _index(tmp_path, monkeypatch):
 def test_the_start_page_is_kept_only_while_an_administrator_says_so(client, auth_headers, tmp_path, monkeypatch):
     _index(tmp_path, monkeypatch)
     res = client.get("/")
-    assert res.status_code == 200 and start_page.KEEP_HEADER not in res.headers
+    assert res.status_code == 200 and res.headers[start_page.KEEP_HEADER] == "0"
     assert client.get("/api/system/start-page", headers=auth_headers).json() == {"keep": False}
 
     res = client.put("/api/system/start-page", json={"keep": True}, headers=auth_headers)
@@ -38,7 +38,33 @@ def test_the_start_page_is_kept_only_while_an_administrator_says_so(client, auth
     assert start_page.KEEP_HEADER not in client.get("/?mode=lcd").headers
 
     client.put("/api/system/start-page", json={"keep": False}, headers=auth_headers)
-    assert start_page.KEEP_HEADER not in client.get("/").headers
+    assert client.get("/").headers[start_page.KEEP_HEADER] == "0"
+
+
+def test_turning_the_switch_off_reaches_a_browser_that_kept_the_page(client, auth_headers, tmp_path, monkeypatch):
+    """A browser asks again with the ETag of the copy it kept. Had the page the same ETag, the answer
+    would be a 304 that the browser merges into its kept copy, which still says 1: the worker would
+    keep it for good. The switch is in the ETag, so the browser gets the whole page saying 0."""
+    _index(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        start_page, "keeps", lambda fresh=False: start_page.read_json(start_page._path(), {}).get("keep") is True
+    )
+    client.put("/api/system/start-page", json={"keep": True}, headers=auth_headers)
+    kept = client.get("/")
+    assert kept.headers[start_page.KEEP_HEADER] == "1"
+
+    client.put("/api/system/start-page", json={"keep": False}, headers=auth_headers)
+    again = client.get("/", headers={"If-None-Match": kept.headers["ETag"]})
+    assert again.status_code == 200 and again.headers[start_page.KEEP_HEADER] == "0"
+    assert again.headers["ETag"] != kept.headers["ETag"] and "Kiboto" in again.text
+    # unchanged from here on: a 304 again, and it says 0 too
+    same = client.get("/", headers={"If-None-Match": again.headers["ETag"]})
+    assert same.status_code == 304 and same.headers[start_page.KEEP_HEADER] == "0"
+
+    # and on again: the whole page once more, saying 1
+    client.put("/api/system/start-page", json={"keep": True}, headers=auth_headers)
+    back = client.get("/", headers={"If-None-Match": again.headers["ETag"]})
+    assert back.status_code == 200 and back.headers[start_page.KEEP_HEADER] == "1"
 
 
 def test_only_administrators_change_it(client, auth_headers):
