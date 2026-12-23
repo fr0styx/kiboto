@@ -307,7 +307,10 @@ def _run(rid: str, sid: str, folders: list[str], target: str, job_id: str) -> No
 def _back(rid: str, sid: str, folder: str, job_id: str) -> bool:
     """One folder back where it was (restic `version:folder` into it, --overwrite never). False when that
     folder is not here (it is not made: a shared folder comes back with the settings)."""
-    if not os.path.isdir(folder) or os.path.islink(folder) or not offsite_backup._in_storage(folder):
+    if os.path.islink(folder) or not offsite_backup._in_storage(folder):
+        return False
+    offsite_backup._refuse_locked_target(folder)
+    if not os.path.isdir(folder):
         return False
     from backend.services.shared_folders import in_a_shared_folder
 
@@ -319,7 +322,10 @@ def _back(rid: str, sid: str, folder: str, job_id: str) -> bool:
     def line(text: str) -> None:
         offsite_backup._progress(job_id, offsite_backup._message(text), "files_restored")
 
-    offsite_backup._run(repo, args, track=True, on_line=line)
+    try:
+        offsite_backup._run(repo, args, track=True, on_line=line)
+    finally:
+        offsite_backup._clear_bits(folder, None)
     return True
 
 

@@ -339,6 +339,8 @@ def _files_plan(
     away = box_restore_apps.pools_away(paths)
     if away:  # an app's folder on a pool picked for apps: put back only onto that pool
         raise ValueError(away)
+    for p in paths:
+        ob._refuse_locked_target(p)
     paths = box_restore_apps.apps_first(paths)
     # A legacy settings copy may have no pairing. Keep the chosen files across restarts and retries.
     if chosen.get("full_id") and box_restore_apps.holds_apps():
@@ -374,27 +376,31 @@ def start_files_restore(
 
         @worker
         def restore_all(_repo: dict[str, Any]) -> None:
-            def run(args: list[str]) -> None:
-                ob._run(
-                    repo,
-                    args,
-                    track=True,
-                    on_line=lambda text: ob._progress(job.id, ob._message(text), "files_restored"),
-                )
+            def run(args: list[str], target: str) -> None:
+                try:
+                    ob._run(
+                        repo,
+                        args,
+                        track=True,
+                        on_line=lambda text: ob._progress(job.id, ob._message(text), "files_restored"),
+                    )
+                finally:
+                    ob._clear_bits(target, None)
 
             try:
                 for path, args in zip(paths, runs, strict=True):
                     if box_restore_apps.restore_token() != token:
                         raise RuntimeError("The active recovery changed. Check the selected backup and try again.")
+                    ob._refuse_locked_target(path)
                     job_manager.update(job.id, detail=path)
                     os.makedirs(path, exist_ok=True)
                     if args[-1] == "always":  # an apps' folder: replaced whole, never overlaid (ST-5)
                         box_restore_swap.replace_folder(
-                            path, lambda stage, a=args: run(box_restore_swap.with_target(a, stage))
+                            path, lambda stage, a=args: run(box_restore_swap.with_target(a, stage), stage)
                         )
                     else:
-                        run(args)
-            except (ob.ResticError, OSError, RuntimeError) as e:
+                        run(args, path)
+            except (ob.ResticError, OSError, RuntimeError, ValueError) as e:
                 job_manager.finish(job.id, "error", error=str(e))
                 raise
             box_restore_apps.files_done(token)  # the apps step is next
