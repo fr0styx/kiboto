@@ -47,6 +47,9 @@ _looking = threading.Lock()  # one look at a time; a second "Look again" waits f
 _found: dict[str, Any] = {"at": 0.0, "devices": {}}
 # called when casting is turned off (cast_session stops every cast; no upward import)
 TURNED_OFF: list[Callable[[], None]] = []
+# called with (device id, what takes it: "film" or "slides") before something is sent to a device:
+# a film ends the photo slideshow on it and a slideshow the film (one thing per device)
+DEVICE_TAKEN: list[Callable[[str, str], None]] = []
 
 
 def _file() -> str:
@@ -270,6 +273,19 @@ def pairing(dev: dict[str, Any]) -> dict[str, bool]:
     return {"paired": cast_appletv.is_paired(key), "pairable": cast_appletv.available()}
 
 
+def shows_photos(dev: dict[str, Any]) -> bool:
+    """Whether Kiboto can show photos on it (Photos' Play on TV, cast_slides.py): a Chromecast with a
+    screen, a DLNA renderer that takes JPEG pictures (or does not say what it takes), an AirPlay
+    receiver that needs no pairing (photos go the older way, which a paired session does not offer)."""
+    kind = dev.get("kind")
+    if kind == "chromecast":
+        return bool(dev.get("video"))
+    if kind == "dlna":
+        sink = [str(s) for s in dev.get("sink") or []]
+        return not sink or any(s in ("*", "image/*", "image/jpeg") for s in sink)
+    return kind == "airplay" and not asks_pairing(dev)
+
+
 def public(dev: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": dev["id"],
@@ -279,6 +295,7 @@ def public(dev: dict[str, Any]) -> dict[str, Any]:
         "video": bool(dev.get("video")),
         "volume": bool(dev.get("volume")),
         "password": asks_pairing(dev),
+        "photos": shows_photos(dev),
         **pairing(dev),
     }
 

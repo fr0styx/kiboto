@@ -116,6 +116,7 @@ def test_the_list_holds_the_three_kinds_with_what_each_can_do(home):
         "password": False,
         "paired": False,
         "pairable": False,
+        "photos": True,
     }
     assert by_kind["airplay"]["volume"] is False and by_kind["dlna"]["name"] == "Kitchen TV"
     assert by_kind["dlna"]["volume"] is True and by_kind["dlna"]["model"] == "Acme X1"

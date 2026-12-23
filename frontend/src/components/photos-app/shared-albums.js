@@ -6,6 +6,8 @@ import { getLanguage, t } from '../../i18n.js';
 import { showToast, showDangerConfirm, showPromptToast } from '../../toast.js';
 import { photosApi, errorText } from './api.js';
 import { asleepNoteHtml, daysHtml, emptyHtml, flatten, openPhoto, paintTiles } from './grid.js';
+import { tvButtonHtml } from './later-words.js';
+import { playOnTv } from './select.js';
 
 /** Who an album is shared with, in one line. */
 export function membersText(/** @type {any} */ a, /** @type {string} */ me) {
@@ -244,6 +246,7 @@ export async function renderAlbum(ctx, id, opts = {}) {
   box.innerHTML = html`<div class="pa-head">
       <button type="button" class="btn-pill-toggle is-ghost is-small" data-sa-back>${t('photos.back', 'Back')}</button>
       <h2 class="pa-title">${a.title}</h2>
+      ${tvButtonHtml(ctx.overview, items.length)}
     </div>
     <p class="pa-note">${membersText(a, ctx.overview?.me || '')}</p>
     ${
@@ -258,6 +261,12 @@ export async function renderAlbum(ctx, id, opts = {}) {
   paintTiles(box, items);
   const slot = /** @type {HTMLElement} */ (box.querySelector('[data-sa-slot]'));
   box.querySelector('[data-sa-back]')?.addEventListener('click', leave);
+  box.querySelector('[data-pa-tv]')?.addEventListener('click', () =>
+    playOnTv(
+      items.map((/** @type {any} */ p) => p.path),
+      a.title
+    )
+  );
   box
     .querySelectorAll('.pa-tile[data-i]')
     .forEach((el) =>

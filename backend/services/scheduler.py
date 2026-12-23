@@ -337,6 +337,21 @@ def _maybe_friends_albums(now: float) -> None:
         on_its_own("friends' albums", _run_friends_albums, now)
 
 
+_PHOTO_RULES = {"at": 0.0}
+
+
+def _maybe_photo_rules(now: float) -> None:
+    """People's photo rules (Photo settings › Bursts and rules) on their new photos, every 5 minutes in a
+    thread of its own, only while someone has a rule (photo_rules.tick: from Kib's index alone)."""
+    from backend.services import photo_rule_store, photo_rules
+
+    if now - _PHOTO_RULES["at"] < photo_rules.RUN_EVERY_S:
+        return
+    _PHOTO_RULES["at"] = now
+    if photo_rule_store.people_with_rules():
+        on_its_own("photo rules", photo_rules.tick)
+
+
 def _run_friends_albums(now: float) -> None:
     try:
         from backend.services import fed_albums_in
@@ -1105,6 +1120,7 @@ def _run_scheduled_tasks():
         _maybe_friends_calendars(now)
         _maybe_friends_folders(now)
         _maybe_friends_albums(now)
+        _maybe_photo_rules(now)
         _run_replication(now)
         _run_vm_plans(now)
         _run_usb_disks()

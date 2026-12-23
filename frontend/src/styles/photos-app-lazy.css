@@ -419,12 +419,12 @@ body.theme-light .pa-tab.is-active {
 .pa-set-pick { position: relative; flex: 0 1 auto; max-width: 60%; display: inline-flex; align-items: center; }
 .pa-set-select { appearance: none; min-height: 34px; min-width: 24px; max-width: 100%; padding: 0 30px 0 12px; border: 1px solid var(--c-border); border-radius: var(--kb-radius-sm); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
 .pa-set-chev { position: absolute; right: 10px; pointer-events: none; color: var(--kb-text-soft); }
-.pa-settings input.pa-onoff { position: relative; flex: 0 0 auto; width: 40px; min-width: 24px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 11px; background: var(--kb-line-20); cursor: pointer; appearance: none; transition: background 0.15s; }
-.pa-settings input.pa-onoff::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 8px; background: var(--kb-text-strong); transition: transform 0.15s; }
-.pa-settings input.pa-onoff:checked { background: rgb(var(--c-primary-rgb)); }
-.pa-settings input.pa-onoff:checked::after { transform: translateX(18px); background: var(--accent-contrast-fg); }
-.pa-settings input.pa-onoff:disabled { opacity: 0.6; cursor: default; }
-.pa-settings input.pa-onoff:focus-visible, .pa-set-select:focus-visible, .pa-set-back:focus-visible, .pa-set-link:focus-visible, .pa-set-dots:focus-visible, .pa-set-mi:focus-visible, .pa-set-chip-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+:is(.pa-settings, .pa-tv-ask) input.pa-onoff { position: relative; flex: 0 0 auto; width: 40px; min-width: 24px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 11px; background: var(--kb-line-20); cursor: pointer; appearance: none; transition: background 0.15s; }
+:is(.pa-settings, .pa-tv-ask) input.pa-onoff::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 8px; background: var(--kb-text-strong); transition: transform 0.15s; }
+:is(.pa-settings, .pa-tv-ask) input.pa-onoff:checked { background: rgb(var(--c-primary-rgb)); }
+:is(.pa-settings, .pa-tv-ask) input.pa-onoff:checked::after { transform: translateX(18px); background: var(--accent-contrast-fg); }
+:is(.pa-settings, .pa-tv-ask) input.pa-onoff:disabled { opacity: 0.6; cursor: default; }
+.pa-settings input.pa-onoff:focus-visible, .pa-tv-ask input.pa-onoff:focus-visible, .pa-set-select:focus-visible, .pa-set-back:focus-visible, .pa-set-link:focus-visible, .pa-set-dots:focus-visible, .pa-set-mi:focus-visible, .pa-set-chip-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .pa-set-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
 .pa-set-link { min-height: 28px; padding: 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; list-style: none; }
 .pa-set-link::-webkit-details-marker { display: none; }
@@ -830,3 +830,44 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-fa-vw .pa-vw-stage { cursor: default; }
 .pa-is-tabs :is(.pa-fa-share, [data-fa-people]) .kb-toggle { min-height: 44px; }
 .pa-fa-share .pa-note, .pa-fa-share .pa-actions { margin: 0; }
+
+/* Play on TV, bursts and photo rules (later-cast-slides, later-bursts; the PhotosCastDialog,
+   PhotosCastBar, PhotosBurst and PhotosSettings boards): the TV question and the burst sheet are
+   the Move to Trash question's card; the slideshow's bar is the selection bar's */
+.pa-tile-burst { position: absolute; right: 6px; top: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 4px; background: var(--kb-shade-40); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 700; line-height: 1.5; pointer-events: none; }
+.pa-tile-burst .zi { width: 12px; height: 12px; }
+.pa-tv-btn { display: inline-flex; align-items: center; gap: 6px; }
+.pa-tv-btn .zi { width: 16px; height: 16px; }
+.pa-head-tool + .pa-tv-btn { margin-left: 0; }
+.pa-tv-ask, .pa-burst { max-height: calc(100% - 32px); overflow-y: auto; }
+.pa-tv-ask .pa-set-link { align-self: flex-start; }
+.pa-tv-dev { min-width: 0; display: flex; flex-direction: column; }
+.pa-tv-name { font-weight: 600; overflow-wrap: anywhere; }
+.pa-tv-kind { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.pa-rawask-opt.is-off { cursor: default; color: var(--kb-text-muted); }
+.pa-rawask-opt.is-off:hover { background: transparent; }
+.pa-tv-state { min-width: 0; display: inline-flex; align-items: center; gap: 8px; white-space: normal; overflow-wrap: anywhere; }
+.pa-tv-state .zi { flex: 0 0 auto; width: 18px; height: 18px; color: var(--kb-text-accent); }
+.pa-castbar .pa-sel-acts { flex: 0 0 auto; margin-left: auto; }
+.pa-burst { width: min(640px, 100%); }
+.pa-burst-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pa-burst-big { min-height: 160px; display: flex; align-items: center; justify-content: center; border-radius: var(--kb-radius-sm); background: var(--kb-shade-25); overflow: hidden; }
+.pa-burst-big img { max-width: 100%; max-height: 42vh; object-fit: contain; }
+.pa-burst-strip { max-height: 160px; display: flex; flex-wrap: wrap; gap: 6px; overflow-y: auto; padding: 2px; }
+.pa-burst-shot { flex: 0 0 72px; width: 72px; height: 72px; border: 2px solid transparent; border-radius: var(--kb-radius-sm); }
+.pa-burst-shot img { width: 100%; height: 100%; object-fit: cover; }
+.pa-burst-shot.is-chosen { border-color: var(--brand); }
+.pa-burst-shot:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-rules { margin: 0; padding: 0; list-style: none; }
+.pa-rule .pa-icon-btn { flex: 0 0 auto; }
+.pa-rule-warn { color: var(--kb-text-warn); }
+.pa-rule-form { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--kb-line-8); }
+.pa-rules-slot .pa-set-link.is-go { display: inline-flex; align-items: center; gap: 6px; }
+.pa-rules-slot .pa-set-link .zi { width: 14px; height: 14px; }
+.pa-is-tabs .pa-tv-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pa-is-tabs .pa-tv-btn { min-width: 44px; min-height: 44px; justify-content: center; }
+.pa-is-tabs .pa-burst-shot { flex-basis: 64px; width: 64px; height: 64px; }
+.pa-is-tabs .pa-tv-ask .pa-set-link, .pa-is-tabs .pa-tv-ask .pa-set-select { min-height: 44px; }
+.pa-is-tabs .pa-tv-ask input.pa-onoff { width: 48px; height: 28px; border-radius: 14px; }
+.pa-is-tabs .pa-tv-ask input.pa-onoff::after { top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 10px; }
+.pa-is-tabs .pa-tv-ask input.pa-onoff:checked::after { transform: translateX(20px); }

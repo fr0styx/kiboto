@@ -13,6 +13,7 @@ import { showToast } from '../../toast.js';
 import { trapFocus } from '../../utils.js';
 import { errorText, photosApi } from './api.js';
 import { bindModel, fetchErrorText, followDownload, modelHtml } from './face-model.js';
+import { burstsCardWords } from './later-words.js';
 import { switchFaces } from './people.js';
 
 /** `faces`: whether face recognition is on, as Photos last heard (left out when it does not know);
@@ -191,7 +192,14 @@ export function mineHtml(/** @type {any} */ me, /** @type {any[]} */ people = []
         ${toggle('pref', 'link_password', t('phs.link_password', 'Ask for a password for new links'), me.link_password, '', t('phset.pw_note', '“Never” always needs one.'))}
       </div>`
   );
-  return html`${looks}${peopleCard(me, people)}${map}${phone}`;
+  const words = burstsCardWords();
+  const bursts = card(
+    'rules',
+    words.title,
+    html`${toggle('pref', 'bursts', words.stack, Boolean(me.bursts), '', words.note)}
+      <div class="pa-rules-slot" data-pa-rules></div>`
+  );
+  return html`${looks}${peopleCard(me, people)}${map}${phone}${bursts}`;
 }
 
 const APP_WORDS = () => [
@@ -519,6 +527,9 @@ function bindMine(
       save({ skip_dates: (st.me.skip_dates || []).filter((/** @type {string} */ x) => x !== d) });
     })
   );
+  // the rules' list fills its slot itself (rules.js, loaded when the card is drawn)
+  const rules = /** @type {HTMLElement|null} */ (panel.querySelector('[data-pa-rules]'));
+  if (rules) import('./rules.js').then((m) => m.fillRules(rules));
   panel
     .querySelector('[data-open-backup]')
     ?.addEventListener('click', () =>

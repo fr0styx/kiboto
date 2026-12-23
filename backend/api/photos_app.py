@@ -24,10 +24,13 @@ from backend.services import (
     face_fetch,
     peer_link,
     photo_albums,
+    photo_bursts,
     photo_faces,
     photo_folders,
     photo_library,
     photo_memories,
+    photo_rule_store,
+    photo_rules,
     photo_screen,
     photo_settings,
     photo_smart_albums,
@@ -106,7 +109,14 @@ async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_curren
         "me": _user(principal),
         "prefs": await asyncio.to_thread(photo_settings.prefs, _user(principal)),
         "friends": await asyncio.to_thread(peer_link.friends_enabled),  # albums shared with friends' boxes (F9)
+        "cast": await asyncio.to_thread(_cast_on),  # Play on TV: photo slideshows on a TV (cast_slides)
     }
+
+
+def _cast_on() -> bool:
+    from backend.services import cast
+
+    return bool(cast.settings()["enabled"])
 
 
 @router.get("/photos/timeline", dependencies=[READ])
@@ -289,6 +299,77 @@ async def photos_search(
     return found
 
 
+# ---------- bursts and photo rules ----------
+
+
+@router.get("/photos/bursts/{key}", dependencies=[READ])
+async def photos_burst(key: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """{key, items}: the photos of one burst (photo_bursts.py) in the order they were taken, as the
+    Library's stacked tile names it; only photos the person may open, from the index (no drive wakes)."""
+    if not photo_bursts.KEY.match(key):
+        raise ApiError(404, "No such burst.", "burst_not_found")
+
+    def one() -> list[dict[str, Any]]:
+        ids = photo_library.bursts(principal).get(key) or []
+        found = photo_library.details(ids, principal)
+        return [found[i] for i in ids if i in found]
+
+    items = await asyncio.to_thread(one)
+    if len(items) < 2:
+        raise ApiError(404, "No such burst.", "burst_not_found")
+    return {"key": key, "items": items}
+
+
+class PhotoRuleIn(BaseModel):
+    when: Literal["screenshot", "folder", "phone", "person"]
+    value: str = Field(default="", max_length=photo_rule_store.MAX_VALUE)
+    then: Literal["album", "favourite", "hide"]
+    target: str = Field(default="", max_length=64)
+
+
+class PhotoRulesOut(BaseModel):
+    rules: list[dict[str, Any]]
+    max: int
+    me: str  # the person's own name: their own phone's rule reads "From my phone"
+
+
+async def _rules_out(principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    rules = await asyncio.to_thread(photo_rules.listed, principal)
+    return {"rules": rules, "max": photo_rule_store.MAX_RULES, "me": _user(principal)}
+
+
+def _rules_refused(e: photo_rules.Refused) -> ApiError:
+    return ApiError(400, str(e), e.code)
+
+
+@router.get("/photos/rules", dependencies=[READ], response_model=PhotoRulesOut)
+async def photos_rules(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The person's photo rules (Photo settings › Bursts and rules), each with how many photos it matched."""
+    return await _rules_out(principal)
+
+
+@router.post("/photos/rules", dependencies=[WRITE], response_model=PhotoRulesOut)
+async def photos_rule_add(req: PhotoRuleIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Makes a rule for the person's own new photos: when it is a screenshot, in a folder, from a
+    person's phone, or shows a person, then add it to a shared album, mark it as a favourite or hide
+    it from the Library. It acts on photos read from now on, never deletes one. Guests make none."""
+    if principal.role_id == "guest":
+        raise ApiError(403, "Guests can't make photo rules.", "rule_guest")
+    try:
+        await asyncio.to_thread(photo_rules.make, principal, req.when, req.value, req.then, req.target)
+    except photo_rules.Refused as e:
+        raise _rules_refused(e) from None
+    return await _rules_out(principal)
+
+
+@router.delete("/photos/rules/{rule_id}", dependencies=[WRITE], response_model=PhotoRulesOut)
+async def photos_rule_delete(rule_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Deletes one of the person's rules; photos it hid show in the Library again."""
+    if not await asyncio.to_thread(photo_rule_store.delete, _user(principal), rule_id[:32]):
+        raise ApiError(404, "No such rule.", "rule_not_found")
+    return await _rules_out(principal)
+
+
 # ---------- photo settings ----------
 
 
@@ -308,6 +389,7 @@ class PhotosPrefsIn(BaseModel):
     link_password: bool | None = None
     square: bool | None = None
     memories: bool | None = None
+    bursts: bool | None = None
     folder: str | None = Field(default=None, max_length=photo_settings.MAX_FOLDER)
     album_sort: str | None = Field(default=None, max_length=16)
 

@@ -9,7 +9,9 @@ import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
 import { coverUrl, errorText, photosApi } from './api.js';
 import { asleepNoteHtml, asleepState, emptyHtml, movingAttrHtml, openPhoto, rawBadgeHtml, tileLabel } from './grid.js';
+import { burstBadgeHtml, burstLabel } from './later-words.js';
 import { movingBadgeHtml } from './moving.js';
+import { toBin } from './select.js';
 import { GAP, edgeOf, estimate, justify, ratioOf, targetHeight } from './justify.js';
 import { mountScrubber } from './scrubber.js';
 import { monthsHtml, monthTitle, yearsHtml, zoomToolsHtml } from './zoom.js';
@@ -86,12 +88,20 @@ export function jtileHtml(
   mark = false
 ) {
   const src = p.file_id && p.thumb ? coverUrl(p.file_id, p.thumb_edge) : '';
-  const label = tileLabel(p);
+  // a stacked burst (photo settings' Stack bursts) says how many photos it holds
+  const label = p.burst ? `${tileLabel(p)}, ${burstLabel(p.burst.count)}` : tileLabel(p);
   const on = chosen?.has(p.path);
   const cls = `pa-tile pa-jtile${p.asleep ? ' is-asleep' : ''}${src ? '' : ' is-plain'}${on ? ' is-chosen' : ''}`;
   return html`<button type="button" class="${cls}" data-i="${o}" tabindex="-1" aria-label="${label}" title="${p.name}"${chosen ? html` aria-pressed="${String(Boolean(on))}"` : ''}${movingAttrHtml(p)}>${
     src ? html`<img src="${src}" alt="" loading="lazy" decoding="async" />` : ''
-  }${mark && p.asleep ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="/zi-sprite.svg#zi-moon" /></svg></span>` : ''}${rawBadgeHtml(p)}${movingBadgeHtml(p)}<span class="pa-tcheck" aria-hidden="true"></span></button>`;
+  }${mark && p.asleep ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="/zi-sprite.svg#zi-moon" /></svg></span>` : ''}${rawBadgeHtml(p)}${burstBadgeHtml(p)}${movingBadgeHtml(p)}<span class="pa-tcheck" aria-hidden="true"></span></button>`;
+}
+
+/** A stacked burst's tile opens its sheet (bursts.js, loaded when used): its photos, Open, and Keep
+ *  only this one, which moves the others to the Trash of their folder (asked first). */
+function openBurstOf(/** @type {string} */ key, /** @type {any} */ ctx) {
+  const host = ctx.win || document.getElementById('photos-window') || document.body;
+  return import('./bursts.js').then((m) => m.openBurst(key, { host, coverUrl, openPhoto, toBin }));
 }
 
 /** The first place in the rising list `offs` holding o or more. */
@@ -744,6 +754,8 @@ export class Timeline {
     const { list, pos } = this.loaded();
     const i = /** @type {number} */ (pos.get(o));
     if (this.ctx.choose(list, i, e, Boolean(target.closest('.pa-tcheck')))) return;
+    const burst = list[i]?.burst;
+    if (burst) return void openBurstOf(burst.key, this.ctx);
     openPhoto(list, i);
   }
 

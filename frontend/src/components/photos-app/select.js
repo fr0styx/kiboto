@@ -9,6 +9,7 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showConfirmToast, showDangerConfirm, showToast } from '../../toast.js';
 import { downloadUrl, errorText, photosApi } from './api.js';
+import { tvWords } from './later-words.js';
 import { askPairDelete, pathsFor } from './raw-pair.js';
 
 /**
@@ -119,6 +120,7 @@ export function barHtml(/** @type {number} */ n, /** @type {any} */ ov) {
       ${guest ? '' : act('album', 'plus', t('phb.sel_album', 'Add to album'), none)}
       ${guest ? '' : act('fav', 'star', t('phb.sel_fav', 'Favourite'), none)}
       ${ov?.can_link ? act('link', 'link', t('phb.sel_link', 'Share link'), none || one) : ''}
+      ${ov?.cast ? act('tv', 'tv', tvWords(), none) : ''}
       ${act('download', 'download', t('phb.sel_download', 'Download'), none)}
       ${guest ? '' : act('bin', 'trash-2', t('phb.sel_bin', 'Move to Trash'), none)}
     </div>
@@ -162,6 +164,12 @@ export function drawBar(/** @type {HTMLElement|null} */ bar) {
 
 const ticked = () => [...SEL.photos.values()];
 
+/** Play on TV (cast-slides.js, loaded when used): a slideshow of these photos, asked first which TV. */
+export function playOnTv(/** @type {string[]} */ paths, title = '') {
+  const host = document.getElementById('photos-window') || document.body;
+  return import('./cast-slides.js').then((m) => m.playOnTv(paths, { title, host }));
+}
+
 /** Asks first when a ticked photo is on a sleeping drive, since the action wakes it. */
 function awake(/** @type {Photo[]} */ list, /** @type {() => void} */ go) {
   const asleep = list.filter((p) => p.asleep).length;
@@ -189,6 +197,7 @@ export async function runAction(/** @type {string} */ id, /** @type {HTMLElement
     );
   }
   if (id === 'download') return awake(list, () => window.open(downloadUrl(paths), '_blank'));
+  if (id === 'tv') return playOnTv(paths).then((show) => (show ? stopSelect() : null));
   if (id === 'fav') return awake(list, () => favourite(paths));
   if (id === 'bin' && list.some((p) => p.raw)) return binPairs(list, bar);
   if (id === 'bin')

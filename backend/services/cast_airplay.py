@@ -3,7 +3,8 @@
 Kiboto asks the receiver to fetch the film itself: POST /play with its address and where to
 start, /rate to pause and play, /scrub to seek, GET /playback-info for where it is, /stop. The
 receiver stops the film when the connection that sent /play closes, so a cast keeps its own
-connection open and asks for /playback-info on it every few seconds.
+connection open and asks for /playback-info on it every few seconds. A photo of a slideshow goes
+with PUT /photo (the picture itself in the request) on a connection kept the same way.
 
 Receivers that ask to be paired (AirPlay 2 with "Require password" or HomeKit access control)
 answer 401, 403 or 470, which is said as such: an administrator pairs such an Apple TV once, and
@@ -75,8 +76,10 @@ class Session:
         self.conn = conn or http.client.HTTPConnection(ip, port, timeout=TIMEOUT_S)
         self.session_id = str(uuid.uuid4()).upper()
 
-    def _call(self, method: str, path: str, body: bytes | None = None, ctype: str = "") -> tuple[int, bytes]:
-        headers = {"User-Agent": "MediaControl/1.0", "X-Apple-Session-ID": self.session_id}
+    def _call(
+        self, method: str, path: str, body: bytes | None = None, ctype: str = "", more: dict[str, str] | None = None
+    ) -> tuple[int, bytes]:
+        headers = {"User-Agent": "MediaControl/1.0", "X-Apple-Session-ID": self.session_id, **(more or {})}
         if ctype:
             headers["Content-Type"] = ctype
         try:
@@ -94,6 +97,10 @@ class Session:
     def play(self, url: str, start_fraction: float = 0.0) -> None:
         body = f"Content-Location: {url}\nStart-Position: {max(0.0, min(1.0, start_fraction)):.6f}\n"
         self._call("POST", "/play", body.encode("utf-8"), "text/parameters")
+
+    def photo(self, jpeg: bytes) -> None:
+        """Shows a picture (a photo slideshow): PUT /photo with the JPEG itself, faded in."""
+        self._call("PUT", "/photo", jpeg, "image/jpeg", {"X-Apple-Transition": "Dissolve"})
 
     def command(self, action: str, value: float | None = None) -> None:
         if action == "play":

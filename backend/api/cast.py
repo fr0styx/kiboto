@@ -1,12 +1,13 @@
 """Casting to TVs and speakers on the home network: the administrator's switch, the devices the
 player lists, a cast's controls, and the address the device fetches the film from (its token
-is the credential, and it answers the home network only)."""
+is the credential, and it answers the home network only). Photos' slideshows on a TV
+(cast_slides.py) have the same kind of controls and photo addresses."""
 
 import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 from starlette.concurrency import iterate_in_threadpool
@@ -15,7 +16,7 @@ from backend.api.files.media_player import readable_file
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, SaidError, said
-from backend.services import cast, cast_appletv, cast_find, cast_session, video_compat
+from backend.services import cast, cast_appletv, cast_find, cast_session, cast_slides, video_compat
 
 router = APIRouter(tags=["Casting"])
 READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
@@ -44,6 +45,19 @@ class CastLink(BaseModel):
 class CastControl(BaseModel):
     action: str = Field(pattern="^(play|pause|seek|volume|mute)$")
     value: float | bool | None = None
+
+
+class SlidesStart(BaseModel):
+    device: str = Field(min_length=1, max_length=40)
+    paths: list[str] = Field(min_length=1, max_length=cast_slides.MAX_PHOTOS)
+    interval: int = Field(default=10, ge=1, le=600)
+    shuffle: bool = False
+    title: str = Field(default="", max_length=200)
+
+
+class SlidesControl(BaseModel):
+    action: str = Field(pattern="^(next|previous|pause|play|interval)$")
+    value: int | None = None
 
 
 class CastPairStart(BaseModel):
@@ -231,6 +245,62 @@ async def delete_cast_session(sid: str, principal: AuthenticatedPrincipal = Depe
         raise _missing() from None
 
 
+@router.post("/cast/slideshows", dependencies=[READ])
+async def post_cast_slideshow(
+    body: SlidesStart, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Shows photos on a TV, one every `interval` seconds (5, 10, 20, 30 or 60), in order or
+    shuffled: only those of `paths` that are photos the person may open (videos are left out). The
+    answer is the slideshow as GET /cast/slideshows/{id} says it."""
+    try:
+        return await asyncio.to_thread(
+            cast_slides.start, body.device, principal, body.paths, body.interval, body.shuffle, body.title
+        )
+    except SaidError as e:
+        raise _refused(e) from None
+
+
+@router.get("/cast/slideshows", dependencies=[READ])
+async def get_cast_slideshows(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """{slideshows}: the slideshows this person started (an administrator: every one), so Photos
+    opened again shows their controls."""
+    return {"slideshows": await asyncio.to_thread(cast_slides.mine, principal.username or "", _admin(principal))}
+
+
+@router.get("/cast/slideshows/{sid}", dependencies=[READ])
+async def get_cast_slideshow(sid: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """state (starting, showing, paused, ended, lost), the photo's place (position of total), the
+    interval, how many photos were skipped, the device."""
+    try:
+        return await asyncio.to_thread(cast_slides.status, sid, principal.username or "", _admin(principal))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such slideshow.") from None
+
+
+@router.post("/cast/slideshows/{sid}/control", dependencies=[READ])
+async def post_cast_slideshow_control(
+    sid: str, body: SlidesControl, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """next, previous, pause, play, interval (value: seconds)."""
+    try:
+        return await asyncio.to_thread(
+            cast_slides.control, sid, principal.username or "", _admin(principal), body.action, body.value
+        )
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such slideshow.") from None
+    except SaidError as e:
+        raise _refused(e) from None
+
+
+@router.delete("/cast/slideshows/{sid}", dependencies=[READ])
+async def delete_cast_slideshow(sid: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Stops the slideshow; the TV goes back to what it showed before."""
+    try:
+        return await asyncio.to_thread(cast_slides.stop, sid, principal.username or "", _admin(principal))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such slideshow.") from None
+
+
 def from_home(request: Request) -> bool:
     """A private address, and nothing says the request came through a proxy, a tunnel or a public
     link (the quick check, made first; a_device is the rest)."""
@@ -285,3 +355,27 @@ def get_cast_media(token: str, name: str, request: Request, start: float = 0.0):
         headers=headers,
         background=BackgroundTask(live.halt),
     )
+
+
+@router.api_route("/cast/media/photo/{token}/{name}", methods=["GET", "HEAD"], include_in_schema=False)
+def get_cast_photo(token: str, name: str, request: Request):
+    """A slideshow's photo for the TV showing it (no session: the token in the address is the
+    credential, home network only): the photo on the TV now or the one before it, as a JPEG."""
+    if not from_home(request):
+        raise HTTPException(status_code=403, detail="This address answers the home network only.")
+    show = cast_slides.by_token(token[:100])
+    jpeg = cast_slides.served(show, name[:40]) if show is not None else None
+    if show is None or jpeg is None:
+        raise HTTPException(status_code=404, detail="Not found.")
+    ip = request.client.host if request.client else ""
+    if ip not in show.home_peers:
+        if not a_device(ip):
+            raise HTTPException(status_code=403, detail="This address answers the home network only.")
+        show.home_peers.add(ip)
+    headers = {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "transferMode.dlna.org": "Interactive",
+        "Content-Length": str(len(jpeg)),
+    }
+    return Response(jpeg if request.method == "GET" else b"", media_type="image/jpeg", headers=headers)

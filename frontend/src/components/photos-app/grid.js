@@ -14,7 +14,8 @@ import { movingAttr, movingBadgeHtml } from './moving.js';
 /**
  * @typedef {{path: string, name: string, file_id?: number|null, thumb?: boolean, asleep?: boolean,
  *   mtime?: number, size?: number, dominant?: string, taken_at?: string|null, place?: string,
- *   thumb_edge?: number, raw?: RawFile|null}} Photo
+ *   thumb_edge?: number, raw?: RawFile|null, burst?: {key: string, count: number}|null}} Photo
+ *   `burst`: the first photo of a burst the Timeline stacks (later-bursts), and how many it holds
  * @typedef {{path: string, name: string, file_id?: number|null, size?: number, mtime?: number}} RawFile
  *   the RAW file kept beside a JPEG or HEIC of the same shot (they are one photo)
  * @typedef {{date: string, count?: number, items: Photo[]}} Day

@@ -44,7 +44,18 @@ import {
   tabOf,
   tabsHtml,
 } from './nav.js';
-import { SEL, chooseClick, chooseDay, drawBar, selecting, startSelect, stopSelect, useHooks } from './select.js';
+import { tvButtonHtml } from './later-words.js';
+import {
+  SEL,
+  chooseClick,
+  chooseDay,
+  drawBar,
+  playOnTv,
+  selecting,
+  startSelect,
+  stopSelect,
+  useHooks,
+} from './select.js';
 import { watchMoving } from './moving.js';
 import '../../styles/photos-app-lazy.css';
 import { signedUrl } from '../../signed-url.js';
@@ -353,6 +364,7 @@ export async function showList(title, load, opts = {}) {
         <h2 class="pa-title">${title}</h2>
         <span class="pa-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: total })}</span>
         ${opts.tool ? html`<button type="button" class="btn-pill-toggle is-small pa-head-tool" data-pa-tool>${opts.tool.label}</button>` : ''}
+        ${tvButtonHtml(S.overview, items.length)}
       </div>
       ${opts.note ? html`<p class="pa-note pa-list-note">${opts.note}</p>` : ''}
       ${asleepNoteHtml(items)}
@@ -365,6 +377,15 @@ export async function showList(title, load, opts = {}) {
         typeof opts.back === 'function' ? opts.back() : setView(/** @type {string} */ (opts.back))
       );
     box.querySelector('[data-pa-tool]')?.addEventListener('click', () => opts.tool?.run());
+    box.querySelector('[data-pa-tv]')?.addEventListener('click', async () => {
+      // the whole list goes, not only the pages shown: the rest is read first (up to a slideshow's most)
+      while (next !== null && flatten(days).length < 1000) await more();
+      if (isCurrent(my)) draw();
+      playOnTv(
+        flatten(days).map((p) => p.path),
+        title
+      );
+    });
     const moreBtn = /** @type {HTMLButtonElement|null} */ (box.querySelector('[data-pa-more]'));
     moreBtn?.addEventListener('click', async () => {
       if (moreBtn.disabled) return; // a second press would add the same page twice
@@ -918,6 +939,8 @@ export async function openPhotos(
   if (opts.folder) S.folder = opts.folder;
   else if (!S.started) S.folder = S.overview?.prefs?.folder || ''; // where this person left Folders, on any device
   applyPrefs(S.overview?.prefs || null, false);
+  // a slideshow of this person's still on a TV gets its bar back (cast-slides.js, only while casting is on)
+  if (S.overview?.cast) import('./cast-slides.js').then((m) => m.resume(win));
   S.started = true;
   const first = fresh && S.prefs?.start === 'folders' ? 'folders' : asked;
   const gone = hiddenViews(S.prefs);

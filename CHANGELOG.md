@@ -310,6 +310,12 @@ Storage: a ZFS pool's card in Settings › Storage says how much space compressi
 
 Monitor: Alert levels, for administrators. Set your own warning and critical levels for CPU temperature, each drive's temperature, CPU load, memory, pool fullness and fan speed, and for how many minutes a reading must stay past one. Each reading starts off with Kiboto's own levels; once on, it tells you once through Notifications and once more when it is back to normal. The levels show as dashed lines on the History charts.
 
+Photos: Play on TV shows an album's, a shared album's or the selected photos as a slideshow on a TV that casting finds on the home network (Chromecast, AirPlay or DLNA). Choose the TV, how long each photo stays and Shuffle; videos are skipped. A bar in Photos shows which photo is on the TV, with Previous, Pause, Next and Stop, and comes back when Photos opens again. Only there while casting is on, and only photos the person may open are sent.
+
+Photos: Stack bursts (Photo settings › Bursts and rules, off until turned on) shows a quick series of shots as one tile with a count. Open it to see each photo, pick the one to keep and Keep only this one moves the others to the Trash of their folder, where they can be restored.
+
+Photos: rules for new photos (Photo settings › Bursts and rules). When a new photo is a screenshot, is in a folder, came from a person's phone or shows a person, add it to a shared album, mark it as a favourite or hide it from the Library. None until a person makes one; each rule shows how many photos it matched, acts on new photos only and never deletes a photo.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

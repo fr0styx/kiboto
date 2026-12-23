@@ -88,12 +88,18 @@ def _web_port() -> int:
     return nas_name.web_port(nas_name._self())
 
 
-def media_url(c: Cast, start: float = 0.0) -> str:
-    host = str(c.device.get("via") or "") or cast_find.via(str(c.device["ip"]))
+def base_url(device: dict[str, Any]) -> str:
+    """http://<this NAS on the home network>:<port>, as the device reaches it (a film's address, a
+    slideshow's photos)."""
+    host = str(device.get("via") or "") or cast_find.via(str(device["ip"]))
     if not host:
         raise SaidError("Kiboto could not tell its own address on the home network.", "cast_no_address")
+    return f"http://{host}:{_web_port()}"
+
+
+def media_url(c: Cast, start: float = 0.0) -> str:
     ext = ".mp4" if c.mode != cast_plan.DIRECT else os.path.splitext(c.name)[1].lower()
-    url = f"http://{host}:{_web_port()}/api/cast/media/{c.token}/{quote('film' + ext)}"
+    url = f"{base_url(c.device)}/api/cast/media/{c.token}/{quote('film' + ext)}"
     return url + (f"?start={start:.3f}" if c.live and start > 0 else "")
 
 
@@ -193,6 +199,8 @@ def start(dev_id: str, target: str, name: str, owner: str, at: float = 0.0, path
     try:
         for o in old:
             _forget(o)
+        for taken in cast.DEVICE_TAKEN:  # a photo slideshow on the device ends
+            taken(dev_id, "film")
         _send(c, at)
         with _lock:
             _sessions[c.id] = c
@@ -427,6 +435,16 @@ def stop_all() -> None:
         _forget(c)
 
 
+def leave(dev_id: str, by: str) -> None:
+    """A photo slideshow takes the device: the film on it stops (cast.DEVICE_TAKEN)."""
+    if by == "film":
+        return
+    with _lock:
+        on_it = [c for c in _sessions.values() if c.device["id"] == dev_id]
+    for c in on_it:
+        _forget(c)
+
+
 def _purge() -> None:
     now = time.time()
     with _lock:
@@ -438,3 +456,5 @@ def _purge() -> None:
 for _off in (stop_all, cast_appletv.cancel_pairings):
     if _off not in cast.TURNED_OFF:
         cast.TURNED_OFF.append(_off)
+if leave not in cast.DEVICE_TAKEN:
+    cast.DEVICE_TAKEN.append(leave)

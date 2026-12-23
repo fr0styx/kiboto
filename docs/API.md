@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1799 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1808 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -314,6 +314,11 @@ request and response schemas.
 | `POST` | `/api/v1/cast/sessions/{sid}/control` | any of `shares:read`, `storage:read`, `system:view` | play, pause, seek (value: seconds into the film), volume (value 0 to 1), mute (true/false) |
 | `GET` | `/api/v1/cast/settings` | `system:view` | Whether Kiboto looks for TVs and speakers, and how (itself, or a helper on the host's network) |
 | `PUT` | `/api/v1/cast/settings` | `system:config` | Turns casting on or off |
+| `GET` | `/api/v1/cast/slideshows` | any of `shares:read`, `storage:read`, `system:view` | {slideshows}: the slideshows this person started (an administrator: every one), so Photos opened again shows their controls |
+| `POST` | `/api/v1/cast/slideshows` | any of `shares:read`, `storage:read`, `system:view` | Shows photos on a TV, one every `interval` seconds (5, 10, 20, 30 or 60), in order or shuffled: only those of `paths` that are photos the… |
+| `DELETE` | `/api/v1/cast/slideshows/{sid}` | any of `shares:read`, `storage:read`, `system:view` | Stops the slideshow; the TV goes back to what it showed before |
+| `GET` | `/api/v1/cast/slideshows/{sid}` | any of `shares:read`, `storage:read`, `system:view` | state (starting, showing, paused, ended, lost), the photo's place (position of total), the interval, how many photos were skipped, the de… |
+| `POST` | `/api/v1/cast/slideshows/{sid}/control` | any of `shares:read`, `storage:read`, `system:view` | next, previous, pause, play, interval (value: seconds) |
 
 ### Chassis Visualizer & Layout
 
@@ -1232,6 +1237,7 @@ request and response schemas.
 | `GET` | `/api/v1/fs/shared/{token}/photo/{n}` | public ⏱ | One photo of an album's share link (no account needed): a screen-size copy, or the index's small one for the page's grid |
 | `GET` | `/api/v1/photos/album` | any of `shares:read`, `storage:read`, `system:view` | The photos of one smart album: kind place, thing, cell (a map square, of the person's level of detail unless `cell` says) or year; `folde… |
 | `GET` | `/api/v1/photos/albums` | any of `shares:read`, `storage:read`, `system:view` | Smart albums: the places and the things the person's photos show (from Kib's index) |
+| `GET` | `/api/v1/photos/bursts/{key}` | any of `shares:read`, `storage:read`, `system:view` | {key, items}: the photos of one burst (photo_bursts.py) in the order they were taken, as the Library's stacked tile names it; only photos… |
 | `GET` | `/api/v1/photos/faces` | any of `shares:read`, `storage:read`, `system:view` | Whether people grouping is on and which face model reads faces; for an administrator also the kids allowed and how far it got |
 | `PUT` | `/api/v1/photos/faces` | `system:config` | An administrator turns people grouping on or off and chooses the kids whose photos may be read |
 | `POST` | `/api/v1/photos/faces/forget` | `system:config` | Deletes every face, person and name found in photos, and turns people grouping off; with delete_model also the downloaded face model |
@@ -1265,6 +1271,9 @@ request and response schemas.
 | `GET` | `/api/v1/photos/people/{person_id}` | any of `shares:read`, `storage:read`, `system:view` | The photos this person may open that show one person, by day |
 | `PUT` | `/api/v1/photos/people/{person_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Names a person for the whole household, or hides them from People |
 | `GET` | `/api/v1/photos/photo-people` | any of `shares:read`, `storage:read`, `system:view` | The people found in one photo this person may open, for the viewer's details (Photos' by `file_id`, the Files picture viewer's by `path`)… |
+| `GET` | `/api/v1/photos/rules` | any of `shares:read`, `storage:read`, `system:view` | The person's photo rules (Photo settings › Bursts and rules), each with how many photos it matched |
+| `POST` | `/api/v1/photos/rules` | any of `shares:user_write`, `files:write`, `storage:admin` | Makes a rule for the person's own new photos: when it is a screenshot, in a folder, from a person's phone, or shows a person, then add it… |
+| `DELETE` | `/api/v1/photos/rules/{rule_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Deletes one of the person's rules; photos it hid show in the Library again |
 | `GET` | `/api/v1/photos/search` | any of `shares:read`, `storage:read`, `system:view` | Photos whose caption, tags, place, file name or text read in them hold every word; with the household's Immich switch on, also the person… |
 | `GET` | `/api/v1/photos/settings` | any of `shares:read`, `storage:read`, `system:view` | Photo settings: the person's own ("For me"), and for an administrator the household's |
 | `PUT` | `/api/v1/photos/settings/household` | `system:config` | An administrator changes the household's photo settings: RAW and JPEG XL photos read, RAW photos developed on this NAS and how much of th… |

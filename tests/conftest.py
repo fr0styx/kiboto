@@ -592,6 +592,16 @@ def _fresh_cast_reservations(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_slideshows(monkeypatch):
+    """No photo slideshow outlives its test (cast_slides._shows), and none runs a thread of its own:
+    a test that wants the show's loop calls cast_slides.run itself."""
+    from backend.services import cast_slides
+
+    monkeypatch.setattr(cast_slides, "_shows", {})
+    monkeypatch.setattr(cast_slides, "_start_thread", lambda s: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_light_machine_making(monkeypatch):
     """No test starts lxc_machines' background make for real (it downloads images and calls the
     door); tests that want it run it in place."""

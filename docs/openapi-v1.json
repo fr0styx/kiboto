@@ -61563,6 +61563,74 @@
     "title": "PhotoRotateIn",
     "type": "object"
    },
+   "PhotoRuleIn": {
+    "properties": {
+     "target": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Target",
+      "type": "string"
+     },
+     "then": {
+      "enum": [
+       "album",
+       "favourite",
+       "hide"
+      ],
+      "title": "Then",
+      "type": "string"
+     },
+     "value": {
+      "default": "",
+      "maxLength": 4096,
+      "title": "Value",
+      "type": "string"
+     },
+     "when": {
+      "enum": [
+       "screenshot",
+       "folder",
+       "phone",
+       "person"
+      ],
+      "title": "When",
+      "type": "string"
+     }
+    },
+    "required": [
+     "when",
+     "then"
+    ],
+    "title": "PhotoRuleIn",
+    "type": "object"
+   },
+   "PhotoRulesOut": {
+    "properties": {
+     "max": {
+      "title": "Max",
+      "type": "integer"
+     },
+     "me": {
+      "title": "Me",
+      "type": "string"
+     },
+     "rules": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Rules",
+      "type": "array"
+     }
+    },
+    "required": [
+     "rules",
+     "max",
+     "me"
+    ],
+    "title": "PhotoRulesOut",
+    "type": "object"
+   },
    "PhotoUndoIn": {
     "properties": {
      "path": {
@@ -65209,6 +65277,17 @@
        }
       ],
       "title": "Album Sort"
+     },
+     "bursts": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bursts"
      },
      "folder": {
       "anyOf": [
@@ -79383,6 +79462,74 @@
      }
     },
     "title": "SheetTabPayload",
+    "type": "object"
+   },
+   "SlidesControl": {
+    "properties": {
+     "action": {
+      "pattern": "^(next|previous|pause|play|interval)$",
+      "title": "Action",
+      "type": "string"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "title": "SlidesControl",
+    "type": "object"
+   },
+   "SlidesStart": {
+    "properties": {
+     "device": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Device",
+      "type": "string"
+     },
+     "interval": {
+      "default": 10,
+      "maximum": 600.0,
+      "minimum": 1.0,
+      "title": "Interval",
+      "type": "integer"
+     },
+     "paths": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Paths",
+      "type": "array"
+     },
+     "shuffle": {
+      "default": false,
+      "title": "Shuffle",
+      "type": "boolean"
+     },
+     "title": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device",
+     "paths"
+    ],
+    "title": "SlidesStart",
     "type": "object"
    },
    "SmartAlbumChange": {
@@ -104795,6 +104942,243 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/cast/slideshows": {
+   "get": {
+    "description": "{slideshows}: the slideshows this person started (an administrator: every one), so Photos\nopened again shows their controls.",
+    "operationId": "get_cast_slideshows_api_v1_cast_slideshows_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Cast Slideshows Api V1 Cast Slideshows Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Cast Slideshows",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Shows photos on a TV, one every `interval` seconds (5, 10, 20, 30 or 60), in order or\nshuffled: only those of `paths` that are photos the person may open (videos are left out). The\nanswer is the slideshow as GET /cast/slideshows/{id} says it.",
+    "operationId": "post_cast_slideshow_api_v1_cast_slideshows_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SlidesStart"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Cast Slideshow Api V1 Cast Slideshows Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Cast Slideshow",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cast/slideshows/{sid}": {
+   "delete": {
+    "description": "Stops the slideshow; the TV goes back to what it showed before.",
+    "operationId": "delete_cast_slideshow_api_v1_cast_slideshows__sid__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Cast Slideshow",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "get": {
+    "description": "state (starting, showing, paused, ended, lost), the photo's place (position of total), the\ninterval, how many photos were skipped, the device.",
+    "operationId": "get_cast_slideshow_api_v1_cast_slideshows__sid__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Cast Slideshow",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cast/slideshows/{sid}/control": {
+   "post": {
+    "description": "next, previous, pause, play, interval (value: seconds).",
+    "operationId": "post_cast_slideshow_control_api_v1_cast_slideshows__sid__control_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SlidesControl"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Cast Slideshow Control Api V1 Cast Slideshows  Sid  Control Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Cast Slideshow Control",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },
@@ -144251,6 +144635,54 @@
     ]
    }
   },
+  "/api/v1/photos/bursts/{key}": {
+   "get": {
+    "description": "{key, items}: the photos of one burst (photo_bursts.py) in the order they were taken, as the\nLibrary's stacked tile names it; only photos the person may open, from the index (no drive wakes).",
+    "operationId": "photos_burst_api_v1_photos_bursts__key__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Burst",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/photos/faces": {
    "get": {
     "description": "Whether people grouping is on and which face model reads faces; for an administrator also\nthe kids allowed and how far it got.",
@@ -145893,6 +146325,133 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/rules": {
+   "get": {
+    "description": "The person's photo rules (Photo settings \u203a Bursts and rules), each with how many photos it matched.",
+    "operationId": "photos_rules_api_v1_photos_rules_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoRulesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Rules",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Makes a rule for the person's own new photos: when it is a screenshot, in a folder, from a\nperson's phone, or shows a person, then add it to a shared album, mark it as a favourite or hide\nit from the Library. It acts on photos read from now on, never deletes one. Guests make none.",
+    "operationId": "photos_rule_add_api_v1_photos_rules_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotoRuleIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoRulesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Rule Add",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/rules/{rule_id}": {
+   "delete": {
+    "description": "Deletes one of the person's rules; photos it hid show in the Library again.",
+    "operationId": "photos_rule_delete_api_v1_photos_rules__rule_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "rule_id",
+      "required": true,
+      "schema": {
+       "title": "Rule Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoRulesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Rule Delete",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
     ]
    }
   },

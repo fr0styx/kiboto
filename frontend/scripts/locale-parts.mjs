@@ -162,6 +162,14 @@ export const PARTS = {
   ntlock: ['src/components/notes-app/notes-lock.js'],
   // opening a backup without Kiboto (later-backup-guide): the steps per computer and the recovery sheet
   bkguide: ['src/components/backup-guide.js'],
+  // Photos' Play on TV button, a stacked burst's tile and the Bursts and rules card (photos-10): words of their own
+  phlater: ['src/components/photos-app/later-words.js'],
+  // a slideshow on a TV: the question and the bar (photos-10), loaded when used or while one runs
+  phcast: ['src/components/photos-app/cast-slides.js'],
+  // a burst's sheet (photos-10): opened from a stacked tile
+  phburst: ['src/components/photos-app/bursts.js'],
+  // photo rules (photos-10): Photo settings' Bursts and rules card
+  phrules: ['src/components/photos-app/rules.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

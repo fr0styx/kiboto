@@ -192,6 +192,9 @@ def didl(url: str, title: str, mime: str, live: bool) -> str:
         else ("DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000")
     )
     kind = "object.item.audioItem.musicTrack" if mime.startswith("audio/") else "object.item.videoItem"
+    if mime.startswith("image/"):  # a photo of a slideshow: shown, not played (no ranges, no seeking)
+        kind = "object.item.imageItem.photo"
+        flags = "DLNA.ORG_PN=JPEG_LRG;DLNA.ORG_OP=00;DLNA.ORG_FLAGS=00900000000000000000000000000000"
     return (
         '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
         'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'

@@ -26,7 +26,7 @@ from typing import Any
 
 from backend import db_crypto
 from backend.config import logger
-from backend.services import photo_formats, photo_index, photo_raw_pairs, photo_timeline
+from backend.services import photo_bursts, photo_formats, photo_index, photo_raw_pairs, photo_rule_store, photo_timeline
 
 MAX_PAGE = 1000
 MAX_PLACES = 60
@@ -355,15 +355,66 @@ def _page_of(
     }
 
 
+_BURST_EXTRA = ", f.file_name, f.parent_dir, p.camera_make, p.camera_model"
+
+
+def bursts(principal: Any) -> dict[str, list[int]]:
+    """The bursts among the person's photos ({key: file ids in the order taken}), from the index's
+    names, folders, cameras and times (photo_bursts.py): no drive wakes."""
+    return photo_bursts.find(mine(principal, extra=_BURST_EXTRA))
+
+
+def _left_out(principal: Any, snap: dict[str, Any] | None = None) -> tuple[set[int], dict[int, dict[str, Any]]]:
+    """(the photos the Library leaves out, {a stacked burst's first photo: {key, count}}): those a
+    photo rule hid from the person's Timeline (photo_rules.py), and each burst's photos after its
+    first while they stack bursts (photo_settings "bursts", off by default). Both empty otherwise,
+    and the Library is as it always was."""
+    from backend.services import photo_settings
+
+    who = str(getattr(principal, "username", "") or "")
+    hidden = photo_rule_store.hidden_ids(who) if who else set()
+    if not who or not photo_settings.prefs(who)["bursts"]:
+        return hidden, {}
+    found = snap.get("bursts") if snap is not None else None
+    if found is None:
+        found = bursts(principal)
+        if snap is not None:
+            snap["bursts"] = found
+    covers, behind = photo_bursts.stacks(found, hidden)
+    return hidden | behind, covers
+
+
+def _with_bursts(out: dict[str, Any], covers: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    """A stacked burst's first photo says so: {key, count} (the tile's count, opening the burst)."""
+    if covers:
+        for day in out["days"]:
+            for it in day["items"]:
+                if it["file_id"] in covers:
+                    it["burst"] = covers[it["file_id"]]
+    return out
+
+
 def timeline(principal: Any, offset: int = 0, limit: int = 200, group: str = "day", oldest: bool = False) -> dict:
     snap = _snapshot(principal, fresh=int(offset) <= 0)
+    drop, covers = _left_out(principal, snap)
     if snap is None:
-        return page(_lights(mine(principal)), principal, offset, limit, group, oldest)
+        rows = [r for r in _lights(mine(principal)) if r[0] not in drop]
+        return _with_bursts(page(rows, principal, offset, limit, group, oldest), covers)
+    if drop:
+        rows = [r for r in _ordered(snap["rows"], oldest) if r[0] not in drop]
+        return _with_bursts(_page_of(rows, _totals(rows), principal, offset, limit, group), covers)
     with _SNAP_LOCK:
         rows = snap["order"].get(oldest)
         if rows is None:
             rows = snap["order"][oldest] = _ordered(snap["rows"], oldest)
     return _page_of(rows, snap["days"], principal, offset, limit, group)
+
+
+def newest_id() -> int:
+    """The newest photo in Kib's index (its file id; 0 when there is none): a photo rule acts on
+    photos read after it was made."""
+    v = _version()
+    return int(v[1] or 0) if v else 0
 
 
 def _who(principal: Any) -> tuple | None:
@@ -445,8 +496,13 @@ def months(principal: Any, oldest: bool = False) -> dict[str, Any]:
     levels and date scrubber from it and loads each month at its offset in the timeline (the sum of
     the counts before it). Read from the index alone, like every view: no drive wakes."""
     sign = 1.0 if oldest else -1.0
+    drop, _covers = _left_out(principal)  # as the Library shows them: its offsets are these counts
     rows = sorted(
-        ((_time(r), r["canonical_path"], r) for r in mine(principal, extra=_MONTH_EXTRA)),
+        (
+            (_time(r), r["canonical_path"], r)
+            for r in mine(principal, extra=_MONTH_EXTRA)
+            if int(r["file_id"]) not in drop
+        ),
         key=lambda x: (sign * x[0], x[1]),
     )
     groups: dict[str, list[Any]] = {}  # insertion order is the timeline's order
