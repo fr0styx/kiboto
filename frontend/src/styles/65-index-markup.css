@@ -20,7 +20,7 @@
 /* keeps the room of its widest short label (widgets.js keepAiRoom) */
 #topbar-ai-accel-text { display:inline-block; }
 #topbar-ai-accel-dot { background:var(--accent-cyan,#33cdb8); box-shadow:0 0 6px var(--accent-cyan,#33cdb8); }
-#suite-lang-select { width: auto; padding: 2px 24px 2px 8px; font-size: var(--kb-fs-xs); height: 28px; border-radius: 6px; cursor: pointer; }
+#suite-lang-select { width: auto; min-width: 52px; padding: 2px 22px 2px 8px; font-size: var(--kb-fs-xs); font-weight: 700; letter-spacing: 0.04em; height: 28px; border-radius: 6px; cursor: pointer; }
 #w-clock-ampm { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--lt-ink-brand, var(--brand)); }
 #widget-ai-accelerator .ixwaa-svg1 { width:12px; height:12px; color:var(--lt-ink-brand, var(--brand)); }
 #w-ai-reindex-strip { margin:8px 0 6px 0; padding:6px 10px; border-radius:6px; background:var(--lt-b-0e1c1ed9, rgba(14,28,30,0.85)); border:1px solid rgba(var(--c-primary-rgb), 0.35); cursor:pointer; }
