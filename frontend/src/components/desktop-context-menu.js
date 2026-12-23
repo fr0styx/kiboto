@@ -138,6 +138,10 @@ export function showDesktopContextMenu(x, y) {
 
   menu.style.display = 'flex';
   menu.setAttribute('aria-hidden', 'false');
+  // Search's keys as this keyboard names them: ⌘K on a Mac, else Ctrl K in the reader's language (Strg K)
+  const keys = menu.querySelector('.dcm-xs-box');
+  if (keys)
+    keys.textContent = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : `${t('kbkeys.ctrl', 'Ctrl')} K`;
 
   // Compute bounding box and prevent overflowing window edges
   const rect = menu.getBoundingClientRect();

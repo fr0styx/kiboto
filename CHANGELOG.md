@@ -332,6 +332,10 @@ Papers: From e-mail takes in the PDF and picture attachments of a mailbox's unre
 
 Storage: a btrfs pool's details offer administrators Measure savings, to see how much space compression saves on it. It reads every file on the pool, so it asks first, can take a long time and wakes sleeping drives; it never runs by itself. While it runs it shows in Jobs with Cancel, and the result is kept with its date (for example "Measured 3 Dec: compression saves 40 GB (1.3×)") until you measure again.
 
+Photos: with Stack bursts on, an iPhone's or a Pixel's burst stacks as one tile whatever the photos are called, led by the shot the Pixel chose; photos Kib read before join once they are read again.
+
+Add a desktop shortcut describes every place in your language, and key names show as your keyboard prints them (Strg and Entf in German) in the desktop menu, Settings search and Files' keyboard shortcuts.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

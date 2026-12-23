@@ -807,4 +807,4 @@
 #add-desktop-shortcut-overlay .asd-card-text { min-width:0; }
 #add-desktop-shortcut-overlay .asd-card-row { display:flex; align-items:center; gap:6px; }
 #add-desktop-shortcut-overlay .asd-card-name { font-size:13px; font-weight:700; color:var(--kb-text-strong); }
-#add-desktop-shortcut-overlay .asd-card-desc { font-size:var(--kb-fs-xs); color:var(--muted); line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#add-desktop-shortcut-overlay .asd-card-desc { font-size:var(--kb-fs-xs); color:var(--muted); line-height:1.35; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }

@@ -145,11 +145,19 @@ def photo_source(path: str) -> str | bytes:
     return photo_rotate.with_orientation(found[0], turn) if turn else found[0]
 
 
+# The last values of a photo's row and what each is when the analysis has none: where it was taken,
+# its small picture's edge, and the burst its camera marked it as part of (photo_burst_ids)
+PHOTO_TAIL = (("location_label", ""), ("thumb_edge", None), ("burst_id", ""), ("burst_pick", 0))
+
+
 def kept_picture(photo_data: dict[str, Any], row: Any) -> dict[str, Any]:
     """A photo read again from the index's own small picture (its drive asleep): the picture, its
-    edge and the photo's size stay as they were, not the small picture's size."""
+    edge, the photo's size and the burst its camera marked stay as they were, not the small picture's."""
     photo_data["thumb_webp"] = bytes(row["thumb_webp"])
     photo_data["thumb_edge"] = row["thumb_edge"]
+    for key in ("burst_id", "burst_pick"):
+        if key in row.keys():
+            photo_data[key] = row[key]
     if int(row["width"] or 0) > 0 and int(row["height"] or 0) > 0:
         photo_data["width"], photo_data["height"] = int(row["width"]), int(row["height"])
         photo_data["aspect_ratio"] = float(row["aspect_ratio"] or round(row["width"] / row["height"], 3))
@@ -1319,7 +1327,8 @@ class RagIndexingMixin:
             conn = self._get_conn(readonly=True)
             try:
                 return conn.execute(
-                    "SELECT p.thumb_webp, p.thumb_edge, p.width, p.height, p.aspect_ratio FROM photo_assets p "
+                    "SELECT p.thumb_webp, p.thumb_edge, p.width, p.height, p.aspect_ratio, p.burst_id, p.burst_pick"
+                    " FROM photo_assets p "
                     "JOIN indexed_files f ON f.file_id = p.file_id WHERE f.canonical_path = ?",
                     (canonical_path,),
                 ).fetchone()
@@ -1592,8 +1601,8 @@ class RagIndexingMixin:
                             center_color_hist_f32, scene_tags_json, auto_tags_text,
                             caption_text, ocr_text, vision_embedding_f32, thumb_webp,
                             visibility_tier, owner_username, share_name, allowed_users_csv,
-                            location_label, thumb_edge, when_where_done
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                            location_label, thumb_edge, burst_id, burst_pick, when_where_done
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
                         """,
                         (
                             file_id,
@@ -1625,8 +1634,7 @@ class RagIndexingMixin:
                             owner_user,
                             share_name,
                             allowed_csv,
-                            photo_data.get("location_label", ""),
-                            photo_data.get("thumb_edge"),
+                            *(photo_data.get(k, d) for k, d in PHOTO_TAIL),
                         ),
                     )
 

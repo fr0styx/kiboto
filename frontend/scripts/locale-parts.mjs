@@ -183,6 +183,8 @@ export const PARTS = {
   phburst: ['src/components/photos-app/bursts.js'],
   // photo rules (photos-10): Photo settings' Bursts and rules card
   phrules: ['src/components/photos-app/rules.js'],
+  // what each place in Add a desktop shortcut is for (later-shortcuts): loaded when the dialog first opens
+  dskdesc: ['src/components/desktop-shortcut-words.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

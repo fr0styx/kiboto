@@ -792,7 +792,7 @@ export function wireSettingsSearch(win) {
     });
   }
   const kbd = win.querySelector('#mgmt-search-kbd');
-  if (kbd && /Mac|iPhone|iPad/.test(navigator.platform || '')) kbd.textContent = '⌘ K';
+  if (kbd) kbd.textContent = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘ K' : `${t('kbkeys.ctrl', 'Ctrl')} K`;
   win.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || !['f', 'k'].includes(e.key.toLowerCase())) return;
     e.preventDefault();

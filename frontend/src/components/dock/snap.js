@@ -235,7 +235,7 @@ export function applyWindowSnap(dragEl, snapZone, winId) {
   }
 
   if (typeof announceA11y === 'function') {
-    announceA11y(`Window snapped to ${geom.label}`);
+    announceA11y(t('snap.done', 'Window snapped to {zone}', { zone: geom.label }));
   }
 }
 

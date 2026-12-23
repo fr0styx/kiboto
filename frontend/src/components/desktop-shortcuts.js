@@ -29,7 +29,6 @@ export const SYSTEM_SHORTCUTS = [
     get title() {
       return t('dsc.containers', 'Apps');
     },
-    desc: 'Manage Docker containers, Compose stacks, app catalog, and live container terminal.',
     icon: '#i-chip',
     svg: true,
     color: '#33cdb8',
@@ -46,7 +45,6 @@ export const SYSTEM_SHORTCUTS = [
     get title() {
       return t('dsc.storage', 'Storage & chassis');
     },
-    desc: 'Drive bays, storage pools, shares and cloud storage.',
     icon: '#i-storage',
     svg: true,
     color: '#4fd8c4',
@@ -63,13 +61,12 @@ export const SYSTEM_SHORTCUTS = [
     get title() {
       return t('dsc.network', 'Network & virtual switch');
     },
-    desc: 'Visual hardware switch faceplate, link negotiation, host bridges, and Docker network topology.',
     icon: '#i-net',
     svg: true,
     color: '#33cdb8',
     targetSection: 'mgmt-sec-network',
     targetPane: 'mgmt-pane-network',
-    badge: 'Switch',
+    badge: 'LAN', // names stay names; a tag that is a word is in desktop-shortcut-words.js
   },
   {
     id: 'activity-desktop-icon',
@@ -81,13 +78,11 @@ export const SYSTEM_SHORTCUTS = [
     get title() {
       return t('dsc.activity', 'Performance');
     },
-    desc: 'Real-time CPU, RAM, disk thermals, and system telemetry historical trends.',
     icon: '#i-bolt',
     svg: true,
     color: '#fbbf24',
     targetSection: 'mgmt-sec-activity',
     targetPane: 'mgmt-pane-metrics',
-    badge: 'Telemetry',
   },
   {
     // the Activity app (activity-app.js): on nobody's desktop until they add it here
@@ -98,12 +93,6 @@ export const SYSTEM_SHORTCUTS = [
     },
     get title() {
       return t('actapp.title', 'History');
-    },
-    get desc() {
-      return t(
-        'actapp.sp_sub',
-        'Your sign-ins and changes; administrators and Viewers see everyone’s, Storage admins the file changes in shared folders'
-      );
     },
     icon: '#i-activity',
     svg: true,
@@ -118,12 +107,10 @@ export const SYSTEM_SHORTCUTS = [
     get title() {
       return t('dsc.hardware', 'Hardware & acoustic profiles');
     },
-    desc: 'Acoustic profiles, custom zero-RPM fan curves, and host subsystems.',
     icon: '#i-fan',
     svg: true,
     color: '#34d399',
     targetSection: 'mgmt-sec-hardware',
-    badge: 'Fans',
   },
   {
     id: 'ups-desktop-icon',
@@ -134,7 +121,6 @@ export const SYSTEM_SHORTCUTS = [
     get title() {
       return t('dsc.ups', 'UPS & Power Integrity');
     },
-    desc: 'Battery health, runtime estimation, load wattage, and NUT daemon telemetry.',
     icon: '#i-sliders',
     svg: true,
     color: '#a78bfa',
@@ -151,12 +137,10 @@ export const SYSTEM_SHORTCUTS = [
     get title() {
       return t('dsc.system', 'System & security');
     },
-    desc: 'User accounts, RBAC, API tokens, master credentials, configuration backups, and updates.',
     icon: '#i-users',
     svg: true,
     color: '#f472b6',
     targetSection: 'mgmt-sec-system-group',
-    badge: 'RBAC',
   },
   {
     id: 'notifications-desktop-icon',
@@ -167,13 +151,11 @@ export const SYSTEM_SHORTCUTS = [
     get title() {
       return t('dsc.alerts', 'Notifications & alerts');
     },
-    desc: 'Configure Discord, Telegram, Email, ntfy alerting channels and event rules.',
     icon: '#i-bell',
     svg: true,
     color: '#f87171',
     targetSection: 'mgmt-sec-system-group',
     targetPane: 'mgmt-pane-notifications',
-    badge: 'Alerts',
   },
 ];
 
@@ -561,7 +543,7 @@ export function openAddDesktopShortcutModal() {
           </div>
           <div>
             <label for="input-custom-shortcut-url" class="asd-label">${escapeHtml(t('ds.url', 'Web address'))}</label>
-            <input type="url" id="input-custom-shortcut-url" class="tz-text-input asd-input-mono" placeholder="http://192.168.1.50:8123 or https://...">
+            <input type="url" id="input-custom-shortcut-url" class="tz-text-input asd-input-mono" placeholder="${escapeHtml(_words ? _words.addressExample() : 'https://…')}">
           </div>
           <div>
             <label class="asd-label-wide">${escapeHtml(t('ds.icon', 'Icon'))}</label>
@@ -671,9 +653,31 @@ export function closeAddDesktopShortcutModal() {
   }
 }
 
+/** The dialog's descriptions and tag words in the reader's language (desktop-shortcut-words.js, a locale part
+ *  of its own), once loaded. */
+let _words = /** @type {null | typeof import('./desktop-shortcut-words.js')} */ (null);
+
+/** Loads the words on the dialog's first opening: the list stays hidden until they are in, then draws
+ *  again with them (no card shows without its description); it shows as it is if they fail to load. */
+function waitForWords(overlay, container) {
+  container.style.visibility = 'hidden';
+  import('./desktop-shortcut-words.js')
+    .then((m) => {
+      _words = m;
+      const url = /** @type {HTMLInputElement | null} */ (overlay.querySelector('#input-custom-shortcut-url'));
+      if (url) url.placeholder = m.addressExample();
+      renderSystemShortcutsList(overlay);
+    })
+    .catch(() => {})
+    .finally(() => {
+      container.style.visibility = '';
+    });
+}
+
 function renderSystemShortcutsList(overlay) {
   const container = overlay.querySelector('#pane-system-shortcuts');
   if (!container) return;
+  if (!_words && container.style.visibility !== 'hidden') waitForWords(overlay, container); // once at a time
 
   const currentShortcuts = getCustomShortcuts();
   const activeIds = new Set(currentShortcuts.map((s) => s.id));
@@ -681,6 +685,9 @@ function renderSystemShortcutsList(overlay) {
   container.innerHTML = offeredShortcuts()
     .map((s) => {
       const isActive = activeIds.has(s.id);
+      const words = _words?.shortcutWords(s.id);
+      const desc = words?.desc || '';
+      const badge = words?.badge || s.badge || '';
       return `
       <div class="shortcut-system-card asd-card">
         <div class="asd-card-main">
@@ -690,14 +697,14 @@ function renderSystemShortcutsList(overlay) {
           <div class="asd-card-text">
             <div class="asd-card-row">
               <span class="asd-card-name">${escapeHtml(s.name)}</span>
-              ${s.badge ? `<span style="font-size:var(--kb-fs-xs); padding:1px 5px; border-radius:3px; background:var(--kb-glaze-8); color:var(--muted); font-family:var(--font-mono, monospace); text-transform:uppercase;">${escapeHtml(s.badge)}</span>` : ''}
+              ${badge ? `<span style="font-size:var(--kb-fs-xs); padding:1px 5px; border-radius:3px; background:var(--kb-glaze-8); color:var(--muted); font-family:var(--font-mono, monospace); text-transform:uppercase;">${escapeHtml(badge)}</span>` : ''}
             </div>
-            <div class="asd-card-desc">${escapeHtml(s.desc)}</div>
+            <div class="asd-card-desc">${escapeHtml(desc)}</div>
           </div>
         </div>
 
         <button class="btn-pill-toggle shortcut-toggle-btn ${isActive ? 'active' : ''}" data-shortcut-id="${s.id}" style="flex-shrink:0; padding:5px 12px; font-size:var(--kb-fs-xs); font-weight:700; cursor:pointer; ${isActive ? 'color:var(--lt-t-22c55eff, #22c55e); border-color:rgba(34,197,94,0.4); background:rgba(34,197,94,0.14);' : 'color:var(--kb-text-accent); border-color:rgba(79,216,196,0.4); background:rgba(51,205,184,0.12);'}">
-          ${isActive ? '✓ On Desktop' : '+ Add to Desktop'}
+          ${escapeHtml(isActive ? t('ui.on_desktop', '✓ On Desktop') : t('ui.add_to_desktop', '+ Add to Desktop'))}
         </button>
       </div>
     `;
@@ -724,7 +731,6 @@ function renderSystemShortcutsList(overlay) {
           type: 'system',
           name: scDef.name,
           title: scDef.title,
-          desc: scDef.desc,
           icon: scDef.icon,
           svg: scDef.svg,
           color: scDef.color,

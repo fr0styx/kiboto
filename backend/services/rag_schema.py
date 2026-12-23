@@ -220,7 +220,9 @@ CREATE TABLE IF NOT EXISTS photo_assets (
     visibility_tier TEXT NOT NULL DEFAULT 'public_share',
     owner_username TEXT NOT NULL DEFAULT '',
     share_name TEXT NOT NULL DEFAULT '',
-    allowed_users_csv TEXT NOT NULL DEFAULT '*'
+    allowed_users_csv TEXT NOT NULL DEFAULT '*',
+    burst_id TEXT NOT NULL DEFAULT '',
+    burst_pick INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_photos_taken_at ON photo_assets(taken_at DESC);

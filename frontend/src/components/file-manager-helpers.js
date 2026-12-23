@@ -101,10 +101,10 @@ export function sortMenuHtml(sortBy, sortDir) {
     )}<div class="fm-ctx-divider"></div>${dirs.map(([k, label]) => row(`sort-${k}`, label, sortDir === k)).join('')}</div>`;
 }
 
-/** "Ctrl" on Windows and Linux, "⌘" on a Mac or iPad (NUX-7). */
+/** "Ctrl" on Windows and Linux (in the reader's language: Strg in German), "⌘" on a Mac or iPad (NUX-7). */
 export function modKey(nav = typeof navigator !== 'undefined' ? navigator : null) {
   const p = nav ? `${nav.platform || ''} ${nav.userAgent || ''}` : '';
-  return /Mac|iPhone|iPad/i.test(p) ? '⌘' : 'Ctrl';
+  return /Mac|iPhone|iPad/i.test(p) ? '⌘' : t('kbkeys.ctrl', 'Ctrl');
 }
 
 /** One row of the right-click menu: a menu item with its icon, label and key. */

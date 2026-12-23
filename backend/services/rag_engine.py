@@ -213,7 +213,7 @@ def analyze_photo_asset(file_path: str | bytes, file_name: str) -> dict[str, Any
          using both spatial pixel layout AND path/EXIF context
       6. Runs two-stage fast OCR / embedded text extraction for text-bearing photos
     """
-    from backend.services import photo_place, photo_thumb
+    from backend.services import photo_burst_ids, photo_place, photo_thumb
 
     photo_place.ensure_heif()  # iPhone photos (AI-24)
     img_target = io.BytesIO(file_path) if isinstance(file_path, bytes) else file_path
@@ -426,8 +426,7 @@ def analyze_photo_asset(file_path: str | bytes, file_name: str) -> dict[str, Any
                 _add_tag(scene_slug)
 
     # 6. EXIF & Embedded OCR / Caption Extraction
-    camera_make = ""
-    camera_model = ""
+    camera_make = camera_model = ""
     taken_at: float | None = None
     gps_lat: float | None = None
     gps_lon: float | None = None
@@ -554,6 +553,7 @@ def analyze_photo_asset(file_path: str | bytes, file_name: str) -> dict[str, Any
         "vision_embedding_f32": emb_blob,
         "thumb_webp": thumb_webp,
         "thumb_edge": thumb_edge,
+        **photo_burst_ids.read(info_dict),  # a camera's own burst id (later-burst-ids)
     }
 
 

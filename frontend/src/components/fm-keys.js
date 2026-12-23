@@ -68,7 +68,7 @@ const COLUMNS = [
 function face(cap, mac) {
   switch (cap) {
     case 'Mod':
-      return mac ? ['⌘', t('fmkeys.k_cmd', 'Command key')] : ['Ctrl', ''];
+      return mac ? ['⌘', t('fmkeys.k_cmd', 'Command key')] : [t('kbkeys.ctrl', 'Ctrl'), '']; // Strg in German
     case 'Alt':
       return mac ? ['⌥', t('fmkeys.k_opt', 'Option key')] : ['Alt', ''];
     case 'Left':
@@ -79,6 +79,10 @@ function face(cap, mac) {
       return ['↑', t('fmkeys.k_up', 'Up arrow')];
     case 'Bksp':
       return ['⌫', t('fmkeys.k_bksp', 'Backspace')];
+    case 'Delete': // named as the reader's keyboard prints them, as in Files' menus (Entf, Suppr)
+      return [t('fm.kbd_delete', 'Delete'), ''];
+    case 'Enter':
+      return [t('fm.kbd_enter', 'Enter'), ''];
     default:
       return [cap, ''];
   }

@@ -113,6 +113,10 @@ COLUMN_UPGRADES: dict[str, list[tuple[str, str, str]]] = {
         ("photo_assets", "thumb_edge", "INTEGER DEFAULT NULL"),
         # the PDF page a passage starts on, for its citation (AI-21); 0 = not a PDF or indexed before
         ("document_chunks", "page", "INTEGER NOT NULL DEFAULT 0"),
+        # the burst a camera marked the photo as part of (an iPhone's BurstUUID, a Pixel's BurstID) and 1 on
+        # the shot it chose (photo_burst_ids); photos read before keep "" until Kib reads them again
+        ("photo_assets", "burst_id", "TEXT NOT NULL DEFAULT ''"),
+        ("photo_assets", "burst_pick", "INTEGER NOT NULL DEFAULT 0"),
     ],
     # Videos' online details (cache/videos_online/meta.db, services/video_meta.py)
     "videos_meta.db": [

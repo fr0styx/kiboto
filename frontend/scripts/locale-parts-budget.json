@@ -398,5 +398,9 @@
   "de-pprmail": 1650,
   "zh-pprmail": 1400,
   "fr-pprmail": 1600,
-  "es-pprmail": 1500
+  "es-pprmail": 1500,
+  "de-dskdesc": 600,
+  "zh-dskdesc": 540,
+  "fr-dskdesc": 600,
+  "es-dskdesc": 590
 }

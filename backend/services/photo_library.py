@@ -355,12 +355,12 @@ def _page_of(
     }
 
 
-_BURST_EXTRA = ", f.file_name, f.parent_dir, p.camera_make, p.camera_model"
+_BURST_EXTRA = ", f.file_name, f.parent_dir, p.camera_make, p.camera_model, p.burst_id, p.burst_pick"
 
 
 def bursts(principal: Any) -> dict[str, list[int]]:
     """The bursts among the person's photos ({key: file ids in the order taken}), from the index's
-    names, folders, cameras and times (photo_bursts.py): no drive wakes."""
+    burst ids, names, folders, cameras and times (photo_bursts.py): no drive wakes."""
     return photo_bursts.find(mine(principal, extra=_BURST_EXTRA))
 
 
