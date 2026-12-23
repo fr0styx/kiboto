@@ -1518,8 +1518,11 @@ async def get_machine_processes(
     from backend.config import HOST_PROC
     from backend.services import host_processes
 
-    proc_root = HOST_PROC if HOST_PROC and os.path.isdir(HOST_PROC) else "/proc"
-    res = await asyncio.to_thread(host_processes.collect, proc_root, sort_by, limit)
+    def _collect() -> dict[str, Any]:
+        proc_root = HOST_PROC if HOST_PROC and os.path.isdir(HOST_PROC) else "/proc"
+        return host_processes.collect(proc_root, sort_by, limit)
+
+    res = await asyncio.to_thread(_collect)
     return {
         "available": bool(res.get("available")),
         "total_processes": int(res.get("total_processes", 0)),

@@ -27,6 +27,7 @@ import json
 import os
 import re
 import select
+import sqlite3
 import stat
 import threading
 import time
@@ -567,7 +568,7 @@ class RansomwareGuard:
                     "snapshots": sum(1 for s in snaps if s.get("ok")),
                 },
             )
-        except Exception:
+        except (OSError, RuntimeError, ValueError, sqlite3.Error):
             logger.debug("ransomware_guard: security audit log unavailable", exc_info=True)
         try:
             from backend.services.notifications import send_notification
@@ -613,7 +614,7 @@ class RansomwareGuard:
                 actor_ip=actor_ip,
                 details={"by": who},
             )
-        except Exception:
+        except (OSError, RuntimeError, ValueError, sqlite3.Error):
             logger.debug("ransomware_guard: security audit log unavailable", exc_info=True)
         return self.status()
 
