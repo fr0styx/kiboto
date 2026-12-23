@@ -24,7 +24,15 @@ from backend.config import HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, logger
 from backend.fsutil import atomic_write_json, child_path, held_path, read_small_file
 from backend.hardware import findmnt_said, fs_quota
 from backend.hardware.pal import base as pal_base
-from backend.hardware.pal import media_pool_rules, pool_probe, pool_registry, pool_rules, system_disk, worm_locks
+from backend.hardware.pal import (
+    btrfs_space,
+    media_pool_rules,
+    pool_probe,
+    pool_registry,
+    pool_rules,
+    system_disk,
+    worm_locks,
+)
 from backend.hardware.pal.base import (
     NetworkShare,
     PlatformCapabilities,
@@ -279,6 +287,17 @@ def btrfs_sysfs(uuid: str, sys_root: str = "") -> tuple[list[str], bool] | None:
     except OSError:
         present = []
     return present, missing
+
+
+def btrfs_room(pool: StoragePool, uuid: str, sys_root: str = "") -> None:
+    """A btrfs pool's free space and size as it really holds them, on drives of different sizes too
+    (btrfs_space): the kernel's figure stays when the drives can't be asked."""
+    free = btrfs_space.free_bytes(pool.mountpoint or "", uuid, sys_root)
+    if free is None:
+        return
+    pool.free_bytes = free
+    pool.total_bytes = pool.used_bytes + free
+    pool.used_pct = round(pool.used_bytes / pool.total_bytes * 100, 1) if pool.total_bytes else 0.0
 
 
 def imported_members(fs_type: str, uuid: str, source: str, sys_root: str = "") -> tuple[list[str], str]:
@@ -1398,6 +1417,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 if gone:  # which one: a drive of the record that btrfs no longer lists
                     pool.members = members = btrfs_missing_members(members, shown)
         pool.status = "DEGRADED" if gone or row.get("pending_change") else "HEALTHY"
+        if fs == "btrfs" and pool.status == "HEALTHY" and pool.free_bytes:
+            btrfs_room(pool, str(row.get("uuid") or ""))
         pool.compression = pool_compression(fs, row["mountpoint"])
         return pool
 
