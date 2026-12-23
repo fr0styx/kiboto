@@ -650,3 +650,24 @@ def test_time_zone_inside(tmp_path, owners, monkeypatch):
     lxc_guest.timezone(str(rootfs), "host", os.getuid())
     lxc_guest.timezone(str(rootfs), "Mars/Base", os.getuid())  # not known here: left as it is
     assert (rootfs / "etc" / "timezone").read_text() == "Europe/Berlin\n"
+
+
+def test_a_fifo_the_machine_left_for_its_interfaces_file_never_holds_a_start(tmp_path, owners):
+    """lxcsec-1: root reads the first line of the machine's own /etc/network/interfaces before a start. A FIFO the
+    machine's root left there must not hold root (the door's start) waiting for a writer that never comes."""
+    import threading
+
+    rootfs = _guest(tmp_path, networkd=False)
+    fifo = rootfs / "etc" / "network" / "interfaces"
+    os.mkfifo(fifo)
+    run = threading.Thread(target=lxc_guest.write_all, args=(str(rootfs), r.checked_spec(_spec()), os.getuid()))
+    run.start()
+    run.join(5)
+    held = run.is_alive()
+    if held:  # let the old code go: a writer opens and closes the FIFO
+        os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+        run.join(5)
+    assert not held
+    nics = o.check_nics([_nic(name="eth0", network="nat")], r.check_network)
+    lxc_guest.write_all(str(rootfs), r.checked_spec(_spec(nics=nics)), os.getuid())
+    assert fifo.is_file() and "iface eth0 inet dhcp" in fifo.read_text()  # replaced by Kiboto's file

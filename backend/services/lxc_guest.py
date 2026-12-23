@@ -127,10 +127,10 @@ def _networkd(rootfs: str, nics: list[dict[str, Any]], owner: int) -> None:
 
 def _ifupdown(rootfs: str, nics: list[dict[str, Any]], owner: int) -> None:
     with folder(rootfs, ("etc", "network")) as dfd:
-        try:
-            fd = os.open("interfaces", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dfd)
+        try:  # the machine's own file: never waited on (a FIFO there), only a plain file's first line read
+            fd = os.open("interfaces", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
             with os.fdopen(fd, encoding="utf-8", errors="replace") as f:
-                ours = f.readline().rstrip("\n") == MARK
+                ours = stat.S_ISREG(os.fstat(fd).st_mode) and f.readline(256).rstrip("\n") == MARK
         except OSError:
             ours = False
         if nics:

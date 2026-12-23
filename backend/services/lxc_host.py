@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shlex
 import shutil
 import stat
 import tempfile
@@ -60,6 +61,8 @@ CGROUP = "/sys/fs/cgroup"
 MOUNTINFO = "/proc/self/mountinfo"
 NET_DIR = "/sys/class/net"
 STOP_WAIT = 60
+SHARES = "shares"  # in the machine's own folder (root's): where its unit binds each shared folder root holds
+START_WAIT = 30.0  # seconds the held shared folders wait for the unit to check them and start lxc-start
 APPARMOR_ON = "/sys/module/apparmor/parameters/enabled"
 STATES = ("running", "stopped", "starting", "stopping", "aborting", "freezing", "frozen", "thawed")
 
@@ -607,6 +610,8 @@ def create_here(spec: dict[str, Any], pool: str, serial: str) -> dict[str, Any]:
     spec = lxc_rules.checked_spec(spec)
     serial = lxc_rules.check_serial(serial)
     name = spec["name"]
+    if lxc_options.needs_admin({}, spec):  # only lxc.configure_admin turns them on, after root checked a password
+        raise Refused("A new light machine has no Privileged and no devices: turn them on in its settings.")
     if spec["nesting"]:
         lxc_rules.includes(spec["distro"], True)
     _shares_ok(spec)
@@ -732,15 +737,70 @@ def stop_wait(rec: dict[str, Any]) -> int:
     return int(lxc_options.options_of(rec["spec"])["stop_timeout"])
 
 
-def _start_unit(name: str, wait: int = STOP_WAIT) -> None:
+def held_shares(name: str, spec: dict[str, Any]) -> list[tuple[int, str]]:
+    """Each shared folder held open by root now: reached from / one folder at a time without following a link,
+    and only inside the storage folders (door_places.held). LXC looks a mount's folder up by its path again
+    when it mounts it, and follows a link there, so a folder swapped for a link to a system folder after root's
+    look would be mounted instead. [(fd, place)]: `place` is root's own folder in the machine's folder where
+    the unit binds that very folder (_start_unit). The caller closes the fds."""
+    from backend import door_places
+
+    top = os.path.join(_dir_of(name), SHARES)
+    _make_dir(top, 0o711)
+    out: list[tuple[int, str]] = []
+    whole = False
+    try:
+        for i, share in enumerate(spec["shares"]):
+            place = os.path.join(top, str(i))
+            _make_dir(place, 0o711)
+            try:
+                out.append((door_places.held(share["path"]), place))
+            except (OSError, ValueError):
+                raise Refused(f"{share['path']} is not a shared folder here.") from None
+        whole = True
+        return out
+    finally:
+        if not whole:  # none stays open when one can't be held
+            for fd, _place in out:
+                os.close(fd)
+
+
+def _start_unit(name: str, wait: int = STOP_WAIT, held: list[tuple[int, str]] | None = None) -> None:
+    """The machine in a unit of its own. With `held` shared folders, systemd binds each folder root holds open
+    (its /proc/<door>/fd/<n>) at its place, in the unit's own mount namespace only (nothing shows on this
+    Kiboto, and the binds end with the unit), and the unit starts lxc-start only when each place is that very
+    folder (same device and inode, the folder still held): a folder swapped since is never mounted."""
     unit = UNIT.format(name)
     _run(["systemctl", "reset-failed", unit], 15)  # the last run's end, kept by systemd
     props = ["Delegate=yes", "KillMode=mixed", f"TimeoutStopSec={wait + 30}"]
     props.append(f"ExecStop=/usr/bin/lxc-stop -n {name} -P {lxcpath()} -t {wait}")
+    start = ["lxc-start", "-F", "-n", name, "-P", lxcpath()]
+    me = os.getpid()
+    for fd, place in held or []:
+        props.append(f"BindPaths=-/proc/{me}/fd/{fd}:{place}")  # "-": ExecStop and the like go on without it
+    if held:
+        checks = [f"test {shlex.quote(place)} -ef /proc/{me}/fd/{fd}" for fd, place in held]
+        start = ["sh", "-c", " && ".join([*checks, "exec " + shlex.join(start)])]
     cmd = ["systemd-run", "--unit", unit, "--quiet", "--collect"]
     for p in props:
         cmd += ["-p", p]
-    _must([*cmd, "--", "lxc-start", "-F", "-n", name, "-P", lxcpath()], 60, "systemd-run")
+    _must([*cmd, "--", *start], 60, "systemd-run")
+    if held:
+        _until_started(name, unit)
+
+
+def _until_started(name: str, unit: str) -> None:
+    """Holds the shared folders (the caller closes them after) until lxc-start runs, which is after the unit's
+    check of them, or until the unit ended (a folder swapped since root's look: it is not started)."""
+    deadline = time.monotonic() + START_WAIT
+    while time.monotonic() < deadline:
+        if state_of(name) not in ("stopped", "unknown"):
+            return
+        said = (_run(["systemctl", "is-active", unit], 15).stdout or "").strip()
+        if said not in ("active", "activating"):
+            logger.warning("[Light machines] %s did not start (a shared folder changed while it started?)", name)
+            return
+        time.sleep(0.1)
 
 
 def _start_companion(name: str) -> None:
@@ -828,13 +888,21 @@ def start_here(name: str) -> dict[str, Any]:
         ensure_nat()
     lxc_guest.write_all(rec["disk"]["rootfs"], spec, lxc_disks.first_id(rec))
     devices = lxc_disks.place_devices(_dir_of(name), rec)
-    write_config(rec, link, {"devices": {p: (*d[:3], lxc_rules.fstab_path(d[3])) for p, d in devices.items()}})
-    rec["link"], rec["fell_back"] = link, fell_back
-    _write_record(rec)
-    if companion():
-        _start_companion(name)
-    else:
-        _start_unit(name, stop_wait(rec))
+    # Companion has no door (Kiboto itself is root there): its shared folders are mounted by their paths
+    held = held_shares(name, spec) if spec["shares"] and not companion() else []
+    try:
+        placed = {p: (*d[:3], lxc_rules.fstab_path(d[3])) for p, d in devices.items()}
+        shares = {s["path"]: place for s, (_fd, place) in zip(spec["shares"], held, strict=False)}
+        write_config(rec, link, {"devices": placed, "shares": shares})
+        rec["link"], rec["fell_back"] = link, fell_back
+        _write_record(rec)
+        if companion():
+            _start_companion(name)
+        else:
+            _start_unit(name, stop_wait(rec), held)
+    finally:
+        for fd, _place in held:
+            os.close(fd)
     _rate_limits(spec)
     if fell_back:
         logger.info("[Light machines] %s: %s is not here, so it joined the private network", name, spec["network"])

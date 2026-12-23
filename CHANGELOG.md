@@ -500,6 +500,8 @@ Friends' Kiboto: a friend's box on another network now connects through its tunn
 
 Updates: when running light machines hold back an update of the Kiboto container, Settings › Updates names them and offers Stop them and update, and a notification says so once for each such version instead of only a log line.
 
+Security hardening from code review: light machines.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

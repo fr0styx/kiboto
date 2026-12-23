@@ -349,17 +349,19 @@ def fstab_path(path: str) -> str:
     return check_folder(path).replace(" ", "\\040")
 
 
-def mount_entry(share: dict[str, Any], privileged: bool = False) -> str:
+def mount_entry(share: dict[str, Any], privileged: bool = False, source: str = "") -> str:
     """A shared folder bind-mounted at /mnt/<target> inside. idmap=container makes it an idmapped
     mount: a file of the NAS's person 1000 is person 1000's inside too (without it everything
-    reads as nobody). nosuid and nodev always: no set-user program or device works from it."""
+    reads as nobody). nosuid and nodev always: no set-user program or device works from it.
+    `source`: where root holds the very folder it checked (lxc_host.held_shares), mounted from there
+    instead of the folder's path, which could be swapped for a link before LXC looks it up again."""
     opts = (
         "bind,create=dir,"
         + ("" if privileged else "idmap=container,")
         + "nosuid,nodev"
         + (",ro" if share["read_only"] else "")
     )
-    return f"{fstab_path(share['path'])} mnt/{share['target']} none {opts} 0 0"
+    return f"{fstab_path(source or share['path'])} mnt/{share['target']} none {opts} 0 0"
 
 
 def _include(name: str, config_dir: str, exists: Any) -> str | None:
@@ -402,7 +404,8 @@ def build_config(
 ) -> str:
     """The whole configuration file of a container, from checked choices only. `link`: the bridge
     of its first network interface; `placed`: what root made for it (lxc_host): "links" of every
-    interface, its extra "disks" and "devices" (root's own copies) and its "seccomp" list. A machine
+    interface, its extra "disks" and "devices" (root's own copies), its "seccomp" list and the places
+    its "shares" are held at for a start ({path: place}). A machine
     whose further choices were never set gets the same lines as before them. `apparmor`: LXC's
     generated profile (last, so it wins over the one nesting.conf names), with its nesting rules
     only when Docker may run inside, and otherwise the one rule that lets systemd move its mounts."""
@@ -429,7 +432,8 @@ def build_config(
         lines += [line("lxc.idmap", m) for m in idmap(id_base, id_index)]
     pairs = lxc_options.nic_lines(spec, links, hwaddr) + lxc_options.size_lines(spec)
     pairs += lxc_options.start_lines(spec)
-    pairs += [("lxc.mount.entry", mount_entry(s, privileged)) for s in spec["shares"]]
+    held = placed.get("shares") or {}
+    pairs += [("lxc.mount.entry", mount_entry(s, privileged, held.get(s["path"], ""))) for s in spec["shares"]]
     pairs += lxc_options.device_lines(spec, placed)
     lines += [line(k, v) for k, v in pairs]
     if apparmor:

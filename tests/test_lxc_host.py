@@ -1113,3 +1113,144 @@ def test_the_admin_door_op_checks_types_and_never_writes_the_password(audit, box
     # without the admin op, Privileged is refused even by the plain one
     got = host_door.handle({"op": "lxc.configure", "args": {"name": "web-1", "changes": {"privileged": True}}}, 0)
     assert got["ok"] is False and got["kind"] == "value"
+
+
+# ---- lxcsec-1: security review
+
+
+@pytest.mark.parametrize(
+    "risky", [{"privileged": True}, {"devices": [{"path": "/dev/ttyUSB0"}]}, {"privileged": True, "mknod": True}]
+)
+def test_a_new_machine_never_gets_privileged_or_devices_without_roots_password_check(box, monkeypatch, risky):
+    """Only lxc.configure_admin turns Privileged or a device on, after root checked an administrator's password:
+    lxc.create (the web process's word alone) refuses them, before anything is fetched or made."""
+    monkeypatch.setattr(lxc_host, "privileged_ok", lambda: True)
+    with pytest.raises(Refused, match="settings"):
+        _made(box, **risky)
+    got = host_door.handle(
+        {"op": "lxc.create", "args": {"spec": _spec(**risky), "pool": box["pool"], "serial": "x"}}, 0
+    )
+    assert got["ok"] is False
+    assert box["images"]["asked"] == [] and not (box["lxc"] / "web-1").exists()
+    assert not box["run"].named("lxc-create")
+
+
+def _holding(monkeypatch):
+    """door_places.held as root opens a shared folder (here: plainly), each fd recorded."""
+    from backend import door_places
+
+    opened = []
+
+    def held(path):
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        opened.append(fd)
+        return fd
+
+    monkeypatch.setattr(door_places, "held", held)
+    return opened
+
+
+def _closed(fd):
+    try:
+        os.fstat(fd)
+    except OSError:
+        return True
+    return False
+
+
+def test_a_shared_folder_is_mounted_from_the_very_folder_root_looked_at(box, tmp_path, monkeypatch):
+    """LXC looks a mount's folder up by its path again and follows a link there. A shared folder swapped for a link
+    to a system folder after root's look must never be what the machine gets: root holds the folder open, systemd
+    binds that very folder at root's own place in the unit's namespace, the unit checks it, LXC mounts from there."""
+    photos = tmp_path / "tank" / "photos"
+    photos.mkdir()
+    system = tmp_path / "etc"
+    system.mkdir()
+    _made(box, shares=[{"path": str(photos), "target": "photos", "read_only": False}])
+    opened = _holding(monkeypatch)
+    real = os.stat(photos)
+    seen = {}
+    run = box["run"]
+
+    def swap_then_run(cmd, timeout=120):
+        if cmd[0] == "systemd-run":  # the folder is swapped for a link after root's look
+            photos.rename(tmp_path / "tank" / "photos-moved")
+            photos.symlink_to(system)
+            binds = [cmd[i + 1] for i, w in enumerate(cmd) if w == "-p" and cmd[i + 1].startswith("BindPaths=")]
+            seen["binds"], seen["cmd"] = binds, cmd
+            fd = int(binds[0].split(":")[0].rsplit("/", 1)[1])
+            st = os.fstat(fd)
+            seen["held"] = (st.st_dev, st.st_ino) == (real.st_dev, real.st_ino)
+            run.answer(["lxc-info"], out="RUNNING\n")
+        return run(cmd, timeout)
+
+    monkeypatch.setattr(lxc_host, "_run", swap_then_run)
+    run.answer(["lxc-info"], out="STOPPED\n")
+    lxc_host.start_here("web-1")
+    place = str(box["lxc"] / "web-1" / "shares" / "0")
+    me = os.getpid()
+    (fd,) = opened
+    assert seen["held"] and seen["binds"] == [f"BindPaths=-/proc/{me}/fd/{fd}:{place}"]
+    tail = seen["cmd"][seen["cmd"].index("--") + 1 :]
+    start = f"lxc-start -F -n web-1 -P {box['lxc']}"
+    assert tail == ["sh", "-c", f"test {place} -ef /proc/{me}/fd/{fd} && exec {start}"]
+    mounts = [v for k, v in lxc_rules.parse_config(_config_of(box)) if k == "lxc.mount.entry" and "mnt/photos" in v]
+    assert mounts == [f"{place} mnt/photos none bind,create=dir,idmap=container,nosuid,nodev 0 0"]
+    assert str(photos) not in _config_of(box)
+    assert _closed(fd)  # held only while it starts
+
+
+def test_a_unit_whose_check_failed_ends_the_wait_and_the_folders_are_let_go(box, tmp_path, monkeypatch, caplog):
+    photos, music = tmp_path / "tank" / "photos", tmp_path / "tank" / "music"
+    photos.mkdir()
+    music.mkdir()
+    shares = [{"path": str(photos), "target": "photos", "read_only": True}]
+    _made(box, shares=[*shares, {"path": str(music), "target": "music", "read_only": True}])
+    opened = _holding(monkeypatch)
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    box["run"].answer(["systemctl", "is-active"], out="failed\n")
+    lxc_host.start_here("web-1")
+    assert len(opened) == 2 and all(_closed(fd) for fd in opened)
+    assert "did not start" in caplog.text
+    # still stopped while the unit runs: root waits no longer than START_WAIT
+    monkeypatch.setattr(lxc_host, "START_WAIT", 0.25)
+    box["run"].answer(["systemctl", "is-active"], out="active\n")
+    lxc_host.start_here("web-1")
+    assert len(box["run"].named("systemctl")) >= 4
+
+
+def test_a_shared_folder_root_cant_hold_is_not_started_and_nothing_stays_open(box, tmp_path, monkeypatch):
+    from backend import door_places
+
+    photos = tmp_path / "tank" / "photos"
+    photos.mkdir()
+    shares = [{"path": str(photos), "target": "a", "read_only": True}, {"path": str(photos), "target": "b"}]
+    _made(box, shares=[{**s, "read_only": True} for s in shares])
+    opened = []
+
+    def held(path):
+        if opened:
+            raise PermissionError("not inside the storage folders")
+        opened.append(os.open(path, os.O_RDONLY | os.O_DIRECTORY))
+        return opened[-1]
+
+    monkeypatch.setattr(door_places, "held", held)
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    with pytest.raises(Refused, match="not a shared folder"):
+        lxc_host.start_here("web-1")
+    assert _closed(opened[0]) and not box["run"].named("systemd-run")
+
+
+def test_companion_mounts_shared_folders_by_their_paths(box, tmp_path, monkeypatch):
+    """Companion has no door (Kiboto itself is root there): nothing is held, as before."""
+    photos = tmp_path / "tank" / "photos"
+    photos.mkdir()
+    monkeypatch.setattr(lxc_host, "companion", lambda: True)
+    rec = {
+        "spec": lxc_rules.checked_spec(_spec(shares=[{"path": str(photos), "target": "photos", "read_only": True}])),
+        "disk": {"rootfs": str(tmp_path / "rootfs"), "backing": "dir"},
+        "id_base": lxc_rules.ID_FLOOR,
+        "id_index": 0,
+    }
+    text = lxc_host.config_text(rec, lxc_rules.NAT_BRIDGE)
+    assert f"lxc.mount.entry = {photos} mnt/photos none" in text
