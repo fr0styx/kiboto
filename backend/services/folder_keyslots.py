@@ -172,6 +172,12 @@ def create(folder_id: str, folder_key: bytes, password: str, recovery_key: str) 
     )
 
 
+def create_password_only(owner_id: str, key: bytes, password: str) -> str:
+    """A box with one slot, the password, and no recovery key: a locked notebook in Notes
+    (notes_locked.py), whose notes are gone with its passphrase, as its owner was told."""
+    return _dump([_seal(owner_id, _key_check(key), "password", password, "", "password")])
+
+
 def _open_slot(folder_id: str, slot: dict[str, Any], secret: str) -> bytes | None:
     try:
         nonce, sealed = _unb64(slot.get("nonce")), _unb64(slot.get("ct"))

@@ -458,6 +458,13 @@
           "note": "Private My Notes and shared Household notebooks (kids read-only, guests excluded) in system-disk SQLite with FTS5 search match snippets & highlighting, wiki-style [[Note Links]] with private bidirectional backlinks, built-in & custom templates, Move-to-Notebook & Duplicate, .md import & .zip archive export, line-by-line revision history diff viewer, interactive checklists with batch actions, GFM tables/nested lists/callouts, Outline TOC, Focus mode, optional folder mirror, and mobile Write-first mode with overflow action sheet and master-detail navigation."
         },
         {
+          "name": "Notes: locked notebooks",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "A person can lock one of their own notebooks under Mine with a passphrase of at least 8 characters (Household notebooks and mirrored ones cannot be locked, and one notebook under Mine stays open). Its notes, titles included, are sealed with AES-256-GCM under a key that only the passphrase opens (Argon2id), in a table of their own: search, links, Kib, the plain exports and the folder mirror never see them, and administrators cannot open them. The passphrase opens the notebook for 15 minutes in that sign-in only, then it locks again (Lock now does it at once); ten wrong passphrases in ten minutes wait. Locking warns in the warning colour that a lost passphrase means lost notes, offers a download of the notebook first and needs a tick; earlier versions of its notes are not kept and deleting a locked note is for good. Remove lock turns them back into plain notes with the passphrase. Tried in tests."
+        },
+        {
           "id": "papers_app",
           "name": "Papers household document inbox and filing",
           "beside": "yes",
@@ -1252,6 +1259,13 @@
           "linux": "check",
           "os": "check",
           "note": "For apps you choose to stop, Kiboto stops writers before exporting supported databases and restarts the database containers first. Kiboto OS includes the selected app folders when it reads the files. Off-site copies to different destinations take turns so an app stays stopped through its copy. A selected app that is restarting must finish before you retry. With apps left running, writes can still change files during a backup. Check the app and its files together after restoring. Kiboto reports writable app folders outside the copy and missing machine recovery information. Check excluded folders and failed exports before choosing which apps to start. A new off-site backup in Settings › Backup picks Where to: Backblaze B2, Wasabi, Cloudflare R2, Amazon S3, a Hetzner Storage Box, another S3 service or a friend's Kiboto (its Backup target app), or Other / by hand, the destination field as before. A place fills in the technical settings (the kind of connection, the endpoint, the port, the region list) and asks only for the provider's own account fields, with plain words on where to find them on the provider's site. Test connection tries it before anything is saved, and saving tries it again first: a cloud place becomes a new cloud remote saved the way Remote storage saves one (an existing remote is never changed), and its keys are never sent back or written to the log; a friend's Kiboto keeps its sign-in sealed with the backup, and plain http to an address outside the home network is refused. Under the fields: about how much a month the ticked folders would cost there, from a small dated price table in Kiboto (the date is shown, and that prices change), with the folders whose size is not known yet named. Only people who may set up remote storage see the places. Tried in tests, not yet on a real machine."
+        },
+        {
+          "name": "Off-site backup: open a copy without Kiboto",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Each set-up copy outside Kiboto has Open without Kiboto in Settings › Backup: the steps for a Windows, Mac or Linux computer with free restic (and rclone for a cloud copy), with this copy's own address and where a USB disk shows up on that computer already in the commands; restic asks for the key instead of it being typed into a command. It says where the key is kept (the recovery kit saved on a date, or a warning while the kit was never saved) and saves a recovery sheet to print or keep as a PDF: the copy, its folders, where the key is, and the steps for all three systems. The sheet holds the recovery key only when the person ticks it, with a warning. docs/OPEN_A_BACKUP.md is the full guide. Tried in tests."
         },
         {
           "id": "sftp",

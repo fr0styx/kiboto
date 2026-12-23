@@ -2055,3 +2055,22 @@ body.phone-shell #friends-tunnel > #fedtun-way { flex: 1 1 100%; }
   box-shadow: inset 0 0 0 1px var(--brand);
   font-weight: 700;
 }
+/* later-backup-guide: opening a copy without Kiboto (backup-guide.js), a dialog of its own */
+.bkg-dialog[open] { display: flex; flex-direction: column; gap: var(--kb-space-3); box-sizing: border-box; }
+/* the steps scroll; the heading and the recovery sheet stay in view */
+.bkg-dialog .bkg-body { flex: 1 1 auto; min-height: 0; max-height: none; display: flex; flex-direction: column; gap: var(--kb-space-3); }
+.bkg-dialog .bkg-body p { margin: 0; }
+.bkg-dialog .bkg-key { font-size: var(--kb-fs-sm); font-weight: 600; }
+.bkg-dialog .bkg-key.is-warn, .bkg-dialog .bkg-warn { color: var(--warn); font-weight: 700; font-size: var(--kb-fs-sm); }
+.bkg-dialog .bkg-os, .bkg-dialog .bkg-acts { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); }
+.bkg-dialog .bkg-steps { margin: 0 0 0 8px; padding-left: 16px; border-left: 2px solid var(--kb-line-8); list-style: none; display: flex; flex-direction: column; gap: var(--kb-space-3); font-size: var(--kb-fs-sm); }
+.bkg-dialog .bkg-steps li { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.bkg-dialog .bkg-code { margin: 0; padding: 8px 10px; border: 1px solid var(--kb-line-8); border-radius: 8px; background: var(--kb-shade-25); font-size: var(--kb-fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.bkg-dialog .bkg-note { color: var(--muted); font-size: var(--kb-fs-xs); }
+.bkg-dialog .bkg-sheet { display: flex; flex-direction: column; gap: var(--kb-space-2); padding-top: var(--kb-space-3); border-top: 1px solid var(--kb-line-8); }
+.bkg-dialog .bkg-sheet h3 { margin: 0; font-size: var(--kb-fs); }
+.bkg-dialog .bkg-check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--kb-fs-sm); }
+.bkg-print-frame { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
+@media (max-width: 768px), (pointer: coarse) {
+  .bkg-dialog .bkg-os .btn-pill-toggle, .bkg-dialog .bkg-acts .btn-pill-toggle, .bkg-dialog .snap-head .btn-pill-toggle, .bkg-dialog .bkg-check { min-height: 44px; }
+}

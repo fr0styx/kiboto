@@ -95,7 +95,7 @@ until Kiboto 2.2; Kiboto's own updater moves it. How releases are made: [RELEASI
 |---|---|
 | **Start** | [Install](docs/INSTALLATION.md) · [Kiboto OS](docs/KIBOTO_OS.md) · [Which edition](docs/CHOOSE_AND_MOVE.md) · [Features](docs/FEATURES.md) · [Every setting](docs/CONFIGURATION.md) |
 | **Everyday** | [Files](docs/FILES.md) · [Shared folders](docs/SHARED_FOLDERS.md) · [Apps](docs/APPS.md) · [People](docs/PEOPLE.md) · [Notifications](docs/NOTIFICATIONS.md) · [Glossary](docs/GLOSSARY.md) |
-| **Storage and backup** | [Storage and Drive Health](docs/STORAGE.md) · [Backup](docs/BACKUP.md) · [Backup guide](docs/BACKUP_GUIDE.md) · [Tiering](docs/TIERING.md) · [High availability](docs/HA.md) · [iSCSI](docs/ISCSI.md) |
+| **Storage and backup** | [Storage and Drive Health](docs/STORAGE.md) · [Backup](docs/BACKUP.md) · [Backup guide](docs/BACKUP_GUIDE.md) · [Open a backup without Kiboto](docs/OPEN_A_BACKUP.md) · [Tiering](docs/TIERING.md) · [High availability](docs/HA.md) · [iSCSI](docs/ISCSI.md) |
 | **Machine** | [Power](docs/POWER.md) · [Hardware](docs/HARDWARE.md) · [Network](docs/NETWORK.md) · [Virtual machines](docs/VMS.md) · [Scripts](docs/SCRIPTS.md) · [SNMP](docs/SNMP.md) · [Home Assistant](docs/HOME_ASSISTANT.md) · [Several boxes](docs/BOXES.md) |
 | **Access** | [Away from home](docs/REMOTE_ACCESS.md) · [Reverse proxy](docs/REVERSE_PROXY.md) · [Passkeys](docs/PASSKEYS.md) · [Family sign-in](docs/FAMILY_SIGNIN.md) · [SSO](docs/SSO.md) |
 | **Kib** | [Kib](docs/KIB.md) · [Ask Kib and search](docs/RAG.md) · [Search quality](docs/SEARCH_QUALITY.md) · [Safe AI](docs/SAFE_AI.md) · [MCP](docs/MCP.md) |

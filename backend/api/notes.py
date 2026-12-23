@@ -91,6 +91,11 @@ def _who_or_403(principal: AuthenticatedPrincipal) -> cs.Who:
     return who
 
 
+def who_or_403(principal: AuthenticatedPrincipal) -> cs.Who:
+    """The signed-in person, as the Notes routes take them (notes_locked.py's routes too)."""
+    return _who_or_403(principal)
+
+
 def _map_refused(exc: ns.Refused) -> HTTPException | ApiError:
     if exc.status in (409, 413, 507):
         return ApiError(exc.status, exc.message or "Request refused.", exc.code or "notes_error")

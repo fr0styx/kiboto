@@ -302,6 +302,10 @@ Terminal: split a tab into up to 4 panes with the new Split button or Ctrl+Shift
 
 Sync: a running cloud sync shows a small speed graph with its current, average and peak speed. Recent runs have an Average column, a run's Details show its speed from start to end, and a pair's own history shows its speed over the last 24 hours.
 
+Notes: lock one of your own notebooks with a passphrase; its notes stay encrypted and out of search and Kib.
+
+Backup: Open without Kiboto shows how to get files back from a copy on any computer, with a recovery sheet to print.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

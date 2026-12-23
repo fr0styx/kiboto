@@ -333,6 +333,12 @@ export async function renderOffsite(mount, where = null) {
     reposHtml(data) +
     (data.available ? connectKitHtml() + formHtml(shares, data.apps) + appsStopHtml(data.apps) : '') +
     usbCardHtml(data.available ? usb && usb.settings : null, usb);
+  if ((data.repos || []).some((r) => r.initialized)) {
+    // "Open without Kiboto" on each copy (later-backup-guide): a module with words of its own
+    import('./backup-guide.js')
+      .then((m) => m.addGuideButtons(mount, data.repos, (repo) => offerRecoveryKit(repo, () => renderOffsite(mount))))
+      .catch(() => {});
+  }
   mount
     .querySelectorAll('[data-usb-open], [data-usb-eject]')
     .forEach((btn) =>

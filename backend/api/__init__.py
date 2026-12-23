@@ -90,6 +90,7 @@ from backend.api.navidrome_phone import router as navidrome_phone_router
 from backend.api.netboot import router as netboot_router
 from backend.api.network import router as network_router
 from backend.api.notes import router as notes_router
+from backend.api.notes_locked import router as notes_locked_router
 from backend.api.notifications import router as notifications_router
 from backend.api.offsite import router as offsite_router  # noqa: E402
 from backend.api.oidc import ldap_router
@@ -176,6 +177,7 @@ api_router.include_router(wallpapers_router)
 api_router.include_router(system_router)
 api_router.include_router(terminal_router)
 api_router.include_router(contacts_app_router)
+api_router.include_router(notes_locked_router)  # before /notes/{note_id}/...: locked notebooks (later-notes)
 api_router.include_router(notes_router)
 api_router.include_router(papers_router)
 api_router.include_router(sync_hub_router)

@@ -342,5 +342,13 @@
   "fr-updheld": 345,
   "es-boxq": 1400,
   "es-updheld": 315,
-  "en-updheld": 110
+  "en-updheld": 110,
+  "de-ntlock": 1100,
+  "zh-ntlock": 920,
+  "fr-ntlock": 1090,
+  "es-ntlock": 1000,
+  "de-bkguide": 1700,
+  "zh-bkguide": 1480,
+  "fr-bkguide": 1600,
+  "es-bkguide": 1460
 }

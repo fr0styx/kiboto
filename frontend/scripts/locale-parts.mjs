@@ -156,6 +156,10 @@ export const PARTS = {
   musext: ['src/components/music-extras.js'],
   // an update held back by running light machines, in Settings › Updates (fixes-22a): loaded only when one is
   updheld: ['src/components/management/update-held.js'],
+  // locked notebooks in Notes (later-notes): the passphrase forms, the warning, the lock's buttons
+  ntlock: ['src/components/notes-app/notes-lock.js'],
+  // opening a backup without Kiboto (later-backup-guide): the steps per computer and the recovery sheet
+  bkguide: ['src/components/backup-guide.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

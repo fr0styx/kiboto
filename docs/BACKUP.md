@@ -30,6 +30,12 @@ again once an hour.
 versions of a file or folder. **Restore a copy** puts the old version next to the current
 one; nothing is overwritten.
 
+## Without Kiboto
+
+Each copy outside Kiboto opens on any Windows, Mac or Linux computer with the free program restic:
+**Open without Kiboto** beside a copy shows the steps with that copy's address, where its key is
+kept, and saves a recovery sheet to print. See [OPEN_A_BACKUP.md](OPEN_A_BACKUP.md).
+
 ## Kiboto's own settings
 
 A **settings backup** keeps people, shared folders, apps and their settings, encrypted

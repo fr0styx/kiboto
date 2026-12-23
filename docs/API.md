@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1784 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1797 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1107,6 +1107,19 @@ request and response schemas.
 | `POST` | `/api/v1/notes/deleted/{note_id}/restore` | any of `system:config`, `shares:user_write` | Restores a soft-deleted note from Recently Deleted |
 | `GET` | `/api/v1/notes/export.zip` | signed in | Exports all active readable notes as a structured `.zip` archive of `.md` files |
 | `POST` | `/api/v1/notes/import` | any of `system:config`, `shares:user_write` | Imports up to 50 `.md`/`.markdown`/`.txt` files via multipart/form-data into a writable notebook |
+| `POST` | `/api/v1/notes/locked/{notebook_id}/close` | signed in | Locks an open notebook again now |
+| `GET` | `/api/v1/notes/locked/{notebook_id}/export.zip` | signed in | The open notebook's notes as .md files in a .zip, readable without the passphrase |
+| `POST` | `/api/v1/notes/locked/{notebook_id}/lock` | any of `system:config`, `shares:user_write` ⏱ | Locks one of your own notebooks with a passphrase |
+| `GET` | `/api/v1/notes/locked/{notebook_id}/notes` | signed in | The notes of an open locked notebook (423 while it is locked) |
+| `POST` | `/api/v1/notes/locked/{notebook_id}/notes` | any of `system:config`, `shares:user_write` | Writes a new note into an open locked notebook |
+| `DELETE` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}` | any of `system:config`, `shares:user_write` | Deletes a note of an open locked notebook for good (it does not go to Recently Deleted) |
+| `GET` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}` | signed in | One note of an open locked notebook |
+| `PUT` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}` | any of `system:config`, `shares:user_write` | Saves a note of an open locked notebook |
+| `POST` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}/checklist` | any of `system:config`, `shares:user_write` | Ticks or clears one checklist line of a locked note |
+| `POST` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}/checklist/bulk` | any of `system:config`, `shares:user_write` | Ticks, clears or removes the done lines of a locked note's checklist |
+| `GET` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}/export.md` | signed in | One note of an open locked notebook as a Markdown file |
+| `POST` | `/api/v1/notes/locked/{notebook_id}/open` | signed in ⏱ | Opens a locked notebook for 15 minutes in this sign-in |
+| `POST` | `/api/v1/notes/locked/{notebook_id}/remove` | any of `system:config`, `shares:user_write` ⏱ | Takes the lock off with the passphrase: the notes become plain notes again |
 | `POST` | `/api/v1/notes/notebooks` | any of `system:config`, `shares:user_write` | Creates a personal (`My Notes`) or shared (`Household`) notebook |
 | `DELETE` | `/api/v1/notes/notebooks/{notebook_id}` | any of `system:config`, `shares:user_write` | Deletes a notebook and moves its notes to 30-day Recently Deleted |
 | `PUT` | `/api/v1/notes/notebooks/{notebook_id}` | any of `system:config`, `shares:user_write` | Renames an existing notebook |

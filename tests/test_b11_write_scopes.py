@@ -78,6 +78,8 @@ OWN_OR_SIGN_IN = {
     "/api/v1/network/headscale/devices/remove": "their own devices on the own private network; another person's need system:config (checked in the route)",
     "/api/v1/apps/{name}/restart": "an app they look after (ADR 0010), checked in the route",
     "/api/v1/apps/{name}/update": "an app they look after (ADR 0010), checked in the route",
+    "/api/v1/notes/locked/{notebook_id}/open": "opens their own locked notebook for their own session with its passphrase; changes no note (later-notes)",
+    "/api/v1/notes/locked/{notebook_id}/close": "locks their own notebook again for their own session; changes no note (later-notes)",
     "/api/v1/{unmatched_path:path}": "answers 404",
 }
 

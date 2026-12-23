@@ -2580,3 +2580,133 @@ body.theme-light .notes-window .nt-outline-panel {
 }
 
 body.phone-shell .notes-window .nt-phone-top { display: none; }
+
+/* --- Locked notebooks (notes-lock.js) --------------------------------------------------------- */
+
+.notes-window .nt-svg-l {
+  width: 22px;
+  height: 22px;
+}
+
+.notes-window .nt-lock-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-muted);
+}
+
+.notes-window .nt-lock-state.is-open {
+  color: var(--kb-text-ok, var(--ok));
+}
+
+.notes-window .nt-lock-panel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--kb-space-3);
+  padding: var(--kb-space-6) var(--kb-space-5);
+}
+
+.notes-window .nt-lock-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--kb-glaze-5);
+  color: var(--lt-ink-brand, var(--brand));
+}
+
+.notes-window .nt-lock-field {
+  width: 100%;
+  max-width: 280px;
+  text-align: left;
+}
+
+.notes-window .nt-lock-submit {
+  width: 100%;
+  max-width: 280px;
+  justify-content: center;
+}
+
+.notes-window .nt-lock-error {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  color: var(--kb-danger-text, var(--crit));
+}
+
+.notes-window .nt-lock-warn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--kb-space-2);
+  padding: var(--kb-space-3);
+  border-radius: 12px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  font-size: var(--kb-fs-sm);
+  line-height: 1.45;
+  color: var(--kb-text-strong);
+}
+
+.notes-window .nt-lock-warn strong {
+  color: var(--warn);
+}
+
+.notes-window .nt-lock-form {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.notes-window .nt-lock-form .nt-drawer-body {
+  min-height: 0;
+}
+
+/* the drawer's buttons stay in view under its scrolling text, as on the board */
+.notes-window .nt-lock-foot {
+  justify-content: flex-end;
+  padding: var(--kb-space-3) var(--kb-space-4);
+  border-top: 1px solid var(--kb-line-8);
+}
+
+.notes-window .nt-lock-understood {
+  align-items: flex-start;
+  font-size: var(--kb-fs-sm);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.notes-window .nt-lock-understood input {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* phones: the drawer covers the note; blur what shows through so the two texts never mix */
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-drawer {
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+:is(body.mobile-mode, body.phone-shell) .notes-window :is(.nt-lock-submit, .nt-lock-warn .nt-btn, .nt-drawer-acts .nt-btn) {
+  min-height: 44px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-lock-panel .nt-input,
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-drawer-body .nt-input {
+  min-height: 44px;
+}
+
+@media (max-width: 768px) {
+  .notes-window :is(.nt-lock-submit, .nt-lock-warn .nt-btn, .nt-drawer-acts .nt-btn, .nt-lock-panel .nt-input) {
+    min-height: 44px;
+  }
+}

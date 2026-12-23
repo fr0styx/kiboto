@@ -17,6 +17,7 @@ import { showDangerConfirm, showToast } from '../../toast.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import '../../styles/notes-lazy.css';
 import { attachMasterDetail, attachMobileOverflowBar, isPhoneLayout } from '../../ui/mobile-primitives.js';
+import * as lk from './notes-lock.js';
 
 await loadTexts('notes');
 
@@ -613,10 +614,10 @@ function selectedNote() {
 
 function targetCreateNotebook() {
   const nb = activeNotebook();
-  if (nb && nb.can_edit) return nb;
-  return (
-    notebooksList().find((x) => x.scope === 'personal' && x.can_edit) || notebooksList().find((x) => x.can_edit) || null
-  );
+  if (nb && lk.canWriteInto(nb)) return nb;
+  if (nb && nb.locked) return null; // a locked notebook, locked here: its passphrase first
+  const open = notebooksList().filter((x) => !x.locked);
+  return open.find((x) => x.scope === 'personal' && x.can_edit) || open.find((x) => x.can_edit) || null;
 }
 
 function currentSectionLabel() {
@@ -649,6 +650,7 @@ function syncDraftFromNote(note) {
     can_edit: Boolean(note.can_edit),
     updated_at: note.updated_at,
     backlink_count: Number(note.backlink_count || 0),
+    locked: Boolean(note.locked),
   };
   _dirty = false;
   _justSaved = false;
@@ -673,6 +675,11 @@ async function loadOverview({ preserveDraft = false, skipDetailRender = false } 
     if (seq !== _overviewSeq || !isOpen()) return;
     _overview = res;
     _errorMsg = '';
+    const lockedNb = activeNotebook();
+    if (lockedNb && lockedNb.locked) {
+      await lk.fillLocked(res, lockedNb, _search, lockCtx());
+      if (seq !== _overviewSeq || !isOpen()) return;
+    }
     const list = notesList();
     if (_navMode === 'notebook' && _activeNotebookId && !notebooksList().some((n) => n.id === _activeNotebookId)) {
       _navMode = 'all';
@@ -890,7 +897,7 @@ async function createNoteWithContent({ title = '', body = '', tags = [] }) {
   let createdOk = false;
   try {
     const mergedTags = _navMode === 'tag' && _activeTag ? [...new Set([...tags, _activeTag])] : tags;
-    const res = await api.post('/api/notes', {
+    const res = await api.post(lk.createUrl(nb), {
       notebook_id: nb.id,
       scope: nb.scope,
       title,
@@ -1072,7 +1079,7 @@ async function handleBulkChecklist(action) {
   _busy = true;
   renderDetail();
   try {
-    const res = await api.post(`/api/notes/${encodeURIComponent(_draft.id)}/checklist/bulk`, { action });
+    const res = await api.post(`${lk.noteUrl(_draft)}/checklist/bulk`, { action });
     if (!isOpen()) return;
     if (res?.note) syncDraftFromNote(res.note);
     await loadOverview();
@@ -1202,7 +1209,7 @@ async function saveDraftNow({ silent = false } = {}) {
   renderStatusText();
   let needsFollowUp = false;
   try {
-    const res = await api.put(`/api/notes/${encodeURIComponent(snap.id)}`, {
+    const res = await api.put(lk.noteUrl({ ..._draft, id: snap.id }), {
       title: snap.title,
       body: snap.body,
       tags: snap.tags,
@@ -1258,7 +1265,7 @@ async function createNewNote() {
   _busy = true;
   let createdOk = false;
   try {
-    const res = await api.post('/api/notes', {
+    const res = await api.post(lk.createUrl(nb), {
       notebook_id: nb.id,
       scope: nb.scope,
       title: '',
@@ -1330,7 +1337,7 @@ async function handleToggleChecklist(lineIndex, checked) {
   renderStatusText();
   let needsFollowUp = false;
   try {
-    const res = await api.post(`/api/notes/${encodeURIComponent(noteId)}/checklist`, {
+    const res = await api.post(`${lk.noteUrl({ ..._draft, id: noteId })}/checklist`, {
       line_index: lineIndex,
       checked,
     });
@@ -1470,15 +1477,24 @@ async function togglePinCurrent() {
   if (isOpen()) renderDetail();
 }
 
-async function deleteCurrentNote() {
+async function deleteCurrentNote({ sure = false } = {}) {
   if (!_draft || !_draft.can_edit || _busy) return;
-  const noteId = _draft.id;
+  if (_draft.locked && !sure) {
+    // a locked note can't wait in Recently Deleted with the plain ones: it goes for good, so ask first
+    showDangerConfirm(lk.say.deleteTitle(), lk.say.deleteMsg(), () => void deleteCurrentNote({ sure: true }), null, {
+      okText: t('nt.delete', 'Delete'),
+      allowHtml: false,
+    });
+    return;
+  }
+  const url = lk.noteUrl(_draft);
+  const wasLocked = Boolean(_draft.locked);
   clearTimers();
   _busy = true;
   try {
-    await api.delete(`/api/notes/${encodeURIComponent(noteId)}`);
+    await api.delete(url);
     if (!isOpen()) return;
-    showToast(t('nt.deleted_toast', 'Moved to Recently Deleted'), 'success');
+    showToast(wasLocked ? lk.say.deleted() : t('nt.deleted_toast', 'Moved to Recently Deleted'), 'success');
     _selectedId = '';
     _draft = null;
     _dirty = false;
@@ -1532,7 +1548,9 @@ function confirmDeleteNotebook(nb) {
   if (!nb || !nb.can_edit || _busy) return;
   showDangerConfirm(
     t('nt.delete_nb_title', 'Delete notebook?'),
-    t('nt.delete_nb_msg', 'Notes inside "{name}" will move to Recently Deleted for 30 days.', { name: nb.name }),
+    nb.locked
+      ? lk.say.deleteNotebookMsg(nb.name)
+      : t('nt.delete_nb_msg', 'Notes inside "{name}" will move to Recently Deleted for 30 days.', { name: nb.name }),
     async () => {
       _busy = true;
       try {
@@ -2050,9 +2068,11 @@ function renderSidebar() {
         >
           <span class="nt-nav-label">
             ${
-              nb.mirror_enabled
-                ? html`<span class="nt-mirror-dot" title="${t('nt.mirror_on_badge', 'Mirrored to folder')}"></span>`
-                : ntIcon('book', 'nt-svg-s nt-nav-ic')
+              nb.locked
+                ? lk.lockIcon(lk.isOpenHere(nb.id) ? 'open' : 'lock', 'nt-svg-s nt-nav-ic')
+                : nb.mirror_enabled
+                  ? html`<span class="nt-mirror-dot" title="${t('nt.mirror_on_badge', 'Mirrored to folder')}"></span>`
+                  : ntIcon('book', 'nt-svg-s nt-nav-ic')
             }
             <span class="nt-nav-name">${nb.name}</span>
           </span>
@@ -2295,6 +2315,7 @@ function renderList() {
   const nb = activeNotebook();
   const canCreate = Boolean(targetCreateNotebook());
   const list = visibleNotes();
+  const lockedHere = Boolean(nb && nb.locked && !lk.isOpenHere(nb.id));
 
   if (phoneTitleEl) phoneTitleEl.textContent = currentSectionLabel();
   if (clearBtn) clearBtn.hidden = !_search.trim();
@@ -2304,7 +2325,7 @@ function renderList() {
 
   if (controlsSlot) {
     controlsSlot.innerHTML =
-      _navMode === 'deleted'
+      _navMode === 'deleted' || lockedHere
         ? ''
         : html`<div class="nt-list-controls">
             <div class="nt-filter-pills" role="group" aria-label="${t('nt.filter_label', 'Filter notes')}">
@@ -2365,26 +2386,35 @@ function renderList() {
       nb
         ? html`<div class="nt-nb-bar">
             <span class="nt-nb-bar-title">${nb.name}</span>
+            ${lk.openLine(nb)}
             <div class="nt-nb-bar-acts">
-              <button
-                type="button"
-                class="nt-ghost-btn"
-                data-nt-act="import-nb"
-                ${!nb.can_edit || _busy ? raw('disabled') : raw('')}
-                title="${nb.can_edit ? t('nt.import_md', 'Import .md') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
-              >
-                ${ntIcon('upload', 'nt-svg-xs')}
-                <span>${t('nt.import_md', 'Import .md')}</span>
-              </button>
-              <button
-                type="button"
-                class="nt-ghost-btn"
-                data-nt-act="export-nb-zip"
-                title="${t('nt.export_zip', 'Export .zip')}"
-              >
-                ${ntIcon('download', 'nt-svg-xs')}
-                <span>${t('nt.export_zip', 'Export .zip')}</span>
-              </button>
+              ${
+                nb.locked
+                  ? ''
+                  : html`<button
+                      type="button"
+                      class="nt-ghost-btn"
+                      data-nt-act="import-nb"
+                      ${!nb.can_edit || _busy ? raw('disabled') : raw('')}
+                      title="${nb.can_edit ? t('nt.import_md', 'Import .md') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
+                    >
+                      ${ntIcon('upload', 'nt-svg-xs')}
+                      <span>${t('nt.import_md', 'Import .md')}</span>
+                    </button>`
+              }
+              ${
+                lockedHere
+                  ? ''
+                  : html`<button
+                      type="button"
+                      class="nt-ghost-btn"
+                      data-nt-act="export-nb-zip"
+                      title="${t('nt.export_zip', 'Export .zip')}"
+                    >
+                      ${ntIcon('download', 'nt-svg-xs')}
+                      <span>${t('nt.export_zip', 'Export .zip')}</span>
+                    </button>`
+              }
               <button
                 type="button"
                 class="nt-ghost-btn"
@@ -2392,16 +2422,21 @@ function renderList() {
                 ${!nb.can_edit ? raw('disabled') : raw('')}
                 title="${nb.can_edit ? t('nt.rename_notebook', 'Rename notebook') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
               >${t('nt.rename', 'Rename')}</button>
-              <button
-                type="button"
-                class="nt-ghost-btn ${nb.mirror_enabled ? 'is-active' : ''}"
-                data-nt-act="open-mirror"
-                ${!nb.can_edit ? raw('disabled') : raw('')}
-                title="${nb.can_edit ? t('nt.mirror_settings', 'Markdown folder mirror') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
-              >
-                ${nb.mirror_enabled ? html`<span class="nt-mirror-dot"></span>` : ntIcon('folder', 'nt-svg-xs')}
-                <span>${t('nt.mirror_short', 'Mirror')}</span>
-              </button>
+              ${
+                nb.locked
+                  ? ''
+                  : html`<button
+                      type="button"
+                      class="nt-ghost-btn ${nb.mirror_enabled ? 'is-active' : ''}"
+                      data-nt-act="open-mirror"
+                      ${!nb.can_edit ? raw('disabled') : raw('')}
+                      title="${nb.can_edit ? t('nt.mirror_settings', 'Markdown folder mirror') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
+                    >
+                      ${nb.mirror_enabled ? html`<span class="nt-mirror-dot"></span>` : ntIcon('folder', 'nt-svg-xs')}
+                      <span>${t('nt.mirror_short', 'Mirror')}</span>
+                    </button>`
+              }
+              ${nb.mirror_enabled ? '' : lk.barButtons(nb, _busy)}
               <button
                 type="button"
                 class="nt-ghost-btn is-danger"
@@ -2418,18 +2453,20 @@ function renderList() {
 
   itemsEl.innerHTML = html`
     ${
-      _navMode === 'deleted'
-        ? html`<div class="nt-empty">
+      lockedHere && nb
+        ? lk.unlockPanel(nb)
+        : _navMode === 'deleted'
+          ? html`<div class="nt-empty">
             <p class="nt-empty-title">${t('nt.trash_viewing', 'Viewing Recently Deleted')}</p>
             <p class="nt-empty-sub">${t('nt.deleted_sub', 'Deleted notes stay recoverable here for 30 days.')}</p>
           </div>`
-        : list.length
-          ? list.map((n) => {
-              const selected = n.id === _selectedId;
-              const total = Number(n.checklist_total || 0);
-              const done = Number(n.checklist_done || 0);
-              const allDone = total > 0 && done >= total;
-              return html`<button
+          : list.length
+            ? list.map((n) => {
+                const selected = n.id === _selectedId;
+                const total = Number(n.checklist_total || 0);
+                const done = Number(n.checklist_done || 0);
+                const allDone = total > 0 && done >= total;
+                return html`<button
                 type="button"
                 class="nt-card ${selected ? 'is-selected' : ''}"
                 data-nt-select="${n.id}"
@@ -2466,8 +2503,8 @@ function renderList() {
                   ${(n.tags || []).slice(0, 2).map((tg) => html`<span class="nt-chip">#${tg}</span>`)}
                 </div>
               </button>`;
-            })
-          : html`<div class="nt-empty">
+              })
+            : html`<div class="nt-empty">
               <p class="nt-empty-title">${t('nt.no_notes', 'No notes yet')}</p>
               <p class="nt-empty-sub">${t('nt.no_notes_sub', 'Create a note or try a different search filter.')}</p>
             </div>`
@@ -2476,6 +2513,7 @@ function renderList() {
 }
 
 function renderDrawer() {
+  if (lk.drawerOpen()) return lk.drawerHtml(activeNotebook());
   if (_drawer === 'none') return '';
   if (_drawer === 'history') {
     const canEdit = Boolean(_draft?.can_edit);
@@ -2808,6 +2846,7 @@ function renderDetail() {
   const householdNbs = notebooksList().filter((n) => n.scope === 'household');
   const backlinkCount =
     _noteLinks.noteId === _draft.id ? _noteLinks.backlinks.length : Number(_draft.backlink_count || 0);
+  const lockedNote = Boolean(_draft.locked); // no links, history, copies or templates: they would leave it readable
 
   el.innerHTML = html`
     ${errBanner}
@@ -2822,8 +2861,8 @@ function renderDetail() {
             id="nt-nb-select"
             class="nt-crumb-select"
             aria-label="${t('nt.move_notebook', 'Move to notebook')}"
-            ${!canEdit || _busy ? raw('disabled') : raw('')}
-            title="${canEdit ? t('nt.move_notebook', 'Move to notebook') : t('nt.read_only', 'Read-only')}"
+            ${!canEdit || _busy || lockedNote ? raw('disabled') : raw('')}
+            title="${lockedNote ? lk.say.stays() : canEdit ? t('nt.move_notebook', 'Move to notebook') : t('nt.read_only', 'Read-only')}"
           >
             ${
               personalNbs.length
@@ -2832,7 +2871,7 @@ function renderDetail() {
                       (nb) => html`<option
                         value="${nb.id}"
                         ${nb.id === _draft.notebook_id ? raw('selected') : raw('')}
-                        ${!nb.can_edit && nb.id !== _draft.notebook_id ? raw('disabled') : raw('')}
+                        ${(!nb.can_edit || nb.locked) && nb.id !== _draft.notebook_id ? raw('disabled') : raw('')}
                       >${nb.name}</option>`
                     )}
                   </optgroup>`
@@ -2891,7 +2930,10 @@ function renderDetail() {
             ${ntIcon('pin', 'nt-svg-xs')}
             <span>${_draft.pinned ? t('nt.pinned_badge', 'Pinned') : t('nt.pin_short', 'Pin')}</span>
           </button>
-          <button
+          ${
+            lockedNote
+              ? ''
+              : html`<button
             type="button"
             class="nt-ghost-btn ${_drawer === 'links' ? 'is-active' : ''}"
             data-nt-act="toggle-links"
@@ -2924,7 +2966,8 @@ function renderDetail() {
           >
             ${ntIcon('copy', 'nt-svg-xs')}
             <span>${t('nt.duplicate', 'Duplicate')}</span>
-          </button>
+          </button>`
+          }
           <button
             type="button"
             class="nt-ghost-btn"
@@ -2935,7 +2978,10 @@ function renderDetail() {
             ${ntIcon('download', 'nt-svg-xs')}
             <span>${t('nt.export_plain', 'Export')}</span>
           </button>
-          <details class="nt-more-menu" id="nt-more-menu">
+          ${
+            lockedNote
+              ? ''
+              : html`<details class="nt-more-menu" id="nt-more-menu">
             <summary class="nt-ghost-btn" title="${t('nt.more_actions', 'More')}">
               ${ntIcon('more', 'nt-svg-xs')}
               <span>${t('nt.more_actions', 'More')}</span>
@@ -2966,7 +3012,8 @@ function renderDetail() {
                 <span>${t('nt.mirror_short', 'Mirror')}</span>
               </button>
             </div>
-          </details>
+          </details>`
+          }
           <button
             type="button"
             class="nt-ghost-btn is-danger"
@@ -2974,7 +3021,7 @@ function renderDetail() {
             data-mobile-overflow="1"
             data-mobile-destructive="1"
             ${!canEdit || _busy ? raw('disabled') : raw('')}
-            title="${canEdit ? t('nt.delete_note', 'Move note to Recently Deleted') : t('nt.read_only', 'Read-only')}"
+            title="${lockedNote ? lk.say.deleteNote() : canEdit ? t('nt.delete_note', 'Move note to Recently Deleted') : t('nt.read_only', 'Read-only')}"
           >
             ${ntIcon('trash', 'nt-svg-xs')}
             <span>${t('nt.delete', 'Delete')}</span>
@@ -3208,8 +3255,29 @@ function ensureWindow() {
   return win;
 }
 
+/** What the lock module may do in this window. */
+function lockCtx() {
+  return {
+    notebook: () => activeNotebook(),
+    rerender: () => renderAll(),
+    reload: () => loadOverview(),
+    toast: (msg, kind = 'error') => showToast(msg, kind),
+    beforeLeave: async () => {
+      if (_dirty) await saveDraftNow({ silent: true });
+      _selectedId = '';
+      syncDraftFromNote(null);
+    },
+  };
+}
+
 function bindWindowEvents(win) {
   win.addEventListener('submit', (e) => {
+    const lockForm = e.target instanceof Element ? e.target.closest('[data-ntl-form], [data-ntl-open-form]') : null;
+    if (lockForm instanceof HTMLFormElement) {
+      e.preventDefault();
+      void lk.handleSubmit(lockForm, lockCtx());
+      return;
+    }
     const tplForm = e.target instanceof Element ? e.target.closest('[data-nt-tpl-form]') : null;
     if (tplForm) {
       e.preventDefault();
@@ -3278,6 +3346,7 @@ function bindWindowEvents(win) {
 
   win.addEventListener('change', (e) => {
     const target = e.target;
+    if (lk.handleChange(e)) return;
     if (target instanceof HTMLSelectElement) {
       if (target.id === 'nt-nb-select') {
         handleMoveNotebookChange(target);
@@ -3423,6 +3492,7 @@ function bindWindowEvents(win) {
       void (async () => {
         if (_dirty) await saveDraftNow({ silent: true });
         _drawer = 'none';
+        lk.closeDrawer();
         _nbForm = null;
         _wikiAc = null;
         _listFilter = 'all';
@@ -3703,6 +3773,14 @@ function bindWindowEvents(win) {
 
     const act = target.closest('[data-nt-act]')?.getAttribute('data-nt-act');
     if (!act) return;
+    if (act.startsWith('ntl-')) {
+      if (act === 'ntl-start-lock' || act === 'ntl-start-remove') {
+        _drawer = 'none';
+        setPhoneStep('detail'); // the form is a drawer of the note pane, a page of its own on phones
+      }
+      void lk.handleAction(act, lockCtx());
+      return;
+    }
     if (act === 'new-note') {
       void createNewNote();
     } else if (act === 'new-notebook-footer') {
@@ -3818,7 +3896,11 @@ function bindWindowEvents(win) {
       }
     } else if (act === 'export-nb-zip') {
       const nb = activeNotebook();
-      if (nb) {
+      if (nb && nb.locked) {
+        void api.downloadBlob(lk.exportNotebookUrl(nb.id), 'kiboto-notes-locked.zip').catch((err) => {
+          showToast((err && err.message) || t('nt.load_failed', 'Could not load notes.'));
+        });
+      } else if (nb) {
         window.open(
           signedUrl(`/api/notes/notebooks/${encodeURIComponent(nb.id)}/export.zip`, SHORT_URL_SECS),
           '_blank',
@@ -3836,10 +3918,15 @@ function bindWindowEvents(win) {
       if (shell) shell.classList.toggle('is-focus', _focusMode);
       renderFooterOnly();
     } else if (act === 'close-drawer') {
+      lk.closeDrawer();
       _drawer = 'none';
       _revDiffId = null;
       _revDiff = null;
       renderDetail();
+    } else if (act === 'export-md' && _draft && _draft.locked) {
+      void api.downloadBlob(`${lk.noteUrl(_draft)}/export.md`, 'note.md').catch((err) => {
+        showToast((err && err.message) || t('nt.load_failed', 'Could not load notes.'));
+      });
     } else if (act === 'export-md' && _draft) {
       window.open(
         signedUrl(`/api/notes/${encodeURIComponent(_draft.id)}/export.md`, SHORT_URL_SECS),
@@ -3936,6 +4023,7 @@ export function closeNotesApp() {
   _outlineOpen = false;
   _focusMode = false;
   _importTargetNbId = '';
+  lk.reset();
   const win = document.getElementById(WIN_ID);
   dm()?.unregister?.(DOCK_ID);
   if (win) {

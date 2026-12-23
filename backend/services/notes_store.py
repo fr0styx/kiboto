@@ -157,6 +157,25 @@ SCHEMA = (
         updated_at REAL NOT NULL
     )""",
     "CREATE INDEX IF NOT EXISTS idx_note_templates_scope_owner ON note_templates (scope, owner_id)",
+    # Locked notebooks (notes_locked.py): the notebook's key sealed under its passphrase, and its notes
+    # sealed under that key. A locked note is never in `notes`, so search, links, Kib and exports of
+    # the plain notes never meet it; only its id, notebook and times are readable here.
+    """CREATE TABLE IF NOT EXISTS notebook_locks (
+        notebook_id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        box TEXT NOT NULL,
+        locked_at REAL NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS locked_notes (
+        id TEXT PRIMARY KEY,
+        notebook_id TEXT NOT NULL,
+        owner_id TEXT NOT NULL,
+        sealed TEXT NOT NULL,
+        etag TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_locked_notes_notebook ON locked_notes (notebook_id)",
 )
 
 
@@ -198,9 +217,10 @@ def _ro() -> Iterator[sqlite3.Connection]:
             conn.close()
     conn = _open(False)
     tables = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('note_links', 'note_templates')"
+        "SELECT name FROM sqlite_master WHERE type='table'"
+        " AND name IN ('note_links', 'note_templates', 'notebook_locks', 'locked_notes')"
     ).fetchall()
-    if len(tables) < 2:
+    if len(tables) < 4:
         conn.close()
         with _WRITE:
             wconn = _open(True)
@@ -221,6 +241,35 @@ def _rw() -> Iterator[sqlite3.Connection]:
                 yield conn
         finally:
             conn.close()
+
+
+def reading() -> contextlib.AbstractContextManager[sqlite3.Connection]:
+    """A read-only connection to notes.db, as this module's own readers use (notes_locked.py)."""
+    return _ro()
+
+
+def writing() -> contextlib.AbstractContextManager[sqlite3.Connection]:
+    """A connection to notes.db in one transaction, under this module's write lock (notes_locked.py)."""
+    return _rw()
+
+
+def locked_notebook_ids(conn: sqlite3.Connection) -> set[str]:
+    """The notebooks a person has locked with a passphrase (notes_locked.py)."""
+    return {str(r["notebook_id"]) for r in conn.execute("SELECT notebook_id FROM notebook_locks").fetchall()}
+
+
+def _refuse_locked(conn: sqlite3.Connection, notebook_id: str) -> None:
+    """Plain notes never go into a locked notebook: a note there exists only sealed (notes_locked.py)."""
+    if conn.execute("SELECT 1 FROM notebook_locks WHERE notebook_id = ?", (notebook_id,)).fetchone():
+        raise Refused(
+            409,
+            "notebook_locked",
+            "This notebook is locked. Notes can't be moved, copied or imported into it: open it and write them there.",
+        )
+
+
+def new_id() -> str:
+    return _new_id()
 
 
 def _new_id() -> str:
@@ -333,6 +382,50 @@ def _excerpt(body: str, limit: int = 140) -> str:
     return joined[:limit] + ("…" if len(joined) > limit else "")
 
 
+def checklist_stats(body: str) -> tuple[int, int]:
+    """(done, total) checklist items outside code blocks."""
+    return _checklist_stats(body)
+
+
+def excerpt(body: str, limit: int = 140) -> str:
+    """A note's first words for its card in the list."""
+    return _excerpt(body, limit)
+
+
+def toggled_checklist_body(body: str, line_index: int, checked: bool | None) -> str:
+    """The body with one `- [ ]` line ticked or cleared; Refused when that line is no checklist item."""
+    lines = _split_md_lines(body)
+    if line_index < 0 or line_index >= len(lines):
+        raise Refused(400, "invalid_checklist_line", "Checklist line not found.")
+    for idx, _ln, in_fence in _iter_fence_lines(lines):
+        if idx == line_index and in_fence:
+            raise Refused(400, "not_checklist_line", "Checklist items inside code blocks cannot be toggled.")
+    m = _CHECKLIST_RE.match(lines[line_index])
+    if not m:
+        raise Refused(400, "not_checklist_line", "Selected line is not a checklist item.")
+    want = (m.group(2).lower() != "x") if checked is None else bool(checked)
+    lines[line_index] = f"{m.group(1)}{'x' if want else ' '}{m.group(3)}"
+    return "\n".join(lines)
+
+
+def bulk_checklist_body(body: str, action: str) -> str:
+    """The body after `uncheck_all`, `check_all` or `clear_completed`, leaving code blocks alone."""
+    if action not in ("uncheck_all", "check_all", "clear_completed"):
+        raise Refused(400, "invalid_checklist_action", "Unknown checklist action.")
+    out: list[str] = []
+    for _idx, line, in_fence in _iter_fence_lines(_split_md_lines(body)):
+        m = None if in_fence else _CHECKLIST_RE.match(line)
+        if not m:
+            out.append(line)
+        elif action == "uncheck_all":
+            out.append(f"{m.group(1)} {m.group(3)}")
+        elif action == "check_all":
+            out.append(f"{m.group(1)}x{m.group(3)}")
+        elif m.group(2).lower() != "x":
+            out.append(line)
+    return "\n".join(out)
+
+
 def _notebook_dict(row: sqlite3.Row, who: Who, note_count: int = 0) -> dict[str, Any]:
     scope = str(row["scope"])
     owner_id = str(row["owner_id"])
@@ -346,6 +439,7 @@ def _notebook_dict(row: sqlite3.Row, who: Who, note_count: int = 0) -> dict[str,
         "mirror_path": str(row["mirror_path"] or ""),
         "created_at": float(row["created_at"]),
         "updated_at": float(row["updated_at"]),
+        "locked": False,
     }
 
 
@@ -450,9 +544,11 @@ def _ensure_default_notebooks(conn: sqlite3.Connection, who: Who) -> tuple[str, 
     """Ensures the caller has at least one personal notebook and a shared Household notebook exists."""
     now = time.time()
     p_row = conn.execute(
-        "SELECT id FROM notebooks WHERE scope = ? AND owner_id = ? ORDER BY created_at ASC LIMIT 1",
+        """SELECT id FROM notebooks WHERE scope = ? AND owner_id = ?
+             AND id NOT IN (SELECT notebook_id FROM notebook_locks)
+           ORDER BY created_at ASC LIMIT 1""",
         (MINE, who.uid),
-    ).fetchone()
+    ).fetchone()  # a locked notebook is never where a new or brought-back note lands
     if p_row:
         personal_id = str(p_row["id"])
     else:
@@ -959,6 +1055,11 @@ def overview(
             (MINE, who.uid, HOUSEHOLD),
         ).fetchall()
         nb_counts = {str(r["notebook_id"]): int(r["cnt"]) for r in count_rows}
+        locked_counts = {nb_id: 0 for nb_id in locked_notebook_ids(conn)}
+        for r in conn.execute(
+            "SELECT notebook_id, COUNT(*) AS cnt FROM locked_notes WHERE owner_id = ? GROUP BY notebook_id", (who.uid,)
+        ).fetchall():
+            locked_counts[str(r["notebook_id"])] = int(r["cnt"])
 
         all_active = conn.execute(
             """SELECT * FROM notes
@@ -1024,6 +1125,9 @@ def overview(
         if str(r["title"] or "").strip()
     ]
     notebooks_out = [_notebook_dict(r, who, nb_counts.get(str(r["id"]), 0)) for r in nb_rows]
+    for nb_out in notebooks_out:
+        if nb_out["id"] in locked_counts:
+            nb_out["locked"], nb_out["note_count"] = True, locked_counts[nb_out["id"]]
     tags_out = [{"name": k, "count": v} for k, v in sorted(tag_counts.items(), key=lambda kv: (-kv[1], kv[0]))]
     return {
         "notebooks": notebooks_out,
@@ -1146,6 +1250,9 @@ def delete_notebook(who: Who, notebook_id: str, principal: Any = None) -> dict[s
                 }
             )
         conn.execute("DELETE FROM notebooks WHERE id = ?", (notebook_id,))
+        # a locked notebook's notes go with it for good: sealed, they can't wait in Recently Deleted
+        gone_locked = conn.execute("DELETE FROM locked_notes WHERE notebook_id = ?", (notebook_id,)).rowcount
+        conn.execute("DELETE FROM notebook_locks WHERE notebook_id = ?", (notebook_id,))
 
     if principal is not None and to_remove:
         try:
@@ -1157,7 +1264,7 @@ def delete_notebook(who: Who, notebook_id: str, principal: Any = None) -> dict[s
 
     for rn in rag_notes:
         index_note_for_rag(rn)
-    return {"status": "ok", "trashed_notes": len(rag_notes)}
+    return {"status": "ok", "trashed_notes": len(rag_notes), "removed_locked_notes": int(gone_locked or 0)}
 
 
 def configure_notebook_mirror(
@@ -1172,6 +1279,8 @@ def configure_notebook_mirror(
         nb_owner = str(row["owner_id"])
         if not can_write(who, nb_scope, nb_owner):
             raise Refused(403, "notebook_forbidden", "You cannot change mirror settings for this notebook.")
+        if enabled and notebook_id in locked_notebook_ids(conn):
+            raise Refused(409, "notebook_locked", "A locked notebook can't be copied into a shared folder.")
 
     canonical = ""
     if enabled or folder_path.strip():
@@ -1212,6 +1321,8 @@ def sync_notebook_mirror(who: Who, notebook_id: str, principal: Any) -> dict[str
             raise Refused(403, "notebook_forbidden", "You cannot sync this notebook.")
         if not int(nb["mirror_enabled"]) or not str(nb["mirror_path"] or "").strip():
             raise Refused(400, "mirror_disabled", "Folder mirroring is not enabled for this notebook.")
+        if notebook_id in locked_notebook_ids(conn):
+            raise Refused(409, "notebook_locked", "A locked notebook can't be copied into a shared folder.")
         folder = validate_mirror_folder(str(nb["mirror_path"]), principal, scope=str(nb["scope"]))
         nb_name = str(nb["name"])
         rows = conn.execute(
@@ -1269,9 +1380,9 @@ def create_note(
         nb_owner = str(nb["owner_id"])
         if not can_write(who, nb_scope, nb_owner):
             raise Refused(403, "note_forbidden", "You cannot create notes in this notebook.")
+        _refuse_locked(conn, target_nb_id)
 
-        cnt = conn.execute("SELECT COUNT(*) AS cnt FROM notes WHERE created_by = ?", (who.uid,)).fetchone()
-        if cnt and int(cnt["cnt"]) >= MAX_NOTES_PER_USER:
+        if notes_created_by(conn, who.uid) >= MAX_NOTES_PER_USER:
             raise Refused(507, "notes_quota_exceeded", "Note limit reached. Permanently delete old notes first.")
 
         now = time.time()
@@ -1369,6 +1480,7 @@ def update_note(
                 raise Refused(404, "notebook_not_found", "Target notebook not found.")
             if not can_write(who, str(target_nb["scope"]), str(target_nb["owner_id"])):
                 raise Refused(403, "note_forbidden", "You cannot move notes into that notebook.")
+            _refuse_locked(conn, notebook_id)
             new_nb_id = str(target_nb["id"])
             new_nb_name = str(target_nb["name"])
             new_scope = str(target_nb["scope"])
@@ -1665,6 +1777,8 @@ def restore_deleted(who: Who, note_id: str, principal: Any = None) -> dict[str, 
 
         personal_id, household_id = _ensure_default_notebooks(conn, who)
         nb = conn.execute("SELECT * FROM notebooks WHERE id = ?", (row["notebook_id"],)).fetchone()
+        if nb and str(nb["id"]) in locked_notebook_ids(conn):
+            nb = None  # deleted before its notebook was locked: it comes back unlocked, in the first open notebook
         if nb:
             target_nb_id = str(nb["id"])
             target_nb_name = str(nb["name"])
@@ -2083,6 +2197,7 @@ def import_markdown_files(
         nb_owner = str(nb["owner_id"])
         if not can_write(who, nb_scope, nb_owner):
             raise Refused(403, "note_forbidden", "You cannot import notes into this notebook.")
+        _refuse_locked(conn, target_nb_id)
 
     imported: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
@@ -2402,3 +2517,95 @@ def bulk_checklist(
     if changed:
         index_note_for_rag({**note_out, "owner_id": cur_owner})
     return note_out
+
+
+# --- Locked notebooks: the plain store's side (notes_locked.py seals and opens) -------------------
+
+
+def _tags_of(raw: Any) -> list[str]:
+    try:
+        tags = json.loads(str(raw or "[]"))
+    except (ValueError, TypeError):
+        return []
+    return [str(t) for t in tags] if isinstance(tags, list) else []
+
+
+def take_out_notes(conn: sqlite3.Connection, notebook_id: str) -> list[dict[str, Any]]:
+    """Takes a notebook's notes out of the plain store, with their search words, links and earlier
+    versions, and returns what each held, for notes_locked to seal in the same transaction. Notes
+    already in Recently Deleted stay there as they are."""
+    rows = conn.execute("SELECT * FROM notes WHERE notebook_id = ? AND deleted_at IS NULL", (notebook_id,)).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        nid = str(r["id"])
+        out.append(
+            {
+                "id": nid,
+                "title": str(r["title"] or ""),
+                "body": str(r["body"] or ""),
+                "tags": _tags_of(r["tags_json"]),
+                "pinned": bool(r["pinned"]),
+                "created_by": str(r["created_by"]),
+                "updated_by": str(r["updated_by"]),
+                "created_at": float(r["created_at"]),
+                "updated_at": float(r["updated_at"]),
+            }
+        )
+        conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (nid,))
+        conn.execute("DELETE FROM note_links WHERE source_note_id = ?", (nid,))
+        conn.execute("DELETE FROM note_revisions WHERE note_id = ?", (nid,))
+        conn.execute("DELETE FROM notes WHERE id = ?", (nid,))
+    return out
+
+
+def put_back_notes(conn: sqlite3.Connection, notebook: sqlite3.Row, notes: list[dict[str, Any]]) -> None:
+    """The other way: the notebook's lock was removed, so its notes are plain notes again."""
+    nb_id, nb_name = str(notebook["id"]), str(notebook["name"])
+    scope, owner = str(notebook["scope"]), str(notebook["owner_id"])
+    for n in notes:
+        tags = normalize_tags(n.get("tags") or [], str(n.get("body") or ""))
+        title, body, pinned = str(n.get("title") or ""), str(n.get("body") or ""), bool(n.get("pinned"))
+        conn.execute(
+            """INSERT INTO notes (
+                id, notebook_id, notebook_name, scope, owner_id, created_by, updated_by,
+                title, body, tags_json, pinned, etag, mirror_filename, created_at, updated_at, deleted_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, NULL)""",
+            (
+                n["id"],
+                nb_id,
+                nb_name,
+                scope,
+                owner,
+                str(n.get("created_by") or owner),
+                str(n.get("updated_by") or owner),
+                title,
+                body,
+                json.dumps(tags, ensure_ascii=False),
+                1 if pinned else 0,
+                _etag(title, body, tags, pinned, nb_id),
+                float(n.get("created_at") or time.time()),
+                float(n.get("updated_at") or time.time()),
+            ),
+        )
+        _sync_fts(conn, n["id"], title, body, tags, True)
+        _sync_links(conn, n["id"], body, True)
+
+
+def scrub() -> None:
+    """Rewrites notes.db (VACUUM) and empties its write-ahead log, so no free page or old log frame
+    keeps the words of notes that were just sealed: locking a notebook leaves nothing readable."""
+    with _WRITE:
+        conn = _open(True)
+        try:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            conn.execute("VACUUM")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        finally:
+            conn.close()
+
+
+def notes_created_by(conn: sqlite3.Connection, uid: str) -> int:
+    """How many notes a person has made, plain and locked: the one limit both count against."""
+    row = conn.execute("SELECT COUNT(*) AS cnt FROM notes WHERE created_by = ?", (uid,)).fetchone()
+    locked = conn.execute("SELECT COUNT(*) AS cnt FROM locked_notes WHERE owner_id = ?", (uid,)).fetchone()
+    return int(row["cnt"] if row else 0) + int(locked["cnt"] if locked else 0)

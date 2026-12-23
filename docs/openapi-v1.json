@@ -60779,6 +60779,18 @@
     "title": "PasskeyRegisterOptionsResponseOptionsPublicKeyUser",
     "type": "object"
    },
+   "Passphrase": {
+    "properties": {
+     "passphrase": {
+      "default": "",
+      "maxLength": 1024,
+      "title": "Passphrase",
+      "type": "string"
+     }
+    },
+    "title": "Passphrase",
+    "type": "object"
+   },
    "PauseAllOut": {
     "properties": {
      "count": {
@@ -138595,6 +138607,780 @@
     "tags": [
      "Notes"
     ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/close": {
+   "post": {
+    "description": "Locks an open notebook again now.",
+    "operationId": "close_notebook_api_v1_notes_locked__notebook_id__close_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Close Notebook Api V1 Notes Locked  Notebook Id  Close Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Close Notebook",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/export.zip": {
+   "get": {
+    "description": "The open notebook's notes as .md files in a .zip, readable without the passphrase.",
+    "operationId": "export_locked_notebook_api_v1_notes_locked__notebook_id__export_zip_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Export Locked Notebook",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/lock": {
+   "post": {
+    "description": "Locks one of your own notebooks with a passphrase. Without it the notes can't be read again.",
+    "operationId": "lock_notebook_api_v1_notes_locked__notebook_id__lock_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Passphrase"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Lock Notebook Api V1 Notes Locked  Notebook Id  Lock Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Lock Notebook",
+    "tags": [
+     "Notes"
+    ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 600
+    },
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/notes": {
+   "get": {
+    "description": "The notes of an open locked notebook (423 while it is locked).",
+    "operationId": "list_locked_notes_api_v1_notes_locked__notebook_id__notes_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Locked Notes Api V1 Notes Locked  Notebook Id  Notes Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "List Locked Notes",
+    "tags": [
+     "Notes"
+    ]
+   },
+   "post": {
+    "description": "Writes a new note into an open locked notebook.",
+    "operationId": "create_locked_note_api_v1_notes_locked__notebook_id__notes_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NoteCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Locked Note Api V1 Notes Locked  Notebook Id  Notes Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Create Locked Note",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/notes/{note_id}": {
+   "delete": {
+    "description": "Deletes a note of an open locked notebook for good (it does not go to Recently Deleted).",
+    "operationId": "delete_locked_note_api_v1_notes_locked__notebook_id__notes__note_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Delete Locked Note Api V1 Notes Locked  Notebook Id  Notes  Note Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Locked Note",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "get": {
+    "description": "One note of an open locked notebook.",
+    "operationId": "get_locked_note_api_v1_notes_locked__notebook_id__notes__note_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Locked Note Api V1 Notes Locked  Notebook Id  Notes  Note Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Locked Note",
+    "tags": [
+     "Notes"
+    ]
+   },
+   "put": {
+    "description": "Saves a note of an open locked notebook. Notes stay in their locked notebook.",
+    "operationId": "update_locked_note_api_v1_notes_locked__notebook_id__notes__note_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NoteUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Update Locked Note Api V1 Notes Locked  Notebook Id  Notes  Note Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Update Locked Note",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/notes/{note_id}/checklist": {
+   "post": {
+    "description": "Ticks or clears one checklist line of a locked note.",
+    "operationId": "toggle_locked_checklist_api_v1_notes_locked__notebook_id__notes__note_id__checklist_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChecklistToggle"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Toggle Locked Checklist Api V1 Notes Locked  Notebook Id  Notes  Note Id  Checklist Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Toggle Locked Checklist",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/notes/{note_id}/checklist/bulk": {
+   "post": {
+    "description": "Ticks, clears or removes the done lines of a locked note's checklist.",
+    "operationId": "bulk_locked_checklist_api_v1_notes_locked__notebook_id__notes__note_id__checklist_bulk_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChecklistBulk"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bulk Locked Checklist Api V1 Notes Locked  Notebook Id  Notes  Note Id  Checklist Bulk Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Bulk Locked Checklist",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/notes/{note_id}/export.md": {
+   "get": {
+    "description": "One note of an open locked notebook as a Markdown file.",
+    "operationId": "export_locked_note_api_v1_notes_locked__notebook_id__notes__note_id__export_md_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Export Locked Note",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/open": {
+   "post": {
+    "description": "Opens a locked notebook for 15 minutes in this sign-in.",
+    "operationId": "open_notebook_api_v1_notes_locked__notebook_id__open_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Passphrase"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Open Notebook Api V1 Notes Locked  Notebook Id  Open Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Open Notebook",
+    "tags": [
+     "Notes"
+    ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 600
+    }
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/remove": {
+   "post": {
+    "description": "Takes the lock off with the passphrase: the notes become plain notes again.",
+    "operationId": "remove_lock_api_v1_notes_locked__notebook_id__remove_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Passphrase"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Remove Lock Api V1 Notes Locked  Notebook Id  Remove Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Remove Lock",
+    "tags": [
+     "Notes"
+    ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 600
+    },
     "x-required-scopes": [
      "system:config",
      "shares:user_write"

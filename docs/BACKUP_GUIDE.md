@@ -264,7 +264,8 @@ apps are installed, and a backup made before offers *Add your apps to this copy*
 A backup made before Kiboto 2.0 has no copy of the settings: use the newest settings backup and its
 passphrase with **Restore from a settings backup** (above), then restore the files and review each app.
 
-Without a working Kiboto at all, the files still come back on any computer. The kit is a text file
+Without a working Kiboto at all, the files still come back on any computer: step by step for Windows,
+Mac and Linux in [OPEN_A_BACKUP.md](OPEN_A_BACKUP.md). The kit is a text file
 with the key, where the backup is, the cloud settings it needs and the exact commands. With
 [restic](https://restic.net) installed:
 ```bash
