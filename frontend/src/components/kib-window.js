@@ -27,9 +27,13 @@ export const SETTINGS = 'settings';
 const HOUSE_PANE = 'mgmt-pane-ai-index';
 const esc = (s) => escapeHtml(String(s));
 
+/** Paperwork's pane (management/kib-paperwork.js), there only while the person has it on. */
+const PAPER = 'kib-pane-paper';
+
 /** The pane a link asks for, as the window shows it: photo search is part of Find photos and files. */
 export function kibPane(pane) {
   if (pane === 'mgmt-pane-ai-visual' || pane === 'mgmt-pane-ai-rag') return 'mgmt-pane-ai-rag';
+  if (pane === PAPER) return PAPER;
   return 'mgmt-pane-ai-chat';
 }
 
@@ -294,19 +298,41 @@ export function markKibAccess(me) {
   }
 }
 
-/** Shows one pane and marks its tab; My chats, Pin chat, More and what Kib can see go with Ask. */
-export function showKibPane(pane) {
-  for (const id of KIB_PANES) {
+/** Paperwork's tab and pane follow the person's own switch; nothing loads while it is off. */
+export function syncKibPaper(win = document.getElementById(WIN_ID)) {
+  if (!win) return Promise.resolve(false);
+  const on = /** @type {any} */ (globalThis).kibotoUser?.preferences?.kib?.paperwork === true;
+  if (!on && !win.querySelector(`[data-kib-tab="${PAPER}"]`)) return Promise.resolve(false);
+  return import('./management/kib-paperwork.js').then((m) => m.syncPaperTab(win, showKibPane)).catch(() => false);
+}
+
+function markTabs(pane) {
+  for (const id of [...KIB_PANES, PAPER]) {
     const el = document.getElementById(id);
     if (el) el.style.display = id === pane ? 'flex' : 'none';
   }
   const win = document.getElementById(WIN_ID);
   win?.classList.toggle('is-find', pane === 'mgmt-pane-ai-rag');
+  win?.classList.toggle('is-paper', pane === PAPER);
   document.querySelectorAll('#kib-window [data-kib-tab]').forEach((b) => {
     const on = /** @type {HTMLElement} */ (b).dataset.kibTab === pane;
     b.classList.toggle('active', on);
     b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
+  document.getElementById('kib-phone-paper')?.setAttribute('aria-pressed', pane === PAPER ? 'true' : 'false');
+}
+
+/** Shows one pane and marks its tab; My chats, Pin chat, More and what Kib can see go with Ask. */
+export function showKibPane(pane) {
+  if (pane === PAPER) {
+    syncKibPaper().then((on) => {
+      if (!on) return showKibPane('mgmt-pane-ai-chat');
+      markTabs(PAPER);
+      import('./management/kib-paperwork.js').then((m) => m.drawPaperwork()).catch(() => {});
+    });
+    return;
+  }
+  markTabs(pane);
   import('./management/ai.js')
     .then((ai) => {
       if ('initAiKnowledgeEngine' in ai && typeof ai.initAiKnowledgeEngine === 'function') ai.initAiKnowledgeEngine();
@@ -327,6 +353,7 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
   await ensureManagementDom('mgmt-sec-ai');
   const win = ensureKibWindow();
   adoptPanes(win);
+  await syncKibPaper(win); // the Paperwork tab, when the person turned it on
   followKibChatFace(win); // the person's own mascot in the empty chat, as in the dock
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {

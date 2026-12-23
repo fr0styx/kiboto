@@ -15,7 +15,7 @@ import { wireTablists } from './tab-a11y.js';
 import { kibState } from './management/kib-status-line.js';
 import { folderRows, folderState, folderName } from './management/kib-folders.js';
 import { modelOf } from './management/kib-model-choice.js';
-import { forMeHtml, adoptExperts } from './kib-window.js';
+import { forMeHtml, adoptExperts, syncKibPaper } from './kib-window.js';
 
 const esc = (s) => escapeHtml(String(s ?? ''));
 /** The times a person may keep chats for, in days; the household's cap stops the list. */
@@ -132,7 +132,8 @@ export function forMeCardsHtml(p, sees, chats) {
       t('kibs2.my_files', 'My files'),
       `${switchRow('kibs-own', t('kibs2.own', 'Kib reads my own files'), t('kibs2.own_2', 'Answers from them show only to you.'), p.own_files)}
        <details class="kibs-which"><summary><span>${esc(t('kibs2.which', 'Which ones'))}</span><span class="kibs-val">${esc(which)} ›</span></summary><div class="kibs-which-list">${folderList}</div></details>
-       ${skipped}`
+       ${skipped}
+       <div data-kibs-paper></div>`
     ),
     card(
       'spark',
@@ -403,6 +404,10 @@ export async function drawKibSettings(box, { may, view = 'me' }) {
   box.querySelectorAll('#mgmt-pane-ai-index, #kib-more-mount').forEach((n) => hold.appendChild(n));
   box.innerHTML = pageHtml({ may, status, me, p, sees, chats, cfg, bench, access });
   bindPage(box, { may });
+  // Paperwork's switch: its words and view are a part of their own (later-paperwork)
+  await import('./management/kib-paperwork.js')
+    .then((m) => m.mountPaperSwitch(box, saveMyKib, () => syncKibPaper()))
+    .catch(() => {});
   wireTablists(box); // For me and Household by the arrow keys too (A11-UX-24)
   if (may) await adoptExperts(/** @type {HTMLElement} */ (box.querySelector('.kibs-experts-body'))).catch(() => {});
   if (view === 'house' && may) scrollToPart(box, 'house');

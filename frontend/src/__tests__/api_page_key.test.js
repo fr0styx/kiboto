@@ -72,16 +72,21 @@ describe('the page key', () => {
 describe('the copy for the service worker', () => {
   it("is put in this origin's cache storage and taken out at sign-out", async () => {
     const store = new Map();
+    const dropped = [];
     const caches = {
       open: async (name) => ({
         put: async (url, res) => store.set(`${name} ${url}`, await res.text()),
         delete: async (url) => store.delete(`${name} ${url}`),
       }),
+      delete: async (name) => dropped.push(name),
     };
     expect(await keepPageKeyForWorker('k9', caches)).toBe(true);
     expect(store.get('kiboto-page-key /__kiboto_page_key')).toBe('k9');
+    expect(dropped).toEqual([]);
     expect(await keepPageKeyForWorker('', caches)).toBe(true);
     expect(store.size).toBe(0);
+    // signing out drops the start page the browser kept too (later-sw)
+    expect(dropped).toEqual(['kiboto-start-v1']);
     expect(await keepPageKeyForWorker('k9', null)).toBe(false);
     expect(await keepPageKeyForWorker('k9', { open: async () => Promise.reject(new Error('x')) })).toBe(false);
   });

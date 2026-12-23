@@ -38,7 +38,13 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1813 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1816 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+
+### AI
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/ai/paperwork` | signed in | The bills, receipts, contracts and statements Kib found in the files this person may read, with dates, totals and totals per month; empty… |
 
 ### AI Conversation History
 
@@ -1852,6 +1858,8 @@ request and response schemas.
 | `POST` | `/api/v1/system/settings-copy/look` | `system:config` | Looks on every pool, in use or not, for the settings an earlier Kiboto left there |
 | `POST` | `/api/v1/system/settings-copy/now` | `system:config` | Writes the copy now to every pool whose drives are awake; a sleeping pool is left asleep and keeps the copy it has |
 | `POST` | `/api/v1/system/settings-copy/restore` | `system:config` | Brings back the settings of a found copy with the recovery key of the install that wrote it, and starts Kiboto again |
+| `GET` | `/api/v1/system/start-page` | `system:view` | Whether browsers keep Kiboto's start page (off unless turned on) |
+| `PUT` | `/api/v1/system/start-page` | `system:config` | Turns keeping the start page on or off; off makes every browser drop its copy at its next visit |
 | `GET` | `/api/v1/system/update-watch` | `system:view` | Get Update Watch |
 | `PUT` | `/api/v1/system/update-watch` | `system:config` | Put Update Watch |
 

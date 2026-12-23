@@ -74,6 +74,7 @@ from backend.api.invites import router as invites_router  # noqa: E402
 from backend.api.iscsi import router as iscsi_router
 from backend.api.jellyfin_tv import router as jellyfin_tv_router
 from backend.api.jobs import router as jobs_router  # noqa: E402
+from backend.api.kib_paperwork import router as kib_paperwork_router
 from backend.api.led import router as led_router
 from backend.api.machine import router as machine_router
 from backend.api.malware_scan import router as malware_scan_router
@@ -119,6 +120,7 @@ from backend.api.speedtest import router as speedtest_router
 from backend.api.sso_provider import router as sso_provider_router
 from backend.api.start_menu import router as start_menu_router
 from backend.api.start_order import router as start_order_router
+from backend.api.start_page import router as start_page_router
 from backend.api.stats import router as stats_router
 from backend.api.storage import router as storage_router
 from backend.api.sync_hub import router as sync_hub_router
@@ -267,6 +269,8 @@ api_router.include_router(vm_desktop_router)  # remote desktop and the SPICE fil
 api_router.include_router(ai_conversations_router)
 api_router.include_router(ai_apps_router)  # COMP-07
 api_router.include_router(ai_pack_router)  # AI-40
+api_router.include_router(kib_paperwork_router)  # Kib's Paperwork view
+api_router.include_router(start_page_router)  # the start page kept by the browser
 api_router.include_router(calendar_router)
 api_router.include_router(calendar_app_router)  # Calendar's own calendars, events, tasks (calcv-a)
 api_router.include_router(fed_calendar_router)  # calendars shared with friends' boxes (ADR 0028 F8)

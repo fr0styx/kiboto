@@ -45590,6 +45590,12 @@
       "title": "Own Files",
       "type": "boolean"
      },
+     "paperwork": {
+      "default": false,
+      "description": "Kib's Paperwork view: bills, receipts, contracts and statements it found.",
+      "title": "Paperwork",
+      "type": "boolean"
+     },
      "season": {
       "default": "auto",
       "description": "Seasonal outfit mode for Kib on the desktop.",
@@ -60213,6 +60219,179 @@
      "name"
     ],
     "title": "PaperViewCreate",
+    "type": "object"
+   },
+   "Paperwork": {
+    "properties": {
+     "counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "description": "Documents per kind, before the filters.",
+      "title": "Counts",
+      "type": "object"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/PaperworkItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "may_move": {
+      "default": false,
+      "description": "Whether the page offers to file documents (not kids or guests).",
+      "title": "May Move",
+      "type": "boolean"
+     },
+     "months": {
+      "items": {
+       "$ref": "#/components/schemas/PaperworkMonth"
+      },
+      "title": "Months",
+      "type": "array"
+     },
+     "on": {
+      "description": "Whether the person turned the Paperwork view on in Kib's settings.",
+      "title": "On",
+      "type": "boolean"
+     },
+     "years": {
+      "description": "The years the documents are dated in.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Years",
+      "type": "array"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "Paperwork",
+    "type": "object"
+   },
+   "PaperworkItem": {
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The total found in it, when one was.",
+      "title": "Amount"
+     },
+     "category": {
+      "description": "What it is about (utilities, insurance, tax ...), for the folder offered.",
+      "title": "Category",
+      "type": "string"
+     },
+     "changed": {
+      "description": "When the file last changed (seconds).",
+      "title": "Changed",
+      "type": "integer"
+     },
+     "currency": {
+      "description": "The total's currency code, empty when no total.",
+      "title": "Currency",
+      "type": "string"
+     },
+     "date": {
+      "description": "The date found in it (YYYY-MM-DD), empty when none.",
+      "title": "Date",
+      "type": "string"
+     },
+     "folder": {
+      "description": "Its folder now, inside that root.",
+      "title": "Folder",
+      "type": "string"
+     },
+     "id": {
+      "description": "The document's id in Kib's index.",
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "description": "bill (bills and receipts), statement or contract.",
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "description": "The file's name.",
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "description": "Where the document is now.",
+      "title": "Path",
+      "type": "string"
+     },
+     "root": {
+      "description": "The shared or own folder it lives in; the folder offered is inside it.",
+      "title": "Root",
+      "type": "string"
+     },
+     "sender": {
+      "description": "Who sent it, when the text says.",
+      "title": "Sender",
+      "type": "string"
+     },
+     "year": {
+      "description": "The year of that date, empty when none.",
+      "title": "Year",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "path",
+     "name",
+     "kind",
+     "date",
+     "year",
+     "amount",
+     "currency",
+     "sender",
+     "category",
+     "root",
+     "folder",
+     "changed"
+    ],
+    "title": "PaperworkItem",
+    "type": "object"
+   },
+   "PaperworkMonth": {
+    "properties": {
+     "count": {
+      "description": "How many documents are dated in it.",
+      "title": "Count",
+      "type": "integer"
+     },
+     "month": {
+      "description": "YYYY-MM.",
+      "title": "Month",
+      "type": "string"
+     },
+     "totals": {
+      "description": "The sum of the totals found, one per currency.",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Totals",
+      "type": "array"
+     }
+    },
+    "required": [
+     "month",
+     "count",
+     "totals"
+    ],
+    "title": "PaperworkMonth",
     "type": "object"
    },
    "PassIn": {
@@ -80772,6 +80951,20 @@
     "title": "StartOnceRequest",
     "type": "object"
    },
+   "StartPage": {
+    "properties": {
+     "keep": {
+      "description": "Browsers keep Kiboto's start page: it opens at once and says when it can't be reached.",
+      "title": "Keep",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "keep"
+    ],
+    "title": "StartPage",
+    "type": "object"
+   },
    "StartPinsIn": {
     "properties": {
      "pins": {
@@ -96551,6 +96744,72 @@
     ],
     "x-required-scopes": [
      "ai:manage"
+    ]
+   }
+  },
+  "/api/v1/ai/paperwork": {
+   "get": {
+    "description": "The bills, receipts, contracts and statements Kib found in the files this person may read, with\ndates, totals and totals per month; empty until they turn the view on. Read from the index alone.",
+    "operationId": "get_paperwork_api_v1_ai_paperwork_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "",
+       "pattern": "^(|bill|statement|contract)$",
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "default": "",
+       "pattern": "^(|\\d{4})$",
+       "title": "Year",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "month",
+      "required": false,
+      "schema": {
+       "default": "",
+       "pattern": "^(|\\d{4}-\\d{2})$",
+       "title": "Month",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Paperwork"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Paperwork",
+    "tags": [
+     "AI"
     ]
    }
   },
@@ -164745,6 +165004,79 @@
     ],
     "x-required-scopes": [
      "system:power"
+    ]
+   }
+  },
+  "/api/v1/system/start-page": {
+   "get": {
+    "description": "Whether browsers keep Kiboto's start page (off unless turned on).",
+    "operationId": "get_start_page_api_v1_system_start_page_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StartPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Start Page",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Turns keeping the start page on or off; off makes every browser drop its copy at its next visit.",
+    "operationId": "put_start_page_api_v1_system_start_page_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartPage"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StartPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Start Page",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

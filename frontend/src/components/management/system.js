@@ -256,6 +256,7 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
   // 2. How the last update ended: a rollback is shown until the next successful update (OPS-7)
   showLastUpdateResult();
   import('../host-set-card.js').then((m) => m.renderHostSetCard()).catch(() => {}); // a machine of its own
+  import('../start-keep.js').then((m) => m.renderStartKeep()).catch(() => {}); // browsers keep the start page
   import('./restored-settings.js').then((m) => m.renderRestoredSettings()).catch(() => {}); // after a restore (A2)
 
   // 3. Fetch update status

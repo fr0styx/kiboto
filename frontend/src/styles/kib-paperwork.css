@@ -1,0 +1,52 @@
+/* Kib › Paperwork (later-paperwork, the KibPaperwork boards): the kinds and the year, a line on what is
+   listed, the documents with their date, total and the folder offered, and the totals per month on the
+   right (under the list on a phone). Loads with management/kib-paperwork.js. */
+.kib-window.is-paper [data-chat-only], .kib-window.is-paper .kibw-side { display: none; }
+.kpw-pane { flex: 1 1 auto; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+.kpw-head { display: flex; align-items: center; gap: 10px; }
+.kpw-chips { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.kpw-chip { min-height: 34px; display: inline-flex; align-items: center; gap: 5px; padding: 0 12px; border: 1px solid var(--kb-line-18); border-radius: 999px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+.kpw-chip:hover { background: var(--kb-glaze-8); }
+.kpw-chip.active { border-color: var(--brand); background: rgba(var(--c-primary-rgb), 0.14); color: var(--kb-text-accent); }
+.kpw-n { font-weight: 600; color: var(--kb-text-soft); }
+.kpw-chip.active .kpw-n { color: inherit; }
+.kpw-year { height: 34px; flex-shrink: 0; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: 999px; background: var(--kb-glaze-3); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+.kpw-note { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.kpw-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; min-height: 0; }
+.kpw-list, .kpw-months { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.kpw-list { border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-glaze-3); }
+.kpw-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--kb-line-10); }
+.kpw-row:first-child { border-top: 0; }
+.kpw-ico { width: 34px; height: 34px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; background: rgba(var(--c-primary-rgb), 0.14); color: var(--kb-text-accent); }
+.kpw-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.kpw-name { align-self: flex-start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.kpw-name:hover { text-decoration: underline; }
+.kpw-meta { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.kpw-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.kpw-where { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.kpw-where.is-filed { color: var(--kb-text-ok); font-weight: 700; }
+.kpw-acts, .kpw-to { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kpw-to-label { flex-basis: 100%; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); }
+.kpw-to-in { min-width: 0; width: 18rem; max-width: 100%; height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: 10px; background: var(--kb-glaze-3); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); }
+.kpw-to-in:focus { border-color: var(--brand); outline: none; }
+.kpw-amount { flex-shrink: 0; font-size: var(--kb-fs-sm); font-weight: 800; color: var(--kb-text-strong); white-space: nowrap; }
+.kpw-side { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-glaze-3); }
+.kpw-h { margin: 0; font-size: var(--kb-fs-sm); font-weight: 800; color: var(--kb-text-strong); }
+.kpw-month { width: 100%; min-height: 44px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 8px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; }
+.kpw-month:hover { background: var(--kb-glaze-8); }
+.kpw-month.active { border-color: var(--brand); background: rgba(var(--c-primary-rgb), 0.14); }
+.kpw-month-name { font-size: var(--kb-fs-sm); font-weight: 700; }
+.kpw-month-n { grid-row: 2; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.kpw-month-sum { grid-row: 1 / span 2; align-self: center; font-size: var(--kb-fs-sm); font-weight: 800; text-align: right; }
+.kpw-empty { margin: 0; padding: 18px; border: 1px dashed var(--kb-line-18); border-radius: 12px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.kpw-empty.is-error { border-style: solid; color: var(--kb-text-crit); }
+body.phone-shell .kpw-body { grid-template-columns: minmax(0, 1fr); }
+body.phone-shell .kpw-head { flex-wrap: wrap; }
+body.phone-shell .kpw-chip, body.phone-shell .kpw-year, body.phone-shell .kpw-to-in { min-height: 44px; }
+body.phone-shell .kpw-year { flex-basis: 100%; }
+body.phone-shell .kpw-acts .btn-pill-toggle, body.phone-shell .kpw-to .btn-pill-toggle { min-height: 44px; }
+/* the name stays a 44px target without pushing the lines under it away */
+body.phone-shell .kpw-name { min-height: 44px; margin: -12px 0 -14px; }
+body.phone-shell .kib-window.is-paper [data-kibw="new"], body.phone-shell .kib-window.is-paper [data-kibw-title] { display: none; }
+body.phone-shell .kpw-to-in { width: 100%; }
+body.phone-shell .kibw-phone-top #kib-phone-paper[aria-pressed="true"] { border-color: var(--brand); background: rgba(var(--c-primary-rgb), 0.14); color: var(--kb-text-accent); }

@@ -57,11 +57,49 @@ export function watchLaunches(win = window, open = openRoute) {
 
 export { setAppBadge } from './pwa-badge.js';
 
+/** The worker's own caches, dropped by the ?nosw kill switch (the page key's copy stays with the session). */
+export const WORKER_CACHES = ['kiboto-start-v1', 'kiboto-shell-v1'];
+
+/** ?nosw: no service worker for this browser until a load without it, and nothing it kept (later-sw). */
+export async function dropWorker(nav, store = globalThis.caches) {
+  const regs = await nav.serviceWorker.getRegistrations().catch(() => []);
+  await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+  if (store) await Promise.all(WORKER_CACHES.map((name) => store.delete(name).catch(() => false)));
+  return regs.length;
+}
+
+/**
+ * How the start went when the worker answered from the kept start page (later-sw): Kiboto did not
+ * answer behind it → the clear "can't be reached" page over the desktop; a newer page waits → Kiboto's
+ * "was updated" offer. A kept start page also brings that page's words in now, so they are there offline.
+ */
+export function onStartState(d, win = window, show = (m) => m.showUnreachable(win), offer = null) {
+  if (!d || d.type !== 'kiboto:start' || !d.kept) return false;
+  const page = import('./start-offline.js');
+  if (!d.reached) page.then(show).catch(() => {});
+  else if (d.newer)
+    (offer ? Promise.resolve(offer()) : import('./stale-build.js').then((m) => m.offerReload(win))).catch(() => {});
+  return true;
+}
+
+export function askStartState(nav, win = window) {
+  const sw = nav.serviceWorker;
+  if (!sw?.controller) return false;
+  sw.addEventListener('message', (ev) => onStartState(ev.data, win));
+  sw.controller.postMessage({ type: 'kiboto:start?' });
+  return true;
+}
+
 export function initPwa(win = window) {
   watchLaunches(win);
   const nav = win.navigator;
+  const off = new URLSearchParams(win.location.search).has('nosw');
   if (nav && 'serviceWorker' in nav && win.location.protocol !== 'file:') {
-    nav.serviceWorker.register('/sw.js').catch((e) => console.warn('Service worker not registered:', e));
+    if (off) dropWorker(nav).catch(() => 0);
+    else {
+      nav.serviceWorker.register('/sw.js').catch((e) => console.warn('Service worker not registered:', e));
+      askStartState(nav, win);
+    }
   }
   const params = new URLSearchParams(win.location.search);
   const msg = sharedResultMessage(params);

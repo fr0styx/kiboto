@@ -1432,6 +1432,11 @@ def serve_index(request: Request):
     is_lcd = request.query_params.get("mode") == "lcd" or "mode=lcd" in str(request.query_params)
     # Revalidated on every load (no-cache), but an unchanged page is answered with 304 (PERF-5)
     headers = {"Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
+    if not is_lcd:
+        from backend.services import start_page
+
+        if start_page.keeps():  # the service worker keeps this copy; without it, drops its own
+            headers[start_page.KEEP_HEADER] = "1"
     picked = None
     if not is_lcd:
         # The page is the same for everyone: send the copy the build compressed (FE-01).

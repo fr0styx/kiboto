@@ -322,6 +322,10 @@ Photos: the viewer's details show Title, Caption, Keywords, Stars and Colour lab
 
 Contacts: 'Use a photo from Photos' in a contact's edit form lists the people from Photos you may see (kids' rules and hidden people apply); picking one of their faces makes a square photo of it the contact's photo, synced to phones like an uploaded one. An optional 'Link to this person in Photos' adds a Photos button to the contact that opens their photos.
 
+Kib: a Paperwork view, off until a person turns it on in Kib's settings. It lists the bills and receipts, statements and contracts Kib found in the files that person may open, with the date, total and sender read from each, filters by kind, year and month, and adds up each month. Each document offers a folder to file it in (such as Paperwork › 2026 › Utilities) inside the folder it is in; it moves only when the person chooses Move there, and the folder can be changed first. Kids can look but not move; guests don't get it.
+
+Settings › Updates: Keep Kiboto's start page in browsers, off until an administrator turns it on. Browsers then open Kiboto at once from the copy they keep and show a clear This Kiboto can't be reached page with Try again when it doesn't answer, instead of the browser's error. Only the start page and its files are kept, never answers or files; a new version takes over at the next load with the usual notice, and the copy goes at sign-out, when the switch is turned off, and in a browser opened with ?nosw.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

@@ -55,7 +55,7 @@ export function keepPageKeyForWorker(key, store = typeof caches !== 'undefined' 
     .open(PAGE_KEY_CACHE)
     .then(async (c) => {
       if (key) await c.put(PAGE_KEY_URL, new Response(key));
-      else await c.delete(PAGE_KEY_URL);
+      else await Promise.all([c.delete(PAGE_KEY_URL), store.delete('kiboto-start-v1')]); // signed out: the kept start page goes too (sw.js)
     })
     .then(
       () => true,

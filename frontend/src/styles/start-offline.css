@@ -1,0 +1,9 @@
+/* "This Kiboto can't be reached" over the kept start page (later-sw, start-offline.js): the page's own
+   background, Kiboto's mark, the words, Try again and what it is doing. Above the sign-in screen. */
+.kb-unreach { position: fixed; inset: 0; z-index: 1000000; display: grid; place-items: center; box-sizing: border-box; padding: env(safe-area-inset-top, 0px) 16px env(safe-area-inset-bottom, 0px); background: var(--bg); color: var(--kb-text-strong); }
+.kb-unreach-card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 30rem; padding: 28px 24px; border: 1px solid var(--kb-line-10); border-radius: 16px; background: var(--card); text-align: center; }
+.kb-unreach-mark { width: 56px; height: 56px; fill: var(--brand); }
+.kb-unreach-title { margin: 4px 0 0; font-size: var(--kb-fs-lg); font-weight: 800; }
+.kb-unreach-body { margin: 0; font-size: var(--kb-fs-sm); line-height: 1.5; color: var(--kb-text-soft); }
+.kb-unreach-retry { min-height: 44px; min-width: 9rem; margin-top: 6px; }
+.kb-unreach-state { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }

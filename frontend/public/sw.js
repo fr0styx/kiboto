@@ -1,6 +1,7 @@
 /* Kiboto service worker (M1): makes the app installable, shows an offline notice,
  * and receives files from the phone's share sheet into the person's "Phone uploads" folder.
- * It never caches API responses or files. */
+ * It never caches API responses or files. When an administrator turns it on (later-sw), it also keeps
+ * the start page, which is the same for everyone, so Kiboto opens at once. */
 // The page shown when Kiboto doesn't answer, in the browser's language (COMP-02): it tries again
 // every few seconds and when the device comes back online, and opens Kiboto as soon as it answers.
 const OFFLINE_TEXT = {
@@ -161,6 +162,95 @@ async function navigateWithTimeout(event, req, timeoutMs = NAV_TIMEOUT_MS) {
   }
 }
 
+// The start page kept for an instant open (later-sw), only while the server's answer carries KEEP_HEADER
+// (an administrator's switch, off unless turned on): without it the copy goes, so the switch is the kill
+// switch. Only the page itself is kept here; its scripts, styles and words are the hashed files above.
+// It is served only when every file it starts with is in the cache too, so a copy older than the
+// server's files is never shown; the page is fetched again behind it each time, a changed one replaces
+// it, and the page then hears that a new version waits (Kiboto's "Kiboto was updated" offer). A device
+// that says it is offline gets the clear page above at once. Dropped on sign-out (the page asks), when a
+// new worker takes over (activate) and with ?nosw.
+const START_CACHE = 'kiboto-start-v1';
+const START_URL = '/';
+const KEEP_HEADER = 'X-Kiboto-Keep-Start';
+let startState = null; // the last start page's check behind the kept copy: { kept, reached, newer }
+
+/** The start page as a browser opens it: not the LCD's own, not with the kill switch. */
+function isStartPage(url) {
+  return (
+    (url.pathname === '/' || url.pathname === '/index.html') &&
+    !url.searchParams.has('mode') &&
+    !url.searchParams.has('nosw')
+  );
+}
+
+/** Keeps a fresh start page when the server says to, else drops the kept one; true when it changed. */
+async function keepOrDrop(res) {
+  if (!res || !res.ok || res.redirected || !res.headers.get('ETag')) return false; // not the server's page
+  if (res.headers.get(KEEP_HEADER) !== '1') {
+    await caches.delete(START_CACHE);
+    return false;
+  }
+  const cache = await caches.open(START_CACHE);
+  const old = await cache.match(START_URL);
+  await cache.put(START_URL, res);
+  return Boolean(old && old.headers.get('ETag') !== res.headers.get('ETag'));
+}
+
+/** Whether every script and style the kept page starts with is in the shell cache. */
+async function shellComplete(kept) {
+  const html = await kept.clone().text();
+  const files = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+  if (!files.length) return false;
+  const cache = await caches.open(SHELL_CACHE);
+  const found = await Promise.all(files.map((f) => cache.match(f)));
+  return found.every(Boolean);
+}
+
+function offlineAnswer(req) {
+  return new Response(offlinePage(req.headers.get('accept-language') || self.navigator?.language), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
+
+/** The start page: the kept copy at once when there is a whole one, checked behind it; else as before. */
+async function startPage(event, req) {
+  const kept = await caches
+    .open(START_CACHE)
+    .then((c) => c.match(START_URL))
+    .catch(() => null);
+  if (kept && self.navigator && self.navigator.onLine === false) return offlineAnswer(req);
+  if (!kept || !(await shellComplete(kept).catch(() => false))) {
+    const res = await navigateWithTimeout(event, req);
+    const copy = res.clone();
+    const done = keepOrDrop(copy).catch(() => false);
+    startState = done.then((newer) => ({ kept: false, reached: Boolean(res.headers.get('ETag')), newer }));
+    if (event.waitUntil) event.waitUntil(done);
+    return res;
+  }
+  const preload = Promise.resolve(event.preloadResponse).catch(() => null);
+  const fresh = preload.then((r) => r || fetch(req, { cache: 'no-cache' }));
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), NAV_TIMEOUT_MS));
+  startState = Promise.race([fresh, timeout]).then(
+    async (res) => ({ kept: true, reached: Boolean(res && res.ok), newer: await keepOrDrop(res).catch(() => false) }),
+    () => ({ kept: true, reached: false, newer: false })
+  );
+  if (event.waitUntil) event.waitUntil(startState);
+  return kept;
+}
+
+// The page asks how its start went (pwa.js): kept, reached, and whether a newer page waits.
+self.addEventListener('message', (event) => {
+  const d = event.data || {};
+  if (d.type === 'kiboto:start?' && event.source) {
+    const state = Promise.resolve(startState || { kept: false, reached: true, newer: false });
+    event.waitUntil(state.then((s) => event.source.postMessage({ type: 'kiboto:start', ...s })));
+  } else if (d.type === 'kiboto:forget-start') {
+    startState = null;
+    event.waitUntil(caches.delete(START_CACHE));
+  }
+});
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
@@ -198,7 +288,7 @@ self.addEventListener('fetch', (event) => {
   }
   if (req.mode === 'navigate') {
     if (event.waitUntil) event.waitUntil(checkIn().catch(() => 0)); // the app opens: anything waiting?
-    event.respondWith(navigateWithTimeout(event, req));
+    event.respondWith(isStartPage(url) && req.method === 'GET' ? startPage(event, req) : navigateWithTimeout(event, req));
   }
 });
 

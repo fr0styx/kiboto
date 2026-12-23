@@ -382,5 +382,13 @@
   "fr-phedits": 510,
   "fr-ctface": 450,
   "zh-phedits": 440,
-  "zh-ctface": 410
+  "zh-ctface": 410,
+  "de-kibpaper": 950,
+  "de-startkeep": 650,
+  "zh-kibpaper": 850,
+  "zh-startkeep": 550,
+  "fr-kibpaper": 950,
+  "fr-startkeep": 700,
+  "es-kibpaper": 850,
+  "es-startkeep": 550
 }

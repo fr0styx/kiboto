@@ -1417,6 +1417,9 @@ class KibPrefs(BaseModel):
     immich_search: bool = Field(
         default=True, description="Photo searches in Kib also show the person's own Immich photos when connected."
     )
+    paperwork: bool = Field(
+        default=False, description="Kib's Paperwork view: bills, receipts, contracts and statements it found."
+    )
     style: Literal[
         "neo-flat",
         "monoline-cad",

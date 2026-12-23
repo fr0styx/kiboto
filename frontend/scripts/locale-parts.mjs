@@ -35,6 +35,8 @@ export const PARTS = {
   front: ['src/components/front-screen-app.js'],
   jobs: ['src/components/jobs-app.js'],
   kib: ['src/components/kib-window.js'],
+  // Kib's Paperwork view and its switch in Kib's settings (later-paperwork): words of their own
+  kibpaper: ['src/components/management/kib-paperwork.js'],
   myapps: ['src/components/my-apps.js'],
   notif: ['src/components/notif-center/settings.js', 'src/components/notif-center/center.js'],
   photos: ['src/components/photos-app/photos-app.js'],
@@ -65,6 +67,8 @@ export const PARTS = {
   // the new light machine's tiles, cards, sliders and progress (lxcui-1), and why one failed: words of their own
   lxcnew: ['src/components/vm/lxc-new.js'],
   lxcwhy: ['src/components/vm/lxc-why.js'],
+  // the start page kept by browsers: Updates' switch and the "can't be reached" page (later-sw)
+  startkeep: ['src/components/start-keep.js', 'src/start-offline.js'],
   // a light machine's settings in sections (lxcset-1): opened from its tile, with words of their own
   lxcset: ['src/components/vm/lxc-edit.js'],
   // the new-machine wizard's own choices (the Windows setup, a cloud image's role): the wizard's other modules
