@@ -702,11 +702,19 @@ def _notes_citations_for_query(query: str, principal: Any, limit: int = 4) -> li
     if not q or principal is None:
         return []
     from backend import helper_access
-    from backend.auth import is_person_session
+    from backend.auth import NON_SESSION_FLAGS, AuthenticatedPrincipal, is_person_session
     from backend.services import notes_store
 
-    if not is_person_session(principal):
-        return []
+    if isinstance(principal, (AuthenticatedPrincipal, dict)):
+        if not is_person_session(principal):
+            return []
+    else:
+        raw = getattr(principal, "raw_data", None)
+        if isinstance(raw, dict):
+            if not is_person_session(raw):
+                return []
+        elif any(getattr(principal, f, False) for f in NON_SESSION_FLAGS):
+            return []
     if helper_access.is_helper(principal):
         return []
     role = str(getattr(principal, "role_id", "") or "").strip().lower()
