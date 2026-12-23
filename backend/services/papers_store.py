@@ -1354,6 +1354,7 @@ def _build_filter_query(
     sort: str = "",
     order: str = "desc",
     limit: int | None = 200,
+    offset: int = 0,
 ) -> tuple[str, list[Any], str]:
     if view not in ("inbox", "filed", "expiring", "all"):
         raise PapersError(400, "Invalid view filter.")
@@ -1406,7 +1407,11 @@ def _build_filter_query(
 
     fts_expr = _fts_query(q)
     order_sql = _build_order_sql(view, sort, order, has_fts=bool(fts_expr))
-    limit_sql = f" LIMIT {int(limit)}" if limit is not None else ""
+    safe_offset = max(0, int(offset))
+    if limit is not None:
+        limit_sql = f" LIMIT {int(limit)} OFFSET {safe_offset}" if safe_offset else f" LIMIT {int(limit)}"
+    else:
+        limit_sql = ""
 
     if fts_expr:
         sql = (
@@ -1466,10 +1471,14 @@ def list_papers(
     expiring_days: int = 90,
     sort: str = "",
     order: str = "desc",
+    limit: int = 200,
+    offset: int = 0,
 ) -> dict[str, Any]:
     if not who.uid or who.kind == "guest":
         raise PapersError(403, "Guests do not have access to Papers.")
 
+    safe_limit = max(1, min(500, int(limit)))
+    safe_offset = max(0, int(offset))
     sql, params, cutoff_iso = _build_filter_query(
         who,
         view=view,
@@ -1484,8 +1493,26 @@ def list_papers(
         expiring_days=expiring_days,
         sort=sort,
         order=order,
-        limit=200,
+        limit=safe_limit,
+        offset=safe_offset,
     )
+    count_sql_full, count_params, _ = _build_filter_query(
+        who,
+        view=view,
+        scope=scope,
+        category=category,
+        year=year,
+        tag=tag,
+        sender=sender,
+        has_amount=has_amount,
+        duplicates_only=duplicates_only,
+        q=q,
+        expiring_days=expiring_days,
+        sort=sort,
+        order=order,
+        limit=None,
+    )
+    count_sql = f"SELECT COUNT(*) FROM ({count_sql_full})"
     scope_sql, scope_params = _visibility_clause(who, scope, "p")
 
     with _db(write=False) as conn:
@@ -1501,11 +1528,16 @@ def list_papers(
             (who.uid,),
         ).fetchall()
         saved_views = [_view_row_to_dict(r) for r in view_rows]
+        total = int(conn.execute(count_sql, count_params).fetchone()[0])
         rows = conn.execute(sql, params).fetchall()
 
     items = [_row_to_dict(r, who, include_ocr=False) for r in rows]
     return {
         "items": items,
+        "total": total,
+        "limit": safe_limit,
+        "offset": safe_offset,
+        "has_more": safe_offset + len(items) < total,
         "counts": counts,
         "categories": used_categories,
         "all_categories": list(proc.CATEGORIES),
@@ -1971,6 +2003,7 @@ def upload_paper(
         for field in ("sender", "doc_date"):
             if not record[field] and (hints or {}).get(field):
                 record[field] = str((hints or {})[field])[:120]
+        record["suggested_path"] = proc.suggest_filing_path(record["category"], record["doc_date"], safe_name, ext)
 
         with _WRITE_LOCK, _db(write=True) as conn:
             if not allow_duplicate:
@@ -2011,8 +2044,140 @@ def upload_paper(
     return get_paper(who, paper_id), False
 
 
-def update_paper(who: Who, paper_id: str, updates: dict[str, Any]) -> dict[str, Any]:
-    """Updates metadata, ASN, custom fields, or OCR text on an inbox or filed paper."""
+def _relocate_filed_paper(
+    who: Who,
+    row: sqlite3.Row,
+    *,
+    new_scope: str,
+    category: str,
+    doc_date: str,
+    principal: Any = None,
+) -> tuple[str, str, str]:
+    """Moves a filed paper on disk when its scope, category, or year changes.
+    Returns `(stored_path, display_path, suggested_path)`."""
+    suggested = proc.suggest_filing_path(category, doc_date, str(row["original_filename"]))
+    cur_stored = str(row["stored_path"] or "")
+    cur_display = str(row["display_path"] or "")
+    old_year = str(row["doc_date"] or "")[:4]
+    new_year = doc_date[:4]
+    if str(row["status"]) != "filed" or (
+        new_scope == str(row["scope"]) and category == str(row["category"] or "General") and new_year == old_year
+    ):
+        return cur_stored, cur_display, suggested
+
+    src_path = _verified_stored_path(cur_stored, principal=principal, write=True)
+    settings = get_settings(who)
+    base_root = _resolve_filing_root(who, new_scope, principal=principal, configured_root=str(settings["share_root"]))
+    year_seg = new_year if len(new_year) == 4 and new_year.isdigit() else str(datetime.date.today().year)
+    safe_cat = proc.sanitize_segment(category or "General", "General")
+    safe_name = proc.sanitize_filename(str(row["original_filename"]))
+    rel_dir = os.path.join("Papers", year_seg, safe_cat)
+    target_dir = resolve_within(os.path.join(base_root, rel_dir), [base_root])
+    if target_dir and os.path.realpath(os.path.dirname(src_path)) == os.path.realpath(target_dir):
+        return cur_stored, cur_display, suggested
+
+    dest_path, rel_display = _unique_target_path(base_root, rel_dir, safe_name)
+    _enforce_share_access(dest_path, principal, write=True)
+    _move_file_atomically(src_path, base_root, dest_path)
+    return dest_path, rel_display, rel_display
+
+
+def _parse_paper_updates(
+    conn: sqlite3.Connection, row: sqlite3.Row, updates: dict[str, Any], *, paper_id: str, new_scope: str
+) -> dict[str, Any]:
+    """Validates and merges partial metadata updates against an existing paper row."""
+    title = (
+        str(updates["title"]).strip()[:160]
+        if "title" in updates and updates["title"] is not None
+        else str(row["title"])
+    )
+    if not title:
+        raise PapersError(400, "Title cannot be empty.")
+    sender = (
+        str(updates["sender"]).strip()[:120]
+        if "sender" in updates and updates["sender"] is not None
+        else str(row["sender"])
+    )
+    doc_date = (
+        _validate_iso_date(updates["doc_date"])
+        if "doc_date" in updates and updates["doc_date"] is not None
+        else str(row["doc_date"])
+    )
+    expiry_date = (
+        _validate_iso_date(updates["expiry_date"])
+        if "expiry_date" in updates and updates["expiry_date"] is not None
+        else str(row["expiry_date"])
+    )
+    category = (
+        proc.sanitize_segment(str(updates["category"]), "General")
+        if "category" in updates and updates["category"] is not None
+        else str(row["category"])
+    )
+    currency = (
+        str(updates["currency"]).strip().upper()[:8]
+        if "currency" in updates and updates["currency"] is not None
+        else str(row["currency"])
+    )
+    notes = (
+        str(updates["notes"]).strip()[:8000]
+        if "notes" in updates and updates["notes"] is not None
+        else str(row["notes"])
+    )
+    tags = (
+        _parse_tags(updates["tags"]) if "tags" in updates and updates["tags"] is not None else _parse_tags(row["tags"])
+    )
+    if "amount" in updates:
+        raw_amt = updates["amount"]
+        if raw_amt is None or raw_amt == "":
+            amount: float | None = None
+        else:
+            try:
+                amount = round(float(raw_amt), 2)
+            except (TypeError, ValueError) as exc:
+                raise PapersError(400, "Invalid amount.") from exc
+            if amount < 0:
+                raise PapersError(400, "Amount cannot be negative.")
+    else:
+        amount = float(row["amount"]) if row["amount"] is not None else None
+    asn = _validate_asn(updates["asn"]) if "asn" in updates else (int(row["asn"]) if row["asn"] is not None else None)
+    _check_asn_unique(conn, owner_id=str(row["owner_id"]), scope=new_scope, asn=asn, exclude_id=paper_id)
+    custom_fields = (
+        _parse_custom_fields(updates["custom_fields"], strict=True)
+        if "custom_fields" in updates and updates["custom_fields"] is not None
+        else _parse_custom_fields(row["custom_fields"])
+    )
+    ocr_text = (
+        str(updates["ocr_text"])[: proc.MAX_OCR_STORE_CHARS]
+        if "ocr_text" in updates and updates["ocr_text"] is not None
+        else str(row["ocr_text"] or "")
+    )
+    return {
+        "title": title,
+        "sender": sender,
+        "doc_date": doc_date,
+        "expiry_date": expiry_date,
+        "category": category,
+        "currency": currency,
+        "notes": notes,
+        "tags": tags,
+        "amount": amount,
+        "asn": asn,
+        "custom_fields": custom_fields,
+        "ocr_text": ocr_text,
+    }
+
+
+def update_paper(
+    who: Who,
+    paper_id: str,
+    updates: dict[str, Any],
+    *,
+    principal: Any = None,
+    _relocate_filed: bool = True,
+) -> dict[str, Any]:
+    """Updates metadata, ASN, custom fields, or OCR text on an inbox or filed paper.
+    Relocates a filed document on disk when its scope (personal <-> household), category, or
+    document year changes so share permissions and folder layout stay consistent."""
     if not who.uid or who.kind == "guest":
         raise PapersError(403, "Guests do not have access to Papers.")
     with _WRITE_LOCK, _db(write=True) as conn:
@@ -2031,120 +2196,46 @@ def update_paper(who: Who, paper_id: str, updates: dict[str, Any]) -> dict[str, 
             if str(row["scope"]) == "household" and new_scope == "personal" and str(row["owner_id"]) != who.uid:
                 raise PapersError(403, "Only the person who added a Household paper can move it to Personal.")
 
-        title = (
-            str(updates["title"]).strip()[:160]
-            if "title" in updates and updates["title"] is not None
-            else str(row["title"])
-        )
-        if not title:
-            raise PapersError(400, "Title cannot be empty.")
-        sender = (
-            str(updates["sender"]).strip()[:120]
-            if "sender" in updates and updates["sender"] is not None
-            else str(row["sender"])
-        )
-        doc_date = (
-            _validate_iso_date(updates["doc_date"])
-            if "doc_date" in updates and updates["doc_date"] is not None
-            else str(row["doc_date"])
-        )
-        expiry_date = (
-            _validate_iso_date(updates["expiry_date"])
-            if "expiry_date" in updates and updates["expiry_date"] is not None
-            else str(row["expiry_date"])
-        )
-        category = (
-            proc.sanitize_segment(str(updates["category"]), "General")
-            if "category" in updates and updates["category"] is not None
-            else str(row["category"])
-        )
-        currency = (
-            str(updates["currency"]).strip().upper()[:8]
-            if "currency" in updates and updates["currency"] is not None
-            else str(row["currency"])
-        )
-        notes = (
-            str(updates["notes"]).strip()[:8000]
-            if "notes" in updates and updates["notes"] is not None
-            else str(row["notes"])
-        )
-        tags = (
-            _parse_tags(updates["tags"])
-            if "tags" in updates and updates["tags"] is not None
-            else _parse_tags(row["tags"])
-        )
-
-        if "amount" in updates:
-            raw_amt = updates["amount"]
-            if raw_amt is None or raw_amt == "":
-                amount: float | None = None
-            else:
-                try:
-                    amount = round(float(raw_amt), 2)
-                except (TypeError, ValueError) as exc:
-                    raise PapersError(400, "Invalid amount.") from exc
-                if amount < 0:
-                    raise PapersError(400, "Amount cannot be negative.")
+        f = _parse_paper_updates(conn, row, updates, paper_id=paper_id, new_scope=new_scope)
+        if _relocate_filed:
+            new_stored_path, new_display_path, suggested = _relocate_filed_paper(
+                who, row, new_scope=new_scope, category=f["category"], doc_date=f["doc_date"], principal=principal
+            )
         else:
-            amount = float(row["amount"]) if row["amount"] is not None else None
+            new_stored_path = str(row["stored_path"] or "")
+            new_display_path = str(row["display_path"] or "")
+            suggested = proc.suggest_filing_path(f["category"], f["doc_date"], str(row["original_filename"]))
 
-        if "asn" in updates:
-            asn = _validate_asn(updates["asn"])
-        else:
-            asn = int(row["asn"]) if row["asn"] is not None else None
-        _check_asn_unique(conn, owner_id=str(row["owner_id"]), scope=new_scope, asn=asn, exclude_id=paper_id)
-
-        if "custom_fields" in updates and updates["custom_fields"] is not None:
-            custom_fields = _parse_custom_fields(updates["custom_fields"], strict=True)
-        else:
-            custom_fields = _parse_custom_fields(row["custom_fields"])
-
-        if "ocr_text" in updates and updates["ocr_text"] is not None:
-            ocr_text = str(updates["ocr_text"])[: proc.MAX_OCR_STORE_CHARS]
-        else:
-            ocr_text = str(row["ocr_text"] or "")
-
-        suggested = proc.suggest_filing_path(category, doc_date, str(row["original_filename"]))
         now = time.time()
         conn.execute(
             """UPDATE papers SET
                    scope = ?, title = ?, sender = ?, doc_date = ?, amount = ?, currency = ?,
                    category = ?, expiry_date = ?, tags = ?, notes = ?, ocr_text = ?,
-                   asn = ?, custom_fields = ?, suggested_path = ?, updated_at = ?
+                   asn = ?, custom_fields = ?, stored_path = ?, display_path = ?,
+                   suggested_path = ?, updated_at = ?
                WHERE id = ?""",
             (
                 new_scope,
-                title,
-                sender,
-                doc_date,
-                amount,
-                currency,
-                category,
-                expiry_date,
-                json.dumps(tags),
-                notes,
-                ocr_text,
-                asn,
-                json.dumps(custom_fields),
+                f["title"],
+                f["sender"],
+                f["doc_date"],
+                f["amount"],
+                f["currency"],
+                f["category"],
+                f["expiry_date"],
+                json.dumps(f["tags"]),
+                f["notes"],
+                f["ocr_text"],
+                f["asn"],
+                json.dumps(f["custom_fields"]),
+                new_stored_path,
+                new_display_path,
                 suggested,
                 now,
                 paper_id,
             ),
         )
-        _sync_fts(
-            conn,
-            {
-                "id": paper_id,
-                "title": title,
-                "sender": sender,
-                "category": category,
-                "tags": tags,
-                "notes": notes,
-                "ocr_text": ocr_text,
-                "asn": asn,
-                "custom_fields": custom_fields,
-            },
-        )
+        _sync_fts(conn, {"id": paper_id, **f})
         updated = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
         dups = _find_duplicates(conn, who, str(updated["sha256"] or ""), exclude_id=paper_id) if updated else []
     if updated is None:
@@ -2361,7 +2452,7 @@ def bulk_papers(
                     updates["scope"] = scope
                 if str(row["status"]) == "filed":
                     if updates:
-                        update_paper(who, pid, updates)
+                        update_paper(who, pid, updates, principal=principal)
                 else:
                     file_paper(who, pid, updates=updates or None, principal=principal)
             elif action == "update":
@@ -2373,7 +2464,7 @@ def bulk_papers(
                 if scope is not None:
                     updates["scope"] = scope
                 if updates:
-                    update_paper(who, pid, updates)
+                    update_paper(who, pid, updates, principal=principal)
             elif action == "tag_add":
                 cur_tags = _parse_tags(row["tags"])
                 merged = list(cur_tags)
@@ -2403,7 +2494,7 @@ def file_paper(
 ) -> dict[str, Any]:
     """1-click Accept & File: applies metadata updates and moves binary atomically into Papers/<YYYY>/<Category>/."""
     if updates:
-        update_paper(who, paper_id, updates)
+        update_paper(who, paper_id, updates, principal=principal, _relocate_filed=False)
 
     if not who.uid or who.kind == "guest":
         raise PapersError(403, "Guests do not have access to Papers.")
@@ -2469,6 +2560,10 @@ def delete_paper(who: Who, paper_id: str, *, principal: Any = None) -> None:
                     unlink_path = resolved
         conn.execute("DELETE FROM papers WHERE id = ?", (paper_id,))
         conn.execute("DELETE FROM papers_fts WHERE paper_id = ?", (paper_id,))
+        try:
+            conn.execute("DELETE FROM papers_mail_items WHERE paper_id = ?", (paper_id,))
+        except sqlite3.OperationalError:
+            ignored("papers_store.delete_paper.no_mail_items_table")
     if unlink_path and not os.path.islink(unlink_path) and os.path.isfile(unlink_path):
         try:
             os.unlink(unlink_path)

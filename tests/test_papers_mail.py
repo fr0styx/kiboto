@@ -599,3 +599,51 @@ def test_papers_mail_routes_are_rate_limited(papers, imap, monkeypatch):
         assert tc.post("/api/papers/mail/accounts/b1/check").status_code == 200
     assert tc.post("/api/papers/mail/accounts/b1/check").status_code == 429
     rate_limit.reset()
+
+
+def test_remove_mailbox_mid_check_and_delete_paper_cleans_mail_items(papers, monkeypatch):
+    monkeypatch.setattr(mail, "_resolve_host", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(mail, "_check_sign_in", lambda cfg: None)
+    who = cs.Who("u-race", "adult", False)
+    box = mail.add_mailbox(
+        who,
+        {
+            "username": "race@example.com",
+            "host": "imap.example.com",
+            "port": 993,
+            "security": "tls",
+            "password": "pw",
+            "folder": "INBOX",
+        },
+    )
+    box_id = box["id"]
+    monkeypatch.setattr(mail, "_person", lambda uid: (who, "race", False))
+
+    def _look_and_delete(owner, row):
+        # Simulate mailbox removed while _look is running
+        mail.remove_mailbox(owner, box_id)
+        mail._remember(owner, box_id, "orphan-paper", {"from": "a@b.c", "subject": "hi", "date": "2026-01-01"})
+        return {"taken": 1, "skipped": 0}
+
+    monkeypatch.setattr(mail, "_look", _look_and_delete)
+    res = mail.check(box_id, who=who, now=1000.0)
+    assert res == {"busy": False, "mailbox": None}
+    assert mail._read("SELECT * FROM papers_mail_items WHERE mailbox_id = ?", (box_id,)) == []
+
+    # Now add a mailbox + paper + mail item and verify papers_store.delete_paper cleans papers_mail_items
+    box2 = mail.add_mailbox(
+        who,
+        {
+            "username": "race2@example.com",
+            "host": "imap.example.com",
+            "port": 993,
+            "security": "tls",
+            "password": "pw",
+            "folder": "INBOX",
+        },
+    )
+    paper, _ = store.upload_paper(who, filename="mail_doc.txt", content=b"mail text", scope="personal", auto_file=False)
+    mail._remember(who, box2["id"], paper["id"], {"from": "a@b.c", "subject": "bill", "date": "2026-02-01"})
+    assert mail._read("SELECT * FROM papers_mail_items WHERE paper_id = ?", (paper["id"],))
+    store.delete_paper(who, paper["id"])
+    assert mail._read("SELECT * FROM papers_mail_items WHERE paper_id = ?", (paper["id"],)) == []

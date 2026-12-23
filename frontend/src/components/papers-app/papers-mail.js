@@ -581,6 +581,10 @@ export function onSubmit(form, root) {
 
 /** Typing an address fills in its likely mail server while the server field is still empty. */
 export function onInput(target, root) {
+  if (target?.id === 'pml-host') {
+    delete target.dataset.guessed;
+    return true;
+  }
   if (target?.id !== 'pml-user') return false;
   const server = /** @type {HTMLInputElement | null} */ (root.querySelector('#pml-host'));
   if (server && (!server.value || server.dataset.guessed === '1')) {

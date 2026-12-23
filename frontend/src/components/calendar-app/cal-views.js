@@ -198,7 +198,8 @@ function agendaRow(e) {
 
 function taskRow(task, cals) {
   const cal = cals.get(task.calendar);
-  return html`<li class="calx-row is-task"><button type="button" class="calx-tick${task.done ? ' is-done' : ''}" role="checkbox" aria-checked="${task.done ? 'true' : 'false'}" data-calx-tick="${task.id}" aria-label="${task.title}">${task.done ? icon('check') : ''}</button><span class="calx-what"><span class="calx-what-t">${task.title}</span><span class="calx-what-s">${t('calx.task_in', 'Task · {cal}', { cal: calName(cal) })}</span></span></li>`;
+  const dis = cal?.can_change === false ? html` disabled` : '';
+  return html`<li class="calx-row is-task"><button type="button" class="calx-tick${task.done ? ' is-done' : ''}" role="checkbox" aria-checked="${task.done ? 'true' : 'false'}" data-calx-tick="${task.id}" aria-label="${task.title}"${dis}>${task.done ? icon('check') : ''}</button><span class="calx-what"><span class="calx-what-t">${task.title}</span><span class="calx-what-s">${t('calx.task_in', 'Task · {cal}', { cal: calName(cal) })}</span></span></li>`;
 }
 
 /** Day by day from `from`, for `days` days: events, then the tasks due that day. */

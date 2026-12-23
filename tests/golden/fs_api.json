@@ -1987,6 +1987,9 @@
   {
    "body": {
     "action": "copy",
+    "destinations": {
+     "<work>/a.txt": "<work>/sub/a.txt"
+    },
     "dirs": [
      "<work>/sub"
     ],
@@ -2003,6 +2006,9 @@
   {
    "body": {
     "action": "copy",
+    "destinations": {
+     "<work>/a.txt": "<work>/sub/a.txt"
+    },
     "dirs": [
      "<work>/sub"
     ],
@@ -2019,6 +2025,7 @@
   {
    "body": {
     "action": "copy",
+    "destinations": {},
     "dirs": [
      "<work>/sub"
     ],
@@ -2035,6 +2042,9 @@
   {
    "body": {
     "action": "copy",
+    "destinations": {
+     "<work>/a.txt": "<work>/sub/a.txt"
+    },
     "dirs": [
      "<work>/sub"
     ],
@@ -2051,6 +2061,9 @@
   {
    "body": {
     "action": "move",
+    "destinations": {
+     "<work>/renamed": "<work>/sub/renamed"
+    },
     "dirs": [
      "<work>",
      "<work>/sub"

@@ -10,7 +10,11 @@ const openPhotos = vi.fn();
 
 vi.mock('../api.js', () => ({ api: { get: apiGet, post: apiPost, put: apiPut, delete: vi.fn() } }));
 vi.mock('../signed-url.js', () => ({ SHORT_URL_SECS: 600, signedUrl: (u) => `${u}&kv=sig` }));
-vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
+vi.mock('../toast.js', () => ({ showToast: vi.fn(), showDangerConfirm: vi.fn((_t, _m, cb) => cb?.()) }));
+vi.mock('../route-access.js', () => ({
+  currentUser: () => ({ id: 'u1', username: 'alice', role_id: 'admin', scopes: ['*'] }),
+  canOpen: () => true,
+}));
 vi.mock('../components/dock.js', () => ({
   applyWindowSnap: vi.fn(),
   bringToFront: vi.fn(),

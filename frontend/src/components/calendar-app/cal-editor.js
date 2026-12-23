@@ -222,8 +222,17 @@ function repeatHtml(f, ro) {
       : f.ends === 'count'
         ? html`<input class="calx-in is-num" type="number" min="1" max="999" data-calx-field="count" value="${rep.count || 10}" aria-label="${t('calx.times', 'Times')}" data-i18n-aria-label="calx.times"${ro ? ' disabled' : ''} />`
         : '';
+  const unitLabel =
+    rep.freq === 'daily'
+      ? t('calx.unit_days', 'day(s)')
+      : rep.freq === 'weekly'
+        ? t('calx.unit_weeks', 'week(s)')
+        : rep.freq === 'monthly'
+          ? t('calx.unit_months', 'month(s)')
+          : t('calx.unit_years', 'year(s)');
   return html`<div class="calx-erow"><span class="calx-eic">${icon('repeat')}</span><div class="calx-efill">
     <div class="calx-line"><strong class="calx-rs">${repeatSentence({ ...rep, until: f.ends === 'until' ? rep.until : '', count: f.ends === 'count' ? rep.count : 0 })}</strong>${select}</div>
+    <div class="calx-line"><span class="calx-lab">${t('calx.every', 'Every')}</span><input class="calx-in is-num" type="number" min="1" max="99" data-calx-field="every" value="${rep.every || 1}" aria-label="${t('calx.every_n', 'Repeat interval')}" data-i18n-aria-label="calx.every_n"${ro ? ' disabled' : ''} /><span class="calx-lab">${unitLabel}</span></div>
     ${days}
     <div class="calx-line"><span class="calx-lab">${t('calx.ends', 'Ends')}</span><div class="calx-seg" role="group" aria-label="${t('calx.ends', 'Ends')}" data-i18n-aria-label="calx.ends">${seg('never', 'calx.never', 'Never')}${seg('until', 'calx.on_date', 'On a date')}${seg('count', 'calx.after_n', 'After a number of times')}</div>${endIn}</div>
     <p class="calx-hint">${t('calx.skip_hint', 'Skips school holidays? Take those dates out: right-click a date in the week.')}</p>
@@ -368,18 +377,21 @@ export function drawerHtml(state) {
         ${
           f.all_day
             ? html`<span class="calx-lab">${t('calx.to', 'to')}</span>${dateField('end_date', f.end_date, t('calx.last_day', 'Last day'), ro, f.date)}`
-            : html`<input class="calx-in is-time" type="time" data-calx-field="time" value="${f.time}" aria-label="${t('calx.from', 'From')}" data-i18n-aria-label="calx.from"${dis} /><span class="calx-lab">${t('calx.to', 'to')}</span><input class="calx-in is-time" type="time" data-calx-field="end_time" value="${f.end_time}" aria-label="${t('calx.until_time', 'Until')}" data-i18n-aria-label="calx.until_time"${dis} />`
+            : html`<input class="calx-in is-time" type="time" data-calx-field="time" value="${f.time}" aria-label="${t('calx.from', 'From')}" data-i18n-aria-label="calx.from"${dis} /><span class="calx-lab">${t('calx.to', 'to')}</span>${dateField('end_date', f.end_date, t('calx.end_day', 'End day'), ro, f.date, dayShort)}<input class="calx-in is-time" type="time" data-calx-field="end_time" value="${f.end_time}" aria-label="${t('calx.until_time', 'Until')}" data-i18n-aria-label="calx.until_time"${dis} />`
         }
         <span class="calx-swl is-end"><strong>${t('calx.all_day', 'All day')}</strong></span>${sw('all_day', f.all_day, t('calx.all_day', 'All day'), ro)}</div>
       <label class="calx-where">${icon('pin')}<input data-calx-field="location" maxlength="256" value="${f.location}" placeholder="${t('calx.where', 'Where')}" aria-label="${t('calx.where', 'Where')}" data-i18n-aria-label="calx.where"${dis} /></label>
     </div></div>`;
   const notes = html`<div class="calx-erow"><span class="calx-eic">${icon('note')}</span><div class="calx-efill"><textarea class="calx-in is-notes" data-calx-field="notes" rows="2" maxlength="4096" placeholder="${t('calx.notes_ph', 'Notes')}" aria-label="${t('calx.notes_ph', 'Notes')}" data-i18n-aria-label="calx.notes_ph"${dis}>${f.notes}</textarea>${filesHtml(f, ro, cal?.kind === 'shared')}</div></div>`;
   const repeats = Boolean(ev?.repeats);
+  const repeatChanged = Boolean(
+    repeats && draft.sent && JSON.stringify(draft.sent.repeat) !== JSON.stringify(bodyOf(f).repeat)
+  );
   const scope = (v, key, words) =>
     html`<button type="button" class="calx-seg-b${draft.scope === v ? ' is-on' : ''}" data-calx-scope="${v}" aria-pressed="${draft.scope === v ? 'true' : 'false'}">${t(key, words)}</button>`;
   const foot = ro
     ? html`<div class="calx-dft"><span class="calx-hint">${t('calx.look_only_why', 'You can look at this event but not change it.')}</span><button type="button" class="calx-btn is-primary" data-calx="save">${t('calx.done_b', 'Done')}</button></div>`
-    : html`${repeats ? html`<div class="calx-dft is-scope"><span class="calx-lab">${t('calx.save_for', 'Save the change for')}</span><div class="calx-seg" role="group" aria-label="${t('calx.save_for', 'Save the change for')}" data-i18n-aria-label="calx.save_for">${scope('one', 'calx.this_one', 'This one')}${scope('later', 'calx.this_later', 'This and later ones')}${scope('all', 'calx.all_of_them', 'All of them')}</div></div>` : ''}
+    : html`${repeats ? html`<div class="calx-dft is-scope"><span class="calx-lab">${t('calx.save_for', 'Save the change for')}</span><div class="calx-seg" role="group" aria-label="${t('calx.save_for', 'Save the change for')}" data-i18n-aria-label="calx.save_for">${scope('one', 'calx.this_one', 'This one')}${scope('later', 'calx.this_later', 'This and later ones')}${scope('all', 'calx.all_of_them', 'All of them')}</div>${repeatChanged ? html`<span class="calx-hint">${t('calx.repeat_scope_note', 'Repeat changes apply to the series.')}</span>` : ''}</div>` : ''}
       <div class="calx-dft">${ev ? html`<button type="button" class="calx-btn is-danger" data-calx="delete">${t('calx.delete', 'Delete')}</button><span class="calx-hint calx-grow">${t('calx.delete_note_30', 'Deleted events stay in Recently deleted for 30 days (up to 5,000 per person).')}</span>` : html`<span class="calx-grow"></span>`}
         <button type="button" class="calx-btn" data-calx="close-editor">${t('mw.cancel', 'Cancel')}</button>
         <button type="button" class="calx-btn is-primary" data-calx="save">${f.invitees.length || (f.outside || []).length ? t('calx.save_tell', 'Save and tell people') : t('calx.save', 'Save')}</button></div>`;
@@ -406,11 +418,22 @@ export function readField(el) {
     f.repeat.freq = v;
     f.repeat.custom = false; // another repeat chosen: the editor's own from now on
     if (v === 'weekly' && !f.repeat.days.length) f.repeat.days = [WEEKDAYS[(dateOf(f.date).getDay() + 6) % 7]];
+    if (draft.ev?.repeats && draft.scope === 'one') draft.scope = 'all';
     return true;
   }
-  if (name === 'until') f.repeat.until = v;
-  else if (name === 'count') f.repeat.count = Number(v) || 0;
-  else if (name === 'remind') {
+  if (name === 'every') {
+    f.repeat.every = Math.max(1, Math.min(99, Math.round(Number(v) || 1)));
+    f.repeat.custom = false;
+    if (draft.ev?.repeats && draft.scope === 'one') draft.scope = 'all';
+    return true;
+  }
+  if (name === 'until') {
+    f.repeat.until = v;
+    if (draft.ev?.repeats && draft.scope === 'one') draft.scope = 'all';
+  } else if (name === 'count') {
+    f.repeat.count = Number(v) || 0;
+    if (draft.ev?.repeats && draft.scope === 'one') draft.scope = 'all';
+  } else if (name === 'remind') {
     if (v === 'at') {
       draft.atEdit = [1, 2, 3, 4, 5, 6, 7].map((n) => `${n}d@09:00`).find((r) => !f.reminders.includes(r)) || '';
       if (draft.atEdit) setReminders(f, [...f.reminders, draft.atEdit]);
@@ -451,13 +474,22 @@ export function readField(el) {
     f.end_date = addDays(v, Math.max(days, 0));
     return true;
   } else if (name === 'time') {
-    const len = minutesOf(f.end_time) - minutesOf(f.time);
+    const dayDiff = Math.round((dateOf(f.end_date || f.date).getTime() - dateOf(f.date).getTime()) / 86400000);
+    const len = dayDiff * 1440 + minutesOf(f.end_time) - minutesOf(f.time);
     f.time = v;
     if (len > 0) {
-      const m = Math.min(minutesOf(v) + len, 23 * 60 + 59);
-      f.end_time = `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-      const end = el.closest('[data-calx-drawer]')?.querySelector('[data-calx-field="end_time"]');
-      if (end) /** @type {HTMLInputElement} */ (end).value = f.end_time;
+      const totalEnd = minutesOf(v) + len;
+      const addD = Math.floor(totalEnd / 1440);
+      const rem = totalEnd % 1440;
+      f.end_date = addDays(f.date, addD);
+      f.end_time = `${pad(Math.floor(rem / 60))}:${pad(rem % 60)}`;
+      return true;
+    }
+  } else if (name === 'end_time') {
+    f.end_time = v;
+    if (!f.all_day && v && f.time && v < f.time && (f.end_date || f.date) === f.date) {
+      f.end_date = addDays(f.date, 1);
+      return true;
     }
   } else f[name] = v;
   return name === 'until' || name === 'count' || name === 'end_date';
@@ -487,10 +519,12 @@ export function clickInDrawer(el) {
     f.repeat.days = on
       ? f.repeat.days.filter((x) => x !== d.calxWd)
       : WEEKDAYS.filter((x) => x === d.calxWd || f.repeat.days.includes(x));
+    if (draft.ev?.repeats && draft.scope === 'one') draft.scope = 'all';
   } else if (d.calxEnds) {
     f.ends = d.calxEnds;
     if (f.ends === 'until' && !f.repeat.until) f.repeat.until = addDays(f.date, 90);
     if (f.ends === 'count' && !f.repeat.count) f.repeat.count = 10;
+    if (draft.ev?.repeats && draft.scope === 'one') draft.scope = 'all';
   } else if (d.calxUnremind) f.reminders = f.reminders.filter((m) => String(m) !== d.calxUnremind);
   else if (d.calxAtedit) draft.atEdit = draft.atEdit === d.calxAtedit ? '' : d.calxAtedit;
   else if (d.calxUninvite) f.invitees = f.invitees.filter((i) => i.user !== d.calxUninvite);
@@ -537,8 +571,13 @@ export async function saveDraft() {
   const f = draft.form;
   if (ev && !ev.can_change) {
     if (Boolean(ev.notify_me) === Boolean(f.notify_me)) return true;
-    await api.patch(`/api/calendar/events/${encodeURIComponent(ev.id)}`, { notify_me: f.notify_me });
-    return true;
+    try {
+      await api.patch(`/api/calendar/events/${encodeURIComponent(ev.id)}`, { notify_me: f.notify_me });
+      return true;
+    } catch (err) {
+      showToast(said(err), 'error');
+      return false;
+    }
   }
   // an address typed but not yet taken (the Save click came before its change)
   const pending = /** @type {HTMLInputElement | null} */ (
@@ -557,7 +596,8 @@ export async function saveDraft() {
     else {
       const change = changedBody(draft.sent, body);
       if (!Object.keys(change).length) return true; // nothing changed: nothing to send
-      const q = ev.repeats && draft.occ ? `?scope=${draft.scope}&occ=${draft.occ}` : '';
+      const saveScope = ev.repeats && 'repeat' in change && draft.scope === 'one' ? 'all' : draft.scope;
+      const q = ev.repeats && draft.occ ? `?scope=${saveScope}&occ=${draft.occ}` : '';
       await api.patch(`/api/calendar/events/${encodeURIComponent(ev.id)}${q}`, { ...change, version: ev.version });
     }
     return true;
@@ -571,10 +611,17 @@ export async function saveDraft() {
 export async function deleteDraft() {
   const ev = draft.ev;
   if (!ev) return false;
-  const q = ev.repeats && draft.occ ? `?scope=${draft.scope}&occ=${draft.occ}` : '';
+  const isRepeating = Boolean(ev.repeats && draft.occ);
+  const q = isRepeating ? `?scope=${draft.scope}&occ=${draft.occ}` : '';
   try {
     await api.delete(`/api/calendar/events/${encodeURIComponent(ev.id)}${q}`);
-    showToast(t('calx.deleted_toast', 'Deleted. It stays in Recently deleted for 30 days.'), 'info');
+    if (isRepeating && draft.scope === 'one') {
+      showToast(t('calx.deleted_one_toast', 'Removed this occurrence.'), 'info');
+    } else if (isRepeating && draft.scope === 'later') {
+      showToast(t('calx.deleted_later_toast', 'Ended repeating series from this date.'), 'info');
+    } else {
+      showToast(t('calx.deleted_toast', 'Deleted. It stays in Recently deleted for 30 days.'), 'info');
+    }
     return true;
   } catch (err) {
     showToast(said(err), 'error');

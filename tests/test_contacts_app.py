@@ -276,11 +276,11 @@ async def test_atomic_merge_with_secondary_photo_vcf4_import_export_and_birthday
         "END:VCARD\r\n"
     )
     imp = await api.import_contacts_vcf("contacts", api.ImportVcfRequest(vcf=vcf_payload), principal=alice)
-    assert imp == {"imported": 4, "skipped": 0, "errors": 1}
+    assert imp == {"imported": 4, "skipped": 0, "errors": 1, "truncated": False, "total_found": 5}
 
     # Re-importing exact UIDs skips all 4 cleanly
     imp2 = await api.import_contacts_vcf("contacts", api.ImportVcfRequest(vcf=vcf_payload), principal=alice)
-    assert imp2 == {"imported": 0, "skipped": 4, "errors": 1}
+    assert imp2 == {"imported": 0, "skipped": 4, "errors": 1, "truncated": False, "total_found": 5}
 
     # Duplicate finder detects BOTH same_email (Linus) and same_phone (503-555-0202) clusters
     dups = await api.get_duplicate_contacts("contacts", principal=alice)
@@ -623,11 +623,11 @@ async def test_csv_import_google_outlook_generic_and_formula_safe_export(isolate
         "Work,1 Navy Way,Arlington,1906-12-09,* myContacts ::: * starred ::: Pioneers ::: Friends,COBOL\r\n"
     )
     g_res = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=google_csv), principal=alice)
-    assert g_res == {"imported": 1, "skipped": 0, "errors": 0, "format": "google"}
+    assert g_res == {"imported": 1, "skipped": 0, "errors": 0, "format": "google", "truncated": False, "total_found": 1}
 
     # Re-importing same CSV deduplicates cleanly
     g_dup = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=google_csv), principal=alice)
-    assert g_dup == {"imported": 0, "skipped": 1, "errors": 0, "format": "google"}
+    assert g_dup == {"imported": 0, "skipped": 1, "errors": 0, "format": "google", "truncated": False, "total_found": 1}
 
     ov = await api.get_contacts_overview(principal=alice)
     grace = next(c for c in ov["contacts"] if c["fn"] == "Grace Hopper")
@@ -641,7 +641,14 @@ async def test_csv_import_google_outlook_generic_and_formula_safe_export(isolate
         "Alan,Turing,Bletchley,Cryptanalyst,alan@example.org,+44 20 7946 0958,10 Park,London,Math;History\r\n"
     )
     o_res = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=outlook_csv), principal=alice)
-    assert o_res == {"imported": 1, "skipped": 0, "errors": 0, "format": "outlook"}
+    assert o_res == {
+        "imported": 1,
+        "skipped": 0,
+        "errors": 0,
+        "format": "outlook",
+        "truncated": False,
+        "total_found": 1,
+    }
 
     # 3. Generic CSV with MM/DD/YYYY birthday + formula-injection test contact
     generic_csv = (
@@ -650,7 +657,14 @@ async def test_csv_import_google_outlook_generic_and_formula_safe_export(isolate
         "+FormulaName,plus@example.org,+1+1,,\tTabFormula\r\n"
     )
     gen_res = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=generic_csv), principal=alice)
-    assert gen_res == {"imported": 2, "skipped": 0, "errors": 0, "format": "generic"}
+    assert gen_res == {
+        "imported": 2,
+        "skipped": 0,
+        "errors": 0,
+        "format": "generic",
+        "truncated": False,
+        "total_found": 2,
+    }
 
     # Export CSV: verify headers, nosniff, formula-injection prefixing, and valid +phone NOT prefixed
     exp = await api.export_contacts_csv("contacts", principal=alice)
@@ -781,11 +795,25 @@ async def test_edge_cases_csv_errors_caps_favorites_bulk_and_v4_photo(isolated: 
 
     # Empty CSV (whitespace only) & blank rows with trailing commas ignored cleanly
     empty_res = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv="   \r\n"), principal=alice)
-    assert empty_res == {"imported": 0, "skipped": 0, "errors": 0, "format": "generic"}
+    assert empty_res == {
+        "imported": 0,
+        "skipped": 0,
+        "errors": 0,
+        "format": "generic",
+        "truncated": False,
+        "total_found": 0,
+    }
 
     trailing_csv = "Name,Email\r\n,,,\r\nAda,ada@example.org\r\n"
     tr_res = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=trailing_csv), principal=alice)
-    assert tr_res == {"imported": 1, "skipped": 0, "errors": 0, "format": "generic"}
+    assert tr_res == {
+        "imported": 1,
+        "skipped": 0,
+        "errors": 0,
+        "format": "generic",
+        "truncated": False,
+        "total_found": 1,
+    }
 
     # CSV >10 MB cap rejected with 413
     with pytest.raises(ct.Refused) as exc_big:
@@ -796,6 +824,8 @@ async def test_edge_cases_csv_errors_caps_favorites_bulk_and_v4_photo(isolated: 
     lines_505 = ["Name,Email"] + [f"User {i},u{i}@example.org" for i in range(505)]
     cap_res = svc.import_csv(who, "contacts", "\r\n".join(lines_505))
     assert cap_res["imported"] == svc.MAX_IMPORT_CARDS
+    assert cap_res["truncated"] is True
+    assert cap_res["total_found"] == 505
 
     # Favorite toggle False + 404 on nonexistent card + 400 on traversal name
     created = await api.create_contact("contacts", api.ContactWrite(fn="Fav Target"), principal=alice)
@@ -868,3 +898,41 @@ async def test_edge_cases_csv_errors_caps_favorites_bulk_and_v4_photo(isolated: 
             {"fn": "V4 Bound", "photo_action": "set", "photo_data_url": f"data:image/jpeg;base64,{b64_near_cap}"},
             existing_text=v4_card,
         )
+
+
+@pytest.mark.asyncio
+async def test_batch_b_contacts_phone_dedup_search_bday_raw_export(isolated: Path):
+    alice = _person("u-alice")
+    who = api._who_or_403(alice)
+
+    # 1. DD/MM/YYYY unambiguous when A > 12, and day_first hint when ambiguous
+    assert svc._normalize_bday("25/12/1990") == "1990-12-25"
+    assert svc._normalize_bday("05/06/1990", day_first=True) == "1990-06-05"
+    assert svc._normalize_bday("05/06/1990", day_first=False) == "1990-05-06"
+
+    # 2. Phone merge deduplicates formatted vs unformatted numbers by last 10 digits
+    c1 = await api.create_contact(
+        "contacts",
+        api.ContactWrite(fn="Sam Phone", phones=[api.TypedValue(type="cell", value="+1 (555) 123-4567")]),
+        principal=alice,
+    )
+    c2 = await api.create_contact(
+        "contacts",
+        api.ContactWrite(fn="Sam Phone", phones=[api.TypedValue(type="home", value="5551234567")]),
+        principal=alice,
+    )
+    merged = svc.merge_contacts(who, "contacts", c1["contact"]["name"], c2["contact"]["name"])
+    assert len(merged["phones"]) == 1
+
+    # 3. Unformatted digit query matches formatted phone number in filter_contacts
+    hits = svc.list_contacts(who, book="contacts", query="5551234567")
+    assert any(h["name"] == c1["contact"]["name"] for h in hits)
+
+    # 4. Raw lossless single-contact export via /export-selected?raw=1 preserves UID
+    raw_resp = await api.export_selected_contacts(
+        api.ExportSelectedRequest(items=[api.BulkContactItem(book="contacts", name=c1["contact"]["name"])]),
+        raw=True,
+        principal=alice,
+    )
+    assert raw_resp.media_type == "text/vcard; charset=utf-8"
+    assert "UID:" in raw_resp.body.decode("utf-8")

@@ -282,7 +282,7 @@ async def test_access_control_isolation_guest_kid_admin(isolated: Path):
     kid_dl = await api.download_paper(hh_id, inline=True, principal=kid)
     assert kid_dl.headers["x-content-type-options"] == "nosniff"
     assert "inline" in kid_dl.headers["content-disposition"]
-    assert kid_dl.headers["content-security-policy"] == "sandbox"
+    assert kid_dl.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'self'; object-src 'self'"
 
     with pytest.raises(HTTPException) as exc_kid_up:
         await api.upload_paper(
@@ -1627,3 +1627,84 @@ async def test_r2_security_acl_temp_zip_and_edge_regressions(isolated: Path, mon
             )
         assert exc_race.value.status_code == 409
     assert set(Path(store.INBOX_DIR).iterdir()) == inbox_before
+
+
+@pytest.mark.asyncio
+async def test_batch_b_relocate_csp_hints_pagination_and_import_file(isolated: Path, monkeypatch):
+    share_root = isolated
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [str(share_root)])
+    alice = _person("u-alice", role="share_user", scopes=["shares:read", "shares:user_write"])
+    bob = _person("u-bob", role="share_user", scopes=["shares:read", "shares:user_write"])
+    alice_who = store.Who(alice.user_id, "adult", False)
+
+    # 1. Personal -> Household move on a filed paper relocates the file on disk & updates paths
+    up = await api.upload_paper(
+        request=_multipart_request(
+            "electric.pdf", _make_pdf_bytes(1), content_type="application/pdf", scope="personal"
+        ),
+        principal=alice,
+    )
+    pid = up["paper"]["id"]
+    filed = await api.file_paper(
+        pid, api.PaperMetadataUpdate(category="Utilities", doc_date="2026-03-10"), principal=alice
+    )
+    old_stored = store.get_download_info(alice_who, pid, principal=alice)[0]
+    assert Path(old_stored).is_file()
+
+    # Change category + scope -> household -> file moves on disk and Bob can download it
+    moved = await api.update_paper(
+        pid,
+        api.PaperMetadataUpdate(scope="household", category="Taxes", doc_date="2025-11-01"),
+        principal=alice,
+    )
+    new_stored = store.get_download_info(alice_who, pid, principal=alice)[0]
+    assert new_stored != old_stored
+    assert Path(new_stored).is_file()
+    assert not Path(old_stored).exists()
+    assert "Papers/2025/Taxes/" in moved["paper"]["display_path"]
+    bob_dl = await api.download_paper(pid, inline=True, principal=bob)
+    assert bob_dl.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'self'; object-src 'self'"
+
+    # 2. Inline non-PDF/non-image (e.g. .txt) still gets strict sandbox CSP
+    up_txt = await api.upload_paper(
+        request=_multipart_request("note.txt", b"plain text note", content_type="text/plain", scope="personal"),
+        principal=alice,
+    )
+    txt_dl = await api.download_paper(up_txt["paper"]["id"], inline=True, principal=alice)
+    assert txt_dl.headers["content-security-policy"] == "sandbox"
+
+    # 3. Email hints recompute suggested_path using hinted doc_date
+    hinted, _ = store.upload_paper(
+        alice_who,
+        filename="scan.pdf",
+        content=_make_pdf_bytes(1),
+        content_type="application/pdf",
+        scope="personal",
+        allow_duplicate=True,
+        hints={"sender": "City Water", "doc_date": "2024-07-15"},
+        auto_file=False,
+    )
+    assert hinted["doc_date"] == "2024-07-15"
+    assert hinted["suggested_path"].startswith("Papers/2024/")
+
+    # 4. Pagination returns total, limit, offset, has_more
+    page1 = await api.list_papers(view="all", scope="all", limit=2, offset=0, principal=alice)
+    assert page1["total"] >= 3
+    assert len(page1["items"]) == 2
+    assert page1["has_more"] is True
+    page2 = await api.list_papers(view="all", scope="all", limit=2, offset=2, principal=alice)
+    assert len(page2["items"]) >= 1
+    assert {p["id"] for p in page1["items"]}.isdisjoint({p["id"] for p in page2["items"]})
+
+    # 5. import-file imports a readable file on disk into Papers
+    import backend.services.path_access as pa
+
+    monkeypatch.setattr(pa, "check_user_path_access", lambda path, principal, write=False: None)
+    src_file = share_root / "incoming_bill.pdf"
+    src_file.write_bytes(_make_pdf_bytes(2))
+    imp = await api.import_paper_from_file(
+        api.PaperImportFileRequest(path=str(src_file), scope="personal", allow_duplicate=True),
+        principal=alice,
+    )
+    assert imp["paper"]["original_filename"] == "incoming-bill.pdf"
+    assert imp["paper"]["page_count"] == 2

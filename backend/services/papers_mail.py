@@ -105,6 +105,7 @@ SCHEMA: tuple[str, ...] = (
 
 _WRITE = threading.Lock()
 _BUSY: set[str] = set()  # mailboxes being looked at now (the scheduler and Check now never overlap)
+_REMOVING: set[str] = set()
 _BUSY_LOCK = threading.Lock()
 
 
@@ -422,9 +423,15 @@ def change_mailbox(who: Who, box_id: str, data: dict[str, Any]) -> dict[str, Any
 def remove_mailbox(who: Who, box_id: str) -> None:
     """Forgets a mailbox and its password; the papers it brought stay, without their mail note."""
     _own(who, box_id)
-    with _writing() as conn:
-        conn.execute("DELETE FROM papers_mailboxes WHERE id = ? AND owner_id = ?", (box_id, who.uid))
-        conn.execute("DELETE FROM papers_mail_items WHERE mailbox_id = ? AND owner_id = ?", (box_id, who.uid))
+    with _BUSY_LOCK:
+        _REMOVING.add(box_id)
+    try:
+        with _writing() as conn:
+            conn.execute("DELETE FROM papers_mailboxes WHERE id = ? AND owner_id = ?", (box_id, who.uid))
+            conn.execute("DELETE FROM papers_mail_items WHERE mailbox_id = ? AND owner_id = ?", (box_id, who.uid))
+    finally:
+        with _BUSY_LOCK:
+            _REMOVING.discard(box_id)
     logger.info("[Papers] mailbox %s removed", box_id)
 
 
@@ -775,7 +782,15 @@ def take_mail(who: Who, box_id: str, raw: bytes, max_bytes: int) -> dict[str, in
 def _remember(who: Who, box_id: str, paper_id: str, note: dict[str, str]) -> None:
     if not paper_id:
         return
+    with _BUSY_LOCK:
+        if box_id in _REMOVING:
+            return
     with _writing() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM papers_mailboxes WHERE id = ? AND owner_id = ?", (box_id, who.uid)
+        ).fetchone()
+        if not exists:
+            return
         conn.execute(
             """INSERT OR REPLACE INTO papers_mail_items (paper_id, mailbox_id, owner_id, mail_from, subject, mail_date,
                    taken_at) VALUES (?, ?, ?, ?, ?, ?, ?)""",
@@ -841,7 +856,7 @@ def check(box_id: str, who: Who | None = None, now: float | None = None) -> dict
     """Looks at one mailbox now (the scheduler, or its person's Check now, which resumes a paused one).
     Returns the mailbox as the page shows it, with "busy" when a look is already running."""
     with _BUSY_LOCK:
-        if box_id in _BUSY:
+        if box_id in _BUSY or box_id in _REMOVING:
             return {"busy": True}
         _BUSY.add(box_id)
     try:
@@ -875,19 +890,21 @@ def _check(box_id: str, who: Who | None, now: float) -> dict[str, Any]:
                        taken = taken + ?, last_taken = ?, last_skipped = ? WHERE id = ?""",
                 (now, now, counts["taken"], counts["taken"], counts["skipped"], box_id),
             )
-    return {"busy": False, "mailbox": _public(_read("SELECT * FROM papers_mailboxes WHERE id = ?", (box_id,))[0])}
+    after = _read("SELECT * FROM papers_mailboxes WHERE id = ?", (box_id,))
+    return {"busy": False, "mailbox": _public(after[0]) if after else None}
 
 
 def _failed(row: sqlite3.Row, code: str, now: float, username: str) -> None:
     fails = int(row["fails"]) + 1
     pauses = fails >= PAUSE_AFTER and not bool(row["paused"])
     with _writing() as conn:
-        conn.execute(
+        cur = conn.execute(
             "UPDATE papers_mailboxes SET fails = ?, problem = ?, last_check_at = ?, paused = ? WHERE id = ?",
             (fails, code, now, int(fails >= PAUSE_AFTER), str(row["id"])),
         )
+        updated = cur.rowcount > 0
     logger.info("[Papers] mailbox %s: look failed (%s), %d in a row", str(row["id"]), code, fails)
-    if pauses:
+    if pauses and updated:
         tell_paused(username, str(row["username"]))
 
 

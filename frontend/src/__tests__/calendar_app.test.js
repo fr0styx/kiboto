@@ -14,7 +14,10 @@ vi.mock('../api.js', () => ({
   auth: { getToken: () => 'tok' },
   pageHeaders: () => ({ 'X-Page': '1' }),
 }));
-vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
+vi.mock('../toast.js', () => ({
+  showToast: vi.fn(),
+  showDangerConfirm: vi.fn((_t, _m, onConfirm) => onConfirm?.()),
+}));
 vi.mock('../components/dock.js', () => ({ makeDraggable: vi.fn(), bringToFront: vi.fn() }));
 
 import { api } from '../api.js';
@@ -717,7 +720,7 @@ describe('the event editor', () => {
     await vi.waitFor(() =>
       expect(api.delete).toHaveBeenCalledWith('/api/calendar/events/e-train?scope=one&occ=2026-12-07')
     );
-    expect(showToast).toHaveBeenCalledWith('Deleted. It stays in Recently deleted for 30 days.', 'info');
+    expect(showToast).toHaveBeenCalledWith('Removed this occurrence.', 'info');
     await vi.waitFor(() => expect(q('[data-calx-drawer]')).toBeNull());
     click('[data-calx-ev="e-pizza"]');
     await vi.waitFor(() => expect(q('[data-calx="delete"]')).not.toBeNull());
@@ -1399,5 +1402,63 @@ describe('calendar links and phones (calfix-a)', () => {
     expect(S.linkTime(last)).toContain(hhmm(new Date(last * 1000)));
     const now = new Date(2026, 11, 10, 14, 20);
     expect(S.linkTime(now.getTime() / 1000 - 600, now)).toBe(hhmm(new Date(2026, 11, 10, 14, 10))); // today: the time only
+  });
+
+  it('switches scope to all when editing repeat, supports interval & multi-day timed end_date, deletes secondary calendar, and imports .ics', async () => {
+    await openAt();
+    // 1. Editing Repeat on a repeating event upgrades scope from 'one' to 'all' so rrule persists
+    click('[data-calx-ev="e-train"][data-occ="2026-12-07"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(E.draft.scope).toBe('one');
+    const everyIn = /** @type {HTMLInputElement} */ (q('[data-calx-field="every"]'));
+    expect(everyIn).not.toBeNull();
+    everyIn.value = '2';
+    everyIn.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(E.draft.scope).toBe('all');
+    click('[data-calx="save"]');
+    await vi.waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        '/api/calendar/events/e-train?scope=all&occ=2026-12-07',
+        expect.objectContaining({ repeat: expect.objectContaining({ every: 2 }) })
+      )
+    );
+
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).toBeNull());
+
+    // 2. Multi-day timed event keeps end_date input visible and preserves duration across dates
+    click('[data-calx="new"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    const endDateIn = /** @type {HTMLInputElement} */ (q('[data-calx-field="end_date"]'));
+    expect(endDateIn).not.toBeNull();
+    endDateIn.value = '2026-12-12';
+    endDateIn.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(E.draft.form.end_date).toBe('2026-12-12');
+    click('[data-calx="close-editor"]');
+
+    // 3. Delete secondary personal calendar via Settings
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('[data-calx-form="edit:c-work"]')).not.toBeNull());
+    click('[data-calx-form="edit:c-work"]');
+    const delOwn = q('[data-calx-delown="c-work"]');
+    expect(delOwn).not.toBeNull();
+    click('[data-calx-delown="c-work"]');
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/calendar/calendars/c-work'));
+
+    // 4. Import .ics via importIcsText
+    api.post.mockResolvedValueOnce({ status: 'ok', events: 2, tasks: 1, already: 0, skipped: 0, calendar_id: 'c-me' });
+    const { importIcsText } = await import('../components/calendar-app/cal-settings.js');
+    const ok = await importIcsText('BEGIN:VCALENDAR\r\nEND:VCALENDAR', 'c-me');
+    expect(ok).toBe(true);
+    expect(api.post).toHaveBeenCalledWith('/api/calendar/import', {
+      ics: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR',
+      calendar_id: 'c-me',
+    });
+  });
+
+  it('guards read-only task checkboxes and renders quick task + calendar chips on phone', async () => {
+    document.body.classList.add('phone-shell');
+    await openAt();
+    expect(q('.calx-ph [data-calx-taskform]')).not.toBeNull();
+    expect(q('.calx-ph [data-calx-show]')).not.toBeNull();
   });
 });

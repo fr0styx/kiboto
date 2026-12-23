@@ -194,6 +194,8 @@ let _editingOcr = false;
 let _ocrDraft = null;
 /** @type {Set<string>} */
 let _mergeIds = new Set();
+let _total = 0;
+let _loadingMore = false;
 let _uploading = false;
 let _dragOver = false;
 let _busy = false;
@@ -374,7 +376,7 @@ function syncWindowClasses() {
   win.classList.toggle('is-filters-open', _filtersOpen);
 }
 
-async function loadList({ preserveSelectedId = '' } = {}) {
+async function loadList({ preserveSelectedId = '', append = false } = {}) {
   if (_tab === 'summary') {
     await loadSummary();
     return;
@@ -388,10 +390,23 @@ async function loadList({ preserveSelectedId = '' } = {}) {
     return;
   }
   const seq = ++_reqSeq;
+  if (append) {
+    _loadingMore = true;
+    renderList();
+  }
   try {
-    const res = await api.get(`/api/papers?${listParams()}`);
+    const baseQs = listParams();
+    const offsetQs = append ? `&offset=${_papers.length}` : '';
+    const res = await api.get(`/api/papers?${baseQs}${offsetQs}`);
     if (seq !== _reqSeq || !isOpen()) return;
-    _papers = Array.isArray(res?.items) ? res.items : [];
+    const incoming = Array.isArray(res?.items) ? res.items : [];
+    if (append) {
+      const seen = new Set(_papers.map((p) => p.id));
+      _papers = [..._papers, ...incoming.filter((p) => !seen.has(p.id))];
+    } else {
+      _papers = incoming;
+    }
+    _total = Number.isFinite(Number(res?.total)) ? Number(res.total) : _papers.length;
     _counts = {
       all: 0,
       inbox: 0,
@@ -435,9 +450,11 @@ async function loadList({ preserveSelectedId = '' } = {}) {
   } catch (err) {
     if (seq !== _reqSeq || !isOpen()) return;
     _errorMsg = (err && err.message) || t('ppr.load_failed', 'Could not load papers.');
+  } finally {
+    _loadingMore = false;
   }
   renderAll();
-  if (_selectedId) {
+  if (_selectedId && !append) {
     await loadDetail(_selectedId);
   }
 }
@@ -1488,6 +1505,11 @@ function renderHeader() {
       countEl.textContent = t('ppr.doc_count', '{count, plural, one {# document} other {# documents}}', {
         count: Number(_summary?.total_docs || 0),
       });
+    } else if (_total > _papers.length) {
+      countEl.textContent = t('ppr.showing_of', 'Showing {shown} of {total}', {
+        shown: formatNumber(_papers.length),
+        total: formatNumber(_total),
+      });
     } else {
       countEl.textContent = t('ppr.doc_count', '{count, plural, one {# document} other {# documents}}', {
         count: _papers.length,
@@ -1499,7 +1521,8 @@ function renderHeader() {
     const hideCsv = toolTab();
     csvLink.hidden = hideCsv;
     if (!hideCsv) {
-      csvLink.href = signedUrl(`/api/papers/export.csv?${listParams()}`, SHORT_URL_SECS);
+      csvLink.dataset.pprSignedPath = `/api/papers/export.csv?${listParams()}`;
+      csvLink.setAttribute('href', '#');
     }
   }
   const viewWrap = document.getElementById('ppr-view-seg');
@@ -1927,7 +1950,7 @@ function renderSummaryCanvas(listEl) {
   );
   const csvQs = new URLSearchParams({ scope: _scope });
   if (_summaryYear) csvQs.set('year', _summaryYear);
-  const csvHref = signedUrl(`/api/papers/export.csv?${csvQs.toString()}`, SHORT_URL_SECS);
+  const csvPath = `/api/papers/export.csv?${csvQs.toString()}`;
 
   listEl.innerHTML = html`<div class="ppr-summary-wrap">
     <div class="ppr-summary-controls">
@@ -1947,7 +1970,7 @@ function renderSummaryCanvas(listEl) {
           </button>`
         )}
       </div>
-      <a class="ppr-btn is-sm" href="${csvHref}" download="kiboto-papers-export.csv">
+      <a class="ppr-btn is-sm" href="#" data-ppr-signed-path="${csvPath}" download="kiboto-papers-export.csv">
         ${iconSvg('download')}
         <span>${t('ppr.export_csv', 'Export CSV')}</span>
       </a>
@@ -2284,7 +2307,28 @@ function renderList() {
           </button>
         </div>`;
       })}
-    </div>`;
+    </div>
+    ${
+      _total > _papers.length
+        ? html`<div class="ppr-load-more-row">
+            <span class="ppr-load-more-count">
+              ${t('ppr.showing_of', 'Showing {shown} of {total}', {
+                shown: formatNumber(_papers.length),
+                total: formatNumber(_total),
+              })}
+            </span>
+            <button
+              type="button"
+              class="ppr-btn is-sm"
+              data-ppr-act="load-more"
+              title="${_loadingMore ? t('ppr.loading_more', 'Loading…') : t('ppr.load_more', 'Load more')}"
+              ${_loadingMore ? raw('disabled') : raw('')}
+            >
+              ${_loadingMore ? t('ppr.loading_more', 'Loading…') : t('ppr.load_more', 'Load more')}
+            </button>
+          </div>`
+        : ''
+    }`;
     return;
   }
 
@@ -2382,7 +2426,28 @@ function renderList() {
         })}
       </tbody>
     </table>
-  </div>`;
+  </div>
+  ${
+    _total > _papers.length
+      ? html`<div class="ppr-load-more-row">
+          <span class="ppr-load-more-count">
+            ${t('ppr.showing_of', 'Showing {shown} of {total}', {
+              shown: formatNumber(_papers.length),
+              total: formatNumber(_total),
+            })}
+          </span>
+          <button
+            type="button"
+            class="ppr-btn is-sm"
+            data-ppr-act="load-more"
+            title="${_loadingMore ? t('ppr.loading_more', 'Loading…') : t('ppr.load_more', 'Load more')}"
+            ${_loadingMore ? raw('disabled') : raw('')}
+          >
+            ${_loadingMore ? t('ppr.loading_more', 'Loading…') : t('ppr.load_more', 'Load more')}
+          </button>
+        </div>`
+      : ''
+  }`;
   const tableWrap = /** @type {HTMLElement | null} */ (listEl.querySelector('.ppr-table-wrap'));
   if (tableWrap) _stopTableScroll = watchSideScroll(tableWrap);
 }
@@ -2616,10 +2681,12 @@ function renderDetail() {
   const pct = Math.round(Number(p.confidence || 0) * 100);
   const exp = expiryBadge(p);
   const tint = catTint(p.category);
-  const dlHref = signedUrl(`/api/papers/${encodeURIComponent(p.id)}/download`, SHORT_URL_SECS);
-  const previewHref = signedUrl(`/api/papers/${encodeURIComponent(p.id)}/download?inline=1`, SHORT_URL_SECS);
+  const dlPath = `/api/papers/${encodeURIComponent(p.id)}/download`;
+  const previewPath = `/api/papers/${encodeURIComponent(p.id)}/download?inline=1`;
   const tagsVal = Array.isArray(p.tags) ? p.tags.join(', ') : '';
   const ocrText = typeof p.ocr_text === 'string' ? p.ocr_text : p.ocr_preview || '';
+  const isImageOrPdf = Boolean(p.is_pdf || String(p.mime_type || '').startsWith('image/'));
+  const noEmbeddedText = !ocrText.trim() && isImageOrPdf;
   const cats = _allCategories.includes(p.category) ? _allCategories : [..._allCategories, p.category];
   const hhScopeDisabled = !_settings.can_write_household && p.scope !== 'household';
   const dups = Array.isArray(p.duplicates) ? p.duplicates : [];
@@ -2687,11 +2754,22 @@ function renderDetail() {
     }
 
     <div class="ppr-sheet-actions">
-      <a class="ppr-btn is-sm" href="${previewHref}" target="_blank" rel="noopener noreferrer">
+      <a
+        class="ppr-btn is-sm"
+        href="#"
+        data-ppr-signed-path="${previewPath}"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
         ${iconSvg('eye')}
         <span>${t('ppr.preview_btn', 'Preview')}</span>
       </a>
-      <a class="ppr-btn is-sm" href="${dlHref}" download="${p.original_filename}">
+      <a
+        class="ppr-btn is-sm"
+        href="#"
+        data-ppr-signed-path="${dlPath}"
+        download="${p.original_filename}"
+      >
         ${iconSvg('download')}
         <span>${t('ppr.download_btn', 'Download')}</span>
       </a>
@@ -2699,6 +2777,7 @@ function renderDetail() {
         type="button"
         class="ppr-btn is-sm"
         data-ppr-act="ask-kib"
+        data-ppr-paper-id="${p.id}"
         title="${t('ppr.ask_kib_title', 'Open Ask Kib to ask questions about your paperwork')}"
       >
         <svg class="ic ppr-ic" aria-hidden="true"><use href="#i-kib" /></svg>
@@ -2796,6 +2875,7 @@ function renderDetail() {
             id="ppr-f-amount"
             class="ppr-input"
             type="number"
+            min="0"
             step="0.01"
             value="${p.amount !== null && p.amount !== undefined ? String(p.amount) : ''}"
             ${editBlocked ? raw('disabled') : raw('')}
@@ -2807,7 +2887,7 @@ function renderDetail() {
             id="ppr-f-currency"
             class="ppr-input"
             type="text"
-            maxlength="4"
+            maxlength="8"
             value="${p.currency || ''}"
             ${editBlocked ? raw('disabled') : raw('')}
           />
@@ -3051,7 +3131,11 @@ function renderDetail() {
               aria-label="${t('ppr.ocr_heading', 'Indexed text (OCR)')}"
               ${editBlocked ? raw('disabled') : raw('')}
             >${_ocrDraft !== null ? _ocrDraft : ocrText}</textarea>`
-          : html`<pre class="ppr-ocr-pre">${ocrText.trim() || t('ppr.ocr_empty', 'No extracted text stored for this document.')}</pre>`
+          : html`${
+              noEmbeddedText
+                ? html`<p class="ppr-ocr-notice" role="status">${t('ppr.ocr_no_embedded', 'No embedded text found — edit notes or text below')}</p>`
+                : ''
+            }<pre class="ppr-ocr-pre">${ocrText.trim() || (noEmbeddedText ? t('ppr.ocr_no_embedded', 'No embedded text found — edit notes or text below') : t('ppr.ocr_empty', 'No extracted text stored for this document.'))}</pre>`
       }
     </details>`;
 }
@@ -3071,6 +3155,15 @@ function wireEvents(win) {
   win.addEventListener('click', (ev) => {
     const target = /** @type {HTMLElement | null} */ (ev.target);
     if (!target) return;
+
+    const signedLink = /** @type {HTMLAnchorElement | null} */ (target.closest('a[data-ppr-signed-path]'));
+    if (signedLink) {
+      const basePath = signedLink.dataset.pprSignedPath || '';
+      if (basePath) {
+        signedLink.href = signedUrl(basePath, SHORT_URL_SECS);
+      }
+      return;
+    }
 
     if (_tab === 'mail' && _mailMod?.onClick(target, win)) return;
 
@@ -3321,8 +3414,28 @@ function wireEvents(win) {
     } else if (act === 'dismiss-dup') {
       _dupConflict = null;
       renderBanners();
+    } else if (act === 'load-more') {
+      if (!_loadingMore && _total > _papers.length) void loadList({ append: true });
     } else if (act === 'ask-kib') {
-      /** @type {any} */ (window).openKibWindow?.('mgmt-pane-ai-chat');
+      const btn = target.closest('[data-ppr-act="ask-kib"]');
+      const paperIdAttr = btn?.getAttribute('data-ppr-paper-id') || '';
+      const p = paperIdAttr ? activePaper() : null;
+      if (p && p.id === paperIdAttr) {
+        const snippet = (typeof p.ocr_text === 'string' ? p.ocr_text : p.ocr_preview || '').trim().slice(0, 600);
+        /** @type {any} */ (window).openKibWindow?.('mgmt-pane-ai-chat', {
+          paperContext: {
+            paperId: p.id,
+            title: p.title || '',
+            sender: p.sender || '',
+            docDate: p.doc_date || '',
+            amount: p.amount ?? null,
+            currency: p.currency || '',
+            ocrSnippet: snippet,
+          },
+        });
+      } else {
+        /** @type {any} */ (window).openKibWindow?.('mgmt-pane-ai-chat');
+      }
     } else if (act === 'save-meta') {
       if (target.closest('button')?.getAttribute('type') !== 'submit') void handleSaveOrFile(false);
     } else if (act === 'assign-asn') {
@@ -3599,7 +3712,8 @@ function ensureWindow() {
                 class="ppr-btn is-sm"
                 id="ppr-export-csv"
                 data-mobile-overflow="1"
-                href="${signedUrl('/api/papers/export.csv', SHORT_URL_SECS)}"
+                href="#"
+                data-ppr-signed-path="/api/papers/export.csv"
                 download="kiboto-papers-export.csv"
                 title="${t('ppr.export_csv_title', 'Export matching papers as a spreadsheet-safe CSV')}"
               >
@@ -3736,6 +3850,8 @@ export function closePapersApp() {
   _order = 'desc';
   _query = '';
   _papers = [];
+  _total = 0;
+  _loadingMore = false;
   _counts = { all: 0, inbox: 0, filed: 0, expiring: 0, duplicates: 0 };
   _facets = { years: [], tags: [], senders: [] };
   _savedViews = [];
@@ -3778,25 +3894,43 @@ export function closePapersApp() {
   if (win) win.remove();
 }
 
-/** @param {string} filePath */
-async function importFileFromNas(filePath) {
-  const name = String(filePath).split('/').pop() || 'document.pdf';
+async function importFromNasPath(importPath) {
+  if (!importPath) return;
+  _uploading = true;
+  _errorMsg = '';
+  renderAll();
   try {
-    const resp = await fetch(signedUrl(`/api/fs/download?path=${encodeURIComponent(filePath)}`, SHORT_URL_SECS), {
-      credentials: 'same-origin',
+    const res = await api.post('/api/papers/import-file', {
+      path: String(importPath),
+      scope: uploadScope(),
     });
-    if (!resp.ok) throw new Error(t('ppr.import_failed', 'Could not read that file for Papers.'));
-    const blob = await resp.blob();
-    const file = new File([blob], name, { type: blob.type || 'application/pdf' });
-    await handleFilesUpload([file]);
+    const paper = res?.paper;
+    if (paper?.id) {
+      _selectedId = paper.id;
+      _selectedDetail = paper;
+      _inspectorOpen = true;
+      showToast(
+        res?.auto_filed
+          ? t('ppr.auto_filed_toast', 'Auto-filed to {path}', { path: paper.display_path })
+          : t('ppr.imported_toast', 'Added {title} to Papers', { title: paper.title || paper.original_filename }),
+        'success'
+      );
+      await loadList({ preserveSelectedId: paper.id });
+    }
   } catch (err) {
-    showToast(
-      (err && /** @type {any} */ (err).message) || t('ppr.import_failed', 'Could not read that file for Papers.'),
-      'error'
-    );
+    _errorMsg = (err && err.message) || t('ppr.upload_failed', 'Could not add paper.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
+  } finally {
+    _uploading = false;
+    renderAll();
   }
 }
 
+/**
+ * Opens Papers, optionally importing an existing NAS file path directly from Files.
+ * @param {{ importPath?: string } | null} [opts]
+ */
 /** @param {{ importPath?: string, upload?: boolean } | null} [opts] */
 export async function openPapersApp(opts = null) {
   const user = currentUser();
@@ -3806,8 +3940,8 @@ export async function openPapersApp(opts = null) {
   renderAll();
   await loadList();
   if (!isOpen()) return;
-  if (opts && typeof opts === 'object' && opts.importPath) {
-    await importFileFromNas(String(opts.importPath));
+  if (opts && typeof opts === 'object' && typeof opts.importPath === 'string' && opts.importPath.trim()) {
+    await importFromNasPath(opts.importPath.trim());
   } else if (opts && typeof opts === 'object' && opts.upload) {
     /** @type {HTMLInputElement | null} */ (document.getElementById('ppr-upload-file'))?.click();
   }

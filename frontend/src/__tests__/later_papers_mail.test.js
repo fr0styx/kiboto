@@ -332,4 +332,22 @@ describe('Papers › From e-mail', () => {
     await mail.load();
     expect(mail.countText()).toContain('0');
   });
+
+  it('clears guessed flag when user manually edits mail server host', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<input id="pml-user" value="" /><input id="pml-host" value="" />';
+    const mail = await import('../components/papers-app/papers-mail.js');
+    const user = /** @type {HTMLInputElement} */ (root.querySelector('#pml-user'));
+    const host = /** @type {HTMLInputElement} */ (root.querySelector('#pml-host'));
+    user.value = 'sam@gmail.com';
+    mail.onInput(user, root);
+    expect(host.value).toBe('imap.gmail.com');
+    expect(host.dataset.guessed).toBe('1');
+    host.value = 'mail.custom.example';
+    mail.onInput(host, root);
+    expect(host.dataset.guessed).toBeUndefined();
+    user.value = 'sam@icloud.com';
+    mail.onInput(user, root);
+    expect(host.value).toBe('mail.custom.example');
+  });
 });
