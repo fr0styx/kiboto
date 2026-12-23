@@ -322,7 +322,18 @@ describe('Pinned and All apps', () => {
   it('shows the role’s pins first, then All apps A–Z, each list one tab stop', () => {
     panel.toggleStart(ctx(), { opener: button });
     const pinned = $$('[data-nav="pinned"] .kb-start-tile').map((b) => b.dataset.key);
-    expect(pinned).toEqual(['fm', 'photos', 'videos', 'calendar', 'kib', 'management']);
+    expect(pinned).toEqual([
+      'fm',
+      'photos',
+      'notes',
+      'docs',
+      'papers',
+      'calendar',
+      'contacts',
+      'sync',
+      'videos',
+      'management',
+    ]);
     const all = $$('[data-nav="all"] .kb-start-tile').map((b) => b.textContent.trim());
     expect(all).toEqual([...all].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })));
     for (const nav of ['pinned', 'all'])

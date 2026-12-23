@@ -5524,7 +5524,7 @@ function bindEvents(win) {
 
 /**
  * Opens the Docs Office Suite window. Refuses silently when the current role cannot open 'docs'.
- * @param {{ path?: string } | string | null} [opts]
+ * @param {{ path?: string, create?: "doc" | "sheet" | "deck" } | string | null} [opts]
  */
 export async function openDocsApp(opts = null) {
   const user = currentUser();
@@ -5561,6 +5561,10 @@ export async function openDocsApp(opts = null) {
     _view = 'home';
     _sidebarCollapsed = false;
     await fetchHomeData();
+    const createKind = opts && typeof opts === 'object' ? opts.create : '';
+    if ((createKind === 'doc' || createKind === 'sheet' || createKind === 'deck') && isOpen()) {
+      startCreate(createKind);
+    }
   }
 }
 

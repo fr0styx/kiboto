@@ -3778,13 +3778,39 @@ export function closePapersApp() {
   if (win) win.remove();
 }
 
-export async function openPapersApp() {
+/** @param {string} filePath */
+async function importFileFromNas(filePath) {
+  const name = String(filePath).split('/').pop() || 'document.pdf';
+  try {
+    const resp = await fetch(signedUrl(`/api/fs/download?path=${encodeURIComponent(filePath)}`, SHORT_URL_SECS), {
+      credentials: 'same-origin',
+    });
+    if (!resp.ok) throw new Error(t('ppr.import_failed', 'Could not read that file for Papers.'));
+    const blob = await resp.blob();
+    const file = new File([blob], name, { type: blob.type || 'application/pdf' });
+    await handleFilesUpload([file]);
+  } catch (err) {
+    showToast(
+      (err && /** @type {any} */ (err).message) || t('ppr.import_failed', 'Could not read that file for Papers.'),
+      'error'
+    );
+  }
+}
+
+/** @param {{ importPath?: string, upload?: boolean } | null} [opts] */
+export async function openPapersApp(opts = null) {
   const user = currentUser();
   if (!user || !canOpen('papers', user)) return;
   showWindow();
   applyPendingAppState(DOCK_ID);
   renderAll();
   await loadList();
+  if (!isOpen()) return;
+  if (opts && typeof opts === 'object' && opts.importPath) {
+    await importFileFromNas(String(opts.importPath));
+  } else if (opts && typeof opts === 'object' && opts.upload) {
+    /** @type {HTMLInputElement | null} */ (document.getElementById('ppr-upload-file'))?.click();
+  }
 }
 
 export default { openPapersApp, closePapersApp };

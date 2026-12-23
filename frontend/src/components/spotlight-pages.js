@@ -6,6 +6,8 @@
  */
 import { t } from '../i18n.js';
 import { openRoute } from '../router.js';
+import { KibotoEventBus } from '../event-bus.js';
+import { currentUser } from '../route-access.js';
 
 // [route, name key, name, words key, words (comma-separated)]
 export const PAGES = [
@@ -222,4 +224,93 @@ export function taskItems() {
     keywords: [...new Set([...words(t(`sp.kw_task_${id}`, english)), ...words(english)])],
     run: () => (pane ? /** @type {any} */ (window).openManagementSection?.(pane) : openRoute(`#/${route}`)),
   }));
+}
+
+/** Verb-first quick actions across everyday apps, each gated by canOpen (and user.cameras for Cameras). */
+export function quickActionItems() {
+  const open = (/** @type {string} */ id, /** @type {any} */ arg = undefined) =>
+    KibotoEventBus.emit('app:open', arg ? { id, arg } : { id });
+  return [
+    {
+      id: 'act-new-note',
+      title: t('sp.act_new_note', 'New note'),
+      subtitle: t('sp.act_new_note_sub', 'Start a fresh note in Notes'),
+      icon: '📝',
+      category: 'action',
+      route: 'notes',
+      keywords: ['new', 'note', 'write', 'memo', 'scratchpad', 'create'],
+      run: () => open('notes', { action: 'new' }),
+    },
+    {
+      id: 'act-new-doc',
+      title: t('sp.act_new_doc', 'New document'),
+      subtitle: t('sp.act_new_doc_sub', 'Create a document in Docs'),
+      icon: '📄',
+      category: 'action',
+      route: 'docs',
+      keywords: ['new', 'document', 'doc', 'writer', 'kdoc', 'create'],
+      run: () => open('docs', { create: 'doc' }),
+    },
+    {
+      id: 'act-new-sheet',
+      title: t('sp.act_new_sheet', 'New spreadsheet'),
+      subtitle: t('sp.act_new_sheet_sub', 'Create a spreadsheet in Docs'),
+      icon: '📊',
+      category: 'action',
+      route: 'docs',
+      keywords: ['new', 'spreadsheet', 'sheet', 'excel', 'csv', 'ksheet', 'create'],
+      run: () => open('docs', { create: 'sheet' }),
+    },
+    {
+      id: 'act-new-event',
+      title: t('sp.act_new_event', 'New calendar event'),
+      subtitle: t('sp.act_new_event_sub', 'Schedule an event in Calendar'),
+      icon: '📅',
+      category: 'action',
+      route: 'calendar',
+      keywords: ['new', 'event', 'calendar', 'appointment', 'meeting', 'schedule'],
+      run: () => open('calendar', { action: 'new' }),
+    },
+    {
+      id: 'act-add-contact',
+      title: t('sp.act_add_contact', 'Add contact'),
+      subtitle: t('sp.act_add_contact_sub', 'Create a person in Contacts'),
+      icon: '👤',
+      category: 'action',
+      route: 'contacts',
+      keywords: ['add', 'new', 'contact', 'person', 'address', 'phone', 'email'],
+      run: () => open('contacts', { action: 'new' }),
+    },
+    {
+      id: 'act-upload-paper',
+      title: t('sp.act_upload_paper', 'Upload to Papers'),
+      subtitle: t('sp.act_upload_paper_sub', 'File a PDF or scan into Papers'),
+      icon: '🗂️',
+      category: 'action',
+      route: 'papers',
+      keywords: ['upload', 'paper', 'pdf', 'scan', 'invoice', 'receipt', 'document'],
+      run: () => open('papers', { upload: true }),
+    },
+    {
+      id: 'act-sync-all',
+      title: t('sp.act_sync_all', 'Sync all now'),
+      subtitle: t('sp.act_sync_all_sub', 'Run every active cloud sync pair'),
+      icon: '🔄',
+      category: 'action',
+      route: 'sync',
+      keywords: ['sync', 'cloud', 'rclone', 'run', 'now', 'backup'],
+      run: () => open('sync', { syncAll: true }),
+    },
+    {
+      id: 'act-open-cameras',
+      title: t('sp.act_open_cameras', 'Open live cameras'),
+      subtitle: t('sp.act_open_cameras_sub', 'View live feeds and recent detections'),
+      icon: '📹',
+      category: 'action',
+      route: 'cameras',
+      may: () => Boolean(currentUser()?.cameras),
+      keywords: ['camera', 'cameras', 'live', 'frigate', 'cctv', 'doorbell'],
+      run: () => open('cameras'),
+    },
+  ];
 }

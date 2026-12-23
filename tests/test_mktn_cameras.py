@@ -128,8 +128,9 @@ def test_events_are_newest_first_without_false_alarms_or_odd_ids_and_filter_by_l
     assert asked["labels"] == "car" and asked["limit"] == str(cams.EVENTS_MAX)
     cams.events("person", "front_door")
     assert frigate["fake"].calls[-1].url.params["cameras"] == "front_door"
+    assert cams.events("dog") == []
     with pytest.raises(ValueError):
-        cams.events("dog")
+        cams.events("giraffe")
     with pytest.raises(ValueError):
         cams.events("", "../x")
 

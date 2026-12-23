@@ -34,17 +34,32 @@ export function cameraChoices(mount, names) {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+  const warn = el('p', {
+    className: 'frigate-cams-warn muted',
+    hidden: true,
+    textContent: t('frigate.pick_one_cam', 'Pick at least one camera, or turn camera alerts off.'),
+  });
   const sync = () => {
     const ticked = [...box.querySelectorAll('input:checked')].map((c) => /** @type {HTMLInputElement} */ (c).value);
-    field.value = ticked.length === names.length ? '' : ticked.join(', ');
+    if (!ticked.length) {
+      box.dataset.noneSelected = '1';
+      field.value = '';
+      warn.hidden = false;
+    } else {
+      delete box.dataset.noneSelected;
+      field.value = ticked.length === names.length ? '' : ticked.join(', ');
+      warn.hidden = true;
+    }
   };
   box.replaceChildren(
     ...names.map((n) => {
       const cb = el('input', { type: 'checkbox', value: n, checked: !chosen.length || chosen.includes(n) });
       cb.addEventListener('change', sync);
       return el('label', {}, cb, ' ', n);
-    })
+    }),
+    warn
   );
+  sync();
   field.closest('label')?.setAttribute('hidden', '');
 }
 
@@ -178,7 +193,9 @@ export async function renderFrigateEvents(mount) {
     if (!(b instanceof HTMLElement)) return;
     try {
       if (b.dataset.frigate === 'test') {
-        const r = await api.post('/api/notifications/frigate/test');
+        const urlInput = /** @type {HTMLInputElement | null} */ (mount.querySelector('[name="url"]'));
+        const urlVal = urlInput?.value.trim() || '';
+        const r = await api.post('/api/notifications/frigate/test', urlVal ? { url: urlVal } : {});
         const out = /** @type {HTMLElement} */ (mount.querySelector('.frigate-test'));
         out.textContent = r.ok
           ? t('frigate.test_ok', 'Frigate {version} answers, {n, plural, one {# camera} other {# cameras}}: {names}', {
@@ -191,7 +208,13 @@ export async function renderFrigateEvents(mount) {
         if (r.ok) cameraChoices(mount, r.cameras || []);
         return;
       }
-      await api.put('/api/notifications/frigate', readForm(mount));
+      const camsBox = /** @type {HTMLElement | null} */ (mount.querySelector('.frigate-cams'));
+      const form = readForm(mount);
+      if (camsBox?.dataset.noneSelected === '1' && form.enabled) {
+        showToast(t('frigate.pick_one_cam', 'Pick at least one camera, or turn camera alerts off.'), 'error');
+        return;
+      }
+      await api.put('/api/notifications/frigate', form);
       showToast(t('frigate.saved', 'Camera alert settings saved.'), 'success');
       renderFrigateEvents(mount);
     } catch (err) {

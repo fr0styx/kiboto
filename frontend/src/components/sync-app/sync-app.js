@@ -380,6 +380,7 @@ function directionIcon(direction) {
 function deviceStateLabel(state) {
   if (state === 'syncing') return t('sy.dev_syncing', 'Syncing');
   if (state === 'up_to_date') return t('sy.dev_up_to_date', 'Up to date');
+  if (state === 'not_shared') return t('sy.dev_not_shared', 'Not shared');
   if (state === 'error') return t('sy.dev_error', 'Error');
   return t('sy.dev_offline', 'Offline');
 }
@@ -1225,9 +1226,13 @@ function renderDevicesTab() {
                   </button>`
                 : ''
             }
-            <button type="button" class="sy-btn" data-sy-act="open-device-settings">
-              ${t('sy.manage_devices', 'Configure Syncthing')}
-            </button>
+            ${
+              canOpen('shares', currentUser()) || canOpen('account', currentUser())
+                ? html`<button type="button" class="sy-btn" data-sy-act="open-device-settings">
+                    ${t('sy.manage_devices', 'Configure Syncthing')}
+                  </button>`
+                : ''
+            }
           </div>
         </div>
 
@@ -2166,11 +2171,22 @@ function renderPanels() {
   )}`;
 }
 
-function renderAll() {
+function syncOpenSheetFromDom() {
+  if (!_sheet) return;
+  if (_sheet.kind === 'pair') syncPairFieldsFromDom();
+  else if (_sheet.kind === 'bandwidth') syncBandwidthFieldsFromDom();
+  else syncDeviceFieldsFromDom();
+}
+
+/** @param {{ skipSheet?: boolean }} [opts] */
+function renderAll(opts = {}) {
   renderHeaderActions();
   renderTabs();
   renderPanels();
-  renderSheet();
+  if (!opts.skipSheet) {
+    syncOpenSheetFromDom();
+    renderSheet();
+  }
 }
 
 /** @param {SyncTab} tab @param {boolean} [focusTab] */
@@ -2232,7 +2248,8 @@ function restoreSheetFocus(fallbackSel) {
 }
 
 /** @param {any} [pair] @param {HTMLElement | null} [opener] */
-function openPairSheet(pair = null, opener = null) {
+/** @param {any} [pair] @param {HTMLElement | null} [opener] @param {{ local?: string, name?: string } | null} [prefill] */
+function openPairSheet(pair = null, opener = null, prefill = null) {
   if (!canManageCloud()) return;
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   _sheetOpener = opener || active;
@@ -2266,14 +2283,17 @@ function openPairSheet(pair = null, opener = null) {
       error: '',
     };
   } else {
+    const preLocal = String(prefill?.local || '').trim();
+    const preName =
+      String(prefill?.name || '').trim() || (preLocal ? preLocal.split('/').filter(Boolean).pop() || '' : '');
     _sheetOpenerSel = '[data-sy-act="open-pair-sheet"]';
     _sheet = {
       kind: 'pair',
       mode: 'add',
       id: '',
       provider: 'drive',
-      name: '',
-      local: '',
+      name: preName,
+      local: preLocal,
       remote: remotePrefixFor('drive'),
       direction: 'two-way',
       conflict_policy: 'keep_both',
@@ -2734,7 +2754,7 @@ async function pollSpeed() {
   _overview = res;
   updateSyncTopbar(res);
   if (runningIds(res) !== before) {
-    renderAll();
+    renderAll({ skipSheet: Boolean(_sheet) });
     if (_activeTab === 'cloud') void loadHistory(_historyPairFilter);
   } else {
     for (const pair of Array.isArray(res?.cloud_pairs) ? res.cloud_pairs : []) {
@@ -2824,21 +2844,28 @@ async function triggerSyncAll() {
   _busyIds.add('sync-all');
   renderHeaderActions();
   let started = 0;
+  /** @type {string[]} */
+  const errors = [];
   try {
     for (const p of runnable) {
-      await api.post(`/api/sync-hub/pairs/${encodeURIComponent(String(p.id))}/run`, {});
-      started += 1;
+      try {
+        await api.post(`/api/sync-hub/pairs/${encodeURIComponent(String(p.id))}/run`, {});
+        started += 1;
+      } catch (err) {
+        errors.push((err && /** @type {any} */ (err).message) || t('sy.run_failed', 'Could not start sync.'));
+      }
     }
     if (!isOpen()) return;
-    showToast(
-      t('sy.sync_all_started', '{n, plural, one {Started # sync pair} other {Started # sync pairs}}', { n: started }),
-      'success'
-    );
+    if (started > 0) {
+      showToast(
+        t('sy.sync_all_started', '{n, plural, one {Started # sync pair} other {Started # sync pairs}}', { n: started }),
+        errors.length ? 'warning' : 'success'
+      );
+    }
+    if (errors.length) {
+      _errorMsg = errors[0];
+    }
     await loadOverview();
-  } catch (err) {
-    if (!isOpen()) return;
-    _errorMsg = (err && /** @type {any} */ (err).message) || t('sy.run_failed', 'Could not start sync.');
-    renderPanels();
   } finally {
     _busyIds.delete('sync-all');
     if (isOpen()) renderHeaderActions();
@@ -3409,7 +3436,12 @@ function wireEvents(win) {
         /** @type {any} */ (window).openManagementSection?.('mgmt-pane-backups');
       }
     } else if (act === 'open-device-settings') {
-      /** @type {any} */ (window).openManagementSection?.('mgmt-pane-storage-shares');
+      const u = currentUser();
+      if (canOpen('shares', u)) {
+        /** @type {any} */ (window).openManagementSection?.('mgmt-pane-storage-shares');
+      } else if (canOpen('account', u)) {
+        /** @type {any} */ (window).openManagementSection?.('mgmt-pane-account');
+      }
     }
   });
 }
@@ -3484,19 +3516,27 @@ function showWindow() {
 
 /**
  * Open the unified Sync Hub window.
- * @param {{ tab?: string, view?: string } | string | null} [opts]
+ * @param {{ tab?: string, view?: string, addLocal?: string, syncAll?: boolean } | string | null} [opts]
  */
 export async function openSyncApp(opts = null) {
   if (!canOpen('sync', currentUser())) {
     showToast(t('sy.no_access', 'Sync is only available to adults and administrators.'), 'error');
     return;
   }
-  const reqTab = typeof opts === 'string' ? opts : opts?.tab || opts?.view || '';
+  const addLocal = opts && typeof opts === 'object' ? String(opts.addLocal || '').trim() : '';
+  const syncAll = Boolean(opts && typeof opts === 'object' && opts.syncAll);
+  const reqTab = typeof opts === 'string' ? opts : opts?.tab || opts?.view || (addLocal ? 'cloud' : '');
   if (reqTab) _activeTab = normalizeTab(reqTab);
   showWindow();
   applyPendingAppState(DOCK_ID);
   renderAll();
   await loadOverview();
+  if (!isOpen()) return;
+  if (addLocal && canManageCloud()) {
+    openPairSheet(null, null, { local: addLocal });
+  } else if (syncAll && canManageCloud()) {
+    void triggerSyncAll();
+  }
 }
 
 export default { openSyncApp, closeSyncApp };

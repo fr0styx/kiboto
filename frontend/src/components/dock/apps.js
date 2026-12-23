@@ -260,17 +260,17 @@ export const KNOWN_APPS = {
   contacts: lazyApp(
     'contacts',
     () => import('../contacts-app/contacts-app.js'),
-    (m) => m.openContactsApp()
+    (m, opts) => m.openContactsApp(opts ?? null)
   ),
   notes: lazyApp(
     'notes',
     () => import('../notes-app/notes-app.js'),
-    (m) => m.openNotesApp()
+    (m, opts) => m.openNotesApp(opts ?? null)
   ),
   papers: lazyApp(
     'papers',
     () => import('../papers-app/papers-app.js'),
-    (m) => m.openPapersApp()
+    (m, opts) => m.openPapersApp(opts ?? null)
   ),
   sync: lazyApp(
     'sync',
@@ -300,7 +300,7 @@ export const KNOWN_APPS = {
   cameras: lazyApp(
     'cameras',
     () => import('../cameras-app.js'),
-    (m) => m.openCamerasApp()
+    (m, opts) => m.openCamerasApp(opts ?? null)
   ),
   // the Jobs app (jobs-app.js, loaded on first use) through the ⇅ panel's first-load global
   jobs: registered('jobs', {

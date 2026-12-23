@@ -248,11 +248,11 @@ const PHONE_PIN_I18N = {
   photos: 'photos.title',
   videos: 'vapp.title',
   notes: 'nt.title',
+  docs: 'docapp.title',
   papers: 'ppr.title',
-  monitor: 'mon.title',
-  'security-hub': 'sechub.title',
+  calendar: 'calx.title',
+  contacts: 'ct.title',
   sync: 'sy.title',
-  terminal: 'term.title',
 };
 const PHONE_DEFAULT_PINS = Object.keys(PHONE_PIN_I18N);
 
