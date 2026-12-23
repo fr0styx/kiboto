@@ -26,6 +26,10 @@ export const DOCK_ID = 'security-hub';
 export const ICON = '#i-security-hub';
 
 const TABS = /** @type {const} */ (['overview', 'ransomware', 'malware', 'network', 'hardware']);
+const VALID_PORT_FILTERS = new Set(['all', 'exposed']);
+const VALID_BLOCK_FILTERS = new Set(['all', 'temp', 'perm']);
+const LIVE_POLL_MS = 4000;
+const LIVE_POLL_MAX = 60;
 
 const PATHS = {
   shieldOk: 'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z M9 12l2 2 4-4',
@@ -73,6 +77,13 @@ let _stopSideScroll = null;
 let _stopTableCards = null;
 /** @type {ReturnType<typeof attachMobileOverflowBar> | null} */
 let _overflowBar = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _livePollTimer = null;
+let _livePollTicks = 0;
+/** @type {(() => void) | null} */
+let _unsubJobs = null;
+/** @type {(() => void) | null} */
+let _unsubRefresh = null;
 
 function isOpen() {
   const win = document.getElementById(WIN_ID);
@@ -193,6 +204,12 @@ function actionUrlLabel(url) {
       return t('sechub.open_wizard', 'Password settings');
     case '#action:open-apps-updates':
       return t('sechub.open_apps', 'Apps & Updates');
+    case '#action:open-updates':
+      return t('sechub.open_updates', 'Open Updates');
+    case '#action:open-restart':
+      return t('sechub.open_restart', 'Open Restart');
+    case '#action:open-https-guide':
+      return t('sechub.open_https_guide', 'HTTPS setup guide');
     case '#tab:ransomware':
       return t('sechub.action_open_rg', 'Open Ransomware Guard');
     default:
@@ -239,6 +256,31 @@ function openActionUrl(url) {
       const w = /** @type {any} */ (window);
       if (typeof w.openContainersManager === 'function') w.openContainersManager({ view: 'updates' });
       else openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-apps');
+      return;
+    }
+    case '#action:open-updates': {
+      const w = /** @type {any} */ (window);
+      if (typeof w.openSettingsPage === 'function') w.openSettingsPage('system/updates');
+      else openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-about');
+      return;
+    }
+    case '#action:open-restart': {
+      const w = /** @type {any} */ (window);
+      if (typeof w.openSettingsPage === 'function') w.openSettingsPage('system/restart');
+      else openMgmtPane('mgmt-sec-system', 'mgmt-pane-sys-power');
+      return;
+    }
+    case '#action:open-https-guide': {
+      const w = /** @type {any} */ (window);
+      if (typeof w.openHttpsGuideModal === 'function') {
+        w.openHttpsGuideModal();
+      } else {
+        void import('../../management-dom.js')
+          .then((d) => d.ensureManagementDom?.())
+          .then(() => import('../management/security.js'))
+          .then((m) => m.openHttpsGuideModal?.())
+          .catch(() => openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-security'));
+      }
       return;
     }
     default:
@@ -295,6 +337,11 @@ export function closeSecurityApp() {
   _stopTableCards = null;
   _overflowBar?.destroy();
   _overflowBar = null;
+  stopLivePoll();
+  _unsubJobs?.();
+  _unsubJobs = null;
+  _unsubRefresh?.();
+  _unsubRefresh = null;
   _summaryStamp = 0;
   _fixesMod?.reset?.();
   if (!win) return;
@@ -313,6 +360,19 @@ function checkWhy(c) {
   const fallback = c.details || c.message || c.detail || '';
   if (!c.id || !fallback || !c.params || typeof c.params !== 'object') return fallback;
   return t(`sec.check.${c.id}.${c.variant || 'look'}`, fallback, c.params);
+}
+
+function advisorIssueDescription(c) {
+  if (!c || !c.id) return '';
+  const issues = Array.isArray(_data?.overview?.advisor?.issues) ? _data.overview.advisor.issues : [];
+  const slug = `sec-issue-${String(c.id).replace(/_/g, '-')}`;
+  const hit = issues.find((i) => i && (i.check_id === c.id || i.id === slug));
+  return hit && typeof hit.description === 'string' ? hit.description : '';
+}
+
+function effectiveActionUrl(c) {
+  if (c?.id === 'https_transport') return '#action:open-https-guide';
+  return c?.action_url || '';
 }
 
 function isActionableCheck(c) {
@@ -449,8 +509,9 @@ function buildNeedsList() {
       title: t('sechub.updates_title', 'OS Security Updates'),
       why: t('sechub.why_updates_failed', 'The last automatic OS security update did not complete.'),
       todo: t('sechub.todo_updates_failed', 'Open Security settings to check update logs and retry.'),
+      actionUrl: '#action:open-updates',
       jump: '',
-      actionLabel: t('sechub.open_in_settings', 'Open in Settings'),
+      actionLabel: t('sechub.open_updates', 'Open Updates'),
     });
   }
 
@@ -461,18 +522,26 @@ function buildNeedsList() {
 
   for (const c of failedChecks) {
     const badge = advisorCheckBadge(c);
+    const aUrl = effectiveActionUrl(c);
+    const issueDesc = advisorIssueDescription(c);
+    const whyText =
+      checkWhy(c) || issueDesc || t('sechub.why_advisor', 'A recommended safeguard is missing or needs review.');
+    const isRgOff = c.id === 'ransomware_guard_off';
     items.push({
       severity: badge.cls === 'is-crit' ? 'crit' : 'warn',
       tag: badge.label,
       icon: 'shieldAlert',
       title: checkTitle(c),
-      why: checkWhy(c) || t('sechub.why_advisor', 'A recommended safeguard is missing or needs review.'),
+      why: whyText,
+      desc: issueDesc && issueDesc !== whyText ? issueDesc : '',
       todo: c.remediation || t('sechub.todo_advisor', 'Open Security settings to apply the recommended fix.'),
       fix: c.fix || '',
       fixLabel: c.fix_label || t('sechub.fix_now', 'Fix now'),
-      actionUrl: c.action_url || '',
+      inlineAct: isRgOff ? 'rg-enable' : '',
+      inlineLabel: isRgOff ? t('sechub.rg_turn_on', 'Turn on guard') : '',
+      actionUrl: aUrl,
       jump: '',
-      actionLabel: c.action_url ? actionUrlLabel(c.action_url) : t('sechub.open_in_settings', 'Open in Settings'),
+      actionLabel: aUrl ? actionUrlLabel(aUrl) : t('sechub.open_in_settings', 'Open in Settings'),
     });
   }
 
@@ -485,8 +554,9 @@ function buildNeedsList() {
       title: t('sechub.updates_restart_title', 'Restart to finish security updates'),
       why: pkgs || t('sechub.updates_title', 'OS Security Updates'),
       todo: t('sechub.todo_updates_restart', 'Restart Kiboto at a convenient time to activate the updated packages.'),
+      actionUrl: '#action:open-restart',
       jump: '',
-      actionLabel: t('sechub.open_in_settings', 'Open in Settings'),
+      actionLabel: t('sechub.open_restart', 'Open Restart'),
     });
   }
 
@@ -687,6 +757,16 @@ function renderVerdictBanner(needs) {
     >
       ${topNeed.fixLabel || t('sechub.fix_now', 'Fix now')}
     </button>`;
+  } else if (topNeed?.inlineAct) {
+    primaryAction = html`<button
+      type="button"
+      class="sechub-btn is-primary"
+      data-sh-act="${topNeed.inlineAct}"
+      title="${_busy ? busyTip : topNeed.inlineLabel}"
+      ${_busy ? raw('disabled') : raw('')}
+    >
+      ${topNeed.inlineLabel}
+    </button>`;
   } else if (topNeed?.jump) {
     primaryAction = html`<button type="button" class="sechub-btn is-primary" data-sh-jump="${topNeed.jump}">
       ${topNeed.actionLabel}
@@ -804,9 +884,23 @@ function renderScheduleCard(schedule) {
     options.push(interval);
     options.sort((a, b) => Number(a) - Number(b));
   }
+  const isOn = Boolean(sched.enabled);
+  const hrsNum = Math.max(1, Number(sched.interval_hours || 24));
+  const nextTs = sched.last_run_at ? Number(sched.last_run_at) + hrsNum * 3600 : 0;
+  const nextText = isOn
+    ? nextTs && nextTs > Date.now() / 1000
+      ? t('sechub.sched_next', 'Next: {when}', { when: fmtWhen(nextTs) })
+      : t('sechub.sched_due_soon', 'Due soon')
+    : '';
   return html`<section class="sechub-card sechub-fold-card" aria-label="${t('sechub.sched_summary', 'Scheduled checks')}">
     <details class="sechub-details">
-      <summary>${t('sechub.sched_summary', 'Scheduled checks')}</summary>
+      <summary class="sechub-sched-summary">
+        <span class="sechub-sched-title">${t('sechub.sched_summary', 'Scheduled checks')}</span>
+        <span class="sechub-sched-meta">
+          ${statusPill(isOn ? 'is-ok' : 'is-muted', isOn ? t('sechub.state_on', 'On') : t('sechub.state_off', 'Off'))}
+          ${nextText ? html`<span class="sechub-item-meta">${nextText}</span>` : ''}
+        </span>
+      </summary>
       <div class="sechub-details-body">
         <form id="sechub-schedule-form" class="sechub-sched-form">
           <label class="sechub-check-row">
@@ -846,7 +940,11 @@ function renderScheduleCard(schedule) {
 
 function renderAdvisorCheckItem(c) {
   const badge = advisorCheckBadge(c);
-  const detailText = c.details || c.message || c.detail || '';
+  const titleText = checkTitle(c);
+  const detailText = checkWhy(c);
+  const issueDesc = !c.passed && !c.suppressed ? advisorIssueDescription(c) : '';
+  const aUrl = !c.passed ? effectiveActionUrl(c) : '';
+  const isRgOff = !c.passed && c.id === 'ransomware_guard_off';
   const busyTip = t('sechub.busy_tip', 'Applying change…');
   const cid = String(c.id || '');
   const canSnooze = !c.passed && !c.suppressed && cid && cid !== 'default_password';
@@ -860,7 +958,7 @@ function renderAdvisorCheckItem(c) {
     return html`<li class="sechub-list-item sechub-check-item sechub-check-suppressed">
       <div class="sechub-check-top">
         <div class="sechub-item-main">
-          <span class="sechub-item-title">${c.name || c.title || cid}</span>
+          <span class="sechub-item-title">${titleText}</span>
           <span class="sechub-item-meta">${[sup.reason, expText].filter(Boolean).join(' · ')}</span>
         </div>
         ${statusPill(badge.cls, badge.label)}
@@ -882,14 +980,15 @@ function renderAdvisorCheckItem(c) {
   return html`<li class="sechub-list-item sechub-check-item">
     <div class="sechub-check-top">
       <div class="sechub-item-main">
-        <span class="sechub-item-title">${c.name || c.title || cid}</span>
+        <span class="sechub-item-title">${titleText}</span>
         ${detailText ? html`<span class="sechub-item-meta">${detailText}</span>` : ''}
+        ${issueDesc && issueDesc !== detailText ? html`<span class="sechub-check-desc">${issueDesc}</span>` : ''}
         ${!c.passed && c.remediation ? html`<span class="sechub-check-remediation">${c.remediation}</span>` : ''}
       </div>
       ${statusPill(badge.cls, badge.label)}
     </div>
     ${
-      !c.passed && (c.fix || c.action_url || canSnooze)
+      !c.passed && (c.fix || isRgOff || aUrl || canSnooze)
         ? html`<div class="sechub-check-acts">
             ${
               c.fix
@@ -904,7 +1003,20 @@ function renderAdvisorCheckItem(c) {
                   </button>`
                 : ''
             }
-            ${c.action_url ? renderActionUrlControl(c.action_url) : ''}
+            ${
+              isRgOff
+                ? html`<button
+                    type="button"
+                    class="sechub-btn is-small is-primary"
+                    data-sh-act="rg-enable"
+                    title="${_busy ? busyTip : t('sechub.rg_turn_on', 'Turn on guard')}"
+                    ${_busy ? raw('disabled') : raw('')}
+                  >
+                    ${t('sechub.rg_turn_on', 'Turn on guard')}
+                  </button>`
+                : ''
+            }
+            ${aUrl ? renderActionUrlControl(aUrl) : ''}
             ${
               canSnooze
                 ? html`<button
@@ -1083,6 +1195,7 @@ function renderOverviewTab() {
                 <p class="sechub-need-line">
                   <strong>${t('sechub.why_label', 'Why:')}</strong> ${item.why}
                 </p>
+                ${item.desc ? html`<p class="sechub-need-line sechub-need-desc">${item.desc}</p>` : ''}
                 <p class="sechub-need-line">
                   <strong>${t('sechub.what_to_do_label', 'What to do:')}</strong> ${item.todo}
                 </p>
@@ -1099,12 +1212,22 @@ function renderOverviewTab() {
                       >
                         ${item.fixLabel || t('sechub.fix_now', 'Fix now')}
                       </button>`
-                    : item.jump
-                      ? html`<button type="button" class="sechub-btn" data-sh-jump="${item.jump}">
+                    : item.inlineAct
+                      ? html`<button
+                          type="button"
+                          class="sechub-btn is-primary"
+                          data-sh-act="${item.inlineAct}"
+                          title="${_busy ? busyTip : item.inlineLabel}"
+                          ${_busy ? raw('disabled') : raw('')}
+                        >
+                          ${item.inlineLabel}
+                        </button>`
+                      : item.jump
+                        ? html`<button type="button" class="sechub-btn" data-sh-jump="${item.jump}">
                           ${item.actionLabel}
                         </button>`
-                      : item.actionUrl?.startsWith('https://')
-                        ? html`<a
+                        : item.actionUrl?.startsWith('https://')
+                          ? html`<a
                             class="sechub-btn"
                             href="${item.actionUrl}"
                             target="_blank"
@@ -1112,16 +1235,16 @@ function renderOverviewTab() {
                           >
                             ${item.actionLabel}
                           </a>`
-                        : item.actionUrl
-                          ? html`<button type="button" class="sechub-btn" data-sh-action-url="${item.actionUrl}">
+                          : item.actionUrl
+                            ? html`<button type="button" class="sechub-btn" data-sh-action-url="${item.actionUrl}">
                               ${item.actionLabel}
                             </button>`
-                          : html`<button type="button" class="sechub-btn" data-sh-act="open-settings">
+                            : html`<button type="button" class="sechub-btn" data-sh-act="open-settings">
                               ${item.actionLabel}
                             </button>`
                 }
                 ${
-                  item.actionUrl && item.fix
+                  item.actionUrl && (item.fix || item.inlineAct)
                     ? renderActionUrlControl(item.actionUrl)
                     : item.jump
                       ? html`<button type="button" class="sechub-link" data-sh-act="open-settings">
@@ -1618,7 +1741,7 @@ function renderRansomwareTab() {
                 name="rename_delete_limit"
                 min="3"
                 max="100000"
-                value="${String(rg.rename_delete_limit || 25)}"
+                value="${String(rg.rename_delete_limit || 150)}"
                 required
               />
             </label>
@@ -1630,7 +1753,7 @@ function renderRansomwareTab() {
                 name="suspicious_limit"
                 min="3"
                 max="100000"
-                value="${String(rg.suspicious_limit || 5)}"
+                value="${String(rg.suspicious_limit || 10)}"
                 required
               />
             </label>
@@ -1687,9 +1810,22 @@ function renderMalwareTab() {
             </tr>
           </thead>
           <tbody>
-            ${quarantine.map(
-              (item) => html`<tr>
-                <td class="is-strong">${item.name || item.id}</td>
+            ${quarantine.map((item) => {
+              const srcKind =
+                item.kind === 'upload_link'
+                  ? t('sechub.mw_src_link', 'Upload link')
+                  : item.kind === 'inbox'
+                    ? t('sechub.mw_src_inbox', 'Inbox')
+                    : item.kind === 'upload'
+                      ? t('sechub.mw_src_upload', 'Upload')
+                      : item.kind || '';
+              const srcWho = item.who ? t('sechub.mw_by', 'by {who}', { who: item.who }) : '';
+              const srcLine = [srcKind, srcWho].filter(Boolean).join(' · ');
+              return html`<tr>
+                <td class="is-strong">
+                  <div>${item.name || item.id}</div>
+                  ${srcLine ? html`<div class="sechub-item-meta">${srcLine}</div>` : ''}
+                </td>
                 <td>${statusPill('is-crit', item.threat || t('sechub.sev_critical', 'Critical'))}</td>
                 <td class="is-muted">${[item.path, fmtWhen(item.at)].filter(Boolean).join(' · ')}</td>
                 <td class="is-end">
@@ -1715,8 +1851,8 @@ function renderMalwareTab() {
                     </button>
                   </div>
                 </td>
-              </tr>`
-            )}
+              </tr>`;
+            })}
           </tbody>
         </table>
       </div>`
@@ -1762,15 +1898,30 @@ function renderMalwareTab() {
         mw.enabled
           ? html`<div class="sechub-checks-stack">
               <label class="sechub-check-row">
-                <input type="checkbox" data-sh-mw-kind="upload_link" ${kinds.upload_link ? raw('checked') : raw('')} />
+                <input
+                  type="checkbox"
+                  data-sh-mw-kind="upload_link"
+                  ${kinds.upload_link ? raw('checked') : raw('')}
+                  ${_busy ? raw('disabled') : raw('')}
+                />
                 <span>${t('sechub.mw_kind_link', 'Files sent through upload links')}</span>
               </label>
               <label class="sechub-check-row">
-                <input type="checkbox" data-sh-mw-kind="inbox" ${kinds.inbox ? raw('checked') : raw('')} />
+                <input
+                  type="checkbox"
+                  data-sh-mw-kind="inbox"
+                  ${kinds.inbox ? raw('checked') : raw('')}
+                  ${_busy ? raw('disabled') : raw('')}
+                />
                 <span>${t('sechub.mw_kind_inbox', 'Files shared into Inbox from phones')}</span>
               </label>
               <label class="sechub-check-row">
-                <input type="checkbox" data-sh-mw-kind="upload" ${kinds.upload ? raw('checked') : raw('')} />
+                <input
+                  type="checkbox"
+                  data-sh-mw-kind="upload"
+                  ${kinds.upload ? raw('checked') : raw('')}
+                  ${_busy ? raw('disabled') : raw('')}
+                />
                 <span>${t('sechub.mw_kind_upload', 'All files uploaded through Kiboto')}</span>
               </label>
             </div>`
@@ -2745,10 +2896,46 @@ function renderAll() {
   renderPanel(win);
 }
 
-async function loadSummary() {
+function isLiveScanActive() {
+  const d = _data;
+  if (!d) return false;
+  const ascanRunning = Boolean(d.hardware?.app_scan?.job);
+  const mw = d.malware?.scanner;
+  const clamStarting = Boolean(mw?.enabled && mw?.running && !mw?.ready);
+  return ascanRunning || clamStarting;
+}
+
+function stopLivePoll() {
+  if (_livePollTimer !== null) {
+    clearTimeout(_livePollTimer);
+    _livePollTimer = null;
+  }
+  _livePollTicks = 0;
+}
+
+function syncLivePoll() {
+  if (!isOpen() || !isLiveScanActive()) {
+    stopLivePoll();
+    return;
+  }
+  if (_livePollTimer !== null || _livePollTicks >= LIVE_POLL_MAX) return;
+  _livePollTimer = setTimeout(() => {
+    _livePollTimer = null;
+    if (!isOpen() || !isLiveScanActive()) {
+      _livePollTicks = 0;
+      return;
+    }
+    _livePollTicks += 1;
+    if (!_loading && !_busy) void loadSummary({ silent: true });
+    else syncLivePoll();
+  }, LIVE_POLL_MS);
+}
+
+async function loadSummary(opts = null) {
+  const silent = Boolean(opts && opts.silent);
   const seq = ++_loadSeq;
   _loading = true;
-  renderAll();
+  if (!silent) renderAll();
   try {
     const res = await api.get('/api/security-hub/summary');
     if (seq !== _loadSeq || !isOpen()) return;
@@ -2765,6 +2952,40 @@ async function loadSummary() {
     if (seq === _loadSeq && isOpen()) {
       _loading = false;
       renderAll();
+      syncLivePoll();
+    }
+  }
+}
+
+async function runSecurityScan() {
+  if (_busy) return;
+  _busy = true;
+  renderAll();
+  try {
+    const res = await api.post('/api/security-hub/scan', {});
+    if (!isOpen()) return;
+    if (_data && res && typeof res === 'object' && res.posture && res.overview) {
+      _data = { ..._data, posture: res.posture, overview: res.overview };
+      _errorMsg = '';
+      _summaryStamp += 1;
+      KibotoEventBus.emit('security:badge-refresh');
+    } else {
+      await loadSummary();
+    }
+    showToast(t('sechub.scan_complete', 'Security check complete.'), 'success');
+  } catch (err) {
+    if (/** @type {any} */ (err)?.status !== 428) {
+      showToast(
+        (/** @type {Error} */ (err) && /** @type {Error} */ (err).message) ||
+          t('sechub.action_failed', 'Action failed.'),
+        'error'
+      );
+    }
+  } finally {
+    _busy = false;
+    if (isOpen()) {
+      renderAll();
+      syncLivePoll();
     }
   }
 }
@@ -2839,7 +3060,7 @@ function handleAction(action, win) {
     return;
   }
   if (action === 'run-scan') {
-    runAction(() => api.post('/api/security-hub/scan', {}), t('sechub.saved', 'Security setting updated.'));
+    void runSecurityScan();
     return;
   }
   if (action === 'export-json') {
@@ -3214,6 +3435,7 @@ function wireEvents(win) {
     if (!input) return;
     const kind = input.getAttribute('data-sh-mw-kind');
     if (kind) {
+      if (_busy) return;
       runAction(() => api.put('/api/security/malware-scan', { [kind]: input.checked }));
     }
   });
@@ -3447,6 +3669,20 @@ export async function openSecurityApp(opts = null) {
     _activeTab = opts.tab;
   }
   showWindow();
+  if (!_unsubJobs) {
+    const onJobs = () => {
+      if (isOpen() && isLiveScanActive() && !_loading && !_busy) void loadSummary({ silent: true });
+    };
+    const off = KibotoEventBus.on('jobs:updated', onJobs);
+    _unsubJobs = typeof off === 'function' ? off : () => KibotoEventBus.off('jobs:updated', onJobs);
+  }
+  if (!_unsubRefresh) {
+    const onRefresh = () => {
+      if (isOpen() && !_loading && !_busy) void loadSummary({ silent: true });
+    };
+    const off = KibotoEventBus.on('security:summary-refresh', onRefresh);
+    _unsubRefresh = typeof off === 'function' ? off : () => KibotoEventBus.off('security:summary-refresh', onRefresh);
+  }
   if (!opts?.tab) applyPendingAppState(DOCK_ID);
   await loadSummary();
 }
@@ -3468,11 +3704,20 @@ setStateHooks(DOCK_ID, {
   }),
   restoreState: (snap) => {
     if (!snap || typeof snap !== 'object') return;
-    if (typeof snap.tab === 'string' && snap.tab) _activeTab = /** @type {any} */ (snap.tab);
-    if (typeof snap.portFilter === 'string') _portFilter = /** @type {any} */ (snap.portFilter);
-    if (typeof snap.blockFilter === 'string') _blockFilter = /** @type {any} */ (snap.blockFilter);
+    if (typeof snap.tab === 'string' && TABS.includes(/** @type {any} */ (snap.tab))) {
+      _activeTab = /** @type {any} */ (snap.tab);
+    }
+    if (typeof snap.portFilter === 'string' && VALID_PORT_FILTERS.has(snap.portFilter)) {
+      _portFilter = snap.portFilter;
+    }
+    if (typeof snap.blockFilter === 'string' && VALID_BLOCK_FILTERS.has(snap.blockFilter)) {
+      _blockFilter = snap.blockFilter;
+    }
     if (typeof snap.blockSearch === 'string') _blockSearch = snap.blockSearch.slice(0, 120);
     const win = document.getElementById(WIN_ID);
-    if (win?.classList?.contains('open')) renderPanel(win);
+    if (win?.classList?.contains('open')) {
+      syncTabStrip(win);
+      renderPanel(win);
+    }
   },
 });

@@ -216,56 +216,42 @@ def _compute_posture(
     updates_status: dict[str, Any],
     sb_status: str,
     app_serious_count: int,
+    firewall_trial: bool = False,
 ) -> dict[str, Any]:
-    score = int(advisor.get("score", 100))
-    grade = str(advisor.get("grade", "A"))
-    issues = list(advisor.get("issues") or [])
-    issue_ids = {str(i.get("id") or "") for i in issues}
-    ransomware_frozen = bool(rg_status.get("frozen"))
-    update_failed = bool(updates_status.get("failed"))
-    sb_waiting = sb_status == "waiting"
-    extra_app_issue = 1 if (app_serious_count > 0 and not (_APP_SCAN_ISSUE_IDS & issue_ids)) else 0
-
-    attention_count = (
-        len(issues)
-        + (1 if ransomware_frozen else 0)
-        + max(0, int(quarantine_count))
-        + (1 if update_failed else 0)
-        + (1 if sb_waiting else 0)
-        + extra_app_issue
+    return security_posture_history.compute_posture(
+        advisor=advisor,
+        rg_status=rg_status,
+        quarantine_count=quarantine_count,
+        updates_status=updates_status,
+        sb_status=sb_status,
+        app_serious_count=app_serious_count,
+        firewall_trial=firewall_trial,
     )
 
-    has_critical = (
-        ransomware_frozen
-        or quarantine_count > 0
-        or any(str(i.get("severity") or "").lower() == "critical" for i in issues)
-        or score < 60
-    )
-    if has_critical:
-        status = "attention"
-    elif attention_count > 0 or score < 90:
-        status = "warn"
-    else:
-        status = "ok"
 
-    return {
-        "status": status,
-        "score": score,
-        "grade": grade,
-        "attention_count": attention_count,
-        "ransomware_frozen": ransomware_frozen,
-        "quarantine_count": max(0, int(quarantine_count)),
-        "issues_count": len(issues),
-        "evaluated_at": float(advisor.get("evaluated_at") or time.time()),
-    }
+_GUARD_EVENT_LABELS: dict[str, tuple[str, str]] = {
+    "ransomware.frozen": ("Ransomware guard froze writable shares", "critical"),
+    "ransomware.unfrozen": ("Ransomware guard freeze lifted", "normal"),
+    "ransomware.settings.updated": ("Ransomware guard settings updated", "normal"),
+    "ransomware.test_alert": ("Ransomware guard test alert sent", "warning"),
+}
 
 
 def _normalize_event(row: dict[str, Any]) -> dict[str, Any]:
     ev = str(row.get("event_type") or "")
-    spec = security_alerts.ALERT_EVENTS.get(ev)
+    details = dict(row.get("details") or {})
+    spec = security_alerts.ALERT_EVENTS.get(ev) or _GUARD_EVENT_LABELS.get(ev)
     label = str(spec[0]) if spec else ev
+    if ev == "ransomware.frozen" and details.get("reason"):
+        label = f"Ransomware guard: {details['reason']}"
     level = (
-        str(spec[1]) if spec else ("warning" if row.get("status") in ("failure", "blocked", "warning") else "normal")
+        str(spec[1])
+        if spec
+        else (
+            "critical"
+            if row.get("status") == "critical"
+            else ("warning" if row.get("status") in ("failure", "blocked", "warning") else "normal")
+        )
     )
     return {
         "id": row.get("id"),
@@ -276,7 +262,7 @@ def _normalize_event(row: dict[str, Any]) -> dict[str, Any]:
         "timestamp": float(row.get("timestamp") or 0.0),
         "label": label,
         "level": level,
-        "details": dict(row.get("details") or {}),
+        "details": details,
     }
 
 
@@ -335,7 +321,20 @@ def _partition_events(
             failed_signins.append(_normalize_event(row))
 
     if guard_state_events:
-        ransomware_events.extend(guard_state_events)
+        persisted_markers = [
+            (
+                "guard_frozen" if e.get("event_type") == "ransomware.frozen" else "guard_lifted",
+                float(e.get("timestamp") or 0.0),
+            )
+            for e in ransomware_events
+            if e.get("event_type") in ("ransomware.frozen", "ransomware.unfrozen")
+        ]
+        for gev in guard_state_events:
+            gkey = str(gev.get("event_type") or "")
+            gts = float(gev.get("timestamp") or 0.0)
+            if any(mk == gkey and abs(mts - gts) <= 5.0 for mk, mts in persisted_markers):
+                continue
+            ransomware_events.append(gev)
         ransomware_events.sort(key=lambda e: float(e.get("timestamp") or 0.0), reverse=True)
         ransomware_events = ransomware_events[:_MAX_EVENTS]
 
@@ -446,9 +445,12 @@ def _collect_badge(request: Request | None) -> dict[str, Any]:
     advisor = _safe("badge.advisor", _default_advisor(), security_advisor.evaluate_security_posture, request)
     rg_status = _safe("badge.ransomware", _default_ransomware(), lambda: ransomware_guard.get_guard().status())
     quarantine = _safe("badge.quarantine", [], malware_scan.quarantined)
-    updates_status = _safe("badge.updates", _default_updates(), security_updates.status)
+    updates_raw = _safe("badge.updates", _default_updates(), security_updates.status)
+    restart_pkgs = _safe("badge.restart_needs", None, security_updates.restart_needs)
+    updates_status = {**updates_raw, "restart_needed": restart_pkgs is not None}
     sb_status = str(_safe("badge.secure_boot", "off", secure_boot.status) or "off")
     serious = _safe("badge.app_scan", [], app_scan.serious_apps)
+    fw_trial = bool(_safe("badge.fw_trial", None, firewall.trial))
     return _compute_posture(
         advisor=advisor,
         rg_status=rg_status,
@@ -456,6 +458,7 @@ def _collect_badge(request: Request | None) -> dict[str, Any]:
         updates_status=updates_status,
         sb_status=sb_status,
         app_serious_count=len(serious),
+        firewall_trial=fw_trial,
     )
 
 
@@ -504,6 +507,7 @@ def _collect_summary(request: Request | None, principal: AuthenticatedPrincipal 
         updates_status=updates,
         sb_status=sb_status,
         app_serious_count=app_serious_count,
+        firewall_trial=bool(fw.get("trial")),
     )
 
     return {

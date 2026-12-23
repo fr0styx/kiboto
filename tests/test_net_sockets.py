@@ -71,3 +71,20 @@ def test_api_network_sockets_ok(client, auth_headers, monkeypatch: pytest.Monkey
     body = r.json()
     assert body["tcp_total"] == 12
     assert body["states"]["established"] == 8
+
+
+def test_collect_defaults_to_host_proc_pid1_net(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import backend.config as cfg
+
+    host_net = tmp_path / "host_proc" / "1" / "net"
+    host_net.mkdir(parents=True)
+    (host_net / "sockstat").write_text(SAMPLE_SOCKSTAT, encoding="utf-8")
+    (host_net / "sockstat6").write_text(SAMPLE_SOCKSTAT6, encoding="utf-8")
+    (host_net / "tcp").write_text(SAMPLE_TCP, encoding="utf-8")
+    (host_net / "tcp6").write_text("", encoding="utf-8")
+    monkeypatch.setattr(cfg, "HOST_PROC", str(tmp_path / "host_proc"))
+
+    res = net_sockets.collect()
+    assert res["available"] is True
+    assert res["sockets_used"] == 412
+    assert res["tcp_total"] == 3

@@ -1720,3 +1720,52 @@ body.theme-light .mon-status.is-crit {
   -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
   mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
 }
+
+.mon-row-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mon-row-link:hover {
+  color: var(--mon-ink-brand, var(--kb-text-accent));
+  text-decoration: underline;
+}
+
+.mon-row-link:focus-visible,
+.mon-app-chip.is-clickable:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.mon-app-chip.is-clickable {
+  cursor: pointer;
+}
+
+.mon-app-chip.is-clickable:hover {
+  border-color: var(--brand);
+  color: var(--mon-ink-brand, var(--kb-text-accent));
+}
+
+.mon-vm-chip {
+  font-size: var(--kb-fs-xs);
+}
+
+.mon-proc-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.mon-proc-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}

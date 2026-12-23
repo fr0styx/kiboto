@@ -828,4 +828,119 @@ describe('monitor-app', () => {
     expect(restored.selectionStart).toBe(3);
     expect(restored.selectionEnd).toBe(3);
   });
+
+  it('classifies NVMe by is_nvme/dev, shows sleeping drive last temp from temp fallback, hides unauthorized links, validates restoreState, and supports clickable app chips, VM tags, and drive rows', async () => {
+    const mod = await import('../components/monitor-app/monitor-app.js');
+    const summary = structuredClone(MOCK_SUMMARY);
+    summary.stats.fans = [1200];
+    summary.stats.disks = [
+      { name: 'nv0', dev: '/dev/nvme0n1', is_nvme: true, temp: 55, standby: false },
+      { name: 'sda', dev: '/dev/sda', is_nvme: false, temp: 34, standby: true },
+    ];
+    summary.stats.docker = [
+      { id: 'aa11bb22cc334455', name: 'jellyfin', state: 'running', cpu_pct: 12.3, mem_used: 256 * 1024 * 1024 },
+    ];
+    api.get.mockImplementation(async (url) => {
+      if (url.startsWith('/api/monitor/summary')) return summary;
+      if (url.startsWith('/api/system/machine/processes')) {
+        return {
+          available: true,
+          total_processes: 2,
+          running_count: 1,
+          zombie_count: 0,
+          sort_by: 'memory',
+          processes: [
+            {
+              pid: 401,
+              ppid: 1,
+              name: 'jellyfin-bin',
+              command: '/usr/bin/jellyfin',
+              state: 'running',
+              threads: 4,
+              rss_bytes: 200 * 1024 * 1024,
+              cpu_seconds: 12.4,
+              cpu_percent: 4.5,
+              container_id: 'aa11bb22cc33',
+              vm_name: null,
+            },
+            {
+              pid: 902,
+              ppid: 1,
+              name: 'qemu-system-x86',
+              command: '/usr/bin/qemu-system-x86_64 -name guest=deb-lab,debug-threads=on',
+              state: 'sleeping',
+              threads: 8,
+              rss_bytes: 512 * 1024 * 1024,
+              cpu_seconds: 88.2,
+              cpu_percent: 1.2,
+              container_id: null,
+              vm_name: 'deb-lab',
+            },
+          ],
+        };
+      }
+      if (url.startsWith('/api/monitor/disk-io')) {
+        return {
+          available: true,
+          total_read_mb_s: 1.5,
+          total_write_mb_s: 0.5,
+          disks: [
+            {
+              name: 'nv0',
+              dev: '/dev/nvme0n1',
+              read_mb_s: 1.5,
+              write_mb_s: 0.5,
+              read_iops: 10,
+              write_iops: 5,
+              in_flight: 0,
+              busy_percent: 12,
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    // Limited viewer (system:view only, no drives/hardware scopes) sees no Fan control / Drive Health links
+    KibotoEventBus.emit('session:user', { role_id: 'family', scopes: ['system:view'] });
+    await mod.openMonitorApp({ tab: 'overview' });
+    const win = document.getElementById(mod.WIN_ID);
+    expect(win.querySelector('[data-mon-open="fans"]')).toBeNull();
+    expect(win.querySelector('[data-mon-open="drive-health"]')).toBeNull();
+    expect(win.querySelector('[data-mon-drive]')).toBeNull();
+
+    // NVMe 55°C stays ok (65/75 limits, not HDD 45/52) and sleeping drive uses temp fallback (34°C)
+    const nvRow = [...win.querySelectorAll('.mon-temp-row')].find((r) => r.textContent.includes('nv0'));
+    expect(nvRow?.classList.contains('is-ok')).toBe(true);
+    const asleepRow = [...win.querySelectorAll('.mon-temp-row.is-asleep')][0];
+    expect(asleepRow?.textContent).toContain('34°C');
+
+    // Authorized admin sees Fan control, Drive Health, and clickable drive rows
+    mod.closeMonitorApp();
+    KibotoEventBus.emit('session:user', { role_id: 'admin', scopes: ['*'] });
+    const smartEvents = [];
+    const onSmart = (dev) => smartEvents.push(dev);
+    KibotoEventBus.on('modal:smart:open', onSmart);
+    await mod.openMonitorApp({ tab: 'overview' });
+    const adminWin = document.getElementById(mod.WIN_ID);
+    expect(adminWin.querySelector('[data-mon-open="fans"]')).not.toBeNull();
+    expect(adminWin.querySelector('[data-mon-open="drive-health"]')).not.toBeNull();
+    adminWin.querySelector('[data-mon-drive="/dev/nvme0n1"]').click();
+    expect(smartEvents).toEqual(['/dev/nvme0n1']);
+    KibotoEventBus.off('modal:smart:open', onSmart);
+
+    // Processes tab: clickable .mon-app-chip and Running Apps row jump to App Center; QEMU VM tag rendered
+    const openApps = vi.fn();
+    window.openContainersManager = openApps;
+    adminWin.querySelector('[data-mon-tab="processes"]').click();
+    await vi.waitFor(() => expect(adminWin.textContent).toContain('VM · deb-lab'));
+    adminWin.querySelector('.mon-app-chip.is-clickable').click();
+    expect(openApps).toHaveBeenCalledWith({ view: 'installed', search: 'jellyfin' });
+    openApps.mockClear();
+    adminWin.querySelector('.mon-row-link[data-mon-open-app="jellyfin"]').click();
+    expect(openApps).toHaveBeenCalledWith({ view: 'installed', search: 'jellyfin' });
+    delete window.openContainersManager;
+    expect((await axe.run(adminWin)).violations).toEqual([]);
+    KibotoEventBus.emit('session:user', null);
+  });
 });

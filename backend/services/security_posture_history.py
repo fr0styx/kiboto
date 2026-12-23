@@ -22,8 +22,67 @@ from backend.settings import test_mode
 
 MAX_ENTRIES = 90
 CHECK_EVERY_SECS = 900
+_APP_SCAN_ISSUE_IDS = frozenset({"sec-issue-app-scan", "sec-issue-app-weaknesses"})
 
 _lock = threading.Lock()
+
+
+def compute_posture(
+    advisor: dict[str, Any],
+    rg_status: dict[str, Any],
+    quarantine_count: int,
+    updates_status: dict[str, Any],
+    sb_status: str,
+    app_serious_count: int,
+    firewall_trial: bool = False,
+) -> dict[str, Any]:
+    """Single source of truth for posture status and total attention count across topbar pill, Overview, and scheduled history."""
+    score = int(advisor.get("score", 100))
+    grade = str(advisor.get("grade", "A"))
+    issues = list(advisor.get("issues") or [])
+    issue_ids = {str(i.get("id") or "") for i in issues}
+    ransomware_frozen = bool(rg_status.get("frozen"))
+    update_failed = bool(updates_status.get("failed"))
+    restart_needed = bool(updates_status.get("restart_needed"))
+    sb_waiting = sb_status == "waiting"
+    extra_app_issue = 1 if (app_serious_count > 0 and not (_APP_SCAN_ISSUE_IDS & issue_ids)) else 0
+    has_quarantine = 1 if int(quarantine_count) > 0 else 0
+    fw_trial = 1 if firewall_trial else 0
+
+    attention_count = (
+        len(issues)
+        + (1 if ransomware_frozen else 0)
+        + has_quarantine
+        + (1 if update_failed else 0)
+        + (1 if restart_needed else 0)
+        + (1 if sb_waiting else 0)
+        + extra_app_issue
+        + fw_trial
+    )
+
+    has_critical = (
+        ransomware_frozen
+        or quarantine_count > 0
+        or any(str(i.get("severity") or "").lower() == "critical" for i in issues)
+        or score < 60
+    )
+    if has_critical:
+        status = "attention"
+    elif attention_count > 0 or score < 90:
+        status = "warn"
+    else:
+        status = "ok"
+
+    return {
+        "status": status,
+        "score": score,
+        "grade": grade,
+        "attention_count": attention_count,
+        "ransomware_frozen": ransomware_frozen,
+        "quarantine_count": max(0, int(quarantine_count)),
+        "issues_count": len(issues),
+        "evaluated_at": float(advisor.get("evaluated_at") or time.time()),
+    }
 
 
 def _history_path() -> str:
@@ -115,21 +174,52 @@ def run_scheduled_check_once(now: float | None = None) -> dict[str, Any] | None:
     if last_run is not None and (ts - float(last_run)) < interval_s:
         return None
 
-    advisor = security_advisor.evaluate_security_posture(None)
-    score = int(advisor.get("score", 100))
-    grade = str(advisor.get("grade", "A"))
-    issues = list(advisor.get("issues") or [])
-    status = (
-        "attention"
-        if (score < 60 or any(i.get("severity") == "critical" for i in issues))
-        else ("warn" if (issues or score < 90) else "ok")
+    from backend.services import (
+        app_scan,
+        firewall,
+        malware_scan,
+        ransomware_guard,
+        secure_boot,
+        security_updates,
     )
+
+    def _safe_eval(label: str, default: Any, fn: Callable[[], Any]) -> Any:
+        try:
+            return fn()
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, LookupError, AttributeError, sqlite3.Error):
+            ignored(f"backend.services.security_posture_history.run_scheduled_check_once.{label}")
+            return default
+
+    advisor = security_advisor.evaluate_security_posture(None)
+    rg_status = _safe_eval("ransomware", {}, lambda: ransomware_guard.get_guard().status())
+    quarantine = _safe_eval("quarantine", [], malware_scan.quarantined)
+    updates_raw = _safe_eval("updates", {}, security_updates.status)
+    restart_pkgs = _safe_eval("restart_needs", None, security_updates.restart_needs)
+    updates_status = {
+        **(updates_raw if isinstance(updates_raw, dict) else {}),
+        "restart_needed": restart_pkgs is not None,
+    }
+    sb_status = str(_safe_eval("secure_boot", "off", secure_boot.status) or "off")
+    serious = _safe_eval("app_scan", [], app_scan.serious_apps)
+    fw_trial = bool(_safe_eval("fw_trial", None, firewall.trial))
+
+    posture = compute_posture(
+        advisor=advisor,
+        rg_status=rg_status if isinstance(rg_status, dict) else {},
+        quarantine_count=len(quarantine) if isinstance(quarantine, list) else 0,
+        updates_status=updates_status,
+        sb_status=sb_status,
+        app_serious_count=len(serious) if isinstance(serious, list) else 0,
+        firewall_trial=fw_trial,
+    )
+    score = int(posture["score"])
+    grade = str(posture["grade"])
     snap = record_snapshot(
         score=score,
         grade=grade,
-        status=status,
-        attention_count=len(issues),
-        issues_count=len(issues),
+        status=str(posture["status"]),
+        attention_count=int(posture["attention_count"]),
+        issues_count=int(posture["issues_count"]),
         baseline=str(advisor.get("baseline") or "home"),
         trigger="scheduled",
         force=False,

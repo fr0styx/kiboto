@@ -20,6 +20,7 @@ from backend.hardware import disk_io, docker_stats
 from backend.hardware import network as hw_network
 from backend.hardware.pal import zfs_arc
 from backend.hardware.pal_storage import get_storage_platform
+from backend.ignored_errors import ignored
 from backend.services import monitor_alerts, net_sockets, resource_pressure
 from backend.services.stats_collector import collect
 from backend.state import Z_STATE
@@ -189,7 +190,16 @@ class AlertLevelsRequest(BaseModel):
 
 def _alert_levels(principal: AuthenticatedPrincipal) -> dict[str, Any]:
     out = monitor_alerts.page()
-    out["can_change"] = bool(principal.is_system or principal.has_scope("system:config"))
+    can_change = bool(principal.is_system or principal.has_scope("system:config"))
+    out["can_change"] = can_change
+    if can_change:
+        try:
+            from backend.services import notifications
+
+            out["channels"] = notifications.active_channel_names(notifications.load_notification_config())
+        except (OSError, ValueError, RuntimeError, TypeError):
+            ignored("backend.api.monitor._alert_levels.channels")
+            out["channels"] = []
     return out
 
 
