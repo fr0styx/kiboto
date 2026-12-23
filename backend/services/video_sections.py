@@ -268,21 +268,22 @@ def _resolution(eps: list[Entry]) -> str:
     return found.most_common(1)[0][0] if found else ""
 
 
-def _episode(e: Entry, places: Places, since: float | None) -> dict[str, Any]:
+def _episode(e: Entry, places: Places, since: float | None, local_ep: dict[str, Any] | None = None) -> dict[str, Any]:
     """One episode's row: its card, its own name and picture, length (from the indexer's read when
-    nobody played it yet), TMDb's air date and summary, and whether it is New."""
+    nobody played it yet), local .nfo or online air date and summary, and whether it is New."""
     from backend.services import video_meta
 
     place = places.get(e["path"]) or {}
     info = video_meta.episode_info(e)
+    loc = local_ep or {}
     fresh = since is not None and (e.get("seen") or 0) >= since and not place.get("finished")
     return item(e, places) | {
-        "ep_title": e.get("title") or video_meta.episode_name(e) or "",
+        "ep_title": e.get("title") or loc.get("title") or video_meta.episode_name(e) or "",
         # its own 16:9 picture (a cached frame, or one made while the drive is awake), not the show's poster
         "still_url": video_library.poster_url(e["path"], e.get("mtime_ns")),
         "secs": e.get("secs") or None,
-        "aired": info.get("aired", ""),
-        "summary": info.get("plot", ""),
+        "aired": loc.get("aired") or info.get("aired", ""),
+        "summary": loc.get("plot") or info.get("plot", ""),
         "new": bool(fresh and not (place.get("position") or 0)),
     }
 
@@ -295,28 +296,33 @@ def show(key: str, vis: list[Entry], places: Places, now: float | None = None) -
     if not eps:
         return None
     since = _new_since(eps, time.time() if now is None else now)
+    local_show, local_eps = indexed_show_details(eps)
     seasons: dict[int, list[dict[str, Any]]] = {}
     for e in eps:
-        seasons.setdefault(e.get("season") or 0, []).append(_episode(e, places, since))
+        seasons.setdefault(e.get("season") or 0, []).append(_episode(e, places, since, local_eps.get(e["path"])))
     nxt, how = _show_next(eps, places)
     first = eps[0]
     online_poster, rating, _backdrop = _online(first)
     online = video_meta.details(first) or {}
+    local_bg = indexed_backdrop_url(first["path"], first.get("mtime_ns"), show_root=_show_root(first["path"]))
     return {
         "key": key,
         "name": first.get("show") or first["name"],
-        "year": next((e.get("year") for e in eps if e.get("year")), None),
+        "year": next((e.get("year") for e in eps if e.get("year")), None)
+        or local_show.get("year")
+        or online.get("online_year"),
         "poster_url": online_poster or video_library.poster_url(first["path"], first.get("mtime_ns")),
-        "backdrop_url": online.get("backdrop_url"),
-        "plot": online.get("plot") or "",
-        "genres": online.get("genres") or [],
+        "art": "poster" if online_poster or first.get("poster_file") is True else "frame",
+        "backdrop_url": online.get("backdrop_url") or local_bg,
+        "plot": local_show.get("plot") or online.get("plot") or "",
+        "genres": local_show.get("genres") or online.get("genres") or [],
         "source": online.get("source") or "",
         "seasons": [
             {"season": s, "episodes": seasons[s]} for s in sorted(seasons, key=lambda s: 1000 if s == 0 else s)
         ],
         "next": item(nxt, places) if nxt else None,
         "next_how": how,
-        "rating": rating,
+        "rating": rating or local_show.get("rating"),
         "resolution": _resolution(eps),
     }
 
@@ -570,39 +576,190 @@ def spoken(query: str, readable: Callable[[str], bool], where: video_library.Whe
 # --- a film's details from the index (never the file) --------------------------------------------------
 
 _PLOT = re.compile(r"(?:^|\n)Plot:\s*(.+?)(?:\n[A-Z][\w ]{1,20}:|\Z)", re.S)
-_NFO_TAG = re.compile(r"<(title|plot|year|showtitle)>(.*?)</\1>", re.S | re.I)
+_NFO_TAG = re.compile(r"<(title|plot|year|showtitle|premiered|aired|mpaa|genre|tagline)>(.*?)</\1>", re.S | re.I)
+_SEASON_DIR = re.compile(r"^(?:season|staffel|saison|temporada|series)[ ._-]*\d+$|^s\d{1,2}$|^specials$", re.I)
+_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_BACKDROP_NAMES = (
+    "fanart.jpg",
+    "fanart.jpeg",
+    "fanart.png",
+    "fanart.webp",
+    "backdrop.jpg",
+    "backdrop.jpeg",
+    "backdrop.png",
+    "backdrop.webp",
+    "background.jpg",
+    "background.png",
+)
+
+
+def _show_root(path: str) -> str | None:
+    """The show's folder above a Season N folder (None if not inside a season subfolder)."""
+    import os
+
+    folder = os.path.dirname(path)
+    base = os.path.basename(folder)
+    parent = os.path.dirname(folder)
+    if parent and parent != folder and _SEASON_DIR.match(base):
+        return parent
+    return None
+
+
+def _parse_nfo_chunks(chunks: list[str]) -> dict[str, Any]:
+    """Parse Kodi/Jellyfin .nfo XML tags from indexed text chunks into a clean dict."""
+    import html
+
+    out: dict[str, Any] = {}
+    genres: list[str] = []
+    for text in chunks:
+        for tag, raw in _NFO_TAG.findall(text):
+            key = tag.lower()
+            val = html.unescape(raw).strip()
+            if not val:
+                continue
+            if key == "genre":
+                if val[:40] not in genres and len(genres) < 8:
+                    genres.append(val[:40])
+            elif key not in out:
+                out[key] = val[:2000]
+    if genres:
+        out["genres"] = genres
+    year_src = str(out.get("year") or out.get("premiered") or "")[:4]
+    if year_src.isdigit() and year_src != "0000":
+        out["year"] = int(year_src)
+    else:
+        out.pop("year", None)
+    aired = str(out.get("aired") or "")[:10]
+    if _DAY_RE.match(aired):
+        out["aired"] = aired
+    else:
+        out.pop("aired", None)
+    mpaa = str(out.get("mpaa") or "").strip()
+    if mpaa:
+        # Strip common "Rated " prefix from Kodi/Jellyfin NFOs (e.g. "Rated PG-13" -> "PG-13")
+        cleaned = re.sub(r"^rated\s+", "", mpaa, flags=re.I).strip()[:12]
+        if cleaned:
+            out["rating"] = cleaned
+    out.pop("mpaa", None)
+    out.pop("premiered", None)
+    return out
+
+
+def indexed_backdrop_path(path: str, show_root: str | None = None) -> str | None:
+    """An indexed fanart/backdrop image beside the video or in its show folder (index only, no disk)."""
+    import os
+
+    folder, name = os.path.split(path)
+    stem = os.path.splitext(name)[0].lower()
+    folders = [folder] + ([show_root] if show_root and show_root != folder else [])
+    marks = ",".join("?" * len(folders))
+    rows = video_library._rows(
+        f"SELECT canonical_path, parent_dir, file_name FROM indexed_files"
+        f" WHERE parent_dir IN ({marks}) AND lower(file_ext) IN ('.jpg', '.jpeg', '.png', '.webp') LIMIT 100",
+        tuple(folders),
+    )
+    by_folder: dict[str, dict[str, str]] = {}
+    for cpath, pdir, fname in rows:
+        by_folder.setdefault(str(pdir), {})[str(fname).lower()] = str(cpath)
+    for ext in (".jpg", ".jpeg", ".png", ".webp"):
+        folder_files = by_folder.get(folder, {})
+        hit = folder_files.get(f"{stem}-fanart{ext}") or folder_files.get(f"{stem}-backdrop{ext}")
+        if hit:
+            return hit
+    for where in folders:
+        files = by_folder.get(where, {})
+        for candidate in _BACKDROP_NAMES:
+            if candidate in files:
+                return files[candidate]
+    return None
+
+
+def indexed_backdrop_url(path: str, mtime_ns: int | None = None, show_root: str | None = None) -> str | None:
+    """Serve URL for an indexed local backdrop image (None when no local fanart is indexed)."""
+    found = indexed_backdrop_path(path, show_root=show_root)
+    return video_library.backdrop_url(path, mtime_ns) if found else None
 
 
 def indexed_details(path: str) -> dict[str, Any]:
-    """Title, year and plot as Kib read them from the video's .nfo when it indexed the folder
-    ({} when it did not): read from the index, so a sleeping drive stays asleep."""
-    import html
+    """Title, year, plot, genres, rating and air date as Kib read them from the video's .nfo (and
+    tvshow.nfo above a season folder) when it indexed the folder ({} when it did not): read from
+    the index, so a sleeping drive stays asleep."""
     import os
 
     folder, name = os.path.split(path)
     stem = os.path.splitext(name)[0]
+    root = _show_root(path)
+    candidates = [path, f"{folder}/{stem}.nfo", f"{folder}/movie.nfo", f"{folder}/tvshow.nfo"]
+    if root:
+        candidates.append(f"{root}/tvshow.nfo")
+    marks = ",".join("?" * len(candidates))
     rows = video_library._rows(
-        "SELECT f.canonical_path, c.chunk_text FROM indexed_files f JOIN document_chunks c ON c.file_id = f.file_id"
-        " WHERE f.canonical_path IN (?, ?, ?) ORDER BY f.canonical_path = ? DESC, c.chunk_index LIMIT 12",
-        (path, f"{folder}/{stem}.nfo", f"{folder}/movie.nfo", path),
+        f"SELECT f.canonical_path, c.chunk_text FROM indexed_files f JOIN document_chunks c ON c.file_id = f.file_id"
+        f" WHERE f.canonical_path IN ({marks}) ORDER BY c.chunk_index LIMIT 30",
+        tuple(candidates),
     )
-    out: dict[str, Any] = {}
+    by_path: dict[str, list[str]] = {}
     for where, text in rows:
-        text = str(text or "")
-        if where == path:
+        by_path.setdefault(str(where), []).append(str(text or ""))
+    # Merge show-level tvshow.nfo first, then item-specific .nfo (item wins over show)
+    out: dict[str, Any] = {}
+    for show_nfo in ([f"{root}/tvshow.nfo"] if root else []) + [f"{folder}/tvshow.nfo"]:
+        if show_nfo in by_path:
+            parsed = _parse_nfo_chunks(by_path[show_nfo])
+            for k, v in parsed.items():
+                if k != "title":  # never overwrite an episode's title with tvshow.nfo's show title
+                    out.setdefault(k, v)
+    for item_nfo in (f"{folder}/{stem}.nfo", f"{folder}/movie.nfo"):
+        if item_nfo in by_path:
+            out.update(_parse_nfo_chunks(by_path[item_nfo]))
+            break
+    if path in by_path:
+        for text in by_path[path]:
             m = _PLOT.search(text)
-            if m and "plot" not in out:
+            if m:
                 out["plot"] = m.group(1).strip()[:2000]
-            continue
-        for tag, value in _NFO_TAG.findall(text):
-            value = html.unescape(value).strip()
-            if value and tag.lower() not in out:
-                out[tag.lower()] = value[:2000]
-    if str(out.get("year", "")).isdigit():
-        out["year"] = int(out["year"])
-    else:
-        out.pop("year", None)
+                break
     return out
+
+
+def indexed_show_details(eps: list[Entry]) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Batched index lookup of tvshow.nfo and every episode's .nfo for a show page (zero disk touch)."""
+    import os
+
+    if not eps:
+        return {}, {}
+    show_nfos: list[str] = []
+    ep_nfo_to_video: dict[str, str] = {}
+    for e in eps:
+        folder, name = os.path.split(e["path"])
+        stem = os.path.splitext(name)[0]
+        ep_nfo_to_video[f"{folder}/{stem}.nfo"] = e["path"]
+        root = _show_root(e["path"])
+        for cand in ([f"{root}/tvshow.nfo"] if root else []) + [f"{folder}/tvshow.nfo"]:
+            if cand not in show_nfos:
+                show_nfos.append(cand)
+    wanted_paths = (show_nfos + list(ep_nfo_to_video.keys()))[:400]
+    if not wanted_paths:
+        return {}, {}
+    marks = ",".join("?" * len(wanted_paths))
+    rows = video_library._rows(
+        f"SELECT f.canonical_path, c.chunk_text FROM indexed_files f JOIN document_chunks c ON c.file_id = f.file_id"
+        f" WHERE f.canonical_path IN ({marks}) ORDER BY c.chunk_index LIMIT 600",
+        tuple(wanted_paths),
+    )
+    by_path: dict[str, list[str]] = {}
+    for where, text in rows:
+        by_path.setdefault(str(where), []).append(str(text or ""))
+    show_meta: dict[str, Any] = {}
+    for cand in show_nfos:
+        if cand in by_path:
+            show_meta = _parse_nfo_chunks(by_path[cand])
+            break
+    ep_meta: dict[str, dict[str, Any]] = {}
+    for nfo_path, video_path in ep_nfo_to_video.items():
+        if nfo_path in by_path:
+            ep_meta[video_path] = _parse_nfo_chunks(by_path[nfo_path])
+    return show_meta, ep_meta
 
 
 def provided_details(it: dict[str, Any]) -> dict[str, Any]:

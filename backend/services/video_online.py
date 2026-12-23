@@ -123,8 +123,14 @@ def fetch_on() -> bool:
 
 
 def tvmaze_on() -> bool:
+    """Whether TVmaze show and episode details are on (works with or without a TMDb key)."""
     tm = _raw().get("tmdb") or {}
-    return bool(tm.get("tvmaze")) and fetch_on()
+    return bool(tm.get("tvmaze")) and tm.get("fetch", True) is not False
+
+
+def any_fetch_on() -> bool:
+    """Whether any online metadata source (TMDb with a key, or keyless TVmaze) is enabled."""
+    return fetch_on() or tvmaze_on()
 
 
 def country() -> str:

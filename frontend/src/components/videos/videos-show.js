@@ -146,6 +146,7 @@ export function showHtml(show, season, spoilers = false) {
     ${headHtml({
       backdrop: show.backdrop_url,
       poster: show.poster_url,
+      art: show.art,
       title: show.name,
       facts,
       rating: show.rating,
@@ -165,7 +166,7 @@ export function showHtml(show, season, spoilers = false) {
           </div>`
           : html`<h4 class="vapp-h">${seasonName(current.season)}</h4>`
       }
-      <label class="vapp-spoil"><input type="checkbox" data-vapp-spoilers ${spoilers ? 'checked' : ''}> ${t('vshow.hide_spoilers', 'Hide spoilers')}</label>
+      <label class="vapp-spoil"><input type="checkbox" role="switch" class="vset-sw" data-vapp-spoilers ${spoilers ? 'checked' : ''}> ${t('vshow.hide_spoilers_long', "Hide spoilers for episodes you haven't seen")}</label>
     </div>
     <ol class="vapp-episodes" role="list" aria-label="${seasonName(current.season)}">${current.episodes.map((e) => episodeHtml(e, spoilers))}</ol>
     ${creditHtml(show.source)}

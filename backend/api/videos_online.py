@@ -82,7 +82,7 @@ def put_online(body: OnlineIn, principal: AuthenticatedPrincipal = Depends(get_c
         for change in what:
             if change != "switches":
                 _audit(f"videos.{service}.{change}", principal, {"service": service})
-    if "tmdb" in done and video_online.fetch_on():
+    if "tmdb" in done and video_online.any_fetch_on():
         video_meta.kick()
     return get_online()
 
@@ -90,8 +90,8 @@ def put_online(body: OnlineIn, principal: AuthenticatedPrincipal = Depends(get_c
 @router.post("/videos/online/fetch", dependencies=[CONFIG])
 def fetch_now() -> dict[str, Any]:
     """Fetches details soon instead of at the next turn (every few hours)."""
-    if not video_online.fetch_on():
-        raise HTTPException(status_code=409, detail="Set a TMDb key and turn fetching on first")
+    if not video_online.any_fetch_on():
+        raise HTTPException(status_code=409, detail="Turn on TVmaze or set a TMDb key first")
     video_meta.kick()
     return {"status": "queued"}
 
