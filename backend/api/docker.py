@@ -982,10 +982,11 @@ async def post_docker_app_go_back(app_name: str, with_data: bool = False) -> dic
 async def delete_docker_app(stack_name: str, keep_backup: bool = True):
     """Removes every part of an app; one archive of it is kept first unless asked not to."""
     _app_name_ok(stack_name)
+    from backend.services import removed_app_records
     from backend.services.whole_app import remove_app
 
     try:
-        return await asyncio.to_thread(remove_app, stack_name, keep_backup)
+        res = await asyncio.to_thread(remove_app, stack_name, keep_backup)
     except ValueError as e:
         raise ApiError(400, str(e), "app_refused", text=getattr(e, "text", None)) from e
     except OSError as e:
@@ -995,6 +996,7 @@ async def delete_docker_app(stack_name: str, keep_backup: bool = True):
             "app_backup_failed",
             text=said("app_backup_failed", error=str(e)),
         ) from e
+    return await asyncio.to_thread(removed_app_records.after_app, res)
 
 
 @router.post(
@@ -1293,6 +1295,9 @@ async def delete_docker_container(
             remove_image=remove_image,
             archive_data=archive_data,
         )
+        from backend.services import removed_app_records
+
+        await asyncio.to_thread(removed_app_records.forget, [str(res.get("name") or "")])
         return res
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

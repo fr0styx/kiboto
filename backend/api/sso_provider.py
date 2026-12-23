@@ -56,6 +56,7 @@ from backend.services import sso_provider as op
 from backend.services.sso_words import language, say
 
 users_db.on_sessions_ended(op.ended_sessions)  # sign out everywhere ends app sign-ins too
+users_db.on_session_ended(op.signed_out)  # a session's Sign out ends the header sign-ins it gave
 
 public_router = APIRouter(prefix="/sso", include_in_schema=False)
 router = APIRouter(prefix="/sso-provider", tags=["Sign in to apps"])
@@ -388,7 +389,7 @@ async def sso_continue(request: Request) -> Response:
     if sess.get("locked") or op.needs_fresh_signin(params, sess, time.time(), float(pending["created_at"])):
         return JSONResponse({"error": "sign_in_again"}, status_code=403, headers=NO_STORE)
     try:
-        target = op.issue_code(params, client, user or {}, sess)
+        target = op.issue_code(params, client, user or {}, sess, token)
     except op.Refused:
         return JSONResponse({"redirect": op.error_redirect(params, client, "access_denied")}, headers=NO_STORE)
     except RuntimeError:
@@ -735,7 +736,11 @@ def sso_provider_client_remove(
             try:
                 sso_apps.turn_off(found[0], p.username)
             except sso_apps.AppSsoError as e:
-                return error_response(e.status, str(e), error=e.code)
+                if e.code != "not_found":
+                    return error_response(e.status, str(e), error=e.code)
+                # the app is gone: nothing to put back in it, its client goes all the same
+                logger.warning("[SSO] %s is not installed any more: its client is removed without it", found[0])
+                sso_apps.app_removed(found[0], p.username)
     sso_clients.remove(client_id)
     sso_store.revoke_client(client_id)
     op.log("sso.client.removed", "success", _actor(p), client_id=client_id, app=client.get("app"))

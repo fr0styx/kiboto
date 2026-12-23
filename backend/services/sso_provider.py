@@ -36,8 +36,10 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 import urllib.parse
+from collections import OrderedDict
 from typing import Any
 
 from backend import config, helper_access
@@ -286,9 +288,19 @@ def email_claims(user: dict[str, Any], client: dict[str, Any]) -> dict[str, Any]
     rec = sso_store.email_record(str(user["id"]))
     if email and rec.get("email") == email and rec.get("how") in ("admin", "confirmed"):
         return {"email": email, "email_verified": True}
-    if client.get("placeholder_email"):
+    if client.get("placeholder_email") or _catalog_needs_email(client):
         return {"email": f"{user['id']}@users.{_nas()}.home.arpa", "email_verified": False}
     return {}
+
+
+def _catalog_needs_email(client: dict[str, Any]) -> bool:
+    """An App Center app whose catalog block asks for a placeholder: a client made before the block did
+    gets one too, without being made again."""
+    if client.get("source") != "catalog":
+        return False
+    from backend.services.catalog_sso import SSO_BLOCKS
+
+    return bool((SSO_BLOCKS.get(str(client.get("catalog_id") or "")) or {}).get("placeholder_email"))
 
 
 def email_state(user: dict[str, Any], now: float | None = None) -> dict[str, Any]:
@@ -502,8 +514,9 @@ def skips_page(user: dict[str, Any]) -> bool:
     return settings()["skip_adults"] and role_class(user.get("role_id", "")) in ADULTS
 
 
-def issue_code(params: dict[str, Any], client: dict[str, Any], user: dict[str, Any], sess: dict[str, Any]) -> str:
-    """The redirect address with a new code (only ever called from the Continue page's POST)."""
+def issue_code(params: dict[str, Any], client: dict[str, Any], user: dict[str, Any], sess: dict[str, Any], session_token: str = "") -> str:  # fmt: skip
+    """The redirect address with a new code (only ever called from the Continue page's POST).
+    `session_token`: the Kiboto session that continued (a header sign-in ends with its Sign out)."""
     why = refusal(user, client)
     if why:
         log("sso.signin.refused", "blocked", user, app=client["name"], client_id=client["client_id"], why=why)
@@ -521,6 +534,8 @@ def issue_code(params: dict[str, Any], client: dict[str, Any], user: dict[str, A
             "amr": " ".join(amr),
         }
     )
+    if client.get("source") == "gate" and session_token:
+        _note_code(sso_store.digest(code), sso_store.digest(session_token))
     query = {"code": code, "iss": client["issuer"]}
     if params.get("state"):
         query["state"] = params["state"]
@@ -633,6 +648,7 @@ def exchange_code(client: dict[str, Any], form: dict[str, str], now: float | Non
     if _wants_refresh(client, row["scope"]):
         refresh, chain = sso_store.put_refresh(client["client_id"], row["user_id"], row["scope"], row["auth_time"], row["amr"], now=now)  # fmt: skip
         sso_store.code_gave(row["code_hash"], chain)
+        _note_chain(row["code_hash"], chain)
     access = sso_store.put_access(client["client_id"], row["user_id"], row["scope"], chain, row["code_hash"], now)
     if sso_store.seen(row["user_id"], client["client_id"], now):
         log("sso.signin.first", "success", user, app=client["name"], client_id=client["client_id"])
@@ -726,6 +742,47 @@ def forget_person(user_id: str) -> int:
     except sqlite3.Error:
         logger.warning("[SSO] app sign-ins of a person were not ended", exc_info=True)
         return 0
+
+
+# Header sign-in (sso-7): the Kiboto session each of the gate's sign-ins came from, so that session's
+# Sign out ends them too (Sign out everywhere ends all of the person's). Kept in memory, as the gate's
+# own sessions are: a restart ends those anyway.
+MAX_LINKS = 4096
+_links_lock = threading.Lock()
+_CODE_SESSION: OrderedDict[str, tuple[str, float]] = OrderedDict()  # code hash -> (session hash, until)
+_SESSION_CHAINS: OrderedDict[str, set[str]] = OrderedDict()  # session hash -> refresh chains
+
+
+def _note_code(code_hash: str, session_hash: str, now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    with _links_lock:
+        for h in [h for h, (_s, until) in _CODE_SESSION.items() if until < now]:
+            _CODE_SESSION.pop(h, None)
+        _CODE_SESSION[code_hash] = (session_hash, now + sso_store.CODE_SECS)
+        while len(_CODE_SESSION) > MAX_LINKS:
+            _CODE_SESSION.popitem(last=False)
+
+
+def _note_chain(code_hash: str, chain_id: str) -> None:
+    with _links_lock:
+        found = _CODE_SESSION.pop(code_hash, None)
+        if found is None:
+            return
+        _SESSION_CHAINS.setdefault(found[0], set()).add(chain_id)
+        _SESSION_CHAINS.move_to_end(found[0])
+        while len(_SESSION_CHAINS) > MAX_LINKS:
+            _SESSION_CHAINS.popitem(last=False)
+
+
+def signed_out(session_hashes: list[str]) -> None:
+    """users_db's hook for a single session's Sign out: the header sign-ins it gave end (the gate lets
+    the person go at its next check)."""
+    with _links_lock:
+        chains = [c for h in session_hashes for c in _SESSION_CHAINS.pop(h, set())]
+    for chain in chains:
+        sso_store.end_chain(chain)
+    if chains:
+        logger.info("[SSO] a sign out ended %d header sign-in(s) made with that session", len(chains))
 
 
 def ended_sessions(user_id: str) -> None:

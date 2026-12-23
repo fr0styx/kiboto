@@ -142,6 +142,22 @@ def change(app: str, on: bool, label: str, actor: str = "") -> dict[str, Any]:
     return view(app)
 
 
+def app_removed(app: str) -> bool:
+    """The app was removed: its name is given back (the name service stops announcing it). True when
+    it had one."""
+    with locked_json(store.path()):
+        names = store.read()
+        if names.pop(app, None) is None:
+            return False
+        store.write(names)
+    forget()
+    from backend.services import nas_name
+
+    nas_name.ensure_soon()
+    logger.info("[AppNames] %s was removed: its name is given back", app)
+    return True
+
+
 # --- the table requests are looked up in --------------------------------------------------------
 _lock = threading.Lock()
 _table: list[Any] = [0.0, {}]  # [read at, {host: app}]
