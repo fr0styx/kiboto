@@ -144,6 +144,14 @@ def parse_cursor(text: str) -> tuple[float, int, int] | None:
         return None
 
 
+def _and_sql(terms: list[str]) -> str:
+    """Join predicates as a balanced tree so many home roots stay well under SQLite's expression depth limit."""
+    if len(terms) <= 2:
+        return " AND ".join(terms)
+    mid = len(terms) // 2
+    return f"({_and_sql(terms[:mid])} AND {_and_sql(terms[mid:])})"
+
+
 def _outside_homes(column: str, f: Filters) -> tuple[str, list[Any]]:
     """`column` holds the search words, but not only inside a home folder: a search never looks
     inside one (a match there would say such a file exists)."""
@@ -154,7 +162,7 @@ def _outside_homes(column: str, f: Filters) -> tuple[str, list[Any]]:
         return f"({column} LIKE ? ESCAPE '\\' AND {column} NOT LIKE ? ESCAPE '\\')", [_like(f.q), "\x00"]
     # every home folder: the homes root and those kept elsewhere (FM-21)
     roots = [root, *(folder.rstrip("/") for folder, _holds in other_homes(f.homes))]
-    outside = " AND ".join(f"{column} NOT LIKE ? ESCAPE '\\'" for _ in roots)
+    outside = _and_sql([f"{column} NOT LIKE ? ESCAPE '\\'" for _ in roots])
     return f"({column} LIKE ? ESCAPE '\\' AND {outside})", [_like(f.q), *(_like(r + "/") for r in roots)]
 
 
@@ -166,9 +174,7 @@ def _outside_every_home(column: str, f: Filters) -> tuple[str, list[Any]]:
     if not root:
         return "1", []
     roots = [root, *(folder.rstrip("/") for folder, _holds in other_homes(f.homes))]
-    return " AND ".join(f"COALESCE({column}, '') NOT LIKE ? ESCAPE '\\'" for _ in roots), [
-        _like(r + "/") for r in roots
-    ]
+    return _and_sql([f"COALESCE({column}, '') NOT LIKE ? ESCAPE '\\'" for _ in roots]), [_like(r + "/") for r in roots]
 
 
 def _range(where: list[str], args: list[Any], f: Filters, ts: str) -> None:

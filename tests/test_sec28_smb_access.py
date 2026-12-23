@@ -258,6 +258,15 @@ def test_whether_the_shared_folders_are_kibotos_own_to_make(monkeypatch):
     for can, want in ((True, True), (False, False), (None, False)):
         monkeypatch.setattr("backend.hardware.pal_storage.get_storage_platform", lambda can=can: Platform(can))
         assert samba_engine._serves_files() is want
-        from backend.services import user_spaces
+        from backend.services import user_spaces, webdav_engine
 
         assert user_spaces._serves_files() is want
+        assert webdav_engine._serves_files() is want
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("backend.hardware.pal_storage.get_storage_platform", SimpleNamespace)
+    from backend.services import user_spaces, webdav_engine
+
+    assert samba_engine._serves_files() is False
+    assert user_spaces._serves_files() is False
+    assert webdav_engine._serves_files() is False

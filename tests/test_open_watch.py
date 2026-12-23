@@ -61,7 +61,7 @@ def _event(path, pid):
     return ow.EVENT.pack(ow.EVENT.size, 3, 0, ow.EVENT.size, ow.FAN_OPEN, fd, pid), fd
 
 
-def test_only_opens_from_outside_kiboto_in_a_watched_folder_count(record):
+def test_only_opens_from_outside_kiboto_in_a_watched_folder_count(record, monkeypatch):
     folder = record / "Films"
     folder.mkdir()
     (record / "Other").mkdir()
@@ -74,10 +74,25 @@ def test_only_opens_from_outside_kiboto_in_a_watched_folder_count(record):
         data += raw
         fds.append(fd)
     data += ow.EVENT.pack(ow.EVENT.size, 3, 0, ow.EVENT.size, ow.FAN_OPEN, -1, 0)  # the kernel's "queue overflowed"
-    assert ow.read_events(data + b"\x01\x02", ((real + "/", "/mnt/fast/Films/"),)) == ["/mnt/fast/Films/outside.mkv"]
-    for fd in fds:  # each event's handle was closed, whether it counted or not
-        with pytest.raises(OSError):
-            os.fstat(fd)
+    # Watch os.close directly: a background thread can reuse a freed fd number before a post-hoc fstat.
+    expected = frozenset(fds)
+    closed: set[int] = set()
+    real_close = os.close
+
+    def track_close(fd: int) -> None:
+        if fd in expected:
+            closed.add(fd)
+        real_close(fd)
+
+    monkeypatch.setattr(os, "close", track_close)
+    try:
+        assert ow.read_events(data + b"\x01\x02", ((real + "/", "/mnt/fast/Films/"),)) == [
+            "/mnt/fast/Films/outside.mkv"
+        ]
+    finally:
+        for fd in expected - closed:
+            real_close(fd)
+    assert closed == expected  # each event's handle was closed, whether it counted or not
 
 
 def test_nothing_is_watched_until_a_folder_is_given():

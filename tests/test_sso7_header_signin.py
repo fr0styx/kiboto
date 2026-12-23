@@ -21,6 +21,7 @@ import re
 import secrets
 import threading
 import urllib.parse
+from types import MappingProxyType
 
 import pytest
 from starlette.testclient import TestClient
@@ -162,16 +163,18 @@ def _continue(client, kiboto, nxt="/wiki/page?x=1"):
 
 # --- identity headers ----------------------------------------------------------------------------
 
-SPOOFED = {
-    "Remote-User": "admin",
-    "Remote-Groups": "kiboto-admins",
-    "X-Forwarded-User": "admin",
-    "X-WEBAUTH-USER": "admin",
-    "X-Auth-Request-Email": "boss@example.org",
-    "X-Remote-User": "admin",
-    "X-Authentik-Username": "admin",
-    "Cf-Access-Authenticated-User-Email": "boss@example.org",
-}
+SPOOFED = MappingProxyType(
+    {
+        "Remote-User": "admin",
+        "Remote-Groups": "kiboto-admins",
+        "X-Forwarded-User": "admin",
+        "X-WEBAUTH-USER": "admin",
+        "X-Auth-Request-Email": "boss@example.org",
+        "X-Remote-User": "admin",
+        "X-Authentik-Username": "admin",
+        "Cf-Access-Authenticated-User-Email": "boss@example.org",
+    }
+)
 
 
 def test_the_app_is_told_who_signed_in_and_a_visitors_own_names_never_reach_it(kiboto, upstream):
@@ -194,7 +197,7 @@ def test_the_app_is_told_who_signed_in_and_a_visitors_own_names_never_reach_it(k
 def test_without_header_sign_in_the_app_is_told_nobody_and_spoofed_names_are_still_dropped(kiboto, upstream):
     client, _ = _gate(kiboto, upstream.server_port, tell=False)
     _password(client)
-    client.get("/", headers=SPOOFED)
+    client.get("/", headers=dict(SPOOFED))
     sent = _sent()
     assert not [k for k in sent if k.startswith(("remote-", "x-webauth", "x-auth-request", "x-remote"))]
 
@@ -255,7 +258,10 @@ def test_a_websocket_upgrade_carries_the_gates_names_and_never_the_visitors(kibo
     from starlette.websockets import WebSocketDisconnect
 
     client, _ = _gate(kiboto, ws_upstream)
-    with pytest.raises(WebSocketDisconnect), client.websocket_connect(f"ws://{HOME}/socket", headers=SPOOFED) as ws:
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect(f"ws://{HOME}/socket", headers=dict(SPOOFED)) as ws,
+    ):
         ws.receive_text()  # no session: closed before it opens, spoofed names or not
     _password(client)
     headers = {**SPOOFED, "origin": f"http://{HOME}", "remote_user": "admin"}

@@ -4,6 +4,8 @@ totals per month and filters; only files the person may read; off until they tur
 
 import sqlite3
 
+import pytest
+
 from backend.services import ai_access, kib_paperwork, rag_tags
 
 ROWS = [
@@ -249,7 +251,16 @@ def _login(client, username, role_id, password="GoodPass123!"):
     return {"Authorization": f"Bearer {res.json()['token']}"}
 
 
-def test_the_route_is_off_until_turned_on_and_kids_only_look(client, auth_headers, tmp_path, monkeypatch):
+@pytest.fixture
+def paperwork_off(client, auth_headers):
+    client.put("/api/auth/me/preferences", json={"kib": {"paperwork": False}}, headers=auth_headers)
+    yield
+    client.put("/api/auth/me/preferences", json={"kib": {"paperwork": False}}, headers=auth_headers)
+
+
+def test_the_route_is_off_until_turned_on_and_kids_only_look(
+    client, auth_headers, paperwork_off, tmp_path, monkeypatch
+):
     from backend.api import kib_paperwork as route
     from backend.services import rag_engine
 
@@ -278,7 +289,7 @@ def test_the_route_is_off_until_turned_on_and_kids_only_look(client, auth_header
     assert client.get("/api/ai/paperwork", headers=guest).status_code == 403
 
 
-def test_the_route_reads_the_real_index_listing(client, auth_headers, tmp_path, monkeypatch):
+def test_the_route_reads_the_real_index_listing(client, auth_headers, paperwork_off, tmp_path, monkeypatch):
     from backend.services import rag_engine
 
     rag = _index(tmp_path)
