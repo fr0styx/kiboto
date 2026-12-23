@@ -7,8 +7,11 @@ newest photo), the map (shown or not, how fine its squares are), whether the per
 show, and the default end of a new album link (30 days unless they pick 7 days or never) and
 whether it asks for a password (no by default), whether the timeline shows square tiles
 instead of each photo in its own shape (no by default), whether the Library opens with a row of
-Memories (yes by default: they come from the person's own photos in the index, nothing else), and
-whether a burst of photos shows as one tile in the Library (no by default, photo_bursts.py).
+Memories (yes by default: they come from the person's own photos in the index, nothing else),
+whether a burst of photos shows as one tile in the Library (no by default, photo_bursts.py), and
+whether the person's edits (stars, colour, title, keywords, crop and turn) are kept in a file beside
+each photo in the fields other photo apps read, and read back from it ("sidecar", off by default:
+photo_edits_beside.py).
 
 Household: which extra kinds of photo Kib reads (RAW beyond DNG, off; JPEG XL, on for a new install
 and off for an install that was set up before, which install_defaults writes down once; HEIF and
@@ -52,6 +55,7 @@ SWITCHES = (
     "square",
     "memories",
     "bursts",
+    "sidecar",
 )
 LINK_DAYS = (0, 7, 30)  # 0: the link never ends (it then needs a password, as before)
 CELLS = {"coarse": 5.0, "normal": 2.0, "fine": 0.5}
@@ -78,6 +82,7 @@ DEFAULTS: dict[str, Any] = {
     "bursts": False,  # a burst of photos as one tile in the Library (photo_bursts.py); off until turned on
     "folder": "",  # the folder Folders showed last ("" for the top); Photos checks it again on open
     "album_sort": "added",
+    "sidecar": False,  # the person's edits also in the standard fields of the file beside each photo
 }
 HOUSE_SWITCHES = ("raw", "jxl", "immich", "auto_add", "develop")
 DEVELOP_CACHE_MB = 2048  # the developed RAW pictures kept (raw_develop), oldest dropped first
@@ -142,6 +147,13 @@ def _all_prefs() -> dict[str, Any]:
 
 def prefs(username: str) -> dict[str, Any]:
     return clean_prefs(_all_prefs().get(str(username or "").lower()))
+
+
+def anyone_keeps_sidecars() -> bool:
+    """Whether any person turned on "Keep my edits in a file beside each photo": only then does Kib's
+    index read the photos' sidecars (photo_edits_beside)."""
+    data = read_json_cached(_prefs_file(), {}) or {}
+    return isinstance(data, dict) and any(isinstance(v, dict) and v.get("sidecar") is True for v in data.values())
 
 
 def save_prefs(username: str, changes: dict[str, Any]) -> dict[str, Any]:

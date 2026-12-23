@@ -7124,6 +7124,19 @@
       "title": "Photo Data Url",
       "type": "string"
      },
+     "photos_person": {
+      "anyOf": [
+       {
+        "exclusiveMaximum": 2147483648.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Photos Person"
+     },
      "title": {
       "default": "",
       "maxLength": 256,
@@ -15925,6 +15938,20 @@
      }
     },
     "title": "ExportVmResponse",
+    "type": "object"
+   },
+   "FacePhotoRequest": {
+    "properties": {
+     "file_id": {
+      "minimum": 1.0,
+      "title": "File Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "file_id"
+    ],
+    "title": "FacePhotoRequest",
     "type": "object"
    },
    "FamilyJoinStateResponse": {
@@ -61449,6 +61476,93 @@
     "title": "PhotoInAlbumsOut",
     "type": "object"
    },
+   "PhotoMarksIn": {
+    "properties": {
+     "caption": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Caption"
+     },
+     "favourite": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Favourite"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "enum": [
+         "red",
+         "yellow",
+         "green",
+         "blue",
+         "purple"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "rating": {
+      "anyOf": [
+       {
+        "maximum": 5.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tags"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "title": "PhotoMarksIn",
+    "type": "object"
+   },
    "PhotoMetaIn": {
     "properties": {
      "caption": {
@@ -65428,6 +65542,17 @@
        }
       ],
       "title": "People"
+     },
+     "sidecar": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sidecar"
      },
      "skip_dates": {
       "anyOf": [
@@ -106401,6 +106526,144 @@
     ]
    }
   },
+  "/api/v1/contacts/photo-people": {
+   "get": {
+    "description": "The people in Photos' People this person may open photos of (\"Use a photo from Photos\"): none\nwhile people grouping is off, none they or the household hid.",
+    "operationId": "get_photo_people_api_v1_contacts_photo_people_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Photo People Api V1 Contacts Photo People Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Photo People",
+    "tags": [
+     "Contacts"
+    ]
+   }
+  },
+  "/api/v1/contacts/photo-people/{person_id}": {
+   "get": {
+    "description": "One person's faces to pick a contact photo from: {file_id, box}, in photos this person may open.",
+    "operationId": "get_photo_person_faces_api_v1_contacts_photo_people__person_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "title": "Person Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Photo Person Faces Api V1 Contacts Photo People  Person Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Photo Person Faces",
+    "tags": [
+     "Contacts"
+    ]
+   }
+  },
+  "/api/v1/contacts/photo-people/{person_id}/photo": {
+   "post": {
+    "description": "A square contact photo cut around the person's face in one photo (from the small picture Kib's\nindex keeps: no drive is woken), as a data: URL to save as the contact's photo. Changes nothing.",
+    "operationId": "make_face_photo_api_v1_contacts_photo_people__person_id__photo_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "title": "Person Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FacePhotoRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Make Face Photo Api V1 Contacts Photo People  Person Id  Photo Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Make Face Photo",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
   "/api/v1/contacts/{book}": {
    "post": {
     "description": "Creates a new contact in My Contacts (`contacts`) or shared `household` book.",
@@ -123240,6 +123503,105 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/marks": {
+   "get": {
+    "description": "The Photos viewer's marks of a photo: GET /fs/photo/meta's, its title (dc:title), whether the\nperson keeps their edits in a file beside each photo (`keeps`, Photos' setting), whether they may\nchange its folder (`may_write`) and where their edits go (`kept_in`: \"file\", or \"kiboto\" for a\nfolder they can't change, where what they kept in Kiboto shows over the file's).",
+    "operationId": "fs_photo_marks_api_v1_fs_photo_marks_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Marks",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Changes the fields sent as PUT /fs/photo/meta does, the title too. A person who keeps their\nedits beside their photos and may not change the photo's folder keeps them in Kiboto, for\nthemselves alone; everyone else needs the folder written. The photo itself is never written.",
+    "operationId": "fs_photo_marks_put_api_v1_fs_photo_marks_put",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotoMarksIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Marks Put",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
     ]
    }
   },

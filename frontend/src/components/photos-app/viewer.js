@@ -15,16 +15,8 @@ import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
 import { showToast, showActionToast, showConfirmToast } from '../../toast.js';
 import { photosApi, thumbUrl, errorText, hdrScreen } from './api.js';
-import {
-  screenUrl,
-  getMeta,
-  getPreview,
-  getInsights,
-  putMeta,
-  rotateFile,
-  undoRotate,
-  bumpVersion,
-} from '../image-viewer/photo-api.js';
+import { getMarks, putMarks } from './marks-api.js';
+import { screenUrl, getPreview, getInsights, rotateFile, undoRotate, bumpVersion } from '../image-viewer/photo-api.js';
 import { moveToBin, offerBinUndo, sharePhoto } from '../image-viewer/actions.js';
 import { zoomAt, wheelFactor, clampPan, turnFit } from '../image-viewer/pan-zoom.js';
 import { attachPictureGestures } from '../image-viewer/gestures.js';
@@ -278,7 +270,7 @@ function createViewer(host, list, start) {
   async function loadMarks(/** @type {Photo} */ p, /** @type {number} */ my) {
     let marks = S.marks.get(p.path);
     if (!marks) {
-      marks = (await getMeta(p.path).catch(() => null)) || {};
+      marks = (await getMarks(p.path).catch(() => null)) || {};
       S.marks.set(p.path, marks);
     }
     if (my !== S.seq) return;
@@ -325,6 +317,7 @@ function createViewer(host, list, start) {
       S.data,
       {
         onCaption: (text) => saveMarks({ caption: text }),
+        onMarks: (change) => saveMarks(change),
         onNamed: () => S.info && loadInfo(S.seq),
         onFiles: (folder) => showInFiles(folder),
         onJpeg: (file) => saveJpeg(file),
@@ -346,7 +339,7 @@ function createViewer(host, list, start) {
   async function saveMarks(/** @type {any} */ change) {
     const p = current();
     try {
-      const res = await putMeta(p.path, change);
+      const res = await putMarks(p.path, change);
       const marks = { ...(S.marks.get(p.path) || {}), ...change, ...(res || {}) };
       S.marks.set(p.path, marks);
       if (p === current()) S.data.marks = marks;

@@ -38,11 +38,16 @@ export const PARTS = {
   myapps: ['src/components/my-apps.js'],
   notif: ['src/components/notif-center/settings.js', 'src/components/notif-center/center.js'],
   photos: ['src/components/photos-app/photos-app.js'],
+  // a photo's stars, colour, title and keywords while its edits go in a file beside it, and that setting's card
+  // (later-xmp): words of their own
+  phedits: ['src/components/photos-app/edits-beside.js', 'src/components/photos-app/edits-setting.js'],
   // the Settings window's markup is put in the page by management-dom.js, which waits for these words first
   settings: ['src/components/management.js', 'src/windows/management-window.html'],
   security: ['src/components/security-app/security-app.js'],
   terminal: ['src/components/terminal-app/terminal-app.js'],
   contacts: ['src/components/contacts-app/contacts-app.js'],
+  // Use a photo from Photos in a contact's edit form (later-contacts): opened there, with words of its own
+  ctface: ['src/components/contacts-app/contact-face-photo.js'],
   monitor: ['src/components/monitor-app/monitor-app.js'],
   // Monitor's alert levels and the level lines on its History charts (later-monitor): words of their own
   monalert: ['src/components/monitor-app/alert-levels.js'],

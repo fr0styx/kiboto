@@ -74,6 +74,12 @@ def _mul(a, b):
     return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(2)) for j in range(2)) for i in range(2))
 
 
+def matrix(orientation: int) -> tuple[tuple[int, int], tuple[int, int]]:
+    """The linear map (x right, y down, from the picture's centre) that shows the stored picture
+    upright for an EXIF orientation 1-8 (1 for anything else)."""
+    return _MATRICES.get(orientation, _MATRICES[1])
+
+
 def combine(orientation: int, turns: int, flip: str | None) -> int:
     """The orientation that shows the picture as it is shown now, then turned `turns` quarter
     turns clockwise, then mirrored (h: left to right, v: top to bottom)."""

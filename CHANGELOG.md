@@ -316,6 +316,12 @@ Photos: Stack bursts (Photo settings › Bursts and rules, off until turned on) 
 
 Photos: rules for new photos (Photo settings › Bursts and rules). When a new photo is a screenshot, is in a folder, came from a person's phone or shows a person, add it to a shared album, mark it as a favourite or hide it from the Library. None until a person makes one; each rule shows how many photos it matched, acts on new photos only and never deletes a photo.
 
+Photos: a new setting under For me, 'Keep my edits in a file beside each photo' (off by default). When on, the stars (0 to 5), colour label, title, caption, keywords, favourite, crop and turn you set in Photos are written to a .xmp file beside the photo in the standard fields other photo apps read, and edits those apps make there show in Photos after the next index pass. The photo itself is never rewritten.
+
+Photos: the viewer's details show Title, Caption, Keywords, Stars and Colour label to edit. In a folder you can't change, your edits are kept in Kiboto for you only, and the details say so.
+
+Contacts: 'Use a photo from Photos' in a contact's edit form lists the people from Photos you may see (kids' rules and hidden people apply); picking one of their faces makes a square photo of it the contact's photo, synced to phones like an uploaded one. An optional 'Link to this person in Photos' adds a Photos button to the contact that opens their photos.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

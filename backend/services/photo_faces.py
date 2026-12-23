@@ -651,6 +651,24 @@ def in_photo_at(path: str, principal: Any) -> tuple[int | None, list[dict[str, A
     return file_id, in_photo(file_id, principal)
 
 
+def faces_shown(person_id: int, principal: Any, limit: int = 40) -> list[dict[str, Any]]:
+    """The faces of `person_id` in photos this person may open that have a small picture, newest photo
+    first, each photo once: {file_id, box} (the face's box in it, fractions). None of a person hidden
+    for the household (Contacts' "Use a photo from Photos" picks one)."""
+    if not _has_tables():
+        return []
+    sql = _SEEN_SQL.replace("WHERE f.parse_status", "WHERE pf.person_id = ? AND f.parse_status")
+    out: dict[int, dict[str, Any]] = {}
+    for r in photo_index._query(sql, [int(person_id)], principal):
+        box = json.loads(r["box_json"] or "[]")
+        if r["hidden"] or not r["has_thumb"] or len(box) != 4 or int(r["file_id"]) in out:
+            continue
+        out[int(r["file_id"])] = {"file_id": int(r["file_id"]), "box": box}
+        if len(out) >= limit:
+            break
+    return list(out.values())
+
+
 def files_of(person_id: int, principal: Any) -> set[int]:
     """The photos this person may open that show `person_id`."""
     if not _has_tables():

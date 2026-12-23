@@ -72,7 +72,7 @@ beforeEach(() => {
   calls.length = 0;
   toasts.length = 0;
   undo.length = 0;
-  answers = { 'GET /api/fs/photo/meta': {} };
+  answers = { 'GET /api/fs/photo/marks': {} };
   sel.useHooks({ overview: () => ({ can_album: true, can_link: true, can_name: true }), refresh });
   refresh.mockClear();
   toast.showDangerConfirm.mockClear();

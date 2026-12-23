@@ -179,7 +179,7 @@ describe('the viewer', () => {
     expect(vw().querySelectorAll('.pa-vw-thumb')).toHaveLength(3);
     expect(vw().querySelector('.pa-vw-thumb.is-current').getAttribute('aria-current')).toBe('true');
     expect(vw().querySelector('[data-vw-img]').getAttribute('src')).toContain('/api/fs/preview/image?path=');
-    expect(calls.some((c) => c[1].startsWith('/api/fs/photo/meta'))).toBe(true); // the favourite mark
+    expect(calls.some((c) => c[1].startsWith('/api/fs/photo/marks'))).toBe(true); // the favourite mark
 
     key('ArrowRight');
     expect(vw().querySelector('[data-vw-when]').textContent).toBe('Fri, Oct 2, 2026 · 04:42 PM');
@@ -210,8 +210,8 @@ describe('the viewer', () => {
 
   it('marks a favourite and says so on the button', async () => {
     host();
-    answers['GET /api/fs/photo/meta'] = { favourite: false };
-    answers['PUT /api/fs/photo/meta'] = (url, body) => ({ ...body });
+    answers['GET /api/fs/photo/marks'] = { favourite: false };
+    answers['PUT /api/fs/photo/marks'] = (url, body) => ({ ...body });
     pv.openViewer([photo(1)], 0);
     await flush();
     expect(btn('fav').getAttribute('aria-pressed')).toBe('false');
@@ -219,11 +219,11 @@ describe('the viewer', () => {
     await flush();
     expect(calls.find((c) => c[0] === 'PUT')).toEqual([
       'PUT',
-      `/api/fs/photo/meta?path=${encodeURIComponent(photo(1).path)}`,
+      `/api/fs/photo/marks?path=${encodeURIComponent(photo(1).path)}`,
       { favourite: true },
     ]);
     expect(btn('fav').getAttribute('aria-pressed')).toBe('true');
-    answers['PUT /api/fs/photo/meta'] = new Error('refused');
+    answers['PUT /api/fs/photo/marks'] = new Error('refused');
     btn('fav').click();
     await flush();
     expect(toasts.at(-1)[1]).toBe('error');
@@ -340,8 +340,8 @@ describe('Details', () => {
 
   it('draws the caption, people, place, camera, file and folder as each arrives', async () => {
     host();
-    answers['GET /api/fs/photo/meta'] = { caption: 'At the park' };
-    answers['PUT /api/fs/photo/meta'] = (url, body) => body;
+    answers['GET /api/fs/photo/marks'] = { caption: 'At the park' };
+    answers['PUT /api/fs/photo/marks'] = (url, body) => body;
     answers['/api/fs/preview'] = preview;
     answers['/api/fs/photo/insights'] = {
       place: { name: 'Point Pleasant Park', country: 'Canada', lat: 44.62, lon: -63.57 },
@@ -378,7 +378,7 @@ describe('Details', () => {
     caption.value = ' By the sea ';
     caption.dispatchEvent(new Event('change'));
     await flush();
-    expect(calls.find((c) => c[0] === 'PUT' && c[1].startsWith('/api/fs/photo/meta'))[2]).toEqual({
+    expect(calls.find((c) => c[0] === 'PUT' && c[1].startsWith('/api/fs/photo/marks'))[2]).toEqual({
       caption: 'By the sea',
     });
 
@@ -456,7 +456,7 @@ describe('Details', () => {
   it('shows a guest the caption as words, and a kid the people without "Add a name"', async () => {
     host();
     overview = { can_album: false, can_link: false, can_name: false };
-    answers['GET /api/fs/photo/meta'] = { caption: 'Picnic' };
+    answers['GET /api/fs/photo/marks'] = { caption: 'Picnic' };
     answers['/api/photos/photo-people'] = { enabled: true, people: [{ person_id: 7, name: '', box: null }] };
     pv.openViewer([photo(1)], 0);
     btn('info').click();

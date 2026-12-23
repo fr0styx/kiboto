@@ -63,7 +63,7 @@ beforeEach(() => {
   calls.length = 0;
   toasts.length = 0;
   undo.length = 0;
-  answers = { 'GET /api/fs/photo/raw-adjust': state(), 'GET /api/fs/photo/meta': {} };
+  answers = { 'GET /api/fs/photo/raw-adjust': state(), 'GET /api/fs/photo/marks': {} };
   document.body.innerHTML = '<div id="host"></div>';
 });
 afterEach(() => {

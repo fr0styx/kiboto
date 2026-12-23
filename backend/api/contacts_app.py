@@ -29,9 +29,9 @@ from backend.auth import (
 )
 from backend.errors import ApiError
 from backend.services import calendar_store as cs
+from backend.services import contact_face_photo, vcard
 from backend.services import contacts_app as svc
 from backend.services import contacts_store as ct
-from backend.services import vcard
 
 router = APIRouter(prefix="/contacts", tags=["Contacts"])
 
@@ -71,6 +71,8 @@ class ContactWrite(BaseModel):
     if_match: str = Field(default="", max_length=128)
     photo_action: Literal["keep", "set", "remove"] = "keep"
     photo_data_url: str = Field(default="", max_length=720_000)
+    # a person in Photos' People to link to: their id, 0 to take the link out, None to leave it
+    photos_person: int | None = Field(default=None, ge=0, lt=2**31)
 
 
 class MergeRequest(BaseModel):
@@ -203,6 +205,7 @@ def _overview_sync(
         "carddav_url": f"/dav/addressbooks/{who.uid}/",
         "carddav_user": username,
         "me": {"kind": who.kind, "admin": who.admin},
+        "photo_people": contact_face_photo.enabled(),  # "Use a photo from Photos": people grouping is on
     }
 
 
@@ -227,6 +230,46 @@ async def get_contacts_overview(
         bday_days=bday_days,
         username=principal.username,
     )
+
+
+# ---------- a contact photo from a face in Photos' People ----------
+
+
+class FacePhotoRequest(BaseModel):
+    file_id: int = Field(..., ge=1)
+
+
+@router.get("/photo-people")
+async def get_photo_people(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """The people in Photos' People this person may open photos of ("Use a photo from Photos"): none
+    while people grouping is off, none they or the household hid."""
+    _who_or_403(principal)
+    return await asyncio.to_thread(contact_face_photo.people, principal)
+
+
+@router.get("/photo-people/{person_id}")
+async def get_photo_person_faces(
+    person_id: int, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """One person's faces to pick a contact photo from: {file_id, box}, in photos this person may open."""
+    _who_or_403(principal)
+    return {"faces": await asyncio.to_thread(contact_face_photo.faces, person_id, principal)}
+
+
+@router.post("/photo-people/{person_id}/photo", dependencies=[WRITE])
+async def make_face_photo(
+    person_id: int, req: FacePhotoRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """A square contact photo cut around the person's face in one photo (from the small picture Kib's
+    index keeps: no drive is woken), as a data: URL to save as the contact's photo. Changes nothing."""
+    _who_or_403(principal)
+    try:
+        url = await asyncio.to_thread(contact_face_photo.photo, person_id, req.file_id, principal)
+    except contact_face_photo.NotOffered as exc:
+        raise ApiError(404, "That face can't be used here.", "face_not_offered") from exc
+    except (OSError, ValueError) as exc:
+        raise ApiError(422, "That photo's picture could not be read.", "face_photo_unreadable") from exc
+    return {"photo_data_url": url}
 
 
 @router.post("/bulk", dependencies=[WRITE])

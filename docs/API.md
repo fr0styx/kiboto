@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1808 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1813 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -358,6 +358,9 @@ request and response schemas.
 | `POST` | `/api/v1/contacts/groups/delete` | any of `system:config`, `shares:user_write` | Removes a group from contacts across editable address books, losslessly updating CATEGORIES |
 | `POST` | `/api/v1/contacts/groups/rename` | any of `system:config`, `shares:user_write` | Renames a group across editable address books, losslessly updating CATEGORIES |
 | `GET` | `/api/v1/contacts/overview` | signed in | Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status |
+| `GET` | `/api/v1/contacts/photo-people` | signed in | The people in Photos' People this person may open photos of ("Use a photo from Photos"): none while people grouping is off, none they or… |
+| `GET` | `/api/v1/contacts/photo-people/{person_id}` | signed in | One person's faces to pick a contact photo from: {file_id, box}, in photos this person may open |
+| `POST` | `/api/v1/contacts/photo-people/{person_id}/photo` | any of `system:config`, `shares:user_write` | A square contact photo cut around the person's face in one photo (from the small picture Kib's index keeps: no drive is woken), as a data… |
 | `POST` | `/api/v1/contacts/{book}` | any of `system:config`, `shares:user_write` | Creates a new contact in My Contacts (`contacts`) or shared `household` book |
 | `DELETE` | `/api/v1/contacts/{book}/deleted` | any of `system:config`, `shares:user_write` | Permanently empties Recently Deleted for `book` |
 | `GET` | `/api/v1/contacts/{book}/deleted` | signed in | Lists 30-day Recently Deleted contacts for an editable address book |
@@ -685,6 +688,8 @@ request and response schemas.
 | `PUT` | `/api/v1/fs/photo/edit` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Saves a non-destructive edit in the photo's sidecar (kiboto: namespace): quarter turns, then straightening, then the crop (x, y, w, h as… |
 | `GET` | `/api/v1/fs/photo/insights` | any of `shares:read`, `storage:read`, `system:view` | What Kib's photo index knows about the photo (caption, tags, text in it, place, date, look-alikes, copies, colours), read without waking… |
 | `GET` | `/api/v1/fs/photo/lookalikes` | any of `shares:read`, `storage:read`, `system:view` | Photos in the folder that are the same picture (same file, or a look-alike by perceptual hash), each group with a suggested keeper: the l… |
+| `GET` | `/api/v1/fs/photo/marks` | any of `shares:read`, `storage:read`, `system:view` | The Photos viewer's marks of a photo: GET /fs/photo/meta's, its title (dc:title), whether the person keeps their edits in a file beside e… |
+| `PUT` | `/api/v1/fs/photo/marks` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Changes the fields sent as PUT /fs/photo/meta does, the title too |
 | `GET` | `/api/v1/fs/photo/meta` | any of `shares:read`, `storage:read`, `system:view` | The photo's favourite, stars (0-5), colour label, tags, caption and saved edit, from its XMP sidecar (<file>.xmp, as darktable and digiKa… |
 | `PUT` | `/api/v1/fs/photo/meta` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Changes the fields sent (a null label, empty tags or caption remove them) in the photo's sidecar <file>.xmp, made beside it when missing;… |
 | `GET` | `/api/v1/fs/photo/motion` | any of `shares:read`, `storage:read`, `system:view` | The clip of a Live Photo (the MOV/MP4 beside it) or of a Motion Photo (inside it), with range requests |

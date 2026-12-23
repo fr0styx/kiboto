@@ -131,6 +131,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "contacts_face_photo": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "cpu_power_profile": {
    "beside": "view",
    "linux": "view",
@@ -607,6 +612,11 @@
    "os": "yes"
   },
   "photos_app": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
+  "photos_edits_beside": {
    "beside": "check",
    "linux": "check",
    "os": "check"

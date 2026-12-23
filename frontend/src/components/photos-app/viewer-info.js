@@ -143,14 +143,17 @@ function factsHtml(/** @type {InfoData} */ d) {
  * Draws the parts of the panel `box` (made by infoHtml) from `d`; `parts` says which.
  * @param {HTMLElement} box @param {InfoData} d
  * @param {{onCaption: (text: string) => void, onNamed: () => void, onFiles: (folder: string) => void,
- *   onJpeg?: (file: any) => void}} on
+ *   onJpeg?: (file: any) => void, onMarks?: (change: any) => void}} on
  * @param {string[]} [parts]
  */
 export function drawInfo(box, d, on, parts = ['caption', 'people', 'place', 'facts']) {
   const slot = (/** @type {string} */ k) => /** @type {HTMLElement|null} */ (box.querySelector(`[data-vi="${k}"]`));
   const caption = slot('caption');
   // a caption being typed stays as it is
-  if (parts.includes('caption') && caption && !caption.contains(document.activeElement)) {
+  if (parts.includes('caption') && caption && !caption.contains(document.activeElement) && d.marks?.keeps) {
+    // "Keep my edits in a file beside each photo": title, keywords, stars and colour too (their own words)
+    import('./edits-beside.js').then((m) => m.drawMarks(caption, d, on.onMarks)).catch(() => {});
+  } else if (parts.includes('caption') && caption && !caption.contains(document.activeElement)) {
     caption.innerHTML = captionHtml(d);
     const input = /** @type {HTMLInputElement|null} */ (caption.querySelector('.pa-vi-caption'));
     input?.addEventListener('change', () => on.onCaption(input.value.trim()));

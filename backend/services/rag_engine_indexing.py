@@ -30,6 +30,7 @@ from backend.logging_config import (  # noqa: F401
 )
 from backend.services import (  # noqa: F401
     generated_folders,
+    photo_sidecar_index,
     rag_cjk,
     rag_standby,
     video_sizes,
@@ -868,7 +869,7 @@ class RagIndexingMixin:
                     return
 
                 is_top_union_root = os.path.normpath(current_dir) in ("/mnt/user", "/mnt/storage")
-                here = known_in(walk_conn, current_dir)  # this folder's entries in the index, by path
+                here = photo_sidecar_index.noted(self, entries, known_in(walk_conn, current_dir))  # by path
                 complete = True  # every entry handled: the folder may be cleaned (AI-34)
                 kept_names = {e.name for e in entries}
 

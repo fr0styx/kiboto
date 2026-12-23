@@ -756,6 +756,22 @@
           "note": "Off until an administrator turns it on. Turning it on explains and starts a one-time download of the face model (YuNet and SFace from OpenCV Zoo, OpenCV and NumPy from PyPI, about 90 to 112 MB; the image does not grow): fixed addresses, every file checked against a fixed SHA-256, with progress and Cancel in Tasks; a file that does not match is deleted and said. Linux on x86-64 or ARM64 only. Faces are read on the NAS, in a process of its own (OpenCV never loads into Kiboto's web process), from the small pictures in Kib's index and stored in that index; photos in kids' private folders are left out unless an administrator allows them per kid; names are the household's; people a person hides in Photo settings leave their own People, and Show hidden people brings them back with Show again on each; Forget every face deletes every face and name and turns it off; the downloaded model has its own Delete button, and turning it off keeps the model. Tried on a real NAS beside another system with the real face model; on plain Linux and Kiboto OS in tests. Photos' viewer and the Files picture viewer's info panel show the people found in a photo, with the same rules (only photos the person may open, none they hid). Being checked: the people in the Files picture viewer's info panel."
         },
         {
+          "id": "photos_edits_beside",
+          "name": "Photos: keep my edits in a file beside each photo (XMP) for other photo apps",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off until a person turns on Keep my edits in a file beside each photo in Photo settings (For me); nothing changes for anyone else. With it on, Photos' viewer gives a photo stars, a colour label, a title and keywords beside its caption and favourite, all kept in its <photo>.xmp sidecar in the standard fields (xmp:Rating, xmp:Label, dc:title, dc:subject, dc:description); an edit's crop and quarter turns go in crs: and tiff:Orientation too (a straightened crop stays in Kiboto's own fields). The photo itself is never written. Stars, colours, favourites and words that other apps write in a sidecar show in Photos: Kib's index reads sidecars while it walks a folder (only while someone has the setting on), and Photos' search and that person's Favourites use them. A person who may open a photo but not change its folder keeps their edits in Kiboto, for themselves only, and the viewer says so."
+        },
+        {
+          "id": "contacts_face_photo",
+          "name": "Contacts: a contact's photo from a face in Photos' People",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "While people in photos is on, a contact's edit form offers Use a photo from Photos: the people in photos the person may open (kids see only what kids may open; people hidden for the household or by the person are left out), then that person's faces. The face picked becomes the contact's photo, a square cut from the small picture Kib's index keeps (no drive is woken), saved like an uploaded photo and synced to phones over CardDAV. Link to this person in Photos (off unless ticked) keeps the link in the contact, which then opens their photos."
+        },
+        {
           "id": "photos_shared_albums",
           "name": "Shared family albums, with an optional link for outsiders",
           "beside": "yes",

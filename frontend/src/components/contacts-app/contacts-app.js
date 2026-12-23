@@ -92,6 +92,8 @@ let _selectedKey = ''; // `${book}:${name}`
 let _editing = false;
 /** @type {any} */
 let _draft = null;
+/** @type {any} "Use a photo from Photos" open in the edit form (contact-face-photo.js) */
+let _facePick = null;
 let _saving = false;
 let _busy = false;
 let _overviewSeq = 0;
@@ -1114,6 +1116,7 @@ function renderContactView(c) {
       : t('ct.move_to_mine', 'Move to My contacts');
   const subParts = [c.title, c.org].filter(Boolean).join(' · ');
   const fav = isFavorite(c);
+  const seePhotos = Boolean(c.photos_person && _overview?.photo_people); // linked to a person in Photos
   const firstTel = (c.phones || []).map((p) => safeTel(p.value)).find(Boolean) || '';
   const firstMail = (c.emails || []).map((em) => safeMailto(em.value)).find(Boolean) || '';
 
@@ -1237,6 +1240,7 @@ function renderContactView(c) {
           ${firstTel ? html`<a class="ct-btn is-quiet" href="${firstTel}">${svgIcon('phone', 'is-sm')}<span>${t('ct.call', 'Call')}</span></a>` : raw('')}
           ${firstMail ? html`<a class="ct-btn is-quiet" href="${firstMail}">${svgIcon('mail', 'is-sm')}<span>${t('ct.emails', 'Email')}</span></a>` : raw('')}
           <button type="button" class="ct-btn is-quiet ct-wide-only${fav ? ' is-fav' : ''}" data-ct-act="favorite" aria-pressed="${fav ? 'true' : 'false'}" title="${fav ? t('ct.unfavorite', 'Remove favorite') : t('ct.favorite', 'Favorite')}">${svgIcon('star', fav ? 'is-sm is-filled' : 'is-sm')}<span>${t('ct.favorite', 'Favorite')}</span></button>
+          ${seePhotos ? html`<button type="button" class="ct-btn is-quiet ct-wide-only" data-ct-act="open-photos-person">${svgIcon('users', 'is-sm')}<span>${t('ctf.see_photos', 'Photos')}</span></button>` : raw('')}
           <button type="button" class="ct-btn is-quiet ct-wide-only" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
           ${
             canCopyOther
@@ -1253,6 +1257,7 @@ function renderContactView(c) {
             <summary class="ct-btn is-quiet">${svgIcon('more', 'is-sm')}<span>${t('ct.more', 'More')}</span></summary>
             <div class="ct-io-pop">
               <button type="button" class="ct-menu-item" data-ct-act="favorite" aria-pressed="${fav ? 'true' : 'false'}">${svgIcon('star', fav ? 'is-sm is-filled' : 'is-sm')}<span>${fav ? t('ct.unfavorite', 'Remove favorite') : t('ct.favorite', 'Favorite')}</span></button>
+              ${seePhotos ? html`<button type="button" class="ct-menu-item" data-ct-act="open-photos-person">${svgIcon('users', 'is-sm')}<span>${t('ctf.see_photos', 'Photos')}</span></button>` : raw('')}
               <button type="button" class="ct-menu-item" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
               ${canCopyOther ? html`<button type="button" class="ct-menu-item" data-ct-act="copy-other-book" title="${copyOtherLabel}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('copy', 'is-sm')}<span>${copyOtherLabel}</span></button>` : raw('')}
               ${canMoveOther ? html`<button type="button" class="ct-menu-item" data-ct-act="move-other-book" title="${moveOtherLabel}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('move', 'is-sm')}<span>${moveOtherLabel}</span></button>` : raw('')}
@@ -1347,9 +1352,11 @@ function renderEditorForm() {
             <div class="ct-photo-actions">
               <input type="file" id="ct-photo-file" class="ct-hidden-file" accept="image/jpeg,image/png,image/webp,image/gif" aria-label="${photoPickLabel}" />
               <button type="button" class="ct-btn is-sm is-quiet" data-ct-act="pick-photo" title="${_saving ? t('ct.saving_tip', 'Saving…') : photoPickLabel}" ${_saving ? raw('disabled') : raw('')}>${svgIcon('camera', 'is-sm')}<span>${photoPickLabel}</span></button>
+              ${_overview?.photo_people ? html`<button type="button" class="ct-btn is-sm is-quiet" data-ct-act="photo-from-photos" aria-expanded="${String(Boolean(_facePick))}">${svgIcon('users', 'is-sm')}<span>${t('ctf.from_photos', 'Use a photo from Photos')}</span></button>` : raw('')}
               <button type="button" class="ct-btn is-sm is-danger" data-ct-act="remove-photo" title="${rmPhotoTip}" ${hasPhoto && !_saving ? raw('') : raw('disabled')}>${svgIcon('trash', 'is-sm')}<span>${t('ct.remove_photo', 'Remove photo')}</span></button>
             </div>
           </div>
+          ${_facePick ? html`<div id="ct-face-pick"></div>` : raw('')}
           <div class="ct-form-grid">
             ${
               isNew && hhCanEdit
@@ -1724,6 +1731,7 @@ function renderDetail() {
   if (!el) return;
   if (_editing && _draft) {
     el.innerHTML = renderEditorForm();
+    _facePick?.mount(document.getElementById('ct-face-pick'));
     return;
   }
   if (_mode === 'birthdays') {
@@ -1863,6 +1871,7 @@ async function saveDraft() {
     if_match: _draft.etag || '',
     photo_action: photoAction,
     photo_data_url: photoAction === 'set' ? _draft.photo_data_url || '' : '',
+    ...(Number.isInteger(_draft._photosLink) ? { photos_person: _draft._photosLink } : {}),
   };
   try {
     let res;
@@ -1889,6 +1898,7 @@ async function saveDraft() {
 
 function startNewDraft() {
   _mode = 'contacts';
+  _facePick = null;
   _editing = true;
   _navOpen = false;
   _phoneDetail = true;
@@ -1921,6 +1931,7 @@ function startNewDraft() {
 function startEditSelected() {
   const c = selectedContact();
   if (!c) return;
+  _facePick = null;
   _editing = true;
   _phoneDetail = true;
   _draft = {
@@ -2676,6 +2687,34 @@ function wireEvents(win) {
       startNewDraft();
     } else if (act === 'edit') {
       startEditSelected();
+    } else if (act === 'photo-from-photos' && _draft) {
+      syncDraftFromForm();
+      if (_facePick) _facePick = null;
+      else {
+        const m = await import('./contact-face-photo.js');
+        if (!isOpen() || !_draft) return;
+        const close = () => {
+          _facePick = null;
+          renderDetail();
+        };
+        _facePick = m.openPicker({
+          linked: Number(_draft.photos_person) || 0,
+          onClose: close,
+          onPick: (url, link) => {
+            if (!_draft) return;
+            _draft.photo_action = 'set';
+            _draft.photo_data_url = url;
+            if (link !== null) _draft._photosLink = link;
+            close();
+          },
+        });
+      }
+      renderDetail();
+    } else if (act === 'open-photos-person') {
+      const c = selectedContact();
+      const pid = Number(c?.photos_person) || 0;
+      if (pid)
+        import('../photos-app/photos-app.js').then((m) => m.openPhotos({ view: 'people', person: pid, name: c.fn }));
     } else if (act === 'pick-photo') {
       /** @type {HTMLInputElement | null} */ (document.getElementById('ct-photo-file'))?.click();
     } else if (act === 'remove-photo' && _draft) {

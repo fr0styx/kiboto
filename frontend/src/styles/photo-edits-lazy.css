@@ -1,0 +1,24 @@
+/* Photos' "Keep my edits in a file beside each photo" in the viewer's Details (edits-beside.js, the
+   PhotosViewerEdits boards). Tokens only; the label colours come from 44-file-explorer.css (--fm-label). */
+.pa-ed { display: flex; flex-direction: column; gap: 14px; }
+.pa-ed-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pa-ed-star, .pa-ed-clear, .pa-ed-swatch {
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+  border: 1px solid var(--kb-line-14); background: var(--kb-glaze-4); color: var(--kb-text-soft); font: inherit;
+}
+.pa-ed-star { width: 36px; height: 36px; border-radius: var(--kb-radius-sm); }
+.pa-ed-star.is-on { color: var(--kb-text-warn); }
+.pa-ed-star svg { fill: none; }
+.pa-ed-star.is-on svg { fill: currentColor; }
+.pa-ed-clear { min-height: 36px; padding: 0 12px; border-radius: var(--kb-radius-sm); font-size: var(--kb-fs-sm); }
+.pa-ed-swatch { width: 30px; height: 30px; border-radius: 50%; background: var(--fm-label, transparent); }
+.pa-ed-swatch[data-colour=''] { background: transparent; border-style: dashed; }
+.pa-ed-swatch.is-on { outline: 2px solid var(--kb-text-bright); outline-offset: 2px; }
+.pa-ed-star:focus-visible, .pa-ed-clear:focus-visible, .pa-ed-swatch:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-ed-note { margin: 0; font-size: var(--kb-fs-sm); line-height: 1.45; color: var(--kb-text-muted); }
+.pa-ed-note.is-warn { color: var(--kb-text-warn); }
+@media (pointer: coarse), (max-width: 640px) {
+  .pa-ed-star, .pa-ed-clear { min-width: 44px; min-height: 44px; }
+  .pa-ed-swatch { width: 44px; height: 44px; }
+  .pa-ed .pa-input { min-height: 44px; }
+}

@@ -22,6 +22,7 @@ from backend.config import logger
 from backend.errors import ApiError, said
 from backend.services import (
     kib_favorites,
+    photo_edits_beside,
     photo_formats,
     photo_index,
     photo_library,
@@ -524,6 +525,8 @@ async def fs_photo_edit(
     straightening, then the crop (x, y, w, h as parts of the turned picture). {} takes the edit
     away. GET /fs/image?edited=1 draws it; the original file is never changed."""
     target = await _file(path, principal, write=True)
+    mirror = await asyncio.to_thread(photo_edits_beside.keeps, _user(principal))
+    before = (await asyncio.to_thread(photo_xmp.read, target)).get("edit") if mirror else None
     edit: dict[str, Any] = {}
     if req.crop and (req.crop.w < 0.9999 or req.crop.h < 0.9999):
         edit["crop"] = req.crop.model_dump()
@@ -533,7 +536,61 @@ async def fs_photo_edit(
         edit["rotate"] = req.rotate
     view = await asyncio.to_thread(_write_meta, target, {"edit": edit or None}, principal)
     view["edited_url"] = f"/api/fs/image?path={_q(target)}&edited=1" if edit else None
+    if mirror:  # Photos' "Keep my edits in a file beside each photo": the standard fields too
+        view["standard"] = await asyncio.to_thread(photo_edits_beside.mirror_edit, target, edit, before)
     return view
+
+
+# ---------- the Photos viewer's marks, with "Keep my edits in a file beside each photo" ----------
+
+
+class PhotoMarksIn(PhotoMetaIn):
+    title: str | None = Field(None, max_length=500)
+
+
+def _marks_view(target: str, principal: Any, asked: str = "") -> dict[str, Any]:
+    state = _with_pair(photo_xmp.read(target), _pair(target, principal))
+    base = {**_meta_view(target, state, principal, asked), "title": state.get("title", "")}
+    return photo_edits_beside.view(base, _user(principal), target, _may_write(target, principal))
+
+
+def _save_marks(target: str, changes: dict[str, Any], principal: Any) -> dict[str, Any]:
+    user = _user(principal)
+    if photo_edits_beside.keeps(user) and not _may_write(target, principal):
+        photo_edits_beside.keep(user, target, changes)  # a folder they can't change: in Kiboto, for them
+        if "favourite" in changes:
+            kib_favorites.set_to(principal, target, bool(changes["favourite"]))
+        return _marks_view(target, principal)
+    check_user_path_access(target, principal, write=True)
+    _write_meta(target, changes, principal)
+    if photo_edits_beside.keeps(user):
+        photo_edits_beside.drop(user, target)  # the file holds them now
+        photo_edits_beside.note(target)
+    return _marks_view(target, principal)
+
+
+@router.get("/fs/photo/marks", dependencies=[READ])
+async def fs_photo_marks(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The Photos viewer's marks of a photo: GET /fs/photo/meta's, its title (dc:title), whether the
+    person keeps their edits in a file beside each photo (`keeps`, Photos' setting), whether they may
+    change its folder (`may_write`) and where their edits go (`kept_in`: "file", or "kiboto" for a
+    folder they can't change, where what they kept in Kiboto shows over the file's)."""
+    target = await _file(path, principal)
+    return await asyncio.to_thread(_marks_view, target, principal, path)
+
+
+@router.put("/fs/photo/marks", dependencies=[WRITE])
+async def fs_photo_marks_put(
+    path: str, req: PhotoMarksIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Changes the fields sent as PUT /fs/photo/meta does, the title too. A person who keeps their
+    edits beside their photos and may not change the photo's folder keeps them in Kiboto, for
+    themselves alone; everyone else needs the folder written. The photo itself is never written."""
+    target = await _file(path, principal)
+    changes = {k: getattr(req, k) for k in req.model_fields_set}
+    if not changes:
+        raise HTTPException(status_code=400, detail="Nothing to change")
+    return await asyncio.to_thread(_save_marks, target, changes, principal)
 
 
 # ---------- a RAW file's adjustments: exposure, white balance, crop (crs: in its XMP sidecar) ----------

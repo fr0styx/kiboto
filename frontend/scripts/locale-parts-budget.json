@@ -374,5 +374,13 @@
   "es-phburst": 350,
   "es-phcast": 540,
   "es-phlater": 230,
-  "es-phrules": 920
+  "es-phrules": 920,
+  "de-phedits": 480,
+  "de-ctface": 450,
+  "es-phedits": 440,
+  "es-ctface": 400,
+  "fr-phedits": 510,
+  "fr-ctface": 450,
+  "zh-phedits": 440,
+  "zh-ctface": 410
 }

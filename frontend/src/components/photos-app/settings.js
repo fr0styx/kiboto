@@ -130,6 +130,9 @@ function peopleCard(/** @type {any} */ me, /** @type {any[]} */ people) {
 }
 
 /** "For me": everyone's own settings. `people` are the people in photos the person may open. */
+/** @type {(() => {title: string, label: string, note: string}) | null} the "My edits" card's words, once loaded */
+let editsWords = null;
+
 export function mineHtml(/** @type {any} */ me, /** @type {any[]} */ people = []) {
   const seg = (/** @type {string} */ v, /** @type {string} */ words, /** @type {string} */ tip) =>
     html`<button type="button" class="pa-seg-btn" data-pref-seg="map_detail" data-v="${v}" title="${tip}" aria-pressed="${String(me.map_detail === v)}">${words}</button>`;
@@ -199,7 +202,9 @@ export function mineHtml(/** @type {any} */ me, /** @type {any[]} */ people = []
     html`${toggle('pref', 'bursts', words.stack, Boolean(me.bursts), '', words.note)}
       <div class="pa-rules-slot" data-pa-rules></div>`
   );
-  return html`${looks}${peopleCard(me, people)}${map}${phone}${bursts}`;
+  const w = editsWords?.();
+  const edits = w ? card('edits', w.title, toggle('pref', 'sidecar', w.label, me.sidecar === true, '', w.note)) : '';
+  return html`${looks}${peopleCard(me, people)}${map}${phone}${bursts}${edits}`;
 }
 
 const APP_WORDS = () => [
@@ -409,6 +414,7 @@ export async function openSettings(/** @type {HTMLElement} */ win, /** @type {Sh
         )
       : [],
     admin ? photosApi.faces().catch(() => null) : null,
+    import('./edits-setting.js').then((m) => (editsWords = m.editsWords)).catch(() => null),
   ]);
   st.faces = faces;
   const draw = (/** @type {string} */ section = '') => {

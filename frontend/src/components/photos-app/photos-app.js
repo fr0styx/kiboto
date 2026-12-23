@@ -896,9 +896,10 @@ function drawEmptyLibrary(/** @type {any} */ ov) {
     ?.addEventListener('click', () => import('../photo-import.js').then((m) => m.openBringHome()));
 }
 
-/** Opens Photos (from the dock, or File Explorer's sidebar). `view` picks the first view. */
+/** Opens Photos (from the dock, or File Explorer's sidebar). `view` picks the first view; `person`
+ *  (with its `name`) opens that person's photos from People (a contact linked to them in Contacts). */
 export async function openPhotos(
-  /** @type {{view?: string, folder?: string, settings?: string, section?: string}} */ opts = {}
+  /** @type {{view?: string, folder?: string, settings?: string, section?: string, person?: number, name?: string}} */ opts = {}
 ) {
   const win = ensureWindow();
   const asked = known(opts.view) ? resolve(/** @type {string} */ (opts.view)) : opts.folder ? 'folders' : S.view;
@@ -950,6 +951,9 @@ export async function openPhotos(
   } else {
     await setView(known(first) && !gone.includes(first) ? first : LIBRARY);
     if (opts.settings) await showSettings({ tab: opts.settings, section: opts.section });
+    const pid = Number(opts.person) || 0;
+    if (pid)
+      await showList(opts.name || t('photos.unnamed', 'Unnamed'), (o) => photosApi.person(pid, o), { back: 'people' });
   }
   return win;
 }

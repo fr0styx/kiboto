@@ -281,6 +281,7 @@ def parse_contact_card(row: dict[str, Any], book: str, *, favorite: bool = False
                 groups.append(g)
 
     photo_url = _extract_photo_data_url(card)
+    link = (card.values(PHOTOS_PERSON) or [""])[0].strip()
 
     return {
         "name": str(row.get("name") or ""),
@@ -303,6 +304,7 @@ def parse_contact_card(row: dict[str, Any], book: str, *, favorite: bool = False
         "groups": groups,
         "has_photo": bool(photo_url),
         "photo_data_url": photo_url,
+        "photos_person": int(link) if link.isdigit() and 0 < int(link) < 2**31 else 0,
         "favorite": bool(favorite),
     }
 
@@ -346,6 +348,22 @@ def _merge_extra_lines(primary_lines: list[str], secondary_lines: list[str]) -> 
             seen.add(line.upper())
             merged.append(line)
     return merged
+
+
+# The person in Photos' People a contact links to (Contacts: "Link to this person in Photos"): the id
+# of that person on this Kiboto. Other devices keep it as an unknown property.
+PHOTOS_PERSON = "X-KIBOTO-PHOTOS-PERSON"
+
+
+def _with_photos_person(lines: list[str], link: Any) -> list[str]:
+    """The kept lines with the contact's link to a person in Photos set (an id), taken out (0), or
+    left as it is (None)."""
+    if link is None:
+        return lines
+    out = [ln for ln in lines if ln.split(":", 1)[0].split(";", 1)[0].strip().upper() != PHOTOS_PERSON]
+    if int(link) > 0:
+        out.append(f"{PHOTOS_PERSON}:{int(link)}")
+    return out
 
 
 def _is_photo_line(line: str) -> bool:
@@ -415,6 +433,7 @@ def build_vcard_text(
         else:
             extra_lines.append(f"PHOTO;ENCODING=b;TYPE={subtype.upper()}:{b64_clean}")
 
+    extra_lines = _with_photos_person(extra_lines, payload.get("photos_person"))
     first = _single_line(payload.get("first_name"), 128)
     last = _single_line(payload.get("last_name"), 128)
     fn = _single_line(payload.get("fn"), 256) or f"{first} {last}".strip()

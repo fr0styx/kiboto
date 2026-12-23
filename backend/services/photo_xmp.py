@@ -13,12 +13,17 @@ Fields and the XMP properties written (read by digiKam, darktable and Lightroom 
   darktable:colorlabels is read when there is no xmp:Label
 - tags: dc:subject (a bag of keywords)
 - caption: dc:description (x-default)
+- title: dc:title (x-default)
 - favourite: kiboto:Favourite. No common XMP property means "favourite" (digiKam's pick label and
   Lightroom's flag are their own), so other apps don't show it; Kiboto's own namespace is
   https://kiboto.net/ns/photo/1.0/
 - edit (crop, straighten, quarter turns): kiboto:Crop{X,Y,W,H}, kiboto:Straighten, kiboto:Rotate.
   Lightroom's crs: crop is not written: it is measured in another frame (and Lightroom ignores
-  sidecars of JPEGs), so writing it could crop differently there.
+  sidecars of JPEGs), so writing it could crop differently there. A person who turned on Photos'
+  "Keep my edits in a file beside each photo" also gets the standard fields written for a photo that
+  is not RAW (set_standard_edit): its quarter turns as tiff:Orientation (the file's own turn and the
+  edit's together) and a crop without straightening as crs:HasCrop and crs:Crop{Top,Left,Bottom,Right},
+  measured as the file stores the picture. A RAW file's turn and crop are those already (turn, adjust).
 
 Everything else in an existing sidecar (darktable's history, Lightroom's develop settings, other
 namespaces) is kept as it was. A sidecar with a DTD or an entity is not read at all (no entity is
@@ -204,6 +209,9 @@ def fields(root: ET.Element) -> dict[str, Any]:
     caption = _first(_value(root, "dc", "description"))
     if caption is not None:
         out["caption"] = caption
+    title = _first(_value(root, "dc", "title"))
+    if title is not None:
+        out["title"] = title
     fav = _first(_value(root, "kiboto", "Favourite"))
     if fav is not None:
         out["favourite"] = fav.strip().lower() in ("true", "1", "yes")
@@ -227,7 +235,7 @@ def _edit_fields(root: ET.Element) -> dict[str, Any]:
     return edit
 
 
-EMPTY = {"favourite": False, "rating": 0, "label": None, "tags": [], "caption": ""}
+EMPTY = {"favourite": False, "rating": 0, "label": None, "tags": [], "caption": "", "title": ""}
 
 
 def read(path: str) -> dict[str, Any]:
@@ -247,6 +255,18 @@ def read(path: str) -> dict[str, Any]:
             out.update(found)
             out["sources"].append(source)
             out["found"] = sorted(set(out["found"]) | set(found))
+    return out
+
+
+def sidecar_fields(path: str) -> dict[str, Any]:
+    """What the photo's sidecars alone (`<stem>.xmp`, then `<file>.xmp`) say, merged field by field;
+    the photo itself is not opened (Kib's index reads these while it walks a folder)."""
+    out: dict[str, Any] = {}
+    stem = stem_sidecar_path(path)
+    for candidate in ((stem,) if stem != sidecar_path(path) else ()) + (sidecar_path(path),):
+        root = _read_file(candidate)
+        if root is not None:
+            out.update(fields(root))
     return out
 
 
@@ -305,10 +325,11 @@ def apply(root: ET.Element, changes: dict[str, Any]) -> ET.Element:
         _remove(root, q("dc", "subject"))
         if changes["tags"]:
             _set_list(desc, q("dc", "subject"), list(changes["tags"]), "Bag")
-    if "caption" in changes:
-        _remove(root, q("dc", "description"))
-        if changes["caption"]:
-            _set_list(desc, q("dc", "description"), [changes["caption"]], "Alt")
+    for key, name in (("caption", "description"), ("title", "title")):
+        if key in changes:
+            _remove(root, q("dc", name))
+            if changes[key]:
+                _set_list(desc, q("dc", name), [changes[key]], "Alt")
     if "edit" in changes:
         _apply_edit(root, desc, changes["edit"] or {})
     return root
@@ -368,7 +389,7 @@ def write(path: str, changes: dict[str, Any]) -> dict[str, Any]:
 
 # ---------- a RAW + JPEG pair: one set of marks in the shared <stem>.xmp ----------
 
-MARKS = ("favourite", "rating", "label", "tags", "caption")  # the fields a pair shares (not its edit)
+MARKS = ("favourite", "rating", "label", "tags", "caption", "title")  # the fields a pair shares (not its edit)
 
 
 def read_pair(lead: str, raws: list[str]) -> dict[str, Any]:
@@ -725,3 +746,85 @@ def write_adjustments(path: str, adjust: dict[str, Any] | None) -> tuple[str, by
         if before_st is None:
             owned.like_folder(target)
     return target, before, after
+
+
+# ---------- a photo's edit in the standard fields too (Photos' "Keep my edits in a file beside each photo") ----------
+
+STD_CROP = ("HasCrop", *CROP_FIELDS, "CropAngle")
+
+
+def stored_crop(crop: dict[str, float], orientation: int) -> dict[str, float]:
+    """An edit's crop (x, y, w, h as parts of the picture as it is shown) as crs: measures one: top,
+    left, bottom, right as parts of the picture as the file stores it, before `orientation` turns it."""
+    from backend.services.photo_rotate import matrix
+
+    m = matrix(orientation)
+    corners = [(crop["x"], crop["y"]), (crop["x"] + crop["w"], crop["y"] + crop["h"])]
+    # shown = M (stored - 1/2) + 1/2, and M's inverse is its transpose
+    back = [
+        (m[0][0] * (u - 0.5) + m[1][0] * (v - 0.5) + 0.5, m[0][1] * (u - 0.5) + m[1][1] * (v - 0.5) + 0.5)
+        for u, v in corners
+    ]
+    xs, ys = sorted(min(1.0, max(0.0, p[0])) for p in back), sorted(min(1.0, max(0.0, p[1])) for p in back)
+    return {"top": ys[0], "left": xs[0], "bottom": ys[1], "right": xs[1]}
+
+
+def standard_values(edit: dict[str, Any] | None, before: dict[str, Any] | None, file_turn: int) -> dict[str, Any]:
+    """What set_standard_edit writes for `edit` (the photo's edit now; `before` its edit before, whose
+    standard fields Kiboto wrote, so they go when the edit no longer has them): {"orientation": 1-8 or
+    None to take out, "crop": a crs: box or None to take out}; a key left out is left as it is."""
+    from backend.services.photo_rotate import combine
+
+    edit, before = edit or {}, before or {}
+    out: dict[str, Any] = {}
+    if edit.get("rotate"):
+        out["orientation"] = combine(file_turn, (int(edit["rotate"]) // 90) % 4, None)
+    elif before.get("rotate"):
+        out["orientation"] = None
+    turn = out.get("orientation") or file_turn
+    if edit.get("crop") and not edit.get("straighten"):
+        out["crop"] = stored_crop(edit["crop"], turn)
+    elif before.get("crop"):
+        out["crop"] = None  # a straightened crop is the kiboto: fields' alone: crs: measures it otherwise
+    return out
+
+
+def set_standard_edit(raw: bytes, values: dict[str, Any]) -> bytes:
+    """The sidecar `raw` with tiff:Orientation and the crs: crop set as `values` says (standard_values);
+    every other byte stays as it was. Raises ValueError for a sidecar this can't change safely."""
+    out = raw
+    if "orientation" in values:
+        value = values["orientation"]
+        out = set_orientation(out, value) if value is not None or orientation_in(out) is not None else out
+    if "crop" in values:
+        box = values["crop"]
+        crop: dict[bytes, bytes | None] = {f.encode(): None for f in STD_CROP}
+        if box:
+            crop = {b"HasCrop": b"True", b"CropAngle": b"0"}
+            crop.update({f.encode(): f"{float(box[f[4:].lower()]):.6f}".encode() for f in CROP_FIELDS})
+        prefixes = _prefixes(out, CRS_URI)
+        missing: list[tuple[bytes, bytes]] = []
+        for field, value in crop.items():
+            out, count = _set_named(out, prefixes, field, value)
+            if not count and value is not None:
+                missing.append((field, value))
+        if missing:
+            out = _insert_named(out, CRS_URI, b"crs", missing)
+        if adjustments_in(out)["crop"] != (adjustments_in(set_check_packet(crop))["crop"] if box else None):
+            raise ValueError("the sidecar's crop could not be changed safely")
+    return out
+
+
+def write_standard_edit(path: str, values: dict[str, Any]) -> None:
+    """Writes the standard fields of `path`'s edit into its sidecar `<file>.xmp` (made by the edit's
+    own write just before). The photo is never written."""
+    if not values:
+        return
+    target = sidecar_path(path)
+    with lock_for(target):
+        before, before_st = read_plain(target)
+        if before is None:
+            return
+        after = set_standard_edit(before, values)
+        if after != before:
+            put_bytes(target, after, before_st)

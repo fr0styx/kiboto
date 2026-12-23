@@ -354,6 +354,21 @@ CREATE TABLE IF NOT EXISTS photo_face_birthdays (
 );
 """
 
+# What the photos' XMP sidecars say (stars, colour, favourite; title, keywords and caption as words for
+# search), read by the index's walk only while someone keeps their edits beside their photos
+# (photo_sidecar_index.py). Kept in the index and gone with the photo.
+SIDECAR_MARKS = """
+CREATE TABLE IF NOT EXISTS photo_sidecar_marks (
+    file_id INTEGER PRIMARY KEY REFERENCES indexed_files(file_id) ON DELETE CASCADE,
+    stamp TEXT NOT NULL DEFAULT '',
+    rating INTEGER NOT NULL DEFAULT 0,
+    label TEXT NOT NULL DEFAULT '',
+    favourite INTEGER NOT NULL DEFAULT 0,
+    words TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_sidecar_marks_fav ON photo_sidecar_marks(favourite) WHERE favourite = 1;
+"""
+
 REEMBED_STAGING = (
     "CREATE TABLE IF NOT EXISTS reembed_staging ("
     "chunk_id INTEGER PRIMARY KEY, embedding BLOB NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL)"

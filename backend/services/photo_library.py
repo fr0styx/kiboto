@@ -713,12 +713,16 @@ def _like(word: str) -> str:
 def search_rows(principal: Any, q: str) -> tuple[list[str], list[Any]]:
     """The words of `q` (at most MAX_WORDS) and the person's photos whose caption, tags, place, name
     or text read in them hold every one of them."""
+    from backend.services import photo_edits_beside
+
     words = [w for w in (q or "").split() if w][:MAX_WORDS]
     if not words:
         return [], []
-    one = "(" + " OR ".join(f"{col} LIKE ? ESCAPE '\\'" for col in _SEARCHED) + ")"
+    side = photo_edits_beside.search_clause(principal)  # the words of the photos' sidecars, when kept there
+    ors = [f"{col} LIKE ? ESCAPE '\\'" for col in _SEARCHED] + ([side] if side else [])
+    one = "(" + " OR ".join(ors) + ")"
     where = " AND ".join(one for _ in words)
-    params = [_like(w) for w in words for _ in _SEARCHED]
+    params = [_like(w) for w in words for _ in ors]
     return words, mine(principal, where, params)
 
 
@@ -751,9 +755,9 @@ def of_paths(principal: Any, paths: list[str]) -> dict[str, Light]:
 def _favourite_rows(principal: Any) -> list[Light]:
     """The person's favourites (the viewer's star, kept in their own list of at most a few hundred
     paths) that are photos in the index, in folders their library shows."""
-    from backend.services import kib_favorites
+    from backend.services import kib_favorites, photo_edits_beside
 
-    wanted = kib_favorites.load(principal)[: kib_favorites.MAX]
+    wanted = kib_favorites.load(principal)[: kib_favorites.MAX] + photo_edits_beside.sidecar_favourites(principal)
     if not wanted:
         return []
     # a RAW file starred before it had a JPEG beside it: the pair shows (as its JPEG or HEIC)

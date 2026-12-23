@@ -1,0 +1,23 @@
+/* Contacts' "Use a photo from Photos" in a contact's edit form (contact-face-photo.js, the ContactsFacePhoto
+   boards). Tokens only. */
+.ct-cf { display: flex; flex-direction: column; gap: var(--kb-space-3); padding-bottom: var(--kb-space-3); border-bottom: 1px solid var(--kb-line-8); }
+.ct-cf-head { display: flex; align-items: center; gap: var(--kb-space-2); flex-wrap: wrap; }
+.ct-cf-title { font-size: var(--kb-fs-lg); }
+.ct-cf-gap { flex: 1 1 auto; }
+.ct-cf-note { margin: 0; font-size: var(--kb-fs-sm); line-height: 1.5; color: var(--kb-text-muted); }
+.ct-cf-note.is-error { color: var(--kb-text-crit); }
+.ct-cf-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--kb-space-2); }
+.ct-cf-grid.is-faces { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+.ct-cf-person, .ct-cf-pick {
+  width: 100%; min-height: 44px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px;
+  border: 1px solid transparent; border-radius: 12px; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.ct-cf-person:hover, .ct-cf-pick:hover { background: var(--kb-glaze-6); border-color: var(--kb-line-10); }
+.ct-cf-person:focus-visible, .ct-cf-pick:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.ct-cf-face { width: 56px; height: 56px; border-radius: 50%; background-color: var(--kb-glaze-10); background-repeat: no-repeat; }
+.ct-cf-pick .ct-cf-face { width: 60px; height: 60px; }
+.ct-cf-name { max-width: 100%; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); text-align: center; overflow-wrap: anywhere; }
+.ct-cf-count { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.ct-cf-link { display: flex; align-items: flex-start; gap: var(--kb-space-2); min-height: 44px; font-size: var(--kb-fs); color: var(--kb-text-strong); cursor: pointer; }
+.ct-cf-link input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+.ct-cf-sub { display: block; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }

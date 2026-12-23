@@ -2409,6 +2409,7 @@ def _forget_name_grants(username: str) -> None:
         folder_zfs_shares,
         my_news,
         photo_albums,
+        photo_edits_beside,
         photo_rule_store,
         photo_settings,
         photo_smart_albums,
@@ -2435,6 +2436,7 @@ def _forget_name_grants(username: str) -> None:
     photo_smart_albums.forget_person(username)
     photo_settings.forget_person(username)
     photo_rule_store.forget_person(username)
+    photo_edits_beside.forget_person(username)  # photo edits it kept in Kiboto
     _forget_photo_sign_ins(username)
 
 

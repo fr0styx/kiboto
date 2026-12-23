@@ -392,6 +392,7 @@ class PhotosPrefsIn(BaseModel):
     bursts: bool | None = None
     folder: str | None = Field(default=None, max_length=photo_settings.MAX_FOLDER)
     album_sort: str | None = Field(default=None, max_length=16)
+    sidecar: bool | None = None
 
 
 class PhotosHouseholdIn(BaseModel):
