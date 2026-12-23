@@ -136,6 +136,7 @@ SSO_BLOCKS: dict[str, dict[str, Any]] = {
             "GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH": "contains(groups[*], 'kiboto-admins') && 'Admin' || 'Viewer'",
         },
         "ca": ["SSL_CERT_FILE"],
+        "placeholder_email": True,  # it refuses a sign-in without one
         "pkce": True,
         "keeps_local_login": True,
         "verified": VERIFIED,

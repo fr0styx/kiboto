@@ -551,22 +551,66 @@ def home_only_ports(containers: list[dict[str, Any]]) -> list[int]:
 
 def sign_in_only_rules(containers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """For each app set to "Only through Kiboto's sign-in": its web port, the gate at home that its
-    address goes to, and every host port it publishes, which the firewall closes to every network.
-    The ports kept when it was turned on count too, so a stopped app (Docker lists no ports for it)
-    is still closed the moment it starts. Kiboto's own containers never."""
+    address goes to, every host port it publishes, which the firewall closes to every network, and
+    its container's own addresses, which the firewall closes the same way. The ports kept when it was
+    turned on count too, so a stopped app (Docker lists no ports for it) is still closed the moment
+    it starts. Kiboto's own containers never."""
+    gated = [(n, r) for n, r in sorted(store.records().items()) if r["sign_in_only"] and r["gate_port"]]
+    now = _addresses_now() if gated else {}
     out = []
-    for name, rec in sorted(store.records().items()):
-        if not rec["sign_in_only"] or not rec["gate_port"]:
-            continue
+    for name, rec in gated:
         c = resolve(name, containers)
         if c and is_kiboto(c):
             continue
         kept = [p for p in rec.get("closed_ports") or [] if isinstance(p, int) and 0 < p < 65536]
         web = (app_port(c, rec) if c else None) or rec.get("web_port")
         ports = sorted(set(kept) | set(host_ports(c) if c else []))
-        if isinstance(web, int) and ports:
-            out.append({"name": name, "web": web, "gate": int(rec["gate_port"]), "ports": ports})
+        if not isinstance(web, int) or not ports:
+            continue
+        row: dict[str, Any] = {"name": name, "web": web, "gate": int(rec["gate_port"]), "ports": ports}
+        addresses = _kept_addresses(name) if now is None else now.get(str((c or {}).get("full_id") or ""), [])
+        if addresses:
+            row["addresses"] = addresses
+        out.append(row)
     return out
+
+
+def _addresses_now() -> dict[str, list[str]] | None:
+    """{container id: its addresses on its Docker networks} for the running containers, read from
+    Docker now (a container started again may have been given another one); None when Docker did
+    not answer."""
+    from backend import docker_client
+
+    try:
+        status, rows = docker_client.request("GET", "/containers/json", timeout=5.0)
+    except (docker_client.DockerError, OSError, ValueError):
+        return None
+    if status != 200 or not isinstance(rows, list):
+        return None
+    out: dict[str, list[str]] = {}
+    for c in rows:
+        nets = ((c.get("NetworkSettings") or {}).get("Networks") or {}) if isinstance(c, dict) else {}
+        found = {
+            str(cfg[key])
+            for cfg in (nets.values() if isinstance(nets, dict) else [])
+            if isinstance(cfg, dict)
+            for key in ("IPAddress", "GlobalIPv6Address")
+            if cfg.get(key)
+        }
+        if found:
+            out[str(c.get("Id") or "")] = sorted(found)
+    return out
+
+
+def _kept_addresses(name: str) -> list[str]:
+    """The addresses the firewall closes for this app now: Docker not answering says nothing about
+    them, so they stay closed."""
+    data = read_json(firewall.APPS_HOME_FILE, {})
+    rows = data.get("sign_in_only") if isinstance(data, dict) else None
+    for r in rows if isinstance(rows, list) else []:
+        if isinstance(r, dict) and r.get("name") == name and isinstance(r.get("addresses"), list):
+            return [str(a) for a in r["addresses"]]
+    return []
 
 
 def sync_firewall(containers: list[dict[str, Any]] | None = None) -> bool:
