@@ -86,9 +86,23 @@ def parse_sockstat(raw: str) -> dict[str, int]:
     return out
 
 
-def collect(proc_net_root: str = _PROC_NET_ROOT) -> dict[str, Any]:
+def _default_proc_net_root() -> str:
+    from backend.config import HOST_PROC
+
+    for candidate in (
+        os.path.join(HOST_PROC, "1", "net"),
+        os.path.join(HOST_PROC, "net"),
+        _PROC_NET_ROOT,
+    ):
+        if candidate and os.path.isdir(candidate):
+            return candidate
+    return _PROC_NET_ROOT
+
+
+def collect(proc_net_root: str | None = None) -> dict[str, Any]:
     """Reads `/proc/net/sockstat*` and `/proc/net/tcp*` into a unified socket health summary."""
-    if not os.path.isdir(proc_net_root):
+    root = _default_proc_net_root() if proc_net_root is None else proc_net_root
+    if not os.path.isdir(root):
         return {
             "available": False,
             "sockets_used": 0,
@@ -99,10 +113,10 @@ def collect(proc_net_root: str = _PROC_NET_ROOT) -> dict[str, Any]:
             "hint": "",
         }
 
-    ss4 = parse_sockstat(_read_text(os.path.join(proc_net_root, "sockstat")))
-    ss6 = parse_sockstat(_read_text(os.path.join(proc_net_root, "sockstat6")))
-    st4 = parse_tcp_states(_read_text(os.path.join(proc_net_root, "tcp")))
-    st6 = parse_tcp_states(_read_text(os.path.join(proc_net_root, "tcp6")))
+    ss4 = parse_sockstat(_read_text(os.path.join(root, "sockstat")))
+    ss6 = parse_sockstat(_read_text(os.path.join(root, "sockstat6")))
+    st4 = parse_tcp_states(_read_text(os.path.join(root, "tcp")))
+    st6 = parse_tcp_states(_read_text(os.path.join(root, "tcp6")))
 
     states = {k: int(st4.get(k, 0)) + int(st6.get(k, 0)) for k in _TCP_STATE_MAP.values()}
     tcp_total = sum(states.values())

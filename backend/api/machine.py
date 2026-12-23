@@ -1,6 +1,7 @@
 """The machine itself, where Kiboto is its interface: the clock and the SSH switch."""
 
 import asyncio
+import os
 import subprocess
 from typing import Any
 
@@ -1514,9 +1515,14 @@ async def get_machine_processes(
     limit: int = Query(default=30, ge=5, le=100),
 ) -> dict[str, Any]:
     """Returns top Linux processes sorted by resident memory (RSS) or cumulative CPU time."""
+    from backend.config import HOST_PROC
     from backend.services import host_processes
 
-    res = await asyncio.to_thread(host_processes.collect, "/proc", sort_by, limit)
+    def _collect() -> dict[str, Any]:
+        proc_root = HOST_PROC if HOST_PROC and os.path.isdir(HOST_PROC) else "/proc"
+        return host_processes.collect(proc_root, sort_by, limit)
+
+    res = await asyncio.to_thread(_collect)
     return {
         "available": bool(res.get("available")),
         "total_processes": int(res.get("total_processes", 0)),
@@ -1537,6 +1543,7 @@ async def get_machine_processes(
                 "cpu_seconds": float(p["cpu_seconds"]),
                 "cpu_percent": float(p["cpu_percent"]) if p.get("cpu_percent") is not None else None,
                 "container_id": str(p["container_id"]) if p.get("container_id") else None,
+                "vm_name": str(p["vm_name"]) if p.get("vm_name") else None,
             }
             for p in list(res.get("processes") or [])
         ],

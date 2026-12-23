@@ -7,6 +7,7 @@
  * Its own words (part monalert) and sheet: the Monitor opens it with import() when it needs it.
  */
 import { api } from '../../api.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -155,6 +156,23 @@ export function viewHtml(data, error = '') {
       </div>
       ${rows}
     </div>
+    ${
+      data?.can_change !== false && Array.isArray(data?.channels)
+        ? html`<div class="mal-channels" aria-label="${t('monal.channels_label', 'Alerts go via')}">
+            ${
+              data.channels.length
+                ? html`<span class="mon-hint">${t('monal.channels_label', 'Alerts go via')}:</span>
+                    <span class="mal-channel-pills">
+                      ${data.channels.map((ch) => html`<span class="mon-pill">${String(ch)}</span>`)}
+                    </span>`
+                : html`<span class="mon-hint">${t('monal.channels_none', 'No notification channels configured yet.')}</span>
+                    <button type="button" class="mon-link" data-mal-act="notifications">
+                      ${t('monal.channels_setup', 'Configure notifications')} →
+                    </button>`
+            }
+          </div>`
+        : ''
+    }
     <div class="mal-foot">
       <p class="mon-hint mal-note-foot" ${error ? 'hidden' : ''}>
         ${t(
@@ -163,8 +181,15 @@ export function viewHtml(data, error = '') {
         )}
       </p>
       <p class="mal-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-      <span class="mal-reset-foot">${raw(uiButton({ label: t('monal.reset', 'Back to defaults'), extra: { 'data-mal-act': 'reset' } }))}</span>
-      ${raw(uiButton({ label: t('monal.save', 'Save'), variant: 'primary', extra: { 'data-mal-act': 'save' } }))}
+      <div class="mal-foot-acts">
+        <span class="mal-reset-foot">${raw(uiButton({ label: t('monal.reset', 'Back to defaults'), extra: { 'data-mal-act': 'reset' } }))}</span>
+        ${
+          data?.can_change !== false
+            ? raw(uiButton({ label: t('monal.test', 'Send test alert'), extra: { 'data-mal-act': 'test' } }))
+            : ''
+        }
+        ${raw(uiButton({ label: t('monal.save', 'Save'), variant: 'primary', extra: { 'data-mal-act': 'save' } }))}
+      </div>
     </div>
   </section>`;
 }
@@ -229,11 +254,21 @@ function check(r, warn, crit, name) {
  */
 export function mountView(host, data, hooks = {}) {
   let current = data;
+  let busy = false;
+  const alive = () => Boolean(host && host.isConnected && !host.hidden);
+  const setBusy = (next) => {
+    busy = next;
+    for (const btn of host.querySelectorAll('[data-mal-act="save"], [data-mal-act="reset"], [data-mal-act="test"]')) {
+      if (btn instanceof HTMLButtonElement) btn.disabled = next;
+    }
+  };
   const draw = (error = '') => {
     host.innerHTML = viewHtml(current, error);
+    if (busy) setBusy(true);
   };
   // a refusal is said under the form, which keeps what was typed so it can be put right
   const refuse = (error) => {
+    if (!alive()) return;
     const box = host.querySelector('.mal-error');
     const note = host.querySelector('.mal-note-foot');
     if (!(box instanceof HTMLElement)) return draw(error);
@@ -242,6 +277,7 @@ export function mountView(host, data, hooks = {}) {
     if (note instanceof HTMLElement) note.hidden = true;
   };
   const saved = (next) => {
+    if (!alive()) return;
     current = next;
     draw();
     hooks.onSaved?.(next);
@@ -250,28 +286,79 @@ export function mountView(host, data, hooks = {}) {
   host.onclick = async (e) => {
     const act = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-mal-act]'))
       ?.dataset.malAct;
-    if (act === 'close') hooks.onClose?.();
-    else if (act === 'save') {
+    if (!act) return;
+    if (act === 'close') {
+      hooks.onClose?.();
+      return;
+    }
+    if (act === 'notifications') {
+      const w = /** @type {any} */ (window);
+      if (typeof w.openManagementSection === 'function') {
+        w.openManagementSection('mgmt-sec-system-group', 'mgmt-pane-notifications');
+      } else {
+        KibotoEventBus.emit('app:open', { id: 'notifications' });
+      }
+      return;
+    }
+    if (busy || !alive()) return;
+    if (act === 'save') {
       const { body, error } = readForm(host, current);
       if (error) return refuse(error);
+      setBusy(true);
       try {
-        saved(await api.put(URL, body));
+        const next = await api.put(URL, body);
+        if (!alive()) return;
+        saved(next);
         showToast(t('monal.saved', 'Alert levels saved.'), 'success');
       } catch (err) {
         refuse(err?.message || String(err));
+      } finally {
+        busy = false;
+        if (alive()) setBusy(false);
       }
     } else if (act === 'reset') {
       showConfirmToast(
         t('monal.reset_title', 'Back to defaults?'),
         t('monal.reset_msg', "Every reading goes off again, with Kiboto's own levels."),
         async () => {
+          if (busy || !alive()) return;
+          setBusy(true);
           try {
-            saved(await api.put(URL, { reset: true }));
+            const next = await api.put(URL, { reset: true });
+            if (!alive()) return;
+            saved(next);
           } catch (err) {
             refuse(err?.message || String(err));
+          } finally {
+            busy = false;
+            if (alive()) setBusy(false);
           }
         }
       );
+    } else if (act === 'test') {
+      setBusy(true);
+      try {
+        const res = await api.post('/api/notifications/test', {});
+        if (!alive()) return;
+        const tested = res && typeof res === 'object' && res.tested_channels ? res.tested_channels : {};
+        const keys = Object.keys(tested);
+        if (keys.length === 0) {
+          showToast(t('monal.test_none', 'No notification channels are enabled yet.'), 'warning');
+        } else if (keys.some((k) => Boolean(tested[k]))) {
+          showToast(t('monal.test_sent', 'Test alert sent.'), 'success');
+        } else {
+          showToast(t('monal.test_failed', 'Could not deliver the test alert. Check Notifications settings.'), 'error');
+        }
+      } catch (err) {
+        if (!alive()) return;
+        showToast(
+          err?.message || t('monal.test_failed', 'Could not deliver the test alert. Check Notifications settings.'),
+          'error'
+        );
+      } finally {
+        busy = false;
+        if (alive()) setBusy(false);
+      }
     }
   };
   return { redraw: draw };

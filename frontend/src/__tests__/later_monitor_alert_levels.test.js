@@ -276,4 +276,37 @@ describe('Monitor with alert levels', () => {
     expect(chart.querySelector('.mon-chart-axis').textContent).toBe('94°C');
     expect(again.querySelectorAll('[data-mon-chart="cpu-mem"] .mon-chart-mark')).toHaveLength(0);
   });
+
+  it('renders active channels, sends test alert, and guards in-flight busy and closed host', async () => {
+    document.body.innerHTML = '<div id="host"></div>';
+    const host = document.getElementById('host');
+    const data = { ...PAGE(), can_change: true, channels: ['Discord', 'ntfy'] };
+    let resolvePut;
+    vi.mocked(api.put).mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolvePut = r;
+        })
+    );
+    vi.mocked(api.post).mockResolvedValue({ status: 'ok', tested_channels: { ntfy: true } });
+
+    levels.mountView(host, data);
+    expect(host.querySelector('.mal-channels')?.textContent).toContain('Discord');
+    expect(host.querySelector('.mal-channels')?.textContent).toContain('ntfy');
+
+    // Send test alert calls POST /api/notifications/test
+    host.querySelector('[data-mal-act="test"]').click();
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/notifications/test', {}));
+
+    // In-flight busy guard prevents duplicate save requests; hiding host suppresses stale completion
+    const saveBtn = host.querySelector('[data-mal-act="save"]');
+    saveBtn.click();
+    saveBtn.click();
+    expect(api.put).toHaveBeenCalledTimes(1);
+    host.hidden = true;
+    resolvePut(data);
+    await Promise.resolve();
+    host.hidden = false;
+    expect((await axe.run(host)).violations).toEqual([]);
+  });
 });

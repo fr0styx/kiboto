@@ -176,3 +176,29 @@ def test_live_cpu_percent_clamped_to_ncpus(tmp_path: Path, monkeypatch: pytest.M
     clock[0] = 51.0
     warm = host_processes.collect(str(tmp_path), sort_by="cpu", limit=10)
     assert warm["processes"][0]["cpu_percent"] == 200.0
+
+
+def test_collect_extracts_qemu_vm_name_and_api_uses_host_proc(
+    tmp_path: Path, client, auth_headers, monkeypatch: pytest.MonkeyPatch
+):
+    import backend.config as cfg
+
+    proc = tmp_path / "host_proc"
+    pdir = proc / "4242"
+    pdir.mkdir(parents=True)
+    (pdir / "stat").write_text(
+        "4242 (qemu-system-x86) S 1 1 1 0 -1 0 0 0 0 0 100 50 0 0 20 0 4 0 1000 10000 500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+        encoding="utf-8",
+    )
+    (pdir / "status").write_text("Name:\tqemu-system-x86\nVmRSS:\t262144 kB\nUid:\t0\t0\t0\t0\n", encoding="utf-8")
+    (pdir / "cmdline").write_bytes(
+        b"/usr/bin/qemu-system-x86_64\x00-name\x00guest=deb-lab,debug-threads=on\x00-m\x004096\x00"
+    )
+    (pdir / "cgroup").write_text("0::/\n", encoding="utf-8")
+
+    monkeypatch.setattr(cfg, "HOST_PROC", str(proc))
+    r = client.get("/api/system/machine/processes?sort_by=memory&limit=10", headers=auth_headers)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["available"] is True
+    assert body["processes"][0]["vm_name"] == "deb-lab"

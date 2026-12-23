@@ -20,6 +20,7 @@ from __future__ import annotations
 import contextlib
 import os
 import sqlite3
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -164,14 +165,64 @@ def kev_ids() -> set[str]:
     return {str(e.get("cve")) for e in weakness_feed.stored().get("entries") or [] if e.get("cve")}
 
 
-def verdict(rec: dict[str, Any], kev: set[str]) -> dict[str, Any]:
+def invalidate_badges() -> None:
+    """Clears the cached badge map after scan or dismissal changes."""
+    _BADGES["at"] = 0.0
+
+
+def _dismissed_keys(now: float | None = None) -> set[str]:
+    """Active 90-day dismissed finding keys (`app|id|pkg`) without importing app_scan_fixes."""
+    from backend import config as _cfg
+
+    path = os.path.join(_cfg.DATA_DIR, "app_scan_dismissed.json")
+    fx_mod = sys.modules.get("backend.services.app_scan_fixes")
+    if fx_mod is not None:
+        fx_path = getattr(fx_mod, "DISMISS_FILE", None)
+        if isinstance(fx_path, str) and fx_path:
+            path = fx_path
+    when = time.time() if now is None else now
+    data = read_json(path, {})
+    entries = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(entries, dict):
+        return set()
+    return {
+        k
+        for k, v in entries.items()
+        if isinstance(k, str) and isinstance(v, dict) and float(v.get("until") or 0) > when
+    }
+
+
+def verdict(
+    rec: dict[str, Any],
+    kev: set[str],
+    *,
+    app_name: str = "",
+    dismissed_keys: set[str] | None = None,
+) -> dict[str, Any]:
     """What an image's record means for the badge: serious (fixable Critical + High), kev, look."""
     fixable = rec.get("fixable") or {}
-    serious = int(fixable.get("CRITICAL") or 0) + int(fixable.get("HIGH") or 0)
-    on_list = any(f.get("id") in kev and f.get("fixed") for f in rec.get("findings") or [])
+    crit = int(fixable.get("CRITICAL") or 0)
+    high = int(fixable.get("HIGH") or 0)
+    findings = [f for f in (rec.get("findings") or []) if isinstance(f, dict)]
+    if dismissed_keys and app_name:
+        kept: list[dict[str, Any]] = []
+        for f in findings:
+            key = f"{app_name}|{f.get('id') or ''}|{f.get('pkg') or ''}"
+            if key in dismissed_keys:
+                if f.get("fixed"):
+                    sev = str(f.get("severity") or "").upper()
+                    if sev == "CRITICAL":
+                        crit = max(0, crit - 1)
+                    elif sev == "HIGH":
+                        high = max(0, high - 1)
+                continue
+            kept.append(f)
+        findings = kept
+    serious = crit + high
+    on_list = any(f.get("id") in kev and f.get("fixed") for f in findings)
     look = ""
     if serious:
-        look = "red" if int(fixable.get("CRITICAL") or 0) or on_list else "amber"
+        look = "red" if crit or on_list else "amber"
     return {"serious": serious, "kev": on_list and bool(serious), "look": look}
 
 
@@ -398,27 +449,49 @@ def _thread(fn: Callable[..., Any], *args: Any) -> None:
 # --- what is shown ----------------------------------------------------------------------------------
 
 
-def _row(image_id: str, info: dict[str, Any], kev: set[str]) -> dict[str, Any]:
+def _row(
+    image_id: str,
+    info: dict[str, Any],
+    kev: set[str],
+    *,
+    app_name: str = "",
+    dismissed_keys: set[str] | None = None,
+) -> dict[str, Any]:
     rec = record(image_id) or {}
+    counts = dict(rec.get("counts") or {})
+    fixable = dict(rec.get("fixable") or {})
+    if dismissed_keys and app_name:
+        for f in rec.get("findings") or []:
+            if not isinstance(f, dict):
+                continue
+            key = f"{app_name}|{f.get('id') or ''}|{f.get('pkg') or ''}"
+            if key in dismissed_keys:
+                sev = str(f.get("severity") or "UNKNOWN").upper()
+                if sev in counts:
+                    counts[sev] = max(0, int(counts[sev] or 0) - 1)
+                if f.get("fixed") and sev in fixable:
+                    fixable[sev] = max(0, int(fixable[sev] or 0) - 1)
     return {
         "image": info["image"],
         "image_id": image_id,
         "sbom_at": rec.get("sbom_at"),
         "matched_at": rec.get("matched_at"),
-        "counts": rec.get("counts") or {},
-        "fixable": rec.get("fixable") or {},
+        "counts": counts,
+        "fixable": fixable,
         "error": rec.get("error") or "",
-        **verdict(rec, kev),
+        **verdict(rec, kev, app_name=app_name, dismissed_keys=dismissed_keys),
     }
 
 
 def apps() -> list[dict[str, Any]]:
     """One row per app container: its image, counts and the badge's verdict."""
     kev = kev_ids()
+    gone = _dismissed_keys()
     rows = []
     for image_id, info in apps_by_image().items():
-        row = _row(image_id, info, kev)
-        rows += [{"name": name, **row} for name in info["names"]]
+        for name in info["names"]:
+            row = _row(image_id, info, kev, app_name=name, dismissed_keys=gone)
+            rows.append({"name": name, **row})
     return sorted(rows, key=lambda r: (-r["serious"], r["name"]))
 
 
