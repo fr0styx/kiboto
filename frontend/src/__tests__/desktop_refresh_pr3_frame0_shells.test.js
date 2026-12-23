@@ -702,9 +702,13 @@ describe('the saved collection at first paint', () => {
     );
   }
   it.each(['lagoon', 'constructor', '../unknown'])('does not preload artwork for %s', (theme) => {
-    expect(paint(theme, 'light')).toEqual([]);
+    expect(paint(theme, 'light')).toEqual([files.light]);
     expect(document.querySelector('link[as="image"]')).toBeNull();
     expect(document.body.classList.contains('kb-collection')).toBe(false);
+    document.head.querySelectorAll('link').forEach((el) => el.remove());
+    document.documentElement.className = '';
+    document.body.className = '';
+    expect(paint(theme, 'dark')).toEqual([]);
   });
   it.each([
     ['fern', 'dark'],

@@ -1,0 +1,135 @@
+import fs from 'node:fs';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+vi.mock('../toast.js', () => ({ showConfirmToast: vi.fn(), showToast: vi.fn() }));
+
+import { showConfirmToast } from '../toast.js';
+import { BUILD_FALLBACK_MS, noteServerBuild, watchServerBuild, _resetStaleBuildForTesting } from '../stale-build.js';
+import { api } from '../api.js';
+import { initWallpapers } from '../components/wallpapers.js';
+
+describe('Perf Batch 1: boot waterfall, X-Kiboto-Build seeding, wallpapers & SW cache', () => {
+  beforeEach(() => {
+    _resetStaleBuildForTesting();
+    showConfirmToast.mockClear();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('seeds _loadedBuild from X-Kiboto-Build on API calls and skips the boot /api/health request', async () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', 'X-Kiboto-Build': 'abc123456789' },
+      })
+    );
+
+    const fakeWin = new EventTarget();
+    Object.assign(fakeWin, {
+      setInterval: () => 0,
+      setTimeout: window.setTimeout.bind(window),
+      location: { reload: vi.fn() },
+    });
+    watchServerBuild(/** @type {any} */ (fakeWin), document);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Any normal API call carrying X-Kiboto-Build seeds _loadedBuild
+    await api.get('/api/test-ping', { cache: false });
+    fetchSpy.mockClear();
+
+    // Even after BUILD_FALLBACK_MS elapses, /api/health is NOT fetched because build is already seeded
+    await vi.advanceTimersByTimeAsync(BUILD_FALLBACK_MS + 100);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // A later response with a different build immediately offers a reload once
+    expect(noteServerBuild('def987654321', fakeWin)).toBe(true);
+    expect(noteServerBuild('def987654321', fakeWin)).toBe(false);
+    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to /api/health after BUILD_FALLBACK_MS when no X-Kiboto-Build header arrives', async () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi
+      .spyOn(window, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ build: 'fallback1234' }), { status: 200 }));
+    const fakeWin = new EventTarget();
+    Object.assign(fakeWin, {
+      setInterval: () => 0,
+      setTimeout: window.setTimeout.bind(window),
+      location: { reload: vi.fn() },
+    });
+
+    watchServerBuild(/** @type {any} */ (fakeWin), document);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(BUILD_FALLBACK_MS);
+    expect(fetchSpy).toHaveBeenCalledWith('/api/health', { cache: 'no-store' });
+  });
+
+  it('initWallpapers does not trigger /api/wallpapers when signed out', () => {
+    const getSpy = vi.spyOn(api, 'get');
+    initWallpapers();
+    expect(getSpy).not.toHaveBeenCalled();
+  });
+
+  it('index.html preloads wallpaper with fetchpriority=low instead of high', () => {
+    const html = fs.readFileSync('frontend/index.html', 'utf8');
+    expect(html).toContain("lWp.setAttribute('fetchpriority', 'low')");
+    expect(html).not.toContain("lWp.setAttribute('fetchpriority', 'high')");
+  });
+
+  it('compress-assets lowers MIN_BYTES to 256 and vite.config defines boot-core consolidation', () => {
+    const comp = fs.readFileSync('frontend/scripts/compress-assets.mjs', 'utf8');
+    expect(comp).toContain('const MIN_BYTES = 256;');
+    const viteCfg = fs.readFileSync('vite.config.mjs', 'utf8');
+    expect(viteCfg).toContain('BOOT_CORE_MODULES');
+    expect(viteCfg).toContain("return 'boot-core';");
+  });
+
+  it('sw.js precaches /zi-sprite.svg and caches /wallpapers/* with a 6-entry LRU cap', async () => {
+    const src = fs.readFileSync('frontend/public/sw.js', 'utf8');
+    const store = new Map();
+    const cache = {
+      match: vi.fn(async (req) => store.get(typeof req === 'string' ? req : req.url)),
+      put: vi.fn(async (req, res) => {
+        const k = typeof req === 'string' ? req : req.url;
+        store.delete(k);
+        store.set(k, res);
+      }),
+      delete: vi.fn(async (req) => store.delete(typeof req === 'string' ? req : req.url)),
+      keys: vi.fn(async () => [...store.keys()].map((u) => new Request(u))),
+    };
+    const fetchMock = vi.fn(async (req) => new Response('img:' + req.url, { status: 200 }));
+    const self = { addEventListener() {}, skipWaiting() {}, clients: { claim() {} }, location: { origin: 'http://x' } };
+    const sw = new Function(
+      'self',
+      'caches',
+      'fetch',
+      `${src}; return { SHELL_PRECACHE, WALLPAPERS_KEPT, isBundledWallpaper, fromWallpaperCache };`
+    )(self, { open: vi.fn(async () => cache) }, fetchMock);
+
+    expect(sw.SHELL_PRECACHE).toContain('/zi-sprite.svg');
+    expect(sw.WALLPAPERS_KEPT).toBe(6);
+    expect(sw.isBundledWallpaper('/wallpapers/scenic-alpine.webp')).toBe(true);
+    expect(sw.isBundledWallpaper('/api/wallpapers')).toBe(false);
+
+    for (let i = 1; i <= 8; i++) {
+      await sw.fromWallpaperCache(new Request(`http://x/wallpapers/wp-${i}.webp`));
+    }
+    expect(store.size).toBe(6);
+    expect(store.has('http://x/wallpapers/wp-1.webp')).toBe(false);
+    expect(store.has('http://x/wallpapers/wp-2.webp')).toBe(false);
+    expect(store.has('http://x/wallpapers/wp-8.webp')).toBe(true);
+
+    // Cache hit avoids network fetch
+    fetchMock.mockClear();
+    const hit = await sw.fromWallpaperCache(new Request('http://x/wallpapers/wp-8.webp'));
+    expect(await hit.text()).toBe('img:http://x/wallpapers/wp-8.webp');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

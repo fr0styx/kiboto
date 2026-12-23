@@ -139,7 +139,7 @@
       // The production build supplies hashed URLs. A safe list also keeps arbitrary
       // local values out of network requests. Other palettes keep their usual startup.
       var files = /* @kb-collection-files */ null;
-      if (!isLcd && files && typeof lk.theme === 'string' && Object.hasOwn(files.themes, lk.theme)) {
+      if (!isLcd && files) {
         var head = document.head;
         var sheet = function (url) {
           var link = document.createElement('link');
@@ -149,17 +149,19 @@
           link.setAttribute('blocking', 'render');
           head.appendChild(link);
         };
-        files.icons.forEach(function (url) {
-          var icon = document.createElement('link');
-          icon.rel = 'preload';
-          icon.setAttribute('as', 'image');
-          icon.href = url;
-          head.appendChild(icon);
-        });
-        sheet(files.themes[lk.theme]);
-        sheet(files.chrome);
+        if (typeof lk.theme === 'string' && Object.hasOwn(files.themes, lk.theme)) {
+          files.icons.forEach(function (url) {
+            var icon = document.createElement('link');
+            icon.rel = 'preload';
+            icon.setAttribute('as', 'image');
+            icon.href = url;
+            head.appendChild(icon);
+          });
+          sheet(files.themes[lk.theme]);
+          sheet(files.chrome);
+          document.documentElement.dataset.firstCollection = lk.theme;
+        }
         if (lightFirst) sheet(files.light);
-        document.documentElement.dataset.firstCollection = lk.theme;
       }
       var pc = /^(light|dark) (#[0-9a-f]{6})$/.exec(painted);
       if (lightFirst) {
@@ -191,7 +193,7 @@
         lWp.rel = 'preload';
         lWp.as = 'image';
         lWp.href = wpUrl;
-        lWp.setAttribute('fetchpriority', 'high');
+        lWp.setAttribute('fetchpriority', 'low');
         document.head.appendChild(lWp);
       }
     } catch (e) {}
