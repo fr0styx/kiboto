@@ -308,6 +308,32 @@ def channels_set(cfg: dict[str, Any]) -> bool:
     )
 
 
+def active_channel_names(cfg: dict[str, Any]) -> list[str]:
+    """Human-readable names of currently enabled notification channels (no credentials or URLs)."""
+    names: list[str] = []
+    if cfg.get("discord_enabled") and str(cfg.get("discord_webhook_url") or "").strip():
+        names.append("Discord")
+    if (
+        cfg.get("telegram_enabled")
+        and str(cfg.get("telegram_bot_token") or "").strip()
+        and str(cfg.get("telegram_chat_id") or "").strip()
+    ):
+        names.append("Telegram")
+    if cfg.get("email_enabled") and str(cfg.get("smtp_host") or "").strip() and str(cfg.get("email_to") or "").strip():
+        names.append("Email")
+    if cfg.get("ntfy_enabled") and str(cfg.get("ntfy_topic") or "").strip():
+        names.append("ntfy")
+    if cfg.get("webhook_enabled") and str(cfg.get("webhook_url") or "").strip():
+        names.append("Webhook")
+    if cfg.get("apprise_enabled", True) and any(
+        isinstance(u, str) and u.strip() for u in (cfg.get("apprise_urls") or [])
+    ):
+        names.append("Apprise")
+    if cfg.get("unraid_notify", True) and _find_unraid_notify():
+        names.append("Unraid")
+    return names
+
+
 def _find_unraid_notify() -> str | None:
     candidates = [
         "/usr/local/emhttp/webGui/scripts/notify",

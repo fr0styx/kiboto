@@ -468,3 +468,28 @@ body.theme-light .mal-switch:not(:checked)::after {
     display: none;
   }
 }
+
+.mal-channels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-space-2);
+  padding: 8px 10px;
+  border-radius: var(--kb-radius);
+  background: var(--kb-glaze-4);
+  border: 1px solid var(--kb-line-10);
+}
+
+.mal-channel-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mal-foot-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-space-2);
+  margin-inline-start: auto;
+}

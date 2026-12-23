@@ -554,6 +554,22 @@ class RansomwareGuard:
         except Exception:
             logger.debug("ransomware_guard: event log unavailable", exc_info=True)
         try:
+            from backend import users_db
+
+            users_db.log_security_event(
+                "ransomware.frozen",
+                "critical",
+                actor_username=str(source.get("user") or "") or None,
+                actor_ip=str(source.get("ip") or "") or None,
+                details={
+                    "reason": str(reason or ""),
+                    "example": str(source.get("example") or "")[:200],
+                    "snapshots": sum(1 for s in snaps if s.get("ok")),
+                },
+            )
+        except Exception:
+            logger.debug("ransomware_guard: security audit log unavailable", exc_info=True)
+        try:
             from backend.services.notifications import send_notification
             from backend.state import event_text
 
@@ -569,7 +585,7 @@ class RansomwareGuard:
         except Exception:
             logger.warning("[RansomwareGuard] Could not send the alert", exc_info=True)
 
-    def unfreeze(self, by: str = "") -> dict[str, Any]:
+    def unfreeze(self, by: str = "", *, actor_id: str | None = None, actor_ip: str | None = None) -> dict[str, Any]:
         with self._lock:
             self.state.update(frozen=False, reason="", source={}, frozen_at=None)
             self._save()
@@ -579,13 +595,26 @@ class RansomwareGuard:
         _apply_share_freeze(False)
         if self.state.get("canaries"):
             self.place_canaries()
+        who = by or "an admin"
         try:
             from backend.state import add_event, event_text
 
-            who = by or "an admin"
             add_event("info", "Ransomware guard", f"Freeze lifted by {who}", event_text("guard_lifted", by=who))
         except Exception:
             logger.debug("ransomware_guard: event log unavailable", exc_info=True)
+        try:
+            from backend import users_db
+
+            users_db.log_security_event(
+                "ransomware.unfrozen",
+                "success",
+                actor_id=actor_id,
+                actor_username=by or None,
+                actor_ip=actor_ip,
+                details={"by": who},
+            )
+        except Exception:
+            logger.debug("ransomware_guard: security audit log unavailable", exc_info=True)
         return self.status()
 
     def run_forever(self, sleep=time.sleep) -> None:

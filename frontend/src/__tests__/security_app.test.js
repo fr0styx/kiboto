@@ -1094,12 +1094,24 @@ describe('security-app', () => {
       suppressed_count: 0,
       checks: [
         {
-          id: 'https_transport',
-          name: 'HTTPS Transport Encryption',
+          id: 'external_docs_check',
+          name: 'External Guide Check',
           category: 'Network',
           passed: false,
           penalty: 15,
           severity: 'high',
+          details: 'External guide required',
+          remediation: 'Follow the setup docs.',
+          action_url:
+            'https://github.com/fr0styx/kiboto/blob/main/docs/REVERSE_PROXY.md#3b-https-at-home-without-a-proxy',
+        },
+        {
+          id: 'https_transport',
+          name: 'HTTPS Transport Encryption',
+          category: 'Network',
+          passed: false,
+          penalty: 10,
+          severity: 'medium',
           details: 'Plain HTTP active',
           remediation: 'Enable HTTPS.',
           action_url:
@@ -1138,6 +1150,13 @@ describe('security-app', () => {
     expect(verdictLink?.getAttribute('rel')).toBe('noopener noreferrer');
     const needLink = win.querySelector('.sechub-need a.sechub-btn');
     expect(needLink?.getAttribute('href')).toContain('REVERSE_PROXY.md');
+
+    // https_transport routes to built-in openHttpsGuideModal()
+    const openHttps = vi.fn();
+    window.openHttpsGuideModal = openHttps;
+    win.querySelector('[data-sh-action-url="#action:open-https-guide"]').click();
+    expect(openHttps).toHaveBeenCalledTimes(1);
+    delete window.openHttpsGuideModal;
 
     // #action:open-apps-updates invokes window.openContainersManager({ view: 'updates' })
     win.querySelector('[data-sh-action-url="#action:open-apps-updates"]').click();
@@ -1451,5 +1470,122 @@ describe('security-app', () => {
       'A deleted or overwritten file in Photos, Household cannot be brought back from a snapshot.'
     );
     expect(need?.textContent).not.toContain('server English');
+  });
+
+  it('translates advisor check items, renders issue descriptions, routes updates/restart/ransomware inline, shows quarantine kind+who, schedule pill, 150/10 fallbacks, and scan toast without redundant summary refetch', async () => {
+    const s = sampleSummary();
+    s.overview.updates.failed = true;
+    s.overview.updates.restart_needed = true;
+    s.overview.updates.restart_packages = ['openssl'];
+    s.overview.schedule = {
+      enabled: true,
+      interval_hours: 24,
+      notify_on_drop: true,
+      last_run_at: Math.floor(Date.now() / 1000) - 3600,
+      last_score: 90,
+    };
+    s.overview.advisor = {
+      score: 70,
+      grade: 'C',
+      status: 'warn',
+      baseline: 'strict',
+      suppressed_count: 0,
+      checks: [
+        {
+          id: 'snapshots_off',
+          params: { folders: 'Photos' },
+          name: 'Snapshots server English',
+          category: 'Data',
+          passed: false,
+          penalty: 10,
+          severity: 'medium',
+          details: 'Photos server English',
+          remediation: 'Turn on snapshots.',
+        },
+        {
+          id: 'ransomware_guard_off',
+          name: 'Ransomware Guard Protection',
+          category: 'Ransomware',
+          passed: false,
+          penalty: 15,
+          severity: 'high',
+          details: 'Ransomware Guard is turned off',
+          remediation: 'Enable Ransomware Guard.',
+          action_url: '#tab:ransomware',
+        },
+      ],
+      issues: [
+        {
+          id: 'sec-issue-snapshots-off',
+          check_id: 'snapshots_off',
+          severity: 'medium',
+          title: 'Snapshots off',
+          description: 'Plain-English impact explanation for missing snapshots.',
+        },
+        {
+          id: 'sec-issue-ransomware-guard-off',
+          check_id: 'ransomware_guard_off',
+          severity: 'high',
+          title: 'Guard off',
+          description: 'Ransomware Guard is disabled under Work / Strict baseline.',
+        },
+      ],
+      evaluated_at: 1734400000,
+    };
+    s.ransomware.guard.rename_delete_limit = 0;
+    s.ransomware.guard.suspicious_limit = 0;
+    s.malware.scanner.quarantine = [
+      {
+        id: 'q111111111111111',
+        name: 'invoice.pdf.exe',
+        path: '/shares/inbox/invoice.pdf.exe',
+        threat: 'Win.Test.EICAR',
+        kind: 'upload_link',
+        who: 'guest-link',
+        at: 1734400000,
+      },
+    ];
+
+    apiGet.mockResolvedValue(s);
+    apiPost.mockResolvedValue({ status: 'ok', posture: s.posture, overview: s.overview });
+
+    await openSecurityApp();
+    const win = document.getElementById(WIN_ID);
+
+    // Advisor check item uses localized title/why AND renders plain-English issue description
+    const checkItems = [...win.querySelectorAll('.sechub-check-item')];
+    const snapItem = checkItems.find((el) => el.textContent.includes('Some shared folders have no snapshots'));
+    expect(snapItem).toBeTruthy();
+    expect(snapItem.textContent).not.toContain('Snapshots server English');
+    expect(snapItem.textContent).toContain('Plain-English impact explanation for missing snapshots.');
+
+    // Direct routing for updates.failed & updates.restart_needed + inline Turn on guard on ransomware_guard_off
+    expect(win.querySelector('[data-sh-action-url="#action:open-updates"]')).not.toBeNull();
+    expect(win.querySelector('[data-sh-action-url="#action:open-restart"]')).not.toBeNull();
+    expect(win.querySelector('[data-sh-act="rg-enable"]')).not.toBeNull();
+
+    // Collapsed Scheduled Checks header shows On + Next run pill
+    const schedSum = win.querySelector('.sechub-sched-summary');
+    expect(schedSum?.textContent).toContain('On');
+    expect(schedSum?.textContent).toContain('Next:');
+
+    // Run check shows accurate toast and does NOT call GET /api/security-hub/summary again
+    const getsBefore = apiGet.mock.calls.filter((c) => c[0] === '/api/security-hub/summary').length;
+    win.querySelector('[data-sh-act="run-scan"]').click();
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/security-hub/scan', {}));
+    await waitIdle(win);
+    const getsAfter = apiGet.mock.calls.filter((c) => c[0] === '/api/security-hub/summary').length;
+    expect(getsAfter).toBe(getsBefore);
+
+    // Ransomware threshold fallbacks are 150 and 10
+    win.querySelector('#sechub-tab-ransomware').click();
+    expect(win.querySelector('input[name="rename_delete_limit"]')?.value).toBe('150');
+    expect(win.querySelector('input[name="suspicious_limit"]')?.value).toBe('10');
+
+    // Malware quarantine rows render kind + who
+    win.querySelector('#sechub-tab-malware').click();
+    expect(win.textContent).toContain('Upload link');
+    expect(win.textContent).toContain('by guest-link');
+    expect((await axe.run(win)).violations).toEqual([]);
   });
 });

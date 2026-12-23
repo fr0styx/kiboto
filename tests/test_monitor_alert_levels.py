@@ -381,3 +381,35 @@ def test_api_shows_every_adult_the_levels_and_lets_only_an_admin_change_them(lev
     assert admin.put("/api/monitor/alert-levels", json={"drives": {"sda": None}}).status_code == 200
     res = admin.put("/api/monitor/alert-levels", json={"reset": True})
     assert all(not r["on"] for r in res.json()["readings"])
+
+
+def test_alert_levels_api_includes_active_channels_for_admins_only(levels_file, monkeypatch):
+    from backend.services import notifications
+
+    monkeypatch.setattr(
+        notifications,
+        "load_notification_config",
+        lambda: {
+            "discord_enabled": True,
+            "discord_webhook_url": "https://example.invalid/hook",
+            "ntfy_enabled": True,
+            "ntfy_topic": "alerts",
+            "unraid_notify": False,
+        },
+    )
+    app = FastAPI()
+    app.include_router(monitor_router, prefix="/api")
+
+    app.dependency_overrides[get_current_principal] = lambda: AuthenticatedPrincipal(
+        user_id="u1", username="admin", role_id="admin", scopes={"system:view", "system:config"}, is_system=False
+    )
+    admin_res = TestClient(app).get("/api/monitor/alert-levels").json()
+    assert admin_res["can_change"] is True
+    assert admin_res["channels"] == ["Discord", "ntfy"]
+
+    app.dependency_overrides[get_current_principal] = lambda: AuthenticatedPrincipal(
+        user_id="u2", username="viewer", role_id="family", scopes={"system:view"}, is_system=False
+    )
+    viewer_res = TestClient(app).get("/api/monitor/alert-levels").json()
+    assert viewer_res["can_change"] is False
+    assert "channels" not in viewer_res

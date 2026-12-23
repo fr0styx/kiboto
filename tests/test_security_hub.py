@@ -353,7 +353,8 @@ def test_summary_aggregates_all_five_tabs_and_partitions_events(monkeypatch: pyt
     assert res.status_code == 200
     data: dict[str, Any] = res.json()
 
-    assert data["posture"]["status"] == "ok"
+    assert data["posture"]["status"] == "warn"
+    assert data["posture"]["attention_count"] == 1
     assert data["overview"]["updates"]["restart_needed"] is True
     assert data["overview"]["updates"]["restart_packages"] == ["linux-image"]
     assert data["overview"]["mfa_required_roles"] == ["admin"]
@@ -1075,3 +1076,139 @@ def test_superadmin_redundancy_action_url_and_home_vs_strict_attention_count(
     assert set(strict_issues) == {"sec-issue-admin-mfa", "sec-issue-superadmin-redundancy"}
     assert strict_issues["sec-issue-admin-mfa"]["action_url"] == "#action:open-users-mfa"
     assert strict_issues["sec-issue-superadmin-redundancy"]["action_url"] == "#action:open-people"
+
+
+def test_posture_parity_badge_summary_and_scheduled_history(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    import backend.config as cfg
+    from backend.services import security_policy, security_posture_history
+
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    _stub_all_green(monkeypatch)
+    # 3 quarantined files -> 1 attention item (while quarantine_count stays 3)
+    # plus restart_needed (1) + active firewall trial (1) = 3 total attention items
+    q_files = [
+        {
+            "id": "q1",
+            "name": "a.exe",
+            "path": "/a",
+            "threat": "EICAR",
+            "kind": "upload_link",
+            "who": "guest",
+            "at": 1.0,
+        },
+        {"id": "q2", "name": "b.exe", "path": "/b", "threat": "EICAR", "kind": "inbox", "who": "sam", "at": 2.0},
+        {"id": "q3", "name": "c.exe", "path": "/c", "threat": "EICAR", "kind": "upload", "who": "alex", "at": 3.0},
+    ]
+    monkeypatch.setattr(security_hub.malware_scan, "quarantined", lambda: q_files)
+    monkeypatch.setattr(
+        security_hub.malware_scan,
+        "status",
+        lambda: {"enabled": True, "running": True, "ready": True, "quarantine": q_files},
+    )
+    monkeypatch.setattr(security_hub.security_updates, "restart_needs", lambda: ["linux-image"])
+    monkeypatch.setattr(security_hub.firewall, "trial", lambda: {"until": time.time() + 120})
+
+    client = _make_client(_principal("system:config"))
+    badge = client.get("/api/security-hub/badge").json()
+    summary = client.get("/api/security-hub/summary").json()
+
+    assert badge["quarantine_count"] == 3
+    assert badge["attention_count"] == 3
+    assert summary["posture"]["attention_count"] == badge["attention_count"]
+    assert summary["posture"]["status"] == badge["status"] == "attention"
+
+    # Scheduled history check computes the exact same total attention_count
+    security_policy.update_schedule(enabled=True, interval_hours=6, notify_on_drop=False)
+    snap = security_posture_history.run_scheduled_check_once(now=1734400000.0)
+    assert snap is not None
+    assert snap["attention_count"] == 3
+    assert snap["status"] == "attention"
+
+
+def test_host_security_hw_honors_host_proc_and_host_sys(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    import backend.config as cfg
+    from backend.services import host_security_hw
+
+    fake_proc = tmp_path / "host_proc"
+    fake_sys = tmp_path / "host_sys"
+    (fake_proc / "sys/kernel/random").mkdir(parents=True)
+    (fake_proc / "cpuinfo").write_text("flags\t: fpu aes sha_ni avx2\n", encoding="utf-8")
+    (fake_proc / "sys/kernel/random/entropy_avail").write_text("256\n", encoding="utf-8")
+    (fake_proc / "sys/kernel/random/poolsize").write_text("256\n", encoding="utf-8")
+    (fake_sys / "class/tpm/tpm0").mkdir(parents=True)
+    (fake_sys / "class/tpm/tpm0/tpm_version_major").write_text("2\n", encoding="utf-8")
+    (fake_sys / "firmware/efi/efivars").mkdir(parents=True)
+    (fake_sys / "firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c").write_bytes(
+        b"\x06\x00\x00\x00\x01"
+    )
+    monkeypatch.setattr(cfg, "HOST_PROC", str(fake_proc))
+    monkeypatch.setattr(cfg, "HOST_SYS", str(fake_sys))
+
+    hw = host_security_hw.collect()
+    assert hw["tpm_present"] is True
+    assert hw["tpm_version"] == "2.0"
+    assert hw["secure_boot"] == "enabled"
+    assert hw["aes_ni"] is True
+    assert hw["entropy_bits"] == 256
+
+
+def test_ransomware_audit_persistence_and_dedup(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    from backend.api import security as sec_api
+    from backend.services import ransomware_guard
+
+    logged: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        "backend.users_db.log_security_event",
+        lambda ev, st, **kw: logged.append({"event_type": ev, "status": st, **kw}),
+    )
+    monkeypatch.setattr(ransomware_guard, "_apply_share_freeze", lambda _on: None)
+    monkeypatch.setattr(ransomware_guard, "_snapshot_pools", lambda: [])
+    monkeypatch.setattr("backend.services.restore_pins.record_freeze", lambda _ts: None)
+    monkeypatch.setattr("backend.services.restore_pins.record_release", lambda: None)
+
+    guard = ransomware_guard.RansomwareGuard(state_file=str(tmp_path / "rg.json"))
+    guard._lockdown("canary modified", {"user": "mallory", "ip": "192.0.2.5", "example": "/share/x"})
+    assert any(e["event_type"] == "ransomware.frozen" and e["status"] == "critical" for e in logged)
+
+    monkeypatch.setattr(sec_api, "get_guard", lambda: guard)
+    app = FastAPI()
+    app.include_router(sec_api.router, prefix="/api")
+    app.dependency_overrides[get_current_principal] = lambda: _principal("system:config")
+    client = TestClient(app)
+
+    r_put = client.put("/api/security/ransomware", json={"enabled": True, "rename_delete_limit": 200})
+    assert r_put.status_code == 200
+    assert any(e["event_type"] == "ransomware.settings.updated" for e in logged)
+
+    r_un = client.post("/api/security/ransomware/unfreeze")
+    assert r_un.status_code == 200
+    assert any(e["event_type"] == "ransomware.unfrozen" for e in logged)
+
+    # _partition_events deduplicates matching in-memory guard_state_events within 5s of persisted DB row
+    now = time.time()
+    db_rows = [
+        {
+            "id": 10,
+            "event_type": "ransomware.frozen",
+            "status": "critical",
+            "actor_username": "mallory",
+            "actor_ip": "192.0.2.5",
+            "timestamp": now,
+            "details": {"reason": "canary modified"},
+        },
+        {
+            "id": 11,
+            "event_type": "ransomware.settings.updated",
+            "status": "success",
+            "actor_username": "admin",
+            "actor_ip": "",
+            "timestamp": now - 10,
+            "details": {"enabled": True},
+        },
+    ]
+    mem_rows = [
+        {"id": "state-1", "event_type": "guard_frozen", "status": "critical", "timestamp": now + 1.0, "label": "dup"}
+    ]
+    _, rg_events, _ = security_hub._partition_events(db_rows, mem_rows)
+    assert [e["event_type"] for e in rg_events] == ["ransomware.frozen", "ransomware.settings.updated"]
+    assert "canary modified" in rg_events[0]["label"]

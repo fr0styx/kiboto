@@ -298,3 +298,33 @@ def test_nothing_here_updates_an_app(scan, monkeypatch):
     assert c.get("/api/security-hub/app-fixes").status_code == 200
     body = {"app": "web", "id": "CVE-2026-0004", "pkg": "curl", "reason": "later"}
     assert c.post("/api/security-hub/app-fixes/dismiss", json=body).status_code == 200
+
+
+def test_dismissing_all_serious_cves_clears_apps_badges_and_advisor(scan, monkeypatch):
+    from backend.services import security_advisor
+
+    matched(monkeypatch, A, WEB)
+    scan[A]["names"].append("web-2")
+    assert set(sc.serious_apps()) == {"web", "web-2"}
+    assert "web" in sc.badges()
+
+    fx.dismiss("web", "CVE-2026-0001", "openssl", "Not exposed")
+    fx.dismiss("web", "CVE-2026-0004", "curl", "Not used at runtime")
+
+    # web is now clear across apps(), badges(), serious_apps(), and advisor; web-2 stays flagged
+    web_row = next(r for r in sc.apps() if r["name"] == "web")
+    web2_row = next(r for r in sc.apps() if r["name"] == "web-2")
+    assert web_row["serious"] == 0 and web_row["look"] == ""
+    assert web2_row["serious"] == 2
+    assert sc.serious_apps() == ["web-2"]
+    assert "web" not in sc.badges()
+    assert row("web")["serious"] == 0
+
+    checks: list = []
+    issues: list = []
+    security_advisor._check_app_scan(checks, issues)
+    assert checks[0]["params"]["apps"] == "web-2"
+
+    # Restoring one serious CVE immediately brings web back
+    fx.restore("web", "CVE-2026-0004", "curl")
+    assert set(sc.serious_apps()) == {"web", "web-2"}

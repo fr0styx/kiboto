@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, counter_ip, get_current_principal, require_scope
 from backend.confirmations import require_confirmation
 from backend.services import ip_block, login_chooser, mfa_policy
 from backend.services.ransomware_guard import get_guard
@@ -56,13 +56,36 @@ def ransomware_status() -> dict[str, Any]:
 
 
 @router.put("/ransomware", dependencies=[Depends(require_scope("system:config"))])
-def ransomware_settings(req: GuardSettings) -> dict[str, Any]:
-    return get_guard().update_settings(**req.model_dump())
+def ransomware_settings(
+    req: GuardSettings,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    from backend.users_db import log_security_event
+
+    changes = {k: v for k, v in req.model_dump().items() if v is not None}
+    res = get_guard().update_settings(**req.model_dump())
+    log_security_event(
+        "ransomware.settings.updated",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=counter_ip(request),
+        details=changes,
+    )
+    return res
 
 
 @router.post("/ransomware/unfreeze", dependencies=[Depends(require_scope("system:config"))])
-def ransomware_unfreeze(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
-    return get_guard().unfreeze(by=principal.username)
+def ransomware_unfreeze(
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    return get_guard().unfreeze(
+        by=principal.username,
+        actor_id=principal.user_id,
+        actor_ip=counter_ip(request),
+    )
 
 
 @router.post("/ransomware/test-alert", dependencies=[Depends(require_scope("system:config"))])

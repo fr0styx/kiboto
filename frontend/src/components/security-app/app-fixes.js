@@ -289,6 +289,7 @@ async function act(fn, okText) {
   try {
     await fn();
     if (okText) showToast(okText, 'success');
+    KibotoEventBus.emit('security:summary-refresh');
   } catch (err) {
     showToast(/** @type {any} */ (err)?.message || t('secfix.failed', 'That did not work.'), 'error');
   } finally {

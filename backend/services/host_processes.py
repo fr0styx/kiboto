@@ -121,6 +121,35 @@ def _parse_container_id(cgroup_raw: str) -> str | None:
     return None
 
 
+def _parse_vm_name(name: str, cmdline_raw: str) -> str | None:
+    """Extracts the guest VM name from a `qemu-system*` command line (`-name guest=<vm>` or `-name <vm>`)."""
+    low_name = (name or "").lower()
+    raw = cmdline_raw or ""
+    if not (low_name.startswith("qemu") or "qemu-system" in raw[:160].lower()):
+        return None
+    tokens = [t for t in raw.split("\x00") if t] if "\x00" in raw else raw.split()
+    val = ""
+    for idx, tok in enumerate(tokens):
+        if tok == "-name" and idx + 1 < len(tokens):
+            val = tokens[idx + 1]
+            break
+        if tok.startswith("-name="):
+            val = tok.split("=", 1)[1]
+            break
+    if not val:
+        return None
+    parts = [part.strip() for part in val.split(",") if part.strip()]
+    guest = ""
+    for part in parts:
+        if part.startswith("guest="):
+            guest = part.split("=", 1)[1].strip()
+            break
+    if not guest and parts and "=" not in parts[0]:
+        guest = parts[0]
+    cleaned = "".join(ch for ch in guest if ch.isprintable() and ch not in "\r\n\t").strip()
+    return cleaned[:64] if cleaned else None
+
+
 def _clean_cmdline(raw: str, fallback: str) -> str:
     if not raw:
         return fallback
@@ -205,6 +234,7 @@ def collect(
                 "cpu_seconds": cpu_seconds,
                 "cpu_percent": None,
                 "container_id": container_id,
+                "vm_name": _parse_vm_name(parsed["name"], cmdline_raw),
                 "_key": key,
                 "_ticks": cpu_ticks,
             }

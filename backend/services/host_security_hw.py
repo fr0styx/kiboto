@@ -77,18 +77,32 @@ def _detect_cpu_crypto(proc_root: str) -> list[str]:
     return []
 
 
-def collect(proc_root: str = "/proc", sys_root: str = "/sys") -> dict[str, Any]:
-    """Collects TPM 2.0 presence, EFI Secure Boot state, kernel entropy, and CPU crypto offload flags."""
-    tpm = _detect_tpm(sys_root)
-    secure_boot = _detect_secure_boot(sys_root)
-    crypto_flags = _detect_cpu_crypto(proc_root)
+def _default_proc_root() -> str:
+    from backend.config import HOST_PROC
 
-    entropy_raw = _read_text(proc_root, "sys/kernel/random/entropy_avail")
-    pool_raw = _read_text(proc_root, "sys/kernel/random/poolsize")
+    return HOST_PROC if HOST_PROC and os.path.isdir(HOST_PROC) else "/proc"
+
+
+def _default_sys_root() -> str:
+    from backend.config import HOST_SYS
+
+    return HOST_SYS if HOST_SYS and os.path.isdir(HOST_SYS) else "/sys"
+
+
+def collect(proc_root: str | None = None, sys_root: str | None = None) -> dict[str, Any]:
+    """Collects TPM 2.0 presence, EFI Secure Boot state, kernel entropy, and CPU crypto offload flags."""
+    proc = _default_proc_root() if proc_root is None else proc_root
+    sysfs = _default_sys_root() if sys_root is None else sys_root
+    tpm = _detect_tpm(sysfs)
+    secure_boot = _detect_secure_boot(sysfs)
+    crypto_flags = _detect_cpu_crypto(proc)
+
+    entropy_raw = _read_text(proc, "sys/kernel/random/entropy_avail")
+    pool_raw = _read_text(proc, "sys/kernel/random/poolsize")
     entropy_bits = int(entropy_raw) if entropy_raw.isdigit() else 0
     pool_bits = int(pool_raw) if pool_raw.isdigit() else 0
 
-    hw_rng = _read_text(sys_root, "class/misc/hw_random/rng_current")
+    hw_rng = _read_text(sysfs, "class/misc/hw_random/rng_current")
     if hw_rng == "none":
         hw_rng = ""
 

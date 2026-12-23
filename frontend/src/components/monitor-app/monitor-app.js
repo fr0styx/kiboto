@@ -540,7 +540,11 @@ function getCaps() {
 }
 
 function driveWarnLimits(disk) {
-  const isNvme = /^nvme/i.test(String(disk?.name || '')) || String(disk?.type || '').toLowerCase() === 'nvme';
+  const isNvme =
+    Boolean(disk?.is_nvme) ||
+    /^nvme/i.test(String(disk?.dev || '')) ||
+    /^nvme/i.test(String(disk?.name || '')) ||
+    String(disk?.type || '').toLowerCase() === 'nvme';
   return isNvme ? [65, 75] : [45, 52];
 }
 
@@ -588,8 +592,10 @@ function evaluateVerdict(s, pressure) {
         drive: hotDrive.name,
         temp: Math.round(hotDrive.temp),
       }),
-      ctaLabel: t('mon.cta_drives', 'Open Drive Health'),
-      ctaOpen: 'drive-health',
+      ctaLabel: canOpen('drives', currentUser())
+        ? t('mon.cta_drives', 'Open Drive Health')
+        : t('mon.cta_storage', 'Open Storage & I/O'),
+      ...(canOpen('drives', currentUser()) ? { ctaOpen: 'drive-health' } : { ctaTab: 'storage' }),
     };
   }
   if (memPct >= 90) {
@@ -622,8 +628,10 @@ function evaluateVerdict(s, pressure) {
         drive: hotDrive.name,
         temp: Math.round(hotDrive.temp),
       }),
-      ctaLabel: t('mon.cta_drives', 'Open Drive Health'),
-      ctaOpen: 'drive-health',
+      ctaLabel: canOpen('drives', currentUser())
+        ? t('mon.cta_drives', 'Open Drive Health')
+        : t('mon.cta_storage', 'Open Storage & I/O'),
+      ...(canOpen('drives', currentUser()) ? { ctaOpen: 'drive-health' } : { ctaTab: 'storage' }),
     };
   }
   if (Number.isFinite(cpuTemp) && cpuTemp >= 70) {
@@ -1121,9 +1129,13 @@ function renderCoolingHardwareCard(s) {
               <div class="mon-hw-badges">
                 ${zeroRpm ? statusPill('asleep', t('mon.zero_rpm', 'Zero RPM')) : ''}
                 ${fc?.profile ? html`<span class="mon-pill">${fc.profile}</span>` : ''}
-                <button type="button" class="mon-link" data-mon-open="fans">
-                  ${t('mon.open_fans', 'Fan control')} →
-                </button>
+                ${
+                  canOpen('hardware', currentUser())
+                    ? html`<button type="button" class="mon-link" data-mon-open="fans">
+                        ${t('mon.open_fans', 'Fan control')} →
+                      </button>`
+                    : ''
+                }
               </div>
             </div>`
           : ''
@@ -1203,9 +1215,9 @@ function renderOverview() {
   const loadAvg = Array.isArray(s.cpu?.load_avg) ? s.cpu.load_avg : null;
 
   const verdict = evaluateVerdict(s, pressure);
-  const ctaExtra = verdict.ctaOpen
-    ? { 'data-mon-open': verdict.ctaOpen }
-    : { 'data-mon-tab': verdict.ctaTab || 'history' };
+  const verdictOpen = 'ctaOpen' in verdict ? verdict.ctaOpen : '';
+  const verdictTab = 'ctaTab' in verdict ? verdict.ctaTab : 'history';
+  const ctaExtra = verdictOpen ? { 'data-mon-open': verdictOpen } : { 'data-mon-tab': verdictTab || 'history' };
 
   const verdictBanner = html`<section class="mon-verdict is-${verdict.level}" aria-live="polite">
     <div class="mon-verdict-icon" aria-hidden="true">${verdictIconSvg(verdict.level)}</div>
@@ -1239,7 +1251,7 @@ function renderOverview() {
         </div>
       </div>
       <div class="mon-meter-row">
-        ${thresholdBarSvg(cpuPct, 100, 70, cpuTone)}
+        ${thresholdBarSvg(cpuPct, 100, 65, cpuTone)}
         <span class="mon-hint">${t('mon.cpu_meter_label', 'CPU load')} · ${t('mon.tick_hint', 'tick = warning limit')}</span>
       </div>
       ${
@@ -1413,12 +1425,27 @@ function renderOverview() {
       <span class="mon-temp-val">${ct}°C</span>
     </li>`);
   }
+  const canOpenDrives = canOpen('drives', currentUser());
   for (const d of sortedDisks) {
     const asleep = Boolean(d.standby);
     const [warn, crit] = driveWarnLimits(d);
     const maxScale = Math.max(70, crit + 10);
+    const driveTarget = String(d.dev || d.name || '');
+    const nameCell =
+      canOpenDrives && driveTarget
+        ? html`<button
+            type="button"
+            class="mon-temp-name mon-row-link"
+            data-mon-drive="${driveTarget}"
+            title="${t('mon.open_drive_tip', 'Open Drive Health for {name}', { name: d.name || driveTarget })}"
+          >
+            ${d.name}
+          </button>`
+        : html`<span class="mon-temp-name">${d.name}</span>`;
     if (asleep) {
-      const lastTemp = d.last_temp != null ? Math.round(num(d.last_temp)) : null;
+      const rawLast = d.last_temp ?? d.temp;
+      const lastTempNum = rawLast != null ? num(rawLast, NaN) : NaN;
+      const lastTemp = Number.isFinite(lastTempNum) ? Math.round(lastTempNum) : null;
       const lastTime = d.last_temp_ts ? formatTime(d.last_temp_ts) : '';
       const lastLine =
         lastTemp != null
@@ -1427,7 +1454,7 @@ function renderOverview() {
             : t('mon.asleep_last_notime', 'Last reading: {temp}°C', { temp: lastTemp })
           : '';
       thermalRows.push(html`<li class="mon-temp-row is-asleep">
-        <span class="mon-temp-name">${d.name}</span>
+        ${nameCell}
         ${thresholdBarSvg(lastTemp != null ? lastTemp : 0, maxScale, warn, 'asleep')}
         ${statusPill('asleep', t('mon.sleep_badge', 'Asleep'))}
         ${lastLine ? html`<span class="mon-temp-sub">${lastLine}</span>` : ''}
@@ -1437,7 +1464,7 @@ function renderOverview() {
       const tv = hasTemp ? Math.round(num(d.temp)) : 0;
       const tone = !hasTemp ? 'asleep' : tv >= crit ? 'crit' : tv >= warn ? 'warn' : 'ok';
       thermalRows.push(html`<li class="mon-temp-row is-${tone}">
-        <span class="mon-temp-name">${d.name}</span>
+        ${nameCell}
         ${thresholdBarSvg(hasTemp ? tv : 0, maxScale, warn, tone)}
         <span class="mon-temp-val">${hasTemp ? `${tv}°C` : '—'}</span>
       </li>`);
@@ -1465,9 +1492,13 @@ function renderOverview() {
     }
     <div class="mon-rail-foot">
       <span class="mon-hint">${t('mon.thermals_note', 'Sleeping drives show their last reading without being woken.')}</span>
-      <button type="button" class="mon-link" data-mon-open="drive-health">
-        ${t('mon.open_drive_health', 'Open Drive Health')} →
-      </button>
+      ${
+        canOpenDrives
+          ? html`<button type="button" class="mon-link" data-mon-open="drive-health">
+              ${t('mon.open_drive_health', 'Open Drive Health')} →
+            </button>`
+          : ''
+      }
     </div>
   </section>`;
 
@@ -1750,7 +1781,7 @@ function renderProcesses() {
   const q = _procFilter.trim().toLowerCase();
   const filtered = q
     ? list.filter((p) =>
-        `${p.name || ''} ${p.command || ''} ${p.pid || ''} ${caps.can_view_apps ? p.container_id || '' : ''}`
+        `${p.name || ''} ${p.command || ''} ${p.pid || ''} ${p.vm_name || ''} ${caps.can_view_apps ? p.container_id || '' : ''}`
           .toLowerCase()
           .includes(q)
       )
@@ -1876,14 +1907,31 @@ function renderProcesses() {
                     const appLabel = caps.can_view_apps
                       ? matchedApp?.name || (p.container_id ? String(p.container_id).slice(0, 12) : '')
                       : '';
+                    const appJumpName = caps.can_view_apps ? matchedApp?.name || '' : '';
+                    const vmName = p.vm_name ? String(p.vm_name) : '';
+                    const appChip = appLabel
+                      ? appJumpName
+                        ? html`<button
+                            type="button"
+                            class="mon-pill mon-app-chip is-clickable"
+                            data-mon-open-app="${appJumpName}"
+                            title="${t('mon.open_app_tip', 'Open {name} in App Center', { name: appJumpName })}"
+                          >
+                            ${appLabel}
+                          </button>`
+                        : html`<span class="mon-pill mon-app-chip">${appLabel}</span>`
+                      : '';
+                    const vmChip = vmName
+                      ? html`<span class="mon-pill mon-vm-chip">${t('mon.vm_chip', 'VM · {name}', { name: vmName })}</span>`
+                      : '';
                     const isExpanded = _openProcPids.has(pidStr);
                     return html`<tr>
                       <td class="is-mono">${p.pid}</td>
                       <td>
+                        <div class="mon-proc-cell">
                         <details class="mon-proc-details" data-pid="${pidStr}"${isExpanded ? raw(' open') : raw('')}>
                           <summary class="mon-proc-summary">
                             <span class="mon-proc-name">${p.name}</span>
-                            ${appLabel ? html`<span class="mon-pill mon-app-chip">${appLabel}</span>` : ''}
                           </summary>
                           <dl class="mon-proc-inspector">
                             <div>
@@ -1910,12 +1958,22 @@ function renderProcesses() {
                               appLabel
                                 ? html`<div>
                                     <dt>${t('mon.proc_inspector_app', 'App')}</dt>
-                                    <dd><span class="mon-pill mon-app-chip">${appLabel}</span></dd>
+                                    <dd>${appChip}</dd>
+                                  </div>`
+                                : ''
+                            }
+                            ${
+                              vmName
+                                ? html`<div>
+                                    <dt>${t('mon.proc_inspector_vm', 'Virtual machine')}</dt>
+                                    <dd>${vmChip}</dd>
                                   </div>`
                                 : ''
                             }
                           </dl>
                         </details>
+                        ${appChip || vmChip ? html`<span class="mon-proc-tags">${appChip}${vmChip}</span>` : ''}
+                        </div>
                       </td>
                       <td>${procStateBadge(p.state)}</td>
                       <td class="is-end is-mono">
@@ -2037,7 +2095,18 @@ function renderProcesses() {
                           return html`<tr>
                             <td>
                               <div class="mon-app-cell">
-                                <span class="is-strong">${c.name || c.id || '—'}</span>
+                                ${
+                                  c.name
+                                    ? html`<button
+                                        type="button"
+                                        class="mon-row-link is-strong"
+                                        data-mon-open-app="${c.name}"
+                                        title="${t('mon.open_app_tip', 'Open {name} in App Center', { name: c.name })}"
+                                      >
+                                        ${c.name}
+                                      </button>`
+                                    : html`<span class="is-strong">${c.id || '—'}</span>`
+                                }
                                 ${badges.map((b) => html`<span class="mon-pill mon-hw-badge">${String(b)}</span>`)}
                               </div>
                               ${metaSub ? html`<div class="mon-proc-cmd">${metaSub}</div>` : ''}
@@ -2142,8 +2211,23 @@ function renderStorage() {
                   ${disks.map((d) => {
                     const busy = num(d.busy_percent, 0);
                     const bTone = busy >= 85 ? 'crit' : busy >= 65 ? 'warn' : 'ok';
+                    const driveTarget = String(d.dev || d.name || '');
+                    const canDrives = canOpen('drives', currentUser());
                     return html`<tr>
-                      <td class="is-mono is-strong">${d.name}</td>
+                      <td class="is-mono is-strong">
+                        ${
+                          canDrives && driveTarget
+                            ? html`<button
+                                type="button"
+                                class="mon-row-link is-mono is-strong"
+                                data-mon-drive="${driveTarget}"
+                                title="${t('mon.open_drive_tip', 'Open Drive Health for {name}', { name: d.name || driveTarget })}"
+                              >
+                                ${d.name}
+                              </button>`
+                            : d.name
+                        }
+                      </td>
                       <td class="is-end is-mono">${formatFixed(num(d.read_mb_s, 0), 2)}</td>
                       <td class="is-end is-mono">${formatFixed(num(d.write_mb_s, 0), 2)}</td>
                       <td class="is-end is-mono">${formatFixed(num(d.read_iops, 0) + num(d.write_iops, 0), 1)}</td>
@@ -2844,6 +2928,29 @@ function bindEvents(win) {
       }
       return;
     }
+    const appJumpBtn = target.closest('[data-mon-open-app]');
+    if (appJumpBtn) {
+      e.stopPropagation();
+      e.preventDefault();
+      const appName = appJumpBtn.getAttribute('data-mon-open-app') || '';
+      if (appName) {
+        const w = /** @type {any} */ (window);
+        if (typeof w.openContainersManager === 'function') {
+          w.openContainersManager({ view: 'installed', search: appName });
+        } else {
+          KibotoEventBus.emit('app:open', { id: 'containers', search: appName });
+        }
+      }
+      return;
+    }
+    const driveBtn = target.closest('[data-mon-drive]');
+    if (driveBtn) {
+      const dev = driveBtn.getAttribute('data-mon-drive') || '';
+      if (dev && canOpen('drives', currentUser())) {
+        KibotoEventBus.emit('modal:smart:open', dev);
+      }
+      return;
+    }
     const openBtn = target.closest('[data-mon-open]');
     if (openBtn) {
       const appId = openBtn.getAttribute('data-mon-open');
@@ -3171,6 +3278,7 @@ export async function openMonitorApp(opts = null) {
   const requestedTab = opts && typeof opts === 'object' && typeof opts.tab === 'string' ? opts.tab : '';
   if (VALID_TABS.has(requestedTab)) {
     _tab = /** @type {any} */ (requestedTab);
+    closeAlertLevels();
   }
 
   const alreadyOpen = isOpen();
@@ -3238,16 +3346,19 @@ setStateHooks(DOCK_ID, {
   }),
   restoreState: (snap) => {
     if (!snap || typeof snap !== 'object') return;
-    if (typeof snap.range === 'string' && snap.range) _range = /** @type {any} */ (snap.range);
-    if (typeof snap.procSort === 'string' && snap.procSort) _procSort = /** @type {any} */ (snap.procSort);
+    if (typeof snap.range === 'string' && VALID_RANGES.has(snap.range)) _range = /** @type {any} */ (snap.range);
+    if (snap.procSort === 'memory' || snap.procSort === 'cpu') _procSort = snap.procSort;
     if (typeof snap.procFilter === 'string') _procFilter = snap.procFilter.slice(0, 120);
-    if (typeof snap.appSort === 'string' && snap.appSort) _appSort = /** @type {any} */ (snap.appSort);
+    if (typeof snap.appSort === 'string' && VALID_APP_SORTS.has(snap.appSort))
+      _appSort = /** @type {any} */ (snap.appSort);
     _appsRunningOnly = Boolean(snap.appsRunningOnly);
     _paused = Boolean(snap.paused);
-    if (typeof snap.tab === 'string' && snap.tab && document.getElementById(WIN_ID)?.classList?.contains('open')) {
-      switchTab(/** @type {any} */ (snap.tab));
-    } else if (typeof snap.tab === 'string' && snap.tab) {
-      _tab = /** @type {any} */ (snap.tab);
+    if (typeof snap.tab === 'string' && VALID_TABS.has(snap.tab)) {
+      if (document.getElementById(WIN_ID)?.classList?.contains('open')) {
+        switchTab(/** @type {any} */ (snap.tab));
+      } else {
+        _tab = /** @type {any} */ (snap.tab);
+      }
     }
   },
 });

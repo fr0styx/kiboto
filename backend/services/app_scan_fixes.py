@@ -91,6 +91,7 @@ def dismiss(app: str, finding_id: str, pkg: str, reason: str, by: str = "", now:
             raise ValueError("Too many findings are set aside already.")
         entries[key] = entry
         atomic_write_json(DISMISS_FILE, {"entries": entries})
+    app_scan.invalidate_badges()
     return entry
 
 
@@ -101,6 +102,8 @@ def restore(app: str, finding_id: str, pkg: str) -> bool:
         removed = entries.pop(key_of(app, finding_id, pkg), None) is not None
         if removed:
             atomic_write_json(DISMISS_FILE, {"entries": entries})
+    if removed:
+        app_scan.invalidate_badges()
     return removed
 
 
@@ -171,7 +174,7 @@ def app_row(
         "worst": worst,
         "total": total,
         "fixed": fixed,
-        "serious": app_scan.verdict(rec, kev)["serious"],
+        "serious": app_scan.verdict(rec, kev, app_name=name, dismissed_keys=set(gone))["serious"],
         "update": {"state": state, "facts": upd.get("update") if state == "ready" and isinstance(upd, dict) else None},
         "suggestions": _suggestions(total, fixed, len(unused), nofix, min(seen) if seen else None, state),
         "findings": [{**f, "kev": f.get("id") in kev} for f in shown],
