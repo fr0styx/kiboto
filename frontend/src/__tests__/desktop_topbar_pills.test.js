@@ -82,18 +82,26 @@ describe('desktop topbar pills: uniform typography, UPS order & AI live status',
     expect(sync.font).toBeUndefined();
   });
 
-  it('places #topbar-ups-pill rightmost right after #topbar-ai-accel-pill and before #suite-lang-select in index.html', () => {
+  it('removes AI pill, puts #topbar-jobs-btn directly left of #suite-lang-select, and uses 2-letter language codes', () => {
     const html = readFileSync(resolve(process.cwd(), 'frontend/index.html'), 'utf8');
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const pills = doc.querySelector('.suite-telemetry-pills');
     expect(pills).not.toBeNull();
     const ids = [...pills.children].map((el) => el.id);
-    const aiIdx = ids.indexOf('topbar-ai-accel-pill');
+    expect(ids).not.toContain('topbar-ai-accel-pill');
+    const secIdx = ids.indexOf('topbar-security-pill');
     const upsIdx = ids.indexOf('topbar-ups-pill');
+    const jobsIdx = ids.indexOf('topbar-jobs-btn');
     const langIdx = ids.indexOf('suite-lang-select');
-    expect(aiIdx).toBeGreaterThan(-1);
-    expect(upsIdx).toBe(aiIdx + 1);
-    expect(langIdx).toBe(upsIdx + 1);
+    expect(secIdx).toBeGreaterThan(-1);
+    expect(upsIdx).toBe(secIdx + 1);
+    expect(jobsIdx).toBe(upsIdx + 1);
+    expect(langIdx).toBe(jobsIdx + 1);
+
+    const langSelect = doc.getElementById('suite-lang-select');
+    expect(langSelect).not.toBeNull();
+    const labels = [...langSelect.querySelectorAll('option')].map((o) => o.textContent.trim());
+    expect(labels).toEqual(['EN', 'DE', 'ZH', 'FR', 'ES']);
   });
 
   it('updates #topbar-ai-accel-text and dot from live stats across all hardware states even when widgets are hidden', () => {
