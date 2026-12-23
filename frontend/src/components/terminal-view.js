@@ -79,6 +79,8 @@ export class TerminalView {
       onResize = null,
       onSelectionChange = null,
       onBell = null,
+      onCopy = null,
+      onPaste = null,
       fontSize = 12,
       cursorStyle = 'block',
       theme = {},
@@ -89,6 +91,8 @@ export class TerminalView {
     this.onResize = onResize;
     this.onSelectionChange = onSelectionChange;
     this.onBell = onBell;
+    this.onCopy = onCopy;
+    this.onPaste = onPaste;
     this._cursorStyle = normalizeCursorStyle(cursorStyle);
     this._themeOverride = theme && typeof theme === 'object' ? { ...theme } : {};
     this._programmaticSelect = false;
@@ -173,6 +177,41 @@ export class TerminalView {
       if (!this._programmaticSelect) this.onSelectionChange?.(this.selection());
     });
     term.onBell?.(() => this.onBell?.());
+    term.attachCustomKeyEventHandler?.((e) => {
+      if (e.type !== 'keydown') return true;
+      const k = String(e.key || '').toLowerCase();
+      if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && k === 'c') {
+        const sel = this.selection();
+        if (sel) {
+          if (this.onCopy) this.onCopy(sel);
+          else navigator.clipboard?.writeText?.(sel).catch(() => {});
+        }
+        return false;
+      }
+      if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && k === 'v') {
+        if (this.onPaste) {
+          this.onPaste();
+        } else {
+          navigator.clipboard
+            ?.readText?.()
+            .then((txt) => {
+              if (txt) this.paste(txt);
+            })
+            .catch(() => {});
+        }
+        return false;
+      }
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && k === 'c') {
+        const sel = this.selection();
+        if (sel) {
+          if (this.onCopy) this.onCopy(sel);
+          else navigator.clipboard?.writeText?.(sel).catch(() => {});
+          term.clearSelection?.();
+          return false;
+        }
+      }
+      return true;
+    });
     for (const chunk of this._chunks) term.write(chunk);
     this.refit();
     if (typeof ResizeObserver !== 'undefined') {

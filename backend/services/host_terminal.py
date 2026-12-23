@@ -235,7 +235,7 @@ except OSError as exc:
 """
 
 
-def _start_program(argv: list[str], slave_fd: int) -> subprocess.Popen[bytes]:
+def _start_program(argv: list[str], slave_fd: int, *, cwd: str = "") -> subprocess.Popen[bytes]:
     parent, child = socket.socketpair()
     with parent, child:
         fd = child.fileno()
@@ -247,6 +247,7 @@ def _start_program(argv: list[str], slave_fd: int) -> subprocess.Popen[bytes]:
             start_new_session=True,
             pass_fds=(fd,),
             env=_clean_env(),
+            cwd=cwd or None,
         )
         child.close()
         try:
@@ -275,11 +276,11 @@ def _terminate_proc(proc: subprocess.Popen[bytes]) -> None:
             continue
 
 
-def _spawn_shell_pty() -> tuple[int, subprocess.Popen[bytes]]:
-    return _spawn_pty([_pick_shell()])
+def _spawn_shell_pty(cwd: str = "") -> tuple[int, subprocess.Popen[bytes]]:
+    return _spawn_pty([_pick_shell()], cwd=cwd)
 
 
-def _spawn_pty(argv: list[str]) -> tuple[int, subprocess.Popen[bytes]]:
+def _spawn_pty(argv: list[str], *, cwd: str = "") -> tuple[int, subprocess.Popen[bytes]]:
     """A program on a new pseudo-terminal with the clean environment: the shell, or on Kiboto OS the tmux client of
     a kept session (term_tmux)."""
     master_fd, slave_fd = pty.openpty()
@@ -287,7 +288,7 @@ def _spawn_pty(argv: list[str]) -> tuple[int, subprocess.Popen[bytes]]:
     try:
         _resize_pty(master_fd, 100, 30)
         os.set_blocking(master_fd, False)
-        proc = _start_program(argv, slave_fd)
+        proc = _start_program(argv, slave_fd, cwd=cwd)
         return master_fd, proc
     finally:
         os.close(slave_fd)
@@ -345,6 +346,7 @@ async def stream_host_terminal(
     websocket: WebSocket,
     *,
     idle_timeout_seconds: int = DEFAULT_IDLE_TIMEOUT,
+    cwd: str = "",
 ) -> float:
     """Runs an interactive host PTY shell over `websocket`. Returns session duration in seconds."""
     started = time.monotonic()
@@ -354,7 +356,9 @@ async def stream_host_terminal(
         return 0.0
 
     try:
-        master_fd, proc = await asyncio.to_thread(_spawn_shell_pty)
+        master_fd, proc = await (
+            asyncio.to_thread(_spawn_shell_pty, cwd) if cwd else asyncio.to_thread(_spawn_shell_pty)
+        )
     except OSError as exc:
         logger.warning("[Terminal] Failed to start host shell: %s", one_line(exc))
         await websocket.send_bytes(b"\r\n[Could not start host shell.]\r\n")

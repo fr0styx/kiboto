@@ -8,6 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { ApiError, api } from '../../api.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { addLateIcons } from '../../icons/late-icons.js';
@@ -123,6 +124,24 @@ const TOUCH_KEYS = [
     title: () => t('term.key_ctrl_l', 'Ctrl+L'),
     seq: '\x0c',
   },
+  {
+    id: 'ctrl-r',
+    label: () => t('term.key_ctrl_r', 'Ctrl+R'),
+    title: () => t('term.key_ctrl_r_tip', 'Reverse history search (Ctrl+R)'),
+    seq: '\x12',
+  },
+  {
+    id: 'enter',
+    label: () => t('term.key_enter', 'Enter'),
+    title: () => t('term.key_enter', 'Enter'),
+    seq: '\r',
+  },
+  {
+    id: 'paste',
+    label: () => t('term.key_paste', 'Paste'),
+    title: () => t('term.key_paste_tip', 'Paste from clipboard'),
+    action: 'paste',
+  },
   { id: 'up', label: () => '↑', title: () => t('term.key_up', 'Arrow up'), seq: '\x1b[A' },
   { id: 'down', label: () => '↓', title: () => t('term.key_down', 'Arrow down'), seq: '\x1b[B' },
   { id: 'left', label: () => '←', title: () => t('term.key_left', 'Arrow left'), seq: '\x1b[D' },
@@ -163,6 +182,8 @@ const TOUCH_KEYS = [
  *   viewers?: number,
  *   fitFont?: number,
  *   baseCols?: number,
+ *   restored?: boolean,
+ *   cwd?: string,
  * }} TermTab
  */
 
@@ -337,6 +358,35 @@ let _splitMenuOpen = false;
 let _lastDividerKey = '';
 let _lastSwitchKey = '';
 let _drag = null;
+
+// Sidebar search & Fuzzy Jump Palette (Ctrl/Cmd+K)
+let _sidebarFilter = '';
+let _paletteOpen = false;
+let _paletteQuery = '';
+let _paletteIdx = 0;
+
+function activeUserIdentity(user = currentUser?.()) {
+  if (!user) return '';
+  if (user.id !== undefined && user.id !== null && String(user.id).trim() !== '') return `id:${String(user.id).trim()}`;
+  return user.username ? `name:${String(user.username).trim()}` : '';
+}
+
+let _activeUserKey = activeUserIdentity();
+
+KibotoEventBus.on?.('auth:logout', () => {
+  _activeUserKey = '';
+  _targets = null;
+  closeTerminalApp();
+});
+
+KibotoEventBus.on?.('session:user', (user) => {
+  const next = activeUserIdentity(user);
+  if (_activeUserKey && next !== _activeUserKey) {
+    _targets = null;
+    closeTerminalApp();
+  }
+  _activeUserKey = next;
+});
 
 function isPhone() {
   return document.body.classList.contains('mobile-mode') || document.body.classList.contains('phone-shell');
@@ -626,6 +676,10 @@ export function closeTerminalApp() {
   _lastSessionsKey = '';
   _sessionsRenaming = '';
   _othersOpen = false;
+  _sidebarFilter = '';
+  _paletteOpen = false;
+  _paletteQuery = '';
+  _paletteIdx = 0;
   _sheetUndo?.();
   _sheetUndo = null;
   clearCopySelectTimer();
@@ -671,6 +725,7 @@ function ensureWindow() {
           ${ctl('close', 'close-btn', 'diagnostics.close_btn', 'Close')}
         </div>
       </div>
+      <div id="tm-palette-slot"></div>
       <div class="tm-shell" id="tm-shell">
         <aside class="tm-sidebar" id="tm-sidebar" aria-label="${t('term.targets_nav', 'Shell targets')}"></aside>
         <div class="tm-main-col" id="tm-main-col">
@@ -717,7 +772,14 @@ function ensureWindow() {
   const toolbarEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-toolbar'));
   _overflowBar = toolbarEl ? attachMobileOverflowBar(toolbarEl) : null;
   const touchEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-touch-keys'));
-  if (touchEl) _stopTouchScroll = watchSideScroll(touchEl);
+  if (touchEl) {
+    _stopTouchScroll = watchSideScroll(touchEl);
+    const keepFocus = (e) => {
+      if (e.target instanceof Element && e.target.closest('.tm-touch-key')) e.preventDefault();
+    };
+    touchEl.addEventListener('pointerdown', keepFocus);
+    touchEl.addEventListener('mousedown', keepFocus);
+  }
   if (typeof MutationObserver !== 'undefined' && document.body) {
     _themeObserver = new MutationObserver(() => {
       if (_prefs.themeMode === 'match-app') applyThemeToTabs();
@@ -736,6 +798,7 @@ function showWindow() {
   const d = dm();
   if (d) {
     if (!d.windows?.[DOCK_ID]?.el) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
+    if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = () => closeTerminalApp();
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
@@ -769,6 +832,7 @@ function setActiveTab(tabId) {
   if (_pendingPaste && _pendingPaste.tabId !== _activeId) {
     _pendingPaste = null;
   }
+  sendTabFocus(activeTab());
   renderChrome();
   if (_searchOpen) {
     if (_searchQuery) runSearch(0);
@@ -1066,10 +1130,32 @@ function sendTabResize(tab, cols, rows) {
   }
 }
 
+function sendTabFocus(tab) {
+  if (tab?.ws && tab.ws.readyState === WebSocket.OPEN) {
+    try {
+      tab.ws.send(JSON.stringify({ type: 'focus' }));
+    } catch {
+      // ignore closed socket focus
+    }
+  }
+}
+
 function sendTabInput(tab, text) {
   if (!tab?.ws || tab.ws.readyState !== WebSocket.OPEN) return false;
   tab.ws.send(new TextEncoder().encode(text));
   return true;
+}
+
+async function pasteFromClipboard(tab) {
+  if (!tab || tab.status !== 'open') return false;
+  try {
+    const clip = (await navigator.clipboard?.readText?.()) || '';
+    if (!clip) return false;
+    return requestPasteOrSend(tab, clip, { appendReturn: false });
+  } catch {
+    showToast(t('term.paste_denied', 'Clipboard access was blocked by the browser.'), 'warning');
+    return false;
+  }
 }
 
 function handleTerminalData(tab, data) {
@@ -1133,6 +1219,23 @@ async function connectTab(tab) {
   tab.gotSession = false;
   const resume = tab.sid ? tab.resume || '' : '';
   tab.resume = '';
+  if (tab.restored && tab.sid && !resume) {
+    tab.restored = false;
+    try {
+      const res = await sess.fetchSessions();
+      if (tab.connectSeq !== seq || !_tabs.includes(tab)) return;
+      const alive = Array.isArray(res?.sessions) && res.sessions.some((row) => row.id === tab.sid);
+      if (!alive) {
+        tab.sid = '';
+        tab.keep = Boolean(_targets?.keep_sessions);
+        tab.view?.writeln?.(
+          `\x1b[90m${t('term.kept_gone_fresh', 'Previous kept session ended. Starting a new session…')}\x1b[0m`
+        );
+      }
+    } catch {
+      // If listing fails, proceed with normal attach attempt
+    }
+  }
   let permit = '';
   if (!resume)
     permit =
@@ -1164,6 +1267,7 @@ async function connectTab(tab) {
   if (tab.sid) {
     wsPath = `/api/terminal/sessions/${encodeURIComponent(tab.sid)}/ws?${qs.toString()}`;
   } else if (tab.kind === 'host') {
+    if (tab.cwd) qs.set('cwd', tab.cwd);
     wsPath = `/api/terminal/host/ws?${qs.toString()}`;
   } else if (tab.kind === 'light') {
     wsPath = `/api/terminal/light/${encodeURIComponent(tab.containerId)}/ws?${qs.toString()}`;
@@ -1344,6 +1448,8 @@ export async function openSessionTab(spec, opts = {}) {
     groupId: id,
     keep: Boolean(spec.sid),
     sid: String(spec.sid || ''),
+    restored: Boolean(opts?.restored),
+    cwd: isHost && spec.cwd ? String(spec.cwd) : '',
   };
   tab.view = createTerminalView(pane, {
     fontSize: _prefs.fontSize,
@@ -1353,6 +1459,12 @@ export async function openSessionTab(spec, opts = {}) {
     onResize: (cols, rows) => sendTabResize(tab, cols, rows),
     onSelectionChange: (sel) => handleSelectionChange(tab, sel),
     onBell: () => handleTabBell(tab),
+    onCopy: (sel) => {
+      void copyText(sel).then(() => showToast(t('term.copied_selection', 'Selection copied'), 'success'));
+    },
+    onPaste: () => {
+      void pasteFromClipboard(tab);
+    },
   });
   const initSz = tab.view?.size?.();
   if (initSz) {
@@ -1476,6 +1588,12 @@ function splitActive(how) {
   const group = _groups.get(gid);
   if (!group) return;
   _splitMenuOpen = false;
+  const maxTabs = Number(_targets?.max_tabs || 8);
+  if (_tabs.length + _pickers.size >= maxTabs) {
+    showToast(t('term.max_tabs', 'Close an open tab before starting another.'), 'warning');
+    renderToolbar();
+    return;
+  }
   if (panes.leafIds(group.tree).length >= panes.MAX_PANES) {
     showToast(panes.fullText(), 'warning');
     renderToolbar();
@@ -1741,7 +1859,7 @@ function sidebarStateKey() {
   const lKey = lightMachines()
     .map((m) => `${m.name}:${m.distro}:${m.release}:${counts[`light:${m.name}`] || 0}`)
     .join(',');
-  return `${lKey}|${_launcherOpen ? 1 : 0}|${hostOn ? 1 : 0}|${_hostNeedsAuth ? 1 : 0}|${_shellChoice}|${_tabs.length}|${counts.host || 0}|${activeKey}|${cKey}`;
+  return `${_sidebarFilter}|${lKey}|${_launcherOpen ? 1 : 0}|${hostOn ? 1 : 0}|${_hostNeedsAuth ? 1 : 0}|${_shellChoice}|${_tabs.length}|${counts.host || 0}|${activeKey}|${cKey}`;
 }
 
 /** The running light machines this administrator may open (none for anyone else: the server sends none). */
@@ -1764,8 +1882,15 @@ function lightLine(m) {
   return [os, t('term.lt_running', 'Running')].filter(Boolean).join(' · ');
 }
 
-function lightGroupHtml(active) {
-  const lights = lightMachines();
+function lightGroupHtml(active, filterQ = '') {
+  const allLights = lightMachines();
+  const lights = filterQ
+    ? allLights.filter((m) =>
+        String(m.name || '')
+          .toLowerCase()
+          .includes(filterQ)
+      )
+    : allLights;
   if (!lights.length) return raw('');
   const rows = lights
     .map((m) => {
@@ -1795,8 +1920,27 @@ function renderSidebar() {
   _lastSidebarKey = key;
 
   const hostOn = Boolean(_targets?.host_shell_enabled);
-  const containers = Array.isArray(_targets?.containers) ? _targets.containers : [];
+  const filterQ = _sidebarFilter.trim().toLowerCase();
+  const allContainers = Array.isArray(_targets?.containers) ? _targets.containers : [];
+  const containers = filterQ
+    ? allContainers.filter(
+        (c) =>
+          String(c.name || '')
+            .toLowerCase()
+            .includes(filterQ) ||
+          String(c.image || '')
+            .toLowerCase()
+            .includes(filterQ)
+      )
+    : allContainers;
   const active = activeTab();
+  const hadFilterFocus = document.activeElement?.id === 'tm-side-filter';
+  const filterSel = hadFilterFocus
+    ? [
+        /** @type {HTMLInputElement} */ (document.activeElement).selectionStart,
+        /** @type {HTMLInputElement} */ (document.activeElement).selectionEnd,
+      ]
+    : null;
   const hostActive = active?.kind === 'host';
   const hostTabs = _tabs.filter((x) => x.kind === 'host').length;
 
@@ -1855,6 +1999,12 @@ function renderSidebar() {
         <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-plus"/></svg>
         <span>${t('term.new_session', 'New session')}</span>
       </button>
+      <div class="tm-side-search">
+        <input id="tm-side-filter" type="search" class="tm-input tm-side-search-input" value="${_sidebarFilter}" placeholder="${t('term.filter_targets_ph', 'Filter targets…')}" aria-label="${t('term.filter_targets_ph', 'Filter targets…')}" />
+        <button type="button" class="tm-icon-btn tm-palette-trigger" data-tm-act="open-palette" title="${t('term.jump_palette_tip', 'Quick jump (Ctrl+K)')}" aria-label="${t('term.jump_palette_tip', 'Quick jump (Ctrl+K)')}">
+          <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-search"/></svg>
+        </button>
+      </div>
       ${launcherOpts}
     </div>
     <div class="tm-side-scroll">
@@ -1884,13 +2034,22 @@ function renderSidebar() {
         </div>
         <div class="tm-target-list">${raw(containerRows)}</div>
       </div>
-      ${lightGroupHtml(active)}
+      ${lightGroupHtml(active, filterQ)}
     </div>
     <div class="tm-side-foot">
       <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-shield"/></svg>
       <span>${t('term.audit_note', 'Sessions are recorded in History.')}</span>
     </div>
   `;
+  if (hadFilterFocus) {
+    const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('tm-side-filter'));
+    if (inp) {
+      inp.focus();
+      if (filterSel && filterSel[0] !== null && filterSel[1] !== null) {
+        inp.setSelectionRange(filterSel[0], filterSel[1]);
+      }
+    }
+  }
 }
 
 function syncStageVisibility() {
@@ -2086,7 +2245,10 @@ function wireDividerDrag(stage) {
     }
     const box = /** @type {HTMLElement | null} */ (target?.closest?.('[data-tm-box]'));
     const leaf = box?.dataset.tmBox || '';
-    if (leaf && leaf !== _activeId && !target?.closest?.('[data-tm-pane-close]')) setActiveTab(leaf);
+    if (leaf && !target?.closest?.('[data-tm-pane-close]')) {
+      if (leaf !== _activeId) setActiveTab(leaf);
+      else sendTabFocus(activeTab());
+    }
   });
   stage.addEventListener('pointermove', (e) => {
     if (!_drag) return;
@@ -2300,6 +2462,9 @@ function renderTouchKeys() {
   el.innerHTML = TOUCH_KEYS.map((k) => {
     if (k.stickyCtrl) {
       return html`<button type="button" class="tm-touch-key" data-tm-act="toggle-sticky-ctrl" aria-pressed="${_stickyCtrl ? 'true' : 'false'}" title="${ready ? k.title() : disTitle}" ${ready ? raw('') : raw('disabled')}>${k.label()}</button>`;
+    }
+    if (k.action === 'paste') {
+      return html`<button type="button" class="tm-touch-key" data-tm-act="touch-paste" title="${ready ? k.title() : disTitle}" aria-label="${k.title()}" ${ready ? raw('') : raw('disabled')}>${k.label()}</button>`;
     }
     return html`<button type="button" class="tm-touch-key" data-tm-key="${k.id}" title="${ready ? k.title() : disTitle}" aria-label="${k.title()}" ${ready ? raw('') : raw('disabled')}>${k.label()}</button>`;
   }).join('');
@@ -2667,6 +2832,186 @@ async function deleteSnippetById(id) {
   }
 }
 
+function fuzzyScore(needle, haystack) {
+  if (!needle) return 1;
+  const n = needle.toLowerCase();
+  const h = haystack.toLowerCase();
+  const idx = h.indexOf(n);
+  if (idx !== -1) return 100 - Math.min(idx, 50) - Math.min(h.length - n.length, 40);
+  let ni = 0;
+  let score = 0;
+  for (let hi = 0; hi < h.length && ni < n.length; hi += 1) {
+    if (h[hi] === n[ni]) {
+      score += 2;
+      ni += 1;
+    }
+  }
+  return ni === n.length ? score : 0;
+}
+
+function buildPaletteItems() {
+  /** @type {Array<{ id: string, kind: string, badge: string, title: string, sub: string, search: string, payload: any }>} */
+  const items = [];
+  if (_targets?.host_shell_enabled) {
+    items.push({
+      id: 'host',
+      kind: 'host',
+      badge: t('term.palette_host', 'Host'),
+      title: t('term.host_shell', 'Host shell'),
+      sub: t('term.this_machine', 'This machine'),
+      search: `host shell ${t('term.host_shell', 'Host shell')} this machine`,
+      payload: {},
+    });
+  }
+  for (const row of _sessionsState.sessions || []) {
+    items.push({
+      id: `sess:${row.id}`,
+      kind: 'session',
+      badge: t('term.palette_session', 'Session'),
+      title: String(row.name || row.id),
+      sub:
+        row.kind === 'host'
+          ? t('term.host_shell', 'Host shell')
+          : String(row.container_name || row.container_id || row.kind),
+      search: `${row.name || ''} ${row.container_name || ''} ${row.kind || ''} session kept`,
+      payload: { sid: row.id },
+    });
+  }
+  for (const c of Array.isArray(_targets?.containers) ? _targets.containers : []) {
+    items.push({
+      id: `app:${c.id}`,
+      kind: 'container',
+      badge: t('term.palette_app', 'App'),
+      title: String(c.name || c.id),
+      sub: String(c.image || c.status || ''),
+      search: `${c.name || ''} ${c.image || ''} ${c.id || ''} container app docker`,
+      payload: { containerId: c.id, name: c.name || c.id },
+    });
+  }
+  for (const m of lightMachines()) {
+    items.push({
+      id: `light:${m.name}`,
+      kind: 'light',
+      badge: t('term.palette_light', 'Light'),
+      title: String(m.name),
+      sub: lightLine(m),
+      search: `${m.name || ''} ${m.distro || ''} ${m.release || ''} light lxc`,
+      payload: { name: m.name },
+    });
+  }
+  const hasOpenTab = Boolean(activeTab() && activeTab().status === 'open');
+  if (hasOpenTab) {
+    for (const snip of _snippets) {
+      items.push({
+        id: `snip:${snip.id}`,
+        kind: 'snippet',
+        badge: t('term.palette_snippet', 'Snippet'),
+        title: String(snip.title || ''),
+        sub: String(snip.cmd || ''),
+        search: `${snip.title || ''} ${snip.cmd || ''} snippet`,
+        payload: { cmd: snip.cmd },
+      });
+    }
+  }
+  const q = _paletteQuery.trim();
+  if (!q) return items;
+  return items
+    .map((item) => ({ item, score: fuzzyScore(q, `${item.title} ${item.sub} ${item.search}`) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.item);
+}
+
+function openJumpPalette() {
+  _paletteOpen = true;
+  _paletteQuery = '';
+  _paletteIdx = 0;
+  if (!_snippetsLoaded && activeTab())
+    void fetchSnippets().then(() => {
+      if (_paletteOpen) renderPalette();
+    });
+  renderPalette();
+  const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('tm-palette-input'));
+  if (inp) {
+    inp.focus();
+    inp.select();
+  }
+}
+
+function closeJumpPalette(restoreFocus = true) {
+  if (!_paletteOpen) return;
+  _paletteOpen = false;
+  _paletteQuery = '';
+  _paletteIdx = 0;
+  renderPalette();
+  if (restoreFocus) activeTab()?.view?.focus?.();
+}
+
+async function runPaletteItem(item) {
+  if (!item) return;
+  closeJumpPalette(false);
+  if (item.kind === 'host') {
+    await openSessionTab({ kind: 'host' });
+  } else if (item.kind === 'session') {
+    await openKeptSession(item.payload.sid);
+  } else if (item.kind === 'container') {
+    await openSessionTab({
+      kind: 'container',
+      containerId: item.payload.containerId,
+      name: item.payload.name,
+      shell: _shellChoice,
+      user: _userChoice,
+    });
+  } else if (item.kind === 'light') {
+    await openSessionTab({ kind: 'light', containerId: item.payload.name, name: item.payload.name });
+  } else if (item.kind === 'snippet') {
+    const tab = activeTab();
+    if (tab && tab.status === 'open') requestPasteOrSend(tab, item.payload.cmd, { appendReturn: false });
+  }
+}
+
+function renderPalette() {
+  const slot = document.getElementById('tm-palette-slot');
+  if (!slot) return;
+  if (!_paletteOpen) {
+    slot.innerHTML = '';
+    return;
+  }
+  const items = buildPaletteItems();
+  if (_paletteIdx >= items.length) _paletteIdx = Math.max(0, items.length - 1);
+  const existingInput = /** @type {HTMLInputElement | null} */ (slot.querySelector('#tm-palette-input'));
+  const listHtml = items.length
+    ? items
+        .map(
+          (
+            item,
+            idx
+          ) => html`<button type="button" class="tm-palette-row${idx === _paletteIdx ? ' is-active' : ''}" role="option" aria-selected="${idx === _paletteIdx ? 'true' : 'false'}" data-tm-palette-idx="${idx}">
+            <span class="tm-palette-kind">${item.badge}</span>
+            <span class="tm-palette-main">
+              <span class="tm-palette-title">${item.title}</span>
+              ${item.sub ? html`<span class="tm-palette-sub">${item.sub}</span>` : raw('')}
+            </span>
+          </button>`
+        )
+        .join('')
+    : html`<p class="tm-palette-empty">${t('term.palette_empty', 'No matching shells, sessions, or snippets.')}</p>`;
+  if (existingInput) {
+    const listEl = slot.querySelector('#tm-palette-list');
+    if (listEl) listEl.innerHTML = listHtml;
+    return;
+  }
+  slot.innerHTML = html`<div class="tm-palette-backdrop" data-tm-act="close-palette">
+    <div class="tm-palette" role="dialog" aria-modal="true" aria-label="${t('term.jump_palette_title', 'Quick jump')}">
+      <input id="tm-palette-input" type="search" class="tm-input tm-palette-input" value="${_paletteQuery}" placeholder="${t('term.jump_palette_ph', 'Jump to host, container, light machine, session, or snippet…')}" aria-label="${t('term.jump_palette_title', 'Quick jump')}" autocomplete="off" />
+      <div class="tm-palette-list" id="tm-palette-list" role="listbox">${raw(listHtml)}</div>
+      <div class="tm-palette-foot">
+        <span>${t('term.palette_hint', '↑↓ navigate · Enter open · Esc close')}</span>
+      </div>
+    </div>
+  </div>`;
+}
+
 function renderChrome() {
   renderSidebar();
   renderTabs();
@@ -2679,6 +3024,7 @@ function renderChrome() {
   renderPanel();
   renderSessions();
   renderQuickDrawer();
+  renderPalette();
   syncStageVisibility();
 }
 
@@ -2758,10 +3104,42 @@ function splitShortcut(e) {
 }
 
 function wireEvents(win) {
-  // Capture-phase Ctrl/Cmd+Shift+F binding so it works even when xterm has focus
+  // Capture-phase Ctrl/Cmd+K (Fuzzy Jump Palette) & Ctrl/Cmd+Shift+F (Scrollback search)
   win.addEventListener(
     'keydown',
     (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key || '').toLowerCase() === 'k') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (_paletteOpen) closeJumpPalette();
+        else openJumpPalette();
+        return;
+      }
+      if (_paletteOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeJumpPalette();
+          return;
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          e.stopPropagation();
+          const items = buildPaletteItems();
+          if (items.length) {
+            _paletteIdx = (_paletteIdx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+            renderPalette();
+          }
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          const items = buildPaletteItems();
+          if (items[_paletteIdx]) void runPaletteItem(items[_paletteIdx]);
+          return;
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && String(e.key || '').toLowerCase() === 'f') {
         if (!activeTab()) return;
         e.preventDefault();
@@ -2970,10 +3348,29 @@ function wireEvents(win) {
       }
       return;
     }
+    const palRow = target.closest('[data-tm-palette-idx]');
+    if (palRow) {
+      const idx = Number(palRow.getAttribute('data-tm-palette-idx'));
+      const items = buildPaletteItems();
+      if (Number.isInteger(idx) && items[idx]) await runPaletteItem(items[idx]);
+      return;
+    }
     const actEl = target.closest('[data-tm-act]');
     if (!actEl) return;
     const act = actEl.getAttribute('data-tm-act');
     const tab = activeTab();
+    if (act === 'close-palette') {
+      if (target === actEl) closeJumpPalette();
+      return;
+    }
+    if (act === 'open-palette') {
+      openJumpPalette();
+      return;
+    }
+    if (act === 'touch-paste') {
+      if (tab) await pasteFromClipboard(tab);
+      return;
+    }
     if (act === 'toggle-split-menu') {
       _splitMenuOpen = !_splitMenuOpen;
       renderToolbar();
@@ -3136,6 +3533,13 @@ function wireEvents(win) {
     if (!el) return;
     if (el.id === 'tm-user-input') {
       _userChoice = el.value;
+    } else if (el.id === 'tm-side-filter') {
+      _sidebarFilter = el.value;
+      renderSidebar();
+    } else if (el.id === 'tm-palette-input') {
+      _paletteQuery = el.value;
+      _paletteIdx = 0;
+      renderPalette();
     }
   });
 
@@ -3286,8 +3690,8 @@ export async function openTerminalApp(opts = {}) {
       shell: opts.shell || _shellChoice,
       user: opts.user || _userChoice,
     });
-  } else if (opts?.host) {
-    await openSessionTab({ kind: 'host' });
+  } else if (opts?.host || opts?.cwd) {
+    await openSessionTab({ kind: 'host', cwd: opts?.cwd ? String(opts.cwd) : '' });
   } else if (peekPendingAppState(DOCK_ID)) {
     await applyPendingAppState(DOCK_ID);
   }
@@ -3345,6 +3749,8 @@ setStateHooks(DOCK_ID, {
               sid,
               name: String(desc.label || desc.name || ''),
               containerId: String(desc.cid || ''),
+              shell: !isHost && !isLight ? String(desc.shell || '') : '',
+              user: !isHost && !isLight ? String(desc.user || '') : '',
             }
           : isHost
             ? { kind: 'host' }
@@ -3357,7 +3763,7 @@ setStateHooks(DOCK_ID, {
                   shell: String(desc.shell || ''),
                   user: String(desc.user || ''),
                 },
-        { connect: false }
+        { connect: false, restored: Boolean(sid) }
       );
       if (tab) {
         if (desc.label) tab.label = String(desc.label).slice(0, MAX_TAB_LABEL_LEN);
@@ -3367,10 +3773,9 @@ setStateHooks(DOCK_ID, {
     }
     if (Array.isArray(snap.panes)) regroupRestored(snap.panes, byPlace, created);
     if (created.length) {
-      const idx =
-        Number.isInteger(snap.activeIdx) && snap.activeIdx >= 0 && snap.activeIdx < created.length ? snap.activeIdx : 0;
-      _activeId = created[idx].id;
-      const group = _groups.get(created[idx].groupId || '');
+      const targetTab = (Number.isInteger(snap.activeIdx) ? byPlace.get(snap.activeIdx) : null) || created[0];
+      _activeId = targetTab.id;
+      const group = _groups.get(targetTab.groupId || '');
       if (group) group.focus = _activeId;
       renderChrome();
     }

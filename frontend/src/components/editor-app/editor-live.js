@@ -430,6 +430,11 @@ export function isLive(tab) {
   return Boolean(s && (s.status === 'live' || s.status === 'paused'));
 }
 
+/** The tab's current live session status, or null if none. @returns {LiveStatus | null} */
+export function statusOf(tab) {
+  return sessionOf(tab)?.status || null;
+}
+
 /** Joins the file's room. A file with no folder yet, or one this person may not change, stays alone. */
 export function start(tab) {
   if (!tab?.path || !tab.writable) return;
@@ -620,7 +625,7 @@ export function layerHtml(text, people) {
     const cover = marks.find((m) => m.from <= at && next <= m.to && m.from < m.to);
     out += cover ? html`<span class="ed-live-sel" data-edl-c="${cover.p.colour}">${piece}</span>` : html`${piece}`;
   }
-  return raw(out);
+  return raw(`${out}\n`);
 }
 
 /** Draws the others' cursors on the open file. */

@@ -662,4 +662,44 @@ describe('Sessions list: rename, ended, other administrators, phones (term-2)', 
     expect(sess.wireSessionsSheet(null, () => {})()).toBeUndefined();
     expect(String(sess.emptySessionsHtml([]))).toBe('');
   });
+
+  it('maps ended_away reason, skips dead restored sid before prompting, and restores container shell/user + activeIdx by place', async () => {
+    const sess = await import('../components/terminal-app/term-sessions.js');
+    expect(sess.reasonText('ended_away')).toBe('The session ended while Kiboto was away.');
+
+    const reg = await import('../components/dock/app-state-registry.js');
+    await mod.openTerminalApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(mod.WIN_ID));
+    // Place 0 is invalid (skipped), place 1 is valid container with dead sid, place 2 is valid host; activeIdx=2 must select place 2!
+    reg.applyAppState(mod.DOCK_ID, {
+      v: 1,
+      tabs: [
+        { kind: 'container', sid: '../bad', cid: '', name: 'skip-me' },
+        {
+          kind: 'container',
+          sid: 'deadsession99',
+          cid: 'c-app',
+          label: 'App',
+          name: 'App',
+          shell: '/bin/zsh',
+          user: '1000:1000',
+        },
+        { kind: 'host', sid: 'deadhost88888', label: 'Host A', name: 'Host A', cid: '' },
+      ],
+      activeIdx: 2,
+    });
+    await vi.waitFor(() => expect(win.querySelectorAll('[data-tm-tab]').length).toBe(2));
+    // Active tab should be place 2 ("Host A") because activeIdx maps through byPlace
+    const activeTabBtn = win.querySelector('[data-tm-tab].is-active');
+    expect(activeTabBtn?.textContent).toContain('Host A');
+
+    // Reconnecting the restored container tab whose sid is gone in /api/terminal/sessions starts fresh with preserved shell & user in ONE elevation
+    const tabBtns = win.querySelectorAll('[data-tm-tab]');
+    click(tabBtns[0]);
+    click(win.querySelector('[data-tm-act="reconnect"]'));
+    await vi.waitFor(() => expect(sockets.length).toBe(1));
+    expect(sockets[0].url).toContain('/api/docker/containers/c-app/terminal/ws');
+    expect(sockets[0].url).toContain('shell=%2Fbin%2Fzsh');
+    expect(sockets[0].url).toContain('user=1000%3A1000');
+  });
 });
