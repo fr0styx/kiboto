@@ -14,6 +14,7 @@ const LIVE_URL_RE = /^\/wallpapers\/(live-[a-z0-9-]+)\.(?:webp|svg)$/;
 let _liveMod = null;
 const _liveGen = new WeakMap();
 import { isPhone } from '../device.js';
+import { rememberCurrentWallpaper, rememberWallpaperFor, sanitizePublicWallpaperChoice } from '../look.js';
 
 let _loadPromise = null;
 let _currentFiles = [];
@@ -22,6 +23,28 @@ let _view = null; // the last answer of GET /api/wallpapers
 /** The person's own wallpaper, one of their desktop settings (account-desktop-prefs.js): absent is
  *  the household default, 'none' the theme gradient, 'shared:NAME' or 'mine:NAME' a picture. */
 export const CHOICE_KEY = 'kiboto_wallpaper_choice'; // gitleaks:allow (a storage key name)
+export const LOGIN_BG_KEY = 'kiboto_login_wallpaper'; // gitleaks:allow (a storage key name)
+
+/** Resolves a public-safe wallpaper choice ('none', 'preset:id', 'shared:name', or legacy /wallpapers/ URL) to a URL or 'none'. */
+export function resolvePublicWallpaperUrl(raw, activeUrl = '') {
+  const clean = sanitizePublicWallpaperChoice(raw);
+  if (!clean) return '';
+  if (clean === 'none') return 'none';
+  if (clean.startsWith('preset:')) {
+    const id = clean.slice(7);
+    const photo = /^(?:live-|scenic-|black-(?:eclipse|starfield)$|neon-tokyo-dusk$)/.test(id);
+    return `/wallpapers/${id}.${photo ? 'webp' : 'svg'}`;
+  }
+  if (clean.startsWith('shared:')) {
+    const encoded = encodeURIComponent(clean.slice(7));
+    const base = `/api/wallpapers/download/${encoded}`;
+    if (typeof activeUrl === 'string' && (activeUrl === base || activeUrl.startsWith(`${base}?`))) {
+      return activeUrl;
+    }
+    return base;
+  }
+  return '';
+}
 
 /** Returns the live wallpaper scene id when url points to a bundled live photo or legacy SVG, else ''. */
 export const liveWallpaperId = (url) => (typeof url === 'string' && LIVE_URL_RE.exec(url)?.[1]) || '';
@@ -66,6 +89,7 @@ export function storeChoice(choice) {
   } catch {
     /* storage blocked */
   }
+  rememberCurrentWallpaper({ wp: choice || '' });
   KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account, on every browser
 }
 
@@ -421,8 +445,25 @@ KibotoEventBus.on?.('desktop-prefs:owner-changed', () => {
   loadWallpapers({ force: Boolean(document.getElementById('wallpaper-gallery-grid')) });
 });
 const LOOK_KEYS = /^kiboto_(wallpaper_|glass_|window_radius|window_glow|eco_mode)/;
+KibotoEventBus.on?.('session:user', (user) => {
+  if (!user?.username) return;
+  try {
+    rememberWallpaperFor(user.username, {
+      wp: localStorage.getItem(CHOICE_KEY) || '',
+      loginWp: localStorage.getItem(LOGIN_BG_KEY) || '',
+    });
+  } catch {}
+});
 KibotoEventBus.on?.('desktop-prefs:applied', (d) => {
   const keys = d?.keys || [];
   if (keys.some((k) => LOOK_KEYS.test(k))) applySavedLook();
-  if (keys.includes(CHOICE_KEY)) loadWallpapers(); // the person's own picture, from their account
+  if (keys.includes(CHOICE_KEY)) {
+    rememberCurrentWallpaper({ wp: readChoice() });
+    loadWallpapers(); // the person's own picture, from their account
+  }
+  if (keys.includes(LOGIN_BG_KEY)) {
+    try {
+      rememberCurrentWallpaper({ loginWp: localStorage.getItem(LOGIN_BG_KEY) || '' });
+    } catch {}
+  }
 });

@@ -1793,9 +1793,12 @@ dialog.drive-guide::backdrop {
 .look-seg .wp-motion-btn.active { background: var(--kb-seg-on, var(--kb-glaze-12)); color: var(--kb-seg-on-ink, var(--kb-text-strong)); font-weight: 700; box-shadow: var(--kb-sel-mark); }
 .wp-motion-row { flex-wrap: wrap; gap: 6px 10px; cursor: default; }
 .wp-motion-row[hidden] { display: none; }
+.wp-login-bg-row { flex-wrap: wrap; gap: 8px 12px; cursor: default; }
+.look-select { min-height: 34px; max-width: min(220px, 100%); padding: 5px 10px; border-radius: 8px; border: 1px solid var(--kb-line-14); background: var(--card); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
+.look-select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .wallpaper-card-live-badge { position: absolute; top: 6px; left: 6px; max-width: calc(100% - 34px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 12px; font-size: var(--kb-fs-xs); font-weight: 700; letter-spacing: 0.3px; background: rgba(var(--kb-scrim-rgb), 0.72); color: rgb(var(--kb-on-scrim-rgb)); pointer-events: none; }
-@media (max-width: 768px), (pointer: coarse) { .look-seg .wp-motion-btn { min-height: 44px; } }
-body.phone-shell .look-seg .wp-motion-btn { min-height: 44px; }
+@media (max-width: 768px), (pointer: coarse) { .look-seg .wp-motion-btn, .look-select { min-height: 44px; } }
+body.phone-shell .look-seg .wp-motion-btn, body.phone-shell .look-select { min-height: 44px; }
 .look-card .effects-styles { grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 0; }
 .look-card .effects-style { flex-direction: row; align-items: center; gap: 12px; min-height: 44px; padding: 8px 10px; border-color: transparent; }
 .look-card .effects-style.active { box-shadow: var(--kb-sel-mark); background: var(--kb-glaze-4); }

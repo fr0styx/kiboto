@@ -364,8 +364,29 @@ KibotoEventBus.on?.('auth:logout', () => {
 // this browser, under a hash of their name, when they sign in or change it; nothing is asked of the
 // server, so the screen tells nobody which names have accounts.
 const PEOPLE_KEY = 'kiboto_looks_by_person';
+const PEOPLE_WP_KEY = 'kiboto_wallpapers_by_person';
 const PEOPLE_KEPT = 8;
+const PUBLIC_WP_PRESET_RE = /^(?:gradient|scenic|neon|black|live)-[a-z0-9-]+$/;
+const LEGACY_WP_URL_RE = /^\/wallpapers\/((?:gradient|scenic|neon|black|live)-[a-z0-9-]+)\.(?:svg|webp)$/;
 let _owner = '';
+
+/** Normalizes a public-safe wallpaper choice ('', 'none', 'preset:id', or 'shared:name'); private 'mine:' is omitted. */
+export function sanitizePublicWallpaperChoice(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (val === 'none') return 'none';
+  const legacy = LEGACY_WP_URL_RE.exec(val);
+  if (legacy) return `preset:${legacy[1]}`;
+  if (val.startsWith('preset:')) {
+    const id = val.slice(7);
+    return PUBLIC_WP_PRESET_RE.test(id) ? `preset:${id}` : '';
+  }
+  if (val.startsWith('shared:')) {
+    const name = val.slice(7);
+    if (name && !name.includes('/') && !name.includes('\\') && !name.includes('..')) return `shared:${name}`;
+  }
+  return '';
+}
 
 /** A short hash of a name (FNV-1a), so the browser does not list who signed in on it. */
 export function personKey(name) {
@@ -403,6 +424,44 @@ export function lookFor(name, storage = _storage()) {
   }
 }
 
+/** Keeps a person's public-safe desktop and sign-in wallpaper choices in this browser (hashed key, last 8 people). */
+export function rememberWallpaperFor(name, patch, storage = _storage()) {
+  if (!name || !patch || typeof patch !== 'object') return;
+  try {
+    const all = JSON.parse(storage?.getItem(PEOPLE_WP_KEY) || '{}');
+    const key = personKey(name);
+    const prev = all[key] && typeof all[key] === 'object' ? all[key] : {};
+    const next = { ...prev };
+    if (Object.hasOwn(patch, 'wp')) next.wp = sanitizePublicWallpaperChoice(patch.wp);
+    if (Object.hasOwn(patch, 'loginWp')) next.loginWp = sanitizePublicWallpaperChoice(patch.loginWp);
+    delete all[key];
+    all[key] = next;
+    const keys = Object.keys(all);
+    for (const old of keys.slice(0, Math.max(0, keys.length - PEOPLE_KEPT))) delete all[old];
+    storage?.setItem(PEOPLE_WP_KEY, JSON.stringify(all));
+  } catch {}
+}
+
+/** Updates the remembered public-safe wallpaper choices for whoever is currently signed in. */
+export function rememberCurrentWallpaper(patch, storage = _storage()) {
+  if (_owner) rememberWallpaperFor(_owner, patch, storage);
+}
+
+/** The public-safe wallpaper choices this browser keeps for a name, or null. */
+export function wallpaperFor(name, storage = _storage()) {
+  if (!name) return null;
+  try {
+    const found = JSON.parse(storage?.getItem(PEOPLE_WP_KEY) || '{}')[personKey(name)];
+    if (!found || typeof found !== 'object') return null;
+    return {
+      wp: sanitizePublicWallpaperChoice(found.wp),
+      loginWp: sanitizePublicWallpaperChoice(found.loginWp),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Who is signed in: their look changes are kept for the sign-in screen too. */
 export function setLookOwner(name) {
   const next = String(name || '');
@@ -420,7 +479,9 @@ export function bindSigninLook(
   input.dataset.lookBound = '1';
   let timer = null;
   const show = () => {
-    applyLook(lookFor(input.value) || loadLook(), doc, win);
+    const nextLook = lookFor(input.value) || loadLook();
+    applyLook(nextLook, doc, win);
+    KibotoEventBus.emit?.('signin:look-changed', { username: input.value, look: nextLook });
   };
   input.addEventListener('input', () => {
     clearTimeout(timer);

@@ -32,6 +32,7 @@ export const DESKTOP_KEYS = [
   'kiboto_wallpaper_blur',
   'kiboto_wallpaper_dim',
   'kiboto_wallpaper_choice',
+  'kiboto_login_wallpaper',
   'kiboto_wallpaper_motion',
   'kiboto_glass_blur',
   'kiboto_glass_opacity',
