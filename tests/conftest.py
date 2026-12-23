@@ -1879,7 +1879,18 @@ def _fresh_boxes_actions(monkeypatch):
 def _fresh_header_sign_in(monkeypatch):
     """Header sign-in (sso-7): sign-ins on their way through "Continue as" (app_gate.FLOWS) are each
     test's own, and a test that swaps a function of app_access.SIGN_IN_KIBOTO changes its own copy."""
-    from backend.services import app_access, app_gate
+    from collections import OrderedDict
+
+    from backend import users_db
+    from backend.services import app_access, app_gate, sso_provider
 
     monkeypatch.setattr(app_gate, "FLOWS", app_gate.Flows())
     monkeypatch.setattr(app_access, "SIGN_IN_KIBOTO", dict(app_access.SIGN_IN_KIBOTO))
+    # which Kiboto session each header sign-in came from (sso_provider._CODE_SESSION, _SESSION_CHAINS)
+    monkeypatch.setattr(sso_provider, "_CODE_SESSION", OrderedDict())
+    monkeypatch.setattr(sso_provider, "_SESSION_CHAINS", OrderedDict())
+    # a hook a test adds for one session's sign-out stays that test's own; the one the provider's routes
+    # add on import is added first, so it is in every test's copy
+    import backend.api.sso_provider  # noqa: F401
+
+    monkeypatch.setattr(users_db, "_SESSION_ENDED_HOOKS", list(users_db._SESSION_ENDED_HOOKS))

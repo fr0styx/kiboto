@@ -356,6 +356,19 @@ def _forget_client(client_id: str) -> None:
         sso_store.revoke_client(client_id)
 
 
+def app_removed(name: str, by: str = "") -> bool:
+    """The app was removed (or is gone): its client and every sign-in it gave end, and Kiboto forgets
+    what it changed in it (there is nothing left to put back). True when it had Sign in with Kiboto."""
+    rec = record(name)
+    if not rec:
+        return False
+    _forget_client(str(rec.get("client_id") or ""))
+    _put(name, None)
+    logger.info("[AppSSO] %s is gone: its Sign in with Kiboto client was removed", name)
+    op.log("sso.app.off", "success", {"username": by} if by else None, app=name, client_id=rec.get("client_id"))
+    return True
+
+
 SAID = {
     "on": "{app} signs people in with Kiboto.",
     "step": "{label}...",

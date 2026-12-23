@@ -1718,16 +1718,21 @@ def revoke_user_session(raw_token: str, db_path: str | None = None) -> None:
         _SESSION_CACHE.pop(token_hash, None)
     with users_db_session(db_path) as conn:
         conn.execute("DELETE FROM sessions WHERE session_id_hash = ?", (token_hash,))
+    session_ended([token_hash])
 
 
 def revoke_session_by_hash(session_id_hash_prefix: str, user_id: str, db_path: str | None = None) -> bool:
     """Revokes a session by hash prefix and immediately purges it from in-memory cache."""
     _bump_people()  # the devices list follows (SET-19)
     with users_db_session(db_path) as conn:
-        res = conn.execute(
-            "DELETE FROM sessions WHERE session_id_hash LIKE ? AND user_id = ?",
-            (f"{session_id_hash_prefix}%", user_id),
-        )
+        args = (f"{session_id_hash_prefix}%", user_id)
+        ended = [
+            r[0]
+            for r in conn.execute(
+                "SELECT session_id_hash FROM sessions WHERE session_id_hash LIKE ? AND user_id = ?", args
+            ).fetchall()
+        ]
+        res = conn.execute("DELETE FROM sessions WHERE session_id_hash LIKE ? AND user_id = ?", args)
         deleted = res.rowcount > 0
     with _SESSION_CACHE_LOCK:
         to_del = [
@@ -1735,6 +1740,7 @@ def revoke_session_by_hash(session_id_hash_prefix: str, user_id: str, db_path: s
         ]
         for k in to_del:
             _SESSION_CACHE.pop(k, None)
+    session_ended(ended)
     return deleted
 
 
@@ -1774,6 +1780,25 @@ def sessions_ended(user_id: str) -> int:
         except (OSError, ValueError, RuntimeError, KeyError):
             logger.warning("[Users] sessions kept elsewhere for %s were not ended", user_id, exc_info=True)
     return ended
+
+
+# hook(session hashes), called when single sessions end by a sign out (Sign out on this device,
+# "Not you?", a device signed out from the devices list): header sign-ins made with one of them end
+# too (sso_provider.signed_out), which this module must not import.
+_SESSION_ENDED_HOOKS: list[Any] = []
+
+
+def on_session_ended(hook: Any) -> None:
+    if hook not in _SESSION_ENDED_HOOKS:
+        _SESSION_ENDED_HOOKS.append(hook)
+
+
+def session_ended(session_hashes: list[str]) -> None:
+    for hook in list(_SESSION_ENDED_HOOKS) if session_hashes else []:
+        try:
+            hook(list(session_hashes))
+        except (OSError, ValueError, RuntimeError, KeyError, sqlite3.Error):
+            logger.warning("[Users] sign-ins made with an ended session were not ended", exc_info=True)
 
 
 def list_user_sessions(user_id: str, db_path: str | None = None) -> list[dict[str, Any]]:
@@ -1878,11 +1903,18 @@ def revoke_session_by_prefix(session_id_prefix: str, db_path: str | None = None)
         return False
     _bump_people()
     with users_db_session(db_path) as conn:
+        ended = [
+            r[0]
+            for r in conn.execute(
+                "SELECT session_id_hash FROM sessions WHERE session_id_hash LIKE ?", (f"{prefix}%",)
+            ).fetchall()
+        ]
         res = conn.execute("DELETE FROM sessions WHERE session_id_hash LIKE ?", (f"{prefix}%",))
         deleted = res.rowcount > 0
     with _SESSION_CACHE_LOCK:
         for k in [k for k in _SESSION_CACHE if k.startswith(prefix)]:
             _SESSION_CACHE.pop(k, None)
+    session_ended(ended)
     return deleted
 
 

@@ -119,7 +119,8 @@ they are only changed when an administrator turns it on for them.
   administrators: **Turn on** restarts it with the settings added (the values it had are kept), **Turn
   off** restarts it with its settings exactly as they were and removes the client, so the app's
   sessions and tokens from Kiboto end. A step that could not finish yet (Nextcloud before its own web
-  setup) shows **Set up again**.
+  setup) shows **Set up again**. Removing the app removes its client too (and gives its own web name
+  back); a client left from an app removed earlier can be removed with Disconnect.
 - **Addresses.** Redirect addresses are worked out from the addresses Kiboto knows for the app: the
   one in the browser at install, the NAS's address, its `.local` names, the app's own name and its
   Tailscale address. When a sign-in comes back to one not on the list, Kiboto works them out again
@@ -131,6 +132,9 @@ they are only changed when an administrator turns it on for them.
 - **Who is who.** Only Kiboto administrators get the app's administrator role (group
   `kiboto-admins`). Gitea and Forgejo put kids in a restricted group. Grafana makes everyone else a
   Viewer.
+- **E-mail.** Apps that refuse a sign-in without an address (Grafana, Open WebUI, Mealie,
+  Paperless-ngx, Gitea and Forgejo) are told a `<id>@users.<nas>.home.arpa` placeholder when the person
+  has no address an administrator entered or they confirmed (never marked verified).
 - **Per app.** Gitea and Forgejo installed this way skip their setup page (SQLite) and get a
   `kiboto-admin` account with a generated password, shown with the app's credentials; after Turn off,
   Gitea keeps the sign-in settings it copied into `app.ini`, unused. Nextcloud's Kiboto
@@ -218,10 +222,11 @@ sign-in", ADR 0010) can tell the app who signed in. Off for every app; nothing c
   `X-Webauth-*`, `X-User*`, `X-Email`, `X-Groups`, `X-Preferred-Username`, `X-Proxy-User`, the
   identity headers of other well-known proxies, and the same names spelt with underscores (many
   servers read `Remote_User` as `REMOTE_USER`). It does this with header sign-in off too.
-- **Where Kiboto can't close the way around it.** The firewall closes the app's published ports to
-  the network (home, tailnet, outside). It can't close them to the machine itself: other containers
-  on the app's Docker networks, apps on the host's network and anything on loopback still reach the
-  app directly and could send their own `Remote-User`. The sheet says so under the switch. Header
+- **Where Kiboto can't close the way around it.** The firewall closes the app's published ports and
+  its own addresses to the network (home, tailnet, outside). It can't close them to the machine
+  itself: other containers on the app's Docker networks, apps on the host's network and anything on
+  loopback still reach the app directly and could send their own `Remote-User`. The sheet says so
+  under the switch. Header
   sign-in is not offered without Kiboto's firewall (Kiboto OS), or when Kiboto does not run on the
   host's network; with the firewall turned off later the sheet shows an error that anyone at home can
   claim to be someone.
@@ -240,7 +245,9 @@ sign-in", ADR 0010) can tell the app who signed in. Off for every app; nothing c
   gate holds no Kiboto session to lend, and `/.kiboto/…` paths are the gate's own. A sign-in through
   "Continue as" lives as long as its refresh chain at the provider: it is checked every 30 seconds and
   ends with Sign out everywhere, a new password, an account turned off, the app no longer shared with
-  the person, Sign out on the gate, or header sign-in turned off (its client goes with it). On an
+  the person, Sign out on the gate, or header sign-in turned off (its client goes with it). Signing
+  out of Kiboto (Sign out, "Not you?", or that device signed out from the devices list) ends the
+  header sign-ins made with that Kiboto session too; the person's sign-ins from other devices stay. On an
   address shared by several apps (an IP address and a port each) the browser sends each gate's cookie
   to the other ports of that address too; it opens nothing there, and the app's own name avoids it.
 
