@@ -141,6 +141,9 @@ def reseal_everything() -> dict[str, int]:
     from backend.services import rclone_conf, sso_keys
 
     other += sso_keys.reseal()  # the signing keys of sign-in for apps
+    from backend.services import papers_mail
+
+    other += papers_mail.reseal()  # Papers' mailboxes' app passwords (later-papers)
 
     other += rclone_conf.reseal(os.path.dirname(config.RCLONE_CONFIG_FILE))
     return {"mfa": mfa, "other": other}

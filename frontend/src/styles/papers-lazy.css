@@ -1646,6 +1646,8 @@ body.theme-light .ppr-expiring-banner {
 :is(body.mobile-mode, body.phone-shell) .ppr-check-hit { min-width: 44px; min-height: 44px; }
 :is(body.mobile-mode, body.phone-shell) .ppr-item-check { width: 20px; height: 20px; }
 :is(body.mobile-mode, body.phone-shell) .ppr-saved-del { width: 44px; height: 44px; }
+/* a banner's button keeps its words and a finger's size; the words beside it wrap (later-papers) */
+:is(body.mobile-mode, body.phone-shell) .ppr-expiring-banner > .ppr-btn { flex: 0 0 auto; min-height: 44px; }
 :is(body.mobile-mode, body.phone-shell) :is(.ppr-summary-metrics, .ppr-summary-grid) { grid-template-columns: 1fr; }
 body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspector) { background: var(--role-n0); }
 
@@ -1676,6 +1678,7 @@ body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspec
   .ppr-item-check { width: 20px; height: 20px; }
   .ppr-saved-del { width: 44px; height: 44px; }
   .ppr-menu-btn { width: 44px; }
+  .ppr-expiring-banner > .ppr-btn { flex: 0 0 auto; min-height: 44px; }
 }
 
 @media (pointer: coarse) {

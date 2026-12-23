@@ -489,6 +489,14 @@
           "note": "Private and Household paperwork desk (kids read-only on Household, guests excluded) in zero-wake SQLite FTS5 with local PDF/text extraction, SHA-256 duplicate detection, auto-matching rules & filing workflows, multi-facet Year/Tag/Sender/Sort filters & Saved Smart Views, unified Bulk Actions with tax-season CSV & ZIP export, multi-currency Spending & Tax Summary view, physical Archive Serial Numbers (ASN), custom fields, editable OCR & re-extract, and PDF rotate/split/merge."
         },
         {
+          "id": "papers_mail_take_in",
+          "name": "Papers: take in e-mail attachments",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off until a person adds a mailbox under Papers › From e-mail (adults only, up to 3 each): the IMAP server, TLS or STARTTLS, the user name and an app password, which Kiboto keeps sealed with its secret store and never shows or logs again. Kiboto signs in, lists the folders, and the person picks one to watch. Every 5, 15 (the default), 30 or 60 minutes Kiboto looks at that folder's unread mail and takes its PDF and picture attachments (up to 5, 10, 20 or 25 MB each) into the person's own Inbox with the mail's sender, subject and date; afterwards it marks the mail read or moves it to a folder named Kiboto, as the person chose. It never deletes mail, and mail without such an attachment is left as it is. A mailbox that fails 5 looks in a row pauses and tells its person once; Check now tries again. There is no Google or Microsoft sign-in page, so Gmail and Outlook need an app password too. Tried in tests against a local IMAP server, not yet with a real mail provider."
+        },
+        {
           "id": "sync_app",
           "name": "Sync app (Cloud, Devices & Conflicts)",
           "beside": "yes",

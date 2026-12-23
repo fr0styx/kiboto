@@ -265,6 +265,27 @@ def _maybe_refresh_calendar_links(now: float) -> None:
     on_its_own("calendar links", _run_calendar_links, now)
 
 
+_PAPERS_MAIL = {"at": 0.0}
+
+
+def _maybe_papers_mail(now: float) -> None:
+    """Papers' mailboxes (later-papers), looked at once a minute in a thread of their own: each is
+    read when its own minutes have passed (papers_mail.tick); nothing while nobody added one."""
+    if now - _PAPERS_MAIL["at"] < 55:
+        return
+    _PAPERS_MAIL["at"] = now
+    on_its_own("papers mail", _run_papers_mail, now)
+
+
+def _run_papers_mail(now: float) -> None:
+    try:
+        from backend.services import papers_mail
+
+        papers_mail.tick(now)
+    except (OSError, ValueError, KeyError, RuntimeError, sqlite3.Error) as e:
+        logger.warning("[Scheduler] Papers mail failed: %s", e)
+
+
 _FRIENDS_CALENDARS = {"at": 0.0}
 
 
@@ -1117,6 +1138,7 @@ def _run_scheduled_tasks():
         on_its_own("alert retries", _run_alert_retries, now)
         on_its_own("calendar reminders", _run_calendar_reminders, now)
         _maybe_refresh_calendar_links(now)
+        _maybe_papers_mail(now)
         _maybe_friends_calendars(now)
         _maybe_friends_folders(now)
         _maybe_friends_albums(now)

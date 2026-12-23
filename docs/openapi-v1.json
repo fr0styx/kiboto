@@ -52212,6 +52212,267 @@
     "title": "MachineUpdate",
     "type": "object"
    },
+   "MailboxIn": {
+    "properties": {
+     "after": {
+      "anyOf": [
+       {
+        "enum": [
+         "read",
+         "move"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Mark the mail read, or move it to Kiboto",
+      "title": "After"
+     },
+     "every_min": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Minutes between looks: 5, 15, 30 or 60",
+      "title": "Every Min"
+     },
+     "folder": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The folder to watch, as the server names it",
+      "title": "Folder"
+     },
+     "host": {
+      "anyOf": [
+       {
+        "maxLength": 253,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The IMAP server, such as imap.example.com",
+      "title": "Host"
+     },
+     "max_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Largest attachment taken, in MB: 5, 10, 20 or 25",
+      "title": "Max Mb"
+     },
+     "password": {
+      "anyOf": [
+       {
+        "maxLength": 512,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "An app password; empty keeps the saved one",
+      "title": "Password"
+     },
+     "port": {
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "993 for TLS, 143 for STARTTLS",
+      "title": "Port"
+     },
+     "security": {
+      "anyOf": [
+       {
+        "enum": [
+         "tls",
+         "starttls"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Security"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "maxLength": 254,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Usually the e-mail address",
+      "title": "Username"
+     }
+    },
+    "title": "MailboxIn",
+    "type": "object"
+   },
+   "MailboxTryIn": {
+    "properties": {
+     "after": {
+      "anyOf": [
+       {
+        "enum": [
+         "read",
+         "move"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Mark the mail read, or move it to Kiboto",
+      "title": "After"
+     },
+     "every_min": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Minutes between looks: 5, 15, 30 or 60",
+      "title": "Every Min"
+     },
+     "folder": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The folder to watch, as the server names it",
+      "title": "Folder"
+     },
+     "host": {
+      "anyOf": [
+       {
+        "maxLength": 253,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The IMAP server, such as imap.example.com",
+      "title": "Host"
+     },
+     "mailbox_id": {
+      "default": "",
+      "description": "A saved mailbox whose password is used",
+      "maxLength": 32,
+      "title": "Mailbox Id",
+      "type": "string"
+     },
+     "max_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Largest attachment taken, in MB: 5, 10, 20 or 25",
+      "title": "Max Mb"
+     },
+     "password": {
+      "anyOf": [
+       {
+        "maxLength": 512,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "An app password; empty keeps the saved one",
+      "title": "Password"
+     },
+     "port": {
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "993 for TLS, 143 for STARTTLS",
+      "title": "Port"
+     },
+     "security": {
+      "anyOf": [
+       {
+        "enum": [
+         "tls",
+         "starttls"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Security"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "maxLength": 254,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Usually the e-mail address",
+      "title": "Username"
+     }
+    },
+    "title": "MailboxTryIn",
+    "type": "object"
+   },
    "MarksIn": {
     "properties": {
      "action": {
@@ -144042,6 +144303,289 @@
     "summary": "Export Papers Zip",
     "tags": [
      "Papers"
+    ]
+   }
+  },
+  "/api/v1/papers/mail/accounts": {
+   "get": {
+    "description": "The caller's own mailboxes (never a password), and the choices a mailbox takes.",
+    "operationId": "list_mailboxes_api_v1_papers_mail_accounts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Mailboxes Api V1 Papers Mail Accounts Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Mailboxes",
+    "tags": [
+     "Papers"
+    ]
+   },
+   "post": {
+    "description": "Adds a mailbox once a sign-in opens its folder; it is looked at from then on.",
+    "operationId": "add_mailbox_api_v1_papers_mail_accounts_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MailboxIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Add Mailbox Api V1 Papers Mail Accounts Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Add Mailbox",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/mail/accounts/{mailbox_id}": {
+   "delete": {
+    "description": "Forgets a mailbox and its password. The mail on the server and the papers it brought stay.",
+    "operationId": "remove_mailbox_api_v1_papers_mail_accounts__mailbox_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mailbox_id",
+      "required": true,
+      "schema": {
+       "title": "Mailbox Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Remove Mailbox Api V1 Papers Mail Accounts  Mailbox Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Remove Mailbox",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "put": {
+    "description": "Changes a mailbox; a new server, user name, password or folder signs in again first.",
+    "operationId": "change_mailbox_api_v1_papers_mail_accounts__mailbox_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mailbox_id",
+      "required": true,
+      "schema": {
+       "title": "Mailbox Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MailboxIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Change Mailbox Api V1 Papers Mail Accounts  Mailbox Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Change Mailbox",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/mail/accounts/{mailbox_id}/check": {
+   "post": {
+    "description": "Looks at the mailbox now, and resumes it when it was paused.",
+    "operationId": "check_mailbox_api_v1_papers_mail_accounts__mailbox_id__check_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mailbox_id",
+      "required": true,
+      "schema": {
+       "title": "Mailbox Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Check Mailbox Api V1 Papers Mail Accounts  Mailbox Id  Check Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Check Mailbox",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/mail/folders": {
+   "post": {
+    "description": "Signs in with what was typed (or a saved mailbox's password) and lists its folders. Saves nothing.",
+    "operationId": "try_mailbox_api_v1_papers_mail_folders_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MailboxTryIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Try Mailbox Api V1 Papers Mail Folders Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Try Mailbox",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
     ]
    }
   },

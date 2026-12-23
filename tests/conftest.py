@@ -1216,6 +1216,10 @@ def _fresh_idle_caches():
     share_compression._SAVINGS_CACHE.clear()  # one test's pool savings are not the next test's
     monitor_alerts._track.clear()  # nor is a level one test's readings crossed (later-monitor)
     monitor_alerts._last["at"] = 0.0
+    from backend.services import papers_mail, scheduler
+
+    papers_mail._BUSY.clear()  # a mailbox one test looked at is not busy in the next (later-papers)
+    scheduler._PAPERS_MAIL["at"] = 0.0
 
 
 def _install_response_hook():

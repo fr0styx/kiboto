@@ -1884,8 +1884,12 @@ def upload_paper(
     title_override: str = "",
     allow_duplicate: bool = False,
     principal: Any = None,
+    hints: dict[str, str] | None = None,
+    auto_file: bool = True,
 ) -> tuple[dict[str, Any], bool]:
-    """Validates and saves a document to inbox, detects duplicates, applies rules, and optionally auto-files."""
+    """Validates and saves a document to inbox, detects duplicates, applies rules, and optionally auto-files.
+    `hints` fill the sender and the document date when the file itself names none (an e-mail's sender
+    and date, papers_mail); `auto_file=False` keeps the paper in the Inbox whatever the rules say."""
     if not can_write_scope(who, scope):
         raise PapersError(403, "You do not have permission to add papers in this scope.")
     try:
@@ -1964,6 +1968,9 @@ def upload_paper(
             "updated_at": now,
             "filed_at": None,
         }
+        for field in ("sender", "doc_date"):
+            if not record[field] and (hints or {}).get(field):
+                record[field] = str((hints or {})[field])[:120]
 
         with _WRITE_LOCK, _db(write=True) as conn:
             if not allow_duplicate:
@@ -1994,8 +2001,9 @@ def upload_paper(
                 ignored("papers_store.upload.cleanup_inbox")
 
     settings = get_settings(who)
-    if rule_auto_file or (
-        settings["auto_file_enabled"] and float(record["confidence"]) >= float(settings["auto_file_threshold"])
+    if auto_file and (
+        rule_auto_file
+        or (settings["auto_file_enabled"] and float(record["confidence"]) >= float(settings["auto_file_threshold"]))
     ):
         filed = file_paper(who, paper_id, updates={}, principal=principal)
         return filed, True

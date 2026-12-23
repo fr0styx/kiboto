@@ -119,6 +119,7 @@ const SVG_PATHS = {
   x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   arrowUp: '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>',
   arrowDown: '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>',
 };
 
 function iconSvg(name) {
@@ -133,8 +134,13 @@ function catTint(cat) {
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('ppr.title', 'Papers');
 
-/** @type {'inbox' | 'filed' | 'expiring' | 'search' | 'summary' | 'rules'} */
+/** @type {'inbox' | 'filed' | 'expiring' | 'search' | 'summary' | 'rules' | 'mail'} */
 let _tab = 'inbox';
+/** The tabs that show no paper list: the summary, the rules and From e-mail. */
+const toolTab = () => _tab === 'summary' || _tab === 'rules' || _tab === 'mail';
+/** @type {any} papers-mail.js once imported (From e-mail, later-papers: its own words and sheet) */
+let _mailMod = null;
+let _mailPaused = 0;
 /** @type {'all' | 'personal' | 'household'} */
 let _scope = 'all';
 /** @type {'list' | 'grid'} */
@@ -328,7 +334,7 @@ function hasActiveFilters() {
 }
 
 function listParams() {
-  const view = _tab === 'search' || _tab === 'summary' || _tab === 'rules' ? 'all' : _tab;
+  const view = _tab === 'search' || toolTab() ? 'all' : _tab;
   const qs = new URLSearchParams();
   qs.set('view', view);
   qs.set('scope', _scope);
@@ -352,6 +358,7 @@ function listParams() {
 function currentHeading() {
   if (_tab === 'summary') return t('ppr.summary_heading', 'Spending & tax summary');
   if (_tab === 'rules') return t('ppr.rules_heading', 'Auto-matching rules');
+  if (_tab === 'mail') return t('ppr.mail_heading', 'From e-mail');
   if (_category) return catLabel(_category);
   if (_tab === 'inbox') return t('ppr.tab_inbox', 'Inbox');
   if (_tab === 'filed') return t('ppr.tab_filed', 'Filed');
@@ -374,6 +381,10 @@ async function loadList({ preserveSelectedId = '' } = {}) {
   }
   if (_tab === 'rules') {
     await loadRules();
+    return;
+  }
+  if (_tab === 'mail') {
+    await loadMail();
     return;
   }
   const seq = ++_reqSeq;
@@ -405,6 +416,7 @@ async function loadList({ preserveSelectedId = '' } = {}) {
     if (res?.settings && typeof res.settings === 'object') {
       _settings = { ..._settings, ...res.settings };
     }
+    _mailPaused = Number(res?.mail_paused || 0);
     _errorMsg = '';
     const validIds = new Set(_papers.map((p) => p.id));
     for (const id of [..._mergeIds]) {
@@ -472,6 +484,39 @@ async function loadSummary() {
     if (seq !== _reqSeq || !isOpen()) return;
     _errorMsg = (err && err.message) || t('ppr.load_failed', 'Could not load papers.');
   }
+  renderAll();
+}
+
+/** From e-mail's own module (later-papers), with how it draws Papers again and opens the side sheet. */
+async function mailModule() {
+  if (!_mailMod) {
+    _mailMod = await import('./papers-mail.js');
+    _mailMod.attach({
+      rerender: () => {
+        if (!isOpen() || _tab !== 'mail') return;
+        renderHeader();
+        renderList();
+        renderDetail();
+      },
+      openSheet: () => {
+        _inspectorOpen = true;
+        syncWindowClasses();
+      },
+      closeSheet: () => {
+        _inspectorOpen = false;
+        syncWindowClasses();
+      },
+    });
+  }
+  return _mailMod;
+}
+
+async function loadMail() {
+  const seq = ++_reqSeq;
+  const mod = await mailModule();
+  await mod.load();
+  if (seq !== _reqSeq || !isOpen()) return;
+  _errorMsg = '';
   renderAll();
 }
 
@@ -608,7 +653,7 @@ async function handleFilesUpload(fileList, { allowDuplicate = false, scopeOverri
           _dupConflict = { file, scope, message: dup.message, duplicates: dup.duplicates };
           if (lastId) {
             _selectedId = lastId;
-            if (_tab === 'summary' || _tab === 'rules') _tab = 'inbox';
+            if (toolTab()) _tab = 'inbox';
             await loadList();
           } else {
             renderBanners();
@@ -620,7 +665,7 @@ async function handleFilesUpload(fileList, { allowDuplicate = false, scopeOverri
     }
     if (lastId) {
       _selectedId = lastId;
-      if (_tab === 'summary' || _tab === 'rules') _tab = 'inbox';
+      if (toolTab()) _tab = 'inbox';
     }
     await loadList();
   } catch (err) {
@@ -1038,7 +1083,7 @@ async function handleSaveView() {
   if (!name) return;
   /** @type {Record<string, any>} */
   const filters = {};
-  if (_tab !== 'search' && _tab !== 'summary' && _tab !== 'rules') filters.view = _tab;
+  if (_tab !== 'search' && !toolTab()) filters.view = _tab;
   if (_scope !== 'all') filters.scope = _scope;
   if (_category) filters.category = _category;
   if (_year) filters.year = _year;
@@ -1391,6 +1436,28 @@ function renderSidebar() {
           <svg class="ic ppr-ic" aria-hidden="true"><use href="#i-sliders" /></svg>
           <span class="ppr-nav-label">${t('ppr.nav_rules', 'Rules')}</span>
         </button>
+        ${
+          _settings.can_write_household
+            ? html`<button
+                type="button"
+                class="ppr-nav-item ${_tab === 'mail' ? 'is-active' : ''}"
+                aria-pressed="${_tab === 'mail' ? 'true' : 'false'}"
+                data-ppr-tab="mail"
+              >
+                ${iconSvg('mail')}
+                <span class="ppr-nav-label">${t('ppr.nav_mail', 'From e-mail')}</span>
+                ${
+                  _mailPaused > 0
+                    ? html`<span
+                        class="ppr-nav-count is-warn"
+                        title="${t('ppr.mail_paused_count', 'Paused: {count}', { count: formatNumber(_mailPaused) })}"
+                        >${formatNumber(_mailPaused)}</span
+                      >`
+                    : ''
+                }
+              </button>`
+            : ''
+        }
       </div>
       <label class="ppr-autofile" for="ppr-autofile-cb">
         <span>${t('ppr.auto_file_plain', 'File sure matches by themselves')}</span>
@@ -1415,6 +1482,8 @@ function renderHeader() {
   if (countEl) {
     if (_tab === 'rules') {
       countEl.textContent = formatNumber(_rules.length);
+    } else if (_tab === 'mail') {
+      countEl.textContent = _mailMod ? _mailMod.countText() : '';
     } else if (_tab === 'summary') {
       countEl.textContent = t('ppr.doc_count', '{count, plural, one {# document} other {# documents}}', {
         count: Number(_summary?.total_docs || 0),
@@ -1427,7 +1496,7 @@ function renderHeader() {
   }
   const csvLink = /** @type {HTMLAnchorElement | null} */ (document.getElementById('ppr-export-csv'));
   if (csvLink) {
-    const hideCsv = _tab === 'summary' || _tab === 'rules';
+    const hideCsv = toolTab();
     csvLink.hidden = hideCsv;
     if (!hideCsv) {
       csvLink.href = signedUrl(`/api/papers/export.csv?${listParams()}`, SHORT_URL_SECS);
@@ -1435,7 +1504,7 @@ function renderHeader() {
   }
   const viewWrap = document.getElementById('ppr-view-seg');
   if (viewWrap) {
-    const hideSeg = _tab === 'summary' || _tab === 'rules';
+    const hideSeg = toolTab();
     viewWrap.hidden = hideSeg;
     if (hideSeg) {
       viewWrap.innerHTML = '';
@@ -1467,7 +1536,7 @@ function renderHeader() {
 function renderChips() {
   const row = document.getElementById('ppr-chips-row');
   if (!row) return;
-  const hide = _tab === 'summary' || _tab === 'rules';
+  const hide = toolTab();
   row.hidden = hide;
   if (hide) {
     row.innerHTML = '';
@@ -1498,7 +1567,7 @@ function renderFilterFold() {
   const fold = document.getElementById('ppr-filter-fold');
   if (!fold) return;
   const on = [_year, _tag, _sender, _duplicatesOnly].filter(Boolean).length;
-  fold.hidden = _tab === 'summary' || _tab === 'rules';
+  fold.hidden = toolTab();
   fold.setAttribute('aria-expanded', _filtersOpen ? 'true' : 'false');
   fold.innerHTML = html`${iconSvg('filter')}
     <span class="ppr-filter-fold-text">${
@@ -1513,7 +1582,7 @@ function renderFilterStrip() {
   renderFilterFold();
   const strip = document.getElementById('ppr-filter-strip');
   if (!strip) return;
-  const hide = _tab === 'summary' || _tab === 'rules';
+  const hide = toolTab();
   strip.hidden = hide;
   if (hide) {
     strip.innerHTML = '';
@@ -1613,7 +1682,7 @@ function renderBanners() {
   const el = document.getElementById('ppr-banner-slot');
   if (!el) return;
   const expCount = Number(_counts.expiring || 0);
-  const showExpiring = expCount > 0 && _tab !== 'expiring' && _tab !== 'summary' && _tab !== 'rules';
+  const showExpiring = expCount > 0 && _tab !== 'expiring' && !toolTab();
   const soonList =
     expCount === 1
       ? _papers.filter(
@@ -1695,6 +1764,17 @@ function renderBanners() {
             </button>
           </div>`
         : ''
+    }
+    ${
+      _mailPaused > 0 && !toolTab()
+        ? html`<div class="ppr-expiring-banner" role="status">
+            <span class="ppr-expiring-ic" aria-hidden="true">${iconSvg('mail')}</span>
+            <p class="ppr-expiring-text">
+              ${t('ppr.mail_paused_banner', 'Papers stopped taking in from a mailbox after failed looks.')}
+            </p>
+            <button type="button" class="ppr-btn is-sm" data-ppr-tab="mail">${t('ppr.mail_open', 'Open From e-mail')}</button>
+          </div>`
+        : ''
     }`;
 }
 
@@ -1703,7 +1783,7 @@ function renderMergeBar() {
   if (!mergeBar) return;
   const sel = selectedPapers();
   const selCount = sel.length;
-  if (_tab === 'summary' || _tab === 'rules' || selCount === 0) {
+  if (toolTab() || selCount === 0) {
     mergeBar.hidden = true;
     mergeBar.innerHTML = '';
     return;
@@ -2098,6 +2178,10 @@ function renderList() {
     renderRulesCanvas(listEl);
     return;
   }
+  if (_tab === 'mail') {
+    if (_mailMod) _mailMod.renderCanvas(listEl);
+    return;
+  }
 
   if (!_papers.length) {
     const emptyMap = {
@@ -2469,6 +2553,10 @@ function renderDetail() {
     renderRuleEditor(el);
     return;
   }
+  if (_tab === 'mail') {
+    if (_mailMod) _mailMod.renderInspector(el);
+    return;
+  }
   if (_tab === 'summary') {
     el.innerHTML = html`<div class="ppr-empty" role="status">
       <span class="ppr-empty-ic" aria-hidden="true">${iconSvg('chart')}</span>
@@ -2636,6 +2724,19 @@ function renderDetail() {
       </div>
       <p class="ppr-path-note" title="${p.status === 'filed' ? p.display_path : p.suggested_path}">${friendlyPath(p.status === 'filed' ? p.display_path : p.suggested_path)}</p>
     </div>
+    ${
+      p.mail
+        ? html`<div class="ppr-dest-box">
+            <div class="ppr-dest-top">
+              <span class="ppr-dest-label">${t('ppr.mail_came', 'Came by e-mail')}</span>
+            </div>
+            <p class="ppr-path-note">${p.mail.subject || t('ppr.mail_no_subject', '(no subject)')}</p>
+            <p class="ppr-sheet-file">
+              ${[p.mail.from, p.mail.date ? formatDate(p.mail.date) : ''].filter(Boolean).join(' · ')}
+            </p>
+          </div>`
+        : ''
+    }
 
     <form class="ppr-card" id="ppr-meta-form">
       <h3 class="ppr-card-title">${t('ppr.details_read', 'Details Kiboto read')}</h3>
@@ -2971,6 +3072,8 @@ function wireEvents(win) {
     const target = /** @type {HTMLElement | null} */ (ev.target);
     if (!target) return;
 
+    if (_tab === 'mail' && _mailMod?.onClick(target, win)) return;
+
     const wact = target.closest('[data-pprw]')?.getAttribute('data-pprw');
     if (wact === 'min') {
       const d = dm();
@@ -2996,7 +3099,8 @@ function wireEvents(win) {
         tabId === 'expiring' ||
         tabId === 'search' ||
         tabId === 'summary' ||
-        tabId === 'rules')
+        tabId === 'rules' ||
+        tabId === 'mail')
     ) {
       _tab = tabId;
       _activeSavedViewId = '';
@@ -3039,7 +3143,7 @@ function wireEvents(win) {
       const nextCat = catEl.getAttribute('data-ppr-cat') || '';
       _category = _category === nextCat && nextCat !== '' ? '' : nextCat;
       _activeSavedViewId = '';
-      if (_tab === 'summary' || _tab === 'rules') _tab = 'search';
+      if (toolTab()) _tab = 'search';
       _sidebarOpen = false;
       syncWindowClasses();
       void loadList();
@@ -3283,6 +3387,10 @@ function wireEvents(win) {
 
   win.addEventListener('submit', (ev) => {
     const form = /** @type {HTMLFormElement | null} */ (ev.target);
+    if (_mailMod?.onSubmit(form, win)) {
+      ev.preventDefault();
+      return;
+    }
     if (form?.id === 'ppr-meta-form') {
       ev.preventDefault();
       const paper = activePaper();
@@ -3296,8 +3404,13 @@ function wireEvents(win) {
     }
   });
 
+  win.addEventListener('input', (ev) => {
+    if (_tab === 'mail') _mailMod?.onInput(ev.target, win);
+  });
+
   win.addEventListener('change', (ev) => {
     const target = /** @type {HTMLInputElement | HTMLSelectElement | null} */ (ev.target);
+    if (_tab === 'mail' && _mailMod?.onChange(target, win)) return;
     if (!target) return;
     if (target.id === 'ppr-upload-file') {
       const files = /** @type {HTMLInputElement} */ (target).files;
@@ -3369,7 +3482,7 @@ function wireEvents(win) {
     if (target?.id === 'ppr-search') {
       _query = target.value;
       _activeSavedViewId = '';
-      if (_tab === 'summary' || _tab === 'rules') _tab = 'search';
+      if (toolTab()) _tab = 'search';
       if (_searchTimer) clearTimeout(_searchTimer);
       _searchTimer = setTimeout(() => {
         if (isOpen()) void loadList();

@@ -1,0 +1,85 @@
+/* Papers › From e-mail (later-papers): the few pieces its side sheet adds to Papers' own classes.
+   Lazy: papers-mail.js brings it with the tab. Tokens only. */
+
+.pml-note {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.4;
+  color: var(--kb-text-muted);
+}
+
+.pml-status.is-warn,
+.pml-error {
+  color: var(--kb-text-warn);
+}
+
+.pml-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--kb-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.pml-folder-row {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-2);
+  min-width: 0;
+}
+
+.pml-folder-row .ppr-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pml-folder-row .ppr-btn {
+  flex: 0 0 auto;
+}
+
+.pml-choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 6px;
+}
+
+.pml-choice .ppr-label {
+  padding: 0;
+  margin-bottom: 2px;
+}
+
+.pml-status-cell {
+  width: 1%;
+  white-space: nowrap;
+  text-align: end;
+}
+
+.pml-table .ppr-row-btn {
+  min-height: 44px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .pml-folder-row {
+  flex-wrap: wrap;
+}
+
+:is(body.mobile-mode, body.phone-shell) .pml-folder-row .ppr-btn {
+  flex: 1 1 100%;
+}
+
+/* a finger's size on a phone: the mailbox's buttons, its lists and Add a mailbox */
+:is(body.mobile-mode, body.phone-shell) :is(#pml-form, .pml-look) :is(.ppr-btn, .ppr-select, .ppr-input),
+:is(body.mobile-mode, body.phone-shell) [data-pml-act='new'] {
+  min-height: 44px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .pml-choice .ppr-rule-check-row {
+  min-height: 44px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .pml-status-cell {
+  padding-left: 8px;
+}

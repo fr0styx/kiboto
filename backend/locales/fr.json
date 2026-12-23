@@ -175,6 +175,8 @@
  "alert.offsite_failed.title": "La sauvegarde externe a échoué",
  "alert.offsite_ok.msg": "La sauvegarde externe « {name} » est terminée.",
  "alert.offsite_ok.title": "Sauvegarde externe terminée : {name}",
+ "alert.papers_mail.paused_msg": "Papiers a mis {mailbox} en pause après {count} vérifications échouées. Ouvrez Papiers › Depuis les e-mails pour la vérifier.",
+ "alert.papers_mail.paused_title": "Papiers ne prend plus les e-mails",
  "alert.pool.damaged_files.advice": "Restaurez-les depuis une sauvegarde ou un instantané, puis relancez la vérification : {files}",
  "alert.pool.damaged_files.title": "Fichiers endommagés dans {subject} : {detail}",
  "alert.pool.disk_disabled.advice": "Remplacez-le ou rebranchez-le bientôt ; d’ici là, une deuxième panne peut faire perdre des données.",

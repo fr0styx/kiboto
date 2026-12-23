@@ -32,6 +32,7 @@ from backend.auth import (
 from backend.errors import ApiError
 from backend.ignored_errors import ignored
 from backend.services import calendar_store as cs
+from backend.services import papers_mail
 from backend.services import papers_processor as proc
 from backend.services import papers_store as store
 
@@ -560,7 +561,7 @@ async def list_papers(
 
     def _run() -> dict[str, Any]:
         try:
-            return store.list_papers(
+            listed = store.list_papers(
                 who,
                 view=view,
                 scope=scope,
@@ -577,6 +578,7 @@ async def list_papers(
             )
         except store.PapersError as exc:
             raise _map_err(exc) from exc
+        return {**listed, "mail_paused": papers_mail.paused_count(who.uid)}  # mailboxes that stopped (later-papers)
 
     return await asyncio.to_thread(_run)
 
@@ -676,9 +678,11 @@ async def get_paper(
 
     def _run() -> dict[str, Any]:
         try:
-            return {"paper": store.get_paper(who, paper_id)}
+            paper = store.get_paper(who, paper_id)
         except store.PapersError as exc:
             raise _map_err(exc) from exc
+        source = papers_mail.source_of(who, paper_id)  # the mail it came in (later-papers)
+        return {"paper": {**paper, "mail": source} if source else paper}
 
     return await asyncio.to_thread(_run)
 

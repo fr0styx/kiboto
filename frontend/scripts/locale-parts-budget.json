@@ -394,5 +394,9 @@
   "de-secfix": 1180,
   "zh-secfix": 1000,
   "fr-secfix": 1180,
-  "es-secfix": 1070
+  "es-secfix": 1070,
+  "de-pprmail": 1650,
+  "zh-pprmail": 1400,
+  "fr-pprmail": 1600,
+  "es-pprmail": 1500
 }

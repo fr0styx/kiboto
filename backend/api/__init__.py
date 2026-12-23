@@ -98,6 +98,7 @@ from backend.api.offsite import router as offsite_router  # noqa: E402
 from backend.api.oidc import ldap_router
 from backend.api.oidc import router as oidc_router
 from backend.api.papers import router as papers_router
+from backend.api.papers_mail import router as papers_mail_router
 from backend.api.passkeys import router as passkeys_router  # noqa: E402
 from backend.api.pc_backup import router as pc_backup_router
 from backend.api.photo_import import router as photo_import_router
@@ -182,6 +183,7 @@ api_router.include_router(terminal_router)
 api_router.include_router(contacts_app_router)
 api_router.include_router(notes_locked_router)  # before /notes/{note_id}/...: locked notebooks (later-notes)
 api_router.include_router(notes_router)
+api_router.include_router(papers_mail_router)  # before /papers/{paper_id}: From e-mail (later-papers)
 api_router.include_router(papers_router)
 api_router.include_router(sync_hub_router)
 api_router.include_router(docs_app_router)

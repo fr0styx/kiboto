@@ -161,6 +161,8 @@ export default {
   "alert.offsite_failed.title": "Off-site backup failed",
   "alert.offsite_ok.msg": "The off-site backup “{name}” finished.",
   "alert.offsite_ok.title": "Off-site backup finished: {name}",
+  "alert.papers_mail.paused_msg": "Papers paused {mailbox} after {count} failed looks. Open Papers › From e-mail to check it.",
+  "alert.papers_mail.paused_title": "Papers stopped taking in e-mail",
   "alert.quota_mine.msg": "You have used {used} of {quota}. Delete what you no longer need, or ask an administrator for more space.",
   "alert.quota_mine.title": "Your space is {pct}% full",
   "alert.quota_near.msg": "{name} has used {used} of {quota}. Give more space in People, or ask them to tidy up.",

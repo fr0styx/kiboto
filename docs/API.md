@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1819 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1825 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1218,6 +1218,12 @@ request and response schemas.
 | `POST` | `/api/v1/papers/bulk` | any of `system:config`, `shares:user_write` | Applies a bulk action (file, update, tag_add, tag_remove, delete) to up to 100 papers |
 | `GET` | `/api/v1/papers/export.csv` | signed in | Exports filtered papers metadata as a spreadsheet-safe CSV directly from SQLite (zero HDD wakes) |
 | `POST` | `/api/v1/papers/export.zip` | signed in | Exports up to 100 readable papers (max 200 MB) as a ZIP with index.csv and YYYY/Category/ layout |
+| `GET` | `/api/v1/papers/mail/accounts` | signed in | The caller's own mailboxes (never a password), and the choices a mailbox takes |
+| `POST` | `/api/v1/papers/mail/accounts` | any of `system:config`, `shares:user_write` | Adds a mailbox once a sign-in opens its folder; it is looked at from then on |
+| `DELETE` | `/api/v1/papers/mail/accounts/{mailbox_id}` | any of `system:config`, `shares:user_write` | Forgets a mailbox and its password |
+| `PUT` | `/api/v1/papers/mail/accounts/{mailbox_id}` | any of `system:config`, `shares:user_write` | Changes a mailbox; a new server, user name, password or folder signs in again first |
+| `POST` | `/api/v1/papers/mail/accounts/{mailbox_id}/check` | any of `system:config`, `shares:user_write` | Looks at the mailbox now, and resumes it when it was paused |
+| `POST` | `/api/v1/papers/mail/folders` | any of `system:config`, `shares:user_write` | Signs in with what was typed (or a saved mailbox's password) and lists its folders |
 | `POST` | `/api/v1/papers/merge` | any of `system:config`, `shares:user_write` | Merges two or more PDF papers into a new PDF in the inbox |
 | `GET` | `/api/v1/papers/rules` | signed in | Lists the signed-in person's auto-matching filing rules |
 | `POST` | `/api/v1/papers/rules` | any of `system:config`, `shares:user_write` | Creates an auto-matching filing rule |

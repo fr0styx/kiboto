@@ -57,6 +57,8 @@ export const PARTS = {
   monalert: ['src/components/monitor-app/alert-levels.js'],
   notes: ['src/components/notes-app/notes-app.js'],
   papers: ['src/components/papers-app/papers-app.js'],
+  // Papers' From e-mail tab (later-papers): its mailbox list and form, words of their own
+  pprmail: ['src/components/papers-app/papers-mail.js'],
   sync: ['src/components/sync-app/sync-app.js'],
   docs: ['src/components/docs-app/docs-app.js'],
   videos: ['src/components/videos/videos-app.js'],

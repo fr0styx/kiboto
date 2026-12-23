@@ -175,6 +175,8 @@
  "alert.offsite_failed.title": "Externe Sicherung fehlgeschlagen",
  "alert.offsite_ok.msg": "Die externe Sicherung „{name}“ ist durchgelaufen.",
  "alert.offsite_ok.title": "Externe Sicherung abgeschlossen: {name}",
+ "alert.papers_mail.paused_msg": "Unterlagen hat {mailbox} nach {count} Fehlschlägen pausiert. Öffnen Sie Unterlagen › Aus E-Mails, um es zu prüfen.",
+ "alert.papers_mail.paused_title": "Unterlagen übernimmt keine E-Mails mehr",
  "alert.pool.damaged_files.advice": "Stellen Sie sie aus einer Sicherung oder einem Snapshot wieder her und starten Sie die Prüfung danach erneut: {files}",
  "alert.pool.damaged_files.title": "Beschädigte Dateien in {subject}: {detail}",
  "alert.pool.disk_disabled.advice": "Ersetzen oder verbinden Sie sie bald neu; bis dahin kann ein zweiter Ausfall Daten kosten.",
