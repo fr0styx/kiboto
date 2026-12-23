@@ -526,10 +526,10 @@ describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & 
     expect(fmBoardCss).toContain('body.phone-shell .fm-head .fm-path-container {');
     expect(fmBoardCss).toContain('body.phone-shell .fm-head .fm-folder-menu-btn {');
     expect(fmBoardCss).toContain('order: 11;');
-    // main.js statically imports initPhoneShell for synchronous zero-CLS reload first paint
+    // main.js boots phone-shell immediately on phone/compact (and on resize) while keeping it off desktop first load
     const mainJs = fs.readFileSync('frontend/src/main.js', 'utf8');
-    expect(mainJs).toContain("import { initPhoneShell } from './components/phone-shell.js';");
-    expect(mainJs).toContain('initPhoneShell();');
+    expect(mainJs).toContain("import('./components/phone-shell.js')");
+    expect(mainJs).toContain('watchPhoneShell(phoneBoot || isCompact());');
 
     // Fixed Light Mode 2.0 sheet scrim (38% ink) and visible grabber (--role-n5)
     expect(sheetCss).not.toContain('--lt-b-000000a6');

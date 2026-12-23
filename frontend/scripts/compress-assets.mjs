@@ -6,7 +6,7 @@ import { join, extname } from 'node:path';
 
 const ROOT = process.argv[2] || 'static';
 const TYPES = new Set(['.js', '.css', '.html', '.svg', '.json', '.map', '.txt', '.webmanifest']);
-const MIN_BYTES = 1024;
+const MIN_BYTES = 256;
 
 function* walk(dir) {
   for (const name of readdirSync(dir)) {

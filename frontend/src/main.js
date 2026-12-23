@@ -18,7 +18,7 @@ import './style.css';
 import { initClientLogger } from './client-logger.js';
 import { startIconizer } from './icons.js';
 import { installDomActions } from './dom-actions.js';
-import { initResponsiveStyles, isPhone } from './device.js';
+import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, initResponsiveStyles, isCompact, isPhone } from './device.js';
 import { installDialogFocusRestore } from './a11y-dialogs.js';
 
 initResponsiveStyles();
@@ -90,13 +90,56 @@ import {
   initScreensaverLazy,
   initVmConsoleDirectStyles,
 } from './direct-loaders.js';
-import { applyDashboardLayout, fetchDashboardLayout, fitMiniPreviewScale } from './components/mini-preview.js';
+// LCD layout & mini-preview stay off the critical boot bundle until LCD mode, drawer, or signed-in desktop needs them
+let _miniPreviewMod = null;
+const loadMiniPreview = () => (_miniPreviewMod ||= import('./components/mini-preview.js'));
+const applyDashboardLayout = () =>
+  loadMiniPreview()
+    .then((m) => m.applyDashboardLayout())
+    .catch(() => {});
+const fetchDashboardLayout = () =>
+  loadMiniPreview()
+    .then((m) => m.fetchDashboardLayout())
+    .catch(() => {});
+const fitMiniPreviewScale = () => {
+  if (!_miniPreviewMod) return;
+  _miniPreviewMod.then((m) => m.fitMiniPreviewScale()).catch(() => {});
+};
 import { initWallpapers, loadWallpapers } from './components/wallpapers.js';
 import { initSetupWizardLauncher } from './components/setup-wizard-gate.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { lazyWindow, prefetchWindow, setFallbackPrefetch, whenTextsReady } from './lazy-windows.js';
 import { arbitrateInitialRoute, initRouter } from './router.js';
-import { initPhoneShell } from './components/phone-shell.js';
+let _phoneShellInit = null;
+function ensurePhoneShell() {
+  if (!_phoneShellInit) {
+    _phoneShellInit = import('./components/phone-shell.js')
+      .then((m) => {
+        m.initPhoneShell();
+        return m;
+      })
+      .catch(() => {
+        _phoneShellInit = null;
+        return null;
+      });
+  }
+  return _phoneShellInit;
+}
+function watchPhoneShell(bootImmediate) {
+  if (bootImmediate) {
+    ensurePhoneShell();
+    return;
+  }
+  if (typeof window === 'undefined' || !window.matchMedia) return;
+  const onEnter = (ev) => {
+    if (ev.matches) ensurePhoneShell();
+  };
+  for (const q of [PHONE_QUERY, COMPACT_QUERY, SHORT_TOUCH_QUERY]) {
+    const mq = window.matchMedia(q);
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onEnter);
+    else if (typeof mq.addListener === 'function') mq.addListener(onEnter);
+  }
+}
 import { warmPhoneApps } from './components/start/start-button.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
 import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu, before its dialog loads
@@ -121,12 +164,14 @@ function loadSettings() {
     .then((m) => {
       m.initSettingsOnce();
       // the drawer's live screen preview follows the dashboard from now on
-      try {
-        applyDashboardLayout();
-        fitMiniPreviewScale();
-      } catch (err) {
-        console.warn('[Kiboto] drawer preview', err);
-      }
+      loadMiniPreview()
+        .then((mp) => {
+          mp.applyDashboardLayout();
+          mp.fitMiniPreviewScale();
+        })
+        .catch((err) => {
+          console.warn('[Kiboto] drawer preview', err);
+        });
       return m;
     });
   return _settingsMod;
@@ -421,7 +466,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Installable app and share-sheet uploads (M1); not on the LCD or a VM console
   if (!state.isLcdDirect && !state.isVmConsoleDirect) {
     import('./pwa.js').then((m) => m.initPwa()).catch(() => {});
-    import('./confirm-link.js').then((m) => m.initConfirmLink()).catch(() => {}); // D1
+    if (window.location.search.includes('confirm-action='))
+      import('./confirm-link.js').then((m) => m.initConfirmLink()).catch(() => {}); // D1
     // back from an app's sign-in (sso-1): Kiboto's sign-in first, then on to the app
     if (window.location.search.includes('sso_return='))
       import('./sso-return.js').then((m) => m.initSsoReturn()).catch(() => {});
@@ -561,7 +607,7 @@ document.addEventListener('DOMContentLoaded', () => {
   import('./components/jobs-centre.js').then((m) => m.initJobsCentre()).catch(() => {});
   initDriveHealthLazy();
   if (!phoneBoot) import('./components/getting-started.js').then((m) => m.initGettingStarted()).catch(() => {});
-  initPhoneShell();
+  watchPhoneShell(phoneBoot || isCompact());
   if (!state.isLcdDirect && !state.isVmConsoleDirect) watchServerBuild(); // offer a reload after an update
   // File Explorer loads on first use, or right after the first paint (B6 first-load budget)
   const ensureFiles = lazyWindow({
@@ -611,9 +657,65 @@ document.addEventListener('DOMContentLoaded', () => {
     openGlobal: 'openContainersManager',
   });
   if (!phoneBoot) {
-    import('./components/desktop-context-menu.js').then((m) => m.initDesktopContextMenu()).catch(() => {});
+    let ctxLoaded = false;
+    const loadContextMenu = (earlyEvent = null) => {
+      if (ctxLoaded) return;
+      ctxLoaded = true;
+      document.removeEventListener('contextmenu', onEarlyContextMenu, true);
+      import('./components/desktop-context-menu.js')
+        .then((m) => {
+          m.initDesktopContextMenu();
+          if (earlyEvent && earlyEvent.target && earlyEvent.defaultPrevented) {
+            const target = /** @type {HTMLElement} */ (earlyEvent.target);
+            const widgetEl = target.closest?.('.desktop-widget');
+            if (!widgetEl && document.getElementById('desktop-context-menu')) {
+              m.showDesktopContextMenu?.(earlyEvent.clientX, earlyEvent.clientY);
+            }
+          }
+        })
+        .catch(() => {
+          ctxLoaded = false;
+        });
+    };
+    const onEarlyContextMenu = (e) => {
+      const target = /** @type {HTMLElement | null} */ (e.target);
+      if (
+        target &&
+        typeof target.closest === 'function' &&
+        !target.closest(
+          'input, textarea, select, [contenteditable="true"], .monaco-editor, #ci-logs-terminal, .terminal, .code-editor, a[href], .desktop-widget, .os-window, .smart-modal-window, .notif-center-window, #os-dock, #os-dock-container, .suite-navbar, .smart-modal-backdrop, .chassis-hero-box, #desktop-ctx-menu, .dock-context-menu, #kb-start'
+        ) &&
+        document.getElementById('desktop-context-menu')
+      ) {
+        e.preventDefault();
+      }
+      loadContextMenu(e);
+    };
+    document.addEventListener('contextmenu', onEarlyContextMenu, true);
+
+    let dndLoaded = false;
+    const loadDragDrop = () => {
+      if (dndLoaded) return;
+      dndLoaded = true;
+      window.removeEventListener('dragenter', onEarlyDragEnter, true);
+      import('./components/desktop-drag-drop.js')
+        .then((m) => m.initDesktopDragAndDrop())
+        .catch(() => {
+          dndLoaded = false;
+        });
+    };
+    const onEarlyDragEnter = () => loadDragDrop();
+    window.addEventListener('dragenter', onEarlyDragEnter, true);
+
+    const onIdleDesktop = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
+    onIdleDesktop(
+      () => {
+        loadContextMenu();
+        loadDragDrop();
+      },
+      { timeout: 2500 }
+    );
     import('./components/kib-buddy.js').then((m) => m.initKibBuddy()).catch(() => {}); // Kib's face in a desktop corner
-    import('./components/desktop-drag-drop.js').then((m) => m.initDesktopDragAndDrop()).catch(() => {});
   }
   initA11y();
 

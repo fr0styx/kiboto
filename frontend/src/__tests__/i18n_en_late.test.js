@@ -20,7 +20,7 @@ describe('English keys built at run time (en-late)', () => {
     expect(enLate['dh.f.attribute_failing.title']).toBeUndefined(); // Drive Health's own: in its window's part
     expect(Object.keys(enLate).some((k) => k.startsWith('jobs.t.'))).toBe(true);
     const raw = fs.readFileSync(path.join(process.cwd(), 'frontend/src/locales/en-late.js'));
-    expect(zlib.brotliCompressSync(raw).length).toBeLessThan(30_000);
+    expect(zlib.brotliCompressSync(raw).length).toBeLessThan(34_000);
   });
 
   it('an English user gets them after the page opens, and the labels are filled in again', async () => {

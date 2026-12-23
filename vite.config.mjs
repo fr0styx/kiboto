@@ -89,6 +89,37 @@ const vendorAsFiles = () => ({
     }
   },
 });
+// Small boot-shared runtime modules grouped into one chunk so HTTP/1.1 first load avoids
+// dozens of tiny parallel requests without pulling lazy feature code into boot.
+const BOOT_CORE_MODULES = new Set([
+  'event-bus.js',
+  'html.js',
+  'motion.js',
+  'dom-watch.js',
+  'device.js',
+  'format.js',
+  'utils.js',
+  'icons.js',
+  'ui/primitives.js',
+  'signed-url.js',
+  'a11y.js',
+  'client-logger.js',
+  'route-access.js',
+  'router.js',
+  'event-view.js',
+  'hide-marks.js',
+  'role-names.js',
+  'stale-build.js',
+  'api.js',
+  'components/session.js',
+  'account-desktop-prefs.js',
+  'management-dom.js',
+  'components/setup-wizard-gate.js',
+  'components/first-password.js',
+  'passkeys-check.js',
+  'file-preview-loader.js',
+]);
+
 export default defineConfig({
   root: 'frontend',
   // emoji in index.html and the window templates become icons at build time (PERF-8)
@@ -129,6 +160,11 @@ export default defineConfig({
           }
           if (id.includes('frontend/src/i18n.js')) {
             return 'app-i18n';
+          }
+          const norm = id.replaceAll('\\', '/');
+          const idx = norm.indexOf('/frontend/src/');
+          if (idx !== -1 && BOOT_CORE_MODULES.has(norm.slice(idx + 14))) {
+            return 'boot-core';
           }
         },
       },
