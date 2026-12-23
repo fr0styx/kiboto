@@ -390,5 +390,9 @@
   "fr-kibpaper": 950,
   "fr-startkeep": 700,
   "es-kibpaper": 850,
-  "es-startkeep": 550
+  "es-startkeep": 550,
+  "de-secfix": 1180,
+  "zh-secfix": 1000,
+  "fr-secfix": 1180,
+  "es-secfix": 1070
 }

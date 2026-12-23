@@ -724,7 +724,10 @@ export function openContainersManager(opts = {}) {
   showView(opts);
   if (typeof window !== 'undefined' && window.location.hash.startsWith('#/apps'))
     mirrorRouteHash('containers', window.location.hash);
-  if (light) return;
+  if (light) {
+    if (opts.update) updateByName(String(opts.update));
+    return;
+  }
 
   if (window.DockManager) {
     if (!window.DockManager.windows['containers']?.el) {
@@ -757,6 +760,7 @@ export function openContainersManager(opts = {}) {
   if (family && !_cwListDrawn) family.hidden = true;
   startCwAutoRefresh();
   const listed = loadContainersData();
+  if (opts.update) Promise.resolve(listed).then(() => updateByName(String(opts.update)));
   if (!_cwCatalogApps.length) setTimeout(prefetchCwCatalog, 2000); // logos, wiring; not needed for the first paint
   // folders, pins and the person's order; notes come with the same server (hidden without them)
   const laidOut = loadLayout().then((ok) => {
@@ -770,6 +774,14 @@ export function openContainersManager(opts = {}) {
   if (canManageApps()) refreshAsks(); // requests for apps wait for whoever installs them
   if (opts.view === 'family') openFamily(containersWindow, opts.part); // from People's link rows (SET-19)
   if (opts.view === 'catalog' && opts.search) presetCwCatalogSearch(opts.search); // the HTTPS guide (SET-25)
+}
+
+/** Security's suggested fixes (later-security): an app's own update, as its row's Update (the same
+ *  question first, the same safe update); nothing when the app is not listed. */
+function updateByName(name) {
+  const c = _cwContainersList.find((x) => x.name === name);
+  if (c) cwContainerAct('update-single', c.id, c.name);
+  else showToast(t('toast.update_failed', 'Update failed: {error}', { error: name }), 'error');
 }
 
 /** Looks for new versions now (Installed's "Check for updates", Updates' "Check now"). */

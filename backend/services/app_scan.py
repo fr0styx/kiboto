@@ -143,6 +143,8 @@ def parse_report(report: dict[str, Any]) -> dict[str, Any]:
                 "fixed": str(v.get("FixedVersion") or ""),
                 "severity": sev if sev in SEVERITIES else "UNKNOWN",
                 "title": str(v.get("Title") or "")[:200],
+                # Trivy's own word on the finding ("fixed", "affected", "will_not_fix", "not_affected"...)
+                "status": str(v.get("Status") or "")[:40],
             }
             if f["id"]:
                 seen.setdefault((f["id"], f["pkg"], f["installed"]), f)
@@ -228,7 +230,42 @@ def match_image(image_id: str) -> dict[str, Any]:
         found = parse_report(trivy.match(image_id))
     except (trivy.TrivyError, OSError, docker_client.DockerError) as e:
         return _write(image_id, error=str(e)[:300])
+    found["findings"] = first_seen(found["findings"])
     return _write(image_id, **found, matched_at=time.time(), db_built_at=trivy.db_built_at(), error="")
+
+
+def _seen_path() -> str:
+    return trivy.sub("seen.json")
+
+
+def first_seen(findings: list[dict[str, Any]], now: float | None = None) -> list[dict[str, Any]]:
+    """The findings with the time Kiboto first saw each (weakness, package) in any app's image, kept
+    in the scan's folder: "no fix yet upstream" says since when (later-security)."""
+    when = time.time() if now is None else now
+    os.makedirs(trivy.DIR, exist_ok=True)
+    with locked_json(_seen_path()):
+        seen = read_json(_seen_path(), {})
+        seen = seen if isinstance(seen, dict) else {}
+        out = []
+        for f in findings:
+            key = f"{f.get('id')}|{f.get('pkg')}"
+            if not isinstance(seen.get(key), (int, float)):
+                seen[key] = when
+            out.append({**f, "first_seen": seen[key]})
+        atomic_write_json(_seen_path(), seen)
+    return out
+
+
+def _forget_seen(records: list[dict[str, Any]]) -> None:
+    """Drops first-seen times of findings no app's image has any more."""
+    keep = {f"{f.get('id')}|{f.get('pkg')}" for rec in records for f in rec.get("findings") or []}
+    with locked_json(_seen_path()):
+        seen = read_json(_seen_path(), None)
+        if not isinstance(seen, dict):
+            return
+        left = {k: v for k, v in seen.items() if k in keep}
+        if len(left) != len(seen):
+            atomic_write_json(_seen_path(), left)
 
 
 def prune(apps: dict[str, dict[str, Any]]) -> None:
@@ -245,6 +282,7 @@ def prune(apps: dict[str, dict[str, Any]]) -> None:
             for path in (os.path.join(folder, name), os.path.join(trivy.sub("sbom"), f"{hexid}.cdx.json")):
                 with contextlib.suppress(FileNotFoundError):
                     os.unlink(path)
+    _forget_seen([r for r in (record(i) for i in apps) if r])
     _BADGES["at"] = 0.0
 
 

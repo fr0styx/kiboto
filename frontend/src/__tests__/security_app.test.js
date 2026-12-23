@@ -623,6 +623,51 @@ describe('security-app', () => {
     expect(win.querySelector('.kb-datatable-wrap .kb-datatable')).not.toBeNull();
   });
 
+  it('shows suggested fixes under the container scan only while it is on, read again after each summary (later-security)', async () => {
+    const summary = sampleSummary();
+    summary.hardware.app_scan = { on: true, pinned: true, job: null, apps: [], last_error: '' };
+    const fixes = {
+      on: true,
+      days: 90,
+      apps: [
+        {
+          name: 'photos-server',
+          image: 'photos:1.118.2',
+          worst: 'HIGH',
+          total: 1,
+          fixed: 1,
+          serious: 1,
+          update: { state: 'none', facts: null },
+          suggestions: [{ kind: 'update', fixes: 1, of: 1, update: 'none' }],
+          findings: [],
+          more: 1,
+          dismissed: [],
+        },
+      ],
+    };
+    apiGet.mockImplementation((url) => Promise.resolve(url === '/api/security-hub/app-fixes' ? fixes : summary));
+    await openSecurityApp();
+    const win = document.getElementById(WIN_ID);
+    await waitIdle(win);
+    expect(apiGet).not.toHaveBeenCalledWith('/api/security-hub/app-fixes'); // not before its tab is shown
+    win.querySelector('#sechub-tab-hardware').click();
+    await vi.waitFor(() => expect(win.querySelector('#sechub-fixes-root .secfix-card')).not.toBeNull());
+    expect(win.querySelector('#sechub-fixes-root').textContent).toContain('Fixed upstream: 1 of 1');
+    const reads = () => apiGet.mock.calls.filter(([u]) => u === '/api/security-hub/app-fixes').length;
+    expect(reads()).toBe(1);
+    win.querySelector('#sechub-tab-overview').click();
+    win.querySelector('#sechub-tab-hardware').click(); // drawn again from what it has
+    expect(win.querySelector('#sechub-fixes-root .secfix-card')).not.toBeNull();
+    expect(reads()).toBe(1);
+    win.querySelector('[data-sh-act="refresh"]').click();
+    await waitIdle(win);
+    await vi.waitFor(() => expect(reads()).toBe(2));
+    summary.hardware.app_scan.on = false;
+    win.querySelector('[data-sh-act="refresh"]').click();
+    await waitIdle(win);
+    expect(win.querySelector('#sechub-fixes-root')).toBeNull();
+  });
+
   it('renders calm healthy verdict, clean empty states, light mode, phone mode, and German copy with 0 axe violations', async () => {
     const healthySummary = {
       posture: { status: 'ok', score: 100, grade: 'A', attention_count: 0, evaluated_at: 1734400000 },

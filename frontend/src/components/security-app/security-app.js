@@ -52,6 +52,10 @@ let _loading = false;
 let _busy = false;
 let _errorMsg = '';
 let _loadSeq = 0;
+/** Suggested fixes (later-security): components/security-app/app-fixes.js once imported, and how many
+ *  summaries were read (the card reads its list again after each). @type {any} */
+let _fixesMod = null;
+let _summaryStamp = 0;
 let _portFilter = 'all';
 let _blockFilter = 'all';
 let _blockSearch = '';
@@ -2645,6 +2649,8 @@ function renderHardwareTab() {
       }
     </section>
 
+    ${ascan.on ? html`<div id="sechub-fixes-root"></div>` : ''}
+
     <section class="sechub-card" aria-label="${t('sechub.ai_exposure_title', 'AI Runtime Exposure')}">
       <div class="sechub-card-head">
         <h3 class="sechub-card-title">${t('sechub.ai_exposure_title', 'AI Runtime Exposure')}</h3>
@@ -2708,6 +2714,25 @@ function renderPanel(win) {
       ${body}
     </div>
   `);
+  mountFixes(win);
+}
+
+/** Suggested fixes under the container scan (later-security): its own module, words and sheet, loaded
+ *  the first time the slot is drawn; it reads its list again after each summary. */
+function mountFixes(win) {
+  const slot = /** @type {HTMLElement | null} */ (win.querySelector('#sechub-fixes-root'));
+  if (!slot) return;
+  if (_fixesMod) {
+    _fixesMod.mount(slot, _summaryStamp);
+    return;
+  }
+  import('./app-fixes.js')
+    .then((m) => {
+      _fixesMod = m;
+      const now = /** @type {HTMLElement | null} */ (win.querySelector('#sechub-fixes-root'));
+      if (now) m.mount(now, _summaryStamp);
+    })
+    .catch(() => {});
 }
 
 function renderAll() {
@@ -2727,6 +2752,7 @@ async function loadSummary() {
     if (seq !== _loadSeq || !isOpen()) return;
     _data = res;
     _errorMsg = '';
+    _summaryStamp += 1;
     KibotoEventBus.emit('security:badge-refresh');
   } catch (err) {
     if (seq !== _loadSeq || !isOpen()) return;

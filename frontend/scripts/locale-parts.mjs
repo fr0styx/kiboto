@@ -46,6 +46,8 @@ export const PARTS = {
   // the Settings window's markup is put in the page by management-dom.js, which waits for these words first
   settings: ['src/components/management.js', 'src/windows/management-window.html'],
   security: ['src/components/security-app/security-app.js'],
+  // Security's suggested fixes from the container scan (later-security): words of their own
+  secfix: ['src/components/security-app/app-fixes.js'],
   terminal: ['src/components/terminal-app/terminal-app.js'],
   contacts: ['src/components/contacts-app/contacts-app.js'],
   // Use a photo from Photos in a contact's edit form (later-contacts): opened there, with words of its own

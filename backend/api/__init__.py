@@ -14,6 +14,7 @@ from backend.api.app_access import router as app_access_router
 from backend.api.app_center import router as app_center_router
 from backend.api.app_git import router as app_git_router
 from backend.api.app_scan import router as app_scan_router
+from backend.api.app_scan_fixes import router as app_scan_fixes_router
 from backend.api.app_use import router as app_use_router
 from backend.api.app_widgets import router as app_widgets_router
 from backend.api.auth import router as auth_router
@@ -251,6 +252,7 @@ api_router.include_router(family_signin_router)  # NFEAT-6
 api_router.include_router(sso_provider_router)  # Kiboto's own sign-in for apps (OpenID Connect provider, sso-1)
 api_router.include_router(malware_scan_router)  # NFEAT-11
 api_router.include_router(app_scan_router)  # ADR 0009: known weaknesses in app images
+api_router.include_router(app_scan_fixes_router)  # later-security: suggested fixes from the scan
 api_router.include_router(home_assistant_router)  # RES-5
 api_router.include_router(hw_helper_router)
 api_router.include_router(sftp_router)
@@ -342,6 +344,7 @@ __all__ = [
     "sso_provider_router",
     "malware_scan_router",
     "app_scan_router",
+    "app_scan_fixes_router",
     "home_assistant_router",
     "sftp_router",
     "vms_router",

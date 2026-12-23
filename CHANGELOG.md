@@ -326,6 +326,8 @@ Kib: a Paperwork view, off until a person turns it on in Kib's settings. It list
 
 Settings › Updates: Keep Kiboto's start page in browsers, off until an administrator turns it on. Browsers then open Kiboto at once from the copy they keep and show a clear This Kiboto can't be reached page with Try again when it doesn't answer, instead of the browser's error. Only the start page and its files are kept, never answers or files; a new version takes over at the next load with the usual notice, and the copy goes at sign-out, when the switch is turned off, and in a browser opened with ?nosw.
 
+Security: Apps & Hardware suggests what to do about each app's findings from the container scan, most serious first: how many a newer image fixes (Update asks first, as in App Center), which ones the scanner says the app is not affected by, and which have no fix yet and since when. Administrators can set a finding aside for 90 days with a reason, written in Activity. Nothing changes an app by itself.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

@@ -12411,6 +12411,41 @@
     "title": "DiskWakeResponseDetail",
     "type": "object"
    },
+   "DismissIn": {
+    "properties": {
+     "app": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "App",
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+     },
+     "pkg": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Pkg",
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app",
+     "id",
+     "reason"
+    ],
+    "title": "DismissIn",
+    "type": "object"
+   },
    "DismissPendingIngestResponse": {
     "additionalProperties": true,
     "description": "POST /copy/dismiss-ingest",
@@ -16650,6 +16685,34 @@
      }
     },
     "title": "FilesView",
+    "type": "object"
+   },
+   "FindingIn": {
+    "properties": {
+     "app": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "App",
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+     },
+     "pkg": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Pkg",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app",
+     "id"
+    ],
+    "title": "FindingIn",
     "type": "object"
    },
    "FirewallIn": {
@@ -150490,6 +150553,131 @@
     },
     "x-required-scopes": [
      "users:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/app-fixes": {
+   "get": {
+    "description": "Every app with findings, worst severity first: what a newer image can fix (and whether the\nupdate check found one), what the scanner marks as not affecting the app, what has no fix yet and\nsince when, its findings and the ones set aside.",
+    "operationId": "get_app_fixes_api_v1_security_hub_app_fixes_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get App Fixes Api V1 Security Hub App Fixes Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get App Fixes",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/app-fixes/dismiss": {
+   "post": {
+    "description": "Sets one finding of one app aside for 90 days; the reason is required.",
+    "operationId": "post_app_fix_dismiss_api_v1_security_hub_app_fixes_dismiss_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DismissIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post App Fix Dismiss Api V1 Security Hub App Fixes Dismiss Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Fix Dismiss",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/app-fixes/restore": {
+   "post": {
+    "description": "Shows a dismissed finding again.",
+    "operationId": "post_app_fix_restore_api_v1_security_hub_app_fixes_restore_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FindingIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post App Fix Restore Api V1 Security Hub App Fixes Restore Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Fix Restore",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
      "system:config"
     ]
    }

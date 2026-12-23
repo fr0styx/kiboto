@@ -1,0 +1,45 @@
+/* Security › Apps & Hardware › Suggested fixes (later-security): one box per app, loaded with its module */
+.secfix-app {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-8);
+  background: var(--kb-glaze-4);
+  min-width: 0;
+}
+
+.secfix-app-head,
+.secfix-id-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.secfix-app .sechub-details-body {
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.secfix-app > p {
+  margin: 0;
+}
+
+/* the dismiss question's reason box: the page's letters, not the code font the prompt box has */
+#confirm-toast-modal .pmt-area.secfix-reason {
+  font-family: inherit;
+}
+
+/* phones: each button takes the row's width under its words (the hub's own rules give it 44px) */
+@container sechub (max-width: 560px) {
+  .secfix-row {
+    flex-wrap: wrap;
+  }
+
+  .secfix-row .secfix-act {
+    width: 100%;
+  }
+}
