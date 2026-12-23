@@ -14,7 +14,8 @@ import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.
 import { html } from '../../html.js';
 import { formatDate } from '../../format.js';
 import { api } from '../../api.js';
-import { showToast } from '../../toast.js';
+import { showDangerConfirm, showToast } from '../../toast.js';
+import { canOpen, currentUser } from '../../route-access.js';
 import { makeDraggable, bringToFront } from '../dock.js';
 import { getActiveCountry, getHolidaysForYear } from '../widgets.js';
 import { icon } from './cal-icons.js';
@@ -22,6 +23,8 @@ import {
   DAY_RE,
   HOUR_PX,
   addDays,
+  calName,
+  colourClass,
   dateOf,
   dayLong,
   keyOf,
@@ -227,15 +230,24 @@ function phoneHtml() {
     state.layer === 'search'
       ? html`<div class="calx-phfind"><label class="calx-search">${icon('search')}<input type="search" data-calx-q value="${state.q}" placeholder="${t('calx.search', 'Search events and tasks')}" aria-label="${t('calx.search', 'Search events and tasks')}" data-i18n-aria-label="calx.search" autocomplete="off" /></label><div class="calx-results" data-calx-results hidden></div></div>`
       : '';
+  const calChips = (state.data?.calendars || []).map((c) => {
+    const shown = !state.hidden.has(c.id);
+    return html`<button type="button" class="calx-phcal${shown ? ' is-on' : ''}" data-calx-show="${c.id}" aria-pressed="${shown ? 'true' : 'false'}"><i class="calx-dot ${colourClass(c.colour)}" aria-hidden="true"></i><span>${calName(c)}</span></button>`;
+  });
   return html`<div class="calx-ph">
     <div class="calx-phtop"><h2>${title()}</h2>
       <button type="button" class="calx-round" data-calx="ph-search" aria-label="${t('calx.search', 'Search events and tasks')}" data-i18n-aria-label="calx.search" aria-pressed="${state.layer === 'search' ? 'true' : 'false'}">${icon('search')}</button>
       <button type="button" class="calx-round" data-calx="settings" aria-label="${t('calx.cals_settings', 'Calendars and settings')}" data-i18n-aria-label="calx.cals_settings">${icon('sliders')}</button></div>
     ${find}
+    ${calChips.length ? html`<div class="calx-phcals" role="group" aria-label="${t('calx.calendars', 'Calendars')}">${calChips}</div>` : ''}
     <div class="calx-phmonth"><strong>${monthName(state.day)}</strong>
       <button type="button" class="calx-round is-flat" data-calx="prev" aria-label="${t('calx.prev_week', 'Week before')}" data-i18n-aria-label="calx.prev_week">${icon('left')}</button>
       <button type="button" class="calx-round is-flat" data-calx="next" aria-label="${t('calx.next_week', 'Week after')}" data-i18n-aria-label="calx.next_week">${icon('right')}</button></div>
     <div class="calx-strip" role="group" aria-label="${t('calx.this_week', 'This week')}" data-i18n-aria-label="calx.this_week">${strip}</div>
+    <form class="calx-phtask" data-calx-taskform>
+      <input class="calx-in" name="title" maxlength="256" placeholder="${t('calx.add_task_ph', 'Add a task…')}" aria-label="${t('calx.add_task_ph', 'Add a task…')}" />
+      <button type="submit" class="calx-btn is-sm">${t('calx.add', 'Add')}</button>
+    </form>
     <div class="calx-agenda" data-calx-main>${agendaHtml(state, state.day, 7, k)}</div>
     <div class="calx-phbanner">${icon('phone')}<span>${t('calx.ph_banner', 'Want these in this phone’s own calendar app, with its alerts?')}</span><button type="button" class="calx-link" data-calx="phones">${t('calx.set_up', 'Set up')}</button></div>
     <button type="button" class="calx-fab" data-calx="new" aria-label="${t('calx.new_event', 'New event')}" data-i18n-aria-label="calx.new_event">${icon('plus')}</button>
@@ -580,7 +592,14 @@ async function onSettingsClick(el, act) {
     S.ui.form = '';
     return render();
   }
-  if (act === 'export') return S.exportIcs();
+  if (act === 'export') {
+    const sel = /** @type {HTMLSelectElement | null} */ ($('[data-calx-export-cal]'));
+    return S.exportIcs(sel?.value || '');
+  }
+  if (act === 'import-ics') {
+    /** @type {HTMLInputElement | null} */ ($('[data-calx-import-file]'))?.click();
+    return undefined;
+  }
   if (act === 'office-copy') return (await S.copyOffice(el.closest('[data-calx]'))) ? load() : undefined;
   const phoneBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calx-phone]'));
   if (phoneBtn) {
@@ -608,21 +627,68 @@ async function onSettingsClick(el, act) {
     if (await S.savePref(state, pref.dataset.calxPref || '', value)) render();
     return undefined;
   }
+  const ownDel = /** @type {HTMLElement | null} */ (el.closest('[data-calx-delown]'));
+  if (ownDel) {
+    const calId = ownDel.dataset.calxDelown || '';
+    const name = ownDel.dataset.calxCalname || t('calx.calendar', 'this calendar');
+    showDangerConfirm(
+      t('calx.delete_cal_title', 'Delete calendar?'),
+      t('calx.delete_cal_msg', 'Delete "{name}"? Its events stay in Recently deleted for 30 days.', { name }),
+      async () => {
+        try {
+          await api.delete(`/api/calendar/calendars/${encodeURIComponent(calId)}`);
+          showToast(
+            t('calx.cal_deleted', 'Calendar deleted. Its events stay in Recently deleted for 30 days.'),
+            'info'
+          );
+          S.ui.form = '';
+          await load();
+        } catch (err) {
+          showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+        }
+      }
+    );
+    return undefined;
+  }
   const feed = /** @type {HTMLElement | null} */ (el.closest('[data-calx-delfeed]'));
   if (feed) {
-    await api.delete(`/api/calendar/feeds/${encodeURIComponent(feed.dataset.calxDelfeed || '')}`).catch(() => null);
-    return load();
+    const feedId = feed.dataset.calxDelfeed || '';
+    const fObj = (state.feedList || []).find((x) => x.id === feedId);
+    showDangerConfirm(
+      t('calx.remove_feed_title', 'Remove subscribed link?'),
+      t('calx.remove_feed_msg', 'Remove "{name}" from your calendars?', { name: fObj?.name || feedId }),
+      async () => {
+        try {
+          await api.delete(`/api/calendar/feeds/${encodeURIComponent(feedId)}`);
+          await load();
+        } catch (err) {
+          showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+        }
+      }
+    );
+    return undefined;
   }
   const shared = /** @type {HTMLElement | null} */ (el.closest('[data-calx-delshared]'));
   if (shared) {
-    try {
-      await api.delete(`/api/calendar/shared/${encodeURIComponent(shared.dataset.calxDelshared || '')}`);
-    } catch (err) {
-      showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
-    }
-    S.ui.form = '';
-    await S.loadHousehold(state);
-    return load();
+    const calId = shared.dataset.calxDelshared || '';
+    const cObj = (S.ui.household?.calendars || []).find((x) => x.id === calId);
+    showDangerConfirm(
+      t('calx.delete_shared_title', 'Delete shared calendar?'),
+      t('calx.delete_shared_msg', 'Delete "{name}"? Its events stay in Recently deleted for 30 days.', {
+        name: cObj?.name || calId,
+      }),
+      async () => {
+        try {
+          await api.delete(`/api/calendar/shared/${encodeURIComponent(calId)}`);
+          S.ui.form = '';
+          await S.loadHousehold(state);
+          await load();
+        } catch (err) {
+          showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+        }
+      }
+    );
+    return undefined;
   }
   return undefined;
 }
@@ -754,8 +820,18 @@ function onInput(ev) {
   }
 }
 
-function onChange(ev) {
+async function onChange(ev) {
   const el = /** @type {HTMLElement} */ (ev.target);
+  if (el.hasAttribute('data-calx-import-file')) {
+    const input = /** @type {HTMLInputElement} */ (el);
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const calSel = /** @type {HTMLSelectElement | null} */ ($('[data-calx-import-cal]'));
+    const text = await file.text();
+    if (await S.importIcsText(text, calSel?.value || '')) await load();
+    return;
+  }
   if (el.dataset.calxField && state.layer === 'editor') {
     if (E.readField(el)) renderLayer();
     return;
@@ -821,11 +897,19 @@ export function closeCalendarApp() {
   hide('close');
   clearInterval(liveTimer);
   liveTimer = 0;
+  clearTimeout(searchTimer);
+  searchTimer = 0;
   w.remove(); // the next open reads everything again
   state.data = null;
   state.layer = '';
   state.menu = null;
   state.page = 'main';
+  state.q = '';
+  state.hidden = new Set();
+  state.feedList = [];
+  state.settingsTab = 'me';
+  S.ui.form = '';
+  S.ui.find = '';
   E.draft.form = null;
   F.closePick();
 }
@@ -853,6 +937,17 @@ function ensureWindow() {
   w.addEventListener('change', onChange);
   w.addEventListener('keydown', onKey);
   w.addEventListener('contextmenu', onContext);
+  w.addEventListener('dragover', (ev) => {
+    if (ev.dataTransfer?.types?.includes('Files')) ev.preventDefault();
+  });
+  w.addEventListener('drop', async (ev) => {
+    const files = Array.from(ev.dataTransfer?.files || []);
+    const icsFile = files.find((f) => f.name.toLowerCase().endsWith('.ics') || f.type === 'text/calendar');
+    if (!icsFile) return;
+    ev.preventDefault();
+    const text = await icsFile.text();
+    if (await S.importIcsText(text)) await load();
+  });
   // the phone's own Back: the drawer, then Settings, then the window
   /** @type {any} */ (w).pageBack = () => {
     if (F.pick.open) {
@@ -877,12 +972,40 @@ function ensureWindow() {
   return w;
 }
 
+async function importIcsFromNasPath(importPath) {
+  if (!importPath) return;
+  try {
+    const res = await api.post('/api/calendar/import-file', { path: String(importPath) });
+    const evCount = Number(res?.events || 0);
+    const taskCount = Number(res?.tasks || 0);
+    if (evCount || taskCount) {
+      showToast(
+        t(
+          'calx.import_done',
+          'Imported {events, plural, one {# event} other {# events}} and {tasks, plural, one {# task} other {# tasks}}.',
+          { events: evCount, tasks: taskCount }
+        ),
+        'success'
+      );
+    } else if (Number(res?.already || 0)) {
+      showToast(t('calx.import_already', 'Those events are already in this calendar.'), 'info');
+    } else {
+      showToast(t('calx.import_none', 'No events or tasks were found in that .ics file.'), 'warning');
+    }
+    await load();
+  } catch (err) {
+    showToast(err?.message || t('calx.import_failed', 'Could not import .ics file.'), 'error');
+  }
+}
+
 /**
  * Opens Calendar (or brings it forward), at a day when one is given (a reminder's link, a day
- * clicked on the desktop widget), or at its Settings.
- * @param {{ day?: string, view?: string }} [opts]
+ * clicked on the desktop widget), at its Settings, or importing an `.ics` file from Files.
+ * @param {{ day?: string, view?: string, importPath?: string }} [opts]
  */
 export function openCalendarApp(opts = {}) {
+  const user = currentUser();
+  if (user && !canOpen('calendar', user)) return null;
   const fresh = !win();
   const w = ensureWindow();
   const d = dm();
@@ -914,6 +1037,9 @@ export function openCalendarApp(opts = {}) {
   // a phone's link to a file on an event (#/calendar/f<id>): the file opens over Calendar
   const link = String(opts?.day || '');
   if (FILE_LINK.test(link)) ready.then(() => F.openLinked(link.slice(1)));
+  if (typeof opts?.importPath === 'string' && opts.importPath.trim()) {
+    ready.then(() => importIcsFromNasPath(opts.importPath.trim()));
+  }
   return w;
 }
 setStateHooks(DOCK_ID, {

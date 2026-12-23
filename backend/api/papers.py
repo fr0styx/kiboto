@@ -130,6 +130,12 @@ class PaperRotateRequest(BaseModel):
     angle: Literal[90, 180, 270] = 90
 
 
+class PaperImportFileRequest(BaseModel):
+    path: str = Field(..., min_length=1, max_length=4096)
+    scope: ScopeValue = "personal"
+    allow_duplicate: bool = False
+
+
 class PaperMergeRequest(BaseModel):
     paper_ids: list[str] = Field(..., min_length=2, max_length=20)
     title: str = Field(default="Merged document", min_length=1, max_length=160)
@@ -554,6 +560,8 @@ async def list_papers(
     expiring_days: Annotated[int, Query(ge=1, le=3650)] = 90,
     sort: SortField = "",
     order: SortOrder = "desc",
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """Lists and searches papers from the system-disk SQLite/FTS5 index without waking drives."""
@@ -575,6 +583,8 @@ async def list_papers(
                 expiring_days=expiring_days,
                 sort=sort,
                 order=order,
+                limit=limit,
+                offset=offset,
             )
         except store.PapersError as exc:
             raise _map_err(exc) from exc
@@ -647,6 +657,59 @@ async def upload_paper(
     return await asyncio.to_thread(_run)
 
 
+@router.post("/import-file", status_code=201, dependencies=[WRITE])
+async def import_paper_from_file(
+    req: PaperImportFileRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Imports an existing readable file from the NAS into Papers without round-tripping through the browser."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        from backend.config import ALLOWED_BROWSE_ROOTS
+        from backend.fsutil import no_link_below, resolve_within
+        from backend.services.path_access import check_user_path_access
+
+        if os.path.islink(req.path):
+            raise HTTPException(status_code=400, detail="Symbolic links are not allowed.")
+        resolved = resolve_within(req.path, ALLOWED_BROWSE_ROOTS)
+        if not resolved:
+            raise HTTPException(status_code=403, detail="Path is outside allowed folders.")
+        matched_root = next((r for r in ALLOWED_BROWSE_ROOTS if resolve_within(req.path, [r]) == resolved), None)
+        if not matched_root or not no_link_below(matched_root, req.path):
+            raise HTTPException(status_code=400, detail="Symbolic links are not allowed.")
+        check_user_path_access(resolved, principal, write=False)
+        if not os.path.isfile(resolved):
+            raise HTTPException(status_code=404, detail="File not found.")
+        try:
+            size = os.path.getsize(resolved)
+        except OSError as exc:
+            raise HTTPException(status_code=404, detail="File not found.") from exc
+        if size > proc.MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="File exceeds the 25 MB upload limit.")
+        try:
+            with open(resolved, "rb") as fh:
+                content = fh.read(proc.MAX_UPLOAD_BYTES + 1)
+        except OSError as exc:
+            raise HTTPException(status_code=404, detail="File could not be read.") from exc
+        if len(content) > proc.MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="File exceeds the 25 MB upload limit.")
+        try:
+            paper, auto_filed = store.upload_paper(
+                who,
+                filename=os.path.basename(resolved),
+                content=content,
+                scope=req.scope,
+                allow_duplicate=req.allow_duplicate,
+                principal=principal,
+            )
+            return {"paper": paper, "auto_filed": auto_filed}
+        except store.PapersError as exc:
+            raise _map_err(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
 @router.post("/merge", status_code=201, dependencies=[WRITE])
 async def merge_papers(
     req: PaperMergeRequest,
@@ -699,7 +762,7 @@ async def update_paper(
 
     def _run() -> dict[str, Any]:
         try:
-            return {"paper": store.update_paper(who, paper_id, updates)}
+            return {"paper": store.update_paper(who, paper_id, updates, principal=principal)}
         except store.PapersError as exc:
             raise _map_err(exc) from exc
 
@@ -803,7 +866,11 @@ async def download_paper(
         "Cache-Control": "private, no-store",
     }
     if inline:
-        headers["Content-Security-Policy"] = "sandbox"
+        mime_l = (mime or "").lower().split(";", 1)[0].strip()
+        if mime_l == "application/pdf" or (mime_l.startswith("image/") and mime_l != "image/svg+xml"):
+            headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'self'; object-src 'self'"
+        else:
+            headers["Content-Security-Policy"] = "sandbox"
     return FileResponse(path=path, media_type=mime, headers=headers)
 
 

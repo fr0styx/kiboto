@@ -14,7 +14,7 @@ import { loadTexts, t } from '../../i18n.js';
 import { watchSideScroll } from '../../side-scroll.js';
 import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { formatDate } from '../../format.js';
-import { showToast } from '../../toast.js';
+import { showDangerConfirm, showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { canOpen, currentUser } from '../../route-access.js';
@@ -122,6 +122,14 @@ let _renamingGroup = '';
 let _bdayDays = 60;
 /** @type {(() => void) | null} */
 let _unwatchChips = null;
+/** @type {{ imported: number, skipped: number, errors: number, truncated: boolean, totalFound: number } | null} */
+let _importBanner = null;
+/** @type {any} */
+let _phoneSync = null;
+let _phoneSyncForm = false;
+/** @type {{ name: string, password: string } | null} */
+let _phoneSyncMade = null;
+let _phoneSyncSeq = 0;
 
 function isOpen() {
   return Boolean(document.getElementById(WIN_ID));
@@ -326,21 +334,44 @@ function estimateDuplicateCount() {
   const editable = new Set(targetEditableBooks());
   /** @type {Map<string, Set<string>>} */
   const buckets = new Map();
+  /** @type {Map<string, string>} */
+  const parent = new Map();
+  const find = (x) => {
+    let cur = x;
+    while ((parent.get(cur) || cur) !== cur) {
+      const p = parent.get(cur) || cur;
+      parent.set(cur, parent.get(p) || p);
+      cur = p;
+    }
+    return cur;
+  };
+  const union = (a, b) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(rb, ra);
+  };
   const addKey = (bk, key, cardName) => {
     const full = `${bk}:${key}`;
+    const node = `${bk}:${cardName}`;
     let set = buckets.get(full);
     if (!set) {
       set = new Set();
       buckets.set(full, set);
     }
-    set.add(cardName);
+    for (const other of set) {
+      if (!parent.has(other)) parent.set(other, other);
+      if (!parent.has(node)) parent.set(node, node);
+      union(other, node);
+    }
+    set.add(node);
   };
   for (const c of contacts) {
     if (!editable.has(c.book)) continue;
     const fn = String(c.fn || '')
       .trim()
-      .toLowerCase();
-    if (fn) addKey(c.book, `n:${fn}`, c.name);
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+    if (fn && fn !== 'unnamed') addKey(c.book, `n:${fn}`, c.name);
     for (const em of c.emails || []) {
       const v = String(em.value || '')
         .trim()
@@ -349,15 +380,20 @@ function estimateDuplicateCount() {
     }
     for (const p of c.phones || []) {
       const digits = String(p.value || '').replace(/\D+/g, '');
-      if (digits.length >= 7) addKey(c.book, `p:${digits.slice(-9)}`, c.name);
+      if (digits.length >= 7) addKey(c.book, `p:${digits.slice(-10)}`, c.name);
     }
   }
-  /** @type {Set<string>} */
-  const dupPairs = new Set();
-  for (const [k, names] of buckets.entries()) {
-    if (names.size > 1) dupPairs.add(`${k.split(':')[0]}:${[...names].sort().join('|')}`);
+  /** @type {Map<string, number>} */
+  const clusterSizes = new Map();
+  for (const node of parent.keys()) {
+    const root = find(node);
+    clusterSizes.set(root, (clusterSizes.get(root) || 0) + 1);
   }
-  return dupPairs.size;
+  let count = 0;
+  for (const sz of clusterSizes.values()) {
+    if (sz >= 2) count += 1;
+  }
+  return count;
 }
 
 function sortKeyOf(c) {
@@ -378,6 +414,7 @@ function alphaBucketOf(c) {
 function filteredContacts() {
   const list = Array.isArray(_overview?.contacts) ? _overview.contacts : [];
   const q = _search.trim().toLowerCase();
+  const qDigits = q.replace(/\D+/g, '');
   const g = _groupFilter.trim().toLowerCase();
   const matched = list.filter((c) => {
     if (_bookFilter !== 'all' && c.book !== _bookFilter) return false;
@@ -398,7 +435,15 @@ function filteredContacts() {
     ]
       .join(' ')
       .toLowerCase();
-    return hay.includes(q);
+    if (hay.includes(q)) return true;
+    if (qDigits.length >= 3) {
+      return (c.phones || []).some((p) =>
+        String(p.value || '')
+          .replace(/\D+/g, '')
+          .includes(qDigits)
+      );
+    }
+    return false;
   });
   return [...matched].sort((a, b) => sortKeyOf(a).localeCompare(sortKeyOf(b), undefined, { sensitivity: 'base' }));
 }
@@ -485,15 +530,34 @@ function triggerVcardDownload(text, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function downloadSingleVcard(c) {
-  const text = buildSingleVcard(c);
+async function downloadSingleVcard(c) {
   const slug =
     String(c.fn || 'contact')
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'contact';
-  triggerVcardDownload(text, `${slug}.vcf`);
+  const filename = `${slug}.vcf`;
+  try {
+    if (typeof api.downloadBlob === 'function') {
+      await api.downloadBlob('/api/contacts/export-selected?raw=1', filename, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [{ book: c.book, name: c.name }] }),
+      });
+      return;
+    }
+    const res = await api.post('/api/contacts/export-selected', { items: [{ book: c.book, name: c.name }] });
+    if (res?.vcf) {
+      triggerVcardDownload(res.vcf, filename);
+      return;
+    }
+  } catch (err) {
+    showToast((err && err.message) || t('ct.export_failed', 'Could not export contact.'), 'error');
+    return;
+  }
+  const text = buildSingleVcard(c);
+  triggerVcardDownload(text, filename);
 }
 
 function selectedBulkItems() {
@@ -558,6 +622,12 @@ export function closeContactsApp() {
   _selectedKey = '';
   _editing = false;
   _draft = null;
+  _facePick = null;
+  _importBanner = null;
+  _phoneSync = null;
+  _phoneSyncForm = false;
+  _phoneSyncMade = null;
+  _phoneSyncSeq += 1;
   _saving = false;
   _busy = false;
   _errorMsg = '';
@@ -660,6 +730,7 @@ function showWindow() {
   const d = dm();
   if (d) {
     if (!d.windows?.[DOCK_ID]?.el) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
+    if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = closeContactsApp;
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
@@ -1085,10 +1156,31 @@ function dupReasonLabel(reason) {
 }
 
 function bannerHtml() {
-  if (!_errorMsg) return raw('');
-  return html`<div class="ct-banner" role="alert">
-    <span>${_errorMsg}</span>
-    <button type="button" class="ct-btn is-sm" data-ct-act="dismiss-error">${t('ct.dismiss', 'Dismiss')}</button>
+  const errBanner = _errorMsg
+    ? html`<div class="ct-banner" role="alert">
+        <span>${_errorMsg}</span>
+        <button type="button" class="ct-btn is-sm" data-ct-act="dismiss-error">${t('ct.dismiss', 'Dismiss')}</button>
+      </div>`
+    : raw('');
+  if (!_importBanner) return errBanner;
+  const ib = _importBanner;
+  const msg = ib.truncated
+    ? t(
+        'ct.import_truncated_banner',
+        'Imported {imported} of {total, plural, one {# contact} other {# contacts}}. Some entries exceeded the batch limit — split remaining contacts to import the rest.',
+        { imported: ib.imported, total: ib.totalFound }
+      )
+    : t('ct.import_done_banner', 'Imported {n, plural, one {# contact} other {# contacts}}.', { n: ib.imported });
+  return html`${errBanner}<div class="ct-banner${ib.truncated ? ' is-warn' : ' is-info'}" role="status">
+    <span>${msg}</span>
+    <div class="ct-banner-acts">
+      <button type="button" class="ct-btn is-sm is-primary" data-ct-act="review-import-dups">
+        ${t('ct.review_duplicates', 'Review duplicates')}
+      </button>
+      <button type="button" class="ct-btn is-sm" data-ct-act="dismiss-import-banner">
+        ${t('ct.dismiss', 'Dismiss')}
+      </button>
+    </div>
   </div>`;
 }
 
@@ -1525,7 +1617,7 @@ function renderBirthdaysView() {
                   <span class="ct-row-name">${b.fn}</span>
                   <span class="ct-bday-when">${when}${age}</span>
                 </div>
-                <span class="ct-pill is-brand">${b.next_date}</span>
+                <span class="ct-pill is-brand">${formatDate(b.next_date) || b.next_date}</span>
                 <button type="button" class="ct-btn is-sm is-quiet" data-ct-open-cal="${b.next_date}">${svgIcon('calendar', 'is-sm')}<span>${t('ct.open_in_calendar', 'Open in Calendar')}</span></button>
                 <button type="button" class="ct-btn is-sm is-quiet" data-ct-jump="${b.book}:${b.name}">${t('ct.view', 'View')}</button>
               </div>`;
@@ -1666,8 +1758,34 @@ function renderDeletedView() {
   `;
 }
 
+async function loadPhoneSync() {
+  const seq = ++_phoneSyncSeq;
+  try {
+    const data = await api.get('/api/calendar/phones');
+    if (seq !== _phoneSyncSeq || !isOpen()) return;
+    _phoneSync = data || null;
+  } catch {
+    if (seq !== _phoneSyncSeq || !isOpen()) return;
+    _phoneSync = null;
+  }
+  if (_mode === 'sync' && isOpen()) renderDetail();
+}
+
+async function fillSyncQr(root) {
+  const box = /** @type {HTMLElement | null} */ (root?.querySelector('[data-ct-qr]'));
+  if (!box) return;
+  try {
+    const { fillQr, davLink } = await import('../family-calendar.js');
+    await fillQr(box, davLink(box.dataset.ctQr || ''));
+  } catch {
+    box.closest('.ct-qrbox')?.remove();
+    return;
+  }
+  if (!box.firstChild) box.closest('.ct-qrbox')?.remove();
+}
+
 function renderSyncView() {
-  const syncOn = Boolean(_overview?.carddav_enabled);
+  const syncOn = Boolean(_phoneSync ? _phoneSync.on && _phoneSync.contacts : _overview?.carddav_enabled);
   const isHttps = window.location.protocol === 'https:';
   const canDownloadProfile = syncOn && isHttps;
   const profileTip = !syncOn
@@ -1676,7 +1794,9 @@ function renderSyncView() {
       ? t('ct.sync_https_tip', 'Open Kiboto over HTTPS to download the setup profile.')
       : t('ct.sync_profile_btn', 'Download iPhone / Mac setup profile (.mobileconfig)');
   const fullUrl = `${window.location.origin}${_overview?.carddav_url || '/dav/'}`;
-  const username = String(_overview?.carddav_user || '');
+  const username = String(_phoneSync?.user || _overview?.carddav_user || '');
+  const passwords = Array.isArray(_phoneSync?.passwords) ? _phoneSync.passwords : [];
+  const canMakePass = Boolean(_phoneSync ? _phoneSync.on : syncOn) && !_phoneSyncMade;
 
   return html`
     <div class="ct-detail-inner">
@@ -1694,24 +1814,79 @@ function renderSyncView() {
       </div>
 
       <section class="ct-card">
-        <div class="ct-field-row">
-          <span class="ct-field-label">${t('ct.sync_url_label', 'CardDAV server URL')}</span>
-          <span class="ct-field-val"><code class="ct-sync-code">${fullUrl}</code></span>
-          <button type="button" class="ct-btn is-sm is-quiet" data-ct-copy="${fullUrl}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+        <div class="ct-sync-top">
+          <div class="ct-sync-fields">
+            <div class="ct-field-row">
+              <span class="ct-field-label">${t('ct.sync_url_label', 'CardDAV server URL')}</span>
+              <span class="ct-field-val"><code class="ct-sync-code">${fullUrl}</code></span>
+              <button type="button" class="ct-btn is-sm is-quiet" data-ct-copy="${fullUrl}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+            </div>
+            ${
+              username
+                ? html`<div class="ct-field-row">
+                    <span class="ct-field-label">${t('ct.sync_user_label', 'Username')}</span>
+                    <span class="ct-field-val"><code class="ct-sync-code">${username}</code></span>
+                    <button type="button" class="ct-btn is-sm is-quiet" data-ct-copy="${username}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+                  </div>`
+                : raw('')
+            }
+          </div>
+          ${
+            isHttps
+              ? html`<div class="ct-qrbox">
+                  <span class="ct-qr" role="img" aria-label="${t('ct.sync_qr_label', 'QR code with the CardDAV address for DAVx⁵')}" data-ct-qr="${fullUrl}"></span>
+                  <span class="ct-qr-hint">${t('ct.sync_scan_davx', 'Scan in DAVx⁵')}</span>
+                </div>`
+              : raw('')
+          }
         </div>
-        ${
-          username
-            ? html`<div class="ct-field-row">
-                <span class="ct-field-label">${t('ct.sync_user_label', 'Username')}</span>
-                <span class="ct-field-val"><code class="ct-sync-code">${username}</code></span>
-                <button type="button" class="ct-btn is-sm is-quiet" data-ct-copy="${username}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
-              </div>`
-            : raw('')
-        }
         <div class="ct-detail-actions">
           <button type="button" class="ct-btn is-primary" data-ct-act="download-mobileconfig" title="${profileTip}" ${canDownloadProfile ? raw('') : raw('disabled')}>${svgIcon('download', 'is-sm')}<span>${t('ct.sync_profile_btn', 'Download iPhone / Mac setup profile (.mobileconfig)')}</span></button>
           <button type="button" class="ct-btn is-quiet" data-ct-act="open-sync-settings">${t('ct.sync_manage_btn', 'Manage phone passwords & sync switch')}</button>
         </div>
+      </section>
+
+      <section class="ct-card">
+        <div class="ct-card-head">
+          <h3 class="ct-card-title">${t('ct.sync_passwords_title', 'Phone passwords')}</h3>
+          <button type="button" class="ct-btn is-sm is-primary" data-ct-act="phone-pass-add" ${canMakePass ? raw('') : raw('disabled')}>
+            ${svgIcon('plus', 'is-sm')}<span>${t('ct.sync_make_password', 'Make phone password')}</span>
+          </button>
+        </div>
+        ${
+          _phoneSyncMade
+            ? html`<div class="ct-pass-made" role="status">
+                <p><strong>${t('ct.sync_pass_for', 'Password for {name}', { name: _phoneSyncMade.name })}</strong></p>
+                <div class="ct-field-row">
+                  <code class="ct-sync-code">${_phoneSyncMade.password}</code>
+                  <button type="button" class="ct-btn is-sm is-quiet" data-ct-copy="${_phoneSyncMade.password}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+                  <button type="button" class="ct-btn is-sm" data-ct-act="phone-pass-done">${t('ct.done', 'Done')}</button>
+                </div>
+                <p class="ct-detail-sub">${t('ct.sync_pass_once', 'Type it on the phone now. It is not shown again.')}</p>
+              </div>`
+            : raw('')
+        }
+        ${
+          _phoneSyncForm
+            ? html`<form id="ct-phone-pass-form" class="ct-pass-form">
+                <input type="text" class="ct-input" name="name" maxlength="60" required placeholder="${t('ct.sync_device_ph', 'e.g. My phone')}" aria-label="${t('ct.sync_device_label', 'Device name')}" />
+                <button type="submit" class="ct-btn is-sm is-primary">${t('ct.create', 'Create')}</button>
+                <button type="button" class="ct-btn is-sm is-quiet" data-ct-act="phone-pass-cancel">${t('ct.cancel', 'Cancel')}</button>
+              </form>`
+            : raw('')
+        }
+        ${
+          passwords.length
+            ? html`<ul class="ct-pass-list">
+                ${passwords.map(
+                  (p) => html`<li class="ct-pass-row">
+                    <span>${p.name}</span>
+                    <button type="button" class="ct-btn is-sm is-quiet" data-ct-pass-del="${p.id}">${svgIcon('trash', 'is-sm')}<span>${t('ct.remove', 'Remove')}</span></button>
+                  </li>`
+                )}
+              </ul>`
+            : html`<p class="ct-detail-sub">${t('ct.sync_no_passwords', 'No phone passwords yet. Make one to connect a phone or desktop app.')}</p>`
+        }
       </section>
 
       <section class="ct-card">
@@ -1748,6 +1923,7 @@ function renderDetail() {
   }
   if (_mode === 'sync') {
     el.innerHTML = renderSyncView();
+    void fillSyncQr(el);
     return;
   }
   const c = selectedContact();
@@ -1987,11 +2163,36 @@ function toggleCheckedKey(k, shiftKey) {
   renderList();
 }
 
+function confirmDanger(title, message) {
+  return new Promise((resolve) => {
+    let settled = false;
+    showDangerConfirm(
+      title,
+      message,
+      () => {
+        if (!settled) {
+          settled = true;
+          resolve(true);
+        }
+      },
+      {
+        onCancel: () => {
+          if (!settled) {
+            settled = true;
+            resolve(false);
+          }
+        },
+      }
+    );
+  });
+}
+
 async function runBulkAction(action, extra = {}) {
   const items = selectedBulkItems();
   if (!items.length || _busy) return;
   if (action === 'delete') {
-    const ok = window.confirm(
+    const ok = await confirmDanger(
+      t('ct.delete_selected_title', 'Delete selected contacts?'),
       t(
         'ct.confirm_bulk_delete',
         'Move {n, plural, one {# selected contact} other {# selected contacts}} to Recently deleted?',
@@ -2197,42 +2398,8 @@ function wireEvents(win) {
       const file = el.files[0];
       el.value = '';
       const isCsv = file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv';
-      _busy = true;
-      try {
-        const text = await file.text();
-        const book = activeWriteBook();
-        const res = isCsv
-          ? await api.post(`/api/contacts/${book}/import-csv`, { csv: text })
-          : await api.post(`/api/contacts/${book}/import`, { vcf: text });
-        if (!isOpen()) return;
-        const n = Number(res?.imported || 0);
-        if (n > 0) {
-          showToast(
-            t('ct.imported_toast', 'Imported {n, plural, one {# contact} other {# contacts}}', { n }),
-            'success'
-          );
-        } else {
-          showToast(
-            t('ct.import_none', 'No new contacts imported (skipped: {skipped}, errors: {errors})', {
-              skipped: Number(res?.skipped || 0),
-              errors: Number(res?.errors || 0),
-            }),
-            'warning'
-          );
-        }
-        await loadOverview();
-      } catch (err) {
-        if (!isOpen()) return;
-        _errorMsg =
-          (err && err.message) ||
-          (isCsv
-            ? t('ct.import_csv_failed', 'Could not import CSV file.')
-            : t('ct.import_failed', 'Could not import .vcf file.'));
-        renderDetail();
-      } finally {
-        _busy = false;
-        if (isOpen()) renderAll();
-      }
+      const text = await file.text();
+      await runContactsTextImport(text, isCsv);
     }
   });
 
@@ -2241,6 +2408,27 @@ function wireEvents(win) {
     if (form?.id === 'ct-edit-form') {
       e.preventDefault();
       await saveDraft();
+      return;
+    }
+    if (form?.id === 'ct-phone-pass-form') {
+      e.preventDefault();
+      const inp = /** @type {HTMLInputElement | null} */ (form.querySelector('input[name="name"]'));
+      const name = (inp?.value || '').trim();
+      if (!name || _busy) return;
+      _busy = true;
+      try {
+        const res = await api.post('/api/calendar/phones', { name });
+        if (!isOpen()) return;
+        _phoneSyncMade = { name: res?.item?.name || name, password: res?.password || '' };
+        _phoneSyncForm = false;
+        await loadPhoneSync();
+      } catch (err) {
+        if (!isOpen()) return;
+        showToast((err && err.message) || t('ct.sync_pass_failed', 'Could not create phone password.'), 'error');
+      } finally {
+        _busy = false;
+        if (isOpen()) renderDetail();
+      }
       return;
     }
     if (form?.id === 'ct-group-rename-form') {
@@ -2374,8 +2562,11 @@ function wireEvents(win) {
       if (_busy) return;
       const name = groupDelBtn.getAttribute('data-ct-group-delete') || '';
       if (!name) return;
-      if (!window.confirm(t('ct.confirm_delete_group', 'Remove group "{name}" from all editable contacts?', { name })))
-        return;
+      const ok = await confirmDanger(
+        t('ct.delete_group_title', 'Remove group?'),
+        t('ct.confirm_delete_group', 'Remove group "{name}" from all editable contacts?', { name })
+      );
+      if (!ok) return;
       _busy = true;
       renderSidebar();
       try {
@@ -2530,6 +2721,7 @@ function wireEvents(win) {
         _mode = 'sync';
         _phoneDetail = true;
         renderAll();
+        void loadPhoneSync();
       } else if (nav === 'duplicates') {
         _mode = 'duplicates';
         _phoneDetail = true;
@@ -2657,10 +2849,33 @@ function wireEvents(win) {
       return;
     }
 
+    const passDelBtn = target.closest('[data-ct-pass-del]');
+    if (passDelBtn) {
+      const id = passDelBtn.getAttribute('data-ct-pass-del') || '';
+      if (!id || _busy) return;
+      _busy = true;
+      try {
+        await api.delete(`/api/calendar/phones/${encodeURIComponent(id)}`);
+        if (!isOpen()) return;
+        await loadPhoneSync();
+      } catch (err) {
+        if (!isOpen()) return;
+        showToast((err && err.message) || t('ct.sync_pass_remove_failed', 'Could not remove phone password.'), 'error');
+      } finally {
+        _busy = false;
+        if (isOpen()) renderDetail();
+      }
+      return;
+    }
+
     const purgeBtn = target.closest('[data-ct-purge]');
     if (purgeBtn) {
       if (_busy) return;
-      if (!window.confirm(t('ct.confirm_purge', 'Permanently delete this contact? This cannot be undone.'))) return;
+      const ok = await confirmDanger(
+        t('ct.purge_title', 'Permanently delete contact?'),
+        t('ct.confirm_purge', 'Permanently delete this contact? This cannot be undone.')
+      );
+      if (!ok) return;
       const purgeId = purgeBtn.getAttribute('data-ct-purge') || '';
       const book = purgeBtn.getAttribute('data-ct-book') || activeWriteBook();
       _busy = true;
@@ -2714,7 +2929,11 @@ function wireEvents(win) {
       const c = selectedContact();
       const pid = Number(c?.photos_person) || 0;
       if (pid)
-        import('../photos-app/photos-app.js').then((m) => m.openPhotos({ view: 'people', person: pid, name: c.fn }));
+        import('../photos-app/photos-app.js')
+          .then((m) => m.openPhotos({ view: 'people', person: pid, name: c.fn }))
+          .catch((err) =>
+            showToast((err && err.message) || t('ct.photos_open_failed', 'Could not open Photos.'), 'error')
+          );
     } else if (act === 'pick-photo') {
       /** @type {HTMLInputElement | null} */ (document.getElementById('ct-photo-file'))?.click();
     } else if (act === 'remove-photo' && _draft) {
@@ -2735,7 +2954,7 @@ function wireEvents(win) {
       await toggleFavorite(c);
     } else if (act === 'export-one') {
       const c = selectedContact();
-      if (c) downloadSingleVcard(c);
+      if (c) void downloadSingleVcard(c);
     } else if (act === 'copy-other-book' || act === 'move-other-book') {
       const c = selectedContact();
       if (!c || _busy) return;
@@ -2834,19 +3053,45 @@ function wireEvents(win) {
       const book = _bookFilter === 'household' ? 'household' : 'contacts';
       window.open(signedUrl(`/api/contacts/${book}/export.csv`, SHORT_URL_SECS), '_blank', 'noopener');
     } else if (act === 'download-mobileconfig') {
-      window.open(signedUrl('/api/calendar/phones/profile', SHORT_URL_SECS), '_blank', 'noopener');
+      try {
+        await api.downloadBlob('/api/calendar/phones/profile', 'Kiboto contacts.mobileconfig');
+      } catch (err) {
+        showToast((err && err.message) || t('ct.profile_failed', 'Could not download setup profile.'), 'error');
+      }
+    } else if (act === 'phone-pass-add') {
+      _phoneSyncForm = true;
+      renderDetail();
+      /** @type {HTMLInputElement | null} */ (
+        document.querySelector('#ct-phone-pass-form input[name="name"]')
+      )?.focus();
+    } else if (act === 'phone-pass-cancel') {
+      _phoneSyncForm = false;
+      renderDetail();
+    } else if (act === 'phone-pass-done') {
+      _phoneSyncMade = null;
+      renderDetail();
+    } else if (act === 'review-import-dups') {
+      _importBanner = null;
+      _mode = 'duplicates';
+      _phoneDetail = true;
+      syncShellClasses();
+      renderSidebar();
+      await loadDuplicates();
+    } else if (act === 'dismiss-import-banner') {
+      _importBanner = null;
+      renderDetail();
     } else if (act === 'merge-all') {
       const pairs = duplicatePairsList();
       if (!pairs.length || _busy) return;
-      if (
-        !window.confirm(
-          t(
-            'ct.confirm_merge_all',
-            'Merge all {n, plural, one {# duplicate pair} other {# duplicate pairs}}? Extra copies stay in Recently deleted for 30 days.',
-            { n: pairs.length }
-          )
+      const ok = await confirmDanger(
+        t('ct.merge_all_title', 'Merge all duplicates?'),
+        t(
+          'ct.confirm_merge_all',
+          'Merge all {n, plural, one {# duplicate pair} other {# duplicate pairs}}? Extra copies stay in Recently deleted for 30 days.',
+          { n: pairs.length }
         )
-      ) {
+      );
+      if (!ok) {
         return;
       }
       _busy = true;
@@ -2880,7 +3125,11 @@ function wireEvents(win) {
       }
     } else if (act === 'empty-deleted') {
       if (_busy) return;
-      if (!window.confirm(t('ct.confirm_empty', 'Permanently delete all contacts in Recently deleted?'))) return;
+      const ok = await confirmDanger(
+        t('ct.empty_deleted_title', 'Empty Recently deleted?'),
+        t('ct.confirm_empty', 'Permanently delete all contacts in Recently deleted?')
+      );
+      if (!ok) return;
       const books = targetEditableBooks();
       _busy = true;
       renderDetail();
@@ -2910,12 +3159,185 @@ function wireEvents(win) {
   });
 }
 
-export async function openContactsApp() {
+function detectDayFirstLocale() {
+  const lang = String(document.documentElement?.lang || navigator.language || '').toLowerCase();
+  if (
+    !lang ||
+    lang.startsWith('en-us') ||
+    lang === 'en' ||
+    lang.startsWith('zh') ||
+    lang.startsWith('ja') ||
+    lang.startsWith('ko')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function splitVcfChunks(rawText, chunkSize = 500) {
+  const lines = String(rawText || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n');
+  const cards = [];
+  let cur = [];
+  let inside = false;
+  for (const ln of lines) {
+    const up = ln.trim().toUpperCase();
+    if (up === 'BEGIN:VCARD') {
+      cur = ['BEGIN:VCARD'];
+      inside = true;
+    } else if (up === 'END:VCARD' && inside) {
+      cur.push('END:VCARD');
+      cards.push(cur.join('\r\n') + '\r\n');
+      cur = [];
+      inside = false;
+    } else if (inside) {
+      cur.push(ln);
+    }
+  }
+  if (cards.length <= chunkSize) return [rawText];
+  const out = [];
+  for (let i = 0; i < cards.length; i += chunkSize) {
+    out.push(cards.slice(i, i + chunkSize).join(''));
+  }
+  return out;
+}
+
+function splitCsvChunks(rawText, chunkSize = 500) {
+  const text = String(rawText || '').replace(/^\uFEFF/, '');
+  const nl = text.indexOf('\n');
+  if (nl < 0) return [text];
+  const header = text.slice(0, nl + 1);
+  const rest = text.slice(nl + 1);
+  const rows = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < rest.length; i += 1) {
+    const ch = rest[i];
+    cur += ch;
+    if (ch === '"') {
+      if (inQuotes && rest[i + 1] === '"') {
+        cur += rest[i + 1];
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === '\n' && !inQuotes) {
+      if (cur.trim()) rows.push(cur);
+      cur = '';
+    }
+  }
+  if (cur.trim()) rows.push(cur);
+  if (rows.length <= chunkSize) return [rawText];
+  const out = [];
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    out.push(header + rows.slice(i, i + chunkSize).join(''));
+  }
+  return out;
+}
+
+function finishImportSummary(totals) {
+  const n = Number(totals.imported || 0);
+  const skipped = Number(totals.skipped || 0);
+  const errors = Number(totals.errors || 0);
+  const truncated = Boolean(totals.truncated);
+  const totalFound = Number(totals.total_found || n + skipped + errors);
+  if (truncated) {
+    showToast(
+      t(
+        'ct.import_truncated_toast',
+        'Imported {imported} of {total, plural, one {# contact} other {# contacts}} — file exceeded batch limit.',
+        {
+          imported: n,
+          total: totalFound,
+        }
+      ),
+      'warning'
+    );
+  } else if (n > 0) {
+    showToast(t('ct.imported_toast', 'Imported {n, plural, one {# contact} other {# contacts}}', { n }), 'success');
+  } else {
+    showToast(
+      t('ct.import_none', 'No new contacts imported (skipped: {skipped}, errors: {errors})', { skipped, errors }),
+      'warning'
+    );
+  }
+  if (n > 0 || truncated) {
+    _importBanner = { imported: n, skipped, errors, truncated, totalFound };
+  }
+}
+
+async function runContactsTextImport(text, isCsv) {
+  _busy = true;
+  try {
+    const book = activeWriteBook();
+    const chunks = isCsv ? splitCsvChunks(text, 500) : splitVcfChunks(text, 500);
+    const dayFirst = detectDayFirstLocale();
+    const totals = { imported: 0, skipped: 0, errors: 0, truncated: false, total_found: 0 };
+    for (const chunk of chunks) {
+      const res = isCsv
+        ? await api.post(`/api/contacts/${book}/import-csv`, { csv: chunk, day_first: dayFirst })
+        : await api.post(`/api/contacts/${book}/import`, { vcf: chunk });
+      totals.imported += Number(res?.imported || 0);
+      totals.skipped += Number(res?.skipped || 0);
+      totals.errors += Number(res?.errors || 0);
+      totals.truncated = totals.truncated || Boolean(res?.truncated);
+      totals.total_found += Number(res?.total_found || 0);
+    }
+    if (!isOpen()) return;
+    finishImportSummary(totals);
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg =
+      (err && err.message) ||
+      (isCsv
+        ? t('ct.import_csv_failed', 'Could not import CSV file.')
+        : t('ct.import_failed', 'Could not import .vcf file.'));
+    renderDetail();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+async function importContactsFromNasPath(importPath) {
+  if (!importPath) return;
+  _busy = true;
+  try {
+    const book = activeWriteBook();
+    const res = await api.post(`/api/contacts/${book}/import-file`, {
+      path: String(importPath),
+      day_first: detectDayFirstLocale(),
+    });
+    if (!isOpen()) return;
+    finishImportSummary(res || {});
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ct.import_failed', 'Could not import .vcf file.');
+    showToast(_errorMsg, 'error');
+    renderDetail();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+/**
+ * Opens Contacts, optionally importing a `.vcf` or `.csv` file path from Files.
+ * @param {{ importPath?: string } | null} [opts]
+ */
+export async function openContactsApp(opts = null) {
   const user = currentUser();
-  if (user && !canOpen('contacts', user)) return;
+  if (!user || !canOpen('contacts', user)) return;
   showWindow();
   applyPendingAppState(DOCK_ID);
   await loadOverview();
+  if (opts && typeof opts === 'object' && typeof opts.importPath === 'string' && opts.importPath.trim()) {
+    await importContactsFromNasPath(opts.importPath.trim());
+  }
 }
 
 export default { openContactsApp, closeContactsApp, resizePhotoToDataUrl };

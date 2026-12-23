@@ -345,11 +345,51 @@ export function showKibPane(pane) {
 }
 
 /**
+ * Attaches paper context to Kib's chat input with a dismissible chip and prefilled prompt.
+ * @param {{ paperId?: string, title?: string, sender?: string, docDate?: string, amount?: number|string|null, currency?: string, ocrSnippet?: string }} ctx
+ */
+function applyPaperContext(ctx) {
+  const input = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ai-chat-input'));
+  document.getElementById('ai-chat-paper-ctx')?.remove();
+  if (!ctx || !input) return;
+  const title = String(ctx.title || '').trim();
+  const label = title || t('ppr.untitled', 'Document');
+  const chip = document.createElement('div');
+  chip.id = 'ai-chat-paper-ctx';
+  chip.className = 'ai-chat-focus';
+  const span = document.createElement('span');
+  span.textContent = t('ppr.kib_ctx_chip', 'About paper: {title}', { title: label });
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'win-btn close-btn';
+  closeBtn.setAttribute('aria-label', t('ppr.kib_ctx_clear', 'Clear paper context'));
+  closeBtn.addEventListener('click', () => chip.remove());
+  chip.append(span, closeBtn);
+  (input.closest('div') || input).insertAdjacentElement('beforebegin', chip);
+
+  const meta = [];
+  if (ctx.sender) meta.push(`${t('ppr.field_sender', 'Sender')}: ${ctx.sender}`);
+  if (ctx.docDate) meta.push(`${t('ppr.field_doc_date', 'Document date')}: ${ctx.docDate}`);
+  if (ctx.amount !== null && ctx.amount !== undefined && String(ctx.amount) !== '') {
+    meta.push(`${t('ppr.field_amount', 'Amount')}: ${ctx.amount}${ctx.currency ? ` ${ctx.currency}` : ''}`);
+  }
+  const snippet = String(ctx.ocrSnippet || '')
+    .trim()
+    .slice(0, 600);
+  const lines = [t('ppr.kib_prompt_intro', 'Please help me understand this paper: "{title}".', { title: label })];
+  if (meta.length) lines.push(meta.join(' · '));
+  if (snippet) lines.push(`${t('ppr.kib_prompt_excerpt', 'Excerpt')}:\n${snippet}`);
+  input.value = lines.join('\n');
+  input.focus();
+}
+
+/**
  * Opens the Kib window on Ask, Find photos and files or its settings (SETTINGS). Settings' markup is
  * loaded first if it is not yet, since the panes live there until the window takes them.
  * @param {string} [pane]
+ * @param {{ paperContext?: { paperId?: string, title?: string, sender?: string, docDate?: string, amount?: number|string|null, currency?: string, ocrSnippet?: string } } | null} [opts]
  */
-export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
+export async function openKibWindow(pane = 'mgmt-pane-ai-chat', opts = null) {
   await ensureManagementDom('mgmt-sec-ai');
   const win = ensureKibWindow();
   adoptPanes(win);
@@ -373,6 +413,9 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
   else {
     if (win.classList.contains('is-settings')) closeKibSettings();
     showKibPane(kibPane(pane));
+    if (opts?.paperContext && kibPane(pane) === 'mgmt-pane-ai-chat') {
+      applyPaperContext(opts.paperContext);
+    }
   }
   api
     .get('/api/ai/access/me')

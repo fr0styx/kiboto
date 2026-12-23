@@ -908,6 +908,7 @@ def _file_with_sidecars(
     policy: CollisionPolicy,
     progress: TransferProgress | None,
     sources: list[str],
+    landed_out: list[str] | None = None,
 ) -> str:
     """One file of the list; a photo's XMP sidecars follow it (photo_sidecars.py), unless a
     sidecar is itself one of the items being moved or copied."""
@@ -915,6 +916,8 @@ def _file_with_sidecars(
     landed: list[str] = []
     existed = bool(sidecars) and os.path.lexists(dst)
     result = _transfer_single_file(src, dst, action=action, policy=policy, progress=progress, landed=landed)
+    if landed and landed_out is not None:
+        landed_out.extend(landed)
     if sidecars and landed:
         # the photo replaced its namesake there: that one's sidecar is replaced too
         replaced = existed and result == "transferred"
@@ -1028,6 +1031,7 @@ def execute_transfer(
         "skipped": 0,
         "merged_dirs": 0,
         "errors": [],
+        "destinations": {},
     }
 
     for i, src in enumerate(sources):
@@ -1061,10 +1065,13 @@ def execute_transfer(
                     stats=summary,
                     progress=progress,
                 )
+                summary["destinations"][src] = dst_target
             else:
-                result = _file_with_sidecars(src, dst_target, action, item_pol, progress, sources)
+                landed: list[str] = []
+                result = _file_with_sidecars(src, dst_target, action, item_pol, progress, sources, landed_out=landed)
                 if result in ("transferred", "renamed"):
                     summary["transferred"] += 1
+                    summary["destinations"][src] = landed[0] if landed else dst_target
                 elif result == "skipped":
                     summary["skipped"] += 1
         except TransferCancelled:

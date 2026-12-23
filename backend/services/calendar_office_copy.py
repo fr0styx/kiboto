@@ -120,3 +120,46 @@ def copy(cal: ical.Component, who: Who) -> Counts:
         return counts
 
     return cs.transact(change)
+
+
+def import_ics(cal: ical.Component, who: Who, calendar_id: str = "") -> tuple[Counts, str]:
+    """Imports events and tasks from an `.ics` calendar into `calendar_id` (or the caller's personal main calendar)."""
+    parts, bad = groups(cal)
+
+    def change(store: dict[str, Any]) -> tuple[Counts, str]:
+        if calendar_id:
+            target = cs.changeable_or_refuse(store, calendar_id, who)
+        else:
+            target = cs.personal_of(store, who.uid)
+        if not cs.can_change(target, who):
+            raise CalendarError(403, "You can look at this calendar but not change it.", "calendar_look_only")
+        cal_id = str(target["id"])
+        here = {caldav_write.uid_of(i) for _kind, i in caldav_view.items(store, cal_id)}
+        most = min(MAX_ITEMS, cs.room_for(store, who.uid))
+        counts = Counts(skipped=bad)
+        now = time.time()
+        for part in parts:
+            uid = _uid(part)
+            if uid in here:
+                counts.already += 1
+                continue
+            if counts.events + counts.tasks >= most:
+                counts.skipped += 1
+                continue
+            try:
+                parsed = ical_store_in.read_calendar(part)
+            except (ValueError, OverflowError, TypeError):
+                counts.skipped += 1
+                continue
+            item = {"id": cs.new_id(), "calendar": cal_id, "by": who.uid, "created_at": now}
+            caldav_write.apply_fields(item, parsed.kind, parsed.fields, parsed.uid)
+            item["updated_at"] = now
+            store.setdefault(caldav_view.KINDS[parsed.kind], []).append(item)
+            here.add(uid)
+            if parsed.kind == "event":
+                counts.events += 1
+            else:
+                counts.tasks += 1
+        return counts, cal_id
+
+    return cs.transact(change)

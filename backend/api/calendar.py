@@ -10,8 +10,9 @@ import dataclasses
 import datetime as dt
 import http.client
 import logging
+import re
 import uuid
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
@@ -374,17 +375,73 @@ async def copy_office_family_calendar(
 # -------------------------------------------------------------------------
 # Export & Import
 # -------------------------------------------------------------------------
+MAX_ICS_IMPORT_BYTES = 5 * 1024 * 1024
+
+
+class IcsImportIn(BaseModel):
+    ics: str = Field(..., min_length=1, max_length=MAX_ICS_IMPORT_BYTES)
+    calendar_id: str = Field(default="", max_length=64)
+
+
+class IcsImportFileIn(BaseModel):
+    path: str = Field(..., min_length=1, max_length=4096)
+    calendar_id: str = Field(default="", max_length=64)
+
+
+class IcsImportOut(BaseModel):
+    status: str = "ok"
+    calendar_id: str
+    events: int
+    tasks: int
+    already: int
+    skipped: int
+
+
+def _import_ics_text(who: calendar_store.Who, ics_text: str, calendar_id: str) -> dict[str, Any]:
+    from backend.services import calendar_office_copy
+
+    raw = (ics_text or "").encode("utf-8")
+    if len(raw) > MAX_ICS_IMPORT_BYTES:
+        raise HTTPException(status_code=413, detail="Calendar file exceeds the 5 MB import limit.")
+    try:
+        cal = ical.parse(ics_text, ical.FEED_LIMITS, lenient=True)
+    except (ValueError, ical.ICalError) as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read .ics file: {exc}") from exc
+    try:
+        counts, target_id = calendar_office_copy.import_ics(cal, who, calendar_id)
+    except calendar_store.CalendarError as exc:
+        raise ApiError(exc.status, str(exc), exc.code) from exc
+    return {"status": "ok", "calendar_id": target_id, **dataclasses.asdict(counts)}
+
+
 @router.get("/export")
-async def export_calendar_ics(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+async def export_calendar_ics(
+    calendar_id: Annotated[str | None, Query(max_length=64)] = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
     """
-    Exports the events and tasks of the caller's own calendars (My calendar and the others they
-    made) as an RFC 5545 .ics file: repeats, dates taken out, places and reminders included.
+    Exports events and tasks as an RFC 5545 .ics file: by default the caller's personal calendars,
+    or `calendar_id="all"` for all readable calendars, or a specific readable calendar (including
+    Family and Shared calendars).
     """
     async with _calendar_lock:
         store = await asyncio.to_thread(_load_calendar_store)
 
     who = calendar_store.who_of(principal)
-    ids = {c["id"] for c in calendar_store.readable(store, who) if c.get("kind") == "personal"}
+    readable_cals = calendar_store.readable(store, who)
+    filename = "kiboto_calendar.ics"
+    if not calendar_id or calendar_id == "personal":
+        ids = {c["id"] for c in readable_cals if c.get("kind") == "personal"}
+    elif calendar_id == "all":
+        ids = {c["id"] for c in readable_cals}
+    else:
+        match = next((c for c in readable_cals if c.get("id") == calendar_id), None)
+        if not match:
+            raise HTTPException(status_code=404, detail="Calendar not found")
+        ids = {match["id"]}
+        slug = re.sub(r"[^a-z0-9]+", "_", str(match.get("name") or "calendar").lower()).strip("_") or "calendar"
+        filename = f"kiboto_{slug}.ics"
+
     events = [e for e in store.get("events", []) if e.get("calendar") in ids]
     tasks = [t for t in store.get("tasks", []) if t.get("calendar") in ids]
     content = ical_items.export_store(events, tasks)
@@ -392,5 +449,70 @@ async def export_calendar_ics(principal: AuthenticatedPrincipal = Depends(get_cu
     return Response(
         content=content,
         media_type="text/calendar",
-        headers={"Content-Disposition": "attachment; filename=kiboto_calendar.ics"},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )
+
+
+@router.post(
+    "/import",
+    response_model=IcsImportOut,
+    dependencies=[Depends(require_scope("system:config", "shares:user_write"))],
+)
+async def import_calendar_ics(
+    body: IcsImportIn,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Imports events and tasks from an RFC 5545 `.ics` document into a changeable calendar."""
+    who = calendar_store.who_of(principal)
+    if not who.uid:
+        raise ApiError(403, "Calendar is for people signed in to Kiboto.", "calendar_person_only")
+    return await asyncio.to_thread(_import_ics_text, who, body.ics, body.calendar_id)
+
+
+@router.post(
+    "/import-file",
+    response_model=IcsImportOut,
+    dependencies=[Depends(require_scope("system:config", "shares:user_write"))],
+)
+async def import_calendar_ics_file(
+    body: IcsImportFileIn,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Imports an existing readable `.ics` file from the NAS into a changeable calendar."""
+    who = calendar_store.who_of(principal)
+    if not who.uid:
+        raise ApiError(403, "Calendar is for people signed in to Kiboto.", "calendar_person_only")
+
+    def _run() -> dict[str, Any]:
+        import os
+
+        from backend.config import ALLOWED_BROWSE_ROOTS
+        from backend.fsutil import no_link_below, resolve_within
+        from backend.services.path_access import check_user_path_access
+
+        if os.path.islink(body.path):
+            raise HTTPException(status_code=400, detail="Symbolic links are not allowed.")
+        resolved = resolve_within(body.path, ALLOWED_BROWSE_ROOTS)
+        if not resolved:
+            raise HTTPException(status_code=403, detail="Path is outside allowed folders.")
+        matched_root = next((r for r in ALLOWED_BROWSE_ROOTS if resolve_within(body.path, [r]) == resolved), None)
+        if not matched_root or not no_link_below(matched_root, body.path):
+            raise HTTPException(status_code=400, detail="Symbolic links are not allowed.")
+        check_user_path_access(resolved, principal, write=False)
+        if not os.path.isfile(resolved):
+            raise HTTPException(status_code=404, detail="File not found.")
+        try:
+            if os.path.getsize(resolved) > MAX_ICS_IMPORT_BYTES:
+                raise HTTPException(status_code=413, detail="Calendar file exceeds the 5 MB import limit.")
+            with open(resolved, "rb") as fh:
+                raw = fh.read(MAX_ICS_IMPORT_BYTES + 1)
+        except OSError as exc:
+            raise HTTPException(status_code=404, detail="File could not be read.") from exc
+        if len(raw) > MAX_ICS_IMPORT_BYTES:
+            raise HTTPException(status_code=413, detail="Calendar file exceeds the 5 MB import limit.")
+        return _import_ics_text(who, raw.decode("utf-8", errors="replace"), body.calendar_id)
+
+    return await asyncio.to_thread(_run)

@@ -90,7 +90,7 @@ def _valid_month_day(year: int, month: int, day: int) -> bool:
         return False
 
 
-def _normalize_bday(raw: str) -> str:
+def _normalize_bday(raw: str, *, day_first: bool = False) -> str:
     s = (raw or "").strip()
     if not s:
         return ""
@@ -107,8 +107,18 @@ def _normalize_bday(raw: str) -> str:
         return f"--{m_str}-{d_str}" if _valid_month_day(2000, int(m_str), int(d_str)) else ""
     elif re.match(r"^\d{4}/\d{1,2}/\d{1,2}$", s):
         y_str, m_str, d_str = s.split("/")
-    elif re.match(r"^\d{1,2}/\d{1,2}/\d{4}$", s):
-        m_str, d_str, y_str = s.split("/")
+    elif re.match(r"^\d{1,2}[/.]\d{1,2}[/.]\d{4}$", s):
+        sep = "/" if "/" in s else "."
+        a_str, b_str, y_str = s.split(sep)
+        a_num, b_num = int(a_str), int(b_str)
+        if a_num > 12 and 1 <= b_num <= 12:
+            d_str, m_str = a_str, b_str
+        elif b_num > 12 and 1 <= a_num <= 12:
+            m_str, d_str = a_str, b_str
+        elif day_first or sep == ".":
+            d_str, m_str = a_str, b_str
+        else:
+            m_str, d_str = a_str, b_str
     else:
         return ""
     year, month, day = int(y_str), int(m_str), int(d_str)
@@ -536,6 +546,7 @@ def filter_contacts(
     group: str = "",
 ) -> list[dict[str, Any]]:
     q = (query or "").strip().lower()
+    q_digits = _DIGITS_RE.sub("", q)
     g_filter = (group or "").strip().lower()
     out: list[dict[str, Any]] = []
     for item in items:
@@ -558,7 +569,10 @@ def filter_contacts(
                     " ".join(item["groups"]),
                 ]
             ).lower()
-            if q not in hay:
+            phone_digit_hit = len(q_digits) >= 3 and any(
+                q_digits in _DIGITS_RE.sub("", str(p.get("value") or "")) for p in item["phones"]
+            )
+            if q not in hay and not phone_digit_hit:
                 continue
         out.append(item)
     return out
@@ -728,6 +742,20 @@ def merge_contacts(who: Who, book: str, primary_name: str, secondary_name: str) 
                 merged.append(item)
         return merged
 
+    def _merge_phones(a: list[dict[str, str]], b: list[dict[str, str]]) -> list[dict[str, str]]:
+        seen: set[str] = set()
+        merged: list[dict[str, str]] = []
+        for item in a + b:
+            raw_v = item["value"].strip()
+            if not raw_v:
+                continue
+            digits = _DIGITS_RE.sub("", raw_v)
+            k = f"d:{digits[-10:]}" if len(digits) >= 7 else f"r:{raw_v.lower()}"
+            if k not in seen:
+                seen.add(k)
+                merged.append(item)
+        return merged
+
     def _merge_addrs(a: list[dict[str, str]], b: list[dict[str, str]]) -> list[dict[str, str]]:
         seen: set[tuple[str, ...]] = set()
         merged: list[dict[str, str]] = []
@@ -750,7 +778,7 @@ def merge_contacts(who: Who, book: str, primary_name: str, secondary_name: str) 
         "org": p["org"] or s["org"],
         "title": p["title"] or s["title"],
         "emails": _merge_typed(p["emails"], s["emails"]),
-        "phones": _merge_typed(p["phones"], s["phones"]),
+        "phones": _merge_phones(p["phones"], s["phones"]),
         "urls": _merge_typed(p["urls"], s["urls"]),
         "addresses": _merge_addrs(p["addresses"], s["addresses"]),
         "birthday": p["birthday"] or s["birthday"],
@@ -776,20 +804,21 @@ def merge_contacts(who: Who, book: str, primary_name: str, secondary_name: str) 
     )
 
 
-def _split_vcards(raw_text: str) -> tuple[list[str], bool]:
-    """Splits a multi-vCard .vcf document into BEGIN:VCARD ... END:VCARD blocks, returning (blocks, truncated)."""
+def _split_vcards(raw_text: str) -> tuple[list[str], bool, int]:
+    """Splits a multi-vCard .vcf document into BEGIN:VCARD ... END:VCARD blocks, returning (blocks, truncated, total_found)."""
     blocks: list[str] = []
     cur: list[str] = []
     inside = False
-    truncated = False
+    total_found = 0
     for line in raw_text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         up = line.strip().upper()
         if up == "BEGIN:VCARD":
-            if len(blocks) >= MAX_IMPORT_CARDS:
-                truncated = True
-                break
-            cur = ["BEGIN:VCARD"]
-            inside = True
+            total_found += 1
+            if len(blocks) < MAX_IMPORT_CARDS:
+                cur = ["BEGIN:VCARD"]
+                inside = True
+            else:
+                inside = False
         elif up == "END:VCARD" and inside:
             cur.append("END:VCARD")
             blocks.append("\r\n".join(cur) + "\r\n")
@@ -797,7 +826,8 @@ def _split_vcards(raw_text: str) -> tuple[list[str], bool]:
             inside = False
         elif inside:
             cur.append(line)
-    return blocks, truncated
+    truncated = total_found > len(blocks)
+    return blocks, truncated, total_found
 
 
 def _ensure_version_and_uid(block: str) -> str:
@@ -839,7 +869,7 @@ def _import_card_name(uid: str) -> str:
     return f"{slug}-{digest}.vcf"
 
 
-def import_vcf(who: Who, book: str, raw_text: str) -> dict[str, int]:
+def import_vcf(who: Who, book: str, raw_text: str) -> dict[str, Any]:
     """Imports one or more vCards from `.vcf` text into `book`."""
     key = ct.key_of(who, book)
     if key is None:
@@ -850,7 +880,7 @@ def import_vcf(who: Who, book: str, raw_text: str) -> dict[str, int]:
     if len(raw_bytes) > MAX_IMPORT_BYTES:
         raise ct.Refused(413, "import-too-large")
 
-    blocks, _truncated = _split_vcards(raw_text or "")
+    blocks, truncated, total_found = _split_vcards(raw_text or "")
     imported = 0
     skipped = 0
     errors = 0
@@ -872,7 +902,13 @@ def import_vcf(who: Who, book: str, raw_text: str) -> dict[str, int]:
                 raise
             else:
                 errors += 1
-    return {"imported": imported, "skipped": skipped, "errors": errors}
+    return {
+        "imported": imported,
+        "skipped": skipped,
+        "errors": errors,
+        "truncated": truncated,
+        "total_found": total_found,
+    }
 
 
 def export_vcf(who: Who, book: str) -> str:
@@ -1365,7 +1401,7 @@ def _collect_generic_csv_details(
         urls.append({"type": "other", "value": web})
 
 
-def _csv_row_to_payload(row: dict[str, str], fmt: str) -> dict[str, Any] | None:
+def _csv_row_to_payload(row: dict[str, str], fmt: str, *, day_first: bool = False) -> dict[str, Any] | None:
     norm = {str(k).strip().lower(): str(v or "").strip() for k, v in row.items() if k is not None}
 
     def get(*keys: str) -> str:
@@ -1387,7 +1423,7 @@ def _csv_row_to_payload(row: dict[str, str], fmt: str) -> dict[str, Any] | None:
         nickname = get("nickname")
         org = get("organization name", "organization 1 - name", "organization", "company")
         title = get("organization title", "organization 1 - title", "title", "job title")
-        bday = _normalize_bday(get("birthday"))
+        bday = _normalize_bday(get("birthday"), day_first=day_first)
         notes = get("notes", "note")
         groups = _parse_csv_labels(get("labels", "group membership"))
         for idx in range(1, 10):
@@ -1421,7 +1457,7 @@ def _csv_row_to_payload(row: dict[str, str], fmt: str) -> dict[str, Any] | None:
         nickname = get("nickname")
         org = get("company", "organization")
         title = get("job title", "title")
-        bday = _normalize_bday(get("birthday"))
+        bday = _normalize_bday(get("birthday"), day_first=day_first)
         notes = get("notes", "note")
         groups = _parse_csv_labels(get("categories", "labels", "groups"))
         for key, tp in (
@@ -1462,7 +1498,7 @@ def _csv_row_to_payload(row: dict[str, str], fmt: str) -> dict[str, Any] | None:
         nickname = get("nickname")
         org = get("organization", "company", "org")
         title = get("title", "job title", "role")
-        bday = _normalize_bday(get("birthday", "bday", "birth date"))
+        bday = _normalize_bday(get("birthday", "bday", "birth date"), day_first=day_first)
         notes = get("notes", "note")
         groups = _parse_csv_labels(get("groups", "labels", "tags", "categories"))
         _collect_generic_csv_details(get, emails, phones, addresses, urls)
@@ -1503,7 +1539,7 @@ def _dedup_sigs(contact: dict[str, Any]) -> set[str]:
     return sigs
 
 
-def import_csv(who: Who, book: str, raw_text: str) -> dict[str, Any]:
+def import_csv(who: Who, book: str, raw_text: str, *, day_first: bool = False) -> dict[str, Any]:
     """Imports contacts from Google Contacts, Outlook, or Generic CSV into `book` with deduplication."""
     key = ct.key_of(who, book)
     if key is None:
@@ -1519,14 +1555,23 @@ def import_csv(who: Who, book: str, raw_text: str) -> dict[str, Any]:
         reader = csv.DictReader(io.StringIO(clean_text, newline=""))
         fieldnames = reader.fieldnames
         if not fieldnames:
-            return {"imported": 0, "skipped": 0, "errors": 0, "format": "generic"}
+            return {
+                "imported": 0,
+                "skipped": 0,
+                "errors": 0,
+                "format": "generic",
+                "truncated": False,
+                "total_found": 0,
+            }
         rows = []
+        total_found = 0
         for row in reader:
             if not any(str(v or "").strip() for k, v in row.items() if k is not None):
                 continue
-            rows.append(row)
-            if len(rows) >= MAX_IMPORT_CARDS:
-                break
+            total_found += 1
+            if len(rows) < MAX_IMPORT_CARDS:
+                rows.append(row)
+        truncated = total_found > len(rows)
     except csv.Error as exc:
         raise ct.Refused(400, "invalid-csv", ("", "Could not parse CSV file.")) from exc
 
@@ -1541,7 +1586,7 @@ def import_csv(who: Who, book: str, raw_text: str) -> dict[str, Any]:
     skipped = 0
     errors = 0
     for row in rows:
-        payload = _csv_row_to_payload(row, fmt)
+        payload = _csv_row_to_payload(row, fmt, day_first=day_first)
         if payload is None:
             errors += 1
             continue
@@ -1564,4 +1609,11 @@ def import_csv(who: Who, book: str, raw_text: str) -> dict[str, Any]:
         except vcard.VCardError:
             errors += 1
 
-    return {"imported": imported, "skipped": skipped, "errors": errors, "format": fmt}
+    return {
+        "imported": imported,
+        "skipped": skipped,
+        "errors": errors,
+        "format": fmt,
+        "truncated": truncated,
+        "total_found": total_found,
+    }

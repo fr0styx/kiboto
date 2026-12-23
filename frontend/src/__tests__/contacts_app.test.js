@@ -8,19 +8,24 @@ const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiPut = vi.fn();
 const apiDelete = vi.fn();
+const apiDownloadBlob = vi.fn();
 const showToast = vi.fn();
+const showDangerConfirm = vi.fn((_title, _msg, onConfirm) => onConfirm?.());
 const copyText = vi.fn();
 const signedUrl = vi.fn((u) => `${u}?kv=sig`);
 const openCalendarApp = vi.fn();
+const currentUser = vi.fn(() => ({ id: 'u1', username: 'alice', role_id: 'admin', scopes: ['*'] }));
+const canOpen = vi.fn(() => true);
 
 vi.mock('../api.js', () => ({
-  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete },
+  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete, downloadBlob: apiDownloadBlob },
 }));
 vi.mock('../signed-url.js', () => ({
   SHORT_URL_SECS: 600,
   signedUrl,
 }));
-vi.mock('../toast.js', () => ({ showToast }));
+vi.mock('../toast.js', () => ({ showToast, showDangerConfirm }));
+vi.mock('../route-access.js', () => ({ currentUser, canOpen }));
 vi.mock('../utils.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, copyText };
@@ -120,7 +125,11 @@ describe('contacts-app', () => {
     apiPost.mockReset();
     apiPut.mockReset();
     apiDelete.mockReset();
+    apiDownloadBlob.mockReset().mockResolvedValue('contact.vcf');
     showToast.mockReset();
+    showDangerConfirm.mockReset().mockImplementation((_t, _m, onConfirm) => onConfirm?.());
+    currentUser.mockReset().mockReturnValue({ id: 'u1', username: 'alice', role_id: 'admin', scopes: ['*'] });
+    canOpen.mockReset().mockReturnValue(true);
     copyText.mockReset();
     signedUrl.mockClear();
     openCalendarApp.mockReset();
@@ -357,12 +366,20 @@ describe('contacts-app', () => {
       expect(apiPut).toHaveBeenCalledWith('/api/contacts/contacts/ada.vcf/favorite', { favorite: true })
     );
 
-    // Single-contact vCard export creates a valid .vcf blob without raw line-break injection
+    // Single-contact vCard export routes losslessly through /api/contacts/export-selected?raw=1 via api.downloadBlob
     win.querySelector('[data-ct-act="export-one"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(createObjUrl).toHaveBeenCalledTimes(1);
-    expect(anchorClick).toHaveBeenCalledTimes(1);
-    const exportedBlob = createObjUrl.mock.calls[0][0];
-    expect(exportedBlob).toBeInstanceOf(Blob);
+    await vi.waitFor(() =>
+      expect(apiDownloadBlob).toHaveBeenCalledWith(
+        '/api/contacts/export-selected?raw=1',
+        'ada-lovelace.vcf',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ items: [{ book: 'contacts', name: 'ada.vcf' }] }),
+        })
+      )
+    );
+    expect(createObjUrl).not.toHaveBeenCalled();
+    expect(anchorClick).not.toHaveBeenCalled();
 
     // Escape closes the Import/Export menu when open
     const ioMenu = /** @type {HTMLDetailsElement} */ (win.querySelector('#ct-io-menu'));
@@ -491,9 +508,10 @@ describe('contacts-app', () => {
     apiPost.mockResolvedValueOnce({ imported: 1, skipped: 0, errors: 0, format: 'google' });
     fileInput.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(() =>
-      expect(apiPost).toHaveBeenCalledWith('/api/contacts/contacts/import-csv', {
-        csv: 'Name,Email\nGrace,g@e.co\n',
-      })
+      expect(apiPost).toHaveBeenCalledWith(
+        '/api/contacts/contacts/import-csv',
+        expect.objectContaining({ csv: 'Name,Email\nGrace,g@e.co\n' })
+      )
     );
   });
 
@@ -817,5 +835,67 @@ describe('contacts-app', () => {
     expect(/** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ct-act="merge-all"]'))?.disabled).toBe(
       false
     );
+  });
+
+  it('guards openContactsApp when unsigned/unauthorized, registers dock onClose, matches digit queries, and supports inline phone password + importPath', async () => {
+    currentUser.mockReturnValueOnce(null);
+    await openContactsApp();
+    expect(document.getElementById(WIN_ID)).toBeNull();
+
+    const dockMock = {
+      windows: /** @type {Record<string, any>} */ ({}),
+      register: vi.fn((id, el) => {
+        dockMock.windows[id] = { el };
+      }),
+      restore: vi.fn(),
+      minimize: vi.fn(),
+      unregister: vi.fn(),
+    };
+    /** @type {any} */ (window).DockManager = dockMock;
+
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/calendar/phones') {
+        return Promise.resolve({ on: true, contacts: true, user: 'alice', passwords: [] });
+      }
+      return Promise.resolve(makeSampleOverview());
+    });
+    apiPost.mockImplementation((url) => {
+      if (url === '/api/contacts/contacts/import-file') {
+        return Promise.resolve({ imported: 2, skipped: 0, errors: 0, truncated: true, total_found: 505 });
+      }
+      if (url === '/api/calendar/phones') {
+        return Promise.resolve({ password: 'secret-phone-pw', item: { id: 'p1', name: 'Pixel' } });
+      }
+      return Promise.resolve({});
+    });
+
+    await openContactsApp({ importPath: '/mnt/user/Documents/friends.vcf' });
+    expect(dockMock.windows.contacts.onClose).toBe(closeContactsApp);
+    expect(apiPost).toHaveBeenCalledWith(
+      '/api/contacts/contacts/import-file',
+      expect.objectContaining({ path: '/mnt/user/Documents/friends.vcf' })
+    );
+
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    // Truncated import banner + 1-click Review duplicates CTA
+    expect(win.querySelector('[data-ct-act="review-import-dups"]')).toBeTruthy();
+
+    // Unformatted digit search matches formatted phone number
+    const searchEl = /** @type {HTMLInputElement} */ (win.querySelector('#ct-search'));
+    searchEl.value = '5550100';
+    searchEl.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelectorAll('#ct-list .ct-row').length).toBeGreaterThanOrEqual(1);
+
+    // Sync view inline Make phone password
+    win.querySelector('[data-ct-nav="sync"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/calendar/phones'));
+    win.querySelector('[data-ct-act="phone-pass-add"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const form = /** @type {HTMLFormElement | null} */ (win.querySelector('#ct-phone-pass-form'));
+    expect(form).toBeTruthy();
+    /** @type {HTMLInputElement} */ (form.querySelector('input[name="name"]')).value = 'Pixel';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/calendar/phones', { name: 'Pixel' }));
+    await vi.waitFor(() => expect(win.textContent).toContain('secret-phone-pw'));
+    delete (/** @type {any} */ (window).DockManager);
   });
 });

@@ -44546,6 +44546,86 @@
     "title": "ICloudSignIn",
     "type": "object"
    },
+   "IcsImportFileIn": {
+    "properties": {
+     "calendar_id": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Calendar Id",
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "IcsImportFileIn",
+    "type": "object"
+   },
+   "IcsImportIn": {
+    "properties": {
+     "calendar_id": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Calendar Id",
+      "type": "string"
+     },
+     "ics": {
+      "maxLength": 5242880,
+      "minLength": 1,
+      "title": "Ics",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ics"
+    ],
+    "title": "IcsImportIn",
+    "type": "object"
+   },
+   "IcsImportOut": {
+    "properties": {
+     "already": {
+      "title": "Already",
+      "type": "integer"
+     },
+     "calendar_id": {
+      "title": "Calendar Id",
+      "type": "string"
+     },
+     "events": {
+      "title": "Events",
+      "type": "integer"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "tasks": {
+      "title": "Tasks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "calendar_id",
+     "events",
+     "tasks",
+     "already",
+     "skipped"
+    ],
+    "title": "IcsImportOut",
+    "type": "object"
+   },
    "IdentityIn": {
     "properties": {
      "server_name": {
@@ -44640,6 +44720,26 @@
     "title": "ImmichConnect",
     "type": "object"
    },
+   "ImportContactFileRequest": {
+    "properties": {
+     "day_first": {
+      "default": false,
+      "title": "Day First",
+      "type": "boolean"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "ImportContactFileRequest",
+    "type": "object"
+   },
    "ImportCsvRequest": {
     "properties": {
      "csv": {
@@ -44647,6 +44747,11 @@
       "minLength": 1,
       "title": "Csv",
       "type": "string"
+     },
+     "day_first": {
+      "default": false,
+      "title": "Day First",
+      "type": "boolean"
      }
     },
     "required": [
@@ -59964,6 +60069,35 @@
      "paper_ids"
     ],
     "title": "PaperExportZipRequest",
+    "type": "object"
+   },
+   "PaperImportFileRequest": {
+    "properties": {
+     "allow_duplicate": {
+      "default": false,
+      "title": "Allow Duplicate",
+      "type": "boolean"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     },
+     "scope": {
+      "default": "personal",
+      "enum": [
+       "personal",
+       "household"
+      ],
+      "title": "Scope",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "PaperImportFileRequest",
     "type": "object"
    },
    "PaperMergeRequest": {
@@ -103425,8 +103559,27 @@
   },
   "/api/v1/calendar/export": {
    "get": {
-    "description": "Exports the events and tasks of the caller's own calendars (My calendar and the others they\nmade) as an RFC 5545 .ics file: repeats, dates taken out, places and reminders included.",
+    "description": "Exports events and tasks as an RFC 5545 .ics file: by default the caller's personal calendars,\nor `calendar_id=\"all\"` for all readable calendars, or a specific readable calendar (including\nFamily and Shared calendars).",
     "operationId": "export_calendar_ics_api_v1_calendar_export_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "calendar_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Calendar Id"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -103441,6 +103594,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "Export Calendar Ics",
@@ -103908,6 +104064,96 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/calendar/import": {
+   "post": {
+    "description": "Imports events and tasks from an RFC 5545 `.ics` document into a changeable calendar.",
+    "operationId": "import_calendar_ics_api_v1_calendar_import_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IcsImportIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IcsImportOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Import Calendar Ics",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/import-file": {
+   "post": {
+    "description": "Imports an existing readable `.ics` file from the NAS into a changeable calendar.",
+    "operationId": "import_calendar_ics_file_api_v1_calendar_import_file_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IcsImportFileIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IcsImportOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Import Calendar Ics File",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
     ]
    }
   },
@@ -106891,6 +107137,18 @@
    "post": {
     "description": "Exports full raw vCards for the selected contacts in caller-authorized address books.",
     "operationId": "export_selected_contacts_api_v1_contacts_export_selected_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "raw",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Raw",
+       "type": "boolean"
+      }
+     }
+    ],
     "requestBody": {
      "content": {
       "application/json": {
@@ -106905,11 +107163,7 @@
      "200": {
       "content": {
        "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Export Selected Contacts Api V1 Contacts Export Selected Post",
-         "type": "object"
-        }
+        "schema": {}
        }
       },
       "description": "Successful Response"
@@ -107729,9 +107983,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": {
-          "type": "integer"
-         },
+         "additionalProperties": true,
          "title": "Response Import Contacts Vcf Api V1 Contacts  Book  Import Post",
          "type": "object"
         }
@@ -107818,6 +108070,71 @@
      }
     },
     "summary": "Import Contacts Csv",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/import-file": {
+   "post": {
+    "description": "Imports contacts from an existing readable `.vcf` or `.csv` file on the NAS.",
+    "operationId": "import_contacts_from_file_api_v1_contacts__book__import_file_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportContactFileRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Import Contacts From File Api V1 Contacts  Book  Import File Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Import Contacts From File",
     "tags": [
      "Contacts"
     ],
@@ -144001,6 +144318,29 @@
        "title": "Order",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
      }
     ],
     "responses": {
@@ -144303,6 +144643,53 @@
     "summary": "Export Papers Zip",
     "tags": [
      "Papers"
+    ]
+   }
+  },
+  "/api/v1/papers/import-file": {
+   "post": {
+    "description": "Imports an existing readable file from the NAS into Papers without round-tripping through the browser.",
+    "operationId": "import_paper_from_file_api_v1_papers_import_file_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperImportFileRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Import Paper From File Api V1 Papers Import File Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Import Paper From File",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
     ]
    }
   },

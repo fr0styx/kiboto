@@ -216,10 +216,21 @@ describe('papers-app', () => {
     expect(dockMock.windows[DOCK_ID].onClose).toBe(closePapersApp);
     expect(dockMock.restore).toHaveBeenCalledWith(DOCK_ID);
 
-    // Download & Preview links MUST use signedUrl
+    // Download & Preview links mint signedUrl lazily on click (no stale tokens baked at render time)
+    const previewLink = /** @type {HTMLAnchorElement | null} */ (
+      win?.querySelector('a[data-ppr-signed-path="/api/papers/ppr-1/download?inline=1"]')
+    );
+    const dlLink = /** @type {HTMLAnchorElement | null} */ (
+      win?.querySelector('a[data-ppr-signed-path="/api/papers/ppr-1/download"]')
+    );
+    expect(dlLink?.getAttribute('href')).toBe('#');
+    expect(previewLink?.getAttribute('href')).toBe('#');
+    dlLink?.addEventListener('click', (e) => e.preventDefault());
+    previewLink?.addEventListener('click', (e) => e.preventDefault());
+    dlLink?.click();
+    previewLink?.click();
     expect(signedUrl).toHaveBeenCalledWith('/api/papers/ppr-1/download', 600);
     expect(signedUrl).toHaveBeenCalledWith('/api/papers/ppr-1/download?inline=1', 600);
-    const dlLink = /** @type {HTMLAnchorElement | null} */ (win?.querySelector('a[download]'));
     expect(dlLink?.getAttribute('href')).toContain('kv=sig');
 
     // Ask Kib button opens AI chat pane
@@ -651,8 +662,11 @@ describe('papers-app', () => {
     await openPapersApp();
     const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
 
-    // Export CSV link in header uses signedUrl
+    // Export CSV link in header mints signedUrl lazily on click
     const csvLink = /** @type {HTMLAnchorElement | null} */ (win.querySelector('#ppr-export-csv'));
+    expect(csvLink?.getAttribute('href')).toBe('#');
+    csvLink?.addEventListener('click', (e) => e.preventDefault());
+    csvLink?.click();
     expect(csvLink?.getAttribute('href')).toContain('/api/papers/export.csv');
     expect(csvLink?.getAttribute('href')).toContain('kv=sig');
 
@@ -982,5 +996,63 @@ describe('papers-app', () => {
       expect(win.querySelector('.ppr-detail-title')?.textContent).toContain('Harbor Mutual Home Policy')
     );
     expect(/** @type {HTMLElement} */ (win.querySelector('#ppr-export-csv')).hidden).toBe(false);
+  });
+
+  it('passes paperContext to Ask Kib, shows honest empty OCR notice, paginates with Load more, and supports importPath', async () => {
+    const imgPaper = {
+      ...SAMPLE_PAPER_1,
+      id: 'ppr-img',
+      title: 'Receipt Scan',
+      original_filename: 'receipt.jpg',
+      mime_type: 'image/jpeg',
+      is_pdf: false,
+      ocr_preview: '',
+      ocr_text: '',
+    };
+    apiGet.mockImplementation((url) => {
+      if (url.includes('offset=1')) {
+        return Promise.resolve({ ...makeListResponse([SAMPLE_PAPER_2]), total: 2 });
+      }
+      if (url.startsWith('/api/papers?')) {
+        return Promise.resolve({ ...makeListResponse([imgPaper]), total: 2 });
+      }
+      if (url === '/api/papers/ppr-img') return Promise.resolve({ paper: imgPaper });
+      return Promise.resolve({});
+    });
+    apiPost.mockResolvedValueOnce({ paper: SAMPLE_PAPER_2, auto_filed: false });
+
+    await openPapersApp({ importPath: '/mnt/user/Documents/scan.pdf' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // importPath triggers server-side import
+    expect(apiPost).toHaveBeenCalledWith('/api/papers/import-file', {
+      path: '/mnt/user/Documents/scan.pdf',
+      scope: 'personal',
+    });
+
+    // Select image paper with empty OCR -> honest notice shown
+    /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-select="ppr-img"]'))?.click();
+    await vi.waitFor(() =>
+      expect(win.querySelector('.ppr-ocr-notice')?.textContent).toContain('No embedded text found')
+    );
+
+    // Currency maxlength=8 & amount min=0
+    expect(win.querySelector('#ppr-f-currency')?.getAttribute('maxlength')).toBe('8');
+    expect(win.querySelector('#ppr-f-amount')?.getAttribute('min')).toBe('0');
+
+    // Detail Ask Kib passes contextual paperContext
+    const detailAsk = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-paper-id="ppr-img"]'));
+    detailAsk?.click();
+    expect(/** @type {any} */ (window).openKibWindow).toHaveBeenCalledWith(
+      'mgmt-pane-ai-chat',
+      expect.objectContaining({
+        paperContext: expect.objectContaining({ paperId: 'ppr-img', title: 'Receipt Scan' }),
+      })
+    );
+
+    // Pagination banner + Load more button appends next page
+    expect(win.textContent).toContain('Showing 1 of 2');
+    /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-act="load-more"]'))?.click();
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('offset=1')));
   });
 });

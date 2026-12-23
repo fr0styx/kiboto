@@ -258,4 +258,20 @@ describe('the tab and the switch', () => {
     await m.drawPaperwork(pane);
     expect(calls.get.at(-1)).toBe('/api/ai/paperwork');
   });
+
+  it('uses actual returned destination path on keep_both collision', async () => {
+    const { api } = await import('../api.js');
+    /** @type {any} */ (api.post).mockImplementationOnce(async () => ({ status: 'ok' }));
+    /** @type {any} */ (api.post).mockImplementationOnce(async () => ({ status: 'ok' }));
+    /** @type {any} */ (api.post).mockImplementationOnce(async () => ({ status: 'ok' }));
+    /** @type {any} */ (api.post).mockImplementationOnce(async () => ({
+      status: 'ok',
+      destinations: {
+        '/mnt/user/Documents/scan/power.pdf': '/mnt/user/Documents/Paperwork/2026/Utilities/power (1).pdf',
+      },
+    }));
+    const item = structuredClone(ITEMS[0]);
+    const landed = await m.moveTo(item, 'Paperwork/2026/Utilities');
+    expect(landed).toBe('/mnt/user/Documents/Paperwork/2026/Utilities/power (1).pdf');
+  });
 });

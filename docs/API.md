@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1828 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1832 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -259,7 +259,7 @@ request and response schemas.
 | `GET` | `/api/v1/calendar/events/{event_id}` | signed in | One event for the editor: its fields, its repeat as the editor shows it, reminders, people, and its files: with their folders and whether… |
 | `PATCH` | `/api/v1/calendar/events/{event_id}` | any of `system:config`, `shares:user_write` | Changes an event |
 | `POST` | `/api/v1/calendar/events/{event_id}/answer` | any of `system:config`, `shares:user_write` | An invited person's answer: going, maybe or can't come |
-| `GET` | `/api/v1/calendar/export` | signed in | Exports the events and tasks of the caller's own calendars (My calendar and the others they made) as an RFC 5545 .ics file: repeats, date… |
+| `GET` | `/api/v1/calendar/export` | signed in | Exports events and tasks as an RFC 5545 .ics file: by default the caller's personal calendars, or `calendar_id="all"` for all readable ca… |
 | `GET` | `/api/v1/calendar/feeds` | signed in | Lists the caller's external calendar feeds and their sync status |
 | `POST` | `/api/v1/calendar/feeds` | any of `system:config`, `shares:user_write` | Adds a new calendar provider feed (e.g |
 | `DELETE` | `/api/v1/calendar/feeds/{feed_id}` | any of `system:config`, `shares:user_write` | Removes one of the caller's calendar feeds and cleans up its cached events |
@@ -271,6 +271,8 @@ request and response schemas.
 | `PATCH` | `/api/v1/calendar/friends/shares/{share_id}` | any of `system:config`, `shares:user_write` | Changes how a calendar is shared; the friend's box takes it at its next look |
 | `POST` | `/api/v1/calendar/friends/sync` | `system:config` | Reads the friends' calendars again now (otherwise every 15 minutes, and soon after they change) |
 | `GET` | `/api/v1/calendar/household` | `system:config` | The shared calendars with their people, for administrators (no events), and the people |
+| `POST` | `/api/v1/calendar/import` | any of `system:config`, `shares:user_write` | Imports events and tasks from an RFC 5545 `.ics` document into a changeable calendar |
+| `POST` | `/api/v1/calendar/import-file` | any of `system:config`, `shares:user_write` | Imports an existing readable `.ics` file from the NAS into a changeable calendar |
 | `POST` | `/api/v1/calendar/office-copy` | `system:config` | Copies the office suite's family calendar into Kiboto's Family calendar once (administrators; ADR 0026 step 5) |
 | `GET` | `/api/v1/calendar/overview` | signed in | What the window draws for the days start..end (at most 62): the person's calendars (their own, the shared ones they are in), every date o… |
 | `GET` | `/api/v1/calendar/people` | signed in | The people at home one may invite or add to a shared calendar: names and adult or kid; and whether the person may invite by e-mail (mail) |
@@ -377,6 +379,7 @@ request and response schemas.
 | `GET` | `/api/v1/contacts/{book}/export.vcf` | signed in | Exports all contacts in `book` as a standard `.vcf` vCard file |
 | `POST` | `/api/v1/contacts/{book}/import` | any of `system:config`, `shares:user_write` | Imports one or more vCards from `.vcf` text into `book` |
 | `POST` | `/api/v1/contacts/{book}/import-csv` | any of `system:config`, `shares:user_write` | Imports contacts from Google Contacts, Outlook, or Generic `.csv` text into `book` |
+| `POST` | `/api/v1/contacts/{book}/import-file` | any of `system:config`, `shares:user_write` | Imports contacts from an existing readable `.vcf` or `.csv` file on the NAS |
 | `POST` | `/api/v1/contacts/{book}/merge` | any of `system:config`, `shares:user_write` | Merges `secondary_name` into `primary_name` and moves secondary to Recently Deleted |
 | `DELETE` | `/api/v1/contacts/{book}/{name}` | any of `system:config`, `shares:user_write` | Soft-deletes a contact into 30-day Recently Deleted |
 | `PUT` | `/api/v1/contacts/{book}/{name}` | any of `system:config`, `shares:user_write` | Updates an existing contact while preserving unknown phone/CardDAV vCard properties |
@@ -1218,6 +1221,7 @@ request and response schemas.
 | `POST` | `/api/v1/papers/bulk` | any of `system:config`, `shares:user_write` | Applies a bulk action (file, update, tag_add, tag_remove, delete) to up to 100 papers |
 | `GET` | `/api/v1/papers/export.csv` | signed in | Exports filtered papers metadata as a spreadsheet-safe CSV directly from SQLite (zero HDD wakes) |
 | `POST` | `/api/v1/papers/export.zip` | signed in | Exports up to 100 readable papers (max 200 MB) as a ZIP with index.csv and YYYY/Category/ layout |
+| `POST` | `/api/v1/papers/import-file` | any of `system:config`, `shares:user_write` | Imports an existing readable file from the NAS into Papers without round-tripping through the browser |
 | `GET` | `/api/v1/papers/mail/accounts` | signed in | The caller's own mailboxes (never a password), and the choices a mailbox takes |
 | `POST` | `/api/v1/papers/mail/accounts` | any of `system:config`, `shares:user_write` ⏱ | Adds a mailbox once a sign-in opens its folder; it is looked at from then on |
 | `DELETE` | `/api/v1/papers/mail/accounts/{mailbox_id}` | any of `system:config`, `shares:user_write` | Forgets a mailbox and its password |

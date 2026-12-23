@@ -49,7 +49,7 @@ function nameForm(kind, cal, words) {
   return html`<form class="calx-sform" data-calx-sform="${kind}" data-id="${cal?.id || ''}">
     ${cal?.main ? '' : html`<input class="calx-in" name="name" maxlength="64" required value="${cal ? calName(cal) : ''}" placeholder="${t('calx.cal_name', 'Name')}" aria-label="${t('calx.cal_name', 'Name')}" data-i18n-aria-label="calx.cal_name" />`}
     ${colourPick(cal?.colour || 'slate')}
-    <div class="calx-formrow"><button type="button" class="calx-btn" data-calx="sform-cancel">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-primary">${words}</button></div></form>`;
+    <div class="calx-formrow">${kind === 'edit' && cal && !cal.main ? html`<button type="button" class="calx-btn is-danger" data-calx-delown="${cal.id}" data-calx-calname="${calName(cal)}">${t('calx.delete', 'Delete')}</button><span class="calx-grow"></span>` : ''}<button type="button" class="calx-btn" data-calx="sform-cancel">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-primary">${words}</button></div></form>`;
 }
 
 /** When a link was last read: its time today, else its day and time. */
@@ -101,7 +101,25 @@ function myCalendarsCard(state) {
     ${ui.form === 'new' ? nameForm('new', null, t('calx.add', 'Add')) : ''}${linkForm}
     <div class="calx-formrow is-start"><button type="button" class="calx-btn" data-calx-form="new">${t('calx.new_calendar', 'New calendar')}</button><button type="button" class="calx-btn" data-calx-form="link">${t('calx.add_link', 'Add a link…')}</button></div>
     <p class="calx-hint">${t('calx.link_note', 'A link from Google or another service (iCal, .ics) shows here read only and updates every 6 hours.')}</p>
-    <button type="button" class="calx-link" data-calx="export">${icon('download')}<span>${t('calx.export', 'Save my calendars as a file (.ics)')}</span></button>
+    <div class="calx-io-row">
+      <select class="calx-sel" data-calx-export-cal aria-label="${t('calx.export_which', 'Calendar to export')}" data-i18n-aria-label="calx.export_which">
+        <option value="personal">${t('calx.my_calendars', 'My calendars')}</option>
+        <option value="all">${t('calx.all_calendars', 'All calendars')}</option>
+        ${(state.data?.calendars || [])
+          .filter((c) => c.kind === 'personal' || c.kind === 'shared')
+          .map((c) => html`<option value="${c.id}">${calName(c)}</option>`)}
+      </select>
+      <button type="button" class="calx-link" data-calx="export">${icon('download')}<span>${t('calx.export', 'Save my calendars as a file (.ics)')}</span></button>
+    </div>
+    <div class="calx-io-row">
+      <select class="calx-sel" data-calx-import-cal aria-label="${t('calx.import_into', 'Import into calendar')}" data-i18n-aria-label="calx.import_into">
+        ${(state.data?.calendars || [])
+          .filter((c) => c.can_change && (c.kind === 'personal' || c.kind === 'shared'))
+          .map((c) => html`<option value="${c.id}">${calName(c)}</option>`)}
+      </select>
+      <button type="button" class="calx-link" data-calx="import-ics">${icon('plus')}<span>${t('calx.import_ics', 'Import calendar file (.ics)')}</span></button>
+      <input type="file" accept=".ics,text/calendar" data-calx-import-file hidden aria-label="${t('calx.import_ics', 'Import calendar file (.ics)')}" />
+    </div>
     <div class="calx-sep"></div>
     <button type="button" class="calx-link" data-calx="deleted">${icon('trash')}<span>${t('calx.deleted_n', 'Recently deleted: {n}', { n: state.data?.deleted || 0 })}</span>${icon('right', 'calx-svg-s')}</button>
     <p class="calx-hint">${t('calx.kept_30', 'Kept 30 days, up to 5,000 per person, then gone for good.')}</p>
@@ -316,11 +334,12 @@ export async function submitForm(form) {
   }
 }
 
-/** Saves the person's own calendars and tasks as one .ics file, with the sign-in. */
-export async function exportIcs() {
+/** Saves the chosen calendar(s) and tasks as one .ics file, with the sign-in. */
+export async function exportIcs(calendarId = '') {
   try {
     const token = auth.getToken();
-    const res = await fetch('/api/calendar/export', {
+    const qs = calendarId && calendarId !== 'personal' ? `?calendar_id=${encodeURIComponent(calendarId)}` : '';
+    const res = await fetch(`/api/calendar/export${qs}`, {
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...pageHeaders() },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -336,6 +355,34 @@ export async function exportIcs() {
     return true;
   } catch (err) {
     showToast(err?.message || t('calx.not_read', 'Calendar could not be read just now.'), 'error');
+    return false;
+  }
+}
+
+/** Imports an `.ics` text payload into `calendarId` (or personal main calendar). */
+export async function importIcsText(icsText, calendarId = '') {
+  try {
+    const res = await api.post('/api/calendar/import', { ics: String(icsText || ''), calendar_id: calendarId || '' });
+    const evCount = Number(res?.events || 0);
+    const taskCount = Number(res?.tasks || 0);
+    const already = Number(res?.already || 0);
+    if (evCount || taskCount) {
+      showToast(
+        t(
+          'calx.import_done',
+          'Imported {events, plural, one {# event} other {# events}} and {tasks, plural, one {# task} other {# tasks}}.',
+          { events: evCount, tasks: taskCount }
+        ),
+        'success'
+      );
+    } else if (already) {
+      showToast(t('calx.import_already', 'Those events are already in this calendar.'), 'info');
+    } else {
+      showToast(t('calx.import_none', 'No events or tasks were found in that .ics file.'), 'warning');
+    }
+    return true;
+  } catch (err) {
+    showToast(err?.message || t('calx.import_failed', 'Could not import .ics file.'), 'error');
     return false;
   }
 }

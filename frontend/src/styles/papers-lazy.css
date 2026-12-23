@@ -2169,3 +2169,26 @@ body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspec
 body.theme-light .papers-window .ppr-head .ppr-search-wrap {
   background-color: var(--role-n0);
 }
+
+.ppr-load-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 4px 4px;
+}
+
+.ppr-load-more-count {
+  font-size: var(--kb-fs-xs, 12px);
+  color: var(--kb-text-muted);
+}
+
+.ppr-ocr-notice {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--kb-radius-sm, 8px);
+  border: 1px solid var(--kb-border-subtle);
+  background: var(--kb-surface-2);
+  color: var(--kb-text-muted);
+  font-size: var(--kb-fs-xs, 12px);
+}

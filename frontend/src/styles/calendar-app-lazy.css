@@ -396,3 +396,48 @@ body.phone-shell .calx-phtop h2 { display: none; }
 body.phone-shell .calx-fab {
   bottom: calc(var(--phone-tabs-h, 60px) + env(safe-area-inset-bottom, 0px) + 16px);
 }
+
+.calx-io-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.calx-phcals {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 4px 12px;
+}
+
+.calx-phcal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--kb-surface-2);
+  color: var(--kb-text-muted);
+  font-size: var(--kb-fs-xs, 12px);
+  white-space: nowrap;
+}
+
+.calx-phcal.is-on {
+  border-color: var(--kb-border-strong, var(--kb-line-10));
+  color: var(--kb-text-strong);
+}
+
+.calx-phtask {
+  display: flex;
+  gap: 8px;
+  padding: 6px 12px;
+}
+
+.calx-phtask .calx-in {
+  flex: 1 1 auto;
+  min-width: 0;
+}

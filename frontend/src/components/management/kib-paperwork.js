@@ -222,13 +222,14 @@ async function makeFolders(root, rel) {
 /** Moves one document into `rel` inside its root, through Files' own route and the person's rights. */
 export async function moveTo(it, rel) {
   const dest = await makeFolders(it.root, rel);
-  await api.post('/api/fs/transfer', {
+  const res = await api.post('/api/fs/transfer', {
     sources: [it.path],
     destination_dir: dest,
     action: 'move',
     collision_policy: 'keep_both',
   });
-  return dest;
+  const landed = res?.destinations && typeof res.destinations[it.path] === 'string' ? res.destinations[it.path] : '';
+  return landed || `${dest}/${it.name}`;
 }
 
 async function move(pane, it, rel) {
@@ -237,17 +238,21 @@ async function move(pane, it, rel) {
     showToast(t('kpw.bad_folder', 'Type a folder like Paperwork/2026/Utilities.'), 'warn');
     return false;
   }
+  let landedPath = `${it.root}/${clean}/${it.name}`;
   try {
-    await moveTo(it, clean);
+    const out = await moveTo(it, clean);
+    if (out) landedPath = out;
   } catch (err) {
     showToast(t('kpw.not_moved', '{name} was not moved: {why}', { name: it.name, why: err?.message || '' }), 'error');
     return false;
   }
+  const landedName = landedPath.split('/').pop() || it.name;
   showToast(
-    t('kpw.moved', '{name} moved to {folder}.', { name: it.name, folder: clean.split('/').join(' › ') }),
+    t('kpw.moved', '{name} moved to {folder}.', { name: landedName, folder: clean.split('/').join(' › ') }),
     'success'
   );
-  it.path = `${it.root}/${clean}/${it.name}`;
+  it.path = landedPath;
+  it.name = landedName;
   it.folder = clean;
   const row = pane.querySelector(`[data-kpw-id="${it.id}"]`);
   if (row) row.outerHTML = rowHtml({ ...it, folder: clean }, S.last?.may_move);

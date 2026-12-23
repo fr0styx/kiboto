@@ -86,6 +86,12 @@ class ImportVcfRequest(BaseModel):
 
 class ImportCsvRequest(BaseModel):
     csv: str = Field(..., min_length=1, max_length=svc.MAX_IMPORT_BYTES)
+    day_first: bool = False
+
+
+class ImportContactFileRequest(BaseModel):
+    path: str = Field(..., min_length=1, max_length=4096)
+    day_first: bool = False
 
 
 class BulkContactItem(BaseModel):
@@ -295,11 +301,12 @@ async def bulk_contacts_action(
     return await asyncio.to_thread(_run)
 
 
-@router.post("/export-selected")
+@router.post("/export-selected", response_model=None)
 async def export_selected_contacts(
     req: ExportSelectedRequest,
+    raw: Annotated[bool, Query()] = False,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
-) -> dict[str, Any]:
+) -> dict[str, Any] | PlainTextResponse:
     """Exports full raw vCards for the selected contacts in caller-authorized address books."""
     who = _who_or_403(principal)
 
@@ -309,7 +316,18 @@ async def export_selected_contacts(
         except ct.Refused as exc:
             raise _map_refused(exc) from exc
 
-    return await asyncio.to_thread(_run)
+    res = await asyncio.to_thread(_run)
+    if raw:
+        fname = str(res.get("filename") or "selected-contacts.vcf").replace('"', "")
+        return PlainTextResponse(
+            content=str(res.get("vcf") or ""),
+            media_type="text/vcard; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{fname}"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    return res
 
 
 @router.post("/groups/rename", dependencies=[WRITE])
@@ -524,11 +542,11 @@ async def import_contacts_vcf(
     book: BookName,
     req: ImportVcfRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Imports one or more vCards from `.vcf` text into `book`."""
     who = _who_or_403(principal)
 
-    def _run() -> dict[str, int]:
+    def _run() -> dict[str, Any]:
         try:
             return svc.import_vcf(who, book, req.vcf)
         except ct.Refused as exc:
@@ -574,7 +592,55 @@ async def import_contacts_csv(
 
     def _run() -> dict[str, Any]:
         try:
-            return svc.import_csv(who, book, req.csv)
+            return svc.import_csv(who, book, req.csv, day_first=req.day_first)
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.post("/{book}/import-file", dependencies=[WRITE])
+async def import_contacts_from_file(
+    book: BookName,
+    req: ImportContactFileRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Imports contacts from an existing readable `.vcf` or `.csv` file on the NAS."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        import os
+
+        from backend.config import ALLOWED_BROWSE_ROOTS
+        from backend.fsutil import no_link_below, resolve_within
+        from backend.services.path_access import check_user_path_access
+
+        if os.path.islink(req.path):
+            raise HTTPException(status_code=400, detail="Symbolic links are not allowed.")
+        resolved = resolve_within(req.path, ALLOWED_BROWSE_ROOTS)
+        if not resolved:
+            raise HTTPException(status_code=403, detail="Path is outside allowed folders.")
+        matched_root = next((r for r in ALLOWED_BROWSE_ROOTS if resolve_within(req.path, [r]) == resolved), None)
+        if not matched_root or not no_link_below(matched_root, req.path):
+            raise HTTPException(status_code=400, detail="Symbolic links are not allowed.")
+        check_user_path_access(resolved, principal, write=False)
+        if not os.path.isfile(resolved):
+            raise HTTPException(status_code=404, detail="File not found.")
+        try:
+            if os.path.getsize(resolved) > svc.MAX_IMPORT_BYTES:
+                raise HTTPException(status_code=413, detail="Import file is too large.")
+            with open(resolved, "rb") as fh:
+                raw_bytes = fh.read(svc.MAX_IMPORT_BYTES + 1)
+        except OSError as exc:
+            raise HTTPException(status_code=404, detail="File could not be read.") from exc
+        if len(raw_bytes) > svc.MAX_IMPORT_BYTES:
+            raise HTTPException(status_code=413, detail="Import file is too large.")
+        text = raw_bytes.decode("utf-8", errors="replace")
+        is_csv = resolved.lower().endswith(".csv")
+        try:
+            if is_csv:
+                return svc.import_csv(who, book, text, day_first=req.day_first)
+            return svc.import_vcf(who, book, text)
         except ct.Refused as exc:
             raise _map_refused(exc) from exc
 
