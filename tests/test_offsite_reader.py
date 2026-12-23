@@ -476,3 +476,132 @@ def test_os_reader_validates_expanded_app_roots(box, monkeypatch):
     monkeypatch.setattr(backup_apps, "folders", lambda request: [str(box.keys)])
     with pytest.raises(ValueError, match="Not reading"):
         ob.read_here("usb", run=lambda *a, **kw: pytest.fail("outside storage"))
+
+
+def test_os_reader_backs_up_gocryptfs_ciphertext_instead_of_plaintext(box, monkeypatch):
+    from backend.services import encrypted_share_state as est
+
+    secret = box.storage / "tank" / "secret"
+    secret.mkdir(parents=True)
+    cipher = box.storage / "tank" / est.HIDDEN / "secret"
+    (cipher / est.DATA).mkdir(parents=True)
+    monkeypatch.setattr(est, "record", lambda: {"secret": {"path": str(secret)}})
+    box.repo["paths"] = [str(secret)]
+    seen = []
+    ob.read_here("usb", run=lambda cmd, **_kw: seen.append(cmd) or (0, ""))
+    cmd = seen[0]
+    assert cmd[-4:] == ["--exclude", ".RecycleBin", "--", str(cipher)]
+    assert str(secret) not in cmd
+    assert ob._covers_sources([str(cipher)], est.backup_paths([str(secret)]))
+
+
+def test_os_reader_excludes_nested_encrypted_share_inside_parent_root(box, monkeypatch):
+    from backend.services import encrypted_share_state as est
+
+    tank = box.storage / "tank"
+    secret = tank / "secret"
+    secret.mkdir(parents=True)
+    monkeypatch.setattr(est, "record", lambda: {"secret": {"path": str(secret)}})
+    box.repo["paths"] = [str(tank)]
+    seen = []
+    ob.read_here("usb", run=lambda cmd, **_kw: seen.append(cmd) or (0, ""))
+    assert seen[0][-6:] == ["--exclude", ".RecycleBin", "--exclude", str(secret), "--", str(tank)]
+
+
+def test_os_reader_skips_locked_zfs_folder_and_refuses_when_all_locked(box, monkeypatch):
+    from backend.services import folder_zfs_state
+
+    family = box.storage / "tank" / "family"
+    vault = box.storage / "tank" / "vault"
+    vault.mkdir(parents=True)
+    monkeypatch.setattr(folder_zfs_state, "locked_test", lambda: lambda p: os.path.normpath(p) == str(vault))
+    box.repo["paths"] = [str(family), str(vault)]
+    seen = []
+    ob.read_here("usb", run=lambda cmd, **_kw: seen.append(cmd) or (0, ""))
+    assert seen[0][-4:] == ["--exclude", ".RecycleBin", "--", str(family)]
+    assert str(vault) not in seen[0]
+
+    # When every folder is locked, refuse with ResticError (RuntimeError, never ValueError -> NotHere)
+    box.repo["paths"] = [str(vault)]
+    with pytest.raises(ob.ResticError, match="locked"):
+        ob.read_here("usb", run=lambda *a, **kw: pytest.fail("restic must not run when all folders are locked"))
+
+
+@pytest.mark.parametrize(
+    "bad_excludes",
+    [
+        ["--option"],
+        ["relative/path"],
+        ["/etc"],
+        "not-a-list",
+        ["/x"] * 201,
+    ],
+)
+def test_os_reader_rejects_invalid_excludes_shapes(box, bad_excludes):
+    never = lambda *a, **kw: pytest.fail("restic must not run")  # noqa: E731
+    with pytest.raises(ValueError, match="Not reading"):
+        rd.read_with(
+            "usb",
+            box.repo,
+            {"RESTIC_REPOSITORY": box.repo["location"]},
+            str(box.keys / "usb"),
+            ("host-1", ob.FILE_TAG),
+            run=never,
+            excludes=bad_excludes,
+        )
+
+
+def test_os_reader_validates_excludes_inside_backup_roots_and_no_globs_or_links(box):
+    family = box.storage / "tank" / "family"
+    other = box.storage / "tank" / "other"
+    other.mkdir(parents=True)
+    escape = family / "escape"
+    escape.symlink_to("/etc")
+    never = lambda *a, **kw: pytest.fail("restic must not run")  # noqa: E731
+    for bad in (
+        [str(family)],  # equals backup root itself
+        [str(other)],  # inside storage but outside backup root
+        [str(family / ".." / "other")],  # dotdot segment
+        [str(family / "sub\n--flag")],  # newline
+        [str(family / "sub\0bad")],  # null byte
+        [str(family / "*")],  # glob
+        [str(family / "a?b")],  # glob
+        [str(family / "[a-z]")],  # glob
+        [str(escape)],  # symlink outside storage
+    ):
+        with pytest.raises(ValueError, match="Not reading"):
+            rd.read_with(
+                "usb",
+                box.repo,
+                {"RESTIC_REPOSITORY": box.repo["location"]},
+                str(box.keys / "usb"),
+                ("host-1", ob.FILE_TAG),
+                run=never,
+                excludes=bad,
+            )
+
+    nested = family / "secret"
+    nested.mkdir()
+    seen = []
+    rd.read_with(
+        "usb",
+        box.repo,
+        {"RESTIC_REPOSITORY": box.repo["location"]},
+        str(box.keys / "usb"),
+        ("host-1", ob.FILE_TAG),
+        run=lambda cmd, **_kw: seen.append(cmd) or (0, ""),
+        excludes=[str(nested), str(nested)],
+    )
+    assert seen[0][-6:] == ["--exclude", ".RecycleBin", "--exclude", str(nested), "--", str(family)]
+    # excludes=None is treated as empty
+    seen.clear()
+    rd.read_with(
+        "usb",
+        box.repo,
+        {"RESTIC_REPOSITORY": box.repo["location"]},
+        str(box.keys / "usb"),
+        ("host-1", ob.FILE_TAG),
+        run=lambda cmd, **_kw: seen.append(cmd) or (0, ""),
+        excludes=None,  # type: ignore[arg-type]
+    )
+    assert seen[0][-4:] == ["--exclude", ".RecycleBin", "--", str(family)]

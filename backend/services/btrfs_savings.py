@@ -31,11 +31,16 @@ _FAILED: dict[str, dict[str, Any]] = {}  # pool id -> {at, error}: the last try,
 _KEPT: dict[str, Any] = {}  # "results": the file's content once read; "can:<mount>": (at, bool)
 
 
-def _results() -> dict[str, Any]:
+def _results_locked() -> dict[str, Any]:
     if "results" not in _KEPT:
         data = read_json(RESULTS, {})
         _KEPT["results"] = data if isinstance(data, dict) else {}
     return _KEPT["results"]
+
+
+def _results() -> dict[str, Any]:
+    with _LOCK:
+        return dict(_results_locked())
 
 
 def _sees_btrfs(mountpoint: str) -> bool:
@@ -65,10 +70,10 @@ def state_of(pool_id: str, mountpoint: str) -> dict[str, Any]:
     """What the pool's details show: the kept measurement, one under way, why the last one failed,
     and whether it can be measured here. Reads no drive."""
     out: dict[str, Any] = {"can_measure": can_measure(mountpoint)}
-    kept = _results().get(pool_id)
-    if isinstance(kept, dict):
-        out["measured"] = {k: kept.get(k) for k in ("at", "disk_bytes", "uncompressed_bytes", "ratio")}
     with _LOCK:
+        kept = _results_locked().get(pool_id)
+        if isinstance(kept, dict):
+            out["measured"] = {k: kept.get(k) for k in ("at", "disk_bytes", "uncompressed_bytes", "ratio")}
         run = _RUNNING.get(pool_id)
         if run:
             out["measuring"] = {"since": run["since"], "job": run["job"]}
@@ -86,7 +91,9 @@ def _measure(pool_id: str, stop: threading.Event) -> dict[str, Any]:
         try:
             return btrfs_compsize.measure_here(pool_id, stop.is_set)
         except btrfs_compsize.Stopped as e:
-            raise door.DoorStopped() from e
+            if stop.is_set():
+                raise door.DoorStopped() from e
+            raise RuntimeError(str(e) or "Measurement timed out") from e
     try:
         return door.call_watched(OP, stop.is_set, pool_id=pool_id)
     except door.DoorStopped:
@@ -119,13 +126,15 @@ def start(pool_id: str, pool_name: str, owner: str | None = None, measure: Calla
         status, error = "done", None
         try:
             totals = measure(pool_id, stop)
-            results = dict(_results())
-            results[pool_id] = {
+            entry = {
                 "at": time.time(),
                 **{k: totals[k] for k in ("disk_bytes", "uncompressed_bytes", "ratio")},
             }
-            atomic_write_json(RESULTS, results)
-            _KEPT["results"] = results
+            with _LOCK:
+                results = dict(_results_locked())
+                results[pool_id] = entry
+                atomic_write_json(RESULTS, results)
+                _KEPT["results"] = results
         except door.DoorStopped:
             status = "cancelled"
         except (ValueError, RuntimeError, OSError, KeyError, TypeError) as e:  # told on the pool and in Jobs

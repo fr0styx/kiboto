@@ -21,7 +21,7 @@ import shutil
 import stat
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from backend.config import DATA_DIR, POOL_PATH, logger
@@ -94,6 +94,28 @@ def _inside_storage(paths: Any) -> list[str]:
     return out
 
 
+def _excludes(excludes: Any, paths: list[str]) -> list[str]:
+    """Validated extra --exclude folders inside the storage folder and below this backup's roots."""
+    if excludes is None:
+        return []
+    if not isinstance(excludes, (list, tuple)) or len(excludes) > 200:
+        raise ValueError("Not reading: too many excluded folders.")
+    root = os.path.realpath(POOL_PATH).rstrip(os.sep) + os.sep
+    bases = [b.rstrip(os.sep) + os.sep for b in paths]
+    out: list[str] = []
+    for p in excludes:
+        if not isinstance(p, str) or not p.startswith("/") or any(c in p for c in "\0\n\r") or ".." in p.split(os.sep):
+            raise ValueError("Not reading: an excluded folder is not in the storage folder.")
+        real = os.path.realpath(p)
+        if not real.startswith(root) or not any(real.startswith(b) for b in bases):
+            raise ValueError("Not reading: an excluded folder is not inside this backup's folders.")
+        if any(c in real[len(root) :] for c in "*?[\\"):
+            raise ValueError("Not reading: an excluded folder may not be a pattern.")
+        if real not in out:
+            out.append(real)
+    return out
+
+
 def _read_no_link(path: str, owner: int) -> str:
     """A small file of Kiboto's user, read without following a link to someone else's file."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
@@ -154,6 +176,7 @@ def read_with(
     key_file: str,
     marks: tuple[str, str],
     run: Callable[..., tuple[int, str]] | None = None,
+    excludes: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The root service's operation (offsite_backup.read_here hands it the backup's record, restic's
     settings, the key's file and the host name and tag): runs restic backup with the right to read
@@ -171,6 +194,7 @@ def read_with(
         raise ValueError("Not reading here: rclone locations are backed up by Kiboto itself.")
     extra = [*location_args(location), *limit_args(repo)]
     paths = _inside_storage(repo.get("paths"))
+    skip = [a for p in [".RecycleBin", *_excludes(excludes, paths)] for a in ("--exclude", p)]
     who = pwd.getpwnam(USER)
     restic = shutil.which("restic") or "/usr/bin/restic"
     env = {k: v for k, v in restic_env.items() if k in ENV_KEYS or k in SECRET_KEYS}
@@ -182,7 +206,7 @@ def read_with(
     fd = os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(_env_text(env))
-    args = [*extra, "backup", "--json", "--host", marks[0], "--tag", marks[1], "--exclude", ".RecycleBin", "--", *paths]
+    args = [*extra, "backup", "--json", "--host", marks[0], "--tag", marks[1], *skip, "--", *paths]
     cmd = ["systemd-run", "--wait", "--pipe", "--quiet", "--collect", "--unit", unit(repo_id)]
     cmd += ["--description", "Kiboto: off-site backup, reading every file of its folders"]
     cmd += ["-p", f"User={USER}", "-p", f"Group={who.pw_gid}", "-p", f"AmbientCapabilities={CAPS}"]

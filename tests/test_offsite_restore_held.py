@@ -438,3 +438,188 @@ def test_the_door_operation_keeps_its_arguments():
         "path": (str,),
         "target": (str,),
     }
+
+
+# --- locked encrypted mountpoint guards & SUID/SGID stripping across restore paths ------------------
+
+
+def test_target_fits_refuses_locked_zfs_and_gocryptfs_targets(tmp_path, monkeypatch):
+    from backend.hardware.pal import pool_registry, system_disk
+    from backend.services import encrypted_share_state as est
+    from backend.services import folder_zfs_state
+
+    pool = tmp_path / "tank"
+    target = pool / "vault" / "restored"
+    target.parent.mkdir(parents=True)
+    monkeypatch.setattr(pool_registry, "away_pool_of", lambda p: "")
+    monkeypatch.setattr(system_disk, "on_it", lambda p: False)
+    monkeypatch.setattr(est, "locked_place", lambda p: "")
+    monkeypatch.setattr(folder_zfs_state, "locked", lambda p: False)
+    ob._target_fits(str(target))  # unlocked: passes
+
+    monkeypatch.setattr(folder_zfs_state, "locked", lambda p: os.path.normpath(p) == str(target))
+    with pytest.raises(ValueError, match="locked"):
+        ob._target_fits(str(target))
+
+    monkeypatch.setattr(folder_zfs_state, "locked", lambda p: False)
+    monkeypatch.setattr(est, "locked_place", lambda p: str(pool / "vault"))
+    with pytest.raises(ValueError, match="locked"):
+        ob._target_fits(str(target))
+
+
+def test_fed_restore_back_clears_suid_sgid_even_on_error_and_refuses_locked(tmp_path, monkeypatch):
+    from backend.services import encrypted_share_state as est
+    from backend.services import fed_restore, folder_zfs_state, shared_folders
+
+    share = tmp_path / "tank" / "family"
+    share.mkdir(parents=True)
+    monkeypatch.setattr(ob, "_in_storage", lambda p: True)
+    monkeypatch.setattr(shared_folders, "in_a_shared_folder", lambda p: True)
+    monkeypatch.setattr(ob, "get_repo", lambda rid: {"id": rid, "location": "/tmp/r", "paths": [str(share)]})
+    monkeypatch.setattr(est, "locked_place", lambda p: "")
+    monkeypatch.setattr(folder_zfs_state, "locked", lambda p: False)
+
+    # Locked gocryptfs share is refused before restic runs
+    monkeypatch.setattr(est, "locked_place", lambda p: str(share))
+    with pytest.raises(ValueError, match="locked"):
+        fed_restore._back("fed-1", "abcd1234", str(share), "job-1")
+    monkeypatch.setattr(est, "locked_place", lambda p: "")
+
+    # Locked ZFS share is refused before restic runs (even when mountpoint dir does not exist)
+    missing_zfs = tmp_path / "tank" / "zfs_vault"
+    monkeypatch.setattr(folder_zfs_state, "locked", lambda p: os.path.normpath(p) in {str(share), str(missing_zfs)})
+    with pytest.raises(ValueError, match="locked"):
+        fed_restore._back("fed-1", "abcd1234", str(share), "job-1")
+    with pytest.raises(ValueError, match="locked"):
+        fed_restore._back("fed-1", "abcd1234", str(missing_zfs), "job-1")
+    monkeypatch.setattr(folder_zfs_state, "locked", lambda p: False)
+
+    # Successful restore clears SUID/SGID/file-sticky bits
+    def fake_ok(repo, args, **kw):
+        f1 = share / "rootshell"
+        f2 = share / "sticky.txt"
+        f1.write_text("bin")
+        f2.write_text("txt")
+        _ours(f1)
+        _ours(f2)
+        os.chmod(f1, 0o4755)
+        os.chmod(f2, 0o1644)
+
+    monkeypatch.setattr(ob, "_run", fake_ok)
+    assert fed_restore._back("fed-1", "abcd1234", str(share), "job-1") is True
+    assert _mode(share / "rootshell") == 0o755
+    assert _mode(share / "sticky.txt") == 0o644
+
+    # Partial restore that raises ResticError still clears bits in finally
+    def fake_fail(repo, args, **kw):
+        f3 = share / "partial_sgid"
+        f3.write_text("bin")
+        _ours(f3)
+        os.chmod(f3, 0o2711)
+        raise ob.ResticError("interrupted")
+
+    monkeypatch.setattr(ob, "_run", fake_fail)
+    with pytest.raises(ob.ResticError, match="interrupted"):
+        fed_restore._back("fed-1", "abcd1234", str(share), "job-1")
+    assert _mode(share / "partial_sgid") == 0o711
+
+
+def test_box_restore_clears_suid_sgid_and_refuses_locked_direct_and_swap(tmp_path, monkeypatch):
+    from backend.services import (
+        box_restore,
+        box_restore_apps,
+        box_restore_flag,
+        box_restore_swap,
+        folder_zfs_state,
+    )
+    from backend.services import encrypted_share_state as est
+
+    storage = tmp_path / "storage"
+    family = storage / "family"
+    apps = storage / "apps"
+    family.mkdir(parents=True)
+    apps.mkdir(parents=True)
+    monkeypatch.setattr(box_restore_flag, "FLAG_FILE", str(tmp_path / "flag.json"))
+    monkeypatch.setattr(ob, "_in_storage", lambda p: p.startswith(str(storage) + os.sep))
+    monkeypatch.setattr(ob, "get_repo", lambda rid: {"id": rid, "name": "USB", "location": "/tmp/r", "paths": []})
+    monkeypatch.setattr(ob, "snapshots", lambda rid: [{"id": "abcd1234", "full_id": "a" * 64, "paths": [str(family)]}])
+    monkeypatch.setattr(box_restore_apps, "pools_away", lambda paths: "")
+    monkeypatch.setattr(box_restore_apps, "holds_apps", lambda: False)
+    monkeypatch.setattr(box_restore_apps, "restore_token", lambda: "tok-1")
+    monkeypatch.setattr(box_restore_apps, "files_done", lambda tok: None)
+    monkeypatch.setattr(ob, "_start", lambda rid, fn, *a, **k: fn(*a, **k))
+    monkeypatch.setattr(est, "locked_place", lambda p: "")
+    monkeypatch.setattr(folder_zfs_state, "locked", lambda p: False)
+
+    # _files_plan refuses locked gocryptfs and locked ZFS targets
+    monkeypatch.setattr(est, "locked_place", lambda p: str(family))
+    with pytest.raises(ValueError, match="locked"):
+        box_restore._files_plan("usb", "latest")
+    monkeypatch.setattr(est, "locked_place", lambda p: "")
+    monkeypatch.setattr(folder_zfs_state, "locked", lambda p: os.path.normpath(p) == str(family))
+    with pytest.raises(ValueError, match="locked"):
+        box_restore._files_plan("usb", "latest")
+    monkeypatch.setattr(folder_zfs_state, "locked", lambda p: False)
+
+    # Direct restore clears SUID/SGID on success and on failure
+    monkeypatch.setattr(box_restore_apps, "overwrite_modes", lambda paths, ov: dict.fromkeys(paths, "never"))
+
+    def fake_direct_ok(repo, args, **kw):
+        target = args[args.index("--target") + 1]
+        p = os.path.join(target, "suid_direct")
+        with open(p, "w") as f:
+            f.write("x")
+        _ours(p)
+        os.chmod(p, 0o4755)
+
+    monkeypatch.setattr(ob, "_run", fake_direct_ok)
+    box_restore.start_files_restore("usb", "latest")
+    assert _mode(family / "suid_direct") == 0o755
+
+    def fake_direct_fail(repo, args, **kw):
+        target = args[args.index("--target") + 1]
+        p = os.path.join(target, "sgid_fail")
+        with open(p, "w") as f:
+            f.write("x")
+        _ours(p)
+        os.chmod(p, 0o2755)
+        raise ob.ResticError("cut off")
+
+    monkeypatch.setattr(ob, "_run", fake_direct_fail)
+    with pytest.raises(ob.ResticError, match="cut off"):
+        box_restore.start_files_restore("usb", "latest")
+    assert _mode(family / "sgid_fail") == 0o755
+
+    # Swap stage restore (--overwrite always) clears SUID/SGID on staged entries BEFORE swap
+    monkeypatch.setattr(ob, "snapshots", lambda rid: [{"id": "abcd1234", "full_id": "a" * 64, "paths": [str(apps)]}])
+    monkeypatch.setattr(box_restore_apps, "overwrite_modes", lambda paths, ov: dict.fromkeys(paths, "always"))
+    monkeypatch.setattr(box_restore_swap, "kiboto_entries", lambda p: ())
+    monkeypatch.setattr(box_restore_swap, "stop_apps_in", lambda p: [])
+    monkeypatch.setattr(box_restore_swap, "stop_apps_above", lambda p: [])
+    monkeypatch.setattr(box_restore_swap, "start_again", lambda names: [])
+    monkeypatch.setattr(box_restore_swap, "_note_replaced", lambda p: None)
+
+    seen_stage_modes = []
+    real_swap = box_restore_swap.replace_folder
+
+    def fake_swap_run(repo, args, **kw):
+        stage = args[args.index("--target") + 1]
+        os.makedirs(os.path.join(stage, "demo"), exist_ok=True)
+        p = os.path.join(stage, "demo", "suid_app")
+        with open(p, "w") as f:
+            f.write("x")
+        _ours(p)
+        os.chmod(p, 0o4755)
+
+    def check_after_stage(path, restore_into, origin="box_restore"):
+        def wrapped(stage):
+            restore_into(stage)
+            seen_stage_modes.append(_mode(os.path.join(stage, "demo", "suid_app")))
+
+        return real_swap(path, wrapped, origin=origin)
+
+    monkeypatch.setattr(ob, "_run", fake_swap_run)
+    monkeypatch.setattr(box_restore_swap, "replace_folder", check_after_stage)
+    box_restore.start_files_restore("usb", "latest")
+    assert seen_stage_modes == [0o755]
+    assert _mode(apps / "demo" / "suid_app") == 0o755

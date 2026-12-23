@@ -907,14 +907,26 @@ def _read_all(repo: dict[str, Any], args: list[str], line: Callable[[str], Any])
 def read_here(repo_id: str, run: Callable[..., tuple[int, str]] | None = None) -> dict[str, Any]:
     """The root service's operation "offsite.read": this backup's restic with the right to read every
     file of its folders (offsite_reader checks them and builds the command)."""
-    from backend.services import backup_apps, offsite_reader
+    from backend.services import backup_apps, encrypted_share_state, offsite_reader
 
     repo = get_repo(repo_id)  # an unknown backup raises KeyError
-    if repo.get("apps"):
-        # The web process sends only the repository ID. Expand the same app
-        # selection here, then validate every resulting path in read_with.
-        repo = {**repo, "paths": backup_apps.paths_for(repo)}
-    return offsite_reader.read_with(repo_id, repo, _env(repo), _key_file(repo_id), (host_id(), FILE_TAG), run=run)
+    raw = repo.get("paths")
+    paths: Any = backup_apps.paths_for(repo) if repo.get("apps") and (raw is None or isinstance(raw, list)) else raw
+    excludes: list[str] = []
+    if isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths):
+        # Match backup_now: archive gocryptfs ciphertext/keybox rather than unlocked plaintext,
+        # skip locked ZFS mountpoints, and exclude nested encrypted shares.
+        paths = encrypted_share_state.backup_paths(paths)
+        paths, shut = _without_locked(paths)
+        if shut and not paths:
+            raise ResticError("Nothing to back up: every folder of this backup is an encrypted folder that is locked.")
+        excludes = encrypted_share_state.inside_paths(paths)
+        repo = {**repo, "paths": paths}
+    elif repo.get("apps"):
+        repo = {**repo, "paths": paths}
+    return offsite_reader.read_with(
+        repo_id, repo, _env(repo), _key_file(repo_id), (host_id(), FILE_TAG), run=run, excludes=excludes
+    )
 
 
 def _pruning_held() -> bool:
@@ -1181,6 +1193,17 @@ def _restore_plan(repo_id: str, snapshot_id: str, path: str, target: str) -> tup
     return repo, args, os.path.join(target, path.strip("/"))
 
 
+def _refuse_locked_target(target: str) -> None:
+    """ValueError when `target` is inside a locked encrypted shared folder (gocryptfs or ZFS):
+    never write restored plaintext into an empty locked mountpoint."""
+    from backend.services import folder_zfs_state
+    from backend.services.encrypted_share_state import LOCKED, refuse_locked
+
+    refuse_locked(target)
+    if folder_zfs_state.locked(target):
+        raise ValueError(LOCKED.format(folder=os.path.basename(os.path.normpath(target)) or target))
+
+
 def _target_fits(target: str) -> None:
     """ValueError when a restore into `target` would write where no pool is: the folder it goes in
     does not exist (the pool it was on is gone, or was made again under another name), that pool
@@ -1194,9 +1217,7 @@ def _target_fits(target: str) -> None:
     away = pool_registry.away_pool_of(target)
     if away:
         raise ValueError(f"The pool {away} is not connected. Connect it, or restore into a folder on another pool.")
-    from backend.services.encrypted_share_state import refuse_locked
-
-    refuse_locked(target)  # never unencrypted into a locked folder's empty place
+    _refuse_locked_target(target)  # never unencrypted into a locked folder's empty place
     if system_disk.on_it(target):
         raise ValueError("That folder is on the system disk, not on a pool. Choose a folder on a pool.")
 

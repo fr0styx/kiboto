@@ -431,9 +431,67 @@ def test_without_a_door_it_measures_here_and_cancel_is_a_stop(monkeypatch):
     monkeypatch.setattr(door, "available", lambda sock=None: False)
     monkeypatch.setattr(bc, "measure_here", lambda pool_id, gone: {"ratio": 1.2, "asked": gone()})
     assert btrfs_savings._measure("media", stop) == {"ratio": 1.2, "asked": False}
-    monkeypatch.setattr(bc, "measure_here", lambda pool_id, gone: (_ for _ in ()).throw(bc.Stopped("stopped")))
+    # Timeout (stop not set) raises RuntimeError, never DoorStopped
+    monkeypatch.setattr(
+        bc, "measure_here", lambda pool_id, gone: (_ for _ in ()).throw(bc.Stopped("it took longer than allowed"))
+    )
+    with pytest.raises(RuntimeError, match="longer than allowed"):
+        btrfs_savings._measure("media", stop)
+    monkeypatch.setattr(bc, "measure_here", lambda pool_id, gone: (_ for _ in ()).throw(bc.Stopped("")))
+    with pytest.raises(RuntimeError, match="Measurement timed out"):
+        btrfs_savings._measure("media", stop)
+    # Cancel (stop set) raises DoorStopped
+    stop.set()
+    monkeypatch.setattr(bc, "measure_here", lambda pool_id, gone: (_ for _ in ()).throw(bc.Stopped("cancelled")))
     with pytest.raises(door.DoorStopped):
         btrfs_savings._measure("media", stop)
+
+
+def test_companion_timeout_records_job_failed_not_cancelled(kept, monkeypatch):
+    monkeypatch.setattr(door, "available", lambda sock=None: False)
+    monkeypatch.setattr(
+        bc,
+        "measure_here",
+        lambda pool_id, gone: (_ for _ in ()).throw(
+            bc.Stopped("The measurement was stopped: it took longer than allowed.")
+        ),
+    )
+    job = btrfs_savings.start("media", "Media")
+    _wait_done("media")
+    assert _job(job)["status"] == "error"
+    failed = btrfs_savings.state_of("media", "/mnt/storage/media")["failed"]
+    assert "longer than allowed" in failed["error"]
+
+
+def test_concurrent_pool_measurements_never_overwrite_each_others_results(kept, monkeypatch):
+    barrier = threading.Barrier(2, timeout=5)
+    real_write = btrfs_savings.atomic_write_json
+    writes_under_lock = []
+
+    def slow_write(path, data):
+        writes_under_lock.append(btrfs_savings._LOCK.locked())
+        time.sleep(0.03)
+        real_write(path, data)
+
+    monkeypatch.setattr(btrfs_savings, "atomic_write_json", slow_write)
+
+    def measure(pool_id, stop):
+        barrier.wait()
+        return {
+            "disk_bytes": 10 if pool_id == "a" else 20,
+            "uncompressed_bytes": 40,
+            "ratio": 4.0 if pool_id == "a" else 2.0,
+        }
+
+    btrfs_savings.start("a", "Pool A", measure=measure)
+    btrfs_savings.start("b", "Pool B", measure=measure)
+    _wait_done("a")
+    _wait_done("b")
+    saved = json.loads(kept.read_text())
+    assert set(saved) == {"a", "b"}
+    assert saved["a"]["ratio"] == 4.0 and saved["b"]["ratio"] == 2.0
+    assert set(btrfs_savings._results()) == {"a", "b"}
+    assert writes_under_lock == [True, True]
 
 
 def test_companion_measures_only_a_pool_its_container_sees(monkeypatch):
