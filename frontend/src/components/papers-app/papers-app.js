@@ -3769,6 +3769,8 @@ export function closePapersApp() {
   _sidebarOpen = false;
   _inspectorOpen = false;
   _errorMsg = '';
+  _mailPaused = 0;
+  _mailMod?.reset?.();
 
   const d = dm();
   d?.unregister?.(DOCK_ID);

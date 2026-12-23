@@ -257,6 +257,19 @@ describe('suggested fixes', () => {
     expect(text(host)).toContain('Every finding of this app is set aside.');
     expect(host.querySelector('[data-sf-fold^="findings:"]')).toBeNull();
   });
+
+  it('clears cached findings on reset and auth:logout', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const host = await mounted();
+    expect(text(host)).toContain('photos-server');
+    KibotoEventBus.emit('auth:logout');
+    expect(String(fixes.fixesHtml())).toContain('Looking at the findings');
+    expect(String(fixes.fixesHtml())).not.toContain('photos-server');
+    // Mounting with the same stamp after reset triggers a fresh load
+    vi.mocked(api.get).mockClear();
+    fixes.mount(host, stamp);
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('when the list cannot be read at first', () => {

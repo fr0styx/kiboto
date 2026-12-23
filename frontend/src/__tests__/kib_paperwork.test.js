@@ -245,4 +245,17 @@ describe('the tab and the switch', () => {
     await vi.waitFor(() => expect(input.checked).toBe(true));
     expect(m.mountPaperSwitch(document.createElement('div'), save)).toBe(false);
   });
+
+  it('clears cached filters and last results on auth:logout', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const pane = Object.assign(document.createElement('div'), { id: m.PANE });
+    document.body.appendChild(pane);
+    m.bindPaperwork(pane);
+    await m.drawPaperwork(pane);
+    /** @type {HTMLButtonElement} */ (pane.querySelector('[data-kpw-kind="bill"]')).click();
+    await vi.waitFor(() => expect(calls.get.at(-1)).toBe('/api/ai/paperwork?kind=bill'));
+    KibotoEventBus.emit('auth:logout');
+    await m.drawPaperwork(pane);
+    expect(calls.get.at(-1)).toBe('/api/ai/paperwork');
+  });
 });

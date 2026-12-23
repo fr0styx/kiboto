@@ -213,6 +213,10 @@ function offlineAnswer(req) {
   });
 }
 
+function willKeepStart(res) {
+  return Boolean(res && res.ok && !res.redirected && res.headers.get('ETag') && res.headers.get(KEEP_HEADER) === '1');
+}
+
 /** The start page: the kept copy at once when there is a whole one, checked behind it; else as before. */
 async function startPage(event, req) {
   const kept = await caches
@@ -223,27 +227,61 @@ async function startPage(event, req) {
   if (!kept || !(await shellComplete(kept).catch(() => false))) {
     const res = await navigateWithTimeout(event, req);
     const copy = res.clone();
-    const done = keepOrDrop(copy).catch(() => false);
-    startState = done.then((newer) => ({ kept: false, reached: Boolean(res.headers.get('ETag')), newer }));
+    const keep = willKeepStart(res);
+    const done = keepOrDrop(copy)
+      .then((newer) => ({ ok: true, newer }))
+      .catch(() => ({ ok: false, newer: false }));
+    startState = done.then(({ ok, newer }) => ({
+      kept: false,
+      keep: ok && keep,
+      reached: Boolean(res.headers.get('ETag')),
+      newer,
+    }));
     if (event.waitUntil) event.waitUntil(done);
     return res;
   }
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  let timer = null;
   const preload = Promise.resolve(event.preloadResponse).catch(() => null);
-  const fresh = preload.then((r) => r || fetch(req, { cache: 'no-cache' }));
-  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), NAV_TIMEOUT_MS));
-  startState = Promise.race([fresh, timeout]).then(
-    async (res) => ({ kept: true, reached: Boolean(res && res.ok), newer: await keepOrDrop(res).catch(() => false) }),
-    () => ({ kept: true, reached: false, newer: false })
+  const fresh = preload.then(
+    (r) => r || fetch(req, ctrl ? { cache: 'no-cache', signal: ctrl.signal } : { cache: 'no-cache' })
   );
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      if (ctrl) ctrl.abort();
+      reject(new Error('timeout'));
+    }, NAV_TIMEOUT_MS);
+  });
+  startState = Promise.race([fresh, timeout])
+    .then(
+      async (res) => {
+        const keep = willKeepStart(res);
+        let newer = false;
+        let ok = true;
+        try {
+          newer = await keepOrDrop(res);
+        } catch {
+          ok = false;
+        }
+        return { kept: true, keep: ok && keep, reached: Boolean(res && res.ok), newer };
+      },
+      () => ({ kept: true, keep: true, reached: false, newer: false })
+    )
+    .finally(() => {
+      if (timer) clearTimeout(timer);
+    });
   if (event.waitUntil) event.waitUntil(startState);
   return kept;
 }
 
-// The page asks how its start went (pwa.js): kept, reached, and whether a newer page waits.
+// The page asks how its start went (pwa.js): kept, keep, reached, and whether a newer page waits.
 self.addEventListener('message', (event) => {
+  if (event.origin !== self.location.origin) return;
+  const srcUrl = event.source && typeof event.source.url === 'string' ? event.source.url : '';
+  if (srcUrl && srcUrl !== self.location.origin && !srcUrl.startsWith(`${self.location.origin}/`)) return;
   const d = event.data || {};
   if (d.type === 'kiboto:start?' && event.source) {
-    const state = Promise.resolve(startState || { kept: false, reached: true, newer: false });
+    const state = Promise.resolve(startState || { kept: false, keep: false, reached: true, newer: false });
     event.waitUntil(state.then((s) => event.source.postMessage({ type: 'kiboto:start', ...s })));
   } else if (d.type === 'kiboto:forget-start') {
     startState = null;

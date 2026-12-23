@@ -295,6 +295,8 @@ export function closeSecurityApp() {
   _stopTableCards = null;
   _overflowBar?.destroy();
   _overflowBar = null;
+  _summaryStamp = 0;
+  _fixesMod?.reset?.();
   if (!win) return;
   hideWindow(win, 'close');
   win.remove();

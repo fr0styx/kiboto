@@ -1295,6 +1295,40 @@ describe('the window', () => {
     expect(bar.innerHTML).toBe('');
   });
 
+  it('wires dock onClose and closes on auth:logout while notifying cast-slides', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const onPhotosClose = vi.fn();
+    const off = KibotoEventBus.on('photos:close', onPhotosClose);
+    const unregister = vi.fn();
+    const dockMgr = {
+      windows: {},
+      register: vi.fn((id, el) => {
+        dockMgr.windows[id] = { el };
+      }),
+      restore: vi.fn(),
+      minimize: vi.fn(),
+      unregister,
+      closeWindow: vi.fn(),
+    };
+    window.DockManager = dockMgr;
+    try {
+      const win = await app.openPhotos();
+      expect(typeof dockMgr.windows.photos?.onClose).toBe('function');
+      dockMgr.windows.photos.onClose();
+      expect(win.classList.contains('open')).toBe(false);
+      expect(unregister).toHaveBeenCalledWith('photos');
+      expect(onPhotosClose).toHaveBeenCalledTimes(1);
+
+      await app.openPhotos();
+      expect(win.classList.contains('open')).toBe(true);
+      KibotoEventBus.emit('auth:logout');
+      expect(win.classList.contains('open')).toBe(false);
+      expect(onPhotosClose).toHaveBeenCalledTimes(2);
+    } finally {
+      off();
+    }
+  });
+
   it('says when a list cannot be read or shown further', async () => {
     answers['/api/photos/timeline/months'] = new Error('index locked');
     await app.openPhotos();

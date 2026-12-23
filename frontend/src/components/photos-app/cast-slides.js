@@ -7,6 +7,7 @@
 // Photos opens again while a show of this person's still runs, on this device or another.
 // Words of its own (phcast): it imports nothing of Photos, only the shell's helpers.
 import { api } from '../../api.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
@@ -254,7 +255,7 @@ function end(/** @type {Show|null} */ last) {
 export async function poll() {
   const s = S.show;
   if (!s) return;
-  if (!S.host?.isConnected) return stopPolling(); // Photos closed: the show goes on, the bar comes back on open
+  if (!S.host?.isConnected || !S.host.classList.contains('open')) return stopPolling(); // Photos closed: the show goes on, the bar comes back on open
   try {
     const now = await api.get(`/api/cast/slideshows/${encodeURIComponent(s.id)}`, { dedupe: false });
     if (S.show?.id !== s.id) return undefined;
@@ -262,7 +263,8 @@ export async function poll() {
     S.show = now;
     drawBar();
   } catch (e) {
-    if (/** @type {any} */ (e)?.status === 404) end(null);
+    const st = /** @type {any} */ (e)?.status;
+    if (st === 404 || st === 401 || st === 403) end(null);
   }
   return undefined;
 }
@@ -299,9 +301,20 @@ export async function resume(/** @type {HTMLElement} */ host) {
   }
 }
 
-/** Leaves the bar (tests; Photos' window taken away). */
+/** Leaves the bar (tests; Photos' window closed or signed out). */
 export function forget() {
   stopPolling();
+  const host = S.host;
   S.show = null;
   S.host = null;
+  if (host?.isConnected) {
+    const bar = /** @type {HTMLElement | null} */ (host.querySelector('[data-pa-castbar]'));
+    if (bar) {
+      bar.hidden = true;
+      bar.innerHTML = '';
+    }
+  }
 }
+
+KibotoEventBus.on?.('auth:logout', forget);
+KibotoEventBus.on?.('photos:close', forget);

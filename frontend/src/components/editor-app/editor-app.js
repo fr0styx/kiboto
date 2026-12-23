@@ -143,6 +143,14 @@ function activeUsername(user = currentUser?.()) {
   return name || '';
 }
 
+function activeUserKey(user = currentUser?.()) {
+  if (user && user.id !== undefined && user.id !== null && String(user.id).trim() !== '') {
+    return `id:${String(user.id).trim()}`;
+  }
+  const name = activeUsername(user);
+  return name ? `name:${name}` : '';
+}
+
 function recentStorageKey(username = activeUsername()) {
   return username ? `${RECENT_STORAGE_PREFIX}${encodeURIComponent(username)}` : '';
 }
@@ -242,6 +250,7 @@ let _tabs = [];
 let _activeId = '';
 let _nextSeq = 1;
 let _recentUser = activeUsername();
+let _recentUserKey = activeUserKey();
 /** @type {EditorPrefs} */
 let _prefs = _recentUser ? loadPrefsFor(_recentUser) : { ...DEFAULT_PREFS };
 let _wordWrap = _prefs.wordWrap;
@@ -373,8 +382,10 @@ function persistPrefs() {
 
 function syncUserStorage(user = currentUser?.()) {
   const nextUser = activeUsername(user);
-  if (nextUser !== _recentUser) {
+  const nextKey = activeUserKey(user);
+  if (nextUser !== _recentUser || nextKey !== _recentUserKey) {
     _recentUser = nextUser;
+    _recentUserKey = nextKey;
     _recentFiles = nextUser ? loadRecentFilesFor(nextUser) : [];
     _prefs = nextUser ? loadPrefsFor(nextUser) : { ...DEFAULT_PREFS };
     _wordWrap = _prefs.wordWrap;
@@ -396,21 +407,32 @@ function recordRecentFile(filePath, name) {
   saveRecentFilesFor(_recentUser, _recentFiles);
 }
 
+function resetOpenSession() {
+  clearAllValidationTimers();
+  _live?.stopAll();
+  _tabs = [];
+  _activeId = '';
+  _pendingClose = null;
+  _pathPrompt = null;
+}
+
 KibotoEventBus.on?.('session:user', (user) => {
   const changed = syncUserStorage(user);
   if (!changed) return;
-  if (!_prefs.together) _live?.stopAll();
+  resetOpenSession();
   const win = document.getElementById(WIN_ID);
   if (!win) return;
   applyWorkspacePrefs();
-  const tab = activeTab();
-  renderHeaderActions(tab);
-  if (tab) {
-    renderInspector(tab);
-    updateStatusbar(tab);
-  } else {
-    renderWorkspace(null);
-  }
+  renderAll();
+});
+
+KibotoEventBus.on?.('auth:logout', () => {
+  syncUserStorage(null);
+  resetOpenSession();
+  const win = document.getElementById(WIN_ID);
+  if (!win) return;
+  applyWorkspacePrefs();
+  renderAll();
 });
 
 function clearValidationTimer(tabId) {
@@ -574,6 +596,7 @@ function showWindow() {
   const d = dm();
   if (d) {
     if (!d.windows?.[DOCK_ID]?.el) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
+    if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = () => closeEditorApp(true);
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
@@ -2596,6 +2619,7 @@ export function _resetEditorForTesting() {
   _activeId = '';
   _nextSeq = 1;
   _recentUser = activeUsername();
+  _recentUserKey = activeUserKey();
   _prefs = { ...DEFAULT_PREFS };
   _wordWrap = false;
   _findOpen = false;

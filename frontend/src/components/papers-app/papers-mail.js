@@ -6,6 +6,7 @@
  * Its own words (part pprmail) and sheet: Papers opens it with import() when its From e-mail tab opens.
  */
 import { api } from '../../api.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { formatDateTime, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -119,6 +120,13 @@ export async function load() {
     if (!state.boxes.length && state.allowed) state.adding = true;
     state.error = '';
   } catch (err) {
+    const st = /** @type {any} */ (err)?.status;
+    if (st === 401 || st === 403) {
+      state.boxes = [];
+      state.selected = '';
+      state.folders = null;
+      if (st === 403) state.allowed = false;
+    }
     state.error = problemText(err?.body?.error, err?.message);
   }
   state.loaded = true;
@@ -596,8 +604,8 @@ export function countText() {
   return t('pml.count', 'Mailboxes: {count}', { count: formatNumber(state.boxes.length) });
 }
 
-/** For tests: the state back to its start. */
-export function resetForTests() {
+/** Clears cached mailbox state on close or sign-out so another account never sees stale boxes. */
+export function reset() {
   Object.assign(state, {
     loaded: false,
     allowed: true,
@@ -608,4 +616,11 @@ export function resetForTests() {
     folders: null,
     error: '',
   });
+}
+
+KibotoEventBus.on?.('auth:logout', reset);
+
+/** For tests: the state back to its start. */
+export function resetForTests() {
+  reset();
 }

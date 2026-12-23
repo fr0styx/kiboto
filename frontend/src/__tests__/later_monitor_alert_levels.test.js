@@ -67,6 +67,33 @@ describe('the alert levels view', () => {
     expect(violations).toEqual([]);
   });
 
+  it('escapes drive serials and reading ids in input attributes (XSS regression)', () => {
+    const host = document.getElementById('host');
+    const evilSerial = '"><img src=x onerror=alert(1)>';
+    const data = PAGE();
+    data.drives.push({
+      id: evilSerial,
+      dev: 'sdb',
+      name: evilSerial,
+      asleep: false,
+      warn: 48,
+      crit: 58,
+      kiboto: { warn: 50, crit: 55 },
+    });
+    levels.mountView(host, data);
+    expect(host.querySelector('img')).toBeNull();
+    const warnInput = /** @type {HTMLInputElement | null} */ (
+      host.querySelector(`[data-mal-d="${CSS.escape(evilSerial)}"][data-mal-k="warn"]`)
+    );
+    expect(warnInput).not.toBeNull();
+    expect(warnInput.getAttribute('data-mal-d')).toBe(evilSerial);
+    expect(warnInput.value).toBe('48');
+    warnInput.value = '49';
+    const { body, error } = levels.readForm(host, data);
+    expect(error).toBeUndefined();
+    expect(body.drives[evilSerial]).toEqual({ warn: 49, crit: 58 });
+  });
+
   it('saves what the form says: switches, levels, minutes, and only the drives that changed', async () => {
     const host = document.getElementById('host');
     const saved = PAGE({ cpu_temp: { on: true, warn: 70, crit: 80, minutes: 3 } });

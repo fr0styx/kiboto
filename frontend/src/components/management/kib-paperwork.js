@@ -6,6 +6,7 @@
 // Kids look but don't file. Off until the person turns it on in Kib's settings, where this module
 // also draws its switch. Words of their own ("kibpaper").
 import { api } from '../../api.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { t, loadTexts } from '../../i18n.js';
 import { escapeHtml } from '../../utils.js';
 import { showToast } from '../../toast.js';
@@ -405,6 +406,13 @@ export function mountPaperSwitch(box, save, after = () => {}) {
   return true;
 }
 
-export function _resetForTesting() {
+/** Clears cached paperwork filters and results on sign-out. */
+export function reset() {
   Object.assign(S, { kind: '', year: '', month: '', last: null });
+}
+
+KibotoEventBus.on?.('auth:logout', reset);
+
+export function _resetForTesting() {
+  reset();
 }
