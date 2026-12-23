@@ -170470,7 +170470,7 @@
   },
   "/api/v1/videos/poster": {
    "get": {
-    "description": "A video's poster as WebP. While its drive sleeps only a picture already in the cache is\ngiven (404 otherwise, and the app shows a plain card), so the drive stays asleep. The age limit\nis checked from Kib's index first, asleep or awake (403 over the limit).",
+    "description": "A video's poster or local backdrop as WebP. While its drive sleeps only a picture already in\nthe cache is given (404 otherwise, and the app shows a plain card), so the drive stays asleep.\nThe age limit is checked from Kib's index first, asleep or awake (403 over the limit).",
     "operationId": "videos_poster_api_v1_videos_poster_get",
     "parameters": [
      {
@@ -170496,6 +170496,20 @@
         }
        ],
        "title": "V"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "poster",
+       "enum": [
+        "poster",
+        "backdrop"
+       ],
+       "title": "Kind",
+       "type": "string"
       }
      }
     ],

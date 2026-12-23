@@ -133,6 +133,13 @@ def poster_url(path: str, mtime_ns: int | None = None) -> str:
     return "/api/videos/poster?" + urlencode(params)
 
 
+def backdrop_url(path: str, mtime_ns: int | None = None) -> str:
+    params: dict[str, Any] = {"path": path, "kind": "backdrop"}
+    if mtime_ns:
+        params["v"] = format(int(mtime_ns), "x")
+    return "/api/videos/poster?" + urlencode(params)
+
+
 def places(user: str) -> dict[str, dict[str, Any]]:
     """The person's places in videos, by the path each was last played from, with their newer marks
     (watched, not watched, off Continue watching) applied; a video only marked has a place at 0
@@ -173,6 +180,23 @@ def cached_poster(path: str) -> bytes | None:
     size, mtime_ns = rows[0]
     for limit in FALLBACK_SIZES:
         data = thumbs.cached_for(path, int(size), int(mtime_ns), limit)
+        if data:
+            return data
+    return None
+
+
+def cached_backdrop(backdrop_path: str | None) -> bytes | None:
+    """A backdrop already in the thumbnail cache for an indexed fanart/backdrop picture (never wakes)."""
+    if not backdrop_path:
+        return None
+    from backend.services import thumbs
+
+    rows = _rows("SELECT size_bytes, mtime_ns FROM indexed_files WHERE canonical_path = ? LIMIT 1", (backdrop_path,))
+    if not rows:
+        return None
+    size, mtime_ns = rows[0]
+    for limit in (1280, 1920):
+        data = thumbs.cached_for(backdrop_path, int(size), int(mtime_ns), limit)
         if data:
             return data
     return None

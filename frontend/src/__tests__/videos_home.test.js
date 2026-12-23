@@ -1445,10 +1445,14 @@ describe('the phone layout', () => {
     return m ? m[2] : '';
   };
 
-  it('the ⋯ menu has the near-solid surface of the desktop menu, not the see-through window glass', () => {
+  it('the ⋯ menu uses a solid opaque surface across dark, light and OLED themes', () => {
     const sheet = rule('.vapp-menu-sheet');
-    expect(sheet).toContain('background: var(--lt-b-132023e0, var(--kb-menu-surface))');
+    expect(sheet).toContain('background: var(--card)');
+    expect(sheet).toContain('backdrop-filter: none');
     expect(sheet).not.toContain('--kb-surface');
+    expect(sheet).not.toContain('--kb-menu-surface');
+    expect(rule('body.theme-light .vapp-menu-sheet')).toContain('background: var(--role-n0)');
+    expect(rule('body.theme-oled:not(.theme-light) .vapp-menu-sheet')).toContain('background: var(--c-bg)');
   });
 
   it('a minimised window comes back: no display rule hides it', () => {

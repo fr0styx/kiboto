@@ -222,7 +222,9 @@
 
 /* the ⋯ menu: next to its button in the window; a sheet at the bottom on phones */
 .vapp-menu { position: absolute; left: var(--vmenu-left, 16px); top: var(--vmenu-top, 96px); z-index: 30; width: 240px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto; overscroll-behavior: contain; }
-.vapp-menu-sheet { padding: 6px; border-radius: 12px; background: var(--lt-b-132023e0, var(--kb-menu-surface)); border: 1px solid var(--kb-line-14); box-shadow: 0 12px 36px var(--kb-shade-40); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.vapp-menu-sheet { padding: 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--kb-line-14); box-shadow: 0 12px 36px var(--kb-shade-40); -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.theme-light .vapp-menu-sheet { background: var(--role-n0); }
+body.theme-oled:not(.theme-light) .vapp-menu-sheet { background: var(--c-bg); }
 .vapp-menu-title { padding: 6px 10px 4px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vapp-menu-item { display: flex; align-items: center; width: 100%; min-height: 36px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); text-align: left; cursor: pointer; }
 .vapp-menu-item:hover, .vapp-menu-item:focus-visible { background: var(--kb-glaze-12); color: var(--kb-text-strong); outline: none; }
@@ -235,22 +237,29 @@
    dark in every theme (its words stay readable in light themes), the poster, the title in the display
    size, one line of facts, the plot, one primary button, at most two more and a ⋯; the file's facts
    in a collapsed Details section */
-.vapp-head { position: relative; margin: 0 0 var(--kb-space-4); }
-.vapp-head.has-art { margin: -14px -16px var(--kb-space-4); padding: 28px 16px 22px; overflow: hidden; background: rgb(var(--kb-scrim-rgb)); color: rgb(var(--kb-on-scrim-rgb)); }
-.vapp-backdrop { position: absolute; inset: 0; }
-.vapp-backdrop-img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.vapp-backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(var(--kb-scrim-rgb), 0.94) 0%, rgba(var(--kb-scrim-rgb), 0.84) 45%, rgba(var(--kb-scrim-rgb), 0.7) 100%); }
-.vapp-hero { position: relative; z-index: 1; display: flex; gap: 20px; align-items: flex-start; }
-.vapp-poster.is-hero { flex: 0 0 180px; width: 180px; margin-bottom: 0; }
-.vapp-hero-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.vapp-title { margin: 0; font-size: var(--kb-fs-display); font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.vapp-head { position: relative; margin: -14px -16px var(--kb-space-4); padding: 26px 20px 22px; overflow: hidden; border-bottom: 1px solid var(--kb-line-8); background: radial-gradient(ellipse 72% 110% at 86% 24%, rgba(var(--accent-rgb), 0.14), transparent 72%); }
+.vapp-head.has-art { margin: -14px -16px var(--kb-space-4); padding: 28px 20px 24px; overflow: hidden; background: rgb(var(--kb-scrim-rgb)); color: rgb(var(--kb-on-scrim-rgb)); }
+.vapp-backdrop { position: absolute; inset: 0; pointer-events: none; }
+.vapp-backdrop-img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
+.vapp-backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(var(--kb-scrim-rgb), 0.1) 0%, rgba(var(--kb-scrim-rgb), 0.55) 100%), linear-gradient(90deg, rgba(var(--kb-scrim-rgb), 0.94) 0%, rgba(var(--kb-scrim-rgb), 0.84) 45%, rgba(var(--kb-scrim-rgb), 0.7) 100%); }
+.vapp-ambient { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.vapp-ambient-img { display: block; width: 100%; height: 100%; object-fit: cover; filter: blur(36px) saturate(1.25); transform: scale(1.24); opacity: 0.42; }
+.vapp-ambient::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(var(--kb-scrim-rgb), 0.16) 0%, rgba(var(--kb-scrim-rgb), 0.62) 100%), linear-gradient(90deg, rgba(var(--kb-scrim-rgb), 0.86) 0%, rgba(var(--kb-scrim-rgb), 0.64) 55%, rgba(var(--kb-scrim-rgb), 0.34) 100%); }
+body.theme-light .vapp-ambient-img { opacity: 0.24; }
+body.theme-light .vapp-ambient::after { background: linear-gradient(90deg, var(--role-n0) 0%, transparent 92%); }
+.vapp-hero { position: relative; z-index: 1; display: flex; gap: 22px; align-items: flex-start; }
+.vapp-poster.is-hero { flex: 0 0 156px; width: 156px; margin-bottom: 0; border-radius: 12px; border: 1px solid var(--kb-line-14); box-shadow: 0 12px 28px var(--kb-shade-40); }
+.vapp-poster.is-hero.is-frame { flex: 0 0 228px; width: 228px; aspect-ratio: 16 / 9; }
+.vapp-hero-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding-top: 2px; }
+.vapp-title { margin: 0; font-size: clamp(1.55rem, 2.6vw, 2.15rem); font-weight: 800; line-height: 1.12; letter-spacing: -0.02em; color: var(--kb-text-strong); overflow-wrap: anywhere; }
 .vapp-epline { margin: 0; font-size: var(--kb-fs-title); font-weight: 700; color: var(--kb-text-strong); }
-.vapp-metaline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: var(--kb-fs); color: var(--kb-text); }
+.vapp-metaline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 2px 0 0; font-size: var(--kb-fs); color: var(--kb-text); }
 .vapp-dotsep { color: var(--muted); }
 .vapp-rating { display: inline-flex; align-items: center; min-height: 22px; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--kb-line-14); font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
-.vapp-plot { margin: 4px 0 0; font-size: var(--kb-fs); line-height: 1.5; color: var(--kb-text); max-width: 68ch; }
+.vapp-rating.is-size { font-family: var(--font-mono); letter-spacing: 0.01em; }
+.vapp-plot { margin: 4px 0 0; font-size: var(--kb-fs); line-height: 1.55; color: var(--kb-text); max-width: 66ch; }
 .vapp-plot.is-hidden { font-style: italic; color: var(--muted); }
-.vapp-actions.is-head { margin-top: 10px; }
+.vapp-actions.is-head { margin-top: 12px; gap: 10px; }
 .vapp-hbtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--kb-line-14); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs); font-weight: 700; cursor: pointer; }
 .vapp-hbtn:hover { background: var(--kb-glaze-12); }
 .vapp-hbtn.is-primary { border-color: var(--brand); background: var(--brand); color: var(--accent-contrast-fg); }
@@ -264,14 +273,18 @@
 .vapp-head.has-art .vapp-rating { border-color: rgba(var(--kb-on-scrim-rgb), 0.5); }
 .vapp-head.has-art .vapp-hbtn { border-color: rgba(var(--kb-on-scrim-rgb), 0.5); background: rgba(var(--kb-scrim-rgb), 0.4); color: rgb(var(--kb-on-scrim-rgb)); }
 .vapp-head.has-art .vapp-hbtn.is-primary { border-color: var(--brand); background: var(--brand); color: var(--accent-contrast-fg); }
-.vapp-plays { min-height: 1.45em; margin: 10px 0 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--muted); }
-.vapp-plays.is-asleep { color: var(--kb-text); }
-.vapp-details { margin: 16px 0 0; padding-top: 8px; border-top: 1px solid var(--kb-line-8); }
-.vapp-details-sum { display: list-item; min-height: 40px; padding: 8px 2px; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); cursor: pointer; }
-.vapp-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 18px; margin: 8px 0 0; }
-.vapp-fact { min-width: 0; }
-.vapp-fact dt { font-size: var(--kb-fs-xs); color: var(--muted); }
-.vapp-fact dd { margin: 2px 0 0; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.vapp-plays { min-height: 1.45em; margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--kb-line-8); border-left: 3px solid var(--brand); background: var(--kb-glaze-6); font-size: var(--kb-fs-xs); line-height: 1.5; color: var(--kb-text); }
+.vapp-plays:empty { display: none; }
+.vapp-plays.is-asleep { border-left-color: var(--muted); color: var(--kb-text); }
+.vapp-details { margin: 18px 0 0; padding: 4px 16px 16px; border-radius: 14px; border: 1px solid var(--kb-line-10); background: var(--card); }
+.vapp-details:not([open]) { padding-bottom: 4px; }
+body.theme-light .vapp-details { background: var(--role-n0); }
+body.theme-oled:not(.theme-light) .vapp-details { background: var(--c-bg); }
+.vapp-details-sum { display: list-item; min-height: 40px; padding: 9px 2px; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); cursor: pointer; }
+.vapp-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 10px 0 0; }
+.vapp-fact { min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--kb-line-8); background: var(--kb-glaze-6); }
+.vapp-fact dt { font-size: var(--kb-fs-xs); font-weight: 600; color: var(--muted); }
+.vapp-fact dd { margin: 4px 0 0; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); overflow-wrap: anywhere; }
 /* Hide spoilers: an unwatched episode's own picture is blurred under "Not seen yet" */
 .vapp-poster.is-spoiler .vapp-img { filter: blur(14px); transform: scale(1.12); }
 .vapp-unseen { position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -50%); padding: 2px 10px; border-radius: 999px; background: rgba(var(--kb-scrim-rgb), 0.75); color: rgb(var(--kb-on-scrim-rgb)); font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; }
@@ -279,13 +292,14 @@
 /* a show's seasons and episodes: rows with the episode's own 16:9 picture */
 .vapp-eps-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 20px 0 10px; }
 .vapp-eps-head .vapp-h { margin: 0; }
-.vapp-seasons { display: flex; gap: 4px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
-.vapp-season { flex: none; min-height: 34px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--kb-line-10); background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); cursor: pointer; }
-.vapp-season[aria-selected="true"] { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.55); color: var(--kb-text-strong); font-weight: 600; }
-.vapp-spoil { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; font-size: var(--kb-fs-xs); color: var(--kb-text); cursor: pointer; }
+.vapp-seasons { display: flex; gap: 6px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.vapp-season { flex: none; min-height: 34px; padding: 6px 15px; border-radius: 999px; border: 1px solid var(--kb-line-12); background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
+.vapp-season:hover { background: var(--kb-glaze-10); color: var(--kb-text-strong); }
+.vapp-season[aria-selected="true"] { background: rgba(var(--accent-rgb), 0.16); border-color: rgba(var(--accent-rgb), 0.55); color: var(--kb-text-accent, var(--kb-text-strong)); font-weight: 700; }
+.vapp-spoil { display: inline-flex; align-items: center; gap: 10px; min-height: 34px; font-size: var(--kb-fs-xs); font-weight: 500; color: var(--kb-text); cursor: pointer; }
 .vapp-episodes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--kb-line-8); }
-.vapp-ep { position: relative; display: flex; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--kb-line-8); content-visibility: auto; contain-intrinsic-size: auto 104px; }
-.vapp-ep:hover { background: var(--kb-glaze-12); }
+.vapp-ep { position: relative; display: flex; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 10px; border-bottom: 1px solid var(--kb-line-8); content-visibility: auto; contain-intrinsic-size: auto 108px; }
+.vapp-ep:hover { background: var(--kb-glaze-10); }
 .vapp-ep-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 6px 10px 6px 6px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .vapp-poster.is-ep { flex: 0 0 160px; width: 160px; margin-bottom: 0; }
 .vapp-ep-no { color: var(--muted); }
@@ -307,8 +321,9 @@
 @container vapp (max-width: 519px) {
   .vapp-hero { flex-direction: column; gap: 12px; }
   .vapp-poster.is-hero { flex: none; width: 120px; }
+  .vapp-poster.is-hero.is-frame { width: 196px; }
   .vapp-title { font-size: var(--kb-fs-heading); }
-  .vapp-head.has-art { margin: -12px -12px var(--kb-space-4); padding: 18px 12px 16px; }
+  .vapp-head, .vapp-head.has-art { margin: -12px -12px var(--kb-space-4); padding: 18px 14px 16px; }
   .vapp-poster.is-ep { flex-basis: 112px; width: 112px; }
   .vapp-row.is-grid.is-wide { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .vapp-row.is-grid.is-tall { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
@@ -325,7 +340,9 @@
 
 /* the subtitle search over the window */
 .vapp-dialog { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--kb-shade-40); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
-.vapp-dialog-card { width: min(560px, 100%); max-height: 100%; overflow: auto; overscroll-behavior: contain; padding: 16px; border-radius: 14px; background: var(--kb-menu-surface); border: 1px solid var(--kb-line-14); box-shadow: 0 12px 36px var(--kb-shade-40); }
+.vapp-dialog-card { width: min(560px, 100%); max-height: 100%; overflow: auto; overscroll-behavior: contain; padding: 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--kb-line-14); box-shadow: 0 12px 36px var(--kb-shade-40); }
+body.theme-light .vapp-dialog-card { background: var(--role-n0); }
+body.theme-oled:not(.theme-light) .vapp-dialog-card { background: var(--c-bg); }
 .vsubs-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .vsubs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--kb-line-10); }
 .vsubs-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -382,6 +399,8 @@ label.vset-line { cursor: pointer; }
 .vset-sw:checked::after { transform: translateX(16px); background: var(--bg); }
 .vset-sw:disabled { opacity: 0.5; cursor: not-allowed; }
 .vset-sw:focus-visible, .vset-seg-o input:focus-visible + span { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .vset-sw::after { transition: none; } }
+@media (forced-colors: active) { .vset-sw { border: 1px solid ButtonText; } .vset-sw::after { background: ButtonText; } }
 .vset-select { flex: none; width: auto; min-width: 0; min-height: 32px; max-width: 60%; padding: 4px 4px 4px 8px; }
 .vset-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .vset-pick { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-strong); }

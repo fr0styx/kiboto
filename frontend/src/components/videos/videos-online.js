@@ -90,7 +90,18 @@ export function tmdbHtml(o) {
       <p class="vset-n">${t('vonl.tmdb_desc', 'Posters, plots, genres and age ratings from TMDb for the films and shows in your folders. Kiboto sends only the titles and years it reads from the file names, never a file. Nothing is written into your folders. Get a free key at themoviedb.org.')}</p>
       ${secretRow('tmdb', 'key', t('vonl.tmdb_field', 'TMDb API key'), false)}
       <div class="vset-acts"><button type="button" class="vset-btn is-primary" data-vonl-save="tmdb">${t('vonl.save_it', 'Save key')}</button></div>
-    </div>`;
+    </div>
+    ${lineHtml(
+      t('vsg.tvmaze_full', 'TV show details from TVmaze'),
+      t('vsg.tvmaze_note', 'Show posters, plots, genres, episode names, air dates and summaries. No key needed.'),
+      sw('tmdb', 'tvmaze', tm.tvmaze)
+    )}
+    ${
+      tm.tvmaze
+        ? html`<p class="vset-n" role="status" aria-live="polite" data-vonl-status>${statusText(o.status)}</p>
+          <div class="vset-acts"><button type="button" class="vset-btn" data-vonl-fetch>${t('vonl.fetch_now', 'Fetch now')}</button></div>`
+        : ''
+    }`;
   return html`<div class="vset-box is-row"><span class="vset-l"><b>${t('vonl.tmdb_field', 'TMDb API key')}</b><small class="vset-mono">${t('vonl.is_set', 'set')}</small></span>
       <button type="button" class="vset-link" data-vonl-remove="tmdb:key">${t('vonl.remove', 'Remove')}</button></div>
     ${lineHtml(t('vonl.fetch', 'Fetch details in the background'), t('vsg.fetch_note', 'Posters, plots and age ratings.'), sw('tmdb', 'fetch', tm.fetch))}

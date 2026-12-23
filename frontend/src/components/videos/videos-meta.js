@@ -11,10 +11,17 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { signedUrl } from '../../signed-url.js';
 
-/** The backdrop behind the header, when TMDb gave one ('' otherwise). */
+/** The backdrop behind the header, when TMDb or local fanart gave one ('' otherwise). */
 export function backdropHtml(url) {
   return url
     ? html`<span class="vapp-backdrop" aria-hidden="true"><img class="vapp-backdrop-img" src="${signedUrl(url)}" alt="" decoding="async"></span>`
+    : '';
+}
+
+/** Soft ambient colour wash from the poster when no separate backdrop exists. */
+export function ambientHtml(url) {
+  return url
+    ? html`<span class="vapp-ambient" aria-hidden="true"><img class="vapp-ambient-img" src="${signedUrl(url)}" alt="" decoding="async"></span>`
     : '';
 }
 
@@ -43,10 +50,11 @@ export function metaLineHtml(facts, rating, genres, size = '') {
  * actions, after}.
  */
 export function headHtml(h) {
-  return html`<header class="vapp-head${h.backdrop ? ' has-art' : ''}">
-    ${backdropHtml(h.backdrop)}
+  const ambient = !h.backdrop && h.poster && !h.blur ? h.poster : '';
+  return html`<header class="vapp-head${h.backdrop ? ' has-art' : ambient ? ' has-ambient' : ''}">
+    ${h.backdrop ? backdropHtml(h.backdrop) : ambientHtml(ambient)}
     <div class="vapp-hero">
-      <span class="vapp-poster is-hero${h.blur ? ' is-spoiler' : ''}" aria-hidden="true">
+      <span class="vapp-poster is-hero${h.art === 'frame' ? ' is-frame' : ''}${h.blur ? ' is-spoiler' : ''}" aria-hidden="true">
         ${h.poster ? html`<img class="vapp-img" src="${signedUrl(h.poster)}" alt="" decoding="async">` : ''}
         <svg class="vapp-ph" viewBox="0 0 24 24"><use href="#i-video"/></svg>
       </span>
@@ -70,9 +78,17 @@ export function moreButtonHtml(attr) {
 
 /** TMDb's terms ask for this line wherever its data shows. */
 export function creditHtml(source) {
-  if (source !== 'tmdb') return '';
-  return html`<p class="vapp-note vapp-credit">${t(
-    'vmeta.credit',
-    'Details and pictures from TMDb. This product uses the TMDB API but is not endorsed or certified by TMDB.'
-  )}</p>`;
+  if (source === 'tmdb') {
+    return html`<p class="vapp-note vapp-credit">${t(
+      'vmeta.credit',
+      'Details and pictures from TMDb. This product uses the TMDB API but is not endorsed or certified by TMDB.'
+    )}</p>`;
+  }
+  if (source === 'tvmaze') {
+    return html`<p class="vapp-note vapp-credit">${t(
+      'vmeta.tvmaze_credit',
+      'Details and pictures from TVmaze (CC BY-SA).'
+    )}</p>`;
+  }
+  return '';
 }

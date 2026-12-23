@@ -732,3 +732,136 @@ def test_the_catalog_reads_nothing_while_the_index_files_stay_as_they_were(tree,
         video_catalog.forget()
         video_catalog.entries()
         assert len(opened) == 5
+
+
+def test_keyless_tvmaze_fetches_full_show_details_poster_and_episode_summaries(client, auth_headers, tree, tmp_path):
+    engine = _index(tmp_path, _library(tree))
+
+    class KeylessTvNet:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, url, headers):
+            u = urlparse(url)
+            q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            self.calls.append((u.hostname, u.path, q))
+            if u.hostname == "api.tvmaze.com":
+                return (
+                    200,
+                    {},
+                    json.dumps(
+                        {
+                            "name": "Harbour Lights",
+                            "premiered": "2019-02-02",
+                            "summary": "<p>A <b>made-up</b> coastal mystery.</p>",
+                            "genres": ["Drama", "Mystery"],
+                            "image": {
+                                "original": "https://static.tvmaze.com/uploads/images/original_portrait/12/12345.jpg"
+                            },
+                            "_embedded": {
+                                "episodes": [
+                                    {
+                                        "season": 1,
+                                        "number": 1,
+                                        "name": "First Beacon",
+                                        "airdate": "2019-02-02",
+                                        "summary": "<p>The lantern lights up.</p>",
+                                    },
+                                    {
+                                        "season": 1,
+                                        "number": 2,
+                                        "name": "The Keeper",
+                                        "airdate": "2019-02-09",
+                                        "summary": "<p>Storm arrives at dusk.</p>",
+                                    },
+                                ]
+                            },
+                        }
+                    ).encode(),
+                )
+            if u.hostname == "static.tvmaze.com":
+                return 200, {"Content-Type": "image/jpeg"}, JPEG
+            raise AssertionError(f"Unexpected host: {u.hostname}")
+
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
+        video_online.save({"tmdb": {"tvmaze": True}})
+        assert not video_online.fetch_on() and video_online.tvmaze_on() and video_online.any_fetch_on()
+        kick_res = client.post("/api/videos/online/fetch", headers=auth_headers)
+        assert kick_res.status_code == 200
+        net = KeylessTvNet()
+        video_meta.run_once(http=net)
+        show = client.get("/api/videos/show", params={"key": "harbourlights"}, headers=auth_headers).json()
+        ep_path = _library(tree)[3]
+        item = client.get("/api/videos/item", params={"path": ep_path}, headers=auth_headers).json()
+    assert {h for h, _, _ in net.calls} == {"api.tvmaze.com", "static.tvmaze.com"}
+    assert show["plot"] == "A made-up coastal mystery."
+    assert show["genres"] == ["Drama", "Mystery"]
+    assert show["year"] == 2019
+    assert show["source"] == "tvmaze"
+    assert show["poster_url"].startswith("/api/videos/art?id=")
+    eps = show["seasons"][0]["episodes"]
+    assert [(e["ep_title"], e["aired"], e["summary"]) for e in eps] == [
+        ("First Beacon", "2019-02-02", "The lantern lights up."),
+        ("The Keeper", "2019-02-09", "Storm arrives at dusk."),
+    ]
+    assert item["details"]["aired"] == "2019-02-02"
+    assert item["details"]["plot"] == "The lantern lights up."
+
+
+def test_local_tvshow_and_episode_nfo_and_fanart_populate_show_and_detail_without_touching_disk(
+    client, auth_headers, tree, tmp_path
+):
+    paths = _library(tree)
+    show_root = f"{tree}/TV/Harbour Lights"
+    s1 = f"{show_root}/Season 1"
+    show_xml = (
+        "<tvshow><plot>Local lighthouse saga.</plot><premiered>2018-04-10</premiered>"
+        "<mpaa>Rated TV-14</mpaa><genre>Drama</genre><genre>Thriller</genre></tvshow>"
+    )
+    ep_xml = (
+        "<episodedetails><title>Pilot Beacon</title><aired>2018-04-10</aired>"
+        "<plot>Local episode summary.</plot></episodedetails>"
+    )
+    extra_files = [
+        (f"{show_root}/tvshow.nfo", "document", show_xml),
+        (f"{show_root}/fanart.jpg", "image", ""),
+        (f"{s1}/Harbour Lights S01E01.nfo", "document", ep_xml),
+    ]
+    engine = _index(tmp_path, paths)
+    conn = sqlite3.connect(engine.db_path)
+    for cpath, mod, chunk in extra_files:
+        cur = conn.execute(
+            "INSERT INTO indexed_files (canonical_path, parent_dir, file_name, file_ext, modality,"
+            " size_bytes, mtime_ns, indexed_at) VALUES (?, ?, ?, ?, ?, 10, ?, ?)",
+            (
+                cpath,
+                os.path.dirname(cpath),
+                os.path.basename(cpath),
+                os.path.splitext(cpath)[1],
+                mod,
+                1_700_000_000 * 10**9,
+                1_700_000_000,
+            ),
+        )
+        if chunk:
+            conn.execute(
+                "INSERT INTO document_chunks (file_id, chunk_index, chunk_text) VALUES (?, 0, ?)",
+                (cur.lastrowid, chunk),
+            )
+    conn.commit()
+    conn.close()
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
+        show = client.get("/api/videos/show", params={"key": "harbourlights"}, headers=auth_headers).json()
+        item = client.get("/api/videos/item", params={"path": paths[3]}, headers=auth_headers).json()
+    assert show["plot"] == "Local lighthouse saga."
+    assert show["genres"] == ["Drama", "Thriller"]
+    assert show["year"] == 2018
+    assert show["rating"] == "TV-14"
+    assert show["backdrop_url"] and "kind=backdrop" in show["backdrop_url"]
+    ep0 = show["seasons"][0]["episodes"][0]
+    assert ep0["aired"] == "2018-04-10" and ep0["summary"] == "Local episode summary."
+    assert item["details"]["plot"] == "Local episode summary."
+    assert item["details"]["aired"] == "2018-04-10"
+    assert item["details"]["genres"] == ["Drama", "Thriller"]
+    assert item["item"]["rating"] == "TV-14"
+    assert item["details"]["backdrop_url"] and "kind=backdrop" in item["details"]["backdrop_url"]

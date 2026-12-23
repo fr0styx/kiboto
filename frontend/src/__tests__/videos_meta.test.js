@@ -124,6 +124,7 @@ describe('what online details add to the pages', () => {
     expect(String(meta.metaLineHtml([], null, ['Drama']))).not.toContain('vapp-rating');
     expect(meta.creditHtml('')).toBe('');
     expect(String(meta.creditHtml('tmdb'))).toContain('not endorsed or certified by TMDB');
+    expect(String(meta.creditHtml('tvmaze'))).toContain('TVmaze (CC BY-SA)');
   });
 
   it("a film's page shows the backdrop behind its header, poster, plot, rating, genres, credit and the subtitle entry", () => {
@@ -240,9 +241,10 @@ describe('Online details for administrators', () => {
   });
 
   it('saving sends only what was typed; switches, country and Fetch now go at once', async () => {
-    const st = onlineState({ tmdb: { key_set: false } });
+    const st = onlineState({ tmdb: { key_set: false, tvmaze: false } });
     const { body } = mount({ online: st, ratings: null });
-    expect(body.querySelector('[data-vonl-switch]')).toBeNull();
+    expect(body.querySelector('[data-vonl-switch="tmdb:fetch"]')).toBeNull();
+    expect(body.querySelector('[data-vonl-switch="tmdb:tvmaze"]')).not.toBeNull();
     /** @type {HTMLElement} */ (body.querySelector('[data-vonl-save="tmdb"]')).click();
     expect(toasts).toContainEqual(['error', 'Type it in first.']);
     const input = /** @type {HTMLInputElement} */ (body.querySelector('[data-vonl="tmdb:key"]'));

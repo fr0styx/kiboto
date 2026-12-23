@@ -220,10 +220,14 @@ def _pages(found: list[Any], offset: int, limit: int | None) -> dict[str, Any]:
 def videos_show(key: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """One TV show: its seasons with their episodes and what to play next ({key, name, seasons:
     [{season, episodes}], next, next_how})."""
+    from backend.services import video_meta
+
     readable = indexed_path_checker(principal)
     found = video_sections.show(key, _visible(principal, readable), places_for(principal))
     if found is None:
         raise HTTPException(status_code=404, detail="No such show")
+    if not found.get("source"):
+        video_meta.prioritize(f"show|{key}")
     return found
 
 
@@ -267,7 +271,26 @@ def videos_item(path: str, principal: AuthenticatedPrincipal = Depends(get_curre
     it = video_sections.item(entry, places)
     if not allowed(principal, it):
         raise HTTPException(status_code=404, detail="No such video")
-    details = {**video_sections.provided_details(it), **video_sections.indexed_details(target)}  # local first
+    from backend.services import video_meta, video_sizes
+
+    online = video_sections.provided_details(it)
+    local = video_sections.indexed_details(target)
+    ep_info = video_meta.episode_info(entry) if entry.get("kind") == "episode" else {}
+    # local .nfo wins, then episode info, then show/film online
+    details = {**online, **{k: v for k, v in ep_info.items() if v}, **local}
+    if not details.get("backdrop_url"):
+        local_bg = video_sections.indexed_backdrop_url(
+            target, entry.get("mtime_ns"), show_root=video_sections._show_root(target)
+        )
+        if local_bg:
+            details["backdrop_url"] = local_bg
+    if not it.get("rating") and details.get("rating"):
+        it["rating"] = details["rating"]
+    res_label = video_sizes.label(entry.get("w"), entry.get("h")) if entry.get("w") else ""
+    if res_label and not details.get("resolution"):
+        details["resolution"] = res_label
+    if not online.get("source"):
+        video_meta.prioritize(entry)
     return {
         "item": it,
         "folder": target.rsplit("/", 1)[0],
@@ -360,12 +383,15 @@ def put_folder_kind(body: FolderKindIn, principal: AuthenticatedPrincipal = Depe
     return {"kinds": video_catalog.set_folder_kind(folder, body.kind)}
 
 
-def _render_poster(path: str, principal: AuthenticatedPrincipal) -> bytes | None:
+def _render_poster(
+    path: str, principal: AuthenticatedPrincipal, kind: Literal["poster", "backdrop"] = "poster"
+) -> bytes | None:
     from backend.api.files.media_player import readable_file
     from backend.services import media_art
 
     target = readable_file(path, principal)
-    return media_art.render(target, "poster", video_library.POSTER_SIZE, principal.username or "")
+    limit = 1280 if kind == "backdrop" else video_library.POSTER_SIZE
+    return media_art.render(target, kind, limit, principal.username or "")
 
 
 @router.get("/videos/poster", dependencies=[READ])
@@ -373,11 +399,12 @@ async def videos_poster(
     path: str,
     request: Request,
     v: str | None = None,
+    kind: Literal["poster", "backdrop"] = "poster",
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    """A video's poster as WebP. While its drive sleeps only a picture already in the cache is
-    given (404 otherwise, and the app shows a plain card), so the drive stays asleep. The age limit
-    is checked from Kib's index first, asleep or awake (403 over the limit)."""
+    """A video's poster or local backdrop as WebP. While its drive sleeps only a picture already in
+    the cache is given (404 otherwise, and the app shows a plain card), so the drive stays asleep.
+    The age limit is checked from Kib's index first, asleep or awake (403 over the limit)."""
     from backend.api.files.media_player import check_rating
 
     norm = clean_path(path)
@@ -385,10 +412,16 @@ async def videos_poster(
         raise HTTPException(status_code=404, detail="No picture for this file")
     await asyncio.to_thread(check_rating, norm, principal)
     if await asyncio.to_thread(video_library.asleep, norm):
-        data = await asyncio.to_thread(video_library.cached_poster, norm)
+        if kind == "backdrop":
+            bg_path = await asyncio.to_thread(
+                video_sections.indexed_backdrop_path, norm, video_sections._show_root(norm)
+            )
+            data = await asyncio.to_thread(video_library.cached_backdrop, bg_path)
+        else:
+            data = await asyncio.to_thread(video_library.cached_poster, norm)
         cache = "private, max-age=300"
     else:
-        data = await asyncio.to_thread(_render_poster, norm, principal)
+        data = await asyncio.to_thread(_render_poster, norm, principal, kind)
         cache = "private, max-age=31536000, immutable" if v else "private, max-age=3600"
     if data is None:
         raise HTTPException(status_code=404, detail="No picture for this file")

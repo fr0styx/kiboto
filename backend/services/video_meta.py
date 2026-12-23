@@ -35,8 +35,13 @@ from typing import Any
 
 logger = logging.getLogger("kiboto.video_meta")
 
-HOSTS = {"tmdb": "api.themoviedb.org", "img": "image.tmdb.org", "tvmaze": "api.tvmaze.com"}
-GAP_S = {"tmdb": 0.25, "img": 0.1, "tvmaze": 0.6}  # TMDb takes ~40 a second, TVmaze 20 in 10 seconds
+HOSTS = {
+    "tmdb": "api.themoviedb.org",
+    "img": "image.tmdb.org",
+    "tvmaze": "api.tvmaze.com",
+    "tvmaze_img": "static.tvmaze.com",
+}
+GAP_S = {"tmdb": 0.25, "img": 0.1, "tvmaze": 0.6, "tvmaze_img": 0.1}  # TMDb ~40/s, TVmaze 20/10s
 TIMEOUT = 15
 MAX_JSON = 2 * 1024 * 1024
 MAX_IMAGE = 3 * 1024 * 1024
@@ -52,6 +57,8 @@ _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 GONE_S = 30 * 86400  # a title no longer in the index is forgotten after this long
 CACHE_CAP = 256 * 1024 * 1024
 _IMG_PATH = re.compile(r"^/[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png)$")
+_TVMAZE_IMG_PATH = re.compile(r"^/uploads/images/(?:medium|original)_portrait/\d{1,6}/\d{1,12}\.(?:jpg|jpeg|png)$")
+_HTML_TAG = re.compile(r"<[^>]+>")
 _ID = re.compile(r"^[0-9a-f]{16}$")
 
 # (url, headers) -> (status, response headers, body); replaced in tests
@@ -78,6 +85,7 @@ _last: dict[str, float] = {}
 _wake = threading.Event()
 _mem: dict[str, Any] = {"stamp": None, "checked": 0.0, "rows": {}, "by_id": {}}
 _state: dict[str, Any] = {"running": False, "last_run": None, "error": "", "backoff_until": 0.0, "done": 0}
+_priority: list[str] = []
 
 
 # --- fixed hosts only ---------------------------------------------------------------------------
@@ -224,22 +232,73 @@ def lookup(query: dict[str, Any], key: str, http: Http) -> dict[str, Any]:
     }
 
 
-def tvmaze_episodes(show: str, http: Http) -> dict[str, str]:
-    """Episode names by "season:episode" from TVmaze (no key), {} when it doesn't know the show."""
+def _strip_html(text: Any, limit: int = 3000) -> str:
+    """Clean plain text from TVmaze's short HTML summaries."""
+    import html as _html
+
+    raw = str(text or "")
+    if not raw:
+        return ""
+    plain = _html.unescape(_HTML_TAG.sub(" ", raw))
+    return " ".join(plain.split())[:limit]
+
+
+def _tvmaze_poster_path(image: Any) -> str | None:
+    """Extract a validated static.tvmaze.com path from TVmaze's image object, or None."""
+    if not isinstance(image, dict):
+        return None
+    for key in ("original", "medium"):
+        raw = image.get(key)
+        if not isinstance(raw, str):
+            continue
+        parsed = urllib.parse.urlparse(raw)
+        if parsed.scheme == "https" and parsed.hostname == HOSTS["tvmaze_img"] and _TVMAZE_IMG_PATH.match(parsed.path):
+            return parsed.path
+    return None
+
+
+def tvmaze_show(show: str, http: Http) -> dict[str, Any]:
+    """Full TV show and episode details from TVmaze (no API key): show plot, year, genres, poster
+    path on static.tvmaze.com, episode names, air dates and episode summaries."""
     found = _json(
         "tvmaze", "/singlesearch/shows", {"q": show, "embed": "episodes"}, {"Accept": "application/json"}, http
     )
-    eps = ((found or {}).get("_embedded") or {}).get("episodes") if isinstance(found, dict) else None
-    out = {}
+    if not isinstance(found, dict):
+        return {"found": False}
+    eps = (found.get("_embedded") or {}).get("episodes")
+    names: dict[str, str] = {}
+    ep_info: dict[str, dict[str, str]] = {}
     for e in eps or []:
-        if (
-            isinstance(e, dict)
-            and isinstance(e.get("season"), int)
-            and isinstance(e.get("number"), int)
-            and e.get("name")
-        ):
-            out[f"{e['season']}:{e['number']}"] = str(e["name"])[:200]
-    return out
+        if not isinstance(e, dict) or not isinstance(e.get("season"), int) or not isinstance(e.get("number"), int):
+            continue
+        se = f"{e['season']}:{e['number']}"
+        name = str(e.get("name") or "")[:200]
+        if name:
+            names[se] = name
+        aired = str(e.get("airdate") or "")
+        ep_info[se] = {
+            "name": name,
+            "aired": aired if _DAY.match(aired) else "",
+            "plot": _strip_html(e.get("summary"), EP_PLOT_MAX),
+        }
+    return {
+        "found": True,
+        "tmdb_id": None,
+        "title": str(found.get("name") or show)[:300],
+        "year": _year(found.get("premiered")),
+        "plot": _strip_html(found.get("summary"), 3000),
+        "genres": [str(g).strip()[:40] for g in (found.get("genres") or []) if isinstance(g, str) and g.strip()][:8],
+        "certs": {},
+        "tvmaze_poster": _tvmaze_poster_path(found.get("image")),
+        "episodes": names,
+        "ep_info": ep_info,
+    }
+
+
+def tvmaze_episodes(show: str, http: Http) -> dict[str, str]:
+    """Episode names by "season:episode" from TVmaze (no key), {} when it doesn't know the show."""
+    got = tvmaze_show(show, http)
+    return dict(got.get("episodes") or {}) if got.get("found") else {}
 
 
 def season_episodes(tmdb_id: int, seasons: list[int], key: str, http: Http) -> dict[str, dict[str, str]]:
@@ -448,7 +507,7 @@ def details(e: dict[str, Any]) -> dict[str, Any] | None:
         "certs": hit.get("certs") or {},
         "online_title": hit.get("title") or "",
         "online_year": hit.get("year"),
-        "source": "tmdb",
+        "source": "tmdb" if hit.get("tmdb_id") else "tvmaze",
     }
     name = episode_name(e)
     if name:
@@ -472,26 +531,38 @@ def episode_info(e: dict[str, Any]) -> dict[str, str]:
         return {}
     from backend.services import video_online
 
-    if not video_online.fetch_on():
+    if not video_online.any_fetch_on():
         return {}
     hit = rows().get(qkey_of(e) or "") or {}
     got = (hit.get("ep_info") or {}).get(f"{e['season']}:{e['episode']}") or {}
     return {k: str(got[k]) for k in ("aired", "plot") if got.get(k)}
 
 
-def _image(rel: Any, size: str, tid: str, suffix: str, http: Http) -> str | None:
-    if not isinstance(rel, str) or not _IMG_PATH.match(rel):
+def _write_img(body: bytes | None, tid: str, suffix: str) -> str | None:
+    if not body or len(body) > MAX_IMAGE or not (body[:3] == b"\xff\xd8\xff" or body[:8] == b"\x89PNG\r\n\x1a\n"):
         return None
     name = f"{tid}-{suffix}.jpg"
     target = os.path.join(cache_dir(), "img", name)
-    body = _ask("img", f"/t/p/{size}{rel}", None, {"Accept": "image/*"}, http)
-    if not body or len(body) > MAX_IMAGE or not (body[:3] == b"\xff\xd8\xff" or body[:8] == b"\x89PNG\r\n\x1a\n"):
-        return None
+    os.makedirs(os.path.dirname(target), exist_ok=True)
     tmp = f"{target}.{threading.get_ident()}.tmp"
     with open(tmp, "wb") as f:
         f.write(body)
     os.replace(tmp, target)
     return name
+
+
+def _image(rel: Any, size: str, tid: str, suffix: str, http: Http) -> str | None:
+    if not isinstance(rel, str) or not _IMG_PATH.match(rel):
+        return None
+    body = _ask("img", f"/t/p/{size}{rel}", None, {"Accept": "image/*"}, http)
+    return _write_img(body, tid, suffix)
+
+
+def _tvmaze_image(rel: Any, tid: str, suffix: str, http: Http) -> str | None:
+    if not isinstance(rel, str) or not _TVMAZE_IMG_PATH.match(rel):
+        return None
+    body = _ask("tvmaze_img", rel, None, {"Accept": "image/*"}, http)
+    return _write_img(body, tid, suffix)
 
 
 def _save(conn: sqlite3.Connection, k: str, kind: str, got: dict[str, Any], now: float) -> None:
@@ -546,18 +617,40 @@ def wanted(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _due(row: dict[str, Any] | None, now: float) -> bool:
+def _due(row: dict[str, Any] | None, now: float, *, tmdb_on: bool = False) -> bool:
     if row is None:
         return True
+    if tmdb_on and row.get("found") and row.get("tmdb_id") is None:
+        return True  # fetched from TVmaze before a TMDb key was added: upgrade once
     if row.get("found") and row.get("kind") == "show" and row.get("ep_info") is None:
         return True  # fetched before episodes' air dates and summaries were kept: once more
     age = now - float(row.get("fetched") or 0)
     return age > (REFRESH_S if row.get("found") else NOT_FOUND_AGAIN_S)
 
 
+def _merge_ep_info(base: dict[str, dict[str, str]], extra: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+    out = {k: dict(v) for k, v in base.items()}
+    for se, info in extra.items():
+        cur = out.setdefault(se, {"name": "", "aired": "", "plot": ""})
+        for field in ("name", "aired", "plot"):
+            if not cur.get(field) and info.get(field):
+                cur[field] = info[field]
+    return out
+
+
 def _fetch_one(q: dict[str, Any], tid: str, key: str, http: Http) -> dict[str, Any]:
     from backend.services import video_online
 
+    if not key:
+        if q["kind"] != "show" or not video_online.tvmaze_on():
+            return {"found": False}
+        got = tvmaze_show(q["title"], http)
+        if got.get("found") and got.get("tvmaze_poster"):
+            try:
+                got["poster_file"] = _tvmaze_image(got["tvmaze_poster"], tid, "p", http)
+            except Unreachable:
+                got["poster_file"] = None
+        return got
     got = lookup(q, key, http)
     if not got.get("found"):
         return got
@@ -565,12 +658,45 @@ def _fetch_one(q: dict[str, Any], tid: str, key: str, http: Http) -> dict[str, A
         got["ep_info"] = season_episodes(got["tmdb_id"], q.get("seasons") or [], key, http)
     if q["kind"] == "show" and video_online.tvmaze_on():
         try:
-            got["episodes"] = tvmaze_episodes(q["title"], http)
+            tv = tvmaze_show(q["title"], http)
+            got["episodes"] = tv.get("episodes") or {}
+            if tv.get("ep_info"):
+                got["ep_info"] = _merge_ep_info(got.get("ep_info") or {}, tv["ep_info"])
         except Unreachable:
             got["episodes"] = {}
     got["poster_file"] = _image(got.get("poster"), POSTER_SIZE, tid, "p", http)
     got["backdrop_file"] = _image(got.get("backdrop"), BACKDROP_SIZE, tid, "b", http)
     return got
+
+
+def prioritize(target: str | dict[str, Any] | None) -> bool:
+    """Queue one title ahead of the periodic pass when online details are enabled and it is due."""
+    from backend.services import video_online
+
+    if not video_online.any_fetch_on():
+        return False
+    k = target if isinstance(target, str) else (qkey_of(target) if isinstance(target, dict) else None)
+    if not k:
+        return False
+    tmdb_on = video_online.fetch_on()
+    if not tmdb_on and not k.startswith("show|"):
+        return False
+    if not _due(rows().get(k), time.time(), tmdb_on=tmdb_on):
+        return False
+    with _lock:
+        if k in _priority:
+            _priority.remove(k)
+        _priority.insert(0, k)
+        del _priority[32:]
+    kick()
+    return True
+
+
+def _pop_priorities() -> list[str]:
+    with _lock:
+        out = list(_priority)
+        _priority.clear()
+        return out
 
 
 def run_once(http: Http | None = None, now: float | None = None, limit: int = RUN_MAX) -> dict[str, Any]:
@@ -580,12 +706,17 @@ def run_once(http: Http | None = None, now: float | None = None, limit: int = RU
 
     http = http or _http
     now = time.time() if now is None else now
-    if not video_online.fetch_on() or now < _state["backoff_until"]:
+    if not video_online.any_fetch_on() or now < _state["backoff_until"]:
         return status()
-    key = video_online.tmdb_key()
+    tmdb_on = video_online.fetch_on()
+    key = video_online.tmdb_key() if tmdb_on else ""
     want = wanted(video_catalog.entries())
+    eligible = want if tmdb_on else {k: v for k, v in want.items() if v.get("kind") == "show"}
     have = rows()
-    todo = [k for k in want if _due(have.get(k), now)][:limit]
+    prio = [k for k in _pop_priorities() if k in eligible and _due(have.get(k), now, tmdb_on=tmdb_on)]
+    prio_set = set(prio)
+    rest = [k for k in eligible if k not in prio_set and _due(have.get(k), now, tmdb_on=tmdb_on)]
+    todo = (prio + rest)[:limit]
     _state.update(running=True, error="", done=0)
     conn = _connect()
     try:
@@ -691,8 +822,9 @@ def kick() -> None:
 
 
 def daemon() -> None:
-    """The background pass, every few hours and soon after a key is set; idle while TMDb is off."""
-    time.sleep(START_DELAY_S)
+    """The background pass, every few hours and soon after a key or TVmaze is turned on."""
+    _wake.wait(START_DELAY_S)
+    _wake.clear()
     while True:
         try:
             run_once()

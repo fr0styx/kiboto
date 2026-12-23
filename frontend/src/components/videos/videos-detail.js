@@ -20,7 +20,7 @@ import { t } from '../../i18n.js';
 import { listName } from './videos-actions.js';
 import { creditHtml, headHtml, moreButtonHtml } from './videos-meta.js';
 import { offlineEntries, offlineLine } from './videos-offline.js';
-import { seLabel } from './videos-show.js';
+import { airedText, seLabel } from './videos-show.js';
 
 export function clock(secs) {
   const s = Math.max(0, Math.floor(Number(secs) || 0));
@@ -171,19 +171,35 @@ export function detailHtml(d, info, plays, lists, opts = /** @type {{open?: bool
     }
     ${moreButtonHtml('data-vapp-detail-more')}`;
   const facts = factsOf(d, info);
+  const v = info && info.video;
+  const resSize =
+    det.resolution ||
+    (v && v.width
+      ? Math.max(v.width, v.height || 0) >= 3600
+        ? '4K'
+        : Math.max(v.width, v.height || 0) >= 2400
+          ? '1440p'
+          : Math.max(v.width, v.height || 0) >= 1800
+            ? '1080p'
+            : Math.max(v.width, v.height || 0) >= 1200
+              ? '720p'
+              : 'SD'
+      : '');
   return html`<article class="vapp-detail">
     ${headHtml({
       backdrop: det.backdrop_url,
       poster,
+      art: det.poster_url ? 'poster' : it.art,
       blur: secret && it.art !== 'poster',
       title: (episode ? it.show : '') || det.title || it.title || it.name,
       line: episode ? [seLabel(it), it.title && it.title !== it.name ? it.title : ''].filter(Boolean).join(' · ') : '',
       facts: [
-        det.year || it.year,
+        episode ? airedText(det.aired) || det.year || it.year : det.year || it.year,
         lengthText((info && info.duration) || (p && p.duration)),
         done ? t('vapp.watched', 'Watched') : '',
       ],
       rating: it.rating,
+      size: resSize,
       genres: det.genres,
       extra:
         episode && it.show_key
