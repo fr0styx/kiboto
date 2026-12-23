@@ -826,11 +826,14 @@ async def _pump(ws: WebSocket, upstream: Any, still_allowed: Callable[[], bool] 
     from websockets.exceptions import ConnectionClosed
 
     close_code = [1000]
+    visitor_disconnected = False
 
     async def to_app() -> None:
+        nonlocal visitor_disconnected
         while True:
             msg = await ws.receive()
             if msg["type"] == "websocket.disconnect":
+                visitor_disconnected = True
                 return
             await upstream.send(msg["bytes"] if msg.get("bytes") is not None else msg.get("text") or "")
 
@@ -850,20 +853,27 @@ async def _pump(ws: WebSocket, upstream: Any, still_allowed: Callable[[], bool] 
                 close_code[0] = 4401
                 return
 
-    tasks = [asyncio.ensure_future(to_app()), asyncio.ensure_future(to_visitor())]
-    if still_allowed is not None:
-        tasks.append(asyncio.ensure_future(recheck()))
+    import anyio
+
+    async def _run_and_stop(coro_fn: Callable[[], Any], scope: anyio.CancelScope) -> None:
+        try:
+            await coro_fn()
+        finally:
+            scope.cancel()
+
     try:
-        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(_run_and_stop, to_app, tg.cancel_scope)
+            tg.start_soon(_run_and_stop, to_visitor, tg.cancel_scope)
+            if still_allowed is not None:
+                tg.start_soon(_run_and_stop, recheck, tg.cancel_scope)
     finally:
-        for task in tasks:
-            task.cancel()
-        with contextlib.suppress(Exception):
-            await asyncio.gather(*tasks, return_exceptions=True)
-        with contextlib.suppress(ConnectionClosed, OSError, RuntimeError, WebSocketDisconnect):
-            await upstream.close()
-        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
-            await ws.close(code=close_code[0])
+        with anyio.CancelScope(shield=True):
+            with contextlib.suppress(ConnectionClosed, OSError, RuntimeError, WebSocketDisconnect):
+                await upstream.close()
+            if not visitor_disconnected:
+                with contextlib.suppress(RuntimeError, WebSocketDisconnect):
+                    await ws.close(code=close_code[0])
 
 
 def _bound(family: socket.AddressFamily, host: str, port: int) -> socket.socket:

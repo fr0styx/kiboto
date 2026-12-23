@@ -25,7 +25,10 @@ from backend.hardware.pal.pool_rules import POOL_ID_PATTERN, POOL_NAME_PATTERN
 from backend.hardware.pal.pool_rules import import_mount as _mount_point
 from backend.hardware.pal_storage import (
     PlatformCapabilityError,
+    cached_list_pools,
+    cached_list_shares,
     get_storage_platform,
+    invalidate_storage_cache,
 )
 from backend.ignored_errors import ignored
 from backend.logging_config import one_line
@@ -196,7 +199,7 @@ def get_storage_pools() -> dict[str, Any]:
     data disks, SSD cache tiers, capacity gauges, and health statuses.
     """
     adapter = get_storage_platform()
-    pools = adapter.list_pools()
+    pools = cached_list_pools(adapter)
     rows = [_with_savings(_with_erasable(p.model_dump(), p, adapter)) for p in pools]
     if any(r.get("encrypted") for r in rows) and _keys_unseen():
         for r in rows:  # why auto-unlock is off: the stored keys' place did not mount (OS10-STORAGE-9)
@@ -270,7 +273,7 @@ def get_storage_shares(principal: AuthenticatedPrincipal = Depends(get_current_p
     cache tiering settings, and live disk usage statistics.
     """
     adapter = get_storage_platform()
-    shares = adapter.list_shares()
+    shares = cached_list_shares(adapter)
     observer = adapter.get_capabilities().is_observer_mode
     rows = [s.model_dump() for s in shares]
     from backend.services import folder_zfs_shares
@@ -345,8 +348,8 @@ def get_storage_overview() -> dict[str, Any]:
     from backend.hardware.hal import DiskDiscoveryHAL
 
     adapter = get_storage_platform()
-    pools = adapter.list_pools()
-    shares = adapter.list_shares()
+    pools = cached_list_pools(adapter)
+    shares = cached_list_shares(adapter)
     caps = adapter.get_capabilities()
 
     assigned_devs = set()
@@ -424,6 +427,7 @@ def trigger_storage_scrub(req: StorageScrubRequest) -> dict[str, Any]:
         )
     try:
         res = adapter.trigger_scrub(pool_id=req.pool_id, action=req.action)
+        invalidate_storage_cache()
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     # a check that did not start is an error, not an answer with "status": "error" under 200 (SET-06)
@@ -516,6 +520,7 @@ def create_storage_pool(
             encrypt=req.encrypt,
             auto_unlock=req.auto_unlock,
         )
+        invalidate_storage_cache()
         _first_share_on_the_pool(adapter)
         return made
     except ValueError as e:
@@ -697,6 +702,7 @@ def create_storage_share(
             nfs_sync=req.nfs_sync,
             nfs_clients=nfs_clients_for(req.nfs_clients, req.nfs_allow_everyone),
         )
+        invalidate_storage_cache()
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     except ValueError as e:
@@ -889,6 +895,7 @@ def set_share_limit(name: str, req: ShareLimitRequest) -> dict[str, Any]:
         )
     try:
         res = adapter.set_share_limit(path=path, quota_bytes=req.limit_gb * share_limits.GB)
+        invalidate_storage_cache()
     except (ValueError, PlatformCapabilityError) as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     share_limits.remember(name, req.limit_gb)
@@ -956,7 +963,9 @@ def rename_storage_pool(pool_id: PoolId, req: StoragePoolRenameRequest) -> dict[
             "Storage pools and array identifiers must be managed authoritatively by the host OS.",
         )
     try:
-        return adapter.rename_pool(pool_id=pool_id, new_name=req.new_name)
+        res = adapter.rename_pool(pool_id=pool_id, new_name=req.new_name)
+        invalidate_storage_cache()
+        return res
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     except LookupError as e:
@@ -985,7 +994,9 @@ def delete_storage_pool(pool_id: PoolId) -> dict[str, Any]:
             detail=f"Forbidden in Observer Mode on {adapter.get_platform_type().value}.",
         )
     try:
-        return adapter.destroy_pool(pool_id=pool_id)
+        res = adapter.destroy_pool(pool_id=pool_id)
+        invalidate_storage_cache()
+        return res
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     except LookupError as e:
@@ -1239,6 +1250,7 @@ def erase_storage_pool(
     adapter = _erase_guard(pool_id, req, principal)
     try:
         done = adapter.erase_pool(pool_id)
+        invalidate_storage_cache()
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     except LookupError as e:
@@ -1280,6 +1292,7 @@ def export_storage_pool(pool_id: PoolId, req: StoragePoolExportRequest = Storage
         )
     try:
         done = adapter.export_pool(pool_id=pool_id, force=req.force, pids=list(req.pids) if req.force else [])
+        invalidate_storage_cache()
         if isinstance(done, dict) and done.get("status") == "in_use":
             return error_response(
                 409, str(done.get("message") or ""), error="pool_in_use", holders=done.get("holders") or []
@@ -1369,6 +1382,7 @@ def import_storage_pool(req: StoragePoolImportRequest) -> dict[str, Any]:
     _zfs_first(req.fs_type)
     try:
         done = adapter.import_pool(pool_id=req.pool_id, fs_type=req.fs_type, target_mount=req.target_mount, **more)
+        invalidate_storage_cache()
         if isinstance(done, dict) and done.get("status") == "error":
             # nothing was taken in (the mount by its label failed): an error, not a 200 the page read as done
             raise ApiError(422, str(done.get("message") or "The pool could not be mounted."), "pool_mount_failed")
@@ -1418,6 +1432,7 @@ def delete_storage_share(name: str) -> dict[str, Any]:
         raise ApiError(409, str(e), "encshare_open") from e
     try:
         done = adapter.delete_share(name=name)
+        invalidate_storage_cache()
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     from backend.services import share_access, share_limits, snapshot_service

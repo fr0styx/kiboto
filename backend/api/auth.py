@@ -348,8 +348,8 @@ def _is_builtin_admin(user: dict[str, Any] | None) -> bool:
     return user.get("id") == ADMIN_USER_ID or (user.get("username") or "").lower() == name
 
 
-async def _verify_current_password(user: dict[str, Any], password: str) -> bool:
-    """Checks the account's own password (directory accounts ask the directory)."""
+def _verify_current_password_sync(user: dict[str, Any], password: str) -> bool:
+    """Checks the account's own password synchronously (for threadpool handlers)."""
     if not password:
         return False
     if user.get("idp_type") == "ldap":
@@ -358,11 +358,16 @@ async def _verify_current_password(user: dict[str, Any], password: str) -> bool:
         if not ldap_auth.enabled():
             return False
         try:
-            return bool(await run_in_threadpool(ldap_auth.login, user["username"], password))
+            return bool(ldap_auth.login(user["username"], password))
         except ldap_auth.LdapError:
             return False
     stored = user.get("password_hash") or ""
-    return bool(stored) and await run_in_threadpool(verify_password, password, stored)
+    return bool(stored) and verify_password(password, stored)
+
+
+async def _verify_current_password(user: dict[str, Any], password: str) -> bool:
+    """Checks the account's own password (directory accounts ask the directory)."""
+    return await run_in_threadpool(_verify_current_password_sync, user, password)
 
 
 # shared with the lock screen's unlock (backend/api/desktop_lock.py)
@@ -670,7 +675,7 @@ def _inline_second_step(
 
 
 @router.post("/auth/login")
-async def login(req: LoginRequest, request: Request):
+def login(req: LoginRequest, request: Request):
     ip = _client_ip(request)
 
     # 0. Handle direct MFA token challenge completion
@@ -680,7 +685,7 @@ async def login(req: LoginRequest, request: Request):
             mfa_code=req.mfa_code,
             recovery_code=req.recovery_code,
         )
-        return await run_in_threadpool(mfa_challenge, challenge_req, request)
+        return mfa_challenge(challenge_req, request)
 
     username = (req.username or "").strip().lower()
     target_username = username or (getattr(config, "ADMIN_USERNAME", "admin") or "admin").lower()
@@ -706,7 +711,7 @@ async def login(req: LoginRequest, request: Request):
     ok = False
     is_ldap_user = bool(user and user.get("idp_type") == "ldap")
     if user and user.get("password_hash") and not is_ldap_user:
-        ok = await run_in_threadpool(verify_password, req.password, user["password_hash"])
+        ok = verify_password(req.password, user["password_hash"])
 
     # the first-time code may be typed in small letters, or without its dashes
     if not ok and user and user.get("password_hash") and user.get("must_change_password"):
@@ -714,7 +719,7 @@ async def login(req: LoginRequest, request: Request):
 
         typed = first_run.tidy(req.password)
         if typed != req.password and first_run.waiting():
-            ok = await run_in_threadpool(verify_password, typed, user["password_hash"])
+            ok = verify_password(typed, user["password_hash"])
 
     # Directory accounts (and new names) check against LDAP / Active Directory (M6)
     if not ok and (not user or is_ldap_user):
@@ -722,7 +727,7 @@ async def login(req: LoginRequest, request: Request):
 
         if ldap_auth.enabled():
             try:
-                ldap_user = await run_in_threadpool(ldap_auth.login, target_username, req.password)
+                ldap_user = ldap_auth.login(target_username, req.password)
             except ldap_auth.LdapError as e:
                 logger.warning(f"[LDAP] {e}")
                 ldap_user = None
@@ -731,7 +736,7 @@ async def login(req: LoginRequest, request: Request):
 
     if not ok and not user:
         # Same work as a real check, so the response time doesn't tell which names exist.
-        await run_in_threadpool(verify_password, req.password, _dummy_hash())
+        verify_password(req.password, _dummy_hash())
 
     if not ok or not user:
         _register_failure(ip, is_ip=True)
@@ -766,7 +771,7 @@ async def login(req: LoginRequest, request: Request):
 
     from backend.services import passkeys
 
-    has_passkey = await run_in_threadpool(passkeys.has_passkeys, user["id"])
+    has_passkey = passkeys.has_passkeys(user["id"])
     _password_was_right(user, req.password, ip, target_username, bool(user.get("mfa_enabled")) or has_passkey)
 
     # 4. Transparent zero-downtime hash upgrade to modern Argon2id (never for directory accounts:
@@ -2259,7 +2264,7 @@ def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request
 
 
 @router.post("/users/{user_id}/password")
-async def change_user_password(user_id: str, data: UserPasswordChangeRequest, request: Request):
+def change_user_password(user_id: str, data: UserPasswordChangeRequest, request: Request):
     sess_role = (getattr(request.state, "session", None) or {}).get("role_id")
     if sess_role == "auditor":
         return error_response(403, "Auditors are read-only and cannot change passwords.")
@@ -2303,16 +2308,14 @@ async def change_user_password(user_id: str, data: UserPasswordChangeRequest, re
             return _rate_limited(wait)
         target_user = get_user_by_id(user_id)
         stored = (target_user or {}).get("password_hash", "")
-        if not data.current_password or not await run_in_threadpool(verify_password, data.current_password, stored):
+        if not data.current_password or not verify_password(data.current_password, stored):
             _register_failure(lock_key, is_ip=False)
             return error_response(403, "Current password is incorrect.", error="invalid_credentials")
         _clear_failures(lock_key)
 
     # Kiboto OS: an administrator's new password goes to the root service's copy first (decision 14)
-    new_hash = await run_in_threadpool(hash_password, data.new_password)
-    refused = await run_in_threadpool(
-        admin_copy.password_change, get_user_by_id(user_id), new_hash, current["id"], data.current_password or ""
-    )
+    new_hash = hash_password(data.new_password)
+    refused = admin_copy.password_change(get_user_by_id(user_id), new_hash, current["id"], data.current_password or "")
     if refused is not None:
         return refused
     # Ends every other session of the target user; keeps the caller's own when changing their own.
@@ -2345,6 +2348,9 @@ async def change_user_password(user_id: str, data: UserPasswordChangeRequest, re
         actor_ip=_client_ip(request),
         details={"target_user_id": user_id},
     )
+    from backend.services import security_policy
+
+    security_policy.note_badge_change()
     return {"status": "ok", "message": "Password updated successfully."}
 
 
@@ -2879,7 +2885,7 @@ def get_security():
     "/security",
     dependencies=[Depends(require_scope("users:manage", "system:config"))],
 )
-async def post_security(data: SecurityUpdateRequest, request: Request):
+def post_security(data: SecurityUpdateRequest, request: Request):
     ip = _client_ip(request)
     remaining = _lockout_remaining(ip)
     if remaining > 0:
@@ -2888,11 +2894,9 @@ async def post_security(data: SecurityUpdateRequest, request: Request):
     caller = _get_authenticated_user(request)
     if caller and caller.get("is_system"):
         admin_row = get_user_by_id(ADMIN_USER_ID) or get_user_by_username(config.ADMIN_USERNAME) or {}
-        current_ok = await run_in_threadpool(
-            verify_password, data.current_password or "", admin_row.get("password_hash") or ""
-        )
+        current_ok = verify_password(data.current_password or "", admin_row.get("password_hash") or "")
     else:
-        current_ok = bool(caller) and await _verify_current_password(caller, data.current_password or "")
+        current_ok = bool(caller) and _verify_current_password_sync(caller, data.current_password or "")
     if not current_ok:
         _register_failure(ip)
         return error_response(403, "Invalid current password.", error="invalid_credentials")
@@ -2903,12 +2907,10 @@ async def post_security(data: SecurityUpdateRequest, request: Request):
         problem = password_problem(new_pwd)
         if problem:
             return error_response(400, problem, error="weak_password", **said_of(problem))
-        new_hash = await run_in_threadpool(hash_password, new_pwd)
+        new_hash = hash_password(new_pwd)
         own = caller and not caller.get("is_system") and not _is_builtin_admin(caller)
         whose = caller if own else (get_user_by_id(ADMIN_USER_ID) or get_user_by_username(config.ADMIN_USERNAME))
-        refused = await run_in_threadpool(
-            admin_copy.password_change, whose, new_hash, (whose or {}).get("id", ""), data.current_password or ""
-        )
+        refused = admin_copy.password_change(whose, new_hash, (whose or {}).get("id", ""), data.current_password or "")
         if refused is not None:  # Kiboto OS: the root service's copy first (decision 14)
             return refused
         if caller and own:
@@ -2947,6 +2949,9 @@ async def post_security(data: SecurityUpdateRequest, request: Request):
     except OSError as e:
         logger.error(f"Failed to write security.json: {e}")
 
+    from backend.services import security_policy
+
+    security_policy.note_badge_change()
     return {"status": "ok", "is_default_password": is_using_default_password()}
 
 

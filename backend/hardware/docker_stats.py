@@ -24,6 +24,8 @@ _CACHED_CONTAINERS: list[dict[str, Any]] = []
 _LAST_DOCKER_POLL = 0.0
 _DOCKER_CACHE_TTL = 3.0  # while someone watches
 _DOCKER_IDLE_TTL = 30.0  # PERF-5: nobody watching, so the 2 s loop needn't ask dockerd every other tick
+_POLL_LOCK = threading.Lock()
+_POLL_INFLIGHT: threading.Event | None = None
 
 
 # What the list is worth right now (SET-14). With no Docker the list was empty, and when Docker
@@ -580,20 +582,47 @@ def _inspect_pool() -> concurrent.futures.ThreadPoolExecutor:
 
 
 def read_docker_containers(force: bool = False) -> list[dict[str, Any]]:
-    global _CACHED_CONTAINERS, _LAST_DOCKER_POLL
+    """Cached container list with single-flight coalescing so concurrent callers share one poll."""
+    global _POLL_INFLIGHT
     now = time.time()
     if not force and _CACHED_CONTAINERS and (now - _LAST_DOCKER_POLL) < _docker_ttl():
         return _CACHED_CONTAINERS
 
-    sock_path = docker_sock()
-    if not os.path.exists(sock_path):
-        _DOCKER_STATE.update(available=False, answering=False, error="")
-        return []
+    wait_event: threading.Event | None = None
+    my_event: threading.Event | None = None
+    with _POLL_LOCK:
+        now = time.time()
+        if not force and _CACHED_CONTAINERS and (now - _LAST_DOCKER_POLL) < _docker_ttl():
+            return _CACHED_CONTAINERS
+        if _POLL_INFLIGHT is not None and not force:
+            wait_event = _POLL_INFLIGHT
+        elif _POLL_INFLIGHT is None:
+            my_event = threading.Event()
+            _POLL_INFLIGHT = my_event
+    if wait_event is not None:
+        wait_event.wait(timeout=5.0)
+        return _CACHED_CONTAINERS
 
-    start_docker_telemetry_collector()
+    try:
+        return _poll_docker_containers(now)
+    finally:
+        if my_event is not None:
+            with _POLL_LOCK:
+                if _POLL_INFLIGHT is my_event:
+                    _POLL_INFLIGHT = None
+            my_event.set()
 
+
+def _poll_docker_containers(now: float) -> list[dict[str, Any]]:
+    global _CACHED_CONTAINERS, _LAST_DOCKER_POLL
     conn = None
     try:
+        sock_path = docker_sock()
+        if not os.path.exists(sock_path):
+            _DOCKER_STATE.update(available=False, answering=False, error="")
+            return []
+
+        start_docker_telemetry_collector()
         conn = UnixHTTPConnection(sock_path, timeout=3.0)
         conn.request("GET", "/containers/json?all=1")
         res = conn.getresponse()
@@ -712,7 +741,7 @@ def read_docker_containers(force: bool = False) -> list[dict[str, Any]]:
             try:
                 conn.close()
             except Exception:
-                ignored("backend.hardware.docker_stats.read_docker_containers")
+                ignored("backend.hardware.docker_stats._poll_docker_containers")
 
 
 def is_kiboto_itself(container_id: str, name: str = "") -> bool:

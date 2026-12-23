@@ -63,7 +63,8 @@ def _index_conn() -> Any:
         engine = rag_engine._RAG_ENGINE
         if engine is None or not os.path.exists(engine.db_path):
             return None
-        return engine._get_conn(readonly=True)
+        pooled = getattr(engine, "open_ro_pooled", None)
+        return pooled(need_vec=False) if callable(pooled) else engine._get_conn(readonly=True)
     except (sqlite3.Error, OSError, AttributeError):
         logger.debug("[Videos] the index could not be opened", exc_info=True)
         return None

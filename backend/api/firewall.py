@@ -75,7 +75,11 @@ def put_firewall(req: FirewallIn, request: Request) -> dict[str, Any]:
     # what the rules will see
     peer = request.client.host if request.client else ""
     try:
-        return _out(firewall.save(req.enabled, req.outside, asked_from=peer, trial=True))
+        out = _out(firewall.save(req.enabled, req.outside, asked_from=peer, trial=True))
+        from backend.services import security_policy
+
+        security_policy.note_badge_change()
+        return out
     except ValueError as e:
         raise ApiError(400, str(e), "invalid_settings", text=getattr(e, "text", None)) from e
     except RuntimeError as e:
@@ -86,7 +90,11 @@ def put_firewall(req: FirewallIn, request: Request) -> dict[str, Any]:
 def keep_firewall() -> dict[str, Any]:
     """Keeps the firewall on after the trial of turning it on: this page still reaches the NAS."""
     try:
-        return _out(firewall.keep())
+        out = _out(firewall.keep())
+        from backend.services import security_policy
+
+        security_policy.note_badge_change()
+        return out
     except (RuntimeError, ValueError) as e:
         raise ApiError(502, str(e), "firewall_not_loaded") from e
 
@@ -95,7 +103,11 @@ def keep_firewall() -> dict[str, Any]:
 def back_firewall() -> dict[str, Any]:
     """Turns the firewall off again before the trial's time is up."""
     try:
-        return _out(firewall.back())
+        out = _out(firewall.back())
+        from backend.services import security_policy
+
+        security_policy.note_badge_change()
+        return out
     except (RuntimeError, ValueError) as e:
         raise ApiError(502, str(e), "firewall_not_loaded") from e
 

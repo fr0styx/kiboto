@@ -240,11 +240,29 @@ def _needs_migration(conn: sqlite3.Connection) -> bool:
     return len(tables) < 2
 
 
+_SCHEMA_READY: set[tuple[str, int]] = set()
+
+
+def _file_key(path: str) -> tuple[str, int]:
+    abs_p = os.path.abspath(path)
+    try:
+        ino = os.stat(abs_p).st_ino
+    except OSError:
+        ino = 0
+    return (abs_p, ino)
+
+
 def _ensure_schema() -> None:
-    """Initializes or migrates the database under `_WRITE_LOCK` so concurrent opens never race."""
+    """Initializes or migrates the database once per `(abs_path, st_ino)` under `_WRITE_LOCK`."""
+    key = _file_key(DB_PATH)
+    if key[1] != 0 and key in _SCHEMA_READY:
+        return
     from backend.sqlite_conn import connect
 
     with _WRITE_LOCK:
+        key = _file_key(DB_PATH)
+        if key[1] != 0 and key in _SCHEMA_READY:
+            return
         conn: sqlite3.Connection = connect("papers", DB_PATH, readonly=False)
         try:
             for stmt in SCHEMA:
@@ -253,39 +271,16 @@ def _ensure_schema() -> None:
             conn.commit()
         finally:
             conn.close()
+        new_key = _file_key(DB_PATH)
+        if new_key[1] != 0:
+            _SCHEMA_READY.add(new_key)
 
 
 def _open(write: bool) -> sqlite3.Connection:
     from backend.sqlite_conn import connect
 
-    if not os.path.exists(DB_PATH):
-        _ensure_schema()
-    if write:
-        with _WRITE_LOCK:
-            conn: sqlite3.Connection = connect("papers", DB_PATH, readonly=False)
-            ready = False
-            try:
-                for stmt in SCHEMA:
-                    conn.execute(stmt)
-                _ensure_migrations(conn)
-                ready = True
-            finally:
-                if not ready:
-                    conn.close()
-            return conn
-    conn = connect("papers", DB_PATH, readonly=True)
-    ready = False
-    try:
-        needs_mig = _needs_migration(conn)
-        ready = True
-    finally:
-        if not ready:
-            conn.close()
-    if needs_mig:
-        conn.close()
-        _ensure_schema()
-        conn = connect("papers", DB_PATH, readonly=True)
-    return conn
+    _ensure_schema()
+    return connect("papers", DB_PATH, readonly=not write)
 
 
 @contextlib.contextmanager

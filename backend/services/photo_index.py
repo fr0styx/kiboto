@@ -38,7 +38,9 @@ def _conn(engine: Any) -> sqlite3.Connection | None:
     if not os.path.exists(engine.db_path):
         return None
     try:
-        return engine._get_conn(readonly=True)
+        pooled: Any = getattr(engine, "open_ro_pooled", None)
+        conn: Any = pooled(need_vec=False) if callable(pooled) else engine._get_conn(readonly=True)
+        return conn
     except (sqlite3.Error, OSError, RuntimeError):
         logger.debug("[Photos] the photo index can't be read now", exc_info=True)
         return None

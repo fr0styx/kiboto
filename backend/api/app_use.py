@@ -5,10 +5,11 @@ update. Open to every signed-in person; each route checks the person's level for
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 from typing import Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal
 from backend.errors import ApiError, said
@@ -49,7 +50,9 @@ async def get_my_apps(principal: AuthenticatedPrincipal = Depends(get_current_pr
 
 
 @router.get("/apps/{name}/logo", response_class=Response, responses={200: {"content": {"image/png": {}}}})
-async def get_my_app_logo(name: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> Response:
+async def get_my_app_logo(
+    name: str, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Response:
     """The logo of an app in the person's list (the "logo" address /apps/mine gives). Only for an
     app that list holds; any other answers 404 like an app that is not there. Kiboto fetches the
     logo once from the catalog's logo hosts and serves its copy."""
@@ -58,11 +61,11 @@ async def get_my_app_logo(name: str, principal: AuthenticatedPrincipal = Depends
         data, ctype = await asyncio.to_thread(app_use.logo, _person(principal), name)
     except app_use.NotYours:
         raise _not_yours() from None
-    return Response(
-        content=data,
-        media_type=ctype,
-        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
-    )
+    etag = f'"{hashlib.blake2b(data, digest_size=12).hexdigest()}"'
+    headers = {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "ETag": etag}
+    if etag in (request.headers.get("if-none-match") or ""):
+        return Response(status_code=304, headers=headers)
+    return Response(content=data, media_type=ctype, headers=headers)
 
 
 @router.post("/apps/{name}/restart")

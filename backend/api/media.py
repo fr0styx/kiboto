@@ -6,6 +6,7 @@ cached NVMe WebP thumbnails, and FileBot-style automated media organizing.
 """
 
 import asyncio
+import hashlib
 import ipaddress
 import json
 import logging
@@ -1647,6 +1648,7 @@ async def confirm_ai_action(
 )
 def get_cached_thumbnail(
     file_id: int,
+    request: Request,
     hdr: int | None = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> Response:
@@ -1656,16 +1658,30 @@ def get_cached_thumbnail(
     rag = get_rag_engine()
     try:
         blob, media_type = rag.get_thumbnail(file_id, principal=principal)
-        cache = "private, max-age=86400"
+        version = request.query_params.get("v") or request.query_params.get("e") or ""
+        hdr_served = False
+        hdr_pending = False
         if hdr:
             from backend.services import photo_hdr
 
             made, final = photo_hdr.index_picture(file_id, principal)
             if made is not None:
                 blob, media_type = made, "image/jpeg"
+                hdr_served = True
             elif not final:
-                cache = "private, max-age=300"  # asked again later: the HDR picture may be made then
-        return Response(content=blob, media_type=media_type, headers={"Cache-Control": cache})
+                hdr_pending = True
+        digest = hashlib.blake2b(blob, digest_size=12).hexdigest()
+        etag = f'"{digest}:hdr"' if hdr_served else f'"{digest}"'
+        if hdr_pending:
+            cache = "private, max-age=300"  # asked again later: the HDR picture may be made then
+        elif version:
+            cache = "private, max-age=31536000, immutable"
+        else:
+            cache = "private, max-age=86400"
+        if_none_match = request.headers.get("if-none-match") or ""
+        if etag in if_none_match:
+            return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache})
+        return Response(content=blob, media_type=media_type, headers={"Cache-Control": cache, "ETag": etag})
     except KeyError:
         raise HTTPException(status_code=404, detail="Thumbnail not found") from None
     except PermissionError:

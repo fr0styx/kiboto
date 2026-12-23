@@ -731,20 +731,21 @@ class RagSearchEngine(RagSearchMixin, RagManifestMixin, RagLearningMixin, RagInd
                 ignored("backend.services.rag_engine.RagSearchEngine.__init__")
         self._start_spinup_watcher()
 
-    def _open_ro(self) -> sqlite3.Connection:
+    def _open_ro(self, *, need_vec: bool = True) -> sqlite3.Connection:
         from backend.sqlite_conn import connect
 
         conn = connect("rag_index", self.db_path, readonly=True)
         conn.execute("PRAGMA query_only=ON;")
         conn.execute(f"PRAGMA cache_size=-{READ_CACHE_KIB};")
-        load_sqlite_vec_extension(conn)
+        if need_vec:
+            load_sqlite_vec_extension(conn)
         return conn
 
-    def _get_conn(self, readonly: bool = False) -> sqlite3.Connection:
+    def _get_conn(self, readonly: bool = False, *, need_vec: bool = True) -> sqlite3.Connection:
         db_crypto.wait_ready(self.db_path)  # raises while the index is being encrypted
         if readonly and os.path.exists(self.db_path):
             try:
-                return self._open_ro()
+                return self._open_ro(need_vec=need_vec)
             except Exception:
                 ignored("backend.services.rag_engine.RagSearchEngine._get_conn")
 
@@ -752,21 +753,26 @@ class RagSearchEngine(RagSearchMixin, RagManifestMixin, RagLearningMixin, RagInd
 
         conn = connect("rag_index", self.db_path)
         conn.execute(f"PRAGMA journal_size_limit={WAL_SIZE_LIMIT_BYTES};")  # the WAL shrinks back (PERF-23)
-        load_sqlite_vec_extension(conn)
+        if need_vec:
+            load_sqlite_vec_extension(conn)
         return conn
 
     def _get_ro_conn(self) -> sqlite3.Connection:
         """Returns a read-only SQLite connection configured for WAL mode."""
         return self._get_conn(readonly=True)
 
-    def _search_conn(self) -> Any:
-        """The warm read connection for a search when it's free, else a fresh one (AI-41)."""
+    def _search_conn(self, *, need_vec: bool = True) -> Any:
+        """A warm read connection from the bounded pool when available, else a fresh one (AI-41)."""
         db_crypto.wait_ready(self.db_path)
         if os.path.exists(self.db_path):
-            warm = self._warm.lend(self)
+            warm = self._warm.lend(self, need_vec=need_vec)
             if warm is not None:
                 return warm
-        return self._get_conn(readonly=True)
+        return self._get_conn(readonly=True, need_vec=need_vec)
+
+    def open_ro_pooled(self, *, need_vec: bool = False) -> Any:
+        """Public entry point for read-only callers (photos, videos, reindex status) to share the warm pool."""
+        return self._search_conn(need_vec=need_vec)
 
     def close(self) -> None:
         """Signals background threads to stop and releases resources."""
@@ -1299,6 +1305,7 @@ WARM_CACHE_MAX_KIB = 256 * 1024
 # Closed (and its cache freed) after this long without a search, so an idle box doesn't hold it
 # (NAI-8); a search after that opens it again.
 WARM_IDLE_SECS = 600
+WARM_POOL_MAX = 6
 
 
 class _LentConnection:
@@ -1337,42 +1344,100 @@ class _LentConnection:
 
 
 class _WarmReader:
-    """One read connection kept open between searches (AI-41). Lent to one search at a time; a
-    search that finds it busy opens its own. Opened again when the index file is replaced (a
-    rebuild, a restore, encryption), and closed after WARM_IDLE_SECS without a search, counted
-    from the last one, so steady use keeps its cache and an idle box frees it (NAI-8)."""
+    """Bounded idle-expiring pool of read-only connections to rag_index.db (AI-41).
 
-    def __init__(self) -> None:
+    Holds up to WARM_POOL_MAX connections (vector-enabled for searches, lightweight without
+    sqlite-vec for photos/videos/thumbnails), drops stale connections when the file inode changes,
+    and closes idle connections after WARM_IDLE_SECS (NAI-8)."""
+
+    def __init__(self, max_size: int = WARM_POOL_MAX) -> None:
         self._lock = threading.Lock()
-        self._conn: Any = None
+        self._max_size = max(1, int(max_size))
+        self._idle: list[dict[str, Any]] = []
+        self._lent = 0
         self._ident: tuple[int, int] | None = None
-        self._used = 0.0
         self._timer: threading.Timer | None = None
 
-    def lend(self, engine: Any) -> _LentConnection | None:
-        if not self._lock.acquire(blocking=False):
+    def _pop_idle_locked(self, need_vec: bool) -> dict[str, Any] | None:
+        if not self._idle:
             return None
+        # Prefer an exact match on has_vec so lightweight readers don't steal vector slots unnecessarily
+        for idx in range(len(self._idle) - 1, -1, -1):
+            if self._idle[idx]["has_vec"] is need_vec:
+                return self._idle.pop(idx)
+        return self._idle.pop()
+
+    def _close_conn(self, conn: Any) -> None:
+        try:
+            conn.close()
+        except sqlite3.Error:
+            logger.debug("rag_engine: warm connection close failed", exc_info=True)
+
+    def _drop_idle_locked(self) -> None:
+        for slot in self._idle:
+            self._close_conn(slot["conn"])
+        self._idle.clear()
+
+    def lend(self, engine: Any, *, need_vec: bool = True) -> _LentConnection | None:
         try:
             st = os.stat(engine.db_path)
             ident = (st.st_ino, st.st_dev)
-            if self._conn is None or ident != self._ident:
-                self._drop()
-                conn = engine._open_ro()
-                conn.execute(f"PRAGMA cache_size=-{warm_cache_kib(conn, engine)};")
-                self._conn, self._ident = conn, ident
+        except OSError:
+            return None
+
+        slot: dict[str, Any] | None = None
+        open_new = False
+        with self._lock:
+            if ident != self._ident:
+                self._drop_idle_locked()
+                self._ident = ident
+            slot = self._pop_idle_locked(need_vec)
+            if slot is not None:
+                self._lent += 1
+            elif self._lent + len(self._idle) < self._max_size:
+                self._lent += 1
+                open_new = True
+            else:
+                return None
+
+        conn: Any = None
+        has_vec = need_vec
+        try:
+            if open_new:
+                conn = engine._open_ro(need_vec=need_vec)
+                if need_vec:
+                    conn.execute(f"PRAGMA cache_size=-{warm_cache_kib(conn, engine)};")
+                has_vec = need_vec
+            else:
+                assert slot is not None
+                conn = slot["conn"]
+                has_vec = bool(slot["has_vec"])
+                if need_vec and not has_vec:
+                    load_sqlite_vec_extension(conn)
+                    conn.execute(f"PRAGMA cache_size=-{warm_cache_kib(conn, engine)};")
+                    has_vec = True
         except (OSError, sqlite3.Error):
             logger.debug("rag_engine: warm read connection unavailable", exc_info=True)
-            self._drop()
-            self._lock.release()
+            if conn is not None:
+                self._close_conn(conn)
+            with self._lock:
+                self._lent = max(0, self._lent - 1)
             return None
-        return _LentConnection(self._conn, self._give_back)
 
-    def _give_back(self) -> None:
-        self._used = time.time()
-        self._lock.release()
-        self._arm_idle()
+        return _LentConnection(conn, lambda c=conn, v=has_vec, i=ident: self._give_back(c, v, i))
 
-    def _arm_idle(self) -> None:
+    def _give_back(self, conn: Any, has_vec: bool, ident: tuple[int, int]) -> None:
+        keep = False
+        with self._lock:
+            self._lent = max(0, self._lent - 1)
+            if ident == self._ident and len(self._idle) < self._max_size:
+                self._idle.append({"conn": conn, "has_vec": has_vec, "used": time.time()})
+                keep = True
+                self._arm_idle_locked()
+        if not keep:
+            self._close_conn(conn)
+
+    def _arm_idle_locked(self) -> None:
         if self._timer is not None:
             self._timer.cancel()
         self._timer = threading.Timer(WARM_IDLE_SECS, self.close_if_idle)
@@ -1380,30 +1445,32 @@ class _WarmReader:
         self._timer.start()
 
     def close_if_idle(self, now: float | None = None) -> bool:
-        """Closes the connection when no search used it for WARM_IDLE_SECS; True if it did."""
-        if not self._lock.acquire(blocking=False):
-            return False  # lent out: in use
-        try:
-            if self._conn is None or (now or time.time()) - self._used < WARM_IDLE_SECS - 1:
+        """Closes idle pooled connections unused for WARM_IDLE_SECS; True if at least one closed."""
+        ts = time.time() if now is None else now
+        to_close: list[Any] = []
+        with self._lock:
+            if not self._idle:
                 return False
-            self._drop()
-            return True
-        finally:
-            self._lock.release()
-
-    def _drop(self) -> None:
-        if self._conn is not None:
-            try:
-                self._conn.close()
-            except sqlite3.Error:
-                logger.debug("rag_engine: warm connection close failed", exc_info=True)
-        self._conn = None
+            kept: list[dict[str, Any]] = []
+            for slot in self._idle:
+                if ts - float(slot["used"]) >= WARM_IDLE_SECS - 1:
+                    to_close.append(slot["conn"])
+                else:
+                    kept.append(slot)
+            self._idle = kept
+            if self._idle:
+                self._arm_idle_locked()
+        for conn in to_close:
+            self._close_conn(conn)
+        return bool(to_close)
 
     def close(self) -> None:
-        if self._timer is not None:
-            self._timer.cancel()
         with self._lock:
-            self._drop()
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
+            self._ident = None
+            self._drop_idle_locked()
 
 
 def warm_cache_kib(conn: Any, engine: Any) -> int:

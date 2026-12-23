@@ -1,10 +1,13 @@
 # Kiboto - Docker App Catalog API Router
 import asyncio
+import hashlib
 import json
 import re
+import threading
+import time
 from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -72,18 +75,43 @@ class ContainerExecRequest(BaseModel):
     cmd: str
 
 
-@router.get("/docker/catalog", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])
-async def get_docker_catalog():
-    """Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the
-    apps it needs or works with); both from what is on this machine, no network call."""
+CATALOG_CACHE_TTL_S = 30.0
+_CATALOG_CACHE_LOCK = threading.Lock()
+_CATALOG_CACHE: dict[str, Any] = {"at": -1e9, "body": b"", "etag": ""}
+
+
+def invalidate_catalog_cache() -> None:
+    """Clears the cached `/api/docker/catalog` JSON payload and ETag."""
+    with _CATALOG_CACHE_LOCK:
+        _CATALOG_CACHE.update(at=-1e9, body=b"", etag="")
+
+
+def _catalog_payload() -> tuple[bytes, str]:
+    now = time.monotonic()
+    with _CATALOG_CACHE_LOCK:
+        if _CATALOG_CACHE["body"] and (now - float(_CATALOG_CACHE["at"])) < CATALOG_CACHE_TTL_S:
+            return _CATALOG_CACHE["body"], _CATALOG_CACHE["etag"]
     from backend.services.app_catalog import get_all_catalog_apps
     from backend.services.app_wiring import with_wires
     from backend.services.catalog_trust import with_trust
 
-    def listed() -> list[dict[str, Any]]:
-        return with_wires(with_trust(get_all_catalog_apps()))
+    apps = with_wires(with_trust(get_all_catalog_apps()))
+    body = json.dumps(apps, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    etag = f'"{hashlib.blake2b(body, digest_size=12).hexdigest()}"'
+    with _CATALOG_CACHE_LOCK:
+        _CATALOG_CACHE.update(at=time.monotonic(), body=body, etag=etag)
+    return body, etag
 
-    return await asyncio.to_thread(listed)
+
+@router.get("/docker/catalog", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])
+async def get_docker_catalog(request: Request):
+    """Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the
+    apps it needs or works with); both from what is on this machine, no network call."""
+    body, etag = await asyncio.to_thread(_catalog_payload)
+    headers = {"ETag": etag, "Cache-Control": "private, max-age=60"}
+    if etag in (request.headers.get("if-none-match") or ""):
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, media_type="application/json", headers=headers)
 
 
 @router.get("/docker/catalog/defaults", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])
@@ -195,6 +223,7 @@ async def post_docker_catalog_sources(req: AppSourceCreateRequest):
 
     try:
         res = await asyncio.to_thread(add_catalog_source, req.name, req.url)
+        invalidate_catalog_cache()
         return res
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -214,6 +243,7 @@ async def delete_docker_catalog_source(source_id: str):
         deleted = await asyncio.to_thread(delete_catalog_source, source_id)
         if not deleted:
             raise HTTPException(status_code=404, detail="Source not found")
+        invalidate_catalog_cache()
         return {"status": "ok", "deleted": True}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -231,6 +261,7 @@ async def post_docker_catalog_source_sync(source_id: str):
 
     try:
         updated = await asyncio.to_thread(sync_catalog_source, source_id)
+        invalidate_catalog_cache()
         return {"status": "ok", "source": updated}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
@@ -248,6 +279,7 @@ async def post_docker_catalog_source_toggle(source_id: str, req: AppSourceToggle
 
     try:
         updated = await asyncio.to_thread(toggle_catalog_source, source_id, req.enabled)
+        invalidate_catalog_cache()
         return {"status": "ok", "source": updated}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
@@ -267,6 +299,7 @@ async def post_docker_catalog_sideload(req: AppSideloadRequest):
 
     try:
         res = await asyncio.to_thread(sideload_app_manifest, req.url, req.manifest_content)
+        invalidate_catalog_cache()
         return res
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -285,6 +318,7 @@ async def delete_docker_catalog_sideload(app_id: str = Path(..., min_length=1, m
 
     if not await asyncio.to_thread(remove_sideloaded_app, app_id):
         raise HTTPException(status_code=404, detail="That app was not added from a link.")
+    invalidate_catalog_cache()
     return {"removed": True}
 
 

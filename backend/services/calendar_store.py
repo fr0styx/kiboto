@@ -30,6 +30,7 @@ calendar (migrate(), safe to run twice); the old list stays in the file for one 
 
 from __future__ import annotations
 
+import copy
 import datetime as dt
 import hashlib
 import json
@@ -137,9 +138,36 @@ def empty() -> dict[str, Any]:
     return {"notes": [], "feeds": [], "feed_events": []}
 
 
+_READ_LOCK = threading.Lock()
+_READ_CACHE: dict[str, Any] = {"path": "", "stamp": None, "data": None}
+
+
+def _file_stamp(path: str) -> tuple[int, int, int] | None:
+    try:
+        st = os.stat(path)
+        return (st.st_ino, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def clear_read_cache() -> None:
+    with _READ_LOCK:
+        _READ_CACHE.update(path="", stamp=None, data=None)
+
+
 def _read() -> dict[str, Any]:
+    abs_p = os.path.abspath(DATA_FILE)
+    stamp = _file_stamp(abs_p)
+    if stamp is None:
+        return empty()
+    with _READ_LOCK:
+        if _READ_CACHE["path"] == abs_p and _READ_CACHE["stamp"] == stamp and _READ_CACHE["data"] is not None:
+            return copy.deepcopy(_READ_CACHE["data"])
     store = read_json(DATA_FILE, None)
-    return store if isinstance(store, dict) else empty()
+    data = store if isinstance(store, dict) else empty()
+    with _READ_LOCK:
+        _READ_CACHE.update(path=abs_p, stamp=stamp, data=copy.deepcopy(data))
+    return data
 
 
 def _needs_move(store: dict[str, Any]) -> bool:
@@ -171,6 +199,7 @@ def transact(change: Callable[[dict[str, Any]], Any]) -> Any:
         _settle_sync(store, mark, _zone())
         os.makedirs(os.path.dirname(DATA_FILE) or ".", exist_ok=True)
         atomic_write_json(DATA_FILE, store)
+        clear_read_cache()
         _keep_sync_mark(store, mark)
     changed()
     return out

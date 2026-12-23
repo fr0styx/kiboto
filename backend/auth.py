@@ -77,6 +77,37 @@ def is_internal_token(token: str) -> bool:
     return bool(token) and hmac.compare_digest(token, config.LCD_INTERNAL_TOKEN)
 
 
+def get_cached_session_fast(token: str) -> dict[str, Any] | None:
+    """Zero-I/O fast path for warm session hits in `auth_middleware` before falling back to
+    `asyncio.to_thread(get_current_session, token)`. Returns `None` on any cache miss or when a
+    periodic file/setting recheck is due."""
+    if not token:
+        return None
+    if is_internal_token(token):
+        return {
+            "user_id": "system-internal-0001",
+            "username": "system",
+            "role_id": "superadmin",
+            "scopes": ["*"],
+            "is_system": True,
+        }
+    if token.startswith(("zst_", "zct_", "zcs_", "zdt_", "zsp_", "zpt_", "zwt_", "zat_")):
+        return None
+    from backend import users_db, vm_makers
+
+    if (time.monotonic() - float(vm_makers._CACHE["at"])) >= vm_makers.RECHECK:
+        return None
+    sess = users_db.get_cached_session_fast(token)
+    if sess is None:
+        return None
+    if sess.get("signin_hours"):
+        from backend.signin_hours import allowed
+
+        if not allowed(sess["signin_hours"]):
+            return None
+    return vm_makers.widen(sess)
+
+
 def get_current_session(token: str) -> dict[str, Any] | None:
     """Retrieve full authenticated session metadata (user_id, username, role_id, scopes)."""
     if not token:
@@ -263,14 +294,34 @@ def api_deprecation_headers(path: str, token: str) -> dict[str, str]:
     }
 
 
-GZIP_IN_THREAD = 256 * 1024
+GZIP_IN_THREAD = 32 * 1024
+
+
+def _accepts_gzip(accept: bytes) -> bool:
+    """Whether `Accept-Encoding` permits gzip (honors `gzip;q=0` / `gzip; q=0.0`)."""
+    if b"gzip" not in accept.lower():
+        return False
+    for part in accept.decode("latin-1", "ignore").split(","):
+        tokens = [t.strip().lower() for t in part.split(";") if t.strip()]
+        if not tokens or tokens[0] != "gzip":
+            continue
+        q = 1.0
+        for param in tokens[1:]:
+            if param.startswith("q="):
+                try:
+                    q = float(param[2:].strip())
+                except ValueError:
+                    q = 0.0
+        if q > 0.0:
+            return True
+    return False
 
 
 class JsonGzip:
     """Gzips JSON answers of 1 KB or more when the browser accepts it (PERF-25). Event streams,
     files and anything else pass through untouched, so SSE and downloads keep streaming."""
 
-    def __init__(self, app: Any, minimum_size: int = 1024, level: int = 5) -> None:
+    def __init__(self, app: Any, minimum_size: int = 1024, level: int = 4) -> None:
         self.app = app
         self.minimum_size = minimum_size
         self.level = level
@@ -279,8 +330,8 @@ class JsonGzip:
         if scope.get("type") != "http" or scope.get("method") == "HEAD":
             await self.app(scope, receive, send)
             return
-        accept = b"".join(v for k, v in scope.get("headers") or [] if k == b"accept-encoding")
-        if b"gzip" not in accept:
+        accept = b",".join(v for k, v in scope.get("headers") or [] if k == b"accept-encoding")
+        if not _accepts_gzip(accept):
             await self.app(scope, receive, send)
             return
         held: dict[str, Any] = {"start": None, "body": [], "json": False}
@@ -1028,8 +1079,10 @@ async def auth_middleware(request: Request, call_next):
 
         token = extract_token(request)
 
-        # a database read: off the event loop, so a slow disk can't stall every other request (ARC-21)
-        sess = await asyncio.to_thread(get_current_session, token)
+        # Warm in-memory hit avoids threadpool hop; cold/due checks run off the event loop (ARC-21)
+        sess = get_cached_session_fast(token)
+        if sess is None:
+            sess = await asyncio.to_thread(get_current_session, token)
         if not sess:
             if path in ("/api/stats", "/api/stats/stream", "/api/metrics"):
                 logger.debug("Auth failed for client %s accessing polling route %s", client_host, path)

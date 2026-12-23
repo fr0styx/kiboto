@@ -16,11 +16,13 @@ _POOLS_CACHE: dict = {"at": 0.0, "pools": None, "adapter": None}
 def _cached_pools(adapter):
     """The pool list for the dashboard total, read at most every 30 s: on ZFS hosts each read
     forks zpool and zfs several times, and the totals change slowly (PERF-7)."""
+    from backend.hardware.pal_storage import cached_list_pools
+
     now = time.monotonic()
     c = _POOLS_CACHE
     if c["pools"] is not None and c["adapter"] is adapter and now - c["at"] < POOLS_CACHE_SECS:
         return c["pools"]
-    pools = adapter.list_pools()
+    pools = cached_list_pools(adapter, ttl=POOLS_CACHE_SECS)
     c.update(at=now, pools=pools, adapter=adapter)
     return pools
 

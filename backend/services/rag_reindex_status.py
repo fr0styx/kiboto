@@ -21,6 +21,20 @@ _REINDEX_CACHE: dict[str, Any] = {"status": "idle"}
 _REINDEX_CACHE_TIME: float = 0.0
 IDLE_RECHECK_SECS = 15.0
 _REINDEX_KEY = ""  # the in-process status the cached answer was built from
+_LAST_DB_STAMP: tuple[str, int, int, int, int] | None = None
+
+
+def _db_file_stamp(db_path: str) -> tuple[str, int, int, int, int] | None:
+    try:
+        st = os.stat(db_path)
+    except OSError:
+        return None
+    try:
+        wal = os.stat(db_path + "-wal")
+        wal_m, wal_s = wal.st_mtime_ns, wal.st_size
+    except OSError:
+        wal_m, wal_s = 0, 0
+    return (os.path.abspath(db_path), st.st_mtime_ns, st.st_size, wal_m, wal_s)
 
 
 def get_reindex_status() -> dict[str, Any]:
@@ -87,10 +101,17 @@ def get_reindex_status() -> dict[str, Any]:
         return dict(upgrade)
 
     # 3. Dynamic SQLite detection: detect if a CLI reindex or background job is running
+    global _LAST_DB_STAMP
     try:
         rag = get_rag_engine()
-        with rag._write_lock:
-            conn = rag._get_conn(readonly=True)
+        stamp = _db_file_stamp(rag.db_path)
+        if stamp is not None and stamp == _LAST_DB_STAMP and _REINDEX_CACHE.get("status") != "running":
+            _REINDEX_CACHE = dict(REINDEX_STATUS)
+            _REINDEX_CACHE_TIME = now
+            return dict(REINDEX_STATUS)
+        pooled: Any = getattr(rag, "open_ro_pooled", None)
+        conn: Any = pooled(need_vec=True) if callable(pooled) else rag._get_conn(readonly=True)
+        try:
             from backend.services.rag_engine import vec_table
 
             table = vec_table(getattr(rag, "_vec_table_dim", 768))
@@ -112,9 +133,12 @@ def get_reindex_status() -> dict[str, Any]:
                         "source": "cli_or_background",
                         "updated_at": now,
                     }
+                    _LAST_DB_STAMP = None
                     _REINDEX_CACHE = res
                     _REINDEX_CACHE_TIME = now
                     return res
+            _LAST_DB_STAMP = stamp
+        finally:
             conn.close()
     except Exception:
         ignored("backend.services.rag_reindex_status.get_reindex_status")

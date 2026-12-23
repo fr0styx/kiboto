@@ -53,7 +53,7 @@ def _check_admin_2fa(checks: list[dict[str, Any]], issues: list[dict[str, Any]])
     """evaluate_security_posture: two-factor sign-in for administrators (weight 15)."""
     admin_mfa_active = False
     try:
-        with users_db_session() as conn:
+        with users_db_session(readonly=True) as conn:
             admins = conn.execute(
                 "SELECT id, username, mfa_enabled FROM users WHERE role_id IN ('superadmin', 'admin')"
             ).fetchall()
@@ -120,6 +120,19 @@ def reachable_from_outside(now: float | None = None) -> bool:
     return public
 
 
+def is_https_request(request: Request | None) -> bool:
+    """Whether `request` (or the last seen request when `request` is None) uses HTTPS/TLS proxy."""
+    if getattr(config, "ENABLE_PROXY_SSO", False):
+        return True
+    if request is not None:
+        from backend.auth import request_is_https
+
+        seen = request_is_https(request)  # forwarded headers only from trusted proxies
+        _last_https["seen"] = seen
+        return seen
+    return bool(_last_https["seen"])
+
+
 def _check_https(
     checks: list[dict[str, Any]],
     issues: list[dict[str, Any]],
@@ -130,16 +143,7 @@ def _check_https(
     """evaluate_security_posture: encrypted transport through HTTPS or a TLS proxy (weight 15). Plain
     HTTP costs nothing on the home network in 'home' baseline and counts when reachable from outside
     or under the 'strict' baseline."""
-    is_https = False
-    if getattr(config, "ENABLE_PROXY_SSO", False):
-        is_https = True
-    elif request:
-        from backend.auth import request_is_https
-
-        is_https = request_is_https(request)  # forwarded headers only from trusted proxies
-        _last_https["seen"] = is_https
-    else:
-        is_https = _last_https["seen"]
+    is_https = is_https_request(request)
     outside = False if is_https else reachable_from_outside()
     counts = not is_https and (outside or strict)
     remediation = (
@@ -253,7 +257,7 @@ def _check_stale_tokens(
     stale_token_count = 0
     stale_threshold = now - (stale_days * 86400)
     try:
-        with users_db_session() as conn:
+        with users_db_session(readonly=True) as conn:
             tok_rows = conn.execute("SELECT token_id, name, created_at, last_used_at FROM api_tokens").fetchall()
             for r in tok_rows:
                 created = float(r["created_at"] or 0)
@@ -730,7 +734,32 @@ _AI_IMAGE_HINTS = (
 
 
 def exposed_ai_runtimes() -> list[str]:
-    """Containers that look like AI runtimes and publish a port on all interfaces."""
+    """Containers that look like AI runtimes and publish a port on all interfaces.
+
+    Reuses `docker_stats.read_docker_containers()` cache to avoid redundant Docker socket polls.
+    """
+    from backend.hardware import docker_stats
+
+    try:
+        cached = docker_stats.read_docker_containers()
+        state = docker_stats.docker_state()
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+        cached, state = [], {"available": False}
+    if state.get("available"):
+        out: list[str] = []
+        for c in cached:
+            if str(c.get("state") or "").lower() != "running":
+                continue
+            name = str(c.get("name") or "?").lstrip("/")
+            image = str(c.get("image") or "").lower()
+            if not any(h in image or h in name.lower() for h in _AI_IMAGE_HINTS):
+                continue
+            for port in c.get("ports") or []:
+                pub = port.get("public_port")
+                if pub and port.get("ip") in ("0.0.0.0", "::", "", None):
+                    out.append(f"{name}:{pub}")
+                    break
+        return out
     try:
         from backend.services.container_mutator import _docker_request
 
@@ -739,7 +768,7 @@ def exposed_ai_runtimes() -> list[str]:
         return []
     if st != 200 or not isinstance(containers, list):
         return []
-    out: list[str] = []
+    out = []
     for c in containers:
         name = ((c.get("Names") or ["?"])[0] or "?").lstrip("/")
         image = str(c.get("Image") or "").lower()

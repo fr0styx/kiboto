@@ -38,11 +38,10 @@ def db_session():
 def db_read_session():
     """A connection for reads only, without the global write lock: WAL lets readers run
     alongside the writer, so history and SMART queries don't queue behind writes (ARCH-7)."""
-    conn = get_db_connection()
-    try:
+    from backend.sqlite_conn import pooled_readonly
+
+    with pooled_readonly("history", DB_PATH, row_factory=False) as conn:
         yield conn
-    finally:
-        conn.close()
 
 
 _LAST_PRUNE_TS: int = 0

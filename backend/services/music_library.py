@@ -98,6 +98,10 @@ SCHEMA = (
        genre TEXT NOT NULL, duration REAL NOT NULL, bitrate INTEGER NOT NULL, suffix TEXT NOT NULL,
        art INTEGER NOT NULL, cover TEXT NOT NULL, added REAL NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS songs_root ON songs (root)",
+    "CREATE INDEX IF NOT EXISTS songs_artist ON songs (artist)",
+    "CREATE INDEX IF NOT EXISTS songs_album_name ON songs (album)",
+    "CREATE INDEX IF NOT EXISTS songs_genre ON songs (genre)",
+    "CREATE INDEX IF NOT EXISTS songs_added ON songs (added DESC)",
     "CREATE TABLE IF NOT EXISTS stars (user TEXT NOT NULL, item TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (user, item))",
     """CREATE TABLE IF NOT EXISTS plays (user TEXT NOT NULL, song TEXT NOT NULL, count INTEGER NOT NULL,
        last REAL NOT NULL, PRIMARY KEY (user, song))""",
@@ -105,6 +109,8 @@ SCHEMA = (
        comment TEXT NOT NULL, created REAL NOT NULL, changed REAL NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS playlist_songs (playlist TEXT NOT NULL, pos INTEGER NOT NULL, song TEXT NOT NULL,
        PRIMARY KEY (playlist, pos))""",
+    "CREATE INDEX IF NOT EXISTS playlists_user_changed ON playlists (user, changed DESC)",
+    "CREATE INDEX IF NOT EXISTS playlist_songs_song ON playlist_songs (song)",
     "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     # v2: each music folder's number, kept for good (a player keeps musicFolderId)
     "CREATE TABLE IF NOT EXISTS folders (id INTEGER PRIMARY KEY, root TEXT NOT NULL UNIQUE, name TEXT NOT NULL)",
@@ -164,7 +170,7 @@ V2_COLUMNS = (
 )
 _SCAN = threading.Lock()
 _STATE: dict[str, Any] = {"scanning": False, "generation": 0}
-_MIGRATED: set[str] = set()
+_MIGRATED: set[tuple[str, int]] = set()
 _MIGRATE = threading.Lock()
 _NO_FTS: set[str] = set()  # files whose SQLite has no FTS5: search reads the library in memory
 
@@ -173,43 +179,68 @@ def _path() -> str:
     return DB_FILE or os.path.join(config.DATA_DIR, "music_library.db")
 
 
-def _migrate(conn: sqlite3.Connection, path: str) -> None:
-    """A v1 file gains the v2 columns, and its music folders their numbers (v1 counted them by sorted
-    path, so a player sees the same musicFolderId). Once per file and process; adds, never drops."""
+def _file_key(path: str) -> tuple[str, int]:
+    abs_p = os.path.abspath(path)
+    try:
+        ino = os.stat(abs_p).st_ino
+    except OSError:
+        ino = 0
+    return (abs_p, ino)
+
+
+def _ensure_ready(path: str) -> None:
+    """Creates tables and runs one-time migrations once per `(abs_path, st_ino)`."""
+    key = _file_key(path)
+    if key[1] != 0 and key in _MIGRATED:
+        return
+    from backend.sqlite_conn import connect
+
     with _MIGRATE:
-        if path in _MIGRATED:
+        key = _file_key(path)
+        if key[1] != 0 and key in _MIGRATED:
             return
-        have = {r[1] for r in conn.execute("PRAGMA table_info(songs)")}
-        for name, kind in V2_COLUMNS:
-            if name not in have:
-                with contextlib.suppress(sqlite3.OperationalError):  # another process added it meanwhile
-                    conn.execute(f"ALTER TABLE songs ADD COLUMN {name} {kind}")
-        conn.execute("CREATE INDEX IF NOT EXISTS songs_album ON songs (album_id)")
-        have = {r[1] for r in conn.execute("PRAGMA table_info(albums)")}
-        for name, kind in ALBUM_COLUMNS:
-            if name not in have:
-                with contextlib.suppress(sqlite3.OperationalError):
-                    conn.execute(f"ALTER TABLE albums ADD COLUMN {name} {kind}")
-        have = {r[1] for r in conn.execute("PRAGMA table_info(playlists)")}
-        for name, kind in PLAYLIST_COLUMNS:
-            if name not in have:
-                with contextlib.suppress(sqlite3.OperationalError):
-                    conn.execute(f"ALTER TABLE playlists ADD COLUMN {name} {kind}")
+        conn = connect("music", path, readonly=False)
         try:
-            conn.execute(FTS)
-        except sqlite3.OperationalError:
-            logger.warning("[Music] this SQLite has no FTS5: search reads the library instead")
-            _NO_FTS.add(path)
-        if not conn.execute("SELECT 1 FROM folders LIMIT 1").fetchone():
-            roots = sorted(r[0] for r in conn.execute("SELECT DISTINCT root FROM songs"))
-            conn.executemany(
-                "INSERT INTO folders (id, root, name) VALUES (?, ?, ?)",
-                [(n, root, os.path.basename(root)) for n, root in enumerate(roots, 1)],
+            for statement in SCHEMA:
+                conn.execute(statement)
+            have = {r[1] for r in conn.execute("PRAGMA table_info(songs)")}
+            for name, kind in V2_COLUMNS:
+                if name not in have:
+                    with contextlib.suppress(sqlite3.OperationalError):  # another process added it meanwhile
+                        conn.execute(f"ALTER TABLE songs ADD COLUMN {name} {kind}")
+            conn.execute("CREATE INDEX IF NOT EXISTS songs_album ON songs (album_id)")
+            have = {r[1] for r in conn.execute("PRAGMA table_info(albums)")}
+            for name, kind in ALBUM_COLUMNS:
+                if name not in have:
+                    with contextlib.suppress(sqlite3.OperationalError):
+                        conn.execute(f"ALTER TABLE albums ADD COLUMN {name} {kind}")
+            have = {r[1] for r in conn.execute("PRAGMA table_info(playlists)")}
+            for name, kind in PLAYLIST_COLUMNS:
+                if name not in have:
+                    with contextlib.suppress(sqlite3.OperationalError):
+                        conn.execute(f"ALTER TABLE playlists ADD COLUMN {name} {kind}")
+            conn.execute("CREATE INDEX IF NOT EXISTS playlists_public_changed ON playlists (public, changed DESC)")
+            try:
+                conn.execute(FTS)
+            except sqlite3.OperationalError:
+                logger.warning("[Music] this SQLite has no FTS5: search reads the library instead")
+                _NO_FTS.add(path)
+            if not conn.execute("SELECT 1 FROM folders LIMIT 1").fetchone():
+                roots = sorted(r[0] for r in conn.execute("SELECT DISTINCT root FROM songs"))
+                conn.executemany(
+                    "INSERT INTO folders (id, root, name) VALUES (?, ?, ?)",
+                    [(n, root, os.path.basename(root)) for n, root in enumerate(roots, 1)],
+                )
+                conn.execute("UPDATE songs SET folder_id = (SELECT id FROM folders WHERE folders.root = songs.root)")
+            conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),)
             )
-            conn.execute("UPDATE songs SET folder_id = (SELECT id FROM folders WHERE folders.root = songs.root)")
-        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
-        conn.commit()
-        _MIGRATED.add(path)
+            conn.commit()
+        finally:
+            conn.close()
+        new_key = _file_key(path)
+        if new_key[1] != 0:
+            _MIGRATED.add(new_key)
 
 
 @contextlib.contextmanager
@@ -218,12 +249,10 @@ def db(write: bool = False) -> Iterator[sqlite3.Connection]:
     from backend.sqlite_conn import connect
 
     path = _path()
-    conn = connect("music", path)
+    _ensure_ready(path)
+    conn = connect("music", path, readonly=not write)
     done = False
     try:
-        for statement in SCHEMA:
-            conn.execute(statement)
-        _migrate(conn, path)
         yield conn
         done = True
     finally:
@@ -1285,9 +1314,21 @@ def played(user: str, song: str, at: float) -> None:
 
 def _with_songs(conn: sqlite3.Connection, rows: Iterable[Any]) -> list[dict[str, Any]]:
     lists = [dict(r) for r in rows]
+    if not lists:
+        return lists
+    by_pl: dict[str, list[str]] = {str(pl["id"]): [] for pl in lists}
+    ids = list(by_pl)
+    for idx in range(0, len(ids), 900):
+        chunk = ids[idx : idx + 900]
+        placeholders = ",".join("?" * len(chunk))
+        found = conn.execute(
+            f"SELECT playlist, song FROM playlist_songs WHERE playlist IN ({placeholders}) ORDER BY playlist, pos",
+            chunk,
+        )
+        for r in found:
+            by_pl[str(r["playlist"])].append(str(r["song"]))
     for pl in lists:
-        found = conn.execute("SELECT song FROM playlist_songs WHERE playlist = ? ORDER BY pos", (pl["id"],))
-        pl["songs"] = [r["song"] for r in found]
+        pl["songs"] = by_pl[str(pl["id"])]
         pl["public"] = bool(pl.get("public"))
     return lists
 

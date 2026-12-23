@@ -11,6 +11,7 @@ else it is a header the visitor wrote."""
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import threading
 import time
@@ -22,6 +23,7 @@ TUNNEL_IMAGE = "cloudflare/cloudflared"
 VISITOR_HEADER = "cf-connecting-ip"
 _lock = threading.Lock()
 _cache: dict[str, Any] = {"at": -1e9, "nets": (), "tunnels": frozenset()}
+_refresh_state: dict[str, Any] = {"running": False, "gen": 0}
 _networks: list[Callable[[], Any]] = [tuple]  # until the app passes in ssrf_guard.container_networks
 
 
@@ -56,15 +58,57 @@ def _tunnel_addresses() -> frozenset[str]:
     return frozenset(found)
 
 
-def _state() -> dict[str, Any]:
-    """The bridges' subnets and the tunnel containers' addresses, read at most every CACHE_S."""
-    with _lock:
-        if time.monotonic() - _cache["at"] < CACHE_S:
-            return _cache
+def _in_event_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+        return True
+    except RuntimeError:
+        return False
+
+
+def _refresh_now(gen: int) -> dict[str, Any]:
     nets, tunnels = tuple(_networks[0]()), _tunnel_addresses()
     with _lock:
-        _cache.update(at=time.monotonic(), nets=nets, tunnels=tunnels)
-        return _cache
+        if _refresh_state["gen"] == gen:
+            _cache.update(at=time.monotonic(), nets=nets, tunnels=tunnels)
+        return dict(_cache)
+
+
+def _schedule_refresh(gen: int) -> None:
+    """Single-flight background refresh so callers on the asyncio event loop never block on Docker."""
+    with _lock:
+        if _refresh_state["running"]:
+            return
+        _refresh_state["running"] = True
+
+    def _worker() -> None:
+        try:
+            _refresh_now(gen)
+        finally:
+            with _lock:
+                _refresh_state["running"] = False
+
+    threading.Thread(target=_worker, daemon=True, name="BridgePeersRefresh").start()
+
+
+def _state() -> dict[str, Any]:
+    """The bridges' subnets and the tunnel containers' addresses, read at most every CACHE_S.
+
+    Returns the cached snapshot immediately (SWR) and refreshes in a background daemon thread
+    with a single-flight lock whenever stale or when called on an active asyncio event loop.
+    """
+    now = time.monotonic()
+    with _lock:
+        at = float(_cache["at"])
+        if now - at < CACHE_S:
+            return dict(_cache)
+        snap = dict(_cache)
+        gen = int(_refresh_state["gen"])
+        warm = at > -1e8
+    if warm or _in_event_loop():
+        _schedule_refresh(gen)
+        return snap
+    return _refresh_now(gen)
 
 
 def _address(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
@@ -94,4 +138,6 @@ def tunnel_visitor(peer: str, headers: Any) -> str:
 
 def _reset_for_tests() -> None:
     with _lock:
+        _refresh_state["gen"] = int(_refresh_state["gen"]) + 1
+        _refresh_state["running"] = False
         _cache.update(at=-1e9, nets=(), tunnels=frozenset())
