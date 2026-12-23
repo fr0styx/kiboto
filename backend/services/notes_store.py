@@ -87,7 +87,7 @@ def on_notebook_deleted(hook: Callable[[str], None]) -> None:
         _DELETE_NOTEBOOK_HOOKS.append(hook)
 
 
-_INLINE_TAG_RE = re.compile(r"(?<![A-Za-z0-9_/#])#([A-Za-z0-9][A-Za-z0-9_-]{0,39})")
+_INLINE_TAG_RE = re.compile(r"(?<![\w/#])#([^\W_][\w-]{0,39})", re.UNICODE)
 _CHECKLIST_RE = re.compile(r"^(\s*[-*+]\s+\[)([ xX])(\]\s*.*)$")
 _FENCE_RE = re.compile(r"^\s*```")
 _SLUG_BAD_RE = re.compile(r"[^a-zA-Z0-9._-]+")
@@ -298,11 +298,13 @@ def can_read(who: Who, scope: str, owner_id: str) -> bool:
         return False
     if scope == MINE:
         return owner_id == who.uid
+    if who.kind == "auditor":
+        return False
     return scope == HOUSEHOLD
 
 
 def can_write(who: Who, scope: str, owner_id: str) -> bool:
-    if not who.uid or who.kind == "guest":
+    if not who.uid or who.kind in ("guest", "auditor"):
         return False
     if scope == MINE:
         return owner_id == who.uid
@@ -353,7 +355,7 @@ def normalize_tags(explicit: list[str] | None, body: str = "") -> list[str]:
     seen: set[str] = set()
     for raw_tag in list(explicit or []) + extract_inline_tags(body):
         clean = str(raw_tag or "").strip().lstrip("#").strip().lower()
-        clean = re.sub(r"[^a-z0-9_-]+", "-", clean).strip("-")
+        clean = re.sub(r"[^\w-]+", "-", clean, flags=re.UNICODE).strip("-")
         if not clean or len(clean) > MAX_TAG_LEN or clean in seen:
             continue
         seen.add(clean)
@@ -858,6 +860,75 @@ def _build_fts_query(query: str) -> str:
     return " AND ".join(f'"{tok}"*' for tok in tokens[:12])
 
 
+_RAG_NOTE_STOPWORDS = frozenset(
+    {
+        "the",
+        "and",
+        "for",
+        "with",
+        "that",
+        "this",
+        "from",
+        "what",
+        "when",
+        "where",
+        "which",
+        "about",
+        "did",
+        "does",
+        "have",
+        "has",
+        "was",
+        "were",
+        "are",
+        "you",
+        "your",
+        "my",
+        "our",
+        "note",
+        "notes",
+        "notebook",
+        "write",
+        "wrote",
+        "written",
+        "find",
+        "show",
+        "tell",
+        "check",
+        "look",
+        "der",
+        "die",
+        "das",
+        "und",
+        "mit",
+        "von",
+        "wie",
+        "mein",
+        "meine",
+        "notiz",
+        "notizen",
+        "que",
+        "los",
+        "las",
+        "con",
+        "por",
+        "para",
+        "una",
+        "mis",
+        "nota",
+        "notas",
+        "les",
+        "des",
+        "une",
+        "pour",
+        "avec",
+        "dans",
+        "mes",
+        "sur",
+    }
+)
+
+
 def notes_for_rag(
     user_id: str,
     query: str = "",
@@ -868,15 +939,20 @@ def notes_for_rag(
 ) -> list[dict[str, Any]]:
     """Returns privacy-filtered active notes readable by `user_id` for Kib RAG grounding.
 
-    Strictly refuses guests (`role == "guest"`) and enforces
+    Strictly refuses guests and auditors (`role in ("guest", "auditor")`) and enforces
     `(scope = 'personal' AND owner_id = user_id)` (plus `OR scope = 'household'` when
-    `include_household` is True) and `deleted_at IS NULL`. Never leaks private notes.
+    `include_household` is True) and `deleted_at IS NULL`. Never reads `locked_notes`
+    and never leaks private notes.
     """
     uid = str(user_id or "").strip()
-    if not uid or str(role or "").strip().lower() == "guest" or not os.path.exists(DB_PATH):
+    role_low = str(role or "").strip().lower()
+    if not uid or role_low in ("guest", "auditor") or not os.path.exists(DB_PATH):
         return []
     lim = max(1, min(int(limit or 10), 50))
-    fts_q = _build_fts_query(query)
+    q_raw = str(query or "").strip()
+    fts_q = _build_fts_query(q_raw)
+    if q_raw and not fts_q:
+        return []
     scope_sql = (
         "((n.scope = ? AND n.owner_id = ?) OR n.scope = ?)" if include_household else "(n.scope = ? AND n.owner_id = ?)"
     )
@@ -884,9 +960,7 @@ def notes_for_rag(
     with _ro() as conn:
         rows: list[sqlite3.Row] = []
         if fts_q:
-            try:
-                rows = conn.execute(
-                    f"""SELECT n.id, n.notebook_name, n.scope, n.owner_id, n.title, n.body,
+            fts_sql = f"""SELECT n.id, n.notebook_name, n.scope, n.owner_id, n.title, n.body,
                                n.tags_json, n.updated_at
                         FROM notes_fts f
                         JOIN notes n ON n.id = f.note_id
@@ -894,11 +968,30 @@ def notes_for_rag(
                           AND n.deleted_at IS NULL
                           AND {scope_sql}
                         ORDER BY bm25(notes_fts), n.updated_at DESC
-                        LIMIT ?""",
-                    (fts_q, *scope_params, lim),
-                ).fetchall()
+                        LIMIT ?"""
+            try:
+                rows = conn.execute(fts_sql, (fts_q, *scope_params, lim)).fetchall()
             except sqlite3.OperationalError:
                 rows = []
+            if not rows:
+                tokens = [t.lower() for t in _FTS_TOKEN_RE.findall(q_raw)]
+                meaningful = [t for t in tokens if len(t) >= 2 and t not in _RAG_NOTE_STOPWORDS][:8]
+                if meaningful and len(meaningful) < len(tokens):
+                    try:
+                        rows = conn.execute(
+                            fts_sql,
+                            (" AND ".join(f'"{t}"*' for t in meaningful), *scope_params, lim),
+                        ).fetchall()
+                    except sqlite3.OperationalError:
+                        rows = []
+                if not rows and len(meaningful) >= 2:
+                    try:
+                        rows = conn.execute(
+                            fts_sql,
+                            (" OR ".join(f'"{t}"*' for t in meaningful), *scope_params, lim),
+                        ).fetchall()
+                    except sqlite3.OperationalError:
+                        rows = []
         else:
             plain_scope_sql = (
                 "((scope = ? AND owner_id = ?) OR scope = ?)" if include_household else "(scope = ? AND owner_id = ?)"
@@ -994,6 +1087,8 @@ def _search_notes_with_snippets(conn: sqlite3.Connection, who: Who, q_clean: str
         if rows:
             results: list[tuple[sqlite3.Row, str]] = []
             for r in rows:
+                if not can_read(who, str(r["scope"]), str(r["owner_id"])):
+                    continue
                 b_snip = str(r["body_snip"] or "")
                 t_snip = str(r["title_snip"] or "")
                 if _SNIPPET_START in b_snip:
@@ -1016,6 +1111,8 @@ def _search_notes_with_snippets(conn: sqlite3.Connection, who: Who, q_clean: str
     ).fetchall()
     out: list[tuple[sqlite3.Row, str]] = []
     for r in like_rows:
+        if not can_read(who, str(r["scope"]), str(r["owner_id"])):
+            continue
         snip = _like_snippet(str(r["body"] or ""), q_clean) or _like_snippet(str(r["title"] or ""), q_clean)
         out.append((r, snip))
     return out
@@ -1064,23 +1161,41 @@ def overview(
 
     with _rw() as conn:
         _prune_expired_deleted(conn)
-        _ensure_default_notebooks(conn, who)
+        if who.kind != "auditor":
+            _ensure_default_notebooks(conn, who)
 
-        nb_rows = conn.execute(
-            """SELECT * FROM notebooks
-               WHERE (scope = ? AND owner_id = ?) OR scope = ?
-               ORDER BY CASE WHEN scope = ? THEN 0 ELSE 1 END, LOWER(name) ASC, created_at ASC""",
-            (MINE, who.uid, HOUSEHOLD, MINE),
-        ).fetchall()
+        if who.kind == "auditor":
+            nb_rows = conn.execute(
+                """SELECT * FROM notebooks
+                   WHERE scope = ? AND owner_id = ?
+                   ORDER BY LOWER(name) ASC, created_at ASC""",
+                (MINE, who.uid),
+            ).fetchall()
+        else:
+            nb_rows = conn.execute(
+                """SELECT * FROM notebooks
+                   WHERE (scope = ? AND owner_id = ?) OR scope = ?
+                   ORDER BY CASE WHEN scope = ? THEN 0 ELSE 1 END, LOWER(name) ASC, created_at ASC""",
+                (MINE, who.uid, HOUSEHOLD, MINE),
+            ).fetchall()
         nb_names = {str(r["id"]): str(r["name"]) for r in nb_rows}
 
-        count_rows = conn.execute(
-            """SELECT notebook_id, COUNT(*) AS cnt FROM notes
-               WHERE deleted_at IS NULL
-                 AND ((scope = ? AND owner_id = ?) OR scope = ?)
-               GROUP BY notebook_id""",
-            (MINE, who.uid, HOUSEHOLD),
-        ).fetchall()
+        if who.kind == "auditor":
+            count_rows = conn.execute(
+                """SELECT notebook_id, COUNT(*) AS cnt FROM notes
+                   WHERE deleted_at IS NULL
+                     AND scope = ? AND owner_id = ?
+                   GROUP BY notebook_id""",
+                (MINE, who.uid),
+            ).fetchall()
+        else:
+            count_rows = conn.execute(
+                """SELECT notebook_id, COUNT(*) AS cnt FROM notes
+                   WHERE deleted_at IS NULL
+                     AND ((scope = ? AND owner_id = ?) OR scope = ?)
+                   GROUP BY notebook_id""",
+                (MINE, who.uid, HOUSEHOLD),
+            ).fetchall()
         nb_counts = {str(r["notebook_id"]): int(r["cnt"]) for r in count_rows}
         locked_counts = {nb_id: 0 for nb_id in locked_notebook_ids(conn)}
         for r in conn.execute(
@@ -1088,13 +1203,22 @@ def overview(
         ).fetchall():
             locked_counts[str(r["notebook_id"])] = int(r["cnt"])
 
-        all_active = conn.execute(
-            """SELECT * FROM notes
-               WHERE deleted_at IS NULL
-                 AND ((scope = ? AND owner_id = ?) OR scope = ?)
-               ORDER BY pinned DESC, updated_at DESC""",
-            (MINE, who.uid, HOUSEHOLD),
-        ).fetchall()
+        if who.kind == "auditor":
+            all_active = conn.execute(
+                """SELECT * FROM notes
+                   WHERE deleted_at IS NULL
+                     AND scope = ? AND owner_id = ?
+                   ORDER BY pinned DESC, updated_at DESC""",
+                (MINE, who.uid),
+            ).fetchall()
+        else:
+            all_active = conn.execute(
+                """SELECT * FROM notes
+                   WHERE deleted_at IS NULL
+                     AND ((scope = ? AND owner_id = ?) OR scope = ?)
+                   ORDER BY pinned DESC, updated_at DESC""",
+                (MINE, who.uid, HOUSEHOLD),
+            ).fetchall()
 
         all_count = len(all_active)
         pinned_count = sum(1 for r in all_active if int(r["pinned"]))
@@ -1224,11 +1348,21 @@ def rename_notebook(who: Who, notebook_id: str, name: str) -> dict[str, Any]:
         conn.execute("UPDATE notebooks SET name = ?, updated_at = ? WHERE id = ?", (clean, now, notebook_id))
         conn.execute("UPDATE notes SET notebook_name = ? WHERE notebook_id = ?", (clean, notebook_id))
         updated = conn.execute("SELECT * FROM notebooks WHERE id = ?", (notebook_id,)).fetchone()
-        cnt_row = conn.execute(
-            "SELECT COUNT(*) AS cnt FROM notes WHERE notebook_id = ? AND deleted_at IS NULL",
-            (notebook_id,),
-        ).fetchone()
-    return _notebook_dict(updated, who, int(cnt_row["cnt"]) if cnt_row else 0)
+        is_locked = notebook_id in locked_notebook_ids(conn)
+        if is_locked:
+            cnt_row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM locked_notes WHERE notebook_id = ? AND owner_id = ?",
+                (notebook_id, who.uid),
+            ).fetchone()
+        else:
+            cnt_row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM notes WHERE notebook_id = ? AND deleted_at IS NULL",
+                (notebook_id,),
+            ).fetchone()
+    out = _notebook_dict(updated, who, int(cnt_row["cnt"]) if cnt_row else 0)
+    if is_locked:
+        out["locked"] = True
+    return out
 
 
 def delete_notebook(who: Who, notebook_id: str, principal: Any = None) -> dict[str, Any]:
@@ -1325,6 +1459,8 @@ def configure_notebook_mirror(
             raise Refused(404, "notebook_not_found", "Notebook not found.")
         if not can_write(who, str(row["scope"]), str(row["owner_id"])):
             raise Refused(403, "notebook_forbidden", "You cannot change mirror settings for this notebook.")
+        if enabled and notebook_id in locked_notebook_ids(conn):
+            raise Refused(409, "notebook_locked", "A locked notebook can't be copied into a shared folder.")
         now = time.time()
         next_path = canonical if enabled else (canonical or str(row["mirror_path"] or ""))
         conn.execute(
@@ -2294,6 +2430,8 @@ def export_notes_zip(who: Who, notebook_id: str | None = None) -> tuple[bytes, s
             nb = conn.execute("SELECT * FROM notebooks WHERE id = ?", (notebook_id,)).fetchone()
             if not nb or not can_read(who, str(nb["scope"]), str(nb["owner_id"])):
                 raise Refused(404, "notebook_not_found", "Notebook not found.")
+            if notebook_id in locked_notebook_ids(conn):
+                raise Refused(423, "notebook_locked", "This notebook is locked. Open it first to export its notes.")
             nb_names = {str(nb["id"]): str(nb["name"])}
             rows = conn.execute(
                 "SELECT * FROM notes WHERE notebook_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC",

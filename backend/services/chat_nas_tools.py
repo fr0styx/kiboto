@@ -692,6 +692,57 @@ def _apply_strict_relevance_filter(
     return raw_citations, raw_photos
 
 
+def _notes_citations_for_query(query: str, principal: Any, limit: int = 4) -> list[dict[str, Any]]:
+    """Returns privacy-filtered Notes citations for Kib AI grounding.
+
+    Strictly requires a real signed-in person session (no helpers/API keys), excludes guests and
+    auditors, and only queries plain active `personal` + `household` notes (never locked notebooks).
+    """
+    q = str(query or "").strip()
+    if not q or principal is None:
+        return []
+    from backend import helper_access
+    from backend.auth import is_person_session
+    from backend.services import notes_store
+
+    if not is_person_session(principal):
+        return []
+    if helper_access.is_helper(principal):
+        return []
+    role = str(getattr(principal, "role_id", "") or "").strip().lower()
+    if role in ("guest", "auditor"):
+        return []
+    uid = str(getattr(principal, "user_id", "") or "").strip()
+    if not uid:
+        return []
+    hits = notes_store.notes_for_rag(uid, query=q, limit=limit, include_household=True, role=role)
+    citations: list[dict[str, Any]] = []
+    for idx, note in enumerate(hits):
+        title = str(note.get("title") or "").strip() or "Untitled note"
+        nb = str(note.get("notebook") or "").strip()
+        body = str(note.get("body") or "")
+        excerpt = str(note.get("excerpt") or "") or body[:240]
+        citations.append(
+            {
+                "source_type": "note",
+                "doc_type": "note",
+                "source_modality": "note",
+                "note_id": note["id"],
+                "scope": note.get("scope", "personal"),
+                "doc_title": title,
+                "name": title,
+                "path": f"notes://{note['id']}",
+                "breadcrumb": f"Notes › {nb}" if nb else "Notes",
+                "excerpt": excerpt,
+                "chunk_text": body[:2000],
+                "score": max(0.65, round(0.78 - 0.03 * idx, 3)),
+                "line_start": 1,
+                "line_end": max(1, body.count("\n") + 1),
+            }
+        )
+    return citations
+
+
 def _focus_refused(target_folder: str, principal: Any) -> bool:
     """The person may not read the folder or file a question is about; a file their age limit hides
     (or its subtitles) is not read to them either (FM-20)."""
@@ -805,6 +856,14 @@ def tool_search_nas_knowledge(
 
         if target_folder and not folder_manifest:
             folder_manifest = rag.get_folder_manifest(target_folder, principal)
+        if not target_folder:
+            note_hits = _notes_citations_for_query(effective_query, principal, limit=4)
+            if note_hits:
+                seen_paths = {str(c.get("path") or "") for c in raw_citations}
+                for nh in note_hits:
+                    if nh["path"] not in seen_paths:
+                        raw_citations.append(nh)
+                        seen_paths.add(nh["path"])
 
     neural_scores = not similarity_profile(rag.get_config().get("embedding_model"))["strict_terms"]
     if strict_relevance:

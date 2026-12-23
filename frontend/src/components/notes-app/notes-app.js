@@ -7,6 +7,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
@@ -104,9 +105,13 @@ let _phoneStep = 'nav';
 let _draft = null;
 let _dirty = false;
 let _saving = false;
+/** @type {Promise<boolean> | null} */
+let _activeSavePromise = null;
 let _justSaved = false;
 let _saveQueued = false;
 let _busy = false;
+let _phoneDrawerFromList = false;
+let _beforeUnloadBound = false;
 let _errorMsg = '';
 /** @type {any[]} */
 let _revisions = [];
@@ -144,6 +149,51 @@ let _searchTimer = null;
 function isOpen() {
   return Boolean(document.getElementById(WIN_ID));
 }
+
+/** @param {BeforeUnloadEvent} e */
+function onNotesBeforeUnload(e) {
+  if (_dirty && _draft && _draft.can_edit) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+}
+
+function bindBeforeUnload() {
+  if (_beforeUnloadBound) return;
+  window.addEventListener('beforeunload', onNotesBeforeUnload);
+  _beforeUnloadBound = true;
+}
+
+function unbindBeforeUnload() {
+  if (!_beforeUnloadBound) return;
+  window.removeEventListener('beforeunload', onNotesBeforeUnload);
+  _beforeUnloadBound = false;
+}
+
+function wipeLockedOnSessionLock() {
+  lk.reset();
+  if (_draft?.locked) {
+    clearTimers();
+    _draft = null;
+    _dirty = false;
+    _justSaved = false;
+    _saveQueued = false;
+    const titleEl = /** @type {HTMLInputElement | null} */ (document.getElementById('nt-title-input'));
+    if (titleEl) titleEl.value = '';
+    const bodyEl = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+    if (bodyEl) bodyEl.value = '';
+    const prevEl = document.getElementById('nt-preview-pane');
+    if (prevEl) prevEl.innerHTML = '';
+  }
+  if (_overview && Array.isArray(_overview.notes)) {
+    _overview.notes = _overview.notes.filter((n) => !n?.locked);
+  }
+  if (isOpen()) renderAll();
+}
+
+KibotoEventBus.on('auth:locked', wipeLockedOnSessionLock);
+KibotoEventBus.on('auth:session-locked', wipeLockedOnSessionLock);
+KibotoEventBus.on('auth:logout', () => closeNotesApp({ skipFlush: true }));
 
 function clearTimers() {
   if (_saveTimer) {
@@ -338,18 +388,29 @@ function renderInlineMarkdown(text, opts = {}) {
     const roTip = escText(t('nt.wiki_readonly', 'Note does not exist (read-only)'));
     return stash(`<button type="button" class="nt-wikilink is-missing" disabled title="${roTip}">${labelEsc}</button>`);
   });
+  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt, url) => {
+    const rawUrl = String(url || '').replace(/&amp;/g, '&');
+    if (!SAFE_LINK_RE.test(rawUrl)) return alt;
+    return stash(
+      `<img class="nt-md-img" src="${escText(rawUrl)}" alt="${alt}" loading="lazy" referrerpolicy="no-referrer" />`
+    );
+  });
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, url) => {
     const rawUrl = String(url || '').replace(/&amp;/g, '&');
     if (!SAFE_LINK_RE.test(rawUrl)) return label;
     return stash(`<a href="${escText(rawUrl)}" target="_blank" rel="noopener noreferrer">${label}</a>`);
   });
-  out = out.replace(/(^|[\s(])#([A-Za-z0-9][A-Za-z0-9_-]{0,39})(?![A-Za-z0-9_/-])/g, (_m, lead, tg) => {
+  out = out.replace(/(^|[\s(])#([\p{L}\p{N}][\p{L}\p{N}_-]{0,39})(?![\p{L}\p{N}_/-])/gu, (_m, lead, tg) => {
     const lower = String(tg).toLowerCase();
     const tip = escText(t('nt.filter_by_tag', 'Filter by #{tag}', { tag: lower }));
     return `${lead}${stash(`<button type="button" class="nt-inline-tag" data-nt-tag="${escText(lower)}" title="${tip}">#${tg}</button>`)}`;
   });
+  out = out.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+  out = out.replace(/(^|[\s(])___([^_\s][^_]*?[^_\s]|[^_\s])___(?=$|[\s).,!?:;])/g, '$1<strong><em>$2</em></strong>');
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/(^|[\s(])__([^_\s][^_]*?[^_\s]|[^_\s])__(?=$|[\s).,!?:;])/g, '$1<strong>$2</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  out = out.replace(/(^|[\s(])_([^_\s][^_]*?[^_\s]|[^_\s])_(?=$|[\s).,!?:;])/g, '$1<em>$2</em>');
   out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
   for (let pass = 0; pass < 4 && /\u0000NTMK\d+\u0000/.test(out); pass += 1) {
     out = out.replace(/\u0000NTMK(\d+)\u0000/g, (_m, i) => slots[Number(i)] || '');
@@ -520,7 +581,7 @@ export function renderNotePreviewHtml(source, editable, linkTargets = null) {
       continue;
     }
 
-    const heading = /^(#{1,4})\s+(.*)$/.exec(line);
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     const ul = /^\s*[-*+]\s+(.*)$/.exec(line);
     const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
     if (heading) {
@@ -888,10 +949,13 @@ async function loadTemplates() {
   }
 }
 
-async function createNoteWithContent({ title = '', body = '', tags = [] }) {
+async function createNoteWithContent({ title = '', body = '', tags = [], notebookId = '' }) {
   if (_busy) return;
-  if (_dirty) await saveDraftNow({ silent: true });
-  const nb = targetCreateNotebook();
+  if (_dirty && !(await saveDraftNow({ silent: true }))) return;
+  const nb =
+    (notebookId &&
+      notebooksList().find((n) => n.id === notebookId && n.can_edit && (!n.locked || lk.isOpenHere(n.id)))) ||
+    targetCreateNotebook();
   if (!nb) return;
   _busy = true;
   let createdOk = false;
@@ -982,7 +1046,7 @@ async function deleteCustomTemplate(tplId) {
 
 async function duplicateCurrentNote() {
   if (!_draft || _busy) return;
-  if (_dirty && _draft.can_edit) await saveDraftNow({ silent: true });
+  if (_dirty && _draft.can_edit && !(await saveDraftNow({ silent: true }))) return;
   _busy = true;
   try {
     const res = await api.post(`/api/notes/${encodeURIComponent(_draft.id)}/duplicate`, {});
@@ -1144,7 +1208,7 @@ async function handleImportFiles(fileList) {
 
 async function openWikiNoteById(noteId) {
   if (!noteId) return;
-  if (_dirty) await saveDraftNow({ silent: true });
+  if (_dirty && !(await saveDraftNow({ silent: true }))) return;
   if (!isOpen()) return;
   _selectedId = noteId;
   _revDiffId = null;
@@ -1186,67 +1250,93 @@ function draftMatchesSnapshot(draft, snap) {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
+/**
+ * Persists the current dirty draft, serializing concurrent calls.
+ * Returns `true` when nothing is dirty or all queued edits saved cleanly, `false` on error.
+ * @param {{ silent?: boolean }} [opts]
+ * @returns {Promise<boolean>}
+ */
 async function saveDraftNow({ silent = false } = {}) {
   if (_saveTimer) {
     clearTimeout(_saveTimer);
     _saveTimer = null;
   }
-  if (!_draft || !_draft.can_edit || !_dirty) return;
-  if (_saving) {
+  if (!_draft || !_draft.can_edit || !_dirty) return true;
+  if (_saving && _activeSavePromise) {
     _saveQueued = true;
-    return;
+    const ok = await _activeSavePromise;
+    if (!ok) return false;
+    if (isOpen() && _dirty && _draft && _draft.can_edit) {
+      return await saveDraftNow({ silent });
+    }
+    return !_dirty;
   }
-  const snap = {
-    id: _draft.id,
-    title: _draft.title,
-    body: _draft.body,
-    tags: Array.isArray(_draft.tags) ? [..._draft.tags] : [],
-    pinned: Boolean(_draft.pinned),
-    if_match: _draft.etag || '',
-  };
-  _saving = true;
-  _saveQueued = false;
-  renderStatusText();
-  let needsFollowUp = false;
-  try {
-    const res = await api.put(lk.noteUrl({ ..._draft, id: snap.id }), {
-      title: snap.title,
-      body: snap.body,
-      tags: snap.tags,
-      pinned: snap.pinned,
-      if_match: snap.if_match,
-    });
-    if (!isOpen()) return;
-    const saved = res?.note;
-    if (saved && _draft && _draft.id === saved.id) {
-      _draft.etag = saved.etag;
-      _draft.updated_at = saved.updated_at;
-      if (draftMatchesSnapshot(_draft, snap)) {
-        _draft.tags = Array.isArray(saved.tags) ? [...saved.tags] : _draft.tags;
-        _dirty = false;
-        _justSaved = true;
-      } else {
-        _dirty = true;
-        needsFollowUp = true;
+
+  const runSave = async () => {
+    let savedCleanly = true;
+    let passSilent = silent;
+    _saving = true;
+    try {
+      while (isOpen() && _draft && _draft.can_edit && _dirty) {
+        _saveQueued = false;
+        const snap = {
+          id: _draft.id,
+          title: _draft.title,
+          body: _draft.body,
+          tags: Array.isArray(_draft.tags) ? [..._draft.tags] : [],
+          pinned: Boolean(_draft.pinned),
+          if_match: _draft.etag || '',
+        };
+        renderStatusText();
+        let needsFollowUp = false;
+        try {
+          const res = await api.put(lk.noteUrl({ ..._draft, id: snap.id }), {
+            title: snap.title,
+            body: snap.body,
+            tags: snap.tags,
+            pinned: snap.pinned,
+            if_match: snap.if_match,
+          });
+          if (!isOpen()) return true;
+          const saved = res?.note;
+          if (saved && _draft && _draft.id === saved.id) {
+            _draft.etag = saved.etag;
+            _draft.updated_at = saved.updated_at;
+            if (draftMatchesSnapshot(_draft, snap)) {
+              _draft.tags = Array.isArray(saved.tags) ? [...saved.tags] : _draft.tags;
+              _dirty = false;
+              _justSaved = true;
+              renderTagBarOnly();
+            } else {
+              _dirty = true;
+              needsFollowUp = true;
+            }
+          }
+          _errorMsg = '';
+          if (!passSilent) showToast(t('nt.saved', 'Note saved'), 'success');
+          await loadOverview({ preserveDraft: true, skipDetailRender: true });
+          if (_drawer === 'history' && _selectedId === snap.id) void loadRevisions(snap.id, { drawerOnly: true });
+          if (_drawer === 'links' && _selectedId === snap.id) void loadNoteLinks(snap.id, { drawerOnly: true });
+        } catch (err) {
+          savedCleanly = false;
+          if (!isOpen()) return false;
+          _errorMsg = (err && err.message) || t('nt.save_failed', 'Could not save note.');
+          renderDetail();
+          break;
+        }
+        passSilent = true;
+        if (!needsFollowUp && !_saveQueued) break;
       }
+      return savedCleanly && !_dirty;
+    } finally {
+      _saving = false;
+      _activeSavePromise = null;
+      if (isOpen()) renderStatusText();
     }
-    _errorMsg = '';
-    if (!silent) showToast(t('nt.saved', 'Note saved'), 'success');
-    await loadOverview({ preserveDraft: true, skipDetailRender: true });
-    if (_drawer === 'history' && _selectedId === snap.id) void loadRevisions(snap.id, { drawerOnly: true });
-    if (_drawer === 'links' && _selectedId === snap.id) void loadNoteLinks(snap.id, { drawerOnly: true });
-  } catch (err) {
-    if (!isOpen()) return;
-    _errorMsg = (err && err.message) || t('nt.save_failed', 'Could not save note.');
-    renderDetail();
-  } finally {
-    _saving = false;
-    if (isOpen()) renderStatusText();
-    if (isOpen() && (_saveQueued || needsFollowUp) && _dirty) {
-      _saveQueued = false;
-      void saveDraftNow({ silent: true });
-    }
-  }
+  };
+
+  _activeSavePromise = runSave();
+  return await _activeSavePromise;
 }
 
 function scheduleAutosave() {
@@ -1259,7 +1349,7 @@ function scheduleAutosave() {
 
 async function createNewNote() {
   if (_busy) return;
-  if (_dirty) await saveDraftNow({ silent: true });
+  if (_dirty && !(await saveDraftNow({ silent: true }))) return;
   const nb = targetCreateNotebook();
   if (!nb) return;
   _busy = true;
@@ -1282,6 +1372,7 @@ async function createNewNote() {
       syncDraftFromNote(created);
     }
     createdOk = true;
+    if (isPhoneMode() && _viewMode === 'preview') _viewMode = 'edit';
     setPhoneStep('detail');
     await loadOverview();
   } catch (err) {
@@ -1308,6 +1399,9 @@ async function handleToggleChecklist(lineIndex, checked) {
   if (lineIndex < 0 || lineIndex >= lines.length) return;
   const match = CHECKLIST_LINE_RE.exec(lines[lineIndex]);
   if (!match) return;
+  const prevBody = _draft.body;
+  const prevDirty = _dirty;
+  const prevJustSaved = _justSaved;
   lines[lineIndex] = `${match[1]}${checked ? 'x' : ' '}${match[3]}${match[4]}`;
   const nextBody = lines.join('\n');
   _draft.body = nextBody;
@@ -1357,6 +1451,13 @@ async function handleToggleChecklist(lineIndex, checked) {
     await loadOverview({ preserveDraft: true, skipDetailRender: true });
   } catch (err) {
     if (!isOpen()) return;
+    if (_draft && _draft.id === noteId && _draft.body === snapBody) {
+      _draft.body = prevBody;
+      _dirty = prevDirty;
+      _justSaved = prevJustSaved;
+      const bodyTa = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+      if (bodyTa) bodyTa.value = prevBody;
+    }
     _errorMsg = (err && err.message) || t('nt.save_failed', 'Could not save note.');
     renderDetail();
   } finally {
@@ -1660,6 +1761,170 @@ function renderStatusText() {
   if (!el || !_draft) return;
   el.innerHTML = renderStatusHtml();
   for (const copy of document.querySelectorAll(`#${WIN_ID} [data-nt-status-copy]`)) copy.innerHTML = el.innerHTML;
+}
+
+function normalizeTagToken(rawVal) {
+  return String(rawVal || '')
+    .trim()
+    .replace(/^#+/, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_-]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+}
+
+/**
+ * Strips inline `#tag` occurrences outside fenced code blocks so removing a tag chip never ghosts back.
+ * @param {string} body
+ * @param {string} tag
+ */
+function stripInlineTagFromBody(body, tag) {
+  const targetLow = String(tag || '')
+    .trim()
+    .toLowerCase();
+  if (!targetLow) return body;
+  const lines = String(body || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n');
+  let inFence = false;
+  const tagRe = /(^|[\s(])#([\p{L}\p{N}][\p{L}\p{N}_-]{0,39})(?![\p{L}\p{N}_/-])/gu;
+  const nextLines = lines.map((line) => {
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      return line;
+    }
+    if (inFence) return line;
+    return line
+      .replace(tagRe, (m, lead, found) => (String(found).toLowerCase() === targetLow ? lead : m))
+      .replace(/ {2,}/g, ' ')
+      .replace(/[ \t]+$/g, '');
+  });
+  return nextLines.join('\n');
+}
+
+function renderTagBarMarkup() {
+  if (!_draft) return '';
+  const canEdit = Boolean(_draft.can_edit);
+  return html`${(_draft.tags || []).map(
+    (tg) => html`<span class="nt-tag-chip">
+      <span>#${tg}</span>
+      ${
+        canEdit
+          ? html`<button type="button" class="nt-tag-rm" data-nt-rm-tag="${tg}" aria-label="${t('nt.remove_tag', 'Remove tag {tag}', { tag: tg })}">${ntIcon('x', 'nt-svg-xxs')}</button>`
+          : ''
+      }
+    </span>`
+  )}
+  ${
+    canEdit
+      ? html`<input
+          type="text"
+          id="nt-tag-input"
+          class="nt-tag-input"
+          maxlength="40"
+          placeholder="${t('nt.add_tag_ph', '+ Tag')}"
+          aria-label="${t('nt.add_tag_ph', '+ Tag')}"
+        />`
+      : ''
+  }`;
+}
+
+function renderTagBarOnly() {
+  const bar = document.getElementById('nt-tag-bar');
+  if (!bar || !_draft) return;
+  const active = document.activeElement;
+  const preserveInputVal = active instanceof HTMLInputElement && active.id === 'nt-tag-input' ? active.value : null;
+  bar.innerHTML = renderTagBarMarkup();
+  if (preserveInputVal !== null) {
+    const nextInp = /** @type {HTMLInputElement | null} */ (document.getElementById('nt-tag-input'));
+    if (nextInp) {
+      nextInp.value = preserveInputVal;
+      nextInp.focus();
+    }
+  }
+}
+
+/** @param {HTMLInputElement} inputEl */
+function commitTagInput(inputEl) {
+  if (!_draft || !_draft.can_edit) return;
+  const clean = normalizeTagToken(inputEl.value);
+  if (!clean) {
+    if (inputEl.value.trim()) inputEl.value = '';
+    return;
+  }
+  inputEl.value = '';
+  if (!_draft.tags.includes(clean)) {
+    _draft.tags = [..._draft.tags, clean];
+    _dirty = true;
+    _justSaved = false;
+    renderTagBarOnly();
+    void saveDraftNow({ silent: true });
+  }
+}
+
+async function exportCurrentNoteToDocs() {
+  if (!_draft || _draft.locked || _busy) return;
+  if (_dirty && _draft.can_edit && !(await saveDraftNow({ silent: true }))) return;
+  const user = currentUser();
+  if (!user || !canOpen('docs', user)) return;
+  _busy = true;
+  renderDetail();
+  try {
+    let folder = '';
+    try {
+      const st = await api.get('/api/docs/status');
+      if (st && typeof st.default_folder === 'string' && st.default_folder.trim()) {
+        folder = st.default_folder.trim();
+      }
+    } catch {
+      // Fallback to home_directory below
+    }
+    if (!folder && user.home_directory) {
+      folder = `${String(user.home_directory).replace(/\/+$/, '')}/Documents`;
+    }
+    if (!folder) {
+      showToast(t('nt.export_docs_no_folder', 'Could not determine your Documents folder.'), 'error');
+      return;
+    }
+    const baseName = String(_draft.title || '').trim() || t('nt.untitled', 'Untitled note');
+    const cleanBody = String(_draft.body || '').trim();
+    const content = cleanBody.startsWith('#') ? cleanBody : `# ${baseName}\n\n${cleanBody}`;
+    let created = null;
+    try {
+      created = await api.post('/api/docs/create', {
+        folder,
+        name: baseName,
+        kind: 'doc',
+        format_hint: 'kdoc',
+        content,
+      });
+    } catch (err) {
+      if (err && err.status === 409) {
+        const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+        created = await api.post('/api/docs/create', {
+          folder,
+          name: `${baseName}-${stamp}`,
+          kind: 'doc',
+          format_hint: 'kdoc',
+          content,
+        });
+      } else {
+        throw err;
+      }
+    }
+    if (!isOpen()) return;
+    if (created?.path) {
+      showToast(t('nt.exported_to_docs', 'Exported to Docs'), 'success');
+      KibotoEventBus.emit('app:open', { id: 'docs', arg: { path: created.path } });
+    }
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.export_docs_failed', 'Could not export note to Docs.');
+    renderDetail();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderDetail();
+  }
 }
 
 function renderPreviewOnly() {
@@ -2822,10 +3087,24 @@ function renderDetail() {
           <p class="nt-empty-sub">${t('nt.pick_note_sub', 'Choose a note from the list or start a new Markdown note.')}</p>
           ${
             canCreate
-              ? html`<button type="button" class="nt-btn nt-btn-primary" data-nt-act="new-note">
-                  ${ntIcon('plus', 'nt-svg-s')}
-                  <span>${t('nt.new_note', 'New note')}</span>
-                </button>`
+              ? html`<div class="nt-empty-actions">
+                  <button type="button" class="nt-btn nt-btn-primary" data-nt-act="new-note">
+                    ${ntIcon('plus', 'nt-svg-s')}
+                    <span>${t('nt.starter_blank', 'Blank note')}</span>
+                  </button>
+                  <button type="button" class="nt-btn" data-nt-use-builtin="builtin-checklist">
+                    ${ntIcon('checklist', 'nt-svg-s')}
+                    <span>${t('nt.tpl_checklist_name', 'Checklist')}</span>
+                  </button>
+                  <button type="button" class="nt-btn" data-nt-use-builtin="builtin-meeting">
+                    ${ntIcon('template', 'nt-svg-s')}
+                    <span>${t('nt.tpl_meeting_name', 'Meeting notes')}</span>
+                  </button>
+                  <button type="button" class="nt-btn" data-nt-act="import-md">
+                    ${ntIcon('upload', 'nt-svg-s')}
+                    <span>${t('nt.import_md', 'Import Markdown')}</span>
+                  </button>
+                </div>`
               : ''
           }
         </div>
@@ -3011,6 +3290,21 @@ function renderDetail() {
                 ${mirrorOn ? html`<span class="nt-mirror-dot"></span>` : ntIcon('folder', 'nt-svg-xs')}
                 <span>${t('nt.mirror_short', 'Mirror')}</span>
               </button>
+              ${
+                canOpen('docs', currentUser()) && canEdit
+                  ? html`<button
+                      type="button"
+                      class="nt-ghost-btn nt-menu-item"
+                      data-nt-act="export-to-docs"
+                      data-mobile-overflow="1"
+                      ${_busy ? raw('disabled') : raw('')}
+                      title="${t('nt.export_to_docs', 'Export to Docs')}"
+                    >
+                      ${ntIcon('note', 'nt-svg-xs')}
+                      <span>${t('nt.export_to_docs', 'Export to Docs')}</span>
+                    </button>`
+                  : ''
+              }
             </div>
           </details>`
           }
@@ -3072,30 +3366,7 @@ function renderDetail() {
             aria-label="${t('nt.title_ph', 'Note title')}"
             ${!canEdit ? raw('readonly') : raw('')}
           />
-          <div class="nt-tag-bar">
-            ${(_draft.tags || []).map(
-              (tg) => html`<span class="nt-tag-chip">
-                <span>#${tg}</span>
-                ${
-                  canEdit
-                    ? html`<button type="button" class="nt-tag-rm" data-nt-rm-tag="${tg}" aria-label="${t('nt.remove_tag', 'Remove tag {tag}', { tag: tg })}">${ntIcon('x', 'nt-svg-xxs')}</button>`
-                    : ''
-                }
-              </span>`
-            )}
-            ${
-              canEdit
-                ? html`<input
-                    type="text"
-                    id="nt-tag-input"
-                    class="nt-tag-input"
-                    maxlength="40"
-                    placeholder="${t('nt.add_tag_ph', '+ Tag')}"
-                    aria-label="${t('nt.add_tag_ph', '+ Tag')}"
-                  />`
-                : ''
-            }
-          </div>
+          <div id="nt-tag-bar" class="nt-tag-bar">${renderTagBarMarkup()}</div>
           ${
             canEdit && showEditor
               ? html`<div class="nt-fmt-bar" role="toolbar" aria-label="${t('nt.fmt_bar', 'Formatting')}">
@@ -3262,10 +3533,12 @@ function lockCtx() {
     rerender: () => renderAll(),
     reload: () => loadOverview(),
     toast: (msg, kind = 'error') => showToast(msg, kind),
+    isDirty: () => Boolean(_dirty && _draft && _draft.can_edit),
     beforeLeave: async () => {
-      if (_dirty) await saveDraftNow({ silent: true });
+      if (_dirty && !(await saveDraftNow({ silent: true }))) return false;
       _selectedId = '';
       syncDraftFromNote(null);
+      return true;
     },
   };
 }
@@ -3396,35 +3669,30 @@ function bindWindowEvents(win) {
       renderFooterOnly();
       return;
     }
-    if (
-      target instanceof HTMLInputElement &&
-      target.id === 'nt-title-input' &&
-      (e.ctrlKey || e.metaKey) &&
-      !e.altKey &&
-      e.key.toLowerCase() === 's'
-    ) {
+    if (e.key === 'Escape' && (_drawer !== 'none' || lk.drawerOpen())) {
       e.preventDefault();
-      void saveDraftNow({ silent: false });
+      lk.closeDrawer();
+      _drawer = 'none';
+      _revDiffId = null;
+      _revDiff = null;
+      if (isPhoneMode() && (_phoneDrawerFromList || !_draft)) {
+        _phoneDrawerFromList = false;
+        setPhoneStep('list');
+      }
+      renderDetail();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+      if (_draft && _draft.can_edit) {
+        e.preventDefault();
+        void saveDraftNow({ silent: false });
+      }
       return;
     }
     if (target instanceof HTMLInputElement && target.id === 'nt-tag-input' && (e.key === 'Enter' || e.key === ',')) {
       if (e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
-      if (!_draft || !_draft.can_edit) return;
-      const clean = target.value
-        .trim()
-        .replace(/^#+/, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]+/g, '-')
-        .replace(/^-+|-+$/g, '');
-      if (clean && !_draft.tags.includes(clean)) {
-        _draft.tags = [..._draft.tags, clean];
-        _dirty = true;
-        _justSaved = false;
-        target.value = '';
-        renderDetail();
-        void saveDraftNow({ silent: true });
-      }
+      commitTagInput(target);
     }
   });
 
@@ -3443,7 +3711,12 @@ function bindWindowEvents(win) {
 
   win.addEventListener('focusout', (e) => {
     const target = e.target instanceof Element ? e.target : null;
-    if (!target || target.id !== 'nt-body-input' || !_wikiAc) return;
+    if (!target) return;
+    if (target instanceof HTMLInputElement && target.id === 'nt-tag-input') {
+      if (target.value.trim()) commitTagInput(target);
+      return;
+    }
+    if (target.id !== 'nt-body-input' || !_wikiAc) return;
     const next = e.relatedTarget instanceof Element ? e.relatedTarget : null;
     if (next && next.closest('.nt-wiki-ac')) return;
     _wikiAc = null;
@@ -3490,7 +3763,7 @@ function bindWindowEvents(win) {
       const mode = navBtn.getAttribute('data-nt-nav') || 'all';
       const nbId = navBtn.getAttribute('data-nt-nb') || '';
       void (async () => {
-        if (_dirty) await saveDraftNow({ silent: true });
+        if (_dirty && !(await saveDraftNow({ silent: true }))) return;
         _drawer = 'none';
         lk.closeDrawer();
         _nbForm = null;
@@ -3529,7 +3802,7 @@ function bindWindowEvents(win) {
     if (tagBtn) {
       const tg = tagBtn.getAttribute('data-nt-tag') || '';
       void (async () => {
-        if (_dirty) await saveDraftNow({ silent: true });
+        if (_dirty && !(await saveDraftNow({ silent: true }))) return;
         _navMode = 'tag';
         _activeTag = tg;
         _activeNotebookId = '';
@@ -3566,7 +3839,7 @@ function bindWindowEvents(win) {
       setPhoneStep('detail');
       if (id === _selectedId) return;
       void (async () => {
-        if (_dirty) await saveDraftNow({ silent: true });
+        if (_dirty && !(await saveDraftNow({ silent: true }))) return;
         _selectedId = id;
         const found = selectedNote();
         syncDraftFromNote(found);
@@ -3608,9 +3881,17 @@ function bindWindowEvents(win) {
     const rmTag = target.closest('[data-nt-rm-tag]')?.getAttribute('data-nt-rm-tag');
     if (rmTag && _draft && _draft.can_edit) {
       _draft.tags = (_draft.tags || []).filter((x) => x !== rmTag);
+      const nextBody = stripInlineTagFromBody(_draft.body || '', rmTag);
+      if (nextBody !== _draft.body) {
+        _draft.body = nextBody;
+        const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+        if (ta && ta.value !== nextBody) ta.value = nextBody;
+        renderPreviewOnly();
+        renderFooterOnly();
+      }
       _dirty = true;
       _justSaved = false;
-      renderDetail();
+      renderTagBarOnly();
       void saveDraftNow({ silent: true });
       return;
     }
@@ -3620,6 +3901,8 @@ function bindWindowEvents(win) {
       const revId = Number.parseInt(revRestore, 10);
       if (!Number.isInteger(revId)) return;
       void (async () => {
+        if (_dirty && _draft?.can_edit && !(await saveDraftNow({ silent: true }))) return;
+        if (!isOpen() || !_draft) return;
         _busy = true;
         renderDetail();
         try {
@@ -3776,7 +4059,11 @@ function bindWindowEvents(win) {
     if (act.startsWith('ntl-')) {
       if (act === 'ntl-start-lock' || act === 'ntl-start-remove') {
         _drawer = 'none';
+        _phoneDrawerFromList = isPhoneMode();
         setPhoneStep('detail'); // the form is a drawer of the note pane, a page of its own on phones
+      } else if (act === 'ntl-cancel' && isPhoneMode() && (_phoneDrawerFromList || !_draft)) {
+        _phoneDrawerFromList = false;
+        setPhoneStep('list');
       }
       void lk.handleAction(act, lockCtx());
       return;
@@ -3817,6 +4104,7 @@ function bindWindowEvents(win) {
       if (nb && nb.can_edit) {
         _mirrorForm = { notebookId: nb.id, enabled: Boolean(nb.mirror_enabled), folderPath: nb.mirror_path || '' };
         _drawer = 'mirror';
+        _phoneDrawerFromList = isPhoneMode();
         setPhoneStep('detail');
         renderDetail();
       }
@@ -3895,20 +4183,26 @@ function bindWindowEvents(win) {
         /** @type {HTMLInputElement | null} */ (document.getElementById('nt-import-input'))?.click();
       }
     } else if (act === 'export-nb-zip') {
-      const nb = activeNotebook();
-      if (nb && nb.locked) {
-        void api.downloadBlob(lk.exportNotebookUrl(nb.id), 'kiboto-notes-locked.zip').catch((err) => {
-          showToast((err && err.message) || t('nt.load_failed', 'Could not load notes.'));
-        });
-      } else if (nb) {
-        window.open(
-          signedUrl(`/api/notes/notebooks/${encodeURIComponent(nb.id)}/export.zip`, SHORT_URL_SECS),
-          '_blank',
-          'noopener'
-        );
-      }
+      void (async () => {
+        if (_dirty && _draft?.can_edit && !(await saveDraftNow({ silent: true }))) return;
+        const nb = activeNotebook();
+        if (nb && nb.locked) {
+          void api.downloadBlob(lk.exportNotebookUrl(nb.id), 'kiboto-notes-locked.zip').catch((err) => {
+            showToast((err && err.message) || t('nt.load_failed', 'Could not load notes.'));
+          });
+        } else if (nb) {
+          window.open(
+            signedUrl(`/api/notes/notebooks/${encodeURIComponent(nb.id)}/export.zip`, SHORT_URL_SECS),
+            '_blank',
+            'noopener'
+          );
+        }
+      })();
     } else if (act === 'export-all-zip') {
-      window.open(signedUrl('/api/notes/export.zip', SHORT_URL_SECS), '_blank', 'noopener');
+      void (async () => {
+        if (_dirty && _draft?.can_edit && !(await saveDraftNow({ silent: true }))) return;
+        window.open(signedUrl('/api/notes/export.zip', SHORT_URL_SECS), '_blank', 'noopener');
+      })();
     } else if (act === 'toggle-outline') {
       _outlineOpen = !_outlineOpen;
       renderFooterOnly();
@@ -3922,17 +4216,33 @@ function bindWindowEvents(win) {
       _drawer = 'none';
       _revDiffId = null;
       _revDiff = null;
+      if (isPhoneMode() && (_phoneDrawerFromList || !_draft)) {
+        _phoneDrawerFromList = false;
+        setPhoneStep('list');
+      }
       renderDetail();
+    } else if (act === 'export-to-docs') {
+      const more = /** @type {HTMLDetailsElement | null} */ (win.querySelector('#nt-more-menu[open]'));
+      if (more) more.open = false;
+      void exportCurrentNoteToDocs();
     } else if (act === 'export-md' && _draft && _draft.locked) {
-      void api.downloadBlob(`${lk.noteUrl(_draft)}/export.md`, 'note.md').catch((err) => {
-        showToast((err && err.message) || t('nt.load_failed', 'Could not load notes.'));
-      });
+      void (async () => {
+        if (_dirty && _draft?.can_edit && !(await saveDraftNow({ silent: true }))) return;
+        if (!_draft) return;
+        void api.downloadBlob(`${lk.noteUrl(_draft)}/export.md`, 'note.md').catch((err) => {
+          showToast((err && err.message) || t('nt.load_failed', 'Could not load notes.'));
+        });
+      })();
     } else if (act === 'export-md' && _draft) {
-      window.open(
-        signedUrl(`/api/notes/${encodeURIComponent(_draft.id)}/export.md`, SHORT_URL_SECS),
-        '_blank',
-        'noopener'
-      );
+      void (async () => {
+        if (_dirty && _draft?.can_edit && !(await saveDraftNow({ silent: true }))) return;
+        if (!_draft) return;
+        window.open(
+          signedUrl(`/api/notes/${encodeURIComponent(_draft.id)}/export.md`, SHORT_URL_SECS),
+          '_blank',
+          'noopener'
+        );
+      })();
     } else if (act === 'delete-note') {
       void deleteCurrentNote();
     } else if (act === 'empty-deleted') {
@@ -3981,8 +4291,32 @@ function showWindow() {
   return win;
 }
 
-export function closeNotesApp() {
+/** @param {{ skipFlush?: boolean }} [opts] */
+export function closeNotesApp(opts = {}) {
+  const skipFlush = Boolean(opts && typeof opts === 'object' && opts.skipFlush);
+  if (!skipFlush && _dirty && _draft && _draft.can_edit) {
+    const snap = {
+      url: lk.noteUrl(_draft),
+      title: _draft.title,
+      body: _draft.body,
+      tags: Array.isArray(_draft.tags) ? [..._draft.tags] : [],
+      pinned: Boolean(_draft.pinned),
+      if_match: _draft.etag || '',
+    };
+    void Promise.resolve(
+      api.put(snap.url, {
+        title: snap.title,
+        body: snap.body,
+        tags: snap.tags,
+        pinned: snap.pinned,
+        if_match: snap.if_match,
+      })
+    ).catch(() => {});
+  }
   clearTimers();
+  unbindBeforeUnload();
+  _activeSavePromise = null;
+  _phoneDrawerFromList = false;
   _overflowBar?.destroy();
   _overflowBar = null;
   _masterDetail?.destroy();
@@ -4032,12 +4366,29 @@ export function closeNotesApp() {
   }
 }
 
-export async function openNotesApp() {
+function syncChromeFromState() {
+  const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('nt-search-input'));
+  if (searchEl && searchEl.value !== _search) searchEl.value = _search;
+  const clearBtn = document.getElementById('nt-search-clear');
+  if (clearBtn) clearBtn.hidden = !_search;
+  const shell = document.getElementById('nt-shell');
+  if (shell) shell.classList.toggle('is-focus', _focusMode);
+}
+
+/**
+ * Opens Notes, preserving an active dirty draft if already open, and supports deep-linking / quick capture.
+ * @param {{ noteId?: string, action?: 'new', title?: string, body?: string, tags?: string[], notebookId?: string } | null} [opts]
+ */
+export async function openNotesApp(opts = null) {
   const user = currentUser();
   if (!user || !canOpen('notes', user)) return;
-  _phoneStep = isPhoneMode() ? 'nav' : 'list';
-  _viewMode = isPhoneMode() ? 'preview' : 'split';
+  const alreadyOpen = isOpen();
+  if (!alreadyOpen) {
+    _phoneStep = isPhoneMode() ? 'nav' : 'list';
+    _viewMode = isPhoneMode() ? 'preview' : 'split';
+  }
   showWindow();
+  bindBeforeUnload();
   const shell = document.getElementById('nt-shell');
   if (shell && !_masterDetail) {
     _masterDetail = attachMasterDetail(shell, {
@@ -4047,9 +4398,66 @@ export async function openNotesApp() {
       onBack: () => setPhoneStep('list'),
     });
   }
-  applyPendingAppState(DOCK_ID);
+  if (!alreadyOpen) {
+    applyPendingAppState(DOCK_ID);
+  }
+  syncChromeFromState();
   setPhoneStep(_phoneStep);
-  await loadOverview();
+
+  const hasOpts = Boolean(opts && typeof opts === 'object');
+  if (hasOpts && opts.notebookId && opts.action !== 'new') {
+    if (_dirty && !(await saveDraftNow({ silent: true }))) return;
+    _navMode = 'notebook';
+    _activeNotebookId = String(opts.notebookId);
+    _activeTag = '';
+  }
+
+  await loadOverview({ preserveDraft: alreadyOpen && _dirty });
+  if (!isOpen()) return;
+  if (_navMode === 'deleted') {
+    await loadDeleted();
+    if (!isOpen()) return;
+  }
+
+  if (hasOpts && opts.action === 'new') {
+    await createNoteWithContent({
+      title: String(opts.title || ''),
+      body: String(opts.body || ''),
+      tags: Array.isArray(opts.tags) ? opts.tags : [],
+      notebookId: String(opts.notebookId || ''),
+    });
+    return;
+  }
+  if (hasOpts && opts.noteId) {
+    const targetId = String(opts.noteId);
+    if (_dirty && targetId !== _selectedId && !(await saveDraftNow({ silent: true }))) return;
+    let found = notesList().find((n) => n.id === targetId) || null;
+    if (!found && _navMode !== 'all') {
+      _navMode = 'all';
+      _activeNotebookId = '';
+      _activeTag = '';
+      _search = '';
+      syncChromeFromState();
+      await loadOverview({ preserveDraft: false });
+      if (!isOpen()) return;
+      found = notesList().find((n) => n.id === targetId) || null;
+    }
+    if (!found) {
+      try {
+        const res = await api.get(`/api/notes/${encodeURIComponent(targetId)}`);
+        if (!isOpen()) return;
+        found = res?.note || null;
+      } catch {
+        found = null;
+      }
+    }
+    if (found) {
+      _selectedId = found.id;
+      syncDraftFromNote(found);
+      setPhoneStep('detail');
+      renderAll();
+    }
+  }
 }
 
 export default { openNotesApp, closeNotesApp };
@@ -4079,6 +4487,10 @@ setStateHooks(DOCK_ID, {
     if (snap.viewMode === 'edit' || snap.viewMode === 'split' || snap.viewMode === 'preview') _viewMode = snap.viewMode;
     _outlineOpen = Boolean(snap.outlineOpen);
     _focusMode = Boolean(snap.focusMode);
-    if (document.getElementById(WIN_ID)?.classList?.contains('open')) renderAll();
+    syncChromeFromState();
+    if (document.getElementById(WIN_ID)?.classList?.contains('open')) {
+      if (_navMode === 'deleted') void loadDeleted();
+      else renderAll();
+    }
   },
 });

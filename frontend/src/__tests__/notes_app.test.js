@@ -3,6 +3,7 @@
  */
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KibotoEventBus } from '../event-bus.js';
 
 const apiGet = vi.fn();
 const apiPost = vi.fn();
@@ -1084,5 +1085,167 @@ More lines`;
     await vi.waitFor(() =>
       expect(/** @type {HTMLInputElement} */ (document.getElementById('nt-title-input')).value).toBe('WiFi Info')
     );
+  });
+
+  it('flushes dirty autosave on close, guards switch on save failure, supports deep-link opts, unicode tags, checklist revert, markdown preview, and Export to Docs', async () => {
+    // 1. Markdown preview: images, H5/H6, ***bold italic***, __bold__, _italic_ without mangling snake_case
+    const mdHtml = renderNotePreviewHtml(
+      '##### H5\n###### H6\n![Chart](https://example.com/a.png)\n***both*** __strong__ _em_ snake_case_var #Übung #笔记',
+      true
+    );
+    expect(mdHtml).toContain('<h5');
+    expect(mdHtml).toContain('<h6');
+    expect(mdHtml).toContain('<img class="nt-md-img" src="https://example.com/a.png" alt="Chart"');
+    expect(mdHtml).toContain('<strong><em>both</em></strong>');
+    expect(mdHtml).toContain('<strong>strong</strong>');
+    expect(mdHtml).toContain('<em>em</em>');
+    expect(mdHtml).toContain('snake_case_var');
+    expect(mdHtml).toContain('data-nt-tag="übung"');
+    expect(mdHtml).toContain('data-nt-tag="笔记"');
+
+    // 2. Open Notes, verify save failure prevents note switch from discarding dirty edits
+    const ov = sampleOverview();
+    ov.notes[0].body = '- [ ] Buy milk #groceries';
+    ov.notes[0].tags = ['groceries'];
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/docs/status') return Promise.resolve({ default_folder: '/mnt/user/homes/alice/Documents' });
+      return Promise.resolve(ov);
+    });
+    await openNotesApp();
+    const win = document.getElementById(WIN_ID);
+    const bodyTa = /** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input'));
+    bodyTa.value = '- [ ] Buy oat milk #groceries';
+    bodyTa.dispatchEvent(new Event('input', { bubbles: true }));
+
+    // beforeunload warns while dirty
+    const beforeEv = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(beforeEv);
+    expect(beforeEv.defaultPrevented).toBe(true);
+
+    // Save error (409) must abort switching to note n-2 so dirty draft is preserved
+    apiPut.mockRejectedValueOnce(Object.assign(new Error('Conflict'), { status: 409 }));
+    win.querySelector('[data-nt-select="n-2"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1));
+    expect(/** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input')).value).toBe(
+      '- [ ] Buy oat milk #groceries'
+    );
+
+    // openNotesApp() when already open preserves dirty draft
+    await openNotesApp();
+    expect(/** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input')).value).toBe(
+      '- [ ] Buy oat milk #groceries'
+    );
+
+    // Global Ctrl+S anywhere inside Notes window saves dirty draft
+    apiPut.mockResolvedValueOnce({
+      note: { ...ov.notes[0], body: '- [ ] Buy oat milk #groceries', etag: 'e2' },
+    });
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(apiPut).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(win.querySelector('#nt-save-status .nt-status-ok')).not.toBeNull());
+
+    // Tag chip removal strips matching inline #tag from body and updates .nt-tag-bar
+    apiPut.mockResolvedValueOnce({
+      note: { ...ov.notes[0], body: '- [ ] Buy oat milk', tags: [], etag: 'e3' },
+    });
+    win.querySelector('[data-nt-rm-tag="groceries"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPut).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(win.querySelector('#nt-save-status .nt-status-ok')).not.toBeNull());
+    expect(/** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input')).value).not.toContain(
+      '#groceries'
+    );
+    expect(win.querySelector('[data-nt-rm-tag="groceries"]')).toBeNull();
+
+    // Unicode tag input commits on blur
+    apiPut.mockResolvedValueOnce({
+      note: { ...ov.notes[0], body: '- [ ] Buy oat milk', tags: ['übung'], etag: 'e4' },
+    });
+    const tagIn = /** @type {HTMLInputElement} */ (document.getElementById('nt-tag-input'));
+    tagIn.value = '#Übung';
+    tagIn.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPut).toHaveBeenCalledTimes(4));
+    await vi.waitFor(() => expect(win.querySelector('[data-nt-rm-tag="übung"]')).not.toBeNull());
+    await vi.waitFor(() => expect(win.querySelector('#nt-save-status .nt-status-ok')).not.toBeNull());
+
+    // Optimistic checklist toggle reverts on API error
+    apiPost.mockRejectedValueOnce(new Error('Server down'));
+    const cb = /** @type {HTMLInputElement} */ (win.querySelector('[data-nt-check-line="0"]'));
+    cb.checked = true;
+    cb.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('.nt-banner-error')).not.toBeNull());
+    expect(/** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input')).value).toContain('- [ ]');
+
+    // Export to Docs creates .kdoc.md and emits app:open { id: 'docs', arg: { path } }
+    const openedApps = [];
+    const offAppOpen = KibotoEventBus.on('app:open', (ev) => openedApps.push(ev));
+    apiPost.mockResolvedValueOnce({ path: '/mnt/user/homes/alice/Documents/Groceries.kdoc.md' });
+    win.querySelector('[data-nt-act="export-to-docs"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(openedApps.length).toBe(1));
+    expect(openedApps[0]).toEqual({ id: 'docs', arg: { path: '/mnt/user/homes/alice/Documents/Groceries.kdoc.md' } });
+    offAppOpen();
+
+    // Deep-link openNotesApp({ action: 'new', title, body }) creates note directly
+    apiPost.mockResolvedValueOnce({
+      note: {
+        id: 'n-quick',
+        notebook_id: 'nb-p1',
+        notebook_name: 'General',
+        scope: 'personal',
+        title: 'Quick Capture',
+        body: 'Hello world',
+        tags: [],
+        pinned: false,
+        can_edit: true,
+        etag: 'e-q',
+        updated_at: 2000,
+      },
+    });
+    await openNotesApp({ action: 'new', title: 'Quick Capture', body: 'Hello world' });
+    expect(apiPost).toHaveBeenCalledWith(
+      '/api/notes',
+      expect.objectContaining({ title: 'Quick Capture', body: 'Hello world' })
+    );
+
+    // closeNotesApp() flushes pending 650ms autosave PUT
+    const bodyNow = /** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input'));
+    bodyNow.value = 'Unsaved before close';
+    bodyNow.dispatchEvent(new Event('input', { bubbles: true }));
+    const putsBeforeClose = apiPut.mock.calls.length;
+    apiPut.mockResolvedValueOnce({ note: { id: 'n-quick', etag: 'e-q2' } });
+    closeNotesApp();
+    expect(apiPut.mock.calls.length).toBe(putsBeforeClose + 1);
+  });
+
+  it('switches phone viewMode from preview to edit on createNewNote and renders starter quick actions on empty canvas', async () => {
+    document.body.classList.add('phone-shell');
+    const emptyOv = sampleOverview({ notes: [] });
+    apiGet.mockResolvedValue(emptyOv);
+    await openNotesApp();
+    const win = document.getElementById(WIN_ID);
+    expect(win.querySelector('.nt-empty-actions [data-nt-act="new-note"]')).not.toBeNull();
+    expect(win.querySelector('.nt-empty-actions [data-nt-use-builtin="builtin-checklist"]')).not.toBeNull();
+    expect(win.querySelector('.nt-empty-actions [data-nt-use-builtin="builtin-meeting"]')).not.toBeNull();
+    expect(win.querySelector('.nt-empty-actions [data-nt-act="import-md"]')).not.toBeNull();
+
+    const createdNote = {
+      id: 'n-phone',
+      notebook_id: 'nb-p1',
+      notebook_name: 'General',
+      scope: 'personal',
+      title: '',
+      body: '',
+      tags: [],
+      pinned: false,
+      can_edit: true,
+      etag: 'ep1',
+      updated_at: 3000,
+    };
+    apiPost.mockResolvedValueOnce({ note: createdNote });
+    apiGet.mockResolvedValueOnce(sampleOverview({ notes: [createdNote] }));
+    win
+      .querySelector('.nt-empty-actions [data-nt-act="new-note"]')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(document.getElementById('nt-body-input')).not.toBeNull());
+    document.body.classList.remove('phone-shell');
   });
 });

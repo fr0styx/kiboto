@@ -13284,6 +13284,11 @@
    },
    "DocsStatusResponse": {
     "properties": {
+     "default_folder": {
+      "default": "",
+      "title": "Default Folder",
+      "type": "string"
+     },
      "engine": {
       "$ref": "#/components/schemas/EngineStatusResponse"
      },

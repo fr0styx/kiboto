@@ -1241,3 +1241,80 @@ async def test_adversarial_security_hardening_regressions(isolated: Path, monkey
 
     # 6. Fresh notes.db permissions are 0o600
     assert (os.stat(ns.DB_PATH).st_mode & 0o777) == 0o600
+
+
+@pytest.mark.asyncio
+async def test_auditor_isolation_unicode_tags_and_kib_rag_wiring(isolated: Path):
+    alice = _person("u-alice", role="share_user", scopes=["shares:user_write"])
+    bob = _person("u-bob", role="share_user", scopes=["shares:user_write"])
+    auditor = _person("u-aud", role="auditor", scopes=["system:view", "audit:read"])
+    guest = _person("u-guest", role="guest", scopes=["shares:read"])
+    from backend import helper_access
+
+    helper = _person("u-helper", role=helper_access.ROLE)
+    api_key_alice = _person("u-alice", role="share_user", is_api_token=True)
+
+    # Create Alice personal note with Unicode tags across 5 locales + Household note + Bob personal note
+    alice_note = (
+        await api.create_note(
+            api.NoteCreate(
+                scope="personal",
+                title="Heizung Wartung",
+                body="Termin beim Klempner am Dienstag #Übung #café #español #笔记2026",
+                tags=["Prüfung"],
+            ),
+            principal=alice,
+        )
+    )["note"]
+    assert {"prüfung", "übung", "café", "español", "笔记2026"}.issubset(set(alice_note["tags"]))
+
+    hh_note = (
+        await api.create_note(
+            api.NoteCreate(
+                scope="household",
+                title="Household WiFi",
+                body="Guest router password is in the hallway drawer.",
+            ),
+            principal=alice,
+        )
+    )["note"]
+    bob_note = (
+        await api.create_note(
+            api.NoteCreate(
+                scope="personal",
+                title="Bob Secret Plan",
+                body="Klempner secret code 998877",
+            ),
+            principal=bob,
+        )
+    )["note"]
+    assert hh_note["id"] and bob_note["id"]
+
+    # Auditor isolation: read-only, no household leakage, no default notebook creation, refused writes
+    aud_ov = await api.get_notes_overview(principal=auditor)
+    assert aud_ov["me"]["kind"] == "auditor"
+    assert aud_ov["me"]["can_edit_household"] is False
+    assert aud_ov["notebooks"] == []
+    assert aud_ov["notes"] == []
+    aud_search = await api.get_notes_overview(q="hallway", principal=auditor)
+    assert aud_search["notes"] == []
+    assert ns.notes_for_rag("u-aud", query="hallway", role="auditor") == []
+
+    # Kib AI RAG wiring: strict personal + household privacy, excludes guests/helpers/auditors/API keys
+    from backend.services.chat_nas_tools import _notes_citations_for_query
+
+    alice_hits = _notes_citations_for_query("what did I write about Klempner?", alice)
+    assert any(c["note_id"] == alice_note["id"] for c in alice_hits)
+    assert all(c["note_id"] != bob_note["id"] for c in alice_hits)
+    assert all(c["source_type"] == "note" and c["path"].startswith("notes://") for c in alice_hits)
+
+    hh_hits = _notes_citations_for_query("hallway drawer router", bob)
+    assert any(c["note_id"] == hh_note["id"] for c in hh_hits)
+    assert all(c["note_id"] != alice_note["id"] for c in hh_hits)
+
+    assert _notes_citations_for_query("hallway drawer", guest) == []
+    assert _notes_citations_for_query("hallway drawer", auditor) == []
+    assert _notes_citations_for_query("hallway drawer", helper) == []
+    assert _notes_citations_for_query("Klempner", api_key_alice) == []
+    # Punctuation-only query returns empty instead of dumping recent notes
+    assert ns.notes_for_rag("u-alice", query="???!!!", role="share_user") == []

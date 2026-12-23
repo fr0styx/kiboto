@@ -10,14 +10,22 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { formatBytes, formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
-import { loadTexts, t } from '../../i18n.js';
+import { getLanguage, loadTexts, t } from '../../i18n.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { watchSideScroll } from '../../side-scroll.js';
 import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { escapeHtml } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
-import { colIndexToLetter, evaluateSheet } from './sheet-formula.js';
+import {
+  colIndexToLetter,
+  evaluateSheet,
+  isSummaryFormulaRow,
+  rewriteFormulaForColDelete,
+  rewriteFormulaForRowDelete,
+  rewriteFormulaForRowRemap,
+  rewriteFormulaForSheetRename,
+} from './sheet-formula.js';
 import '../../styles/docs-lazy.css';
 import { attachFilterChipBar, attachMobileOverflowBar, isPhoneLayout } from '../../ui/mobile-primitives.js';
 
@@ -120,7 +128,7 @@ let _inspectorOpen = false;
 /** @type {null | { kind: 'doc' | 'sheet' | 'deck', folder: string, name: string, formatHint: string, blank: boolean, templateId: string }} */
 let _createForm = null;
 let _pickerOpen = false;
-/** @type {'open' | 'folder'} */
+/** @type {'open' | 'folder' | 'saveas'} */
 let _pickerPurpose = 'open';
 let _pickerPath = '';
 /** @type {Array<{ name: string, path: string }>} */
@@ -151,7 +159,12 @@ let _selCol = 0;
 let _editingCell = false;
 let _preEditCellVal = '';
 let _preEditDirty = false;
+let _preEditUndoLen = 0;
 let _moveCellCaretEnd = false;
+let _editSeq = 0;
+let _defaultFolder = '';
+let _lastFolder = '';
+let _beforeUnloadBound = false;
 /** @type {number | null} */
 let _sheetTabRenameIdx = null;
 let _sheetTabRenameVal = '';
@@ -310,16 +323,33 @@ export function extractDocOutline(markdown) {
  * @returns {string}
  */
 function renderInlineMd(rawText) {
+  /** @type {string[]} */
+  const slots = [];
+  const stash = (markup) => {
+    const idx = slots.push(markup) - 1;
+    return `\u0000DOCMK${idx}\u0000`;
+  };
   let out = escapeHtml(rawText);
-  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
-  out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
-  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  out = out.replace(/`([^`]+)`/g, (_m, code) => stash(`<code>${code}</code>`));
+  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt, href) => {
+    const safe = safeLinkUrl(href.replace(/&amp;/g, '&'));
+    if (!safe) return alt;
+    return stash(
+      `<img class="docapp-md-img" src="${escapeHtml(safe)}" alt="${alt}" loading="lazy" referrerpolicy="no-referrer" />`
+    );
+  });
   out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label, href) => {
     const safe = safeLinkUrl(href.replace(/&amp;/g, '&'));
     if (!safe) return label;
-    return `<a href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    return stash(`<a href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${label}</a>`);
   });
+  out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  out = out.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  for (let pass = 0; pass < 4 && /\u0000DOCMK\d+\u0000/.test(out); pass += 1) {
+    out = out.replace(/\u0000DOCMK(\d+)\u0000/g, (_m, i) => slots[Number(i)] || '');
+  }
   return out;
 }
 
@@ -674,12 +704,38 @@ function joinDeckSlides(slides, theme = 'default') {
  * @param {string} [delimiter]
  * @returns {string[][]}
  */
-export function parseCsvText(text, delimiter = ',') {
+/**
+ * Auto-detects ',', ';', or '\t' outside quoted fields across the first 10 non-empty lines.
+ * @param {string} src
+ */
+export function detectCsvDelimiter(src) {
+  const counts = { ',': 0, ';': 0, '\t': 0 };
+  const lines = String(src || '').split('\n');
+  let checked = 0;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (ch === '"') inQuotes = !inQuotes;
+      else if (!inQuotes && (ch === ',' || ch === ';' || ch === '\t')) counts[ch] += 1;
+    }
+    checked += 1;
+    if (checked >= 10) break;
+  }
+  if (counts[';'] > counts[','] && counts[';'] >= counts['\t']) return ';';
+  if (counts['\t'] > counts[','] && counts['\t'] > counts[';']) return '\t';
+  return ',';
+}
+
+export function parseCsvText(text, delimiter = 'auto') {
   const MAX_ROWS = 5000;
   const MAX_COLS = 100;
   const src = String(text || '')
+    .replace(/^\uFEFF/, '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n');
+  const effDelim = !delimiter || delimiter === 'auto' ? detectCsvDelimiter(src) : delimiter;
   /** @type {string[][]} */
   const rows = [];
   /** @type {string[]} */
@@ -703,7 +759,7 @@ export function parseCsvText(text, delimiter = ',') {
     }
     if (ch === '"' && field === '') {
       inQuotes = true;
-    } else if (ch === delimiter) {
+    } else if (ch === effDelim) {
       if (row.length < MAX_COLS) row.push(field);
       field = '';
     } else if (ch === '\n') {
@@ -887,9 +943,15 @@ function formatCellDisplay(ev, fmt) {
   const num = typeof ev.value === 'number' ? ev.value : Number(String(ev.display).trim());
   if (!Number.isFinite(num)) return ev.display;
   if (numFmt === 'currency') {
+    const lang = String(
+      (typeof getLanguage === 'function' ? getLanguage() : '') || document.documentElement.lang || 'en'
+    )
+      .slice(0, 2)
+      .toLowerCase();
+    const currency = lang === 'de' || lang === 'fr' ? 'EUR' : lang === 'zh' ? 'CNY' : 'USD';
     return formatNumber(num, {
       style: 'currency',
-      currency: 'USD',
+      currency,
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
@@ -1050,6 +1112,7 @@ function writeStoredDraftNow() {
 
 function scheduleDraftSave() {
   if (!_doc || !_dirty || !_doc.writable) return;
+  _editSeq += 1;
   clearDraftTimer();
   _draftTimerId = setTimeout(() => {
     writeStoredDraftNow();
@@ -1245,6 +1308,11 @@ function svgIcon(name, extraClass = '') {
       `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`
     );
   }
+  if (name === 'share') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>`
+    );
+  }
   if (name === 'menu') {
     return raw(`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`);
   }
@@ -1271,7 +1339,68 @@ function tileWireframe(kind) {
   );
 }
 
+function activeLangCode() {
+  return (
+    String((typeof getLanguage === 'function' ? getLanguage() : '') || document.documentElement.lang || 'en')
+      .slice(0, 5)
+      .trim() || 'en'
+  );
+}
+
+function canCreateDocs(user = currentUser()) {
+  if (!user) return false;
+  const role = String(user.role_id || '').toLowerCase();
+  if (role === 'guest' || role === 'auditor') return false;
+  if (Array.isArray(user.scopes) && user.scopes.length) {
+    const writeScopes = new Set([
+      '*',
+      'shares:*',
+      'shares:user_write',
+      'shares:write',
+      'shares:admin',
+      'storage:*',
+      'storage:write',
+      'storage:admin',
+      'system:config',
+    ]);
+    return user.scopes.some((s) => writeScopes.has(s));
+  }
+  return true;
+}
+
+function userHomeDocuments() {
+  const user = currentUser();
+  const home = String(user?.home_directory || '').trim();
+  if (!home) return '';
+  return `${home.replace(/\/+$/, '')}/Documents`;
+}
+
+function resolveDefaultFolder() {
+  return _lastFolder || _pickerPath || _defaultFolder || userHomeDocuments() || _pickerRoots[0]?.path || '';
+}
+
+/** @param {BeforeUnloadEvent} e */
+function onDocsBeforeUnload(e) {
+  if (_dirty && _doc && _doc.writable) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+}
+
+function bindDocsBeforeUnload() {
+  if (_beforeUnloadBound) return;
+  window.addEventListener('beforeunload', onDocsBeforeUnload);
+  _beforeUnloadBound = true;
+}
+
+function unbindDocsBeforeUnload() {
+  if (!_beforeUnloadBound) return;
+  window.removeEventListener('beforeunload', onDocsBeforeUnload);
+  _beforeUnloadBound = false;
+}
+
 function resetState() {
+  unbindDocsBeforeUnload();
   clearSideScrollers();
   clearPresenterTimer();
   clearDraftTimer();
@@ -1318,7 +1447,11 @@ function resetState() {
   _editingCell = false;
   _preEditCellVal = '';
   _preEditDirty = false;
+  _preEditUndoLen = 0;
   _moveCellCaretEnd = false;
+  _editSeq = 0;
+  _defaultFolder = '';
+  _lastFolder = '';
   _sheetTabRenameIdx = null;
   _sheetTabRenameVal = '';
   _slides = [''];
@@ -1378,11 +1511,11 @@ export function closeDocsApp(force = false) {
         closeDocsApp(true);
       },
       () => {},
-      { confirmText: t('docapp.discard_btn', 'Discard') }
+      { okText: t('docapp.discard_btn', 'Discard') }
     );
     return;
   }
-  if (_doc && !_dirty) clearStoredDraft(_doc.path);
+  if (_doc && (!_dirty || force)) clearStoredDraft(_doc.path);
   resetState();
   hideWindow(win, 'close');
 }
@@ -1446,10 +1579,11 @@ function showWindow() {
   if (d) {
     d.register(DOCK_ID, win, ICON, appTitle(), false);
     if (d.windows?.[DOCK_ID]) {
-      d.windows[DOCK_ID].onClose = () => closeDocsApp();
+      d.windows[DOCK_ID].onClose = () => closeDocsApp(true);
     }
     d.restore(DOCK_ID);
   }
+  bindDocsBeforeUnload();
   bringToFront(win);
   return win;
 }
@@ -1458,6 +1592,9 @@ function loadDocIntoState(payload) {
   clearPresenterTimer();
   clearDraftTimer();
   _doc = payload;
+  _editSeq = 0;
+  const loadedParent = parentFolderLabel(payload?.path || '');
+  if (loadedParent) _lastFolder = loadedParent;
   _view = 'editor';
   _dirty = false;
   _conflict = false;
@@ -1548,13 +1685,17 @@ async function fetchHomeData() {
   _loading = true;
   renderAll();
   try {
-    const [recentRes, engineRes] = await Promise.all([
+    const [recentRes, engineRes, statusRes] = await Promise.all([
       api.get('/api/docs/recent').catch(() => ({ items: [] })),
       api.get('/api/docs/engine').catch(() => null),
+      api.get('/api/docs/status').catch(() => null),
     ]);
     if (!isOpen()) return;
     _recent = Array.isArray(recentRes?.items) ? recentRes.items : [];
     _engine = engineRes && typeof engineRes === 'object' ? engineRes : null;
+    if (statusRes && typeof statusRes.default_folder === 'string' && statusRes.default_folder.trim()) {
+      _defaultFolder = statusRes.default_folder.trim();
+    }
   } catch (err) {
     if (!isOpen()) return;
     _errorMsg = (err && err.message) || t('docapp.load_failed', 'Could not load Docs home.');
@@ -1620,9 +1761,12 @@ async function openFilePath(path, opts = {}) {
 
 async function saveActiveDoc(force = false) {
   if (!_doc || _saving || !_doc.writable) return;
+  const seqAtStart = _editSeq;
+  const pathAtStart = _doc.path;
   _saving = true;
   _errorMsg = '';
   renderAll();
+  let needsFollowUp = false;
   try {
     let body;
     if (_doc.kind === 'sheet') {
@@ -1651,29 +1795,43 @@ async function saveActiveDoc(force = false) {
       };
     }
     const saved = await api.put('/api/docs/save', body);
-    if (!isOpen()) return;
-    clearStoredDraft(_doc.path);
-    _doc = saved;
-    if (saved.kind === 'sheet' && saved.sheet) {
-      if (Array.isArray(saved.sheet.sheets) && saved.sheet.sheets.length) {
-        _sheets = cloneSheets(saved.sheet.sheets);
-        _activeSheetIdx = Math.max(0, Math.min(Number(saved.sheet.active_sheet) || 0, _sheets.length - 1));
-      } else if (Array.isArray(saved.sheet.rows)) {
-        _sheets = [
-          { name: 'Sheet 1', rows: saved.sheet.rows.map((r) => r.slice()), freeze_header: false, formats: {} },
-        ];
-        _activeSheetIdx = 0;
+    if (!isOpen() || !_doc || _doc.path !== pathAtStart) return;
+    if (_editSeq === seqAtStart) {
+      clearStoredDraft(_doc.path);
+      _doc = saved;
+      if (saved.kind === 'sheet' && saved.sheet) {
+        if (Array.isArray(saved.sheet.sheets) && saved.sheet.sheets.length) {
+          _sheets = cloneSheets(saved.sheet.sheets);
+          _activeSheetIdx = Math.max(0, Math.min(Number(saved.sheet.active_sheet) || 0, _sheets.length - 1));
+        } else if (Array.isArray(saved.sheet.rows)) {
+          _sheets = [
+            { name: 'Sheet 1', rows: saved.sheet.rows.map((r) => r.slice()), freeze_header: false, formats: {} },
+          ];
+          _activeSheetIdx = 0;
+        }
+        _sheetRows = _sheets[_activeSheetIdx].rows;
+      } else if (saved.kind === 'deck' && Array.isArray(saved.slides)) {
+        _slides = saved.slides.slice();
+        _slideIdx = Math.min(_slideIdx, Math.max(0, _slides.length - 1));
+        _deckTheme = saved.deck_theme || _deckTheme;
       }
-      _sheetRows = _sheets[_activeSheetIdx].rows;
-    } else if (saved.kind === 'deck' && Array.isArray(saved.slides)) {
-      _slides = saved.slides.slice();
-      _slideIdx = Math.min(_slideIdx, Math.max(0, _slides.length - 1));
-      _deckTheme = saved.deck_theme || _deckTheme;
+      _dirty = false;
+      _conflict = false;
+      _pendingDraft = null;
+      showToast(t('docapp.saved_toast', 'Saved {name}', { name: saved.name }), 'success');
+    } else {
+      // User typed while PUT was in flight: preserve live buffer, adopt fresh ETag, and re-queue save.
+      _doc = {
+        ..._doc,
+        etag: saved.etag,
+        mtime_ns: saved.mtime_ns,
+        size: saved.size,
+        versions_count: saved.versions_count,
+      };
+      _dirty = true;
+      _conflict = false;
+      needsFollowUp = true;
     }
-    _dirty = false;
-    _conflict = false;
-    _pendingDraft = null;
-    showToast(t('docapp.saved_toast', 'Saved {name}', { name: saved.name }), 'success');
   } catch (err) {
     if (!isOpen()) return;
     if (err instanceof ApiError && err.status === 409) {
@@ -1684,8 +1842,77 @@ async function saveActiveDoc(force = false) {
     }
   } finally {
     _saving = false;
-    if (isOpen()) renderAll();
+    if (isOpen()) {
+      if (needsFollowUp && _dirty && _doc?.writable) {
+        void saveActiveDoc(false);
+      } else {
+        renderAll();
+      }
+    }
   }
+}
+
+/**
+ * Creates a starter document from a template in 1 click inside the user's Documents / last-used folder.
+ * Falls back to the Create form if no default folder is known yet.
+ * @param {'doc' | 'sheet' | 'deck'} kind
+ * @param {string} templateId
+ * @param {string} defaultBaseName
+ */
+async function quickCreateFromTemplate(kind, templateId, defaultBaseName) {
+  if (!canCreateDocs() || _saving) return;
+  const folder = resolveDefaultFolder();
+  if (!folder) {
+    startCreate(kind);
+    if (_createForm) {
+      _createForm.templateId = templateId;
+      _createForm.blank = templateId === 'blank';
+      renderAll();
+    }
+    return;
+  }
+  const formatHint = kind === 'sheet' ? 'ksheet' : kind === 'deck' ? 'kdeck' : 'kdoc';
+  const createNow = async () => {
+    _saving = true;
+    _errorMsg = '';
+    renderAll();
+    try {
+      /** @type {Record<string, any>} */
+      const reqBody = {
+        folder,
+        name: defaultBaseName,
+        kind,
+        format_hint: formatHint,
+        blank: templateId === 'blank',
+      };
+      if (templateId) reqBody.template_id = templateId;
+      let created;
+      try {
+        created = await api.post('/api/docs/create', reqBody);
+      } catch (err) {
+        if (err && err.status === 409) {
+          const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+          created = await api.post('/api/docs/create', { ...reqBody, name: `${defaultBaseName}-${stamp}` });
+        } else {
+          throw err;
+        }
+      }
+      if (!isOpen()) return;
+      _createForm = null;
+      _pickerOpen = false;
+      _lastFolder = folder;
+      loadDocIntoState(created);
+      showToast(t('docapp.created_toast', 'Created {name}', { name: created.name }), 'success');
+    } catch (err) {
+      if (!isOpen()) return;
+      _errorMsg = (err && err.message) || t('docapp.create_failed', 'Could not create document.');
+    } finally {
+      _saving = false;
+      if (isOpen()) renderAll();
+    }
+  };
+  if (_view !== 'home') confirmDiscardIfDirty(() => void createNow());
+  else await createNow();
 }
 
 async function submitCreateForm() {
@@ -1811,7 +2038,7 @@ async function submitSaveAs(overwrite = false) {
         ),
         () => void submitSaveAs(true),
         () => {},
-        { confirmText: t('docapp.overwrite', 'Overwrite') }
+        { okText: t('docapp.overwrite', 'Overwrite') }
       );
       return;
     }
@@ -1836,7 +2063,7 @@ async function removeRecentEntry(path) {
   }
 }
 
-/** @param {'open' | 'folder'} [purpose] */
+/** @param {'open' | 'folder' | 'saveas'} [purpose] */
 async function openFilesPicker(purpose = 'open') {
   _pickerOpen = true;
   _pickerPurpose = purpose;
@@ -1955,10 +2182,11 @@ function exportActiveDocHtml() {
   if (!_doc || _doc.kind !== 'doc') return;
   const bodyHtml = renderDocMarkdown(_doc.content, { readOnly: true });
   const title = escapeHtml(_doc.name);
+  const lang = escapeHtml(activeLangCode());
   const docHtml = `${'<' + '!doctype html>'}
-<html lang="en">
+<html lang="${lang}">
 <head><meta charset="utf-8"><title>${title}</title>
-<style>:root{color-scheme:light dark;}body{font-family:system-ui,-apple-system,sans-serif;max-width:780px;margin:40px auto;padding:0 20px;line-height:1.65;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid color-mix(in srgb,currentColor 20%,transparent);padding:6px 10px;text-align:left;}pre{background:color-mix(in srgb,currentColor 6%,transparent);padding:12px;overflow:auto;}</style>
+<style>:root{color-scheme:light dark;}body{font-family:system-ui,-apple-system,sans-serif;max-width:780px;margin:40px auto;padding:0 20px;line-height:1.65;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid color-mix(in srgb,currentColor 20%,transparent);padding:6px 10px;text-align:left;}pre{background:color-mix(in srgb,currentColor 6%,transparent);padding:12px;overflow:auto;border-radius:6px;}code{background:color-mix(in srgb,currentColor 8%,transparent);padding:1px 4px;border-radius:4px;}blockquote{margin:16px 0;padding:8px 16px;border-left:3px solid color-mix(in srgb,currentColor 35%,transparent);opacity:0.9;}.docapp-callout{margin:16px 0;padding:12px 16px;border-left:4px solid currentColor;border-radius:6px;background:color-mix(in srgb,currentColor 6%,transparent);}.docapp-callout-title{font-weight:700;margin-bottom:4px;}.docapp-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:16px 0;}.docapp-col{min-width:0;}.docapp-task-list{list-style:none;padding-left:0;}.docapp-task-item{display:flex;align-items:center;gap:8px;margin:4px 0;}.docapp-md-img{max-width:100%;height:auto;border-radius:6px;}@media(max-width:640px){.docapp-cols{grid-template-columns:1fr;}}</style>
 </head>
 <body>${bodyHtml}</body>
 </html>`;
@@ -2223,10 +2451,19 @@ function sortActiveSheetByCol(ascending) {
   if (!_doc || _doc.kind !== 'sheet' || !_doc.writable) return;
   const cur = activeSheet();
   const startRow = cur.freeze_header ? 1 : 0;
-  if (cur.rows.length - startRow <= 1) return;
+  // Pin trailing summary/aggregate formula rows (e.g. Total =SUM(B2:B6)) at the bottom during sort.
+  let endRow = cur.rows.length;
+  while (endRow > startRow && cur.rows[endRow - 1].every((cell) => String(cell ?? '').trim() === '')) {
+    endRow -= 1;
+  }
+  let pinnedStart = endRow;
+  while (pinnedStart > startRow && isSummaryFormulaRow(cur.rows[pinnedStart - 1], pinnedStart - 1, startRow)) {
+    pinnedStart -= 1;
+  }
+  if (pinnedStart - startRow <= 1) return;
   pushUndo();
   const evaluated = evaluateActiveSheet();
-  const indexed = cur.rows.slice(startRow).map((row, offset) => {
+  const indexed = cur.rows.slice(startRow, pinnedStart).map((row, offset) => {
     const origIdx = startRow + offset;
     const ev = evaluated[origIdx]?.[_selCol];
     return { origIdx, row, sortVal: ev ? ev.value : (row[_selCol] ?? '') };
@@ -2248,15 +2485,9 @@ function sortActiveSheetByCol(ascending) {
     return ascending ? cmp : -cmp;
   });
 
-  // Remap cell formats so every moved cell keeps its formatting
+  // Remap cell formats and formula references so moved rows keep formatting and valid formulas
   /** @type {Record<string, CellFormat>} */
   const remapped = {};
-  if (cur.freeze_header) {
-    for (const [k, v] of Object.entries(cur.formats)) {
-      const [rStr] = k.split(':');
-      if (parseInt(rStr, 10) === 0) remapped[k] = v;
-    }
-  }
   const origToNew = new Map();
   indexed.forEach((entry, idx) => {
     origToNew.set(entry.origIdx, startRow + idx);
@@ -2264,12 +2495,33 @@ function sortActiveSheetByCol(ascending) {
   for (const [k, v] of Object.entries(cur.formats)) {
     const [rStr, cStr] = k.split(':');
     const r = parseInt(rStr, 10);
-    if (r >= startRow && origToNew.has(r)) {
+    if (r < startRow || r >= pinnedStart) {
+      remapped[k] = v;
+    } else if (origToNew.has(r)) {
       remapped[`${origToNew.get(r)}:${cStr}`] = v;
     }
   }
 
-  cur.rows = [...cur.rows.slice(0, startRow), ...indexed.map((e) => e.row)];
+  const targetName = cur.name;
+  const sortedRows = indexed.map((e) =>
+    e.row.map((cell) =>
+      String(cell ?? '').startsWith('=')
+        ? rewriteFormulaForRowRemap(String(cell), origToNew, targetName, targetName)
+        : cell
+    )
+  );
+  cur.rows = [...cur.rows.slice(0, startRow), ...sortedRows, ...cur.rows.slice(pinnedStart)];
+  for (const tab of _sheets) {
+    for (let r = 0; r < tab.rows.length; r += 1) {
+      if (tab === cur && r >= startRow && r < pinnedStart) continue;
+      for (let c = 0; c < tab.rows[r].length; c += 1) {
+        const val = String(tab.rows[r][c] ?? '');
+        if (val.startsWith('=')) {
+          tab.rows[r][c] = rewriteFormulaForRowRemap(val, origToNew, targetName, tab.name);
+        }
+      }
+    }
+  }
   cur.formats = remapped;
   _sheetRows = cur.rows;
   _dirty = true;
@@ -2303,27 +2555,46 @@ function remapFormatsAfterColDelete(formats, deletedCol) {
 
 function importCsvIntoActiveSheet(text, fileName = '') {
   if (!_doc || _doc.kind !== 'sheet' || !_doc.writable) return;
-  const delim = fileName.toLowerCase().endsWith('.tsv') ? '\t' : ',';
+  const delim = fileName.toLowerCase().endsWith('.tsv') ? '\t' : 'auto';
   const parsed = parseCsvText(text, delim);
   if (!parsed.length) {
     showToast(t('docapp.import_csv_empty', 'The selected CSV file is empty.'), 'error');
     return;
   }
-  pushUndo();
+  const applyImport = () => {
+    pushUndo();
+    const cur = activeSheet();
+    cur.rows = parsed;
+    cur.formats = {};
+    _sheetRows = cur.rows;
+    _selRow = 0;
+    _selCol = 0;
+    _editingCell = false;
+    _dirty = true;
+    scheduleDraftSave();
+    renderAll();
+    showToast(
+      t('docapp.imported_csv', 'Imported {rows, plural, one {# row} other {# rows}} from CSV', { rows: parsed.length }),
+      'success'
+    );
+  };
   const cur = activeSheet();
-  cur.rows = parsed;
-  cur.formats = {};
-  _sheetRows = cur.rows;
-  _selRow = 0;
-  _selCol = 0;
-  _editingCell = false;
-  _dirty = true;
-  scheduleDraftSave();
-  renderAll();
-  showToast(
-    t('docapp.imported_csv', 'Imported {rows, plural, one {# row} other {# rows}} from CSV', { rows: parsed.length }),
-    'success'
-  );
+  const hasExistingData = cur.rows.some((row) => row.some((cell) => String(cell ?? '').trim() !== ''));
+  if (hasExistingData) {
+    showDangerConfirm(
+      t('docapp.import_csv_confirm_title', 'Replace active sheet with CSV?'),
+      t(
+        'docapp.import_csv_confirm_msg',
+        'Importing "{name}" will replace all cells in the current sheet. You can undo this change before saving.',
+        { name: fileName || 'CSV' }
+      ),
+      applyImport,
+      () => {},
+      { okText: t('docapp.import_csv_replace', 'Replace sheet') }
+    );
+    return;
+  }
+  applyImport();
 }
 
 function addSheetTab() {
@@ -2402,8 +2673,19 @@ function commitSheetTabRename() {
     renderAll();
     return;
   }
+  const oldName = _sheets[idx].name;
   pushUndo();
   _sheets[idx].name = trimmed;
+  for (const tab of _sheets) {
+    for (let r = 0; r < tab.rows.length; r += 1) {
+      for (let c = 0; c < tab.rows[r].length; c += 1) {
+        const val = String(tab.rows[r][c] ?? '');
+        if (val.startsWith('=')) {
+          tab.rows[r][c] = rewriteFormulaForSheetRename(val, oldName, trimmed);
+        }
+      }
+    }
+  }
   _dirty = true;
   scheduleDraftSave();
   renderAll();
@@ -2523,9 +2805,13 @@ function renderEngineCard() {
           <span>${statusLine}</span>
         </div>
         ${detailLine ? html`<span>${detailLine}</span>` : raw('')}
-        <button type="button" class="docapp-engine-link" data-docapp-act="open-engine" title="${actionTitle}">
-          ${actionLabel}
-        </button>
+        ${
+          canOpen('apps', currentUser())
+            ? html`<button type="button" class="docapp-engine-link" data-docapp-act="open-engine" title="${actionTitle}">
+                ${actionLabel}
+              </button>`
+            : raw('')
+        }
       </div>
     </div>
   `;
@@ -2540,9 +2826,13 @@ function renderSidebar() {
   };
   const newBtnClass = _createForm ? 'docapp-new-btn is-secondary' : 'docapp-new-btn';
 
+  const allowCreate = canCreateDocs();
+
   return html`
     <aside class="docapp-sidebar" aria-label="${t('docapp.sidebar_label', 'Docs navigation')}">
-      <div class="docapp-new-wrap">
+      ${
+        allowCreate
+          ? html`<div class="docapp-new-wrap">
         <button
           type="button"
           class="${newBtnClass}"
@@ -2551,7 +2841,9 @@ function renderSidebar() {
         >
           ${svgIcon('plus')}
           <span>${t('docapp.new_btn', 'New')}</span>
-        </button>
+        </button>`
+          : raw('<div class="docapp-new-wrap" hidden>')
+      }
         ${
           _newMenuOpen
             ? html`
@@ -2792,15 +3084,16 @@ function renderCreatePanel() {
 function renderFilesPicker() {
   if (!_pickerOpen) return raw('');
   const parentPath = _pickerPath.includes('/') ? _pickerPath.replace(/\/+$/, '').replace(/\/[^/]+$/, '') || '/' : '';
+  const pickingFolder = _pickerPurpose === 'folder' || _pickerPurpose === 'saveas';
   const visibleEntries = _pickerEntries.filter((e) =>
-    _pickerPurpose === 'folder' ? e.is_dir : e.is_dir || isSupportedDocName(e.name)
+    pickingFolder ? e.is_dir : e.is_dir || isSupportedDocName(e.name)
   );
   return html`
     <section class="docapp-panel" aria-label="${t('docapp.picker_title', 'Browse Files')}">
       <div class="docapp-panel-head">
         <h2 class="docapp-panel-title">
           ${
-            _pickerPurpose === 'folder'
+            pickingFolder
               ? t('docapp.pick_folder_title', 'Choose destination folder')
               : t('docapp.pick_file_title', 'Open from Files')
           }
@@ -2832,7 +3125,7 @@ function renderFilesPicker() {
         ${_pickerPath ? html`<span class="docapp-path-chip">${_pickerPath}</span>` : raw('')}
         <span class="docapp-spacer"></span>
         ${
-          _pickerPurpose === 'folder' && _pickerPath
+          pickingFolder && _pickerPath
             ? html`<button type="button" class="docapp-btn is-primary" data-docapp-select-folder="${_pickerPath}">
               ${t('docapp.use_this_folder', 'Use this folder')}
             </button>`
@@ -2892,8 +3185,12 @@ function renderLibraryItems() {
         <p class="docapp-empty-sub">
           ${t('docapp.recent_empty', 'No recent documents yet. Create a new file above or open one from Files.')}
         </p>
-        <div class="docapp-quick-grid">
-          <button type="button" class="docapp-quick-card" data-docapp-new="doc">
+        ${
+          canCreateDocs()
+            ? html`<div class="docapp-quick-grid">
+          <button type="button" class="docapp-quick-card" data-docapp-new="doc">`
+            : raw('<div class="docapp-quick-grid" hidden>')
+        }
             <span class="docapp-quick-card-head">
               <span class="docapp-kind-icon is-doc" aria-hidden="true">${svgIcon('doc', 'docapp-svg-sm')}</span>
               <span class="docapp-quick-card-title">${t('docapp.new_doc', 'New Document')}</span>
@@ -3071,11 +3368,38 @@ function renderHome() {
         ${svgIcon('folder', 'docapp-svg-sm')}
         <span>${t('docapp.open_from_files', 'Open from Files')}</span>
       </button>
-      <button type="button" class="docapp-btn is-primary docapp-phone-new" data-docapp-act="phone-new">
-        ${svgIcon('plus', 'docapp-svg-sm')}
-        <span>${t('docapp.new_short', 'New')}</span>
-      </button>
+      ${
+        canCreateDocs()
+          ? html`<button type="button" class="docapp-btn is-primary docapp-phone-new" data-docapp-act="phone-new">
+              ${svgIcon('plus', 'docapp-svg-sm')}
+              <span>${t('docapp.new_short', 'New')}</span>
+            </button>`
+          : raw('')
+      }
     </header>
+    ${
+      canCreateDocs() && !_createForm && !_pickerOpen
+        ? html`<div class="docapp-quick-tpl-bar" role="group" aria-label="${t('docapp.quick_start_label', 'Quick start')}">
+            <span class="docapp-quick-tpl-label">${t('docapp.quick_start_label', 'Quick start')}</span>
+            <button type="button" class="docapp-btn is-ghost" data-docapp-quick-tpl="doc:blank">
+              ${svgIcon('doc', 'docapp-svg-sm')}
+              <span>${t('docapp.tpl_blank_title', 'Blank Document')}</span>
+            </button>
+            <button type="button" class="docapp-btn is-ghost" data-docapp-quick-tpl="doc:meeting_notes">
+              ${svgIcon('doc', 'docapp-svg-sm')}
+              <span>${t('docapp.tpl_meeting_notes_title', 'Meeting Notes')}</span>
+            </button>
+            <button type="button" class="docapp-btn is-ghost" data-docapp-quick-tpl="sheet:household_budget">
+              ${svgIcon('sheet', 'docapp-svg-sm')}
+              <span>${t('docapp.tpl_household_budget_title', 'Household Budget')}</span>
+            </button>
+            <button type="button" class="docapp-btn is-ghost" data-docapp-quick-tpl="deck:project_update">
+              ${svgIcon('deck', 'docapp-svg-sm')}
+              <span>${t('docapp.tpl_project_update_title', 'Project Update')}</span>
+            </button>
+          </div>`
+        : raw('')
+    }
 
     <div class="docapp-chips-row" role="group" aria-label="${t('docapp.filter_label', 'Filter by type')}">
       <button
@@ -3337,6 +3661,20 @@ function renderStudioBar() {
       }
 
       <div class="docapp-studio-actions">
+        ${
+          canOpen('links', currentUser()) && _doc.path
+            ? html`<button
+                type="button"
+                class="docapp-btn"
+                data-docapp-act="share-doc"
+                data-mobile-overflow="1"
+                title="${t('docapp.share_btn', 'Share')}"
+              >
+                ${svgIcon('share', 'docapp-svg-sm')}
+                <span>${t('docapp.share_btn', 'Share')}</span>
+              </button>`
+            : raw('')
+        }
         <button
           type="button"
           class="docapp-btn"
@@ -3515,13 +3853,24 @@ function renderInspector() {
                   required
                 />
                 <label class="docapp-label" for="docapp-saveas-folder">${t('docapp.save_folder', 'Folder path')}</label>
-                <input
-                  id="docapp-saveas-folder"
-                  class="docapp-input"
-                  type="text"
-                  value="${_saveAsFolder}"
-                  required
-                />
+                <div class="docapp-saveas-folder-row">
+                  <input
+                    id="docapp-saveas-folder"
+                    class="docapp-input"
+                    type="text"
+                    value="${_saveAsFolder}"
+                    required
+                  />
+                  <button
+                    type="button"
+                    class="docapp-btn"
+                    data-docapp-act="pick-saveas-folder"
+                    title="${t('docapp.browse_folder', 'Choose folder')}"
+                  >
+                    ${svgIcon('folder', 'docapp-svg-sm')}
+                    <span>${t('docapp.browse_folder', 'Choose folder')}</span>
+                  </button>
+                </div>
                 <div class="docapp-insp-form-row">
                   <button
                     type="submit"
@@ -4436,7 +4785,7 @@ function renderAll() {
     shell.innerHTML = html`
       <div class="${frameCls}">
         ${renderSidebar()}
-        <main class="docapp-main">
+        <main id="docapp-main" class="docapp-main">
           ${banners}
           ${renderHome()}
         </main>
@@ -4456,7 +4805,7 @@ function renderAll() {
   shell.innerHTML = html`
     <div class="${frameCls}">
       ${renderSidebar()}
-      <main class="docapp-main">
+      <main id="docapp-main" class="docapp-main">
         ${renderStudioBar()}
         ${banners}
         <div class="docapp-studio-body">
@@ -4587,7 +4936,7 @@ function goHome(force = false) {
         goHome(true);
       },
       () => {},
-      { confirmText: t('docapp.discard_btn', 'Discard') }
+      { okText: t('docapp.discard_btn', 'Discard') }
     );
     return;
   }
@@ -4633,7 +4982,7 @@ function confirmDiscardIfDirty(onProceed) {
         onProceed();
       },
       () => {},
-      { confirmText: t('docapp.discard_btn', 'Discard') }
+      { okText: t('docapp.discard_btn', 'Discard') }
     );
     return;
   }
@@ -4660,8 +5009,9 @@ function exitEditorToHomeState() {
 }
 
 function startCreate(kind) {
+  if (!canCreateDocs()) return;
   const applyCreate = async () => {
-    const defaultFolder = _pickerPath || _pickerRoots[0]?.path || '';
+    const defaultFolder = resolveDefaultFolder();
     const defaultFmt = kind === 'sheet' ? 'ksheet' : kind === 'deck' ? 'kdeck' : 'kdoc';
     if (_view !== 'home') exitEditorToHomeState();
     _createForm = {
@@ -4710,6 +5060,24 @@ function bindEvents(win) {
       e.stopPropagation();
       const p = rmRecentEl.getAttribute('data-docapp-remove-recent') || '';
       if (p) await removeRecentEntry(p);
+      return;
+    }
+
+    const quickTplEl = target.closest('[data-docapp-quick-tpl]');
+    if (quickTplEl) {
+      const spec = quickTplEl.getAttribute('data-docapp-quick-tpl') || '';
+      const [qKind, qTpl] = spec.split(':');
+      if (qKind === 'doc' || qKind === 'sheet' || qKind === 'deck') {
+        const defaultName =
+          qTpl === 'meeting_notes'
+            ? t('docapp.tpl_meeting_notes_title', 'Meeting Notes')
+            : qTpl === 'household_budget'
+              ? t('docapp.tpl_household_budget_title', 'Household Budget')
+              : qTpl === 'project_update'
+                ? t('docapp.tpl_project_update_title', 'Project Update')
+                : t('docapp.untitled_doc', 'Untitled Document');
+        await quickCreateFromTemplate(qKind, qTpl || 'blank', defaultName);
+      }
       return;
     }
 
@@ -4775,7 +5143,14 @@ function bindEvents(win) {
     const selFolderEl = target.closest('[data-docapp-select-folder]');
     if (selFolderEl) {
       const p = selFolderEl.getAttribute('data-docapp-select-folder') || '';
-      if (_createForm && p) _createForm.folder = p;
+      if (p) {
+        _lastFolder = p;
+        if (_pickerPurpose === 'saveas') {
+          _saveAsFolder = p;
+        } else if (_createForm) {
+          _createForm.folder = p;
+        }
+      }
       _pickerOpen = false;
       renderAll();
       return;
@@ -4832,6 +5207,7 @@ function bindEvents(win) {
       if (_selRow === r && _selCol === c && _doc?.writable) {
         _preEditCellVal = activeSheet().rows[r]?.[c] ?? '';
         _preEditDirty = _dirty;
+        _preEditUndoLen = _undoStack.length;
         _editingCell = true;
       } else {
         _selRow = r;
@@ -4876,10 +5252,22 @@ function bindEvents(win) {
         _dirty = true;
         scheduleDraftSave();
       } else if (sAct === 'del-row' && cur.rows.length > 1) {
+        const deletedRow = _selRow;
+        const targetName = cur.name;
         pushUndo();
-        cur.rows.splice(_selRow, 1);
-        cur.formats = remapFormatsAfterRowDelete(cur.formats, _selRow);
-        _selRow = Math.min(_selRow, cur.rows.length - 1);
+        cur.rows.splice(deletedRow, 1);
+        for (const tab of _sheets) {
+          for (let r = 0; r < tab.rows.length; r += 1) {
+            for (let c = 0; c < tab.rows[r].length; c += 1) {
+              const val = String(tab.rows[r][c] ?? '');
+              if (val.startsWith('=')) {
+                tab.rows[r][c] = rewriteFormulaForRowDelete(val, deletedRow, targetName, tab.name);
+              }
+            }
+          }
+        }
+        cur.formats = remapFormatsAfterRowDelete(cur.formats, deletedRow);
+        _selRow = Math.min(deletedRow, cur.rows.length - 1);
         _dirty = true;
         scheduleDraftSave();
       } else if (sAct === 'add-col') {
@@ -4888,10 +5276,22 @@ function bindEvents(win) {
         _dirty = true;
         scheduleDraftSave();
       } else if (sAct === 'del-col' && cols > 1) {
+        const deletedCol = _selCol;
+        const targetName = cur.name;
         pushUndo();
-        for (const r of cur.rows) r.splice(_selCol, 1);
-        cur.formats = remapFormatsAfterColDelete(cur.formats, _selCol);
-        _selCol = Math.min(_selCol, cols - 2);
+        for (const r of cur.rows) r.splice(deletedCol, 1);
+        for (const tab of _sheets) {
+          for (let r = 0; r < tab.rows.length; r += 1) {
+            for (let c = 0; c < tab.rows[r].length; c += 1) {
+              const val = String(tab.rows[r][c] ?? '');
+              if (val.startsWith('=')) {
+                tab.rows[r][c] = rewriteFormulaForColDelete(val, deletedCol, targetName, tab.name);
+              }
+            }
+          }
+        }
+        cur.formats = remapFormatsAfterColDelete(cur.formats, deletedCol);
+        _selCol = Math.min(deletedCol, cols - 2);
         _dirty = true;
         scheduleDraftSave();
       } else if (sAct === 'freeze') {
@@ -5031,7 +5431,7 @@ function bindEvents(win) {
         ),
         () => void restoreSnapshotVersion(vid, true),
         () => {},
-        { confirmText: t('docapp.restore_replace', 'Replace') }
+        { okText: t('docapp.restore_replace', 'Replace') }
       );
       return;
     }
@@ -5099,6 +5499,30 @@ function bindEvents(win) {
       };
       if (_view !== 'home') confirmDiscardIfDirty(() => void goOpenPicker());
       else await goOpenPicker();
+    } else if (act === 'share-doc' && _doc?.path && canOpen('links', currentUser())) {
+      const shareBtn = target.closest('[data-docapp-act="share-doc"]');
+      const openShare = /** @type {any} */ (window).openShareLinkModal;
+      if (typeof openShare === 'function') {
+        openShare(_doc.path, _doc.name, shareBtn);
+      } else {
+        void import('../fm-share-dialog.js')
+          .then((m) => m.openShareLinkModal?.(_doc?.path, _doc?.name, shareBtn))
+          .catch(() => {});
+      }
+    } else if (act === 'pick-saveas-folder') {
+      const start = _saveAsFolder || resolveDefaultFolder() || '/mnt/user/';
+      const browse = /** @type {any} */ (window).openFolderBrowser;
+      if (typeof browse === 'function') {
+        browse(start, (/** @type {string} */ picked) => {
+          if (!picked || !isOpen()) return;
+          _saveAsFolder = picked;
+          _lastFolder = picked;
+          const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-saveas-folder'));
+          if (inp) inp.value = picked;
+        });
+      } else {
+        await openFilesPicker('saveas');
+      }
     } else if (act === 'pick-folder') await openFilesPicker('folder');
     else if (act === 'close-picker') {
       _pickerOpen = false;
@@ -5225,6 +5649,7 @@ function bindEvents(win) {
     } else if (el.id === 'docapp-doc-textarea' && _doc) {
       maybePushTypingUndo();
       _doc.content = el.value;
+      _editSeq += 1;
       _dirty = true;
       const preview = win.querySelector('.docapp-preview-pane');
       if (preview) preview.innerHTML = renderDocMarkdown(_doc.content, { readOnly: !_doc.writable });
@@ -5232,6 +5657,7 @@ function bindEvents(win) {
     } else if (el.id === 'docapp-slide-textarea' && _doc) {
       maybePushTypingUndo();
       _slides[_slideIdx] = el.value;
+      _editSeq += 1;
       _dirty = true;
       const { body, notes } = splitSlideNotes(el.value);
       const canvas = win.querySelector('.docapp-slide-canvas');
@@ -5244,6 +5670,7 @@ function bindEvents(win) {
       const { body } = splitSlideNotes(_slides[_slideIdx] ?? '');
       const combined = combineSlideNotes(body, el.value);
       _slides[_slideIdx] = combined;
+      _editSeq += 1;
       _dirty = true;
       const slideTa = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('docapp-slide-textarea'));
       if (slideTa && slideTa.value !== combined) slideTa.value = combined;
@@ -5258,6 +5685,8 @@ function bindEvents(win) {
       const r = parseInt(el.getAttribute('data-cell-r') || '0', 10) || 0;
       const c = parseInt(el.getAttribute('data-cell-c') || '0', 10) || 0;
       updateSheetCell(r, c, el.value);
+      const fx = /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-fx-input'));
+      if (fx && fx.value !== el.value) fx.value = el.value;
       syncDirtyUi(win);
     }
   });
@@ -5446,6 +5875,7 @@ function bindEvents(win) {
         const curSheet = activeSheet();
         if (curSheet.rows[_selRow]) curSheet.rows[_selRow][_selCol] = _preEditCellVal;
         _dirty = _preEditDirty;
+        if (_undoStack.length > _preEditUndoLen) _undoStack.length = _preEditUndoLen;
         _editingCell = false;
         renderAll();
         focusSelectedSheetCell(win);
@@ -5498,6 +5928,7 @@ function bindEvents(win) {
         e.preventDefault();
         _preEditCellVal = cur.rows[_selRow]?.[_selCol] ?? '';
         _preEditDirty = _dirty;
+        _preEditUndoLen = _undoStack.length;
         _editingCell = true;
         renderAll();
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && _doc.writable) {
@@ -5511,6 +5942,7 @@ function bindEvents(win) {
         e.preventDefault();
         _preEditCellVal = cur.rows[_selRow]?.[_selCol] ?? '';
         _preEditDirty = _dirty;
+        _preEditUndoLen = _undoStack.length;
         pushUndo();
         updateSheetCell(_selRow, _selCol, e.key);
         _editingCell = true;
@@ -5526,13 +5958,16 @@ function bindEvents(win) {
  * Opens the Docs Office Suite window. Refuses silently when the current role cannot open 'docs'.
  * @param {{ path?: string } | string | null} [opts]
  */
+KibotoEventBus.on('auth:logout', () => closeDocsApp(true));
+
 export async function openDocsApp(opts = null) {
   const user = currentUser();
   if (!user || !canOpen('docs', user)) return;
+  const alreadyOpen = isOpen();
   if (isPhoneLayout() && _docMode === 'split') _docMode = 'edit';
   showWindow();
   const path = typeof opts === 'string' ? opts : opts?.path || '';
-  if (!path && peekPendingAppState(DOCK_ID)) {
+  if (!path && !alreadyOpen && peekPendingAppState(DOCK_ID)) {
     const pending = peekPendingAppState(DOCK_ID);
     if (pending?.snap?.view === 'editor' && pending?.snap?.path) {
       await applyPendingAppState(DOCK_ID);
@@ -5545,19 +5980,32 @@ export async function openDocsApp(opts = null) {
     return;
   }
   if (path) {
-    await openFilePath(path);
-    if (isOpen() && _engine === null) {
-      try {
-        const engineRes = await api.get('/api/docs/engine');
-        if (isOpen() && engineRes && typeof engineRes === 'object' && 'installed' in engineRes) {
-          _engine = engineRes;
-          renderAll();
+    if (alreadyOpen && _doc && _doc.path === path && _view === 'editor') {
+      return;
+    }
+    const doOpenPath = async () => {
+      await openFilePath(path);
+      if (isOpen() && _engine === null) {
+        try {
+          const engineRes = await api.get('/api/docs/engine');
+          if (isOpen() && engineRes && typeof engineRes === 'object' && 'installed' in engineRes) {
+            _engine = engineRes;
+            renderAll();
+          }
+        } catch {
+          // Optional engine detection failure stays quiet
         }
-      } catch {
-        // Optional engine detection failure stays quiet
       }
+    };
+    if (alreadyOpen && _dirty && _doc && _doc.path !== path) {
+      confirmDiscardIfDirty(() => void doOpenPath());
+    } else {
+      await doOpenPath();
     }
   } else {
+    if (alreadyOpen && _view === 'editor' && _doc) {
+      return;
+    }
     _view = 'home';
     _sidebarCollapsed = false;
     await fetchHomeData();

@@ -86,6 +86,8 @@ class NoteDuplicate(BaseModel):
 def _who_or_403(principal: AuthenticatedPrincipal) -> cs.Who:
     refuse_unless_person(principal)
     who = cs.who_of(principal)
+    if str(getattr(principal, "role_id", "") or "").strip().lower() == "auditor":
+        who = cs.Who(who.uid, "auditor", False)
     if not who.uid or who.kind == "guest":
         raise HTTPException(status_code=403, detail="Guests do not have access to Notes.")
     return who
@@ -97,7 +99,7 @@ def who_or_403(principal: AuthenticatedPrincipal) -> cs.Who:
 
 
 def _map_refused(exc: ns.Refused) -> HTTPException | ApiError:
-    if exc.status in (409, 413, 507):
+    if exc.status in (409, 413, 423, 507):
         return ApiError(exc.status, exc.message or "Request refused.", exc.code or "notes_error")
     if exc.status in (400, 403, 404):
         return HTTPException(status_code=exc.status, detail=exc.message or "Request refused.")
