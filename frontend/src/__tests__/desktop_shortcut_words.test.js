@@ -15,8 +15,13 @@ vi.mock('../i18n.js', async (importOriginal) => ({
 }));
 
 const { loadTexts } = await import('../i18n.js');
-const { openAddDesktopShortcutModal, closeAddDesktopShortcutModal, _resetShortcutsForTesting, SYSTEM_SHORTCUTS } =
-  await import('../components/desktop-shortcuts.js');
+const {
+  openAddDesktopShortcutModal,
+  closeAddDesktopShortcutModal,
+  _resetShortcutsForTesting,
+  SYSTEM_SHORTCUTS,
+  allShortcuts,
+} = await import('../components/desktop-shortcuts.js');
 const { initDesktopContextMenu, showDesktopContextMenu, _resetDesktopContextMenuForTesting } =
   await import('../components/desktop-context-menu.js');
 const { keysListHtml } = await import('../components/fm-keys.js');
@@ -47,7 +52,7 @@ describe('Add a desktop shortcut in the reader’s language', () => {
     await vi.waitFor(() => expect(pane.style.visibility).toBe(''));
     expect(loadTexts).toHaveBeenCalledWith('dskdesc');
     const shown = cards();
-    expect(shown.map((c) => c.id)).toEqual(SYSTEM_SHORTCUTS.map((s) => s.id));
+    expect(shown.map((c) => c.id)).toEqual(allShortcuts().map((s) => s.id));
     for (const c of shown) {
       expect(c.desc).not.toBe('');
       expect(c.button).toBe('de:ui.add_to_desktop');

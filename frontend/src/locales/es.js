@@ -5589,6 +5589,8 @@ export default {
   "dskdesc.security": "Revisión de seguridad, reglas de acceso, claves y cortafuegos.",
   "dskdesc.b_security": "Acceso",
   "dskdesc.alerts": "Adónde van los avisos (correo, Discord, Telegram, ntfy) y cuándo.",
+  "dskdesc.app_shortcut": "Abre esta aplicación directamente desde el escritorio",
+  "dskdesc.b_app": "App",
   "dskdesc.b_alerts": "Avisos",
   "dskdesc.url_hint": "http://homeassistant.local:8123 o https://…",
   "ds.icon": "Icono",

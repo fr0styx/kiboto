@@ -5589,6 +5589,8 @@ export default {
   "dskdesc.security": "安全检查、登录规则、应用密钥和防火墙。",
   "dskdesc.b_security": "登录",
   "dskdesc.alerts": "提醒发往哪里（电子邮件、Discord、Telegram、ntfy）以及何时发送。",
+  "dskdesc.app_shortcut": "直接从桌面打开此应用",
+  "dskdesc.b_app": "应用",
   "dskdesc.b_alerts": "提醒",
   "dskdesc.url_hint": "http://homeassistant.local:8123 或 https://…",
   "ds.icon": "图标",

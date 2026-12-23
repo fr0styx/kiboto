@@ -6,7 +6,7 @@ import { serverSaid } from '../server-text.js';
 import { showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { canOpen, currentUser } from '../route-access.js';
-import { fileAppActions, isOfficeFile, openFileInApp } from './fm-file-apps.js';
+import { fileAppActions, isOfficeFile, openFileInApp, renderOfficePreviewCard } from './fm-file-apps.js';
 
 import { formatBytes } from '../format.js';
 import { ICONS, isImageName, isPreviewableName, loadFolderGallery, renderMarkdown } from './viewer-kit.js';
@@ -556,26 +556,15 @@ async function loadCurrentItem() {
             ?.toUpperCase() || '';
         const canDocs = canOpen('docs', user);
         metaEl.textContent = `${t('ql.office_kind', '{ext} document', { ext })}${szStr}`;
-        bodyEl.innerHTML = `
-          <div class="qlv-col-muted">
-            <div class="qlv-fs36">📄</div>
-            <span>${escapeHtml(t('ql.office_msg', 'Open this Office file in Docs to view or edit it, or download a copy.'))}</span>
-            <div class="quicklook-btn-group">
-              ${
-                canDocs
-                  ? `<button type="button" class="btn-pill-toggle is-primary" data-ql-office="docs">${escapeHtml(t('fmmenu.open_docs', 'Open in Docs'))}</button>`
-                  : ''
-              }
-              <button type="button" class="btn-pill-toggle" data-ql-office="download">${escapeHtml(t('preview.download', 'Download'))}</button>
-            </div>
-          </div>
-        `;
-        bodyEl.querySelector('[data-ql-office="docs"]')?.addEventListener('click', () => {
-          const targetPath = _currentPath;
-          closeFilePreviewModal();
-          if (targetPath) openFileInApp('open-docs', targetPath);
+        renderOfficePreviewCard(bodyEl, {
+          canDocs,
+          onOpenDocs: () => {
+            const targetPath = _currentPath;
+            closeFilePreviewModal();
+            if (targetPath) openFileInApp('open-docs', targetPath);
+          },
+          onDownload: () => triggerDownload(),
         });
-        bodyEl.querySelector('[data-ql-office="download"]')?.addEventListener('click', () => triggerDownload());
       } else if (res.type === 'hex' && isArchiveName(_currentName)) {
         // an archive is no hex dump to read: say what it is and what to do with it (SET-28)
         metaEl.textContent = `${t('ql.archive_kind', 'Archive')}${szStr}`;

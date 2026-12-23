@@ -188,11 +188,17 @@ function derivedAppShortcuts() {
     icon: a.icon,
     svg: true,
     color: 'var(--kb-text-accent)',
+    get desc() {
+      return t('dskdesc.app_shortcut', 'Open this app straight from your desktop');
+    },
+    get badge() {
+      return t('dskdesc.b_app', 'App');
+    },
   }));
 }
 
 /** @returns {Array<Record<string, any>>} */
-function allShortcuts() {
+export function allShortcuts() {
   return [...SYSTEM_SHORTCUTS, ...derivedAppShortcuts()];
 }
 
@@ -729,7 +735,7 @@ function renderSystemShortcutsList(overlay) {
     .map((s) => {
       const isActive = activeIds.has(s.id);
       const words = _words?.shortcutWords(s.id);
-      const desc = words?.desc || '';
+      const desc = words?.desc || s.desc || '';
       const badge = words?.badge || s.badge || '';
       return `
       <div class="shortcut-system-card asd-card">

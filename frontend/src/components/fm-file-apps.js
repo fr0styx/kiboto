@@ -5,6 +5,7 @@
  */
 import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
+import { html } from '../html.js';
 import { canOpen, currentUser } from '../route-access.js';
 
 export const DOCS_NATIVE_RE = /\.(kdoc\.md|kdeck\.md|ksheet\.json|csv|tsv)$/i;
@@ -120,4 +121,32 @@ export function openFileInApp(act, path) {
     return true;
   }
   return false;
+}
+
+/**
+ * Renders the Office document preview card inside QuickLook instead of a raw hex dump.
+ * @param {HTMLElement} bodyEl
+ * @param {{ canDocs: boolean, onOpenDocs: () => void, onDownload: () => void }} opts
+ */
+export function renderOfficePreviewCard(bodyEl, { canDocs, onOpenDocs, onDownload }) {
+  const msg = t('ql.office_msg', 'Open this Office file in Docs to view or edit it, or download a copy.');
+  const openBtn = canDocs
+    ? html`<button type="button" class="btn-pill-toggle is-primary" data-ql-office="docs">
+        ${t('fmmenu.open_docs', 'Open in Docs')}
+      </button>`
+    : '';
+  bodyEl.innerHTML = html`
+    <div class="qlv-col-muted">
+      <svg class="ic qlv-fs36" aria-hidden="true"><use href="#i-docs"></use></svg>
+      <span>${msg}</span>
+      <div class="quicklook-btn-group">
+        ${openBtn}
+        <button type="button" class="btn-pill-toggle" data-ql-office="download">
+          ${t('preview.download', 'Download')}
+        </button>
+      </div>
+    </div>
+  `;
+  bodyEl.querySelector('[data-ql-office="docs"]')?.addEventListener('click', onOpenDocs);
+  bodyEl.querySelector('[data-ql-office="download"]')?.addEventListener('click', onDownload);
 }
