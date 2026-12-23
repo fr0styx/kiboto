@@ -560,6 +560,8 @@ Kib's Paperwork: a document moved with Move there (or in Files) shows at its new
 
 Kept start page: turning Keep Kiboto's start page off reaches every browser at its next visit.
 
+Storage: a btrfs pool on drives of different sizes shows the free space and size it really holds, and the new-pool sheet's space for drives of different sizes no longer says more than fits.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

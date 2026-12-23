@@ -9,31 +9,89 @@ import { html } from '../html.js';
 import { t } from '../i18n.js';
 import '../styles/pool-mixed-lazy.css'; // tokens only
 
+const MIB = 1024 * 1024;
+const GIB = 1024 * MIB;
+// copies of each piece kept on different drives; the striped kinds use every drive with room
+// (rounded to `step`, at least `least`), `off` of them for copies or parity (raid10: half)
+const COPIES = { raid1: 2, raid1c3: 3, raid1c4: 4 };
+const STRIPED = { raid10: [2, 2, 'half'], raid5: [2, 1, 1], raid6: [3, 1, 2] };
+
+/** Piece by piece on the drives with the most room, as btrfs fills the kinds that stripe. */
+function striped(room, least, step, off) {
+  let left = [...room];
+  const quantum = Math.max(left.reduce((a, b) => a + b, 0) / 4096, MIB);
+  let held = 0;
+  for (let n = 0; n < 200000; n++) {
+    left = left.filter((r) => r >= 1).sort((a, b) => b - a);
+    const width = left.length - (left.length % step);
+    if (width < least) break;
+    const data = off === 'half' ? width / 2 : width - Number(off);
+    let part = left[width - 1];
+    if (left.length > width) {
+      const gap = left[width - 1] - left[width];
+      part = gap > 0 ? gap : Math.min(part, quantum);
+    }
+    for (let i = 0; i < width; i++) left[i] -= part;
+    held += part * data;
+  }
+  return Math.floor(held);
+}
+
 /**
- * The space of a btrfs RAID1 pool on these drives (bytes): every block goes on two different drives, so
- * it holds min(total / 2, total - largest). `unused` is the part of the largest drive with no partner.
+ * Bytes of files that fit in `free` (each drive's unused bytes) with this btrfs data profile, when
+ * btrfs puts each piece on the drives with the most room: two copies need two different drives, so
+ * a two-copy pool holds min(total / 2, total - largest). null for a profile not known here.
  */
-export function mirrorSpace(sizes) {
+export function fits(profile, free) {
+  const room = (free || []).map((n) => Math.max(0, Number(n) || 0)).sort((a, b) => b - a);
+  const sum = (list) => list.reduce((a, b) => a + b, 0);
+  const kind = String(profile || '').toLowerCase();
+  if (kind === 'single' || kind === 'raid0') return sum(room);
+  if (kind === 'dup') return Math.floor(sum(room) / 2);
+  if (COPIES[kind]) {
+    const k = COPIES[kind];
+    if (room.filter((r) => r > 0).length < k) return 0;
+    return Math.floor(Math.min(...Array.from({ length: k }, (_, j) => sum(room.slice(j)) / (k - j))));
+  }
+  if (STRIPED[kind]) return striped(room, ...STRIPED[kind]);
+  return null;
+}
+
+/**
+ * The space a new btrfs pool on these drives gives (bytes): what fits after the first MiB of each
+ * drive, which btrfs never uses, and the pieces it makes at once for its own records (256 MiB, or
+ * 1 GiB on pools over 50 GiB, and 32 MiB), kept the same way as the files. `unused` is the part of
+ * the largest drive with no partner in a two-copy pool.
+ */
+export function poolSpace(profile, sizes) {
   const list = (sizes || []).map((n) => Number(n) || 0).filter((n) => n > 0);
   const total = list.reduce((a, b) => a + b, 0);
   const largest = list.length ? Math.max(...list) : 0;
-  if (list.length < 2) return { drives: list.length, total, largest, usable: 0, unused: 0 };
+  const own = (total > 50 * GIB ? GIB : 256 * MIB) + 32 * MIB;
+  const room = fits(
+    profile,
+    list.map((n) => n - MIB)
+  );
   const rest = total - largest;
   return {
     drives: list.length,
     total,
     largest,
-    usable: Math.min(Math.floor(total / 2), rest),
-    unused: Math.max(0, largest - rest),
+    usable: room ? Math.max(0, room - own) : 0,
+    unused: list.length < 2 ? 0 : Math.max(0, largest - rest),
   };
 }
 
-/** Drive-maker sizes (1 TB = 10^12 bytes), as on the drive's label: 12 TB, 1.5 TB, 500 GB. */
+/** The space of a btrfs RAID1 pool on these drives (bytes): every block goes on two different drives. */
+export function mirrorSpace(sizes) {
+  return poolSpace('raid1', sizes);
+}
+
+/** Drive-maker sizes (1 TB = 10^12 bytes), as on the drive's label: 12 TB, 1.5 TB, 500 GB, 2.4 GB. */
 export function sizeText(bytes) {
   const gb = (Number(bytes) || 0) / 1e9;
-  return gb >= 1000
-    ? `${formatNumber(gb / 1000, { maximumFractionDigits: 1 })} TB`
-    : `${formatNumber(Math.round(gb))} GB`;
+  if (gb >= 1000) return `${formatNumber(gb / 1000, { maximumFractionDigits: 1 })} TB`;
+  return gb < 10 ? `${formatNumber(gb, { maximumFractionDigits: 1 })} GB` : `${formatNumber(Math.round(gb))} GB`;
 }
 
 /** The sheet's words for the ticked drives' sizes: what the pool gives, or what is still missing. */

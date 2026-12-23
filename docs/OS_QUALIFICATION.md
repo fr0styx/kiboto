@@ -25,7 +25,7 @@ and the OS support scope in sync.
 
 | ID | Feature | Review team | Scope | Required evidence |
 | --- | --- | --- | --- | --- |
-| Q001 | Pools from drives of different sizes | Storage | Required | Grow a two-copy pool with unequal drives. Verify usable bytes, degraded reads and rebuild. |
+| Q001 | Pools from drives of different sizes | Storage | Required | Grow a two-copy pool with unequal drives. Verify usable bytes, degraded reads and rebuild. Fill a new pool of three unequal drives: the free space the pool page showed and the new-pool sheet's figure are both within a few percent of what it held. |
 | Q002 | Media pools: drives of any size with a safety drive (SnapRAID) | Storage | Preview | Remove the largest media drive and restore one missing file from parity. |
 | Q003 | Replace a failed drive from the app | Storage | Required | Interrupt a replacement, restart, resume and compare the recovered data with the original. |
 | Q004 | Copy a failing drive to a spare before it dies | Storage | Preview | Lose power while copying to a spare and confirm the source still boots or mounts. |
