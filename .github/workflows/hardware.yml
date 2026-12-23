@@ -56,17 +56,19 @@ jobs:
         run: /opt/kb-eval/bin/python scripts/vector_bench.py --chunks 100000 1000000 --tmp /results/tmp-vector
 
   chip:
-    # "Use the graphics chip": Quick Sync opens and the test clip goes through it (gpuchip-1). SKIP
-    # until the runner's Python has the amd64 image's PyAV and /dev/dri (docs/HARDWARE_RUNNER.md).
+    # "Use the graphics chip"'s one-clip test (H.264 and HEVC through *_qsv, vpp_qsv and h264_qsv) on
+    # the render node, in the FFmpeg and PyAV of the amd64 image built for this commit (fetched from
+    # the registry without Docker; docs/HARDWARE_RUNNER.md). A failed codec or no render node is red.
     needs: vector-bench
     if: always() && github.repository == 'fr0styx/kiboto' && github.ref == 'refs/heads/main'
     runs-on: [kiboto-hardware]
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Graphics chip (Quick Sync and the test clip)
-        run: /opt/kb-eval/bin/python scripts/hardware_chip_check.py
+      - name: Graphics chip (the test clip in this commit's image)
+        # the unpacked image stays in the results folder until the next image replaces it
+        run: /opt/kb-eval/bin/python scripts/hardware_chip_check.py --require-chip --tmp /results/tmp-chip
 
   ai-eval:
     # Search and answers on the model servers this install uses, read-only (AI-16)

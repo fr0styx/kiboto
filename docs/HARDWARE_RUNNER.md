@@ -18,11 +18,19 @@ Kiboto install runs five every night (`.github/workflows/hardware.yml`), in this
 3. **Vector index** (AI-18, `scripts/vector_bench.py`): search time (p95) and recall of the vector
    index at 100,000 and 1,000,000 made-up chunks, in a temporary database in the results folder;
    no model and no array disk.
-4. **Graphics chip** (gpuchip-1, `scripts/hardware_chip_check.py`): whether Quick Sync opens
-   (`HWDevice("qsv")`) and "Use the graphics chip"'s 5-second test clip goes through the chip
-   (decoded, resized and encoded there). It needs PyAV built with VA-API, which only the amd64 image
-   has (packaging/pyav), and an Intel render node: the runner image has the plain av wheel and no
-   `/dev/dri`, so it says SKIP until its Python is the image's and the render node is passed in.
+4. **Graphics chip** (gpuchip-1, `scripts/hardware_chip_check.py`): "Use the graphics chip"'s
+   one-clip test on the machine's Intel render node: a 5-second clip, once as H.264 and once as HEVC,
+   decoded on the chip (`h264_qsv`, `hevc_qsv`), resized there (`vpp_qsv`) and encoded there
+   (`h264_qsv`), then checked for frame count, size and brightness. It needs FFmpeg and PyAV built
+   with VA-API, which only the amd64 image has (packaging/pyav), so the check fetches the amd64
+   image built for the commit under test from the registry (`scripts/image_rootfs.py`: its `sha-`
+   tag, its revision label checked, each layer checked against its digest, without Docker) and runs
+   the test in that image's own Python, FFmpeg and PyAV, started through the image's dynamic loader.
+   Only the libraries, Python and the app's Python packages are unpacked, under
+   `tmp-chip/` in the results folder, and kept until the next image replaces them. The log says
+   PASS or FAIL per codec; the numbers (frames, size, bytes, brightness, seconds) go to `chip/` in
+   the results folder. A codec that fails, Quick Sync not opening or no render node passed in fails
+   the run; a commit whose image is not published yet is a SKIP with a warning.
 5. **AI eval** (AI-16, `scripts/hardware_ai_eval.py`): the search and answer eval
    (`tests/rag_eval`, all sets and the documents set) against the embedder and chat server this
    install uses, compared with this machine's own last result. It only sends questions; it never
@@ -88,8 +96,10 @@ needs to verify that each issue exists and supports the recorded results.
 - The runner joins the app's private Docker network (`kiboto_default`) so the AI eval
   can reach the model servers, which have no published ports and no sign-in; that is also why
   only code from `main` may run there.
-- The runner container sees the host's `/proc` read-only and a results folder. It has no Docker
-  socket, no host network, no access to your files, no sudo and no capabilities.
+- The runner container sees the host's `/proc` read-only, a results folder and the graphics
+  chip's render node (`/dev/dri/renderD128`, with that node's group added). It has no Docker socket, no
+  host network, no access to your files, no sudo and no capabilities. The chip check downloads
+  Kiboto's public image anonymously; it sends nothing about the machine.
 - The repository is public, so its Actions logs are public: the log says only PASS or FAIL per
   budget. The measured numbers are written to the results folder on the machine.
 
@@ -107,9 +117,13 @@ docker run -d --name kiboto-hw-runner --restart unless-stopped --hostname kiboto
   -v /proc:/host/proc:ro \
   -v /mnt/user/appdata/kiboto-hw-runner/state:/home/runner/state \
   -v /mnt/user/appdata/kiboto-hw-runner/results:/results \
+  --device /dev/dri/renderD128 --group-add <the render node's group id> \
   --memory 1g --cap-drop ALL --security-opt no-new-privileges \
   --network kiboto_default kiboto-hw-runner
 ```
+
+The group id is the number `stat -c %g /dev/dri/renderD128` prints on the server. Without the
+render node the graphics-chip check fails the run.
 
 When `requirements.lock` changes, rebuild the image and re-create the container the same way
 (the state folder keeps the registration, so no new token is needed). Until then the AI eval

@@ -708,6 +708,8 @@ Sign in to apps with Kiboto: the OpenID Foundation conformance suite's Basic and
 
 Away from home: Friends' Kiboto looks like the rows above it, with an icon, a Preview tag, this box's key and an on/off switch; a friend's box shows its name, key and state on one line, its three choices as small checkboxes, and the card has one filled button at a time.
 
+Every hardware test run now checks video conversion on the graphics chip: the 5-second test clip, as H.264 and as HEVC, goes through the image built for that commit on a real Intel chip, and a codec that fails turns the run red.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.
