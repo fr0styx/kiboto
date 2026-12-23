@@ -26,17 +26,9 @@
 @import './styles/52-jobs-centre.css';
 @import './styles/54-empty-state.css';
 @import './styles/56-phone.css';
+@import './styles/57-light-surfaces.css';
+@import './styles/58-light-palette.css';
 @import './styles/59-icons.css';
 @import './styles/63-start-page.css';
 @import './styles/65-index-markup.css';
 @import './styles/64-forced-colors.css';
-
-/* Shared base rules kept in eager CSS now that 57-light-surfaces.css loads with light-lazy.css */
-::placeholder { color: var(--kb-text-muted); opacity: 1; }
-.containers-telemetry-header {
-  padding: 14px 16px; background: var(--kb-shade-25); border-bottom: 1px solid var(--kb-line-6);
-}
-.sec-advisor-card {
-  margin: 12px 0; padding: 14px; background: var(--kb-surface); border: 1px solid var(--kb-line-12);
-  border-radius: 8px; display: flex; flex-direction: column; gap: 10px;
-}

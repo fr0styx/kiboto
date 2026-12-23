@@ -4,8 +4,6 @@
    before any window opens (57-light-surfaces.css and 58-light-palette.css).
    Everything here sits under body.theme-light and reads the light roles (--role-*).
    ========================================================================= */
-@import './57-light-surfaces.css';
-@import './58-light-palette.css';
 @import './58-light-lcd-reset.css';
 
 /* Labels set on the --ok2 fill, which is dark in the light theme */
