@@ -314,3 +314,39 @@ def test_a_field_that_cannot_be_read_leaves_the_others(monkeypatch):
     monkeypatch.setattr(hs, "_share_protocols", broken)
     r = hs.details_report()
     assert r["users"] == "1" and r["shares"] == []
+
+
+def test_upgrade_sends_updated_report_without_waiting_a_week(monkeypatch):
+    from backend.state import Z_STATE
+
+    monkeypatch.setattr(
+        _config,
+        "SETTINGS",
+        dataclasses.replace(_config.SETTINGS, health_signal_url="https://receiver.example/v1/report"),
+    )
+    T = 1_790_000_000.0
+    H = hs.CHECK_EVERY_SECS
+    sent = []
+    monkeypatch.setattr(hs, "send", lambda state: sent.append(hs.__version__) or True)
+    monkeypatch.setattr(Z_STATE, "cached_stats", {"disks": []})
+
+    # Initial report after 24h wait
+    monkeypatch.setattr(hs, "__version__", "2.1.6")
+    assert hs.maybe_send(now=T, mono=0.0) is False
+    assert hs.maybe_send(now=T + 25 * 3600, mono=H) is True
+    assert hs.load_state()["last_sent_version"] == "2.1.6"
+
+    # Same version within the week: stays quiet
+    assert hs.maybe_send(now=T + 27 * 3600, mono=2 * H) is False
+
+    # After upgrading to 2.1.7, sends once on the next check without waiting 7 days
+    monkeypatch.setattr(hs, "__version__", "2.1.7")
+    assert hs.maybe_send(now=T + 28 * 3600, mono=3 * H) is True
+    assert hs.load_state()["last_sent_version"] == "2.1.7"
+    assert sent == ["2.1.6", "2.1.7"]
+
+    # Stays quiet again on 2.1.7 until next week
+    assert hs.maybe_send(now=T + 29 * 3600, mono=4 * H) is False
+
+    # Opting out clears last_sent_version
+    assert hs.set_enabled(False)["last_sent_version"] == ""
