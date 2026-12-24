@@ -206,4 +206,24 @@ describe('Modal HTML Formatting & Sanitization', () => {
     );
     expect(sanitizeModalHtml('<a href="javascript:alert(1)">Bad Link</a>')).toBe('<a>Bad Link</a>');
   });
+
+  it('dismisses an open confirm dialog when auth:required or auth:logout fires', async () => {
+    const { showConfirmToast } = await import('../toast.js');
+    const { KibotoEventBus } = await import('../event-bus.js');
+    vi.useFakeTimers();
+    showConfirmToast('Kiboto was updated', 'Reload to use the new version.', () => {});
+    vi.advanceTimersByTime(20);
+    const modal = document.getElementById('confirm-toast-modal');
+    const backdrop = document.getElementById('confirm-toast-backdrop');
+    expect(modal.classList.contains('open')).toBe(true);
+    expect(backdrop.classList.contains('open')).toBe(true);
+
+    KibotoEventBus.emit('auth:required');
+    expect(modal.classList.contains('open')).toBe(false);
+    expect(backdrop.classList.contains('open')).toBe(false);
+    vi.advanceTimersByTime(250);
+    expect(modal.style.display).toBe('none');
+    expect(backdrop.style.display).toBe('none');
+    vi.useRealTimers();
+  });
 });
