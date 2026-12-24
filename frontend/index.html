@@ -233,6 +233,7 @@
         wpUrl = savedWpUrl || '/api/wallpapers/download/' + encodeURIComponent(savedWp);
       }
       if (wpUrl) {
+        if (isAuthReq) document.documentElement.classList.add('has-login-wp');
         var sWp = document.createElement('style');
         sWp.id = 'kiboto-wallpaper-early-style';
         sWp.textContent = '#desktop-wallpaper, body { background-image: url("' + wpUrl + '") !important; background-size: cover !important; background-position: center center !important; background-repeat: no-repeat !important; background-attachment: fixed !important; }\n';
@@ -306,8 +307,8 @@
   html.kb-light-first #lock-overlay {
     background: rgba(242, 245, 245, 0.34);
   }
-  html.kb-oled-first #login-overlay,
-  html.kb-oled-first #lock-overlay {
+  html.kb-oled-first:not(.has-login-wp) #login-overlay,
+  html.kb-oled-first:not(.has-login-wp) #lock-overlay {
     background: var(--c-bg);
   }
   html.has-auth-session #login-overlay {
