@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changes:** Health signal receiver — revamped the telemetry dashboard in the `kiboto.net` design system (light/dark mode, strict CSP without inline scripts, interactive 26-week charts, JSON export) and added stdlib RS256 Cloudflare Access JWT origin verification.
+
 - **Fixes:** Sign-in screen — keep the "Kiboto was updated" reload prompt off the sign-in and lock screens (and hide any open desktop confirm modal behind sign-in), offering the reload only once you are back on the desktop.
 
 Kiboto - Release Changelog
