@@ -149,6 +149,7 @@ def load_state() -> dict[str, Any]:
         "details": False,
         "install_id": "",
         "last_sent": 0.0,
+        "last_sent_version": "",
         "first_seen": 0.0,
     }
     with contextlib.suppress(OSError, ValueError):
@@ -171,7 +172,9 @@ def set_enabled(on: bool) -> dict[str, Any]:
     if on and not state["install_id"]:
         state["install_id"] = secrets.token_hex(16)
     if not on:
-        state.update(install_id="", last_sent=0.0, details=False)  # forgotten: a new opt-in gets a new id
+        state.update(
+            install_id="", last_sent=0.0, last_sent_version="", details=False
+        )  # forgotten: a new opt-in gets a new id
     state["enabled"] = bool(on)
     _save(state)
     return state
@@ -514,7 +517,9 @@ def maybe_send(now: float | None = None, mono: float | None = None) -> bool:
     if not state["first_seen"]:
         state["first_seen"] = now
         _save(state)
-    if not state["enabled"] or now - float(state["last_sent"] or 0) < SEND_EVERY_SECS:
+    due_weekly = now - float(state["last_sent"] or 0) >= SEND_EVERY_SECS
+    version_changed = bool(state["last_sent"] and str(state.get("last_sent_version") or "") != __version__)
+    if not state["enabled"] or (not due_weekly and not version_changed):
         return False
     if now - float(state["first_seen"]) < FIRST_REPORT_AFTER_SECS or not stats_ready():
         return False
@@ -528,6 +533,7 @@ def maybe_send(now: float | None = None, mono: float | None = None) -> bool:
         ok = False
     if ok:
         state["last_sent"] = now
+        state["last_sent_version"] = __version__
         _save(state)
     else:
         _next_check = mono + RETRY_AFTER_FAILURE_SECS

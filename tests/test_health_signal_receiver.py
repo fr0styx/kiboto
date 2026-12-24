@@ -196,3 +196,42 @@ def test_admin_handler_enforces_cf_access_and_serves_strict_csp_assets(tmp_path:
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_receiver_accepts_client_schema2_report_with_usage_details(tmp_path: Path, monkeypatch):
+    import datetime as dt
+
+    from backend.services import health_signal as hs
+    from backend.state import Z_STATE
+
+    rec = _load_receiver()
+    monkeypatch.setattr(
+        Z_STATE,
+        "cached_stats",
+        {
+            "disks": [{"dev": "sda"}, {"dev": "sdb"}],
+            "mem": {"total_gb": 16},
+            "gpu": {"present": True, "vendor": "Intel Corporation"},
+            "hardware": {"has_lcd": True, "has_mcu": False},
+            "docker": [],
+            "npu": {"present": True},
+        },
+    )
+    payload = hs.report("a" * 32, {"details": True, "first_seen": 1000.0}, now=1000.0 + 10 * 86400)
+    row, err = rec.validate(payload)
+    assert err is None and row is not None
+    assert row["details"] != ""
+
+    store = rec.Store(str(tmp_path / "reports.db"))
+    today = dt.date(2026, 12, 24)
+    assert store.add(row, today, 1_798_000_000.0) is True
+    summary = store.summary(today, channel="all")
+    assert summary["this_week"]["details_installs"] == 1
+    assert summary["this_week"]["details"]["ram"] == {"8-16": 1}
+    assert summary["this_week"]["details"]["gpu"] == {"intel": 1}
+
+    # Unknown top-level fields and bool schema are rejected
+    bad_row, bad_err = rec.validate({**payload, "unexpected_key": "nope"})
+    assert bad_row is None and bad_err and "unknown field" in bad_err
+    bool_row, bool_err = rec.validate({**payload, "schema": True})
+    assert bool_row is None and bool_err == "unknown schema"

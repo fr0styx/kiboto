@@ -259,91 +259,82 @@ def _version_key(v: str) -> tuple[int, ...]:
     return tuple(nums) if nums else (0,)
 
 
-def _validate_details(raw: Any) -> tuple[str, str | None]:
-    """Optional schema-2 usage details. Stored as canonical JSON when valid, '' when absent."""
-    if raw is None:
-        return "", None
-    if not isinstance(raw, dict):
-        return "", "bad details"
+def _validate_details(body: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+    """Optional schema-2 usage details from top-level allow-listed keys."""
     out: dict[str, Any] = {}
-    for k, allowed in DETAIL_ONE_OF.items():
-        if k in raw:
-            v = raw[k]
-            if not isinstance(v, str) or v not in allowed:
-                return "", f"bad {k}"
-            out[k] = v
-    for k, allowed in DETAIL_SETS.items():
-        if k in raw:
-            v = raw[k]
-            if not isinstance(v, list) or not all(isinstance(x, str) and x in allowed for x in v):
-                return "", f"bad {k}"
-            out[k] = sorted(set(v))
-    for k in DETAIL_BOOLS:
-        if k in raw:
-            if not isinstance(raw[k], bool):
-                return "", f"bad {k}"
-            out[k] = raw[k]
-    if "catalog" in raw:
-        v = raw["catalog"]
+    for key, allowed in DETAIL_ONE_OF.items():
+        if key in body:
+            if body[key] not in allowed:
+                return None, f"bad {key}"
+            out[key] = body[key]
+    for key, allowed in DETAIL_SETS.items():
+        if key in body:
+            value = body[key]
+            if not isinstance(value, list) or len(value) > len(allowed) or not all(v in allowed for v in value):
+                return None, f"bad {key}"
+            out[key] = sorted(set(value))
+    for key in DETAIL_BOOLS:
+        if key in body:
+            if not isinstance(body[key], bool):
+                return None, f"bad {key}"
+            out[key] = body[key]
+    if "catalog" in body:
+        ids = body["catalog"]
         if (
-            not isinstance(v, list)
-            or len(v) > MAX_CATALOG_IDS
-            or not all(isinstance(x, str) and CATALOG_ID.match(x) for x in v)
+            not isinstance(ids, list)
+            or len(ids) > MAX_CATALOG_IDS
+            or not all(isinstance(i, str) and CATALOG_ID.match(i) for i in ids)
         ):
-            return "", "bad catalog"
-        out["catalog"] = sorted(set(v))
-    if "from_version" in raw:
-        v = raw["from_version"]
-        if not isinstance(v, str) or not FIELDS["version"].match(v):
-            return "", "bad from_version"
+            return None, "bad catalog"
+        out["catalog"] = sorted(set(ids))
+    if "from_version" in body:
+        v = body["from_version"]
+        if not isinstance(v, str) or (v and not FIELDS["version"].match(v)):
+            return None, "bad from_version"
         out["from_version"] = v
-    return json.dumps(out, separators=(",", ":")) if out else "", None
+    return out, None
 
 
 def validate(body: Any) -> tuple[dict[str, Any] | None, str | None]:
+    """The report as a row, or why not. Unknown fields are refused, not stored."""
     if not isinstance(body, dict):
-        return None, "body must be an object"
+        return None, "not an object"
     schema = body.get("schema")
-    if schema not in (1, 2):
+    if schema not in (1, 2) or isinstance(schema, bool):
         return None, "unknown schema"
+    allowed = {*FIELDS, "schema", "features", "edition"}
+    if schema == 2:
+        allowed |= {"channel", "age", *DETAIL_KEYS}
+    for key in body:
+        if key not in allowed:
+            return None, f"unknown field {key}"
     row: dict[str, Any] = {"schema": schema}
     for key, pattern in FIELDS.items():
         value = body.get(key)
         if not isinstance(value, str) or not pattern.match(value):
             return None, f"bad {key}"
         row[key] = value
-    edition = body.get("edition")
-    if edition is None:
-        row["edition"] = "unknown"
-    elif isinstance(edition, str) and EDITION.match(edition):
-        row["edition"] = edition
-    else:
+    edition = body.get("edition", "unknown")
+    if edition != "unknown" and (not isinstance(edition, str) or not EDITION.match(edition)):
         return None, "bad edition"
-    channel = body.get("channel")
-    if channel is None:
-        row["channel"] = "unknown"
-    elif isinstance(channel, str) and CHANNEL.match(channel):
-        row["channel"] = channel
-    else:
-        return None, "bad channel"
-    age = body.get("age")
-    if age is None:
-        row["age"] = ""
-    elif isinstance(age, str) and AGE.match(age):
-        row["age"] = age
-    else:
-        return None, "bad age"
-    features = body.get("features")
-    if features is None:
-        row["features"] = ""
-    elif isinstance(features, list) and all(isinstance(f, str) and f in FEATURES for f in features):
-        row["features"] = ",".join(sorted(set(features)))
-    else:
+    row["edition"] = edition
+    features = body.get("features", [])
+    if not isinstance(features, list) or len(features) > len(FEATURES) or not all(f in FEATURES for f in features):
         return None, "bad features"
-    details, err = _validate_details(body.get("details") if schema >= 2 else None)
-    if err:
-        return None, err
-    row["details"] = details
+    row["features"] = ",".join(sorted(set(features)))
+    row["channel"], row["age"], row["details"] = "unknown", "", ""
+    if schema == 2:
+        channel = body.get("channel")
+        if not isinstance(channel, str) or not CHANNEL.match(channel):
+            return None, "bad channel"
+        age = body.get("age")
+        if not isinstance(age, str) or not AGE.match(age):
+            return None, "bad age"
+        details, error = _validate_details(body)
+        if error or details is None:
+            return None, error
+        row["channel"], row["age"] = channel, age
+        row["details"] = json.dumps(details, sort_keys=True, separators=(",", ":")) if details else ""
     return row, None
 
 
