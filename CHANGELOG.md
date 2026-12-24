@@ -2,805 +2,108 @@
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
-## Unreleased
+## v2.1.6 (2026-12-23)
+### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
+
+Desktop Collections, Light machines, encrypted shared folders, Friends' Kiboto, a redesigned sign-in
+screen, full-stack performance upgrades and a comprehensive security & app polish pass.
+
+#### Before you upgrade
+
+- **Preview replaces Beta:** the Beta update channel is now Preview, updated once a day from the
+  newest commit that passed all checks including Kiboto OS install, update and Secure Boot tests.
+  Existing Beta installs keep working as Preview. Kiboto OS offers Stable releases only.
+- **Cinema graphics chip:** turning on "Use the graphics chip" (or upgrading from an earlier
+  version that had it on) runs a 5-second test clip through the chip (decode, resize and encode with
+  brightness check) and enables only the codecs that pass. The old hidden "Scale on the graphics
+  chip" toggle is removed (`PUT /api/videos/gpu/scale` returns 410); resizing now happens on the
+  chip automatically when GPU conversion is enabled.
+- **Encrypted shared folders:** while open, only people on the folder's list can browse it in Files
+  or WebDAV (including administrators); encrypted folders are never read by Photos, Cinema, Music,
+  search, look-alikes or Kib, open or locked.
+- **Sync with your computer** is now restricted to adult accounts on the server (kids and guests are
+  refused).
+- **Kiboto OS release floor raised to 2.1.6:** installing or starting an older version below 2.1.6
+  is blocked by the root service (admin password required for downgrades above the floor).
 
 #### New
 
-Cinema settings: "Scale on the graphics chip" (off unless turned on, under "Use the graphics chip") resizes films converted to a smaller size on the graphics chip instead of the processor, after the test clip passes resizing there; HDR films and anything the chip can't take stay on the processor.
-
-Virtual Machines: Copy files out… in a running machine's ⋯ menu copies a file (on Linux a whole folder too) from inside the machine into a NAS folder you may write to, through its guest tools, as a task you can follow and cancel; a machine that is off or has no guest tools says what to do instead.
-
-Cinema settings: "All audio tracks in one stream" (For me, Playback; off unless turned on) puts every sound track of a converted film into its one stream, so choosing another language in the player switches at once without restarting the picture; only the track you hear is converted, and films with one sound track play as before.
-
-Photos: JPEG XL (.jxl) photos get thumbnails in Files and open in the picture viewer in every browser, upright and with their date; Kiboto's image and Kiboto OS now carry the libjxl decoder, and without it a JPEG XL file keeps its icon.
-
-Virtual machines: new machines share NAS folders over virtiofs when the NAS can (faster than 9p, and Windows can use it too); machines made before keep 9p.
-
-Virtual machines: a machine's Other ways in gives the virtiofs mount command for Linux, and for Windows the WinFsp and VirtIO-FS steps with a button that puts the guest tools disc in.
-
-Files can show a folder tree in its sidebar: turn on Show folder tree in Files' Settings (For me, Look). It is off until turned on, opens one level at a time, marks the folder you are in, works with the arrow keys and Enter, takes drops like the places above it, never wakes a sleeping drive by itself, and is not shown on phones.
-
-My account › Sync with your computer: each computer shows when it was last seen, Folders changes which of your folders it syncs, the add steps name what to install on Windows, Mac and Linux, and a mistyped computer ID is caught before anything changes.
-
-Virtual machines: new Windows machines get Hyper-V speed settings, so Windows idles cooler and its timers run smoothly.
-
-Virtual machines: Windows machines made before can turn the speed settings on with one click on their Overview.
-
-Virtual machines: the Windows 11 setup can install Windows for you: virtio drivers, a local account, language and keyboard, then the guest tools (off by default).
-
-Virtual Machines: the catalog of systems to download has 25 more, each pinned to the vendor's own address and published checksum: Ubuntu 26.04 Desktop and Server, Kubuntu, Xubuntu, Fedora Workstation, Fedora KDE, Fedora Silverblue, Linux Mint (Cinnamon and Xfce), Pop!_OS, Zorin OS Core, Manjaro, EndeavourOS, CachyOS, Omarchy, NixOS, Kali, openSUSE Leap, Arch Linux, Rocky Linux, AlmaLinux, FreeBSD, OpenBSD, OPNsense and Haiku.
-
-Virtual Machines: Get one in Disc images has its own search, which also finds a system by its other names (pfsense finds OPNsense, mint finds Linux Mint), and chips for Desktop, Server, Network and firewall, Home automation and Other. When nothing matches it offers adding your own disc image from a file. The new machine's picker sorts its systems onto the same shelves.
-
-A weekly check, which can also be started by hand, asks every address in the disc image catalog and reads every checksum file again, without downloading a disc, and fails when an entry needs pinning again.
-
-Virtual machines: new machines give memory they don't use back to the NAS, where the ZFS cache can use it; older machines offer it in one click on their page, and machines with a PCI device passed through never get it.
-
-Virtual machines: a graphics card can go to a machine with its sound part (HDMI audio) as one device (off by default).
-
-Virtual machines: a graphics card can be the machine's screen (Primary GPU); the settings warn that the browser console then shows no picture.
-
-Virtual machines: a card's vBIOS can be uploaded as a .rom file, or read from the card on Kiboto OS with an admin's password.
-
-Virtual machines: New machine › Gaming PC makes Windows 11 with a graphics card and the Windows speed settings, with links to Sunshine and Moonlight.
-
-Encrypted folders: open one with its recovery key when the password is forgotten, and change its password with the old password or the recovery key.
-
-Virtual machines: Make this a template… in a stopped machine's ⋯ menu turns it, or a copy of it (the choice picked at first, which keeps the machine as it is), into a template that can't be started and is listed under Templates in Machines.
-
-Virtual machines: New machine from this template… makes a linked clone or a full copy with its own name and network address; a Linux cloud image also gets a new cloud-init identity, and for Windows the template dialog asks to run sysprep first.
-
-Virtual machines: a template that linked machines still use can't be deleted, and the refusal names them.
-
-Shared folders: a new shared folder on a pool that is not ZFS can be encrypted, opened with its password or a recovery key shown once; off unless chosen.
-
-Shared folders: an encrypted shared folder is locked and unlocked from its card, and says when it was locked by an update.
-
-Shared folders: “Encrypt this folder” on a new shared folder made directly in a ZFS pool now uses ZFS's own encryption (AES-256-GCM) on a dataset of its own, so SMB, NFS and snapshots keep working. It opens with its password or its recovery key, shown once to print or save, never with an administrator's own password.
-
-Shared folders: an encrypted folder on a ZFS pool can get a new recovery key from its card; the old key stops opening it. A new password or key rewrites no file, and a copy to another NAS goes on while it is locked, still encrypted, carrying the folder's key box.
-
-Shared folders: while an encrypted folder on a ZFS pool is locked, SMB serves it to nobody, NFS leaves it out, and scheduled uploads, offsite backups and two-way syncs skip it and say why. It stays locked after a restart.
-
-Virtual machines: light machines (LXC containers) on Kiboto OS, off until an administrator turns them on in Settings: made from the Linux Containers image server's signed list, always unprivileged, with a disk on a chosen pool, the same networks as machines, shared folders, processor and memory limits and start with the NAS.
-
-Virtual machines: Companion can run light machines too, only when its compose file's commented-out LXC lines are turned on and its self-check at start passes; the Settings page says which check failed.
-
-Virtual machines: light machines have their own tiles in the Machines window (with a Container badge), a form to make one and a switch in the Machines settings; New machine asks which kind only once an administrator turns them on.
-
-Virtual machines: Fedora, Rocky Linux, AlmaLinux, Alpine, Arch Linux and openSUSE cloud images join Ubuntu and Debian in the catalog, each checked against its project's published checksum.
-
-Virtual machines: a machine made from a cloud image can start as a ready-made Docker host, k3s server, k3s agent or dev box; no role stays the default.
-
-Virtual machines: a machine can have up to four network adapters, each on its own network with an optional VLAN number and an adapter type (VirtIO, or Intel e1000 for older systems); machines made before keep their one adapter and address.
-
-Virtual machines: a VLAN on Kiboto's own bridge gets a link and bridge of its own, so the NAS's own network is not changed; a VLAN the NAS itself uses is refused, and an adapter that cannot get its VLAN starts on the private network instead of untagged.
-
-Virtual machines: New machine › Router and firewall makes an OPNsense machine from the catalog's checked download, or a pfSense CE machine from an installer you download from Netgate yourself, with a home side (LAN) and an internet side (WAN) on a bridge with an optional VLAN number or on a network card of its own.
-
-Virtual machines: a router machine starts with the NAS at once and before every other machine, and the page says plainly that the home's internet goes down while the NAS restarts or is off.
-
-VMs: while a long text is typed into a machine, its window shows how far it got, and Stop typing ends it after the key being pressed.
-
-Encrypted shared folders: an administrator can change who may open one after it is made, but only by typing the folder's password or recovery key; someone taken off loses it at once, over SMB too.
-
-Encrypted shared folders on pools that are not ZFS: each person on the list can add their own password for the folder, then change or remove it themselves.
-
-Files: an encrypted shared folder shows a strip saying whether it is locked or open, with Unlock and Lock for its people.
-
-Shared folders: an administrator can now encrypt a folder that already has files. Kiboto copies them into a new encrypted folder, checks the copy, and then shares it under the same name; the old folder is kept until you delete it.
-
-Encrypting a shared folder by copying can be stopped and goes on later from where it was, and a copy that is not switched to can be kept as a shared folder of its own.
-
-Encrypted shared folders: Open at start, off unless chosen, lets a folder unlock by itself when the server starts, sealed to the server's TPM 2.0 chip.
-
-Remote access: an administrator can turn on this NAS's own remote access server (Headscale), off by default. It answers at the Dynamic DNS name on port 443 with a Let's Encrypt certificate of its own, runs its own relay with STUN on UDP 3478 for its own devices only, and lists Tailscale's public relays beside it. Its container is made only when it is turned on, from an image pinned in this release, with every capability dropped but binding port 443 and a read-only root; on Kiboto OS an admin's password allows it. The setup steps for the router and for devices come next.
-
-Firewall: a Headscale entry (TCP 443 and UDP 3478) that counts only while the remote access server is on; turning the server off closes it first.
-
-Feature list: Friends' Kiboto, where two households' boxes keep each other's backups and share folders, calendars and albums, is listed as a preview; its plan is ADR 0028.
-
-Friends' Kiboto (preview, off by default): an administrator can turn on a switch that gives the box its own key and lets Kiboto boxes linked with it talk in sealed messages over the tailnet, on a port that answers only the tailnet; pairing friends' boxes comes next.
-
-Remote access: a setup window for this NAS's own remote access server (Beta, off by default) walks through the Dynamic DNS name, the server and the router. It says which ports to forward and checks what it can from here: the server answers with a trusted certificate, its relay answers, the firewall lets the ports in, nothing else holds them, the internet address isn't shared by the provider (CGNAT) or behind a second router, and NAT loopback.
-
-Remote access: a phone test for the router's ports. Open the page at home, turn Wi-Fi off and tap Run the test: the phone reaches the server and its relay over mobile data, and the result shows on the NAS once Wi-Fi is back. No outside service is asked.
-
-Music server: players can rate songs, albums and artists, keep a play queue that carries over to another player, set bookmarks in long tracks, and list genres and songs by genre.
-
-Music server: the calls older and newer players make are answered (your own account and picture, scan status, older list and search calls), and an administrator's player can start a scan.
-
-Install on a PC (Kiboto OS): start a PC at home from the network and install Kiboto OS on it, with no USB stick. Off until an administrator turns it on and picks the home network port, with their password; administrators only. Turning it on installs Debian's dnsmasq-base and ipxe and downloads Debian's network installer (about 55 MB), kept only after it is checked with Debian's signing key.
-
-Install on a PC: Kiboto never hands out addresses (the router keeps doing that). It answers only a PC an administrator readied by its network card address, with their password and a confirmation, once, for 30 minutes, on the home network only; the service ends after 2 hours whatever happens, and the firewall opens its ports only while it runs. Every menu starts the PC's own disk by itself after 30 seconds, and the installer asks which disk to use before writing. UEFI PCs start with Debian's signed starter (Secure Boot on or off), BIOS PCs with iPXE. Look for PCs lists PCs that ask to start from the network, answering none.
-
-Sign in to apps with Kiboto (preview, off by default): an administrator can turn on Kiboto's own OpenID Connect sign-in, so apps that support it let people in with their Kiboto account after a "Continue as" page; who may sign in follows each app's sharing and sign-in hours, and only Kiboto administrators become administrators in apps.
-
-Sign in to apps with Kiboto: administrators can add an app by hand, make it a new secret or disconnect it; My account lists the apps you signed in to, with "Sign out of this app", and lets you confirm your e-mail address with a code so apps may be told it.
-
-Feature list: seeing and looking after several of the household's Kiboto boxes from one place is listed as planned, off by default; its plan is ADR 0030.
-
-Several boxes (preview, off by default): a new switch, Manage several boxes, in Settings › Away from home, and for each of the household's other boxes already paired with a code: Show its health there, Manage it from there and Pause.
-
-Several boxes: allowing another box to see or manage this one needs a SuperAdmin's password and a confirmation, alerts the administrators and is kept in the security record; taking it back or pausing works at once.
-
-Screen with sound: a machine with SPICE on shows its screen and plays its sound in a browser window from its console, from the moment it starts, with the pointer landing where the mouse is and the screen following the window once the SPICE guest tools run. One viewer at a time; machines started before this need one restart.
-
-Encrypted shared folders on ZFS pools: people on a folder's list can now add, change and remove a password of their own for it, as on other pools; taking someone off the list or deleting their account removes it too.
-
-Friends' Kiboto (preview, off by default): a card on Away from home to turn it on, invite a friend's box on your tailnet by a one-time text or QR code, and compare check numbers on a call before the boxes are paired.
-
-Friends' Kiboto: choose per friend's box what it may do here (more needs your password), renew the link, unpair, block a stolen box for good, or make a new box key that paired boxes are told of.
-
-Terminal: sessions can keep running after their tab closes. Off until an administrator turns it on in the Terminal's settings with their password; then a closed tab says the session still runs, Sessions lists it with Open and End, reopening it elsewhere asks for the password, the same tab reconnects by itself for 2 minutes, and a session idle at its prompt in the background ends after 8 hours unless chosen (every session ends after 7 days).
-
-Terminal: the Sessions list renames a kept session, shows what ended in the last day and why, and folds other administrators' sessions away with End only (it asks first); on a phone it is a sheet from the bottom. The empty Terminal offers sessions still running in the background, a kept tab has End session, a page reload reopens the same sessions, and a screen shows when other screens show the session too, making its text smaller to fit a wider screen that typed last. Turning the host shell off while host sessions run asks first.
-
-Terminal on Kiboto OS: a kept host shell now runs on through a restart or an update of Kiboto and opens again with what it printed. It lives in a small tmux service of its own, as Kiboto's own user with the same protections; tmux comes with the install and with updates. App shells, and every shell on Companion, still end with a restart and say so.
-
-Music server: converted songs are kept on the system disk (2 GB unless an administrator chooses less), so a repeat play, seeking and a player's offline download get them at once.
-
-Music server: M4A for iPhone players, starting a conversion part-way into a song, and a length up front for players that ask for one.
-
-Music server: each person picks their own format for converted songs in My account › Music, and may play at most four songs at once.
-
-Your own remote access server (Beta): the NAS itself can now join the server's private network from the setup window's last step, or from "This NAS's own server" in Use from anywhere. It joins as a device of its own and reaches the server on this machine whatever the router does. A Tailscale sign-in it already has is kept: the window first lists what stops while the NAS is on its own server (Funnel share links, the family portal, apps from anywhere, share invites, ts.net HTTPS addresses), and one tap goes back to Tailscale. Off by default; nothing changes until an administrator switches.
-
-SPICE guest tools hints: Screen with sound and the Desktop app dialog show the line that installs the SPICE agent for the machine's system (or the Windows guest tools disc), with Copy, for copy and paste and a screen that follows the window.
-
-SPICE in Remote Viewer: a machine can get 2 or 4 slots for USB devices from the viewer's computer (only the ones picked) and up to 4 screens, off until someone who manages it turns them on, from its next start.
-
-Install on a PC: Install another system puts a catalog system on a PC at home over the network: Debian 13, Ubuntu Server 24.04 and 26.04, Ubuntu Desktop 26.04, Fedora Server and Workstation 45, Alpine or Arch. Debian uses Debian's own checked network installer (Secure Boot may stay on); the others start from their disc in the ISO folder, with Secure Boot off on the PC. The window says how much memory each needs.
-
-Install on a PC: a system's disc is given to a PC only after Check the disc passed: the distribution's own signature with its pinned key, and the checksum Kiboto's catalog pins. A disc changed after its check is not served until it is checked again. The other catalog systems install from a USB stick.
-
-Friends' Kiboto (preview, off by default): share a calendar with a friend's box from Calendar's Settings, busy only (just the times) or full details, to look at or to change too.
-
-Calendar: a calendar from a friend's box shows to the people an administrator picks, in the window and on phones; each gets the lower of both boxes' rights, kids only look, and changes are made on the sharing box with who made them.
-
-Boxes (Preview, off by default): a window in Start that shows this box and each of the household's other Kiboto boxes that lets it see its health, on a desktop or a phone: a light in words, version, an update waiting, storage and alerts, and per box its pools, drives by bay with their verdict and temperature, apps, machines, updates and alerts, plus All alerts and All updates. Read-only: nothing is changed on another box. A box that has not answered for 30 minutes is told to the administrators once, and once when it is back; another box's new alerts appear in the bell. No serial numbers, file names, people or secrets leave a box.
-
-Sign in to apps with Kiboto: when an administrator installs Grafana, Open WebUI, Mealie, Paperless-ngx, Nextcloud, Gitea or Forgejo from the App Center, the install offers Sign in with Kiboto, ticked. Kiboto then sets the app up to sign people in with their Kiboto account, with linking by e-mail or name off and only Kiboto administrators as the app's administrators; the app's own administrator sign-in stays.
-
-Sign in to apps with Kiboto: an installed app that supports it has a Sign in with Kiboto section in its Who can open it sheet, for administrators. Turn on restarts the app with the settings added; Turn off restarts it with its settings exactly as they were and ends the sign-ins Kiboto gave it. Apps installed before are never changed by themselves.
-
-Sign in to apps with Kiboto: an app's sign-in addresses follow the addresses Kiboto knows for it, worked out again when someone comes back at a new one, and an app on a .local address gets Kiboto's certificate authority, read only, to reach the sign-in.
-
-Sign in to apps with Kiboto: Immich and Audiobookshelf installed from the App Center with Sign in with Kiboto ticked are set up through their own settings: Kiboto makes their administrator (shown after the install), turns on the Sign in with Kiboto button and keeps their own password sign-in.
-
-Sign in to apps with Kiboto: Kiboto's administrators are administrators in Immich and Audiobookshelf; adults are ordinary users, kids are guests in Audiobookshelf, and guests are kept out of Immich. Turning it off puts the app's own sign-in settings back as they were.
-
-Friends' Kiboto (Preview): a friend's box on another network can pair too, when one of the two owners runs Kiboto's own remote access server. The invite carries a single-use key for one tagged device that may reach only the friends' port, and the other box joins with a small tunnel of its own (the official Tailscale image, made only then, with no rights on the box). The card shows each friend's device or tunnel and can restart a tunnel. Off by default.
-
-Your own remote access server (Beta): people can now add their phones, tablets and laptops. Add a device (My account for adults and administrators; People for a kid's) opens a 15-minute window with the server's address as a QR code, steps for Android, iPhone, Mac, Windows, Linux and Apple TV, and a one-time key, or takes the sign-in link an iPhone or Apple TV shows. Each person's devices reach what their role allows: administrators everything, adults the NAS's web page, apps and files plus their own devices, kids the web page and apps only, guests none. Devices stay signed in, show when they were last seen (marked after 90 days) and are removed in one tap; a person turned off is signed out everywhere at once. Off by default; nothing changes until an administrator turns the server on.
-
-Kiboto's own music server: new, removed and renamed songs show up about a minute after they change in a Music folder, without waking sleeping drives. Every song is checked again each night, and Cinema settings › Music shows whether changes are watched or looked for every hour, and why.
-
-Machines: New light machine looks like New machine, with system tiles, an Express setup, pool and network cards with free space, sliders for processor and memory, and shared folders you switch on one by one.
-
-Machines: a light machine being made shows its steps on its tile: download and signature check, then unpacking.
-
-Machines: a light machine that could not be made or did not start opens its details from its red line, with the reason in plain words, the technical text to copy, Try again and Delete.
-
-Install on a PC: PCs whose wired network card needs firmware (many Realtek and Broadcom cards) can now install over the network; turning it on also downloads Debian's network card firmware (about 9 MB), checked with Debian's archive key.
-
-Several boxes (preview, off by default): a person links their own account to their account on another box of the household once, confirming with their password on that box; kids, guests and helpers cannot be linked. Unlinking works from either box, and removing a person unlinks them on both.
-
-Several boxes: the Boxes window starts, stops, restarts and updates apps on a linked box, starts, shuts down, restarts and turns off its machines, checks it for app updates and marks a drive's findings as seen, each done by that box with the linked account's own rights checked at every action (the lower of both boxes' rights) and never twice for one click. Stopping and updating apps and shutting down or turning off machines ask a confirmation first.
-
-Several boxes: both boxes write every action to their security record; the managed box tells its administrators when a machine was turned off from another box or one box was refused three times in 10 minutes, and Away from home lists the people linked from each box and the last 20 actions they did.
-
-Jobs: the main administrator's own scripts show like other scheduled work: each one on a schedule under Coming up with a link to Scheduled tasks, a run while it goes and how it ended under Finished, and a failed run under Needs you with why and See what it printed (one card per script: a newer run replaces it). Nobody else sees them.
-
-Your own remote access server (Beta): each settings backup now carries a sealed copy of the server's devices, keys and certificate (taken while it pauses for a moment), and restoring the backup puts it back. When Kiboto brings a newer Headscale, Update in the server's setup checks it first, keeps the old one, and goes back by itself if the new one does not start, saying why. Off by default; nothing changes until an administrator turns the server on.
-
-Kids' rules: a Hide explicit songs switch for each kid, off until an adult turns it on; explicit songs then leave that kid's music library, search and phone players on Kiboto's own music server.
-
-Sign in to apps with Kiboto: an app connected to Pocket ID can move to Kiboto's own sign-in, one app at a time. Kiboto first shows what would change (who sets the app up, its addresses, who may sign in and whose confirmed e-mail apps are told), and Move back returns it to Pocket ID, whose client stays in place.
-
-Several boxes: Open box. A linked person opens another box of the household from the Boxes window or the new box switcher in the top bar and is signed in there as their linked account without typing a password. The link works once, for a minute, and only on the home network or the tailnet; that box checks the link, the person and the account again when it is used.
-
-Several boxes: a box opened from another one keeps the session for at most 8 hours and does not remember it, and asks its own password once before people, security, storage or network changes and before showing keys, terminals or machine screens. It counts as that box's second sign-in step only when one was done on the first box in the last 12 hours; otherwise the sign-in screen says so.
-
-Several boxes: the top bar shows which box this is and the worst light of the other boxes while Manage several boxes is on; on a phone it is a button that opens a sheet with each box.
-
-Photos: on a screen that shows HDR, iPhone photos in HEIC (the iPhone's usual format) now keep their HDR brightness in Photos' small pictures and viewer, as JPEG photos with a gain map already did. The photo itself is never changed.
-
-Photos: a folder in Folders has a Map button that shows only the places of the photos in that folder and the folders below it.
-
-Files: the picture viewer's info panel shows the people Photos found in the photo, with the same privacy rules as Photos.
-
-Virtual Machines: an administrator can go back to the kept copy of a disk that Free N GB made smaller, while the machine is off; the smaller disk and what the machine wrote to it since are deleted after one confirm.
-
-Apps: on Kiboto OS an administrator can now replace an app from an off-site backup (Restore this app, Replace); files keep their owners and today's data is kept inside the app's folder. Backups reached through rclone still come back as a copy.
-
-Drive Health: damaged files on btrfs pools that the kernel names only by number are now listed too, with their names looked up for administrators so Put back an earlier version works for them.
-
-Apps: with the Docker details on, each Compose stack in Installed has a heading with an arrow that folds its apps away, its name, how many apps it has and how many run (and how many need a look); the apps in no stack come last under Standalone, which folds the same way. The heading's box still selects the whole stack.
-
-Apps: the cards are grouped under the same stack headings as the list, with the same arrow. What each person folds is kept in their browser, the filters and search work inside the groups (a group with nothing to show is left out), and the "···" menu has Fold all stacks / Unfold all stacks.
-
-Sure, a personal finance app for accounts, budgets and net worth, is in the App Center; its database is ready before the app starts.
-
-AI agents in the App Center: Hermes Agent, Langflow and LibreChat, each kept to its own app folder, with no control over the machine or its other apps.
-
-Drive Health: the replacement guide's swap step says about how long from the swap until the pool has every copy again, worked out only from the pool's own last rebuild (ZFS) or last full check (ZFS or btrfs) of the past year; with neither it says no time.
-
-Screen with sound: copy and paste text both ways with a machine that has the SPICE guest tools: Paste text or Ctrl+V (Cmd+V on a Mac) hands your text to the machine, and what it copies reaches your clipboard while the window has the focus, or with Copy to this computer; up to 256 KB at a time, never in the background, not for those who may only look.
-
-Your own remote access server (Beta): once this NAS is on its own server, its card in Away from home lists the names devices have there and two switches for administrators, both off until an administrator turns one on. Your home network lets administrators' phones and laptops reach the other things at home (the printer, the router's page) through this NAS when away; your home internet lets them send all their traffic through it, for example on hotel Wi-Fi. Adults, kids and guests get neither, and turning a switch or the server off takes it away again.
-
-Friends' Kiboto: give a friend's box space for its encrypted backups (size, pool, hours, speed, pause), and back this box up to a friend's box; a monthly tidy after a snapshot, warnings when space runs low or a backup is late, a first copy on a USB disk, and 30 days to fetch a backup after unpairing. Off until both owners turn it on.
-
-Music: players that sign in with an API key (OpenSubsonic) can use a music key instead of a user name and password. Each person makes one per phone in My account › Music, beside the music phone passwords: it is shown once, kept only as a hash, listed with when it was last used and removable; a password change or Lost phone removes it too. Players that use a password sign in as before.
-
-Music: administrators add any shared folder, or a folder inside one, to the music library in Settings › Apps › Music, and remove it again (its songs leave the library). The shared folders called Music stay in it as before, and each person still hears only what their folder rights open.
-
-Music: each person can add the Music folder in their own folder to their music in My account › Music. It is off until they turn it on, and only they hear it: it is never in anyone else's search, lists, playlists, covers or streams, an administrator's included.
-
-Several boxes: restart or shut down another box of the household from the Boxes window (Kiboto OS only). Shut down asks for that box's name to be typed first; the other box tells its administrators who restarted or shut it down, and the away message waits while it restarts.
-
-Several boxes: Wake it. A box that is off or asleep is woken from the Boxes window with Wake-on-LAN when both boxes are on the same home network; the box told this one how to wake it while it was on.
-
-Several boxes: Back up now, a pool's error check and a drive's short self-test on another box, and Kiboto's own update there. Update all boxes updates the household's other boxes one at a time, the next only after the one before is back on its new version and passed its checks, and stops at the first that does not, saying why.
-
-Music: share a playlist with the household, in your player or with its switch in My account › Music. Each playlist stays private until its owner shares it. Everyone else then sees it in their player, read only, with only the songs their own folder rights let them hear (a kid with Hide explicit songs on, or someone else's own Music folder, leaves those songs out), and an administrator can stop sharing it in Settings › Apps › Music.
-
-Music: Now playing in a phone player shows what your own phones and players are playing, each by its name. Nobody sees anyone else's listening, administrators included.
-
-Several boxes: Pair a box. Two boxes of the household pair from the Boxes window on the home network or over Tailscale, with the same invite (text or QR code, works once for 24 hours) and check numbers that friends' boxes use. Each box asks its SuperAdmin's password, and a new pair may do nothing until its SuperAdmin ticks Show its health there or Manage it from there. Unpair this box is on Away from home.
-
-Friends' Kiboto: a friend backup code, shown once to print or write down, brings this box's backups on friends' boxes back on a new box. When a box is lost, the friend makes a restore invite, the new box pairs with it and types the code, the old box is blocked, and the whole box or some folders come back (into a new folder by default, never over a file that is there).
-
-Several boxes: a guide for owners (docs/BOXES.md) on pairing, what another box may and may never do, Pause and Unpair, and a test where two real Kiboto boxes pair, manage, pause and unpair each other.
-
-Friends' Kiboto: share a shared folder live with a friend's box, to read or to read and change; their administrator picks who there may open it, deletes go to your Recycle Bin and your activity record says who did it. Off until you share a folder.
-
-Machines: a Clipboard button in the console and in Screen with sound shows the text the machine copied, with Copy, and sends text you paste to the machine; the console now shares the clipboard both ways too.
-
-Video player: picture subtitle files beside a film (a Blu-ray .sup, a DVD .idx with its .sub, also in a Subs folder) are listed in the subtitles menu with their language and drawn over the film in the browser, without converting it. They never start on their own.
-
-Video player: while casting is on, Safari shows Send with AirPlay and Chrome shows Cast from this browser beside the Cast button when a device is near; the browser sends the film, and stopping there plays it here again from the same second.
-
-Music: bring over what Navidrome kept, once or again, in Settings › Apps › Music. An administrator brings over each person's playlists, stars, play counts and ratings from the installed Navidrome app, for everyone whose user name is the same in both; Kiboto reads a copy and never changes Navidrome. The page says what came over and which songs it did not find, and running it again brings nothing over twice.
-
-Music: online extras for your own players, off until you turn them on in Settings › Apps › Music. Players then show artist and album notes from MusicBrainz, a cover for albums without one from the Cover Art Archive, and song lyrics from LRCLIB. Only artist, album and song names are sent, no keys or accounts are needed, and kids never get them.
-
-The drive replacement guide shows the front of this Kiboto with the drive to pull, warns which drive holds the only copy, and shows the next steps as cards.
-
-Friends' Kiboto: keep a friend's shared folder in step in one of your shared folders. A dry run shows what it would do first; a file changed on both boxes is kept twice, the friend's copy named after its box, and a folder shared to read is copied one way. What it deletes or replaces here goes to the shared folder's Recycle Bin. Off until an administrator sets it up.
-
-Widgets: each desktop widget has its own size in Settings › Desktop and Start, under Widgets (small, medium or large, offering only the sizes that widget draws well). It applies at once, goes with your account and is in place from the first frame of a refresh. Everyone keeps today's sizes until they pick.
-
-Widgets: app widgets now sit in the same list as the built-in ones, so one can stand anywhere on the desktop, moved by dragging its row or by its up and down buttons. The desktop and the keyboard follow that order. Widgets that no order names go last, as before.
-
-Friends' Kiboto (preview, off by default): share an album with a friend's box from its page in Photos (With a friend's box), to look at or to look and add; they see screen-size copies without places, camera details or people's names, never the originals.
-
-Photos: albums from friends' boxes show under Albums to the people an administrator picks; with look and add, photos added there land in their own folder on the sharing box within a set room, and each box can take out only what it added, into the sharing box's Recycle Bin.
-
-Machines: a light machine's settings are laid out like a full machine's, with sections for Overview, Size, Disks, Network, DNS, Shared folders, Start and stop, Options, Snapshots, Backups, Firewall, Notes and Advanced; on a phone a section picker shows one at a time. Double-click a light machine that is off, or press Enter on it, to open them.
-
-Machines: light machines get many more settings: swap, CPU limit and weight, a size limit for their disk (on ZFS), extra disks, several network interfaces with VLAN tag, fixed addresses, MAC, MTU and rate limit, host name and name servers, start order and delays, protection against delete, time zone, text consoles, tags and notes.
-
-Machines: a light machine's Advanced section offers FUSE, keyctl, NFS and SMB mounts, device nodes, devices (like a graphics card or a Zigbee stick) and Privileged, all off and each saying what it weakens. Privileged and devices ask an administrator's password and are recorded in Activity.
-
-Machines: a light machine's terminal now opens in the Terminal app, as a tab of its own with the key bar, copy and paste, font and theme, History recording and, when keeping is on, a session that keeps running after the tab closes. The Terminal app lists running light machines under Light machines, for administrators.
-
-Machines: a light machine's terminal asks your password once and remembers it in that browser for 15 minutes, 1 hour or until you sign out. An administrator can turn the asking off in Machines › Settings; that asks their password and is recorded in Activity. The host shell still asks every time.
-
-Machines: Add a desktop installs Xfce, a screen server (TigerVNC) and Remote Desktop (xrdp) inside a running Debian or Ubuntu light machine, from its own package servers, for a user you name (never root), with its steps on the tile. Screen opens that desktop in the same viewer full machines use, through Kiboto; a light machine on the home network also shows its Remote Desktop address with Copy. Remove the desktop undoes it.
-
-Header sign-in: an app with no sign-in of its own can let in only the people it is shared with and be told who they are. On its Who can open it sheet, with Only through Kiboto's sign-in on, an administrator turns on Tell the app who signed in; people pick their account on Kiboto's Continue as page, and the app gets their user name, name, confirmed e-mail and group in Remote-User and the like, never such a header sent by a visitor.
-
-Light machines: Add a desktop, Remove the desktop and Screen ask the administrator's password, like the terminal (remembered, with the same off switch).
-
-Light machines: a process limit (4096 by default, changeable under Size) for every machine, from its next start.
-
-Light machines: Shared folders says who owns the files a machine makes there.
-
-Terminal: split a tab into up to 4 panes with the new Split button or Ctrl+Shift+D (right) and Ctrl+Shift+E (down). Each pane is its own session and asks for a password like a new tab; drag the divider to resize, click a pane to use it, and Ctrl+Shift+arrow moves between panes. On a phone a split tab shows one pane at a time with a switcher. Nothing changes until you split a tab.
-
-Sync: a running cloud sync shows a small speed graph with its current, average and peak speed. Recent runs have an Average column, a run's Details show its speed from start to end, and a pair's own history shows its speed over the last 24 hours.
-
-Notes: lock one of your own notebooks with a passphrase; its notes stay encrypted and out of search and Kib.
-
-Backup: Open without Kiboto shows how to get files back from a copy on any computer, with a recovery sheet to print.
-
-Storage: a ZFS pool's card in Settings › Storage says how much space compression saves and the ratio (for example "Compression saves 120 GB (1.4×)"), and the pool's details list it too. A shared folder that is its own dataset says what it saves in its Compression dialog. A btrfs pool says its savings are not shown.
-
-Monitor: Alert levels, for administrators. Set your own warning and critical levels for CPU temperature, each drive's temperature, CPU load, memory, pool fullness and fan speed, and for how many minutes a reading must stay past one. Each reading starts off with Kiboto's own levels; once on, it tells you once through Notifications and once more when it is back to normal. The levels show as dashed lines on the History charts.
-
-Photos: Play on TV shows an album's, a shared album's or the selected photos as a slideshow on a TV that casting finds on the home network (Chromecast, AirPlay or DLNA). Choose the TV, how long each photo stays and Shuffle; videos are skipped. A bar in Photos shows which photo is on the TV, with Previous, Pause, Next and Stop, and comes back when Photos opens again. Only there while casting is on, and only photos the person may open are sent.
-
-Photos: Stack bursts (Photo settings › Bursts and rules, off until turned on) shows a quick series of shots as one tile with a count. Open it to see each photo, pick the one to keep and Keep only this one moves the others to the Trash of their folder, where they can be restored.
-
-Photos: rules for new photos (Photo settings › Bursts and rules). When a new photo is a screenshot, is in a folder, came from a person's phone or shows a person, add it to a shared album, mark it as a favourite or hide it from the Library. None until a person makes one; each rule shows how many photos it matched, acts on new photos only and never deletes a photo.
-
-Photos: a new setting under For me, 'Keep my edits in a file beside each photo' (off by default). When on, the stars (0 to 5), colour label, title, caption, keywords, favourite, crop and turn you set in Photos are written to a .xmp file beside the photo in the standard fields other photo apps read, and edits those apps make there show in Photos after the next index pass. The photo itself is never rewritten.
-
-Photos: the viewer's details show Title, Caption, Keywords, Stars and Colour label to edit. In a folder you can't change, your edits are kept in Kiboto for you only, and the details say so.
-
-Contacts: 'Use a photo from Photos' in a contact's edit form lists the people from Photos you may see (kids' rules and hidden people apply); picking one of their faces makes a square photo of it the contact's photo, synced to phones like an uploaded one. An optional 'Link to this person in Photos' adds a Photos button to the contact that opens their photos.
-
-Kib: a Paperwork view, off until a person turns it on in Kib's settings. It lists the bills and receipts, statements and contracts Kib found in the files that person may open, with the date, total and sender read from each, filters by kind, year and month, and adds up each month. Each document offers a folder to file it in (such as Paperwork › 2026 › Utilities) inside the folder it is in; it moves only when the person chooses Move there, and the folder can be changed first. Kids can look but not move; guests don't get it.
-
-Settings › Updates: Keep Kiboto's start page in browsers, off until an administrator turns it on. Browsers then open Kiboto at once from the copy they keep and show a clear This Kiboto can't be reached page with Try again when it doesn't answer, instead of the browser's error. Only the start page and its files are kept, never answers or files; a new version takes over at the next load with the usual notice, and the copy goes at sign-out, when the switch is turned off, and in a browser opened with ?nosw.
-
-Security: Apps & Hardware suggests what to do about each app's findings from the container scan, most serious first: how many a newer image fixes (Update asks first, as in App Center), which ones the scanner says the app is not affected by, and which have no fix yet and since when. Administrators can set a finding aside for 90 days with a reason, written in Activity. Nothing changes an app by itself.
-
-Papers: From e-mail takes in the PDF and picture attachments of a mailbox's unread mail into your Inbox, with the mail's sender, subject and date. Add a mailbox with its IMAP server and an app password (Gmail and Outlook too: Kiboto doesn't open their sign-in pages), pick the folder to watch, how often to look (15 minutes unless you choose 5, 30 or 60) and the largest attachment to take. Afterwards Kiboto marks the mail read or moves it to a folder named Kiboto; it never deletes mail. Off until you add a mailbox; for adults only, up to 3 each. A mailbox that fails 5 times in a row pauses and tells you once.
-
-Storage: a btrfs pool's details offer administrators Measure savings, to see how much space compression saves on it. It reads every file on the pool, so it asks first, can take a long time and wakes sleeping drives; it never runs by itself. While it runs it shows in Jobs with Cancel, and the result is kept with its date (for example "Measured 3 Dec: compression saves 40 GB (1.3×)") until you measure again.
-
-Photos: with Stack bursts on, an iPhone's or a Pixel's burst stacks as one tile whatever the photos are called, led by the shot the Pixel chose; photos Kib read before join once they are read again.
-
-Add a desktop shortcut describes every place in your language, and key names show as your keyboard prints them (Strg and Entf in German) in the desktop menu, Settings search and Files' keyboard shortcuts.
-
-Editor: Edit together. Turn it on in File details and everyone with it on who may change the same text file edits one copy: you see the others' cursors and selections with their names, and what you type at the same moment is merged so nobody's changes are lost. The header shows who is here; Save writes the file once for everyone, and a change made on disk by someone else shows the reload notice to all of you. Off until each person turns it on; a tab with unsaved changes stays on its own until they are saved or reverted.
-
-#### Fixed
-
-Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
-
-Two browser tabs no longer swap their windows after a refresh: refreshing an older tab whose window loads slowly kept making it the layout a new tab opens with. The tab you last used stays the source until you click or type in the refreshed one.
-
-Virtual Machines: Type this text no longer drops keys on long text or leaves Shift held: each key press is waited out, and the modifier keys are always let go at the end.
-
-Virtual Machines: pasting into the browser console keeps capital letters and symbols such as ( ) | " : ? (characters outside plain ASCII are sent as before).
-
-Virtual Machines: a backup plan can no longer target a pool its machines can't be copied to (a btrfs pool for machines on ZFS, or the other way round). A plan saved that way before says why on its card and is no longer run to fail each night.
-
-Virtual Machines: a backup plan that hasn't run yet shows no copies instead of an error.
-
-Virtual Machines: a machine restored over its deleted original is its own dataset again and keeps its SPICE setting.
-
-Virtual Machines: a ready-made raw disk (.img, such as OpenWrt's) is listed with the disk images, not with the installer discs; an .img that is an installer disc stays with the discs.
-
-Shared folders: an encrypted shared folder's people list now also limits a share's own Samba valid users, read and write lists, so an administrator not on it never opens it over SMB.
-
-Tests: the IP block list's read cache is cleared fully between tests, so a block written by another process is always read back.
-
-Tests: a test that changes the admin's password puts it back when it ends, the language-split checks read each unchanged source file once instead of parsing the whole frontend again, and the SFTP front-door test no longer waits out its time on macOS.
-
-Tests: the admin's password is put back before the next test starts, so a test that hands out its own accounts database no longer fails at its end.
-
-VMs: a linked copy of a machine that changed since its last linked copy now has those changes; it gets a fresh shared disk made from the machine as it is now.
-
-VMs: a linked copy of a machine in its own dataset or subvolume whose disk sits on a shared base now starts, and that base stays while the copy uses it.
-
-VMs: machines with folders shared over virtiofs start on Kiboto OS again; if virtiofs cannot start, the folder is shared over 9p instead of the machine failing to start.
-
-Tests: the Find Immich card test no longer fails on a busy machine.
-
-Machines: a router made from the OPNsense disc starts, an adapter whose VLAN was refused says so, light machines can be created, and the Docker recipe works on Alpine.
-
-Encrypted shared folders on pools that are not ZFS: a deleted account now leaves the folder's list, so a new account with the same name can't open it.
-
-Light machines: they start on Kiboto OS again. Their range of account numbers is now written down for root too, which starts them.
-
-Light machines: two made at the same time no longer get the same account numbers.
-
-Light machines: Debian 13 ones get their network again, and Docker inside works when allowed. On Kiboto OS they now run under the AppArmor profile LXC makes for each one.
-
-Light machines: one on a Btrfs pool that ran Docker can be deleted. The subvolumes Docker made inside it are deleted first.
-
-Virtual Machines: at the NAS's start a router ("starts first") starts before light machines, and they wait until it is up.
-
-Security: the HTTPS certificate files and the remote access server's data folder are readable by fewer accounts (tightened).
-
-Apps, virtual machines and light machines are no longer offered encrypted shared folders or encrypted folders, and are refused one with a plain reason when it is picked, typed into a Compose file or already given (a machine with one does not start until it is taken off).
-
-Kiboto OS: an encrypted shared folder on a btrfs or ext4 pool can be made again (it failed with a permission error), and a making that fails no longer blocks the next try with the same name.
-
-A wrong password or recovery key for an encrypted folder is refused the same way as for an encrypted shared folder.
-
-Kiboto OS: machines on the same bridge reach each other again, and a machine on the home bridge reaches the home network, on a NAS with Docker installed (Docker's forwarding policy dropped these frames). Kiboto keeps a few marked lines in Docker's DOCKER-USER chain for the bridges machines are on, for IPv4 and IPv6, and puts them back within a minute after Docker or a restart drops them.
-
-Kiboto OS: light machines on the private network (lxcbr0) reach the internet again on a NAS with Docker installed; nothing outside can start a connection to them.
-
-Machines: a network named like one of the links Kiboto makes for machines (a VLAN link or bridge, a machine's tap) is refused as a machine's or light machine's network.
-
-Sign in to apps: when an app's sign-in request is wrong, the error goes back only to the app address that was already matched for it.
-
-The router check for Kiboto's own Headscale server never accepts TLS older than 1.2, whatever the system allows.
-
-Light machines: nothing on the home network, outside or in an app container can start a connection to a light machine any more, with Kiboto's firewall on or off. Light machines still reach out as before.
-
-Install on a PC no longer offers light machines' own network as a home port.
-
-Light machines without Docker inside: systemd's own /tmp, /run/lock and message-queue mounts start again (AppArmor allows the move they need).
-
-Files: a locked encrypted shared folder says it is locked, with no Upload or New folder, instead of showing an empty folder.
-
-Files: "Who can open" no longer lists someone taken off an encrypted folder's list, and follows a change of that list at once.
-
-Encrypted folders: unlocking, changing who may open one and changing passwords each have their own limit, which counts only wrong passwords.
-
-Changing share access through the API without If-Match changes only the shared folders named, not every folder's access.
-
-Music server: a call it does not know gets the Subsonic "not implemented" answer that players expect, not an HTTP 404.
-
-Machines: starting one whose extra network adapter went on the private network (its bridge or VLAN was missing) now says so.
-
-Turning off the Headscale server on a box where it never ran no longer leaves an empty folder behind.
-
-Terminal: the Sessions list shows plain words for any reason a session ended, even one it does not know yet.
-
-Install on a PC: the network starter no longer stops right after it starts (it tried to write a lease file it does not need). If it ever stops at once, readying a PC now says so instead of showing the PC as ready.
-
-Install on a PC: UEFI PCs started with Debian's GRUB now show the menu: GRUB reads the length of the menu and files again, and is asked with the port form it understands.
-
-Install on a PC: the light machines' bridge (lxcbr0) is no longer offered as the home network port.
-
-Light machines: making one failed with "Missing required tool: xz": the image and Kiboto OS now have xz-utils, which LXC needs to unpack a system, and the light-machine check in Settings also looks for tar and xz, so a missing tool is named there before anything is made.
-
-Machines: the disc catalog's search forgives a small typing slip in a longer word, so "omachy" finds Omarchy and "ubunut" finds Ubuntu; numbers and short words still have to match exactly.
-
-Light machines: two made at the same time on a ZFS pool that had none yet both get their disk. One of them was refused with "a folder of its own".
-
-Shared folders: when an encrypted shared folder can't be made, the reason is shown (for example that gocryptfs is missing), not "Something went wrong on the server".
-
-Friends' Kiboto: a friend's box is paired, asked and answered only while Friends' Kiboto is on. With only Manage several boxes on, it was still answered. Withdrawing an invite, blocking a box and giving a friend less still work while it is off.
-
-Light machines in the Companion app start on their private network instead of failing with a read-only /proc/sys error.
-
-Light machines start in the Companion app: their cgroups, proc and sysfs and network link work inside Kiboto's container, with a seccomp profile that allows pivot_root (kiboto-lxc-seccomp.json).
-
-Companion: a light machine starts again after it was shut down, and several start side by side (each gets a control group of its own).
-
-"Can't reach Kiboto": Retry shows it is checking and waits longer for a busy NAS, offers a reload when it still finds nothing, and after an update the page offers the reload as soon as Kiboto answers again.
-
-Files: Keyboard shortcuts in Files' Settings opens a tidy panel with the keys in groups, each drawn as a key cap, showing the command and option keys on a Mac; Esc closes it.
-
-Encrypted shared folders: when making one fails, the empty hidden folder it left beside the shared folder is now removed on Kiboto OS too.
-
-Files: Show folder tree now puts the folders under each place of the sidebar, opens the way to the folder on screen and scrolls the sidebar to it; before, the tree sat at the bottom of the sidebar, out of sight. The folders a person opens are remembered and never wake a sleeping drive.
-
-A settings backup could fail on Kiboto OS once your own remote access server had run, and carried its live database and keys: it now takes only the server's sealed copy.
-
-Touch screens: tapping buttons and links shows the usual tap highlight again; only the video player keeps it off.
-
-Sign in to apps with Kiboto follows OpenID Connect more closely, for the OpenID conformance suite: apps may send the sign-in request as a form, a nonce is optional, and asking for consent always shows the Continue page.
-
-Helpers are no longer held at two-step sign-in set-up when a rule asks it of every role (a helper can't set it up), and get no Getting started list.
-
-A helper's desktop, dock, Start and phone tabs no longer show Files, the Bin, Photos, Videos, the Editor, notes, papers, docs, calendars, contacts, Kib or other boxes, which the server refuses helpers.
-
-Files Home: the Photos, Videos and Documents counts no longer stay hidden while a folder Kib reads is empty.
-
-On phones and tablets, Away from home now shows its cards in one column instead of squeezing them into two.
-
-My account › Music: the list of music phone passwords is drawn as rows again, with a gap under the format for converted songs.
-
-Apps: an update cut off by a restart between making the new container and starting it left the app "Not started yet"; Kiboto now starts it when it comes back, if the app was running before. Starting or restarting a stack no longer starts its kept old versions.
-
-Friends' Kiboto: after a restore "back where they were" left some folders out, the Jobs list could not be opened. The left-out folders now show in the job like any other left-out items.
-
-Several boxes: the Manage several boxes card on Away from home shows its icon, the Boxes window marks the selected tab, and the link request page has styled text with Close and Link side by side.
-
-Security hardening from code review.
-
-Remote access server: a device sync on your own server keeps Friends' Kiboto access. A friend's box on another network no longer loses its way in at each 15-minute sync of people's devices; a friend that was removed stays removed.
-
-Fans: an acoustic sweep stopped right after it started now stops at once, instead of running all its steps.
-
-Video player: a subtitle file named like Film.en.srt reads "English · file" in the subtitles menu, not "English · en · file".
-
-Sign-in page: on a busy machine, the focus no longer jumps to the name field while you type your password, so the rest of the password no longer lands there in plain sight.
-
-Another box's page shows its health at once after watch is given there, instead of up to 30 seconds later.
-
-Phones: the Editor's file tabs, the Terminal's buttons and its Other administrators fold, and the buttons, choices and folds in Security are now big enough to tap (44 px).
-
-People: a person's page shows their data under its Their data heading, instead of a separate card titled Your data below an empty one.
-
-Photos: the map is easy to read in the light theme, with light water, tinted land and white pins, labels and buttons. The chosen place stays on top of its neighbours, and the map's buttons are big enough to tap on a phone.
-
-Terminal on Kiboto OS: a kept host shell now really runs on through a restart of Kiboto and opens again with what it printed; before, the restart ended it. A shell that exits is still cleaned up.
-
-Music server: phone players that sign in with a token (most of them, such as DSub, Symfonium and Substreamer) now accept the music password typed as Kiboto shows it, with its dashes.
-
-Navidrome from the App Center now gets the Music shared folder when an old, empty "music" folder is also there.
-
-Music server online extras: an album's cover no longer asks MusicBrainz the same question again seconds later, Kiboto waits as long as MusicBrainz asks when it is busy, and the system log no longer holds the artist, album and song names that were looked up.
-
-Music server: asking for the cover of an album that has none now answers "not found" (404), so players show their own placeholder.
-
-Desktop refresh with Settings open: on a busy machine the page no longer opens a second time half drawn and then jumps into place.
-
-Desktop: the AI chips widget no longer counts as moving on a refresh when a chip's state word changes (Standby to Compute).
-
-Friends' Kiboto: giving a friend backup space on Kiboto OS no longer fails with "The backup space's password could not be written". The space's password file is now kept in a folder of Kiboto's own data and given to the backup server read only, on Kiboto OS and on the app alike; a space made by an earlier version is set up again the same way.
-
-Friends' Kiboto: Delete now on a friend's backup really deletes it, also when its backup server never started, and says so when it could not.
-
-Friends' Kiboto: a file changed on the sharing box reads at once in the friend's shared folder, instead of waiting about 40 seconds and failing with an input/output error; the friend's box sees the new size within 5 seconds. Folder listings of a shared folder no longer fail on the way through.
-
-Boxes: pairing two boxes that are already friends' boxes as boxes of one household now says so and leaves the invite unused.
-
-Machines console: at a big browser zoom the machine's screen now gets the room under the toolbar (the row of special keys shows on touch screens only), and the Clipboard panel stays inside the window, so Full screen is pressed where it is shown.
-
-Machines: text sent to a machine from the console's Clipboard panel or Paste text now arrives exactly as typed, without an invisible character at its end.
-
-Machines: the console's Clipboard panel now says when a machine's clipboard channel is off, instead of asking to install guest tools that are already in.
-
-Machines: Screen with sound now scrolls to every edge of a machine's screen that is bigger than its window, before the guest tools are in; before, its bottom and right were cut off.
-
-Machines: a machine on the private network no longer offers an SSH command, a remote desktop file or an address to copy that can't work from the home network; Other ways in says so and how to change it.
-
-Kiboto OS: the service that answers this Kiboto's name on the home network no longer starts again each time one of Kiboto's own internal networks comes or goes, and no longer answers on them.
-
-Widgets: the network and host widget descriptions in Settings say "this Kiboto" instead of "this NAS".
-
-Widgets: an app widget whose page follows Kiboto's light or dark is drawn on the card's glass in both, and loads again in the new look when the desktop turns light or dark (it kept the first look and showed as an opaque box).
-
-Widgets: the network dial no longer shows an empty dash chip when the port speed is unknown.
-
-Machines: closing a light machine's terminal now ends its shell inside the machine and waits for it, so no dead shell is left behind; such a shell kept the machine from stopping and held back Kiboto's update. Stopping a light machine ends its open terminals first.
-
-Sign in to apps with Kiboto: when an app asks for a fresh sign-in (prompt=login or a short max_age), signing in again now carries on to the app instead of asking once more after every sign-in.
-
-Terminal: on a phone, each session still running in the background keeps its Open button at the right of its row; a long name ends in an ellipsis, and the empty screen no longer draws a second frame inside the first.
-
-Friends' Kiboto: a friend's box on another network now connects through its tunnel on Kiboto OS too; the tunnel's sign-in key is kept in a folder of its own that only Kiboto writes, and removed once the tunnel is up.
-
-Updates: when running light machines hold back an update of the Kiboto container, Settings › Updates names them and offers Stop them and update, and a notification says so once for each such version instead of only a log line.
-
-Security hardening from code review: light machines.
-
-Light machines: Add a desktop works on a machine stored on an ext4 pool, and says in plain words what stopped an install inside the machine.
-
-Notes: locking a notebook leaves no word of its notes readable in the notes database file, search index included.
-
-Notes: your only notebook under Mine can be locked; an empty one comes with the lock for new notes, and none is left that can't be deleted.
-
-Kib's Paperwork: a bank statement shows as a statement with its closing balance, and each document's sender is its own, not the index's folder line.
-
-Kib's Paperwork: a document moved with Move there (or in Files) shows at its new place at once.
-
-Kept start page: turning Keep Kiboto's start page off reaches every browser at its next visit.
-
-Storage: a btrfs pool on drives of different sizes shows the free space and size it really holds, and the new-pool sheet's space for drives of different sizes no longer says more than fits.
-
-Sign in with Kiboto: Grafana lets in a person with no e-mail address (it is told a placeholder, as the other apps that need one are).
-
-Header sign-in: signing out of Kiboto also signs that browser out of the apps it opened through Continue as; your other devices stay signed in.
-
-Removing an app removes its Sign in with Kiboto client and gives its own web name back, and a client left by an app removed before can be removed with Disconnect.
-
-#### Changed
-
-Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
-
-Virtual Machines: the search at the top of Disc images now finds files on the NAS only; the downloads have their own search under Get one.
-
-Virtual Machines: a new machine from a catalog system that needs UEFI (Pop!_OS, Omarchy) starts with UEFI, and Haiku with a SATA disk.
-
-Virtual Machines: the guest tools line for Arch Linux and the systems built on it (Manjaro, EndeavourOS, CachyOS, Omarchy) uses pacman; the catalog says which package manager each system has.
-
-Virtual machines: the Memory bar counts what machines that give memory back really hold, and says how much they gave back.
-
-Shared folders: every unlock, lock, password change and new recovery key of an encrypted shared folder goes into the security log, with its outcome.
-
-VMs: "Type this text" types about twice as fast (2,000 characters in about 45 seconds) and no longer drops keys in long text with many capital letters.
-
-VMs: the linked copy hint no longer promises the copy is ready at once, since a machine changed since its last linked copy first gets a fresh shared disk.
-
-VMs: copying files out of a running machine is much faster.
-
-Cinema: "Scale on the graphics chip" is hidden for now: on real hardware it could not turn on and was slower than the processor; a faster path that keeps films on the chip is being tried.
-
-Away from home: what reaches the NAS from outside names the remote access server while it runs.
-
-Music server: albums are grouped by their MusicBrainz id, else by folder, so the discs of one album in CD1/CD2 folders are one album, two albums of the same name in two folders stay two, and a folder of one album by several artists without an album artist is a Various Artists compilation.
-
-Music server: a song moved or renamed keeps its stars, play counts and playlist places, music folders keep their numbers in players, and the stars of a compilation that was split per artist move to the one album it becomes.
-
-Music server: players get the newer OpenSubsonic details from the tags: several artists and genres, sort names, MusicBrainz ids, ReplayGain, release types, disc titles, composers and explicit marks. With the server on, the first scan after the update reads every song's tags again once.
-
-Music server: the household's library is held once in memory instead of once per person, and each person's share of it is worked out per folder, so a 50,000-song library answers lists and searches in milliseconds and a song or cover starts without waiting for it.
-
-Music server: search finds songs by the start of their words with accents left out ("bjork" finds Björk).
-
-Music server: an album has one cover for all its songs (a folder's only picture counts too), so players fetch one per album instead of one per song; covers are kept per size, capped at 500 MB, and dropped when the server is turned off.
-
-Kiboto boxes already paired with a code move onto sealed messages by themselves when both have Friends' Kiboto on, and work exactly as before otherwise.
-
-Music server: podcasts, shares, videos, the jukebox, chat and account changes answer empty or "Manage this in Kiboto" instead of an unknown-call error, so players don't break on them.
-
-Paired Kiboto boxes: a pair gets no new rights from the update, and a friend's box can never see or manage this one.
-
-A machine's desktop app (SPICE) now works in the Companion's standard setup too: Remote Viewer reaches the machine through Kiboto's own web port, encrypted with Kiboto's own certificate, and machines no longer open a SPICE port of their own (from their next start).
-
-Music server: a conversion takes seconds instead of the whole song, half the cores convert at once, and a player that finds them all busy waits a few seconds instead of getting the large original.
-
-Files: the sidebar is in sections (Shared folders, Views, Drives, Cloud and, for administrators, System), each folded by its heading and remembered per person. Drives show one bar and the free space once; App data, System files, Disc images and Machine disks sit under System, folded at first; a cloud account is added with the + beside Cloud.
-
-Scheduled scripts: the page is now called Scheduled tasks (Settings › System), and Spotlight and Find a setting also find it as scripts, user scripts, cron, task scheduler or automation. There is no longer a switch for all scripts: nothing runs until a script is saved, and saving a new script or changing its text, schedule or folder limit asks for the main administrator's password again (an API token cannot skip it). Each script has its own pause switch, which needs no password. Scripts saved while the old switch was off stay paused after the update until the password is given for each one; scripts that ran before keep running. A script opens in a sheet with how it stands, Run now, Edit, Delete and its last runs. PUT /api/scripts/enabled is gone (410).
-
-Music: the music server's settings moved from Cinema settings to Settings › Apps › Music, with a new Connect a phone card that shows the address, your user name and a QR code to scan (over https:// only).
-
-Calendar: Kiboto's own event reminders are now off until each person turns them on; anyone who already chose keeps their choice.
-
-Kids' rules (Settings › People) has the new settings look: a row per kid or guest with their sign-in hours, devices, the Hide explicit songs switch and buttons, and Kib's Ask Kib and AI search switches for kids and guests.
-
-Apps and Start: every Docker app shows its own icon where one can be found: the catalog's logo for its image, the icon its label names, else a catalog logo whose name matches its image ("ghcr.io/immich-app/immich-server" is Immich) or its container's name. A stack's database, cache or worker (immich_postgres, immich_redis, paperless-db-1) wears the icon of the stack's main app instead of a letter. Only logos the catalog or an app's own label names are fetched, once, by Kiboto, so the browser still asks no other site.
-
-Contacts: New contact is the one main button on a computer. On a phone an open contact shows Edit, Call, Email and More (favourite, export, copy, move, delete), the favourite as a tag, copy buttons as icons, and birthdays as a day and month instead of --12-28. Long group names in the sidebar wrap instead of being cut off.
-
-Notes: the toolbar is two tidy rows on a computer, with Template and Mirror under More, and sidebar labels say Import, Export all, All notes and Recently deleted in full. Card snippets show plain words instead of table pipes and Markdown marks. On a phone a note opens to read first, so checklists can be ticked straight away (a new note still opens to write).
-
-Papers: Accept & file is the one main button and the side panel stays readable: Kiboto is sure / fairly sure / not sure, Will be filed in Papers › 2026 › Insurance, Details Kiboto read, Expires or renews, Who sees it. Amounts show with their currency sign, the Inbox list drops its Status column, and a single paper that expires soon is named in the banner. The category chips show a scroll arrow on a computer too.
-
-Papers on a phone: compact rows with category, date and expiry under the title and the amount on the right, and the year, tag and sender filters folded under one Filters button.
-
-Sync speaks plainly: folders as Sam › Documents and Backblaze B2 › family-photos instead of system paths, Both ways / Copy to the cloud / Copy to Kiboto, Keep both / Keep Kiboto's copy / Keep OneDrive's copy, and cloud accounts by their service and owner. Recent runs show Pair, Result, Changes (3 up · 1 down), Moved and When (Today 23:06). Preview, History and Edit sit under a pair's ··· button, and each view has one main button.
-
-Sync on a phone: Sync all and Pause all at the top with Speed limit and Refresh under ···, and each conflict has a short sentence with Keep both, Compare and the two copies two by two.
-
-Docs: files are named without their file endings (Garden project) and folders in words (Sam › Documents) with Today, Yesterday or a short date, and each tile says Document, Spreadsheet or Presentation. The editor has one Heading list instead of H1 H2 H3, Save as web page instead of Export HTML, and the sidebar card says what the built-in editor and an office app do. On a phone the Docs header has a folder button and New.
-
-Apps: the old version Kiboto keeps after an update ("immich_server.backup.…") is no longer listed as an app of its own in Installed, Start or Start's search. It is one line under its app, "Old version kept until <date>", with Go back and Remove (Remove asks first). A kept copy whose app was removed still has a row of its own that says so, so it can be removed.
-
-Start: a Compose stack shows its web apps, each one entry (sonarr, radarr and prowlarr in one stack are three; Immich is one, its server); its database, cache and worker are no longer listed. Docker apps in Start, its search and on the phone are named as the catalog names them ("Immich", "Home Assistant") with the same logo as in Apps, instead of their container's name; other apps use their own name in title case. Pins and hidden apps stay as they were. A person given a stack or any part of it sees all its web apps, and a stack taken out of Start takes all its entries out.
-
-Settings: My account, Keys for apps and scripts and Updates open with the same head as Look, and Updates is one card with the daily check as a switch. On a phone each page's name shows once, at the top, and Look's themes show their whole names.
-
-Sign in to apps with Kiboto: the settings are rows with switches, the signing keys and the apps are tidy lists with their buttons at the end, and Add an app by hand and the values to copy sit in boxes of their own. On a phone an app's buttons no longer overlap.
-
-My account: signed-in browsers are a list of rows instead of a table, the section buttons no longer let headings show above them while you scroll, and TV or Music without its app says how to get it instead of showing a greyed-out switch.
-
-Scheduled tasks: a script opens in a sheet beside the list, with Delete, Edit and Run now at its foot.
-
-Questions that ask you to confirm something no longer show a chat bubble or bin before their title, and the household wallpaper's name shows in full.
-
-Terminal: the settings are rows with switches (Host shell, Keep sessions running, Confirm multi-line paste, Copy on select) instead of On/Off buttons, in two columns on a computer. On a computer the open tabs show again above the toolbar, which wraps instead of cutting off Settings, and the phone-only Targets and Back buttons are gone.
-
-Terminal: the empty screen has one main button, and under an open Settings or Sessions panel it is one short row. On a phone the touch keys no longer cover it, the Sessions sheet is solid, and each session's Open, Rename and End sit in one row of equal buttons.
-
-Editor on a phone: Find and Save stay in the top row (Open, Wrap and Inspector are under ···), file tabs keep their whole names, and the status bar is one line: saved state, file type, cursor position and size.
-
-Monitor speaks plainly: Read cache instead of ZFS ARC, Live drive activity with Operations/s, Waiting and Busy, Measure now, Network connections with Network port, Cable and Not plugged in, and Shared folders open on computers. Sizes are in GB and MB throughout, column headings are in sentence case, each view has one Refresh (the one at the top), and the socket counts fold away under For experts.
-
-Security: Run check is a plain button so the page has one main button, each finding shows its level as a tag beside its name, and checks are named in the same words as in Settings (Two-step sign-in for administrators). The banner's Why gives the reason only, and Scheduled checks no longer looks like an empty card.
-
-Security, Monitor, Terminal and Editor on a phone: rows of tabs and touch keys that scroll sideways fade at the edge instead of showing a round arrow over a tab's name or a key.
-
-Kib: the empty chat shows the Kib you picked in Settings › Look › Kib, in the same style and seasonal outfit as the one by the dock, and changes with it. The question box shows one focus ring, and Kib's notes say Kiboto instead of this NAS.
-
-Drive Health: in the damaged files list each file's name, folder and details stand above its buttons instead of squeezed beside them, a file already put back says where it went with a tick and no longer offers Put back again, and Show the ones marked as handled sits beside Close.
-
-Drive Health on a phone: a drive's page shows one Back arrow and the drive's name on its own line, with Light up and More on the line under it.
-
-Photos: the Look-alikes title is the same size as the other Photos page titles, with the totals beside it.
-
-Notifications: while their settings are open the dock shows one bell, marked as open, instead of two. Notifications on this device has a phone icon, the same size as the other labels, and its button sits under the words. On a phone the table of what reaches you where keeps the app names readable and each tick is easy to tap.
-
-Machines: the Disc images button is as tall as the buttons beside it, the search box shows one focus ring, and a new machine's steps are a round mark per step with a tick for the ones done and a line between them. The details step has room between its parts: a router's two sides and a Gaming PC's graphics cards are cards, and each step of a Windows or pfSense guide is a numbered row with its button at the end. Choosing a new machine's kind shows its title and a close button, as the board does.
-
-Machines: Other ways in has a full-size header with the machine's picture and name, and on a phone each light machine shows its Start or Shut down button as a full-width button under its name, and Disc images has one Back (the phone's own).
-
-Install on a PC: the Name and MAC address fields look like Kiboto's other fields, the MAC address in a fixed-width font, and a PC's status line is the size of the text around it.
-
-Files says Trash everywhere: Move to Trash, Search Trash, Empty Trash and Trash is empty, also in Free up space and Photos.
-
-Files: in a narrower window the search box keeps room for its word; a locked encrypted folder shows a lock, its name and that its files stay encrypted until it is unlocked, and the status bar says nothing shows while it is locked; its strip has a line lock with Unlock and My password at its end.
-
-Files on a phone: the page bar shows the folder's name without a dash, a folder's header is two tidy rows (menu, search and details, then where the folder is with its menu), and Pinned says to pin a folder with its ··· button instead of a right-click.
-
-Calendar opens inside the screen, the event editor and the file picker in it are solid, and the line above an event's name is in plain sentence case.
-
-History on a phone: Household's search takes its own row, Download is a round button, and the filter row fades at its edge instead of an arrow covering the Who choice.
-
-Apps on a phone: the bar at the top shows Discover, Installed, Updates and Settings side by side, and the category chips start at their first one with no arrow over it.
-
-Apps, Installed: the household list shows each app by its name in words ("AdGuard Home", "Home Assistant"), as Start does; with the Docker details on, the names Docker knows stay.
-
-Apps, Installed on a phone: the title has Update all and the menu beside it, an app that stopped by itself has outlined Why? and Start again under its words, the filters and folders are round chips, the search has its sign inside, and each card shows a dot with its state. The cards' tick boxes come with Choose apps in the menu.
-
-Installing an app: Before you install and What is happening are plain lines, Sign in with Kiboto is a row like the shared folders, and the expert part is called For experts. An app whose start Kiboto could not confirm is shown in an amber box that says what to do, with the health check's answer beside a dot, and Open the app as a link under it.
-
-My Apps: every button is outlined, the state has a coloured dot, an app that is not running no longer offers Open (it says who can start it), and requests are rows with the app's name and the answer.
-
-Cameras: a camera icon; the chosen tab is outlined and the others are plain words, the filters are round chips, and on a phone every tab, chip and tick row is easy to tap.
-
-App Network: networks no longer use the colours of a state, an unused one is grey and says Not used, each network says how many apps it has, ports show as :8080 and a stopped app says so. On a phone the map is a list of the networks with their apps and addresses, with Back at the top.
-
-Start: a light machine's chip says Light machine, the Machines app's word (Box is another Kiboto).
-
-Home on a phone: the four readings are two rows of two with each value whole, storage reads 113 GB of 215 GB with spaces as elsewhere, and in a box with both kinds of rows a row that needs a look says Check, as a problem says Problem. A row of a kind the page has no sentence for shows the server's own sentence when it sends one.
-
-Shared folders: each card shows How to connect and Open in Files, with Activity, Where the space goes, Compress, Size limit and Delete under More. Its sharing is said in words, such as Shared with Windows and Mac (SMB), not only by colour, and a locked encrypted folder sits in a calm box with Unlock, Change password and Who may open it spaced apart.
-
-New shared folder uses plainer words (Folder name, Who can open it, Where it lives, Size limit in GB, Make the folder), and its encryption note marks in warning colour that losing both password and recovery key loses the files.
-
-Encrypting a folder: the password step shows both fields side by side with the warning that the old folder and older snapshots and backups keep the files unencrypted, and Close puts the check away.
-
-The Kiboto badge on Shared folders shows only when another system manages the folders.
-
-Backup: Are your files safe? opens with the status, its folders are rows with a coloured dot and Leave out at the end, the count of folders without a copy elsewhere sits under the page's name, and What protects your data is a list of rows with dates such as Yesterday, 21:30. Every Backup page says outside this Kiboto. The Backup pages no longer repeat the same line under each title, and Earlier versions has one form with labels above its fields and a single main button.
-
-Backup of computers says plainly that UrBackup is not installed yet, without the Docker error; Copies elsewhere puts the bucket lock under Lock each copy in the bucket (for experts) and shows the USB disk choices as switches in their own card.
-
-Home network: the three services are cards with switches under Found at home, the address card no longer shows a question mark when the address is unknown, and TVs and consoles at home (DLNA) shows its folders only while it is on.
-
-Boxes on a phone: the tabs fill the row, Pair a box and Close stay at the bottom, and a box's storage bar turns to the warning colour only when it is nearly full.
-
-Away from home: Manage several boxes has a switch like the other settings, and the tailnet devices card shows its icon again.
-
-Away from home: each thing reachable from outside is one short row with an icon, a status line with a dot and one control. Share links, HTTPS at home, the family portal and the http-to-https redirect are switches; Apps from anywhere, Family from anywhere and built-in HTTPS keep their details behind Add an app…, Invite… and Change….
-
-Your own remote access server's setup window: one main button at a time, the checks as a tidy list, the phone test with its code beside the steps and its result in the warning colour when the relay didn't answer, and "Do this from home" as a warning. On a phone the window fills the screen with its buttons always in view.
-
-People › Devices away from home: each device is a row with an icon, its name and address, Online now in green and Remove at the right. Add a device has a label over each field, the code beside the address and the key beside its copy button.
-
-The phone test page uses the app's own type and a filled Run the test button.
-
-Kiboto calls itself Kiboto: about 500 sentences that still said "the NAS" or "this NAS" now say "this Kiboto" in all five languages, including the Sync sheets (Folder on this Kiboto, Copy to Kiboto, Keep Kiboto's copy), the Kib web search switch, power and UPS messages, virtual machines, Photos and Videos. NAS stays where it names a kind of device, such as NAS drives.
-
-Widgets: the built-in widgets' names (in the move buttons and the size pickers) come in every language Kiboto speaks, and an app widget's title follows your language when its catalog entry gives it in that language (an optional "titles" field beside "title").
-
-CI: a push to main no longer runs again the tests its pull request already passed; it builds, checks and publishes the image. The Python unit tests run once, on Debian 13's Python (the one Kiboto OS runs), with coverage. The Kiboto OS install, update and Secure Boot checks run on main only when a push changes the installer, the host door, updates or the boot code, every night on the newest main build, and before every release.
-
-Machines: the Memory card's line under the legend says "Full machines hold … · Light machines use …" at the legend's size, and leaves out a part that is zero.
-
-Machines: a light machine's desktop screen now takes only Kiboto's own Screen connection; other devices on the home network can no longer reach it. Remote Desktop stays reachable at home as before. Desktops added earlier switch over by themselves at Kiboto's or the machine's next start, which restarts their desktop session once.
-
-Machines: a click or double-click anywhere on a light machine's tile opens its settings, running or off, and the pointer shows a hand over it, the same as a virtual machine's tile. The terminal opens from its own button.
-
-Updates: the Beta channel is now Preview. Once a day it offers the newest change that passed every check, including the Kiboto OS install, update and Secure Boot tests; Settings shows the change's date and links to what changed since your version. A server set to Beta follows Preview from now on. Stable and Edge stay as they were.
-
-Updates: Kiboto OS installs only released versions, so its Updates page offers Stable only and says why; a Kiboto OS server set to Beta follows Stable.
-
-Sign in to apps with Kiboto: the OpenID Foundation conformance suite's Basic and Config OP plans were run against Kiboto's provider with no failures; the results and an updated recipe for running it are in docs/SSO.md.
-
-Away from home: Friends' Kiboto looks like the rows above it, with an icon, a Preview tag, this box's key and an on/off switch; a friend's box shows its name, key and state on one line, its three choices as small checkboxes, and the card has one filled button at a time.
-
-Every hardware test run now checks video conversion on the graphics chip: the 5-second test clip, as H.264 and as HEVC, goes through the image built for that commit on a real Intel chip, and a codec that fails turns the run red.
+- **Desktop Collections & Clear artwork:** thirteen optional desktop collections with paired
+  palettes, window/dock finishes, Clear built-in app icons and offline 3840x2400 wallpapers, plus
+  per-person wallpapers that stay independent across accounts.
+- **OS Wallpaper Stage sign-in & lock screens:** redesigned sign-in and lock screens with the server
+  hostname below the canonical Kib mascot, automatic theme/desktop wallpaper continuity (plus a
+  Sign-in screen background override in Settings -> Look -> Wallpaper that works under Solid/Eco and
+  OLED modes), Passkey Conditional UI, inline MFA errors and 44 px phone ergonomics.
+- **Virtual Machines & Light machines (LXC):** light machines (containers) with their own tiles,
+  in-app terminal, desktop Screen connection and settings; VM templates and linked/full clones;
+  virtiofs shared folders (Linux and Windows); Hyper-V enlightenments and unattended Windows 11
+  setup; GPU + HDMI audio passthrough, Primary GPU, vBIOS upload/read and a Gaming PC preset; up to
+  four network adapters with VLAN bridges and a Router/firewall preset; memory ballooning; 25 new
+  pinned catalog OS images with category search and cloud-init Docker/k3s/dev-box presets; Copy
+  files out via guest tools; and Install on a PC over the network (PXE).
+- **Encrypted shared folders:** native ZFS dataset encryption (`AES-256-GCM`) and non-ZFS encrypted
+  shared folders with one-time recovery keys, password changes, recovery key rotation and lock/unlock
+  controls right on the folder card.
+- **Friends' Kiboto (preview, off by default):** link boxes with a friend to share folders, photo
+  albums and calendars (busy-only or full details), with per-box permissions and Friend tunnel
+  support on Kiboto OS.
+- **Sign in with Kiboto (SSO):** OpenID Connect provider conformance-tested (Basic and Config OP),
+  plus header sign-in for gated apps, confirmed-email gating and global sign-out propagation.
+- **Cinema:** "All audio tracks in one stream" for instant audio switching during conversion; solid
+  opaque context menus and dialogs; Canvas-aligned Show and Details pages with ambient hero stages,
+  proper 16:9 frame sizing, Hide spoilers toggle switch and structured spec cards; offline Kodi and
+  Jellyfin `.nfo` (`tvshow.nfo`, episode `.nfo`, `movie.nfo`) and local `fanart`/`backdrop` index
+  loading without waking sleeping drives; and keyless TVmaze show/episode metadata enrichment.
+- **Photos, Files & Music:** JPEG XL (`.jxl`) thumbnails and viewer support (bundled `libjxl`);
+  non-destructive edits saved in XMP sidecars; Play on TV slideshows, stacked camera bursts and
+  photo rules; Files sidebar folder tree; per-person Music conversion format; and Kib Paperwork
+  view with mailbox PDF/image ingestion in Papers.
+- **Built-in apps upgrade:** Notes locked notebooks and quick-start templates; Editor live
+  collaborative cursors; Terminal split panes and container shell improvements; Sync transfer speed
+  graphs and bisync reliability; Monitor alert levels and thermal guards; Security container-scan
+  suggested fixes; Contacts vCard/CardDAV polish; Calendar recurrence and `.ics` import; btrfs
+  on-demand compression savings and accurate mixed-drive pool capacity; and resizable/app widgets.
+- **Your own remote access server (Beta):** the NAS can join its own self-hosted Headscale network
+  from setup or Away from home with one-tap rollback to Tailscale.
 
 #### Changes
 
-Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.
-
-Encrypted folders: while one is open, only the people on its list can browse it in Files and on the WebDAV page, administrators too.
-
-Encrypted folders are never read by Photos, Videos, music, search, look-alike finding or Kib, open or locked.
-
-Cinema: Use the graphics chip (Video settings, off by default) now keeps a film on an Intel graphics chip from decoding to encoding: an H.264 or HEVC film (8 or 10 bit) is decoded, made smaller and converted there, an HDR10 film tone mapped there too, so converting takes a fraction of the processor it took. Other films are decoded on the processor and still converted on the chip.
-
-Cinema: turning Use the graphics chip on (or Test again) runs one 5-second test clip through the chip, decoded, made smaller and converted there with its brightness checked, and turns it on only for the codecs that passed. A setting an older version turned on is tested again before the next conversion uses the chip.
-
-Cinema: a film the graphics chip refuses before anything is written starts again on the processor; an error part-way turns Use the graphics chip off and says why.
-
-Cinema: the hidden Scale on the graphics chip setting; Use the graphics chip resizes films on the chip now. PUT /api/videos/gpu/scale answers 410.
-
-The amd64 image builds FFmpeg 9.1 with VA-API and PyAV 19.0.2 from their source (packaging/pyav), in place of the av wheel's own FFmpeg, which has no VA-API. Its licence (GPL version 3 or later, as libx264 and libx265 make it) and the libraries in it are listed in the image's third-party licences.
+- **Full-stack speed & smoothness overhaul:** consolidated boot chunks (`38 -> 13` requests, `200.8 kB`
+  first-load Brotli), 55% smaller `en-boot.js`, RAF `translate3d` window drag/resize, in-place
+  Dock/Widgets/Monitor updates, smoother Photos timeline and Files card recycling, pooled
+  SQLCipher/SQLite reads, ETag/`304` media thumbnails, SWR caches, spindown-safe `/api/fs/roots`,
+  and zero event-loop stalls on auth/security writes.
+- **Top bar & desktop polish:** removed the idle AI pill from the top navbar, moved Tasks next to
+  the compact 2-letter language picker, made the topbar user menu solid opaque, and raised the
+  desktop icon drag threshold to eliminate missed clicks on Trash and desktop icons.
+- **FFmpeg 9.1 + VA-API & PyAV 19.1.0:** the amd64 full image builds FFmpeg 9.1 (VA-API) and PyAV
+  19.1.0 from source with full GPU decode/scale/encode pipelines and automatic CPU fallback.
+- **All 208 catalog and helper images pinned by digest** (including `trivy`, `clamav` and `guacd`).
 
 #### Fixes
 
-Virtual machines: a machine's ⋯ menu shows all its items instead of being cut off by the card.
-
-Virtual machines: the ⋯ menus of a machine's page, the backups list and disc images open inside the screen in a small window.
-
-Photos: an album's ⋯ menu opens above the album when it would run past the window, and the arrow keys move in it.
-
-Encrypted shared folders: a folder chosen outside the storage folders is refused before Kiboto looks at it, so the new-folder check no longer tells whether some other folder exists or is empty.
-
-Virtual Machines: a graphics card's vBIOS file kept in a machine's folder is readable by Kiboto and the machine only, no longer by every account on the NAS.
+- Fixed post-right-click window control lockups (minimize/maximize/close) and stuck drag/resize
+  captures across desktop apps, and dismissed snap-assist flyouts on outside click or blur.
+- Fixed data-loss save races in Notes and Docs, CSV/formula recalculation edge cases, Papers file
+  move/CSP/pagination issues, Editor collaborative WS/file-save races, Terminal sign-out cleanup,
+  Sync bisync filenames, Camera spindown spin-loops, and Monitor `HOST_PROC` visibility.
+- Fixed sign-in screen wallpaper visibility under Solid (Eco), OLED and reduced-transparency modes.
+- Fixed Grafana Sign in with Kiboto header-gate handling, removed-app SSO cleanup, VM and Photos
+  `⋯` menu clipping, and offline start-page pre-warming.
 
 #### Security
 
-Encrypted folders' key files are hidden over Windows sharing and can no longer be deleted or renamed there or in Files.
-
-WebDAV and SFTP servers, remote copies and syncs never show an encrypted shared folder's files.
-
-Light machines' settings are written by root only from a fixed list of keys, and every name, folder and choice is checked first, so no typed value can add a setting.
-
-The root service makes a machine's extra adapters through a new, strictly checked operation (adapter 0 to 3, VLAN 1 to 4094, only Kiboto's own bridges); the old one stays as it was for older versions.
-
-Messages between linked boxes are accepted only once, even after a restart, and their keys change every day; this box's key is never in a settings backup.
-
-Apps signed in with Kiboto get an e-mail address only when an administrator entered it or the person confirmed it, and signing out everywhere or turning an account off also signs it out of these apps.
+- Hardened encrypted shared folders: key files are hidden over SMB and protected from delete/rename;
+  WebDAV, SFTP, remote copies and syncs exclude encrypted shares; paths outside storage roots are
+  rejected before probing; and Kiboto OS off-site restore strips SUID/SGID bits and refuses locked
+  targets.
+- Hardened Papers IMAP (SSRF/DNS pinning, OOM caps and rate limits), ADR 0030 `box_session` checks,
+  Editor Live WS & `app_gate` WS re-authentication, Locked Notes key eviction on lock/logout/delete,
+  service worker origin validation, vBIOS file permissions, and replay-protected daily-rotating keys
+  between linked boxes.
+- Kiboto OS: light machine settings are written by root only from a fixed allowlist of validated
+  keys, and extra VM network adapters/VLANs use a strictly validated root-service operation.
 
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files

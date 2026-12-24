@@ -24,7 +24,7 @@ import re
 import stat
 from typing import Any
 
-LOWEST_VERSION = "2.1.4"
+LOWEST_VERSION = "2.1.6"
 # the root service's refusal, read by the web side to ask for the password (one sentence, as it crosses)
 NEEDS_PASSWORD = "an older Kiboto is installed or started only with an administrator's password"
 _VERSION_LINE = re.compile(r'^__version__ = "([0-9]+)\.([0-9]+)\.([0-9]+)[^"]*"$', re.M)
