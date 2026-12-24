@@ -85,3 +85,86 @@ describe('noticing an update before a click fails', () => {
     expect(showConfirmToast).not.toHaveBeenCalled();
   });
 });
+
+describe('sign-in and lock screen suppression', () => {
+  beforeEach(() => {
+    _resetStaleBuildForTesting();
+    showConfirmToast.mockClear();
+    document.documentElement.classList.remove('auth-required', 'is-desktop-locked');
+    document.body.classList.remove('desktop-locked');
+  });
+
+  it('does not show the update dialog while on the sign-in screen and offers it after sign-in', async () => {
+    const { noteServerBuild, watchServerBuild } = await import('../stale-build.js');
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const win = new EventTarget();
+    Object.assign(win, { setInterval: () => 0, location: { reload: vi.fn() }, document });
+
+    document.documentElement.classList.add('auth-required');
+    watchServerBuild(/** @type {any} */ (win), document);
+
+    expect(noteServerBuild('old-build-1', win)).toBe(false);
+    expect(noteServerBuild('new-build-2', win)).toBe(false);
+    expect(offerReload(win)).toBe(false);
+    expect(showConfirmToast).not.toHaveBeenCalled();
+
+    // Still hidden if auth:login fires before auth-required is removed
+    KibotoEventBus.emit('auth:login');
+    expect(showConfirmToast).not.toHaveBeenCalled();
+
+    // Once signed in and auth-required is cleared, the deferred update notice shows on the desktop
+    document.documentElement.classList.remove('auth-required');
+    KibotoEventBus.emit('auth:login');
+    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+
+    // Not re-offered for the same build
+    KibotoEventBus.emit('auth:login');
+    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+  });
+
+  it('suppresses update dialog while desktop is locked and offers it after unlock', async () => {
+    const { watchServerBuild } = await import('../stale-build.js');
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const win = new EventTarget();
+    Object.assign(win, { setInterval: () => 0, location: { reload: vi.fn() }, document });
+
+    document.documentElement.classList.add('is-desktop-locked');
+    watchServerBuild(/** @type {any} */ (win), document);
+
+    expect(offerReload(win)).toBe(false);
+    expect(showConfirmToast).not.toHaveBeenCalled();
+
+    document.documentElement.classList.remove('is-desktop-locked');
+    KibotoEventBus.emit('auth:unlocked');
+    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips background /api/health polling while on the sign-in screen', async () => {
+    const { watchServerBuild, BUILD_FALLBACK_MS } = await import('../stale-build.js');
+    vi.useFakeTimers();
+    const fetchSpy = vi.spyOn(window, 'fetch');
+    const win = new EventTarget();
+    Object.assign(win, {
+      setInterval: () => 0,
+      setTimeout: window.setTimeout.bind(window),
+      location: { reload: vi.fn() },
+      document,
+    });
+    document.documentElement.classList.add('auth-required');
+    watchServerBuild(/** @type {any} */ (win), document);
+    await vi.advanceTimersByTimeAsync(BUILD_FALLBACK_MS + 100);
+    win.dispatchEvent(new Event('kiboto:online'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    fetchSpy.mockRestore();
+  });
+
+  it('hides confirm modals and floating toast containers under html.auth-required', async () => {
+    const fs = await import('node:fs');
+    const html = fs.readFileSync('frontend/index.html', 'utf8');
+    expect(html).toContain('html.auth-required #confirm-toast-modal');
+    expect(html).toContain('html.auth-required #confirm-toast-backdrop');
+    expect(html).toContain('html.auth-required #global-toast-container');
+  });
+});

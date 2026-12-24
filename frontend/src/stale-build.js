@@ -4,6 +4,7 @@
  * version, which the server no longer has, and the click did nothing. This notices those
  * failures and offers a reload instead.
  */
+import { KibotoEventBus } from './event-bus.js';
 import { showConfirmToast } from './toast.js';
 import { t } from './i18n.js';
 
@@ -14,7 +15,25 @@ const QUIET_MS = 60000;
 let _shownAt = 0;
 let _loadedBuild = null;
 let _offeredBuild = null;
+let _pendingBuild = null;
+let _deferredOffer = false;
+let _unsubAuth = null;
 export const BUILD_CHECK_MS = 5 * 60 * 1000;
+
+function _resolveDoc(win, doc) {
+  return doc || win?.document || (typeof document !== 'undefined' ? document : null);
+}
+
+function _isAuthOrLockScreen(win = window, doc = null) {
+  const d = _resolveDoc(win, doc);
+  const el = d?.documentElement;
+  const body = d?.body;
+  return Boolean(
+    el?.classList?.contains('auth-required') ||
+    el?.classList?.contains('is-desktop-locked') ||
+    body?.classList?.contains('desktop-locked')
+  );
+}
 
 export function isStaleBuildError(reason) {
   const msg = reason && (reason.message || String(reason));
@@ -22,9 +41,14 @@ export function isStaleBuildError(reason) {
 }
 
 export function offerReload(win = window) {
+  if (_isAuthOrLockScreen(win)) {
+    _deferredOffer = true;
+    return false;
+  }
   const now = Date.now();
   if (now - _shownAt < QUIET_MS) return false; // one offer per minute, however many clicks fail
   _shownAt = now;
+  _deferredOffer = false;
   // right after "Can't reach Kiboto" the "Reconnected" toast would sit on this offer's title, and the offer says more
   const back = t('net.reconnected', 'Reconnected to Kiboto.');
   for (const item of win.document?.querySelectorAll?.('.top-toast-item') || []) {
@@ -78,9 +102,33 @@ export function noteServerBuild(build, win = window) {
     return false;
   }
   if (next === _loadedBuild || next === _offeredBuild) return false;
+  if (_isAuthOrLockScreen(win)) {
+    _pendingBuild = next;
+    return false;
+  }
   _offeredBuild = next;
+  _pendingBuild = null;
   _shownAt = 0; // a new version is always worth one offer
   return offerReload(win);
+}
+
+/**
+ * Offers any reload that was suppressed while the sign-in or lock screen was visible,
+ * once the user is back on the interactive desktop.
+ */
+export function flushDeferredReload(win = window, doc = null) {
+  if (_isAuthOrLockScreen(win, doc)) return false;
+  if (_pendingBuild && _pendingBuild !== _loadedBuild && _pendingBuild !== _offeredBuild) {
+    const next = _pendingBuild;
+    _pendingBuild = null;
+    return noteServerBuild(next, win);
+  }
+  if (_deferredOffer) {
+    _deferredOffer = false;
+    _shownAt = 0;
+    return offerReload(win);
+  }
+  return false;
 }
 
 export async function checkServerBuild(fetchFn = (input, init) => window.fetch(input, init), win = window) {
@@ -100,18 +148,33 @@ export function watchServerBuild(win = window, doc = document) {
   // only fall back to /api/health after a short delay if no build header arrived yet.
   if (_loadedBuild === null && typeof win.setTimeout === 'function') {
     win.setTimeout(() => {
-      if (_loadedBuild === null && !doc.hidden) checkServerBuild(undefined, win);
+      if (_loadedBuild === null && !doc.hidden && !_isAuthOrLockScreen(win, doc)) {
+        checkServerBuild(undefined, win);
+      }
     }, BUILD_FALLBACK_MS);
   }
   const timer = win.setInterval(() => {
-    if (!doc.hidden) checkServerBuild(undefined, win);
+    if (!doc.hidden && !_isAuthOrLockScreen(win, doc)) checkServerBuild(undefined, win);
   }, BUILD_CHECK_MS);
   doc.addEventListener('visibilitychange', () => {
-    if (!doc.hidden) checkServerBuild(undefined, win);
+    if (!doc.hidden && !_isAuthOrLockScreen(win, doc)) checkServerBuild(undefined, win);
   });
   // back after "Can't reach Kiboto": most often an update restarted it, so look at once rather
   // than up to 5 minutes later, while windows not opened yet already ask for files that are gone
-  win.addEventListener('kiboto:online', () => checkServerBuild(undefined, win));
+  win.addEventListener('kiboto:online', () => {
+    if (!_isAuthOrLockScreen(win, doc)) checkServerBuild(undefined, win);
+  });
+  // Flush any update notice that arrived while on the sign-in or lock screen once the desktop is back
+  _unsubAuth?.();
+  const onDesktopActive = () => {
+    flushDeferredReload(win, doc);
+  };
+  const offLogin = KibotoEventBus.on('auth:login', onDesktopActive);
+  const offUnlock = KibotoEventBus.on('auth:unlocked', onDesktopActive);
+  _unsubAuth = () => {
+    offLogin?.();
+    offUnlock?.();
+  };
   return timer;
 }
 
@@ -119,4 +182,8 @@ export function _resetStaleBuildForTesting() {
   _shownAt = 0;
   _loadedBuild = null;
   _offeredBuild = null;
+  _pendingBuild = null;
+  _deferredOffer = false;
+  _unsubAuth?.();
+  _unsubAuth = null;
 }

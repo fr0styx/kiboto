@@ -171,6 +171,8 @@ export function hideConfirmToast() {
   const backdrop = document.getElementById('confirm-toast-backdrop');
   const card = document.getElementById('confirm-toast-modal');
   if (backdrop && card) {
+    backdrop.classList.remove('open');
+    card.classList.remove('open');
     backdrop.style.opacity = '0';
     card.style.opacity = '0';
     card.style.pointerEvents = 'none';
@@ -181,6 +183,9 @@ export function hideConfirmToast() {
     }, 200);
   }
 }
+
+KibotoEventBus.on('auth:required', hideConfirmToast);
+KibotoEventBus.on('auth:logout', hideConfirmToast);
 
 // --- Multi-Toast Notification System (Top-centered stacked) ---
 function _showTopNotification(msg, type = 'error') {

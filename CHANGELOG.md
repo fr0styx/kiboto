@@ -1,4 +1,10 @@
-# Kiboto - Release Changelog
+# Changelog
+
+## Unreleased
+
+- **Fixes:** Sign-in screen — keep the "Kiboto was updated" reload prompt off the sign-in and lock screens (and hide any open desktop confirm modal behind sign-in), offering the reload only once you are back on the desktop.
+
+Kiboto - Release Changelog
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
