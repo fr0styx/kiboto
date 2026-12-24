@@ -5,10 +5,18 @@ Two listeners, so the dashboard is never on the public side:
   public (PORT, behind the website's reverse proxy)
     POST /v1/report   one anonymous report per install per week (schema 1 or 2)
     GET  /v1/stats    totals for the last complete week, release builds only, groups under 5 hidden
-  admin (ADMIN_PORT, published only where the maintainers are, e.g. the home network)
-    GET  /            the dashboard
+  admin (ADMIN_PORT, behind Cloudflare Access or a private admin network)
+    GET  /            the dashboard (kiboto.net design language)
+    GET  /stats.css   dashboard stylesheet
+    GET  /stats.js    dashboard script (strict CSP: no inline scripts)
     GET  /api/summary installs per week and what they run, for the last 26 weeks
                       (?channel=release|main|dev|all&edition=...&version=...)
+
+Optional Cloudflare Zero Trust Access origin verification (stdlib RS256, zero network egress):
+  CF_ACCESS_REQUIRED=1              fail closed on all admin requests unless a valid CF Access JWT is present
+  CF_ACCESS_ISSUER=https://<team>.cloudflareaccess.com
+  CF_ACCESS_AUD=<application-aud>   comma-separated allowed AUD values
+  CF_ACCESS_JWKS_PATH=/data/cf-access-jwks.json
 
 Stored per report: the random install id, the ISO week and the allow-listed fields below, each
 from a fixed list or a range. The sender's address and headers are never stored, and nothing is
@@ -20,7 +28,10 @@ Rows older than 26 weeks are deleted every day. A flood of made-up installs is c
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -28,6 +39,7 @@ import sqlite3
 import threading
 import time
 import urllib.parse
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -35,6 +47,10 @@ MAX_BODY_BYTES = 4096
 KEEP_WEEKS = 26
 NEW_INSTALLS_PER_HOUR = 1000
 PUBLIC_MIN_GROUP = 5  # a group of fewer installs is left out of the public totals
+CLOCK_SKEW_SECONDS = 60
+# ASN.1 DER DigestInfo prefix for SHA-256 (RFC 8017 section 9.2)
+_SHA256_DIGESTINFO_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
+
 FIELDS = {
     "id": re.compile(r"^[0-9a-f]{32}$"),
     "version": re.compile(r"^[0-9A-Za-z.+-]{1,32}$"),
@@ -89,117 +105,258 @@ ADDED_COLUMNS = {
     "schema": "INTEGER NOT NULL DEFAULT 1",
     "details": "TEXT NOT NULL DEFAULT ''",
 }
-REASONS = (
-    "not an object",
-    "unknown schema",
-    "unknown field",
-    "bad field",
-    "not JSON",
-    "too large",
-    "too many new installs",
-)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def iso_week(when: dt.date) -> str:
-    year, week, _ = when.isocalendar()
-    return f"{year}-W{week:02d}"
+def _b64url_decode(segment: str) -> bytes:
+    pad = "=" * (-len(segment) % 4)
+    return base64.urlsafe_b64decode(segment + pad)
 
 
-def reason_of(error: str) -> str:
-    """The fixed reason a refusal is counted under (never the sender's own text)."""
-    if error.startswith("unknown field"):
-        return "unknown field"
-    if error.startswith("bad "):
-        return "bad field"
-    return error if error in REASONS else "bad field"
+def _verify_rs256_signature(signing_input: bytes, signature: bytes, n_b64: str, e_b64: str) -> bool:
+    """RFC 8017 section 8.2.2 RSASSA-PKCS1-v1_5 SHA-256 verification using stdlib arithmetic."""
+    try:
+        n_bytes = _b64url_decode(n_b64)
+        e_bytes = _b64url_decode(e_b64)
+    except Exception:
+        return False
+    n = int.from_bytes(n_bytes, "big")
+    e = int.from_bytes(e_bytes, "big")
+    if n <= 0 or e < 3 or (e & 1) == 0:
+        return False
+    k = (n.bit_length() + 7) // 8
+    if len(signature) != k:
+        return False
+    s = int.from_bytes(signature, "big")
+    if s < 0 or s >= n:
+        return False
+    em = pow(s, e, n).to_bytes(k, "big")
+    t = _SHA256_DIGESTINFO_PREFIX + hashlib.sha256(signing_input).digest()
+    ps_len = k - len(t) - 3
+    if ps_len < 8:
+        return False
+    expected = b"\x00\x01" + (b"\xff" * ps_len) + b"\x00" + t
+    return hmac.compare_digest(em, expected)
 
 
-def _details(body: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
-    out: dict[str, Any] = {}
-    for key, allowed in DETAIL_ONE_OF.items():
-        if key in body:
-            if body[key] not in allowed:
-                return None, f"bad {key}"
-            out[key] = body[key]
-    for key, allowed in DETAIL_SETS.items():
-        if key in body:
-            value = body[key]
-            if not isinstance(value, list) or len(value) > len(allowed) or not all(v in allowed for v in value):
-                return None, f"bad {key}"
-            out[key] = sorted(set(value))
-    for key in DETAIL_BOOLS:
-        if key in body:
-            if not isinstance(body[key], bool):
-                return None, f"bad {key}"
-            out[key] = body[key]
-    if "catalog" in body:
-        ids = body["catalog"]
-        if (
-            not isinstance(ids, list)
-            or len(ids) > MAX_CATALOG_IDS
-            or not all(isinstance(i, str) and CATALOG_ID.match(i) for i in ids)
+class CfAccessVerifier:
+    """Verifies Cloudflare Zero Trust Access RS256 JWTs against a local JWKS file."""
+
+    def __init__(self, issuer: str, audiences: tuple[str, ...], jwks_path: str, required: bool = False) -> None:
+        self.issuer = issuer.rstrip("/")
+        self.audiences = tuple(a for a in audiences if a)
+        self.jwks_path = jwks_path
+        self.required = required
+        self._lock = threading.Lock()
+        self._mtime: float = -1.0
+        self._keys: dict[str, tuple[str, str]] = {}
+
+    @classmethod
+    def from_env(cls) -> CfAccessVerifier:
+        issuer = os.environ.get("CF_ACCESS_ISSUER", "").strip()
+        raw_aud = os.environ.get("CF_ACCESS_AUD", "").strip()
+        audiences = tuple(a.strip() for a in raw_aud.split(",") if a.strip())
+        jwks_path = os.environ.get("CF_ACCESS_JWKS_PATH", "/data/cf-access-jwks.json").strip()
+        required = os.environ.get("CF_ACCESS_REQUIRED", "").strip().lower() in ("1", "true", "yes")
+        return cls(issuer=issuer, audiences=audiences, jwks_path=jwks_path, required=required)
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.issuer and self.audiences and self.jwks_path)
+
+    def _load_keys(self) -> dict[str, tuple[str, str]]:
+        if not self.jwks_path:
+            return {}
+        try:
+            st = os.stat(self.jwks_path)
+        except OSError:
+            return {}
+        with self._lock:
+            if st.st_mtime == self._mtime and self._keys:
+                return self._keys
+            try:
+                with open(self.jwks_path, encoding="utf-8") as f:
+                    data = json.load(f)
+            except (OSError, ValueError):
+                return {}
+            keys: dict[str, tuple[str, str]] = {}
+            for key in data.get("keys", []):
+                if (
+                    isinstance(key, dict)
+                    and key.get("kty") == "RSA"
+                    and isinstance(key.get("kid"), str)
+                    and isinstance(key.get("n"), str)
+                    and isinstance(key.get("e"), str)
+                ):
+                    keys[key["kid"]] = (key["n"], key["e"])
+            self._keys = keys
+            self._mtime = st.st_mtime
+            return self._keys
+
+    def verify_token(self, token: str, now: float | None = None) -> tuple[bool, str, dict[str, Any]]:
+        if not self.configured:
+            return False, "Cloudflare Access is not configured on origin yet", {}
+        keys = self._load_keys()
+        if not keys:
+            return False, "Cloudflare Access signing keys are not loaded yet", {}
+        if not token or token.count(".") != 2:
+            return False, "Missing or malformed Cloudflare Access token", {}
+        h_b64, p_b64, s_b64 = token.split(".")
+        try:
+            header = json.loads(_b64url_decode(h_b64))
+            payload = json.loads(_b64url_decode(p_b64))
+            sig = _b64url_decode(s_b64)
+        except Exception:
+            return False, "Invalid Cloudflare Access token encoding", {}
+        if not isinstance(header, dict) or not isinstance(payload, dict):
+            return False, "Invalid Cloudflare Access token claims", {}
+        if header.get("alg") != "RS256":
+            return False, "Unsupported Cloudflare Access token algorithm", {}
+        kid = header.get("kid")
+        if not isinstance(kid, str) or kid not in keys:
+            return False, "Unknown Cloudflare Access signing key", {}
+        n_b64, e_b64 = keys[kid]
+        signing_input = f"{h_b64}.{p_b64}".encode("ascii")
+        if not _verify_rs256_signature(signing_input, sig, n_b64, e_b64):
+            return False, "Invalid Cloudflare Access token signature", {}
+
+        iss = str(payload.get("iss") or "").rstrip("/")
+        if not hmac.compare_digest(iss, self.issuer):
+            return False, "Invalid Cloudflare Access issuer", {}
+
+        aud_claim = payload.get("aud")
+        aud_list = [aud_claim] if isinstance(aud_claim, str) else list(aud_claim) if isinstance(aud_claim, list) else []
+        if not any(
+            isinstance(a, str) and any(hmac.compare_digest(a, expected) for expected in self.audiences)
+            for a in aud_list
         ):
-            return None, "bad catalog"
-        out["catalog"] = sorted(set(ids))
-    if "from_version" in body:
-        v = body["from_version"]
-        if not isinstance(v, str) or (v and not FIELDS["version"].match(v)):
-            return None, "bad from_version"
+            return False, "Invalid Cloudflare Access audience", {}
+
+        ts = time.time() if now is None else now
+        exp = payload.get("exp")
+        if not isinstance(exp, (int, float)) or ts >= exp + CLOCK_SKEW_SECONDS:
+            return False, "Expired Cloudflare Access token", {}
+        nbf = payload.get("nbf")
+        if nbf is not None and (not isinstance(nbf, (int, float)) or ts + CLOCK_SKEW_SECONDS < nbf):
+            return False, "Cloudflare Access token not yet valid", {}
+
+        return True, "", payload
+
+
+def iso_week(day: dt.date) -> str:
+    y, w, _ = day.isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def recent_weeks(today: dt.date, n: int = KEEP_WEEKS) -> list[str]:
+    """The last `n` ISO weeks, oldest first, ending with the current week."""
+    monday = today - dt.timedelta(days=today.weekday())
+    return [iso_week(monday - dt.timedelta(weeks=i)) for i in range(n - 1, -1, -1)]
+
+
+def _version_key(v: str) -> tuple[int, ...]:
+    nums = [int(x) for x in re.findall(r"\d+", v)]
+    return tuple(nums) if nums else (0,)
+
+
+def _validate_details(raw: Any) -> tuple[str, str | None]:
+    """Optional schema-2 usage details. Stored as canonical JSON when valid, '' when absent."""
+    if raw is None:
+        return "", None
+    if not isinstance(raw, dict):
+        return "", "bad details"
+    out: dict[str, Any] = {}
+    for k, allowed in DETAIL_ONE_OF.items():
+        if k in raw:
+            v = raw[k]
+            if not isinstance(v, str) or v not in allowed:
+                return "", f"bad {k}"
+            out[k] = v
+    for k, allowed in DETAIL_SETS.items():
+        if k in raw:
+            v = raw[k]
+            if not isinstance(v, list) or not all(isinstance(x, str) and x in allowed for x in v):
+                return "", f"bad {k}"
+            out[k] = sorted(set(v))
+    for k in DETAIL_BOOLS:
+        if k in raw:
+            if not isinstance(raw[k], bool):
+                return "", f"bad {k}"
+            out[k] = raw[k]
+    if "catalog" in raw:
+        v = raw["catalog"]
+        if (
+            not isinstance(v, list)
+            or len(v) > MAX_CATALOG_IDS
+            or not all(isinstance(x, str) and CATALOG_ID.match(x) for x in v)
+        ):
+            return "", "bad catalog"
+        out["catalog"] = sorted(set(v))
+    if "from_version" in raw:
+        v = raw["from_version"]
+        if not isinstance(v, str) or not FIELDS["version"].match(v):
+            return "", "bad from_version"
         out["from_version"] = v
-    return out, None
+    return json.dumps(out, separators=(",", ":")) if out else "", None
 
 
 def validate(body: Any) -> tuple[dict[str, Any] | None, str | None]:
-    """The report as a row, or why not. Unknown fields are refused, not stored."""
     if not isinstance(body, dict):
-        return None, "not an object"
+        return None, "body must be an object"
     schema = body.get("schema")
-    if schema not in (1, 2) or isinstance(schema, bool):
+    if schema not in (1, 2):
         return None, "unknown schema"
-    allowed = {*FIELDS, "schema", "features", "edition"}
-    if schema == 2:
-        allowed |= {"channel", "age", *DETAIL_KEYS}
-    for key in body:
-        if key not in allowed:
-            return None, f"unknown field {key}"
     row: dict[str, Any] = {"schema": schema}
     for key, pattern in FIELDS.items():
         value = body.get(key)
         if not isinstance(value, str) or not pattern.match(value):
             return None, f"bad {key}"
         row[key] = value
-    edition = body.get("edition", "unknown")
-    if edition != "unknown" and (not isinstance(edition, str) or not EDITION.match(edition)):
+    edition = body.get("edition")
+    if edition is None:
+        row["edition"] = "unknown"
+    elif isinstance(edition, str) and EDITION.match(edition):
+        row["edition"] = edition
+    else:
         return None, "bad edition"
-    row["edition"] = edition
-    features = body.get("features", [])
-    if not isinstance(features, list) or len(features) > len(FEATURES) or not all(f in FEATURES for f in features):
+    channel = body.get("channel")
+    if channel is None:
+        row["channel"] = "unknown"
+    elif isinstance(channel, str) and CHANNEL.match(channel):
+        row["channel"] = channel
+    else:
+        return None, "bad channel"
+    age = body.get("age")
+    if age is None:
+        row["age"] = ""
+    elif isinstance(age, str) and AGE.match(age):
+        row["age"] = age
+    else:
+        return None, "bad age"
+    features = body.get("features")
+    if features is None:
+        row["features"] = ""
+    elif isinstance(features, list) and all(isinstance(f, str) and f in FEATURES for f in features):
+        row["features"] = ",".join(sorted(set(features)))
+    else:
         return None, "bad features"
-    row["features"] = ",".join(sorted(set(features)))
-    row["channel"], row["age"], row["details"] = "unknown", "", ""
-    if schema == 2:
-        channel = body.get("channel")
-        if not isinstance(channel, str) or not CHANNEL.match(channel):
-            return None, "bad channel"
-        age = body.get("age")
-        if not isinstance(age, str) or not AGE.match(age):
-            return None, "bad age"
-        details, error = _details(body)
-        if error or details is None:
-            return None, error
-        row["channel"], row["age"] = channel, age
-        row["details"] = json.dumps(details, sort_keys=True, separators=(",", ":")) if details else ""
+    details, err = _validate_details(body.get("details") if schema >= 2 else None)
+    if err:
+        return None, err
+    row["details"] = details
     return row, None
 
 
-def _version_key(v: str) -> list[Any]:
-    return [int(p) if p.isdigit() else -1 for p in re.split(r"[.+-]", v)[:3]]
+def reason_of(error: str) -> str:
+    """Buckets a refusal into a small fixed label for the receiver health table."""
+    if error in ("too large", "not JSON", "unknown schema", "too many new installs"):
+        return error
+    return "bad field"
 
 
 def channel_matches(row_channel: str, wanted: str) -> bool:
-    """release takes the reports that say nothing (versions before 2.1.2, all releases then)."""
-    if wanted in ("", "all"):
+    """In the 'release' view, older schema-1 rows (channel='unknown') stay in so history is continuous."""
+    if not wanted or wanted == "all":
         return True
     if wanted == "release":
         return row_channel in ("release", "unknown")
@@ -207,17 +364,18 @@ def channel_matches(row_channel: str, wanted: str) -> bool:
 
 
 class Store:
-    """The reports database; one connection, used under a lock (a few writes a week per install)."""
-
-    def __init__(self, path: str):
+    def __init__(self, path: str) -> None:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA busy_timeout=5000")
         self.db.executescript(SCHEMA_SQL)
-        have = {r[1] for r in self.db.execute("PRAGMA table_info(reports)").fetchall()}
-        for col, decl in ADDED_COLUMNS.items():
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(reports)")}
+        if "edition" not in have:
+            self.db.execute("ALTER TABLE reports ADD COLUMN edition TEXT NOT NULL DEFAULT 'unknown'")
+        for col, ddl in ADDED_COLUMNS.items():
             if col not in have:
-                self.db.execute(f"ALTER TABLE reports ADD COLUMN {col} {decl}")
-        # the first week each install was seen, also for the rows from before this table existed
-        self.db.execute("INSERT OR IGNORE INTO installs (id, first_week) SELECT id, MIN(week) FROM reports GROUP BY id")
+                self.db.execute(f"ALTER TABLE reports ADD COLUMN {col} {ddl}")
         self.db.commit()
         self.lock = threading.Lock()
         self._hour = 0
@@ -310,72 +468,81 @@ class Store:
             out[key] = dict(sorted(counts.items(), key=lambda kv: -kv[1]))
         features: dict[str, int] = {}
         for r in rows:
-            for f in filter(None, r["features"].split(",")):
+            for f in filter(None, (r.get("features") or "").split(",")):
                 features[f] = features.get(f, 0) + 1
         out["features"] = dict(sorted(features.items(), key=lambda kv: -kv[1]))
-        # features come with every schema 1 report, and with schema 2 only beside the usage details
-        out["features_installs"] = sum(1 for r in rows if int(r.get("schema") or 1) == 1 or r.get("details"))
+        # Base for percentages: installs that actually sent each layer (details are opt-in in schema 2)
+        out["features_installs"] = sum(
+            1 for r in rows if r.get("schema", 1) == 1 or bool(r.get("features")) or bool(r.get("details"))
+        )
         details: dict[str, dict[str, int]] = {}
-        with_details = 0
+        detail_installs = 0
         for r in rows:
-            d = json.loads(r["details"]) if r.get("details") else {}
-            if not d:
+            raw = r.get("details") or ""
+            if not raw:
                 continue
-            with_details += 1
-            for key, value in d.items():
-                values = (
-                    value
-                    if isinstance(value, list)
-                    else [("yes" if value else "no") if isinstance(value, bool) else value]
-                )
-                bucket = details.setdefault(key, {})
-                for v in values:
-                    if v != "":
-                        bucket[str(v)] = bucket.get(str(v), 0) + 1
-        out["details_installs"] = with_details
-        out["details"] = {k: dict(sorted(v.items(), key=lambda kv: -kv[1])) for k, v in sorted(details.items())}
+            try:
+                d = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(d, dict) or not d:
+                continue
+            detail_installs += 1
+            for k, v in d.items():
+                if k not in DETAIL_KEYS:
+                    continue
+                bucket = details.setdefault(k, {})
+                if isinstance(v, bool):
+                    label = "yes" if v else "no"
+                    bucket[label] = bucket.get(label, 0) + 1
+                elif isinstance(v, list):
+                    for item in v:
+                        bucket[str(item)] = bucket.get(str(item), 0) + 1
+                else:
+                    bucket[str(v)] = bucket.get(str(v), 0) + 1
+        out["details_installs"] = detail_installs
+        out["details"] = {k: dict(sorted(v.items(), key=lambda kv: -kv[1])) for k, v in details.items()}
         return out
 
-    def week_totals(self, week: str, channel: str = "all", edition: str = "", version: str = "") -> dict[str, Any]:
-        with self.lock:
-            rows = [r for r in self._all_rows() if r["week"] == week]
-        return self._totals(week, self._filtered(rows, channel, edition, version))
-
     def public_totals(self, week: str) -> dict[str, Any]:
-        """The last complete week for anyone: release builds only, no group of fewer than 5 installs."""
-        totals = self.week_totals(week, channel="release")
-        out: dict[str, Any] = {"week": week, "installs": totals["installs"]}
+        """Public totals: last complete week, release builds only, groups under PUBLIC_MIN_GROUP hidden."""
+        with self.lock:
+            rows = self._filtered(self._all_rows(), "release", "", "")
+        week_rows = [r for r in rows if r["week"] == week]
+        totals = self._totals(week, week_rows)
+        if totals["installs"] < PUBLIC_MIN_GROUP:
+            return {"week": week, "installs": 0, "note": f"fewer than {PUBLIC_MIN_GROUP} reporting installs"}
+        public: dict[str, Any] = {"week": week, "installs": totals["installs"]}
         for key in (*BREAKDOWNS, "features"):
             if key == "channel":
                 continue
-            counts = totals[key]
-            kept = {k: v for k, v in counts.items() if v >= PUBLIC_MIN_GROUP}
-            out[key] = kept
-            hidden = sum(counts.values()) - sum(kept.values())
-            if hidden:
-                out.setdefault("hidden", {})[key] = hidden
-        return out
+            public[key] = {k: v for k, v in totals[key].items() if v >= PUBLIC_MIN_GROUP}
+        return public
 
     def summary(self, today: dt.date, channel: str = "release", edition: str = "", version: str = "") -> dict[str, Any]:
-        weeks = [iso_week(today - dt.timedelta(weeks=n)) for n in range(KEEP_WEEKS - 1, -1, -1)]
+        weeks = recent_weeks(today)
         with self.lock:
             all_rows = self._all_rows()
-            first_week = dict(self.db.execute("SELECT id, first_week FROM installs").fetchall())
+            first = dict(self.db.execute("SELECT id, first_week FROM installs").fetchall())
+            since = (today - dt.timedelta(days=13)).isoformat()
             daily = self.db.execute(
-                "SELECT day, outcome, n FROM daily WHERE day >= ? ORDER BY day",
-                ((today - dt.timedelta(days=13)).isoformat(),),
+                "SELECT day, outcome, n FROM daily WHERE day >= ? ORDER BY day", (since,)
             ).fetchall()
             last = self.db.execute("SELECT value FROM meta WHERE key = 'last_report'").fetchone()
+
         rows = self._filtered(all_rows, channel, edition, version)
-        by_week: dict[str, list[dict[str, Any]]] = {}
+        by_week: dict[str, list[dict[str, Any]]] = {w: [] for w in weeks}
         for r in rows:
-            by_week.setdefault(r["week"], []).append(r)
-        per_week = []
-        previous: set[str] = set()
+            if r["week"] in by_week:
+                by_week[r["week"]].append(r)
+
+        per_week: list[dict[str, Any]] = []
+        prev_ids: set[str] = set()
         for w in weeks:
-            ids = {r["id"] for r in by_week.get(w, [])}
-            new = sum(1 for i in ids if first_week.get(i) == w)
-            kept = len(ids & previous)
+            wrows = by_week[w]
+            ids = {r["id"] for r in wrows}
+            new = sum(1 for i in ids if first.get(i) == w)
+            kept = len(ids & prev_ids) if prev_ids else 0
             per_week.append(
                 {
                     "week": w,
@@ -383,37 +550,44 @@ class Store:
                     "new": new,
                     "returning": len(ids) - new,
                     "kept_from_last_week": kept,
-                    "last_week": len(previous),
+                    "last_week": len(prev_ids),
                 }
             )
-            previous = ids
-        # versions per week (the 6 most reported, the rest as "other")
-        top = sorted({r["version"] for r in rows}, key=_version_key, reverse=True)
-        counts_all: dict[str, int] = {}
+            prev_ids = ids
+
+        this_week = self._totals(weeks[-1], by_week[weeks[-1]])
+        last_complete = self._totals(weeks[-2], by_week[weeks[-2]])
+        shown = last_complete if last_complete["installs"] else this_week
+
+        # Version adoption over time: the top 6 versions plus "other"
+        version_totals: dict[str, int] = {}
         for r in rows:
-            counts_all[r["version"]] = counts_all.get(r["version"], 0) + 1
-        shown_versions = sorted(counts_all, key=lambda v: -counts_all[v])[:6]
+            version_totals[r["version"]] = version_totals.get(r["version"], 0) + 1
+        top = sorted(version_totals, key=_version_key, reverse=True)
+        shown_versions = top[:6]
         adoption = []
         for w in weeks:
-            vc: dict[str, int] = {}
-            for r in by_week.get(w, []):
-                v = r["version"] if r["version"] in shown_versions else "other"
-                vc[v] = vc.get(v, 0) + 1
-            adoption.append({"week": w, "versions": vc})
-        this_week = self._totals(iso_week(today), by_week.get(iso_week(today), []))
-        last_complete_week = iso_week(today - dt.timedelta(weeks=1))
-        last_complete = self._totals(last_complete_week, by_week.get(last_complete_week, []))
-        shown = last_complete if last_complete["installs"] else this_week
-        # how far behind the newest version reported in these weeks each install of the shown week is
-        order = {v: i for i, v in enumerate(top)}
-        behind: dict[str, int] = {}
-        for r in by_week.get(shown["week"], []):
-            n = order.get(r["version"], 0)
-            label = "latest" if n == 0 else ("3+" if n >= 3 else str(n))
-            behind[label] = behind.get(label, 0) + 1
+            counts: dict[str, int] = {v: 0 for v in shown_versions}
+            other = 0
+            for r in by_week[w]:
+                if r["version"] in counts:
+                    counts[r["version"]] += 1
+                else:
+                    other += 1
+            counts["other"] = other
+            adoption.append({"week": w, "versions": counts})
+
+        # Versions behind the newest seen in the selected filter
+        rank = {v: i for i, v in enumerate(top)}
+        behind = {"latest": 0, "1": 0, "2": 0, "3+": 0}
+        for v, n in shown["version"].items():
+            d = rank.get(v, 3)
+            behind["latest" if d == 0 else "1" if d == 1 else "2" if d == 2 else "3+"] += n
+
         health: dict[str, dict[str, int]] = {}
         for day, outcome, n in daily:
             health.setdefault(day, {})[outcome] = n
+
         return {
             "generated": today.isoformat(),
             "filters": {
@@ -451,9 +625,27 @@ def _json(handler: BaseHTTPRequestHandler, status: int, data: Any, extra: dict[s
     handler.wfile.write(body)
 
 
+def _extract_cf_jwt(handler: BaseHTTPRequestHandler) -> str:
+    header_tok = (handler.headers.get("Cf-Access-Jwt-Assertion") or "").strip()
+    if header_tok:
+        return header_tok
+    cookie_hdr = handler.headers.get("Cookie") or ""
+    if cookie_hdr:
+        jar = SimpleCookie()
+        try:
+            jar.load(cookie_hdr)
+        except Exception:
+            return ""
+        morsel = jar.get("CF_Authorization")
+        if morsel and morsel.value:
+            return morsel.value.strip()
+    return ""
+
+
 class _Quiet(BaseHTTPRequestHandler):
     timeout = 15  # a connection that stalls (sends a byte a minute) gives its thread back
     store: Store
+    verifier: CfAccessVerifier
     server_version = "kiboto-health"
     sys_version = ""
 
@@ -505,8 +697,62 @@ def _one(query: dict[str, list[str]], key: str, pattern: str, default: str = "")
     return value if re.fullmatch(pattern, value) else default
 
 
+_ADMIN_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; "
+    "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+)
+
+_ADMIN_ASSETS = {
+    "/stats.css": ("stats.css", "text/css; charset=utf-8"),
+    "/stats.js": ("stats.js", "application/javascript; charset=utf-8"),
+}
+
+# Graceful no-op fallbacks when running standalone (outside kiboto.net Caddy, which serves real files from /srv)
+_STANDALONE_FALLBACKS = {
+    "/site.css": ("text/css; charset=utf-8", b"/* standalone mode: fallback tokens live in stats.css */\n"),
+    "/fonts/fonts.css": ("text/css; charset=utf-8", b"/* standalone mode: system fonts */\n"),
+    "/theme.js": (
+        "application/javascript; charset=utf-8",
+        b'(function(){try{var t=localStorage.getItem("kiboto-theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;var m=document.querySelector("meta[name=\\"color-scheme\\"]");if(m)m.content=t;}}catch(e){}})();\n',
+    ),
+}
+
+
 class AdminHandler(_Quiet):
+    def _enforce_access(self) -> tuple[bool, dict[str, Any]]:
+        via_cf_proxy = (self.headers.get("X-Kiboto-Stats-Proxy") or "").strip() == "cloudflare"
+        must_verify = self.verifier.required or via_cf_proxy
+        if not must_verify:
+            return True, {}
+        token = _extract_cf_jwt(self)
+        ok, reason, claims = self.verifier.verify_token(token)
+        if not ok:
+            status = 503 if not self.verifier.configured else 401
+            _json(
+                self,
+                status,
+                {"error": "access_denied", "detail": reason},
+                {"Cache-Control": "no-store"},
+            )
+            return False, {}
+        return True, claims
+
+    def _send_bytes(self, body: bytes, content_type: str, cache: str = "no-store") -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("Content-Security-Policy", _ADMIN_CSP)
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self) -> None:
+        ok, claims = self._enforce_access()
+        if not ok:
+            return None
         url = urllib.parse.urlsplit(self.path)
         if url.path == "/api/summary":
             q = urllib.parse.parse_qs(url.query)
@@ -516,30 +762,32 @@ class AdminHandler(_Quiet):
                 edition=_one(q, "edition", r"os|companion|other|unknown"),
                 version=_one(q, "version", r"[0-9A-Za-z.+-]{1,32}"),
             )
+            summary["access"] = {
+                "protected": bool(claims),
+                "email": str(claims.get("email") or "") if claims else "",
+            }
             return _json(self, 200, summary, {"Cache-Control": "no-store"})
         if url.path in ("/", "/index.html"):
             with open(os.path.join(HERE, "dashboard.html"), "rb") as f:
-                page = f.read()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(page)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Frame-Options", "DENY")
-            self.send_header(
-                "Content-Security-Policy",
-                "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
-            )
-            self.end_headers()
-            self.wfile.write(page)
-            return None
+                return self._send_bytes(f.read(), "text/html; charset=utf-8")
+        if url.path in _ADMIN_ASSETS:
+            fname, ctype = _ADMIN_ASSETS[url.path]
+            with open(os.path.join(HERE, fname), "rb") as f:
+                return self._send_bytes(f.read(), ctype, cache="no-cache")
+        if url.path in _STANDALONE_FALLBACKS:
+            ctype, payload = _STANDALONE_FALLBACKS[url.path]
+            return self._send_bytes(payload, ctype, cache="no-cache")
         return _json(self, 404, {"error": "not found"})
 
 
 def serve(data_dir: str, port: int, admin_port: int) -> None:
     store = Store(os.path.join(data_dir, "reports.db"))
     store.prune(dt.date.today())
-    public = ThreadingHTTPServer(("0.0.0.0", port), type("P", (PublicHandler,), {"store": store}))
-    admin = ThreadingHTTPServer(("0.0.0.0", admin_port), type("A", (AdminHandler,), {"store": store}))
+    verifier = CfAccessVerifier.from_env()
+    public = ThreadingHTTPServer(("0.0.0.0", port), type("P", (PublicHandler,), {"store": store, "verifier": verifier}))
+    admin = ThreadingHTTPServer(
+        ("0.0.0.0", admin_port), type("A", (AdminHandler,), {"store": store, "verifier": verifier})
+    )
     threading.Thread(target=admin.serve_forever, daemon=True, name="admin").start()
 
     def daily() -> None:
@@ -548,7 +796,12 @@ def serve(data_dir: str, port: int, admin_port: int) -> None:
             store.prune(dt.date.today())
 
     threading.Thread(target=daily, daemon=True, name="prune").start()
-    print(f"kiboto-health: public :{port}, admin :{admin_port}, data {data_dir}", flush=True)
+    mode = (
+        "cf-access-required"
+        if verifier.required
+        else ("cf-access-ready" if verifier.configured else "cf-access-pending")
+    )
+    print(f"kiboto-health: public :{port}, admin :{admin_port}, auth={mode}, data {data_dir}", flush=True)
     public.serve_forever()
 
 
