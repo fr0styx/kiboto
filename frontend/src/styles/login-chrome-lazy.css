@@ -181,16 +181,17 @@ body.theme-light #lock-overlay .lck-error {
 #login-overlay .lgn-ic-moon, body.theme-light #login-overlay .lgn-ic-sun { display: none; }
 body.theme-light #login-overlay .lgn-ic-moon { display: block; }
 
-[data-performance-mode="eco"] body.theme-light :is(#login-overlay, #lock-overlay),
-body.theme-light[data-performance-mode="eco"] :is(#login-overlay, #lock-overlay) {
-  background: var(--role-n1);
+[data-performance-mode="eco"] body.theme-light :is(#login-overlay, #lock-overlay) :is(.lgn-div1, .lck-div1, .lgn-trust-pill, .lgn-utility-bar),
+body.theme-light[data-performance-mode="eco"] :is(#login-overlay, #lock-overlay) :is(.lgn-div1, .lck-div1, .lgn-trust-pill, .lgn-utility-bar) {
+  background: var(--role-n0);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  body.theme-light :is(#login-overlay, #lock-overlay) {
-    background: var(--role-n1);
-  }
   body.theme-light :is(#login-overlay .lgn-div1, #lock-overlay .lck-div1, #login-overlay .lgn-trust-pill, #login-overlay .lgn-utility-bar) {
     background: var(--role-n0);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

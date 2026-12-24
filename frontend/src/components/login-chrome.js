@@ -97,6 +97,7 @@ export function applyLoginWallpaper(value) {
   const wpLayer = document.getElementById('desktop-wallpaper');
   if (!wpLayer) return;
 
+  const overlay = document.getElementById('login-overlay');
   if (isValidLoginBg(value)) {
     wpLayer.style.display = 'block';
     wpLayer.style.setProperty('background-image', `url('${value}')`);
@@ -104,6 +105,11 @@ export function applyLoginWallpaper(value) {
     wpLayer.style.setProperty('background-position', 'center center');
     wpLayer.style.setProperty('background-repeat', 'no-repeat');
     wpLayer.dataset.loginBg = value;
+    overlay?.classList.add('has-wallpaper');
+    document.documentElement.classList.add('has-login-wp');
+    if (document.documentElement.classList.contains('auth-required')) {
+      document.body?.style.removeProperty('background-image');
+    }
     syncLiveLayer(wpLayer, value);
     return;
   }
@@ -111,6 +117,8 @@ export function applyLoginWallpaper(value) {
   wpLayer.style.removeProperty('background-image');
   wpLayer.style.display = 'none';
   wpLayer.dataset.loginBg = 'none';
+  overlay?.classList.remove('has-wallpaper');
+  document.documentElement.classList.remove('has-login-wp');
   syncLiveLayer(wpLayer, '');
   if (document.documentElement.classList.contains('auth-required')) {
     document.body?.style.removeProperty('background-image');
@@ -151,6 +159,8 @@ export function clearLoginWallpaperOverride() {
   if (earlyWp && earlyWp.parentNode && !sameAsDesktop) {
     earlyWp.parentNode.removeChild(earlyWp);
   }
+  document.getElementById('login-overlay')?.classList.remove('has-wallpaper');
+  document.documentElement.classList.remove('has-login-wp');
   if (wpLayer && wpLayer.dataset.loginBg) {
     delete wpLayer.dataset.loginBg;
     if (!sameAsDesktop) {

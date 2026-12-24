@@ -568,6 +568,37 @@ describe('Login & Lock interactive fixes', () => {
     expect(document.getElementById('kiboto-wallpaper-early-style')).toBeNull();
   });
 
+  it('does not paint an opaque curtain over #login-overlay wallpaper under Eco/Solid or reduced-transparency modes', async () => {
+    const baseCss = readFile('frontend/src/styles/30-users-lock-screen.css');
+    const lazyCss = readFile('frontend/src/styles/login-chrome-lazy.css');
+    const oledCss = readFile('frontend/src/styles/01-themes.css');
+    expect(baseCss).not.toMatch(/\[data-performance-mode="eco"\]\s*:is\(#login-overlay,\s*#lock-overlay\)\s*\{/);
+    expect(baseCss).toMatch(
+      /\[data-performance-mode="eco"\]\s*:is\(#login-overlay,\s*#lock-overlay\)\s*:is\(\.lgn-div1/
+    );
+    expect(lazyCss).not.toMatch(
+      /body\.theme-light\[data-performance-mode="eco"\]\s*:is\(#login-overlay,\s*#lock-overlay\)\s*\{/
+    );
+    expect(oledCss).toContain(
+      'body.theme-oled:not(.theme-light) :is(#login-overlay, #lock-overlay):not(.has-wallpaper)'
+    );
+
+    document.documentElement.classList.add('auth-required');
+    document.body.style.setProperty(
+      'background-image',
+      "url('/wallpapers/scenic-collection-classic.webp')",
+      'important'
+    );
+    const chrome = await import('../components/login-chrome.js');
+    chrome.applyLoginWallpaper('/wallpapers/live-nordic-aurora.webp');
+    expect(document.getElementById('login-overlay')?.classList.contains('has-wallpaper')).toBe(true);
+    expect(document.documentElement.classList.contains('has-login-wp')).toBe(true);
+    expect(document.body.style.backgroundImage).toBe('');
+    chrome.applyLoginWallpaper('none');
+    expect(document.getElementById('login-overlay')?.classList.contains('has-wallpaper')).toBe(false);
+    expect(document.documentElement.classList.contains('has-login-wp')).toBe(false);
+  });
+
   it('keeps .user-profile-flyout solid opaque across dark, light, and OLED stylesheets', () => {
     const baseCss = readFile('frontend/src/styles/30-users-lock-screen.css');
     const lightCss = readFile('frontend/src/styles/57-light-surfaces.css');

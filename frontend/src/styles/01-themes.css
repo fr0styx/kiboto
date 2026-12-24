@@ -98,8 +98,8 @@ html.kb-oled-first { background: #000; }
   --kib-nf-led: #f6b44c;
 }
 
-/* OLED login and lock screens: solid pure black backdrop and flat zero-emission card */
-body.theme-oled:not(.theme-light) :is(#login-overlay, #lock-overlay) {
+/* OLED login and lock screens: pure black when no wallpaper is active; flat zero-emission card */
+body.theme-oled:not(.theme-light) :is(#login-overlay, #lock-overlay):not(.has-wallpaper) {
   background: var(--c-bg);
 }
 body.theme-oled:not(.theme-light) :is(#login-overlay .lgn-div1, #lock-overlay .lck-div1, #login-overlay .lgn-trust-pill, #login-overlay .lgn-utility-bar) {

@@ -285,10 +285,9 @@
 .login-sso-btn[hidden], .login-sso-error[hidden] { display: none; }
 :is(#login-overlay, #lock-overlay) :is(button, a, summary, select, input[type="checkbox"]):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
-[data-performance-mode="eco"] :is(#login-overlay, #lock-overlay) { background: var(--c-bg); }
+/* Solid (Eco) & reduced-transparency: keep cards/pills solid without blur while preserving the sign-in/lock wallpaper stage */
 [data-performance-mode="eco"] :is(#login-overlay, #lock-overlay) :is(.lgn-div1, .lck-div1, .lgn-trust-pill, .lgn-utility-bar) { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  #login-overlay, #lock-overlay { background: var(--c-bg); }
   :is(#login-overlay, #lock-overlay) :is(.lgn-div1, .lck-div1, .lgn-trust-pill, .lgn-utility-bar) { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
