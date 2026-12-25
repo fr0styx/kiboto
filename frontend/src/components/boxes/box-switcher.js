@@ -26,6 +26,8 @@ const RANK = { crit: 3, warn: 2, ok: 1, plain: 0 };
 let _data = null;
 let _user = null;
 let _timer = 0;
+/** @type {(() => void) | null} */
+let _onVis = null;
 let _boxes = null; // boxes-app.js, loaded once there is a box to show
 
 /** The worst light of the other boxes: {tone, word}, or null when there is none to show. */
@@ -134,8 +136,38 @@ function draw() {
   el.title = label;
 }
 
+function _clearVisListener() {
+  if (_onVis) {
+    document.removeEventListener('visibilitychange', _onVis);
+    _onVis = null;
+  }
+}
+
+function _scheduleRefresh() {
+  window.clearTimeout(_timer);
+  _timer = 0;
+  _clearVisListener();
+  if (!(shown(_data, _user) || _data?.enabled)) return;
+  _timer = window.setTimeout(() => {
+    _timer = 0;
+    if (document.hidden || document.visibilityState === 'hidden') {
+      _onVis = () => {
+        if (!document.hidden && document.visibilityState !== 'hidden') {
+          _clearVisListener();
+          void load();
+        }
+      };
+      document.addEventListener('visibilitychange', _onVis);
+      return;
+    }
+    void load();
+  }, REFRESH_MS);
+}
+
 async function load() {
   window.clearTimeout(_timer);
+  _timer = 0;
+  _clearVisListener();
   try {
     _data = await api.get('/api/boxes');
     if (_data?.enabled && (_data.boxes || []).length && !_boxes) _boxes = await import('./boxes-app.js');
@@ -143,11 +175,7 @@ async function load() {
     /* kept as it was: the next refresh tries again */
   }
   draw();
-  if (shown(_data, _user) || _data?.enabled)
-    _timer = window.setTimeout(() => {
-      if (document.visibilityState === 'hidden') _timer = window.setTimeout(load, REFRESH_MS);
-      else void load();
-    }, REFRESH_MS);
+  _scheduleRefresh();
 }
 
 async function openOne(card) {

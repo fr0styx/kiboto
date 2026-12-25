@@ -150,7 +150,7 @@ describe('signing in (followAccountDesktop)', () => {
     followAccountDesktop({ id: ANNA, preferences: {} });
     expect(sent()).toEqual([
       {
-        url: '/api/auth/me/preferences',
+        url: '/api/auth/me/preferences?minimal=1',
         body: { desktop: { kiboto_widgets_config: PLACE, kiboto_dock_size: 'large' } },
       },
     ]);
@@ -185,7 +185,10 @@ describe('signing in (followAccountDesktop)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     vi.advanceTimersByTime(200);
     expect(sent()).toEqual([
-      { url: '/api/auth/me/preferences', body: { desktop: { kiboto_dock_size: 'large', kiboto_eco_mode: null } } },
+      {
+        url: '/api/auth/me/preferences?minimal=1',
+        body: { desktop: { kiboto_dock_size: 'large', kiboto_eco_mode: null } },
+      },
     ]);
     await vi.runOnlyPendingTimersAsync();
     expect(fetchMock).toHaveBeenCalledTimes(1); // nothing left to send
@@ -197,7 +200,7 @@ describe('signing in (followAccountDesktop)', () => {
     store.setItem('kiboto_collapsed_cards', '["ups"]');
     await vi.advanceTimersByTimeAsync(5200);
     expect(sent()).toEqual([
-      { url: '/api/auth/me/preferences', body: { desktop: { kiboto_collapsed_cards: '["ups"]' } } },
+      { url: '/api/auth/me/preferences?minimal=1', body: { desktop: { kiboto_collapsed_cards: '["ups"]' } } },
     ]);
   });
 
@@ -207,7 +210,9 @@ describe('signing in (followAccountDesktop)', () => {
     store.setItem('kiboto_dock_size', 'large');
     followAccountDesktop({ id: ANNA, preferences: { desktop: { kiboto_dock_size: 'small' } } });
     expect(store.getItem('kiboto_dock_size')).toBe('large');
-    expect(sent()).toEqual([{ url: '/api/auth/me/preferences', body: { desktop: { kiboto_dock_size: 'large' } } }]);
+    expect(sent()).toEqual([
+      { url: '/api/auth/me/preferences?minimal=1', body: { desktop: { kiboto_dock_size: 'large' } } },
+    ]);
   });
 
   it("signing out stops sending, so the next person's account never gets them", async () => {

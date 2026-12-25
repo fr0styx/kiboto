@@ -387,6 +387,7 @@ describe('sync-app', () => {
       KibotoEventBus.emit('session:user', mockUser);
       await Promise.resolve();
       expect(apiGet).toHaveBeenCalledTimes(1);
+      expect(apiGet).toHaveBeenCalledWith('/api/sync-hub/badge');
 
       KibotoEventBus.emit('auth:logout');
       expect(pill.classList.contains('hidden')).toBe(true);

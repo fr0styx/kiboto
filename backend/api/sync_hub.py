@@ -172,6 +172,12 @@ class SyncCapabilitiesOut(BaseModel):
     webdav_url: str
 
 
+class SyncBadgeOut(BaseModel):
+    is_syncing: bool
+    active_count: int
+    conflict_count: int
+
+
 class SyncOverviewOut(BaseModel):
     active_count: int
     is_syncing: bool
@@ -305,6 +311,45 @@ def _ensure_allowed(principal: AuthenticatedPrincipal) -> None:
     role = str(getattr(principal, "role_id", "") or "").lower()
     if role in ("kid", "guest"):
         raise HTTPException(status_code=403, detail="Sync is only available to adults and administrators.")
+
+
+def _compute_sync_badge(principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    view_all_cloud = sync_hub._can_view_all_cloud_pairs(principal)
+    can_read_path = sync_hub.path_access.indexed_path_checker(principal, write=False)
+    active_jobs = sync_hub._active_rclone_jobs()
+    active_cloud = 0
+    for pair in sync_hub.two_way_sync.list_pairs():
+        pid = str(pair.get("id") or "")
+        if not pid:
+            continue
+        local_path = str(pair.get("local") or "")
+        if not view_all_cloud and (not local_path or not can_read_path(local_path)):
+            continue
+        job = active_jobs.get(pid)
+        if bool(pair.get("running")) or bool(job and job.get("status") == "running"):
+            active_cloud += 1
+    syncthing = sync_hub._syncthing_overview(principal, can_read_path)
+    active_devices = sum(1 for d in syncthing.get("computers", []) if d.get("state") == "syncing")
+    active_count = active_cloud + active_devices
+
+    store = sync_hub._load_conflicts_store()
+    conflict_count = 0
+    for raw in store.get("conflicts", []):
+        norm = sync_hub._normalize_conflict(raw)
+        if norm["status"] == "pending" and sync_hub._conflict_visible_to(norm, can_read_path):
+            conflict_count += 1
+    return {
+        "is_syncing": active_count > 0,
+        "active_count": active_count,
+        "conflict_count": conflict_count,
+    }
+
+
+@router.get("/badge", response_model=SyncBadgeOut, dependencies=READ)
+async def get_sync_badge(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """Return lightweight, spindown-safe topbar badge counts (syncing state and conflict count)."""
+    _ensure_allowed(principal)
+    return await asyncio.to_thread(_compute_sync_badge, principal)
 
 
 @router.get("/overview", response_model=SyncOverviewOut, dependencies=READ)

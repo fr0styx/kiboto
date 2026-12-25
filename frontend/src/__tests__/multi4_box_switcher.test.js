@@ -275,4 +275,37 @@ describe('the top bar', () => {
     await S.mountSwitcher({ scopes: ['*'] });
     expect(document.getElementById('topbar-box-pill')).toBe(null);
   });
+
+  it('pauses polling while hidden and resumes once the tab becomes visible', async () => {
+    vi.useFakeTimers();
+    const origHidden = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden');
+    const origVis = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+    let hidden = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (hidden ? 'hidden' : 'visible'),
+    });
+    try {
+      /** @type {any} */ (api.get).mockResolvedValue(LIST);
+      await S.mountSwitcher({ scopes: ['*'] });
+      expect(api.get).toHaveBeenCalledTimes(1);
+
+      // Even after multiple refresh intervals while hidden, zero extra /api/boxes calls fire
+      await vi.advanceTimersByTimeAsync(180000);
+      expect(api.get).toHaveBeenCalledTimes(1);
+
+      // Becoming visible triggers a single catch-up fetch
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.get).toHaveBeenCalledTimes(2);
+    } finally {
+      /** @type {any} */ (api.get).mockResolvedValue({ enabled: false, this: null, boxes: [] });
+      await S.mountSwitcher({ scopes: ['*'] });
+      if (origHidden) Object.defineProperty(Document.prototype, 'hidden', origHidden);
+      if (origVis) Object.defineProperty(Document.prototype, 'visibilityState', origVis);
+      vi.useRealTimers();
+    }
+  });
 });

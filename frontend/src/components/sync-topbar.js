@@ -97,7 +97,7 @@ async function pollOnce() {
   const user = currentUser();
   if (!allowedForSync(user) || document.hidden) return;
   try {
-    const res = await api.get('/api/sync-hub/overview');
+    const res = await api.get('/api/sync-hub/badge');
     if (res && typeof res === 'object' && allowedForSync(currentUser())) updateSyncTopbar(res);
   } catch {
     // quiet background poll: never toast on transient network error

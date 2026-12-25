@@ -10,7 +10,7 @@ import threading
 import time
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
@@ -1645,8 +1645,21 @@ def _merge_desktop(prefs: dict[str, Any], changes: dict[str, Any]) -> JSONRespon
     return None
 
 
-@router.put("/auth/me/preferences", response_model=None)
-def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] | JSONResponse:
+class MyPreferencesMinimalOut(BaseModel):
+    ok: bool = True
+
+
+class MyPreferencesOut(BaseModel):
+    preferences: dict[str, Any]
+    advanced: bool
+
+
+@router.put("/auth/me/preferences", response_model=MyPreferencesOut | MyPreferencesMinimalOut)
+def put_my_preferences(
+    req: MyPreferences,
+    request: Request,
+    minimal: bool = Query(default=False),
+) -> dict[str, Any] | JSONResponse:
     """The signed-in person's own settings (B11, UX-23); only the keys sent change."""
     from backend.users_db import edit_user_preferences
 
@@ -1686,6 +1699,9 @@ def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] |
         from backend.services.front_screen import forget_look
 
         forget_look()
+    prefer = (request.headers.get("prefer") or "").lower()
+    if minimal or "return=minimal" in prefer:
+        return {"ok": True}
     return {"preferences": prefs, "advanced": advanced_for({**user, "preferences": prefs})}
 
 

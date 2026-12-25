@@ -20,8 +20,23 @@ Receive = Callable[[], Awaitable[dict[str, Any]]]
 Send = Callable[[dict[str, Any]], Awaitable[None]]
 
 
+_DOCUMENT_TYPES = frozenset(
+    {
+        "text/html",
+        "image/svg+xml",
+        "application/pdf",
+        "application/xhtml+xml",
+        "text/xml",
+        "application/xml",
+    }
+)
+_ALWAYS_SECURITY_PATHS = frozenset({"/api/health", "/api/v1/health"})
+_ALWAYS_SECURITY_PREFIXES = ("/api/auth/", "/api/v1/auth/", "/sso", "/portal")
+
+
 class SecurityHeaders:
-    """nosniff, frame and referrer rules, the CSP on HTML pages, HSTS over HTTPS."""
+    """nosniff on every response; frame/referrer/permissions rules on documents, auth, health, and errors;
+    CSP on HTML pages; HSTS over HTTPS."""
 
     def __init__(self, app: Any) -> None:
         self.app = app
@@ -34,6 +49,8 @@ class SecurityHeaders:
         from backend.web_front import local_name
 
         request = Request(scope)
+        path = str(scope.get("path") or "")
+        always_doc_headers = path in _ALWAYS_SECURITY_PATHS or path.startswith(_ALWAYS_SECURITY_PREFIXES)
         # HSTS only for a name with a certificate every browser trusts (Let's Encrypt, a proxy's): the
         # machine's own certificate is not trusted until a device trusts its authority, and HSTS would
         # then leave no way past the browser's warning
@@ -43,11 +60,16 @@ class SecurityHeaders:
             if message["type"] == "http.response.start":
                 h = MutableHeaders(scope=message)
                 h["X-Content-Type-Options"] = "nosniff"
-                h["X-Frame-Options"] = "SAMEORIGIN"
-                h["Referrer-Policy"] = "strict-origin-when-cross-origin"
-                h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+                ctype = h.get("content-type", "").split(";", 1)[0].strip().lower()
+                status = int(message.get("status", 200))
+                if always_doc_headers or status >= 400 or ctype in _DOCUMENT_TYPES:
+                    h["X-Frame-Options"] = "SAMEORIGIN"
+                    h["Referrer-Policy"] = "strict-origin-when-cross-origin"
+                    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+                elif ctype == "text/css":
+                    h["Referrer-Policy"] = "strict-origin-when-cross-origin"
                 # Enforced CSP for the UI pages (FE-06); user files keep their own sandbox policy (SEC-05)
-                if "content-security-policy" not in h and h.get("content-type", "").startswith("text/html"):
+                if "content-security-policy" not in h and ctype == "text/html":
                     from backend.csp import policy
 
                     h["Content-Security-Policy"] = policy()
@@ -59,8 +81,8 @@ class SecurityHeaders:
 
 
 class CorrelationId:
-    """An id per request (from X-Correlation-ID or a new one), on the response and in the logs,
-    and request metrics by route (ARCH-10)."""
+    """An id per request (from X-Correlation-ID or a new one), on API/error/echoed responses and
+    in the logs, and request metrics by route (ARCH-10)."""
 
     def __init__(self, app: Any) -> None:
         self.app = app
@@ -73,15 +95,19 @@ class CorrelationId:
         from backend.request_metrics import REQUEST_METRICS, route_template
 
         headers = dict((k.decode("latin-1").lower(), v.decode("latin-1")) for k, v in scope.get("headers") or [])
-        corr_id = correlation_id_from(headers.get("x-correlation-id"))
+        incoming = headers.get("x-correlation-id")
+        corr_id = correlation_id_from(incoming)
         token = correlation_id_ctx.set(corr_id)
         started = time.perf_counter()
         status = [500]
+        path = str(scope.get("path") or "")
+        is_api = path.startswith(("/api", "/redfish"))
 
         async def send_with_id(message: dict[str, Any]) -> None:
             if message["type"] == "http.response.start":
                 status[0] = message["status"]
-                MutableHeaders(scope=message)["X-Correlation-ID"] = corr_id
+                if incoming or is_api or status[0] >= 400:
+                    MutableHeaders(scope=message)["X-Correlation-ID"] = corr_id
             await send(message)
 
         try:
