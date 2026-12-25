@@ -56,11 +56,35 @@ def manifest(path: str) -> dict | None:
         return None
 
 
+def _webp_supported() -> bool:
+    from PIL import features
+
+    return bool(features.check("webp"))
+
+
+def sheet_media_type(sheet_path: str) -> str:
+    """Content-Type for a cached trickplay sheet based on magic bytes, then extension."""
+    try:
+        with open(sheet_path, "rb") as f:
+            head = f.read(12)
+        if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+            return "image/webp"
+        if head[:3] == b"\xff\xd8\xff":
+            return "image/jpeg"
+    except OSError:
+        logger.debug("Could not sniff trickplay sheet header for %s", os.path.basename(sheet_path))
+    return "image/webp" if sheet_path.lower().endswith(".webp") else "image/jpeg"
+
+
 def sheet_file(path: str, n: int) -> str | None:
     m = manifest(path)
     if m is None or not 0 <= n < m["sheets"]:
         return None
-    return os.path.join(_folder(path), f"{n}.jpg")
+    folder = _folder(path)
+    webp = os.path.join(folder, f"{n}.webp")
+    if os.path.isfile(webp):
+        return webp
+    return os.path.join(folder, f"{n}.jpg")
 
 
 def _stamp(t: float) -> str:
@@ -221,6 +245,7 @@ def _write_sheets(folder: str, tiles: list, tile_w: int, tile_h: int) -> int:
     from PIL import Image
 
     per = COLS * ROWS
+    use_webp = _webp_supported()
     count = 0
     for n in range(0, len(tiles), per):
         chunk = tiles[n : n + per]
@@ -228,7 +253,14 @@ def _write_sheets(folder: str, tiles: list, tile_w: int, tile_h: int) -> int:
         sheet = Image.new("RGB", (tile_w * min(COLS, len(chunk)), tile_h * rows))
         for i, tile in enumerate(chunk):
             sheet.paste(tile.resize((tile_w, tile_h)), ((i % COLS) * tile_w, (i // COLS) * tile_h))
-        sheet.save(os.path.join(folder, f"{count}.jpg"), format="JPEG", quality=70)
+        if use_webp:
+            try:
+                sheet.save(os.path.join(folder, f"{count}.webp"), format="WEBP", quality=78, method=4)
+            except (OSError, KeyError, ValueError):
+                use_webp = False
+                sheet.save(os.path.join(folder, f"{count}.jpg"), format="JPEG", quality=70)
+        else:
+            sheet.save(os.path.join(folder, f"{count}.jpg"), format="JPEG", quality=70)
         count += 1
     return count
 

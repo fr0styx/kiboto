@@ -50,8 +50,31 @@ DOCKER_TEL_FIELDS = ("cpu_pct", "mem_used", "mem_limit", "mem_pct", "net_rx", "n
 DOCKER_HISTORY_FIELDS = ("cpu_history", "mem_history")
 _DOCKER_NON_STRUCTURAL_FIELDS = frozenset((*DOCKER_TEL_FIELDS, *DOCKER_HISTORY_FIELDS))
 
-DISK_TEL_FIELDS = ("temp", "active", "standby", "health", "io_active")
+DISK_TEL_FIELDS = (
+    "temp",
+    "active",
+    "standby",
+    "health",
+    "io_active",
+    "read_bytes_sec",
+    "write_bytes_sec",
+    "read_kbps",
+    "write_kbps",
+    "status",
+)
 _DISK_TEL_SET = frozenset(DISK_TEL_FIELDS)
+
+NET_IFACE_TEL_FIELDS = (
+    "rx",
+    "tx",
+    "rx_bytes",
+    "tx_bytes",
+    "rx_rate",
+    "tx_rate",
+    "rx_bytes_sec",
+    "tx_bytes_sec",
+)
+_NET_IFACE_TEL_SET = frozenset(NET_IFACE_TEL_FIELDS)
 
 NESTED_DIFF_KEYS = frozenset(("cpu", "mem", "net", "fan_control", "gpu", "npu", "ups", "system", "docker_state"))
 
@@ -92,6 +115,33 @@ def _disks_telemetry(disks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _net_interfaces_parts(ifaces: Any) -> tuple[str, str, dict[str, dict[str, Any]]] | None:
+    """Split net.interfaces (dict keyed by name, or list keyed by name/iface) into
+    (kind, structural_json, live_telemetry_by_name), or None if unkeyed."""
+    if isinstance(ifaces, dict) and all(isinstance(v, dict) for v in ifaces.values()):
+        structure = fast_dumps(
+            {k: {fk: fv for fk, fv in v.items() if fk not in _NET_IFACE_TEL_SET} for k, v in ifaces.items()}
+        )
+        tel = {str(k): {f: v[f] for f in NET_IFACE_TEL_FIELDS if f in v} for k, v in ifaces.items()}
+        return "dict", structure, tel
+    if isinstance(ifaces, list) and all(isinstance(item, dict) for item in ifaces):
+        keys: list[str] = []
+        seen: set[str] = set()
+        for item in ifaces:
+            key = item.get("name") or item.get("iface")
+            if not key:
+                return None
+            skey = str(key)
+            if skey in seen:
+                return None
+            seen.add(skey)
+            keys.append(skey)
+        structure = fast_dumps([{fk: fv for fk, fv in d.items() if fk not in _NET_IFACE_TEL_SET} for d in ifaces])
+        tel = {skey: {f: d[f] for f in NET_IFACE_TEL_FIELDS if f in d} for skey, d in zip(keys, ifaces, strict=True)}
+        return "list", structure, tel
+    return None
+
+
 class StatsDeltaEncoder:
     """Turns each full stats tick into the smallest message clients can merge."""
 
@@ -113,6 +163,9 @@ class StatsDeltaEncoder:
         self._last_docker_tel: dict[str, dict[str, Any]] = {}
         self._last_disks_structure: str | None = None
         self._last_disks_tel: dict[str, dict[str, Any]] = {}
+        self._last_net_ifaces_kind: str | None = None
+        self._last_net_ifaces_structure: str | None = None
+        self._last_net_ifaces_tel: dict[str, dict[str, Any]] = {}
         self._last_events: dict[Any, str] = {}
         self._last_keyframe: float | None = None
 
@@ -132,6 +185,10 @@ class StatsDeltaEncoder:
                 continue
             if v2 and key in NESTED_DIFF_KEYS:
                 self._last_nested.pop(key, None)
+                if key == "net":
+                    self._last_net_ifaces_kind = None
+                    self._last_net_ifaces_structure = None
+                    self._last_net_ifaces_tel = {}
             ser = fast_dumps(value)
             if keyframe or self._last.get(key) != ser:
                 out[key] = value
@@ -156,6 +213,9 @@ class StatsDeltaEncoder:
 
     def _encode_nested(self, key: str, value: dict[str, Any], keyframe: bool, out: dict[str, Any]) -> None:
         self._last.pop(key, None)
+        if key == "net":
+            self._encode_net(value, keyframe, out)
+            return
         strip = _V2_STRIP_NESTED.get(key, frozenset())
         if keyframe or key not in self._last_nested:
             out[key] = value
@@ -182,6 +242,80 @@ class StatsDeltaEncoder:
         self._last_nested[key] = new_prev
         if changed:
             out[key] = changed
+
+    def _encode_net(self, value: dict[str, Any], keyframe: bool, out: dict[str, Any]) -> None:
+        """Diff top-level net fields and emit compact net.interfaces_tel when only live counters move."""
+        strip = _V2_STRIP_NESTED["net"]
+        has_ifaces = "interfaces" in value
+        parts = _net_interfaces_parts(value["interfaces"]) if has_ifaces else None
+
+        if keyframe or "net" not in self._last_nested:
+            out["net"] = value
+            self._last_nested["net"] = {
+                sk: fast_dumps(sv)
+                for sk, sv in value.items()
+                if sk not in strip and (sk != "interfaces" or parts is None)
+            }
+            if parts is not None:
+                self._last_net_ifaces_kind, self._last_net_ifaces_structure, self._last_net_ifaces_tel = parts
+            else:
+                self._last_net_ifaces_kind = None
+                self._last_net_ifaces_structure = None
+                self._last_net_ifaces_tel = {}
+            return
+
+        prev = self._last_nested["net"]
+        changed: dict[str, Any] = {}
+        new_prev: dict[str, str] = {}
+        for sk, sv in value.items():
+            if sk in strip or sk == "interfaces":
+                continue
+            s_sv = fast_dumps(sv)
+            new_prev[sk] = s_sv
+            if sk not in prev or prev[sk] != s_sv:
+                changed[sk] = sv
+        for sk in prev:
+            if sk not in strip and sk != "interfaces" and sk not in value:
+                changed[sk] = None
+
+        if not has_ifaces:
+            if "interfaces" in prev or self._last_net_ifaces_kind is not None:
+                changed["interfaces"] = None
+            self._last_net_ifaces_kind = None
+            self._last_net_ifaces_structure = None
+            self._last_net_ifaces_tel = {}
+        elif parts is None:
+            s_if = fast_dumps(value["interfaces"])
+            new_prev["interfaces"] = s_if
+            if "interfaces" not in prev or prev["interfaces"] != s_if or self._last_net_ifaces_kind is not None:
+                changed["interfaces"] = value["interfaces"]
+            self._last_net_ifaces_kind = None
+            self._last_net_ifaces_structure = None
+            self._last_net_ifaces_tel = {}
+        else:
+            kind, structure, tel = parts
+            if kind != self._last_net_ifaces_kind or structure != self._last_net_ifaces_structure:
+                changed["interfaces"] = value["interfaces"]
+                self._last_net_ifaces_kind = kind
+                self._last_net_ifaces_structure = structure
+                self._last_net_ifaces_tel = tel
+            else:
+                iface_delta: dict[str, dict[str, Any]] = {}
+                for iname, fields in tel.items():
+                    prev_fields = self._last_net_ifaces_tel.get(iname, {})
+                    diff = {f: v for f, v in fields.items() if f not in prev_fields or prev_fields[f] != v}
+                    for f in prev_fields:
+                        if f not in fields:
+                            diff[f] = None
+                    if diff:
+                        iface_delta[iname] = diff
+                if iface_delta:
+                    changed["interfaces_tel"] = iface_delta
+                self._last_net_ifaces_tel = tel
+
+        self._last_nested["net"] = new_prev
+        if changed:
+            out["net"] = changed
 
     def _encode_docker_state(self, value: dict[str, Any], prev: dict[str, str], out: dict[str, Any]) -> None:
         """Suppress pure `as_of` timestamp ticks when no other docker_state field changed."""

@@ -43,12 +43,14 @@ from typing import Any, Protocol
 
 from backend import rate_limit, settings
 from backend.config import DATA_DIR, logger
+from backend.fast_json import dumps as fast_dumps
 from backend.fsutil import atomic_write_json
 from backend.logging_config import one_line
 from backend.services import host_terminal, term_tmux
 from backend.state import Z_STATE
 
 RING_BYTES = 1 << 20  # what a session printed last, replayed to a screen that opens it
+_COALESCE_MAX_BYTES = 16 * 1024
 VIEWER_QUEUE_BYTES = 1 << 20  # a screen that falls this far behind is dropped and opens again from the ring
 MAX_VIEWERS = 4
 MAX_HOST_PER_ADMIN = host_terminal.MAX_SESSIONS_PER_USER  # today's number of host shells
@@ -979,7 +981,7 @@ class Broker:
 
     @staticmethod
     def _note(v: Viewer, frame: dict[str, Any]) -> None:
-        v.queue.append(json.dumps(frame))
+        v.queue.append(fast_dumps(frame))
         v.wake.set()
 
     def _broadcast_viewers(self, s: Session) -> None:
@@ -999,15 +1001,27 @@ class Broker:
 
     async def _send_loop(self, v: Viewer) -> None:
         while True:
-            await v.wake.wait()
-            v.wake.clear()
+            if not v.queue and v.close_with is None:
+                v.wake.clear()
+                if not v.queue and v.close_with is None:
+                    await v.wake.wait()
             while v.queue:
-                item = v.queue.popleft()
+                item = v.queue[0]
                 if isinstance(item, str):
+                    v.queue.popleft()
                     await v.ws.send_text(item)
-                else:
-                    v.queued -= len(item)
-                    await v.ws.send_bytes(item)
+                    continue
+                batch = bytearray()
+                while (
+                    v.queue
+                    and isinstance(v.queue[0], bytes)
+                    and (not batch or len(batch) + len(v.queue[0]) <= _COALESCE_MAX_BYTES)
+                ):
+                    chunk = v.queue.popleft()
+                    assert isinstance(chunk, bytes)
+                    v.queued -= len(chunk)
+                    batch.extend(chunk)
+                await v.ws.send_bytes(bytes(batch))
             if v.close_with is not None:
                 with contextlib.suppress(RuntimeError, OSError):
                     await v.ws.close(code=v.close_with[0], reason=v.close_with[1])

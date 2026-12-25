@@ -215,6 +215,43 @@ describe('NBR: polling hygiene in jobs-centre and transfer-center', () => {
     expect(getSpy.mock.calls.length).toBe(beforeHidden);
   });
 
+  it('jobs-centre backs off to 60s when closed and idle, snaps to 15s when active, and refreshes on job/task events', async () => {
+    let payload = { active: [], history: [] };
+    const getSpy = vi.spyOn(api, 'get').mockImplementation(() => Promise.resolve(payload));
+
+    initJobsCentre();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getSpy).toHaveBeenCalledTimes(1);
+
+    // Closed + idle for 5 minutes (300s): 5 polls at 60s instead of 20 at 15s (-75%)
+    const afterInit = getSpy.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(300000);
+    expect(getSpy.mock.calls.length - afterInit).toBe(5);
+
+    // Immediate refresh on SSE / EventBus task_update and job_update without waiting 60s
+    payload = { active: [{ id: 'job:1', kind: 'backup', title: 'Backup', status: 'running' }], history: [] };
+    const beforeEv = getSpy.mock.calls.length;
+    KibotoEventBus.emit('task_update', { id: 'job:1' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getSpy.mock.calls.length - beforeEv).toBe(1);
+
+    // Active job present -> snapped back to 15s cadence (4 polls over 60s)
+    const afterActive = getSpy.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(getSpy.mock.calls.length - afterActive).toBe(4);
+
+    // Window job_update also triggers immediate refresh; once job finishes, backs off to 60s again
+    payload = { active: [], history: [{ id: 'job:1', kind: 'backup', title: 'Backup', status: 'done' }] };
+    const beforeWinEv = getSpy.mock.calls.length;
+    window.dispatchEvent(new Event('job_update'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getSpy.mock.calls.length - beforeWinEv).toBe(1);
+
+    const afterIdleAgain = getSpy.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(getSpy.mock.calls.length - afterIdleAgain).toBe(2);
+  });
+
   it('transfer-center closes idle SSE when hidden >30s and reconnects when visible, but keeps SSE when active', () => {
     const created = [];
     class FakeEventSource {

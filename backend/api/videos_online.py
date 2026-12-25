@@ -111,7 +111,7 @@ def videos_art(
     if found is None:
         raise HTTPException(status_code=404, detail="No picture")
     cache = "private, max-age=31536000, immutable" if v else "private, max-age=86400"
-    return FileResponse(found, media_type="image/jpeg", headers={"Cache-Control": cache})
+    return FileResponse(found, media_type=video_meta.art_media_type(found), headers={"Cache-Control": cache})
 
 
 # --- age limits ------------------------------------------------------------------------------------

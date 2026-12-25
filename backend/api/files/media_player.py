@@ -473,7 +473,9 @@ def fs_trickplay_sheet(path: str, n: int, principal: AuthenticatedPrincipal = De
     sheet = trickplay.sheet_file(target, n)
     if sheet is None or not os.path.exists(sheet):
         raise HTTPException(status_code=404, detail="No such sheet")
-    return FileResponse(sheet, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+    return FileResponse(
+        sheet, media_type=trickplay.sheet_media_type(sheet), headers={"Cache-Control": "private, max-age=86400"}
+    )
 
 
 # --- HLS ----------------------------------------------------------------------------------------

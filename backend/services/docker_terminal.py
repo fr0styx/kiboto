@@ -11,6 +11,7 @@ import asyncio
 import json
 import os
 import re
+import time
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -196,6 +197,10 @@ def _default_idle_timeout() -> int:
         return 900
 
 
+_COALESCE_WINDOW_S = 0.006
+_COALESCE_MAX_BYTES = 16 * 1024
+
+
 async def stream_container_terminal(
     ws: WebSocket,
     container_id: str,
@@ -248,7 +253,25 @@ async def stream_container_terminal(
                     break
                 # Raw bytes: per-chunk decoding garbles multi-byte UTF-8 split across
                 # reads; xterm.js in the browser decodes the stream as a whole.
-                await ws.send_bytes(data)
+                batch = bytearray(data)
+                if len(batch) < _COALESCE_MAX_BYTES:
+                    deadline = time.monotonic() + _COALESCE_WINDOW_S
+                    while len(batch) < _COALESCE_MAX_BYTES:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        try:
+                            more = await asyncio.wait_for(
+                                reader.read(min(4096, _COALESCE_MAX_BYTES - len(batch))),
+                                timeout=remaining,
+                            )
+                        except TimeoutError:
+                            break
+                        if not more:
+                            await ws.send_bytes(bytes(batch))
+                            return
+                        batch.extend(more)
+                await ws.send_bytes(bytes(batch))
         except (asyncio.CancelledError, Exception):
             ignored("backend.services.docker_terminal.stream_container_terminal.forward_docker_to_ws")
 

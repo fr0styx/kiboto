@@ -17,9 +17,13 @@ import { showToast } from '../toast.js';
 import { announceChange } from '../a11y.js';
 import { KibotoEventBus } from '../event-bus.js';
 
-const BADGE_POLL_MS = 15000;
+export const BADGE_POLL_MS = 15000;
+export const IDLE_BADGE_POLL_MS = 60000;
 const OPEN_POLL_MS = 2000;
 let _badgeTimer = null;
+let _badgeIntervalMs = IDLE_BADGE_POLL_MS;
+let _badgeInitialized = false;
+let _hasActiveJobs = false;
 let _openTimer = null;
 let _win = null;
 let _tab = 'now'; // Now or Finished
@@ -255,6 +259,9 @@ export function renderJobs(data, root = document) {
     'jobs:storage-check',
     merged.now.some((j) => j.kind === 'storage_check' && j.status === 'running')
   );
+  const serverActive = ((_data && _data.active) || []).some((j) => !j.status || RUNNING.has(j.status));
+  _hasActiveJobs = running > 0 || serverActive;
+  if (_badgeInitialized) _scheduleBadgePoll();
   setJobsBadge(running);
   // UX-28: say when the number of running jobs changes, not each progress update
   announceChange(
@@ -273,8 +280,14 @@ KibotoEventBus.on('transfers:changed', (center) => {
 // File Explorer's Transfers button and menu entry (transfer-center.js toggle) open and close the panel
 KibotoEventBus.on('jobs:open', (/** @type {{tab?: string, scope?: string}} */ opts) => openJobsCentre(opts || {}));
 KibotoEventBus.on('jobs:close', () => closeJobsCentre());
+function _refreshOnJobEvent() {
+  if (!_badgeInitialized || document.hidden) return;
+  refreshJobs();
+}
+
 // an operation taking longer than a moment: the button calls for a look instead of a window popping up
 KibotoEventBus.on('jobs:pulse', () => {
+  _refreshOnJobEvent();
   const btn = document.getElementById('topbar-jobs-btn');
   if (!btn) return;
   btn.classList.remove('is-pulse');
@@ -282,6 +295,10 @@ KibotoEventBus.on('jobs:pulse', () => {
   btn.classList.add('is-pulse');
   setTimeout(() => btn.classList.remove('is-pulse'), 1600);
 });
+KibotoEventBus.on('task_update', _refreshOnJobEvent);
+KibotoEventBus.on('job_update', _refreshOnJobEvent);
+window.addEventListener('task_update', _refreshOnJobEvent);
+window.addEventListener('job_update', _refreshOnJobEvent);
 
 /** Shows Now or Finished, and Mine or Everyone, as chosen. */
 function showChoice() {
@@ -496,6 +513,17 @@ export function openJobsCentre(opts = {}) {
   }, OPEN_POLL_MS);
 }
 
+function _scheduleBadgePoll() {
+  if (!_badgeInitialized) return;
+  const wantMs = _hasActiveJobs ? BADGE_POLL_MS : IDLE_BADGE_POLL_MS;
+  if (_badgeTimer && _badgeIntervalMs === wantMs) return;
+  clearInterval(_badgeTimer);
+  _badgeIntervalMs = wantMs;
+  _badgeTimer = setInterval(() => {
+    if (!document.hidden && !isShown()) refreshJobs();
+  }, _badgeIntervalMs);
+}
+
 export function closeJobsCentre() {
   if (_win) {
     _win.hidden = true;
@@ -504,6 +532,7 @@ export function closeJobsCentre() {
   }
   clearInterval(_openTimer);
   _openTimer = null;
+  _scheduleBadgePoll();
   KibotoEventBus.emit('jobs:shown', false);
 }
 
@@ -517,16 +546,20 @@ export function initJobsCentre() {
   }
   window.openJobsCentre = openJobsCentre;
   clearInterval(_badgeTimer);
+  _badgeTimer = null;
+  _badgeInitialized = true;
+  _hasActiveJobs = false;
+  _scheduleBadgePoll();
   refreshJobs();
-  _badgeTimer = setInterval(() => {
-    if (!document.hidden && !isShown()) refreshJobs();
-  }, BADGE_POLL_MS);
 }
 
 export function _resetJobsCentreForTesting() {
   clearInterval(_badgeTimer);
   clearInterval(_openTimer);
   _badgeTimer = null;
+  _badgeIntervalMs = IDLE_BADGE_POLL_MS;
+  _badgeInitialized = false;
+  _hasActiveJobs = false;
   _openTimer = null;
   _win = null;
   _tab = 'now';

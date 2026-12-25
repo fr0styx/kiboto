@@ -44,6 +44,8 @@ MAX_SESSIONS_PER_USER = 4
 MAX_TABS = 8
 
 _IDLE_POLL_SECONDS = 5.0
+_COALESCE_WINDOW_S = 0.006
+_COALESCE_MAX_BYTES = 16 * 1024
 _HIGH_WATER = 128
 _LOW_WATER = 64
 
@@ -411,6 +413,14 @@ async def stream_pty(websocket: WebSocket, master_fd: int, idle_timeout_seconds:
 
     loop.add_reader(master_fd, _on_pty_readable)
 
+    def _drain_batch(batch: bytearray) -> None:
+        while buf and (not batch or len(batch) + len(buf[0]) <= _COALESCE_MAX_BYTES):
+            batch.extend(buf.popleft())
+            if reader_paused[0] and len(buf) <= _LOW_WATER and not eof[0] and not stop_event.is_set():
+                reader_paused[0] = False
+                with contextlib.suppress(ValueError, OSError):
+                    loop.add_reader(master_fd, _on_pty_readable)
+
     async def _pty_to_ws() -> None:
         while not stop_event.is_set():
             while not buf and not eof[0] and not stop_event.is_set():
@@ -421,12 +431,27 @@ async def stream_pty(websocket: WebSocket, master_fd: int, idle_timeout_seconds:
             if stop_event.is_set():
                 break
             if buf:
-                chunk = buf.popleft()
-                if reader_paused[0] and len(buf) <= _LOW_WATER and not eof[0] and not stop_event.is_set():
-                    reader_paused[0] = False
-                    with contextlib.suppress(ValueError, OSError):
-                        loop.add_reader(master_fd, _on_pty_readable)
-                await websocket.send_bytes(chunk)
+                batch = bytearray()
+                _drain_batch(batch)
+                if len(batch) < _COALESCE_MAX_BYTES and not eof[0] and not stop_event.is_set():
+                    deadline = time.monotonic() + _COALESCE_WINDOW_S
+                    while len(batch) < _COALESCE_MAX_BYTES and not eof[0] and not stop_event.is_set():
+                        if buf:
+                            if len(batch) + len(buf[0]) > _COALESCE_MAX_BYTES:
+                                break
+                            _drain_batch(batch)
+                            continue
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        data_ready.clear()
+                        if buf or eof[0] or stop_event.is_set():
+                            continue
+                        try:
+                            await asyncio.wait_for(data_ready.wait(), timeout=remaining)
+                        except TimeoutError:
+                            break
+                await websocket.send_bytes(bytes(batch))
             elif eof[0]:
                 break
 
