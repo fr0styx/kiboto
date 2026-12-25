@@ -881,7 +881,11 @@ export function updateStatus(stats, root = document) {
         total: formatSizeWords(stats.storage.total),
       })
     );
-  if (stats.net) set('net', `↓ ${fmtRate(stats.net.rx_bytes_sec)} ↑ ${fmtRate(stats.net.tx_bytes_sec)}`);
+  if (stats.net)
+    set(
+      'net',
+      `↓ ${fmtRate(stats.net.rx_rate ?? stats.net.rx_bytes_sec)} ↑ ${fmtRate(stats.net.tx_rate ?? stats.net.tx_bytes_sec)}`
+    );
 }
 
 const HEALTH_EVERY_MS = 60000;

@@ -634,7 +634,7 @@ def post_layout(req: LayoutRequest):
             stats_copy = dict(Z_STATE.cached_stats)
         else:
             stats_copy = {"layout": data}
-    broadcaster.broadcast(stats_copy, full_data=stats_copy)
+    broadcaster.broadcast({"layout": data}, full_data=stats_copy)
     Z_STATE.ui_wake.set()
     return {"status": "ok", "layout": data}
 

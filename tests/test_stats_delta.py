@@ -1,11 +1,16 @@
-"""SSE live-stats delta encoder and broadcaster resync."""
+"""SSE live-stats delta encoder (v1 & v2), broadcaster routing, and streaming gzip."""
 
 import asyncio
 import copy
 import json
+import zlib
 
+from backend.api import stats as stats_api
+from backend.api import system as system_api
+from backend.auth import AuthenticatedPrincipal
+from backend.services import stats_collector as sc
 from backend.services.broadcaster import StatsBroadcaster
-from backend.services.stats_delta import StatsDeltaEncoder
+from backend.services.stats_delta import KEYFRAME_SECS, NESTED_DIFF_KEYS, StatsDeltaEncoder
 
 
 class FakeClock:
@@ -35,6 +40,27 @@ def _container(cid, **kw):
     return c
 
 
+def _disk(dev, **kw):
+    d = {
+        "name": dev,
+        "dev": dev,
+        "temp": 36,
+        "role": "data",
+        "health": "ok",
+        "risk": "low",
+        "risk_advice": "",
+        "standby": False,
+        "active": False,
+        "is_nvme": dev.startswith("nvme"),
+        "is_parity": False,
+        "parity_label": "",
+        "usb": False,
+        "virtual": False,
+    }
+    d.update(kw)
+    return d
+
+
 def _tick(**over):
     data = {
         "cpu": {"util": 5, "temp": 40},
@@ -47,7 +73,7 @@ def _tick(**over):
     return data
 
 
-def _merge(state, msg):
+def _merge(state, msg, *, v2: bool = False):
     """Mirror of frontend state.setStats merge, used to prove round-trips."""
     msg = dict(msg)
     fresh = msg.pop("events_new", None)
@@ -58,8 +84,31 @@ def _merge(state, msg):
         msg["events"] = merged[:100]
     tel = msg.pop("docker_tel", None)
     if tel and isinstance(state.get("docker"), list):
-        msg["docker"] = [{**c, **tel[c["id"]]} if c["id"] in tel else c for c in state["docker"]]
+        next_docker = []
+        for c in state["docker"]:
+            if c["id"] in tel:
+                patch = tel[c["id"]]
+                nc = {**c, **patch}
+                if isinstance(c.get("cpu_history"), list) and isinstance(patch.get("cpu_pct"), (int, float)):
+                    nc["cpu_history"] = [*c["cpu_history"], patch["cpu_pct"]][-30:]
+                if isinstance(c.get("mem_history"), list) and isinstance(patch.get("mem_pct"), (int, float)):
+                    nc["mem_history"] = [*c["mem_history"], patch["mem_pct"]][-30:]
+                next_docker.append(nc)
+            else:
+                next_docker.append(c)
+        msg["docker"] = next_docker
+    dtel = msg.pop("disks_tel", None)
+    if dtel and isinstance(state.get("disks"), list):
+        msg["disks"] = [{**d, **dtel[d["dev"]]} if d.get("dev") in dtel else d for d in state["disks"]]
+    if v2:
+        for k in NESTED_DIFF_KEYS:
+            if isinstance(msg.get(k), dict) and isinstance(state.get(k), dict):
+                msg[k] = {**state[k], **msg[k]}
     return {**state, **msg}
+
+
+def test_keyframe_secs_raised():
+    assert KEYFRAME_SECS == 3600.0
 
 
 def test_first_tick_is_full():
@@ -68,17 +117,29 @@ def test_first_tick_is_full():
     assert enc.encode(data) == data
 
 
-def test_unchanged_keys_are_omitted():
-    enc = StatsDeltaEncoder(clock=FakeClock())
+def test_unchanged_keys_are_omitted_v1():
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=1)
     enc.encode(_tick())
     out = enc.encode(_tick(cpu={"util": 9, "temp": 40}))
     assert out == {"cpu": {"util": 9, "temp": 40}}
 
 
+def test_unchanged_keys_and_subkeys_are_omitted_v2():
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    enc.encode(
+        _tick(cpu={"util": 5, "temp": 40, "model": "Core", "cores": 14, "governor": "schedutil", "critical": 85})
+    )
+    out = enc.encode(
+        _tick(cpu={"util": 9, "temp": 40, "model": "Core", "cores": 14, "governor": "schedutil", "critical": 85})
+    )
+    assert out == {"cpu": {"util": 9}}
+
+
 def test_identical_tick_sends_empty_message():
-    enc = StatsDeltaEncoder(clock=FakeClock())
-    enc.encode(_tick())
-    assert enc.encode(_tick()) == {}
+    for version in (1, 2):
+        enc = StatsDeltaEncoder(clock=FakeClock(), version=version)
+        enc.encode(_tick())
+        assert enc.encode(_tick()) == {}
 
 
 def test_container_telemetry_goes_in_compact_delta():
@@ -87,6 +148,26 @@ def test_container_telemetry_goes_in_compact_delta():
     out = enc.encode(_tick(docker=[_container("a", cpu_pct=4.5, mem_used=150), _container("b")]))
     assert "docker" not in out
     assert out["docker_tel"] == {"a": {"cpu_pct": 4.5, "mem_used": 150}}
+
+
+def test_docker_history_changes_do_not_bust_delta():
+    """6-second cpu_history/mem_history appends must emit docker_tel, never the full docker list."""
+    for version in (1, 2):
+        enc = StatsDeltaEncoder(clock=FakeClock(), version=version)
+        c1 = _container("a", cpu_pct=1.0, mem_pct=10.0, cpu_history=[1.0], mem_history=[10.0])
+        c2 = _container("b", cpu_pct=2.0, mem_pct=20.0, cpu_history=[2.0], mem_history=[20.0])
+        enc.encode(_tick(docker=[c1, c2]))
+
+        c1_next = _container("a", cpu_pct=3.5, mem_pct=11.0, cpu_history=[1.0, 3.5], mem_history=[10.0, 11.0])
+        out = enc.encode(_tick(docker=[c1_next, c2]))
+        assert "docker" not in out
+        assert out == {"docker_tel": {"a": {"cpu_pct": 3.5, "mem_pct": 11.0}}}
+
+        # Even if only history rolled over with the same cpu_pct/mem_pct, nothing is sent
+        c1_same = _container(
+            "a", cpu_pct=3.5, mem_pct=11.0, cpu_history=[1.0, 3.5, 3.5], mem_history=[10.0, 11.0, 11.0]
+        )
+        assert enc.encode(_tick(docker=[c1_same, c2])) == {}
 
 
 def test_status_text_drift_is_telemetry_not_structure():
@@ -113,6 +194,94 @@ def test_structural_changes_send_full_list():
         assert "docker_tel" not in out
 
 
+def test_disks_tel_compact_delta_and_structural_fallback():
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    disks = [_disk("sda", temp=35, active=False), _disk("sdb", temp=34, active=False)]
+    first = enc.encode(_tick(disks=disks))
+    assert first["disks"] == disks
+
+    # Identical tick -> empty
+    assert enc.encode(_tick(disks=disks)) == {}
+
+    # Active + temp flip -> compact disks_tel
+    moved = [_disk("sda", temp=37, active=True), _disk("sdb", temp=34, active=False)]
+    out = enc.encode(_tick(disks=moved))
+    assert "disks" not in out
+    assert out == {"disks_tel": {"sda": {"temp": 37, "active": True}}}
+
+    # Entering standby (temp -> None)
+    slept = [_disk("sda", temp=None, active=False, standby=True, health="standby"), _disk("sdb", temp=34, active=False)]
+    out = enc.encode(_tick(disks=slept))
+    assert "disks" not in out
+    assert out == {"disks_tel": {"sda": {"temp": None, "active": False, "standby": True, "health": "standby"}}}
+
+    # Structural change (new drive added or risk changed) -> full disks
+    added = [*slept, _disk("nvme0n1", temp=42)]
+    out = enc.encode(_tick(disks=added))
+    assert out.get("disks") == added and "disks_tel" not in out
+
+    # Unkeyed disks (no `dev`) fall back to full list
+    unkeyed_enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    unkeyed_enc.encode(_tick(disks=[{"serial": "A"}]))
+    assert unkeyed_enc.encode(_tick(disks=[{"serial": "A"}])) == {}
+    assert unkeyed_enc.encode(_tick(disks=[{"serial": "B"}])) == {"disks": [{"serial": "B"}]}
+
+
+def test_v2_wire_sanitization_and_nested_key_removal():
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    base = {
+        "system": {"hostname": "nas", "uptime_str": "2d 0h", "uptime_sec": 172800.0, "kernel": "6.12"},
+        "net": {
+            "rx": "0 B/s",
+            "tx": "0 B/s",
+            "rx_rate": 0.0,
+            "tx_rate": 0.0,
+            "rx_bytes_sec": 0.0,
+            "tx_bytes_sec": 0.0,
+            "iface": "combined",
+        },
+        "docker_state": {"available": True, "answering": True, "as_of": 1000, "stale": False},
+        "gpu": {"present": True, "model": "Arc", "util_pct": 10, "inference_active": True},
+    }
+    first = enc.encode(copy.deepcopy(base))
+    assert first == base
+
+    # Pure uptime_sec + docker_state.as_of churn emits nothing and never mutates input
+    tick2 = copy.deepcopy(base)
+    tick2["system"]["uptime_sec"] = 172802.0
+    tick2["docker_state"]["as_of"] = 1006
+    assert enc.encode(tick2) == {}
+    assert tick2["system"]["uptime_sec"] == 172802.0
+    assert tick2["docker_state"]["as_of"] == 1006
+
+    # Net rate change strips rx_bytes_sec/tx_bytes_sec from delta while keeping rx_rate/rx
+    tick3 = copy.deepcopy(tick2)
+    tick3["net"]["rx"] = "1.0 MB/s"
+    tick3["net"]["rx_rate"] = 1048576.0
+    tick3["net"]["rx_bytes_sec"] = 1048576.0
+    out3 = enc.encode(tick3)
+    assert out3 == {"net": {"rx": "1.0 MB/s", "rx_rate": 1048576.0}}
+    assert tick3["net"]["rx_bytes_sec"] == 1048576.0  # input untouched for lcd_pil.py
+
+    # docker_state real state change includes latest as_of
+    tick4 = copy.deepcopy(tick3)
+    tick4["docker_state"]["answering"] = False
+    tick4["docker_state"]["stale"] = True
+    tick4["docker_state"]["as_of"] = 1012
+    assert enc.encode(tick4) == {"docker_state": {"answering": False, "stale": True, "as_of": 1012}}
+
+    # Removed nested sub-key (gpu.inference_active going away) emits explicit None once
+    tick5 = copy.deepcopy(tick4)
+    del tick5["gpu"]["inference_active"]
+    assert enc.encode(tick5) == {"gpu": {"inference_active": None}}
+    assert enc.encode(tick5) == {}
+
+    # Non-dict replacing nested dict works cleanly
+    tick6 = copy.deepcopy(tick5)
+    tick6["gpu"] = None
+    assert enc.encode(tick6) == {"gpu": None}
+
+
 def test_keyframe_resends_everything():
     clock = FakeClock()
     enc = StatsDeltaEncoder(keyframe_secs=300, clock=clock)
@@ -124,29 +293,99 @@ def test_keyframe_resends_everything():
 
 
 def test_merged_deltas_reproduce_every_tick():
-    enc = StatsDeltaEncoder(clock=FakeClock())
-    ticks = [
-        _tick(),
-        _tick(cpu={"util": 7, "temp": 41}),
-        _tick(docker=[_container("a", cpu_pct=3.0), _container("b", net_rx=99)]),
-        _tick(docker=[_container("a", cpu_pct=3.0, state="exited"), _container("b", net_rx=99)]),
-        _tick(events=[{"ts": 2, "msg": "x"}, {"ts": 1, "msg": "boot"}]),
-        _tick(docker=[_container("a", cpu_pct=3.0, state="exited"), _container("b", net_rx=120, status="Up 4h")]),
-    ]
-    state = {}
-    for data in ticks:
-        state = _merge(state, enc.encode(copy.deepcopy(data)))
-        assert state == data
+    for version in (1, 2):
+        enc = StatsDeltaEncoder(clock=FakeClock(), version=version)
+        ticks = [
+            _tick(disks=[_disk("sda"), _disk("sdb")]),
+            _tick(cpu={"util": 7, "temp": 41}, disks=[_disk("sda", active=True, temp=38), _disk("sdb")]),
+            _tick(
+                cpu={"util": 7, "temp": 41},
+                disks=[_disk("sda", active=True, temp=38), _disk("sdb")],
+                docker=[_container("a", cpu_pct=3.0), _container("b", net_rx=99)],
+            ),
+            _tick(
+                cpu={"util": 7, "temp": 41},
+                disks=[_disk("sda", active=True, temp=38), _disk("sdb")],
+                docker=[_container("a", cpu_pct=3.0, state="exited"), _container("b", net_rx=99)],
+            ),
+            _tick(
+                cpu={"util": 7, "temp": 41},
+                disks=[_disk("sda", active=True, temp=38), _disk("sdb")],
+                docker=[_container("a", cpu_pct=3.0, state="exited"), _container("b", net_rx=99)],
+                events=[{"ts": 2, "msg": "x"}, {"ts": 1, "msg": "boot"}],
+            ),
+            _tick(
+                cpu={"util": 7, "temp": 41},
+                disks=[_disk("sda", active=False, temp=37), _disk("sdb"), _disk("nvme0n1")],
+                docker=[_container("a", cpu_pct=3.0, state="exited"), _container("b", net_rx=120, status="Up 4h")],
+                events=[{"ts": 2, "msg": "x"}, {"ts": 1, "msg": "boot"}],
+            ),
+        ]
+        state = {}
+        for data in ticks:
+            state = _merge(state, enc.encode(copy.deepcopy(data)), v2=(version == 2))
+            assert state == data
 
 
-def test_delta_is_much_smaller_than_full_tick():
-    enc = StatsDeltaEncoder(clock=FakeClock())
-    docker = [_container(f"c{i}") for i in range(26)]
-    enc.encode(_tick(docker=docker))
-    moved = [_container(f"c{i}", cpu_pct=2.0 + i, mem_used=200 + i) for i in range(26)]
-    full = len(json.dumps(_tick(docker=moved)))
-    delta = len(json.dumps(enc.encode(_tick(docker=moved))))
-    assert delta < full / 3
+def test_v2_delta_slashes_wire_bytes_over_90_percent():
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    docker = [_container(f"c{i}", cpu_history=[1.0] * 30, mem_history=[10.0] * 30) for i in range(26)]
+    disks = [_disk(f"sd{chr(97 + i)}", temp=35) for i in range(8)]
+    base = {
+        "name": "nas",
+        "status": "8 OK",
+        "ip": "192.0.2.10",
+        "cpu": {
+            "util": 5.0,
+            "temp": 42,
+            "model": "Example Multi-Core CPU @ 2.50GHz",
+            "cores": 14,
+            "governor": "schedutil",
+            "load_avg": [0.2, 0.3, 0.4],
+            "critical": 85,
+        },
+        "mem": {"used_gb": 12.1, "total_gb": 64.0, "pct": 18.9, "available_gb": 51.9},
+        "net": {
+            "rx": "0 B/s",
+            "tx": "0 B/s",
+            "rx_rate": 0.0,
+            "tx_rate": 0.0,
+            "rx_bytes_sec": 0.0,
+            "tx_bytes_sec": 0.0,
+            "iface": "combined",
+            "link_speed_mbps": 2500,
+        },
+        "system": {"hostname": "nas", "uptime_str": "12d 4h", "uptime_sec": 1051200.0, "kernel": "6.12"},
+        "docker_state": {"available": True, "answering": True, "as_of": 1000, "stale": False},
+        "fan_control": {"profile": "balanced", "pwm1": 80, "pwm2": 80, "pwm3": 90, "driver_mode": "hwmon"},
+        "gpu": {
+            "present": True,
+            "vendor": "Intel",
+            "model": "Arc iGPU",
+            "codecs": ["h264", "hevc", "av1"],
+            "ready": True,
+        },
+        "npu": {"present": True, "vendor": "Intel", "model": "NPU", "frameworks": ["openvino"], "ready": True},
+        "ups": {"connected": True, "status": "OL", "battery_charge": 100, "power_watts": 45.0},
+        "disks": disks,
+        "docker": docker,
+        "events": [{"id": i, "ts": 1000 + i, "msg": f"event {i}"} for i in range(40)],
+    }
+    enc.encode(copy.deepcopy(base))
+
+    moved = copy.deepcopy(base)
+    moved["cpu"]["util"] = 6.4
+    moved["system"]["uptime_sec"] = 1051202.0
+    moved["docker_state"]["as_of"] = 1006
+    moved["disks"][0]["active"] = True
+    moved["docker"][0]["cpu_pct"] = 4.2
+    moved["docker"][0]["cpu_history"] = [*moved["docker"][0]["cpu_history"][1:], 4.2]
+    moved["docker"][1]["mem_pct"] = 12.4
+    moved["docker"][1]["mem_history"] = [*moved["docker"][1]["mem_history"][1:], 12.4]
+
+    full_bytes = len(json.dumps(moved))
+    delta_bytes = len(json.dumps(enc.encode(moved)))
+    assert delta_bytes < full_bytes * 0.10
 
 
 def test_full_queue_resyncs_with_snapshot_instead_of_dropping():
@@ -163,6 +402,220 @@ def test_full_queue_resyncs_with_snapshot_instead_of_dropping():
         assert json.loads(q.get_nowait()[len("data: ") :]) == {"cpu": 9, "mem": 3}
 
     asyncio.run(run())
+
+
+def test_broadcaster_skips_empty_delta_and_routes_v1_v2():
+    async def run():
+        b = StatsBroadcaster()
+        b.set_loop(asyncio.get_running_loop())
+        initial = {"cpu": {"util": 1, "temp": 40}, "name": "nas"}
+        q1 = await b.subscribe(initial, version=1)
+        q2 = await b.subscribe(initial, version=2)
+        assert b.get_subscriber_count() == 2
+        assert b.get_subscriber_count(1) == 1
+        assert b.get_subscriber_count(2) == 1
+        assert b.has_subscribers(1) and b.has_subscribers(2)
+        q1.get_nowait()
+        q2.get_nowait()
+
+        # Empty delta updates snapshot without delivering any frame
+        updated_full = {"cpu": {"util": 1, "temp": 40}, "name": "nas", "uptime": "1m"}
+        b.broadcast({}, full_data=updated_full)
+        await asyncio.sleep(0)
+        assert q1.empty() and q2.empty()
+        assert b._latest_full_data == updated_full
+
+        # Versioned broadcast routes v1 to q1 and v2 to q2
+        b.broadcast_versioned(
+            v1_data={"cpu": {"util": 5, "temp": 40}},
+            v2_data={"cpu": {"util": 5}},
+            full_data={"cpu": {"util": 5, "temp": 40}, "name": "nas"},
+        )
+        await asyncio.sleep(0)
+        assert json.loads(q1.get_nowait()[6:]) == {"cpu": {"util": 5, "temp": 40}}
+        assert json.loads(q2.get_nowait()[6:]) == {"cpu": {"util": 5}}
+
+        # Unversioned broadcast (e.g. POST /api/layout) reaches both v1 and v2
+        b.broadcast({"layout": {"version": 42}}, full_data=updated_full)
+        await asyncio.sleep(0)
+        assert json.loads(q1.get_nowait()[6:]) == {"layout": {"version": 42}}
+        assert json.loads(q2.get_nowait()[6:]) == {"layout": {"version": 42}}
+
+        await b.unsubscribe(q1)
+        await b.unsubscribe(q2)
+        assert not b.has_subscribers()
+
+    asyncio.run(run())
+
+
+def test_stats_collector_publish_skips_empty_delta_and_updates_snapshot(monkeypatch):
+    b = StatsBroadcaster()
+    sent = []
+
+    async def run():
+        b.set_loop(asyncio.get_running_loop())
+        q = await b.subscribe({"cpu": {"util": 5, "temp": 40}}, version=2)
+        q.get_nowait()
+
+        monkeypatch.setattr(sc, "broadcaster", b)
+        monkeypatch.setattr(sc, "_delta_encoder", StatsDeltaEncoder(version=1))
+        monkeypatch.setattr(sc, "_delta_encoder_v2", StatsDeltaEncoder(version=2))
+        monkeypatch.setattr(sc, "evaluate_system_alerts", lambda u, ups: None)
+        monkeypatch.setattr(sc, "log_metrics", lambda *a, **k: None)
+        monkeypatch.setattr("backend.services.ups_watchdog.check_ups_power_watchdog", lambda ups, now: None)
+        monkeypatch.setattr(
+            sc, "docker_state", lambda: {"available": True, "answering": True, "as_of": 100, "stale": False}
+        )
+
+        tick = {
+            "unraid": {},
+            "ups": {},
+            "cpu": {"util": 5, "temp": 40},
+            "mem": {"pct": 10},
+            "system": {"hostname": "nas", "uptime_str": "1d", "uptime_sec": 86400.0},
+            "name": "nas",
+        }
+        sc._publish(copy.deepcopy(tick), [], [], {}, 1000.0)
+        await asyncio.sleep(0)
+        sent.append(json.loads(q.get_nowait()[6:]))
+
+        # Second tick only changes uptime_sec -> empty v2 delta -> nothing pushed, snapshot updated!
+        tick2 = copy.deepcopy(tick)
+        tick2["system"]["uptime_sec"] = 86402.0
+        sc._publish(tick2, [], [], {}, 1002.0)
+        await asyncio.sleep(0)
+        assert q.empty()
+        assert b._latest_full_data["system"]["uptime_sec"] == 86402.0
+
+        await b.unsubscribe(q)
+
+    asyncio.run(run())
+    assert len(sent) == 1
+
+
+def test_post_layout_broadcasts_only_layout_delta(client, auth_headers, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        system_api.Z_STATE, "cached_stats", {"name": "nas", "cpu": {"util": 5}, "docker": [{"id": "c1"}]}
+    )
+    monkeypatch.setattr(
+        system_api.broadcaster,
+        "broadcast",
+        lambda data, full_data=None: calls.append((data, full_data)),
+    )
+    payload = {
+        "order": ["metric-cpu"],
+        "vis": {"metric-cpu": True},
+        "sizes": {"metric-cpu": "full"},
+        "clock_format": "24",
+    }
+    res = client.post("/api/layout", json=payload, headers=auth_headers)
+    assert res.status_code == 200
+    assert len(calls) == 1
+    delta, full_data = calls[0]
+    assert list(delta.keys()) == ["layout"]
+    assert delta["layout"]["order"] == ["metric-cpu"]
+    assert full_data is not None and full_data["name"] == "nas" and full_data["layout"] == delta["layout"]
+
+
+def test_stats_stream_streaming_gzip_decompresses_frame_by_frame(client, auth_headers, monkeypatch):
+    b = StatsBroadcaster()
+    initial = {
+        "name": "nas",
+        "status": "2 OK",
+        "cpu": {"util": 5, "temp": 40, "model": "Test CPU", "cores": 8},
+        "disks": [_disk("sda"), _disk("sdb")],
+    }
+    monkeypatch.setattr(stats_api, "broadcaster", b)
+    monkeypatch.setattr(stats_api.Z_STATE, "cached_stats", dict(initial))
+    monkeypatch.setattr(stats_api.Z_STATE, "shutting_down", False)
+
+    # Pre-queue a second delta frame + shutdown sentinel right after subscribe
+    orig_subscribe = b.subscribe
+
+    async def subscribe_with_frames(initial_data=None, version=1):
+        q = await orig_subscribe(initial_data, version=version)
+        await q.put('data: {"cpu":{"util":12},"disks_tel":{"sda":{"active":true}}}\n\n')
+        await q.put(None)
+        return q
+
+    monkeypatch.setattr(b, "subscribe", subscribe_with_frames)
+
+    with client.stream(
+        "GET",
+        "/api/stats/stream?v=2",
+        headers={**auth_headers, "Accept-Encoding": "gzip"},
+    ) as resp:
+        assert resp.status_code == 200
+        assert resp.headers.get("content-encoding") == "gzip"
+        assert "Accept-Encoding" in resp.headers.get("vary", "")
+        assert resp.headers.get("x-accel-buffering") == "no"
+
+        decomp = zlib.decompressobj(wbits=31)
+        raw_chunks = [c for c in resp.iter_raw() if c]
+        assert raw_chunks[0][:2] == b"\x1f\x8b"  # valid gzip magic header
+
+        frames = []
+        buf = b""
+        for chunk in raw_chunks:
+            buf += decomp.decompress(chunk)
+            while b"\n\n" in buf:
+                frame, buf = buf.split(b"\n\n", 1)
+                frames.append(frame.decode("utf-8"))
+        tail = decomp.flush()
+        if tail:
+            buf += tail
+        assert buf == b""
+
+    assert len(frames) == 2
+    assert frames[0].startswith("data: ") and json.loads(frames[0][6:]) == initial
+    assert frames[1] == 'data: {"cpu":{"util":12},"disks_tel":{"sda":{"active":true}}}'
+
+
+def test_stats_stream_raw_and_identity_bypass_gzip(client, auth_headers, monkeypatch):
+    b = StatsBroadcaster()
+    initial = {"name": "nas", "cpu": {"util": 3}}
+    monkeypatch.setattr(stats_api, "broadcaster", b)
+    monkeypatch.setattr(stats_api.Z_STATE, "cached_stats", dict(initial))
+    monkeypatch.setattr(stats_api.Z_STATE, "shutting_down", False)
+
+    orig_subscribe = b.subscribe
+
+    async def subscribe_one(initial_data=None, version=1):
+        q = await orig_subscribe(initial_data, version=version)
+        await q.put(None)
+        return q
+
+    monkeypatch.setattr(b, "subscribe", subscribe_one)
+
+    with client.stream(
+        "GET",
+        "/api/stats/stream?v=2&raw=1",
+        headers={**auth_headers, "Accept-Encoding": "gzip"},
+    ) as resp:
+        assert resp.status_code == 200
+        assert "content-encoding" not in resp.headers
+        raw = b"".join(resp.iter_raw()).decode("utf-8")
+        assert json.loads(raw[6:]) == initial
+
+    with client.stream(
+        "GET",
+        "/api/stats/stream?v=2",
+        headers={**auth_headers, "Accept-Encoding": "identity"},
+    ) as resp:
+        assert resp.status_code == 200
+        assert "content-encoding" not in resp.headers
+        raw = b"".join(resp.iter_raw()).decode("utf-8")
+        assert json.loads(raw[6:]) == initial
+
+    for enc_header in ("gzip;q=0", "gzip;q=bad", "br, gzip;q=0.0"):
+        with client.stream(
+            "GET",
+            "/api/stats/stream?v=2",
+            headers={**auth_headers, "Accept-Encoding": enc_header},
+        ) as resp:
+            assert resp.status_code == 200
+            assert "content-encoding" not in resp.headers
 
 
 def _event(n, **over):
@@ -191,7 +644,7 @@ def test_only_new_and_changed_log_entries_are_sent():
     msg = enc.encode(_tick(events=events))
     assert "events" not in msg and msg["events_new"] == [_event(101)]
     assert len(json.dumps(msg)) < len(json.dumps(events)) / 20  # the stream is not larger: far smaller
-    state = _merge(state, msg)
+    state = _merge(state, msg, v2=True)
     assert state["events"] == events
 
     # a repeat is counted on its entry, which becomes the newest
@@ -199,19 +652,19 @@ def test_only_new_and_changed_log_entries_are_sent():
     events = [again, *[e for e in events if e["id"] != 50]]
     msg = enc.encode(_tick(events=events))
     assert msg["events_new"] == [again]
-    state = _merge(state, msg)
+    state = _merge(state, msg, v2=True)
     assert state["events"] == events
 
     # the log was cleared: the list itself is sent
     msg = enc.encode(_tick(events=[]))
     assert msg["events"] == [] and "events_new" not in msg
-    state = _merge(state, msg)
+    state = _merge(state, msg, v2=True)
     msg = enc.encode(_tick(events=[_event(102)]))
     assert msg["events_new"] == [_event(102)]
-    assert _merge(state, msg)["events"] == [_event(102)]
+    assert _merge(state, msg, v2=True)["events"] == [_event(102)]
 
     # a keyframe carries the whole list, so a client can never drift for long
-    clock.t += 301
+    clock.t += KEYFRAME_SECS + 1
     assert enc.encode(_tick(events=[_event(102)]))["events"] == [_event(102)]
 
 

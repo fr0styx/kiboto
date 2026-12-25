@@ -189,6 +189,8 @@ let _pollAbortController = null;
 let _secBadgeInFlight = null;
 let _secBadgeAt = 0;
 let _secBadgeUser = '';
+let _lastLcdStatus = null;
+let _lastLcdAsleep = null;
 const SEC_BADGE_COOLDOWN_MS = 2000;
 let _dashboardClicksReady = false;
 let _widgetsReady = false;
@@ -228,6 +230,8 @@ async function checkLcdStatus() {
   if (!mayUse(HARDWARE_READ)) return; // a kid's account may not read it: no request that only says no (kidview)
   try {
     const data = await api.get('/api/lcd_status');
+    _lastLcdStatus = data;
+    _lastLcdAsleep = Boolean(state.latestStats?.lcd?.asleep);
     renderLcdBadge(document.getElementById('lcd-renderer-badge'), data);
   } catch (e) {
     console.warn('Failed to query LCD status', e);
@@ -279,6 +283,9 @@ async function checkSecurityBadge(force = false) {
 }
 
 export async function tick() {
+  if (!state.isLcdDirect && pageHidden()) {
+    return;
+  }
   if (!auth.hasToken() && !state.isLcdDirect) {
     return;
   }
@@ -340,7 +347,9 @@ export function startSSE() {
   // EventSource can't send headers: the browser UI signs the address with its page key (ADR 0025);
   // only the LCD renderer (in-memory internal token) identifies itself in the URL.
   const token = auth.getToken();
-  const url = token ? `/api/stats/stream?lcd_token=${encodeURIComponent(token)}` : signedUrl('/api/stats/stream');
+  const url = token
+    ? `/api/stats/stream?lcd_token=${encodeURIComponent(token)}&v=2`
+    : signedUrl('/api/stats/stream?v=2');
   _sse = new EventSource(url);
 
   _sse.onopen = () => {
@@ -724,15 +733,17 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   initRouter(textsReady, restoreReady);
 
-  if (!phoneBoot) {
-    setInterval(() => {
-      // nobody sees a hidden tab's LCD badge: skip the request (PERF-11)
-      if (!state.isLcdDirect && pageHidden()) return;
-      if (!state.isVmConsoleDirect && (auth.hasToken() || state.isLcdDirect)) {
-        checkLcdStatus();
-      }
-    }, 10000);
-  }
+  // Keep the header LCD badge synced with SSE sleep/wake transitions instead of polling /api/lcd_status
+  KibotoEventBus.on('stats:updated', (s) => {
+    if (!_lastLcdStatus || state.isLcdDirect || isPhone()) return;
+    if (s?.lcd && typeof s.lcd.asleep === 'boolean' && s.lcd.asleep !== _lastLcdAsleep) {
+      _lastLcdAsleep = s.lcd.asleep;
+      renderLcdBadge(document.getElementById('lcd-renderer-badge'), {
+        ..._lastLcdStatus,
+        screen_off: Boolean(_lastLcdStatus.screen_off || s.lcd.asleep),
+      });
+    }
+  });
 
   // A tab hidden for 30 s closes its live stream; showing it reconnects (PERF-3)
   installHiddenPause({

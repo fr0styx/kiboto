@@ -5,12 +5,28 @@ Browsers merge every SSE message into the stats they already hold
 (``state.setStats`` in frontend/src/state.js), so a tick only needs the
 keys whose values changed since the previous tick.
 
+Protocol versions:
+
+- **v1** (legacy clients): top-level key diffing plus compact ``docker_tel``
+  and ``events_new`` deltas.
+- **v2** (``/api/stats/stream?v=2``): adds compact ``disks_tel`` keyed by
+  device name, shallow field-level diffing for high-churn nested dicts
+  (``cpu``, ``mem``, ``net``, ``fan_control``, ``gpu``, ``npu``, ``ups``,
+  ``system``, ``docker_state``), and delta-only wire sanitization of
+  high-churn unused/duplicate sub-keys (``system.uptime_sec``,
+  ``net.rx_bytes_sec`` / ``net.tx_bytes_sec``, and ``docker_state.as_of``
+  when nothing else in ``docker_state`` changed) without touching
+  ``Z_STATE.cached_stats``.
+
 Containers get special handling because the full list is large
 (~650 bytes per container) while only a few numbers move each tick:
 
 - ``docker`` (the full list) is sent only when a container's structure
   changes: one is added, removed, reordered, renamed, started/stopped,
-  re-imaged, gets new ports, and so on.
+  re-imaged, gets new ports, and so on. Rolling sparkline arrays
+  (``cpu_history``, ``mem_history``) are excluded from the structural
+  comparison so 6-second samples emit compact ``docker_tel`` instead of
+  re-sending the full list; clients append to them locally.
 - Otherwise ``docker_tel`` carries just the changed live fields per
   container id, e.g. ``{"abc123": {"cpu_pct": 2.5, "mem_used": 1048576}}``.
 
@@ -26,16 +42,31 @@ snapshot (see ``StatsBroadcaster.subscribe``).
 
 import time
 from collections.abc import Callable
-from typing import Any, Optional
+from typing import Any
 
 from backend.fast_json import dumps as fast_dumps
 
 DOCKER_TEL_FIELDS = ("cpu_pct", "mem_used", "mem_limit", "mem_pct", "net_rx", "net_tx", "status")
-KEYFRAME_SECS = 300.0
+DOCKER_HISTORY_FIELDS = ("cpu_history", "mem_history")
+_DOCKER_NON_STRUCTURAL_FIELDS = frozenset((*DOCKER_TEL_FIELDS, *DOCKER_HISTORY_FIELDS))
+
+DISK_TEL_FIELDS = ("temp", "active", "standby", "health", "io_active")
+_DISK_TEL_SET = frozenset(DISK_TEL_FIELDS)
+
+NESTED_DIFF_KEYS = frozenset(("cpu", "mem", "net", "fan_control", "gpu", "npu", "ups", "system", "docker_state"))
+
+# High-churn unused/duplicate keys omitted from v2 SSE deltas (Z_STATE.cached_stats stays intact
+# for in-process readers like lcd_pil.py and /api/stats).
+_V2_STRIP_NESTED: dict[str, frozenset[str]] = {
+    "system": frozenset(("uptime_sec",)),
+    "net": frozenset(("rx_bytes_sec", "tx_bytes_sec")),
+}
+
+KEYFRAME_SECS = 3600.0
 
 
 def _docker_structure(docker: list[dict[str, Any]]) -> str:
-    return fast_dumps([{k: v for k, v in c.items() if k not in DOCKER_TEL_FIELDS} for c in docker])
+    return fast_dumps([{k: v for k, v in c.items() if k not in _DOCKER_NON_STRUCTURAL_FIELDS} for c in docker])
 
 
 def _docker_telemetry(docker: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -47,29 +78,60 @@ def _docker_telemetry(docker: list[dict[str, Any]]) -> dict[str, dict[str, Any]]
     return out
 
 
+def _disks_structure(disks: list[dict[str, Any]]) -> str:
+    return fast_dumps([{k: v for k, v in d.items() if k not in _DISK_TEL_SET} for d in disks])
+
+
+def _disks_telemetry(disks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for d in disks:
+        if isinstance(d, dict):
+            dev = d.get("dev")
+            if dev:
+                out[str(dev)] = {f: d.get(f) for f in DISK_TEL_FIELDS if f in d}
+    return out
+
+
 class StatsDeltaEncoder:
     """Turns each full stats tick into the smallest message clients can merge."""
 
-    def __init__(self, keyframe_secs: float = KEYFRAME_SECS, clock: Callable[[], float] = time.monotonic):
+    def __init__(
+        self,
+        keyframe_secs: float = KEYFRAME_SECS,
+        clock: Callable[[], float] = time.monotonic,
+        version: int = 2,
+    ):
         self._keyframe_secs = keyframe_secs
         self._clock = clock
+        self._version = 2 if version >= 2 else 1
         self.reset()
 
     def reset(self) -> None:
         self._last: dict[str, str] = {}
+        self._last_nested: dict[str, dict[str, str]] = {}
         self._last_docker_structure: str | None = None
         self._last_docker_tel: dict[str, dict[str, Any]] = {}
+        self._last_disks_structure: str | None = None
+        self._last_disks_tel: dict[str, dict[str, Any]] = {}
         self._last_events: dict[Any, str] = {}
         self._last_keyframe: float | None = None
 
     def encode(self, data: dict[str, Any]) -> dict[str, Any]:
         now = self._clock()
         keyframe = self._last_keyframe is None or (now - self._last_keyframe) >= self._keyframe_secs
+        v2 = self._version >= 2
 
         out: dict[str, Any] = {}
         for key, value in data.items():
             if key in ("docker", "events"):
                 continue
+            if v2 and key == "disks" and isinstance(value, list):
+                continue
+            if v2 and key in NESTED_DIFF_KEYS and isinstance(value, dict):
+                self._encode_nested(key, value, keyframe, out)
+                continue
+            if v2 and key in NESTED_DIFF_KEYS:
+                self._last_nested.pop(key, None)
             ser = fast_dumps(value)
             if keyframe or self._last.get(key) != ser:
                 out[key] = value
@@ -77,21 +139,12 @@ class StatsDeltaEncoder:
 
         docker = data.get("docker")
         if isinstance(docker, list):
-            structure = _docker_structure(docker)
-            tel = _docker_telemetry(docker)
-            if keyframe or structure != self._last_docker_structure:
-                out["docker"] = docker
-                self._last_docker_structure = structure
-            else:
-                delta: dict[str, dict[str, Any]] = {}
-                for cid, fields in tel.items():
-                    prev = self._last_docker_tel.get(cid, {})
-                    changed = {f: v for f, v in fields.items() if prev.get(f) != v}
-                    if changed:
-                        delta[cid] = changed
-                if delta:
-                    out["docker_tel"] = delta
-            self._last_docker_tel = tel
+            self._encode_docker(docker, keyframe, out)
+
+        if v2:
+            disks = data.get("disks")
+            if isinstance(disks, list):
+                self._encode_disks(disks, keyframe, out)
 
         events = data.get("events")
         if isinstance(events, list):
@@ -100,6 +153,101 @@ class StatsDeltaEncoder:
         if keyframe:
             self._last_keyframe = now
         return out
+
+    def _encode_nested(self, key: str, value: dict[str, Any], keyframe: bool, out: dict[str, Any]) -> None:
+        strip = _V2_STRIP_NESTED.get(key, frozenset())
+        if keyframe or key not in self._last_nested:
+            out[key] = value
+            self._last_nested[key] = {sk: fast_dumps(sv) for sk, sv in value.items() if sk not in strip}
+            return
+
+        prev = self._last_nested[key]
+        if key == "docker_state":
+            self._encode_docker_state(value, prev, out)
+            return
+
+        changed: dict[str, Any] = {}
+        new_prev: dict[str, str] = {}
+        for sk, sv in value.items():
+            if sk in strip:
+                continue
+            s_sv = fast_dumps(sv)
+            new_prev[sk] = s_sv
+            if sk not in prev or prev[sk] != s_sv:
+                changed[sk] = sv
+        for sk in prev:
+            if sk not in strip and sk not in value:
+                changed[sk] = None
+        self._last_nested[key] = new_prev
+        if changed:
+            out[key] = changed
+
+    def _encode_docker_state(self, value: dict[str, Any], prev: dict[str, str], out: dict[str, Any]) -> None:
+        """Suppress pure `as_of` timestamp ticks when no other docker_state field changed."""
+        changed: dict[str, Any] = {}
+        for sk, sv in value.items():
+            if sk == "as_of":
+                continue
+            s_sv = fast_dumps(sv)
+            if sk not in prev or prev[sk] != s_sv:
+                changed[sk] = sv
+        for sk in prev:
+            if sk != "as_of" and sk not in value:
+                changed[sk] = None
+        if not changed:
+            return
+        if "as_of" in value:
+            s_as_of = fast_dumps(value["as_of"])
+            if "as_of" not in prev or prev["as_of"] != s_as_of:
+                changed["as_of"] = value["as_of"]
+        elif "as_of" in prev:
+            changed["as_of"] = None
+        self._last_nested["docker_state"] = {sk: fast_dumps(sv) for sk, sv in value.items()}
+        out["docker_state"] = changed
+
+    def _encode_docker(self, docker: list[dict[str, Any]], keyframe: bool, out: dict[str, Any]) -> None:
+        structure = _docker_structure(docker)
+        tel = _docker_telemetry(docker)
+        if keyframe or structure != self._last_docker_structure:
+            out["docker"] = docker
+            self._last_docker_structure = structure
+        else:
+            delta: dict[str, dict[str, Any]] = {}
+            for cid, fields in tel.items():
+                prev = self._last_docker_tel.get(cid, {})
+                changed = {f: v for f, v in fields.items() if f not in prev or prev[f] != v}
+                if changed:
+                    delta[cid] = changed
+            if delta:
+                out["docker_tel"] = delta
+        self._last_docker_tel = tel
+
+    def _encode_disks(self, disks: list[Any], keyframe: bool, out: dict[str, Any]) -> None:
+        tel = _disks_telemetry(disks)
+        all_keyed = len(tel) == len(disks) and all(isinstance(d, dict) and d.get("dev") for d in disks)
+        if not all_keyed:
+            whole = fast_dumps(disks)
+            if keyframe or whole != self._last.get("disks"):
+                out["disks"] = disks
+                self._last["disks"] = whole
+            self._last_disks_structure = None
+            self._last_disks_tel = {}
+            return
+
+        structure = _disks_structure(disks)
+        if keyframe or structure != self._last_disks_structure:
+            out["disks"] = disks
+            self._last_disks_structure = structure
+        else:
+            delta: dict[str, dict[str, Any]] = {}
+            for dev, fields in tel.items():
+                prev = self._last_disks_tel.get(dev, {})
+                changed = {f: v for f, v in fields.items() if f not in prev or prev[f] != v}
+                if changed:
+                    delta[dev] = changed
+            if delta:
+                out["disks_tel"] = delta
+        self._last_disks_tel = tel
 
     def _encode_events(self, events: list[Any], keyframe: bool, out: dict[str, Any]) -> None:
         """`events` in full, or only what is new or changed as `events_new`."""
