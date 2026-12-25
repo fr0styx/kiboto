@@ -29,7 +29,7 @@ export async function catalogApp(id) {
   let app = _catalog.find((a) => a && a.id === id);
   if (app) return app;
   try {
-    const res = await api.get('/api/docker/catalog');
+    const res = await api.get('/api/docker/catalog?view=summary', { ttlMs: 60_000 });
     rememberCatalog(res?.templates || res?.apps || (Array.isArray(res) ? res : []));
     app = _catalog.find((a) => a && a.id === id);
   } catch {

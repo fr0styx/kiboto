@@ -1248,4 +1248,130 @@ More lines`;
     await vi.waitFor(() => expect(document.getElementById('nt-body-input')).not.toBeNull());
     document.body.classList.remove('phone-shell');
   });
+
+  it('hydrates note body on demand via GET /api/notes/{id} when overview omits body', async () => {
+    const ov = sampleOverview();
+    const fullBody0 = ov.notes[0].body;
+    const fullBody1 = ov.notes[1].body;
+    delete ov.notes[0].body;
+    delete ov.notes[1].body;
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/notes/overview')) return Promise.resolve(structuredClone(ov));
+      if (url === `/api/notes/${ov.notes[0].id}`) return Promise.resolve({ note: { ...ov.notes[0], body: fullBody0 } });
+      if (url === `/api/notes/${ov.notes[1].id}`) return Promise.resolve({ note: { ...ov.notes[1], body: fullBody1 } });
+      return Promise.resolve({});
+    });
+    await openNotesApp();
+    const win = document.getElementById(WIN_ID);
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(`/api/notes/${ov.notes[0].id}`));
+    const ta = /** @type {HTMLTextAreaElement | null} */ (win.querySelector('textarea.nt-textarea'));
+    expect(ta?.value).toBe(fullBody0);
+    // Selecting second note fetches its body on demand
+    const secondCard = /** @type {HTMLElement | null} */ (win.querySelector(`[data-nt-select="${ov.notes[1].id}"]`));
+    secondCard?.click();
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(`/api/notes/${ov.notes[1].id}`));
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLTextAreaElement | null} */ (win.querySelector('textarea.nt-textarea'))?.value).toBe(
+        fullBody1
+      )
+    );
+  });
+
+  it('refuses to edit or PUT empty body when GET /api/notes/{id} fails, and recovers on Retry', async () => {
+    const ov = sampleOverview();
+    const realBody = ov.notes[0].body;
+    delete ov.notes[0].body;
+    let shouldFail = true;
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/notes/overview')) return Promise.resolve(structuredClone(ov));
+      if (url === `/api/notes/${ov.notes[0].id}`) {
+        if (shouldFail) return Promise.reject(new Error('Network offline'));
+        return Promise.resolve({ note: { ...ov.notes[0], body: realBody } });
+      }
+      return Promise.resolve({});
+    });
+    await openNotesApp();
+    const win = document.getElementById(WIN_ID);
+    await vi.waitFor(() => expect(win.querySelector('[data-nt-act="retry-note-body"]')).toBeTruthy());
+    const ta = /** @type {HTMLTextAreaElement | null} */ (win.querySelector('textarea.nt-textarea'));
+    expect(ta?.readOnly || ta?.disabled).toBe(true);
+    expect(apiPut).not.toHaveBeenCalled();
+
+    // Clicking Retry loads the real body and re-enables editing
+    shouldFail = false;
+    /** @type {HTMLElement} */ (win.querySelector('[data-nt-act="retry-note-body"]')).click();
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLTextAreaElement | null} */ (win.querySelector('textarea.nt-textarea'))?.value).toBe(
+        realBody
+      )
+    );
+    expect(win.querySelector('[data-nt-act="retry-note-body"]')).toBeNull();
+  });
+
+  it('deduplicates concurrent hydration of the same note and prevents stale A from overwriting B on rapid switch', async () => {
+    const ov = sampleOverview();
+    const bodyA = ov.notes[0].body;
+    const bodyB = ov.notes[1].body;
+    delete ov.notes[0].body;
+    delete ov.notes[1].body;
+    /** @type {(v: any) => void} */
+    let resolveA;
+    let callsA = 0;
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/notes/overview')) return Promise.resolve(structuredClone(ov));
+      if (url === `/api/notes/${ov.notes[0].id}`) {
+        callsA += 1;
+        return new Promise((r) => {
+          resolveA = r;
+        });
+      }
+      if (url === `/api/notes/${ov.notes[1].id}`) {
+        return Promise.resolve({ note: { ...ov.notes[1], body: bodyB } });
+      }
+      return Promise.resolve({});
+    });
+    const openP = openNotesApp();
+    // Concurrent open/overview while note A is still hydrating should reuse the same in-flight fetch
+    await vi.waitFor(() => expect(callsA).toBe(1));
+    const win = document.getElementById(WIN_ID);
+    // Rapidly switch to note B while A is still pending
+    /** @type {HTMLElement | null} */ (win.querySelector(`[data-nt-select="${ov.notes[1].id}"]`))?.click();
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLTextAreaElement | null} */ (win.querySelector('textarea.nt-textarea'))?.value).toBe(bodyB)
+    );
+    // Now resolve slow A: must NOT overwrite B's editor
+    resolveA({ note: { ...ov.notes[0], body: bodyA } });
+    await openP;
+    expect(/** @type {HTMLTextAreaElement | null} */ (win.querySelector('textarea.nt-textarea'))?.value).toBe(bodyB);
+    expect(apiPut).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates concurrent overview refresh while hydrating the same note', async () => {
+    const ov = sampleOverview();
+    const bodyA = ov.notes[0].body;
+    delete ov.notes[0].body;
+    /** @type {(v: any) => void} */
+    let resolveA;
+    let callsA = 0;
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/notes/overview')) return Promise.resolve(structuredClone(ov));
+      if (url === `/api/notes/${ov.notes[0].id}`) {
+        callsA += 1;
+        return new Promise((r) => {
+          resolveA = r;
+        });
+      }
+      return Promise.resolve({});
+    });
+    const p1 = openNotesApp();
+    await vi.waitFor(() => expect(callsA).toBe(1));
+    // Trigger a concurrent overview refresh while note 0 is still hydrating
+    const p2 = openNotesApp();
+    await Promise.resolve();
+    resolveA({ note: { ...ov.notes[0], body: bodyA } });
+    await Promise.all([p1, p2]);
+    const win = document.getElementById(WIN_ID);
+    expect(callsA).toBe(1);
+    expect(/** @type {HTMLTextAreaElement | null} */ (win.querySelector('textarea.nt-textarea'))?.value).toBe(bodyA);
+  });
 });

@@ -55,7 +55,7 @@ beforeEach(() => {
   store._resetStoreForTesting();
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     const u = String(url);
-    if (u === '/api/docker/catalog') return { templates: APPS };
+    if (u === '/api/docker/catalog' || u === '/api/docker/catalog?view=summary') return { templates: APPS };
     if (u.startsWith('/api/docker/containers')) return containers;
     if (u.startsWith('/api/docker/updates/status')) return updates;
     if (u.startsWith('/api/docker/status')) return { available: true, answering: true };
@@ -583,5 +583,38 @@ describe('Settings as its board', () => {
     const css = fs.readFileSync(path.resolve(__dirname, '../styles/apps-store-lazy.css'), 'utf8');
     expect(css).toMatch(/\.aps-switch \{[^}]*appearance: none;/);
     expect(css).toMatch(/\.aps-select \.aps-set-select \{[^}]*appearance: none;/);
+  });
+});
+
+describe('?view=summary app detail page rendering', () => {
+  it('renders shared folders, own data, host paths, stack devices, and multi-part stack count from summary payload', () => {
+    const summaryApp = {
+      id: 'immich',
+      name: 'Immich',
+      description: 'Photos backup',
+      image: 'ghcr.io/immich-app/immich-server:release',
+      category: 'Media',
+      default_port: 2283,
+      share_folders: { photos: 'Photos' },
+      volumes: { config: '/config', photos: '/usr/src/app/upload', '/mnt/external': '/external' },
+      stack_services: {
+        db: { volumes: { pgdata: '/var/lib/postgresql/data' } },
+        ml: { devices: ['/dev/dri:/dev/dri'] },
+      },
+      trust: { source: 'curated', privileges: [] },
+    };
+    const markup = String(
+      page.appPageHtml(summaryApp, {
+        dataPlace: { name: 'Fast SSD', where: '/mnt/cache/appdata' },
+        gpu: true,
+      })
+    );
+    expect(markup).toContain('Photos');
+    expect(markup).toContain('Fast SSD');
+    expect(markup).toContain('/mnt/external');
+    expect(markup).toContain('Uses the graphics chip');
+    expect(markup).toContain('2 more parts');
+    expect(markup).toContain('db, ml');
+    expect(markup).not.toContain('Can’t see your other folders');
   });
 });

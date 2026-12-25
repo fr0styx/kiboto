@@ -990,7 +990,7 @@ async function removeSideloaded(id) {
 async function prefetchCwCatalog() {
   if (_cwCatalogApps.length) return;
   try {
-    const res = await api.get('/api/docker/catalog');
+    const res = await api.get('/api/docker/catalog?view=summary', { ttlMs: 60_000 });
     const apps = res?.templates || res?.apps || (Array.isArray(res) ? res : []);
     if (!_cwCatalogApps.length) _cwCatalogApps = apps;
     rememberCatalog(_cwCatalogApps);
@@ -1152,7 +1152,7 @@ async function fetchCwCatalog() {
       .catch(() => {});
   }
   try {
-    const res = await api.get('/api/docker/catalog');
+    const res = await api.get('/api/docker/catalog?view=summary', { ttlMs: 60_000 });
     _cwCatalogApps = res.templates || res.apps || (Array.isArray(res) ? res : []);
     rememberCatalog(_cwCatalogApps); // the install dialog's trust labels and wiring questions
     renderCwCatalogGrid(true);

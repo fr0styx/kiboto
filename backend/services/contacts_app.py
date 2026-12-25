@@ -18,6 +18,7 @@ import datetime as dt
 import hashlib
 import io
 import re
+import urllib.parse
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
@@ -176,6 +177,73 @@ def _extract_photo_data_url(card: vcard.Card) -> str:
     return ""
 
 
+def _photo_ver_from_data_url(data_url: str) -> str:
+    """Stable short version token for a contact photo data URL (cache-busting & ETag seed)."""
+    return hashlib.blake2b(data_url.encode("ascii", errors="ignore"), digest_size=8).hexdigest()
+
+
+def contact_photo_url(book: str, name: str, data_url: str) -> str:
+    """Builds a cacheable binary photo URL for a contact that has an embedded vCard PHOTO."""
+    if not data_url:
+        return ""
+    ver = _photo_ver_from_data_url(data_url)
+    return f"/api/contacts/{book}/{urllib.parse.quote(name, safe='')}/photo?v={ver}"
+
+
+def get_contact_photo(who: Who, book: str, name: str) -> tuple[bytes, str, str] | None:
+    """Returns `(raw_bytes, mime_type, ver_hash)` for a contact's embedded photo, or None."""
+    if book not in ct.BOOKS:
+        raise ct.Refused(400, "invalid-book", ("invalid_book", "Unknown address book."))
+    safe_name = safe_card_name(name)
+    key = ct.key_of(who, book)
+    if key is None:
+        return None
+    row = ct.card(key, safe_name)
+    if not row:
+        return None
+    try:
+        card = vcard.parse(str(row.get("text") or ""))
+    except vcard.VCardError:
+        return None
+    data_url = _extract_photo_data_url(card)
+    if not data_url:
+        return None
+    match = _PHOTO_DATA_URL_RE.match(data_url)
+    if not match:
+        return None
+    subtype = match.group(1).lower()
+    b64_clean = re.sub(r"\s+", "", match.group(2))
+    try:
+        raw = base64.b64decode(b64_clean, validate=False)
+    except (ValueError, binascii.Error):
+        return None
+    if not raw:
+        return None
+    return raw, f"image/{subtype}", _photo_ver_from_data_url(data_url)
+
+
+def render_contact_photo(raw: bytes, mime_type: str, size: int) -> tuple[bytes, str]:
+    """Transcodes a contact photo to square/fitted WebP (q=82) at bucket 96 or 256 px."""
+    bucket = 96 if size <= 96 else 256
+    try:
+        from PIL import Image, ImageOps
+
+        with Image.open(io.BytesIO(raw)) as img:
+            img = ImageOps.exif_transpose(img)
+            has_alpha = img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
+            work = img.convert("RGBA" if has_alpha else "RGB")
+            if max(work.size) > bucket:
+                work.thumbnail((bucket, bucket), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            work.save(out, format="WEBP", quality=82, method=4)
+            webp = out.getvalue()
+            if webp:
+                return webp, "image/webp"
+    except (OSError, ValueError, ImportError):
+        return raw, mime_type
+    return raw, mime_type
+
+
 def _split_structured(val: str) -> list[str]:
     """Splits a vCard structured value (N / ADR) on unescaped semicolons."""
     parts: list[str] = []
@@ -221,7 +289,9 @@ def _split_comma_list(val: str) -> list[str]:
     return parts
 
 
-def parse_contact_card(row: dict[str, Any], book: str, *, favorite: bool = False) -> dict[str, Any]:
+def parse_contact_card(
+    row: dict[str, Any], book: str, *, favorite: bool = False, include_photos: bool = True
+) -> dict[str, Any]:
     """Converts a stored SQLite card row (`name`, `etag`, `text`) into a structured Contact dict."""
     text = str(row.get("text") or "")
     card = vcard.parse(text)
@@ -290,11 +360,13 @@ def parse_contact_card(row: dict[str, Any], book: str, *, favorite: bool = False
                 seen_g.add(gl)
                 groups.append(g)
 
-    photo_url = _extract_photo_data_url(card)
+    photo_data = _extract_photo_data_url(card)
+    card_name = str(row.get("name") or "")
+    photo_href = contact_photo_url(book, card_name, photo_data) if photo_data else ""
     link = (card.values(PHOTOS_PERSON) or [""])[0].strip()
 
-    return {
-        "name": str(row.get("name") or ""),
+    out_card: dict[str, Any] = {
+        "name": card_name,
         "book": book,
         "uid": card.uid,
         "etag": str(row.get("etag") or ""),
@@ -312,11 +384,14 @@ def parse_contact_card(row: dict[str, Any], book: str, *, favorite: bool = False
         "birthday": birthday,
         "notes": notes,
         "groups": groups,
-        "has_photo": bool(photo_url),
-        "photo_data_url": photo_url,
+        "has_photo": bool(photo_data),
+        "photo_url": photo_href,
         "photos_person": int(link) if link.isdigit() and 0 < int(link) < 2**31 else 0,
         "favorite": bool(favorite),
     }
+    if include_photos:
+        out_card["photo_data_url"] = photo_data
+    return out_card
 
 
 def _prop_line(name: str, value: str, params: str = "") -> str:
@@ -578,7 +653,14 @@ def filter_contacts(
     return out
 
 
-def list_contacts(who: Who, book: str | None = None, query: str = "", group: str = "") -> list[dict[str, Any]]:
+def list_contacts(
+    who: Who,
+    book: str | None = None,
+    query: str = "",
+    group: str = "",
+    *,
+    include_photos: bool = True,
+) -> list[dict[str, Any]]:
     books = [book] if book in ct.BOOKS else list(ct.BOOKS)
     favs = ct.favorites_of(who)
     out: list[dict[str, Any]] = []
@@ -588,7 +670,14 @@ def list_contacts(who: Who, book: str | None = None, query: str = "", group: str
             continue
         for row in ct.cards(key):
             try:
-                out.append(parse_contact_card(row, b, favorite=(b, str(row.get("name") or "")) in favs))
+                out.append(
+                    parse_contact_card(
+                        row,
+                        b,
+                        favorite=(b, str(row.get("name") or "")) in favs,
+                        include_photos=include_photos,
+                    )
+                )
             except vcard.VCardError:
                 continue
     out.sort(key=lambda c: (c["fn"].lower(), c["last_name"].lower(), c["name"]))

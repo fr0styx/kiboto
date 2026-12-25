@@ -142,7 +142,7 @@ describe('the Overview (VMDetail)', () => {
   it('shows the live screen with Open screen, refreshed while the page is open and stopped when it closes', async () => {
     await open('vm-win');
     const img = /** @type {HTMLImageElement} */ ($('#vmpg-body img[data-vm-preview="vm-win"]'));
-    expect(img.getAttribute('src')).toContain('/api/vms/vm-win/screenshot');
+    expect(img.getAttribute('src')).toContain('/api/vms/vm-win/screenshot?w=640&fmt=webp');
     expect($('#vmpg-body .vmov-screen .vmx-pill').textContent).toContain('Live · every 5 s');
     expect($('#vmpg-body .vmov-open').dataset.act).toBe('screen');
     expect(previewRunning()).toBe(true);

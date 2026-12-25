@@ -11,6 +11,7 @@ gets no logo and the card shows the category's icon instead.
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import re
 import time
@@ -33,11 +34,15 @@ MISS_RELOAD_SECS = 5.0  # an address not on the list: the list is read again, bu
 _known: dict[str, Any] = {"at": 0.0, "urls": frozenset()}
 MISS_SECS = 24 * 3600  # a logo that isn't there (or isn't a small picture) isn't asked for again for a day
 RETRY_SECS = 600  # one the host couldn't hand out just then (no network, a timeout, 403/429/5xx): ten minutes
+LOGO_MAX_EDGE = 128
+LOGO_WEBP_QUALITY = 82
+_SKIP_UPGRADE: set[tuple[str, int]] = set()
+_SKIP_UPGRADE_MAX = 2048
 TYPES = {  # what the server says it is -> the bytes it must start with
+    "image/webp": b"RIFF",
     "image/png": b"\x89PNG\r\n\x1a\n",
     "image/jpeg": b"\xff\xd8\xff",
     "image/gif": b"GIF8",
-    "image/webp": b"RIFF",
 }
 
 
@@ -129,6 +134,32 @@ def _mark_miss(path: str, secs: float) -> None:
     os.utime(path, (at, at))
 
 
+def _optimize_logo(data: bytes, ctype: str) -> tuple[bytes, str]:
+    """Resizes raster logos to at most 128x128 RGBA WebP (q=82, metadata stripped) to cut wire bytes.
+    Animated GIFs/WebPs or undecodable inputs fall back cleanly to the original bytes."""
+    if ctype not in TYPES:
+        return data, ctype
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as img:
+            if getattr(img, "is_animated", False) and getattr(img, "n_frames", 1) > 1:
+                return data, ctype
+            orig_max = max(img.size)
+            has_alpha = img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
+            work = img.convert("RGBA" if has_alpha else "RGB")
+            if orig_max > LOGO_MAX_EDGE:
+                work.thumbnail((LOGO_MAX_EDGE, LOGO_MAX_EDGE), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            work.save(out, format="WEBP", quality=LOGO_WEBP_QUALITY, method=4)
+            webp = out.getvalue()
+            if webp and len(webp) < len(data):
+                return webp, "image/webp"
+    except (OSError, ValueError, ImportError):
+        return data, ctype
+    return data, ctype
+
+
 def logo(url: str, fetcher: Callable[[str], tuple[bytes, str]] | None = None) -> tuple[bytes, str] | None:
     """The cached logo for url (fetched the first time), or None when there is none to show."""
     fetcher = fetcher or fetch
@@ -140,7 +171,26 @@ def logo(url: str, fetcher: Callable[[str], tuple[bytes, str]] | None = None) ->
         path = f"{base}.{ctype.split('/')[1]}"
         if os.path.exists(path):
             with open(path, "rb") as f:
-                return f.read(), ctype
+                data = f.read()
+            if ctype != "image/webp":
+                try:
+                    mtime_ns = os.stat(path).st_mtime_ns
+                except OSError:
+                    mtime_ns = 0
+                skip_key = (path, mtime_ns)
+                if skip_key not in _SKIP_UPGRADE:
+                    opt_data, opt_ctype = _optimize_logo(data, ctype)
+                    if opt_ctype == "image/webp":
+                        _write(f"{base}.webp", opt_data)
+                        try:
+                            os.remove(path)
+                        except OSError:
+                            logger.debug("catalog logo old cache removal skipped")
+                        return opt_data, opt_ctype
+                    if len(_SKIP_UPGRADE) >= _SKIP_UPGRADE_MAX:
+                        _SKIP_UPGRADE.clear()
+                    _SKIP_UPGRADE.add(skip_key)
+            return data, ctype
     miss = base + ".miss"
     if os.path.exists(miss) and time.time() - os.path.getmtime(miss) < MISS_SECS:
         return None
@@ -154,5 +204,6 @@ def logo(url: str, fetcher: Callable[[str], tuple[bytes, str]] | None = None) ->
     if not _valid(data, ctype):
         _mark_miss(miss, RETRY_SECS if failed is not None and not _lasting(failed) else MISS_SECS)
         return None
+    data, ctype = _optimize_logo(data, ctype)
     _write(f"{base}.{ctype.split('/')[1]}", data)
     return data, ctype

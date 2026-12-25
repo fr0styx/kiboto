@@ -284,9 +284,11 @@ def test_continue_watching_can_be_cleared_without_losing_the_place(client, auth_
     with patch.object(watch_progress, "fingerprint", lambda p: "c1:" + p):
         watch_progress.put("admin", film, 600, 6000)
     with patch("backend.services.rag_engine._RAG_ENGINE", engine):
-        assert [i["path"] for i in client.get("/api/videos/home", headers=auth_headers).json()["continue"]] == [film]
+        assert [
+            i["path"] for i in client.get("/api/videos/home?legacy=1", headers=auth_headers).json()["continue"]
+        ] == [film]
         client.post("/api/videos/marks", json={"paths": [film], "action": "hide"}, headers=auth_headers)
-        assert client.get("/api/videos/home", headers=auth_headers).json()["continue"] == []
+        assert client.get("/api/videos/home?legacy=1", headers=auth_headers).json()["continue"] == []
         assert client.get("/api/media/continue", headers=auth_headers).json()["items"] == []
     with patch.object(watch_progress, "fingerprint", lambda p: "c1:" + p):
         assert watch_progress.get("admin", film)["position"] == 600  # Play still offers Resume
@@ -310,7 +312,7 @@ def test_recently_added_is_when_kiboto_first_saw_a_file(client, auth_headers, tr
     new_file_old_here = (f"{tree}/Films/New (2024).mkv", 1, 1_799_000_000, 1_700_000_000)
     engine = _index(tmp_path, [old_file_new_here, new_file_old_here])
     with patch("backend.services.rag_engine._RAG_ENGINE", engine):
-        recent = client.get("/api/videos/home", headers=auth_headers).json()["recent"]
+        recent = client.get("/api/videos/home?legacy=1", headers=auth_headers).json()["recent"]
         assert [i["title"] for i in recent] == ["Old", "New"]
         conn = sqlite3.connect(engine.db_path)  # the index reads New again later: it stays "old here"
         conn.execute(
@@ -318,7 +320,7 @@ def test_recently_added_is_when_kiboto_first_saw_a_file(client, auth_headers, tr
         )
         conn.commit()
         conn.close()
-        again = client.get("/api/videos/home", headers=auth_headers).json()["recent"]
+        again = client.get("/api/videos/home?legacy=1", headers=auth_headers).json()["recent"]
     assert [i["title"] for i in again] == ["Old", "New"]
     assert again[1]["seen"] == 1_700_000_000
 
@@ -663,7 +665,9 @@ def test_up_next_gives_one_card_per_show_in_the_order_watched(client, auth_heade
         watch_progress.put("admin", f"{harbour}/Harbour.Lights.S01E01.mkv", 1290, 1300)  # finished
         watch_progress.put("admin", clip, 30, 120)
     with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
-        home = client.get("/api/videos/home", headers=auth_headers).json()
+        default_home = client.get("/api/videos/home", headers=auth_headers).json()
+        assert "continue" not in default_home and "next_up" not in default_home and "recent" not in default_home
+        home = client.get("/api/videos/home?legacy=1", headers=auth_headers).json()
     up = [(i["name"], i.get("next", False)) for i in home["up_next"]]
     assert up == [
         ("VID_20240512_101500.mp4", False),  # the newest first

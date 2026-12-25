@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1832 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1833 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -299,7 +299,7 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/cameras` | any of `shares:read`, `storage:read`, `system:view` | Whether Frigate is installed and running, and its cameras |
 | `GET` | `/api/v1/cameras/events` | any of `shares:read`, `storage:read`, `system:view` | What Frigate saw lately, newest first: people and cars, or one of them, on every camera or one |
-| `GET` | `/api/v1/cameras/events/{event_id}/thumbnail` | any of `shares:read`, `storage:read`, `system:view` | An event's small picture |
+| `GET` | `/api/v1/cameras/events/{event_id}/thumbnail` | any of `shares:read`, `storage:read`, `system:view` | An event's immutable small picture, cached privately for 24h with ETag / 304 support |
 | `GET` | `/api/v1/cameras/live/{camera}` | any of `shares:read`, `storage:read`, `system:view` | The camera's newest picture, for the live view (the window asks again every few seconds) |
 | `GET` | `/api/v1/cameras/viewers` | `system:config` | Who sees each camera: the household's accounts and the cameras each was picked for (administrators see all) |
 | `PUT` | `/api/v1/cameras/viewers` | `system:config` | Picks, camera by camera, who sees it besides the administrators (nobody by default) |
@@ -384,6 +384,7 @@ request and response schemas.
 | `DELETE` | `/api/v1/contacts/{book}/{name}` | any of `system:config`, `shares:user_write` | Soft-deletes a contact into 30-day Recently Deleted |
 | `PUT` | `/api/v1/contacts/{book}/{name}` | any of `system:config`, `shares:user_write` | Updates an existing contact while preserving unknown phone/CardDAV vCard properties |
 | `PUT` | `/api/v1/contacts/{book}/{name}/favorite` | signed in | Toggles a per-user favorite star on any readable contact (including read-only Household for kids) |
+| `GET` | `/api/v1/contacts/{book}/{name}/photo` | signed in | Serves a contact's embedded photo as resized binary WebP (96 or 256 px) with ETag/304 caching |
 
 ### DLNA media server
 
@@ -1245,7 +1246,7 @@ request and response schemas.
 | `GET` | `/api/v1/papers/{paper_id}` | signed in | Returns full metadata, OCR text, custom fields, ASN, and duplicate matches for one paper |
 | `PUT` | `/api/v1/papers/{paper_id}` | any of `system:config`, `shares:user_write` | Updates metadata, ASN, custom fields, or OCR text on an inbox or filed paper |
 | `POST` | `/api/v1/papers/{paper_id}/assign-asn` | any of `system:config`, `shares:user_write` | Atomically assigns the next Archive Serial Number (MAX(asn)+1) within the paper's scope |
-| `GET` | `/api/v1/papers/{paper_id}/download` | signed in | Streams the stored document binary with safe Content-Disposition and nosniff headers |
+| `GET` | `/api/v1/papers/{paper_id}/download` | signed in | Streams the stored document binary with safe Content-Disposition, nosniff, and sha256 ETag/304 |
 | `POST` | `/api/v1/papers/{paper_id}/file` | any of `system:config`, `shares:user_write` | 1-click Accept & File: applies optional edits and archives the file into Papers/<YYYY>/<Category>/ |
 | `POST` | `/api/v1/papers/{paper_id}/reprocess` | any of `system:config`, `shares:user_write` | Re-runs metadata extraction and enabled rules (default reread_file=False avoids waking storage pools) |
 | `POST` | `/api/v1/papers/{paper_id}/rotate` | any of `system:config`, `shares:user_write` | Rotates all pages of a PDF paper clockwise by 90, 180, or 270 degrees |

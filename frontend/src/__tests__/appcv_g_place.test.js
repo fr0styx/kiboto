@@ -261,7 +261,7 @@ describe('an app’s page: Works on this Kiboto', () => {
     window.location.hash = '';
     cm._resetCwAutoRefreshForTesting();
     store._resetStoreForTesting();
-    gets['/api/docker/catalog'] = { templates: [JF] };
+    gets['/api/docker/catalog'] = gets['/api/docker/catalog?view=summary'] = { templates: [JF] };
     gets['/api/docker/app-center/settings'] = SETTINGS;
     cm.initContainersManager();
     cm.openContainersManager({ view: 'catalog' });

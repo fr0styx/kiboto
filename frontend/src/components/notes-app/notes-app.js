@@ -141,6 +141,82 @@ let _focusMode = false;
 let _importTargetNbId = '';
 let _overviewSeq = 0;
 let _panelSeq = 0;
+let _bodyLoadingId = '';
+let _bodyLoadFailedId = '';
+/** @type {Map<string, string>} */
+const _noteBodies = new Map();
+/** @type {Map<string, Promise<{ ok: boolean, body?: string, etag?: string, error?: any }>>} */
+const _inflightBodies = new Map();
+
+function rememberNoteBody(note) {
+  if (!note || note.locked || typeof note.body !== 'string' || !note.id) return;
+  const key = `${note.id}:${note.etag || ''}`;
+  if (_noteBodies.size >= 200) {
+    const oldest = _noteBodies.keys().next().value;
+    if (oldest !== undefined) _noteBodies.delete(oldest);
+  }
+  _noteBodies.set(key, note.body);
+}
+
+/** Returns true if a summary note needs an async GET /api/notes/{id} to load its Markdown body. */
+function hydrateCachedBody(note) {
+  if (!note || note.locked || !note.id) return false;
+  if (typeof note.body === 'string') {
+    rememberNoteBody(note);
+    return false;
+  }
+  const cacheKey = `${note.id}:${note.etag || ''}`;
+  if (_noteBodies.has(cacheKey)) {
+    note.body = _noteBodies.get(cacheKey) || '';
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Ensures a summary note from `/api/notes/overview` has its full Markdown `body` before editing/previewing.
+ * Deduplicates concurrent fetches for the same `note.id` so overlapping refreshes never drop the body,
+ * and returns `{ ok, stale }` so callers never populate an editable empty draft on failure.
+ */
+async function ensureNoteBody(note) {
+  if (!note || note.locked || !note.id) return { ok: true, stale: false };
+  if (!hydrateCachedBody(note)) return { ok: true, stale: false };
+  const noteId = String(note.id);
+  let req = _inflightBodies.get(noteId);
+  if (!req) {
+    req = (async () => {
+      try {
+        const res = await api.get(`/api/notes/${encodeURIComponent(noteId)}`);
+        const full = res?.note;
+        if (full && typeof full.body === 'string') {
+          return { ok: true, body: full.body, etag: full.etag || '' };
+        }
+        return { ok: false, error: new Error('Missing note body') };
+      } catch (error) {
+        return { ok: false, error };
+      }
+    })();
+    _inflightBodies.set(noteId, req);
+    const clear = () => {
+      if (_inflightBodies.get(noteId) === req) _inflightBodies.delete(noteId);
+    };
+    req.then(clear, clear);
+  }
+  const result = await req;
+  if (!isOpen()) return { ok: false, stale: true };
+  if (result.ok && typeof result.body === 'string') {
+    note.body = result.body;
+    if (result.etag) note.etag = result.etag;
+    rememberNoteBody(note);
+    const currentInList = notesList().find((n) => n.id === noteId);
+    if (currentInList && currentInList !== note) {
+      currentInList.body = result.body;
+      if (result.etag) currentInList.etag = result.etag;
+    }
+    return { ok: true, stale: _selectedId !== noteId };
+  }
+  return { ok: false, stale: _selectedId !== noteId, error: result.error };
+}
 /** @type {ReturnType<typeof setTimeout> | null} */
 let _saveTimer = null;
 /** @type {ReturnType<typeof setTimeout> | null} */
@@ -698,23 +774,57 @@ function syncDraftFromNote(note) {
     _justSaved = false;
     return;
   }
+  const bodyLoaded = Boolean(note.locked) || typeof note.body === 'string';
   _draft = {
     id: note.id,
     notebook_id: note.notebook_id,
     notebook_name: note.notebook_name,
     scope: note.scope,
     title: note.title || '',
-    body: note.body || '',
+    body: bodyLoaded ? note.body || '' : '',
     tags: Array.isArray(note.tags) ? [...note.tags] : [],
     pinned: Boolean(note.pinned),
     etag: note.etag || '',
-    can_edit: Boolean(note.can_edit),
+    can_edit: bodyLoaded && Boolean(note.can_edit),
+    body_loaded: bodyLoaded,
     updated_at: note.updated_at,
     backlink_count: Number(note.backlink_count || 0),
     locked: Boolean(note.locked),
   };
   _dirty = false;
   _justSaved = false;
+}
+
+async function hydrateAndSyncNote(note, { expectedSeq = null } = {}) {
+  if (!note) {
+    _bodyLoadingId = '';
+    _bodyLoadFailedId = '';
+    syncDraftFromNote(null);
+    return true;
+  }
+  const targetId = String(note.id);
+  if (!hydrateCachedBody(note)) {
+    if (_bodyLoadingId === targetId) _bodyLoadingId = '';
+    if (_bodyLoadFailedId === targetId) _bodyLoadFailedId = '';
+    syncDraftFromNote(note);
+    return true;
+  }
+  _bodyLoadingId = targetId;
+  _bodyLoadFailedId = '';
+  syncDraftFromNote(note);
+  const res = await ensureNoteBody(note);
+  if (!isOpen() || _selectedId !== targetId) return false;
+  if (expectedSeq !== null && expectedSeq !== _overviewSeq) return false;
+  if (_bodyLoadingId === targetId) _bodyLoadingId = '';
+  if (!res.ok) {
+    _bodyLoadFailedId = targetId;
+    _errorMsg = (res.error && res.error.message) || t('nt.load_failed', 'Could not load notes.');
+    syncDraftFromNote(note);
+    return false;
+  }
+  _bodyLoadFailedId = '';
+  syncDraftFromNote(note);
+  return true;
 }
 
 function overviewQueryPath() {
@@ -748,11 +858,29 @@ async function loadOverview({ preserveDraft = false, skipDetailRender = false } 
     }
     const stillThere = _selectedId ? list.find((n) => n.id === _selectedId) : null;
     if (stillThere) {
-      if (!preserveDraft || !_dirty) syncDraftFromNote(stillThere);
+      if (!preserveDraft || !_dirty) {
+        if (hydrateCachedBody(stillThere)) {
+          renderSidebar();
+          renderList();
+          await hydrateAndSyncNote(stillThere, { expectedSeq: seq });
+          if (seq !== _overviewSeq || !isOpen()) return;
+        } else {
+          if (_bodyLoadFailedId === stillThere.id) _bodyLoadFailedId = '';
+          syncDraftFromNote(stillThere);
+        }
+      }
     } else if (list.length) {
       _selectedId = list[0].id;
       selectionChanged = _selectedId !== prevId;
-      syncDraftFromNote(list[0]);
+      if (hydrateCachedBody(list[0])) {
+        renderSidebar();
+        renderList();
+        await hydrateAndSyncNote(list[0], { expectedSeq: seq });
+        if (seq !== _overviewSeq || !isOpen()) return;
+      } else {
+        if (_bodyLoadFailedId === list[0].id) _bodyLoadFailedId = '';
+        syncDraftFromNote(list[0]);
+      }
       if (_drawer === 'history') void loadRevisions(_selectedId);
       if (_drawer === 'links') void loadNoteLinks(_selectedId);
     } else {
@@ -1216,7 +1344,12 @@ async function openWikiNoteById(noteId) {
   _wikiAc = null;
   const inList = selectedNote();
   if (inList) {
-    syncDraftFromNote(inList);
+    if (hydrateCachedBody(inList)) {
+      await hydrateAndSyncNote(inList);
+      if (!isOpen() || _selectedId !== noteId) return;
+    } else {
+      syncDraftFromNote(inList);
+    }
     setPhoneStep('detail');
     if (_drawer === 'links') void loadNoteLinks(noteId, { drawerOnly: true });
     if (_drawer === 'history') void loadRevisions(noteId, { drawerOnly: true });
@@ -1261,7 +1394,8 @@ async function saveDraftNow({ silent = false } = {}) {
     clearTimeout(_saveTimer);
     _saveTimer = null;
   }
-  if (!_draft || !_draft.can_edit || !_dirty) return true;
+  if (!_draft || !_draft.can_edit || _draft.body_loaded === false || _bodyLoadingId === _draft.id || !_dirty)
+    return true;
   if (_saving && _activeSavePromise) {
     _saveQueued = true;
     const ok = await _activeSavePromise;
@@ -1277,7 +1411,14 @@ async function saveDraftNow({ silent = false } = {}) {
     let passSilent = silent;
     _saving = true;
     try {
-      while (isOpen() && _draft && _draft.can_edit && _dirty) {
+      while (
+        isOpen() &&
+        _draft &&
+        _draft.can_edit &&
+        _draft.body_loaded !== false &&
+        _bodyLoadingId !== _draft.id &&
+        _dirty
+      ) {
         _saveQueued = false;
         const snap = {
           id: _draft.id,
@@ -1299,6 +1440,7 @@ async function saveDraftNow({ silent = false } = {}) {
           });
           if (!isOpen()) return true;
           const saved = res?.note;
+          if (saved) rememberNoteBody(saved);
           if (saved && _draft && _draft.id === saved.id) {
             _draft.etag = saved.etag;
             _draft.updated_at = saved.updated_at;
@@ -1804,7 +1946,7 @@ function stripInlineTagFromBody(body, tag) {
 
 function renderTagBarMarkup() {
   if (!_draft) return '';
-  const canEdit = Boolean(_draft.can_edit);
+  const canEdit = Boolean(_draft.can_edit) && _draft.body_loaded !== false && _bodyLoadingId !== _draft.id;
   return html`${(_draft.tags || []).map(
     (tg) => html`<span class="nt-tag-chip">
       <span>#${tg}</span>
@@ -3058,9 +3200,17 @@ function renderDetail() {
   const el = document.getElementById('nt-detail-pane');
   if (!el) return;
 
+  const canRetryBody = Boolean(
+    _bodyLoadFailedId && _draft && _draft.id === _bodyLoadFailedId && _draft.body_loaded === false
+  );
   const errBanner = _errorMsg
     ? html`<div class="nt-banner-error" role="alert">
         <span>${_errorMsg}</span>
+        ${
+          canRetryBody
+            ? html`<button type="button" class="nt-btn nt-btn-sm" data-nt-act="retry-note-body">${t('ui.retry', 'Retry')}</button>`
+            : ''
+        }
         <button type="button" class="nt-icon-btn" data-nt-act="dismiss-error" aria-label="${t('nt.close', 'Close')}">
           ${ntIcon('x', 'nt-svg-s')}
         </button>
@@ -3840,16 +3990,27 @@ function bindWindowEvents(win) {
       if (id === _selectedId) return;
       void (async () => {
         if (_dirty && !(await saveDraftNow({ silent: true }))) return;
+        if (!isOpen()) return;
         _selectedId = id;
-        const found = selectedNote();
-        syncDraftFromNote(found);
         _revDiffId = null;
         _revDiff = null;
         _saveTplForm = null;
         _wikiAc = null;
+        const found = selectedNote();
+        if (found && hydrateCachedBody(found)) {
+          _bodyLoadingId = id;
+          syncDraftFromNote(found);
+          renderAll();
+          await hydrateAndSyncNote(found);
+          if (!isOpen() || _selectedId !== id) return;
+        } else {
+          _bodyLoadingId = '';
+          if (_bodyLoadFailedId === id) _bodyLoadFailedId = '';
+          syncDraftFromNote(found);
+        }
         if (_drawer === 'history') await loadRevisions(id);
         if (_drawer === 'links') await loadNoteLinks(id);
-        renderAll();
+        if (isOpen() && _selectedId === id) renderAll();
       })();
       return;
     }
@@ -4272,6 +4433,14 @@ function bindWindowEvents(win) {
     } else if (act === 'dismiss-error') {
       _errorMsg = '';
       renderDetail();
+    } else if (act === 'retry-note-body') {
+      const retryNote = selectedNote();
+      if (!retryNote) return;
+      _errorMsg = '';
+      void (async () => {
+        await hydrateAndSyncNote(retryNote);
+        if (isOpen()) renderAll();
+      })();
     }
   });
 }
@@ -4323,6 +4492,10 @@ export function closeNotesApp(opts = {}) {
   _masterDetail = null;
   _overviewSeq += 1;
   _panelSeq += 1;
+  _bodyLoadingId = '';
+  _bodyLoadFailedId = '';
+  _noteBodies.clear();
+  _inflightBodies.clear();
   _overview = null;
   _navMode = 'all';
   _activeNotebookId = '';
@@ -4453,7 +4626,8 @@ export async function openNotesApp(opts = null) {
     }
     if (found) {
       _selectedId = found.id;
-      syncDraftFromNote(found);
+      await hydrateAndSyncNote(found);
+      if (!isOpen() || _selectedId !== found.id) return;
       setPhoneStep('detail');
       renderAll();
     }

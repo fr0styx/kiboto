@@ -86,15 +86,17 @@ describe('server calls', () => {
   });
 
   it('takes the index picture first, none while asleep, else the file thumbnail', () => {
-    expect(thumbUrl({ path: '/x.jpg', file_id: 7, thumb: true, asleep: true })).toBe('/api/media/thumbnail/7');
+    expect(thumbUrl({ path: '/x.jpg', file_id: 7, thumb: true, asleep: true })).toBe('/api/media/thumbnail/7?w=256');
     expect(thumbUrl({ path: '/x.jpg', file_id: 7, thumb: false, asleep: true })).toBe('');
     expect(thumbUrl({ path: '/a b.jpg', mtime: 5 })).toBe('/api/fs/preview/image?path=%2Fa%20b.jpg&thumb=1&v=5');
     expect(thumbUrl({ path: '/a.jpg' })).toBe('/api/fs/preview/image?path=%2Fa.jpg&thumb=1');
   });
 
   it('asks for a picture the index made again by its new edge, so an older cached one is not shown', () => {
-    expect(thumbUrl({ path: '/x.jpg', file_id: 7, thumb: true, thumb_edge: 512 })).toBe('/api/media/thumbnail/7?v=512');
-    expect(thumbUrl({ path: '/x.jpg', file_id: 7, thumb: true, thumb_edge: 0 })).toBe('/api/media/thumbnail/7');
+    expect(thumbUrl({ path: '/x.jpg', file_id: 7, thumb: true, thumb_edge: 512 })).toBe(
+      '/api/media/thumbnail/7?v=512&w=256'
+    );
+    expect(thumbUrl({ path: '/x.jpg', file_id: 7, thumb: true, thumb_edge: 0 })).toBe('/api/media/thumbnail/7?w=256');
   });
 
   it('names the known reasons and falls back to the detail', () => {
@@ -518,7 +520,7 @@ describe('people', () => {
     );
     // a face without a box: the plain address
     expect(main.querySelector('.pa-face[data-face="12"]').style.getPropertyValue('background-image')).toContain(
-      '/api/media/thumbnail/12")'
+      '/api/media/thumbnail/12?w=256")'
     );
     expect(face.style.getPropertyValue('background-size')).toMatch(/^31[23]%$/);
 
@@ -655,7 +657,7 @@ describe('shared albums', () => {
       link: { expires_at: Date.UTC(2024, 6, 9) / 1000, password: false },
     });
     expect(three.querySelector('.pa-al-mosaic').className).toContain('is-3');
-    expect(three.querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/7?v=512');
+    expect(three.querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/7?v=512&w=256');
     expect(three.querySelector('.pa-al-meta').textContent).toBe('2 photos · Made by you');
     expect(three.querySelector('.pa-al-who').textContent).toContain('with ben, cy, family');
     expect(three.querySelectorAll('.pa-al-face')).toHaveLength(3); // two initials and +1
@@ -725,7 +727,9 @@ describe('shared albums', () => {
     const box = document.createElement('div');
     box.innerHTML = String(albums.yearsHtml(years));
     expect(box.querySelectorAll('[data-year]')).toHaveLength(albums.YEARS_SHOWN);
-    expect(box.querySelector('[data-year="2024"] img').getAttribute('src')).toBe('/api/media/thumbnail/100?v=256');
+    expect(box.querySelector('[data-year="2024"] img').getAttribute('src')).toBe(
+      '/api/media/thumbnail/100?v=256&w=256'
+    );
     expect(box.querySelector('[data-year="2023"]').className).toContain('is-plain');
     expect(box.querySelector('[data-year="2023"]').textContent).toContain('Cover asleep');
     expect(box.querySelector('[data-years-more]').textContent).toMatch(/Earlier years\s*2015 and before · 3 years/);
@@ -1136,7 +1140,7 @@ describe('the window', () => {
     answers['/api/photos/album'] = { total: 1, next_offset: null, days: days(['2024-01-01', [photo(1)]]) };
     await app.openPhotos({ view: 'places' });
     expect(view().textContent).toContain('Italy');
-    expect(view().querySelector('.pa-card-pic').getAttribute('src')).toBe('/api/media/thumbnail/1?v=512');
+    expect(view().querySelector('.pa-card-pic').getAttribute('src')).toBe('/api/media/thumbnail/1?v=512&w=256');
     view().querySelector('[data-key="it|rome"]').click();
     await flush();
     expect(calls.at(-1)[1]).toContain('kind=place&key=it%7Crome');

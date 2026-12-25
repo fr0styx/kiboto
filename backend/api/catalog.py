@@ -76,39 +76,86 @@ class ContainerExecRequest(BaseModel):
 
 
 CATALOG_CACHE_TTL_S = 30.0
+# Browser must revalidate with If-None-Match so source/sideload/install mutations appear immediately.
+CATALOG_CACHE_CONTROL = "private, no-cache"
+# Install-only fields omitted by ?view=summary. `share_folders`, `volumes`, and minimal
+# `stack_services[*].{volumes,devices}` are preserved because apps-page.js renders reach & stack details from them.
+_SUMMARY_OMIT = frozenset(
+    {
+        "env",
+        "credentials",
+        "seed_files",
+        "after_start",
+        "sso",
+        "command",
+        "volume_owner",
+        "sysctls",
+        "probe",
+        "ask_env",
+    }
+)
+_STACK_SVC_SUMMARY_KEYS = ("volumes", "devices")
+
+
+def _summary_app(app: Any) -> Any:
+    if not isinstance(app, dict):
+        return app
+    out = {k: v for k, v in app.items() if k not in _SUMMARY_OMIT}
+    raw_stack = out.get("stack_services")
+    if isinstance(raw_stack, dict):
+        out["stack_services"] = {
+            name: ({k: svc[k] for k in _STACK_SVC_SUMMARY_KEYS if k in svc} if isinstance(svc, dict) else {})
+            for name, svc in raw_stack.items()
+        }
+    return out
+
+
 _CATALOG_CACHE_LOCK = threading.Lock()
-_CATALOG_CACHE: dict[str, Any] = {"at": -1e9, "body": b"", "etag": ""}
+_CATALOG_CACHE: dict[str, dict[str, Any]] = {
+    "full": {"at": -1e9, "body": b"", "etag": ""},
+    "summary": {"at": -1e9, "body": b"", "etag": ""},
+}
 
 
 def invalidate_catalog_cache() -> None:
-    """Clears the cached `/api/docker/catalog` JSON payload and ETag."""
+    """Clears the cached `/api/docker/catalog` JSON payloads and ETags."""
     with _CATALOG_CACHE_LOCK:
-        _CATALOG_CACHE.update(at=-1e9, body=b"", etag="")
+        for slot in _CATALOG_CACHE.values():
+            slot.update(at=-1e9, body=b"", etag="")
 
 
-def _catalog_payload() -> tuple[bytes, str]:
+def _catalog_payload(summary: bool = False) -> tuple[bytes, str]:
+    variant = "summary" if summary else "full"
     now = time.monotonic()
     with _CATALOG_CACHE_LOCK:
-        if _CATALOG_CACHE["body"] and (now - float(_CATALOG_CACHE["at"])) < CATALOG_CACHE_TTL_S:
-            return _CATALOG_CACHE["body"], _CATALOG_CACHE["etag"]
+        slot = _CATALOG_CACHE[variant]
+        if slot["body"] and (now - float(slot["at"])) < CATALOG_CACHE_TTL_S:
+            return slot["body"], slot["etag"]
     from backend.services.app_catalog import get_all_catalog_apps
     from backend.services.app_wiring import with_wires
     from backend.services.catalog_trust import with_trust
 
     apps = with_wires(with_trust(get_all_catalog_apps()))
-    body = json.dumps(apps, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    etag = f'"{hashlib.blake2b(body, digest_size=12).hexdigest()}"'
+    full_body = json.dumps(apps, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    full_etag = f'"{hashlib.blake2b(full_body, digest_size=12).hexdigest()}"'
+    slim = [_summary_app(app) for app in apps]
+    sum_body = json.dumps(slim, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    sum_etag = f'"{hashlib.blake2b(sum_body, digest_size=12).hexdigest()}"'
+    built_at = time.monotonic()
     with _CATALOG_CACHE_LOCK:
-        _CATALOG_CACHE.update(at=time.monotonic(), body=body, etag=etag)
-    return body, etag
+        _CATALOG_CACHE["full"].update(at=built_at, body=full_body, etag=full_etag)
+        _CATALOG_CACHE["summary"].update(at=built_at, body=sum_body, etag=sum_etag)
+    return (sum_body, sum_etag) if summary else (full_body, full_etag)
 
 
 @router.get("/docker/catalog", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])
-async def get_docker_catalog(request: Request):
+async def get_docker_catalog(request: Request, view: str | None = None):
     """Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the
-    apps it needs or works with); both from what is on this machine, no network call."""
-    body, etag = await asyncio.to_thread(_catalog_payload)
-    headers = {"ETag": etag, "Cache-Control": "private, max-age=60"}
+    apps it needs or works with); both from what is on this machine, no network call. Pass
+    `?view=summary` to omit install-only recipe fields while preserving UI browse, reach, and stack summaries."""
+    summary = (view or "").strip().lower() == "summary"
+    body, etag = await asyncio.to_thread(_catalog_payload, summary)
+    headers = {"ETag": etag, "Cache-Control": CATALOG_CACHE_CONTROL}
     if etag in (request.headers.get("if-none-match") or ""):
         return Response(status_code=304, headers=headers)
     return Response(content=body, media_type="application/json", headers=headers)
@@ -168,10 +215,8 @@ async def post_family_dav():
 
 
 @router.get("/docker/catalog/logo", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])
-def get_catalog_logo(url: str):
+def get_catalog_logo(url: str, request: Request):
     """An app's logo, fetched once by Kiboto so the browser doesn't ask a third party (SEC-38)."""
-    from fastapi import Response
-
     from backend.services import app_catalog, app_logos
     from backend.services.catalog_logos import from_catalog, logo
 
@@ -182,11 +227,11 @@ def get_catalog_logo(url: str):
     if not found:
         raise HTTPException(status_code=404, detail="No logo.")
     data, ctype = found
-    return Response(
-        content=data,
-        media_type=ctype,
-        headers={"Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff"},
-    )
+    etag = f'"{hashlib.blake2b(data, digest_size=12).hexdigest()}"'
+    headers = {"Cache-Control": "private, max-age=604800", "ETag": etag, "X-Content-Type-Options": "nosniff"}
+    if etag in (request.headers.get("if-none-match") or ""):
+        return Response(status_code=304, headers=headers)
+    return Response(content=data, media_type=ctype, headers=headers)
 
 
 @router.get("/docker/catalog/sources", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])

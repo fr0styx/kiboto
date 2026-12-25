@@ -1685,13 +1685,17 @@ async function fetchHomeData() {
   _loading = true;
   renderAll();
   try {
-    const [recentRes, engineRes, statusRes] = await Promise.all([
+    const [recentRes, statusRes] = await Promise.all([
       api.get('/api/docs/recent').catch(() => ({ items: [] })),
-      api.get('/api/docs/engine').catch(() => null),
       api.get('/api/docs/status').catch(() => null),
     ]);
     if (!isOpen()) return;
     _recent = Array.isArray(recentRes?.items) ? recentRes.items : [];
+    let engineRes = statusRes && statusRes.engine && typeof statusRes.engine === 'object' ? statusRes.engine : null;
+    if (!engineRes) {
+      engineRes = await api.get('/api/docs/engine').catch(() => null);
+      if (!isOpen()) return;
+    }
     _engine = engineRes && typeof engineRes === 'object' ? engineRes : null;
     if (statusRes && typeof statusRes.default_folder === 'string' && statusRes.default_folder.trim()) {
       _defaultFolder = statusRes.default_folder.trim();

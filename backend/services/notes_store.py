@@ -481,7 +481,13 @@ def _notebook_dict(row: sqlite3.Row, who: Who, note_count: int = 0) -> dict[str,
     }
 
 
-def _note_dict(row: sqlite3.Row, who: Who, notebook_name: str = "") -> dict[str, Any]:
+def _note_dict(
+    row: sqlite3.Row,
+    who: Who,
+    notebook_name: str = "",
+    *,
+    include_body: bool = True,
+) -> dict[str, Any]:
     scope = str(row["scope"])
     owner_id = str(row["owner_id"])
     try:
@@ -492,13 +498,12 @@ def _note_dict(row: sqlite3.Row, who: Who, notebook_name: str = "") -> dict[str,
         tags = []
     body = str(row["body"] or "")
     done, total = _checklist_stats(body)
-    return {
+    out: dict[str, Any] = {
         "id": str(row["id"]),
         "notebook_id": str(row["notebook_id"]),
         "notebook_name": notebook_name or str(row["notebook_name"] or ""),
         "scope": scope,
         "title": str(row["title"] or ""),
-        "body": body,
         "excerpt": _excerpt(body),
         "tags": [str(t) for t in tags],
         "pinned": bool(row["pinned"]),
@@ -512,6 +517,9 @@ def _note_dict(row: sqlite3.Row, who: Who, notebook_name: str = "") -> dict[str,
         "updated_at": float(row["updated_at"]),
         "deleted_at": float(row["deleted_at"]) if row["deleted_at"] is not None else None,
     }
+    if include_body:
+        out["body"] = body
+    return out
 
 
 def _strip_snippet_sentinels(val: str) -> str:
@@ -1183,6 +1191,7 @@ def overview(
     tag: str = "",
     pinned: bool = False,
     query: str = "",
+    include_body: bool = False,
 ) -> dict[str, Any]:
     _require_person(who)
     if scope and scope not in SCOPES:
@@ -1292,7 +1301,7 @@ def overview(
             continue
         if pinned and not int(row["pinned"]):
             continue
-        item = _note_dict(row, who, nb_names.get(str(row["notebook_id"]), ""))
+        item = _note_dict(row, who, nb_names.get(str(row["notebook_id"]), ""), include_body=include_body)
         if tag_filter and tag_filter not in item["tags"]:
             continue
         item["backlink_count"] = bl_counts.get(item["id"], 0)

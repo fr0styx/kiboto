@@ -398,7 +398,7 @@ def test_a_limit_hides_and_refuses_everywhere_videos_lists_or_plays(client, auth
         assert r.status_code == 200 and r.json()["limit"] == {"country": "US", "max_age": 13, "unrated": False}
         with patch.object(watch_progress, "fingerprint", lambda p: "c1:" + p):
             watch_progress.put(kid, salt, 100, 6000)  # started before the limit
-        home = client.get("/api/videos/home", headers=kid_headers).json()
+        home = client.get("/api/videos/home?legacy=1", headers=kid_headers).json()
         films = client.get("/api/videos/section", params={"kind": "films"}, headers=kid_headers).json()["items"]
         search = client.get("/api/videos/search", params={"q": "salt"}, headers=kid_headers).json()
         hidden = client.get("/api/videos/item", params={"path": salt}, headers=kid_headers)

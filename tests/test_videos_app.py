@@ -105,7 +105,7 @@ def test_home_comes_from_the_index_and_places_without_touching_the_disks(client,
         patch("backend.services.rag_engine._RAG_ENGINE", engine),
         _no_disk(here),
     ):
-        r = client.get("/api/videos/home", headers=auth_headers)
+        r = client.get("/api/videos/home?legacy=1", headers=auth_headers)
     assert r.status_code == 200, r.text
     home = r.json()
     assert home["indexed"] is True
@@ -124,7 +124,7 @@ def test_home_comes_from_the_index_and_places_without_touching_the_disks(client,
 
 def test_without_an_index_the_home_says_so(client, auth_headers, here):
     with patch("backend.services.rag_engine._RAG_ENGINE", None):
-        home = client.get("/api/videos/home", headers=auth_headers).json()
+        home = client.get("/api/videos/home?legacy=1", headers=auth_headers).json()
     assert home["indexed"] is False and home["recent"] == [] and home["next_up"] == []
 
 
@@ -138,7 +138,7 @@ def test_the_home_lists_only_what_the_person_may_open(client, here, tmp_path, mo
         video_library, "access_clause", lambda p, alias="": video_library.EVERYONE
     )  # the per-path check alone
     with patch("backend.services.rag_engine._RAG_ENGINE", engine):
-        home = client.get("/api/videos/home", headers=headers).json()
+        home = client.get("/api/videos/home?legacy=1", headers=headers).json()
         found = client.get("/api/videos/search", params={"q": "b"}, headers=headers).json()
         refused = client.get("/api/videos/folder", params={"path": f"{here}/Theirs"}, headers=headers)
         tops = client.get("/api/videos/folder", headers=headers).json()["folders"]
@@ -161,7 +161,7 @@ def test_people_who_see_few_folders_still_get_their_videos(client, here, tmp_pat
     tiers = {mine: ("user_home", user), **{p: ("user_home", "someone") for p in others}}
     engine = _index(tmp_path, rows, tiers)
     with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(here):
-        home = client.get("/api/videos/home", headers=headers).json()
+        home = client.get("/api/videos/home?legacy=1", headers=headers).json()
         found = client.get("/api/videos/search", params={"q": "toon"}, headers=headers).json()
         clips = client.get("/api/videos/search", params={"q": "clip"}, headers=headers).json()
         tops = client.get("/api/videos/folder", headers=headers).json()["folders"]

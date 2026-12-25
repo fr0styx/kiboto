@@ -97929,7 +97929,7 @@
   },
   "/api/v1/ai/thumbnail/{file_id}": {
    "get": {
-    "description": "Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O.\n`hdr` (Photos on a screen that shows HDR): a photo with a gain map comes as an Ultra HDR JPEG\nof the same size, made once while its drive is awake (services/photo_hdr.py).",
+    "description": "Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O.\nPass `w=256` for downscaled grid tiles (bucketed to 256 or 512) and `If-None-Match` for\npre-BLOB `304 Not Modified`. `hdr` (Photos on a screen that shows HDR): a photo with a gain\nmap comes as an Ultra HDR JPEG of the same size, made once while its drive is awake.",
     "operationId": "get_cached_thumbnail_api_v1_ai_thumbnail__file_id__get",
     "parameters": [
      {
@@ -97955,6 +97955,22 @@
         }
        ],
        "title": "Hdr"
+      }
+     },
+     {
+      "in": "query",
+      "name": "w",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "W"
       }
      }
     ],
@@ -105086,7 +105102,7 @@
   },
   "/api/v1/cameras/events/{event_id}/thumbnail": {
    "get": {
-    "description": "An event's small picture",
+    "description": "An event's immutable small picture, cached privately for 24h with ETag / 304 support.",
     "operationId": "camera_event_thumbnail_api_v1_cameras_events__event_id__thumbnail_get",
     "parameters": [
      {
@@ -105132,7 +105148,7 @@
   },
   "/api/v1/cameras/live/{camera}": {
    "get": {
-    "description": "The camera's newest picture, for the live view (the window asks again every few seconds)",
+    "description": "The camera's newest picture, for the live view (the window asks again every few seconds).\nTranscodes to WebP when the browser advertises `Accept: image/webp`.",
     "operationId": "camera_live_api_v1_cameras_live__camera__get",
     "parameters": [
      {
@@ -107305,7 +107321,7 @@
   },
   "/api/v1/contacts/overview": {
    "get": {
-    "description": "Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status.",
+    "description": "Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status.\nInline base64 `photo_data_url` is omitted by default (use `photo_url` or `?include_photos=1`).",
     "operationId": "get_contacts_overview_api_v1_contacts_overview_get",
     "parameters": [
      {
@@ -107356,6 +107372,16 @@
        "minimum": 7,
        "title": "Bday Days",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "include_photos",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Include Photos",
+       "type": "boolean"
       }
      }
     ],
@@ -108437,6 +108463,103 @@
      }
     },
     "summary": "Set Contact Favorite",
+    "tags": [
+     "Contacts"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/{name}/photo": {
+   "get": {
+    "description": "Serves a contact's embedded photo as resized binary WebP (96 or 256 px) with ETag/304 caching.",
+    "operationId": "get_contact_photo_api_v1_contacts__book___name__photo_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "title": "Book",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "s",
+      "required": false,
+      "schema": {
+       "default": 96,
+       "maximum": 512,
+       "minimum": 32,
+       "title": "S",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "v",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "V"
+      }
+     },
+     {
+      "in": "header",
+      "name": "if-none-match",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "If-None-Match"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Contact Photo",
     "tags": [
      "Contacts"
     ]
@@ -111582,8 +111705,26 @@
   },
   "/api/v1/docker/catalog": {
    "get": {
-    "description": "Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the\napps it needs or works with); both from what is on this machine, no network call.",
+    "description": "Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the\napps it needs or works with); both from what is on this machine, no network call. Pass\n`?view=summary` to omit install-only recipe fields while preserving UI browse, reach, and stack summaries.",
     "operationId": "get_docker_catalog_api_v1_docker_catalog_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "view",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "View"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -111604,6 +111745,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "Get Docker Catalog",
@@ -134321,7 +134465,7 @@
   },
   "/api/v1/media/thumbnail/{file_id}": {
    "get": {
-    "description": "Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O.\n`hdr` (Photos on a screen that shows HDR): a photo with a gain map comes as an Ultra HDR JPEG\nof the same size, made once while its drive is awake (services/photo_hdr.py).",
+    "description": "Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O.\nPass `w=256` for downscaled grid tiles (bucketed to 256 or 512) and `If-None-Match` for\npre-BLOB `304 Not Modified`. `hdr` (Photos on a screen that shows HDR): a photo with a gain\nmap comes as an Ultra HDR JPEG of the same size, made once while its drive is awake.",
     "operationId": "get_cached_thumbnail_api_v1_media_thumbnail__file_id__get",
     "parameters": [
      {
@@ -134347,6 +134491,22 @@
         }
        ],
        "title": "Hdr"
+      }
+     },
+     {
+      "in": "query",
+      "name": "w",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "W"
       }
      }
     ],
@@ -141551,7 +141711,7 @@
   },
   "/api/v1/notes/overview": {
    "get": {
-    "description": "Returns notebooks, filtered/searched notes, tag counts, trash counts, and role capabilities.",
+    "description": "Returns notebooks, filtered/searched notes, tag counts, trash counts, and role capabilities.\nFull Markdown `body` is omitted by default (fetch via `GET /api/notes/{id}` or pass `?include_body=1`).",
     "operationId": "get_notes_overview_api_v1_notes_overview_get",
     "parameters": [
      {
@@ -141617,6 +141777,16 @@
        "maxLength": 200,
        "title": "Q",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "include_body",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Include Body",
+       "type": "boolean"
       }
      }
     ],
@@ -145871,7 +146041,7 @@
   },
   "/api/v1/papers/{paper_id}/download": {
    "get": {
-    "description": "Streams the stored document binary with safe Content-Disposition and nosniff headers.",
+    "description": "Streams the stored document binary with safe Content-Disposition, nosniff, and sha256 ETag/304.\nMatching If-None-Match short-circuits 304 from SQLite metadata without touching or waking disks.",
     "operationId": "download_paper_api_v1_papers__paper_id__download_get",
     "parameters": [
      {
@@ -145891,6 +146061,22 @@
        "default": false,
        "title": "Inline",
        "type": "boolean"
+      }
+     },
+     {
+      "in": "header",
+      "name": "if-none-match",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "If-None-Match"
       }
      }
     ],
@@ -169503,8 +169689,20 @@
   },
   "/api/v1/videos/home": {
    "get": {
-    "description": "Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why,\ncan_manage, limited}): `up_next` has one card per show (an episode in progress, or the next one\nwith `next` set), the first with its `plot` for the banner; `new_shows` groups new episodes by\nshow; `counts` says how many films, shows and home videos there are (empty sections are hidden);\n`status` is the library line (folders, videos, folders whose drive sleeps, reading); `why` says\nwhy there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is \"\".\n`continue`, `next_up` and `recent` are the rows before Up next, kept for one release.",
+    "description": "Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why,\ncan_manage, limited}): `up_next` has one card per show (an episode in progress, or the next one\nwith `next` set), the first with its `plot` for the banner; `new_shows` groups new episodes by\nshow; `counts` says how many films, shows and home videos there are (empty sections are hidden);\n`status` is the library line (folders, videos, folders whose drive sleeps, reading); `why` says\nwhy there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is \"\".\nPass `?legacy=1` to also include the superseded `continue`, `next_up`, and `recent` rows.",
     "operationId": "videos_home_api_v1_videos_home_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "legacy",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Legacy",
+       "type": "boolean"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -169523,6 +169721,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "Videos Home",
@@ -175495,7 +175696,7 @@
   },
   "/api/v1/vms/{vm_id}/screenshot": {
    "get": {
-    "description": "A picture of the machine's screen, for its card (asked every few seconds while shown). 204\nwhen there is none to show: the machine is off, has no screen, or the picture failed. Pictures\nare kept SCREEN_TTL seconds, so several open pages ask QEMU once.",
+    "description": "A picture of the machine's screen, for its card (asked every few seconds while shown). 204\nwhen there is none to show: the machine is off, has no screen, or the picture failed. Pictures\nare kept SCREEN_TTL seconds, so several open pages ask QEMU once. Encodes as resized WebP\nwhen requested via `fmt=webp` or `Accept: image/webp`, and supports ETag / `304 Not Modified`.",
     "operationId": "get_vm_screenshot_api_v1_vms__vm_id__screenshot_get",
     "parameters": [
      {
@@ -175505,6 +175706,33 @@
       "schema": {
        "pattern": "^[A-Za-z0-9_-]{1,64}$",
        "title": "Vm Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "w",
+      "required": false,
+      "schema": {
+       "default": 640,
+       "maximum": 3840,
+       "minimum": 0,
+       "title": "W",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "fmt",
+      "required": false,
+      "schema": {
+       "default": "auto",
+       "enum": [
+        "auto",
+        "webp",
+        "png"
+       ],
+       "title": "Fmt",
        "type": "string"
       }
      }

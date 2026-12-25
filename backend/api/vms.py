@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import functools
 import hashlib
+import io
 import json
 import os
 import re
@@ -19,9 +20,9 @@ import threading
 import time
 import urllib.request
 import uuid
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -2268,8 +2269,51 @@ def get_vm_qmp_status(vm_id: VmId):
     }
 
 
-_SCREENS: dict[str, tuple[float, bytes, str]] = {}  # vm_id -> (when, picture, media type)
+# vm_id -> (when, raw_bytes, raw_media_type, raw_etag_seed, variants_cache)
+_SCREENS_LOCK = threading.Lock()
+_SCREENS: dict[str, tuple[float, bytes, str, str, dict[tuple[str, int], tuple[bytes, str]]]] = {}
 SCREEN_TTL = 5.0
+SCREEN_WEBP_QUALITY = 75
+_SCREEN_W_BUCKETS = (320, 480, 640, 960, 1280, 1920, 3840)
+_SCREEN_VARIANTS_MAX = 4
+
+
+def _bucket_screen_w(w: int) -> int:
+    if w <= 0:
+        return 0
+    for bucket in _SCREEN_W_BUCKETS:
+        if w <= bucket:
+            return bucket
+    return _SCREEN_W_BUCKETS[-1]
+
+
+def _encode_vm_screenshot(raw: bytes, raw_type: str, want_webp: bool, max_w: int) -> tuple[bytes, str]:
+    """Optionally resizes and encodes a VM screendump to WebP (q=75) for compact polling previews.
+    Falls back cleanly to raw bytes if Pillow cannot decode (e.g. non-standard or mock payloads)."""
+    if not want_webp and max_w <= 0:
+        return raw, raw_type
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(raw)) as img:
+            work = img.convert("RGB")
+            if max_w > 0 and work.width > max_w:
+                new_h = max(1, round(work.height * (max_w / work.width)))
+                work = work.resize((max_w, new_h), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            if want_webp:
+                work.save(out, format="WEBP", quality=SCREEN_WEBP_QUALITY, method=4)
+                encoded = out.getvalue()
+                if encoded:
+                    return encoded, "image/webp"
+            elif max_w > 0 and work.width < img.width:
+                work.save(out, format="PNG", optimize=True)
+                encoded = out.getvalue()
+                if encoded:
+                    return encoded, "image/png"
+    except (OSError, ValueError, ImportError):
+        return raw, raw_type
+    return raw, raw_type
 
 
 def _screen_dir(vm_id: str) -> str:
@@ -2315,30 +2359,62 @@ def _screendump(vm_id: str, vm_dir: str) -> tuple[bytes, str] | None:
 
 
 @router.get("/{vm_id}/screenshot", dependencies=[Depends(require_scope("vms:read", "system:config"))])
-def get_vm_screenshot(vm_id: VmId):
+def get_vm_screenshot(
+    vm_id: VmId,
+    request: Request,
+    w: int = Query(default=640, ge=0, le=3840),
+    fmt: Literal["auto", "webp", "png"] = "auto",
+):
     """A picture of the machine's screen, for its card (asked every few seconds while shown). 204
     when there is none to show: the machine is off, has no screen, or the picture failed. Pictures
-    are kept SCREEN_TTL seconds, so several open pages ask QEMU once."""
+    are kept SCREEN_TTL seconds, so several open pages ask QEMU once. Encodes as resized WebP
+    when requested via `fmt=webp` or `Accept: image/webp`, and supports ETag / `304 Not Modified`."""
     vms = vm_qemu._load_vms()
     target_vm = next((v for v in vms if v["id"] == vm_id), None)
     if not target_vm:
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
     if (target_vm.get("video_adapter") or "") == "none" or not vm_qemu._is_qemu_process_alive(vm_id):
-        _SCREENS.pop(vm_id, None)
+        with _SCREENS_LOCK:
+            _SCREENS.pop(vm_id, None)
         return Response(status_code=204)
-    hit = _SCREENS.get(vm_id)
-    if hit and time.monotonic() - hit[0] < SCREEN_TTL:
-        return Response(content=hit[1], media_type=hit[2], headers={"Cache-Control": "no-store"})
-    run_dir = _screen_dir(vm_id)
-    got = _screendump(vm_id, run_dir) if run_dir else None
-    if not got:  # QEMU could not write there (or there is no such folder): the machine's own folder
-        vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
-        os.makedirs(vm_dir, exist_ok=True)
-        got = _screendump(vm_id, vm_dir)
-    if not got:
-        return Response(status_code=204)
-    _SCREENS[vm_id] = (time.monotonic(), got[0], got[1])
-    return Response(content=got[0], media_type=got[1], headers={"Cache-Control": "no-store"})
+    now = time.monotonic()
+    with _SCREENS_LOCK:
+        hit = _SCREENS.get(vm_id)
+        fresh = hit is not None and (now - hit[0]) < SCREEN_TTL
+    if fresh and hit is not None:
+        raw_bytes, raw_type, raw_seed, variants = hit[1], hit[2], hit[3], hit[4]
+    else:
+        run_dir = _screen_dir(vm_id)
+        got = _screendump(vm_id, run_dir) if run_dir else None
+        if not got:  # QEMU could not write there (or there is no such folder): the machine's own folder
+            vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
+            os.makedirs(vm_dir, exist_ok=True)
+            got = _screendump(vm_id, vm_dir)
+        if not got:
+            return Response(status_code=204)
+        raw_bytes, raw_type = got
+        raw_seed = hashlib.blake2b(raw_bytes, digest_size=12).hexdigest()
+        variants = {}
+        with _SCREENS_LOCK:
+            _SCREENS[vm_id] = (time.monotonic(), raw_bytes, raw_type, raw_seed, variants)
+
+    accept = (request.headers.get("accept") or "").lower()
+    want_webp = fmt == "webp" or (fmt == "auto" and "image/webp" in accept)
+    bucket_w = _bucket_screen_w(w)
+    variant_key = ("webp" if want_webp else "png", bucket_w)
+    etag = f'"{raw_seed}:{variant_key[0]}:{bucket_w}"'
+    headers = {"Cache-Control": "private, no-cache", "ETag": etag, "Vary": "Accept"}
+    if etag in (request.headers.get("if-none-match") or ""):
+        return Response(status_code=304, headers=headers)
+    with _SCREENS_LOCK:
+        encoded = variants.get(variant_key)
+    if encoded is None:
+        encoded = _encode_vm_screenshot(raw_bytes, raw_type, want_webp, bucket_w)
+        with _SCREENS_LOCK:
+            if len(variants) >= _SCREEN_VARIANTS_MAX and variant_key not in variants:
+                variants.pop(next(iter(variants)))
+            variants[variant_key] = encoded
+    return Response(content=encoded[0], media_type=encoded[1], headers=headers)
 
 
 def _create_disk(disk_path: str, disk_fmt: str, new_gb: int) -> None:

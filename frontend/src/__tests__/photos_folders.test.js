@@ -121,7 +121,7 @@ describe('the parts', () => {
   it('draws folder cards with the cover from the index, or a plain card', () => {
     const box = document.createElement('div');
     box.innerHTML = String(folders.folderCardsHtml(TOP.folders));
-    expect(box.querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/9?v=512');
+    expect(box.querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/9?v=512&w=256');
     expect(box.querySelectorAll('.pa-card-blank')).toHaveLength(1);
     expect(box.textContent).toMatch(/3 photos/);
     expect(box.textContent).toMatch(/0 photos/);
@@ -246,7 +246,7 @@ describe('in the window', () => {
     await flush();
     expect(view().textContent).toMatch(/Still looking through this folder\. Photos found so far: 5\./);
     expect(view().textContent).toMatch(/drive that is asleep/);
-    expect(view().querySelector('.pa-tile img').getAttribute('src')).toBe('/api/media/thumbnail/1');
+    expect(view().querySelector('.pa-tile img').getAttribute('src')).toBe('/api/media/thumbnail/1?w=256');
     // nothing but the index was asked: no file preview, no drive read
     expect(calls.every((c) => !String(c[1]).startsWith('/api/fs/'))).toBe(true);
 

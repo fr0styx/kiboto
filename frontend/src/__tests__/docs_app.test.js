@@ -1726,4 +1726,20 @@ describe('peer review regressions', () => {
     expect(showDangerConfirm).not.toHaveBeenCalled();
     expect(document.getElementById(WIN_ID)?.classList.contains('open')).toBe(false);
   });
+
+  it('skips /api/docs/engine when /api/docs/status already embeds engine', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/docs/recent') return Promise.resolve({ items: [] });
+      if (url === '/api/docs/status') {
+        return Promise.resolve({
+          default_folder: '/mnt/user/Documents',
+          engine: { installed: true, running: true, engine: 'collabora', label: 'Collabora Online' },
+        });
+      }
+      return Promise.resolve({});
+    });
+    await openDocsApp();
+    expect(apiGet).toHaveBeenCalledWith('/api/docs/status');
+    expect(apiGet).not.toHaveBeenCalledWith('/api/docs/engine');
+  });
 });

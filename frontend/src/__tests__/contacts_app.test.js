@@ -898,4 +898,18 @@ describe('contacts-app', () => {
     await vi.waitFor(() => expect(win.textContent).toContain('secret-phone-pw'));
     delete (/** @type {any} */ (window).DockManager);
   });
+
+  it('renders binary photo_url with size buckets (96/256) when inline photo_data_url is omitted', async () => {
+    const ov = makeSampleOverview();
+    ov.contacts[0].has_photo = true;
+    delete ov.contacts[0].photo_data_url;
+    ov.contacts[0].photo_url = '/api/contacts/contacts/ada.vcf/photo?v=abc123';
+    apiGet.mockResolvedValue(ov);
+    await openContactsApp();
+    const win = document.getElementById(WIN_ID);
+    const listImg = win.querySelector('.ct-row .ct-avatar img');
+    expect(listImg?.getAttribute('src')).toBe('/api/contacts/contacts/ada.vcf/photo?v=abc123&s=96?kv=sig');
+    const detailImg = win.querySelector('.ct-detail-head .ct-avatar img');
+    expect(detailImg?.getAttribute('src')).toBe('/api/contacts/contacts/ada.vcf/photo?v=abc123&s=256?kv=sig');
+  });
 });

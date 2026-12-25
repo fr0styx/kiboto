@@ -6,9 +6,11 @@ from the page. See backend/services/cameras.py."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import io
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
@@ -103,9 +105,28 @@ async def cameras_events(
         raise _refused(e) from e
 
 
-def _picture(got: tuple[bytes, str]) -> Response:
+EVENT_THUMB_CACHE = "private, max-age=86400"
+
+
+def _to_webp_if_smaller(body: bytes, kind: str) -> tuple[bytes, str]:
+    """Re-encodes a live camera JPEG frame as WebP (q=78) when the browser accepts image/webp."""
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(body)) as img:
+            out = io.BytesIO()
+            img.convert("RGB").save(out, format="WEBP", quality=78, method=4)
+            webp = out.getvalue()
+            if webp and len(webp) < len(body):
+                return webp, "image/webp"
+    except (OSError, ValueError, ImportError):
+        return body, kind
+    return body, kind
+
+
+def _picture(got: tuple[bytes, str], headers: dict[str, str] | None = None) -> Response:
     body, kind = got
-    return Response(content=body, media_type=kind, headers=NO_KEEP)
+    return Response(content=body, media_type=kind, headers=headers or NO_KEEP)
 
 
 @router.get(
@@ -113,15 +134,21 @@ def _picture(got: tuple[bytes, str]) -> Response:
 )
 async def camera_live(
     camera: str,
+    request: Request,
     h: int = Query(360, ge=120, le=1080),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> Response:
-    """The camera's newest picture, for the live view (the window asks again every few seconds)"""
+    """The camera's newest picture, for the live view (the window asks again every few seconds).
+    Transcodes to WebP when the browser advertises `Accept: image/webp`."""
     seen = _seer(principal)
     if seen is not None and camera not in seen:
         raise HTTPException(403, "An administrator chooses who sees each camera.")
+    want_webp = "image/webp" in (request.headers.get("accept") or "").lower()
     try:
-        return _picture(await asyncio.to_thread(cams.latest, camera, h))
+        body, kind = await asyncio.to_thread(cams.latest, camera, h)
+        if want_webp and kind in ("image/jpeg", "image/png"):
+            body, kind = await asyncio.to_thread(_to_webp_if_smaller, body, kind)
+        return _picture((body, kind), headers={**NO_KEEP, "Vary": "Accept"})
     except cams.CamerasError as e:
         raise _refused(e) from e
 
@@ -133,14 +160,21 @@ async def camera_live(
     responses={200: {"content": {"image/jpeg": {}}}},
 )
 async def camera_event_thumbnail(
-    event_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+    event_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> Response:
-    """An event's small picture"""
+    """An event's immutable small picture, cached privately for 24h with ETag / 304 support."""
     seen = _seer(principal)
     try:
-        return _picture(await asyncio.to_thread(cams.thumbnail, event_id, seen))
+        body, kind = await asyncio.to_thread(cams.thumbnail, event_id, seen)
     except cams.CamerasError as e:
         raise _refused(e) from e
+    etag = f'"{hashlib.blake2b(body, digest_size=12).hexdigest()}"'
+    headers = {"Cache-Control": EVENT_THUMB_CACHE, "ETag": etag, "X-Content-Type-Options": "nosniff"}
+    if etag in (request.headers.get("if-none-match") or ""):
+        return Response(status_code=304, headers=headers)
+    return _picture((body, kind), headers=headers)
 
 
 def _viewers() -> dict[str, Any]:

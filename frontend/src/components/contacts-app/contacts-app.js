@@ -207,8 +207,18 @@ async function toggleFavorite(c) {
   }
 }
 
-function safePhotoUrl(url) {
-  return typeof url === 'string' && SAFE_PHOTO_RE.test(url) ? url : '';
+const SAFE_CONTACT_PHOTO_API_RE = /^\/api\/contacts\/[a-z0-9_-]+\/[^?#\s]+\/photo(?:\?[^#\s]*)?$/i;
+
+function safePhotoUrl(url, size = 'md') {
+  if (typeof url !== 'string' || !url) return '';
+  if (SAFE_PHOTO_RE.test(url)) return url;
+  if (SAFE_CONTACT_PHOTO_API_RE.test(url)) {
+    const px = size === 'lg' ? 256 : 96;
+    const sep = url.includes('?') ? '&' : '?';
+    const sized = /[?&]s=/.test(url) ? url : `${url}${sep}s=${px}`;
+    return signedUrl(sized);
+  }
+  return '';
 }
 
 function safeWebUrl(url) {
@@ -811,12 +821,12 @@ async function loadDeleted() {
 
 /** @param {any} contact @param {'sm' | 'md' | 'lg'} [size] */
 function renderAvatar(contact, size = 'md') {
-  const photo = safePhotoUrl(contact?.photo_data_url);
+  const photo = safePhotoUrl(contact?.photo_data_url, size) || safePhotoUrl(contact?.photo_url, size);
   const sz = size === 'lg' ? ' is-lg' : size === 'sm' ? ' is-sm' : '';
   const col = avatarColorClass(contact?.fn || contact?.name || '');
   const cls = `ct-avatar ${col}${sz}`;
   if (photo) {
-    return html`<span class="${cls}" aria-hidden="true"><img src="${photo}" alt="" /></span>`;
+    return html`<span class="${cls}" aria-hidden="true"><img src="${photo}" alt="" loading="lazy" decoding="async" /></span>`;
   }
   return html`<span class="${cls}" aria-hidden="true">${initialsOf(contact?.fn)}</span>`;
 }
@@ -1371,7 +1381,12 @@ function renderEditorForm() {
   const isNew = !d.name;
   const hhCanEdit = bookMeta('household').can_edit;
   const hasYearlessBday = !d._clearBirthday && typeof d._origBirthday === 'string' && d._origBirthday.startsWith('--');
-  const previewPhoto = d.photo_action === 'remove' ? '' : safePhotoUrl(d.photo_data_url);
+  const previewPhoto =
+    d.photo_action === 'remove'
+      ? ''
+      : d.photo_action === 'set'
+        ? safePhotoUrl(d.photo_data_url, 'lg')
+        : safePhotoUrl(d.photo_data_url, 'lg') || safePhotoUrl(d.photo_url, 'lg');
   const hasPhoto = Boolean(previewPhoto);
   const photoPickLabel = hasPhoto ? t('ct.change_photo', 'Change photo') : t('ct.upload_photo', 'Upload photo');
   const rmPhotoTip = !hasPhoto
@@ -1440,7 +1455,15 @@ function renderEditorForm() {
 
         <section class="ct-card">
           <div class="ct-photo-editor">
-            ${renderAvatar({ fn: d.fn || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '?', name: d.name, photo_data_url: previewPhoto }, 'lg')}
+            ${renderAvatar(
+              {
+                fn: d.fn || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '?',
+                name: d.name,
+                photo_data_url: d.photo_action === 'remove' ? '' : d.photo_data_url,
+                photo_url: d.photo_action === 'remove' || d.photo_action === 'set' ? '' : d.photo_url,
+              },
+              'lg'
+            )}
             <div class="ct-photo-actions">
               <input type="file" id="ct-photo-file" class="ct-hidden-file" accept="image/jpeg,image/png,image/webp,image/gif" aria-label="${photoPickLabel}" />
               <button type="button" class="ct-btn is-sm is-quiet" data-ct-act="pick-photo" title="${_saving ? t('ct.saving_tip', 'Saving…') : photoPickLabel}" ${_saving ? raw('disabled') : raw('')}>${svgIcon('camera', 'is-sm')}<span>${photoPickLabel}</span></button>
@@ -2099,6 +2122,7 @@ function startNewDraft() {
     addresses: [],
     photo_action: 'keep',
     photo_data_url: '',
+    photo_url: '',
   };
   renderAll();
   /** @type {HTMLInputElement | null} */ (document.getElementById('ct-f-first'))?.focus();
@@ -2121,6 +2145,7 @@ function startEditSelected() {
     groups: [...(c.groups || [])],
     photo_action: 'keep',
     photo_data_url: c.photo_data_url || '',
+    photo_url: c.photo_url || '',
   };
   if (!_draft.phones.length) _draft.phones.push({ type: 'cell', value: '' });
   if (!_draft.emails.length) _draft.emails.push({ type: 'home', value: '' });

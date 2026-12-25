@@ -276,7 +276,7 @@ export function startPreview(root) {
   const shoot = () => {
     if (!img.isConnected) return stopPreview();
     if (previewUnseen(img)) return;
-    img.src = signedUrl(`/api/vms/${encodeURIComponent(id)}/screenshot?t=${Date.now()}`);
+    img.src = signedUrl(`/api/vms/${encodeURIComponent(id)}/screenshot?w=640&fmt=webp&t=${Date.now()}`);
   };
   shoot();
   _preview = /** @type {any} */ (setInterval(shoot, PREVIEW_EVERY_MS));

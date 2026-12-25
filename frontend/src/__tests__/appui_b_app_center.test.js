@@ -62,7 +62,7 @@ beforeEach(() => {
       if (v instanceof Error) throw v;
       return typeof v === 'function' ? v() : v;
     }
-    if (u === '/api/docker/catalog') return { templates: [] };
+    if (u === '/api/docker/catalog' || u === '/api/docker/catalog?view=summary') return { templates: [] };
     if (u.startsWith('/api/docker/containers')) return containers;
     return [];
   });

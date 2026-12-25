@@ -285,7 +285,7 @@ describe('Memories', () => {
     await vi.waitFor(() => expect(view().querySelectorAll('.pa-mem')).toHaveLength(2));
     const srcs = [...view().querySelectorAll('.pa-memories img')].map((i) => i.getAttribute('src'));
     // each asked by its picture's edge, so a sharper remade one is not served from the cache
-    expect(srcs).toEqual(['/api/media/thumbnail/9?v=512', '/api/media/thumbnail/5?v=512']);
+    expect(srcs).toEqual(['/api/media/thumbnail/9?v=512&w=256', '/api/media/thumbnail/5?v=512&w=256']);
     expect(calls.some((c) => /\/api\/fs\/(preview|download)/.test(c[1]))).toBe(false);
     view().querySelector('[data-mem="1"]').click();
     await flush();
@@ -459,11 +459,11 @@ describe('Memories', () => {
     try {
       window.matchMedia = /** @type {any} */ ((q) => ({ matches: q === '(dynamic-range: high)' }));
       expect(api.hdrScreen()).toBe(true);
-      expect(api.coverUrl(9, 512)).toBe('/api/media/thumbnail/9?v=512&hdr=1');
-      expect(api.coverUrl(9)).toBe('/api/media/thumbnail/9?hdr=1');
+      expect(api.coverUrl(9, 512)).toBe('/api/media/thumbnail/9?v=512&w=256&hdr=1');
+      expect(api.coverUrl(9)).toBe('/api/media/thumbnail/9?w=256&hdr=1');
       window.matchMedia = /** @type {any} */ (() => ({ matches: false }));
-      expect(api.coverUrl(9, 512)).toBe('/api/media/thumbnail/9?v=512');
-      expect(api.coverUrl(9)).toBe('/api/media/thumbnail/9');
+      expect(api.coverUrl(9, 512)).toBe('/api/media/thumbnail/9?v=512&w=256');
+      expect(api.coverUrl(9)).toBe('/api/media/thumbnail/9?w=256');
     } finally {
       window.matchMedia = saved;
     }
