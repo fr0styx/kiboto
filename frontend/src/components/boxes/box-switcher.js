@@ -155,6 +155,7 @@ function _stopPolling() {
   _clearVisListener();
   _user = null;
   _data = null;
+  draw();
 }
 
 function _wireAuthStop() {

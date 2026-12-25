@@ -301,11 +301,13 @@ describe('the top bar', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(api.get).toHaveBeenCalledTimes(2);
 
-      // Going hidden then logging out prevents any visibility-resume fetch on the login screen
+      // Going hidden then logging out hides the pill and prevents any visibility-resume fetch
       hidden = true;
       await vi.advanceTimersByTimeAsync(60000);
       /** @type {any} */ (auth.hasToken).mockReturnValue(false);
       KibotoEventBus.emit('auth:logout');
+      const pill = /** @type {HTMLButtonElement | null} */ (document.getElementById('topbar-box-pill'));
+      expect(pill?.hidden).toBe(true);
       hidden = false;
       document.dispatchEvent(new Event('visibilitychange'));
       await vi.advanceTimersByTimeAsync(60000);
@@ -316,6 +318,44 @@ describe('the top bar', () => {
       await S.mountSwitcher({ scopes: ['*'] });
       if (origHidden) Object.defineProperty(Document.prototype, 'hidden', origHidden);
       if (origVis) Object.defineProperty(Document.prototype, 'visibilityState', origVis);
+      vi.useRealTimers();
+    }
+  });
+
+  it('hides the pill on auth:logout and re-mounts + resumes polling on re-login via boxBoot', async () => {
+    vi.useFakeTimers();
+    try {
+      /** @type {any} */ (api.get).mockResolvedValue(LIST);
+      /** @type {any} */ (auth.hasToken).mockReturnValue(true);
+      B.boxBoot();
+      KibotoEventBus.emit('session:user', { scopes: ['*'] });
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+      await Promise.resolve();
+      const pill = /** @type {HTMLButtonElement | null} */ (document.getElementById('topbar-box-pill'));
+      expect(pill?.hidden).toBe(false);
+      const callsAfterFirstMount = /** @type {any} */ (api.get).mock.calls.length;
+
+      // Logout hides pill and resets boxBoot started state
+      /** @type {any} */ (auth.hasToken).mockReturnValue(false);
+      KibotoEventBus.emit('auth:logout');
+      expect(pill?.hidden).toBe(true);
+
+      // Re-login re-mounts switcher, reveals pill, and resumes polling
+      /** @type {any} */ (auth.hasToken).mockReturnValue(true);
+      KibotoEventBus.emit('session:user', { scopes: ['*'] });
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(pill?.hidden).toBe(false);
+      expect(/** @type {any} */ (api.get).mock.calls.length).toBeGreaterThan(callsAfterFirstMount);
+
+      const callsAfterRemount = /** @type {any} */ (api.get).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(/** @type {any} */ (api.get).mock.calls.length).toBe(callsAfterRemount + 1);
+    } finally {
+      KibotoEventBus.emit('auth:logout');
+      /** @type {any} */ (auth.hasToken).mockReturnValue(true);
       vi.useRealTimers();
     }
   });
