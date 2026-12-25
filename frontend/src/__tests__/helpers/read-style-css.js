@@ -29,6 +29,8 @@ const LAZY = [
   '02-lcd-themes.css',
   '06-lcd-bigip-layout.css',
   'light-lazy.css',
+  '../lcd-direct.css',
+  '../vm-console-direct.css',
 ];
 
 export function readStyleCss() {

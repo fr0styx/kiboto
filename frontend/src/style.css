@@ -25,10 +25,27 @@
 @import './styles/50-components.css';
 @import './styles/52-jobs-centre.css';
 @import './styles/54-empty-state.css';
-@import './styles/56-phone.css';
-@import './styles/57-light-surfaces.css';
-@import './styles/58-light-palette.css';
+
 @import './styles/59-icons.css';
 @import './styles/63-start-page.css';
 @import './styles/65-index-markup.css';
 @import './styles/64-forced-colors.css';
+
+/* Placeholders read at 4.5:1 in both dark and light looks (A11-UX-16) */
+::placeholder { color: var(--kb-text-muted); opacity: 1; }
+
+/* Base telemetry header shared by both dark and light looks */
+.containers-telemetry-header {
+  padding: 14px 16px; background: var(--kb-shade-25); border-bottom: 1px solid var(--kb-line-6);
+}
+
+/* UX-16: words in windows, dialogs and messages can be selected and copied. */
+.os-window, .smart-modal-window, .mgmt-app-window, #confirm-toast-modal, .top-toast-item, #phone-shell {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.os-window-header, .os-window-controls, .fm-viewport, .fm-list, .fm-header-row, .phone-tabs, .phone-tile,
+.os-window button, .os-window [role="button"], .os-window [draggable="true"], .os-window svg {
+  -webkit-user-select: none;
+  user-select: none;
+}

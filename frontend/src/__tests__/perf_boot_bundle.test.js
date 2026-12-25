@@ -83,12 +83,35 @@ describe('Perf Batch 1: boot waterfall, X-Kiboto-Build seeding, wallpapers & SW 
     expect(html).not.toContain("lWp.setAttribute('fetchpriority', 'high')");
   });
 
-  it('compress-assets lowers MIN_BYTES to 256 and vite.config defines boot-core consolidation', () => {
+  it('compress-assets lowers MIN_BYTES to 256, includes .wasm, and vite.config optimizes boot chunks & sw.js', async () => {
     const comp = fs.readFileSync('frontend/scripts/compress-assets.mjs', 'utf8');
     expect(comp).toContain('const MIN_BYTES = 256;');
+    expect(comp).toContain("'.wasm'");
     const viteCfg = fs.readFileSync('vite.config.mjs', 'utf8');
     expect(viteCfg).toContain('BOOT_CORE_MODULES');
     expect(viteCfg).toContain("return 'boot-core';");
+    expect(viteCfg).toContain('modulePreload: { polyfill: false }');
+    expect(viteCfg).not.toContain("'role-names.js'");
+    const { minifySwSource } = await import('../../../vite.config.mjs');
+    const swRaw = fs.readFileSync('frontend/public/sw.js', 'utf8');
+    const swMin = minifySwSource(swRaw);
+    expect(swMin.length).toBeLessThan(swRaw.length * 0.7);
+    expect(() => new Function('self', 'caches', 'fetch', swMin)).not.toThrow();
+  });
+
+  it('defers direct-mode, phone, and light-theme stylesheets out of eager main CSS', () => {
+    const tokensCss = fs.readFileSync('frontend/src/styles/00-tokens.css', 'utf8');
+    expect(tokensCss).not.toContain('lcd-direct.css');
+    expect(tokensCss).not.toContain('vm-console-direct.css');
+    const styleCss = fs.readFileSync('frontend/src/style.css', 'utf8');
+    expect(styleCss).not.toContain('56-phone.css');
+    expect(styleCss).not.toContain('57-light-surfaces.css');
+    expect(styleCss).not.toContain('58-light-palette.css');
+    const respLazy = fs.readFileSync('frontend/src/styles/responsive-lazy.css', 'utf8');
+    expect(respLazy).toContain("@import './56-phone.css';");
+    const lightLazy = fs.readFileSync('frontend/src/styles/light-lazy.css', 'utf8');
+    expect(lightLazy).toContain("@import './57-light-surfaces.css';");
+    expect(lightLazy).toContain("@import './58-light-palette.css';");
   });
 
   it('sw.js precaches /zi-sprite.svg and caches /wallpapers/* with a 6-entry LRU cap', async () => {

@@ -1,4 +1,4 @@
-import { cpSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, minifySync } from 'vite';
@@ -89,6 +89,30 @@ const vendorAsFiles = () => ({
     }
   },
 });
+
+// Minify the copied static/sw.js at build time so Service Worker update checks transfer fewer bytes
+// while keeping frontend/public/sw.js readable for unit tests.
+export const minifySwSource = (code) => {
+  const out = minifySync('sw.js', code, { compress: true, mangle: true });
+  if (out.errors?.length) throw new Error(`sw.js: ${out.errors[0].message}`);
+  return out.code;
+};
+
+const minifyServiceWorker = () => {
+  let outDir = resolve(HERE, 'static');
+  return {
+    name: 'kb-minify-sw',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const swPath = resolve(outDir, 'sw.js');
+      if (!existsSync(swPath)) return;
+      writeFileSync(swPath, minifySwSource(readFileSync(swPath, 'utf8')));
+    },
+  };
+};
 // Small boot-shared runtime modules grouped into one chunk so HTTP/1.1 first load avoids
 // dozens of tiny parallel requests without pulling lazy feature code into boot.
 const BOOT_CORE_MODULES = new Set([
@@ -108,7 +132,6 @@ const BOOT_CORE_MODULES = new Set([
   'router.js',
   'event-view.js',
   'hide-marks.js',
-  'role-names.js',
   'stale-build.js',
   'api.js',
   'components/session.js',
@@ -130,10 +153,12 @@ export default defineConfig({
     iconsAtBuildTime(),
     stripHtmlComments(),
     vendorAsFiles(),
+    minifyServiceWorker(),
   ],
   build: {
     outDir: '../static',
     emptyOutDir: false,
+    modulePreload: { polyfill: false },
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       // the desktop, the small page a console share link opens (ADR 0016) and watch together's guests' page

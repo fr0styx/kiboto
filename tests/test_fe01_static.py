@@ -144,3 +144,46 @@ def test_serve_index_caches_bytes_and_emits_build_header(tmp_path, monkeypatch):
     # /api/* responses also carry X-Kiboto-Build via _BuildHeaderMiddleware
     r_api = client.get("/api/health")
     assert r_api.headers["x-kiboto-build"] == "deadbeef1234"
+
+
+def test_precompressed_wasm_serves_brotli_with_wasm_mime_and_immutable_cache(tmp_path):
+    client, _ = _app(tmp_path)
+    wasm_raw = b"\x00asm\x01\x00\x00\x00" + b"\x00" * 512
+    (tmp_path / "assets" / "jassub-worker-abc123.wasm").write_bytes(wasm_raw)
+    (tmp_path / "assets" / "jassub-worker-abc123.wasm.br").write_bytes(b"BR-WASM")
+
+    r = client.get("/assets/jassub-worker-abc123.wasm", headers={"Accept-Encoding": "gzip, br"})
+    assert r.status_code == 200
+    assert r.content == b"BR-WASM"
+    assert r.headers["content-encoding"] == "br"
+    assert r.headers["content-type"] == "application/wasm"
+    assert r.headers["cache-control"] == IMMUTABLE
+    assert r.headers["vary"] == "Accept-Encoding"
+
+    r_plain = client.get("/assets/jassub-worker-abc123.wasm", headers={"Accept-Encoding": "identity"})
+    assert r_plain.status_code == 200
+    assert r_plain.content == wasm_raw
+    assert "content-encoding" not in r_plain.headers
+    assert r_plain.headers["content-type"] == "application/wasm"
+
+
+def test_img_map_and_vendor_get_long_cache_control_while_sprite_revalidates(tmp_path):
+    from backend.static_files import REVALIDATE, WALLPAPER_CACHE
+
+    (tmp_path / "img").mkdir()
+    (tmp_path / "img" / "icon-192.png").write_bytes(b"PNG")
+    (tmp_path / "map").mkdir()
+    (tmp_path / "map" / "land-50m.json").write_text("{}")
+    (tmp_path / "vendor" / "spice-html5-0.3.0").mkdir(parents=True)
+    (tmp_path / "vendor" / "spice-html5-0.3.0" / "spice.js").write_text("export {};")
+    (tmp_path / "zi-sprite.svg").write_text("<svg/>")
+
+    client, _ = _app(tmp_path)
+    for path in ("/img/icon-192.png", "/map/land-50m.json", "/vendor/spice-html5-0.3.0/spice.js"):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        assert r.headers["cache-control"] == WALLPAPER_CACHE, path
+
+    r_sprite = client.get("/zi-sprite.svg")
+    assert r_sprite.status_code == 200
+    assert r_sprite.headers["cache-control"] == REVALIDATE
