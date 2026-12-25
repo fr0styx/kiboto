@@ -216,6 +216,12 @@ describe('main.js SSE v2 URL, hidden-tab tick guard, and LCD poll removal', () =
     const origHidden = Object.getOwnPropertyDescriptor(document, 'hidden');
     let hidden = false;
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    const addedDomListeners = [];
+    const origAddDomListener = document.addEventListener.bind(document);
+    vi.spyOn(document, 'addEventListener').mockImplementation((type, listener, opts) => {
+      if (type === 'DOMContentLoaded') addedDomListeners.push([type, listener, opts]);
+      return origAddDomListener(type, listener, opts);
+    });
 
     try {
       const { auth } = await import('../api.js');
@@ -262,8 +268,133 @@ describe('main.js SSE v2 URL, hidden-tab tick guard, and LCD poll removal', () =
       mainMod.stopSSE();
       auth.clearToken();
     } finally {
+      for (const [type, listener, opts] of addedDomListeners) {
+        document.removeEventListener(type, listener, opts);
+      }
       if (origHidden) Object.defineProperty(document, 'hidden', origHidden);
       else delete document.hidden;
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('clears LCD: SCREEN OFF immediately on wake after booting asleep and refreshes /api/lcd_status once', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    class FakeEventSource {
+      constructor(url) {
+        this.url = url;
+        this.close = vi.fn();
+      }
+    }
+    vi.stubGlobal('EventSource', FakeEventSource);
+    document.documentElement.className = 'has-auth-session';
+    document.body.className = '';
+    document.body.innerHTML =
+      '<header class="suite-navbar"><span id="lcd-renderer-badge"></span>' +
+      '<button id="topbar-security-pill" class="hidden"><span id="topbar-security-count"></span></button></header>' +
+      '<div id="desktop-widgets-container"></div>' +
+      '<div id="login-overlay"><input id="login-username"><input id="login-password"><button id="login-btn"></button></div>';
+
+    let lcdFetchCount = 0;
+    let useDeferredWake = false;
+    let resolveWakeFetch;
+    const wakeFetchPromise = new Promise((resolve) => {
+      resolveWakeFetch = resolve;
+    });
+    vi.spyOn(window, 'fetch').mockImplementation((url) => {
+      const u = String(url);
+      if (u.includes('/api/lcd_status')) {
+        lcdFetchCount += 1;
+        if (useDeferredWake) {
+          useDeferredWake = false;
+          return wakeFetchPromise;
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ enabled: true, fb_present: true, active: true, fps: 5, power: true, screen_off: true }),
+            { status: 200 }
+          )
+        );
+      }
+      if (u.includes('/api/auth/me')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              username: 'admin',
+              role_id: 'admin',
+              is_admin: true,
+              scopes: ['system:config', 'hardware:read'],
+            }),
+            { status: 200 }
+          )
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, files: [] }), { status: 200 }));
+    });
+
+    const addedDomListeners = [];
+    const origAddDomListener = document.addEventListener.bind(document);
+    vi.spyOn(document, 'addEventListener').mockImplementation((type, listener, opts) => {
+      if (type === 'DOMContentLoaded') addedDomListeners.push([type, listener, opts]);
+      return origAddDomListener(type, listener, opts);
+    });
+
+    try {
+      const { auth } = await import('../api.js');
+      const { setCurrentUser } = await import('../components/session.js');
+      const mainMod = await import('../main.js');
+      const { KibotoEventBus } = await import('../event-bus.js');
+
+      auth.setToken('tok-wake');
+      setCurrentUser({
+        username: 'admin',
+        role_id: 'admin',
+        is_admin: true,
+        scopes: ['system:config', 'hardware:read'],
+      });
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      await vi.advanceTimersByTimeAsync(100);
+
+      const badge = document.getElementById('lcd-renderer-badge');
+      expect(lcdFetchCount).toBe(1);
+      expect(badge.className).toContain('lcd-status-disabled');
+
+      // Still asleep in SSE: no redundant transition or fetch
+      KibotoEventBus.emit('stats:updated', { lcd: { asleep: true } });
+      await vi.advanceTimersByTimeAsync(20);
+      expect(lcdFetchCount).toBe(1);
+      expect(badge.className).toContain('lcd-status-disabled');
+
+      // Wake transition: clears SCREEN OFF immediately before /api/lcd_status resolves, and triggers 1 refresh
+      useDeferredWake = true;
+      KibotoEventBus.emit('stats:updated', { lcd: { asleep: false } });
+      await vi.advanceTimersByTimeAsync(20);
+      expect(badge.className).toContain('lcd-status-active');
+      expect(lcdFetchCount).toBe(2);
+
+      // Wake refresh completes with exact active/power/screen_off/fps state
+      resolveWakeFetch(
+        new Response(
+          JSON.stringify({ enabled: true, fb_present: true, active: true, fps: 6, power: true, screen_off: false }),
+          { status: 200 }
+        )
+      );
+      await vi.advanceTimersByTimeAsync(20);
+      expect(badge.className).toContain('lcd-status-active');
+      expect(badge.textContent).toContain('6');
+
+      // Subsequent awake frames do not trigger duplicate /api/lcd_status fetches
+      KibotoEventBus.emit('stats:updated', { lcd: { asleep: false } });
+      await vi.advanceTimersByTimeAsync(20);
+      expect(lcdFetchCount).toBe(2);
+
+      mainMod.stopSSE();
+      auth.clearToken();
+    } finally {
+      for (const [type, listener, opts] of addedDomListeners) {
+        document.removeEventListener(type, listener, opts);
+      }
       vi.useRealTimers();
       vi.restoreAllMocks();
     }

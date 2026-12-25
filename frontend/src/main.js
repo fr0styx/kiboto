@@ -231,7 +231,7 @@ async function checkLcdStatus() {
   try {
     const data = await api.get('/api/lcd_status');
     _lastLcdStatus = data;
-    _lastLcdAsleep = Boolean(state.latestStats?.lcd?.asleep);
+    _lastLcdAsleep = Boolean(state.latestStats?.lcd?.asleep ?? data.screen_off);
     renderLcdBadge(document.getElementById('lcd-renderer-badge'), data);
   } catch (e) {
     console.warn('Failed to query LCD status', e);
@@ -737,11 +737,13 @@ document.addEventListener('DOMContentLoaded', () => {
   KibotoEventBus.on('stats:updated', (s) => {
     if (!_lastLcdStatus || state.isLcdDirect || isPhone()) return;
     if (s?.lcd && typeof s.lcd.asleep === 'boolean' && s.lcd.asleep !== _lastLcdAsleep) {
-      _lastLcdAsleep = s.lcd.asleep;
+      const asleep = Boolean(s.lcd.asleep);
+      _lastLcdAsleep = asleep;
       renderLcdBadge(document.getElementById('lcd-renderer-badge'), {
         ..._lastLcdStatus,
-        screen_off: Boolean(_lastLcdStatus.screen_off || s.lcd.asleep),
+        screen_off: asleep,
       });
+      if (!asleep) checkLcdStatus();
     }
   });
 
