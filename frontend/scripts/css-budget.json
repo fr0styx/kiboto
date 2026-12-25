@@ -3,7 +3,7 @@
   "buttonClasses": 58,
   "inlineStyles": 607,
   "emojiIcons": 2,
-  "colours": 1895,
+  "colours": 1894,
   "primitiveUses": 77,
   "importantPerFile": {
     "frontend/index.html": 29,
@@ -137,7 +137,6 @@
     "frontend/src/styles/54-empty-state.css": 1,
     "frontend/src/styles/55-snapshots.css": 1,
     "frontend/src/styles/56-phone.css": 1,
-    "frontend/src/styles/57-light-surfaces.css": 1,
     "frontend/src/styles/59-icons.css": 6,
     "frontend/src/styles/60-mgmt-window.css": 4,
     "frontend/src/styles/65-index-markup.css": 48,

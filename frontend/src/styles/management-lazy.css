@@ -1497,6 +1497,11 @@ dialog.drive-guide::backdrop {
 /* Security: the roles that must use two-step sign-in in columns; the verdict as a pill */
 .sec-role-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; }
 .sec-role-grid > label { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; }
+/* Shared security & settings card surface (uses semantic --kb-surface token for dark and light modes) */
+.sec-advisor-card {
+  margin: 12px 0; padding: 14px; background: var(--kb-surface); border: 1px solid var(--kb-line-12);
+  border-radius: 8px; display: flex; flex-direction: column; gap: 10px;
+}
 /* a card's title under the window's name (level 2): a level-3 heading that looks as the level-4 one did */
 .sec-advisor-card > h3 { margin: 1.33em 0; font-size: 1em; }
 #sec-advisor-score-badge { border-radius: 999px; padding: 2px 10px; }

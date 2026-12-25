@@ -1,8 +1,5 @@
 @layer reset, base, layout, components, themes;
 
-@import "../lcd-direct.css";
-@import "../vm-console-direct.css";
-
 :root{
   /* the screen savers' drawings (screensaver-art.js reads them; they look the same in every theme) */
   --ss-ink:#000; --ss-star:#e0f2fe; --ss-matrix-head:#bbf7d0; --ss-matrix-trail:#22c55e;

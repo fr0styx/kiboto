@@ -1,4 +1,4 @@
-import { cpSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, minifySync } from 'vite';
@@ -58,10 +58,24 @@ export function withCollectionAssets(html, bundle) {
     themes: Object.fromEntries(collections.map(({ id }) => [id, asset(id, 'css')])),
     chrome: asset('collections-lazy', 'css'),
     light: asset('light-lazy', 'css'),
+    responsive: asset('responsive-lazy', 'css'),
+    lcd: asset('lcd-direct', 'css'),
+    vmConsole: asset('vm-console-direct', 'css'),
     icons: [asset('clear-tiles', 'svg'), asset('clear-marks', 'svg')],
   };
   return html.replace(marker, JSON.stringify(files));
 }
+
+// Place Vite's main-*.css right after the critical <style> block and before the preboot <script>,
+// so every stylesheet injected by the preboot script (themes, light, responsive, direct modes)
+// lands AFTER main-*.css in DOM cascade order while main-*.css still overrides <style> fallbacks.
+export const withMainStylesheetBeforePreboot = (html) => {
+  const linkRe = /\n?<link rel="stylesheet" crossorigin href="\/assets\/main-[\w-]+\.css">/;
+  const match = html.match(linkRe);
+  if (!match || !html.includes('</style>\n<script>')) return html;
+  const tag = match[0].replace(/^\n/, '');
+  return html.replace(linkRe, '').replace('</style>\n<script>', `</style>\n${tag}\n<script>`);
+};
 
 export const stripHtmlComments = () => ({
   name: 'kb-strip-html-comments',
@@ -69,7 +83,9 @@ export const stripHtmlComments = () => ({
     order: 'post',
     handler: (html, context) => {
       const ready = withCollectionAssets(html, context?.bundle);
-      return withRenderBlocking(withSmallScripts(withoutIndent(withoutComments(ready))));
+      return withMainStylesheetBeforePreboot(
+        withRenderBlocking(withSmallScripts(withoutIndent(withoutComments(ready))))
+      );
     },
   },
 });
@@ -89,6 +105,36 @@ const vendorAsFiles = () => ({
     }
   },
 });
+
+// Minify the copied static/sw.js at build time so Service Worker update checks transfer fewer bytes
+// while keeping frontend/public/sw.js readable for unit tests.
+export const minifySwSource = (code) => {
+  const out = minifySync('sw.js', code, { compress: true, mangle: true });
+  if (out.errors?.length) throw new Error(`sw.js: ${out.errors[0].message}`);
+  return out.code;
+};
+
+const minifyServiceWorker = () => {
+  let outDir = resolve(HERE, 'static');
+  return {
+    name: 'kb-minify-sw',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const swPath = resolve(outDir, 'sw.js');
+      let raw;
+      try {
+        raw = readFileSync(swPath, 'utf8');
+      } catch (e) {
+        if (e && e.code === 'ENOENT') return;
+        throw e;
+      }
+      writeFileSync(swPath, minifySwSource(raw));
+    },
+  };
+};
 // Small boot-shared runtime modules grouped into one chunk so HTTP/1.1 first load avoids
 // dozens of tiny parallel requests without pulling lazy feature code into boot.
 const BOOT_CORE_MODULES = new Set([
@@ -108,7 +154,6 @@ const BOOT_CORE_MODULES = new Set([
   'router.js',
   'event-view.js',
   'hide-marks.js',
-  'role-names.js',
   'stale-build.js',
   'api.js',
   'components/session.js',
@@ -130,10 +175,12 @@ export default defineConfig({
     iconsAtBuildTime(),
     stripHtmlComments(),
     vendorAsFiles(),
+    minifyServiceWorker(),
   ],
   build: {
     outDir: '../static',
     emptyOutDir: false,
+    modulePreload: { polyfill: false },
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       // the desktop, the small page a console share link opens (ADR 0016) and watch together's guests' page

@@ -1,9 +1,11 @@
 /* =========================================================================
-   LIGHT LOOK, LOADED WITH IT (lightfix-b / Light Mode 2.0): look.js brings this
-   sheet when a light look is applied, so the first page carries only what paints
-   before any window opens (57-light-surfaces.css and 58-light-palette.css).
-   Everything here sits under body.theme-light and reads the light roles (--role-*).
+   LIGHT LOOK, LOADED WITH IT (lightfix-b / Light Mode 2.0): index.html loads this
+   sheet render-blocking before first paint when light mode is active, and look.js
+   brings it on dynamic dark->light switches, so dark-mode first loads carry zero
+   light-theme CSS. Everything here sits under body.theme-light and reads --role-*.
    ========================================================================= */
+@import './57-light-surfaces.css';
+@import './58-light-palette.css';
 @import './58-light-lcd-reset.css';
 
 /* Labels set on the --ok2 fill, which is dark in the light theme */

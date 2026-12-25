@@ -106,6 +106,35 @@ const SHEETS = {
 };
 // the light look's controls and window parts (lightfix-b): loaded with the light look, not the first page
 const LIGHT_SHEET = () => import('./styles/light-lazy.css');
+let _lightSheetLoaded = false;
+let _lightSheetPromise = null;
+
+/** True once light-lazy.css (57-light-surfaces + 58-light-palette) is already in the document. */
+export function isLightSheetLoaded(doc = typeof document === 'undefined' ? null : document) {
+  if (_lightSheetLoaded) return true;
+  if (doc?.head?.querySelector?.('link[rel="stylesheet"][href*="light-lazy-"]')) {
+    _lightSheetLoaded = true;
+    return true;
+  }
+  return false;
+}
+
+/** Loads light-lazy.css once; returns a resolved promise immediately if already present. */
+export function ensureLightSheet(doc = typeof document === 'undefined' ? null : document) {
+  if (isLightSheetLoaded(doc)) return Promise.resolve(true);
+  if (!_lightSheetPromise) {
+    _lightSheetPromise = LIGHT_SHEET()
+      .then(() => {
+        _lightSheetLoaded = true;
+        return true;
+      })
+      .catch(() => {
+        _lightSheetPromise = null;
+        return false;
+      });
+  }
+  return _lightSheetPromise;
+}
 
 /**
  * A look with every field present and valid; anything unknown falls back to the default.
@@ -271,17 +300,18 @@ export function applyLook(
     const collection = isCollection(l.theme);
     body.classList.toggle('kb-collection', collection);
     body.classList.add(`kb-theme-${l.theme}`);
-    body.classList.toggle('theme-light', !dark);
-    body.classList.toggle('theme-oled', dark && l.trueBlack);
+    const seq = ++_applySeq;
+    const isOled = dark && l.trueBlack;
+    const deferLight = !dark && !isLightSheetLoaded(doc);
+    if (!deferLight) body.classList.toggle('theme-light', !dark);
+    body.classList.toggle('theme-oled', isOled);
     body.classList.toggle('kb-tinted', l.tint > 0);
     if (l.tint > 0) body.style.setProperty('--kb-tint', String(tintFactor(l)));
     else body.style.removeProperty('--kb-tint');
     const pending = [];
     if (l.theme !== 'lagoon' || l.tint > 0) pending.push(SHEETS[l.theme]().catch(() => null));
     if (collection) pending.push(import('./styles/collections-lazy.css').catch(() => null));
-    if (!dark) pending.push(LIGHT_SHEET().catch(() => null));
-    const seq = ++_applySeq;
-    const isOled = dark && l.trueBlack;
+    if (!dark) pending.push(ensureLightSheet(doc));
     if (!pending.length) _clearPrebootTokens(doc, false);
     // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
     paintAccent(l.accent, dark, doc);
@@ -289,6 +319,7 @@ export function applyLook(
     if (pending.length) {
       Promise.all(pending).then(() => {
         if (seq !== _applySeq) return;
+        if (deferLight) body.classList.add('theme-light');
         _clearPrebootTokens(doc, Boolean(l.accent));
         _persistShellTokens(dark, isOled, doc, win);
       });
@@ -533,11 +564,18 @@ export function lookFromAccount(user) {
   return look && typeof look === 'object' ? normalizeLook(look) : null;
 }
 
+export function _resetLightSheetStateForTesting(loaded = false) {
+  _lightSheetLoaded = loaded;
+  _lightSheetPromise = null;
+}
+
 export function _resetForTests() {
   _darkQuery = null;
   _applied = null;
   _sun = null;
   _owner = '';
+  _lightSheetLoaded = false;
+  _lightSheetPromise = null;
   clearTimeout(_sunTimer);
   cancelPendingSave();
 }

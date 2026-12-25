@@ -79,6 +79,13 @@ export function ensureResponsiveStyles() {
     import('./virtual-keyboard.js').then((m) => m.initVirtualKeyboard()).catch(() => {});
   }
   if (_responsiveCssPromise) return _responsiveCssPromise;
+  if (
+    typeof document !== 'undefined' &&
+    document.head?.querySelector('link[rel="stylesheet"][href*="responsive-lazy-"]')
+  ) {
+    _responsiveCssPromise = Promise.resolve(true);
+    return _responsiveCssPromise;
+  }
   _responsiveCssPromise = import('./styles/responsive-lazy.css').then(
     () => true,
     () => {

@@ -13,6 +13,83 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kiboto">
 <title data-i18n="ix.kiboto_studio_hardware_suite">Kiboto studio • hardware suite</title>
+<style>
+  html, body {
+    background-color: #080e10;
+    color: #e6efef;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+  html.kb-light-first, html.kb-light-first body {
+    background-color: #f2f5f5;
+    color: #0a2926;
+  }
+  #login-overlay {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    background: rgba(6, 12, 14, 0.32);
+    align-items: center;
+    justify-content: center;
+  }
+  html.kb-light-first #login-overlay,
+  html.kb-light-first #lock-overlay {
+    background: rgba(242, 245, 245, 0.34);
+  }
+  html.kb-oled-first:not(.has-login-wp) #login-overlay,
+  html.kb-oled-first:not(.has-login-wp) #lock-overlay {
+    background: var(--c-bg);
+  }
+  html.has-auth-session #login-overlay {
+    display: none !important;
+  }
+  html.auth-required #login-overlay {
+    display: flex !important;
+  }
+  #lock-overlay {
+    display: none;
+  }
+  html.is-desktop-locked #lock-overlay {
+    display: flex;
+  }
+  html.is-desktop-locked body {
+    overflow: hidden;
+  }
+  /* Hide desktop behind lock screen even without blur; keep lock, login and offline banner visible. */
+  @layer desktop-locked {
+    html.is-desktop-locked body > :not(#lock-overlay):not(#login-overlay):not(#kb-offline-banner),
+    body.desktop-locked > :not(#lock-overlay):not(#login-overlay):not(#kb-offline-banner) {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+  }
+  html.phone-preboot #desktop-widgets-container,
+  html.phone-preboot #desktop-icons-container,
+  html.phone-preboot #os-dock-container,
+  html.phone-preboot .getting-started-card,
+  html.auth-required #desktop-wallpaper-dimmer,
+  html.auth-required .kb-skip-link,
+  html.auth-required .studio-viewport-wrapper,
+  html.auth-required .suite-navbar,
+  html.auth-required #desktop-icons-container,
+  html.auth-required .desktop-icons-container,
+  html.auth-required .top-nav,
+  html.auth-required #desktop-widgets-container,
+  html.auth-required #os-dock-container,
+  html.auth-required .smart-modal-backdrop,
+  html.auth-required .os-window,
+  html.auth-required .notif-center-window,
+  html.auth-required #confirm-toast-backdrop,
+  html.auth-required #confirm-toast-modal,
+  html.auth-required #global-toast-container {
+    display: none !important;
+  }
+</style>
 <script>
   (function() {
     // Names from before the rebrand, moved once (with backend/legacy_names.py and src/legacy-names.js):
@@ -37,10 +114,12 @@
       }
     } catch (e) { /* storage off: nothing to move */ }
     var isLcd = false;
+    var isVmConsole = false;
     try {
       var params = new URLSearchParams(window.location.search);
       var lcdToken = params.get('lcd_token');
       isLcd = window.location.search.indexOf('mode=lcd') !== -1 || !!lcdToken;
+      isVmConsole = params.get('mode') === 'vm-console';
     } catch (e) {}
     try {
       // The session itself is an HttpOnly cookie; this only picks the first screen.
@@ -139,9 +218,10 @@
       // The production build supplies hashed URLs. A safe list also keeps arbitrary
       // local values out of network requests. Other palettes keep their usual startup.
       var files = /* @kb-collection-files */ null;
-      if (!isLcd && files) {
+      if (files) {
         var head = document.head;
         var sheet = function (url) {
+          if (!url) return;
           var link = document.createElement('link');
           link.rel = 'stylesheet';
           link.href = url;
@@ -149,19 +229,26 @@
           link.setAttribute('blocking', 'render');
           head.appendChild(link);
         };
-        if (typeof lk.theme === 'string' && Object.hasOwn(files.themes, lk.theme)) {
-          files.icons.forEach(function (url) {
-            var icon = document.createElement('link');
-            icon.rel = 'preload';
-            icon.setAttribute('as', 'image');
-            icon.href = url;
-            head.appendChild(icon);
-          });
-          sheet(files.themes[lk.theme]);
-          sheet(files.chrome);
-          document.documentElement.dataset.firstCollection = lk.theme;
+        if (isLcd) {
+          sheet(files.lcd);
+        } else if (isVmConsole) {
+          sheet(files.vmConsole);
+        } else {
+          if (typeof lk.theme === 'string' && Object.hasOwn(files.themes, lk.theme)) {
+            files.icons.forEach(function (url) {
+              var icon = document.createElement('link');
+              icon.rel = 'preload';
+              icon.setAttribute('as', 'image');
+              icon.href = url;
+              head.appendChild(icon);
+            });
+            sheet(files.themes[lk.theme]);
+            sheet(files.chrome);
+            document.documentElement.dataset.firstCollection = lk.theme;
+          }
+          if (lightFirst) sheet(files.light);
+          if (shell !== 'desktop' || (mm && mm('(pointer: coarse)').matches)) sheet(files.responsive);
         }
-        if (lightFirst) sheet(files.light);
       }
       var pc = /^(light|dark) (#[0-9a-f]{6})$/.exec(painted);
       if (lightFirst) {
@@ -280,82 +367,6 @@
     } catch (e) {}
   })();
 </script>
-<style>
-  html, body {
-    background-color: #080e10;
-    color: #e6efef;
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-  }
-  html.kb-light-first, html.kb-light-first body {
-    background-color: #f2f5f5;
-    color: #0a2926;
-  }
-  #login-overlay {
-    display: flex;
-    position: fixed;
-    inset: 0;
-    z-index: 999999;
-    background: rgba(6, 12, 14, 0.32);
-    align-items: center;
-    justify-content: center;
-  }
-  html.kb-light-first #login-overlay,
-  html.kb-light-first #lock-overlay {
-    background: rgba(242, 245, 245, 0.34);
-  }
-  html.kb-oled-first:not(.has-login-wp) #login-overlay,
-  html.kb-oled-first:not(.has-login-wp) #lock-overlay {
-    background: var(--c-bg);
-  }
-  html.has-auth-session #login-overlay {
-    display: none !important;
-  }
-  html.auth-required #login-overlay {
-    display: flex !important;
-  }
-  #lock-overlay {
-    display: none;
-  }
-  html.is-desktop-locked #lock-overlay {
-    display: flex;
-  }
-  html.is-desktop-locked body {
-    overflow: hidden;
-  }
-  /* Hide desktop behind lock screen even without blur; keep lock, login and offline banner visible. */
-  @layer desktop-locked {
-    html.is-desktop-locked body > :not(#lock-overlay):not(#login-overlay):not(#kb-offline-banner),
-    body.desktop-locked > :not(#lock-overlay):not(#login-overlay):not(#kb-offline-banner) {
-      opacity: 0 !important;
-      visibility: hidden !important;
-      pointer-events: none !important;
-    }
-  }
-  html.phone-preboot #desktop-icons-container,
-  html.phone-preboot #os-dock-container,
-  html.phone-preboot .getting-started-card,
-  html.auth-required #desktop-wallpaper-dimmer,
-  html.auth-required .kb-skip-link,
-  html.auth-required .studio-viewport-wrapper,
-  html.auth-required .suite-navbar,
-  html.auth-required #desktop-icons-container,
-  html.auth-required .desktop-icons-container,
-  html.auth-required .top-nav,
-  html.auth-required #desktop-widgets-container,
-  html.auth-required #os-dock-container,
-  html.auth-required .smart-modal-backdrop,
-  html.auth-required .os-window,
-  html.auth-required .notif-center-window,
-  html.auth-required #confirm-toast-backdrop,
-  html.auth-required #confirm-toast-modal,
-  html.auth-required #global-toast-container {
-    display: none !important;
-  }
-</style>
 </head>
 <body class="studio-workbench no-specular-glow">
 <script>(function(d,b){if(d.contains('kb-light-first'))b.add('theme-light');if(d.contains('kb-oled-first'))b.add('theme-oled');var theme=document.documentElement.dataset.firstCollection;if(theme){b.add('kb-collection','kb-theme-'+theme);delete document.documentElement.dataset.firstCollection;}})(document.documentElement.classList,document.body.classList);</script>
