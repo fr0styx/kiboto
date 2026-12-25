@@ -4,8 +4,8 @@ The build writes name.br and name.gz next to each text asset. When the browser a
 Brotli or gzip, that copy is sent with Content-Encoding. Files under /assets/ have content
 hashes in their names, so they are cached for a year as immutable (and their stat/ETag
 metadata is cached in memory to avoid redundant os.stat calls); bundled /wallpapers/,
-/img/, /map/, and /vendor/ assets are cached for a week with stale-while-revalidate;
-everything else is revalidated with 304.
+/map/, and /vendor/ assets are cached for a week with stale-while-revalidate;
+everything else (including /img/ and /zi-sprite.svg) is revalidated with 304.
 """
 
 import os
@@ -19,7 +19,7 @@ IMMUTABLE = "public, max-age=31536000, immutable"
 WALLPAPER_CACHE = "public, max-age=604800, stale-while-revalidate=2592000"
 REVALIDATE = "no-cache"
 
-_LONG_CACHE_PREFIXES = ("wallpapers/", "img/", "map/", "vendor/")
+_LONG_CACHE_PREFIXES = ("wallpapers/", "map/", "vendor/")
 _ENCODINGS = (("br", ".br"), ("gzip", ".gz"))
 _IMMUTABLE_CACHE_MAX = 2048
 

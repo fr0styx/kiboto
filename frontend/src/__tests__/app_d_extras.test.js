@@ -85,7 +85,7 @@ describe('the sign-in screen in the look of the person signing in (APP-D)', () =
     expect(lookFor('ben')).toMatchObject({ theme: 'canyon' });
   });
 
-  it('typing a name that signed in here shows that person’s look', () => {
+  it('typing a name that signed in here shows that person’s look', async () => {
     vi.useFakeTimers();
     rememberLookFor('anna', { theme: 'heather', mode: 'light' });
     storeLook({ theme: 'lagoon', mode: 'dark' });
@@ -94,9 +94,9 @@ describe('the sign-in screen in the look of the person signing in (APP-D)', () =
     bindSigninLook(input, document, winDark); // once
     input.value = 'Anna';
     input.dispatchEvent(new Event('input'));
-    vi.advanceTimersByTime(300);
+    await vi.advanceTimersByTimeAsync(300);
     expect(document.body.classList.contains('kb-theme-heather')).toBe(true);
-    expect(document.body.classList.contains('theme-light')).toBe(true);
+    await vi.waitFor(() => expect(document.body.classList.contains('theme-light')).toBe(true));
     input.value = 'someone else';
     input.dispatchEvent(new Event('change'));
     expect(document.body.classList.contains('kb-theme-lagoon')).toBe(true); // this browser's own look

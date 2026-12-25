@@ -18,6 +18,7 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0
 
 let _serverLoginBg = '';
 let _signinLookListenerBound = false;
+let _loginThemeToggleSeq = 0;
 
 function isLocalHost(host) {
   const h = String(host || '').toLowerCase();
@@ -230,16 +231,31 @@ export function bindLoginThemeToggle(getLabels) {
   if (!btn || btn.dataset.bound) return;
   btn.dataset.bound = '1';
   btn.addEventListener('click', () => {
-    const nextLight = !document.body?.classList.contains('theme-light');
-    document.body?.classList.toggle('theme-light', nextLight);
-    document.documentElement.classList.toggle('kb-light-first', nextLight);
+    const seq = ++_loginThemeToggleSeq;
+    const isLightNow = Boolean(
+      document.body?.classList.contains('theme-light') || document.documentElement.classList.contains('kb-light-first')
+    );
+    const nextLight = !isLightNow;
     const cs = document.querySelector('meta[name="color-scheme"]');
-    if (cs) cs.setAttribute('content', nextLight ? 'light' : 'dark');
-    paintLoginChrome(getLabels());
+    const applyModeClasses = () => {
+      document.body?.classList.toggle('theme-light', nextLight);
+      document.documentElement.classList.toggle('kb-light-first', nextLight);
+      if (cs) cs.setAttribute('content', nextLight ? 'light' : 'dark');
+    };
+    const readyNow = Boolean(!nextLight || document.head?.querySelector('link[rel="stylesheet"][href*="light-lazy-"]'));
+    if (readyNow) {
+      applyModeClasses();
+      paintLoginChrome(getLabels());
+    } else {
+      btn.setAttribute('aria-pressed', 'true');
+    }
     import('../look.js')
-      .then(({ applyLook, loadLook, storeLook }) => {
+      .then(async ({ applyLook, ensureLightSheet, loadLook, storeLook }) => {
+        if (nextLight && ensureLightSheet) await ensureLightSheet(document);
+        if (seq !== _loginThemeToggleSeq) return;
         const next = { ...loadLook(), mode: nextLight ? 'light' : 'dark' };
         storeLook(next);
+        if (nextLight) applyModeClasses();
         applyLook(next, document);
         paintLoginChrome(getLabels());
         syncLoginWallpaper();

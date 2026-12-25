@@ -181,9 +181,3 @@ body.theme-light:not(.lcd-direct) {
   --c-neutral: var(--role-n10); --c-neutral-soft: var(--role-n3);
   --c-border: var(--role-border);
 }
-
-/* Shared dark/light card surface moved from 57-light-surfaces.css so dark mode stays styled when light-lazy.css is deferred */
-.sec-advisor-card {
-  margin: 12px 0; padding: 14px; background: var(--lt-b-0e1c1ea6, rgba(14, 28, 30, 0.65)); border: 1px solid var(--kb-line-12);
-  border-radius: 8px; display: flex; flex-direction: column; gap: 10px;
-}

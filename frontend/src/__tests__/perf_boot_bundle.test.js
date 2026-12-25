@@ -112,6 +112,36 @@ describe('Perf Batch 1: boot waterfall, X-Kiboto-Build seeding, wallpapers & SW 
     const lightLazy = fs.readFileSync('frontend/src/styles/light-lazy.css', 'utf8');
     expect(lightLazy).toContain("@import './57-light-surfaces.css';");
     expect(lightLazy).toContain("@import './58-light-palette.css';");
+    const indexHtml = fs.readFileSync('frontend/index.html', 'utf8');
+    expect(indexHtml).toContain('html.phone-preboot #desktop-widgets-container,');
+    expect(indexHtml).toContain('sheet(files.responsive)');
+    expect(indexHtml).toContain('sheet(files.lcd)');
+    expect(indexHtml).toContain('sheet(files.vmConsole)');
+  });
+
+  it('withCollectionAssets emits responsive/lcd/vmConsole and places main-*.css before preboot script', async () => {
+    const { withCollectionAssets, withMainStylesheetBeforePreboot } = await import('../../../vite.config.mjs');
+    const { collections } = await import('../components/look-collections.js');
+    const bundle = {
+      'assets/collections-lazy-aaa.css': {},
+      'assets/light-lazy-bbb.css': {},
+      'assets/responsive-lazy-ccc.css': {},
+      'assets/lcd-direct-ddd.css': {},
+      'assets/vm-console-direct-eee.css': {},
+      'assets/clear-tiles-fff.svg': {},
+      'assets/clear-marks-ggg.svg': {},
+      ...Object.fromEntries(collections.map(({ id }) => [`assets/${id}-111.css`, {}])),
+    };
+    const injected = withCollectionAssets('<script>var f = /* @kb-collection-files */ null;</script>', bundle);
+    expect(injected).toContain('"responsive":"/assets/responsive-lazy-ccc.css"');
+    expect(injected).toContain('"lcd":"/assets/lcd-direct-ddd.css"');
+    expect(injected).toContain('"vmConsole":"/assets/vm-console-direct-eee.css"');
+
+    const sample =
+      '<head><style>body{}</style>\n<script>preboot()</script>\n<link rel="stylesheet" crossorigin href="/assets/main-xyz.css"></head>';
+    const ordered = withMainStylesheetBeforePreboot(sample);
+    expect(ordered.indexOf('/assets/main-xyz.css')).toBeGreaterThan(ordered.indexOf('</style>'));
+    expect(ordered.indexOf('/assets/main-xyz.css')).toBeLessThan(ordered.indexOf('<script>preboot()'));
   });
 
   it('sw.js precaches /zi-sprite.svg and caches /wallpapers/* with a 6-entry LRU cap', async () => {

@@ -334,10 +334,12 @@ describe('Login & Lock interactive fixes', () => {
 
     const btn = document.getElementById('login-theme-toggle');
     btn.click();
-    expect(document.body.classList.contains('theme-light')).toBe(true);
-    expect(document.documentElement.classList.contains('kb-light-first')).toBe(true);
     expect(btn.getAttribute('aria-pressed')).toBe('true');
-    await vi.waitFor(() => expect(look.storeLook).toHaveBeenCalledWith(expect.objectContaining({ mode: 'light' })));
+    await vi.waitFor(() => {
+      expect(document.body.classList.contains('theme-light')).toBe(true);
+      expect(document.documentElement.classList.contains('kb-light-first')).toBe(true);
+      expect(look.storeLook).toHaveBeenCalledWith(expect.objectContaining({ mode: 'light' }));
+    });
   });
 
   it('dispatches input and change on #login-username when selecting a user card (bindSigninLook)', async () => {

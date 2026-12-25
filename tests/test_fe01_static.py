@@ -160,6 +160,18 @@ def test_precompressed_wasm_serves_brotli_with_wasm_mime_and_immutable_cache(tmp
     assert r.headers["cache-control"] == IMMUTABLE
     assert r.headers["vary"] == "Accept-Encoding"
 
+    r_head = client.head("/assets/jassub-worker-abc123.wasm", headers={"Accept-Encoding": "br"})
+    assert r_head.status_code == 200
+    assert r_head.content == b""
+    assert r_head.headers["content-type"] == "application/wasm"
+    assert r_head.headers["content-encoding"] == "br"
+    assert r_head.headers["content-length"] == str(len(b"BR-WASM"))
+
+    r_range = client.get("/assets/jassub-worker-abc123.wasm", headers={"Accept-Encoding": "br", "Range": "bytes=0-7"})
+    assert r_range.status_code == 206
+    assert r_range.content == wasm_raw[:8]
+    assert "content-encoding" not in r_range.headers
+
     r_plain = client.get("/assets/jassub-worker-abc123.wasm", headers={"Accept-Encoding": "identity"})
     assert r_plain.status_code == 200
     assert r_plain.content == wasm_raw
@@ -167,7 +179,7 @@ def test_precompressed_wasm_serves_brotli_with_wasm_mime_and_immutable_cache(tmp
     assert r_plain.headers["content-type"] == "application/wasm"
 
 
-def test_img_map_and_vendor_get_long_cache_control_while_sprite_revalidates(tmp_path):
+def test_map_and_vendor_get_long_cache_control_while_img_and_sprite_revalidate(tmp_path):
     from backend.static_files import REVALIDATE, WALLPAPER_CACHE
 
     (tmp_path / "img").mkdir()
@@ -179,11 +191,12 @@ def test_img_map_and_vendor_get_long_cache_control_while_sprite_revalidates(tmp_
     (tmp_path / "zi-sprite.svg").write_text("<svg/>")
 
     client, _ = _app(tmp_path)
-    for path in ("/img/icon-192.png", "/map/land-50m.json", "/vendor/spice-html5-0.3.0/spice.js"):
+    for path in ("/map/land-50m.json", "/vendor/spice-html5-0.3.0/spice.js"):
         r = client.get(path)
         assert r.status_code == 200, path
         assert r.headers["cache-control"] == WALLPAPER_CACHE, path
 
-    r_sprite = client.get("/zi-sprite.svg")
-    assert r_sprite.status_code == 200
-    assert r_sprite.headers["cache-control"] == REVALIDATE
+    for path in ("/img/icon-192.png", "/zi-sprite.svg"):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        assert r.headers["cache-control"] == REVALIDATE, path

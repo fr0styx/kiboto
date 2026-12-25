@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, minifySync } from 'vite';
@@ -58,10 +58,24 @@ export function withCollectionAssets(html, bundle) {
     themes: Object.fromEntries(collections.map(({ id }) => [id, asset(id, 'css')])),
     chrome: asset('collections-lazy', 'css'),
     light: asset('light-lazy', 'css'),
+    responsive: asset('responsive-lazy', 'css'),
+    lcd: asset('lcd-direct', 'css'),
+    vmConsole: asset('vm-console-direct', 'css'),
     icons: [asset('clear-tiles', 'svg'), asset('clear-marks', 'svg')],
   };
   return html.replace(marker, JSON.stringify(files));
 }
+
+// Place Vite's main-*.css right after the critical <style> block and before the preboot <script>,
+// so every stylesheet injected by the preboot script (themes, light, responsive, direct modes)
+// lands AFTER main-*.css in DOM cascade order while main-*.css still overrides <style> fallbacks.
+export const withMainStylesheetBeforePreboot = (html) => {
+  const linkRe = /\n?<link rel="stylesheet" crossorigin href="\/assets\/main-[\w-]+\.css">/;
+  const match = html.match(linkRe);
+  if (!match || !html.includes('</style>\n<script>')) return html;
+  const tag = match[0].replace(/^\n/, '');
+  return html.replace(linkRe, '').replace('</style>\n<script>', `</style>\n${tag}\n<script>`);
+};
 
 export const stripHtmlComments = () => ({
   name: 'kb-strip-html-comments',
@@ -69,7 +83,9 @@ export const stripHtmlComments = () => ({
     order: 'post',
     handler: (html, context) => {
       const ready = withCollectionAssets(html, context?.bundle);
-      return withRenderBlocking(withSmallScripts(withoutIndent(withoutComments(ready))));
+      return withMainStylesheetBeforePreboot(
+        withRenderBlocking(withSmallScripts(withoutIndent(withoutComments(ready))))
+      );
     },
   },
 });
@@ -108,8 +124,14 @@ const minifyServiceWorker = () => {
     },
     closeBundle() {
       const swPath = resolve(outDir, 'sw.js');
-      if (!existsSync(swPath)) return;
-      writeFileSync(swPath, minifySwSource(readFileSync(swPath, 'utf8')));
+      let raw;
+      try {
+        raw = readFileSync(swPath, 'utf8');
+      } catch (e) {
+        if (e && e.code === 'ENOENT') return;
+        throw e;
+      }
+      writeFileSync(swPath, minifySwSource(raw));
     },
   };
 };

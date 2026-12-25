@@ -443,7 +443,7 @@ def test_builtin_preset_wallpapers_parse_and_resolve(client, auth_headers):
     assert wallpaper_choice.preset_url("scenic-alpine-lake") == "/wallpapers/scenic-alpine-lake.webp"
     assert wallpaper_choice.preset_url("not-a-real-preset") is None
 
-    # Every URL resolves offline. Full photos are UHD, and gallery cards use smaller files.
+    # Every URL resolves offline. Full photos are QHD+ (2560w), and gallery cards use smaller files.
     pub_dir = Path(__file__).resolve().parent.parent / "frontend" / "public" / "wallpapers"
     for pid in wallpaper_choice.BUILTIN_PRESET_IDS:
         url = wallpaper_choice.preset_url(pid)
@@ -455,10 +455,10 @@ def test_builtin_preset_wallpapers_parse_and_resolve(client, auth_headers):
 
             with Image.open(asset) as full, Image.open(pub_dir / "thumbs" / asset.name) as thumb:
                 if pid.startswith("scenic-collection-"):
-                    assert full.size == (3840, 2400)
+                    assert full.size == (2560, 1600)
                     assert thumb.size in {(320, 200), (240, 150)}
                 else:
-                    assert full.size == (3840, 2160)
+                    assert full.size == (2560, 1440)
                     assert thumb.size == (320, 180)
                 assert not full.getexif()
 

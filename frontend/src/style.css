@@ -34,11 +34,6 @@
 /* Placeholders read at 4.5:1 in both dark and light looks (A11-UX-16) */
 ::placeholder { color: var(--kb-text-muted); opacity: 1; }
 
-/* Base telemetry header shared by both dark and light looks */
-.containers-telemetry-header {
-  padding: 14px 16px; background: var(--kb-shade-25); border-bottom: 1px solid var(--kb-line-6);
-}
-
 /* UX-16: words in windows, dialogs and messages can be selected and copied. */
 .os-window, .smart-modal-window, .mgmt-app-window, #confirm-toast-modal, .top-toast-item, #phone-shell {
   -webkit-user-select: text;

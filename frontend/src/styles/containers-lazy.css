@@ -5,6 +5,10 @@
 @import './65-container-inspector.css';
 @import './73-containers-window.css';
 
+.containers-telemetry-header {
+  padding: 14px 16px; background: var(--kb-shade-25); border-bottom: 1px solid var(--kb-line-6);
+}
+
 /* SET-25 Apps 3/4: the simple household view; "Show Docker details" brings back the rest */
 .docker-open-cell { white-space: nowrap; }
 .cw-open-btn { text-decoration: none; }

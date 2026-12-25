@@ -90,10 +90,13 @@ describe('the look (APP-B)', () => {
     expect(loadLook(null)).toEqual({ ...DEFAULT_LOOK });
   });
 
-  it('puts the theme, the mode, True black and the tint on the page', () => {
+  it('puts the theme, the mode, True black and the tint on the page', async () => {
     expect(applyLook({ theme: 'fjord', mode: 'light', tint: 0.5, trueBlack: true })).toBe('light');
     const c = document.body.classList;
-    expect(c.contains('kb-theme-fjord') && c.contains('theme-light') && c.contains('kb-tinted')).toBe(true);
+    // First Dark -> Light toggle waits for light-lazy.css before adding body.theme-light (no token flash)
+    expect(c.contains('kb-theme-fjord') && c.contains('kb-tinted')).toBe(true);
+    expect(c.contains('theme-light')).toBe(false);
+    await vi.waitFor(() => expect(c.contains('theme-light')).toBe(true));
     expect(c.contains('theme-oled')).toBe(false); // True black is for dark mode only
     expect(document.body.style.getPropertyValue('--kb-tint')).toBe('2');
     expect(document.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#f3f4f6');
@@ -103,11 +106,25 @@ describe('the look (APP-B)', () => {
     expect(c.contains('kb-theme-canyon') && c.contains('theme-oled')).toBe(true);
     expect(document.body.style.getPropertyValue('--kb-tint')).toBe('2'); // Canyon stops at Medium
 
+    // Subsequent Dark -> Light toggle is synchronous once light-lazy.css is loaded
+    expect(applyLook({ theme: 'fjord', mode: 'light' })).toBe('light');
+    expect(c.contains('theme-light')).toBe(true);
+
     applyLook({ theme: 'lagoon' });
     expect(c.contains('kb-tinted')).toBe(false);
     expect(document.body.style.getPropertyValue('--kb-tint')).toBe('');
     clearLook();
     expect([...c].some((x) => x.startsWith('kb-'))).toBe(false);
+  });
+
+  it('guards rapid Dark -> Light -> Dark flip while light-lazy.css is loading', async () => {
+    expect(applyLook({ theme: 'lagoon', mode: 'light' })).toBe('light');
+    expect(document.body.classList.contains('theme-light')).toBe(false);
+    // Flip back to dark before the light stylesheet promise resolves
+    expect(applyLook({ theme: 'lagoon', mode: 'dark' })).toBe('dark');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.body.classList.contains('theme-light')).toBe(false);
   });
 
   it('Auto follows the device', () => {
