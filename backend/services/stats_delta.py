@@ -379,6 +379,9 @@ class StatsDeltaEncoder:
             for dev, fields in tel.items():
                 prev = self._last_disks_tel.get(dev, {})
                 changed = {f: v for f, v in fields.items() if f not in prev or prev[f] != v}
+                for f in prev:
+                    if f not in fields:
+                        changed[f] = None
                 if changed:
                     delta[dev] = changed
             if delta:

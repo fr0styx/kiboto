@@ -384,3 +384,32 @@ def test_a_stopped_live_stream_frees_its_slot(here):
     ok.set()
     b"".join(nxt.chunks())
     assert ok.is_set()
+
+
+def test_trickplay_unlinks_partial_webp_on_save_failure(client, auth_headers, here, monkeypatch):
+    from PIL import Image
+
+    clip = make_mkv(os.path.join(here, "partial_webp.mkv"), seconds=4)
+    monkeypatch.setattr(trickplay, "MIN_STEP_S", 1.0)
+    monkeypatch.setattr(trickplay, "_asleep", lambda p: False)
+    monkeypatch.setattr(trickplay, "_webp_supported", lambda: True)
+
+    orig_save = Image.Image.save
+
+    def failing_webp_save(self, fp, format=None, **kwargs):
+        if format == "WEBP":
+            with open(fp, "wb") as f:
+                f.write(b"")  # simulate truncated 0-byte .webp left on disk before error
+            raise OSError("simulated webp encoder failure")
+        return orig_save(self, fp, format=format, **kwargs)
+
+    monkeypatch.setattr(Image.Image, "save", failing_webp_save)
+    assert trickplay.make(clip, asleep=lambda p: False) is True
+    sheet_path = trickplay.sheet_file(clip, 0)
+    assert sheet_path is not None and sheet_path.endswith(".jpg")
+    # Partial 0-byte .webp must have been unlinked so sheet_file() never serves it
+    webp_path = sheet_path[:-4] + ".webp"
+    assert not os.path.exists(webp_path)
+    r = client.get("/api/fs/trickplay/sheet", params={"path": clip, "n": 0}, headers=auth_headers)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    assert r.content[:3] == b"\xff\xd8\xff"

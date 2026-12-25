@@ -13,6 +13,7 @@ gets none: its frames would sit readable on the system disk after the folder is 
 from __future__ import annotations
 
 import collections
+import contextlib
 import hashlib
 import json
 import logging
@@ -254,9 +255,12 @@ def _write_sheets(folder: str, tiles: list, tile_w: int, tile_h: int) -> int:
         for i, tile in enumerate(chunk):
             sheet.paste(tile.resize((tile_w, tile_h)), ((i % COLS) * tile_w, (i // COLS) * tile_h))
         if use_webp:
+            webp_path = os.path.join(folder, f"{count}.webp")
             try:
-                sheet.save(os.path.join(folder, f"{count}.webp"), format="WEBP", quality=78, method=4)
+                sheet.save(webp_path, format="WEBP", quality=78, method=4)
             except (OSError, KeyError, ValueError):
+                with contextlib.suppress(OSError):
+                    os.unlink(webp_path)
                 use_webp = False
                 sheet.save(os.path.join(folder, f"{count}.jpg"), format="JPEG", quality=70)
         else:

@@ -119,8 +119,9 @@ function isFullStatsSnapshot(s) {
 }
 
 function mergeNetInterfacesTelemetry(mergedNet, incoming, existing) {
-  if (!isPlainObject(incoming.interfaces_tel)) return mergedNet;
+  if (!('interfaces_tel' in mergedNet)) return mergedNet;
   const { interfaces_tel: tel, ...netRest } = mergedNet;
+  if (!isPlainObject(tel)) return netRest;
   const base = incoming.interfaces !== undefined ? incoming.interfaces : existing.interfaces;
   if (Array.isArray(base)) {
     netRest.interfaces = base.map((iface) => {

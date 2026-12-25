@@ -686,4 +686,17 @@ describe('state.setStats disks_tel throughput/status & net.interfaces_tel mergin
       rx_bytes: 8212,
     });
   });
+
+  it('strips interfaces_tel even when null or non-object', () => {
+    state.latestStats = null;
+    state.setStats({
+      name: 'nas',
+      status: 'ok',
+      hardware: {},
+      net: { rx: '0 B/s', interfaces: { eth0: { rx: '0 B/s' } } },
+    });
+    state.setStats({ net: { rx: '1 B/s', interfaces_tel: null } });
+    expect('interfaces_tel' in state.latestStats.net).toBe(false);
+    expect(state.latestStats.net.rx).toBe('1 B/s');
+  });
 });

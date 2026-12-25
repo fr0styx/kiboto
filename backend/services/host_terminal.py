@@ -451,7 +451,8 @@ async def stream_pty(websocket: WebSocket, master_fd: int, idle_timeout_seconds:
                             await asyncio.wait_for(data_ready.wait(), timeout=remaining)
                         except TimeoutError:
                             break
-                await websocket.send_bytes(bytes(batch))
+                if not stop_event.is_set():
+                    await websocket.send_bytes(bytes(batch))
             elif eof[0]:
                 break
 

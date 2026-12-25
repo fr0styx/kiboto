@@ -468,7 +468,7 @@ def fs_trickplay_vtt(path: str, principal: AuthenticatedPrincipal = Depends(get_
 
 @router.get("/fs/trickplay/sheet", dependencies=[READ])
 def fs_trickplay_sheet(path: str, n: int, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """One sheet of seek previews (JPEG)."""
+    """One sheet of seek previews (WebP or JPEG)."""
     target = _video_file(path, principal)
     sheet = trickplay.sheet_file(target, n)
     if sheet is None or not os.path.exists(sheet):

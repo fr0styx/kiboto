@@ -968,3 +968,74 @@ def test_net_interfaces_list_emits_compact_interfaces_tel_and_handles_removal_v2
     t4 = _tick(net=_list_net(rx0=400.0, include_ifaces=False))
     d4 = enc.encode(copy.deepcopy(t4))
     assert d4["net"] == {"interfaces": None}
+
+
+def test_net_none_dict_oscillation_and_interfaces_dict_list_transition_v2():
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    net_dict = {
+        "rx": "10 B/s",
+        "tx": "5 B/s",
+        "rx_rate": 10.0,
+        "tx_rate": 5.0,
+        "interfaces": {
+            "eth0": {"rx": "10 B/s", "rx_bytes": 100, "operstate": "up"},
+        },
+    }
+    net_list = {
+        "rx": "20 B/s",
+        "tx": "5 B/s",
+        "rx_rate": 20.0,
+        "tx_rate": 5.0,
+        "interfaces": [
+            {"name": "eth0", "rx": "20 B/s", "rx_bytes": 200, "operstate": "up"},
+        ],
+    }
+
+    # First tick None -> dict -> None must NOT drop the second None
+    assert enc.encode(_tick(net=None))["net"] is None
+    d1 = enc.encode(_tick(net=copy.deepcopy(net_dict)))
+    assert d1["net"] == net_dict
+    d2 = enc.encode(_tick(net=None))
+    assert d2 == {"net": None}
+
+    # Back to dict, then switch interfaces dict -> list -> dict cleanly
+    state = _merge({"net": None}, enc.encode(_tick(net=copy.deepcopy(net_dict))), v2=True)
+    assert state["net"] == net_dict
+
+    d_list = enc.encode(_tick(net=copy.deepcopy(net_list)))
+    assert isinstance(d_list["net"]["interfaces"], list) and "interfaces_tel" not in d_list["net"]
+    state = _merge(state, d_list, v2=True)
+    assert state["net"] == net_list
+
+    # Counter-only change while list-shaped uses interfaces_tel
+    net_list_2 = copy.deepcopy(net_list)
+    net_list_2["interfaces"][0]["rx_bytes"] = 300
+    d_list_tel = enc.encode(_tick(net=net_list_2))
+    assert "interfaces" not in d_list_tel["net"]
+    assert d_list_tel["net"]["interfaces_tel"] == {"eth0": {"rx_bytes": 300}}
+    state = _merge(state, d_list_tel, v2=True)
+    assert state["net"]["interfaces"] == net_list_2["interfaces"]
+
+    # Switch back list -> dict sends full dict interfaces
+    d_dict_back = enc.encode(_tick(net=copy.deepcopy(net_dict)))
+    assert isinstance(d_dict_back["net"]["interfaces"], dict) and "interfaces_tel" not in d_dict_back["net"]
+    state = _merge(state, d_dict_back, v2=True)
+    assert state["net"]["interfaces"] == net_dict["interfaces"]
+
+
+def test_disks_tel_emits_none_when_field_disappears():
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    d_active = _disk("sda", temp=38, active=True, read_bytes_sec=4096.0, status="active")
+    state = enc.encode(_tick(disks=[d_active]))
+
+    # Drive enters standby and omits read_bytes_sec & status from its telemetry dict
+    d_standby = _disk("sda", temp=None, active=False, standby=True)
+    delta = enc.encode(_tick(disks=[d_standby]))
+    assert "disks" not in delta
+    assert delta["disks_tel"]["sda"]["read_bytes_sec"] is None
+    assert delta["disks_tel"]["sda"]["status"] is None
+    assert delta["disks_tel"]["sda"]["temp"] is None
+    assert delta["disks_tel"]["sda"]["standby"] is True
+    state = _merge(state, delta, v2=True)
+    assert state["disks"][0]["read_bytes_sec"] is None
+    assert state["disks"][0]["status"] is None

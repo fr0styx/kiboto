@@ -8,7 +8,7 @@
  * the same list, with the Transfers panel's pause, resume, undo and dismiss: Now (a job that failed
  * today first) and Finished, and for administrators, who see everyone's jobs, Mine and Everyone.
  */
-import { api } from '../api.js';
+import { api, auth } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { formatBytes, formatDateTime, formatNumber } from '../format.js';
 import { t } from '../i18n.js';
@@ -20,11 +20,19 @@ import { KibotoEventBus } from '../event-bus.js';
 export const BADGE_POLL_MS = 15000;
 export const IDLE_BADGE_POLL_MS = 60000;
 const OPEN_POLL_MS = 2000;
+const EVENT_COALESCE_MS = 100;
 let _badgeTimer = null;
 let _badgeIntervalMs = IDLE_BADGE_POLL_MS;
 let _badgeInitialized = false;
+let _jobsBooted = false;
+let _signedOut = false;
 let _hasActiveJobs = false;
 let _openTimer = null;
+let _reqSeq = 0;
+let _appliedSeq = 0;
+let _inFlight = null;
+let _trailingQueued = false;
+let _coalesceTimer = null;
 let _win = null;
 let _tab = 'now'; // Now or Finished
 let _scope = 'everyone'; // Mine or Everyone, for those who see everyone's jobs
@@ -272,19 +280,52 @@ export function renderJobs(data, root = document) {
   );
 }
 
+function _refreshOnJobEvent() {
+  if (!_badgeInitialized || _signedOut || document.hidden) return;
+  if (_inFlight || _coalesceTimer) {
+    _trailingQueued = true;
+    return;
+  }
+  refreshJobs({ trailing: true });
+  _coalesceTimer = setTimeout(() => {
+    _coalesceTimer = null;
+    if (_trailingQueued && !_inFlight) {
+      _trailingQueued = false;
+      if ((_badgeInitialized || isShown()) && !_signedOut && !document.hidden) {
+        refreshJobs({ trailing: true });
+      }
+    }
+  }, EVENT_COALESCE_MS);
+}
+
+function _stopForSignOut() {
+  clearInterval(_badgeTimer);
+  clearInterval(_openTimer);
+  clearTimeout(_coalesceTimer);
+  _badgeTimer = null;
+  _openTimer = null;
+  _coalesceTimer = null;
+  _trailingQueued = false;
+  _inFlight = null;
+  _reqSeq += 1;
+  _appliedSeq = _reqSeq;
+  _badgeInitialized = false;
+  _signedOut = true;
+  _badgeIntervalMs = IDLE_BADGE_POLL_MS;
+  _hasActiveJobs = false;
+  _data = null;
+  setJobsBadge(0);
+}
+
 // the transfers change between two answers from the server: the count and the lists follow at once
 KibotoEventBus.on('transfers:changed', (center) => {
   if (center) _xfer = center;
   renderJobs(null);
+  _refreshOnJobEvent();
 });
 // File Explorer's Transfers button and menu entry (transfer-center.js toggle) open and close the panel
 KibotoEventBus.on('jobs:open', (/** @type {{tab?: string, scope?: string}} */ opts) => openJobsCentre(opts || {}));
 KibotoEventBus.on('jobs:close', () => closeJobsCentre());
-function _refreshOnJobEvent() {
-  if (!_badgeInitialized || document.hidden) return;
-  refreshJobs();
-}
-
 // an operation taking longer than a moment: the button calls for a look instead of a window popping up
 KibotoEventBus.on('jobs:pulse', () => {
   _refreshOnJobEvent();
@@ -295,10 +336,25 @@ KibotoEventBus.on('jobs:pulse', () => {
   btn.classList.add('is-pulse');
   setTimeout(() => btn.classList.remove('is-pulse'), 1600);
 });
-KibotoEventBus.on('task_update', _refreshOnJobEvent);
-KibotoEventBus.on('job_update', _refreshOnJobEvent);
-window.addEventListener('task_update', _refreshOnJobEvent);
-window.addEventListener('job_update', _refreshOnJobEvent);
+KibotoEventBus.on('auth:logout', _stopForSignOut);
+KibotoEventBus.on('auth:required', _stopForSignOut);
+KibotoEventBus.on('session:user', (user) => {
+  const authed = Boolean(user) || (typeof auth?.hasToken === 'function' && auth.hasToken());
+  if (!authed) return;
+  _signedOut = false;
+  if (_jobsBooted && !_badgeInitialized) {
+    _badgeInitialized = true;
+    _scheduleBadgePoll();
+    _refreshOnJobEvent();
+  }
+});
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && _badgeInitialized && !_signedOut) {
+      _refreshOnJobEvent();
+    }
+  });
+}
 
 /** Shows Now or Finished, and Mine or Everyone, as chosen. */
 function showChoice() {
@@ -364,17 +420,43 @@ export async function clearJobHistory() {
     showToast(t('jobs.clear_failed', 'The list could not be cleared.'), 'error');
   }
   if (_xfer) await _xfer.clearFinished(); // finished transfers too
-  return refreshJobs();
+  return refreshJobs({ trailing: true });
 }
 
-export async function refreshJobs() {
-  try {
-    const data = await api.get('/api/jobs');
-    renderJobs(data);
-    return data;
-  } catch (e) {
-    return null;
+/**
+ * Fetches `/api/jobs` with single-flight coalescing and a monotonic sequence guard so
+ * out-of-order or pre-logout responses never overwrite newer state.
+ * @param {{trailing?: boolean, force?: boolean}} [opts]
+ */
+export function refreshJobs(opts = {}) {
+  if (_inFlight && !opts.force) {
+    if (opts.trailing) _trailingQueued = true;
+    return _inFlight;
   }
+  const seq = ++_reqSeq;
+  const run = (async () => {
+    try {
+      const data = await api.get('/api/jobs');
+      if (seq < _appliedSeq || seq !== _reqSeq) return null;
+      _appliedSeq = seq;
+      renderJobs(data);
+      return data;
+    } catch (e) {
+      return null;
+    } finally {
+      if (_inFlight === run) {
+        _inFlight = null;
+      }
+      if (_trailingQueued && !_coalesceTimer && !_inFlight) {
+        _trailingQueued = false;
+        if ((_badgeInitialized || isShown()) && !_signedOut && !document.hidden) {
+          refreshJobs({ trailing: true });
+        }
+      }
+    }
+  })();
+  _inFlight = run;
+  return run;
 }
 
 function ensureWindow() {
@@ -462,7 +544,7 @@ function ensureWindow() {
     } catch (err) {
       showToast(t('jobs.cancel_failed', 'That task can no longer be cancelled.'), 'error');
     }
-    refreshJobs();
+    refreshJobs({ trailing: true });
   });
   try {
     makeDraggable(_win, _win.querySelector('.os-window-header'));
@@ -546,7 +628,12 @@ export function initJobsCentre() {
   }
   window.openJobsCentre = openJobsCentre;
   clearInterval(_badgeTimer);
+  clearTimeout(_coalesceTimer);
   _badgeTimer = null;
+  _coalesceTimer = null;
+  _trailingQueued = false;
+  _jobsBooted = true;
+  _signedOut = false;
   _badgeInitialized = true;
   _hasActiveJobs = false;
   _scheduleBadgePoll();
@@ -556,11 +643,19 @@ export function initJobsCentre() {
 export function _resetJobsCentreForTesting() {
   clearInterval(_badgeTimer);
   clearInterval(_openTimer);
+  clearTimeout(_coalesceTimer);
   _badgeTimer = null;
   _badgeIntervalMs = IDLE_BADGE_POLL_MS;
   _badgeInitialized = false;
+  _jobsBooted = false;
+  _signedOut = false;
   _hasActiveJobs = false;
   _openTimer = null;
+  _coalesceTimer = null;
+  _inFlight = null;
+  _trailingQueued = false;
+  _reqSeq = 0;
+  _appliedSeq = 0;
   _win = null;
   _tab = 'now';
   _scope = 'everyone';
