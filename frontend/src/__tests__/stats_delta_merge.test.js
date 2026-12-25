@@ -399,6 +399,134 @@ describe('main.js SSE v2 URL, hidden-tab tick guard, and LCD poll removal', () =
       vi.restoreAllMocks();
     }
   });
+
+  it('discards a stale in-flight wake /api/lcd_status response if LCD goes back to sleep first', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    class FakeEventSource {
+      constructor(url) {
+        this.url = url;
+        this.close = vi.fn();
+      }
+    }
+    vi.stubGlobal('EventSource', FakeEventSource);
+    document.documentElement.className = 'has-auth-session';
+    document.body.className = '';
+    document.body.innerHTML =
+      '<header class="suite-navbar"><span id="lcd-renderer-badge"></span>' +
+      '<button id="topbar-security-pill" class="hidden"><span id="topbar-security-count"></span></button></header>' +
+      '<div id="desktop-widgets-container"></div>' +
+      '<div id="login-overlay"><input id="login-username"><input id="login-password"><button id="login-btn"></button></div>';
+
+    let lcdFetchCount = 0;
+    let resolveStaleWake;
+    const staleWakePromise = new Promise((resolve) => {
+      resolveStaleWake = resolve;
+    });
+    vi.spyOn(window, 'fetch').mockImplementation((url) => {
+      const u = String(url);
+      if (u.includes('/api/lcd_status')) {
+        lcdFetchCount += 1;
+        if (lcdFetchCount === 1) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ enabled: true, fb_present: true, active: true, fps: 5, power: true, screen_off: true }),
+              { status: 200 }
+            )
+          );
+        }
+        if (lcdFetchCount === 2) {
+          return staleWakePromise;
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ enabled: true, fb_present: true, active: true, fps: 7, power: true, screen_off: false }),
+            { status: 200 }
+          )
+        );
+      }
+      if (u.includes('/api/auth/me')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              username: 'admin',
+              role_id: 'admin',
+              is_admin: true,
+              scopes: ['system:config', 'hardware:read'],
+            }),
+            { status: 200 }
+          )
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, files: [] }), { status: 200 }));
+    });
+
+    const addedDomListeners = [];
+    const origAddDomListener = document.addEventListener.bind(document);
+    vi.spyOn(document, 'addEventListener').mockImplementation((type, listener, opts) => {
+      if (type === 'DOMContentLoaded') addedDomListeners.push([type, listener, opts]);
+      return origAddDomListener(type, listener, opts);
+    });
+
+    try {
+      const { auth } = await import('../api.js');
+      const { setCurrentUser } = await import('../components/session.js');
+      const mainMod = await import('../main.js');
+      const { KibotoEventBus } = await import('../event-bus.js');
+
+      auth.setToken('tok-race');
+      setCurrentUser({
+        username: 'admin',
+        role_id: 'admin',
+        is_admin: true,
+        scopes: ['system:config', 'hardware:read'],
+      });
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      await vi.advanceTimersByTimeAsync(100);
+
+      const badge = document.getElementById('lcd-renderer-badge');
+      expect(lcdFetchCount).toBe(1);
+      expect(badge.className).toContain('lcd-status-disabled');
+
+      // Wake starts /api/lcd_status refresh (#2)
+      KibotoEventBus.emit('stats:updated', { lcd: { asleep: false } });
+      await vi.advanceTimersByTimeAsync(20);
+      expect(lcdFetchCount).toBe(2);
+      expect(badge.className).toContain('lcd-status-active');
+
+      // LCD goes back to sleep while wake refresh #2 is still in flight
+      KibotoEventBus.emit('stats:updated', { lcd: { asleep: true } });
+      await vi.advanceTimersByTimeAsync(20);
+      expect(badge.className).toContain('lcd-status-disabled');
+
+      // Stale wake response (#2) resolves late: must be ignored so badge stays SCREEN OFF
+      resolveStaleWake(
+        new Response(
+          JSON.stringify({ enabled: true, fb_present: true, active: true, fps: 6, power: true, screen_off: false }),
+          { status: 200 }
+        )
+      );
+      await vi.advanceTimersByTimeAsync(20);
+      expect(badge.className).toContain('lcd-status-disabled');
+      expect(badge.textContent).not.toContain('6');
+
+      // Next real wake still transitions cleanly and refreshes (#3)
+      KibotoEventBus.emit('stats:updated', { lcd: { asleep: false } });
+      await vi.advanceTimersByTimeAsync(20);
+      expect(lcdFetchCount).toBe(3);
+      expect(badge.className).toContain('lcd-status-active');
+      expect(badge.textContent).toContain('7');
+
+      mainMod.stopSSE();
+      auth.clearToken();
+    } finally {
+      for (const [type, listener, opts] of addedDomListeners) {
+        document.removeEventListener(type, listener, opts);
+      }
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 describe('phone-shell net rate compatibility', () => {

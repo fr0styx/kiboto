@@ -191,6 +191,7 @@ let _secBadgeAt = 0;
 let _secBadgeUser = '';
 let _lastLcdStatus = null;
 let _lastLcdAsleep = null;
+let _lcdStatusSeq = 0;
 const SEC_BADGE_COOLDOWN_MS = 2000;
 let _dashboardClicksReady = false;
 let _widgetsReady = false;
@@ -228,11 +229,17 @@ async function checkLcdStatus() {
   if (isPhone()) return;
   if (state.latestStats?.hardware?.has_lcd === false) return;
   if (!mayUse(HARDWARE_READ)) return; // a kid's account may not read it: no request that only says no (kidview)
+  const seq = ++_lcdStatusSeq;
   try {
     const data = await api.get('/api/lcd_status');
+    if (seq !== _lcdStatusSeq) return;
     _lastLcdStatus = data;
-    _lastLcdAsleep = Boolean(state.latestStats?.lcd?.asleep ?? data.screen_off);
-    renderLcdBadge(document.getElementById('lcd-renderer-badge'), data);
+    const liveAsleep = typeof state.latestStats?.lcd?.asleep === 'boolean' ? state.latestStats.lcd.asleep : null;
+    _lastLcdAsleep = liveAsleep ?? Boolean(data.screen_off);
+    renderLcdBadge(document.getElementById('lcd-renderer-badge'), {
+      ...data,
+      screen_off: Boolean(data.screen_off || liveAsleep),
+    });
   } catch (e) {
     console.warn('Failed to query LCD status', e);
   }
@@ -739,6 +746,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (s?.lcd && typeof s.lcd.asleep === 'boolean' && s.lcd.asleep !== _lastLcdAsleep) {
       const asleep = Boolean(s.lcd.asleep);
       _lastLcdAsleep = asleep;
+      _lcdStatusSeq += 1;
       renderLcdBadge(document.getElementById('lcd-renderer-badge'), {
         ..._lastLcdStatus,
         screen_off: asleep,
