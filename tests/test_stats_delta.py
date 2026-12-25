@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import json
+import threading
 import zlib
 
 from backend.api import stats as stats_api
@@ -674,3 +675,111 @@ def test_entries_without_an_id_are_sent_whole_as_before():
     assert "events" not in enc.encode(_tick())
     msg = enc.encode(_tick(events=[{"ts": 2, "msg": "again"}, {"ts": 1, "msg": "boot"}]))
     assert msg["events"][0]["msg"] == "again" and "events_new" not in msg
+
+
+def test_nested_dict_to_none_oscillation_v2():
+    """Transitioning a NESTED_DIFF_KEYS field dict -> None -> dict -> None must not drop the second None."""
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    ups_online = {"status": "OL", "battery": 100}
+
+    t1 = _tick(ups=ups_online)
+    state = enc.encode(t1)
+    assert state["ups"] == ups_online
+
+    # dict -> None
+    m2 = enc.encode(_tick(ups=None))
+    assert "ups" in m2 and m2["ups"] is None
+    state = _merge(state, m2, v2=True)
+    assert state["ups"] is None
+
+    # None -> dict
+    m3 = enc.encode(_tick(ups=ups_online))
+    assert m3["ups"] == ups_online
+    state = _merge(state, m3, v2=True)
+    assert state["ups"] == ups_online
+
+    # dict -> None again (previously dropped because _last["ups"] still held "null")
+    m4 = enc.encode(_tick(ups=None))
+    assert "ups" in m4 and m4["ups"] is None
+    state = _merge(state, m4, v2=True)
+    assert state["ups"] is None
+
+
+def test_disks_unkeyed_to_keyed_oscillation_v2():
+    """Transitioning disks unkeyed -> keyed -> same unkeyed must not drop the second unkeyed list."""
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    unkeyed = [{"name": "mystery-disk", "temp": 35}]
+    keyed = [_disk("sda", temp=36)]
+
+    # Start unkeyed
+    state = enc.encode(_tick(disks=unkeyed))
+    assert state["disks"] == unkeyed
+
+    # Switch to keyed
+    m2 = enc.encode(_tick(disks=keyed))
+    assert m2["disks"] == keyed
+    state = _merge(state, m2, v2=True)
+    assert state["disks"] == keyed
+
+    # Switch back to the exact same unkeyed list (previously dropped because _last["disks"] stayed stale)
+    m3 = enc.encode(_tick(disks=unkeyed))
+    assert m3["disks"] == unkeyed
+    state = _merge(state, m3, v2=True)
+    assert state["disks"] == unkeyed
+
+
+def test_broadcaster_subscriber_checks_thread_safe():
+    """Concurrent background subscriber checks never raise RuntimeError during subscribe/unsubscribe."""
+    b = StatsBroadcaster()
+    errors: list[BaseException] = []
+    stop = threading.Event()
+
+    def reader() -> None:
+        try:
+            while not stop.is_set():
+                total = b.get_subscriber_count()
+                c1 = b.get_subscriber_count(1)
+                c2 = b.get_subscriber_count(2)
+                assert total >= 0 and c1 >= 0 and c2 >= 0
+                assert isinstance(b.has_subscribers(), bool)
+                assert isinstance(b.has_subscribers(1), bool)
+                assert isinstance(b.has_subscribers(2), bool)
+        except BaseException as exc:  # pragma: no cover - regression guard
+            errors.append(exc)
+
+    async def churn() -> None:
+        t = threading.Thread(target=reader, daemon=True)
+        t.start()
+        try:
+            for i in range(250):
+                q1 = await b.subscribe({"cpu": {"util": i}}, version=1)
+                q2 = await b.subscribe({"cpu": {"util": i}}, version=2)
+                b._deliver(f"data: {i}\n\n", version=2)
+                await b.unsubscribe(q1)
+                await b.unsubscribe(q2)
+        finally:
+            stop.set()
+            t.join(timeout=5)
+            assert not t.is_alive()
+
+        # Also verify dead-queue pruning and shutdown stay consistent under the lock
+        class BrokenQueue:
+            def full(self) -> bool:
+                return False
+
+            def put_nowait(self, _item) -> None:
+                raise RuntimeError("closed")
+
+        q_ok = await b.subscribe({"cpu": {"util": 1}}, version=2)
+        with b._lock:
+            b._subscribers.add(BrokenQueue())  # type: ignore[arg-type]
+        b._deliver("data: ok\n\n", version=1)
+        assert b.get_subscriber_count() == 1
+        assert b.get_subscriber_count(2) == 1
+        b.shutdown()
+        assert not b.has_subscribers()
+        assert await q_ok.get() is not None
+        assert await q_ok.get() is None
+
+    asyncio.run(churn())
+    assert errors == []

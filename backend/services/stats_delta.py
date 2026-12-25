@@ -155,6 +155,7 @@ class StatsDeltaEncoder:
         return out
 
     def _encode_nested(self, key: str, value: dict[str, Any], keyframe: bool, out: dict[str, Any]) -> None:
+        self._last.pop(key, None)
         strip = _V2_STRIP_NESTED.get(key, frozenset())
         if keyframe or key not in self._last_nested:
             out[key] = value
@@ -234,6 +235,7 @@ class StatsDeltaEncoder:
             self._last_disks_tel = {}
             return
 
+        self._last.pop("disks", None)
         structure = _disks_structure(disks)
         if keyframe or structure != self._last_disks_structure:
             out["disks"] = disks

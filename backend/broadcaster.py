@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import logging
+import threading
 from typing import Any
 
 from backend.fast_json import dumps as fast_dumps
@@ -19,6 +20,7 @@ class StatsBroadcaster:
     """
 
     def __init__(self):
+        self._lock = threading.Lock()
         self._subscribers: set[asyncio.Queue] = set()
         self._sub_versions: dict[asyncio.Queue, int] = {}
         self._latest_payload: str | None = None
@@ -29,14 +31,16 @@ class StatsBroadcaster:
         self._loop = loop
 
     def get_subscriber_count(self, version: int | None = None) -> int:
-        if version is None:
-            return len(self._subscribers)
-        return sum(1 for q in self._subscribers if self._sub_versions.get(q, 1) == version)
+        with self._lock:
+            if version is None:
+                return len(self._subscribers)
+            return sum(1 for q in self._subscribers if self._sub_versions.get(q, 1) == version)
 
     def has_subscribers(self, version: int | None = None) -> bool:
-        if version is None:
-            return bool(self._subscribers)
-        return any(self._sub_versions.get(q, 1) == version for q in self._subscribers)
+        with self._lock:
+            if version is None:
+                return bool(self._subscribers)
+            return any(self._sub_versions.get(q, 1) == version for q in self._subscribers)
 
     def update_snapshot(self, full_data: dict[str, Any]) -> None:
         """Update the latest full snapshot without delivering an SSE frame."""
@@ -54,13 +58,18 @@ class StatsBroadcaster:
         elif self._latest_payload is not None:
             await q.put(self._latest_payload)
 
-        self._subscribers.add(q)
-        self._sub_versions[q] = ver
+        with self._lock:
+            self._subscribers.add(q)
+            self._sub_versions[q] = ver
         return q
 
     def shutdown(self) -> None:
         """Signal all active subscriber queues to cleanly exit."""
-        for q in list(self._subscribers):
+        with self._lock:
+            subscribers = tuple(self._subscribers)
+            self._subscribers.clear()
+            self._sub_versions.clear()
+        for q in subscribers:
             try:
                 if q.full():
                     with contextlib.suppress(asyncio.QueueEmpty):
@@ -68,12 +77,11 @@ class StatsBroadcaster:
                 q.put_nowait(None)
             except Exception:
                 ignored("backend.services.broadcaster.StatsBroadcaster.shutdown")
-        self._subscribers.clear()
-        self._sub_versions.clear()
 
     async def unsubscribe(self, q: asyncio.Queue) -> None:
-        self._subscribers.discard(q)
-        self._sub_versions.pop(q, None)
+        with self._lock:
+            self._subscribers.discard(q)
+            self._sub_versions.pop(q, None)
 
     def _snapshot_payload(self) -> str | None:
         if self._latest_full_data is None:
@@ -88,8 +96,10 @@ class StatsBroadcaster:
             self._latest_payload = payload
         snapshot: str | None = None
         dead_queues = []
-        for q in list(self._subscribers):
-            if version is not None and self._sub_versions.get(q, 1) != version:
+        with self._lock:
+            subscribers = tuple((q, self._sub_versions.get(q, 1)) for q in self._subscribers)
+        for q, sub_ver in subscribers:
+            if version is not None and sub_ver != version:
                 continue
             try:
                 if q.full():
@@ -109,9 +119,11 @@ class StatsBroadcaster:
                 logger.debug(f"[BROADCASTER] Failed delivering to subscriber: {e}")
                 dead_queues.append(q)
 
-        for q in dead_queues:
-            self._subscribers.discard(q)
-            self._sub_versions.pop(q, None)
+        if dead_queues:
+            with self._lock:
+                for q in dead_queues:
+                    self._subscribers.discard(q)
+                    self._sub_versions.pop(q, None)
 
     def _dispatch(self, data: dict[str, Any], version: int | None = None) -> None:
         if not data:
@@ -138,7 +150,7 @@ class StatsBroadcaster:
 
         if not data:
             return
-        if not self._subscribers and self._loop and self._loop.is_running():
+        if not self.has_subscribers() and self._loop and self._loop.is_running():
             # Nobody listening: the next subscriber gets a fresh snapshot of _latest_full_data,
             # so serialising this delta would be wasted work every two seconds (PERF-6)
             return
@@ -155,7 +167,7 @@ class StatsBroadcaster:
         if full_data is not None:
             self._latest_full_data = full_data
 
-        if not self._subscribers and self._loop and self._loop.is_running():
+        if not self.has_subscribers() and self._loop and self._loop.is_running():
             return
         if v1_data and self.has_subscribers(1):
             self._dispatch(v1_data, version=1)
