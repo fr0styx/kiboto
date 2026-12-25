@@ -89,7 +89,8 @@ describe('which window each key belongs to (locale-parts.mjs)', () => {
         signin[lang] = (await import(`../locales/signin-${lang}.js`)).default;
       const english = new Set([...Object.keys(enBoot), ...Object.keys(enLate)]);
       for (const name of Object.keys(parts))
-        if (name.startsWith('en-')) for (const k of Object.keys(parts[name])) english.add(k);
+        if (name.startsWith('en-') && name !== 'en-shared' && !name.startsWith('en-full-'))
+          for (const k of Object.keys(parts[name])) english.add(k);
       const wrong = [];
       for (const [rel, src] of Object.entries(text)) {
         const part = ownerOf(rel);
@@ -107,6 +108,13 @@ describe('which window each key belongs to (locale-parts.mjs)', () => {
             if (lang === 'en') {
               // English shows the text beside each t() call: only a key with words of its own needs them here
               if (english.has(k) && !(k in own) && !(k in enBoot) && !(k in enLate)) wrong.push(`${rel}: ${k} (en)`);
+              const ownFull = parts[`en-full-${topic || part}`] || {};
+              if (!(k in ownFull) && !(k in parts['en-shared'])) {
+                const anyFull = Object.entries(parts).some(
+                  ([n, words]) => (n === 'en-shared' || n.startsWith('en-full-')) && k in words
+                );
+                if (anyFull) wrong.push(`${rel}: ${k} (en-full, ${part})`);
+              }
             } else if (!(k in own) && !(k in parts[`${lang}-shared`]) && !(k in signin[lang])) {
               const all = Object.values(parts).some((words) => k in words);
               if (all) wrong.push(`${rel}: ${k} (${lang}, ${part})`);
@@ -122,6 +130,12 @@ describe('which window each key belongs to (locale-parts.mjs)', () => {
     const over = [];
     for (const [name, words] of Object.entries(parts)) {
       if (name.endsWith('-shared')) continue; // i18n_language_budget.test.js; English: en-boot, en-late
+      if (name.startsWith('en-full-')) {
+        const deBudget = BUDGETS[`de-${name.slice('en-full-'.length)}`];
+        if (!deBudget) over.push(`${name}: no budget`);
+        else if (brotli(words) >= deBudget) over.push(`${name}: ${brotli(words)} >= ${deBudget}`);
+        continue;
+      }
       if (!BUDGETS[name]) over.push(`${name}: no budget`);
       else if (brotli(words) >= BUDGETS[name]) over.push(`${name}: ${brotli(words)} >= ${BUDGETS[name]}`);
     }
@@ -183,6 +197,74 @@ describe('a window waits for its words (i18n.js loadTexts)', () => {
       Promise.resolve({ PARTS: { 'de-kib': () => Promise.resolve({ default: { 'kib.only.key': 'Deutsch' } }) } });
     expect(await m.loadTexts('kib', list)).toBe(true);
     expect(m.t('kib.only.key', 'English words')).toBe('Deutsch');
+  });
+
+  it('partitions every string in en.js across en-shared and en-full-<part>', async () => {
+    const { default: en } = await import('../locales/en.js');
+    const parts = await collectLocaleParts(ROOT);
+    const seen = new Set();
+    for (const [name, words] of Object.entries(parts)) {
+      if (name !== 'en-shared' && !name.startsWith('en-full-')) continue;
+      for (const [k, v] of Object.entries(words)) {
+        expect(seen.has(k), `duplicate English key ${k} in ${name}`).toBe(false);
+        expect(v).toBe(en[k]);
+        seen.add(k);
+      }
+    }
+    const allStringKeys = Object.keys(en).filter((k) => typeof en[k] === 'string');
+    expect(seen.size).toBe(allStringKeys.length);
+  });
+
+  it('switching de -> en restores both shell and open-window strings via en-shared and en-full-<part>', async () => {
+    const m = await import('../i18n.js');
+    await m.loadRestOfLanguage();
+    await m.setLanguage('de', { remember: false });
+    await m.loadTexts('files');
+    const { default: deFiles } = await import('virtual:locale-part/de-files');
+    const { default: enFiles } = await import('virtual:locale-part/en-files');
+    const { default: enFullFiles } = await import('virtual:locale-part/en-full-files');
+    // Pick a Files key NOT in en-files overrides so restoring it proves en-full-files loaded
+    const key = Object.keys(enFullFiles).find((k) => !(k in enFiles) && deFiles[k] && deFiles[k] !== enFullFiles[k]);
+    expect(key).toBeDefined();
+    document.body.innerHTML = `<span data-i18n="${key}">${deFiles[key]}</span>`;
+    expect(m.t(key, 'fallback')).toBe(deFiles[key]);
+    await m.setLanguage('en', { remember: false });
+    expect(m.t(key)).toBe(enFullFiles[key]);
+    expect(document.querySelector('span')?.textContent).toBe(enFullFiles[key]);
+  });
+
+  it('switching en -> de -> en upgrades an already-opened en-<part> to en-full-<part>', async () => {
+    localStorage.setItem('kiboto_language', 'en');
+    const m = await import('../i18n.js');
+    await m.setLanguage('en', { remember: false });
+    await m.loadTexts('files');
+    expect(m.TRANSLATIONS.en).toBeUndefined(); // pure English boot: only en-files overrides loaded
+    await m.loadRestOfLanguage();
+    await m.setLanguage('de', { remember: false });
+    const { default: deFiles } = await import('virtual:locale-part/de-files');
+    const { default: enFiles } = await import('virtual:locale-part/en-files');
+    const { default: enFullFiles } = await import('virtual:locale-part/en-full-files');
+    const key = Object.keys(enFullFiles).find((k) => !(k in enFiles) && deFiles[k] && deFiles[k] !== enFullFiles[k]);
+    expect(key).toBeDefined();
+    document.body.innerHTML = `<span data-i18n="${key}">${deFiles[key]}</span>`;
+    await m.setLanguage('en', { remember: false });
+    expect(m.TRANSLATIONS.en?.[key]).toBe(enFullFiles[key]);
+    expect(document.querySelector('span')?.textContent).toBe(enFullFiles[key]);
+  });
+
+  it('fallback-less miss in another language loads en-shared and open en-full-<part>', async () => {
+    const m = await import('../i18n.js');
+    await m.loadRestOfLanguage();
+    await m.setLanguage('de', { remember: false });
+    await m.loadTexts('files');
+    const { default: enFullFiles } = await import('virtual:locale-part/en-full-files');
+    const key = Object.keys(enFullFiles)[0];
+    // Simulate a missing key in German so t() triggers _fetchEnglishForMisses()
+    delete m.TRANSLATIONS.de[key];
+    expect(m.TRANSLATIONS.en).toBeUndefined();
+    expect(m.t(key)).toBe(key);
+    await vi.waitFor(() => expect(m.TRANSLATIONS.en?.[key]).toBe(enFullFiles[key]));
+    expect(m.t(key)).toBe(enFullFiles[key]);
   });
 
   it("a language whose sign-in words can't be loaded is not called loaded", async () => {

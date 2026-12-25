@@ -14,10 +14,12 @@ import '../styles/drive-tools-lazy.css';
 import { api } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { html, raw } from '../html.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { checkWarning } from './damaged-checks.js';
 import { formatBytes, formatDate } from '../format.js';
 import { showConfirmToast } from '../toast.js';
+
+await loadTexts('dmgfiles');
 
 const LIST_URL = '/api/storage/damaged-files/list';
 const POLL_MS = 2000;

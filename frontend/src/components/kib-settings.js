@@ -5,7 +5,7 @@
 // still land there.
 import { api } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
 import { showToast } from '../toast.js';
 import { formatNumber, formatDate } from '../format.js';
@@ -16,6 +16,8 @@ import { kibState } from './management/kib-status-line.js';
 import { folderRows, folderState, folderName } from './management/kib-folders.js';
 import { modelOf } from './management/kib-model-choice.js';
 import { forMeHtml, adoptExperts, syncKibPaper } from './kib-window.js';
+
+await loadTexts('kibset');
 
 const esc = (s) => escapeHtml(String(s ?? ''));
 /** The times a person may keep chats for, in days; the household's cap stops the list. */

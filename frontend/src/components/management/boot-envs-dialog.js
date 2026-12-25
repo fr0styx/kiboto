@@ -6,9 +6,11 @@ import { api } from '../../api.js';
 import { postWithOwnPassword } from '../admin-password.js';
 import { formatDateTime } from '../../format.js';
 import { html } from '../../html.js';
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { serverSaid } from '../../server-text.js';
 import { showConfirmToast, showToast } from '../../toast.js';
+
+await loadTexts('bootenv');
 
 const DLG_ID = 'machine-boot-envs-dialog';
 

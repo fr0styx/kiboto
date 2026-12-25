@@ -185,6 +185,31 @@ export const PARTS = {
   phrules: ['src/components/photos-app/rules.js'],
   // what each place in Add a desktop shortcut is for (later-shortcuts): loaded when the dialog first opens
   dskdesc: ['src/components/desktop-shortcut-words.js'],
+  // first-run setup wizard (loaded on demand from setup-wizard-gate.js)
+  setup: ['src/components/setup-wizard.js', 'src/windows/setup-wizard.html'],
+  // management / settings cards and dialogs shared across windows or loaded lazily
+  mgmtha: ['src/components/management/ha-card.js'],
+  bootenv: ['src/components/management/boot-envs-dialog.js'],
+  kibset: ['src/components/kib-settings.js'],
+  desksync: ['src/components/desktop-sync.js'],
+  mediapool: ['src/components/media-pools.js'],
+  poolenc: ['src/components/pool-encryption.js'],
+  appacc: ['src/components/app-access.js'],
+  dmgfiles: ['src/components/damaged-files.js'],
+  phimp: ['src/components/photo-import.js'],
+  wallpane: ['src/components/wallpaper-pane.js'],
+  remacc: ['src/components/remote-access.js'],
+  users: ['src/components/users.js'],
+  fprev: ['src/components/file-preview-modal.js'],
+  chassis: ['src/components/chassis-visualizer.js'],
+  mgmtai: ['src/components/management/ai.js'],
+  mgmtnet: ['src/components/management/network.js'],
+  mgmtsys: ['src/components/management/system.js'],
+  mgmtover: ['src/components/management/overview.js'],
+  settingsm: ['src/components/settings.js'],
+  snapbr: ['src/components/snapshot-browser.js'],
+  cattrust: ['src/components/catalog-trust.js'],
+  myact: ['src/components/my-activity.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

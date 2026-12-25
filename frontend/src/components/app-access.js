@@ -14,13 +14,15 @@
 import '../styles/app-access-lazy.css';
 import { api } from '../api.js';
 import { html } from '../html.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { escapeHtml, copyText } from '../utils.js';
 import { showToast } from '../toast.js';
 import { serverSaid } from '../server-text.js';
 import { choicesOf, teamOf, whoFieldHtml, whoLine, whoOf, wireWho } from './app-access-who.js';
 import { sheetHeadHtml, wireSheetX } from './sheet-head.js';
 import { addressError, addressHtml, addressUrl, mayName, readAddress } from './app-address.js';
+
+await loadTexts('appacc');
 
 export const MODES = ['home', 'private', 'public'];
 

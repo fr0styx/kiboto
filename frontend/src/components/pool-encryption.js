@@ -8,8 +8,10 @@
 import { api } from '../api.js';
 import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { showToast } from '../toast.js';
+
+await loadTexts('poolenc');
 
 /** Shows a modal <dialog> cleanly (falling back to open attribute under jsdom). */
 function showDialog(dlg) {

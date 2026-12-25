@@ -12,7 +12,7 @@ import { HARDWARE_READ, whenAllowed } from '../route-access.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { applyDesktopTheme, applyLcdTheme, setScreenLayoutStyle, hexToRgb, getContrastRatio } from './dashboard.js';
 import { fitMiniPreviewScale, syncMiniPreviewTelemetry } from './mini-preview.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { formatDateTime, formatFixed } from '../format.js';
 import { escapeHtml, copyTextToClipboard } from '../utils.js';
 import { showToast, showActionToast, showPromptToast, showConfirmToast, showDangerConfirm } from '../toast.js';
@@ -39,6 +39,8 @@ import {
   saveLookToAccount,
   storeLook,
 } from '../look.js';
+
+await loadTexts('settingsm');
 
 const $ = (id) => document.getElementById(id);
 

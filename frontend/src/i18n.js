@@ -19,7 +19,7 @@ export const SUPPORTED_LANGUAGES = [
 // The other languages come in parts (langsplit-a, frontend/scripts/locale-parts.mjs): their sign-in
 // words, the shell's words after sign-in (LOADERS), and each app window's words when it opens (loadTexts).
 const LOADERS = {
-  en: () => import('./locales/en.js'),
+  en: () => import('virtual:locale-part/en-shared'),
   de: () => import('virtual:locale-part/de-shared'),
   zh: () => import('virtual:locale-part/zh-shared'),
   fr: () => import('virtual:locale-part/fr-shared'),
@@ -65,8 +65,8 @@ let _wantLang = 'en';
 /** Adds words to a language: its parts arrive in any order and hold different keys. */
 function _add(lang, words) {
   if (lang === 'en' && !TRANSLATIONS.en) _enBoot = { ...(_enBoot || {}), ...words };
-  else if (lang !== 'en') {
-    if (!TRANSLATIONS[lang]) _partial[lang] = true;
+  else {
+    if (lang !== 'en' && !TRANSLATIONS[lang]) _partial[lang] = true;
     TRANSLATIONS[lang] = { ...(TRANSLATIONS[lang] || {}), ...words };
   }
 }
@@ -96,7 +96,7 @@ export function loadLanguage(lang) {
     _loading[lang] = Promise.all([LOADERS[lang](), lang === 'en' || loadSignIn(lang)])
       .then(([mod, signin]) => {
         if (!signin) throw new Error('the sign-in words are missing');
-        if (lang === 'en') TRANSLATIONS.en = mod.default;
+        if (lang === 'en') TRANSLATIONS.en = { ...(_enBoot || {}), ...(TRANSLATIONS.en || {}), ...mod.default };
         else _add(lang, mod.default);
         delete _partial[lang];
         return true;
@@ -130,7 +130,7 @@ function loadSignIn(lang) {
 
 /** One window's words in one language (once); false when they could not be loaded. */
 function _loadPart(lang, part, list = loadPartList) {
-  const id = `${lang}-${part}`;
+  const id = lang === 'en' && (TRANSLATIONS.en || _hadNonEnglish) ? `en-full-${part}` : `${lang}-${part}`;
   if (!_parts[id]) {
     _parts[id] = list()
       .then((m) => m.PARTS[id]?.())
@@ -263,9 +263,11 @@ function _whenIdle(fn) {
 
 function _fetchEnglishForMisses() {
   if (_englishForMisses) return;
-  _englishForMisses = loadLanguage('en').then((ok) => {
-    if (ok && typeof document !== 'undefined') applyTranslations();
-  });
+  _englishForMisses = loadLanguage('en')
+    .then((ok) => (ok ? Promise.all([..._wanted].map((part) => _loadPart('en', part))).then(() => true) : false))
+    .then((ok) => {
+      if (ok && typeof document !== 'undefined') applyTranslations();
+    });
 }
 
 let _currentLang = 'en';

@@ -12,10 +12,12 @@
 import { api } from '../api.js';
 import { html, raw } from '../html.js';
 import { formatBytes, formatDateTime, formatNumber } from '../format.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { placesFrom } from './fm-places.js';
 import '../styles/photo-import-lazy.css';
+
+await loadTexts('phimp');
 
 const ID = 'modal-photo-import';
 const svg = (d, cls = 'phi-ic') =>

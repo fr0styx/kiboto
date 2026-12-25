@@ -15,7 +15,8 @@ vi.mock('../components/file-manager.js', () => ({
 }));
 
 const { api } = await import('../api.js');
-const { t } = await import('../i18n.js');
+const { loadTexts, t } = await import('../i18n.js');
+await loadTexts('fprev');
 const toast = await import('../toast.js');
 const fm = await import('../components/file-manager.js');
 const { attachPictureGestures } = await import('../components/image-viewer/gestures.js');

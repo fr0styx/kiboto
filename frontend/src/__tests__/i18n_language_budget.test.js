@@ -7,7 +7,7 @@ import { collectLocaleParts, partSource } from '../../scripts/build-en-boot.mjs'
 // first load); these had none. Each is held at the size of the whole language on 15 Dec 2026 (rounded up
 // to the next 10 kB); since then each window brings its own words (langsplit-a, budgets in
 // i18n_locale_parts.test.js), so what loads after sign-in is the shell's part, measured as the browser gets it.
-const BUDGET = { de: 270_000, fr: 270_000, es: 260_000, zh: 250_000 };
+const BUDGET = { en: 140_000, de: 150_000, fr: 150_000, es: 145_000, zh: 140_000 };
 
 describe('the languages loaded after sign-in stay within their budget', () => {
   for (const [lang, most] of Object.entries(BUDGET)) {
