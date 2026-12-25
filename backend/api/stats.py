@@ -1,7 +1,7 @@
 import asyncio
 import contextlib
 import json
-import os
+import zlib
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -58,9 +58,13 @@ def family_view(data: dict[str, Any]) -> dict[str, Any]:
     """The part of a stats payload (full or delta) a kid or guest may see."""
     out: dict[str, Any] = {k: data[k] for k in _FAMILY_KEYS if k in data}
     if isinstance(data.get("storage"), dict):
-        out["storage"] = {k: data["storage"][k] for k in _FAMILY_STORAGE if k in data["storage"]}
+        stor = {k: data["storage"][k] for k in _FAMILY_STORAGE if k in data["storage"]}
+        if stor:
+            out["storage"] = stor
     if isinstance(data.get("system"), dict):
-        out["system"] = {k: data["system"][k] for k in _FAMILY_SYSTEM if k in data["system"]}
+        sys_part = {k: data["system"][k] for k in _FAMILY_SYSTEM if k in data["system"]}
+        if sys_part:
+            out["system"] = sys_part
     if isinstance(data.get("remotes_event"), dict):
         # Only the signal that mounts changed, so the file manager refreshes
         out["remotes_event"] = {"timestamp": data["remotes_event"].get("timestamp")}
@@ -70,22 +74,25 @@ def family_view(data: dict[str, Any]) -> dict[str, Any]:
 # ADR 0010: the list of apps (names, images, ports) is for people who may see the apps; everyone
 # else with the system view (a Family member, a Viewer of storage or backups) gets counts only, from
 # /docker/summary. The stream and /stats used to hand them the whole `docker` list.
+_APPS_KEYS = ("docker", "docker_tel")
+
+
 def sees_apps(principal: AuthenticatedPrincipal) -> bool:
     return principal.is_system or principal.has_any_scope("containers:read", "containers:manage")
 
 
 def without_apps(data: dict[str, Any]) -> dict[str, Any]:
-    """A stats payload (full or delta) without the list of apps."""
-    return {k: v for k, v in data.items() if k != "docker"}
+    """A stats payload (full or delta) without the list of apps or their live telemetry."""
+    return {k: v for k, v in data.items() if k not in _APPS_KEYS}
 
 
 _last_noapps: tuple[str, str | None] = ("", None)
 
 
 def noapps_payload(payload: str) -> str | None:
-    """One SSE frame without the list of apps; None when the list was all it carried."""
+    """One SSE frame without the list of apps or their telemetry; None when that was all it carried."""
     global _last_noapps
-    if not payload.startswith("data: ") or '"docker"' not in payload:
+    if not payload.startswith("data: ") or ('"docker"' not in payload and '"docker_tel"' not in payload):
         return payload
     if _last_noapps[0] == payload:
         return _last_noapps[1]
@@ -121,6 +128,28 @@ def family_payload(payload: str) -> str | None:
     return out
 
 
+def _wants_stream_gzip(request: Request) -> bool:
+    if request.query_params.get("raw") == "1":
+        return False
+    accept = request.headers.get("accept-encoding") or request.headers.get("Accept-Encoding") or ""
+    if "gzip" not in accept.lower():
+        return False
+    for part in accept.split(","):
+        tokens = [t.strip().lower() for t in part.split(";") if t.strip()]
+        if not tokens or tokens[0] != "gzip":
+            continue
+        q = 1.0
+        for param in tokens[1:]:
+            if param.startswith("q="):
+                try:
+                    q = float(param[2:].strip())
+                except ValueError:
+                    q = 0.0
+        if q > 0.0:
+            return True
+    return False
+
+
 @router.get("/stats")
 def get_stats(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     data = collect()
@@ -149,7 +178,9 @@ async def stats_stream(request: Request, principal: AuthenticatedPrincipal = Dep
         initial = await asyncio.to_thread(collect)
     full = sees_full_stats(principal)
     apps = sees_apps(principal)
-    q = await broadcaster.subscribe(initial)
+    version = 2 if request.query_params.get("v") == "2" else 1
+    use_gzip = _wants_stream_gzip(request)
+    q = await broadcaster.subscribe(initial, version=version)
     from backend.auth import extract_token, is_internal_token
     from backend.hardware import docker_stats
 
@@ -157,6 +188,14 @@ async def stats_stream(request: Request, principal: AuthenticatedPrincipal = Dep
     is_viewer = not is_internal_token(extract_token(request))
     if is_viewer:
         docker_stats.viewer_joined()
+
+    comp = zlib.compressobj(level=4, method=zlib.DEFLATED, wbits=31) if use_gzip else None
+
+    def _emit(text: str) -> str | bytes:
+        if comp is None:
+            return text
+        raw = text.encode("utf-8")
+        return comp.compress(raw) + comp.flush(zlib.Z_SYNC_FLUSH)
 
     async def event_generator():
         try:
@@ -174,22 +213,31 @@ async def stats_stream(request: Request, principal: AuthenticatedPrincipal = Dep
                         payload = noapps_payload(payload)
                     if payload is None:
                         continue
-                    yield payload
+                    yield _emit(payload)
                 except TimeoutError:
-                    yield ": keepalive\n\n"
+                    yield _emit(": keepalive\n\n")
+            if comp is not None:
+                tail = comp.flush(zlib.Z_FINISH)
+                if tail:
+                    yield tail
         finally:
             if is_viewer:
                 docker_stats.viewer_left()
             await broadcaster.unsubscribe(q)
 
+    headers = {
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+        "Vary": "Accept-Encoding",
+    }
+    if use_gzip:
+        headers["Content-Encoding"] = "gzip"
+
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        headers=headers,
     )
 
 

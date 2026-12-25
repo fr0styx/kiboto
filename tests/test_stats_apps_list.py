@@ -90,3 +90,60 @@ def test_the_stream_gives_the_list_only_to_app_readers(monkeypatch):
     assert "docker" not in adult and adult["ip"] == "192.0.2.10"
     admin = _first_frame(monkeypatch, AuthenticatedPrincipal(scopes=["*"]))
     assert admin["docker"] == APPS
+
+
+def test_noapps_strips_docker_tel_too():
+    tel_only = 'data: {"docker_tel": {"c1": {"cpu_pct": 4.2, "mem_used": 100}}}\n\n'
+    assert stats_api.noapps_payload(tel_only) is None
+
+    mixed = 'data: {"docker_tel": {"c1": {"cpu_pct": 4.2}}, "cpu": {"util": 12}}\n\n'
+    out = stats_api.noapps_payload(mixed)
+    assert out is not None
+    body = json.loads(out[6:])
+    assert "docker_tel" not in body and body == {"cpu": {"util": 12}}
+
+    assert "docker_tel" not in stats_api.without_apps({"docker_tel": {"c1": {}}, "ip": "192.0.2.10"})
+
+
+def test_the_stream_strips_docker_tel_for_non_app_readers(monkeypatch):
+    from backend.services.broadcaster import StatsBroadcaster
+
+    class _Req:
+        query_params: dict = {"v": "2"}
+        headers: dict = {}
+        cookies: dict = {}
+
+        async def is_disconnected(self):
+            return False
+
+    b = StatsBroadcaster()
+    monkeypatch.setattr(stats_api, "broadcaster", b)
+    monkeypatch.setattr(stats_api.Z_STATE, "cached_stats", dict(FULL))
+    monkeypatch.setattr(stats_api.Z_STATE, "shutting_down", False)
+
+    orig_subscribe = b.subscribe
+
+    async def subscribe_with_tel(initial_data=None, version=1):
+        q = await orig_subscribe(initial_data, version=version)
+        await q.put('data: {"docker_tel": {"c1": {"cpu_pct": 9.1}}}\n\n')
+        await q.put('data: {"docker_tel": {"c1": {"cpu_pct": 9.5}}, "cpu": {"util": 15}}\n\n')
+        await q.put(None)
+        return q
+
+    monkeypatch.setattr(b, "subscribe", subscribe_with_tel)
+
+    async def collect_frames(principal):
+        resp = await stats_api.stats_stream(_Req(), principal)
+        frames = []
+        async for chunk in resp.body_iterator:
+            frames.append(json.loads(chunk[6:]))
+        return frames
+
+    adult_frames = asyncio.run(collect_frames(AuthenticatedPrincipal(scopes=["system:view", "shares:read"])))
+    assert len(adult_frames) == 2
+    assert "docker" not in adult_frames[0] and "docker_tel" not in adult_frames[0]
+    assert adult_frames[1] == {"cpu": {"util": 15}}
+
+    admin_frames = asyncio.run(collect_frames(AuthenticatedPrincipal(scopes=["*"])))
+    assert len(admin_frames) == 3
+    assert admin_frames[1] == {"docker_tel": {"c1": {"cpu_pct": 9.1}}}

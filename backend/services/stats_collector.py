@@ -105,7 +105,8 @@ def _async_notify(**kwargs):
         logger.warning("[NOTIFY] Failed to queue async notification: %s", e)
 
 
-_delta_encoder = StatsDeltaEncoder()
+_delta_encoder = StatsDeltaEncoder(version=1)
+_delta_encoder_v2 = StatsDeltaEncoder(version=2)
 
 CPU_REARM_C = 5
 # What was alerted and is still going on: a hot CPU or a stalled fan alerts once per crossing, not on
@@ -634,9 +635,26 @@ def _publish(data, disks, fans, net, now):
     # listening there is nothing to compare against: the next listener starts from a full
     # snapshot, so the encoder starts over too (PERF-20)
     if broadcaster.get_subscriber_count():
-        broadcaster.broadcast(_delta_encoder.encode(data), full_data=data)
+        has_v1 = broadcaster.has_subscribers(1)
+        has_v2 = broadcaster.has_subscribers(2)
+        v1_delta = _delta_encoder.encode(data) if has_v1 else None
+        if not has_v1:
+            _delta_encoder.reset()
+        v2_delta = _delta_encoder_v2.encode(data) if has_v2 else None
+        if not has_v2:
+            _delta_encoder_v2.reset()
+        if has_v1 and not has_v2:
+            if v1_delta:
+                broadcaster.broadcast(v1_delta, full_data=data)
+            else:
+                broadcaster.update_snapshot(data)
+        elif v1_delta or v2_delta:
+            broadcaster.broadcast_versioned(v1_data=v1_delta, v2_data=v2_delta, full_data=data)
+        else:
+            broadcaster.update_snapshot(data)
     else:
         _delta_encoder.reset()
+        _delta_encoder_v2.reset()
         broadcaster.broadcast(data, full_data=data)
 
     now_ts = int(time.time())

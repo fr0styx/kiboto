@@ -69,6 +69,8 @@ export function fastEqual(a, b) {
 // The server sends container CPU/RAM/network changes as a compact `docker_tel`
 // map ({ id: { field: value } }) instead of the full list (backend/services/stats_delta.py).
 // Fold it into the container list we already hold; only changed containers get new objects.
+// Append live cpu_pct/mem_pct ticks to rolling sparkline arrays locally so the wire stays small.
+export const DOCKER_HISTORY_CAP = 30;
 export function mergeDockerTelemetry(s, current) {
   if (!s || !s.docker_tel) return s;
   const { docker_tel: tel, ...rest } = s;
@@ -77,8 +79,57 @@ export function mergeDockerTelemetry(s, current) {
     : current && Array.isArray(current.docker)
       ? current.docker
       : null;
-  if (base) rest.docker = base.map((c) => (c && tel[c.id] ? { ...c, ...tel[c.id] } : c));
+  if (base) {
+    rest.docker = base.map((c) => {
+      if (!c || !tel[c.id]) return c;
+      const patch = tel[c.id];
+      const next = { ...c, ...patch };
+      if (Array.isArray(c.cpu_history) && typeof patch.cpu_pct === 'number') {
+        next.cpu_history = [...c.cpu_history, patch.cpu_pct].slice(-DOCKER_HISTORY_CAP);
+      }
+      if (Array.isArray(c.mem_history) && typeof patch.mem_pct === 'number') {
+        next.mem_history = [...c.mem_history, patch.mem_pct].slice(-DOCKER_HISTORY_CAP);
+      }
+      return next;
+    });
+  }
   return rest;
+}
+
+// Compact disk telemetry updates arrive as `disks_tel` ({ dev: { field: value } }) on SSE v2.
+// Fold them into the held disk list; only disks whose live fields moved get new objects.
+export function mergeDiskTelemetry(s, current) {
+  if (!s || !s.disks_tel) return s;
+  const { disks_tel: tel, ...rest } = s;
+  const base = Array.isArray(rest.disks) ? rest.disks : current && Array.isArray(current.disks) ? current.disks : null;
+  if (base) rest.disks = base.map((d) => (d && d.dev && tel[d.dev] ? { ...d, ...tel[d.dev] } : d));
+  return rest;
+}
+
+// High-churn nested stat objects arrive as partial dicts on SSE v2 deltas (only changed keys).
+// Shallow-merge them into the held dict on deltas, while replacing wholesale on full snapshots.
+export const NESTED_MERGE_KEYS = ['cpu', 'mem', 'net', 'fan_control', 'gpu', 'npu', 'ups', 'system', 'docker_state'];
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function isFullStatsSnapshot(s) {
+  return Boolean(s && 'name' in s && 'status' in s && ('hardware' in s || 'peripherals' in s || 'chassis' in s));
+}
+
+export function mergeNestedStats(s, current) {
+  if (!s || !current || isFullStatsSnapshot(s)) return s;
+  let copy = null;
+  for (const key of NESTED_MERGE_KEYS) {
+    const incoming = s[key];
+    const existing = current[key];
+    if (isPlainObject(incoming) && isPlainObject(existing)) {
+      if (!copy) copy = { ...s };
+      copy[key] = { ...existing, ...incoming };
+    }
+  }
+  return copy || s;
 }
 
 // New and changed event-log entries arrive as `events_new` (SET-13); fold them into the list by
@@ -160,7 +211,10 @@ export const state = {
 
   setStats(s) {
     if (!s) return false;
-    s = mergeNewEvents(mergeDockerTelemetry(s, this.latestStats), this.latestStats);
+    s = mergeNestedStats(
+      mergeDiskTelemetry(mergeNewEvents(mergeDockerTelemetry(s, this.latestStats), this.latestStats), this.latestStats),
+      this.latestStats
+    );
     if (!this.latestStats) {
       this.latestStats = s;
       KibotoEventBus.emit('stats:updated', this.latestStats);

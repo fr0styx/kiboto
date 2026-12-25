@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { state, mergeDockerTelemetry } from '../state.js';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { state, mergeDockerTelemetry, mergeDiskTelemetry, mergeNestedStats, DOCKER_HISTORY_CAP } from '../state.js';
 import { statsView } from '../components/dashboard.js';
 
 const container = (id, extra = {}) => ({
@@ -12,11 +12,27 @@ const container = (id, extra = {}) => ({
   ...extra,
 });
 
+const disk = (dev, extra = {}) => ({
+  dev,
+  name: dev,
+  temp: 36,
+  active: false,
+  standby: false,
+  health: 'ok',
+  role: 'data',
+  ...extra,
+});
+
 const fullTick = () => ({
-  cpu: { util: 5, temp: 40 },
-  mem: { pct: 30 },
+  cpu: { util: 5, temp: 40, model: 'Core', cores: 8 },
+  mem: { pct: 30, used_gb: 12, total_gb: 40 },
+  net: { rx: '0 B/s', tx: '0 B/s', rx_rate: 0, tx_rate: 0, iface: 'combined' },
+  gpu: { present: true, model: 'Arc', util_pct: 10, inference_active: true },
+  system: { hostname: 'nas', uptime_str: '2d', kernel: '6.12' },
+  docker_state: { available: true, answering: true, as_of: 1000, stale: false },
   layout: { version: 1 },
   events: [{ ts: 1, msg: 'boot' }],
+  disks: [disk('sda'), disk('sdb')],
   docker: [container('a'), container('b')],
 });
 
@@ -31,8 +47,35 @@ describe('SSE live-stats deltas', () => {
     expect(merged.docker_tel).toBeUndefined();
     expect(merged.docker[0].cpu_pct).toBe(7.5);
     expect(merged.docker[0].name).toBe('app-a');
+    expect(merged.docker[0].cpu_history).toBeUndefined();
     expect(merged.docker[1]).toBe(current.docker[1]);
     expect(merged.docker[0]).not.toBe(current.docker[0]);
+  });
+
+  it('mergeDockerTelemetry appends cpu_pct/mem_pct to history arrays and caps at 30 entries', () => {
+    const fullHist = Array.from({ length: DOCKER_HISTORY_CAP }, (_, i) => i + 1);
+    const current = {
+      docker: [
+        container('a', { cpu_history: fullHist, mem_history: [10, 20] }),
+        container('b', { cpu_history: [], mem_history: [] }),
+      ],
+    };
+    const merged = mergeDockerTelemetry(
+      {
+        docker_tel: {
+          a: { cpu_pct: 99.5, mem_pct: 33.2 },
+          b: { status: 'Up 4 hours' },
+        },
+      },
+      current
+    );
+    expect(merged.docker[0].cpu_history).toHaveLength(DOCKER_HISTORY_CAP);
+    expect(merged.docker[0].cpu_history[0]).toBe(2);
+    expect(merged.docker[0].cpu_history[DOCKER_HISTORY_CAP - 1]).toBe(99.5);
+    expect(merged.docker[0].mem_history).toEqual([10, 20, 33.2]);
+    // Status-only update leaves history references intact
+    expect(merged.docker[1].cpu_history).toBe(current.docker[1].cpu_history);
+    expect(merged.docker[1].mem_history).toBe(current.docker[1].mem_history);
   });
 
   it('mergeDockerTelemetry leaves messages without docker_tel untouched', () => {
@@ -40,31 +83,77 @@ describe('SSE live-stats deltas', () => {
     expect(mergeDockerTelemetry(msg, null)).toBe(msg);
   });
 
-  it('setStats keeps omitted keys and applies container deltas', () => {
-    state.setStats(fullTick());
-    state.setStats({ cpu: { util: 9, temp: 40 } });
-    state.setStats({ docker_tel: { b: { mem_used: 250, status: 'Up 4 hours' } } });
+  it('mergeDiskTelemetry folds compact disk updates keyed by dev and preserves unchanged references', () => {
+    const current = { disks: [disk('sda'), disk('sdb')] };
+    const merged = mergeDiskTelemetry({ disks_tel: { sda: { active: true, temp: 39 } } }, current);
+    expect(merged.disks_tel).toBeUndefined();
+    expect(merged.disks[0]).toMatchObject({ dev: 'sda', active: true, temp: 39, role: 'data' });
+    expect(merged.disks[1]).toBe(current.disks[1]);
+    expect(merged.disks[0]).not.toBe(current.disks[0]);
 
-    expect(state.latestStats.cpu.util).toBe(9);
+    const standby = mergeDiskTelemetry(
+      { disks_tel: { sda: { temp: null, standby: true, health: 'standby' } } },
+      merged
+    );
+    expect(standby.disks[0]).toMatchObject({ dev: 'sda', temp: null, standby: true, health: 'standby' });
+  });
+
+  it('mergeNestedStats shallow-merges partial nested stat dicts on deltas and replaces on full snapshots', () => {
+    state.setStats(fullTick());
+
+    // Partial delta updates only cpu.util and clears gpu.inference_active without dropping static fields
+    expect(state.setStats({ cpu: { util: 14 }, gpu: { inference_active: null }, net: { rx_rate: 1200 } })).toBe(true);
+    expect(state.latestStats.cpu).toEqual({ util: 14, temp: 40, model: 'Core', cores: 8 });
+    expect(state.latestStats.gpu).toEqual({ present: true, model: 'Arc', util_pct: 10, inference_active: null });
+    expect(state.latestStats.net).toEqual({ rx: '0 B/s', tx: '0 B/s', rx_rate: 1200, tx_rate: 0, iface: 'combined' });
+
+    // Identical partial delta produces no change event
+    expect(state.setStats({ cpu: { util: 14 } })).toBe(false);
+
+    // Full snapshot (with name + status + hardware) replaces nested dicts wholesale
+    const snapshot = {
+      name: 'nas',
+      status: '2 OK',
+      hardware: { has_lcd: false },
+      cpu: { util: 2, temp: 35 },
+      gpu: { present: false },
+    };
+    expect(mergeNestedStats(snapshot, state.latestStats)).toBe(snapshot);
+    expect(state.setStats(snapshot)).toBe(true);
+    expect(state.latestStats.cpu).toEqual({ util: 2, temp: 35 });
+    expect(state.latestStats.gpu).toEqual({ present: false });
+  });
+
+  it('setStats keeps omitted keys and applies container and disk deltas', () => {
+    state.setStats(fullTick());
+    state.setStats({ cpu: { util: 9 } });
+    state.setStats({ docker_tel: { b: { mem_used: 250, status: 'Up 4 hours' } } });
+    state.setStats({ disks_tel: { sdb: { active: true, temp: 38 } } });
+
+    expect(state.latestStats.cpu).toEqual({ util: 9, temp: 40, model: 'Core', cores: 8 });
     expect(state.latestStats.mem.pct).toBe(30);
     expect(state.latestStats.layout.version).toBe(1);
     expect(state.latestStats.docker_tel).toBeUndefined();
+    expect(state.latestStats.disks_tel).toBeUndefined();
     expect(state.latestStats.docker[1]).toMatchObject({ id: 'b', mem_used: 250, status: 'Up 4 hours', name: 'app-b' });
     expect(state.latestStats.docker[0].mem_used).toBe(100);
+    expect(state.latestStats.disks[1]).toMatchObject({ dev: 'sdb', active: true, temp: 38 });
+    expect(state.latestStats.disks[0].active).toBe(false);
   });
 
-  it('a full docker list replaces the held list (structural change)', () => {
+  it('a full docker or disks list replaces the held list (structural change)', () => {
     state.setStats(fullTick());
-    state.setStats({ docker: [container('c')] });
+    state.setStats({ docker: [container('c')], disks: [disk('nvme0n1')] });
     expect(state.latestStats.docker.map((c) => c.id)).toEqual(['c']);
+    expect(state.latestStats.disks.map((d) => d.dev)).toEqual(['nvme0n1']);
   });
 
   it('statsView gives renderers full stats, with docker/events only when they changed', () => {
     state.setStats(fullTick());
-    const raw = { cpu: { util: 9, temp: 40 } };
+    const raw = { cpu: { util: 9 } };
     state.setStats(raw);
     const view = statsView(raw);
-    expect(view.cpu.util).toBe(9);
+    expect(view.cpu).toEqual({ util: 9, temp: 40, model: 'Core', cores: 8 });
     expect(view.mem.pct).toBe(30);
     expect(view.layout.version).toBe(1);
     expect('docker' in view).toBe(false);
@@ -83,5 +172,112 @@ describe('SSE live-stats deltas', () => {
     const view = statsView(full);
     expect(view.docker.length).toBe(2);
     expect(view.events.length).toBe(1);
+  });
+});
+
+describe('main.js SSE v2 URL, hidden-tab tick guard, and LCD poll removal', () => {
+  it('connects SSE with v=2, skips tick() when tab is hidden, and does not poll /api/lcd_status every 10s', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    const sseUrls = [];
+    class FakeEventSource {
+      constructor(url) {
+        this.url = url;
+        sseUrls.push(url);
+        this.close = vi.fn();
+      }
+    }
+    vi.stubGlobal('EventSource', FakeEventSource);
+    document.documentElement.className = 'has-auth-session';
+    document.body.className = '';
+    document.body.innerHTML =
+      '<header class="suite-navbar"><span id="lcd-renderer-badge"></span>' +
+      '<button id="topbar-security-pill" class="hidden"><span id="topbar-security-count"></span></button></header>' +
+      '<div id="desktop-widgets-container"></div>' +
+      '<div id="login-overlay"><input id="login-username"><input id="login-password"><button id="login-btn"></button></div>';
+
+    const fetched = [];
+    vi.spyOn(window, 'fetch').mockImplementation((url) => {
+      const u = String(url);
+      fetched.push(u);
+      if (u.includes('/api/lcd_status')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ enabled: true, fb_present: true, active: true, fps: 5, power: true, screen_off: false }),
+            {
+              status: 200,
+            }
+          )
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, files: [] }), { status: 200 }));
+    });
+
+    const origHidden = Object.getOwnPropertyDescriptor(document, 'hidden');
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+
+    try {
+      const { auth } = await import('../api.js');
+      const { setCurrentUser } = await import('../components/session.js');
+      const mainMod = await import('../main.js');
+      const { KibotoEventBus } = await import('../event-bus.js');
+
+      auth.setToken('tok-v2');
+      setCurrentUser({
+        username: 'admin',
+        role_id: 'admin',
+        is_admin: true,
+        scopes: ['system:config', 'hardware:read'],
+      });
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      await vi.advanceTimersByTimeAsync(100);
+
+      // SSE URL requests protocol v2
+      expect(sseUrls.length).toBeGreaterThanOrEqual(1);
+      expect(sseUrls[sseUrls.length - 1]).toContain('v=2');
+
+      // Initial boot fetched /api/lcd_status once; advancing 35s must NOT trigger periodic 10s polls
+      const lcdBefore = fetched.filter((u) => u.includes('/api/lcd_status')).length;
+      expect(lcdBefore).toBe(1);
+      await vi.advanceTimersByTimeAsync(35000);
+      const lcdAfter = fetched.filter((u) => u.includes('/api/lcd_status')).length;
+      expect(lcdAfter).toBe(lcdBefore);
+
+      // SSE lcd.asleep transition updates the header badge without polling
+      const badge = document.getElementById('lcd-renderer-badge');
+      KibotoEventBus.emit('stats:updated', { lcd: { asleep: true } });
+      await vi.advanceTimersByTimeAsync(20);
+      expect(badge.className).toContain('lcd-status-disabled');
+      KibotoEventBus.emit('stats:updated', { lcd: { asleep: false } });
+      await vi.advanceTimersByTimeAsync(20);
+      expect(badge.className).toContain('lcd-status-active');
+
+      // Hidden tab guards fallback tick() from polling /api/stats
+      hidden = true;
+      const statsBefore = fetched.filter((u) => u.includes('/api/stats')).length;
+      await mainMod.tick();
+      expect(fetched.filter((u) => u.includes('/api/stats')).length).toBe(statsBefore);
+
+      mainMod.stopSSE();
+      auth.clearToken();
+    } finally {
+      if (origHidden) Object.defineProperty(document, 'hidden', origHidden);
+      else delete document.hidden;
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+});
+
+describe('phone-shell net rate compatibility', () => {
+  it('renders rx_rate/tx_rate when rx_bytes_sec/tx_bytes_sec are omitted on SSE v2', async () => {
+    const { updateStatus } = await import('../components/phone-shell.js');
+    const box = document.createElement('div');
+    box.innerHTML = '<span data-phone-stat="net"></span>';
+    updateStatus({ net: { rx_rate: 2097152, tx_rate: 4096 } }, box);
+    const text = box.querySelector('[data-phone-stat="net"]').textContent;
+    expect(text).toContain('MB/s');
+    expect(text).toContain('KB/s');
   });
 });
