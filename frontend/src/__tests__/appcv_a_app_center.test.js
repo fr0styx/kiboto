@@ -55,7 +55,7 @@ beforeEach(() => {
   store._resetStoreForTesting();
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     const u = String(url);
-    if (u === '/api/docker/catalog') return { templates: APPS };
+    if (u === '/api/docker/catalog' || u === '/api/docker/catalog?view=summary') return { templates: APPS };
     if (u.startsWith('/api/docker/containers')) return containers;
     if (u.startsWith('/api/docker/updates/status')) return updates;
     if (u.startsWith('/api/docker/status')) return { available: true, answering: true };

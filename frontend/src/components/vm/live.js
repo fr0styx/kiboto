@@ -139,6 +139,6 @@ export function refreshShots(root) {
         img.hidden = true;
       });
     }
-    img.src = signedUrl(`/api/vms/${encodeURIComponent(id)}/screenshot?t=${Date.now()}`);
+    img.src = signedUrl(`/api/vms/${encodeURIComponent(id)}/screenshot?w=480&fmt=webp&t=${Date.now()}`);
   });
 }

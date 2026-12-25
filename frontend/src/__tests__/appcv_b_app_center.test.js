@@ -292,7 +292,7 @@ describe('Installed: the panel from a row, and the banner', () => {
       if (u.startsWith('/api/docker/containers')) return containers;
       if (u.startsWith('/api/docker/status')) return { available: true, answering: true };
       if (u === '/api/docker/updates/policies') return { default: 'notify' };
-      if (u === '/api/docker/catalog') return { templates: [] };
+      if (u === '/api/docker/catalog' || u === '/api/docker/catalog?view=summary') return { templates: [] };
       return [];
     });
   });

@@ -141,6 +141,53 @@ let _focusMode = false;
 let _importTargetNbId = '';
 let _overviewSeq = 0;
 let _panelSeq = 0;
+let _bodySeq = 0;
+/** @type {Map<string, string>} */
+const _noteBodies = new Map();
+
+function rememberNoteBody(note) {
+  if (!note || note.locked || typeof note.body !== 'string' || !note.id) return;
+  const key = `${note.id}:${note.etag || ''}`;
+  if (_noteBodies.size >= 200) {
+    const oldest = _noteBodies.keys().next().value;
+    if (oldest !== undefined) _noteBodies.delete(oldest);
+  }
+  _noteBodies.set(key, note.body);
+}
+
+/** Returns true if a summary note needs an async GET /api/notes/{id} to load its Markdown body. */
+function hydrateCachedBody(note) {
+  if (!note || note.locked || !note.id) return false;
+  if (typeof note.body === 'string') {
+    rememberNoteBody(note);
+    return false;
+  }
+  const cacheKey = `${note.id}:${note.etag || ''}`;
+  if (_noteBodies.has(cacheKey)) {
+    note.body = _noteBodies.get(cacheKey) || '';
+    return false;
+  }
+  return true;
+}
+
+/** Ensures a summary note from `/api/notes/overview` has its full Markdown `body` before editing/previewing. */
+async function ensureNoteBody(note) {
+  if (!hydrateCachedBody(note)) return note;
+  const seq = ++_bodySeq;
+  try {
+    const res = await api.get(`/api/notes/${encodeURIComponent(note.id)}`);
+    if (!isOpen() || seq !== _bodySeq) return note;
+    const full = res?.note;
+    if (full && typeof full.body === 'string') {
+      note.body = full.body;
+      if (full.etag) note.etag = full.etag;
+      rememberNoteBody(note);
+    }
+  } catch {
+    // Keep empty body fallback if single-note fetch fails
+  }
+  return note;
+}
 /** @type {ReturnType<typeof setTimeout> | null} */
 let _saveTimer = null;
 /** @type {ReturnType<typeof setTimeout> | null} */
@@ -748,10 +795,20 @@ async function loadOverview({ preserveDraft = false, skipDetailRender = false } 
     }
     const stillThere = _selectedId ? list.find((n) => n.id === _selectedId) : null;
     if (stillThere) {
-      if (!preserveDraft || !_dirty) syncDraftFromNote(stillThere);
+      if (!preserveDraft || !_dirty) {
+        if (hydrateCachedBody(stillThere)) {
+          await ensureNoteBody(stillThere);
+          if (seq !== _overviewSeq || !isOpen()) return;
+        }
+        syncDraftFromNote(stillThere);
+      }
     } else if (list.length) {
       _selectedId = list[0].id;
       selectionChanged = _selectedId !== prevId;
+      if (hydrateCachedBody(list[0])) {
+        await ensureNoteBody(list[0]);
+        if (seq !== _overviewSeq || !isOpen()) return;
+      }
       syncDraftFromNote(list[0]);
       if (_drawer === 'history') void loadRevisions(_selectedId);
       if (_drawer === 'links') void loadNoteLinks(_selectedId);
@@ -1216,6 +1273,8 @@ async function openWikiNoteById(noteId) {
   _wikiAc = null;
   const inList = selectedNote();
   if (inList) {
+    await ensureNoteBody(inList);
+    if (!isOpen() || _selectedId !== noteId) return;
     syncDraftFromNote(inList);
     setPhoneStep('detail');
     if (_drawer === 'links') void loadNoteLinks(noteId, { drawerOnly: true });
@@ -1299,6 +1358,7 @@ async function saveDraftNow({ silent = false } = {}) {
           });
           if (!isOpen()) return true;
           const saved = res?.note;
+          if (saved) rememberNoteBody(saved);
           if (saved && _draft && _draft.id === saved.id) {
             _draft.etag = saved.etag;
             _draft.updated_at = saved.updated_at;
@@ -3842,6 +3902,8 @@ function bindWindowEvents(win) {
         if (_dirty && !(await saveDraftNow({ silent: true }))) return;
         _selectedId = id;
         const found = selectedNote();
+        await ensureNoteBody(found);
+        if (!isOpen() || _selectedId !== id) return;
         syncDraftFromNote(found);
         _revDiffId = null;
         _revDiff = null;
@@ -4323,6 +4385,8 @@ export function closeNotesApp(opts = {}) {
   _masterDetail = null;
   _overviewSeq += 1;
   _panelSeq += 1;
+  _bodySeq += 1;
+  _noteBodies.clear();
   _overview = null;
   _navMode = 'all';
   _activeNotebookId = '';
@@ -4452,6 +4516,8 @@ export async function openNotesApp(opts = null) {
       }
     }
     if (found) {
+      await ensureNoteBody(found);
+      if (!isOpen()) return;
       _selectedId = found.id;
       syncDraftFromNote(found);
       setPhoneStep('detail');

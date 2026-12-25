@@ -113,8 +113,14 @@ export function thumbUrl(p) {
  * `v` changes when the index makes the picture again (its new edge), so the browser does not keep
  * showing the older one it cached.
  */
-export const coverUrl = (/** @type {string|number} */ id, /** @type {string|number|undefined} */ v = '') => {
-  const q = query({ v: v || '', hdr: hdrScreen() ? 1 : '' });
+export const coverUrl = (
+  /** @type {string|number} */ id,
+  /** @type {string|number|undefined} */ v = '',
+  /** @type {number|string|undefined} */ w = undefined
+) => {
+  const isFaceCrop = typeof v === 'string' && v.includes(',');
+  const width = w !== undefined ? w || '' : isFaceCrop ? '' : 256;
+  const q = query({ v: v || '', w: width, hdr: hdrScreen() ? 1 : '' });
   return signedUrl(`/api/media/thumbnail/${enc(String(id))}${q ? `?${q}` : ''}`);
 };
 

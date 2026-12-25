@@ -371,6 +371,16 @@ def set_app_config_value(key: str, val: Any) -> None:
         logger.warning(f"[DB] Error saving app_config for {key}: {e}")
 
 
+def _compact_disks_for_history(disks: list) -> list[dict[str, Any]]:
+    """Projects full drive telemetry dicts down to the three chart fields (`name`, `temp`, `standby`)."""
+    out: list[dict[str, Any]] = []
+    for d in disks or []:
+        if not isinstance(d, dict) or not d.get("name"):
+            continue
+        out.append({"name": d["name"], "temp": d.get("temp"), "standby": bool(d.get("standby"))})
+    return out
+
+
 def log_metrics(
     ts: int,
     cpu_temp: float,
@@ -384,6 +394,8 @@ def log_metrics(
     disk_write_bytes_sec: float = 0.0,
 ):
     try:
+        disks_payload = json.dumps(_compact_disks_for_history(disks), separators=(",", ":"))
+        fans_payload = json.dumps(fans, separators=(",", ":"))
         with history_session() as conn:
             cols = _METRICS_COLS.get(DB_PATH)
             if cols is None:
@@ -400,8 +412,8 @@ def log_metrics(
                         cpu_temp,
                         cpu_util,
                         mem_pct,
-                        json.dumps(disks),
-                        json.dumps(fans),
+                        disks_payload,
+                        fans_payload,
                         float(net_rx_bytes_sec or 0.0),
                         float(net_tx_bytes_sec or 0.0),
                         float(disk_read_bytes_sec or 0.0),
@@ -411,7 +423,7 @@ def log_metrics(
             else:
                 conn.execute(
                     "INSERT INTO metrics (ts, cpu_temp, cpu_util, mem_pct, disks_json, fans_json) VALUES (?, ?, ?, ?, ?, ?)",
-                    (ts, cpu_temp, cpu_util, mem_pct, json.dumps(disks), json.dumps(fans)),
+                    (ts, cpu_temp, cpu_util, mem_pct, disks_payload, fans_payload),
                 )
             # Prune records older than 30 days (2,592,000 seconds) periodically (hourly)
             global _LAST_PRUNE_TS

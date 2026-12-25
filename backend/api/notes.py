@@ -113,14 +113,24 @@ async def get_notes_overview(
     tag: Annotated[str, Query(max_length=64)] = "",
     pinned: Annotated[bool, Query()] = False,
     q: Annotated[str, Query(max_length=200)] = "",
+    include_body: Annotated[bool, Query()] = False,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
-    """Returns notebooks, filtered/searched notes, tag counts, trash counts, and role capabilities."""
+    """Returns notebooks, filtered/searched notes, tag counts, trash counts, and role capabilities.
+    Full Markdown `body` is omitted by default (fetch via `GET /api/notes/{id}` or pass `?include_body=1`)."""
     who = _who_or_403(principal)
 
     def _run() -> dict[str, Any]:
         try:
-            return ns.overview(who, scope=scope, notebook_id=notebook_id, tag=tag, pinned=pinned, query=q)
+            return ns.overview(
+                who,
+                scope=scope,
+                notebook_id=notebook_id,
+                tag=tag,
+                pinned=pinned,
+                query=q,
+                include_body=include_body,
+            )
         except ns.Refused as exc:
             raise _map_refused(exc) from exc
 

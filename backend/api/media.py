@@ -7,12 +7,15 @@ cached NVMe WebP thumbnails, and FileBot-style automated media organizing.
 
 import asyncio
 import hashlib
+import io
 import ipaddress
 import json
 import logging
 import os
+import threading
 import time
 import urllib.parse
+from collections import OrderedDict
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -1638,6 +1641,81 @@ async def confirm_ai_action(
     return res
 
 
+_THUMB_256_LOCK = threading.Lock()
+_THUMB_256_CACHE: OrderedDict[tuple[int, str], tuple[bytes, str]] = OrderedDict()
+_THUMB_256_MAX = 512
+
+
+def _thumbnail_meta_etag(
+    rag: Any,
+    file_id: int,
+    target_w: int | None,
+    principal: AuthenticatedPrincipal,
+) -> str | None:
+    """Computes a metadata-only ETag from indexed_files/photo_assets without reading thumb_webp BLOB."""
+    if not (
+        hasattr(rag, "_search_conn") and hasattr(rag, "_private_folders_clause") and hasattr(rag, "_ensure_schema")
+    ):
+        return None
+    from backend.services.rag_engine_search import thumb_checker
+
+    rag._ensure_schema()
+    rbac_sql, rbac_params = rag._private_folders_clause(principal, "f")
+    conn = rag._search_conn(need_vec=False)
+    try:
+        row = conn.execute(
+            f"""
+            SELECT f.mtime_ns, f.size_bytes, f.canonical_path, p.thumb_edge, ({rbac_sql}) AS allowed
+            FROM photo_assets p
+            JOIN indexed_files f ON f.file_id = p.file_id
+            WHERE p.file_id = ?
+            """,
+            (*rbac_params, int(file_id)),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise KeyError(f"Asset {file_id} not found")
+    if not row["allowed"] or not thumb_checker(principal)(row["canonical_path"]):
+        raise PermissionError("Access denied to this file path")
+    seed = f"{file_id}:{row['mtime_ns']}:{row['size_bytes']}:{row['thumb_edge'] or 0}:{target_w or 0}"
+    return f'"{hashlib.blake2b(seed.encode(), digest_size=12).hexdigest()}"'
+
+
+def _downscale_thumb_256(file_id: int, cache_key: str, blob: bytes, media_type: str) -> tuple[bytes, str]:
+    """Downscales an indexed 512px WebP/JPEG thumbnail to 256px WebP q=78 in RAM (zero array I/O)."""
+    key = (file_id, cache_key)
+    with _THUMB_256_LOCK:
+        hit = _THUMB_256_CACHE.get(key)
+        if hit is not None:
+            _THUMB_256_CACHE.move_to_end(key)
+            return hit
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(blob)) as img:
+            if max(img.size) <= 256:
+                return blob, media_type
+            has_alpha = img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
+            work = img.convert("RGBA" if has_alpha else "RGB")
+            work.thumbnail((256, 256), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            work.save(out, format="WEBP", quality=78, method=4)
+            smaller = out.getvalue()
+            if smaller and len(smaller) < len(blob):
+                res = (smaller, "image/webp")
+            else:
+                res = (blob, media_type)
+    except (OSError, ValueError, ImportError):
+        return blob, media_type
+    with _THUMB_256_LOCK:
+        _THUMB_256_CACHE[key] = res
+        _THUMB_256_CACHE.move_to_end(key)
+        while len(_THUMB_256_CACHE) > _THUMB_256_MAX:
+            _THUMB_256_CACHE.popitem(last=False)
+    return res
+
+
 @router.get(
     "/media/thumbnail/{file_id}",
     dependencies=[Depends(require_scope("shares:read", "storage:read", "system:read"))],
@@ -1650,15 +1728,23 @@ def get_cached_thumbnail(
     file_id: int,
     request: Request,
     hdr: int | None = None,
+    w: int | None = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> Response:
     """Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O.
-    `hdr` (Photos on a screen that shows HDR): a photo with a gain map comes as an Ultra HDR JPEG
-    of the same size, made once while its drive is awake (services/photo_hdr.py)."""
+    Pass `w=256` for downscaled grid tiles (bucketed to 256 or 512) and `If-None-Match` for
+    pre-BLOB `304 Not Modified`. `hdr` (Photos on a screen that shows HDR): a photo with a gain
+    map comes as an Ultra HDR JPEG of the same size, made once while its drive is awake."""
     rag = get_rag_engine()
+    target_w = (256 if w <= 256 else 512) if (w is not None and w > 0) else None
+    version = request.query_params.get("v") or request.query_params.get("e") or ""
+    if_none_match = request.headers.get("if-none-match") or ""
+    default_cache = "private, max-age=31536000, immutable" if version else "private, max-age=86400"
     try:
+        meta_etag = None if hdr else _thumbnail_meta_etag(rag, file_id, target_w, principal)
+        if meta_etag and meta_etag in if_none_match:
+            return Response(status_code=304, headers={"ETag": meta_etag, "Cache-Control": default_cache})
         blob, media_type = rag.get_thumbnail(file_id, principal=principal)
-        version = request.query_params.get("v") or request.query_params.get("e") or ""
         hdr_served = False
         hdr_pending = False
         if hdr:
@@ -1670,15 +1756,20 @@ def get_cached_thumbnail(
                 hdr_served = True
             elif not final:
                 hdr_pending = True
-        digest = hashlib.blake2b(blob, digest_size=12).hexdigest()
-        etag = f'"{digest}:hdr"' if hdr_served else f'"{digest}"'
-        if hdr_pending:
-            cache = "private, max-age=300"  # asked again later: the HDR picture may be made then
-        elif version:
-            cache = "private, max-age=31536000, immutable"
+        if target_w == 256 and not hdr_served and media_type in ("image/webp", "image/jpeg", "image/png"):
+            cache_key = meta_etag or hashlib.blake2b(blob, digest_size=8).hexdigest()
+            blob, media_type = _downscale_thumb_256(file_id, cache_key, blob, media_type)
+        if meta_etag and not hdr_served:
+            etag = meta_etag
         else:
-            cache = "private, max-age=86400"
-        if_none_match = request.headers.get("if-none-match") or ""
+            digest = hashlib.blake2b(blob, digest_size=12).hexdigest()
+            if hdr_served:
+                etag = f'"{digest}:hdr"'
+            elif target_w:
+                etag = f'"{digest}:w{target_w}"'
+            else:
+                etag = f'"{digest}"'
+        cache = "private, max-age=300" if hdr_pending else default_cache
         if etag in if_none_match:
             return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache})
         return Response(content=blob, media_type=media_type, headers={"Cache-Control": cache, "ETag": etag})

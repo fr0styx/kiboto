@@ -85,7 +85,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     const u = String(url);
-    if (u === '/api/docker/catalog') return { templates: catalog };
+    if (u === '/api/docker/catalog' || u === '/api/docker/catalog?view=summary') return { templates: catalog };
     if (u.startsWith('/api/docker/containers')) return containers;
     return [];
   });

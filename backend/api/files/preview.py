@@ -212,6 +212,18 @@ async def fs_preview(path: str, principal: AuthenticatedPrincipal = Depends(get_
         raise HTTPException(status_code=500, detail="Unable to generate preview") from e
 
 
+_PREVIEW_DIM_BUCKETS = (256, 512, 1024, 1600, 2048, 3072)
+
+
+def _bucket_max_dim(max_dim: int) -> int:
+    """Snaps requested max_dim up to a fixed cache bucket to avoid cache fragmentation across viewport sizes."""
+    capped = max(1, min(int(max_dim), thumbs.MAX_SIZE))
+    for bucket in _PREVIEW_DIM_BUCKETS:
+        if capped <= bucket:
+            return min(bucket, thumbs.MAX_SIZE)
+    return min(_PREVIEW_DIM_BUCKETS[-1], thumbs.MAX_SIZE)
+
+
 def _serve_preview_image(
     path: str,
     if_none_match: str,
@@ -248,7 +260,7 @@ def _serve_preview_image(
             return FileResponse(target, headers=_user_file_headers(mimetypes.guess_type(target)[0]))
         raise HTTPException(status_code=415, detail="No preview for this file type")
 
-    limit = thumbs.THUMB_SIZE if thumb else (min(max_dim, thumbs.MAX_SIZE) if max_dim else 2560)
+    limit = thumbs.THUMB_SIZE if thumb else (_bucket_max_dim(max_dim) if max_dim else 2560)
     mtime = os.path.getmtime(target)
     turn = thumbs.turn_of(target)  # a RAW file turned in its sidecar
     etag = f'"{hashlib.md5(f"{target}:{mtime}:{limit}{turn}".encode()).hexdigest()}"'

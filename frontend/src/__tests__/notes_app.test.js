@@ -1248,4 +1248,32 @@ More lines`;
     await vi.waitFor(() => expect(document.getElementById('nt-body-input')).not.toBeNull());
     document.body.classList.remove('phone-shell');
   });
+
+  it('hydrates note body on demand via GET /api/notes/{id} when overview omits body', async () => {
+    const ov = sampleOverview();
+    const fullBody0 = ov.notes[0].body;
+    const fullBody1 = ov.notes[1].body;
+    delete ov.notes[0].body;
+    delete ov.notes[1].body;
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/notes/overview')) return Promise.resolve(structuredClone(ov));
+      if (url === `/api/notes/${ov.notes[0].id}`) return Promise.resolve({ note: { ...ov.notes[0], body: fullBody0 } });
+      if (url === `/api/notes/${ov.notes[1].id}`) return Promise.resolve({ note: { ...ov.notes[1], body: fullBody1 } });
+      return Promise.resolve({});
+    });
+    await openNotesApp();
+    const win = document.getElementById(WIN_ID);
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(`/api/notes/${ov.notes[0].id}`));
+    const ta = /** @type {HTMLTextAreaElement | null} */ (win.querySelector('textarea.nt-textarea'));
+    expect(ta?.value).toBe(fullBody0);
+    // Selecting second note fetches its body on demand
+    const secondCard = /** @type {HTMLElement | null} */ (win.querySelector(`[data-nt-select="${ov.notes[1].id}"]`));
+    secondCard?.click();
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(`/api/notes/${ov.notes[1].id}`));
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLTextAreaElement | null} */ (win.querySelector('textarea.nt-textarea'))?.value).toBe(
+        fullBody1
+      )
+    );
+  });
 });

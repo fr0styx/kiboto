@@ -444,8 +444,10 @@ describe('the Days grid', () => {
     await open();
     const row = (i) => view().querySelector(`.pa-tile[data-i="${i}"]`).closest('.pa-jrow');
     expect(row(0).style.height).toBe('166px'); // a panorama: 1.3 x 512 / 4, not 73 px
-    expect(view().querySelector('.pa-tile[data-i="0"] img').getAttribute('src')).toBe('/api/media/thumbnail/1?v=512');
-    expect(view().querySelector('.pa-tile[data-i="1"] img').getAttribute('src')).toBe('/api/media/thumbnail/2');
+    expect(view().querySelector('.pa-tile[data-i="0"] img').getAttribute('src')).toBe(
+      '/api/media/thumbnail/1?v=512&w=256'
+    );
+    expect(view().querySelector('.pa-tile[data-i="1"] img').getAttribute('src')).toBe('/api/media/thumbnail/2?w=256');
   });
 
   it('says when a month cannot be read', async () => {
@@ -620,11 +622,11 @@ describe('the months’ years', () => {
     const months = [{ key: '2024-01', count: 3, places: [], covers: [7, 8], edges: [512, 0] }];
     const box = document.createElement('div');
     box.innerHTML = String(yearsHtml(months));
-    expect(box.querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/7?v=512');
+    expect(box.querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/7?v=512&w=256');
     box.innerHTML = String(monthsHtml(months));
     expect([...box.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([
-      '/api/media/thumbnail/7?v=512',
-      '/api/media/thumbnail/8',
+      '/api/media/thumbnail/7?v=512&w=256',
+      '/api/media/thumbnail/8?w=256',
     ]);
   });
 });

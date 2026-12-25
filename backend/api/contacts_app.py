@@ -15,9 +15,10 @@ Privacy invariants:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
@@ -161,8 +162,9 @@ def _overview_sync(
     *,
     bday_days: int = 60,
     username: str = "",
+    include_photos: bool = False,
 ) -> dict[str, Any]:
-    all_contacts = svc.list_contacts(who)
+    all_contacts = svc.list_contacts(who, include_photos=include_photos)
     editable_by_book = {b: ct.can_change(who, b) for b in ct.BOOKS}
     counts = {ct.MINE: 0, ct.HOUSEHOLD: 0}
     group_counts: dict[str, int] = {}
@@ -221,9 +223,11 @@ async def get_contacts_overview(
     q: Annotated[str, Query(max_length=200)] = "",
     group: Annotated[str, Query(max_length=100)] = "",
     bday_days: Annotated[int, Query(ge=7, le=366)] = 60,
+    include_photos: Annotated[bool, Query()] = False,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
-    """Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status."""
+    """Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status.
+    Inline base64 `photo_data_url` is omitted by default (use `photo_url` or `?include_photos=1`)."""
     who = _who_or_403(principal)
     if book and book not in ct.BOOKS:
         raise HTTPException(status_code=400, detail="Unknown address book.")
@@ -235,6 +239,7 @@ async def get_contacts_overview(
         group,
         bday_days=bday_days,
         username=principal.username,
+        include_photos=include_photos,
     )
 
 
@@ -643,6 +648,40 @@ async def import_contacts_from_file(
             return svc.import_vcf(who, book, text)
         except ct.Refused as exc:
             raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.get("/{book}/{name}/photo", response_model=None)
+async def get_contact_photo(
+    book: str,
+    name: str,
+    s: Annotated[int, Query(ge=32, le=512)] = 96,
+    v: Annotated[str | None, Query(max_length=64)] = None,
+    if_none_match: Annotated[str | None, Header()] = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Response:
+    """Serves a contact's embedded photo as resized binary WebP (96 or 256 px) with ETag/304 caching."""
+    who = _who_or_403(principal)
+    bucket = 96 if s <= 96 else 256
+
+    def _run() -> Response:
+        try:
+            found = svc.get_contact_photo(who, book, name)
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+        except vcard.VCardError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not found:
+            raise HTTPException(status_code=404, detail="Contact photo not found.")
+        raw, mime_type, ver = found
+        etag = f'"{hashlib.blake2b(f"{ver}:{bucket}".encode(), digest_size=12).hexdigest()}"'
+        cache = "private, max-age=31536000, immutable" if v else "private, max-age=86400"
+        headers = {"ETag": etag, "Cache-Control": cache, "X-Content-Type-Options": "nosniff"}
+        if if_none_match and etag in if_none_match:
+            return Response(status_code=304, headers=headers)
+        out_bytes, out_mime = svc.render_contact_photo(raw, mime_type, bucket)
+        return Response(content=out_bytes, media_type=out_mime, headers=headers)
 
     return await asyncio.to_thread(_run)
 

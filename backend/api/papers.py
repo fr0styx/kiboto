@@ -19,7 +19,7 @@ from email import policy as email_policy
 from email.parser import BytesParser
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -843,34 +843,43 @@ async def reprocess_paper(
     return await asyncio.to_thread(_run)
 
 
-@router.get("/{paper_id}/download")
+@router.get("/{paper_id}/download", response_model=None)
 async def download_paper(
     paper_id: str,
     inline: Annotated[bool, Query()] = False,
+    if_none_match: Annotated[str | None, Header()] = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
-) -> FileResponse:
-    """Streams the stored document binary with safe Content-Disposition and nosniff headers."""
+) -> Response:
+    """Streams the stored document binary with safe Content-Disposition, nosniff, and sha256 ETag/304."""
     who = _who_or_403(principal)
 
-    def _run() -> tuple[str, str, str]:
+    def _run() -> tuple[str, str, str, str]:
         try:
-            return store.get_download_info(who, paper_id, principal=principal)
+            path, mime, filename = store.get_download_info(who, paper_id, principal=principal)
+            paper = store.get_paper(who, paper_id)
+            sha256 = str(paper.get("sha256") or "") if isinstance(paper, dict) else ""
+            return path, mime, filename, sha256
         except store.PapersError as exc:
             raise _map_err(exc) from exc
 
-    path, mime, filename = await asyncio.to_thread(_run)
+    path, mime, filename, sha256 = await asyncio.to_thread(_run)
     disposition = "inline" if inline else "attachment"
+    etag = f'"{sha256}"' if sha256 else ""
     headers = {
         "Content-Disposition": f'{disposition}; filename="{filename}"',
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, no-store",
+        "Cache-Control": "private, no-cache" if inline else "private, no-store",
     }
+    if etag:
+        headers["ETag"] = etag
     if inline:
         mime_l = (mime or "").lower().split(";", 1)[0].strip()
         if mime_l == "application/pdf" or (mime_l.startswith("image/") and mime_l != "image/svg+xml"):
             headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'self'; object-src 'self'"
         else:
             headers["Content-Security-Policy"] = "sandbox"
+    if etag and if_none_match and etag in if_none_match:
+        return Response(status_code=304, headers=headers)
     return FileResponse(path=path, media_type=mime, headers=headers)
 
 

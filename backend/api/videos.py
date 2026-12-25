@@ -133,27 +133,27 @@ def _with_plot(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 @router.get("/videos/home", dependencies=[READ])
-def videos_home(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+def videos_home(
+    legacy: bool = False,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
     """Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why,
     can_manage, limited}): `up_next` has one card per show (an episode in progress, or the next one
     with `next` set), the first with its `plot` for the banner; `new_shows` groups new episodes by
     show; `counts` says how many films, shows and home videos there are (empty sections are hidden);
     `status` is the library line (folders, videos, folders whose drive sleeps, reading); `why` says
     why there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is "".
-    `continue`, `next_up` and `recent` are the rows before Up next, kept for one release."""
+    Pass `?legacy=1` to also include the superseded `continue`, `next_up`, and `recent` rows."""
     readable = indexed_path_checker(principal)
     places = places_for(principal)
     vis = _visible(principal, readable)
     started = _continue(principal, readable, places)
-    return {
+    out: dict[str, Any] = {
         "up_next": _with_plot(video_sections.up_next(started, vis, places)),
         "new_shows": video_sections.new_shows(vis, places),
         "new_films": video_sections.new_of(vis, places, "film"),
         "new_home": video_sections.new_of(vis, places, "home"),
         "status": video_sources.status(readable, can_manage(principal), len(vis)),
-        "continue": started,
-        "next_up": video_sections.next_up(vis, places),
-        "recent": video_sections.recent(vis, places),
         "lists": lists_for(principal, readable, places, LIST_PREVIEW),
         "counts": video_sections.counts(vis),
         "indexed": video_library.indexed(),
@@ -162,6 +162,11 @@ def videos_home(principal: AuthenticatedPrincipal = Depends(get_current_principa
         "can_make_lists": video_lists.adult(principal.role_id),
         "limited": _limited(principal),
     }
+    if legacy:
+        out["continue"] = started
+        out["next_up"] = video_sections.next_up(vis, places)
+        out["recent"] = video_sections.recent(vis, places)
+    return out
 
 
 def _limited(principal: AuthenticatedPrincipal) -> bool:
