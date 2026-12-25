@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api, auth } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
 import {
   initJobsCentre,
   openJobsCentre,
@@ -106,6 +107,70 @@ describe('NBR: api.js ETag/304 LRU store and scoped cache invalidation', () => {
     await api.get('/api/jobs', { ttlMs: 60000 });
     expect(fetchSpy.mock.calls.length).toBe(callsBeforeWatch + 2);
   });
+
+  it('invalidates cross-domain browse/roots/docker caches for fs, exact shares, remotes, and family-signin writes', async () => {
+    const fetchSpy = vi.spyOn(window, 'fetch').mockImplementation(async (url, init) => {
+      if (init?.method && init.method !== 'GET') return jsonRes({ ok: true });
+      return jsonRes({ url, n: fetchSpy.mock.calls.length }, { headers: { ETag: `W/"e-${url}"` } });
+    });
+
+    const browse1 = await api.get('/api/browse?path=/mnt', { ttlMs: 60000 });
+    const roots1 = await api.get('/api/fs/roots', { ttlMs: 60000 });
+    const dockerAccess1 = await api.get('/api/docker/app-center/access', { ttlMs: 60000 });
+    const syncBadge1 = await api.get('/api/sync-hub/badge', { ttlMs: 60000 });
+
+    // POST /api/fs/rename invalidates /api/browse?... without wiping /api/sync-hub/badge
+    await api.post('/api/fs/rename', { src: '/a', dst: '/b' });
+    const browse2 = await api.get('/api/browse?path=/mnt', { ttlMs: 60000 });
+    expect(browse2.n).not.toBe(browse1.n);
+    expect(await api.get('/api/sync-hub/badge', { ttlMs: 60000 })).toEqual(syncBadge1);
+
+    // Exact collection path POST /api/shares invalidates /api/fs/roots & /api/browse
+    await api.post('/api/shares', { name: 'media' });
+    const roots2 = await api.get('/api/fs/roots', { ttlMs: 60000 });
+    const browse3 = await api.get('/api/browse?path=/mnt', { ttlMs: 60000 });
+    expect(roots2.n).not.toBe(roots1.n);
+    expect(browse3.n).not.toBe(browse2.n);
+
+    // POST /api/remotes/r1 invalidates /api/fs/roots
+    await api.post('/api/remotes/r1', { type: 's3' });
+    const roots3 = await api.get('/api/fs/roots', { ttlMs: 60000 });
+    expect(roots3.n).not.toBe(roots2.n);
+
+    // PUT /api/family-signin invalidates /api/docker/app-center/access
+    await api.put('/api/family-signin', { enabled: true });
+    const dockerAccess2 = await api.get('/api/docker/app-center/access', { ttlMs: 60000 });
+    expect(dockerAccess2.n).not.toBe(dockerAccess1.n);
+    expect(await api.get('/api/sync-hub/badge', { ttlMs: 60000 })).toEqual(syncBadge1);
+  });
+
+  it('does not re-insert stale ETag on in-flight 304 after logout or invalidation', async () => {
+    /** @type {(res: Response) => void} */
+    let resolve304 = () => {};
+    const fetchSpy = vi
+      .spyOn(window, 'fetch')
+      .mockResolvedValueOnce(jsonRes({ v: 1 }, { headers: { ETag: 'W/"t1"' } }))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolve304 = resolve;
+          })
+      )
+      .mockResolvedValueOnce(jsonRes({ v: 2 }, { headers: { ETag: 'W/"t2"' } }));
+
+    expect(await api.get('/api/sync-hub/badge')).toEqual({ v: 1 });
+
+    // Start second GET (will send If-None-Match: W/"t1")
+    const inflight = api.get('/api/sync-hub/badge');
+    // Logout / clearToken while 304 is in flight
+    auth.clearToken();
+    resolve304(new Response(null, { status: 304, headers: { ETag: 'W/"t1"' } }));
+    await inflight;
+
+    // Next GET must NOT carry the stale pre-logout ETag
+    expect(await api.get('/api/sync-hub/badge')).toEqual({ v: 2 });
+    expect(fetchSpy.mock.calls[2][1].headers['If-None-Match']).toBeUndefined();
+  });
 });
 
 describe('NBR: polling hygiene in jobs-centre and transfer-center', () => {
@@ -177,6 +242,7 @@ describe('NBR: polling hygiene in jobs-centre and transfer-center', () => {
     transferCenter._idleHideTimer = null;
 
     try {
+      auth.setToken('t', { memory: true });
       transferCenter.connect();
       expect(created).toHaveLength(1);
 
@@ -201,7 +267,18 @@ describe('NBR: polling hygiene in jobs-centre and transfer-center', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       vi.advanceTimersByTime(60000);
       expect(created[1].closed).toBe(false);
+
+      // Logout while hidden closes stream and prevents visibility resume from reconnecting
+      transferCenter.tasks.clear();
+      auth.clearToken();
+      KibotoEventBus.emit('auth:logout');
+      expect(created[1].closed).toBe(true);
+      expect(transferCenter.source).toBeNull();
+      setHidden(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(created).toHaveLength(2);
     } finally {
+      auth.clearToken();
       transferCenter.tasks.clear();
       transferCenter.source?.close();
       transferCenter.source = null;

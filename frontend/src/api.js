@@ -117,6 +117,7 @@ function _expandPrefixes(prefix) {
 function _mutationInvalidationPrefixes(url) {
   const path = String(url || '').split('?')[0];
   const norm = path.startsWith('/api/v1/') ? `/api/${path.slice(8)}` : path;
+  const isDom = (/** @type {string} */ base) => norm === base || norm.startsWith(`${base}/`);
   if (norm === '/api/fs/live/watch' || norm === '/api/fs/live/unwatch' || norm === '/api/csp-report') {
     return [];
   }
@@ -124,36 +125,54 @@ function _mutationInvalidationPrefixes(url) {
     norm === '/api/auth/login' ||
     norm === '/api/auth/logout' ||
     norm === '/api/auth/box-pass' ||
-    norm.startsWith('/api/system/') ||
-    norm.startsWith('/api/settings') ||
-    norm.startsWith('/api/users')
+    isDom('/api/system') ||
+    isDom('/api/settings') ||
+    isDom('/api/users')
   ) {
     return null;
   }
-  if (norm === '/api/auth/me/preferences' || norm.startsWith('/api/auth/')) {
+  if (isDom('/api/auth')) {
     return ['/api/auth/'];
   }
-  if (norm.startsWith('/api/media/') || norm.startsWith('/api/videos/')) {
-    return ['/api/media/', '/api/videos/'];
+  if (norm === '/api/media/progress' || norm === '/api/videos/progress') {
+    return ['/api/media', '/api/videos'];
   }
-  if (norm.startsWith('/api/fs/')) {
-    return ['/api/fs/', '/api/jobs'];
+  if (isDom('/api/media') || isDom('/api/videos') || isDom('/api/photos')) {
+    return ['/api/media', '/api/videos', '/api/photos', '/api/jobs'];
   }
-  if (norm.startsWith('/api/docker/') || norm.startsWith('/api/apps/')) {
-    return ['/api/docker', '/api/apps', '/api/jobs'];
+  if (isDom('/api/fs')) {
+    return ['/api/fs', '/api/browse', '/api/media', '/api/photos', '/api/jobs'];
   }
-  if (norm.startsWith('/api/storage/') || norm.startsWith('/api/pools/') || norm.startsWith('/api/shares/')) {
-    return ['/api/storage', '/api/pools', '/api/shares', '/api/fs/roots', '/api/jobs'];
+  if (isDom('/api/docker') || isDom('/api/apps') || isDom('/api/catalog')) {
+    return ['/api/docker', '/api/apps', '/api/catalog', '/api/jobs'];
   }
-  if (norm.startsWith('/api/sync-hub/')) {
-    return ['/api/sync-hub', '/api/jobs'];
+  if (isDom('/api/family-signin')) {
+    return ['/api/family-signin', '/api/docker'];
   }
   if (
-    norm.startsWith('/api/vms/') ||
-    norm.startsWith('/api/backup/') ||
-    norm.startsWith('/api/ai/') ||
-    norm.startsWith('/api/kib/')
+    isDom('/api/storage') ||
+    isDom('/api/pools') ||
+    isDom('/api/shares') ||
+    isDom('/api/zfs') ||
+    isDom('/api/remotes') ||
+    isDom('/api/cloud')
   ) {
+    return [
+      '/api/browse',
+      '/api/fs/roots',
+      '/api/storage',
+      '/api/pools',
+      '/api/shares',
+      '/api/zfs',
+      '/api/remotes',
+      '/api/cloud',
+      '/api/jobs',
+    ];
+  }
+  if (isDom('/api/sync-hub')) {
+    return ['/api/sync-hub', '/api/jobs'];
+  }
+  if (isDom('/api/vms') || isDom('/api/backup') || isDom('/api/ai') || isDom('/api/kib')) {
     return [_apiDomainOf(norm), '/api/jobs'];
   }
   if (norm.startsWith('/api/')) {
@@ -593,8 +612,10 @@ export const api = {
       const res = await request(url, reqOpts);
       let data;
       if (res.status === 304 && cachedEtag) {
-        // Touch LRU entry on 304 hit without re-downloading or re-parsing JSON
-        _etagPut(url, res.headers?.get?.('etag') || cachedEtag.etag, cachedEtag.data);
+        // Touch LRU entry on 304 hit only if no invalidation/logout occurred while in flight
+        if (isFresh()) {
+          _etagPut(url, res.headers?.get?.('etag') || cachedEtag.etag, cachedEtag.data);
+        }
         data = cachedEtag.data;
       } else {
         if (!res.ok) throw await ApiError.from(res);

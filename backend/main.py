@@ -1461,7 +1461,7 @@ document_responses(app)
 # Error schema, security schemes and the 401/403/404/429 answers in /openapi.json (ARC-25)
 install_openapi(app)
 
-_OPENAPI_WIRE_CACHE: dict[str, Any] = {"schema_id": None, "raw": b"", "gz": b"", "etag": ""}
+_OPENAPI_WIRE_CACHE: dict[str, Any] = {"schema": None, "raw": b"", "gz": b"", "etag": ""}
 
 
 def _openapi_wire_bundle() -> tuple[bytes, bytes, str]:
@@ -1469,12 +1469,11 @@ def _openapi_wire_bundle() -> tuple[bytes, bytes, str]:
     import hashlib
 
     schema = app.openapi()
-    sid = id(schema)
-    if _OPENAPI_WIRE_CACHE["schema_id"] != sid:
+    if _OPENAPI_WIRE_CACHE["schema"] is not schema:
         raw = json.dumps(schema, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         gz = gzip.compress(raw, compresslevel=6)
         etag = f'W/"{hashlib.blake2b(raw, digest_size=12).hexdigest()}"'
-        _OPENAPI_WIRE_CACHE.update(schema_id=sid, raw=raw, gz=gz, etag=etag)
+        _OPENAPI_WIRE_CACHE.update(schema=schema, raw=raw, gz=gz, etag=etag)
     return _OPENAPI_WIRE_CACHE["raw"], _OPENAPI_WIRE_CACHE["gz"], _OPENAPI_WIRE_CACHE["etag"]
 
 
@@ -1486,7 +1485,7 @@ def serve_openapi_json(request: Request):
     from backend.auth import accepts_gzip, etag_matches
 
     raw, gz, etag = _openapi_wire_bundle()
-    headers = {"ETag": etag, "Cache-Control": "public, max-age=300", "Vary": "Accept-Encoding"}
+    headers = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
     inm = request.headers.get("if-none-match", "")
     if inm and etag_matches(inm.encode("latin-1", "ignore"), etag.encode("ascii")):
         return Response(status_code=304, headers=headers)

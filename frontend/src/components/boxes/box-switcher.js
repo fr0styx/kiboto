@@ -11,7 +11,8 @@
  * (beside the pill on a desktop, a bottom sheet on a phone). Loaded by box-boot.js after the first paint.
  */
 import '../../styles/box-switcher-lazy.css';
-import { api } from '../../api.js';
+import { api, auth } from '../../api.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { openAppMenu } from '../app-menu.js';
@@ -28,6 +29,7 @@ let _user = null;
 let _timer = 0;
 /** @type {(() => void) | null} */
 let _onVis = null;
+let _authWired = false;
 let _boxes = null; // boxes-app.js, loaded once there is a box to show
 
 /** The worst light of the other boxes: {tone, word}, or null when there is none to show. */
@@ -136,6 +138,10 @@ function draw() {
   el.title = label;
 }
 
+function _hasAuth() {
+  return typeof auth?.hasToken === 'function' ? auth.hasToken() : true;
+}
+
 function _clearVisListener() {
   if (_onVis) {
     document.removeEventListener('visibilitychange', _onVis);
@@ -143,18 +149,34 @@ function _clearVisListener() {
   }
 }
 
+function _stopPolling() {
+  window.clearTimeout(_timer);
+  _timer = 0;
+  _clearVisListener();
+  _user = null;
+  _data = null;
+}
+
+function _wireAuthStop() {
+  if (_authWired) return;
+  _authWired = true;
+  KibotoEventBus.on?.('auth:logout', _stopPolling);
+  KibotoEventBus.on?.('auth:required', _stopPolling);
+}
+
 function _scheduleRefresh() {
   window.clearTimeout(_timer);
   _timer = 0;
   _clearVisListener();
-  if (!(shown(_data, _user) || _data?.enabled)) return;
+  if (!_hasAuth() || !(shown(_data, _user) || _data?.enabled)) return;
   _timer = window.setTimeout(() => {
     _timer = 0;
+    if (!_hasAuth()) return;
     if (document.hidden || document.visibilityState === 'hidden') {
       _onVis = () => {
         if (!document.hidden && document.visibilityState !== 'hidden') {
           _clearVisListener();
-          void load();
+          if (_hasAuth()) void load();
         }
       };
       document.addEventListener('visibilitychange', _onVis);
@@ -202,6 +224,7 @@ async function openMenu() {
 
 /** Starts the switcher for the signed-in person (box-boot.js decides who may see it). */
 export async function mountSwitcher(user) {
+  _wireAuthStop();
   _user = user;
   await load();
 }

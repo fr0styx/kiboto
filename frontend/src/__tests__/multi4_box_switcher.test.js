@@ -5,7 +5,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 
 vi.mock('../api.js', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), request: vi.fn() },
-  auth: { setToken: vi.fn() },
+  auth: { setToken: vi.fn(), hasToken: vi.fn(() => true) },
   setPrivateFolderHandler: vi.fn(),
   ApiError: class extends Error {},
 }));
@@ -300,6 +300,17 @@ describe('the top bar', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       await vi.advanceTimersByTimeAsync(0);
       expect(api.get).toHaveBeenCalledTimes(2);
+
+      // Going hidden then logging out prevents any visibility-resume fetch on the login screen
+      hidden = true;
+      await vi.advanceTimersByTimeAsync(60000);
+      /** @type {any} */ (auth.hasToken).mockReturnValue(false);
+      KibotoEventBus.emit('auth:logout');
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(api.get).toHaveBeenCalledTimes(2);
+      /** @type {any} */ (auth.hasToken).mockReturnValue(true);
     } finally {
       /** @type {any} */ (api.get).mockResolvedValue({ enabled: false, this: null, boxes: [] });
       await S.mountSwitcher({ scopes: ['*'] });

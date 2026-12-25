@@ -398,86 +398,141 @@ def _merge_vary(headers: list[tuple[bytes, bytes]], token: bytes = b"Accept-Enco
 
 class JsonGzip:
     """Gzips compressible text/JSON/SVG/HTML answers >= 256 B and provides global weak ETag +
-    304 Not Modified for GET/HEAD 200 responses. Streams, downloads, 206 ranges, and already-encoded
-    responses pass through untouched."""
+    304 Not Modified for GET/HEAD 200 responses. Streams, downloads, 206 ranges, DAV, and
+    already-encoded responses pass through untouched."""
 
     def __init__(self, app: Any, minimum_size: int = 256, level: int = 4) -> None:
         self.app = app
         self.minimum_size = minimum_size
         self.level = level
 
+    def _classify_start(
+        self, message: dict[str, Any], *, method: str, is_dav_path: bool, accepts_gzip: bool
+    ) -> dict[str, Any] | None:
+        status = int(message.get("status", 200))
+        hmap = {k.lower(): v for k, v in message.get("headers") or []}
+        ctype = hmap.get(b"content-type", b"").split(b";", 1)[0].strip().lower()
+        already_encoded = b"content-encoding" in hmap
+        has_etag = b"etag" in hmap
+        no_store = b"no-store" in hmap.get(b"cache-control", b"").lower()
+        has_set_cookie = b"set-cookie" in hmap
+        orig_cl: int | None = None
+        if b"content-length" in hmap:
+            try:
+                orig_cl = int(hmap[b"content-length"].strip())
+            except ValueError:
+                orig_cl = None
+        too_large = orig_cl is not None and orig_cl > _MAX_BUFFER_BYTES
+        accept_ranges = hmap.get(b"accept-ranges", b"").strip().lower()
+        has_byte_ranges = bool(accept_ranges) and accept_ranges != b"none"
+        is_attachment = b"attachment" in hmap.get(b"content-disposition", b"").lower()
+        # Pass WebDAV/CalDAV/CardDAV, byte-rangeable files, and file downloads through untouched.
+        passthrough = too_large or is_dav_path or has_byte_ranges or is_attachment
+        # CalDAV/CardDAV rely on strong ETags for If-Match preconditions (RFC 9110 §13.1.1).
+        dav_strong = has_etag and ctype in _DAV_STRONG_ETAG_TYPES
+        should_compress = (
+            (not passthrough)
+            and accepts_gzip
+            and status >= 200
+            and status not in (204, 206, 304)
+            and not already_encoded
+            and not dav_strong
+            and ctype in _COMPRESSIBLE_TYPES
+        )
+        should_etag = (
+            (not passthrough)
+            and method in ("GET", "HEAD")
+            and status == 200
+            and not already_encoded
+            and not no_store
+            and not has_set_cookie
+            and (ctype in _ETAG_TYPES or (has_etag and ctype in _COMPRESSIBLE_TYPES and not dav_strong))
+        )
+        if not (should_compress or should_etag):
+            return None
+        return {
+            "start": message,
+            "compress": should_compress,
+            "etag": should_etag,
+            "ctype": ctype,
+            "hmap": hmap,
+            "orig_cl": orig_cl,
+            "dav_strong": dav_strong,
+        }
+
+    async def _send_finished(
+        self, held: dict[str, Any], body: bytes, *, method: str, if_none_match: bytes, send: Any
+    ) -> None:
+        start = held["start"]
+        hmap: dict[bytes, bytes] = held["hmap"]
+        orig_etag = hmap.get(b"etag")
+        orig_cl = held["orig_cl"]
+        etag = orig_etag
+        added_etag = False
+        if held["etag"] and not orig_etag and not (method == "HEAD" and not body and orig_cl != 0):
+            etag = _weak_etag(body)
+            added_etag = True
+
+        will_compress = held["compress"] and len(body) >= self.minimum_size
+
+        if held["etag"] and etag and if_none_match and _etag_matches(if_none_match, etag):
+            headers_304 = [
+                (k, v)
+                for k, v in start.get("headers") or []
+                if k.lower() not in (b"content-length", b"content-type", b"content-encoding")
+            ]
+            if added_etag:
+                headers_304.append((b"etag", etag))
+                if b"cache-control" not in hmap and b"pragma" not in hmap:
+                    headers_304.append((b"cache-control", b"private, no-cache"))
+            elif orig_etag and will_compress and orig_etag.strip().startswith(b'"'):
+                headers_304 = [(k, _weaken_etag(v) if k.lower() == b"etag" else v) for k, v in headers_304]
+            if held["ctype"] in _COMPRESSIBLE_TYPES and not held["dav_strong"]:
+                headers_304 = _merge_vary(headers_304)
+            await send({"type": "http.response.start", "status": 304, "headers": headers_304})
+            await send({"type": "http.response.body", "body": b""})
+            return
+
+        headers = [(k, v) for k, v in start.get("headers") or [] if k.lower() != b"content-length"]
+        if added_etag and etag:
+            headers.append((b"etag", etag))
+            if b"cache-control" not in hmap and b"pragma" not in hmap:
+                headers.append((b"cache-control", b"private, no-cache"))
+        if will_compress:
+            import gzip
+
+            if len(body) >= GZIP_IN_THREAD:  # tens of ms on a small CPU: not on the event loop (NPERF-3)
+                body = await asyncio.to_thread(gzip.compress, body, self.level)
+            else:
+                body = gzip.compress(body, compresslevel=self.level)
+            headers.append((b"content-encoding", b"gzip"))
+            headers = _merge_vary(headers)
+            if orig_etag and orig_etag.strip().startswith(b'"'):
+                headers = [(k, _weaken_etag(v) if k.lower() == b"etag" else v) for k, v in headers]
+        content_len = orig_cl if (method == "HEAD" and not body and orig_cl is not None) else len(body)
+        headers.append((b"content-length", str(content_len).encode()))
+        await send({**start, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
         method = str(scope.get("method") or "GET").upper()
+        is_dav_path = str(scope.get("path") or "").startswith(("/webdav", "/dav"))
         req_headers = scope.get("headers") or []
         accept = b",".join(v for k, v in req_headers if k == b"accept-encoding")
         if_none_match = b",".join(v for k, v in req_headers if k == b"if-none-match")
         accepts_gzip = method != "HEAD" and _accepts_gzip(accept)
-        held: dict[str, Any] = {
-            "start": None,
-            "body": [],
-            "size": 0,
-            "active": False,
-            "compress": False,
-            "etag": False,
-            "ctype": b"",
-            "hmap": {},
-            "orig_cl": None,
-            "dav_strong": False,
-        }
+        held: dict[str, Any] = {"active": False, "body": [], "size": 0}
 
         async def gz_send(message: dict) -> None:
             if message["type"] == "http.response.start":
-                status = int(message.get("status", 200))
-                raw_headers = list(message.get("headers") or [])
-                hmap = {k.lower(): v for k, v in raw_headers}
-                ctype = hmap.get(b"content-type", b"").split(b";", 1)[0].strip().lower()
-                already_encoded = b"content-encoding" in hmap
-                has_etag = b"etag" in hmap
-                no_store = b"no-store" in hmap.get(b"cache-control", b"").lower()
-                has_set_cookie = b"set-cookie" in hmap
-                orig_cl: int | None = None
-                if b"content-length" in hmap:
-                    try:
-                        orig_cl = int(hmap[b"content-length"].strip())
-                    except ValueError:
-                        orig_cl = None
-                too_large = orig_cl is not None and orig_cl > _MAX_BUFFER_BYTES
-                # CalDAV/CardDAV rely on strong ETags for If-Match preconditions (RFC 9110 §13.1.1).
-                dav_strong = has_etag and ctype in _DAV_STRONG_ETAG_TYPES
-                should_compress = (
-                    (not too_large)
-                    and accepts_gzip
-                    and status >= 200
-                    and status not in (204, 206, 304)
-                    and not already_encoded
-                    and not dav_strong
-                    and ctype in _COMPRESSIBLE_TYPES
-                )
-                should_etag = (
-                    (not too_large)
-                    and method in ("GET", "HEAD")
-                    and status == 200
-                    and not already_encoded
-                    and not no_store
-                    and not has_set_cookie
-                    and (ctype in _ETAG_TYPES or (has_etag and ctype in _COMPRESSIBLE_TYPES and not dav_strong))
-                )
-                if not (should_compress or should_etag):
+                meta = self._classify_start(message, method=method, is_dav_path=is_dav_path, accepts_gzip=accepts_gzip)
+                if meta is None:
                     await send(message)
                     return
-                held.update(
-                    start=message,
-                    active=True,
-                    compress=should_compress,
-                    etag=should_etag,
-                    ctype=ctype,
-                    hmap=hmap,
-                    orig_cl=orig_cl,
-                    dav_strong=dav_strong,
-                )
+                held.update(meta, active=True)
                 return
 
             if message["type"] != "http.response.body" or not held["active"]:
@@ -503,53 +558,9 @@ class JsonGzip:
             if message.get("more_body"):
                 return
 
-            body = b"".join(held["body"])
-            start = held["start"]
-            hmap: dict[bytes, bytes] = held["hmap"]
-            orig_etag = hmap.get(b"etag")
-            orig_cl = held["orig_cl"]
-            etag = orig_etag
-            added_etag = False
-            if held["etag"] and not orig_etag and not (method == "HEAD" and not body and (orig_cl or 0) > 0):
-                etag = _weak_etag(body)
-                added_etag = True
-
-            if held["etag"] and etag and if_none_match and _etag_matches(if_none_match, etag):
-                headers_304 = [
-                    (k, v)
-                    for k, v in start.get("headers") or []
-                    if k.lower() not in (b"content-length", b"content-type", b"content-encoding")
-                ]
-                if added_etag:
-                    headers_304.append((b"etag", etag))
-                    if b"cache-control" not in hmap and b"pragma" not in hmap:
-                        headers_304.append((b"cache-control", b"private, no-cache"))
-                if held["ctype"] in _COMPRESSIBLE_TYPES and not held["dav_strong"]:
-                    headers_304 = _merge_vary(headers_304)
-                await send({"type": "http.response.start", "status": 304, "headers": headers_304})
-                await send({"type": "http.response.body", "body": b""})
-                return
-
-            headers = [(k, v) for k, v in start.get("headers") or [] if k.lower() != b"content-length"]
-            if added_etag and etag:
-                headers.append((b"etag", etag))
-                if b"cache-control" not in hmap and b"pragma" not in hmap:
-                    headers.append((b"cache-control", b"private, no-cache"))
-            if held["compress"] and len(body) >= self.minimum_size:
-                import gzip
-
-                if len(body) >= GZIP_IN_THREAD:  # tens of ms on a small CPU: not on the event loop (NPERF-3)
-                    body = await asyncio.to_thread(gzip.compress, body, self.level)
-                else:
-                    body = gzip.compress(body, compresslevel=self.level)
-                headers.append((b"content-encoding", b"gzip"))
-                headers = _merge_vary(headers)
-                if orig_etag and orig_etag.strip().startswith(b'"'):
-                    headers = [(k, _weaken_etag(v) if k.lower() == b"etag" else v) for k, v in headers]
-            content_len = orig_cl if (method == "HEAD" and not body and orig_cl is not None) else len(body)
-            headers.append((b"content-length", str(content_len).encode()))
-            await send({**start, "headers": headers})
-            await send({"type": "http.response.body", "body": body})
+            await self._send_finished(
+                held, b"".join(held["body"]), method=method, if_none_match=if_none_match, send=send
+            )
 
         await self.app(scope, receive, gz_send)
 

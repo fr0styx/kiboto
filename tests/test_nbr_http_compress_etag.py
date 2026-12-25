@@ -153,12 +153,14 @@ def test_json_gzip_expanded_types_threshold_and_global_etag_304():
     assert r_ns.headers.get("content-encoding") == "gzip"
     assert "etag" not in r_ns.headers
 
-    # Strong route ETag weakened when gzip-compressed + Vary merged without duplicates
+    # Strong route ETag weakened when gzip-compressed + Vary merged without duplicates, including on 304
     r_strong = client.get("/strong-etag", headers={"Accept-Encoding": "gzip"})
     assert r_strong.headers.get("content-encoding") == "gzip"
     assert r_strong.headers["etag"] == 'W/"strong123"'
     assert r_strong.headers.get_list("vary") == ["Origin, Accept-Encoding"]
-    assert client.get("/strong-etag", headers={"If-None-Match": 'W/"strong123"'}).status_code == 304
+    r_strong_304 = client.get("/strong-etag", headers={"Accept-Encoding": "gzip", "If-None-Match": 'W/"strong123"'})
+    assert r_strong_304.status_code == 304
+    assert r_strong_304.headers["etag"] == 'W/"strong123"'
 
     # Never compress SSE, 206 Range, or already-encoded responses
     r_sse = client.get("/sse", headers={"Accept-Encoding": "gzip"})
@@ -267,10 +269,12 @@ def test_lcd_index_compression_build_header_and_openapi_cache(tmp_path: Path, mo
     r_oa = client.get("/openapi.json", headers={**auth_headers, "Accept-Encoding": "gzip"})
     assert r_oa.status_code == 200
     assert r_oa.headers.get("content-encoding") == "gzip"
+    assert r_oa.headers["cache-control"] == "private, no-cache"
     assert r_oa.headers["etag"].startswith('W/"')
     assert "paths" in r_oa.json()
     r_oa_304 = client.get("/openapi.json", headers={**auth_headers, "If-None-Match": r_oa.headers["etag"]})
     assert r_oa_304.status_code == 304
+    assert r_oa_304.headers["cache-control"] == "private, no-cache"
     r_oa_id = client.get("/openapi.json", headers={**auth_headers, "Accept-Encoding": "identity"})
     assert r_oa_id.status_code == 200 and r_oa_id.headers.get("content-encoding") is None
 
@@ -375,3 +379,107 @@ def test_sync_hub_badge_endpoint(client, auth_headers, monkeypatch):
     finally:
         auth_mod.revoke_session(kid_tok)
         delete_user(kid_user["id"])
+
+
+def test_json_gzip_bypasses_dav_byte_ranges_attachments_and_empty_head():
+    app = FastAPI()
+    app.add_middleware(JsonGzip)
+
+    @app.get("/webdav/notes.txt")
+    def webdav_doc():
+        return Response(
+            content=b"hello webdav " * 40,
+            media_type="text/plain",
+            headers={"ETag": '"wd-strong-1"'},
+        )
+
+    @app.get("/dav/addressbooks/card.vcf")
+    def dav_card():
+        return Response(
+            content=b"BEGIN:VCARD\r\n" + b"NOTE:" + b"x" * 300 + b"\r\nEND:VCARD\r\n",
+            media_type="text/vcard",
+            headers={"ETag": '"dav-strong-1"'},
+        )
+
+    @app.get("/rangeable")
+    def rangeable():
+        return Response(
+            content=b"rangeable content " * 30,
+            media_type="text/plain",
+            headers={"Accept-Ranges": "bytes", "ETag": '"rng-strong-1"'},
+        )
+
+    @app.get("/non-rangeable")
+    def non_rangeable():
+        return Response(
+            content=b"compressible content " * 30,
+            media_type="text/plain",
+            headers={"Accept-Ranges": "none"},
+        )
+
+    @app.get("/download.csv")
+    def download_csv():
+        return Response(
+            content=b"a,b,c\n" * 80,
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="export.csv"', "ETag": '"att-strong-1"'},
+        )
+
+    @app.head("/head-no-cl")
+    def head_no_cl():
+        return Response(content=b"", media_type="application/json")
+
+    @app.head("/head-nonzero-cl")
+    def head_nonzero_cl():
+        return Response(content=b"", media_type="application/json", headers={"Content-Length": "512"})
+
+    client = TestClient(app)
+
+    # /webdav/* and /dav/* pass through untouched with strong ETag intact
+    r_wd = client.get("/webdav/notes.txt", headers={"Accept-Encoding": "gzip"})
+    assert r_wd.status_code == 200
+    assert r_wd.headers.get("content-encoding") is None
+    assert r_wd.headers["etag"] == '"wd-strong-1"'
+
+    r_dav = client.get("/dav/addressbooks/card.vcf", headers={"Accept-Encoding": "gzip"})
+    assert r_dav.status_code == 200
+    assert r_dav.headers.get("content-encoding") is None
+    assert r_dav.headers["etag"] == '"dav-strong-1"'
+
+    # Accept-Ranges: bytes passes through untouched; Accept-Ranges: none still compresses
+    r_rng = client.get("/rangeable", headers={"Accept-Encoding": "gzip"})
+    assert r_rng.status_code == 200
+    assert r_rng.headers.get("content-encoding") is None
+    assert r_rng.headers["etag"] == '"rng-strong-1"'
+
+    r_norng = client.get("/non-rangeable", headers={"Accept-Encoding": "gzip"})
+    assert r_norng.status_code == 200
+    assert r_norng.headers.get("content-encoding") == "gzip"
+
+    # Content-Disposition: attachment passes through untouched with strong ETag intact
+    r_att = client.get("/download.csv", headers={"Accept-Encoding": "gzip"})
+    assert r_att.status_code == 200
+    assert r_att.headers.get("content-encoding") is None
+    assert r_att.headers["etag"] == '"att-strong-1"'
+
+    # Empty-body HEAD without Content-Length: 0 must NOT synthesize an ETag of b""
+    # Note: Starlette Response sets Content-Length: 0 for b""; test explicit non-zero CL and ASGI omitting CL
+    r_head_cl = client.head("/head-nonzero-cl")
+    assert r_head_cl.status_code == 200
+    assert "etag" not in r_head_cl.headers
+
+    # Raw ASGI app sending HEAD with empty body and NO Content-Length header
+    async def bare_head_app(scope, receive, send):
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"application/json")],
+            }
+        )
+        await send({"type": "http.response.body", "body": b""})
+
+    bare_client = TestClient(JsonGzip(bare_head_app))
+    r_bare = bare_client.head("/anything")
+    assert r_bare.status_code == 200
+    assert "etag" not in r_bare.headers

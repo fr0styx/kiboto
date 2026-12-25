@@ -8,7 +8,7 @@
  * person's own running work, an operation that takes longer than a moment makes the ⇅ button
  * pulse (it no longer pops a window open), and a toast reports how each operation ended.
  */
-import { api } from '../api.js';
+import { api, auth } from '../api.js';
 import { signedUrl } from '../signed-url.js';
 import { t } from '../i18n.js';
 import { showToast, showConfirmToast } from '../toast.js';
@@ -395,6 +395,31 @@ class TransferCenter {
     return false;
   }
 
+  _hasAuth() {
+    return typeof auth?.hasToken === 'function' ? auth.hasToken() : true;
+  }
+
+  _stopForSignOut() {
+    if (this._idleHideTimer) {
+      clearTimeout(this._idleHideTimer);
+      this._idleHideTimer = null;
+    }
+    if (this._retryTimer) {
+      clearTimeout(this._retryTimer);
+      this._retryTimer = null;
+    }
+    this._retryMs = 0;
+    this._pausedWhileHidden = false;
+    if (this.source) {
+      try {
+        this.source.close();
+      } catch (_) {
+        /* ignore close errors */
+      }
+      this.source = null;
+    }
+  }
+
   /** Pause an idle SSE connection when the tab stays hidden >30s with no active transfers. */
   _onVisibilityChange() {
     if (typeof document === 'undefined') return;
@@ -420,7 +445,7 @@ class TransferCenter {
     }
     if (this._pausedWhileHidden) {
       this._pausedWhileHidden = false;
-      if (!this._locked) this.connect();
+      if (!this._locked && this._hasAuth()) this.connect();
     }
   }
 
@@ -432,12 +457,15 @@ class TransferCenter {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => this._onVisibilityChange());
     }
+    KibotoEventBus.on('auth:logout', () => this._stopForSignOut());
+    KibotoEventBus.on('auth:required', () => this._stopForSignOut());
     KibotoEventBus.on('auth:locked', () => {
       this._locked = true;
     });
     KibotoEventBus.on('auth:unlocked', () => {
       this._locked = false;
       this._pausedWhileHidden = false;
+      if (!this._hasAuth()) return;
       if (this.source && this.source.readyState !== 2) return; // still open
       clearTimeout(this._retryTimer);
       this._retryTimer = null;
@@ -450,11 +478,11 @@ class TransferCenter {
   onStreamError(source) {
     if (this.source !== source || source.readyState !== 2) return; // the browser retries an open one itself
     this.source = null;
-    if (this._locked || this._pausedWhileHidden || this._retryTimer) return; // unlocking or tab visibility reconnects
+    if (this._locked || this._pausedWhileHidden || this._retryTimer || !this._hasAuth()) return;
     this._retryMs = Math.min(60000, this._retryMs ? this._retryMs * 2 : 2000);
     this._retryTimer = setTimeout(() => {
       this._retryTimer = null;
-      if (!this._locked && !this._pausedWhileHidden) this.connect();
+      if (!this._locked && !this._pausedWhileHidden && this._hasAuth()) this.connect();
     }, this._retryMs);
   }
 
