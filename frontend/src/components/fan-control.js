@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { HARDWARE_READ, mayUse, whenAllowed } from '../route-access.js';
-import { t } from '../i18n.js';
+import { applyTranslations, t } from '../i18n.js';
 
 const tr = t; // the curve drag handler has a local `t` (temperature)
 
@@ -780,13 +780,90 @@ export function initFanControl() {
     }
   }
 
-  const saveModal = document.getElementById('fan-preset-modal-overlay');
-  const nameInput = /** @type {HTMLInputElement} */ (document.getElementById('fan-preset-name-input'));
+  let _fanPresetsDom = null;
+  function bindFanPresetModals() {
+    const sm = document.getElementById('fan-preset-modal-overlay');
+    const ni = /** @type {HTMLInputElement | null} */ (document.getElementById('fan-preset-name-input'));
+    const dm = document.getElementById('fan-preset-delete-overlay');
+    if (sm && !sm.dataset.kbFanPresetBound) {
+      sm.dataset.kbFanPresetBound = '1';
+      sm.addEventListener('click', (e) => {
+        if (/** @type {HTMLElement} */ (e.target).closest('#fan-preset-submit-btn')) {
+          handleSavePreset();
+        } else if (
+          /** @type {HTMLElement} */ (e.target).closest('#fan-preset-cancel-btn') ||
+          /** @type {HTMLElement} */ (e.target).closest('#fan-preset-close-btn') ||
+          e.target === sm
+        ) {
+          closeSavePresetModal();
+        }
+      });
+    }
+    if (ni && !ni.dataset.kbFanPresetBound) {
+      ni.dataset.kbFanPresetBound = '1';
+      ni.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleSavePreset();
+        } else if (e.key === 'Escape') {
+          closeSavePresetModal();
+        }
+      });
+      ni.addEventListener('input', () => {
+        ni.dataset.tone = 'plain';
+      });
+    }
+    if (dm && !dm.dataset.kbFanPresetBound) {
+      dm.dataset.kbFanPresetBound = '1';
+      dm.addEventListener('click', (e) => {
+        if (/** @type {HTMLElement} */ (e.target).closest('#fan-delete-confirm-btn')) {
+          handleDeletePreset();
+        } else if (
+          /** @type {HTMLElement} */ (e.target).closest('#fan-delete-cancel-btn') ||
+          /** @type {HTMLElement} */ (e.target).closest('#fan-delete-close-btn') ||
+          e.target === dm
+        ) {
+          closeDeletePresetModal();
+        }
+      });
+    }
+  }
 
-  const deleteModal = document.getElementById('fan-preset-delete-overlay');
+  function ensureFanPresetsDom() {
+    if (document.getElementById('fan-preset-modal-overlay')) {
+      bindFanPresetModals();
+      return Promise.resolve();
+    }
+    _fanPresetsDom ||= import('../windows/fan-presets.html?raw')
+      .then(({ default: markup }) => {
+        if (!document.getElementById('fan-preset-modal-overlay')) {
+          const slot = document.getElementById('fan-presets-slot');
+          if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+          else document.body.insertAdjacentHTML('beforeend', markup);
+          slot?.remove();
+        }
+        applyTranslations(document.getElementById('fan-preset-modal-overlay') || document);
+        applyTranslations(document.getElementById('fan-preset-delete-overlay') || document);
+        bindFanPresetModals();
+      })
+      .catch((err) => {
+        _fanPresetsDom = null;
+        throw err;
+      });
+    return _fanPresetsDom;
+  }
+
+  bindFanPresetModals();
 
   function openSavePresetModal() {
-    if (!saveModal) return;
+    const saveModal = document.getElementById('fan-preset-modal-overlay');
+    if (!saveModal) {
+      ensureFanPresetsDom()
+        .then(() => openSavePresetModal())
+        .catch(() => {});
+      return;
+    }
+    const nameInput = /** @type {HTMLInputElement | null} */ (document.getElementById('fan-preset-name-input'));
     if (nameInput) {
       nameInput.value = '';
       nameInput.dataset.tone = 'plain';
@@ -799,6 +876,7 @@ export function initFanControl() {
   }
 
   function closeSavePresetModal() {
+    const saveModal = document.getElementById('fan-preset-modal-overlay');
     if (!saveModal) return;
     saveModal.classList.remove('open');
     saveModal.style.display = 'none';
@@ -845,7 +923,13 @@ export function initFanControl() {
   }
 
   function openDeletePresetModal(name) {
-    if (!deleteModal) return;
+    const deleteModal = /** @type {any} */ (document.getElementById('fan-preset-delete-overlay'));
+    if (!deleteModal) {
+      ensureFanPresetsDom()
+        .then(() => openDeletePresetModal(name))
+        .catch(() => {});
+      return;
+    }
     deleteModal._targetPreset = name;
     const targetEl = document.getElementById('fan-delete-preset-target');
     if (targetEl) targetEl.textContent = `"${name}"`;
@@ -854,6 +938,7 @@ export function initFanControl() {
   }
 
   function closeDeletePresetModal() {
+    const deleteModal = /** @type {any} */ (document.getElementById('fan-preset-delete-overlay'));
     if (!deleteModal) return;
     deleteModal.classList.remove('open');
     deleteModal.style.display = 'none';
@@ -861,6 +946,7 @@ export function initFanControl() {
   }
 
   async function handleDeletePreset() {
+    const deleteModal = /** @type {any} */ (document.getElementById('fan-preset-delete-overlay'));
     const name = deleteModal ? deleteModal._targetPreset : null;
     if (!name) return;
     try {
@@ -892,34 +978,6 @@ export function initFanControl() {
 
   if (btnSavePreset) {
     btnSavePreset.addEventListener('click', openSavePresetModal);
-  }
-
-  if (saveModal) {
-    saveModal.addEventListener('click', (e) => {
-      if (/** @type {HTMLElement} */ (e.target).closest('#fan-preset-submit-btn')) {
-        handleSavePreset();
-      } else if (
-        /** @type {HTMLElement} */ (e.target).closest('#fan-preset-cancel-btn') ||
-        /** @type {HTMLElement} */ (e.target).closest('#fan-preset-close-btn') ||
-        e.target === saveModal
-      ) {
-        closeSavePresetModal();
-      }
-    });
-  }
-
-  if (nameInput) {
-    nameInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        handleSavePreset();
-      } else if (e.key === 'Escape') {
-        closeSavePresetModal();
-      }
-    });
-    nameInput.addEventListener('input', () => {
-      nameInput.dataset.tone = 'plain';
-    });
   }
 
   if (btnApplyPreset) {
@@ -956,26 +1014,12 @@ export function initFanControl() {
     });
   }
 
-  if (deleteModal) {
-    deleteModal.addEventListener('click', (e) => {
-      if (/** @type {HTMLElement} */ (e.target).closest('#fan-delete-confirm-btn')) {
-        handleDeletePreset();
-      } else if (
-        /** @type {HTMLElement} */ (e.target).closest('#fan-delete-cancel-btn') ||
-        /** @type {HTMLElement} */ (e.target).closest('#fan-delete-close-btn') ||
-        e.target === deleteModal
-      ) {
-        closeDeletePresetModal();
-      }
-    });
-  }
-
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (saveModal && saveModal.classList.contains('open')) {
+      if (document.getElementById('fan-preset-modal-overlay')?.classList.contains('open')) {
         closeSavePresetModal();
       }
-      if (deleteModal && deleteModal.classList.contains('open')) {
+      if (document.getElementById('fan-preset-delete-overlay')?.classList.contains('open')) {
         closeDeletePresetModal();
       }
     }

@@ -59,3 +59,72 @@ export function initDriveHealthLazy() {
   window.openDriveReplace = (dev, opts) =>
     import('./components/drive-replace-guide.js').then((m) => m.openReplaceGuide(dev, opts));
 }
+
+let _folderBrowserMod = null;
+function loadFolderBrowser() {
+  _folderBrowserMod ||= import('./folder-browser.js').catch((err) => {
+    _folderBrowserMod = null;
+    throw err;
+  });
+  return _folderBrowserMod;
+}
+
+/** Keeps folder-browser.js off cold boot while preserving window.openFolderBrowser and #btn-browse-dst. */
+export function initFolderBrowserLazy() {
+  Object.assign(window, {
+    openFolderBrowser: (initialPath, onSelect = null) =>
+      loadFolderBrowser()
+        .then((m) => m.openFolderBrowser(initialPath, onSelect))
+        .catch(() => {}),
+  });
+  document.addEventListener('click', (e) => {
+    const target = /** @type {HTMLElement | null} */ (e.target);
+    if (!target?.closest?.('#btn-browse-dst')) return;
+    if (_folderBrowserMod) return; // module's own delegated listener handles it once loaded
+    e.preventDefault();
+    const field = /** @type {HTMLInputElement | null} */ (document.getElementById('btn-copy-dst'));
+    const home = String(/** @type {any} */ (window)._fmHome || '');
+    loadFolderBrowser()
+      .then((m) => m.openFolderBrowser(field && field.value ? field.value : home, null))
+      .catch(() => {});
+  });
+}
+
+let _modalsMod = null;
+function loadModals() {
+  _modalsMod ||= import('./modals.js').catch((err) => {
+    _modalsMod = null;
+    throw err;
+  });
+  return _modalsMod;
+}
+
+/** Keeps modals.js (metric & event detail dialogs) off cold boot until first opened. */
+export function initModalsLazy() {
+  Object.assign(window, {
+    openEventDetailModal: (ev) =>
+      loadModals()
+        .then((m) => m.openEventDetailModal(ev))
+        .catch(() => {}),
+    closeEventDetailModal: () => {
+      if (_modalsMod) _modalsMod.then((m) => m.closeEventDetailModal()).catch(() => {});
+    },
+    closeSmartModal: () => {
+      if (_modalsMod) _modalsMod.then((m) => m.closeSmartModal()).catch(() => {});
+    },
+  });
+  KibotoEventBus.addEventListener('modal:metric:open', (e) => {
+    if (_modalsMod) return; // modals.js binds its own listener once loaded
+    const detail = /** @type {CustomEvent} */ (e).detail;
+    loadModals()
+      .then((m) => m.openMetricModal(detail))
+      .catch(() => {});
+  });
+  KibotoEventBus.addEventListener('modal:event-detail:open', (e) => {
+    if (_modalsMod) return; // modals.js binds its own listener once loaded
+    const detail = /** @type {CustomEvent} */ (e).detail;
+    loadModals()
+      .then((m) => m.openEventDetailModal(detail))
+      .catch(() => {});
+  });
+}

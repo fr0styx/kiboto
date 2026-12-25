@@ -1,3 +1,4 @@
+import '../error-text.js';
 /**
  * A separate password for the shared folders over the network (SMB), for accounts with two-step
  * sign-in (B11, SEC-28) or a passkey (OS10-SEC-5): SMB can't ask for the second step, so the

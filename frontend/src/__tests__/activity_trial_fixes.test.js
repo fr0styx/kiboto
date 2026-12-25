@@ -121,7 +121,7 @@ describe('a device in the reader’s language', () => {
 });
 
 describe('the desktop menu’s Performance entry', () => {
-  const html = fs.readFileSync(path.resolve(SRC, '../index.html'), 'utf8');
+  const html = fs.readFileSync(path.resolve(SRC, 'windows/desktop-menus.html'), 'utf8');
 
   it('is called Performance, like the page it opens, in every language', () => {
     const item = html.match(/<div class="context-menu-item"[^>]*data-action="activity"[^>]*>[\s\S]*?<\/div>/)[0];

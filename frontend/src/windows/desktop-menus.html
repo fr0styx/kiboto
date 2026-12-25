@@ -1,0 +1,96 @@
+<!-- Desktop Right-Click Context Menu -->
+<div id="desktop-context-menu" class="desktop-context-menu" role="menu" aria-label="Desktop Context Menu" data-i18n-aria-label="ui.desktop_context_menu" style="display: none;">
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="add-shortcut">
+    <span class="context-menu-icon">➕</span>
+    <span class="context-menu-label" data-i18n="ix.add_desktop_shortcut">Add desktop shortcut…</span>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="add-widget">
+    <span class="context-menu-icon">🧩</span>
+    <span class="context-menu-label" data-i18n="ctx.add_widget">Add widget…</span>
+  </div>
+  <div class="context-menu-divider" role="separator"></div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="align-grid">
+    <span class="context-menu-icon">📐</span>
+    <span class="context-menu-label" data-i18n="desktop.align_grid">Align to grid</span>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="sort-name">
+    <span class="context-menu-icon">🔤</span>
+    <span class="context-menu-label" data-i18n="desktop.sort_name">Sort by name</span>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="refresh-desktop">
+    <span class="context-menu-icon">🔄</span>
+    <span class="context-menu-label" data-i18n="ix.refresh_desktop">Refresh desktop</span>
+  </div>
+  <div class="context-menu-divider" role="separator"></div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="wallpaper">
+    <span class="context-menu-icon">🖼️</span>
+    <span class="context-menu-label" data-i18n="ctx.wallpaper">Change wallpaper & style…</span>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="theme">
+    <span class="context-menu-icon">🎨</span>
+    <span class="context-menu-label" data-i18n="ctx.theme">Desktop theme & colors…</span>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="glass">
+    <span class="context-menu-icon">🪟</span>
+    <span class="context-menu-label" data-i18n="ctx.glass">Glass & visual effects…</span>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="dock">
+    <span class="context-menu-icon">📊</span>
+    <span class="context-menu-label" data-i18n="ctx.dock">Dock & desktop settings…</span>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="screensaver">
+    <span class="context-menu-icon">🖥️</span>
+    <span class="context-menu-label" data-i18n="ctx.screensaver">Screensaver settings…</span>
+  </div>
+  <div class="context-menu-divider" role="separator"></div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="spotlight">
+    <span class="context-menu-icon">⚡</span>
+    <span class="context-menu-label" data-i18n="dock.badge_search">Search</span>
+    <kbd class="dcm-xs-box">⌘K</kbd>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="fullscreen">
+    <span class="context-menu-icon">⛶</span>
+    <span class="context-menu-label" data-i18n="ctx.fullscreen">Toggle fullscreen</span>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="activity" data-route="performance">
+    <span class="context-menu-icon">📈</span>
+    <span class="context-menu-label" data-i18n="ctx.activity">Performance</span>
+  </div>
+  <div class="context-menu-divider" role="separator"></div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="lock">
+    <span class="context-menu-icon">🔒</span>
+    <span class="context-menu-label" data-i18n="ctx.lock">Lock workspace</span>
+  </div>
+</div>
+
+<!-- Widget Right-Click Context Menu -->
+<div id="widget-context-menu" class="desktop-context-menu widget-context-menu" role="menu" aria-label="Widget Context Menu" data-i18n-aria-label="ui.widget_context_menu" style="display: none;">
+  <div class="context-menu-item danger" role="menuitem" tabindex="0" data-action="remove-widget" id="ctx-remove-widget-item">
+    <span class="context-menu-icon">🗑️</span>
+    <span class="context-menu-label" id="ctx-remove-widget-label" data-i18n="ctx.remove_widget">Remove widget</span>
+  </div>
+  <div class="context-menu-divider" role="separator"></div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="add-widget">
+    <span class="context-menu-icon">🧩</span>
+    <span class="context-menu-label" data-i18n="ctx.add_widget">Add widget…</span>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="widget-settings">
+    <span class="context-menu-icon">⚙️</span>
+    <span class="context-menu-label" data-i18n="ctx.widget_settings">Widget settings…</span>
+  </div>
+  <div class="context-menu-divider" role="separator"></div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="wallpaper">
+    <span class="context-menu-icon">🖼️</span>
+    <span class="context-menu-label" data-i18n="ctx.wallpaper">Change wallpaper & style…</span>
+  </div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="theme">
+    <span class="context-menu-icon">🎨</span>
+    <span class="context-menu-label" data-i18n="ctx.theme">Desktop theme & colors…</span>
+  </div>
+  <div class="context-menu-divider" role="separator"></div>
+  <div class="context-menu-item" role="menuitem" tabindex="0" data-action="spotlight">
+    <span class="context-menu-icon">⚡</span>
+    <span class="context-menu-label" data-i18n="dock.badge_search">Search</span>
+    <kbd class="wcm-xs-box">⌘K</kbd>
+  </div>
+</div>

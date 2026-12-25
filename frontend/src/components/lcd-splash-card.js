@@ -1,3 +1,4 @@
+import '../error-text.js';
 /**
  * Start-up and shutdown animation on the front screen (Front Panel -> Screen, or Settings -> Hardware):
  * off by default; Kiboto's logo, Kib (contrib/splash), nine built-in 640 x 172 OLED scenes, or an own

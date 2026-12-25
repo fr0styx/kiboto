@@ -114,24 +114,26 @@ function bindSmartDialog() {
   if (modalWin) makeDraggable(modalWin, smartOverlay.querySelector('.smart-modal-header'), 'smart');
 }
 
-window.addEventListener('DOMContentLoaded', () => {
-  bindSmartDialog();
+let _eventDetailDom = null;
 
-  // Event Detail Modal Setup
-  _eventDetailOverlay = document.getElementById('event-detail-modal-overlay');
+function bindEventDetailDialog() {
+  const overlay = document.getElementById('event-detail-modal-overlay');
+  if (!overlay) return;
+  _eventDetailOverlay = overlay;
+  if (overlay.dataset.kbEventDetailBound) return;
+  overlay.dataset.kbEventDetailBound = '1';
+
   const eventDetailClose = document.getElementById('event-detail-close');
   const eventDetailCloseBtn = document.getElementById('event-detail-close-btn');
   const eventDetailCopyBtn = document.getElementById('event-detail-copy-btn');
   const eventDetailHeader = document.getElementById('event-detail-header');
-  const eventDetailWindow = _eventDetailOverlay ? _eventDetailOverlay.querySelector('.smart-modal-window') : null;
+  const eventDetailWindow = overlay.querySelector('.smart-modal-window');
 
   if (eventDetailClose) eventDetailClose.addEventListener('click', closeEventDetailModal);
   if (eventDetailCloseBtn) eventDetailCloseBtn.addEventListener('click', closeEventDetailModal);
-  if (_eventDetailOverlay) {
-    _eventDetailOverlay.addEventListener('click', (e) => {
-      if (e.target === _eventDetailOverlay) closeEventDetailModal();
-    });
-  }
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeEventDetailModal();
+  });
 
   if (eventDetailWindow && eventDetailHeader && makeDraggable) {
     makeDraggable(eventDetailWindow, eventDetailHeader, 'event-detail');
@@ -164,7 +166,41 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
-});
+}
+
+export function ensureEventDetailDom() {
+  if (document.getElementById('event-detail-modal-overlay')) {
+    bindEventDetailDialog();
+    return Promise.resolve();
+  }
+  _eventDetailDom ||= import('./windows/event-detail.html?raw')
+    .then(({ default: markup }) => {
+      if (!document.getElementById('event-detail-modal-overlay')) {
+        const slot = document.getElementById('event-detail-slot');
+        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+        else document.body.insertAdjacentHTML('beforeend', markup);
+        slot?.remove();
+      }
+      applyTranslations(document.getElementById('event-detail-modal-overlay') || document);
+      bindEventDetailDialog();
+    })
+    .catch((err) => {
+      _eventDetailDom = null;
+      throw err;
+    });
+  return _eventDetailDom;
+}
+
+export function initModals() {
+  bindSmartDialog();
+  bindEventDetailDialog();
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', initModals);
+} else {
+  initModals();
+}
 
 let _smartFetchController = null;
 
@@ -221,7 +257,7 @@ function updateMetricModalLive() {
   }
 }
 
-function openMetricModal(type) {
+export function openMetricModal(type) {
   const s = _latestStats;
   if (!s) return;
   if (!document.getElementById('smart-modal-overlay')) {
@@ -365,7 +401,13 @@ export function openEventDetailModal(ev) {
   if (!_eventDetailOverlay || !document.body.contains(_eventDetailOverlay)) {
     _eventDetailOverlay = document.getElementById('event-detail-modal-overlay');
   }
-  if (!_eventDetailOverlay) return;
+  if (!_eventDetailOverlay) {
+    ensureEventDetailDom()
+      .then(() => openEventDetailModal(ev))
+      .catch(() => {});
+    return;
+  }
+  bindEventDetailDialog();
 
   _eventDetailOverlay.style.display = 'flex';
   _eventDetailOverlay.classList.remove('window-minimized');

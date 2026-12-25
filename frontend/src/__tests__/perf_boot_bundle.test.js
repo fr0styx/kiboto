@@ -49,7 +49,7 @@ describe('Perf Batch 1: boot waterfall, X-Kiboto-Build seeding, wallpapers & SW 
     // A later response with a different build immediately offers a reload once
     expect(noteServerBuild('def987654321', fakeWin)).toBe(true);
     expect(noteServerBuild('def987654321', fakeWin)).toBe(false);
-    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(1));
   });
 
   it('falls back to /api/health after BUILD_FALLBACK_MS when no X-Kiboto-Build header arrives', async () => {
@@ -184,5 +184,79 @@ describe('Perf Batch 1: boot waterfall, X-Kiboto-Build seeding, wallpapers & SW 
     const hit = await sw.fromWallpaperCache(new Request('http://x/wallpapers/wp-8.webp'));
     expect(await hit.text()).toBe('img:http://x/wallpapers/wp-8.webp');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('Wave 2 NBR: Boot JS & HTML slimming lazy loaders', () => {
+  it('keeps phone-shell, modals, folder-browser, spotlight, toast, DOMPurify and error-text out of static boot graph', () => {
+    const mainJs = fs.readFileSync('frontend/src/main.js', 'utf8');
+    expect(mainJs).not.toContain("from './components/phone-shell.js'");
+    expect(mainJs).not.toContain("import './modals.js'");
+    expect(mainJs).not.toContain("import './folder-browser.js'");
+    expect(mainJs).not.toContain("from './toast.js'");
+    expect(mainJs).not.toContain("from './dialog-chrome.js'");
+    expect(mainJs).toContain("import('./components/phone-shell.js')");
+    expect(mainJs).toContain("import('./dialog-chrome.js')");
+
+    const utilsJs = fs.readFileSync('frontend/src/utils.js', 'utf8');
+    expect(utilsJs).not.toContain('dompurify');
+
+    const indexHtml = fs.readFileSync('frontend/index.html', 'utf8');
+    for (const slot of [
+      'diagnostics-preview-slot',
+      'event-detail-slot',
+      'fan-presets-slot',
+      'folder-browser-slot',
+      'user-dialogs-slot',
+      'cloud-remote-slot',
+      'console-window-slot',
+      'desktop-menus-slot',
+    ]) {
+      expect(indexHtml).toContain(`id="${slot}"`);
+    }
+  });
+
+  it('error-details stores and clears server detail text and delegates to registered explainer', async () => {
+    const { rememberDetails, detailsFor, registerErrorExplainer, explainErrorSync } =
+      await import('../error-details.js');
+    rememberDetails('Translated error', 'Raw server detail');
+    expect(detailsFor('Translated error')).toBe('Raw server detail');
+    expect(detailsFor('Unknown')).toBe('');
+    registerErrorExplainer(null);
+    expect(explainErrorSync('  raw detail  ', 'err')).toBe('raw detail');
+    registerErrorExplainer((d, e) => `${e}:${d}`);
+    expect(explainErrorSync('bad', 'code')).toBe('code:bad');
+    registerErrorExplainer(null);
+  });
+
+  it('command-palette lazy facade wires window.openSpotlight and loads spotlight on demand', async () => {
+    const { initCommandPalette, openCommandPalette } = await import('../components/command-palette.js');
+    initCommandPalette();
+    expect(typeof window.openSpotlight).toBe('function');
+    await openCommandPalette('');
+  });
+
+  it('direct-loaders lazy stubs wire window.openFolderBrowser and modal globals without eager import', async () => {
+    const { initFolderBrowserLazy, initModalsLazy } = await import('../direct-loaders.js');
+    initFolderBrowserLazy();
+    initModalsLazy();
+    expect(typeof window.openFolderBrowser).toBe('function');
+    expect(typeof window.openEventDetailModal).toBe('function');
+    expect(typeof window.closeEventDetailModal).toBe('function');
+    expect(typeof window.closeSmartModal).toBe('function');
+    // Calling close helpers before load is a safe no-op
+    expect(() => window.closeEventDetailModal()).not.toThrow();
+    expect(() => window.closeSmartModal()).not.toThrow();
+  });
+
+  it('console-dom injects console-window.html on demand when slot exists', async () => {
+    document.body.innerHTML = '<template id="console-window-slot"></template>';
+    const { ensureConsoleDom } = await import('../components/dock/console-dom.js');
+    const cb = vi.fn();
+    await ensureConsoleDom(cb);
+    expect(document.getElementById('console-modal-overlay')).not.toBeNull();
+    expect(document.getElementById('console-window-slot')).toBeNull();
+    expect(cb).toHaveBeenCalledTimes(1);
+    document.body.innerHTML = '';
   });
 });

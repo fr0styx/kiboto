@@ -1,3 +1,4 @@
+import './error-text.js';
 /**
  * Passkeys in the browser (RES-3): turn the server's options into what navigator.credentials needs,
  * turn the answer back into JSON, and sign in with one. Browsers offer passkeys only on a secure page

@@ -3,12 +3,12 @@
  * Split out of management.js (ARCH-1); management.js re-exports everything here.
  */
 import { checkFailed, checkFailedText, keepRevertReachable, notReadyReason } from './update-status.js';
-import { bringToFront } from '../dock.js';
+import { bringToFront, makeDraggable } from '../dock.js';
 import { api } from '../../api.js';
 import { postWithOwnPassword } from '../admin-password.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyTextToClipboard } from '../../utils.js';
-import { loadTexts, t } from '../../i18n.js';
+import { applyTranslations, loadTexts, t } from '../../i18n.js';
 import { resolveParams, serverSaid } from '../../server-text.js';
 import { collectClientEnvironment, getClientLogs } from '../../client-logger.js';
 import { formatDateTime, formatTime, formatUptime } from '../../format.js';
@@ -730,6 +730,48 @@ export async function downloadDiagnosticsBundle() {
   }
 }
 
+let _diagPreviewDom = null;
+
+function bindDiagnosticsPreviewModal() {
+  const overlay = document.getElementById('diagnostics-preview-modal-overlay');
+  if (!overlay || overlay.dataset.kbDiagBound) return;
+  overlay.dataset.kbDiagBound = '1';
+  document.getElementById('diagnostics-preview-close')?.addEventListener('click', closeDiagnosticsPreviewModal);
+  document.getElementById('btn-diag-preview-close')?.addEventListener('click', closeDiagnosticsPreviewModal);
+  document.getElementById('btn-diag-preview-copy')?.addEventListener('click', copySupportMarkdown);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeDiagnosticsPreviewModal();
+  });
+  const diagWin = overlay.querySelector('.smart-modal-window');
+  const diagHeader = document.getElementById('diagnostics-preview-header');
+  if (diagWin && diagHeader && typeof makeDraggable === 'function') {
+    makeDraggable(diagWin, diagHeader, 'diagnostics-preview');
+  }
+}
+
+export function ensureDiagnosticsPreviewDom() {
+  if (document.getElementById('diagnostics-preview-modal-overlay')) {
+    bindDiagnosticsPreviewModal();
+    return Promise.resolve();
+  }
+  _diagPreviewDom ||= import('../../windows/diagnostics-preview.html?raw')
+    .then(({ default: markup }) => {
+      if (!document.getElementById('diagnostics-preview-modal-overlay')) {
+        const slot = document.getElementById('diagnostics-preview-slot');
+        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+        else document.body.insertAdjacentHTML('beforeend', markup);
+        slot?.remove();
+      }
+      applyTranslations(document.getElementById('diagnostics-preview-modal-overlay') || document);
+      bindDiagnosticsPreviewModal();
+    })
+    .catch((err) => {
+      _diagPreviewDom = null;
+      throw err;
+    });
+  return _diagPreviewDom;
+}
+
 export function closeDiagnosticsPreviewModal() {
   const overlay = document.getElementById('diagnostics-preview-modal-overlay');
   if (overlay) {
@@ -739,7 +781,15 @@ export function closeDiagnosticsPreviewModal() {
 }
 
 export function openDiagnosticsPreviewModal(data) {
+  if (!data) return;
   const overlay = document.getElementById('diagnostics-preview-modal-overlay');
+  if (!overlay) {
+    ensureDiagnosticsPreviewDom()
+      .then(() => openDiagnosticsPreviewModal(data))
+      .catch(() => {});
+    return;
+  }
+  bindDiagnosticsPreviewModal();
   const banner = document.getElementById('diagnostics-preview-banner');
   const grid = document.getElementById('diagnostics-preview-grid');
   const mdEl = document.getElementById('diagnostics-preview-md');
@@ -877,7 +927,7 @@ export async function previewDiagnosticsSummary() {
       btn.disabled = true;
       btn.innerHTML = `<span class="ci-spinner" style="display:inline-block; width:12px; height:12px; border:2px solid var(--lt-r-ffffff4c, rgba(255,255,255,0.3)); border-top-color:#fff; border-radius:50%; animation:spin 0.8s linear infinite;"></span> <span>${t('diagnostics.loading_preview', 'Loading preview…')}</span>`;
     }
-    const data = await api.get('/api/system/diagnostics-summary');
+    const [data] = await Promise.all([api.get('/api/system/diagnostics-summary'), ensureDiagnosticsPreviewDom()]);
     openDiagnosticsPreviewModal(data);
   } catch (err) {
     showToast(

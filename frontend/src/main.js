@@ -18,7 +18,7 @@ import './style.css';
 import { initClientLogger } from './client-logger.js';
 import { startIconizer } from './icons.js';
 import { installDomActions } from './dom-actions.js';
-import { initResponsiveStyles, isPhone } from './device.js';
+import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, initResponsiveStyles, isCompact, isPhone } from './device.js';
 import { installDialogFocusRestore } from './a11y-dialogs.js';
 
 initResponsiveStyles();
@@ -32,14 +32,13 @@ import { KibotoEventBus } from './event-bus.js';
 import { auth, api, setConfirmationHandler, setPrivateFolderHandler } from './api.js';
 import { signedUrl } from './signed-url.js';
 import { state } from './state.js';
-import { showConfirmToast } from './toast.js';
 
 // Server-required confirmation for destructive actions (backend/confirmations.py), asked in the
 // person's language, red when it deletes or erases (NUX-2); its words load when the first one is asked
 // (langsplit-a), and so does the list of what each one asks (confirm-text.js, out of the first load)
 setConfirmationHandler((info) =>
-  Promise.all([import('./confirm-text.js'), loadTexts('confirm')]).then(
-    ([{ confirmTextFor }]) =>
+  Promise.all([import('./confirm-text.js'), loadTexts('confirm'), import('./toast.js')]).then(
+    ([{ confirmTextFor }, , { showConfirmToast }]) =>
       new Promise((resolve) => {
         const { title, msg, options } = confirmTextFor(info);
         showConfirmToast(
@@ -56,8 +55,6 @@ setConfirmationHandler((info) =>
 setPrivateFolderHandler((info) =>
   import('./components/private-folder-pass.js').then((m) => m.askPrivateFolderPass(info)).catch(() => false)
 );
-import './folder-browser.js';
-import './modals.js';
 
 import {
   initDockSystem,
@@ -83,6 +80,8 @@ const initDashboardClicks = () =>
     .catch(() => {});
 import {
   initDriveHealthLazy,
+  initFolderBrowserLazy,
+  initModalsLazy,
   initFanControl,
   initLcdDirectStyles,
   initLedControl,
@@ -110,13 +109,46 @@ import { initSetupWizardLauncher } from './components/setup-wizard-gate.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { lazyWindow, prefetchWindow, setFallbackPrefetch, whenTextsReady } from './lazy-windows.js';
 import { arbitrateInitialRoute, initRouter } from './router.js';
-import { initPhoneShell } from './components/phone-shell.js';
+// Phone shell (~48 KB) loads immediately on phone/compact viewports, and only on resize for desktop
+let _phoneShellPromise = null;
+function loadPhoneShell() {
+  _phoneShellPromise ||= import('./components/phone-shell.js').then(
+    (m) => {
+      m.initPhoneShell();
+      return m;
+    },
+    (err) => {
+      _phoneShellPromise = null;
+      throw err;
+    }
+  );
+  return _phoneShellPromise;
+}
+function bootPhoneShell() {
+  if (isPhone() || isCompact() || document.documentElement.dataset.shell === 'phone') {
+    loadPhoneShell().catch(() => {});
+    return;
+  }
+  document.documentElement.classList.add('phone-checked');
+  if (typeof window.matchMedia !== 'function') return;
+  const mqs = [PHONE_QUERY, COMPACT_QUERY, SHORT_TOUCH_QUERY].map((q) => window.matchMedia(q));
+  const onChange = () => {
+    if (isPhone() || isCompact() || document.documentElement.dataset.shell === 'phone') {
+      for (const mq of mqs) mq.removeEventListener?.('change', onChange);
+      loadPhoneShell().catch(() => {});
+    }
+  };
+  for (const mq of mqs) {
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange);
+    else if (typeof mq.addListener === 'function') mq.addListener(onChange);
+  }
+}
 import { warmPhoneApps } from './components/start/start-button.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
 import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu, before its dialog loads
 import { installWindowFocus } from './window-focus.js';
 import { installStaleBuildGuard, watchServerBuild } from './stale-build.js';
-import { installDialogChrome } from './dialog-chrome.js';
+import { watchDom } from './dom-watch.js';
 import { drawKept } from './boot-hints.js';
 import { initI18n, loadRestOfLanguage, loadTexts, textsComplete } from './i18n.js';
 
@@ -495,15 +527,33 @@ document.addEventListener('DOMContentLoaded', () => {
     initLcdDirectStyles();
     setWindowRestorationComplete(true);
     loadRestOfLanguage(); // the front panel needs no sign-in
-    initI18n();
-    initDashboardClicks();
-    initFanControl();
-    initLedControl();
-    applyLcdTheme(state.lcdTheme, state.lcdCustomAccent, state.lcdTextClarity);
-    applyDashboardLayout();
-    fetchDashboardLayout();
-    tick();
-    startSSE();
+    import('./components/dock/console-dom.js')
+      .then((m) => m.ensureConsoleDom())
+      .catch(() => {})
+      .finally(() => {
+        const overlay = document.getElementById('console-modal-overlay');
+        const win = document.getElementById('console-window');
+        const screen = document.getElementById('screen');
+        if (overlay) {
+          overlay.style.removeProperty('display');
+          overlay.classList.remove('window-minimized');
+          overlay.classList.add('open');
+        }
+        if (win) {
+          win.style.removeProperty('display');
+          win.classList.remove('window-minimized');
+        }
+        if (screen) screen.style.visibility = 'visible';
+        initI18n();
+        initDashboardClicks();
+        initFanControl();
+        initLedControl();
+        applyLcdTheme(state.lcdTheme, state.lcdCustomAccent, state.lcdTextClarity);
+        applyDashboardLayout();
+        fetchDashboardLayout();
+        tick();
+        startSSE();
+      });
     return;
   }
 
@@ -515,7 +565,38 @@ document.addEventListener('DOMContentLoaded', () => {
   whenTextsReady(textsReady.then(textsComplete)); // windows build their markup once the whole language is in
   setFallbackPrefetch(prefetchKnownApp);
   initDockSystem();
-  installDialogChrome();
+  // Dialog chrome (~10 KB) loads on the first modal/dialog added to the page or at idle
+  let _dialogChromeLoaded = false;
+  let _unwatchDialogChrome = null;
+  const loadDialogChrome = () => {
+    if (_dialogChromeLoaded) return;
+    _dialogChromeLoaded = true;
+    _unwatchDialogChrome?.();
+    _unwatchDialogChrome = null;
+    import('./dialog-chrome.js')
+      .then((m) => m.installDialogChrome())
+      .catch(() => {
+        _dialogChromeLoaded = false;
+      });
+  };
+  _unwatchDialogChrome = watchDom({
+    onRecords: (records) => {
+      for (const r of records) {
+        for (const n of r.addedNodes || []) {
+          if (n.nodeType !== 1) continue;
+          const el = /** @type {Element} */ (n);
+          if (
+            el.matches?.('.smart-modal-window, [data-dialog-chrome]') ||
+            el.querySelector?.('.smart-modal-window, [data-dialog-chrome]')
+          ) {
+            loadDialogChrome();
+            return;
+          }
+        }
+      }
+    },
+  });
+  (window.requestIdleCallback || ((fn) => setTimeout(fn, 1500)))(loadDialogChrome, { timeout: 2500 });
   installWindowFocus(DockManager);
   // the sign-up form for invite links, over the sign-in screen, in the person's language; loaded only
   // for an invite address, so the first load of everyone else stays small (audit A7)
@@ -593,8 +674,10 @@ document.addEventListener('DOMContentLoaded', () => {
   initCommandPalette();
   import('./components/jobs-centre.js').then((m) => m.initJobsCentre()).catch(() => {});
   initDriveHealthLazy();
+  initFolderBrowserLazy();
+  initModalsLazy();
   if (!phoneBoot) import('./components/getting-started.js').then((m) => m.initGettingStarted()).catch(() => {});
-  initPhoneShell();
+  bootPhoneShell();
   if (!state.isLcdDirect && !state.isVmConsoleDirect) watchServerBuild(); // offer a reload after an update
   // File Explorer loads on first use, or right after the first paint (B6 first-load budget)
   const ensureFiles = lazyWindow({
@@ -657,7 +740,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ctxLoaded = true;
       document.removeEventListener('contextmenu', onEarlyContextMenu, true);
       import('./components/desktop-context-menu.js')
-        .then((m) => {
+        .then(async (m) => {
+          await m.ensureDesktopMenusDom?.();
           m.initDesktopContextMenu();
           if (earlyEvent && earlyEvent.target && earlyEvent.defaultPrevented) {
             const target = /** @type {HTMLElement} */ (earlyEvent.target);
@@ -678,8 +762,7 @@ document.addEventListener('DOMContentLoaded', () => {
         typeof target.closest === 'function' &&
         !target.closest(
           'input, textarea, select, [contenteditable="true"], .monaco-editor, #ci-logs-terminal, .terminal, .code-editor, a[href], .desktop-widget, .os-window, .smart-modal-window, .notif-center-window, #os-dock, #os-dock-container, .suite-navbar, .smart-modal-backdrop, .chassis-hero-box, #desktop-ctx-menu, .dock-context-menu, #kb-start'
-        ) &&
-        document.getElementById('desktop-context-menu')
+        )
       ) {
         e.preventDefault();
       }

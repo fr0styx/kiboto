@@ -5,7 +5,6 @@
  * failures and offers a reload instead.
  */
 import { KibotoEventBus } from './event-bus.js';
-import { showConfirmToast } from './toast.js';
 import { t } from './i18n.js';
 
 // Chrome, Safari and Firefox word a failed module download differently
@@ -54,16 +53,43 @@ export function offerReload(win = window) {
   for (const item of win.document?.querySelectorAll?.('.top-toast-item') || []) {
     if (item.textContent?.includes(back)) item.remove();
   }
-  showConfirmToast(
-    t('update.reload_title', 'Kiboto was updated'),
-    t(
-      'update.reload_body',
-      'This page is from the previous version, so some parts cannot open. Reload to use the new version.'
-    ),
-    () => win.location.reload(),
-    null,
-    { okText: t('update.reload_now', 'Reload'), cancelText: t('update.reload_later', 'Later') }
+  const title = t('update.reload_title', 'Kiboto was updated');
+  const body = t(
+    'update.reload_body',
+    'This page is from the previous version, so some parts cannot open. Reload to use the new version.'
   );
+  const okText = t('update.reload_now', 'Reload');
+  const cancelText = t('update.reload_later', 'Later');
+  import('./toast.js')
+    .then((m) => m.showConfirmToast(title, body, () => win.location.reload(), null, { okText, cancelText }))
+    .catch(() => {
+      // Fallback when toast.js itself was invalidated by a server update
+      const doc = win.document;
+      if (!doc?.body || doc.getElementById('kb-stale-reload-dlg')) return;
+      const dlg = doc.createElement('dialog');
+      dlg.id = 'kb-stale-reload-dlg';
+      dlg.className = 'smart-modal-window';
+      const h = doc.createElement('h3');
+      h.textContent = title;
+      const pEl = doc.createElement('p');
+      pEl.textContent = body;
+      const row = doc.createElement('div');
+      row.className = 'cfd-actions';
+      const bCancel = doc.createElement('button');
+      bCancel.type = 'button';
+      bCancel.className = 'btn-pill-toggle is-small';
+      bCancel.textContent = cancelText;
+      bCancel.onclick = () => dlg.remove();
+      const bOk = doc.createElement('button');
+      bOk.type = 'button';
+      bOk.className = 'btn-pill-toggle is-primary is-small';
+      bOk.textContent = okText;
+      bOk.onclick = () => win.location.reload();
+      row.append(bCancel, bOk);
+      dlg.append(h, pEl, row);
+      doc.body.appendChild(dlg);
+      dlg.showModal?.();
+    });
   return true;
 }
 

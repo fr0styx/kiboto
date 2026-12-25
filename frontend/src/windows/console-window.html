@@ -1,0 +1,273 @@
+<div id="console-modal-overlay" class="smart-modal-backdrop window-minimized" style="display: none;">
+<div class="chassis-front-panel csl-x" id="console-window">
+
+      <div class="chassis-panel-header">
+        <span class="chassis-engraved-text" id="chassis-panel-engraved" data-i18n="console.engraved_title">KIBOTO • FRONT SCREEN</span>
+        <div class="csl-row">
+          <span class="chassis-screen-spec">640 × 172 IPS</span>
+          <div class="os-window-controls">
+            <button class="win-btn min-btn" id="console-min" title="Minimize to dock" data-i18n-title="ui.minimize_to_dock_2" aria-label="Minimize" data-i18n-aria-label="window.minimize"></button>
+            <button class="win-btn max-btn" id="console-max" title="Maximize" data-i18n-title="ui.maximize" aria-label="Maximize" data-i18n-aria-label="ui.maximize"></button>
+            <button class="win-btn close-btn" id="console-close" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="screen" class="hardware-screen-canvas" translate="no">
+        <header>
+          <div class="h-left">
+            <span class="nas-name" id="nasName">NAS</span>
+            <span class="pill" id="statusPill"><span class="pill-dot"></span><span id="statusText">– OK</span></span>
+          </div>
+          <div class="clock" id="clock">--:--</div>
+          <div class="h-right">
+            <div class="lcd-page-dots" id="lcd-page-dots">
+              <span class="lcd-dot active" data-page="0" title="Page 1: Overview" data-i18n-title="ui.page_1_overview">1</span>
+              <span class="lcd-dot" data-page="1" title="Page 2: Drive Bay Matrix" data-i18n-title="ui.page_2_drive_bay_matrix">2</span>
+              <span class="lcd-dot" data-page="2" title="Page 3: Network & IO" data-i18n-title="ui.page_3_network_io">3</span>
+              <span class="lcd-dot" data-page="3" title="Page 4: Unraid & Copy Hub" data-i18n-title="ui.page_4_unraid_copy_hub">4</span>
+            </div>
+            <svg class="ic ic-sm"><use href="#i-globe"/></svg>
+            <span id="ip">0.0.0.0</span>
+          </div>
+        </header>
+
+        <div id="lcd-viewport" class="lcd-viewport">
+          <!-- Page 0: Overview Dashboard -->
+          <div class="lcd-page active" id="lcd-page-0" data-page-index="0">
+            <section class="cards" id="dashboard-cards-container">
+              <div class="card card-storage" data-metric-id="metric-storage" title="Click to view Storage diagnostics" data-i18n-title="ui.click_to_view_storage_diagnostics">
+                <div class="card-title"><svg class="ic"><use href="#i-disk"/></svg><span class="card-title-txt" data-i18n="console.storage">STORAGE</span></div>
+                <div class="storage-body">
+                  <div class="donut" id="donut"><span id="storagePct">0%</span></div>
+                  <div class="storage-nums">
+                    <div><span class="lbl" data-i18n="console.used">USED</span><span class="val" id="stUsed">0GB</span></div>
+                    <div><span class="lbl" data-i18n="console.total">TOTAL</span><span class="val" id="stTotal">0GB</span></div>
+                  </div>
+                </div>
+                <div id="unraid-storage-badge" class="unraid-storage-badge hidden">
+                  <span class="unraid-badge-dot" id="unraid-storage-dot"></span>
+                  <span id="unraid-storage-text" data-sample>—</span>
+                </div>
+                <div id="unraid-parity-box" class="unraid-parity-box hidden">
+                  <div class="unraid-parity-bar-bg"><div id="unraid-parity-bar" class="unraid-parity-bar-fill"></div></div>
+                  <span id="unraid-parity-txt" data-sample>—</span>
+                </div>
+              </div>
+
+              <div class="card card-cpu" data-metric-id="metric-cpu" title="Click to view CPU diagnostics" data-i18n-title="ui.click_to_view_cpu_diagnostics">
+                <div class="card-title"><svg class="ic"><use href="#i-cpu"/></svg><span class="card-title-txt" data-i18n="console.cpu">CPU</span></div>
+                <div class="gauge-body">
+                  <div class="arc" id="cpuArc"><div class="arc-val"><span id="cpuTemp">0</span><span class="u">°C</span></div></div>
+                  <div class="side"><span class="lbl" data-i18n="console.util">UTIL</span><span class="val" id="cpuUtil">0%</span></div>
+                </div>
+              </div>
+
+              <div class="card card-mem" data-metric-id="metric-mem" title="Click to view Memory diagnostics" data-i18n-title="ui.click_to_view_memory_diagnostics">
+                <div class="card-title"><svg class="ic"><use href="#i-mem"/></svg><span class="card-title-txt" data-i18n="console.memory">MEMORY</span></div>
+                <div class="gauge-body">
+                  <div class="arc" id="memArc"><div class="arc-val"><span id="memPct">0</span><span class="u">%</span></div></div>
+                  <div class="side"><span class="lbl" id="memUsed">0G</span><span class="val" id="memTotal">/0G</span></div>
+                </div>
+              </div>
+
+              <div class="card fans card-fans" data-metric-id="metric-fans" title="Open fans" data-i18n-title="ui.click_to_view_fans_telemetry">
+                <div class="card-title"><svg class="ic"><use href="#i-fan"/></svg><span class="card-title-txt" data-i18n="console.fans">FANS</span></div>
+                <div class="fan-row" id="fanRow"></div>
+                <div class="uptime"><svg class="ic ic-sm"><use href="#i-clock"/></svg><span id="uptime">up --</span></div>
+              </div>
+
+              <div class="card card-net" data-metric-id="metric-net" title="Click to view Network diagnostics" data-i18n-title="ui.click_to_view_network_diagnostics">
+                <div class="card-title"><svg class="ic"><use href="#i-net"/></svg><span class="card-title-txt" data-i18n="console.net">NETWORK I/O</span></div>
+                <div class="net-body">
+                  <div class="net-row"><span>TX:</span><strong id="netTx">0.0 MB/s</strong></div>
+                  <div class="net-row"><span>RX:</span><strong id="netRx">0.0 MB/s</strong></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="disks card-disks" id="diskRow" data-metric-id="metric-disks"></section>
+
+            <!-- Streamline Minimalist ("Big IP") Layout -->
+            <div class="streamline-container" id="streamline-container">
+              <!-- Background compatibility elements for stats sync and test runners -->
+              <div class="sl-header-compat" style="display:none;" aria-hidden="true">
+                <span class="sl-status-ring ok" id="sl-status-ring"></span>
+                <span class="sl-nas-name" id="sl-nas-name">KIBOTO</span>
+                <div class="sl-clock" id="sl-clock">--:--</div>
+              </div>
+
+              <div class="sl-main-deck">
+                <!-- Card 1: Storage -->
+                <div class="card sl-card sl-card-storage" id="sl-zone-storage" data-metric-id="metric-storage" title="Click to view Storage diagnostics" data-i18n-title="ui.click_to_view_storage_diagnostics">
+                  <div class="card-title">
+                    <svg class="ic"><use href="#i-disk"/></svg>
+                    <span class="card-title-txt" data-i18n="console.storage">STORAGE</span>
+                  </div>
+                  <div class="sl-storage-body">
+                    <div class="sl-donut-wrap">
+                      <svg class="sl-donut-svg" viewBox="0 0 64 64">
+                        <circle class="sl-donut-track" cx="32" cy="32" r="26" />
+                        <circle class="sl-donut-arc" id="sl-storage-arc" cx="32" cy="32" r="26" />
+                      </svg>
+                      <span class="sl-donut-pct" id="sl-storage-pct">0%</span>
+                    </div>
+                    <div class="sl-storage-meta">
+                      <div class="sl-meta-row">
+                        <span class="sl-meta-lbl" data-i18n="console.used">USED</span>
+                        <strong class="sl-meta-val" id="sl-storage-used">0TB</strong>
+                      </div>
+                      <div class="sl-meta-row">
+                        <span class="sl-meta-lbl" data-i18n="console.total">TOTAL</span>
+                        <span class="sl-meta-val-sub" id="sl-storage-total">/ 0TB</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Card 2: Compute -->
+                <div class="card sl-card sl-card-compute" id="sl-zone-compute" data-metric-id="metric-cpu" title="Click to view Compute diagnostics" data-i18n-title="ui.click_to_view_compute_diagnostics">
+                  <div class="card-title">
+                    <svg class="ic"><use href="#i-cpu"/></svg>
+                    <span class="card-title-txt" data-i18n="console.compute">COMPUTE</span>
+                  </div>
+                  <div class="sl-compute-body">
+                    <div class="sl-bar-row" id="sl-cpu-row" title="Click to view CPU diagnostics" data-i18n-title="ui.click_to_view_cpu_diagnostics">
+                      <div class="sl-bar-header">
+                        <span class="sl-bar-label">CPU</span>
+                        <div class="sl-bar-stat">
+                          <strong class="sl-bar-val" id="sl-cpu-val">0%</strong>
+                          <span class="sl-bar-sub" id="sl-cpu-temp">--°C</span>
+                        </div>
+                      </div>
+                      <div class="sl-bar-track">
+                        <div class="sl-bar-fill sl-fill-cpu csl-size" id="sl-cpu-bar"></div>
+                      </div>
+                    </div>
+                    <div class="sl-bar-row" id="sl-mem-row" title="Click to view Memory diagnostics" data-i18n-title="ui.click_to_view_memory_diagnostics">
+                      <div class="sl-bar-header">
+                        <span class="sl-bar-label">MEMORY</span>
+                        <div class="sl-bar-stat">
+                          <strong class="sl-bar-val" id="sl-mem-val">0%</strong>
+                          <span class="sl-bar-sub" id="sl-mem-used">--</span>
+                        </div>
+                      </div>
+                      <div class="sl-bar-track">
+                        <div class="sl-bar-fill sl-fill-mem csl-size" id="sl-mem-bar"></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Card 3: Hero Big IP -->
+                <div class="card sl-card sl-card-ip" id="sl-zone-ip" data-metric-id="metric-net" title="Click to view Network diagnostics" data-i18n-title="ui.click_to_view_network_diagnostics">
+                  <div class="card-title">
+                    <svg class="ic"><use href="#i-globe"/></svg>
+                    <span class="card-title-txt" data-i18n="console.ip_address">IP ADDRESS</span>
+                  </div>
+                  <div class="sl-ip-body">
+                    <div class="sl-hero-ip" id="sl-hero-ip">0.0.0.0</div>
+                    <div class="sl-net-rates" id="sl-net-rates">
+                      <span class="sl-net-item"><span class="sl-net-lbl">TX:</span> <strong id="sl-net-tx" data-sample>—</strong></span>
+                      <span class="sl-net-sep">•</span>
+                      <span class="sl-net-item"><span class="sl-net-lbl">RX:</span> <strong id="sl-net-rx" data-sample>—</strong></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sl-bay-row" id="sl-bay-row" data-metric-id="metric-disks"></div>
+            </div>
+          </div>
+
+          <!-- Page 1: Drive Bay Matrix & S.M.A.R.T. Matrix -->
+          <div class="lcd-page" id="lcd-page-1" data-page-index="1">
+            <div class="lcd-page-header-banner">
+              <span class="lph-title"><svg class="ic ic-sm"><use href="#i-storage"/></svg> DRIVE BAY & S.M.A.R.T. MATRIX</span>
+              <span class="lph-stat" id="lcd-matrix-summary" data-i18n="dash.lcd_healthy">ALL DRIVES HEALTHY</span>
+            </div>
+            <div class="bay-matrix-grid" id="lcd-bay-matrix-grid">
+              <!-- Rendered via renderBayMatrix(disks) -->
+            </div>
+          </div>
+
+          <!-- Page 2: Network & IO Telemetry -->
+          <div class="lcd-page" id="lcd-page-2" data-page-index="2">
+            <div class="lcd-page-header-banner">
+              <span class="lph-title"><svg class="ic ic-sm"><use href="#i-net"/></svg> NETWORK & STORAGE I/O TELEMETRY</span>
+              <span class="lph-stat" id="lcd-net-summary">INTERFACE LIVE</span>
+            </div>
+            <div class="net-io-grid">
+              <div class="net-io-panel">
+                <div class="nio-head"><span class="nio-dir rx">INBOUND (RX)</span><span class="nio-rate" id="lcd-nio-rx">0.0 MB/s</span></div>
+                <div class="nio-bar-bg"><div class="nio-bar-fill rx csl-size" id="lcd-nio-rx-bar"></div></div>
+                <div class="nio-sub"><span id="lcd-nio-rx-peak" data-sample>Peak: 0 MB/s</span><span data-sample>Target: 10 GbE</span></div>
+              </div>
+              <div class="net-io-panel">
+                <div class="nio-head"><span class="nio-dir tx">OUTBOUND (TX)</span><span class="nio-rate" id="lcd-nio-tx">0.0 MB/s</span></div>
+                <div class="nio-bar-bg"><div class="nio-bar-fill tx csl-size" id="lcd-nio-tx-bar"></div></div>
+                <div class="nio-sub"><span id="lcd-nio-tx-peak" data-sample>Peak: 0 MB/s</span><span id="lcd-nio-ip">IP: 0.0.0.0</span></div>
+              </div>
+              <div class="net-io-panel">
+                <div class="nio-head"><span class="nio-dir io">STORAGE I/O</span><span class="nio-rate" id="lcd-nio-disk-total">0.0 MB/s</span></div>
+                <div class="nio-bar-bg"><div class="nio-bar-fill io csl-size" id="lcd-nio-io-bar"></div></div>
+                <div class="nio-sub"><span id="lcd-nio-uptime">up --</span><span id="lcd-nio-disks-active" data-sample data-i18n="dash.lcd_active">Active</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Page 3: Unraid Array & Copy Hub -->
+          <div class="lcd-page" id="lcd-page-3" data-page-index="3">
+            <div class="lcd-page-header-banner">
+              <span class="lph-title"><svg class="ic ic-sm"><use href="#i-chip"/></svg> UNRAID ARRAY & INGEST ENGINE</span>
+              <span class="lph-stat" id="lcd-unraid-headline">UNRAID HOST</span>
+            </div>
+            <div class="unraid-copy-grid">
+              <div class="uc-panel">
+                <div class="uc-title-row">
+                  <span class="uc-title">ARRAY STATUS</span>
+                  <span class="uc-state-badge" id="lcd-uc-array-badge">STARTED</span>
+                </div>
+                <div class="uc-stat-line" id="lcd-uc-disks-stat" data-sample>Disks: 2 Assigned • 0 Errors</div>
+                <div class="uc-parity-section" id="lcd-uc-parity-section">
+                  <div class="uc-parity-label-row">
+                    <span id="lcd-uc-parity-action" data-i18n="dash.lcd_parity_check">Parity Check</span>
+                    <strong id="lcd-uc-parity-pct">0.0%</strong>
+                  </div>
+                  <div class="uc-bar-bg"><div class="uc-bar-fill csl-size" id="lcd-uc-parity-bar"></div></div>
+                </div>
+              </div>
+
+              <div class="uc-panel">
+                <div class="uc-title-row">
+                  <span class="uc-title">MEDIA INGEST ENGINE</span>
+                  <span class="uc-state-badge" id="lcd-uc-copy-badge">IDLE</span>
+                </div>
+                <div class="uc-stat-line" id="lcd-uc-media-slots">SD: Slot Empty • TF: Slot Empty</div>
+                <div class="uc-copy-section" id="lcd-uc-copy-section">
+                  <div class="uc-parity-label-row">
+                    <span id="lcd-uc-copy-file">No active transfer</span>
+                    <strong id="lcd-uc-copy-pct">--</strong>
+                  </div>
+                  <div class="uc-bar-bg"><div class="uc-bar-fill copy csl-size" id="lcd-uc-copy-bar"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chassis-led-fixture">
+        <div class="chassis-led-meta">
+          <span class="meta-tag">
+            <svg class="ic csl-size-2"><use href="#i-chip"/></svg>
+            <span data-i18n="console.led_title">ARGB LIGHT BAR // /dev/ttyACM0</span>
+          </span>
+          <span class="meta-nodes" data-i18n="console.led_nodes">WS2812B • 38 NODES</span>
+        </div>
+        <div class="chassis-led-channel">
+          <div id="virtual-chassis-lightbar" class="chassis-lightbar-glow"></div>
+        </div>
+      </div>
+    </div>
+</div>

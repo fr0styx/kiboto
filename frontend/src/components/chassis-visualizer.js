@@ -6,7 +6,7 @@ import { isNvmeDrive, tempLevel } from './temp-rule.js';
 import { showReadError } from './refresh-say.js';
 import { locateSaid } from './locate-text.js';
 import { api } from '../api.js';
-import { loadTexts, t } from '../i18n.js';
+import { applyTranslations, loadTexts, t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { announceA11y } from '../a11y.js';
 import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from '../toast.js';
@@ -2872,7 +2872,30 @@ export function resetRemoteProvidersForTesting() {
   _providersCache = null;
 }
 
+let _cloudRemoteDom = null;
+function ensureCloudRemoteDom() {
+  if (document.getElementById('modal-new-cloud-remote')) return Promise.resolve();
+  _cloudRemoteDom ||= import('../windows/cloud-remote.html?raw')
+    .then(({ default: markup }) => {
+      if (!document.getElementById('modal-new-cloud-remote')) {
+        const slot = document.getElementById('cloud-remote-slot');
+        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+        else document.body.insertAdjacentHTML('beforeend', markup);
+        slot?.remove();
+      }
+      applyTranslations(document.getElementById('modal-new-cloud-remote') || document);
+    })
+    .catch((err) => {
+      _cloudRemoteDom = null;
+      throw err;
+    });
+  return _cloudRemoteDom;
+}
+
 export async function openNewCloudRemoteModal(onSuccess) {
+  if (!document.getElementById('modal-new-cloud-remote')) {
+    await ensureCloudRemoteDom().catch(() => {});
+  }
   const modal = document.getElementById('modal-new-cloud-remote');
   if (!modal) return;
 

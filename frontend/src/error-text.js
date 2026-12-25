@@ -4,6 +4,8 @@
  */
 import { getLanguage, t } from './i18n.js';
 import { serverSaid } from './server-text.js';
+import { detailsFor, registerErrorExplainer, rememberDetails } from './error-details.js';
+export { detailsFor, rememberDetails };
 
 const NEXT_STEP = {
   forbidden: () => t('err.next_forbidden', 'Ask the owner of this server if you need access.'),
@@ -307,21 +309,6 @@ const MESSAGES = {
   app_request_decided: () => t('err.app_request_decided', 'Someone answered this request already.'),
 };
 
-// The server's own words for a message shown in another language, for the toast's "Details"
-const DETAILS = new Map();
-
-/** Keeps the server's own words behind a translated message, for the toast's "Details". */
-export function rememberDetails(message, detail) {
-  if (!detail || message.includes(detail)) return;
-  if (DETAILS.size >= 50) DETAILS.delete(DETAILS.keys().next().value);
-  DETAILS.set(message, detail);
-}
-
-/** The server's wording behind an error message, when the message is a translation. */
-export function detailsFor(message) {
-  return DETAILS.get(String(message || '')) || '';
-}
-
 function byStatus(body) {
   const code = Number(body && body.code) || 0;
   if (code >= 500) return MESSAGES.internal_error();
@@ -353,3 +340,5 @@ export function explain(detail, error, body = null) {
   if (!step || what.includes(step)) return what;
   return what ? `${what.replace(/[.!]?$/, '.')} ${step}` : step;
 }
+
+registerErrorExplainer(explain);

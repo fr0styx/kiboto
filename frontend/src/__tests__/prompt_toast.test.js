@@ -199,7 +199,7 @@ describe('Modal HTML Formatting & Sanitization', () => {
   });
 
   it('correctly handles sanitizeModalHtml utility function directly', async () => {
-    const { sanitizeModalHtml } = await import('../utils.js');
+    const { sanitizeModalHtml } = await import('../sanitize-html.js');
     expect(sanitizeModalHtml(null)).toBe('');
     expect(sanitizeModalHtml('<b>Hello</b> <a href="https://example.com" onclick="alert(1)">Link</a>')).toBe(
       '<b>Hello</b> <a href="https://example.com" target="_blank" rel="noopener noreferrer">Link</a>'

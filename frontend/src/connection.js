@@ -8,7 +8,7 @@
  * waits up to 15 s, says it is checking, and when that fails too says so and offers a reload.
  */
 import { t } from './i18n.js';
-import { showToast } from './toast.js';
+const showToast = (msg, type = 'info') => import('./toast.js').then((m) => m.showToast(msg, type)).catch(() => {});
 
 const BANNER_ID = 'kb-offline-banner';
 export const PROBE_BACKOFF_MS = [3000, 5000, 10000, 15000];

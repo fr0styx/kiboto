@@ -155,6 +155,7 @@ const BOOT_CORE_MODULES = new Set([
   'event-view.js',
   'hide-marks.js',
   'stale-build.js',
+  'error-details.js',
   'api.js',
   'components/session.js',
   'account-desktop-prefs.js',
@@ -163,6 +164,13 @@ const BOOT_CORE_MODULES = new Set([
   'components/first-password.js',
   'passkeys-check.js',
   'file-preview-loader.js',
+  'state.js',
+  'look.js',
+  'components/look-collections.js',
+  'lazy-windows.js',
+  'boot-hints.js',
+  'window-geometry.js',
+  'components/dock/console-dom.js',
 ]);
 
 export default defineConfig({

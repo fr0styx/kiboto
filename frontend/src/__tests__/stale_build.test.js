@@ -19,16 +19,16 @@ describe('page older than an update', () => {
     expect(isStaleBuildError(null)).toBe(false);
   });
 
-  it('offers a reload once a minute, and Reload reloads', () => {
+  it('offers a reload once a minute, and Reload reloads', async () => {
     const win = { location: { reload: vi.fn() } };
     expect(offerReload(win)).toBe(true);
     expect(offerReload(win)).toBe(false);
-    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(1));
     showConfirmToast.mock.calls[0][2]();
     expect(win.location.reload).toHaveBeenCalled();
   });
 
-  it('listens for failed loads, not other rejections', () => {
+  it('listens for failed loads, not other rejections', async () => {
     const handlers = {};
     const win = {
       addEventListener: (type, fn) => {
@@ -44,12 +44,12 @@ describe('page older than an update', () => {
     const stale = { reason: new TypeError('Importing a module script failed.'), preventDefault: vi.fn() };
     handlers.unhandledrejection(stale);
     expect(stale.preventDefault).toHaveBeenCalled();
-    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(1));
     _resetStaleBuildForTesting();
     const pre = { preventDefault: vi.fn() };
     handlers['vite:preloadError'](pre);
     expect(pre.preventDefault).toHaveBeenCalled();
-    expect(showConfirmToast).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(2));
   });
 });
 
@@ -68,7 +68,7 @@ describe('noticing an update before a click fails', () => {
     expect(await checkServerBuild(health('a1cfea5348'), win)).toBe(false);
     expect(await checkServerBuild(health('eb40b52aa1'), win)).toBe(true);
     expect(await checkServerBuild(health('eb40b52aa1'), win)).toBe(false); // offered once for that build
-    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(1));
   });
 
   it('stays quiet without a build id or while the server is unreachable', async () => {
@@ -115,7 +115,7 @@ describe('sign-in and lock screen suppression', () => {
     // Once signed in and auth-required is cleared, the deferred update notice shows on the desktop
     document.documentElement.classList.remove('auth-required');
     KibotoEventBus.emit('auth:login');
-    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(1));
 
     // Not re-offered for the same build
     KibotoEventBus.emit('auth:login');
@@ -136,7 +136,7 @@ describe('sign-in and lock screen suppression', () => {
 
     document.documentElement.classList.remove('is-desktop-locked');
     KibotoEventBus.emit('auth:unlocked');
-    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(1));
   });
 
   it('skips background /api/health polling while on the sign-in screen', async () => {

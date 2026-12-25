@@ -1,0 +1,56 @@
+<!-- Fan Curve Preset Save Modal -->
+<div id="fan-preset-modal-overlay" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="fan-preset-title" style="display: none;">
+  <div class="smart-modal-window fan-preset-modal-window ixfpmo-div1">
+    <div class="smart-modal-header fpm-x" id="fan-preset-modal-header">
+      <span class="smart-modal-title fpm-x-2" id="fan-preset-title" style="display: flex;">
+        <svg class="ic ixfpt-svg1"><use href="#i-save"/></svg>
+        <span data-i18n="fan.save_preset_title">Save custom preset</span>
+      </span>
+      <div class="os-window-controls">
+        <button class="win-btn close-btn" id="fan-preset-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+      </div>
+    </div>
+    <div class="smart-modal-body fpm-col">
+      <div>
+        <label class="fpm-xs-bold-muted" for="fan-preset-name-input" data-i18n="fan.preset_name_label">Preset name</label>
+        <input type="text" id="fan-preset-name-input" class="fan-preset-input" placeholder="e.g. Silent Curve, Heavy Load, Render Rig" data-i18n-placeholder="ui.e_g_silent_curve_heavy" maxlength="40" autocomplete="off" />
+      </div>
+      <div class="fpm-xs-muted" data-i18n="fan.save_preset_hint">
+        Saves current 5-point fan curve to your system presets.
+      </div>
+      <div class="fpm-row-box">
+        <button id="fan-preset-cancel-btn" type="button" class="btn-pill-toggle is-small" data-i18n="fan.cancel">Cancel</button>
+        <button id="fan-preset-submit-btn" type="button" class="btn-pill-toggle is-primary is-small fpm-x-3" style="display: inline-flex;" data-i18n="fan.save_preset_btn">Save preset<svg class="ic fpm-size"><use href="#i-save"/></svg>
+          <span data-i18n="fan.save_preset_btn">Save preset</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Fan Curve Preset Delete Confirmation Modal -->
+<div id="fan-preset-delete-overlay" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="fan-delete-title" style="display: none;">
+  <div class="smart-modal-window fan-preset-modal-window ixfpdo-div1">
+    <div class="smart-modal-header fpd-x" id="fan-preset-delete-header">
+      <span class="smart-modal-title fpd-x-2" id="fan-delete-title" style="display: flex;">
+        <svg class="ic ixfdt-svg1"><use href="#i-trash"/></svg>
+        <span data-i18n="fan.delete_preset_title">Delete fan preset</span>
+      </span>
+      <div class="os-window-controls">
+        <button class="win-btn close-btn" id="fan-delete-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+      </div>
+    </div>
+    <div class="smart-modal-body fpd-col">
+      <div class="fpd-xs">
+        <span data-i18n="fan.delete_confirm_msg">Are you sure you want to delete fan preset</span> <strong class="fpd-bold-strong" id="fan-delete-preset-target"></strong>?
+      </div>
+      <div class="fpd-xs-muted" data-i18n="fan.delete_preset_warning">This action cannot be undone.</div>
+      <div class="fpd-row-box">
+        <button id="fan-delete-cancel-btn" type="button" class="btn-pill-toggle is-small" data-i18n="fan.cancel">Cancel</button>
+        <button id="fan-delete-confirm-btn" type="button" class="btn-pill-toggle is-danger is-small fpd-x-3" style="display: inline-flex;" data-i18n="fan.delete_preset_btn">Delete preset<svg class="ic fpd-size"><use href="#i-trash"/></svg>
+          <span data-i18n="fan.delete_preset_btn">Delete preset</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

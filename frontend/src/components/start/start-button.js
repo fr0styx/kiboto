@@ -14,7 +14,7 @@ import { APPS, APP_GROUPS, APP_VIEWS, VIEW_ALIASES, appById, canonicalAppId } fr
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { state } from '../../state.js';
 import { SYSTEM_SHORTCUTS, addDesktopShortcut, getCustomShortcuts } from '../desktop-shortcuts.js';
-import { showToast } from '../../toast.js';
+const showToast = (msg, type = 'info') => import('../../toast.js').then((m) => m.showToast(msg, type)).catch(() => {});
 
 /** @type {((id: string) => any) | null} */
 let _prefetcher = null;
