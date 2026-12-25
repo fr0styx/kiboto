@@ -1280,8 +1280,22 @@ def _current_build() -> str:
     return (_settings.current("build_commit") or "")[:12]
 
 
+_BUILD_HEADER_PATHS = frozenset(
+    {
+        "/",
+        "/index.html",
+        "/api/health",
+        "/api/v1/health",
+        "/api/auth/me",
+        "/api/v1/auth/me",
+        "/api/auth/login",
+        "/api/v1/auth/login",
+    }
+)
+
+
 class _BuildHeaderMiddleware:
-    """Adds X-Kiboto-Build to index and /api responses so open pages seed the build without /api/health."""
+    """Adds X-Kiboto-Build to index and boot/health/auth responses so open pages seed the build."""
 
     def __init__(self, app: Any) -> None:
         self.app = app
@@ -1291,7 +1305,7 @@ class _BuildHeaderMiddleware:
             await self.app(scope, receive, send)
             return
         path = scope.get("path", "")
-        if not (path == "/" or path == "/index.html" or path.startswith("/api/")):
+        if path not in _BUILD_HEADER_PATHS:
             await self.app(scope, receive, send)
             return
         build = _current_build()
@@ -1447,6 +1461,38 @@ document_responses(app)
 # Error schema, security schemes and the 401/403/404/429 answers in /openapi.json (ARC-25)
 install_openapi(app)
 
+_OPENAPI_WIRE_CACHE: dict[str, Any] = {"schema": None, "raw": b"", "gz": b"", "etag": ""}
+
+
+def _openapi_wire_bundle() -> tuple[bytes, bytes, str]:
+    import gzip
+    import hashlib
+
+    schema = app.openapi()
+    if _OPENAPI_WIRE_CACHE["schema"] is not schema:
+        raw = json.dumps(schema, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        gz = gzip.compress(raw, compresslevel=6)
+        etag = f'W/"{hashlib.blake2b(raw, digest_size=12).hexdigest()}"'
+        _OPENAPI_WIRE_CACHE.update(schema=schema, raw=raw, gz=gz, etag=etag)
+    return _OPENAPI_WIRE_CACHE["raw"], _OPENAPI_WIRE_CACHE["gz"], _OPENAPI_WIRE_CACHE["etag"]
+
+
+app.router.routes = [r for r in app.router.routes if getattr(r, "path", None) != app.openapi_url]
+
+
+@app.get("/openapi.json", include_in_schema=False)
+def serve_openapi_json(request: Request):
+    from backend.auth import accepts_gzip, etag_matches
+
+    raw, gz, etag = _openapi_wire_bundle()
+    headers = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
+    inm = request.headers.get("if-none-match", "")
+    if inm and etag_matches(inm.encode("latin-1", "ignore"), etag.encode("ascii")):
+        return Response(status_code=304, headers=headers)
+    if accepts_gzip(request.headers.get("accept-encoding", "").encode("latin-1", "ignore")):
+        return Response(content=gz, media_type="application/json", headers={**headers, "Content-Encoding": "gzip"})
+    return Response(content=raw, media_type="application/json", headers=headers)
+
 
 @app.api_route(
     "/api/{unmatched_path:path}",
@@ -1462,18 +1508,32 @@ def api_route_not_found(unmatched_path: str):
     raise HTTPException(status_code=404, detail=f"API route '/api/{unmatched_path}' not found.")
 
 
-_INDEX_CACHE: dict[tuple[str, int, int, bool], bytes] = {}
-_INDEX_CACHE_MAX = 8
+_INDEX_CACHE: dict[tuple[str, int, int, bool, str], bytes] = {}
+_INDEX_CACHE_MAX = 12
 
 
-def _read_index_cached(file_path: str, st: os.stat_result, *, is_lcd: bool) -> bytes:
-    key = (file_path, st.st_mtime_ns, st.st_size, is_lcd)
+def _read_index_cached(file_path: str, st: os.stat_result, *, is_lcd: bool, encoding: str = "") -> bytes:
+    key = (file_path, st.st_mtime_ns, st.st_size, is_lcd, encoding)
     cached = _INDEX_CACHE.get(key)
     if cached is not None:
         return cached
     if is_lcd:
-        with open(file_path, encoding="utf-8") as f:
-            data = f.read().replace('class="studio-workbench', 'class="studio-workbench lcd-direct').encode("utf-8")
+        plain_key = (file_path, st.st_mtime_ns, st.st_size, True, "")
+        plain = _INDEX_CACHE.get(plain_key)
+        if plain is None:
+            with open(file_path, encoding="utf-8") as f:
+                plain = (
+                    f.read().replace('class="studio-workbench', 'class="studio-workbench lcd-direct').encode("utf-8")
+                )
+            if len(_INDEX_CACHE) >= _INDEX_CACHE_MAX:
+                _INDEX_CACHE.clear()
+            _INDEX_CACHE[plain_key] = plain
+        if encoding == "gzip":
+            import gzip
+
+            data = gzip.compress(plain, compresslevel=5)
+        else:
+            data = plain
     else:
         with open(file_path, "rb") as f:
             data = f.read()
@@ -1505,21 +1565,29 @@ def serve_index(request: Request):
         keep = "1" if start_page.keeps() else "0"
         headers[start_page.KEEP_HEADER] = keep
     picked = None
+    lcd_enc = ""
     if not is_lcd:
         # The page is the same for everyone: send the copy the build compressed (FE-01).
         from backend.static_files import pick_precompressed
 
         picked = pick_precompressed(index_file, request.headers.get("accept-encoding", ""))
+    else:
+        from backend.auth import accepts_gzip
+
+        if accepts_gzip(request.headers.get("accept-encoding", "").encode("latin-1", "ignore")):
+            lcd_enc = "gzip"
     target_path = picked[0] if picked else index_file
     st = os.stat(target_path)
-    variant = "lcd" if is_lcd else (picked[1] if picked else "identity")
+    variant = (f"lcd-{lcd_enc}" if lcd_enc else "lcd") if is_lcd else (picked[1] if picked else "identity")
     etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}-{variant}{"-keep" if keep == "1" else ""}"'
     headers["ETag"] = etag
-    if etag in [t.strip() for t in request.headers.get("if-none-match", "").split(",")]:
+    inm_tags = [t.strip().removeprefix("W/") for t in request.headers.get("if-none-match", "").split(",") if t.strip()]
+    if etag in inm_tags or "*" in inm_tags:
         return Response(status_code=304, headers=headers)
-    body = _read_index_cached(target_path, st, is_lcd=is_lcd)
-    if picked:
-        return Response(content=body, media_type="text/html", headers={**headers, "Content-Encoding": picked[1]})
+    body = _read_index_cached(target_path, st, is_lcd=is_lcd, encoding=lcd_enc)
+    encoding = picked[1] if picked else lcd_enc
+    if encoding:
+        return Response(content=body, media_type="text/html", headers={**headers, "Content-Encoding": encoding})
     return Response(content=body, media_type="text/html", headers=headers)
 
 

@@ -74,17 +74,128 @@ let _memoryToken = null;
 // Bumped at every sign-in: a 401 for a request sent before it is stale and must not sign the user out.
 let _authEpoch = 0;
 
-// The GET cache. Declared before `auth`: setToken clears it, and the LCD token below is adopted
-// while this module is still loading.
+// The GET + ETag caches. Declared before `auth`: setToken clears them, and the LCD token below is
+// adopted while this module is still loading.
 const _inflightGets = new Map();
 const _getCache = new Map();
+/** @type {Map<string, { etag: string, data: any }>} */
+const _etagCache = new Map();
+/** @type {Map<string, number>} */
+const _domainEpoch = new Map();
 const _MAX_GET_CACHE = 128;
+const _MAX_ETAG_CACHE = 64;
 let _cacheEpoch = 0;
+
+/** Top-level API domain key for cache scoping (e.g. "/api/v1/auth/me" -> "/api/auth"). */
+function _apiDomainOf(url) {
+  const path = String(url || '').split('?')[0];
+  const norm = path.startsWith('/api/v1/') ? `/api/${path.slice(8)}` : path;
+  const m = norm.match(/^(\/api\/[^/]+)/);
+  return m ? m[1] : norm;
+}
+
+/** Expand a prefix to cover both `/api/...` and `/api/v1/...` aliases. */
+function _expandPrefixes(prefix) {
+  const list = Array.isArray(prefix) ? prefix : [prefix];
+  /** @type {string[]} */
+  const out = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'string') continue;
+    out.push(raw);
+    if (raw.startsWith('/api/v1/')) out.push(`/api/${raw.slice(8)}`);
+    else if (raw.startsWith('/api/')) out.push(`/api/v1/${raw.slice(5)}`);
+  }
+  return out;
+}
+
+/**
+ * Determine which GET cache prefixes a mutation URL should invalidate.
+ * Returns `null` for a full cache wipe, `[]` for watch/telemetry-only writes, or prefix strings.
+ * @param {string} url
+ * @returns {string[] | null}
+ */
+function _mutationInvalidationPrefixes(url) {
+  const path = String(url || '').split('?')[0];
+  const norm = path.startsWith('/api/v1/') ? `/api/${path.slice(8)}` : path;
+  const isDom = (/** @type {string} */ base) => norm === base || norm.startsWith(`${base}/`);
+  if (norm === '/api/fs/live/watch' || norm === '/api/fs/live/unwatch' || norm === '/api/csp-report') {
+    return [];
+  }
+  if (
+    norm === '/api/auth/login' ||
+    norm === '/api/auth/logout' ||
+    norm === '/api/auth/box-pass' ||
+    isDom('/api/system') ||
+    isDom('/api/settings') ||
+    isDom('/api/users')
+  ) {
+    return null;
+  }
+  if (isDom('/api/auth')) {
+    return ['/api/auth/'];
+  }
+  if (norm === '/api/media/progress' || norm === '/api/videos/progress') {
+    return ['/api/media', '/api/videos'];
+  }
+  if (isDom('/api/media') || isDom('/api/videos') || isDom('/api/photos')) {
+    return ['/api/media', '/api/videos', '/api/photos', '/api/jobs'];
+  }
+  if (isDom('/api/fs')) {
+    return ['/api/fs', '/api/browse', '/api/media', '/api/photos', '/api/jobs'];
+  }
+  if (isDom('/api/docker') || isDom('/api/apps') || isDom('/api/catalog')) {
+    return ['/api/docker', '/api/apps', '/api/catalog', '/api/jobs'];
+  }
+  if (isDom('/api/family-signin')) {
+    return ['/api/family-signin', '/api/docker'];
+  }
+  if (
+    isDom('/api/storage') ||
+    isDom('/api/pools') ||
+    isDom('/api/shares') ||
+    isDom('/api/zfs') ||
+    isDom('/api/remotes') ||
+    isDom('/api/cloud')
+  ) {
+    return [
+      '/api/browse',
+      '/api/fs/roots',
+      '/api/storage',
+      '/api/pools',
+      '/api/shares',
+      '/api/zfs',
+      '/api/remotes',
+      '/api/cloud',
+      '/api/jobs',
+    ];
+  }
+  if (isDom('/api/sync-hub')) {
+    return ['/api/sync-hub', '/api/jobs'];
+  }
+  if (isDom('/api/vms') || isDom('/api/backup') || isDom('/api/ai') || isDom('/api/kib')) {
+    return [_apiDomainOf(norm), '/api/jobs'];
+  }
+  if (norm.startsWith('/api/')) {
+    return [_apiDomainOf(norm)];
+  }
+  return null;
+}
 
 function _bumpCacheEpoch(clearInflight = false) {
   _cacheEpoch += 1;
   _getCache.clear();
+  _etagCache.clear();
+  _domainEpoch.clear();
   if (clearInflight) _inflightGets.clear();
+}
+
+function _etagPut(url, etag, data) {
+  _etagCache.delete(url);
+  if (_etagCache.size >= _MAX_ETAG_CACHE) {
+    const oldest = _etagCache.keys().next().value;
+    if (oldest !== undefined) _etagCache.delete(oldest);
+  }
+  _etagCache.set(url, { etag, data });
 }
 
 function _ls(fn) {
@@ -336,12 +447,12 @@ async function request(endpoint, options = {}) {
   }
 
   const isMutation = method !== 'GET' && method !== 'HEAD';
-  if (isMutation) _bumpCacheEpoch(false);
+  if (isMutation) _invalidateForMutation(url);
 
   let res;
   try {
     res = await window.fetch(url, config);
-    if (isMutation) _bumpCacheEpoch(false);
+    if (isMutation) _invalidateForMutation(url);
   } catch (netErr) {
     if (timedOut) {
       throw new ApiError(explain(`The server did not answer within ${Math.round(timeoutMs / 1000)} s.`, 'timeout'), {
@@ -433,14 +544,41 @@ async function request(endpoint, options = {}) {
   return res;
 }
 
+/**
+ * Invalidate GET and ETag caches. With no prefix, clears everything and bumps the global epoch.
+ * With a prefix (or array of prefixes), removes only matching entries and bumps only their domain
+ * epoch so unrelated cached GETs remain warm.
+ * @param {string | string[]} [prefix]
+ */
 function invalidateGetCache(prefix = '') {
-  _cacheEpoch += 1;
-  if (!prefix) {
-    _getCache.clear();
+  if (!prefix || (Array.isArray(prefix) && !prefix.length)) {
+    _bumpCacheEpoch(false);
     return;
   }
+  const prefixes = _expandPrefixes(prefix);
+  if (!prefixes.length) return;
+  for (const p of prefixes) {
+    const dom = _apiDomainOf(p);
+    _domainEpoch.set(dom, (_domainEpoch.get(dom) || 0) + 1);
+  }
+  const matches = (/** @type {string} */ k) => prefixes.some((p) => k.startsWith(p));
   for (const k of _getCache.keys()) {
-    if (k.startsWith(prefix)) _getCache.delete(k);
+    if (matches(k)) _getCache.delete(k);
+  }
+  for (const k of _etagCache.keys()) {
+    if (matches(k)) _etagCache.delete(k);
+  }
+  for (const k of _inflightGets.keys()) {
+    if (matches(k)) _inflightGets.delete(k);
+  }
+}
+
+function _invalidateForMutation(url) {
+  const prefixes = _mutationInvalidationPrefixes(url);
+  if (prefixes === null) {
+    _bumpCacheEpoch(false);
+  } else if (prefixes.length) {
+    invalidateGetCache(prefixes);
   }
 }
 
@@ -450,30 +588,55 @@ export const api = {
   async get(url, options = {}) {
     const { ttlMs = 0, dedupe = true, ...fetchOpts } = /** @type {any} */ (options || {});
     const canDedupe = dedupe && !fetchOpts.signal && !fetchOpts.headers && !fetchOpts._confirmRetry;
+    const canEtag =
+      !fetchOpts.headers && !fetchOpts._confirmRetry && fetchOpts.cache !== false && fetchOpts.cache !== 'no-store';
+    const domain = _apiDomainOf(url);
     const startEpoch = _cacheEpoch;
+    const startDomEpoch = _domainEpoch.get(domain) || 0;
+    const isFresh = () => _cacheEpoch === startEpoch && (_domainEpoch.get(domain) || 0) === startDomEpoch;
     if (ttlMs > 0 && canDedupe) {
       const hit = _getCache.get(url);
-      if (hit && hit.epoch === startEpoch && Date.now() - hit.ts < ttlMs) return hit.data;
+      if (hit && hit.epoch === startEpoch && hit.domEpoch === startDomEpoch && Date.now() - hit.ts < ttlMs) {
+        return hit.data;
+      }
     }
     if (canDedupe && _inflightGets.has(url)) {
       const inflight = _inflightGets.get(url);
-      if (inflight && inflight.epoch === startEpoch) return inflight.promise;
+      if (inflight && inflight.epoch === startEpoch && inflight.domEpoch === startDomEpoch) return inflight.promise;
     }
     const run = (async () => {
-      const res = await request(url, { method: 'GET', ...fetchOpts });
-      if (!res.ok) throw await ApiError.from(res);
-      const data = await res.json();
-      if (ttlMs > 0 && canDedupe && _cacheEpoch === startEpoch) {
+      const cachedEtag = canEtag ? _etagCache.get(url) : null;
+      const reqOpts = cachedEtag
+        ? { method: 'GET', ...fetchOpts, headers: { 'If-None-Match': cachedEtag.etag } }
+        : { method: 'GET', ...fetchOpts };
+      const res = await request(url, reqOpts);
+      let data;
+      if (res.status === 304 && cachedEtag) {
+        // Touch LRU entry on 304 hit only if no invalidation/logout occurred while in flight
+        if (isFresh()) {
+          _etagPut(url, res.headers?.get?.('etag') || cachedEtag.etag, cachedEtag.data);
+        }
+        data = cachedEtag.data;
+      } else {
+        if (!res.ok) throw await ApiError.from(res);
+        data = await res.json();
+        const etag = res.headers?.get?.('etag');
+        const cc = String(res.headers?.get?.('cache-control') || '').toLowerCase();
+        if (canEtag && etag && !cc.includes('no-store') && isFresh()) {
+          _etagPut(url, etag, data);
+        }
+      }
+      if (ttlMs > 0 && canDedupe && isFresh()) {
         if (_getCache.size >= _MAX_GET_CACHE) {
           const oldest = _getCache.keys().next().value;
           if (oldest !== undefined) _getCache.delete(oldest);
         }
-        _getCache.set(url, { ts: Date.now(), epoch: startEpoch, data });
+        _getCache.set(url, { ts: Date.now(), epoch: startEpoch, domEpoch: startDomEpoch, data });
       }
       return data;
     })();
     if (canDedupe) {
-      const entry = { epoch: startEpoch, promise: run };
+      const entry = { epoch: startEpoch, domEpoch: startDomEpoch, promise: run };
       _inflightGets.set(url, entry);
       const clear = () => {
         if (_inflightGets.get(url) === entry) _inflightGets.delete(url);
@@ -483,30 +646,25 @@ export const api = {
     return run;
   },
   async post(url, body = {}, options = {}) {
-    invalidateGetCache();
     const res = await request(url, { method: 'POST', body, ...options });
     if (!res.ok) throw await ApiError.from(res);
     return res.json();
   },
   async put(url, body = {}, options = {}) {
-    invalidateGetCache();
     const res = await request(url, { method: 'PUT', body, ...options });
     if (!res.ok) throw await ApiError.from(res);
     return res.json();
   },
   /** POST a FormData or Blob body and return the Response as is (uploads). */
   async postRaw(url, body, options = {}) {
-    invalidateGetCache();
     return request(url, { method: 'POST', body, ...options });
   },
   async patch(url, body = {}, options = {}) {
-    invalidateGetCache();
     const res = await request(url, { method: 'PATCH', body, ...options });
     if (!res.ok) throw await ApiError.from(res);
     return res.json();
   },
   async delete(url, options = {}) {
-    invalidateGetCache();
     const res = await request(url, { method: 'DELETE', ...options });
     if (!res.ok) throw await ApiError.from(res);
     return res.json();

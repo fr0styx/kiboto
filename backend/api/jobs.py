@@ -96,7 +96,7 @@ def _hidden(principal: AuthenticatedPrincipal) -> tuple[str, ...]:
     return () if script_jobs.visible(principal) else (script_jobs.KIND,)
 
 
-@router.get("/jobs", response_model=JobList)
+@router.get("/jobs", response_model=JobList, response_model_exclude_defaults=True)
 def list_jobs(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Your running jobs and recent history; administrators see everyone's and system jobs (the
     main administrator's own scripts only they see)."""

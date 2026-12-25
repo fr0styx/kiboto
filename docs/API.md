@@ -1790,6 +1790,7 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/sync-hub/badge` | any of `shares:manage`, `shares:user_write`, `system:config` | Return lightweight, spindown-safe topbar badge counts (syncing state and conflict count) |
 | `POST` | `/api/v1/sync-hub/conflicts/resolve` | any of `system:config`, `shares:manage`, `shares:user_write` | Resolve a pending sync conflict by keeping NAS, Device/Cloud, or both copies |
 | `GET` | `/api/v1/sync-hub/history` | any of `shares:manage`, `shares:user_write`, `system:config` | Return bounded sync run history filtered by readable share paths (zero pool disk touches) |
 | `GET` | `/api/v1/sync-hub/overview` | any of `shares:manage`, `shares:user_write`, `system:config` | Return unified, spindown-safe overview across cloud sync, devices, and conflicts |

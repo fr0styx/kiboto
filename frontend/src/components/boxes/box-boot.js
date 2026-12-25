@@ -53,5 +53,10 @@ export function boxBoot() {
   setPrivateFolderHandler(askBeforeRetry);
   const known = /** @type {any} */ (globalThis).kibotoUser;
   if (known) startSwitcher(known);
+  const resetStarted = () => {
+    _started = false;
+  };
   KibotoEventBus.on('session:user', startSwitcher);
+  KibotoEventBus.on('auth:logout', resetStarted);
+  KibotoEventBus.on('auth:required', resetStarted);
 }

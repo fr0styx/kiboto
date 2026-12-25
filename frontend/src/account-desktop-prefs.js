@@ -191,7 +191,7 @@ async function send(changes, person, { keepalive = false } = {}) {
   }
   const token = auth.getToken();
   try {
-    const res = await window.fetch('/api/auth/me/preferences', {
+    const res = await window.fetch('/api/auth/me/preferences?minimal=1', {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',

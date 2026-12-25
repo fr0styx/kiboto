@@ -492,7 +492,7 @@ export function openJobsCentre(opts = {}) {
   KibotoEventBus.emit('jobs:shown', true);
   clearInterval(_openTimer);
   _openTimer = setInterval(() => {
-    if (isShown()) refreshJobs();
+    if (isShown() && !document.hidden) refreshJobs();
   }, OPEN_POLL_MS);
 }
 
@@ -519,7 +519,7 @@ export function initJobsCentre() {
   clearInterval(_badgeTimer);
   refreshJobs();
   _badgeTimer = setInterval(() => {
-    if (!document.hidden) refreshJobs();
+    if (!document.hidden && !isShown()) refreshJobs();
   }, BADGE_POLL_MS);
 }
 

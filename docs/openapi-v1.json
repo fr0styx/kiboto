@@ -56450,6 +56450,36 @@
     "title": "MyPreferences",
     "type": "object"
    },
+   "MyPreferencesMinimalOut": {
+    "properties": {
+     "ok": {
+      "default": true,
+      "title": "Ok",
+      "type": "boolean"
+     }
+    },
+    "title": "MyPreferencesMinimalOut",
+    "type": "object"
+   },
+   "MyPreferencesOut": {
+    "properties": {
+     "advanced": {
+      "title": "Advanced",
+      "type": "boolean"
+     },
+     "preferences": {
+      "additionalProperties": true,
+      "title": "Preferences",
+      "type": "object"
+     }
+    },
+    "required": [
+     "preferences",
+     "advanced"
+    ],
+    "title": "MyPreferencesOut",
+    "type": "object"
+   },
    "MyProfile": {
     "properties": {
      "current_password": {
@@ -74227,393 +74257,6 @@
     "title": "PutMyAlertsResponseRoute",
     "type": "object"
    },
-   "PutMyPreferencesResponse": {
-    "additionalProperties": true,
-    "description": "PUT /auth/me/preferences",
-    "properties": {
-     "advanced": {
-      "title": "Advanced",
-      "type": "boolean"
-     },
-     "preferences": {
-      "$ref": "#/components/schemas/PutMyPreferencesResponsePreferences"
-     }
-    },
-    "required": [
-     "advanced",
-     "preferences"
-    ],
-    "title": "PutMyPreferencesResponse",
-    "type": "object"
-   },
-   "PutMyPreferencesResponsePreferences": {
-    "additionalProperties": true,
-    "properties": {
-     "advanced": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Advanced"
-     },
-     "clock_format": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Clock Format"
-     },
-     "desktop": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/PutMyPreferencesResponsePreferencesDesktop"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "events_seen": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Events Seen"
-     },
-     "look": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/PutMyPreferencesResponsePreferencesLook"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "player": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/PutMyPreferencesResponsePreferencesPlayer"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "timezone": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Timezone"
-     },
-     "videos": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/PutMyPreferencesResponsePreferencesVideos"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     }
-    },
-    "title": "PutMyPreferencesResponsePreferences",
-    "type": "object"
-   },
-   "PutMyPreferencesResponsePreferencesDesktop": {
-    "additionalProperties": true,
-    "properties": {
-     "kiboto_dock_size": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Kiboto Dock Size"
-     },
-     "kiboto_eco_mode": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Kiboto Eco Mode"
-     },
-     "kiboto_wallpaper_choice": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Kiboto Wallpaper Choice"
-     },
-     "kiboto_widgets_config": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Kiboto Widgets Config"
-     }
-    },
-    "title": "PutMyPreferencesResponsePreferencesDesktop",
-    "type": "object"
-   },
-   "PutMyPreferencesResponsePreferencesLook": {
-    "additionalProperties": true,
-    "properties": {
-     "accent": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Accent"
-     },
-     "mode": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Mode"
-     },
-     "theme": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Theme"
-     },
-     "tint": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Tint"
-     },
-     "trueBlack": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Trueblack"
-     },
-     "wallpaperAccent": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Wallpaperaccent"
-     }
-    },
-    "title": "PutMyPreferencesResponsePreferencesLook",
-    "type": "object"
-   },
-   "PutMyPreferencesResponsePreferencesPlayer": {
-    "additionalProperties": true,
-    "properties": {
-     "audioLang": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Audiolang"
-     },
-     "quality": {
-      "anyOf": [
-       {},
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Quality"
-     },
-     "speed": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Speed"
-     },
-     "subBg": {
-      "anyOf": [
-       {},
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Subbg"
-     },
-     "subPos": {
-      "anyOf": [
-       {},
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Subpos"
-     },
-     "subSize": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Subsize"
-     },
-     "subsByAudio": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/PutMyPreferencesResponsePreferencesPlayerSubsByAudio"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "subsLang": {
-      "anyOf": [
-       {},
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Subslang"
-     },
-     "surround": {
-      "anyOf": [
-       {},
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Surround"
-     },
-     "volume": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Volume"
-     }
-    },
-    "title": "PutMyPreferencesResponsePreferencesPlayer",
-    "type": "object"
-   },
-   "PutMyPreferencesResponsePreferencesPlayerSubsByAudio": {
-    "additionalProperties": true,
-    "properties": {
-     "en": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "En"
-     }
-    },
-    "title": "PutMyPreferencesResponsePreferencesPlayerSubsByAudio",
-    "type": "object"
-   },
-   "PutMyPreferencesResponsePreferencesVideos": {
-    "additionalProperties": true,
-    "properties": {
-     "show": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Show"
-     },
-     "sort": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Sort"
-     }
-    },
-    "title": "PutMyPreferencesResponsePreferencesVideos",
-    "type": "object"
-   },
    "PutNutServerResponse": {
     "additionalProperties": true,
     "description": "PUT /ups/nut-server",
@@ -82707,6 +82350,29 @@
      }
     },
     "title": "SyncAllCalendarFeedsResponseFeedsItem",
+    "type": "object"
+   },
+   "SyncBadgeOut": {
+    "properties": {
+     "active_count": {
+      "title": "Active Count",
+      "type": "integer"
+     },
+     "conflict_count": {
+      "title": "Conflict Count",
+      "type": "integer"
+     },
+     "is_syncing": {
+      "title": "Is Syncing",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "is_syncing",
+     "active_count",
+     "conflict_count"
+    ],
+    "title": "SyncBadgeOut",
     "type": "object"
    },
    "SyncCapabilitiesOut": {
@@ -99385,6 +99051,18 @@
    "put": {
     "description": "The signed-in person's own settings (B11, UX-23); only the keys sent change.",
     "operationId": "put_my_preferences_api_v1_auth_me_preferences_put",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "minimal",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Minimal",
+       "type": "boolean"
+      }
+     }
+    ],
     "requestBody": {
      "content": {
       "application/json": {
@@ -99400,7 +99078,15 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/PutMyPreferencesResponse"
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/MyPreferencesOut"
+          },
+          {
+           "$ref": "#/components/schemas/MyPreferencesMinimalOut"
+          }
+         ],
+         "title": "Response Put My Preferences Api V1 Auth Me Preferences Put"
         }
        }
       },
@@ -161933,6 +161619,39 @@
     ],
     "x-required-scopes": [
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/badge": {
+   "get": {
+    "description": "Return lightweight, spindown-safe topbar badge counts (syncing state and conflict count).",
+    "operationId": "get_sync_badge_api_v1_sync_hub_badge_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncBadgeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Sync Badge",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "system:config"
     ]
    }
   },

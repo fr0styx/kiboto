@@ -5,7 +5,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 
 vi.mock('../api.js', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), request: vi.fn() },
-  auth: { setToken: vi.fn() },
+  auth: { setToken: vi.fn(), hasToken: vi.fn(() => true) },
   setPrivateFolderHandler: vi.fn(),
   ApiError: class extends Error {},
 }));
@@ -274,5 +274,89 @@ describe('the top bar', () => {
     /** @type {any} */ (api.get).mockResolvedValue({ enabled: false, this: null, boxes: [] });
     await S.mountSwitcher({ scopes: ['*'] });
     expect(document.getElementById('topbar-box-pill')).toBe(null);
+  });
+
+  it('pauses polling while hidden and resumes once the tab becomes visible', async () => {
+    vi.useFakeTimers();
+    const origHidden = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden');
+    const origVis = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+    let hidden = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (hidden ? 'hidden' : 'visible'),
+    });
+    try {
+      /** @type {any} */ (api.get).mockResolvedValue(LIST);
+      await S.mountSwitcher({ scopes: ['*'] });
+      expect(api.get).toHaveBeenCalledTimes(1);
+
+      // Even after multiple refresh intervals while hidden, zero extra /api/boxes calls fire
+      await vi.advanceTimersByTimeAsync(180000);
+      expect(api.get).toHaveBeenCalledTimes(1);
+
+      // Becoming visible triggers a single catch-up fetch
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.get).toHaveBeenCalledTimes(2);
+
+      // Going hidden then logging out hides the pill and prevents any visibility-resume fetch
+      hidden = true;
+      await vi.advanceTimersByTimeAsync(60000);
+      /** @type {any} */ (auth.hasToken).mockReturnValue(false);
+      KibotoEventBus.emit('auth:logout');
+      const pill = /** @type {HTMLButtonElement | null} */ (document.getElementById('topbar-box-pill'));
+      expect(pill?.hidden).toBe(true);
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(api.get).toHaveBeenCalledTimes(2);
+      /** @type {any} */ (auth.hasToken).mockReturnValue(true);
+    } finally {
+      /** @type {any} */ (api.get).mockResolvedValue({ enabled: false, this: null, boxes: [] });
+      await S.mountSwitcher({ scopes: ['*'] });
+      if (origHidden) Object.defineProperty(Document.prototype, 'hidden', origHidden);
+      if (origVis) Object.defineProperty(Document.prototype, 'visibilityState', origVis);
+      vi.useRealTimers();
+    }
+  });
+
+  it('hides the pill on auth:logout and re-mounts + resumes polling on re-login via boxBoot', async () => {
+    vi.useFakeTimers();
+    try {
+      /** @type {any} */ (api.get).mockResolvedValue(LIST);
+      /** @type {any} */ (auth.hasToken).mockReturnValue(true);
+      B.boxBoot();
+      KibotoEventBus.emit('session:user', { scopes: ['*'] });
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+      await Promise.resolve();
+      const pill = /** @type {HTMLButtonElement | null} */ (document.getElementById('topbar-box-pill'));
+      expect(pill?.hidden).toBe(false);
+      const callsAfterFirstMount = /** @type {any} */ (api.get).mock.calls.length;
+
+      // Logout hides pill and resets boxBoot started state
+      /** @type {any} */ (auth.hasToken).mockReturnValue(false);
+      KibotoEventBus.emit('auth:logout');
+      expect(pill?.hidden).toBe(true);
+
+      // Re-login re-mounts switcher, reveals pill, and resumes polling
+      /** @type {any} */ (auth.hasToken).mockReturnValue(true);
+      KibotoEventBus.emit('session:user', { scopes: ['*'] });
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(pill?.hidden).toBe(false);
+      expect(/** @type {any} */ (api.get).mock.calls.length).toBeGreaterThan(callsAfterFirstMount);
+
+      const callsAfterRemount = /** @type {any} */ (api.get).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(/** @type {any} */ (api.get).mock.calls.length).toBe(callsAfterRemount + 1);
+    } finally {
+      KibotoEventBus.emit('auth:logout');
+      /** @type {any} */ (auth.hasToken).mockReturnValue(true);
+      vi.useRealTimers();
+    }
   });
 });
