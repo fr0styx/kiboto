@@ -36,6 +36,8 @@ MISS_SECS = 24 * 3600  # a logo that isn't there (or isn't a small picture) isn'
 RETRY_SECS = 600  # one the host couldn't hand out just then (no network, a timeout, 403/429/5xx): ten minutes
 LOGO_MAX_EDGE = 128
 LOGO_WEBP_QUALITY = 82
+_SKIP_UPGRADE: set[tuple[str, int]] = set()
+_SKIP_UPGRADE_MAX = 2048
 TYPES = {  # what the server says it is -> the bytes it must start with
     "image/webp": b"RIFF",
     "image/png": b"\x89PNG\r\n\x1a\n",
@@ -171,14 +173,23 @@ def logo(url: str, fetcher: Callable[[str], tuple[bytes, str]] | None = None) ->
             with open(path, "rb") as f:
                 data = f.read()
             if ctype != "image/webp":
-                opt_data, opt_ctype = _optimize_logo(data, ctype)
-                if opt_ctype == "image/webp":
-                    _write(f"{base}.webp", opt_data)
-                    try:
-                        os.remove(path)
-                    except OSError:
-                        logger.debug("catalog logo old cache removal skipped")
-                    return opt_data, opt_ctype
+                try:
+                    mtime_ns = os.stat(path).st_mtime_ns
+                except OSError:
+                    mtime_ns = 0
+                skip_key = (path, mtime_ns)
+                if skip_key not in _SKIP_UPGRADE:
+                    opt_data, opt_ctype = _optimize_logo(data, ctype)
+                    if opt_ctype == "image/webp":
+                        _write(f"{base}.webp", opt_data)
+                        try:
+                            os.remove(path)
+                        except OSError:
+                            logger.debug("catalog logo old cache removal skipped")
+                        return opt_data, opt_ctype
+                    if len(_SKIP_UPGRADE) >= _SKIP_UPGRADE_MAX:
+                        _SKIP_UPGRADE.clear()
+                    _SKIP_UPGRADE.add(skip_key)
             return data, ctype
     miss = base + ".miss"
     if os.path.exists(miss) and time.time() - os.path.getmtime(miss) < MISS_SECS:

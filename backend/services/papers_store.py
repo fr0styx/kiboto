@@ -1578,17 +1578,31 @@ def get_paper(who: Who, paper_id: str) -> dict[str, Any]:
     return _row_to_dict(row, who, include_ocr=True, duplicates=dups)
 
 
-def get_download_info(who: Who, paper_id: str, *, principal: Any = None) -> tuple[str, str, str]:
-    """Returns (verified_file_path, mime_type, download_filename)."""
+def get_download_meta(who: Who, paper_id: str) -> tuple[str, str, str, str]:
+    """Pure-SQLite metadata lookup for download/304 (zero disk stat/wake): returns (stored_path, mime, filename, sha256)."""
     if not who.uid or who.kind == "guest":
         raise PapersError(403, "Guests do not have access to Papers.")
     with _db(write=False) as conn:
-        row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        row = conn.execute(
+            "SELECT owner_id, scope, stored_path, mime_type, original_filename, sha256 FROM papers WHERE id = ?",
+            (paper_id,),
+        ).fetchone()
     if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
         raise PapersError(404, "Paper not found.")
-    path = _verified_stored_path(str(row["stored_path"]), principal=principal, write=False)
     safe_name = proc.sanitize_filename(str(row["original_filename"]))
-    return path, str(row["mime_type"]), safe_name
+    return str(row["stored_path"]), str(row["mime_type"]), safe_name, str(row["sha256"] or "")
+
+
+def verify_download_path(stored_path: str, *, principal: Any = None) -> str:
+    """Verifies that a stored paper path is safe and present on disk before streaming."""
+    return _verified_stored_path(stored_path, principal=principal, write=False)
+
+
+def get_download_info(who: Who, paper_id: str, *, principal: Any = None) -> tuple[str, str, str]:
+    """Returns (verified_file_path, mime_type, download_filename)."""
+    stored_path, mime, safe_name, _sha256 = get_download_meta(who, paper_id)
+    path = verify_download_path(stored_path, principal=principal)
+    return path, mime, safe_name
 
 
 # --- Spending & Tax Summary (100% SQLite, zero HDD wakes, strict per-currency grouping) -----------

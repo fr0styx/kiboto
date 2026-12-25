@@ -109,8 +109,19 @@ def test_catalog_summary_view_omits_install_fields_and_caches(monkeypatch):
             "logo": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/demo.png",
             "category": "Media",
             "env": {"SECRET": "1"},
-            "volumes": {"/config": "/data/config"},
-            "stack_services": {"db": {"image": "postgres:16"}},
+            "volumes": {"config": "/config", "media": "/media", "/var/log": "/hostlog"},
+            "stack_services": {
+                "db": {
+                    "image": "postgres:16",
+                    "env": {"POSTGRES_PASSWORD": "huge"},
+                    "volumes": {"pgdata": "/var/lib/postgresql/data"},
+                },
+                "worker": {
+                    "image": "demo/worker:1",
+                    "devices": ["/dev/dri:/dev/dri"],
+                    "command": ["run"],
+                },
+            },
             "credentials": {"username": "admin", "password": "secret"},
             "after_start": [{"wait": 5}],
             "share_folders": {"media": "Media"},
@@ -131,11 +142,17 @@ def test_catalog_summary_view_omits_install_fields_and_caches(monkeypatch):
 
     r_sum = c.get("/api/docker/catalog?view=summary")
     assert r_sum.status_code == 200
-    assert "max-age=300" in r_sum.headers["cache-control"]
-    assert "stale-while-revalidate=3600" in r_sum.headers["cache-control"]
+    assert r_sum.headers["cache-control"] == "private, no-cache"
     item = r_sum.json()[0]
     assert item["id"] == "demo" and item["name"] == "Demo" and item["description"] == "Browse description"
-    for heavy in ("env", "volumes", "stack_services", "credentials", "after_start", "share_folders", "sso"):
+    # UI detail page fields preserved in summary
+    assert item["share_folders"] == {"media": "Media"}
+    assert item["volumes"] == {"config": "/config", "media": "/media", "/var/log": "/hostlog"}
+    assert item["stack_services"] == {
+        "db": {"volumes": {"pgdata": "/var/lib/postgresql/data"}},
+        "worker": {"devices": ["/dev/dri:/dev/dri"]},
+    }
+    for heavy in ("env", "credentials", "after_start", "sso"):
         assert heavy not in item
 
     r_304 = c.get("/api/docker/catalog?view=summary", headers={"If-None-Match": r_sum.headers["etag"]})
@@ -144,6 +161,7 @@ def test_catalog_summary_view_omits_install_fields_and_caches(monkeypatch):
     r_full = c.get("/api/docker/catalog")
     assert r_full.status_code == 200
     assert "env" in r_full.json()[0]
+    assert "image" in r_full.json()[0]["stack_services"]["db"]
     assert r_full.headers["etag"] != r_sum.headers["etag"]
     catalog.invalidate_catalog_cache()
 
@@ -181,11 +199,17 @@ async def test_contacts_overview_omits_inline_photo_and_serves_binary_webp_photo
     card_full = next(c for c in ov_full["contacts"] if c["name"] == name)
     assert card_full["photo_data_url"].startswith("data:image/png;base64,")
 
-    # Binary photo endpoint serves resized WebP + ETag + 304 + immutable
-    resp96 = await api.get_contact_photo("contacts", name, s=96, v="abc", principal=alice)
+    # Binary photo endpoint serves resized WebP + ETag + 304; immutable ONLY when v matches current photo ver
+    ver = card["photo_url"].split("?v=", 1)[1]
+    resp96 = await api.get_contact_photo("contacts", name, s=96, v=ver, principal=alice)
     assert resp96.status_code == 200
     assert resp96.media_type == "image/webp"
     assert "immutable" in resp96.headers["cache-control"]
+
+    resp_stale_v = await api.get_contact_photo("contacts", name, s=96, v="wrong-ver", principal=alice)
+    assert resp_stale_v.status_code == 200
+    assert "immutable" not in resp_stale_v.headers["cache-control"]
+    assert resp_stale_v.headers["cache-control"] == "private, max-age=86400"
     with Image.open(io.BytesIO(resp96.body)) as img96:
         assert max(img96.size) <= 96
 
@@ -383,21 +407,33 @@ async def test_papers_download_sha256_etag_304_and_inline_cache_control(tmp_path
     saved_file.parent.mkdir(parents=True, exist_ok=True)
     saved_file.write_bytes(raw)
 
+    verify_calls = {"n": 0}
+
+    def _spy_verify(path, principal=None):
+        verify_calls["n"] += 1
+        return path
+
     monkeypatch.setattr(
-        store, "get_download_info", lambda who, pid, principal=None: (str(saved_file), "application/pdf", "sample.pdf")
+        store,
+        "get_download_meta",
+        lambda who, pid: (str(saved_file), "application/pdf", "sample.pdf", "deadbeef" * 8),
     )
-    monkeypatch.setattr(store, "get_paper", lambda who, pid: {"id": pid, "sha256": "deadbeef" * 8})
+    monkeypatch.setattr(store, "verify_download_path", _spy_verify)
 
     resp = await api.download_paper("p1", inline=True, principal=alice)
     assert resp.status_code == 200
     assert resp.headers["cache-control"] == "private, no-cache"
     assert resp.headers["etag"] == f'"{"deadbeef" * 8}"'
+    assert verify_calls["n"] == 1
 
+    # 304 must short-circuit from SQLite metadata without verifying/stating the file on disk
     resp304 = await api.download_paper("p1", inline=True, if_none_match=resp.headers["etag"], principal=alice)
     assert resp304.status_code == 304
+    assert verify_calls["n"] == 1
 
     resp_att = await api.download_paper("p1", inline=False, principal=alice)
     assert resp_att.headers["cache-control"] == "private, no-store"
+    assert verify_calls["n"] == 2
 
 
 def test_cameras_event_thumb_cache_304_and_live_webp(client, auth_headers, monkeypatch):
@@ -436,3 +472,128 @@ def test_preview_bucket_max_dim_snaps_to_fixed_buckets():
     assert preview._bucket_max_dim(1400) == 1600
     assert preview._bucket_max_dim(1900) == 2048
     assert preview._bucket_max_dim(2500) <= 3072
+
+
+def test_media_thumbnail_etag_changes_when_blob_populates_with_null_thumb_edge(tmp_path, monkeypatch):
+    from backend.api import media
+
+    db_path = tmp_path / "rag_null.db"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        "CREATE TABLE indexed_files (file_id INTEGER PRIMARY KEY, canonical_path TEXT, mtime_ns INTEGER, size_bytes INTEGER)"
+    )
+    conn.execute(
+        "CREATE TABLE photo_assets (file_id INTEGER PRIMARY KEY, thumb_edge INTEGER, thumb_webp BLOB, dominant_hex TEXT, file_name TEXT)"
+    )
+    conn.execute("INSERT INTO indexed_files VALUES (9, ?, 123456789, 4096)", ("/mnt/user/Photos/b.jpg",))
+    conn.execute("INSERT INTO photo_assets VALUES (9, NULL, NULL, ?, ?)", ("#112233", "b.jpg"))
+    conn.commit()
+    conn.close()
+
+    current_blob = {"data": b"<svg></svg>", "mime": "image/svg+xml"}
+
+    class FakeRag:
+        def _ensure_schema(self):
+            return None
+
+        def _private_folders_clause(self, principal, alias="f"):
+            return "1", ()
+
+        def _search_conn(self, need_vec=False):
+            c = sqlite3.connect(str(db_path))
+            c.row_factory = sqlite3.Row
+            return c
+
+        def get_thumbnail(self, file_id, principal=None):
+            return current_blob["data"], current_blob["mime"]
+
+    monkeypatch.setattr(media, "get_rag_engine", lambda: FakeRag())
+    monkeypatch.setattr("backend.services.rag_engine_search.thumb_checker", lambda principal: lambda path: True)
+
+    app = FastAPI()
+    app.include_router(media.router, prefix="/api")
+    app.dependency_overrides[get_current_principal] = lambda: AuthenticatedPrincipal(
+        {"user_id": "u1", "username": "alice", "role_id": "admin", "scopes": ["*"]}
+    )
+    c = TestClient(app)
+
+    r_svg = c.get("/api/media/thumbnail/9?w=256")
+    assert r_svg.status_code == 200 and r_svg.headers["content-type"] == "image/svg+xml"
+    etag_svg = r_svg.headers["etag"]
+
+    # Populate thumb_webp while leaving thumb_edge NULL — ETag must change so old If-None-Match gets 200
+    real_webp = _make_webp(512, 512)
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("UPDATE photo_assets SET thumb_webp = ? WHERE file_id = 9", (real_webp,))
+    conn.commit()
+    conn.close()
+    current_blob["data"] = real_webp
+    current_blob["mime"] = "image/webp"
+
+    r_real = c.get("/api/media/thumbnail/9?w=256", headers={"If-None-Match": etag_svg})
+    assert r_real.status_code == 200
+    assert r_real.headers["content-type"] == "image/webp"
+    assert r_real.headers["etag"] != etag_svg
+
+
+def test_catalog_logo_skips_reoptimizing_unupgradable_cached_gif(tmp_path, monkeypatch):
+    import hashlib
+
+    from backend.services import catalog_logos
+
+    # Multi-frame animated GIF is preserved as-is; subsequent reads must skip re-running Pillow
+    buf = io.BytesIO()
+    f1 = Image.new("RGB", (8, 8), (10, 20, 30))
+    f2 = Image.new("RGB", (8, 8), (200, 100, 50))
+    f1.save(buf, format="GIF", save_all=True, append_images=[f2], duration=100, loop=0)
+    anim_gif = buf.getvalue()
+
+    url = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/anim-logo.gif"
+    key = hashlib.sha256(url.encode()).hexdigest()[:40]
+    (tmp_path / f"{key}.gif").write_bytes(anim_gif)
+
+    monkeypatch.setattr(catalog_logos, "cache_dir", lambda: str(tmp_path))
+    catalog_logos._SKIP_UPGRADE.clear()
+
+    calls = {"n": 0}
+    orig_opt = catalog_logos._optimize_logo
+
+    def _spy(data, ctype):
+        calls["n"] += 1
+        return orig_opt(data, ctype)
+
+    monkeypatch.setattr(catalog_logos, "_optimize_logo", _spy)
+    assert catalog_logos.logo(url) == (anim_gif, "image/gif")
+    assert catalog_logos.logo(url) == (anim_gif, "image/gif")
+    assert catalog_logos.logo(url) == (anim_gif, "image/gif")
+    assert calls["n"] == 1
+
+
+def test_vm_screenshot_buckets_widths_and_caps_variants(client, auth_headers, monkeypatch):
+    import backend.api.vms as vms_api
+    from backend.services import vm_qemu
+
+    big_png = _make_png(960, 540, rgba=False)
+    vm_qemu._save_vms([{"id": "vm-cap", "name": "cap", "state": "running", "video_adapter": "virtio"}])
+    monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id: True)
+
+    def dump(vm_id, cmd, args=None, *a, **k):
+        Path(args["filename"]).write_bytes(big_png)
+        return {"return": {}}
+
+    monkeypatch.setattr(vm_qemu, "_qmp_command", dump)
+    with vms_api._SCREENS_LOCK:
+        vms_api._SCREENS.clear()
+
+    # Arbitrary widths snap into standard buckets (e.g. 500 -> 640)
+    r500 = client.get("/api/vms/vm-cap/screenshot?w=500&fmt=webp", headers=auth_headers)
+    r640 = client.get("/api/vms/vm-cap/screenshot?w=640&fmt=webp", headers=auth_headers)
+    assert r500.status_code == 200 and r640.status_code == 200
+    assert r500.headers["etag"] == r640.headers["etag"]
+
+    # Requesting >4 distinct variants stays capped at _SCREEN_VARIANTS_MAX (4)
+    for w in (320, 480, 640, 960, 1280, 1920):
+        r = client.get(f"/api/vms/vm-cap/screenshot?w={w}&fmt=webp", headers=auth_headers)
+        assert r.status_code == 200
+    with vms_api._SCREENS_LOCK:
+        assert len(vms_api._SCREENS["vm-cap"][4]) <= vms_api._SCREEN_VARIANTS_MAX

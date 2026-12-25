@@ -1665,7 +1665,7 @@ def _thumbnail_meta_etag(
     try:
         row = conn.execute(
             f"""
-            SELECT f.mtime_ns, f.size_bytes, f.canonical_path, p.thumb_edge, ({rbac_sql}) AS allowed
+            SELECT f.mtime_ns, f.size_bytes, f.canonical_path, p.thumb_edge, COALESCE(length(p.thumb_webp), 0) AS thumb_len, ({rbac_sql}) AS allowed
             FROM photo_assets p
             JOIN indexed_files f ON f.file_id = p.file_id
             WHERE p.file_id = ?
@@ -1678,7 +1678,9 @@ def _thumbnail_meta_etag(
         raise KeyError(f"Asset {file_id} not found")
     if not row["allowed"] or not thumb_checker(principal)(row["canonical_path"]):
         raise PermissionError("Access denied to this file path")
-    seed = f"{file_id}:{row['mtime_ns']}:{row['size_bytes']}:{row['thumb_edge'] or 0}:{target_w or 0}"
+    seed = (
+        f"{file_id}:{row['mtime_ns']}:{row['size_bytes']}:{row['thumb_edge'] or 0}:{row['thumb_len']}:{target_w or 0}"
+    )
     return f'"{hashlib.blake2b(seed.encode(), digest_size=12).hexdigest()}"'
 
 

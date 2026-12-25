@@ -187,7 +187,7 @@ function createViewer(host, list, start) {
     drawSides();
     drawAdjust();
     img.removeAttribute('src');
-    img.src = picture ? screenUrl(p, screenMax(), hdrScreen()) : thumbUrl(p) || '';
+    img.src = picture ? screenUrl(p, screenMax(), hdrScreen()) : thumbUrl(p, 512) || '';
     img.alt = p.name;
     root.setAttribute('aria-label', whenText(p));
     $('[data-vw-when]').textContent = whenText(p);

@@ -676,7 +676,7 @@ async def get_contact_photo(
             raise HTTPException(status_code=404, detail="Contact photo not found.")
         raw, mime_type, ver = found
         etag = f'"{hashlib.blake2b(f"{ver}:{bucket}".encode(), digest_size=12).hexdigest()}"'
-        cache = "private, max-age=31536000, immutable" if v else "private, max-age=86400"
+        cache = "private, max-age=31536000, immutable" if (v and v == ver) else "private, max-age=86400"
         headers = {"ETag": etag, "Cache-Control": cache, "X-Content-Type-Options": "nosniff"}
         if if_none_match and etag in if_none_match:
             return Response(status_code=304, headers=headers)

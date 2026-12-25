@@ -320,6 +320,7 @@ describe('the viewer', () => {
     const clip = photo(2, { name: 'clip.mp4', path: '/mnt/user/Photos/clip.mp4' });
     pv.openViewer([photo(1), clip], 1);
     expect(vw().classList.contains('is-video')).toBe(true);
+    expect(vw().querySelector('.pa-vw-img')?.getAttribute('src')).toContain('w=512');
     btn('play').click();
     await vi.waitFor(() => expect(quickLook).toHaveBeenCalledWith(clip.path, 'clip.mp4', null, expect.any(Array)));
   });

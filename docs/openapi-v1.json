@@ -111705,7 +111705,7 @@
   },
   "/api/v1/docker/catalog": {
    "get": {
-    "description": "Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the\napps it needs or works with); both from what is on this machine, no network call. Pass\n`?view=summary` to omit install-only recipe fields (env, volumes, stack_services, etc.).",
+    "description": "Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the\napps it needs or works with); both from what is on this machine, no network call. Pass\n`?view=summary` to omit install-only recipe fields while preserving UI browse, reach, and stack summaries.",
     "operationId": "get_docker_catalog_api_v1_docker_catalog_get",
     "parameters": [
      {
@@ -146041,7 +146041,7 @@
   },
   "/api/v1/papers/{paper_id}/download": {
    "get": {
-    "description": "Streams the stored document binary with safe Content-Disposition, nosniff, and sha256 ETag/304.",
+    "description": "Streams the stored document binary with safe Content-Disposition, nosniff, and sha256 ETag/304.\nMatching If-None-Match short-circuits 304 from SQLite metadata without touching or waking disks.",
     "operationId": "download_paper_api_v1_papers__paper_id__download_get",
     "parameters": [
      {

@@ -76,17 +76,16 @@ class ContainerExecRequest(BaseModel):
 
 
 CATALOG_CACHE_TTL_S = 30.0
-CATALOG_CACHE_CONTROL = "private, max-age=300, stale-while-revalidate=3600"
-# Install-only fields omitted by ?view=summary (never read by catalog cards, search, trust, or wiring).
+# Browser must revalidate with If-None-Match so source/sideload/install mutations appear immediately.
+CATALOG_CACHE_CONTROL = "private, no-cache"
+# Install-only fields omitted by ?view=summary. `share_folders`, `volumes`, and minimal
+# `stack_services[*].{volumes,devices}` are preserved because apps-page.js renders reach & stack details from them.
 _SUMMARY_OMIT = frozenset(
     {
         "env",
-        "volumes",
-        "stack_services",
         "credentials",
         "seed_files",
         "after_start",
-        "share_folders",
         "sso",
         "command",
         "volume_owner",
@@ -95,6 +94,22 @@ _SUMMARY_OMIT = frozenset(
         "ask_env",
     }
 )
+_STACK_SVC_SUMMARY_KEYS = ("volumes", "devices")
+
+
+def _summary_app(app: Any) -> Any:
+    if not isinstance(app, dict):
+        return app
+    out = {k: v for k, v in app.items() if k not in _SUMMARY_OMIT}
+    raw_stack = out.get("stack_services")
+    if isinstance(raw_stack, dict):
+        out["stack_services"] = {
+            name: ({k: svc[k] for k in _STACK_SVC_SUMMARY_KEYS if k in svc} if isinstance(svc, dict) else {})
+            for name, svc in raw_stack.items()
+        }
+    return out
+
+
 _CATALOG_CACHE_LOCK = threading.Lock()
 _CATALOG_CACHE: dict[str, dict[str, Any]] = {
     "full": {"at": -1e9, "body": b"", "etag": ""},
@@ -123,7 +138,7 @@ def _catalog_payload(summary: bool = False) -> tuple[bytes, str]:
     apps = with_wires(with_trust(get_all_catalog_apps()))
     full_body = json.dumps(apps, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     full_etag = f'"{hashlib.blake2b(full_body, digest_size=12).hexdigest()}"'
-    slim = [{k: v for k, v in app.items() if k not in _SUMMARY_OMIT} if isinstance(app, dict) else app for app in apps]
+    slim = [_summary_app(app) for app in apps]
     sum_body = json.dumps(slim, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     sum_etag = f'"{hashlib.blake2b(sum_body, digest_size=12).hexdigest()}"'
     built_at = time.monotonic()
@@ -137,7 +152,7 @@ def _catalog_payload(summary: bool = False) -> tuple[bytes, str]:
 async def get_docker_catalog(request: Request, view: str | None = None):
     """Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the
     apps it needs or works with); both from what is on this machine, no network call. Pass
-    `?view=summary` to omit install-only recipe fields (env, volumes, stack_services, etc.)."""
+    `?view=summary` to omit install-only recipe fields while preserving UI browse, reach, and stack summaries."""
     summary = (view or "").strip().lower() == "summary"
     body, etag = await asyncio.to_thread(_catalog_payload, summary)
     headers = {"ETag": etag, "Cache-Control": CATALOG_CACHE_CONTROL}

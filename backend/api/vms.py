@@ -2270,9 +2270,21 @@ def get_vm_qmp_status(vm_id: VmId):
 
 
 # vm_id -> (when, raw_bytes, raw_media_type, raw_etag_seed, variants_cache)
+_SCREENS_LOCK = threading.Lock()
 _SCREENS: dict[str, tuple[float, bytes, str, str, dict[tuple[str, int], tuple[bytes, str]]]] = {}
 SCREEN_TTL = 5.0
 SCREEN_WEBP_QUALITY = 75
+_SCREEN_W_BUCKETS = (320, 480, 640, 960, 1280, 1920, 3840)
+_SCREEN_VARIANTS_MAX = 4
+
+
+def _bucket_screen_w(w: int) -> int:
+    if w <= 0:
+        return 0
+    for bucket in _SCREEN_W_BUCKETS:
+        if w <= bucket:
+            return bucket
+    return _SCREEN_W_BUCKETS[-1]
 
 
 def _encode_vm_screenshot(raw: bytes, raw_type: str, want_webp: bool, max_w: int) -> tuple[bytes, str]:
@@ -2362,10 +2374,14 @@ def get_vm_screenshot(
     if not target_vm:
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
     if (target_vm.get("video_adapter") or "") == "none" or not vm_qemu._is_qemu_process_alive(vm_id):
-        _SCREENS.pop(vm_id, None)
+        with _SCREENS_LOCK:
+            _SCREENS.pop(vm_id, None)
         return Response(status_code=204)
-    hit = _SCREENS.get(vm_id)
-    if hit and time.monotonic() - hit[0] < SCREEN_TTL:
+    now = time.monotonic()
+    with _SCREENS_LOCK:
+        hit = _SCREENS.get(vm_id)
+        fresh = hit is not None and (now - hit[0]) < SCREEN_TTL
+    if fresh and hit is not None:
         raw_bytes, raw_type, raw_seed, variants = hit[1], hit[2], hit[3], hit[4]
     else:
         run_dir = _screen_dir(vm_id)
@@ -2379,19 +2395,25 @@ def get_vm_screenshot(
         raw_bytes, raw_type = got
         raw_seed = hashlib.blake2b(raw_bytes, digest_size=12).hexdigest()
         variants = {}
-        _SCREENS[vm_id] = (time.monotonic(), raw_bytes, raw_type, raw_seed, variants)
+        with _SCREENS_LOCK:
+            _SCREENS[vm_id] = (time.monotonic(), raw_bytes, raw_type, raw_seed, variants)
 
     accept = (request.headers.get("accept") or "").lower()
     want_webp = fmt == "webp" or (fmt == "auto" and "image/webp" in accept)
-    variant_key = ("webp" if want_webp else "png", w)
-    etag = f'"{raw_seed}:{variant_key[0]}:{w}"'
+    bucket_w = _bucket_screen_w(w)
+    variant_key = ("webp" if want_webp else "png", bucket_w)
+    etag = f'"{raw_seed}:{variant_key[0]}:{bucket_w}"'
     headers = {"Cache-Control": "private, no-cache", "ETag": etag, "Vary": "Accept"}
     if etag in (request.headers.get("if-none-match") or ""):
         return Response(status_code=304, headers=headers)
-    encoded = variants.get(variant_key)
+    with _SCREENS_LOCK:
+        encoded = variants.get(variant_key)
     if encoded is None:
-        encoded = _encode_vm_screenshot(raw_bytes, raw_type, want_webp, w)
-        variants[variant_key] = encoded
+        encoded = _encode_vm_screenshot(raw_bytes, raw_type, want_webp, bucket_w)
+        with _SCREENS_LOCK:
+            if len(variants) >= _SCREEN_VARIANTS_MAX and variant_key not in variants:
+                variants.pop(next(iter(variants)))
+            variants[variant_key] = encoded
     return Response(content=encoded[0], media_type=encoded[1], headers=headers)
 
 

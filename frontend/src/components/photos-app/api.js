@@ -102,8 +102,8 @@ export function downloadUrl(/** @type {string[]} */ paths) {
  * thumbnail while the drive is awake, else none (a sleeping drive shows a placeholder).
  * @param {{path: string, file_id?: number|null, thumb?: boolean, asleep?: boolean, mtime?: number, thumb_edge?: number}} p
  */
-export function thumbUrl(p) {
-  if (p.file_id && p.thumb) return coverUrl(p.file_id, p.thumb_edge);
+export function thumbUrl(p, /** @type {number|string|undefined} */ w = undefined) {
+  if (p.file_id && p.thumb) return coverUrl(p.file_id, p.thumb_edge, w);
   if (p.asleep) return '';
   return signedUrl(`/api/fs/preview/image?path=${enc(p.path)}&thumb=1${p.mtime ? `&v=${enc(String(p.mtime))}` : ''}`);
 }

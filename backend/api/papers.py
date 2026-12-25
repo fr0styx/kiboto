@@ -850,37 +850,36 @@ async def download_paper(
     if_none_match: Annotated[str | None, Header()] = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> Response:
-    """Streams the stored document binary with safe Content-Disposition, nosniff, and sha256 ETag/304."""
+    """Streams the stored document binary with safe Content-Disposition, nosniff, and sha256 ETag/304.
+    Matching If-None-Match short-circuits 304 from SQLite metadata without touching or waking disks."""
     who = _who_or_403(principal)
+    disposition = "inline" if inline else "attachment"
 
-    def _run() -> tuple[str, str, str, str]:
+    def _run() -> Response:
         try:
-            path, mime, filename = store.get_download_info(who, paper_id, principal=principal)
-            paper = store.get_paper(who, paper_id)
-            sha256 = str(paper.get("sha256") or "") if isinstance(paper, dict) else ""
-            return path, mime, filename, sha256
+            stored_path, mime, filename, sha256 = store.get_download_meta(who, paper_id)
+            etag = f'"{sha256}"' if sha256 else ""
+            headers = {
+                "Content-Disposition": f'{disposition}; filename="{filename}"',
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, no-cache" if inline else "private, no-store",
+            }
+            if etag:
+                headers["ETag"] = etag
+            if inline:
+                mime_l = (mime or "").lower().split(";", 1)[0].strip()
+                if mime_l == "application/pdf" or (mime_l.startswith("image/") and mime_l != "image/svg+xml"):
+                    headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'self'; object-src 'self'"
+                else:
+                    headers["Content-Security-Policy"] = "sandbox"
+            if etag and if_none_match and etag in if_none_match:
+                return Response(status_code=304, headers=headers)
+            path = store.verify_download_path(stored_path, principal=principal)
+            return FileResponse(path=path, media_type=mime, headers=headers)
         except store.PapersError as exc:
             raise _map_err(exc) from exc
 
-    path, mime, filename, sha256 = await asyncio.to_thread(_run)
-    disposition = "inline" if inline else "attachment"
-    etag = f'"{sha256}"' if sha256 else ""
-    headers = {
-        "Content-Disposition": f'{disposition}; filename="{filename}"',
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, no-cache" if inline else "private, no-store",
-    }
-    if etag:
-        headers["ETag"] = etag
-    if inline:
-        mime_l = (mime or "").lower().split(";", 1)[0].strip()
-        if mime_l == "application/pdf" or (mime_l.startswith("image/") and mime_l != "image/svg+xml"):
-            headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'self'; object-src 'self'"
-        else:
-            headers["Content-Security-Policy"] = "sandbox"
-    if etag and if_none_match and etag in if_none_match:
-        return Response(status_code=304, headers=headers)
-    return FileResponse(path=path, media_type=mime, headers=headers)
+    return await asyncio.to_thread(_run)
 
 
 @router.post("/{paper_id}/rotate", dependencies=[WRITE])
