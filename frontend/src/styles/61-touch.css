@@ -376,6 +376,8 @@ body.phone-page-open .phone-alerts-close { display: none; }
 .phone-tab,
 .phone-back,
 .phone-tasks-btn,
+.phone-stat,
+.phone-home-search,
 .phone-alerts-btn,
 .phone-section-all {
   touch-action: manipulation;
@@ -399,6 +401,8 @@ body.phone-page-open .phone-alerts-close { display: none; }
   .phone-tab,
   .phone-tile,
   .phone-back,
+  .phone-stat,
+  .phone-home-search,
   .phone-tasks-btn {
     transition: transform 80ms ease-out, opacity 80ms ease-out;
   }
@@ -408,6 +412,11 @@ body.phone-page-open .phone-alerts-close { display: none; }
   .phone-tasks-btn:active {
     transform: scale(0.96);
     opacity: 0.84;
+  }
+  .phone-stat:active,
+  .phone-home-search:active {
+    transform: scale(0.985);
+    opacity: 0.88;
   }
 }
 

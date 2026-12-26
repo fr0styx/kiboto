@@ -23,10 +23,11 @@ import { state } from '../state.js';
 // the status box is drawn by the Overview's own code, loaded when a box is drawn (SET-12)
 const overview = () => import('./management/overview.js');
 import { announceChange } from '../a11y.js';
-import { canOpen, currentUser, hideUnusable } from '../route-access.js';
+import { canOpen, currentUser, hasScope, hideUnusable } from '../route-access.js';
+import { canonicalAppId } from '../app-registry.js';
 import { formatFixed, formatSizeWords } from '../format.js';
 import { readHints } from '../boot-hints.js';
-import { getPhonePinnedApps, openPhoneApps, warmPhoneApps } from './start/start-button.js';
+import { getPhonePinnedApps, openPhoneApps, openStart, warmPhoneApps } from './start/start-button.js';
 import { triggerHaptic } from '../haptics.js';
 import { prefetchWindow } from '../lazy-windows.js';
 
@@ -287,16 +288,56 @@ export function prefetchRoute(route) {
   prefetchManagementSection(route).catch(() => {});
 }
 
-export function statusHtml() {
-  const cell = (key, label, i18n) =>
-    html`<div class="phone-stat"><span class="phone-stat-label" data-i18n="${i18n}">${label}</span><span class="phone-stat-val" data-phone-stat="${key}" data-live>–</span></div>`;
+const PHONE_PIN_STORE = 'kiboto_start_pinned_v1'; // gitleaks:allow (a storage key name)
+/** @type {number[]} */
+let _cpuSamples = [];
+
+export function searchPillHtml() {
   return String(
-    html`<section class="phone-status" aria-label="${t('phone.status', 'System status')}" data-i18n-aria-label="phone.status">${[
-      cell('cpu', t('phone.cpu', 'CPU'), 'phone.cpu'),
-      cell('ram', t('phone.ram', 'Memory'), 'phone.ram'),
-      cell('storage', t('mgmt.sidebar_storage', 'Storage'), 'mgmt.sidebar_storage'),
-      cell('net', t('phone.network_now', 'Network'), 'phone.network_now'),
-    ]}</section>`
+    html`<button type="button" id="phone-home-search" class="phone-home-search" data-phone-search="1"><svg class="ic phone-home-search-ic" aria-hidden="true"><use href="#i-search"/></svg><span class="phone-home-search-text" data-i18n="phone.search_placeholder">${t('phone.search_placeholder', 'Search files, apps, settings…')}</span></button>`
+  );
+}
+
+export function statusHtml() {
+  return String(
+    html`<section class="phone-status" aria-label="${t('phone.status', 'System status')}" data-i18n-aria-label="phone.status">
+      <button type="button" class="phone-stat phone-stat-storage" data-phone-stat-route="storage">
+        <span class="phone-stat-head">
+          <span class="phone-stat-eyebrow"><svg class="ic phone-stat-ic" aria-hidden="true"><use href="#i-disk"/></svg><span class="phone-stat-label" data-i18n="mgmt.sidebar_storage">${t('mgmt.sidebar_storage', 'Storage')}</span></span>
+          <span id="phone-stat-asleep" class="phone-stat-chip is-empty" data-live><svg class="ic phone-stat-chip-ic" aria-hidden="true"><use href="/zi-sprite.svg#zi-moon"/></svg><span class="phone-asleep-text"></span></span>
+        </span>
+        <span class="phone-stat-reading" data-live>
+          <span class="phone-stat-val phone-stat-hero-val" data-phone-stat="storage" data-live>–</span>
+          <span class="phone-stat-pct" data-phone-stat-pct="storage" data-live></span>
+        </span>
+        <span class="phone-bar-track" aria-hidden="true" data-live><span class="phone-bar-fill" data-phone-bar="storage"></span></span>
+      </button>
+      <div class="phone-bento-2">
+        <button type="button" class="phone-stat phone-stat-cpu" data-phone-stat-route="monitor">
+          <span class="phone-stat-head">
+            <span class="phone-stat-label" data-i18n="phone.cpu">${t('phone.cpu', 'CPU')}</span>
+            <span class="phone-stat-chip phone-stat-temp is-empty" data-phone-stat-temp="cpu" data-live></span>
+          </span>
+          <span class="phone-stat-val phone-stat-big" data-phone-stat="cpu" data-live>–</span>
+          <svg class="phone-spark" viewBox="0 0 120 18" preserveAspectRatio="none" aria-hidden="true" data-phone-spark="cpu" data-live><path class="phone-spark-path" d=""></path></svg>
+        </button>
+        <button type="button" class="phone-stat phone-stat-ram" data-phone-stat-route="monitor">
+          <span class="phone-stat-head">
+            <span class="phone-stat-label" data-i18n="phone.ram">${t('phone.ram', 'Memory')}</span>
+            <span class="phone-stat-sub" data-phone-stat-sub="ram" data-live></span>
+          </span>
+          <span class="phone-stat-val phone-stat-big" data-phone-stat="ram" data-live>–</span>
+          <span class="phone-bar-track phone-bar-track-sm" aria-hidden="true" data-live><span class="phone-bar-fill" data-phone-bar="ram"></span></span>
+        </button>
+      </div>
+      <button type="button" class="phone-stat phone-stat-net" data-phone-stat-route="monitor">
+        <span class="phone-stat-net-left" data-live>
+          <span class="phone-stat-label" data-i18n="phone.net_short">${t('phone.net_short', 'Net')}</span>
+          <span class="phone-stat-val phone-stat-net-val" data-phone-stat="net" data-live>–</span>
+        </span>
+        <span class="phone-stat-uptime" data-phone-stat="uptime" data-live></span>
+      </button>
+    </section>`
   );
 }
 
@@ -313,31 +354,183 @@ export function pinnedSectionHtml() {
   );
 }
 
-let _lastJobsCount = 0;
+/** @type {{ count: number, title: string, pct: number | null, sub: string }} */
+let _lastJobsSummary = { count: 0, title: '', pct: null, sub: '' };
 
-function tasksSummaryText(n) {
-  return n > 0
-    ? t('jobs.button_running', '{n, plural, one {# task running} other {# tasks running}}', { n })
-    : t('jobs.tip', 'Copies, uploads and other tasks');
+function tasksSummaryText(n, sub = '') {
+  const countText =
+    n > 0
+      ? t('jobs.button_running', '{n, plural, one {# task running} other {# tasks running}}', { n })
+      : t('jobs.tip', 'Copies, uploads and other tasks');
+  if (sub && n > 1) return `${sub} · ${countText}`;
+  return sub || countText;
 }
 
 export function tasksCardHtml() {
-  const n = _lastJobsCount;
+  const { count, title, pct, sub } = _lastJobsSummary;
+  const hasPct = pct != null;
   return String(
-    html`<section class="phone-tasks-card" aria-labelledby="phone-tasks-h"><button type="button" class="phone-tasks-btn" data-phone-open="jobs"><div class="phone-tasks-row"><span id="phone-tasks-h" class="phone-tasks-title" data-i18n="jobs.title">${t('jobs.title', 'Tasks')}</span><span id="phone-tasks-badge" class="phone-tasks-badge" data-live ${raw(n > 0 ? '' : 'hidden')}>${n > 0 ? String(n) : ''}</span><span class="phone-tasks-chev" aria-hidden="true">›</span></div><span id="phone-tasks-summary" class="phone-tasks-summary" data-live>${tasksSummaryText(n)}</span></button></section>`
+    html`<section id="phone-tasks-card" class="phone-tasks-card" aria-labelledby="phone-tasks-h" data-live ${raw(count > 0 ? '' : 'hidden')}><button type="button" class="phone-tasks-btn" data-phone-open="jobs"><span class="phone-tasks-row"><span id="phone-tasks-h" class="phone-tasks-title" data-live>${title || t('jobs.title', 'Tasks')}</span><span id="phone-tasks-pct" class="phone-tasks-pct" data-live ${raw(hasPct ? '' : 'hidden')}>${hasPct ? `${pct}%` : ''}</span><span id="phone-tasks-badge" class="phone-tasks-badge" data-live ${raw(count > 0 && !hasPct ? '' : 'hidden')}>${count > 0 ? String(count) : ''}</span></span><span class="phone-bar-track phone-bar-track-sm" aria-hidden="true" data-live><span id="phone-tasks-bar" class="phone-bar-fill${count > 0 && !hasPct ? ' is-indeterminate' : ''}"></span></span><span class="phone-tasks-foot"><span id="phone-tasks-summary" class="phone-tasks-summary" data-live>${tasksSummaryText(count, sub)}</span><span class="phone-tasks-go"><span data-i18n="jobs.title">${t('jobs.title', 'Tasks')}</span> <span aria-hidden="true">›</span></span></span></button></section>`
   );
 }
 
-export function updatePhoneTasksCard(n) {
-  const count = Math.max(0, Number(n) || 0);
-  _lastJobsCount = count;
+/** @param {number | { count?: number, title?: string, pct?: number | null, sub?: string }} input */
+export function updatePhoneTasksCard(input) {
+  if (input && typeof input === 'object') {
+    const count = Math.max(0, Number(input.count) || 0);
+    const pct =
+      typeof input.pct === 'number' && Number.isFinite(input.pct)
+        ? Math.max(0, Math.min(100, Math.round(input.pct)))
+        : null;
+    _lastJobsSummary = {
+      count,
+      title: count > 0 ? String(input.title || '').trim() : '',
+      pct: count > 0 ? pct : null,
+      sub: count > 0 ? String(input.sub || '').trim() : '',
+    };
+  } else {
+    const count = Math.max(0, Number(input) || 0);
+    if (count === 0) {
+      _lastJobsSummary = { count: 0, title: '', pct: null, sub: '' };
+    } else if (count !== _lastJobsSummary.count) {
+      _lastJobsSummary = { count, title: '', pct: null, sub: '' };
+    }
+  }
+  const { count, title, pct, sub } = _lastJobsSummary;
+  const card = document.getElementById('phone-tasks-card');
+  const titleEl = document.getElementById('phone-tasks-h');
+  const pctEl = document.getElementById('phone-tasks-pct');
   const badge = document.getElementById('phone-tasks-badge');
+  const bar = document.getElementById('phone-tasks-bar');
   const summary = document.getElementById('phone-tasks-summary');
+  if (card) card.hidden = count === 0;
+  if (titleEl) titleEl.textContent = title || t('jobs.title', 'Tasks');
+  const hasPct = pct != null;
+  if (pctEl) {
+    pctEl.textContent = hasPct ? `${pct}%` : '';
+    pctEl.hidden = !hasPct;
+  }
   if (badge) {
     badge.textContent = count > 0 ? String(count) : '';
-    badge.hidden = count === 0;
+    badge.hidden = count === 0 || hasPct;
   }
-  if (summary) summary.textContent = tasksSummaryText(count);
+  if (bar) {
+    bar.classList.toggle('is-indeterminate', count > 0 && !hasPct);
+    if (hasPct) bar.style.width = `${pct}%`;
+    else bar.style.removeProperty('width');
+  }
+  if (summary) summary.textContent = tasksSummaryText(count, sub);
+}
+
+function readStoredPinIds(fallbackList) {
+  const fallbackIds = fallbackList.map((a) => canonicalAppId(a.id)).filter(Boolean);
+  const shownSet = new Set(fallbackIds);
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PHONE_PIN_STORE) || 'null');
+    if (Array.isArray(parsed) && parsed.length) {
+      const seen = new Set();
+      const normalized = [];
+      for (const rawId of parsed) {
+        if (typeof rawId !== 'string') continue;
+        const id = canonicalAppId(rawId);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        normalized.push(id);
+      }
+      if (normalized.length) {
+        if (normalized.some((id) => shownSet.has(id))) return normalized;
+        // Stored list only held desktop-only IDs (e.g. fm/kib/management): keep them and seed current Home pins
+        return [...normalized, ...fallbackIds.filter((id) => !seen.has(id))];
+      }
+    }
+  } catch {
+    /* localStorage unavailable */
+  }
+  return fallbackIds;
+}
+
+function writeStoredPinIds(ids) {
+  try {
+    localStorage.setItem(PHONE_PIN_STORE, JSON.stringify(ids));
+  } catch {
+    return;
+  }
+  KibotoEventBus.emit('desktop-prefs:changed');
+}
+
+/** Reorders or unpins a Home pinned app in kiboto_start_pinned_v1. */
+export function mutatePhonePin(appId, action) {
+  const targetId = canonicalAppId(appId);
+  const shown = getPhonePinnedApps(8);
+  const idx = shown.findIndex((a) => canonicalAppId(a.id) === targetId);
+  if (idx < 0) return false;
+  const stored = readStoredPinIds(shown);
+  if (action === 'unpin') {
+    if (shown.length <= 1) return false;
+    writeStoredPinIds(stored.filter((id) => canonicalAppId(id) !== targetId));
+    return true;
+  }
+  const delta = action === 'earlier' ? -1 : action === 'later' ? 1 : 0;
+  const targetIdx = idx + delta;
+  if (!delta || targetIdx < 0 || targetIdx >= shown.length) return false;
+  const neighborId = canonicalAppId(shown[targetIdx].id);
+  const next = [...stored];
+  const aPos = next.findIndex((id) => canonicalAppId(id) === targetId);
+  const bPos = next.findIndex((id) => canonicalAppId(id) === neighborId);
+  if (aPos < 0 || bPos < 0) return false;
+  next[aPos] = neighborId;
+  next[bPos] = targetId;
+  writeStoredPinIds(next);
+  return true;
+}
+
+/** Opens the unified bottom sheet to open, reorder, or unpin a Home pinned app. */
+export function openPinnedCustomizeSheet(appId) {
+  const targetId = canonicalAppId(appId);
+  const shown = getPhonePinnedApps(8);
+  const idx = shown.findIndex((a) => canonicalAppId(a.id) === targetId);
+  if (idx < 0) return Promise.resolve(false);
+  const app = shown[idx];
+  /** @type {Array<any>} */
+  const items = [
+    {
+      id: 'pin-open',
+      iconHref: '/zi-sprite.svg#zi-arrow-right',
+      label: t('dock.open_app', 'Open'),
+      onClick: () => openRouteNow(app.route, app.title),
+    },
+  ];
+  if (idx > 0) {
+    items.push({
+      id: 'pin-earlier',
+      iconHref: '/zi-sprite.svg#zi-arrow-up',
+      label: t('phone.pin_move_earlier', 'Move earlier'),
+      onClick: () => mutatePhonePin(app.id, 'earlier'),
+    });
+  }
+  if (idx < shown.length - 1) {
+    items.push({
+      id: 'pin-later',
+      iconHref: '/zi-sprite.svg#zi-arrow-down',
+      label: t('phone.pin_move_later', 'Move later'),
+      onClick: () => mutatePhonePin(app.id, 'later'),
+    });
+  }
+  if (shown.length > 1) {
+    items.push({
+      id: 'pin-unpin',
+      iconHref: '/zi-sprite.svg#zi-pin',
+      label: t('phone.pin_unpin_home', 'Unpin from Home'),
+      destructive: true,
+      onClick: () => mutatePhonePin(app.id, 'unpin'),
+    });
+  }
+  return import('../mobile-sheet.js')
+    .then((m) => {
+      m.openMobileSheet({ title: app.title, items });
+      return true;
+    })
+    .catch(() => false);
 }
 
 export function refreshPhonePinned(root = document) {
@@ -350,7 +543,7 @@ export function refreshPhonePinned(root = document) {
 
 export function launcherHtml() {
   const health = html`<section class="phone-health" aria-label="${t('overview.status_label', 'Status')}" data-i18n-aria-label="overview.status_label" data-live hidden></section>`;
-  return `${health}${statusHtml()}${pinnedSectionHtml()}${tasksCardHtml()}`;
+  return `${searchPillHtml()}${health}${statusHtml()}${tasksCardHtml()}${pinnedSectionHtml()}`;
 }
 
 export function tabsHtml() {
@@ -497,8 +690,15 @@ export function setPhoneHeader(opts = {}) {
   renderPhoneHeader();
 }
 
-/** Resets custom Top App Bar overrides back to automatic page-title extraction. */
+/** Resets custom Top App Bar overrides back to automatic page-title extraction.
+ *  When given a string pageId, only clears if that page owns the active override. */
 export function clearPhoneHeader(page) {
+  if (typeof page === 'string' && page) {
+    if (_headerOverride?.pageId !== page) return;
+    _headerOverride = null;
+    renderPhoneHeader();
+    return;
+  }
   _headerOverride = null;
   renderPhoneHeader(page === undefined ? topPage() : page);
 }
@@ -510,24 +710,50 @@ if (typeof globalThis !== 'undefined') {
   };
 }
 
-let _lastUnreadAlerts = 0;
+let _lastAlertCounts = { total: 0, actionable: 0 };
 
-export function updatePhoneAlertsBadge(count) {
-  const n = Math.max(0, Number(count) || 0);
-  _lastUnreadAlerts = n;
+/** @param {number | { total?: number, actionable?: number }} countOrObj */
+export function updatePhoneAlertsBadge(countOrObj) {
+  const total =
+    countOrObj && typeof countOrObj === 'object'
+      ? Math.max(0, Number(countOrObj.total) || 0)
+      : Math.max(0, Number(countOrObj) || 0);
+  const actionable =
+    countOrObj && typeof countOrObj === 'object' ? Math.max(0, Number(countOrObj.actionable) || 0) : total;
+  _lastAlertCounts = { total, actionable };
   const badge = document.getElementById('phone-alerts-badge');
   const btn = document.getElementById('phone-alerts-btn');
   if (badge) {
-    badge.textContent = n > 99 ? '99+' : n > 0 ? String(n) : '';
-    badge.hidden = n === 0;
+    if (actionable > 0) {
+      badge.textContent = actionable > 9 ? '9+' : String(actionable);
+      badge.classList.remove('is-info-dot');
+      badge.hidden = false;
+    } else if (total > 0) {
+      badge.textContent = '';
+      badge.classList.add('is-info-dot');
+      badge.hidden = false;
+    } else {
+      badge.textContent = '';
+      badge.classList.remove('is-info-dot');
+      badge.hidden = true;
+    }
   }
   if (btn) {
-    btn.classList.toggle('has-unread', n > 0);
+    btn.classList.toggle('has-unread', actionable > 0 || total > 0);
+    btn.classList.toggle('has-actionable', actionable > 0);
     btn.setAttribute(
       'aria-label',
-      n > 0
-        ? t('dock.notifications_unread', 'Notifications, {count} unread', { count: n })
-        : t('phone.alerts', 'Alerts')
+      actionable > 0
+        ? t(
+            'phone.alerts_actionable',
+            '{count, plural, one {Alerts, # needs attention} other {Alerts, # need attention}}',
+            { count: actionable }
+          )
+        : total > 0
+          ? t('phone.alerts_info', '{count, plural, one {Alerts, # unread update} other {Alerts, # unread updates}}', {
+              count: total,
+            })
+          : t('phone.alerts', 'Alerts')
     );
   }
 }
@@ -1002,17 +1228,85 @@ function fmtRate(bytes) {
   return `${Math.round(b)} B/s`;
 }
 
+function sparklinePath(samples) {
+  if (samples.length < 4) return '';
+  const eco =
+    document.documentElement.dataset.performanceMode === 'eco' || document.body?.dataset?.performanceMode === 'eco';
+  const reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  if (eco || reduced) return '';
+  const n = samples.length;
+  return samples
+    .map((v, i) => {
+      const x = Math.round((i / (n - 1)) * 120 * 10) / 10;
+      const y = Math.round((16 - (Math.max(0, Math.min(100, v)) / 100) * 14) * 10) / 10;
+      return `${i === 0 ? 'M' : 'L'}${x} ${y}`;
+    })
+    .join(' ');
+}
+
+export function syncHardwareCardsVisibility(user = currentUser(), stats = state.latestStats, root = document) {
+  const scopes = user?.scopes || [];
+  const hasHwScope =
+    !user || hasScope(scopes, 'system:view') || hasScope(scopes, 'hardware:read') || hasScope(scopes, 'logs:read');
+  const statsOmitHw = Boolean(stats && stats.cpu == null && stats.mem == null && stats.net == null);
+  const hideHw = !hasHwScope || statsOmitHw;
+  const bento2 = /** @type {HTMLElement | null} */ (root.querySelector('#phone-shell .phone-bento-2'));
+  const netCard = /** @type {HTMLElement | null} */ (root.querySelector('#phone-shell .phone-stat-net'));
+  if (bento2) bento2.hidden = hideHw;
+  if (netCard) netCard.hidden = hideHw;
+}
+
 export function updateStatus(stats, root = document) {
   if (!stats) return;
   updateHost(stats.system?.hostname ?? stats.hostname);
+  syncHardwareCardsVisibility(currentUser(), stats, root);
   const set = (key, text) => {
     const el = root.querySelector(`[data-phone-stat="${key}"]`);
     if (el && text != null) el.textContent = text;
   };
-  if (stats.cpu?.util != null)
-    set('cpu', `${Math.round(stats.cpu.util)}%${stats.cpu.temp ? ` · ${Math.round(stats.cpu.temp)}°C` : ''}`);
-  if (stats.mem?.pct != null) set('ram', `${Math.round(stats.mem.pct)}%`);
-  if (stats.storage?.used)
+  if (stats.cpu?.util != null) {
+    const util = Math.max(0, Math.min(100, Number(stats.cpu.util)));
+    set('cpu', `${Math.round(util)}%`);
+    _cpuSamples.push(util);
+    if (_cpuSamples.length > 12) _cpuSamples.shift();
+    const sparkPath = root.querySelector('[data-phone-spark="cpu"] path');
+    if (sparkPath) sparkPath.setAttribute('d', sparklinePath(_cpuSamples));
+  }
+  const tempEl = root.querySelector('[data-phone-stat-temp="cpu"]');
+  if (tempEl) {
+    const rawTemp = stats.cpu?.temp;
+    if (rawTemp != null && Number(rawTemp) > 0) {
+      const temp = Math.round(Number(rawTemp));
+      tempEl.textContent = `${temp}°C`;
+      tempEl.classList.remove('is-empty');
+      tempEl.classList.toggle('is-warn', temp >= 75 && temp < 80);
+      tempEl.classList.toggle('is-crit', temp >= 80);
+    } else {
+      tempEl.textContent = '';
+      tempEl.classList.add('is-empty');
+      tempEl.classList.remove('is-warn', 'is-crit');
+    }
+  }
+  const memPct = stats.mem?.pct ?? stats.mem?.percent;
+  if (memPct != null && Number.isFinite(Number(memPct))) {
+    const p = Math.max(0, Math.min(100, Number(memPct)));
+    set('ram', `${Math.round(p)}%`);
+    const ramBar = /** @type {HTMLElement | null} */ (root.querySelector('[data-phone-bar="ram"]'));
+    if (ramBar) {
+      ramBar.style.width = `${p}%`;
+      ramBar.classList.toggle('is-warn', p >= 85 && p < 95);
+      ramBar.classList.toggle('is-crit', p >= 95);
+    }
+  }
+  const ramSub = root.querySelector('[data-phone-stat-sub="ram"]');
+  if (ramSub && stats.mem) {
+    if (stats.mem.used_gb != null && stats.mem.total_gb != null) {
+      ramSub.textContent = `${Math.round(Number(stats.mem.used_gb))}/${Math.round(Number(stats.mem.total_gb))} GB`;
+    } else if (typeof stats.mem.used === 'number' && typeof stats.mem.total === 'number' && stats.mem.total > 0) {
+      ramSub.textContent = `${Math.round(stats.mem.used / 1073741824)}/${Math.round(stats.mem.total / 1073741824)} GB`;
+    }
+  }
+  if (stats.storage?.used) {
     set(
       'storage',
       t('phone.storage_of', '{used} of {total}', {
@@ -1020,11 +1314,39 @@ export function updateStatus(stats, root = document) {
         total: formatSizeWords(stats.storage.total),
       })
     );
-  if (stats.net)
+  }
+  const stPctRaw = stats.storage?.pct;
+  const stPct =
+    stPctRaw != null && Number.isFinite(Number(stPctRaw)) ? Math.max(0, Math.min(100, Number(stPctRaw))) : null;
+  const stPctEl = root.querySelector('[data-phone-stat-pct="storage"]');
+  if (stPctEl && stats.storage) stPctEl.textContent = stPct != null ? `${Math.round(stPct)}%` : '';
+  const stBar = /** @type {HTMLElement | null} */ (root.querySelector('[data-phone-bar="storage"]'));
+  if (stBar && stats.storage) {
+    stBar.style.width = stPct != null ? `${stPct}%` : '0%';
+    stBar.classList.toggle('is-warn', stPct != null && stPct >= 85 && stPct < 95);
+    stBar.classList.toggle('is-crit', stPct != null && stPct >= 95);
+  }
+  const asleepEl = root.querySelector('#phone-stat-asleep');
+  if (asleepEl && Array.isArray(stats.disks)) {
+    const asleep = stats.disks.filter((d) => d && !d.is_nvme && !d.usb && !d.virtual && d.standby).length;
+    const asleepText = asleepEl.querySelector('.phone-asleep-text');
+    if (asleep > 0) {
+      if (asleepText)
+        asleepText.textContent = t('phone.asleep_count', '{n, plural, one {# asleep} other {# asleep}}', { n: asleep });
+      asleepEl.classList.remove('is-empty');
+    } else {
+      if (asleepText) asleepText.textContent = '';
+      asleepEl.classList.add('is-empty');
+    }
+  }
+  if (stats.net) {
     set(
       'net',
-      `↓ ${fmtRate(stats.net.rx_rate ?? stats.net.rx_bytes_sec)} ↑ ${fmtRate(stats.net.tx_rate ?? stats.net.tx_bytes_sec)}`
+      `↓ ${fmtRate(stats.net.rx_rate ?? stats.net.rx_bytes_sec)} · ↑ ${fmtRate(stats.net.tx_rate ?? stats.net.tx_bytes_sec)}`
     );
+  }
+  const up = String(stats.system?.uptime_str || stats.uptime || '').trim();
+  if (up) set('uptime', t('phone.up_short', 'Up {uptime}', { uptime: up }));
 }
 
 const HEALTH_EVERY_MS = 60000;
@@ -1040,17 +1362,29 @@ export async function refreshHealth(force = false, root = document) {
     const sentence = ov.statusSentence(summary);
     _lastBarStatusText = sentence || '';
     const st = String(summary?.status || summary?.level || '').toLowerCase();
-    const itemCount = Array.isArray(summary?.items) ? summary.items.length : 0;
+    const items = Array.isArray(summary?.items) ? summary.items : [];
+    const itemCount = items.length;
+    const hasCritical = items.some((i) => i?.level === 'critical');
+    const uncheckedCount = Array.isArray(summary?.unchecked) ? summary.unchecked.length : 0;
+    const isUnknown = st === 'unknown';
     _lastBarStatusTone =
-      st === 'crit' || st === 'critical' || st === 'error'
+      st === 'crit' || st === 'critical' || st === 'error' || hasCritical
         ? 'crit'
-        : st === 'warn' || st === 'warning' || st === 'attention' || itemCount > 0
+        : st === 'warn' || st === 'warning' || st === 'attention' || itemCount > 0 || uncheckedCount > 0 || isUnknown
           ? 'warn'
           : 'ok';
     persistBarCache();
     syncBarStatus();
-    box.innerHTML = ov.statusHtml(summary);
-    box.hidden = false;
+    if (_lastBarStatusTone === 'ok') {
+      box.innerHTML = '';
+      box.hidden = true;
+    } else {
+      box.innerHTML = ov
+        .statusHtml(summary)
+        .replace(/id="ov-list"/g, 'id="phone-ov-list" class="ov-list"')
+        .replace(/aria-controls="ov-list"/g, 'aria-controls="phone-ov-list"');
+      box.hidden = false;
+    }
     announceChange('phone-health', sentence);
     return summary;
   } catch {
@@ -1211,18 +1545,27 @@ function mountTopAppBar(shell) {
     }
   }
 
-  // Sync existing unread count from dock badge if already rendered
+  // Sync existing unread/actionable counts from dock badge if already rendered
   const dockBadge = document.getElementById('dock-notif-badge');
-  if (dockBadge && dockBadge.style.display !== 'none' && dockBadge.textContent) {
-    updatePhoneAlertsBadge(parseInt(dockBadge.textContent, 10) || _lastUnreadAlerts);
+  if (dockBadge && dockBadge.dataset.actionable !== undefined) {
+    updatePhoneAlertsBadge({
+      total: parseInt(dockBadge.dataset.total || '0', 10) || 0,
+      actionable: parseInt(dockBadge.dataset.actionable || '0', 10) || 0,
+    });
+  } else if (dockBadge && dockBadge.style.display !== 'none' && dockBadge.textContent) {
+    updatePhoneAlertsBadge(parseInt(dockBadge.textContent, 10) || _lastAlertCounts.actionable);
   } else {
-    updatePhoneAlertsBadge(_lastUnreadAlerts);
+    updatePhoneAlertsBadge(_lastAlertCounts);
   }
 
   // Sync existing running jobs count from topbar badge if already rendered
   const jobsBadge = document.getElementById('topbar-jobs-count');
   if (jobsBadge && !jobsBadge.hidden && jobsBadge.textContent) {
-    updatePhoneTasksCard(parseInt(jobsBadge.textContent, 10) || _lastJobsCount);
+    const n = parseInt(jobsBadge.textContent, 10) || 0;
+    if (n > 0 && _lastJobsSummary.count === 0) updatePhoneTasksCard(n);
+    else updatePhoneTasksCard(_lastJobsSummary);
+  } else {
+    updatePhoneTasksCard(_lastJobsSummary);
   }
 
   nav.addEventListener(
@@ -1290,6 +1633,15 @@ function openRouteNow(route, label = '') {
   schedule();
 }
 
+function resolveStatRoute(kind) {
+  const user = currentUser();
+  const order = kind === 'storage' ? ['drives', 'storage'] : ['performance', 'hardware'];
+  for (const r of order) {
+    if (ROUTES[r] && (!user || canOpen(r, user))) return r;
+  }
+  return '';
+}
+
 function openHealthDestination() {
   const user = currentUser();
   const route =
@@ -1308,7 +1660,9 @@ function bindPhoneEvents() {
   if (_busBound) return;
   _busBound = true;
   KibotoEventBus.on('notif:unread', (n) => updatePhoneAlertsBadge(n));
+  KibotoEventBus.on('notif:counts', (c) => updatePhoneAlertsBadge(c));
   KibotoEventBus.on('jobs:count', (n) => updatePhoneTasksCard(n));
+  KibotoEventBus.on('jobs:summary', (s) => updatePhoneTasksCard(s));
   KibotoEventBus.on('phone:header', (opts) => setPhoneHeader(opts || {}));
   KibotoEventBus.on('phone:header-clear', () => clearPhoneHeader());
   KibotoEventBus.on('desktop-prefs:changed', () => {
@@ -1316,14 +1670,17 @@ function bindPhoneEvents() {
   });
   KibotoEventBus.on('session:user', (u) => {
     if (!u) clearBarCache();
-    if (document.body.classList.contains('phone-shell')) refreshPhonePinned();
+    if (document.body.classList.contains('phone-shell')) {
+      refreshPhonePinned();
+      syncHardwareCardsVisibility(u);
+    }
   });
   if (typeof window !== 'undefined') {
     window.addEventListener('kiboto:lang-changed', () => {
       if (!document.body.classList.contains('phone-shell')) return;
       refreshPhonePinned();
-      updatePhoneTasksCard(_lastJobsCount);
-      updatePhoneAlertsBadge(_lastUnreadAlerts);
+      updatePhoneTasksCard(_lastJobsSummary);
+      updatePhoneAlertsBadge(_lastAlertCounts);
       syncBarTitle();
       renderPhoneHeader();
     });
@@ -1360,6 +1717,7 @@ export function enablePhoneShell(on) {
     _lastHost = '';
     _lastBarStatusText = '';
     _lastBarStatusTone = 'ok';
+    _cpuSamples = [];
     document.body.classList.remove('phone-page-open', 'phone-root-tab', 'phone-bar-scrolled', 'phone-own-tabs');
     window.removeEventListener('popstate', onPhoneBack);
     backEntry = false;
@@ -1390,7 +1748,14 @@ export function enablePhoneShell(on) {
   );
   holdHealthRoom();
   followTopBar(document.querySelector('.suite-navbar'));
-  import('./session.js').then((m) => hideUnusable(shell, m.getCurrentUser())).catch(() => {});
+  syncHardwareCardsVisibility(currentUser());
+  import('./session.js')
+    .then((m) => {
+      const u = m.getCurrentUser();
+      hideUnusable(shell, u);
+      syncHardwareCardsVisibility(u);
+    })
+    .catch(() => {});
   const tabPrefetch = { files: 'file-manager-window', kib: 'kib-window', settings: 'management-window' };
   shell.addEventListener(
     'pointerdown',
@@ -1407,18 +1772,131 @@ export function enablePhoneShell(on) {
         warmPhoneApps();
         return;
       }
+      const statCard = /** @type {HTMLElement | null} */ (el?.closest?.('[data-phone-stat-route]'));
+      if (statCard?.dataset.phoneStatRoute) {
+        const r = resolveStatRoute(statCard.dataset.phoneStatRoute);
+        if (r) prefetchRoute(r);
+        return;
+      }
       const tile = /** @type {HTMLElement | null} */ (el?.closest?.('[data-phone-open]'));
       if (tile?.dataset.phoneOpen) prefetchRoute(tile.dataset.phoneOpen);
     },
     { passive: true }
   );
+  let pinTimer = 0;
+  let pinClearTimer = 0;
+  let pinSuppressed = false;
+  let pinOpenedInGesture = false;
+  let pinStart = /** @type {{ x: number, y: number } | null} */ (null);
+  const clearPinPress = () => {
+    clearTimeout(pinTimer);
+    pinTimer = 0;
+    pinStart = null;
+  };
+  const schedulePinReset = () => {
+    clearTimeout(pinClearTimer);
+    pinClearTimer = /** @type {any} */ (
+      setTimeout(() => {
+        pinSuppressed = false;
+        pinOpenedInGesture = false;
+        pinClearTimer = 0;
+      }, 400)
+    );
+  };
+  const onPinRelease = () => {
+    clearPinPress();
+    if (pinSuppressed || pinOpenedInGesture) schedulePinReset();
+  };
+  shell.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      const pin = /** @type {HTMLElement | null} */ (
+        /** @type {Element | null} */ (e.target)?.closest?.('.phone-pin-tile[data-app-id]')
+      );
+      if (!pin?.dataset.appId) return;
+      clearPinPress();
+      clearTimeout(pinClearTimer);
+      pinClearTimer = 0;
+      pinSuppressed = false;
+      pinOpenedInGesture = false;
+      pinStart = { x: e.clientX || 0, y: e.clientY || 0 };
+      const appId = pin.dataset.appId;
+      pinTimer = /** @type {any} */ (
+        setTimeout(() => {
+          pinTimer = 0;
+          pinSuppressed = true;
+          pinOpenedInGesture = true;
+          triggerHaptic('medium');
+          openPinnedCustomizeSheet(appId);
+        }, 500)
+      );
+    },
+    { passive: true }
+  );
+  shell.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!pinTimer || !pinStart) return;
+      if (Math.hypot((e.clientX || 0) - pinStart.x, (e.clientY || 0) - pinStart.y) > 10) clearPinPress();
+    },
+    { passive: true }
+  );
+  shell.addEventListener('pointerup', onPinRelease, { passive: true });
+  shell.addEventListener('pointercancel', onPinRelease, { passive: true });
+  launcherEl?.addEventListener('scroll', clearPinPress, { passive: true });
+  shell.addEventListener('contextmenu', (e) => {
+    const pin = /** @type {HTMLElement | null} */ (
+      /** @type {Element | null} */ (e.target)?.closest?.('.phone-pin-tile[data-app-id]')
+    );
+    if (!pin?.dataset.appId) return;
+    e.preventDefault();
+    clearPinPress();
+    if (pinOpenedInGesture) return;
+    pinOpenedInGesture = true;
+    schedulePinReset();
+    triggerHaptic('medium');
+    openPinnedCustomizeSheet(pin.dataset.appId);
+  });
   shell.addEventListener('click', (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
+    if (pinSuppressed && target.closest('.phone-pin-tile')) {
+      pinSuppressed = false;
+      e.preventDefault();
+      return;
+    }
+    pinSuppressed = false;
     const tab = target.closest('[data-phone-tab]');
     const tile = target.closest('[data-phone-open]');
+    const searchBtn = target.closest('[data-phone-search]');
+    const statCard = /** @type {HTMLElement | null} */ (target.closest('[data-phone-stat-route]'));
     if (target.closest('#phone-back')) {
       triggerHaptic('light');
       handleBackAction();
+    } else if (searchBtn) {
+      triggerHaptic('light');
+      if (typeof (/** @type {any} */ (globalThis).openSpotlight) === 'function') {
+        /** @type {any} */ (globalThis).openSpotlight('');
+      } else {
+        openStart({ query: '', opener: searchBtn });
+      }
+    } else if (target.closest('[data-ov-protect]')) {
+      triggerHaptic('light');
+      import('./protect-nas.js').then((m) => m.openProtectGuide()).catch(() => {});
+    } else if (target.closest('[data-ov-retry]')) {
+      triggerHaptic('light');
+      refreshHealth(true);
+    } else if (target.closest('[data-ov-toggle]')) {
+      const toggle = /** @type {HTMLElement} */ (target.closest('[data-ov-toggle]'));
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(open));
+      const list = /** @type {HTMLElement | null} */ (
+        toggle.closest('.phone-health')?.querySelector('#phone-ov-list, .ov-list, #ov-list')
+      );
+      if (list) list.hidden = !open;
+      overview()
+        .then((ov) => ov.setListShown?.(open))
+        .catch(() => {});
     } else if (target.closest('[data-ov-open]')) {
       const route = target.closest('[data-ov-open]').dataset.ovOpen;
       if (ROUTES[route]) ROUTES[route]();
@@ -1426,6 +1904,10 @@ export function enablePhoneShell(on) {
     } else if (target.closest('.phone-health') && !target.closest('button, a')) {
       triggerHaptic('light');
       openHealthDestination();
+    } else if (statCard?.dataset.phoneStatRoute) {
+      triggerHaptic('light');
+      const r = resolveStatRoute(statCard.dataset.phoneStatRoute);
+      if (r) openRouteNow(r);
     } else if (target.closest('[data-phone-all-apps]')) {
       triggerHaptic('light');
       tabTapped('all', 5, t('apv.title', 'Apps'));

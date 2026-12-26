@@ -272,6 +272,18 @@ export function renderJobs(data, root = document) {
   _hasActiveJobs = running > 0 || serverActive;
   if (_badgeInitialized) _scheduleBadgePoll();
   setJobsBadge(running);
+  const runningList = merged.now.filter((j) => RUNNING.has(j.status));
+  const primary = runningList.find((j) => j.status === 'running') || runningList[0] || null;
+  const rawPct = primary ? (primary.percent ?? primary.pct ?? primary.progress) : null;
+  const pct =
+    typeof rawPct === 'number' && Number.isFinite(rawPct) ? Math.max(0, Math.min(100, Math.round(rawPct))) : null;
+  const sub = primary ? jobDetail(primary) || primary.file || '' : '';
+  KibotoEventBus.emit('jobs:summary', {
+    count: running,
+    title: primary ? jobTitle(primary) || label(KIND, primary.kind) : '',
+    pct,
+    sub,
+  });
   // UX-28: say when the number of running jobs changes, not each progress update
   announceChange(
     'jobs-running',
@@ -316,6 +328,7 @@ function _stopForSignOut() {
   _hasActiveJobs = false;
   _data = null;
   setJobsBadge(0);
+  KibotoEventBus.emit('jobs:summary', { count: 0, title: '', pct: null, sub: '' });
 }
 
 function _resumeAfterSignIn(user = null) {

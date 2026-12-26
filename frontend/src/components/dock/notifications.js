@@ -17,6 +17,7 @@ const READER_KEY = 'kiboto_events_reader'; // gitleaks:allow (a storage key name
 // the person's own news (notifcv-d): a folder shared with them, files through their upload link
 let myNews = [];
 let myNewsAt = 0;
+let _signinActionableCount = 0;
 const MY_NEWS_EVERY_MS = 60000;
 
 /** Reads the person's own news for the bell (their account's only), at most once a minute unless `now`. */
@@ -139,6 +140,7 @@ try {
 export function resetCheckedEventsState() {
   checkedEventKeys.clear();
   lastReadEventTs = 0;
+  _signinActionableCount = 0;
   try {
     localStorage.removeItem(CHECKED_EVENTS_KEY);
     localStorage.removeItem('kiboto_last_read_event_ts');
@@ -271,15 +273,26 @@ export function showDockToast(msg, targetId = null) {
   }, 2200);
 }
 
+export function isActionableEvent(e) {
+  if (!e) return false;
+  return needsALook(e) || Boolean(e.actionable) || e.details?.alert === 'calendar_invite';
+}
+
 export function updateNotificationBadge() {
   if (!state.latestStats) return; // a kid has no household entries, only their own news
 
-  const unreadCount = bellEvents().filter((e) => !isEventChecked(e) && !hiddenFromBell(e)).length;
+  const unread = bellEvents().filter((e) => !isEventChecked(e) && !hiddenFromBell(e));
+  const unreadCount = unread.length;
+  const totalWithSignins = unreadCount + _signinActionableCount;
+  const actionableCount = unread.filter(isActionableEvent).length + _signinActionableCount;
   setAppBadge(unreadCount); // the installed app's icon shows it too (COMP-02)
   KibotoEventBus.emit('notif:unread', unreadCount);
+  KibotoEventBus.emit('notif:counts', { total: totalWithSignins, actionable: actionableCount });
 
   const badge = document.getElementById('dock-notif-badge');
   if (!badge) return;
+  badge.dataset.total = String(totalWithSignins);
+  badge.dataset.actionable = String(actionableCount);
   if (unreadCount > 0) {
     badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
     badge.style.display = 'block';
@@ -345,6 +358,13 @@ export const centerContext = {
   markEventChecked,
   markAllRead: () => markAllRead(),
   updateNotificationBadge,
+  isActionableEvent,
+  reportCounts: (counts) => {
+    if (counts && typeof counts.signins === 'number') {
+      _signinActionableCount = Math.max(0, counts.signins);
+    }
+    KibotoEventBus.emit('notif:counts', counts);
+  },
   eventView,
   eventPlace,
   openApp: (id) => KibotoEventBus.emit('app:open', { id }),
