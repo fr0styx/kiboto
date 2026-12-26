@@ -1664,3 +1664,33 @@ body.theme-light .syspeed-day {
 :is(body.mobile-mode, body.phone-shell) .syspeed-day {
   margin: 0 0 var(--kb-space-3);
 }
+
+/* Off-screen sync rows and guide items skip layout/paint; open overflow menus opt out */
+.sy-pair-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+.sy-pair-row:has(details[open]) {
+  content-visibility: visible;
+}
+
+.sy-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+.sy-guide-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+@supports not (content-visibility: auto) {
+  .sy-pair-row {
+    contain: layout style;
+  }
+  .sy-row,
+  .sy-guide-item {
+    contain: layout style paint;
+  }
+}

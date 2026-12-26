@@ -111,3 +111,19 @@ body.mobile-mode .fmsb :is(.fmsb-ico, .fmsb-btn, .fmsb-tab, .fmsb-chip, .fmsb-se
 body.mobile-mode .fm-shared-win .fm-mobile-fab, body.phone-shell .fm-shared-win .fm-mobile-fab { visibility: hidden; }
 body.mobile-mode .fm-shared-win .fm-head .fm-search-wrap, body.phone-shell .fm-shared-win .fm-head .fm-search-wrap { flex: 1 1 auto; min-width: 0; max-width: none; margin-left: 0; }
 body.mobile-mode .fmsb-chips, body.phone-shell .fmsb-chips { overflow-x: auto; padding: 10px 12px; }
+
+/* Off-screen shared-link rows skip layout/paint; open overflow menu opts out */
+.fmsb-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+.fmsb-row:has(.fmsb-menu) {
+  content-visibility: visible;
+}
+
+@supports not (content-visibility: auto) {
+  .fmsb-row {
+    contain: layout style;
+  }
+}

@@ -316,7 +316,7 @@ function screenHtml(vm, badge) {
   const note = screenNote(vm);
   return html`<div class="vmx-screen" data-live-screen="${live ? '1' : '0'}" data-dim="${isRunning(vm) ? '0' : '1'}">
     <span class="vmx-screen-mark" data-hue="${osHue(vm)}" aria-hidden="true">${osLetter(vm)}</span>
-    ${live ? html`<img class="vmx-thumb" data-vm-thumb="${id}" alt="${t('vmx.thumb_alt', 'The screen of {name}', { name: vm.name })}" hidden />` : ''}
+    ${live ? html`<img class="vmx-thumb" data-vm-thumb="${id}" alt="${t('vmx.thumb_alt', 'The screen of {name}', { name: vm.name })}" decoding="async" hidden />` : ''}
     ${note ? html`<span class="vmx-screen-note">${note}</span>` : ''}
     <span class="vmx-pill" data-tone="${badge.tone}"><span class="vmx-dot" aria-hidden="true"></span><span class="vmx-state">${badge.text}</span></span>
   </div>`;

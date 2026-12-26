@@ -2742,3 +2742,27 @@ body.phone-shell .notes-window .nt-phone-top { display: none; }
     min-height: 44px;
   }
 }
+
+/* Off-screen note cards, revision cards, and trash rows skip layout/paint until scrolled near */
+.nt-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+.nt-rev-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 88px;
+}
+
+.nt-trash-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+@supports not (content-visibility: auto) {
+  .nt-card,
+  .nt-rev-card,
+  .nt-trash-item {
+    contain: layout style paint;
+  }
+}

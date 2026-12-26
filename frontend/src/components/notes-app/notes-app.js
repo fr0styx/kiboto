@@ -28,6 +28,7 @@ export const ICON = '#i-notes';
 
 const AUTOSAVE_MS = 650;
 const SEARCH_DEBOUNCE_MS = 220;
+const PREVIEW_DEBOUNCE_MS = 100;
 const SAFE_LINK_RE = /^https?:\/\//i;
 const CHECKLIST_LINE_RE = /^(\s*[-*+]\s+\[)([ xX])(\]\s*)(.*)$/;
 
@@ -221,6 +222,8 @@ async function ensureNoteBody(note) {
 let _saveTimer = null;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let _searchTimer = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _previewTimer = null;
 
 function isOpen() {
   return Boolean(document.getElementById(WIN_ID));
@@ -279,6 +282,10 @@ function clearTimers() {
   if (_searchTimer) {
     clearTimeout(_searchTimer);
     _searchTimer = null;
+  }
+  if (_previewTimer) {
+    clearTimeout(_previewTimer);
+    _previewTimer = null;
   }
 }
 
@@ -468,7 +475,7 @@ function renderInlineMarkdown(text, opts = {}) {
     const rawUrl = String(url || '').replace(/&amp;/g, '&');
     if (!SAFE_LINK_RE.test(rawUrl)) return alt;
     return stash(
-      `<img class="nt-md-img" src="${escText(rawUrl)}" alt="${alt}" loading="lazy" referrerpolicy="no-referrer" />`
+      `<img class="nt-md-img" src="${escText(rawUrl)}" alt="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
     );
   });
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, url) => {
@@ -3585,6 +3592,10 @@ function renderDetail() {
 }
 
 function renderAll() {
+  if (_previewTimer) {
+    clearTimeout(_previewTimer);
+    _previewTimer = null;
+  }
   renderSidebar();
   renderList();
   renderDetail();
@@ -3744,10 +3755,11 @@ function bindWindowEvents(win) {
       return;
     }
     if (target.id === 'nt-title-input' && target instanceof HTMLInputElement && _draft && _draft.can_edit) {
+      const statusChanged = !_dirty || _justSaved;
       _draft.title = target.value;
       _dirty = true;
       _justSaved = false;
-      renderStatusText();
+      if (statusChanged) renderStatusText();
       scheduleAutosave();
       return;
     }
@@ -3756,12 +3768,19 @@ function bindWindowEvents(win) {
       return;
     }
     if (target.id === 'nt-body-input' && target instanceof HTMLTextAreaElement && _draft && _draft.can_edit) {
+      const statusChanged = !_dirty || _justSaved;
       _draft.body = target.value;
       _dirty = true;
       _justSaved = false;
-      renderStatusText();
-      renderPreviewOnly();
-      renderFooterOnly();
+      if (statusChanged) renderStatusText();
+      if (_previewTimer) clearTimeout(_previewTimer);
+      const draftId = _draft.id;
+      _previewTimer = setTimeout(() => {
+        _previewTimer = null;
+        if (!_draft || _draft.id !== draftId) return;
+        renderPreviewOnly();
+        renderFooterOnly();
+      }, PREVIEW_DEBOUNCE_MS);
       updateWikiAutocomplete(target);
       scheduleAutosave();
     }

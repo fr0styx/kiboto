@@ -223,7 +223,9 @@ describe('Disc images (VMDiscs)', () => {
     const box = /** @type {HTMLInputElement} */ ($('[data-di="search"]'));
     box.value = 'virtio';
     box.dispatchEvent(new Event('input', { bubbles: true }));
-    expect($$('.is-local [data-disc]').map((r) => r.dataset.disc)).toEqual(['/srv/isos/virtio-win.iso']);
+    await vi.waitFor(() =>
+      expect($$('.is-local [data-disc]').map((r) => r.dataset.disc)).toEqual(['/srv/isos/virtio-win.iso'])
+    );
     // the official downloads have their own search: this one finds files on this Kiboto
     expect($$('.is-catalog [data-entry]')).toHaveLength(4);
   });
@@ -264,7 +266,7 @@ describe('Disc images (VMDiscs)', () => {
     ]) {
       box.value = typed;
       box.dispatchEvent(new Event('input', { bubbles: true }));
-      expect(entries()).toEqual(found);
+      await vi.waitFor(() => expect(entries()).toEqual(found));
     }
     expect(document.activeElement).toBe(box); // typing goes on: only the entries were drawn again
     box.value = '';
@@ -275,7 +277,7 @@ describe('Disc images (VMDiscs)', () => {
     expect($('[data-di-shelf="all"]').getAttribute('aria-pressed')).toBe('false');
     box.value = 'pfsense'; // it is on another shelf
     box.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(entries()).toEqual([]);
+    await vi.waitFor(() => expect(entries()).toEqual([]));
     expect(none().hidden).toBe(false);
     expect(none().textContent).toContain('No match. You can also add your own disc image from a file.');
     const input = /** @type {HTMLInputElement} */ ($('[data-di="file"]'));

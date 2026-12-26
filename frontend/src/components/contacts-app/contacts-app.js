@@ -86,6 +86,9 @@ let _favoritesOnly = false;
 /** @type {'name' | 'last'} */
 let _sortBy = 'name';
 let _search = '';
+const SEARCH_DEBOUNCE_MS = 100;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _searchTimer = null;
 /** @type {'contacts' | 'birthdays' | 'duplicates' | 'deleted' | 'sync'} */
 let _mode = 'contacts';
 let _selectedKey = ''; // `${book}:${name}`
@@ -628,6 +631,10 @@ export function closeContactsApp() {
   _favoritesOnly = false;
   _sortBy = 'name';
   _search = '';
+  if (_searchTimer) {
+    clearTimeout(_searchTimer);
+    _searchTimer = null;
+  }
   _mode = 'contacts';
   _selectedKey = '';
   _editing = false;
@@ -2324,6 +2331,10 @@ function wireEvents(win) {
       }
       if (_search) {
         e.preventDefault();
+        if (_searchTimer) {
+          clearTimeout(_searchTimer);
+          _searchTimer = null;
+        }
         _search = '';
         const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('ct-search'));
         if (searchEl) searchEl.value = '';
@@ -2388,7 +2399,18 @@ function wireEvents(win) {
       _search = el.value || '';
       const clearBtn = document.getElementById('ct-search-clear');
       if (clearBtn) clearBtn.hidden = !_search;
-      renderList();
+      if (_searchTimer) {
+        clearTimeout(_searchTimer);
+        _searchTimer = null;
+      }
+      if (!_search) {
+        renderList();
+      } else {
+        _searchTimer = setTimeout(() => {
+          _searchTimer = null;
+          renderList();
+        }, SEARCH_DEBOUNCE_MS);
+      }
     }
   });
 
@@ -2697,6 +2719,10 @@ function wireEvents(win) {
 
     const navBtn = target.closest('[data-ct-nav]');
     if (navBtn) {
+      if (_searchTimer) {
+        clearTimeout(_searchTimer);
+        _searchTimer = null;
+      }
       const nav = navBtn.getAttribute('data-ct-nav');
       _editing = false;
       _draft = null;
@@ -3032,6 +3058,10 @@ function wireEvents(win) {
       _navOpen = false;
       syncShellClasses();
     } else if (act === 'clear-search') {
+      if (_searchTimer) {
+        clearTimeout(_searchTimer);
+        _searchTimer = null;
+      }
       _search = '';
       const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('ct-search'));
       if (searchEl) {

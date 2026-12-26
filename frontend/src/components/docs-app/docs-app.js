@@ -40,6 +40,7 @@ const MAX_HISTORY = 50;
 const MAX_SHEETS = 20;
 const MAX_DRAFT_BYTES = 256 * 1024;
 const DRAFT_DEBOUNCE_MS = 1500;
+const INPUT_DEBOUNCE_MS = 100;
 const DECK_THEMES = /** @type {const} */ (['default', 'lagoon', 'midnight', 'paper', 'slate']);
 const DECK_THEME_RE = /^\s*<!--\s*kdeck:theme=([a-z0-9_-]+)\s*-->\s*(?:\n|$)/i;
 
@@ -203,6 +204,14 @@ let _redoStack = [];
 let _lastTypingSnapAt = 0;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let _draftTimerId = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _searchTimerId = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _findTimerId = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _previewTimerId = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _sheetEvalTimerId = null;
 /** @type {any} */
 let _pendingDraft = null;
 /** @type {(() => void) | null} */
@@ -238,6 +247,25 @@ function clearDraftTimer() {
   if (_draftTimerId !== null) {
     clearTimeout(_draftTimerId);
     _draftTimerId = null;
+  }
+}
+
+function clearInputTimers() {
+  if (_searchTimerId !== null) {
+    clearTimeout(_searchTimerId);
+    _searchTimerId = null;
+  }
+  if (_findTimerId !== null) {
+    clearTimeout(_findTimerId);
+    _findTimerId = null;
+  }
+  if (_previewTimerId !== null) {
+    clearTimeout(_previewTimerId);
+    _previewTimerId = null;
+  }
+  if (_sheetEvalTimerId !== null) {
+    clearTimeout(_sheetEvalTimerId);
+    _sheetEvalTimerId = null;
   }
 }
 
@@ -335,7 +363,7 @@ function renderInlineMd(rawText) {
     const safe = safeLinkUrl(href.replace(/&amp;/g, '&'));
     if (!safe) return alt;
     return stash(
-      `<img class="docapp-md-img" src="${escapeHtml(safe)}" alt="${alt}" loading="lazy" referrerpolicy="no-referrer" />`
+      `<img class="docapp-md-img" src="${escapeHtml(safe)}" alt="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
     );
   });
   out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label, href) => {
@@ -1217,10 +1245,11 @@ function replaceAllMatches() {
   renderAll();
 }
 
-function updateFindCountDom() {
+/** @param {number[] | null} [precomputed] */
+function updateFindCountDom(precomputed = null) {
   const countEl = document.getElementById('docapp-find-count');
   if (!countEl) return;
-  const matches = computeFindMatches();
+  const matches = precomputed ?? computeFindMatches();
   if (!_findQuery) {
     countEl.textContent = '';
     return;
@@ -1234,6 +1263,43 @@ function updateFindCountDom() {
     cur: formatNumber(cur),
     total: formatNumber(matches.length),
   });
+}
+
+function syncFindUi(win) {
+  const matches = computeFindMatches();
+  updateFindCountDom(matches);
+  const ro = !_doc?.writable;
+  const dis = ro || !matches.length;
+  const repTitle = ro
+    ? t('docapp.read_only', 'Read-only')
+    : !matches.length
+      ? t('docapp.find_no_matches', 'No matches to replace')
+      : t('docapp.replace_one', 'Replace');
+  const repAllTitle = ro
+    ? t('docapp.read_only', 'Read-only')
+    : !matches.length
+      ? t('docapp.find_no_matches', 'No matches to replace')
+      : t('docapp.replace_all', 'Replace all');
+  const repBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace"]'));
+  if (repBtn) {
+    repBtn.disabled = dis;
+    repBtn.title = repTitle;
+  }
+  const repAllBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace-all"]'));
+  if (repAllBtn) {
+    repAllBtn.disabled = dis;
+    repAllBtn.title = repAllTitle;
+  }
+  const prevBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="prev"]'));
+  if (prevBtn) {
+    prevBtn.disabled = !matches.length;
+    prevBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_prev', 'Previous match');
+  }
+  const nextBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="next"]'));
+  if (nextBtn) {
+    nextBtn.disabled = !matches.length;
+    nextBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_next', 'Next match');
+  }
 }
 
 // ---- Clean inline SVG icon helpers (zero emoji, zero external assets) ----
@@ -1404,6 +1470,7 @@ function resetState() {
   clearSideScrollers();
   clearPresenterTimer();
   clearDraftTimer();
+  clearInputTimers();
   cleanupPrintRoot();
   _view = 'home';
   _doc = null;
@@ -1591,6 +1658,7 @@ function showWindow() {
 function loadDocIntoState(payload) {
   clearPresenterTimer();
   clearDraftTimer();
+  clearInputTimers();
   _doc = payload;
   _editSeq = 0;
   const loadedParent = parentFolderLabel(payload?.path || '');
@@ -4710,6 +4778,7 @@ function attachSideScrollers(shell) {
 }
 
 function renderAll() {
+  clearInputTimers();
   const shell = document.getElementById('docapp-shell');
   if (!shell) return;
 
@@ -4847,7 +4916,7 @@ function renderAll() {
   }
 }
 
-function syncDirtyUi(win) {
+function syncDirtyUi(win, { deferHeavy = false } = {}) {
   const saveBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-act="save"]'));
   if (saveBtn && _doc) {
     const ro = !_doc.writable;
@@ -4885,24 +4954,26 @@ function syncDirtyUi(win) {
   const savedBadge = document.getElementById('docapp-saved-badge');
   if (savedBadge) savedBadge.hidden = _dirty || !_doc?.writable;
 
-  if (_doc?.kind === 'doc') {
-    const countsEl = document.getElementById('docapp-doc-counts');
-    if (countsEl) {
-      countsEl.textContent = formatDocCountsText(_doc.content);
+  if (!deferHeavy) {
+    if (_doc?.kind === 'doc') {
+      const countsEl = document.getElementById('docapp-doc-counts');
+      if (countsEl) {
+        countsEl.textContent = formatDocCountsText(_doc.content);
+      }
+    } else if (_doc?.kind === 'deck') {
+      const activeExcerpt = win.querySelector('.docapp-slide-thumb.is-active .docapp-slide-excerpt');
+      if (activeExcerpt) activeExcerpt.textContent = slideTitleExcerpt(_slides[_slideIdx] ?? '', _slideIdx);
+    } else if (_doc?.kind === 'sheet') {
+      const cur = activeSheet();
+      const evaluated = evaluateActiveSheet();
+      const ev = evaluated[_selRow]?.[_selCol];
+      const fmt = cur.formats[`${_selRow}:${_selCol}`];
+      const fxVal = document.getElementById('docapp-fx-val');
+      if (fxVal) fxVal.textContent = ev && ev.isFormula ? `= ${formatCellDisplay(ev, fmt)}` : '';
     }
-  } else if (_doc?.kind === 'deck') {
-    const activeExcerpt = win.querySelector('.docapp-slide-thumb.is-active .docapp-slide-excerpt');
-    if (activeExcerpt) activeExcerpt.textContent = slideTitleExcerpt(_slides[_slideIdx] ?? '', _slideIdx);
-  } else if (_doc?.kind === 'sheet') {
-    const cur = activeSheet();
-    const evaluated = evaluateActiveSheet();
-    const ev = evaluated[_selRow]?.[_selCol];
-    const fmt = cur.formats[`${_selRow}:${_selCol}`];
-    const fxVal = document.getElementById('docapp-fx-val');
-    if (fxVal) fxVal.textContent = ev && ev.isFormula ? `= ${formatCellDisplay(ev, fmt)}` : '';
-  }
 
-  if (_findOpen) updateFindCountDom();
+    if (_findOpen) updateFindCountDom();
+  }
   if (_dirty) scheduleDraftSave();
 }
 
@@ -4947,6 +5018,7 @@ function goHome(force = false) {
   if (_doc && !_dirty) clearStoredDraft(_doc.path);
   clearPresenterTimer();
   clearDraftTimer();
+  clearInputTimers();
   cleanupPrintRoot();
   _doc = null;
   _dirty = false;
@@ -4996,6 +5068,7 @@ function confirmDiscardIfDirty(onProceed) {
 function exitEditorToHomeState() {
   clearPresenterTimer();
   clearDraftTimer();
+  clearInputTimers();
   cleanupPrintRoot();
   if (_doc && !_dirty) clearStoredDraft(_doc.path);
   _doc = null;
@@ -5168,6 +5241,11 @@ function bindEvents(win) {
 
     const findEl = target.closest('[data-docapp-find]');
     if (findEl) {
+      if (_findTimerId !== null) {
+        clearTimeout(_findTimerId);
+        _findTimerId = null;
+        syncFindUi(win);
+      }
       const fAct = findEl.getAttribute('data-docapp-find');
       if (fAct === 'case') {
         _findCaseSensitive = !_findCaseSensitive;
@@ -5590,15 +5668,47 @@ function bindEvents(win) {
     }
   });
 
+  const refreshSheetFxVal = () => {
+    if (!_doc || _doc.kind !== 'sheet') return;
+    const cur = activeSheet();
+    const evaluated = evaluateActiveSheet();
+    const ev = evaluated[_selRow]?.[_selCol];
+    const fmt = cur.formats[`${_selRow}:${_selCol}`];
+    const fxVal = document.getElementById('docapp-fx-val');
+    if (fxVal) fxVal.textContent = ev && ev.isFormula ? `= ${formatCellDisplay(ev, fmt)}` : '';
+  };
+
+  const scheduleSheetEval = (refreshGrid) => {
+    if (_sheetEvalTimerId !== null) clearTimeout(_sheetEvalTimerId);
+    _sheetEvalTimerId = setTimeout(() => {
+      _sheetEvalTimerId = null;
+      refreshSheetFxVal();
+      if (refreshGrid) refreshSheetGridInPlace();
+    }, INPUT_DEBOUNCE_MS);
+  };
+
   win.addEventListener('input', (e) => {
     const el = /** @type {HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null} */ (e.target);
     if (!el) return;
     if (el.id === 'docapp-search-input') {
       _searchQuery = el.value;
-      const content = document.getElementById('docapp-lib-content');
-      if (content) content.innerHTML = renderLibraryItems();
       const clr = document.getElementById('docapp-search-clear');
       if (clr) clr.hidden = !_searchQuery;
+      if (_searchTimerId !== null) {
+        clearTimeout(_searchTimerId);
+        _searchTimerId = null;
+      }
+      const applySearch = () => {
+        const content = document.getElementById('docapp-lib-content');
+        if (content) content.innerHTML = renderLibraryItems();
+      };
+      if (!_searchQuery) applySearch();
+      else {
+        _searchTimerId = setTimeout(() => {
+          _searchTimerId = null;
+          applySearch();
+        }, INPUT_DEBOUNCE_MS);
+      }
     } else if (el.id === 'docapp-new-name' && _createForm) {
       _createForm.name = el.value;
     } else if (el.id === 'docapp-new-folder' && _createForm) {
@@ -5614,39 +5724,16 @@ function bindEvents(win) {
     } else if (el.id === 'docapp-find-input') {
       _findQuery = el.value;
       _findMatchIdx = 0;
-      updateFindCountDom();
-      const matches = computeFindMatches();
-      const ro = !_doc?.writable;
-      const dis = ro || !matches.length;
-      const repTitle = ro
-        ? t('docapp.read_only', 'Read-only')
-        : !matches.length
-          ? t('docapp.find_no_matches', 'No matches to replace')
-          : t('docapp.replace_one', 'Replace');
-      const repAllTitle = ro
-        ? t('docapp.read_only', 'Read-only')
-        : !matches.length
-          ? t('docapp.find_no_matches', 'No matches to replace')
-          : t('docapp.replace_all', 'Replace all');
-      const repBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace"]'));
-      if (repBtn) {
-        repBtn.disabled = dis;
-        repBtn.title = repTitle;
+      if (_findTimerId !== null) {
+        clearTimeout(_findTimerId);
+        _findTimerId = null;
       }
-      const repAllBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace-all"]'));
-      if (repAllBtn) {
-        repAllBtn.disabled = dis;
-        repAllBtn.title = repAllTitle;
-      }
-      const prevBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="prev"]'));
-      if (prevBtn) {
-        prevBtn.disabled = !matches.length;
-        prevBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_prev', 'Previous match');
-      }
-      const nextBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="next"]'));
-      if (nextBtn) {
-        nextBtn.disabled = !matches.length;
-        nextBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_next', 'Next match');
+      if (!_findQuery) syncFindUi(win);
+      else {
+        _findTimerId = setTimeout(() => {
+          _findTimerId = null;
+          syncFindUi(win);
+        }, INPUT_DEBOUNCE_MS);
       }
     } else if (el.id === 'docapp-replace-input') {
       _replaceQuery = el.value;
@@ -5655,20 +5742,39 @@ function bindEvents(win) {
       _doc.content = el.value;
       _editSeq += 1;
       _dirty = true;
-      const preview = win.querySelector('.docapp-preview-pane');
-      if (preview) preview.innerHTML = renderDocMarkdown(_doc.content, { readOnly: !_doc.writable });
-      syncDirtyUi(win);
+      syncDirtyUi(win, { deferHeavy: true });
+      if (_previewTimerId !== null) clearTimeout(_previewTimerId);
+      const seq = _editSeq;
+      _previewTimerId = setTimeout(() => {
+        _previewTimerId = null;
+        if (!_doc || _doc.kind !== 'doc' || _editSeq !== seq) return;
+        const preview = win.querySelector('.docapp-preview-pane');
+        if (preview) preview.innerHTML = renderDocMarkdown(_doc.content, { readOnly: !_doc.writable });
+        const countsEl = document.getElementById('docapp-doc-counts');
+        if (countsEl) countsEl.textContent = formatDocCountsText(_doc.content);
+        if (_findOpen) updateFindCountDom();
+      }, INPUT_DEBOUNCE_MS);
     } else if (el.id === 'docapp-slide-textarea' && _doc) {
       maybePushTypingUndo();
       _slides[_slideIdx] = el.value;
       _editSeq += 1;
       _dirty = true;
       const { body, notes } = splitSlideNotes(el.value);
-      const canvas = win.querySelector('.docapp-slide-canvas');
-      if (canvas) canvas.innerHTML = renderDocMarkdown(body, { readOnly: true });
       const notesTa = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('docapp-slide-notes'));
       if (notesTa && notesTa.value !== notes) notesTa.value = notes;
-      syncDirtyUi(win);
+      syncDirtyUi(win, { deferHeavy: true });
+      if (_previewTimerId !== null) clearTimeout(_previewTimerId);
+      const seq = _editSeq;
+      const slideIdx = _slideIdx;
+      _previewTimerId = setTimeout(() => {
+        _previewTimerId = null;
+        if (!_doc || _doc.kind !== 'deck' || _editSeq !== seq || _slideIdx !== slideIdx) return;
+        const canvas = win.querySelector('.docapp-slide-canvas');
+        if (canvas) canvas.innerHTML = renderDocMarkdown(body, { readOnly: true });
+        const activeExcerpt = win.querySelector('.docapp-slide-thumb.is-active .docapp-slide-excerpt');
+        if (activeExcerpt) activeExcerpt.textContent = slideTitleExcerpt(_slides[_slideIdx] ?? '', _slideIdx);
+        if (_findOpen) updateFindCountDom();
+      }, INPUT_DEBOUNCE_MS);
     } else if (el.id === 'docapp-slide-notes' && _doc?.writable) {
       maybePushTypingUndo();
       const { body } = splitSlideNotes(_slides[_slideIdx] ?? '');
@@ -5678,12 +5784,19 @@ function bindEvents(win) {
       _dirty = true;
       const slideTa = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('docapp-slide-textarea'));
       if (slideTa && slideTa.value !== combined) slideTa.value = combined;
-      syncDirtyUi(win);
+      syncDirtyUi(win, { deferHeavy: true });
+      if (_findOpen) {
+        if (_findTimerId !== null) clearTimeout(_findTimerId);
+        _findTimerId = setTimeout(() => {
+          _findTimerId = null;
+          if (_findOpen) updateFindCountDom();
+        }, INPUT_DEBOUNCE_MS);
+      }
     } else if (el.id === 'docapp-fx-input' && _doc?.writable) {
       maybePushTypingUndo();
       updateSheetCell(_selRow, _selCol, el.value);
-      syncDirtyUi(win);
-      refreshSheetGridInPlace();
+      syncDirtyUi(win, { deferHeavy: true });
+      scheduleSheetEval(true);
     } else if (el.id === 'docapp-active-cell' && _doc?.writable) {
       maybePushTypingUndo();
       const r = parseInt(el.getAttribute('data-cell-r') || '0', 10) || 0;
@@ -5691,7 +5804,8 @@ function bindEvents(win) {
       updateSheetCell(r, c, el.value);
       const fx = /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-fx-input'));
       if (fx && fx.value !== el.value) fx.value = el.value;
-      syncDirtyUi(win);
+      syncDirtyUi(win, { deferHeavy: true });
+      scheduleSheetEval(false);
     }
   });
 
@@ -5738,6 +5852,11 @@ function bindEvents(win) {
         el.value = '';
       }
     } else if (el.id === 'docapp-fx-input') {
+      if (_sheetEvalTimerId !== null) {
+        clearTimeout(_sheetEvalTimerId);
+        _sheetEvalTimerId = null;
+      }
+      refreshSheetFxVal();
       refreshSheetGridInPlace();
     } else if (el.id === 'docapp-active-cell') {
       _editingCell = false;
@@ -5824,6 +5943,11 @@ function bindEvents(win) {
         renderAll();
       } else if (e.key === 'Enter' && target.id === 'docapp-find-input') {
         e.preventDefault();
+        if (_findTimerId !== null) {
+          clearTimeout(_findTimerId);
+          _findTimerId = null;
+          syncFindUi(win);
+        }
         jumpFindMatch(e.shiftKey ? -1 : 1, { focusEditor: false });
       }
       return;

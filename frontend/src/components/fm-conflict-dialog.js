@@ -115,7 +115,7 @@ function cardHtml(o) {
         <span class="fm-clash-side-head">${o.head}</span>
       </span>
       <span class="fm-clash-pic" aria-hidden="true">
-        ${o.pic ? html`<img class="fm-clash-thumb" src="${o.pic}" alt="" />` : ''}
+        ${o.pic ? html`<img class="fm-clash-thumb" src="${o.pic}" alt="" decoding="async" />` : ''}
         <span class="fm-clash-icon"${raw(o.pic ? ' hidden' : '')}>${raw(kindIcon(side.isDir ? 'folder' : kindOf({ name: o.name }), 28))}</span>
       </span>
       <span class="fm-clash-facts">

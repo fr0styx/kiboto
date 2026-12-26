@@ -1068,8 +1068,8 @@ More lines`;
     // Force filtered state by switching to pinned then searching
     ta.value = 'See [[WiFi Info]]';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-nt-wiki-id="n-2"]')).toBeTruthy());
     const wikiBtn = win.querySelector('[data-nt-wiki-id="n-2"]');
-    expect(wikiBtn).toBeTruthy();
     // Simulate n-2 absent from current overview notes (filtered by search)
     ov.notes = [ov.notes[0]];
     apiGet.mockImplementation((url) => {

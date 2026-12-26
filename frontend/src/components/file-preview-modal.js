@@ -454,7 +454,7 @@ async function loadCurrentItem() {
     const isPhoto = isImageFile(_currentName);
     const thumbHtml =
       isPhoto && _currentAiMeta.thumbnailUrl
-        ? `<img src="${escapeHtml(signedUrl(_currentAiMeta.thumbnailUrl))}" class="quicklook-img qlv-box" alt="${escapeHtml(_currentName)}" />`
+        ? `<img src="${escapeHtml(signedUrl(_currentAiMeta.thumbnailUrl))}" class="quicklook-img qlv-box" alt="${escapeHtml(_currentName)}" decoding="async" />`
         : '';
     const excerptHtml = _currentAiMeta.excerpt
       ? `<pre class="quicklook-code qlv-size"><code>${escapeHtml(_currentAiMeta.excerpt)}</code></pre>`

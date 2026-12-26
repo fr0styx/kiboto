@@ -871,3 +871,39 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-is-tabs .pa-tv-ask input.pa-onoff { width: 48px; height: 28px; border-radius: 14px; }
 .pa-is-tabs .pa-tv-ask input.pa-onoff::after { top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 10px; }
 .pa-is-tabs .pa-tv-ask input.pa-onoff:checked::after { transform: translateX(20px); }
+
+/* Off-screen photo tiles, album/folder cards, map rows, and category tiles skip layout/paint */
+.pa-tile {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 140px;
+}
+
+.pa-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+.pa-map-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
+
+.pa-ctile {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+.pa-fa-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+}
+
+@supports not (content-visibility: auto) {
+  .pa-tile,
+  .pa-card,
+  .pa-map-row,
+  .pa-ctile,
+  .pa-fa-row {
+    contain: layout style paint;
+  }
+}

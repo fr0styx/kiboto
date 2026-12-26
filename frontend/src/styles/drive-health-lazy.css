@@ -617,3 +617,23 @@ th[aria-sort] .dh-sort { color: var(--kb-text-strong, var(--kb-text)); backgroun
 :root body.phone-shell .drive-health-window .dh-dhead .dh-light { width: auto; padding: 0 16px; }
 
 :root body.phone-shell .drive-health-window .dh-phonebar .dh-ptitle { display: none; }
+
+/* Off-screen drive cards and temperature rows skip layout/paint until scrolled near */
+.dhl-card,
+.dh-cmp-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+.dh-temp-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 32px;
+}
+
+@supports not (content-visibility: auto) {
+  .dhl-card,
+  .dh-cmp-card,
+  .dh-temp-row {
+    contain: layout style paint;
+  }
+}

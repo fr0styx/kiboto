@@ -218,7 +218,7 @@ describe('Dedicated Containers Window & Desktop Icon Suite', () => {
     expect(tbody.querySelectorAll('tr:not(.cw-stack-head)').length).toBe(3);
   });
 
-  it('searches containers via search input', () => {
+  it('searches containers via search input', async () => {
     initContainersManager();
     const sampleContainers = [
       {
@@ -238,7 +238,7 @@ describe('Dedicated Containers Window & Desktop Icon Suite', () => {
     searchInput.value = 'vault';
     searchInput.dispatchEvent(new Event('input'));
 
-    expect(tbody.querySelectorAll('tr:not(.cw-stack-head)').length).toBe(1);
+    await vi.waitFor(() => expect(tbody.querySelectorAll('tr:not(.cw-stack-head)').length).toBe(1));
     expect(tbody.textContent).toContain('vaultwarden');
     expect(tbody.textContent).not.toContain('heimdall');
 

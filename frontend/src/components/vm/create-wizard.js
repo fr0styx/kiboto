@@ -855,7 +855,15 @@ export function openVmCreateWizard(opts = {}) {
   const steps = html`<ol class="vm-steps vmcr-steps" aria-label="${t('vmst.steps', 'Steps')}" data-i18n-aria-label="vmst.steps">${names.map(
     (n, i) => html`<li data-wiz-step="${i + 1}"><span class="vm-step-n" aria-hidden="true">${i + 1}</span> ${n}</li>`
   )}</ol>`;
-  const { modal, close } = openVmDialog({
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let searchTimer = null;
+  const clearSearchTimer = () => {
+    if (searchTimer !== null) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+  };
+  const { modal, close: closeDlg } = openVmDialog({
     id: 'modal-vm-wizard',
     title: t('vmcv.new', 'New machine'),
     wide: true,
@@ -878,7 +886,12 @@ export function openVmCreateWizard(opts = {}) {
   const btn = (k) => /** @type {HTMLButtonElement} */ (modal.querySelector(`.vmx-dlg-foot > [data-wiz="${k}"]`));
   const slot = /** @type {HTMLElement} */ (modal.querySelector('.vmcr-x-slot'));
 
+  const close = () => {
+    clearSearchTimer();
+    closeDlg();
+  };
   const render = () => {
+    clearSearchTimer();
     const by = { 1: stepWhat, 2: stepDetails, 3: stepSize, 4: stepReview };
     stepBox.innerHTML = String(by[s.step](s));
     modal.dataset.step = String(s.step);
@@ -1037,6 +1050,7 @@ export function openVmCreateWizard(opts = {}) {
     }
   });
   const redrawGrid = () => {
+    clearSearchTimer();
     const grid = stepBox.querySelector('.vmcr-grid');
     if (grid) grid.innerHTML = String(gridHtml(s));
   };
@@ -1044,7 +1058,13 @@ export function openVmCreateWizard(opts = {}) {
     const el = /** @type {HTMLInputElement} */ (e.target);
     if (el.id === 'vmcr-search') {
       s.pick.query = el.value;
-      return redrawGrid();
+      clearSearchTimer();
+      if (!el.value) return redrawGrid();
+      searchTimer = setTimeout(() => {
+        searchTimer = null;
+        redrawGrid();
+      }, 100);
+      return;
     }
     if (el.id === 'vmx-wiz-cpu')
       q(stepBox, '#vmx-wiz-cpu-out').textContent = t(

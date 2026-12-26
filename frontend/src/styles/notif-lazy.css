@@ -216,3 +216,33 @@ body.theme-light .ncs #push-device-card .push-device-state.is-on { color: var(--
 .ncs-kids-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .ncs-kid { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .ncs-kid-t { flex: 1; display: flex; flex-direction: column; min-width: 0; font-size: var(--kb-fs-sm); color: var(--kb-text); }
+
+/* Off-screen notification cards, group rows, and settings cards skip layout/paint */
+.ncx-card-wrap {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 80px;
+}
+
+.ncx-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+.ncx-grp-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 36px;
+}
+
+.ncs-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
+@supports not (content-visibility: auto) {
+  .ncx-card-wrap,
+  .ncx-card,
+  .ncx-grp-row,
+  .ncs-card {
+    contain: layout style paint;
+  }
+}

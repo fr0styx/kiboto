@@ -159,7 +159,7 @@ function photoCell(it) {
   const id = it.file_id || it.id;
   const src = signedUrl(it.thumbnail_url || (id ? `/api/media/thumbnail/${id}` : ''));
   return `<button type="button" class="kibf-ph ai-visual-photo-card" data-path="${esc(it.path || it.file_path)}" data-name="${esc(name)}" data-file-id="${esc(id)}" data-category="photos" aria-label="${esc(name)}" title="${esc(name)}">
-      <img src="${esc(src)}" alt="" loading="lazy" data-img-fallback="hide"></button>`;
+      <img src="${esc(src)}" alt="" loading="lazy" decoding="async" data-img-fallback="hide"></button>`;
 }
 
 /** A document, video or song as a card: its icon, name, where it is and the line that matched. */
@@ -314,7 +314,7 @@ export function previewHtml(it) {
   const btn = (act, icon, words, cls = '') =>
     `<button type="button" class="kibf-btn${cls}" data-kibf="${act}">${icon ? ki(icon, 15) : ''}<span>${esc(words)}</span></button>`;
   return `<button type="button" class="kibw-ico kibf-close" data-kibf="close" aria-label="${esc(t('diagnostics.close_btn', 'Close'))}" title="${esc(t('diagnostics.close_btn', 'Close'))}">${ki('close', 16)}</button>
-    ${pic ? `<div class="kibf-pv-img"><img src="${esc(src)}" alt="${esc(name)}" data-img-fallback="hide"></div>` : `<div class="kibf-pv-img is-file">${ki(/** @type {any} */ (KIND_ICON[kind]) || 'doc', 40)}</div>`}
+    ${pic ? `<div class="kibf-pv-img"><img src="${esc(src)}" alt="${esc(name)}" decoding="async" data-img-fallback="hide"></div>` : `<div class="kibf-pv-img is-file">${ki(/** @type {any} */ (KIND_ICON[kind]) || 'doc', 40)}</div>`}
     <h3 class="kibf-pv-name" title="${esc(name)}">${esc(name)}</h3>
     <p class="kibf-pv-where">${esc(folderTrail(it.path || it.file_path) || '/')}</p>
     ${when || size ? `<p class="kibf-pv-where">${esc([when, size].filter(Boolean).join(' · '))}</p>` : ''}

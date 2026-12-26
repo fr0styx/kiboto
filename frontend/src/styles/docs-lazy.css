@@ -3021,3 +3021,36 @@ body.theme-light .docapp-heading-select option {
 body.theme-light .docapp-lib-head .docapp-search-wrap {
   background-color: var(--role-n0);
 }
+
+/* Off-screen document tiles, recent rows, and version rows skip layout/paint until scrolled near */
+.docapp-tile-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 170px;
+}
+
+.docapp-recent-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+}
+
+.docapp-tile-card:hover,
+.docapp-tile-card:focus-within,
+.docapp-recent-item:hover,
+.docapp-recent-item:focus-within {
+  content-visibility: visible;
+}
+
+.docapp-version-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+@supports not (content-visibility: auto) {
+  .docapp-tile-card,
+  .docapp-recent-item {
+    contain: layout style;
+  }
+  .docapp-version-row {
+    contain: layout style paint;
+  }
+}

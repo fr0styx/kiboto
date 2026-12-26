@@ -965,8 +965,8 @@ describe('PR 5 runtime regression tests (blockers 1-4)', () => {
       ta.value = 'typed-unsaved-a';
       ta.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    await vi.waitFor(() => expect(sessionStorage.getItem(`kiboto:editor:draft:alice:${p0}`)).toBeTruthy());
     const storedRaw = sessionStorage.getItem(`kiboto:editor:draft:alice:${p0}`);
-    expect(storedRaw).toBeTruthy();
     expect(JSON.parse(storedRaw || '{}')).toMatchObject({ etag: 'et-a', content: 'typed-unsaved-a' });
 
     edMod._resetEditorForTesting?.();

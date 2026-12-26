@@ -127,7 +127,7 @@ export function logoSrc(url) {
 export function appLogoHtml(app) {
   const icon = catSvg(categoryOf(app), 'aps-logo-ic');
   return app && app.logo
-    ? html`<img src="${signedUrl(logoSrc(app.logo))}" alt="" loading="lazy" data-img-fallback="hide-show-next:flex" /><span class="aps-logo-sign aps-logo-spare">${icon}</span>`
+    ? html`<img src="${signedUrl(logoSrc(app.logo))}" alt="" loading="lazy" decoding="async" data-img-fallback="hide-show-next:flex" /><span class="aps-logo-sign aps-logo-spare">${icon}</span>`
     : html`<span class="aps-logo-sign">${icon}</span>`;
 }
 

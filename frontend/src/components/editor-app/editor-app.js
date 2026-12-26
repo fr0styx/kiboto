@@ -52,8 +52,11 @@ const MAX_RESTORED_TABS = 10;
 const PREFS_STORAGE_PREFIX = 'kiboto_editor_prefs_v1:';
 const MAX_RECENT_FILES = 6;
 const VALIDATION_DEBOUNCE_MS = 450;
+const EDITOR_DRAFT_DEBOUNCE_MS = 450;
+const FIND_DEBOUNCE_MS = 100;
+const HEAVY_DEBOUNCE_CHARS = 8 * 1024;
 const LARGE_FILE_CHARS = 128 * 1024;
-const LARGE_INPUT_DEBOUNCE_MS = 180;
+const LARGE_INPUT_DEBOUNCE_MS = 120;
 const VERSION_SAVED = '__saved__';
 const VERSION_DISK = '__disk__';
 
@@ -286,6 +289,13 @@ let _overflowBar = null;
 const _validationTimers = new Map();
 /** @type {Map<string, ReturnType<typeof setTimeout>>} */
 const _largeInputTimers = new Map();
+/** @type {Map<string, { timer: ReturnType<typeof setTimeout>, tab: EditorTab }>} */
+const _draftTimers = new Map();
+/** @type {Map<string, ReturnType<typeof setTimeout>>} */
+const _previewTimers = new Map();
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _findTimer = null;
+let _pagehideBound = false;
 /** Editing together (editor-live.js): loaded only once the person turns it on. @type {null | typeof import('./editor-live.js')} */
 let _live = null;
 /** @type {null | Promise<typeof import('./editor-live.js')>} */
@@ -465,6 +475,14 @@ function clearAllValidationTimers() {
   _validationTimers.clear();
   for (const timer of _largeInputTimers.values()) clearTimeout(timer);
   _largeInputTimers.clear();
+  for (const entry of _draftTimers.values()) clearTimeout(entry.timer);
+  _draftTimers.clear();
+  for (const timer of _previewTimers.values()) clearTimeout(timer);
+  _previewTimers.clear();
+  if (_findTimer !== null) {
+    clearTimeout(_findTimer);
+    _findTimer = null;
+  }
 }
 
 function dismissInspectorIfOverlay(win = document.getElementById(WIN_ID)) {
@@ -533,12 +551,14 @@ export function closeEditorApp(force = false) {
   const win = document.getElementById(WIN_ID);
   if (!win) return;
   if (!force && _tabs.some((x) => x.dirty)) {
+    flushEditorDrafts();
     _pendingClose = { kind: 'window' };
     dismissInspectorIfOverlay(win);
     renderAll();
     return;
   }
   for (const tb of _tabs) clearEditorDraft(tb.path);
+  unbindPagehideFlush();
   clearAllValidationTimers();
   _live?.stopAll();
   _pendingClose = null;
@@ -829,7 +849,16 @@ async function formatActiveTab(tab) {
   }
 }
 
-function updateCodeLayers(tab) {
+function updateMarkdownPreview(tab) {
+  const win = document.getElementById(WIN_ID);
+  if (!win || !tab || tab.previewMode === 'edit') return;
+  const preview = win.querySelector('#ed-preview-pane');
+  if (preview) {
+    preview.innerHTML = html`<article class="quicklook-markdown">${raw(renderMarkdown(tab.content || ''))}</article>`;
+  }
+}
+
+function updateCodeLayers(tab, { skipPreview = false } = {}) {
   const win = document.getElementById(WIN_ID);
   if (!win || !tab) return;
   const ta = /** @type {HTMLTextAreaElement | null} */ (win.querySelector('#ed-textarea'));
@@ -837,10 +866,7 @@ function updateCodeLayers(tab) {
   const gutter = win.querySelector('#ed-gutter');
   if (hl) hl.innerHTML = highlightCode(tab.content, tab.language);
   if (gutter) gutter.textContent = lineNumbersFor(tab.content);
-  const preview = win.querySelector('#ed-preview-pane');
-  if (preview && tab.previewMode !== 'edit') {
-    preview.innerHTML = html`<article class="quicklook-markdown">${raw(renderMarkdown(tab.content || ''))}</article>`;
-  }
+  if (!skipPreview) updateMarkdownPreview(tab);
   updateStatusbar(tab, ta);
   _live?.paint(tab);
 }
@@ -1597,49 +1623,87 @@ function renderWorkspace(tab) {
   if (ta) {
     ta.value = tab.content;
     ta.addEventListener('input', () => {
+      const wasDirty = tab.dirty;
       tab.content = ta.value;
       tab.dirty = isTabDirty(tab);
       _live?.local(tab);
-      renderTabs();
-      renderHeaderActions(tab);
-      const runHeavy = () => {
+      if (tab.dirty !== wasDirty) {
+        renderTabs();
+        renderHeaderActions(tab);
+      }
+      if (tab.dirty) scheduleEditorDraft(tab);
+      else clearEditorDraft(tab.path);
+
+      const runNonVisual = () => {
         tab.size = utf8Bytes(tab.content);
-        if (tab.dirty) writeEditorDraft(tab);
-        else clearEditorDraft(tab.path);
-        updateCodeLayers(tab);
         updateInspectorMetrics(tab);
         scheduleValidation(tab);
         if (_findOpen) refreshFindCount(tab);
       };
+
       const prevTimer = _largeInputTimers.get(tab.id);
       if (prevTimer !== undefined) {
         clearTimeout(prevTimer);
         _largeInputTimers.delete(tab.id);
       }
+      const prevPreview = _previewTimers.get(tab.id);
+      if (prevPreview !== undefined) {
+        clearTimeout(prevPreview);
+        _previewTimers.delete(tab.id);
+      }
+
       if (tab.content.length > LARGE_FILE_CHARS) {
         const snap = tab.content;
         const timer = setTimeout(() => {
           _largeInputTimers.delete(tab.id);
           if (!_tabs.includes(tab) || tab.content !== snap) return;
-          runHeavy();
+          updateCodeLayers(tab);
+          runNonVisual();
         }, LARGE_INPUT_DEBOUNCE_MS);
         _largeInputTimers.set(tab.id, timer);
       } else {
-        runHeavy();
+        // Keep #ed-highlight synchronous up to 128 KB so transparent-textarea typing is always visible immediately
+        updateCodeLayers(tab, { skipPreview: true });
+        if (tab.previewMode !== 'edit') {
+          const snap = tab.content;
+          const pTimer = setTimeout(() => {
+            _previewTimers.delete(tab.id);
+            if (!_tabs.includes(tab) || tab.content !== snap) return;
+            updateMarkdownPreview(tab);
+          }, LARGE_INPUT_DEBOUNCE_MS);
+          _previewTimers.set(tab.id, pTimer);
+        }
+        if (tab.content.length > HEAVY_DEBOUNCE_CHARS) {
+          const snap = tab.content;
+          const timer = setTimeout(() => {
+            _largeInputTimers.delete(tab.id);
+            if (!_tabs.includes(tab) || tab.content !== snap) return;
+            runNonVisual();
+          }, LARGE_INPUT_DEBOUNCE_MS);
+          _largeInputTimers.set(tab.id, timer);
+        } else {
+          runNonVisual();
+        }
       }
     });
-    ta.addEventListener('scroll', () => {
-      if (hl) {
-        hl.scrollTop = ta.scrollTop;
-        hl.scrollLeft = ta.scrollLeft;
-      }
-      if (gutter) gutter.scrollTop = ta.scrollTop;
-      const layer = document.getElementById('ed-live-layer');
-      if (layer) {
-        layer.scrollTop = ta.scrollTop;
-        layer.scrollLeft = ta.scrollLeft;
-      }
-    });
+    ta.addEventListener(
+      'scroll',
+      () => {
+        const st = ta.scrollTop;
+        const sl = ta.scrollLeft;
+        if (hl) {
+          hl.scrollTop = st;
+          hl.scrollLeft = sl;
+        }
+        if (gutter) gutter.scrollTop = st;
+        const layer = document.getElementById('ed-live-layer');
+        if (layer) {
+          layer.scrollTop = st;
+          layer.scrollLeft = sl;
+        }
+      },
+      { passive: true }
+    );
     const moved = () => {
       updateStatusbar(tab, ta);
       _live?.selected(tab);
@@ -1887,8 +1951,47 @@ function readEditorDraft(filePath, etag) {
   }
 }
 
+/** Flushes any pending debounced draft writes to sessionStorage immediately (pagehide / tab switch / close). */
+export function flushEditorDrafts() {
+  for (const [path, entry] of _draftTimers.entries()) {
+    clearTimeout(entry.timer);
+    _draftTimers.delete(path);
+    if (_tabs.includes(entry.tab) && entry.tab.dirty) writeEditorDraft(entry.tab);
+  }
+}
+
+function bindPagehideFlush() {
+  if (_pagehideBound || typeof window === 'undefined') return;
+  _pagehideBound = true;
+  window.addEventListener('pagehide', flushEditorDrafts);
+}
+
+function unbindPagehideFlush() {
+  if (!_pagehideBound || typeof window === 'undefined') return;
+  _pagehideBound = false;
+  window.removeEventListener('pagehide', flushEditorDrafts);
+}
+
+function scheduleEditorDraft(tab) {
+  if (!tab?.path) return;
+  bindPagehideFlush();
+  const prev = _draftTimers.get(tab.path);
+  if (prev !== undefined) clearTimeout(prev.timer);
+  const path = tab.path;
+  const timer = setTimeout(() => {
+    _draftTimers.delete(path);
+    if (_tabs.includes(tab) && tab.dirty) writeEditorDraft(tab);
+  }, EDITOR_DRAFT_DEBOUNCE_MS);
+  _draftTimers.set(path, { timer, tab });
+}
+
 function clearEditorDraft(filePath) {
   if (!filePath) return;
+  const prev = _draftTimers.get(filePath);
+  if (prev !== undefined) {
+    clearTimeout(prev.timer);
+    _draftTimers.delete(filePath);
+  }
   try {
     window.sessionStorage?.removeItem(editorDraftKey(filePath));
   } catch {
@@ -2301,7 +2404,10 @@ function openGotoPrompt(tab, win = document.getElementById(WIN_ID)) {
 }
 
 async function activateEditorTab(tabId, win, { dismissOverlay = false, focusTab = false } = {}) {
-  if (_activeId && _activeId !== tabId) saveActiveTabViewport();
+  if (_activeId && _activeId !== tabId) {
+    flushEditorDrafts();
+    saveActiveTabViewport();
+  }
   _activeId = tabId;
   _pendingClose = null;
   if (dismissOverlay) dismissInspectorIfOverlay(win);
@@ -2582,7 +2688,18 @@ function wireEvents(win) {
     if (el.id === 'ed-find-input') {
       _findQuery = el.value;
       _findIndex = 0;
-      refreshFindCount(activeTab());
+      if (_findTimer !== null) {
+        clearTimeout(_findTimer);
+        _findTimer = null;
+      }
+      if (!_findQuery) {
+        refreshFindCount(activeTab());
+      } else {
+        _findTimer = setTimeout(() => {
+          _findTimer = null;
+          refreshFindCount(activeTab());
+        }, FIND_DEBOUNCE_MS);
+      }
     } else if (el.id === 'ed-replace-input') {
       _replaceText = el.value;
     }
@@ -2649,6 +2766,11 @@ function wireEvents(win) {
     const target = /** @type {HTMLElement | null} */ (e.target);
     if (target?.id === 'ed-find-input' && e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
+      if (_findTimer !== null) {
+        clearTimeout(_findTimer);
+        _findTimer = null;
+        refreshFindCount(activeTab());
+      }
       jumpToMatch(activeTab(), e.shiftKey ? -1 : 1, { focusEditor: false });
       return;
     }
@@ -2747,6 +2869,7 @@ export async function openEditorApp(opts = null) {
 }
 
 export function _resetEditorForTesting() {
+  unbindPagehideFlush();
   clearAllValidationTimers();
   _live?.stopAll();
   _live = null;

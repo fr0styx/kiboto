@@ -826,7 +826,7 @@ describe('editor-app UI', () => {
     const findIn2 = /** @type {HTMLInputElement} */ (win.querySelector('#ed-find-input'));
     findIn2.value = '[broken';
     findIn2.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(findIn2.classList.contains('is-error')).toBe(true);
+    await vi.waitFor(() => expect(findIn2.classList.contains('is-error')).toBe(true));
     const nextBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ed-act="find-next"]'));
     expect(nextBtn.disabled).toBe(true);
     expect(nextBtn.title).toBeTruthy();
@@ -834,7 +834,7 @@ describe('editor-app UI', () => {
     // Valid regex + $1 capture replacement via Enter in #ed-replace-input
     findIn2.value = '(item\\d+)=([0-9]+)';
     findIn2.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(win.querySelector('#ed-find-count')?.textContent).toContain('1 of 3');
+    await vi.waitFor(() => expect(win.querySelector('#ed-find-count')?.textContent).toContain('1 of 3'));
     findIn2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(win.querySelector('#ed-find-count')?.textContent).toContain('2 of 3');
 

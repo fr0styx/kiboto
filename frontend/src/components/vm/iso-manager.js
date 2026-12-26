@@ -368,11 +368,28 @@ function bind(el) {
     const box = /** @type {HTMLInputElement} */ (e.target);
     if (box.dataset.di === 'cat-search') {
       st.catQuery = box.value;
-      return drawShelf(); // the field keeps its focus: only the entries are drawn again
+      if (_catSearchTimer !== null) {
+        clearTimeout(_catSearchTimer);
+        _catSearchTimer = null;
+      }
+      if (!box.value) return drawShelf();
+      _catSearchTimer = setTimeout(() => {
+        _catSearchTimer = null;
+        drawShelf(); // the field keeps its focus: only the entries are drawn again
+      }, 100);
+      return;
     }
     if (box.dataset.di !== 'search') return;
     st.query = box.value;
-    draw();
+    if (_localSearchTimer !== null) {
+      clearTimeout(_localSearchTimer);
+      _localSearchTimer = null;
+    }
+    if (!box.value) return draw();
+    _localSearchTimer = setTimeout(() => {
+      _localSearchTimer = null;
+      draw();
+    }, 100);
   });
   el.addEventListener('change', (e) => {
     const input = /** @type {HTMLInputElement} */ (e.target);
@@ -411,7 +428,24 @@ function focusTop(el) {
  * Opens Disc images in the VM window. `tab` is the list a phone shows first ("local" or "catalog").
  * @param {string} [tab]
  */
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _catSearchTimer = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _localSearchTimer = null;
+
+function clearDiscsSearchTimers() {
+  if (_catSearchTimer !== null) {
+    clearTimeout(_catSearchTimer);
+    _catSearchTimer = null;
+  }
+  if (_localSearchTimer !== null) {
+    clearTimeout(_localSearchTimer);
+    _localSearchTimer = null;
+  }
+}
+
 export async function openDiscsPage(tab = 'local') {
+  clearDiscsSearchTimers();
   const win = document.getElementById('vm-manager-window');
   if (win && win.style.display === 'none') /** @type {any} */ (window).openVmManager?.();
   const el = root();
@@ -437,6 +471,7 @@ export const openIsoManagerModal = openDiscsPage;
 
 /** Back to the machines. */
 export function closeDiscsPage() {
+  clearDiscsSearchTimers();
   stopFollowing();
   const el = root();
   if (el) {
@@ -449,6 +484,7 @@ export function closeDiscsPage() {
 
 /** For tests: the page's state back to empty. */
 export function resetDiscs() {
+  clearDiscsSearchTimers();
   Object.assign(st, {
     list: [],
     catalog: [],

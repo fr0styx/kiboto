@@ -224,7 +224,7 @@ function makeCard(c) {
   const icons = { 'rename-btn': ICON_RENAME, 'delete-btn': ICON_DELETE };
   const actions = c.actions || [];
   const preview = c.thumb
-    ? html`<img class="wallpaper-card-thumb" src="${c.thumb.startsWith('/api/wallpapers/mine/') ? signedUrl(c.thumb) : c.thumb}" alt="${c.label}" loading="lazy" data-img-fallback="${c.full || c.thumb}">`
+    ? html`<img class="wallpaper-card-thumb" src="${c.thumb.startsWith('/api/wallpapers/mine/') ? signedUrl(c.thumb) : c.thumb}" alt="${c.label}" loading="lazy" decoding="async" data-img-fallback="${c.full || c.thumb}">`
     : html`<div class="wallpaper-gradient-preview"></div>`;
   // the card's own button ("use this") lies over the card; Rename and Delete sit beside it, not inside it
   card.innerHTML = html`
