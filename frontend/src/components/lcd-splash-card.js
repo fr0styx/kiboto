@@ -104,7 +104,7 @@ export function slotHtml(which, label, st) {
       <select class="tz-select-input" data-lcs-choice="${which}">${options}</select></label
     >
     <div class="lcs-preview" data-lcs-preview="${which}" ${choice === 'off' ? 'hidden' : ''}>
-      <img alt="${t('lcs.preview_alt', 'What the front screen shows')}" width="320" height="86" />
+      <img alt="${t('lcs.preview_alt', 'What the front screen shows')}" width="320" height="86" decoding="async" />
     </div>
     <p class="fw-status">${ownLine}</p>
     <div class="lcs-actions">

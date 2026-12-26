@@ -182,3 +182,33 @@ body.theme-light .jobsapp-run.is-blue { --job-ink: var(--job-tint); }
 }
 
 body.phone-shell .jobsapp-h1 { display: none; }
+
+/* Off-screen job rows skip layout/paint until scrolled near */
+.jobsapp-run {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+
+.jobsapp-wait {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+.jobsapp-done {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 36px;
+}
+
+.jobsapp-cu {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
+
+@supports not (content-visibility: auto) {
+  .jobsapp-run,
+  .jobsapp-wait,
+  .jobsapp-done,
+  .jobsapp-cu {
+    contain: layout style paint;
+  }
+}

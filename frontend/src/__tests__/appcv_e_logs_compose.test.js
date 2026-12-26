@@ -64,7 +64,7 @@ describe('the Logs tab', () => {
     const find = /** @type {HTMLInputElement} */ (panel.querySelector('[data-apl-find]'));
     find.value = 'checkpoint';
     find.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(entries()).toHaveLength(1);
+    await vi.waitFor(() => expect(entries()).toHaveLength(1));
     find.value = '';
     find.dispatchEvent(new Event('input', { bubbles: true }));
     const live = /** @type {HTMLInputElement} */ (panel.querySelector('[data-apl-live]'));

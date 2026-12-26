@@ -2192,3 +2192,21 @@ body.theme-light .papers-window .ppr-head .ppr-search-wrap {
   color: var(--kb-text-muted);
   font-size: var(--kb-fs-xs, 12px);
 }
+
+/* Off-screen paper grid tiles and saved rows skip layout/paint until scrolled near */
+.ppr-grid-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
+}
+
+.ppr-saved-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 36px;
+}
+
+@supports not (content-visibility: auto) {
+  .ppr-grid-item,
+  .ppr-saved-row {
+    contain: layout style paint;
+  }
+}

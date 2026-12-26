@@ -16,15 +16,20 @@ describe('the field', () => {
   let input;
   let host;
   beforeEach(() => {
+    vi.useFakeTimers();
     document.body.innerHTML = `<input id="q"><div id="h"></div>`;
     input = /** @type {HTMLInputElement} */ (document.getElementById('q'));
     host = document.getElementById('h');
     window.openManagementWindow = vi.fn();
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
   const type = (text) => {
     input.value = text;
     input.dispatchEvent(new Event('input'));
+    vi.advanceTimersByTime(120);
   };
   const key = (k, extra = {}) =>
     input.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
@@ -91,7 +96,7 @@ describe('the field', () => {
 });
 
 describe('where the field lives', () => {
-  it('in the Settings window the results drop under the field, and the page stays (setcv-b)', () => {
+  it('in the Settings window the results drop under the field, and the page stays (setcv-b)', async () => {
     document.body.innerHTML = `<div id="management-window"><div class="mgmt-sidebar-search"><input id="mgmt-search-input"></div>
       <section id="mgmt-content-pane"><div id="management-hub-view"></div><div id="management-detail-container" style="display: block;"></div></section></div>`;
     const input = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-search-input'));
@@ -100,7 +105,7 @@ describe('where the field lives', () => {
     input.value = 'tint';
     input.dispatchEvent(new Event('input'));
     const view = /** @type {HTMLElement} */ (document.getElementById('mgmt-search-view'));
-    expect(view.hidden).toBe(false);
+    await vi.waitFor(() => expect(view.hidden).toBe(false));
     expect(view.parentElement?.id).toBe('management-window'); // over the page, not in its place
     expect(view.classList.contains('sset-drop')).toBe(true);
     expect(view.style.top).toMatch(/px$/);
@@ -148,7 +153,7 @@ describe('where the field lives', () => {
     expect(iconOf(/** @type {any} */ ({ pane: 'nowhere', section: 'nowhere' }))).toBe('#i-management');
   });
 
-  it('on the phone the results take the tiles’ place', () => {
+  it('on the phone the results take the tiles’ place', async () => {
     document.body.innerHTML = `<input id="p"><div id="r" hidden></div><nav class="tiles"></nav>`;
     const input = /** @type {HTMLInputElement} */ (document.getElementById('p'));
     const tiles = document.querySelector('nav');
@@ -156,7 +161,7 @@ describe('where the field lives', () => {
     expect(mountPhoneSearch(input, document.getElementById('r'), tiles)).toBeNull();
     input.value = 'wallpaper';
     input.dispatchEvent(new Event('input'));
-    expect(document.getElementById('r').hidden).toBe(false);
+    await vi.waitFor(() => expect(document.getElementById('r').hidden).toBe(false));
     expect(tiles.style.display).toBe('none');
   });
 });

@@ -1437,6 +1437,8 @@ function showCollections(container) {
     button.setAttribute('aria-checked', String(chosen === id));
     const art = document.createElement('img');
     art.alt = '';
+    art.loading = 'lazy';
+    art.decoding = 'async';
     art.src = '/wallpapers/thumbs/' + collectionPicture(id) + '.webp';
     const text = document.createElement('span');
     text.dataset.i18n = 'look.theme_' + id;

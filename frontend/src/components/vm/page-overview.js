@@ -53,7 +53,7 @@ function screenHtml(vm) {
   const console_ = mayOpenConsole();
   return html`<div class="vmov-screen" data-live-screen="${live ? '1' : '0'}">
     <span class="vmx-screen-mark" data-hue="${osHue(vm)}" aria-hidden="true">${osLetter(vm)}</span>
-    ${live ? html`<img class="vmov-shot" data-vm-preview="${vm.id}" alt="${t('vmx.thumb_alt', 'The screen of {name}', { name: vm.name })}" hidden />` : ''}
+    ${live ? html`<img class="vmov-shot" data-vm-preview="${vm.id}" alt="${t('vmx.thumb_alt', 'The screen of {name}', { name: vm.name })}" decoding="async" hidden />` : ''}
     ${
       live
         ? html`<span class="vmx-pill"><span class="vmx-dot is-live" aria-hidden="true"></span>${t('vmcv.live', 'Live · every 5 s')}</span>`

@@ -70,7 +70,7 @@ export function photosHtml(photos) {
         (photos.length > 3 && i === 2 ? `<span class="kibc-ph-more is-phone">+${photos.length - 3}</span>` : '');
       return `<button type="button" class="kibc-ph ai-chat-photo-card" data-action="open-file-preview" data-path="${esc(p.path || '')}" data-name="${esc(name)}" title="${esc(name)}">${
         thumb
-          ? `<img src="${esc(thumb)}" alt="${esc(name)}" loading="lazy">`
+          ? `<img src="${esc(thumb)}" alt="${esc(name)}" loading="lazy" decoding="async">`
           : `<span class="kibc-ph-none">${ki('photo', 22)}</span>`
       }${plus}</button>`;
     })

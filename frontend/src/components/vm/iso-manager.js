@@ -364,15 +364,36 @@ function bind(el) {
   if (el.dataset.bound) return;
   el.dataset.bound = '1';
   el.addEventListener('click', onClick);
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let catSearchTimer = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let localSearchTimer = null;
   el.addEventListener('input', (e) => {
     const box = /** @type {HTMLInputElement} */ (e.target);
     if (box.dataset.di === 'cat-search') {
       st.catQuery = box.value;
-      return drawShelf(); // the field keeps its focus: only the entries are drawn again
+      if (catSearchTimer !== null) {
+        clearTimeout(catSearchTimer);
+        catSearchTimer = null;
+      }
+      if (!box.value) return drawShelf();
+      catSearchTimer = setTimeout(() => {
+        catSearchTimer = null;
+        drawShelf(); // the field keeps its focus: only the entries are drawn again
+      }, 100);
+      return;
     }
     if (box.dataset.di !== 'search') return;
     st.query = box.value;
-    draw();
+    if (localSearchTimer !== null) {
+      clearTimeout(localSearchTimer);
+      localSearchTimer = null;
+    }
+    if (!box.value) return draw();
+    localSearchTimer = setTimeout(() => {
+      localSearchTimer = null;
+      draw();
+    }, 100);
   });
   el.addEventListener('change', (e) => {
     const input = /** @type {HTMLInputElement} */ (e.target);

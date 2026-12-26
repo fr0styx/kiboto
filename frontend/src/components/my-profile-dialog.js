@@ -156,7 +156,7 @@ async function photosPanel(panel, pick) {
     ${items.slice(0, 120).map(
       (p, i) =>
         html`<button type="button" class="myac-thumb" role="listitem" data-photo="${i}" aria-label="${p.name || ''}"
-          ><img src="${thumbUrl(p)}" alt="" loading="lazy"
+          ><img src="${thumbUrl(p)}" alt="" loading="lazy" decoding="async"
         /></button>`
     )}
   </div>`;
@@ -181,7 +181,7 @@ async function presetsPanel(panel, pick) {
           role="listitem"
           data-avatar-preset="${p.id}"
           aria-label="${t('myac.preset_n', 'Ready-made picture {n}', { n: i + 1 })}"
-          ><img src="${signedUrl(p.url)}" alt=""
+          ><img src="${signedUrl(p.url)}" alt="" loading="lazy" decoding="async"
         /></button>`
     )}
   </div>`;
@@ -252,7 +252,7 @@ export function openProfileDialog(user) {
     panel.hidden = false;
     presetsPanel(panel, (id, src) => {
       choice = { kind: 'preset', id };
-      preview.innerHTML = html`<span class="myac-preview-in kb-avatar has-picture"><img class="kb-avatar-img" src="${src}" alt="" /></span>`;
+      preview.innerHTML = html`<span class="myac-preview-in kb-avatar has-picture"><img class="kb-avatar-img" src="${src}" alt="" decoding="async" /></span>`;
       panel
         .querySelectorAll('[data-avatar-preset]')
         .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.avatarPreset === id)));

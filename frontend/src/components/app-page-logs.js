@@ -116,6 +116,14 @@ export function mountLogs(panel, parts, opts = {}) {
   /** @type {Array<any>} */
   let sources = [];
   let reading = 0;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let findTimer = null;
+  const clearFindTimer = () => {
+    if (findTimer !== null) {
+      clearTimeout(findTimer);
+      findTimer = null;
+    }
+  };
   const chosen = () => {
     const id = $('[data-apl-part]').value;
     return id ? parts.filter((p) => p.id === id) : parts;
@@ -137,6 +145,7 @@ export function mountLogs(panel, parts, opts = {}) {
     list.dataset.drawn = '1';
   };
   const stop = () => {
+    clearFindTimer();
     for (const s of sources) {
       try {
         s.close();
@@ -189,7 +198,17 @@ export function mountLogs(panel, parts, opts = {}) {
     }
   });
   panel.addEventListener('input', (e) => {
-    if (/** @type {HTMLElement} */ (e.target).matches('[data-apl-find]')) draw();
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (!el.matches('[data-apl-find]')) return;
+    clearFindTimer();
+    if (!el.value) {
+      draw();
+    } else {
+      findTimer = setTimeout(() => {
+        findTimer = null;
+        draw();
+      }, 100);
+    }
   });
   panel.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target : null;

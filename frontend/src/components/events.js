@@ -125,11 +125,29 @@ function ensureControls(list) {
   });
   bar.querySelector('.history-search')?.addEventListener('input', (ev) => {
     _query = /** @type {HTMLInputElement} */ (ev.target).value;
-    redraw();
+    if (_searchTimer !== null) {
+      clearTimeout(_searchTimer);
+      _searchTimer = null;
+    }
+    if (!_query) {
+      redraw();
+    } else {
+      _searchTimer = setTimeout(() => {
+        _searchTimer = null;
+        redraw();
+      }, 100);
+    }
   });
 }
 
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _searchTimer = null;
+
 function redraw() {
+  if (_searchTimer !== null) {
+    clearTimeout(_searchTimer);
+    _searchTimer = null;
+  }
   _lastEventHash = '';
   renderEventLog(_events);
 }
@@ -271,11 +289,44 @@ export function fitList(list = document.getElementById('events-list')) {
   list.style.maxHeight = `${Math.max(MIN_LIST, Math.floor(room))}px`;
 }
 
+/** @type {ResizeObserver | null} */
 let _sizer = null;
+/** @type {HTMLElement | null} */
+let _sizedList = null;
+let _fitRaf = 0;
+
+/** Disconnects the ResizeObserver and cancels any queued fit frame. */
+export function disconnectSizer() {
+  if (_fitRaf) {
+    cancelAnimationFrame(_fitRaf);
+    _fitRaf = 0;
+  }
+  if (_sizer) {
+    _sizer.disconnect();
+    _sizer = null;
+  }
+  _sizedList = null;
+}
+
+function scheduleFit(list) {
+  if (_fitRaf) return;
+  _fitRaf = requestAnimationFrame(() => {
+    _fitRaf = 0;
+    if (!list.isConnected) {
+      disconnectSizer();
+      return;
+    }
+    fitList(list);
+  });
+}
+
 function keepFitted(list) {
-  if (_sizer || typeof ResizeObserver === 'undefined') return;
+  if (typeof ResizeObserver === 'undefined') return;
+  if (_sizer && _sizedList === list && list.isConnected) return;
+  disconnectSizer();
   const box = scrollerOf(list);
-  _sizer = new ResizeObserver(() => fitList(list));
+  _sizedList = list;
+  _sizer = new ResizeObserver(() => scheduleFit(list));
   _sizer.observe(box || document.documentElement); // the window resized
   _sizer.observe(list); // shown again after another section (hidden, it has no size)
 }
@@ -299,6 +350,10 @@ export function initEvents() {
     if (d?.id === 'mgmt-sec-activity') drawNow();
   });
   KibotoEventBus.on('window:state-changed', (d) => {
+    if (d?.id === 'management' && d?.action === 'close') {
+      disconnectSizer();
+      return;
+    }
     if (d?.id !== 'management' || d?.action !== 'restore') return;
     const list = document.getElementById('events-list');
     if (!list) return;

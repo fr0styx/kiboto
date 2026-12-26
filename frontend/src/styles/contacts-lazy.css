@@ -1759,3 +1759,17 @@ body.phone-shell .ct-detail-back { display: none; }
   border-radius: var(--kb-radius-sm, 8px);
   background: var(--kb-surface-2);
 }
+
+/* Off-screen contact and birthday rows skip layout/paint until scrolled near */
+.ct-row,
+.ct-bday-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+@supports not (content-visibility: auto) {
+  .ct-row,
+  .ct-bday-row {
+    contain: layout style paint;
+  }
+}

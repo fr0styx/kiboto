@@ -16,7 +16,7 @@ export function immichResultsHtml(items) {
         (
           p
         ) => `<li><a href="${escapeHtml(p.immich_url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(p.name)}">
-          <img src="${escapeHtml(signedUrl(p.thumbnail_url))}" alt="${escapeHtml(p.name)}" loading="lazy" width="120" height="90"></a></li>`
+          <img src="${escapeHtml(signedUrl(p.thumbnail_url))}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async" width="120" height="90"></a></li>`
       )
       .join('')}</ul></section>`;
 }

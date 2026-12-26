@@ -3455,9 +3455,22 @@ export function setupTimezoneModalEvents() {
   }
 
   if (searchInput) {
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let tzSearchTimer = null;
     searchInput.addEventListener('input', (e) => {
       _tzSearchQuery = /** @type {HTMLInputElement} */ (e.target).value;
-      renderTimezoneList();
+      if (tzSearchTimer !== null) {
+        clearTimeout(tzSearchTimer);
+        tzSearchTimer = null;
+      }
+      if (!_tzSearchQuery) {
+        renderTimezoneList();
+      } else {
+        tzSearchTimer = setTimeout(() => {
+          tzSearchTimer = null;
+          renderTimezoneList();
+        }, 100);
+      }
     });
     searchInput.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' && listContainer) {

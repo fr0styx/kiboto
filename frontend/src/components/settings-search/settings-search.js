@@ -152,7 +152,23 @@ export function attachSettingsSearch(input, host, hooks = {}) {
       .catch(() => {});
   };
 
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let searchTimer = null;
+  const cancelSearch = () => {
+    if (searchTimer !== null) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+  };
+  const flushSearch = () => {
+    if (searchTimer === null) return;
+    clearTimeout(searchTimer);
+    searchTimer = null;
+    update(input.value);
+  };
+
   const update = (text) => {
+    cancelSearch();
     const q = String(text || '').trim();
     if (!q) {
       results = [];
@@ -180,10 +196,21 @@ export function attachSettingsSearch(input, host, hooks = {}) {
     return openSettingsResult(item, doc);
   };
 
-  const ime = imeSafe(input, update);
+  const ime = imeSafe(input, (text) => {
+    cancelSearch();
+    if (!String(text || '').trim()) {
+      update('');
+      return;
+    }
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      update(input.value);
+    }, 100);
+  });
   input.addEventListener('keydown', (e) => {
     if (ime.busy(e)) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      flushSearch();
       if (!results.length) return;
       e.preventDefault();
       mark(active + (e.key === 'ArrowDown' ? 1 : -1));
@@ -194,6 +221,7 @@ export function attachSettingsSearch(input, host, hooks = {}) {
       e.preventDefault();
       mark(results.length - 1);
     } else if (e.key === 'Enter') {
+      flushSearch();
       if (active < 0) return;
       e.preventDefault();
       open(active);
@@ -219,7 +247,16 @@ export function attachSettingsSearch(input, host, hooks = {}) {
     if (input.value.trim()) draw(input.value.trim());
   });
   if (input.value.trim()) update(input.value);
-  return { update, clear, open, hide: () => show(false), results: () => results };
+  return {
+    update,
+    clear,
+    open,
+    hide: () => {
+      cancelSearch();
+      show(false);
+    },
+    results: () => results,
+  };
 }
 
 /**

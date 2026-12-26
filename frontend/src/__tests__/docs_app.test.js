@@ -631,7 +631,7 @@ describe('docs-app UI modes and accessibility', () => {
     const search = win.querySelector('#docapp-search-input');
     search.value = 'lasagne';
     search.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(win.querySelectorAll('.docapp-tile')).toHaveLength(1);
+    await vi.waitFor(() => expect(win.querySelectorAll('.docapp-tile')).toHaveLength(1));
     expect(win.querySelector('.docapp-tile-name').textContent).toBe('Lasagne');
     win.querySelector('#docapp-search-clear').click();
     expect(win.querySelectorAll('.docapp-tile')).toHaveLength(3);
@@ -1120,7 +1120,7 @@ describe('Docs power suite UI flows', () => {
     expect(findIn).not.toBeNull();
     findIn.value = 'alpha';
     findIn.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(win.querySelector('#docapp-find-count').textContent).toContain('2');
+    await vi.waitFor(() => expect(win.querySelector('#docapp-find-count').textContent).toContain('2'));
 
     // Replace all
     const repIn = win.querySelector('#docapp-replace-input');
@@ -1530,6 +1530,7 @@ describe('peer review regressions', () => {
     findIn.focus();
     findIn.value = 'alpha';
     findIn.dispatchEvent(new Event('input', { bubbles: true }));
+    vi.advanceTimersByTime(120);
     expect(win.querySelector('[data-docapp-find="next"]').title).not.toBe('No matches');
     findIn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(document.activeElement).toBe(findIn);

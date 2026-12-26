@@ -822,7 +822,7 @@ describe('contacts-app', () => {
     const searchEl = /** @type {HTMLInputElement} */ (win.querySelector('#ct-search'));
     searchEl.value = 'zzzz-no-match';
     searchEl.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(win.querySelector('[data-ct-bulk="toggle-all"]')?.textContent).toBe('Clear');
+    await vi.waitFor(() => expect(win.querySelector('[data-ct-bulk="toggle-all"]')?.textContent).toBe('Clear'));
     win.querySelector('[data-ct-bulk="toggle-all"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(win.querySelector('.ct-bulk-count')?.textContent).toBe('0 selected');
 
@@ -884,7 +884,7 @@ describe('contacts-app', () => {
     const searchEl = /** @type {HTMLInputElement} */ (win.querySelector('#ct-search'));
     searchEl.value = '5550100';
     searchEl.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(win.querySelectorAll('#ct-list .ct-row').length).toBeGreaterThanOrEqual(1);
+    await vi.waitFor(() => expect(win.querySelectorAll('#ct-list .ct-row').length).toBeGreaterThanOrEqual(1));
 
     // Sync view inline Make phone password
     win.querySelector('[data-ct-nav="sync"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));

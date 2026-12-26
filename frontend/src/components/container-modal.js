@@ -307,9 +307,22 @@ export function initContainerModal() {
 
   const logFilterInput = document.getElementById('ci-logs-filter-input');
   if (logFilterInput) {
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let logFilterTimer = null;
     logFilterInput.addEventListener('input', (e) => {
       _activeLogFilter = (/** @type {HTMLInputElement} */ (e.target).value || '').toLowerCase();
-      renderLogsOutput();
+      if (logFilterTimer !== null) {
+        clearTimeout(logFilterTimer);
+        logFilterTimer = null;
+      }
+      if (!_activeLogFilter) {
+        renderLogsOutput();
+      } else {
+        logFilterTimer = setTimeout(() => {
+          logFilterTimer = null;
+          renderLogsOutput();
+        }, 100);
+      }
     });
   }
 
@@ -335,12 +348,28 @@ export function initContainerModal() {
   // Env search input
   const envSearchInput = document.getElementById('ci-env-search');
   if (envSearchInput) {
-    envSearchInput.addEventListener('input', (e) => {
-      const query = (/** @type {HTMLInputElement} */ (e.target).value || '').toLowerCase();
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let envFilterTimer = null;
+    const applyEnvFilter = (query) => {
       document.querySelectorAll('#ci-env-content tr').forEach((row) => {
         const text = row.textContent.toLowerCase();
-        row.style.display = text.includes(query) ? '' : 'none';
+        /** @type {HTMLElement} */ (row).style.display = text.includes(query) ? '' : 'none';
       });
+    };
+    envSearchInput.addEventListener('input', (e) => {
+      const query = (/** @type {HTMLInputElement} */ (e.target).value || '').toLowerCase();
+      if (envFilterTimer !== null) {
+        clearTimeout(envFilterTimer);
+        envFilterTimer = null;
+      }
+      if (!query) {
+        applyEnvFilter('');
+      } else {
+        envFilterTimer = setTimeout(() => {
+          envFilterTimer = null;
+          applyEnvFilter(query);
+        }, 100);
+      }
     });
   }
 

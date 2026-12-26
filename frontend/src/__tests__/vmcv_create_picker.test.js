@@ -157,11 +157,13 @@ describe('the new machine screen (VMCreate)', () => {
     box.focus();
     box.value = 'open';
     box.dispatchEvent(new Event('input', { bubbles: true }));
-    expect([...wiz().querySelectorAll('.vmcr-sys')].map((b) => b.dataset.entry)).toEqual(['openwrt']);
+    await vi.waitFor(() =>
+      expect([...wiz().querySelectorAll('.vmcr-sys')].map((b) => b.dataset.entry)).toEqual(['openwrt'])
+    );
     expect(document.activeElement).toBe(box);
     box.value = 'nothing';
     box.dispatchEvent(new Event('input', { bubbles: true }));
-    expect($('.vmcr-grid').textContent).toContain('No system matches.');
+    await vi.waitFor(() => expect($('.vmcr-grid').textContent).toContain('No system matches.'));
   });
 
   it('shows what the chosen system is, what Kiboto will do and the Express setup', async () => {

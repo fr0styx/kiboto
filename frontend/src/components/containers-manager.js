@@ -440,14 +440,30 @@ export function initContainersManager() {
   });
   applyAppsView();
 
-  // Search Input
+  // Search Input (debounced 100 ms; clearing applies immediately)
   const searchInput = document.getElementById('cw-docker-search-input');
   if (searchInput) {
-    searchInput.addEventListener('input', (e) => {
-      _cwSearchQuery = (/** @type {HTMLInputElement} */ (e.target).value || '').trim().toLowerCase();
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let searchTimer = null;
+    const applySearch = () => {
       clearSelectedContainers();
       renderContainersWindowTable();
       updateCwBulkBar();
+    };
+    searchInput.addEventListener('input', (e) => {
+      _cwSearchQuery = (/** @type {HTMLInputElement} */ (e.target).value || '').trim().toLowerCase();
+      if (searchTimer !== null) {
+        clearTimeout(searchTimer);
+        searchTimer = null;
+      }
+      if (!_cwSearchQuery) {
+        applySearch();
+      } else {
+        searchTimer = setTimeout(() => {
+          searchTimer = null;
+          applySearch();
+        }, 100);
+      }
     });
   }
 

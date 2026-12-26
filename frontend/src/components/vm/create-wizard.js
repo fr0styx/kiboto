@@ -1036,7 +1036,16 @@ export function openVmCreateWizard(opts = {}) {
       if (ram) ram.max = String(ramLimit(s));
     }
   });
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let searchTimer = null;
+  const clearSearchTimer = () => {
+    if (searchTimer !== null) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+  };
   const redrawGrid = () => {
+    clearSearchTimer();
     const grid = stepBox.querySelector('.vmcr-grid');
     if (grid) grid.innerHTML = String(gridHtml(s));
   };
@@ -1044,7 +1053,13 @@ export function openVmCreateWizard(opts = {}) {
     const el = /** @type {HTMLInputElement} */ (e.target);
     if (el.id === 'vmcr-search') {
       s.pick.query = el.value;
-      return redrawGrid();
+      clearSearchTimer();
+      if (!el.value) return redrawGrid();
+      searchTimer = setTimeout(() => {
+        searchTimer = null;
+        redrawGrid();
+      }, 100);
+      return;
     }
     if (el.id === 'vmx-wiz-cpu')
       q(stepBox, '#vmx-wiz-cpu-out').textContent = t(

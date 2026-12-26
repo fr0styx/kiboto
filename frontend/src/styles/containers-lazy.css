@@ -394,3 +394,15 @@ body.phone-shell #containers-manager-window > .os-window-header { display: none 
 .ci-weak-sev.is-high { color: var(--kb-text-warn); }
 .ci-weak-kev { margin-left: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; color: var(--kb-text-crit); font-weight: 700; }
 .ci-weak-more summary { cursor: pointer; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+
+/* Off-screen container cards skip layout/paint until scrolled near (cw-menu mounts on body) */
+.cw-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+@supports not (content-visibility: auto) {
+  .cw-card {
+    contain: layout style paint;
+  }
+}

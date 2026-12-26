@@ -52,8 +52,10 @@ const MAX_RESTORED_TABS = 10;
 const PREFS_STORAGE_PREFIX = 'kiboto_editor_prefs_v1:';
 const MAX_RECENT_FILES = 6;
 const VALIDATION_DEBOUNCE_MS = 450;
-const LARGE_FILE_CHARS = 128 * 1024;
-const LARGE_INPUT_DEBOUNCE_MS = 180;
+const EDITOR_DRAFT_DEBOUNCE_MS = 450;
+const FIND_DEBOUNCE_MS = 100;
+const LARGE_FILE_CHARS = 8 * 1024;
+const LARGE_INPUT_DEBOUNCE_MS = 120;
 const VERSION_SAVED = '__saved__';
 const VERSION_DISK = '__disk__';
 
@@ -286,6 +288,10 @@ let _overflowBar = null;
 const _validationTimers = new Map();
 /** @type {Map<string, ReturnType<typeof setTimeout>>} */
 const _largeInputTimers = new Map();
+/** @type {Map<string, ReturnType<typeof setTimeout>>} */
+const _draftTimers = new Map();
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _findTimer = null;
 /** Editing together (editor-live.js): loaded only once the person turns it on. @type {null | typeof import('./editor-live.js')} */
 let _live = null;
 /** @type {null | Promise<typeof import('./editor-live.js')>} */
@@ -465,6 +471,12 @@ function clearAllValidationTimers() {
   _validationTimers.clear();
   for (const timer of _largeInputTimers.values()) clearTimeout(timer);
   _largeInputTimers.clear();
+  for (const timer of _draftTimers.values()) clearTimeout(timer);
+  _draftTimers.clear();
+  if (_findTimer !== null) {
+    clearTimeout(_findTimer);
+    _findTimer = null;
+  }
 }
 
 function dismissInspectorIfOverlay(win = document.getElementById(WIN_ID)) {
@@ -1597,14 +1609,17 @@ function renderWorkspace(tab) {
   if (ta) {
     ta.value = tab.content;
     ta.addEventListener('input', () => {
+      const wasDirty = tab.dirty;
       tab.content = ta.value;
       tab.dirty = isTabDirty(tab);
       _live?.local(tab);
-      renderTabs();
-      renderHeaderActions(tab);
+      if (tab.dirty !== wasDirty) {
+        renderTabs();
+        renderHeaderActions(tab);
+      }
       const runHeavy = () => {
         tab.size = utf8Bytes(tab.content);
-        if (tab.dirty) writeEditorDraft(tab);
+        if (tab.dirty) scheduleEditorDraft(tab);
         else clearEditorDraft(tab.path);
         updateCodeLayers(tab);
         updateInspectorMetrics(tab);
@@ -1628,18 +1643,30 @@ function renderWorkspace(tab) {
         runHeavy();
       }
     });
-    ta.addEventListener('scroll', () => {
-      if (hl) {
-        hl.scrollTop = ta.scrollTop;
-        hl.scrollLeft = ta.scrollLeft;
-      }
-      if (gutter) gutter.scrollTop = ta.scrollTop;
-      const layer = document.getElementById('ed-live-layer');
-      if (layer) {
-        layer.scrollTop = ta.scrollTop;
-        layer.scrollLeft = ta.scrollLeft;
-      }
-    });
+    let scrollRaf = 0;
+    ta.addEventListener(
+      'scroll',
+      () => {
+        if (scrollRaf) return;
+        scrollRaf = requestAnimationFrame(() => {
+          scrollRaf = 0;
+          if (!ta.isConnected) return;
+          const st = ta.scrollTop;
+          const sl = ta.scrollLeft;
+          if (hl) {
+            hl.scrollTop = st;
+            hl.scrollLeft = sl;
+          }
+          if (gutter) gutter.scrollTop = st;
+          const layer = document.getElementById('ed-live-layer');
+          if (layer) {
+            layer.scrollTop = st;
+            layer.scrollLeft = sl;
+          }
+        });
+      },
+      { passive: true }
+    );
     const moved = () => {
       updateStatusbar(tab, ta);
       _live?.selected(tab);
@@ -1887,8 +1914,25 @@ function readEditorDraft(filePath, etag) {
   }
 }
 
+function scheduleEditorDraft(tab) {
+  if (!tab?.path) return;
+  const prev = _draftTimers.get(tab.path);
+  if (prev !== undefined) clearTimeout(prev);
+  const path = tab.path;
+  const timer = setTimeout(() => {
+    _draftTimers.delete(path);
+    if (_tabs.includes(tab) && tab.dirty) writeEditorDraft(tab);
+  }, EDITOR_DRAFT_DEBOUNCE_MS);
+  _draftTimers.set(path, timer);
+}
+
 function clearEditorDraft(filePath) {
   if (!filePath) return;
+  const prev = _draftTimers.get(filePath);
+  if (prev !== undefined) {
+    clearTimeout(prev);
+    _draftTimers.delete(filePath);
+  }
   try {
     window.sessionStorage?.removeItem(editorDraftKey(filePath));
   } catch {
@@ -2582,7 +2626,18 @@ function wireEvents(win) {
     if (el.id === 'ed-find-input') {
       _findQuery = el.value;
       _findIndex = 0;
-      refreshFindCount(activeTab());
+      if (_findTimer !== null) {
+        clearTimeout(_findTimer);
+        _findTimer = null;
+      }
+      if (!_findQuery) {
+        refreshFindCount(activeTab());
+      } else {
+        _findTimer = setTimeout(() => {
+          _findTimer = null;
+          refreshFindCount(activeTab());
+        }, FIND_DEBOUNCE_MS);
+      }
     } else if (el.id === 'ed-replace-input') {
       _replaceText = el.value;
     }
@@ -2649,6 +2704,11 @@ function wireEvents(win) {
     const target = /** @type {HTMLElement | null} */ (e.target);
     if (target?.id === 'ed-find-input' && e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
+      if (_findTimer !== null) {
+        clearTimeout(_findTimer);
+        _findTimer = null;
+        refreshFindCount(activeTab());
+      }
       jumpToMatch(activeTab(), e.shiftKey ? -1 : 1, { focusEditor: false });
       return;
     }
