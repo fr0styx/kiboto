@@ -391,10 +391,159 @@ span.calx-chip { cursor: default; }
 .calx-app.is-phone .calx-tick.is-done::before { border-color: var(--brand); background: var(--brand); }
 .calx-app.is-phone .calx-tick .calx-svg { position: relative; }
 
-body.phone-shell .calx-phtop { justify-content: flex-end; }
-body.phone-shell .calx-phtop h2 { display: none; }
+/* Mobile 2.0 Wave 5: Canvas CalendarPhone chrome trim, fixed FAB anchor, keyboard-safe sheet, Light 2.0 & OLED parity */
+body.phone-shell .calx-phtop { display: none; }
+body.phone-shell .calx-phmonth {
+  padding: 2px 12px 4px;
+  min-height: 36px;
+}
+body.phone-shell .calx-phmonth strong {
+  display: none;
+}
+body.phone-shell .calx-phcals {
+  padding: 2px 12px;
+  scrollbar-width: none;
+}
+body.phone-shell .calx-phcals::-webkit-scrollbar {
+  display: none;
+}
+body.phone-shell .calx-phtask {
+  padding: 4px 12px;
+}
+body.phone-shell .calx-strip {
+  padding: 4px 10px 6px;
+  gap: 4px;
+}
+body.phone-shell .calx-sday {
+  border-radius: 12px;
+  min-height: 52px;
+}
+body.phone-shell .calx-sday.is-on {
+  background: var(--brand);
+  color: var(--accent-contrast-fg);
+}
+body.phone-shell .calx-sday.is-on span,
+body.phone-shell .calx-sday.is-on strong {
+  color: var(--accent-contrast-fg);
+}
+body.phone-shell .calx-phbanner {
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+}
+body.phone-shell .calx-phbanner-close {
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+  border-color: transparent;
+}
 body.phone-shell .calx-fab {
-  bottom: calc(var(--phone-tabs-h, 60px) + env(safe-area-inset-bottom, 0px) + 16px);
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  z-index: 6;
+}
+body.phone-shell .calx-drawer {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  max-height: calc(var(--kb-vvh, 100dvh) - 64px);
+  border-left: 0;
+  border-top: 1px solid var(--kb-line-12);
+  border-radius: 20px 20px 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 40;
+}
+body.phone-shell.kb-keyboard-open .calx-drawer {
+  bottom: var(--kb-kb-h, 0px);
+  max-height: calc(var(--kb-vvh, 100dvh) - var(--sat, 0px) - 16px);
+  padding-bottom: 8px;
+}
+body.phone-shell.kb-keyboard-open .calx-fab {
+  display: none;
+}
+
+/* Light Mode 2.0 parity */
+body.theme-light .calendar-window,
+body.theme-light .calx-app,
+body.theme-light .calx-ph {
+  background: var(--role-n1);
+  color: var(--role-n11);
+}
+body.theme-light :is(.calx-bar, .calx-nav, .calx-aside, .calx-drawer, .calx-card, .calx-results, .calx-menu) {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light :is(.calx-phcals, .calx-strip) {
+  background: var(--role-n1);
+}
+body.theme-light .calx-phcal {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n8);
+}
+body.theme-light .calx-phcal.is-on {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+  color: var(--role-n11);
+}
+body.theme-light :is(.calx-in, .calx-sel, .calx-datef, .calx-search, .calx-addtask) {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light :is(.calx-btn:not(.is-primary):not(.is-danger), .calx-ib, .calx-round, .calx-seg-b:not(.is-on)) {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light .calx-seg {
+  background: var(--role-n2);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-light .calx-sday:not(.is-on) {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light :is(.calx-row, .calx-task, .calx-mcell) {
+  border-color: var(--kb-stroke-1);
+}
+body.theme-light .calx-mcell.is-other {
+  background: var(--role-n2);
+}
+body.theme-light .calx-phbanner {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light .calx-tick:not(.is-done)::before,
+body.theme-light .calx-tick:not(.is-done) {
+  border-color: var(--kb-stroke-2);
+}
+
+/* OLED pure-black parity */
+body.theme-oled:not(.theme-light) .calendar-window,
+body.theme-oled:not(.theme-light) .calx-app,
+body.theme-oled:not(.theme-light) .calx-ph,
+body.theme-oled:not(.theme-light) .calx-main,
+body.theme-oled:not(.theme-light) .calx-agenda,
+body.theme-oled:not(.theme-light) .calx-list {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) :is(.calx-bar, .calx-nav, .calx-aside, .calx-drawer, .calx-card, .calx-results, .calx-menu, .calx-phbanner, .calx-phcal, .calx-sday:not(.is-on)) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) :is(.calx-in, .calx-sel, .calx-datef, .calx-search, .calx-addtask) {
+  background: var(--c-bg);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) :is(.calx-row, .calx-task, .calx-mcell) {
+  border-color: var(--kb-line-14);
 }
 
 .calx-io-row {

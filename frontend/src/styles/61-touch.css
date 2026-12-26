@@ -561,6 +561,7 @@ body.phone-shell.kb-keyboard-open .terminal-window,
 body.phone-shell.kb-keyboard-open .editor-window,
 body.phone-shell.kb-keyboard-open .notes-window,
 body.phone-shell.kb-keyboard-open .docs-window,
+body.phone-shell.kb-keyboard-open .calendar-window,
 body.phone-shell.kb-keyboard-open #vm-console-window,
 body.phone-shell.kb-keyboard-open .vm-rdp-window,
 body.phone-shell.kb-keyboard-open #containers-manager-window {

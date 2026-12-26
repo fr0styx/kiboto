@@ -29,6 +29,7 @@ import {
 } from './sheet-formula.js';
 import '../../styles/docs-lazy.css';
 import { attachFilterChipBar, attachMobileOverflowBar, isPhoneLayout } from '../../ui/mobile-primitives.js';
+import { pageBackByButton } from '../page-back.js';
 
 await loadTexts('docs');
 
@@ -1550,7 +1551,123 @@ function isOpen() {
   return Boolean(win && win.classList.contains('open'));
 }
 
+function isPhoneShell() {
+  return Boolean(document.body?.classList?.contains('phone-shell'));
+}
+
+function clearPhoneHeader() {
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(WIN_ID);
+}
+
+function syncPresenterFullscreen() {
+  const active = Boolean(_presenting && _doc && _doc.kind === 'deck' && isPhoneShell() && isOpen());
+  const pres = document.getElementById('docapp-presenter');
+  if (pres) pres.classList.toggle('kb-phone-fullscreen', active);
+  if (active) {
+    document.body.classList.add('kb-phone-fs-open');
+  } else {
+    if (!document.querySelector('.kb-phone-fullscreen')) {
+      document.body.classList.remove('kb-phone-fs-open');
+    }
+  }
+}
+
+function exitPhonePresenter() {
+  _presenting = false;
+  clearPresenterTimer();
+  exitPresenterFullscreen();
+  const pres = document.getElementById('docapp-presenter');
+  pres?.classList.remove('kb-phone-fullscreen');
+  if (!document.querySelector('.kb-phone-fullscreen')) {
+    document.body.classList.remove('kb-phone-fs-open');
+  }
+}
+
+function openDocsNewSheet() {
+  const items = [
+    {
+      id: 'doc-new-doc',
+      label: t('docapp.new_doc', 'New Document'),
+      subtitle: t('docapp.tpl_meeting_notes_title', 'Meeting Notes'),
+      iconHref: '#i-docs',
+      onClick: () => startCreate('doc'),
+    },
+    {
+      id: 'doc-new-sheet',
+      label: t('docapp.new_sheet', 'New Spreadsheet'),
+      subtitle: t('docapp.tpl_household_budget_title', 'Household Budget'),
+      iconHref: '#i-grid',
+      onClick: () => startCreate('sheet'),
+    },
+    {
+      id: 'doc-new-deck',
+      label: t('docapp.new_deck', 'New Presentation'),
+      subtitle: t('docapp.tpl_project_update_title', 'Project Update'),
+      iconHref: '#i-screen',
+      onClick: () => startCreate('deck'),
+    },
+  ];
+  void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
+    openMobileSheet({ title: t('docapp.new_btn', 'New'), items });
+  });
+}
+
+function syncPhoneHeader() {
+  const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
+  const win = document.getElementById(WIN_ID);
+  if (!ps?.setHeader || !isPhoneShell() || !win || !win.classList.contains('open')) return;
+  if (_presenting) {
+    clearPhoneHeader();
+    return;
+  }
+  if (_view === 'editor' && _doc) {
+    const isDeck = _doc.kind === 'deck';
+    ps.setHeader({
+      pageId: WIN_ID,
+      title: plainDocName(_doc.name),
+      onBack: () => /** @type {any} */ (win).pageBack?.(),
+      primaryAction: isDeck
+        ? {
+            label: t('docapp.present_btn', 'Present'),
+            onClick: () => {
+              _presenting = true;
+              startPresenterTimer();
+              renderAll();
+            },
+          }
+        : _doc.writable && _dirty
+          ? { label: t('common.save', 'Save'), onClick: () => void saveActiveDoc(false) }
+          : null,
+      actions: [
+        {
+          id: 'doc-inspector',
+          iconHref: '#i-sliders',
+          ariaLabel: t('docapp.inspector_btn', 'Inspector'),
+          onClick: () => {
+            _inspectorOpen = !_inspectorOpen;
+            renderAll();
+          },
+        },
+      ],
+    });
+    return;
+  }
+  const hasOverlay = Boolean(_drawerOpen || _createForm || _pickerOpen);
+  ps.setHeader({
+    pageId: WIN_ID,
+    title: appTitle(),
+    onBack: hasOverlay ? () => /** @type {any} */ (win).pageBack?.() : null,
+    primaryAction: {
+      label: `+ ${t('docapp.new_btn', 'New')}`,
+      onClick: () => openDocsNewSheet(),
+    },
+    actions: [],
+  });
+}
+
 function hideWindow(win, how) {
+  exitPhonePresenter();
+  clearPhoneHeader();
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -1634,6 +1751,58 @@ function ensureWindow() {
 
   const header = win.querySelector('.os-window-header');
   if (header) makeDraggable(win, /** @type {HTMLElement} */ (header), DOCK_ID);
+  pageBackByButton(win, '[data-docapp-act="home"]', () => {
+    if (_presenting) {
+      exitPhonePresenter();
+      renderAll();
+      return true;
+    }
+    if (_drawerOpen) {
+      _drawerOpen = false;
+      renderAll();
+      return true;
+    }
+    if (_createForm) {
+      _createForm = null;
+      renderAll();
+      return true;
+    }
+    if (_pickerOpen) {
+      _pickerOpen = false;
+      renderAll();
+      return true;
+    }
+    if (_inspectorOpen) {
+      _inspectorOpen = false;
+      renderAll();
+      return true;
+    }
+    if (_versionsOpen) {
+      _versionsOpen = false;
+      renderAll();
+      return true;
+    }
+    if (_findOpen) {
+      _findOpen = false;
+      renderAll();
+      return true;
+    }
+    if (_renameOpen) {
+      _renameOpen = false;
+      renderAll();
+      return true;
+    }
+    if (_saveAsOpen) {
+      _saveAsOpen = false;
+      renderAll();
+      return true;
+    }
+    if (_view === 'editor') {
+      goHome();
+      return true;
+    }
+    return false;
+  });
   bindEvents(win);
   return win;
 }
@@ -1653,6 +1822,7 @@ function showWindow() {
   }
   bindDocsBeforeUnload();
   bringToFront(win);
+  syncPhoneHeader();
   return win;
 }
 
@@ -4767,7 +4937,7 @@ function renderPresenterOverlay() {
 
   return html`
     <div
-      class="docapp-presenter"
+      class="docapp-presenter${isPhoneShell() ? ' kb-phone-fullscreen' : ''}"
       id="docapp-presenter"
       tabindex="-1"
       role="dialog"
@@ -4972,6 +5142,8 @@ function renderAll() {
         if (selStart !== null && selEnd !== null) nextSearch.setSelectionRange(selStart, selEnd);
       }
     }
+    syncPresenterFullscreen();
+    syncPhoneHeader();
     return;
   }
 
@@ -4998,6 +5170,8 @@ function renderAll() {
   `;
 
   attachSideScrollers(shell);
+  syncPresenterFullscreen();
+  syncPhoneHeader();
 
   if (_presenting) {
     const pres = document.getElementById('docapp-presenter');
@@ -5082,6 +5256,7 @@ function syncDirtyUi(win, { deferHeavy = false } = {}) {
     if (_findOpen) updateFindCountDom();
   }
   if (_dirty) scheduleDraftSave();
+  syncPhoneHeader();
 }
 
 function refreshSheetGridInPlace() {
@@ -5592,9 +5767,7 @@ function bindEvents(win) {
         togglePresenterFullscreen();
         return;
       } else if (exiting) {
-        _presenting = false;
-        clearPresenterTimer();
-        exitPresenterFullscreen();
+        exitPhonePresenter();
       }
       renderAll();
       if (exiting) /** @type {HTMLElement | null} */ (win.querySelector('[data-docapp-deck="present"]'))?.focus();
@@ -5628,6 +5801,10 @@ function bindEvents(win) {
     const actEl = target.closest('[data-docapp-act]');
     if (!actEl) return;
     const act = actEl.getAttribute('data-docapp-act');
+    if (act === 'toggle-new-menu' && isPhoneShell()) {
+      openDocsNewSheet();
+      return;
+    }
     if (act === 'home') goHome();
     else if (act === 'save') await saveActiveDoc(false);
     else if (act === 'force-save') await saveActiveDoc(true);
@@ -5999,9 +6176,7 @@ function bindEvents(win) {
         renderAll();
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        _presenting = false;
-        clearPresenterTimer();
-        exitPresenterFullscreen();
+        exitPhonePresenter();
         renderAll();
         /** @type {HTMLElement | null} */ (win.querySelector('[data-docapp-deck="present"]'))?.focus();
       }

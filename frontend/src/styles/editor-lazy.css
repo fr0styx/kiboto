@@ -1738,3 +1738,79 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
 :is(body.phone-shell, body.mobile-mode) .ed-switch { height: 44px; }
 :is(body.phone-shell, body.mobile-mode) .ed-switch::before { top: 10px; }
 :is(body.phone-shell, body.mobile-mode) .ed-switch::after { top: 13px; }
+
+/* Mobile 2.0 Wave 5: Runestone-grade mobile code editor (single header, inline diag banner, 44px Code Accessory Bar, OLED & Light 2.0) */
+.editor-window .ed-kbd-bar {
+  display: none;
+}
+body.phone-shell .editor-window .ed-header {
+  display: none;
+}
+body.phone-shell .editor-window .ed-diag-banner {
+  padding: 6px 12px;
+  justify-content: space-between;
+}
+body.phone-shell .editor-window .ed-diag-jump {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-weight: 700;
+  color: var(--lt-ink-brand, var(--brand));
+  white-space: nowrap;
+}
+body.phone-shell .editor-window .ed-kbd-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  border-top: 1px solid var(--kb-line-10);
+  background: var(--kb-surface-2, var(--card));
+  scrollbar-width: none;
+}
+body.phone-shell .editor-window .ed-kbd-bar::-webkit-scrollbar {
+  display: none;
+}
+body.phone-shell .editor-window .ed-kbd-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--kb-line-12);
+  background: var(--kb-glaze-4, var(--card));
+  color: var(--kb-text-strong);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--kb-fs-sm, 13px);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Light Mode 2.0 additional parity */
+body.theme-light .editor-window .ed-kbd-bar {
+  background: var(--role-n1);
+  border-top-color: var(--kb-stroke-1);
+}
+body.theme-light .editor-window .ed-kbd-key {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+
+/* OLED pure-black parity */
+body.theme-oled:not(.theme-light) .editor-window,
+body.theme-oled:not(.theme-light) .editor-window :is(.ed-shell, .ed-canvas, .ed-main, .ed-surface, .ed-workspace, .ed-gutter, .ed-textarea) {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) .editor-window :is(.ed-header, .ed-statusbar, .ed-inspector, .ed-find-bar, .ed-kbd-bar, .ed-kbd-key, .ed-save-dialog, .ed-card) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) .editor-window :is(.ed-find-input, .ed-select) {
+  background: var(--c-bg);
+  border-color: var(--kb-line-14);
+}

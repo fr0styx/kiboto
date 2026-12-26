@@ -20,7 +20,12 @@ import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import '../../styles/contacts-lazy.css';
-import { attachMasterDetail, attachTouchScrubRail, prefersReducedMotion } from '../../ui/mobile-primitives.js';
+import {
+  attachFilterChipBar,
+  attachMasterDetail,
+  attachTouchScrubRail,
+  prefersReducedMotion,
+} from '../../ui/mobile-primitives.js';
 
 await loadTexts('contacts');
 
@@ -594,19 +599,231 @@ function jumpToAlphaLetter(win, letter) {
   head?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
 
+function isPhoneShell() {
+  return Boolean(document.body?.classList?.contains('phone-shell'));
+}
+
+function clearPhoneHeader() {
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(WIN_ID);
+}
+
+function openContactsMoreSheet() {
+  const canEdit = bookMeta(activeWriteBook()).can_edit;
+  const dupCount = _serverDupCount !== null ? _serverDupCount : estimateDuplicateCount();
+  const items = [
+    {
+      id: 'ct-sync',
+      label: t('ct.sync_phones', 'Sync on phones'),
+      subtitle: t('ct.sync_note', 'Syncs with iPhone, Android, Mac, and Thunderbird over CardDAV.'),
+      iconHref: '#i-sync',
+      onClick: () => {
+        _mode = 'sync';
+        _editing = false;
+        _phoneDetail = true;
+        _navOpen = false;
+        syncShellClasses();
+        renderAll();
+        void loadPhoneSync();
+      },
+    },
+    {
+      id: 'ct-birthdays',
+      label: t('ct.birthdays', 'Upcoming birthdays'),
+      iconHref: '#i-calendar',
+      onClick: () => {
+        _mode = 'birthdays';
+        _editing = false;
+        _phoneDetail = true;
+        _navOpen = false;
+        syncShellClasses();
+        renderAll();
+      },
+    },
+    {
+      id: 'ct-duplicates',
+      label: t('ct.duplicates', 'Duplicates'),
+      subtitle: dupCount > 0 ? String(dupCount) : '',
+      iconHref: '#i-users',
+      onClick: () => {
+        _mode = 'duplicates';
+        _editing = false;
+        _phoneDetail = true;
+        _navOpen = false;
+        syncShellClasses();
+        renderAll();
+        void loadDuplicates();
+      },
+    },
+    {
+      id: 'ct-deleted',
+      label: t('ct.recently_deleted', 'Recently deleted'),
+      iconHref: '#i-trash',
+      onClick: () => {
+        _mode = 'deleted';
+        _editing = false;
+        _phoneDetail = true;
+        _navOpen = false;
+        syncShellClasses();
+        renderAll();
+        void loadDeleted();
+      },
+    },
+  ];
+  if (canEdit) {
+    items.push({
+      id: 'ct-import',
+      label: t('ct.import_file', 'Import (.vcf / .csv)'),
+      iconHref: '#i-upload',
+      onClick: () => /** @type {HTMLInputElement | null} */ (document.getElementById('ct-import-file'))?.click(),
+    });
+  }
+  items.push(
+    {
+      id: 'ct-export',
+      label: t('ct.export_vcf', 'Export'),
+      iconHref: '#i-save',
+      onClick: () => {
+        const list = filteredContacts();
+        if (!list.length) return;
+        const text = list.map((c) => buildSingleVcard(c)).join('\r\n');
+        triggerVcardDownload(text, 'contacts.vcf');
+      },
+    },
+    {
+      id: 'ct-books',
+      label: t('ct.books_nav', 'Address books'),
+      iconHref: '#i-contacts',
+      onClick: () => {
+        _navOpen = true;
+        syncShellClasses();
+      },
+    }
+  );
+  void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
+    openMobileSheet({ title: appTitle(), items });
+  });
+}
+
+function openContactDetailSheet(c) {
+  if (!c) return;
+  const canEdit = bookMeta(c.book).can_edit;
+  const fav = isFavorite(c);
+  const items = [
+    {
+      id: 'ct-fav',
+      label: fav ? t('ct.unfavorite', 'Remove favorite') : t('ct.favorite', 'Favorite'),
+      iconHref: '#i-contacts',
+      onClick: () => void toggleFavorite(c),
+    },
+    {
+      id: 'ct-export-one',
+      label: t('ct.export_vcard', 'Export vCard'),
+      iconHref: '#i-save',
+      onClick: () => void downloadSingleVcard(c),
+    },
+  ];
+  if (canEdit && !_busy) {
+    items.push({
+      id: 'ct-delete',
+      label: t('ct.delete', 'Delete'),
+      iconHref: '#i-trash',
+      destructive: true,
+      onClick: () => {
+        const win = document.getElementById(WIN_ID);
+        /** @type {HTMLElement | null} */ (win?.querySelector('.ct-detail-actions [data-ct-act="delete"]'))?.click();
+      },
+    });
+  }
+  void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
+    openMobileSheet({ title: String(c.fn || appTitle()), items });
+  });
+}
+
+function syncPhoneHeader() {
+  const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
+  const win = document.getElementById(WIN_ID);
+  if (!ps?.setHeader || !isPhoneShell() || !win || !win.classList.contains('open')) return;
+  const inDetail = _phoneDetail || _mode !== 'contacts' || _editing;
+  if (inDetail) {
+    const sel = _mode === 'contacts' ? selectedContact() : null;
+    const title = _editing
+      ? t('ct.edit_contact', 'Edit contact')
+      : _mode === 'birthdays'
+        ? t('ct.birthdays', 'Upcoming birthdays')
+        : _mode === 'duplicates'
+          ? t('ct.duplicates', 'Duplicates')
+          : _mode === 'deleted'
+            ? t('ct.recently_deleted', 'Recently deleted')
+            : _mode === 'sync'
+              ? t('ct.sync_phones', 'Sync on phones')
+              : String(sel?.fn || appTitle());
+    const canEdit = Boolean(sel && bookMeta(sel.book).can_edit);
+    ps.setHeader({
+      pageId: WIN_ID,
+      title,
+      onBack: () => /** @type {any} */ (win).pageBack?.(),
+      primaryAction:
+        _mode === 'contacts' && !_editing && sel && canEdit
+          ? { label: t('ct.edit', 'Edit'), onClick: () => startEditSelected() }
+          : null,
+      actions:
+        _mode === 'contacts' && !_editing && sel
+          ? [
+              {
+                id: 'ct-detail-more',
+                iconHref: '#i-sliders',
+                ariaLabel: t('ct.more', 'More'),
+                onClick: () => openContactDetailSheet(sel),
+              },
+            ]
+          : [],
+    });
+    return;
+  }
+  const canEdit = bookMeta(activeWriteBook()).can_edit;
+  const actions = [];
+  if (canEdit) {
+    actions.push({
+      id: 'ct-new',
+      iconHref: '#i-plus',
+      ariaLabel: t('ct.new_contact', 'New contact'),
+      onClick: () => startNewDraft(),
+    });
+  }
+  actions.push({
+    id: 'ct-more',
+    iconHref: '#i-sliders',
+    ariaLabel: t('ct.more', 'More'),
+    onClick: () => openContactsMoreSheet(),
+  });
+  ps.setHeader({
+    pageId: WIN_ID,
+    title: activeScopeTitle(),
+    onBack: _navOpen
+      ? () => {
+          _navOpen = false;
+          syncShellClasses();
+        }
+      : null,
+    actions,
+  });
+}
+
 function syncShellClasses() {
   const shell = document.getElementById('ct-shell');
   if (!shell) return;
   shell.classList.toggle('is-phone-detail', _phoneDetail);
   shell.classList.toggle('is-nav-open', _navOpen);
-  if (_masterDetail) {
+  if (_masterDetail && !isPhoneShell()) {
     const sel = _phoneDetail ? selectedContact() : null;
     const title = sel ? String(sel.fn || sel.name || '') : '';
     _masterDetail.setPane(_phoneDetail ? 'detail' : 'list', { title });
   }
+  syncPhoneHeader();
 }
 
 function hideWindow(win, how) {
+  clearPhoneHeader();
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -617,6 +834,7 @@ function hideWindow(win, how) {
 }
 
 export function closeContactsApp() {
+  clearPhoneHeader();
   const win = document.getElementById(WIN_ID);
   _unwatchChips?.();
   _unwatchChips = null;
@@ -715,7 +933,14 @@ function ensureWindow() {
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
   if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const strip = document.getElementById('ct-chip-strip');
-  if (strip) _unwatchChips = watchSideScroll(strip);
+  if (strip) {
+    const stopSide = watchSideScroll(strip);
+    const chipBar = attachFilterChipBar(strip);
+    _unwatchChips = () => {
+      stopSide?.();
+      chipBar.destroy();
+    };
+  }
   const shellEl = /** @type {HTMLElement | null} */ (win.querySelector('#ct-shell'));
   if (shellEl && !_masterDetail) {
     _masterDetail = attachMasterDetail(shellEl, {
@@ -728,10 +953,31 @@ function ensureWindow() {
       },
     });
   }
+  /** @type {any} */ (win).pageBack = () => {
+    if (_navOpen) {
+      _navOpen = false;
+      syncShellClasses();
+      return true;
+    }
+    if (_editing) {
+      _editing = false;
+      _draft = null;
+      renderAll();
+      return true;
+    }
+    if (_phoneDetail || _mode !== 'contacts') {
+      _phoneDetail = false;
+      _mode = 'contacts';
+      syncShellClasses();
+      renderAll();
+      return true;
+    }
+    return false;
+  };
   const railEl = /** @type {HTMLElement | null} */ (win.querySelector('#ct-az-rail'));
   if (railEl && !_stopScrubRail) {
     _stopScrubRail = attachTouchScrubRail(railEl, {
-      itemSelector: '.ct-az-btn:not([disabled])',
+      itemSelector: '.ct-az-btn:not([disabled]):not([data-disabled="1"])',
       letterAttr: 'data-ct-az',
       onSelect: (letter) => jumpToAlphaLetter(win, letter),
     });
@@ -752,6 +998,7 @@ function showWindow() {
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
+  syncPhoneHeader();
   return win;
 }
 
@@ -1021,6 +1268,16 @@ function renderListControls() {
         html`<button type="button" class="ct-chip is-on" data-ct-chip="clear-group">${svgIcon('tag', 'is-sm')}<span>${_groupFilter}</span>${svgIcon('x', 'is-sm')}</button>`
       );
     }
+    if (isPhoneShell()) {
+      const groups = Array.isArray(_overview?.groups) ? _overview.groups.slice(0, 8) : [];
+      for (const g of groups) {
+        const gName = typeof g === 'string' ? g : String(g?.name || '');
+        if (!gName || gName === _groupFilter) continue;
+        chips.push(
+          html`<button type="button" class="ct-chip" data-ct-nav="group" data-ct-group="${gName}">${svgIcon('tag', 'is-sm')}<span>${gName}</span></button>`
+        );
+      }
+    }
     strip.innerHTML = html`${raw(chips.join(''))}`;
   }
 }
@@ -1170,6 +1427,9 @@ function renderList() {
         AZ_LETTERS.map((L) => {
           const has = presentLetters.has(L);
           const tip = has ? L : t('ct.az_empty', 'No contacts under {letter}', { letter: L });
+          if (isPhoneShell()) {
+            return html`<span class="mp-scrub-letter ct-az-btn" data-ct-az="${L}" role="button" aria-label="${tip}"${has ? raw('') : raw(' aria-disabled="true" data-disabled="1"')}>${L}</span>`;
+          }
           return html`<button type="button" class="ct-az-btn" data-ct-az="${L}" title="${tip}" aria-label="${tip}" ${has ? raw('') : raw('disabled')}>${L}</button>`;
         }).join('')
       )}`;
@@ -1372,7 +1632,9 @@ function renderContactView(c) {
         <div class="ct-detail-actions">
           <button type="button" class="ct-btn is-quiet ct-edit-btn" data-ct-act="edit" title="${canEdit ? t('ct.edit', 'Edit') : t('ct.readonly_tip', 'Read-only address book')}" ${canEdit ? raw('') : raw('disabled')}>${svgIcon('edit', 'is-sm')}<span>${t('ct.edit', 'Edit')}</span></button>
           ${firstTel ? html`<a class="ct-btn is-quiet" href="${firstTel}">${svgIcon('phone', 'is-sm')}<span>${t('ct.call', 'Call')}</span></a>` : raw('')}
+          ${firstTel ? html`<a class="ct-btn is-quiet ct-phone-only" href="${firstTel.replace(/^tel:/i, 'sms:')}">${svgIcon('mail', 'is-sm')}<span>${t('ct.phones', 'Phone')}</span></a>` : raw('')}
           ${firstMail ? html`<a class="ct-btn is-quiet" href="${firstMail}">${svgIcon('mail', 'is-sm')}<span>${t('ct.emails', 'Email')}</span></a>` : raw('')}
+          <button type="button" class="ct-btn is-quiet ct-phone-only" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
           <button type="button" class="ct-btn is-quiet ct-wide-only${fav ? ' is-fav' : ''}" data-ct-act="favorite" aria-pressed="${fav ? 'true' : 'false'}" title="${fav ? t('ct.unfavorite', 'Remove favorite') : t('ct.favorite', 'Favorite')}">${svgIcon('star', fav ? 'is-sm is-filled' : 'is-sm')}<span>${t('ct.favorite', 'Favorite')}</span></button>
           ${seePhotos ? html`<button type="button" class="ct-btn is-quiet ct-wide-only" data-ct-act="open-photos-person">${svgIcon('users', 'is-sm')}<span>${t('ctf.see_photos', 'Photos')}</span></button>` : raw('')}
           <button type="button" class="ct-btn is-quiet ct-wide-only" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
@@ -2538,6 +2800,18 @@ function wireEvents(win) {
     const target = /** @type {HTMLElement | null} */ (e.target);
     if (!target) return;
 
+    if (isPhoneShell() && target.closest('#ct-io-menu > summary')) {
+      e.preventDefault();
+      closeIoMenu();
+      openContactsMoreSheet();
+      return;
+    }
+    if (isPhoneShell() && target.closest('#ct-more-menu > summary')) {
+      e.preventDefault();
+      closeMoreMenu();
+      openContactDetailSheet(selectedContact());
+      return;
+    }
     if (!target.closest('#ct-io-menu')) closeIoMenu();
     if (!target.closest('#ct-more-menu summary')) closeMoreMenu();
 

@@ -83,3 +83,16 @@
 :is(body.mobile-mode, body.phone-shell) .pml-status-cell {
   padding-left: 8px;
 }
+
+/* Mobile 2.0 Wave 5: Light Mode 2.0 & OLED parity */
+body.theme-light .pml-card,
+body.theme-light .pml-look {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-oled:not(.theme-light) .pml-card,
+body.theme-oled:not(.theme-light) .pml-look {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}

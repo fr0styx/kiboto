@@ -1,0 +1,116 @@
+/* Phone Backup (Mobile 2.0 Wave 5): Copy-URL-first mobile layout + collapsible QR + Light/OLED parity.
+   Tokens only — zero raw hex/rgb colors. */
+.phone-backup-connect {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.phone-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.phone-backup-url {
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: var(--kb-radius-sm, 8px);
+  background: var(--kb-glaze-4, var(--card));
+  border: 1px solid var(--kb-line-10);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--kb-fs-xs, 12px);
+  color: var(--kb-text-strong);
+  overflow-wrap: anywhere;
+}
+.phone-qr-toggle {
+  display: none;
+}
+.phone-copy-status {
+  font-size: var(--kb-fs-xs, 12px);
+  color: var(--kb-text-ok, var(--lt-ink-brand, var(--brand)));
+  font-weight: 600;
+}
+
+:is(body.phone-shell, body.mobile-mode) .phone-backup {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+:is(body.phone-shell, body.mobile-mode) .phone-backup-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+:is(body.phone-shell, body.mobile-mode) .phone-copy-btn,
+:is(body.phone-shell, body.mobile-mode) .phone-qr-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+:is(body.phone-shell, body.mobile-mode) .phone-backup:not(.is-qr-open) .phone-qr {
+  display: none;
+}
+:is(body.phone-shell, body.mobile-mode) .phone-backup.is-qr-open .phone-qr {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  border-radius: var(--kb-radius, 12px);
+  border: 1px dashed var(--kb-line-18);
+  background: var(--kb-glaze-4, var(--card));
+}
+
+@media (max-width: 600px) {
+  .phone-backup {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .phone-backup-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .phone-copy-btn,
+  .phone-qr-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+  .phone-backup:not(.is-qr-open) .phone-qr {
+    display: none;
+  }
+  .phone-backup.is-qr-open .phone-qr {
+    display: flex;
+    justify-content: center;
+    padding: 12px;
+    border-radius: var(--kb-radius, 12px);
+    border: 1px dashed var(--kb-line-18);
+    background: var(--kb-glaze-4, var(--card));
+  }
+}
+
+/* Light Mode 2.0 parity */
+body.theme-light .phone-backup-url {
+  background: var(--role-n1);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light .phone-backup.is-qr-open .phone-qr {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+}
+
+/* OLED pure-black parity */
+body.theme-oled:not(.theme-light) .phone-backup-url,
+body.theme-oled:not(.theme-light) .phone-backup.is-qr-open .phone-qr {
+  background: var(--c-bg);
+  border-color: var(--kb-line-14);
+}

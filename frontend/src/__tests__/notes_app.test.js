@@ -551,7 +551,7 @@ describe('notes-app', () => {
     expect(win.textContent).toContain('All notes');
   });
 
-  it('supports 3-step phone navigation (Notebooks -> Notes list -> Note editor with Back) and passes axe-core', async () => {
+  it('opens directly on Notes list on phone (no 3-step nav trap), drills into Note editor with Back, and passes axe-core', async () => {
     document.body.classList.add('phone-shell');
     try {
       const ov = sampleOverview();
@@ -559,13 +559,7 @@ describe('notes-app', () => {
       await openNotesApp();
       const win = document.getElementById(WIN_ID);
       const shell = document.getElementById('nt-shell');
-      expect(shell?.dataset.ntStep).toBe('nav');
-
-      // Step 1 -> Step 2 (tap notebook)
-      win
-        .querySelector('[data-nt-nav="notebook"][data-nt-nb="nb-p1"]')
-        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await vi.waitFor(() => expect(shell?.dataset.ntStep).toBe('list'));
+      expect(shell?.dataset.ntStep).toBe('list');
 
       // Step 2 -> Step 3 (tap note)
       win.querySelector('[data-nt-select="n-1"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));

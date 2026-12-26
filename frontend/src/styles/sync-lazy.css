@@ -1694,3 +1694,43 @@ body.theme-light .syspeed-day {
     contain: layout style paint;
   }
 }
+
+/* Mobile 2.0 Wave 5: Sync single header, compact throughput summary, OLED & Light 2.0 parity */
+body.phone-shell .sync-window .sy-title-block,
+body.phone-shell .sync-window .sy-more-menu.sy-phone-only {
+  display: none;
+}
+body.phone-shell .sync-window .sy-top {
+  padding: 6px 12px 0;
+  gap: 6px;
+}
+body.phone-shell .sync-window .sy-pair-row {
+  cursor: pointer;
+}
+body.phone-shell .sync-window .syspeed-slot {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+/* OLED pure-black parity */
+body.theme-oled:not(.theme-light) .sync-window,
+body.theme-oled:not(.theme-light) .sync-window .sy-shell,
+body.theme-oled:not(.theme-light) .sync-window .sy-body {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) .sync-window :is(.sy-card, .sy-stat, .sy-rail-card, .sy-sheet, .sy-more-pop, .sy-phone-webdav, .sy-preview-box, .sy-conflict-card) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) .sync-window :is(.sy-pair-row, .sy-run-row, .sy-dev-row) {
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) .sync-window .kb-field {
+  background: var(--c-bg);
+  border-color: var(--kb-line-14);
+}
+
+/* Light Mode 2.0 additional parity */
+body.theme-light .sync-window .sy-sheet {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}

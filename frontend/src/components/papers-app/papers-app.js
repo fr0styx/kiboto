@@ -224,6 +224,133 @@ function isOpen() {
   return Boolean(document.getElementById(WIN_ID));
 }
 
+function isPhoneShell() {
+  return Boolean(document.body?.classList?.contains('phone-shell'));
+}
+
+function clearPhoneHeader() {
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(WIN_ID);
+}
+
+function openPapersViewsSheet() {
+  const selectTab = (tabId) => {
+    _tab = tabId;
+    _activeSavedViewId = '';
+    _savingView = false;
+    _sidebarOpen = false;
+    _inspectorOpen = false;
+    renderAll();
+    if (tabId === 'rules') void loadRules();
+    else if (tabId === 'summary') void loadSummary();
+    else if (tabId === 'mail') void loadMail();
+    else void loadList();
+  };
+  const items = [
+    {
+      id: 'ppr-inbox',
+      label: t('ppr.tab_inbox', 'Inbox'),
+      subtitle: _counts.inbox ? String(_counts.inbox) : '',
+      iconHref: '#i-papers',
+      onClick: () => selectTab('inbox'),
+    },
+    {
+      id: 'ppr-filed',
+      label: t('ppr.tab_filed', 'Filed'),
+      subtitle: _counts.filed ? String(_counts.filed) : '',
+      iconHref: '#i-storage',
+      onClick: () => selectTab('filed'),
+    },
+    {
+      id: 'ppr-expiring',
+      label: t('ppr.tab_expiring', 'Expiring soon'),
+      subtitle: _counts.expiring ? String(_counts.expiring) : '',
+      iconHref: '#i-clock',
+      onClick: () => selectTab('expiring'),
+    },
+    {
+      id: 'ppr-summary',
+      label: t('ppr.tab_summary', 'Summary'),
+      iconHref: '#i-activity',
+      onClick: () => selectTab('summary'),
+    },
+    {
+      id: 'ppr-rules',
+      label: t('ppr.nav_rules', 'Rules'),
+      iconHref: '#i-sliders',
+      onClick: () => selectTab('rules'),
+    },
+  ];
+  if (canOpen('papers', currentUser())) {
+    items.push({
+      id: 'ppr-mail',
+      label: t('ppr.nav_mail', 'From e-mail'),
+      iconHref: '#i-globe',
+      onClick: () => selectTab('mail'),
+    });
+  }
+  void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
+    openMobileSheet({ title: t('ppr.nav_label', 'Papers views'), items });
+  });
+}
+
+function syncPhoneHeader() {
+  const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
+  const win = document.getElementById(WIN_ID);
+  if (!ps?.setHeader || !isPhoneShell() || !win || !win.classList.contains('open')) return;
+  if (_inspectorOpen) {
+    const p = activePaper();
+    const title = p ? String(p.title || p.original_filename || appTitle()) : currentHeading();
+    ps.setHeader({
+      pageId: WIN_ID,
+      title,
+      onBack: () => /** @type {any} */ (win).pageBack?.(),
+      primaryAction: p
+        ? {
+            label: t('ppr.preview_btn', 'Preview'),
+            onClick: () => {
+              const link = /** @type {HTMLAnchorElement | null} */ (
+                win.querySelector('.ppr-sheet-actions a[data-ppr-signed-path]')
+              );
+              if (link) link.click();
+            },
+          }
+        : null,
+      actions: [],
+    });
+    return;
+  }
+  if (_sidebarOpen) {
+    ps.setHeader({
+      pageId: WIN_ID,
+      title: t('ppr.nav_label', 'Papers views'),
+      onBack: () => /** @type {any} */ (win).pageBack?.(),
+      actions: [],
+    });
+    return;
+  }
+  ps.setHeader({
+    pageId: WIN_ID,
+    title: currentHeading(),
+    onTitleClick: () => openPapersViewsSheet(),
+    titleAriaLabel: t('ppr.nav_label', 'Papers views'),
+    onBack: null,
+    actions: [
+      {
+        id: 'ppr-views',
+        iconHref: '#i-papers',
+        ariaLabel: t('ppr.menu_toggle', 'Folders and views'),
+        onClick: () => openPapersViewsSheet(),
+      },
+      {
+        id: 'ppr-upload',
+        iconHref: '#i-plus',
+        ariaLabel: t('ppr.upload_btn', 'Add paper'),
+        onClick: () => /** @type {HTMLInputElement | null} */ (document.getElementById('ppr-upload-file'))?.click(),
+      },
+    ],
+  });
+}
+
 function catLabel(cat) {
   const key = CAT_KEY_MAP[cat];
   if (key) return t(key, cat);
@@ -3214,6 +3341,7 @@ function renderAll() {
   renderBanners();
   renderList();
   renderDetail();
+  syncPhoneHeader();
 }
 
 function wireEvents(win) {
@@ -3234,6 +3362,7 @@ function wireEvents(win) {
 
     const wact = target.closest('[data-pprw]')?.getAttribute('data-pprw');
     if (wact === 'min') {
+      clearPhoneHeader();
       const d = dm();
       if (d?.minimize) d.minimize(DOCK_ID);
       else win.classList.add('window-minimized');
@@ -3855,6 +3984,21 @@ function ensureWindow() {
   const mainEl = /** @type {HTMLElement | null} */ (win.querySelector('.ppr-main'));
   // the papers list is its own compact rows on a phone (board PapersPhone); other tables become cards
   if (mainEl) _stopCardTables = attachMobileCardTables(mainEl, 'table.kb-datatable:not(.ppr-table)');
+  /** @type {any} */ (win).pageBack = () => {
+    if (_sidebarOpen) {
+      _sidebarOpen = false;
+      syncWindowClasses();
+      syncPhoneHeader();
+      return true;
+    }
+    if (_inspectorOpen) {
+      _inspectorOpen = false;
+      syncWindowClasses();
+      syncPhoneHeader();
+      return true;
+    }
+    return false;
+  };
   wireEvents(win);
   return win;
 }
@@ -3873,10 +4017,12 @@ function showWindow() {
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
+  syncPhoneHeader();
   return win;
 }
 
 export function closePapersApp() {
+  clearPhoneHeader();
   if (_searchTimer) {
     clearTimeout(_searchTimer);
     _searchTimer = null;
