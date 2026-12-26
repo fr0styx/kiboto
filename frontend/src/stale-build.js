@@ -86,6 +86,7 @@ export function offerReload(win = window) {
       bOk.textContent = okText;
       bOk.onclick = () => win.location.reload();
       row.append(bCancel, bOk);
+      dlg.addEventListener('close', () => dlg.remove());
       dlg.append(h, pEl, row);
       doc.body.appendChild(dlg);
       dlg.showModal?.();

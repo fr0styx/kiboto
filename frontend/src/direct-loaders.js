@@ -61,11 +61,18 @@ export function initDriveHealthLazy() {
 }
 
 let _folderBrowserMod = null;
+let _folderBrowserReady = false;
 function loadFolderBrowser() {
-  _folderBrowserMod ||= import('./folder-browser.js').catch((err) => {
-    _folderBrowserMod = null;
-    throw err;
-  });
+  _folderBrowserMod ||= import('./folder-browser.js').then(
+    (m) => {
+      _folderBrowserReady = true;
+      return m;
+    },
+    (err) => {
+      _folderBrowserMod = null;
+      throw err;
+    }
+  );
   return _folderBrowserMod;
 }
 
@@ -80,7 +87,7 @@ export function initFolderBrowserLazy() {
   document.addEventListener('click', (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
     if (!target?.closest?.('#btn-browse-dst')) return;
-    if (_folderBrowserMod) return; // module's own delegated listener handles it once loaded
+    if (_folderBrowserReady) return; // module's own delegated listener handles it once loaded
     e.preventDefault();
     const field = /** @type {HTMLInputElement | null} */ (document.getElementById('btn-copy-dst'));
     const home = String(/** @type {any} */ (window)._fmHome || '');
@@ -91,11 +98,18 @@ export function initFolderBrowserLazy() {
 }
 
 let _modalsMod = null;
+let _modalsReady = false;
 function loadModals() {
-  _modalsMod ||= import('./modals.js').catch((err) => {
-    _modalsMod = null;
-    throw err;
-  });
+  _modalsMod ||= import('./modals.js').then(
+    (m) => {
+      _modalsReady = true;
+      return m;
+    },
+    (err) => {
+      _modalsMod = null;
+      throw err;
+    }
+  );
   return _modalsMod;
 }
 
@@ -114,14 +128,14 @@ export function initModalsLazy() {
     },
   });
   KibotoEventBus.addEventListener('modal:metric:open', (e) => {
-    if (_modalsMod) return; // modals.js binds its own listener once loaded
+    if (_modalsReady) return; // modals.js binds its own listener once loaded
     const detail = /** @type {CustomEvent} */ (e).detail;
     loadModals()
       .then((m) => m.openMetricModal(detail))
       .catch(() => {});
   });
   KibotoEventBus.addEventListener('modal:event-detail:open', (e) => {
-    if (_modalsMod) return; // modals.js binds its own listener once loaded
+    if (_modalsReady) return; // modals.js binds its own listener once loaded
     const detail = /** @type {CustomEvent} */ (e).detail;
     loadModals()
       .then((m) => m.openEventDetailModal(detail))

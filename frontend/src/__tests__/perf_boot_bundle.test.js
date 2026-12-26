@@ -259,4 +259,107 @@ describe('Wave 2 NBR: Boot JS & HTML slimming lazy loaders', () => {
     expect(cb).toHaveBeenCalledTimes(1);
     document.body.innerHTML = '';
   });
+
+  it('readIndexHtml helper inlines all 8 deferred modal, console, and menu templates', async () => {
+    const { readIndexHtml } = await import('./helpers/read-index-html.js');
+    const full = readIndexHtml();
+    for (const id of [
+      'id="screen"',
+      'id="console-modal-overlay"',
+      'id="diagnostics-preview-modal-overlay"',
+      'id="event-detail-modal-overlay"',
+      'id="fan-preset-modal-overlay"',
+      'id="folder-browser-modal"',
+      'id="modal-reset-password"',
+      'id="modal-setup-2fa"',
+      'id="modal-new-cloud-remote"',
+      'id="desktop-context-menu"',
+      'id="widget-context-menu"',
+    ]) {
+      expect(full).toContain(id);
+    }
+  });
+
+  it('openConsoleWindow returns a Promise when injecting console-window.html lazily and emits console:dom-ready', async () => {
+    document.body.innerHTML = '<template id="console-window-slot"></template>';
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const readySpy = vi.fn();
+    const off = KibotoEventBus.on('console:dom-ready', readySpy);
+    const regSpy = vi.fn();
+    const restoreSpy = vi.fn();
+    window.DockManager = { windows: {}, register: regSpy, restore: restoreSpy };
+    try {
+      const { openConsoleWindow } = await import('../components/dock/console-window.js');
+      const ret = openConsoleWindow();
+      expect(typeof ret?.then).toBe('function');
+      await ret;
+      const overlay = document.getElementById('console-modal-overlay');
+      expect(overlay).not.toBeNull();
+      expect(overlay.classList.contains('open')).toBe(true);
+      expect(regSpy).toHaveBeenCalledWith('console', overlay, '#i-screen', expect.any(String), false);
+      expect(readySpy).toHaveBeenCalledTimes(1);
+    } finally {
+      off?.();
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('first-click openMetricModal uses state.latestStats before any post-load stats_tick arrives', async () => {
+    document.body.innerHTML = '<template id="smart-modal-slot"></template>';
+    const { state } = await import('../state.js');
+    const prevStats = state.latestStats;
+    state.latestStats = {
+      cpu: { temp: 47, util: 22, model: 'Test CPU', cores: 8 },
+      mem: { used_gb: 8, total_gb: 32, pct: 25 },
+      storage: { used: '1 TB', total: '4 TB', pct: 25 },
+      disks: [],
+      fans: [],
+      ip: '192.168.1.50',
+      net: { tx: '1 MB/s', rx: '2 MB/s' },
+    };
+    try {
+      const { openMetricModal, closeSmartModal } = await import('../modals.js');
+      openMetricModal('cpu');
+      await vi.waitFor(() => {
+        const overlay = document.getElementById('smart-modal-overlay');
+        expect(overlay).not.toBeNull();
+        expect(overlay.classList.contains('open')).toBe(true);
+      });
+      expect(document.getElementById('smart-meta-model')?.textContent).toBe('47°C');
+      closeSmartModal();
+    } finally {
+      state.latestStats = prevStats;
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('empty-desktop right-click with #desktop-menus-slot does not open legacy #desktop-ctx-menu fallback', async () => {
+    document.body.innerHTML = '<div id="desktop-icons-container"></div><template id="desktop-menus-slot"></template>';
+    const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
+    initDraggableDesktopIcons();
+    const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 120 });
+    document.body.dispatchEvent(ev);
+    const fallback = document.getElementById('desktop-ctx-menu');
+    expect(!fallback || fallback.style.display === 'none' || fallback.style.display === '').toBe(true);
+    document.body.innerHTML = '';
+  });
+
+  it('lasso-lazy clears desktop-icon selection synchronously on quick empty-desktop pointerdown', async () => {
+    document.body.className = '';
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    document.body.innerHTML =
+      '<div id="stage"></div><div class="chassis-hero-box desktop-icon-selected" id="ic1"></div>';
+    document._desktopLassoInitialized = false;
+    const { initDesktopLasso } = await import('../components/dock/lasso-lazy.js');
+    initDesktopLasso();
+    document
+      .getElementById('stage')
+      .dispatchEvent(
+        new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 50, clientY: 50 })
+      );
+    document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    expect(document.getElementById('ic1')?.classList.contains('desktop-icon-selected')).toBe(false);
+    document.body.innerHTML = '';
+  });
 });

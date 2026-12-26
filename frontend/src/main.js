@@ -143,7 +143,7 @@ function bootPhoneShell() {
     else if (typeof mq.addListener === 'function') mq.addListener(onChange);
   }
 }
-import { warmPhoneApps } from './components/start/start-button.js';
+import { setStartPrefetcher, warmPhoneApps } from './components/start/start-button.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
 import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu, before its dialog loads
 import { installWindowFocus } from './window-focus.js';
@@ -229,10 +229,17 @@ let _dashboardClicksReady = false;
 let _widgetsReady = false;
 
 function ensureDashboardClicks() {
-  if (_dashboardClicksReady) return;
+  if (_dashboardClicksReady || !document.getElementById('screen')) return;
   _dashboardClicksReady = true;
   initDashboardClicks();
 }
+
+KibotoEventBus.on('console:dom-ready', () => {
+  ensureDashboardClicks();
+  applyLcdTheme(state.lcdTheme, state.lcdCustomAccent, state.lcdTextClarity);
+  applyDashboardLayout();
+  if (state.latestStats) applyStats(state.latestStats);
+});
 
 function ensureWidgets() {
   if (_widgetsReady) return;
@@ -564,6 +571,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const textsReady = initI18n();
   whenTextsReady(textsReady.then(textsComplete)); // windows build their markup once the whole language is in
   setFallbackPrefetch(prefetchKnownApp);
+  setStartPrefetcher(prefetchWindow);
   initDockSystem();
   // Dialog chrome (~10 KB) loads on the first modal/dialog added to the page or at idle
   let _dialogChromeLoaded = false;
@@ -765,6 +773,7 @@ document.addEventListener('DOMContentLoaded', () => {
         )
       ) {
         e.preventDefault();
+        e.stopPropagation();
       }
       loadContextMenu(e);
     };

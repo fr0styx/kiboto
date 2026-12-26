@@ -3,6 +3,7 @@ import { eventLook } from './event-level.js';
 import { agoText, eventView } from './event-view.js';
 import { eventPlace } from './event-view.js';
 import { KibotoEventBus } from './event-bus.js';
+import { state } from './state.js';
 import { DockManager, bringToFront, makeDraggable } from './components/dock.js';
 import { copyText, trapFocus } from './utils.js';
 import { applyTranslations, t } from './i18n.js';
@@ -40,22 +41,23 @@ export function ensureSmartDom() {
     bindSmartDialog();
     return Promise.resolve();
   }
-  _smartDom ||= import('./windows/smart-dialog.html?raw')
-    .then(({ default: markup }) => {
-      if (!document.getElementById('smart-modal-overlay')) {
-        const slot = document.getElementById('smart-modal-slot');
-        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
-        else document.body.insertAdjacentHTML('beforeend', markup);
-        slot?.remove();
-      }
-      applyTranslations(document.getElementById('smart-modal-overlay') || document);
-      bindSmartDialog();
-    })
-    .catch((err) => {
+  _smartDom ||= import('./windows/smart-dialog.html?raw').then(
+    ({ default: markup }) => markup,
+    (err) => {
       _smartDom = null;
       throw err;
-    });
-  return _smartDom;
+    }
+  );
+  return _smartDom.then((markup) => {
+    if (!document.getElementById('smart-modal-overlay')) {
+      const slot = document.getElementById('smart-modal-slot');
+      if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+      else document.body.insertAdjacentHTML('beforeend', markup);
+      slot?.remove();
+      applyTranslations(document.getElementById('smart-modal-overlay') || document);
+    }
+    bindSmartDialog();
+  });
 }
 
 function bindSmartDialog() {
@@ -173,22 +175,23 @@ export function ensureEventDetailDom() {
     bindEventDetailDialog();
     return Promise.resolve();
   }
-  _eventDetailDom ||= import('./windows/event-detail.html?raw')
-    .then(({ default: markup }) => {
-      if (!document.getElementById('event-detail-modal-overlay')) {
-        const slot = document.getElementById('event-detail-slot');
-        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
-        else document.body.insertAdjacentHTML('beforeend', markup);
-        slot?.remove();
-      }
-      applyTranslations(document.getElementById('event-detail-modal-overlay') || document);
-      bindEventDetailDialog();
-    })
-    .catch((err) => {
+  _eventDetailDom ||= import('./windows/event-detail.html?raw').then(
+    ({ default: markup }) => markup,
+    (err) => {
       _eventDetailDom = null;
       throw err;
-    });
-  return _eventDetailDom;
+    }
+  );
+  return _eventDetailDom.then((markup) => {
+    if (!document.getElementById('event-detail-modal-overlay')) {
+      const slot = document.getElementById('event-detail-slot');
+      if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+      else document.body.insertAdjacentHTML('beforeend', markup);
+      slot?.remove();
+      applyTranslations(document.getElementById('event-detail-modal-overlay') || document);
+    }
+    bindEventDetailDialog();
+  });
 }
 
 export function initModals() {
@@ -205,7 +208,7 @@ if (document.readyState === 'loading') {
 let _smartFetchController = null;
 
 function updateMetricModalLive() {
-  const s = _latestStats;
+  const s = _latestStats || state.latestStats;
   if (!smartOverlay || !smartOverlay.classList.contains('open') || !s || !activeModalType) return;
 
   if (activeModalType === 'storage') {
@@ -258,7 +261,7 @@ function updateMetricModalLive() {
 }
 
 export function openMetricModal(type) {
-  const s = _latestStats;
+  const s = _latestStats || state.latestStats;
   if (!s) return;
   if (!document.getElementById('smart-modal-overlay')) {
     ensureSmartDom()

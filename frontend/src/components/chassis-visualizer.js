@@ -2875,21 +2875,22 @@ export function resetRemoteProvidersForTesting() {
 let _cloudRemoteDom = null;
 function ensureCloudRemoteDom() {
   if (document.getElementById('modal-new-cloud-remote')) return Promise.resolve();
-  _cloudRemoteDom ||= import('../windows/cloud-remote.html?raw')
-    .then(({ default: markup }) => {
-      if (!document.getElementById('modal-new-cloud-remote')) {
-        const slot = document.getElementById('cloud-remote-slot');
-        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
-        else document.body.insertAdjacentHTML('beforeend', markup);
-        slot?.remove();
-      }
-      applyTranslations(document.getElementById('modal-new-cloud-remote') || document);
-    })
-    .catch((err) => {
+  _cloudRemoteDom ||= import('../windows/cloud-remote.html?raw').then(
+    ({ default: markup }) => markup,
+    (err) => {
       _cloudRemoteDom = null;
       throw err;
-    });
-  return _cloudRemoteDom;
+    }
+  );
+  return _cloudRemoteDom.then((markup) => {
+    if (!document.getElementById('modal-new-cloud-remote')) {
+      const slot = document.getElementById('cloud-remote-slot');
+      if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+      else document.body.insertAdjacentHTML('beforeend', markup);
+      slot?.remove();
+      applyTranslations(document.getElementById('modal-new-cloud-remote') || document);
+    }
+  });
 }
 
 export async function openNewCloudRemoteModal(onSuccess) {

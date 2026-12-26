@@ -83,25 +83,26 @@ export function ensureUserDialogsDom() {
     bindUserModals();
     return Promise.resolve();
   }
-  _userDialogsDom ||= import('../windows/user-dialogs.html?raw')
-    .then(({ default: markup }) => {
-      if (!document.getElementById('modal-reset-password')) {
-        const slot = document.getElementById('user-dialogs-slot');
-        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
-        else document.body.insertAdjacentHTML('beforeend', markup);
-        slot?.remove();
-      }
+  _userDialogsDom ||= import('../windows/user-dialogs.html?raw').then(
+    ({ default: markup }) => markup,
+    (err) => {
+      _userDialogsDom = null;
+      throw err;
+    }
+  );
+  return _userDialogsDom.then((markup) => {
+    if (!document.getElementById('modal-reset-password')) {
+      const slot = document.getElementById('user-dialogs-slot');
+      if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+      else document.body.insertAdjacentHTML('beforeend', markup);
+      slot?.remove();
       for (const id of PERSON_DIALOGS) {
         const el = document.getElementById(id);
         if (el) applyTranslations(el);
       }
-      bindUserModals();
-    })
-    .catch((err) => {
-      _userDialogsDom = null;
-      throw err;
-    });
-  return _userDialogsDom;
+    }
+    bindUserModals();
+  });
 }
 
 export function initUsersManagement() {
@@ -172,14 +173,16 @@ function bindUsersPane() {
 
 function bindUserModals() {
   // Close modals via buttons
-  document.querySelectorAll('.modal-close-btn').forEach((btn) => {
-    btn.onclick = (e) => {
-      const modal =
-        /** @type {HTMLElement} */ (e.target).closest('.smart-modal-backdrop') ||
-        /** @type {HTMLElement} */ (e.target).closest('.os-modal');
-      if (modal) closeModal(modal);
-    };
-  });
+  document
+    .querySelectorAll('#modal-reset-password .modal-close-btn, #modal-setup-2fa .modal-close-btn')
+    .forEach((btn) => {
+      btn.onclick = (e) => {
+        const modal =
+          /** @type {HTMLElement} */ (e.target).closest('.smart-modal-backdrop') ||
+          /** @type {HTMLElement} */ (e.target).closest('.os-modal');
+        if (modal) closeModal(modal);
+      };
+    });
 
   // Close modals on clicking outer backdrop
   PERSON_DIALOGS.forEach((id) => {
@@ -418,10 +421,9 @@ export function openPerson(user) {
 export function showResetPasswordModal(userId, username) {
   const modal = document.getElementById('modal-reset-password');
   if (!modal) {
-    ensureUserDialogsDom()
+    return ensureUserDialogsDom()
       .then(() => showResetPasswordModal(userId, username))
       .catch(() => {});
-    return;
   }
   openModal(modal);
   document.getElementById('reset-pwd-username').textContent = `@${username}`;

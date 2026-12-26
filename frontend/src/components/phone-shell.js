@@ -18,17 +18,17 @@ import {
   syncShellDataset,
 } from '../device.js';
 import { api } from '../api.js';
+import { state } from '../state.js';
 // the status box is drawn by the Overview's own code, loaded when a box is drawn (SET-12)
 const overview = () => import('./management/overview.js');
 import { announceChange } from '../a11y.js';
 import { canOpen, currentUser, hideUnusable } from '../route-access.js';
 import { formatFixed, formatSizeWords } from '../format.js';
 import { readHints } from '../boot-hints.js';
-import { getPhonePinnedApps, openPhoneApps, setStartPrefetcher, warmPhoneApps } from './start/start-button.js';
+import { getPhonePinnedApps, openPhoneApps, warmPhoneApps } from './start/start-button.js';
 import { triggerHaptic } from '../haptics.js';
 import { prefetchWindow } from '../lazy-windows.js';
 
-setStartPrefetcher(prefetchWindow);
 import { prefetchManagementSection } from '../management-dom.js';
 
 const PAGE_SELECTOR =
@@ -1252,6 +1252,7 @@ export function enablePhoneShell(on) {
   });
   unwatch = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden', 'open'], onRecords: onDomRecords });
   sync();
+  if (state.latestStats) updateStatus(state.latestStats);
   refreshHealth(true);
 }
 

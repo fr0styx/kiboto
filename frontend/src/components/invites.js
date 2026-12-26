@@ -1,3 +1,4 @@
+import '../error-text.js';
 /**
  * Invite links (Batch 6): administrators create them in Users; the invited person opens
  * /#/invite/<token> while signed out, picks a username and password, and signs in.

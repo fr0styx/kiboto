@@ -35,10 +35,9 @@ export function openConsoleWindow() {
   const consoleOverlay = document.getElementById('console-modal-overlay');
   const consoleModal = document.getElementById('console-window');
   if (!consoleOverlay || !consoleModal) {
-    ensureConsoleDom(bindConsoleWindow)
+    return ensureConsoleDom(bindConsoleWindow)
       .then(() => openConsoleWindow())
       .catch(() => {});
-    return;
   }
   bindConsoleWindow();
   if (consoleOverlay) {

@@ -28,19 +28,30 @@ export function initDesktopLasso() {
       _lassoMod.startDesktopLasso(e);
       return;
     }
+    // Always clear selection synchronously on empty-desktop press, even if pointerup arrives before lasso.js loads
+    document.querySelectorAll('.desktop-icon-selected').forEach((el) => el.classList.remove('desktop-icon-selected'));
     let released = false;
-    const onUp = () => {
+    const onCancel = () => {
       released = true;
     };
-    document.addEventListener('pointerup', onUp, { once: true });
-    document.addEventListener('pointercancel', onUp, { once: true });
+    const unbind = () => {
+      document.removeEventListener('pointerup', onCancel);
+      document.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onCancel);
+      window.removeEventListener('contextmenu', onCancel);
+    };
+    document.addEventListener('pointerup', onCancel, { once: true });
+    document.addEventListener('pointercancel', onCancel, { once: true });
+    window.addEventListener('blur', onCancel, { once: true });
+    window.addEventListener('contextmenu', onCancel, { once: true });
     import('./lasso.js')
       .then((m) => {
         _lassoMod = m;
-        document.removeEventListener('pointerup', onUp);
-        document.removeEventListener('pointercancel', onUp);
+        unbind();
         if (!released) m.startDesktopLasso(e);
       })
-      .catch(() => {});
+      .catch(() => {
+        unbind();
+      });
   });
 }

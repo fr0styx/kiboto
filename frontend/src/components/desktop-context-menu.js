@@ -25,22 +25,23 @@ let _desktopMenusDom = null;
 
 export function ensureDesktopMenusDom() {
   if (document.getElementById('desktop-context-menu')) return Promise.resolve();
-  _desktopMenusDom ||= import('../windows/desktop-menus.html?raw')
-    .then(({ default: markup }) => {
-      if (!document.getElementById('desktop-context-menu')) {
-        const slot = document.getElementById('desktop-menus-slot');
-        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
-        else document.body.insertAdjacentHTML('beforeend', markup);
-        slot?.remove();
-      }
-      applyTranslations(document.getElementById('desktop-context-menu') || document);
-      applyTranslations(document.getElementById('widget-context-menu') || document);
-    })
-    .catch((err) => {
+  _desktopMenusDom ||= import('../windows/desktop-menus.html?raw').then(
+    ({ default: markup }) => markup,
+    (err) => {
       _desktopMenusDom = null;
       throw err;
-    });
-  return _desktopMenusDom;
+    }
+  );
+  return _desktopMenusDom.then((markup) => {
+    if (!document.getElementById('desktop-context-menu')) {
+      const slot = document.getElementById('desktop-menus-slot');
+      if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+      else document.body.insertAdjacentHTML('beforeend', markup);
+      slot?.remove();
+      applyTranslations(document.getElementById('desktop-context-menu') || document);
+      applyTranslations(document.getElementById('widget-context-menu') || document);
+    }
+  });
 }
 
 export function initDesktopContextMenu() {

@@ -754,22 +754,23 @@ export function ensureDiagnosticsPreviewDom() {
     bindDiagnosticsPreviewModal();
     return Promise.resolve();
   }
-  _diagPreviewDom ||= import('../../windows/diagnostics-preview.html?raw')
-    .then(({ default: markup }) => {
-      if (!document.getElementById('diagnostics-preview-modal-overlay')) {
-        const slot = document.getElementById('diagnostics-preview-slot');
-        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
-        else document.body.insertAdjacentHTML('beforeend', markup);
-        slot?.remove();
-      }
-      applyTranslations(document.getElementById('diagnostics-preview-modal-overlay') || document);
-      bindDiagnosticsPreviewModal();
-    })
-    .catch((err) => {
+  _diagPreviewDom ||= import('../../windows/diagnostics-preview.html?raw').then(
+    ({ default: markup }) => markup,
+    (err) => {
       _diagPreviewDom = null;
       throw err;
-    });
-  return _diagPreviewDom;
+    }
+  );
+  return _diagPreviewDom.then((markup) => {
+    if (!document.getElementById('diagnostics-preview-modal-overlay')) {
+      const slot = document.getElementById('diagnostics-preview-slot');
+      if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+      else document.body.insertAdjacentHTML('beforeend', markup);
+      slot?.remove();
+      applyTranslations(document.getElementById('diagnostics-preview-modal-overlay') || document);
+    }
+    bindDiagnosticsPreviewModal();
+  });
 }
 
 export function closeDiagnosticsPreviewModal() {

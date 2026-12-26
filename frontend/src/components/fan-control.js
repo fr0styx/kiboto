@@ -834,23 +834,24 @@ export function initFanControl() {
       bindFanPresetModals();
       return Promise.resolve();
     }
-    _fanPresetsDom ||= import('../windows/fan-presets.html?raw')
-      .then(({ default: markup }) => {
-        if (!document.getElementById('fan-preset-modal-overlay')) {
-          const slot = document.getElementById('fan-presets-slot');
-          if (slot) slot.insertAdjacentHTML('beforebegin', markup);
-          else document.body.insertAdjacentHTML('beforeend', markup);
-          slot?.remove();
-        }
-        applyTranslations(document.getElementById('fan-preset-modal-overlay') || document);
-        applyTranslations(document.getElementById('fan-preset-delete-overlay') || document);
-        bindFanPresetModals();
-      })
-      .catch((err) => {
+    _fanPresetsDom ||= import('../windows/fan-presets.html?raw').then(
+      ({ default: markup }) => markup,
+      (err) => {
         _fanPresetsDom = null;
         throw err;
-      });
-    return _fanPresetsDom;
+      }
+    );
+    return _fanPresetsDom.then((markup) => {
+      if (!document.getElementById('fan-preset-modal-overlay')) {
+        const slot = document.getElementById('fan-presets-slot');
+        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+        else document.body.insertAdjacentHTML('beforeend', markup);
+        slot?.remove();
+        applyTranslations(document.getElementById('fan-preset-modal-overlay') || document);
+        applyTranslations(document.getElementById('fan-preset-delete-overlay') || document);
+      }
+      bindFanPresetModals();
+    });
   }
 
   bindFanPresetModals();

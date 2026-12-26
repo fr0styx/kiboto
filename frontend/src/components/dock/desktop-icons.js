@@ -438,8 +438,8 @@ export function initDraggableDesktopIcons() {
     }
 
     // Right-clicked on empty desktop space:
-    // If the unified desktop context menu element is present in the DOM, let desktop-context-menu.js handle it!
-    if (document.getElementById('desktop-context-menu')) {
+    // If the unified desktop context menu (or its lazy slot) is present, let desktop-context-menu.js handle it!
+    if (document.getElementById('desktop-context-menu') || document.getElementById('desktop-menus-slot')) {
       return;
     }
 

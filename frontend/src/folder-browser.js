@@ -16,22 +16,23 @@ export function ensureFolderBrowserDom() {
     initFolderBrowser();
     return Promise.resolve();
   }
-  _fbDom ||= import('./windows/folder-browser.html?raw')
-    .then(({ default: markup }) => {
-      if (!document.getElementById('folder-browser-modal')) {
-        const slot = document.getElementById('folder-browser-slot');
-        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
-        else document.body.insertAdjacentHTML('beforeend', markup);
-        slot?.remove();
-      }
-      applyTranslations(document.getElementById('folder-browser-modal') || document);
-      initFolderBrowser();
-    })
-    .catch((err) => {
+  _fbDom ||= import('./windows/folder-browser.html?raw').then(
+    ({ default: markup }) => markup,
+    (err) => {
       _fbDom = null;
       throw err;
-    });
-  return _fbDom;
+    }
+  );
+  return _fbDom.then((markup) => {
+    if (!document.getElementById('folder-browser-modal')) {
+      const slot = document.getElementById('folder-browser-slot');
+      if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+      else document.body.insertAdjacentHTML('beforeend', markup);
+      slot?.remove();
+      applyTranslations(document.getElementById('folder-browser-modal') || document);
+    }
+    initFolderBrowser();
+  });
 }
 
 export function openFolderBrowser(initialPath, onSelect = null) {
