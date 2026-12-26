@@ -20,6 +20,7 @@ vi.mock('../toast.js', () => ({
 }));
 
 const { KibotoEventBus } = await import('../event-bus.js');
+const { aboveWindows } = await import('../window-focus.js');
 const {
   animateWindowClose,
   animateWindowMinimize,
@@ -101,6 +102,7 @@ describe('UX Wave 1 Pod A — Window Motion, Drag/Resize, Snap, Dock & Desktop I
     DockManager.windows = {};
     DockManager.activeId = null;
     window.DockManager = DockManager;
+    DockManager.windowSession = windowSession;
     windowSession.resetForTesting();
     setWindowRestorationComplete(true);
     vi.clearAllMocks();
@@ -434,8 +436,10 @@ describe('UX Wave 1 Pod A — Window Motion, Drag/Resize, Snap, Dock & Desktop I
     const d2 = /** @type {HTMLElement} */ (document.getElementById('d2'));
     dock.getBoundingClientRect = () =>
       /** @type {DOMRect} */ ({ left: 100, top: 700, width: 200, height: 60, right: 300, bottom: 760 });
+    Object.defineProperty(d1, 'offsetParent', { value: dock, configurable: true });
     Object.defineProperty(d1, 'offsetLeft', { value: 10, configurable: true });
     Object.defineProperty(d1, 'offsetWidth', { value: 48, configurable: true });
+    Object.defineProperty(d2, 'offsetParent', { value: dock, configurable: true });
     Object.defineProperty(d2, 'offsetLeft', { value: 70, configurable: true });
     Object.defineProperty(d2, 'offsetWidth', { value: 48, configurable: true });
 
@@ -531,7 +535,9 @@ describe('UX Wave 1 Pod A — Window Motion, Drag/Resize, Snap, Dock & Desktop I
     expect(studioCss).toContain('will-change: transform;');
 
     const dockCss = readCss('16-dock.css');
+    expect(dockCss).toMatch(/\.os-dock\s*\{[^}]*position:\s*relative;/);
     expect(dockCss).toContain('.window-animating');
+    expect(dockCss).toContain('.window-closing');
     expect(dockCss).toContain('.dock-tracking');
     expect(dockCss).not.toContain('transform: scale(0.6) translateY(200px)');
 
@@ -544,15 +550,387 @@ describe('UX Wave 1 Pod A — Window Motion, Drag/Resize, Snap, Dock & Desktop I
     expect(snapCss).not.toMatch(/transition-property:[^;]*width/);
 
     const mgmtCss = readCss('19-management-window.css');
-    expect(mgmtCss).toContain('contain: layout style;');
+    expect(mgmtCss).toContain('contain: style;');
+    expect(mgmtCss).not.toContain('contain: layout');
     expect(mgmtCss).not.toMatch(/\.management-window\s*\{[^}]*transition:[^;]*box-shadow/);
 
     const mobCss = readCss('25-mobile-ergonomics.css');
-    expect(mobCss).toMatch(/\.os-window\s*\{[^}]*contain:\s*layout style;/);
+    expect(mobCss).toMatch(/\.os-window\s*\{[^}]*contain:\s*style;/);
+    expect(mobCss).not.toMatch(/\.os-window\s*\{[^}]*contain:\s*layout/);
     expect(mobCss).toMatch(/\.quicklook-modal\s*\{[^}]*transition-property:\s*transform,\s*opacity;/);
 
     const glassCss = readCss('35-glass-context-menu.css');
     expect(glassCss).toContain('.active-window:not(.dock-item)');
     expect(glassCss).toContain('transition: opacity 0.14s ease;');
+  });
+
+  it('Blocker 1: dock magnification & hover preview never double-count dockRect.left when offsetParent is .os-dock vs .os-dock-container', async () => {
+    document.body.innerHTML =
+      '<div id="os-dock-container"><div id="os-dock"><button class="dock-item" id="dc1" data-window-id="notes"></button><button class="dock-item" id="dc2" data-window-id="fm"></button></div></div>';
+    applyDockSettings('bottom', true, 1.5, 'medium', false, false);
+    const container = /** @type {HTMLElement} */ (document.getElementById('os-dock-container'));
+    const dock = /** @type {HTMLElement} */ (document.getElementById('os-dock'));
+    const dc1 = /** @type {HTMLElement} */ (document.getElementById('dc1'));
+    const dc2 = /** @type {HTMLElement} */ (document.getElementById('dc2'));
+
+    container.getBoundingClientRect = () =>
+      /** @type {DOMRect} */ ({ left: 0, top: 700, width: 1440, height: 60, right: 1440, bottom: 760 });
+    dock.getBoundingClientRect = () =>
+      /** @type {DOMRect} */ ({ left: 500, top: 700, width: 200, height: 60, right: 700, bottom: 760 });
+
+    // Case A: offsetParent === dockEl -> offsetLeft is relative to dock (10), true center = 500 + 10 + 24 = 534
+    Object.defineProperty(dc1, 'offsetParent', { value: dock, configurable: true });
+    Object.defineProperty(dc1, 'offsetLeft', { value: 10, configurable: true });
+    Object.defineProperty(dc1, 'offsetWidth', { value: 48, configurable: true });
+
+    // Case B: offsetParent === .os-dock-container -> offsetLeft already includes 500px dock offset (510), true center = 0 + 510 + 24 = 534
+    Object.defineProperty(dc2, 'offsetParent', { value: container, configurable: true });
+    Object.defineProperty(dc2, 'offsetLeft', { value: 510, configurable: true });
+    Object.defineProperty(dc2, 'offsetWidth', { value: 48, configurable: true });
+
+    initParabolicDockMagnification(dock);
+    dock.dispatchEvent(new MouseEvent('pointerenter', { bubbles: true }));
+    dock.dispatchEvent(new MouseEvent('pointermove', { clientX: 534, clientY: 724, bubbles: true }));
+    await nextRaf();
+
+    // Both items peak at 1.5x at clientX=534 (neither double-counted to 1034!)
+    expect(parseFloat(dc1.style.getPropertyValue('--dock-item-scale'))).toBeCloseTo(1.5, 2);
+    expect(parseFloat(dc2.style.getPropertyValue('--dock-item-scale'))).toBeCloseTo(1.5, 2);
+
+    // Hover preview also computes centerX=534 without double-counting when offsetParent === container
+    hydrateDockTooltipPreview(null, {
+      dockItem: dc2,
+      dockPos: 'bottom',
+      wasVisibleForItem: false,
+      id: 'fm',
+      isRunning: false,
+      isMinimized: true,
+      title: 'Files',
+      icon: '#i-folder',
+      DockManager,
+      KNOWN_APPS: {},
+      hideDockTooltip: vi.fn(),
+      cancelHide: vi.fn(),
+      bringToFront: vi.fn(),
+      bellEvents: () => [],
+      isEventChecked: () => false,
+      eventView: (e) => e,
+      formatTime: () => '',
+    });
+    const tooltip = /** @type {HTMLElement} */ (document.getElementById('dock-hover-tooltip'));
+    const tipX = parseInt(tooltip.style.getPropertyValue('--tip-x'), 10);
+    // Centered around 534 with default width 280 -> 534 - 140 = 394 (NOT ~894)
+    expect(tipX).toBe(394);
+  });
+
+  it('Blocker 2: dock hover preview populates preview content BEFORE measuring tooltip.offsetHeight for --tip-y', () => {
+    document.body.innerHTML =
+      '<div id="os-dock"><button class="dock-item" data-window-id="home"></button></div><div id="dock-hover-tooltip" class="dock-hover-tooltip"></div>';
+    const dock = /** @type {HTMLElement} */ (document.getElementById('os-dock'));
+    const dockItem = /** @type {HTMLElement} */ (document.querySelector('[data-window-id="home"]'));
+    const tooltip = /** @type {HTMLElement} */ (document.getElementById('dock-hover-tooltip'));
+
+    dock.getBoundingClientRect = () =>
+      /** @type {DOMRect} */ ({ left: 400, top: 800, width: 300, height: 60, right: 700, bottom: 860 });
+    dockItem.getBoundingClientRect = () =>
+      /** @type {DOMRect} */ ({ left: 420, top: 806, width: 48, height: 48, right: 468, bottom: 854 });
+
+    // Height is 60 when preview content is empty, 240 once preview content has been inserted
+    Object.defineProperty(tooltip, 'offsetHeight', {
+      configurable: true,
+      get() {
+        const preview = tooltip.querySelector('#dock-tooltip-preview-content');
+        return preview && preview.childElementCount > 0 ? 240 : 60;
+      },
+    });
+    Object.defineProperty(tooltip, 'offsetWidth', { configurable: true, get: () => 280 });
+
+    hydrateDockTooltipPreview(tooltip, {
+      dockItem,
+      dockPos: 'bottom',
+      wasVisibleForItem: false,
+      id: 'home',
+      isRunning: true,
+      isMinimized: false,
+      title: 'Home',
+      icon: '#i-globe',
+      DockManager,
+      KNOWN_APPS: {},
+      hideDockTooltip: vi.fn(),
+      cancelHide: vi.fn(),
+      bringToFront: vi.fn(),
+      bellEvents: () => [],
+      isEventChecked: () => false,
+      eventView: (e) => e,
+      formatTime: () => '',
+    });
+
+    // Expected: dockRect.top (800) - populated tooltipH (240) - 14 = 546 (NOT 800 - 60 - 14 = 726)
+    expect(tooltip.style.getPropertyValue('--tip-y')).toBe('546px');
+  });
+
+  it('Blocker 3: native CSS resize ignores corner buttons, cleans up on mouseup & buttons===0, and compact swipe cleans up on blur', () => {
+    const win = document.createElement('div');
+    win.id = 'corner-guard-window';
+    win.className = 'os-window';
+    const header = document.createElement('div');
+    const cornerBtn = document.createElement('button');
+    cornerBtn.textContent = 'Save';
+    win.append(header, cornerBtn);
+    document.body.appendChild(win);
+    win.getBoundingClientRect = () =>
+      /** @type {DOMRect} */ ({ left: 100, top: 100, width: 500, height: 400, right: 600, bottom: 500 });
+
+    // Clicking a button in bottom-right 28x28 corner must NOT activate resize
+    handleWindowActivation({ target: cornerBtn, button: 0, clientX: 590, clientY: 490 });
+    expect(win.classList.contains('window-resizing')).toBe(false);
+    expect(document.body.classList.contains('kb-window-interacting')).toBe(false);
+
+    // Native resize cleaned up by mouseup (when Chromium swallows pointerup)
+    handleWindowActivation({ target: win, button: 0, clientX: 590, clientY: 490 });
+    expect(win.classList.contains('window-resizing')).toBe(true);
+    expect(document.body.classList.contains('kb-window-interacting')).toBe(true);
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    expect(win.classList.contains('window-resizing')).toBe(false);
+    expect(document.body.classList.contains('kb-window-interacting')).toBe(false);
+
+    // Native resize cleaned up by pointermove with buttons === 0
+    handleWindowActivation({ target: win, button: 0, clientX: 592, clientY: 492 });
+    expect(win.classList.contains('window-resizing')).toBe(true);
+    window.dispatchEvent(ptr('pointermove', 610, 510, { buttons: 0 }));
+    expect(win.classList.contains('window-resizing')).toBe(false);
+    expect(document.body.classList.contains('kb-window-interacting')).toBe(false);
+
+    // Compact swipe-to-dismiss cleans up on window blur
+    const origW = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    try {
+      makeDraggable(win, header, 'corner-guard');
+      header.dispatchEvent(ptr('pointerdown', 180, 110, { pointerType: 'touch' }));
+      expect(win.classList.contains('window-dragging')).toBe(true);
+      expect(document.body.classList.contains('kb-window-interacting')).toBe(true);
+
+      window.dispatchEvent(new Event('blur'));
+      expect(win.classList.contains('window-dragging')).toBe(false);
+      expect(document.body.classList.contains('kb-window-interacting')).toBe(false);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: origW, configurable: true });
+    }
+  });
+
+  it('Blocker 4: desktop icon touch long-press attaches non-passive touchmove dynamically during gesture and detaches on end', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = `
+      <div id="desktop-icons-container">
+        <div id="rb-desktop-icon" class="chassis-hero-box chassis-desktop-icon" style="left:24px; top:77px; width:136px; height:92px;">Trash</div>
+      </div>
+    `;
+    const icon = /** @type {HTMLElement} */ (document.getElementById('rb-desktop-icon'));
+    const addSpy = vi.spyOn(icon, 'addEventListener');
+    initDraggableDesktopIcons();
+    // Resting icon has zero permanent non-passive touchmove listeners
+    expect(addSpy.mock.calls.filter(([ev]) => ev === 'touchmove')).toHaveLength(0);
+
+    // Touch pointerdown attaches dynamic { passive: false } touchmove
+    icon.dispatchEvent(ptr('pointerdown', 50, 100, { pointerType: 'touch' }));
+    expect(
+      addSpy.mock.calls.filter(
+        ([ev, , opts]) => ev === 'touchmove' && typeof opts === 'object' && opts?.passive === false
+      )
+    ).toHaveLength(1);
+
+    // Before 450ms long press: touchmove does not preventDefault (normal scroll still works)
+    const earlyTouch = new Event('touchmove', { bubbles: true, cancelable: true });
+    icon.dispatchEvent(earlyTouch);
+    expect(earlyTouch.defaultPrevented).toBe(false);
+
+    // After 450ms hold: picked up, touchmove prevents scroll so drag succeeds
+    vi.advanceTimersByTime(460);
+    expect(icon.classList.contains('dragging')).toBe(true);
+    const activeTouch = new Event('touchmove', { bubbles: true, cancelable: true });
+    icon.dispatchEvent(activeTouch);
+    expect(activeTouch.defaultPrevented).toBe(true);
+
+    // On pointerup: dynamic touchmove listener is removed
+    document.dispatchEvent(ptr('pointerup', 50, 100, { pointerType: 'touch' }));
+    const afterTouch = new Event('touchmove', { bubbles: true, cancelable: true });
+    icon.dispatchEvent(afterTouch);
+    expect(afterTouch.defaultPrevented).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('Blocker 6: animateWindowRectFLIP maps all 4 corners of newRect to oldRect within 1px for both empty and translate(-50%,-50%) scale(S) finalTf', () => {
+    const waapi = stubAnimate();
+    try {
+      const applyTransformList = (pt, origin, tfStr, boxW, boxH) => {
+        const ops = [...tfStr.matchAll(/(translate3d|translate|scale)\(([^)]+)\)/g)];
+        let x = pt.x - origin.x;
+        let y = pt.y - origin.y;
+        // CSS applies transform functions right-to-left
+        for (let i = ops.length - 1; i >= 0; i--) {
+          const [, fn, rawArgs] = ops[i];
+          const args = rawArgs.split(',').map((a) => a.trim());
+          if (fn === 'scale') {
+            const sx = parseFloat(args[0]);
+            const sy = args[1] !== undefined ? parseFloat(args[1]) : sx;
+            x *= sx;
+            y *= sy;
+          } else {
+            const parseCoord = (v, dim) => (v.endsWith('%') ? (parseFloat(v) / 100) * dim : parseFloat(v));
+            x += parseCoord(args[0], boxW);
+            y += parseCoord(args[1] || '0', boxH);
+          }
+        }
+        return { x: x + origin.x, y: y + origin.y };
+      };
+
+      const checkCorners = (fromTf, origin, layoutBox, expectedOldRect) => {
+        const layoutCorners = [
+          { x: layoutBox.left, y: layoutBox.top },
+          { x: layoutBox.left + layoutBox.width, y: layoutBox.top },
+          { x: layoutBox.left, y: layoutBox.top + layoutBox.height },
+          { x: layoutBox.left + layoutBox.width, y: layoutBox.top + layoutBox.height },
+        ];
+        const mapped = layoutCorners.map((c) =>
+          applyTransformList(c, origin, fromTf, layoutBox.width, layoutBox.height)
+        );
+        const minX = Math.min(...mapped.map((p) => p.x));
+        const maxX = Math.max(...mapped.map((p) => p.x));
+        const minY = Math.min(...mapped.map((p) => p.y));
+        const maxY = Math.max(...mapped.map((p) => p.y));
+        expect(Math.abs(minX - expectedOldRect.left)).toBeLessThan(1);
+        expect(Math.abs(minY - expectedOldRect.top)).toBeLessThan(1);
+        expect(Math.abs(maxX - (expectedOldRect.left + expectedOldRect.width))).toBeLessThan(1);
+        expect(Math.abs(maxY - (expectedOldRect.top + expectedOldRect.height))).toBeLessThan(1);
+      };
+
+      // Case A: empty finalTf (normal window snap)
+      const winA = document.createElement('div');
+      document.body.appendChild(winA);
+      const oldA = { left: 100, top: 80, width: 400, height: 300 };
+      const newA = { left: 8, top: 48, width: 700, height: 800 };
+      let curA = oldA;
+      winA.getBoundingClientRect = () =>
+        /** @type {DOMRect} */ ({ ...curA, right: curA.left + curA.width, bottom: curA.top + curA.height });
+      animateWindowRectFLIP(winA, () => {
+        curA = newA;
+      });
+      checkCorners(waapi.calls[0].keyframes[0].transform, { x: newA.left, y: newA.top }, newA, oldA);
+      waapi.calls[0].finish();
+
+      // Case B: console-window style translate(-50%, -50%) scale(1.2)
+      const winB = document.createElement('div');
+      document.body.appendChild(winB);
+      const layoutBoxB = { left: 720, top: 450, width: 712, height: 270 };
+      const oldB = { left: 100, top: 120, width: 712, height: 270 };
+      const newB = { left: 720 - (712 * 1.2) / 2, top: 450 - (270 * 1.2) / 2, width: 712 * 1.2, height: 270 * 1.2 };
+      let curB = oldB;
+      winB.getBoundingClientRect = () =>
+        /** @type {DOMRect} */ ({ ...curB, right: curB.left + curB.width, bottom: curB.top + curB.height });
+      animateWindowRectFLIP(winB, () => {
+        curB = newB;
+        winB.style.transform = 'translate(-50%, -50%) scale(1.2)';
+      });
+      expect(winB.style.transformOrigin).toBe('center center');
+      const originB = { x: layoutBoxB.left + layoutBoxB.width / 2, y: layoutBoxB.top + layoutBoxB.height / 2 };
+      checkCorners(waapi.calls[1].keyframes[0].transform, originB, layoutBoxB, oldB);
+      waapi.calls[1].finish();
+    } finally {
+      waapi.restore();
+    }
+  });
+
+  it('Mediums 7, 8, 9: HYDRATING fallback when BOOT_SHELLS, .window-closing pointer/focus guard, and HIDE_WIN_IDS reopen race', () => {
+    const waapi = stubAnimate();
+    try {
+      // Medium 7: BOOT_SHELLS on windowSession must NOT short-circuit DockManager.windowSession.phase === 'HYDRATING'
+      setWindowRestorationComplete(false); // sets windowSession.phase = 'BOOT_SHELLS'
+      DockManager.windowSession = /** @type {any} */ ({ phase: 'HYDRATING' });
+      expect(windowMotionMode()).toBe('none');
+      DockManager.windowSession = windowSession;
+      setWindowRestorationComplete(true);
+
+      // Medium 8: .window-closing added during close, ignored by aboveWindows(), removed on finish
+      const panel = document.createElement('div');
+      panel.id = 'notif-center-panel';
+      panel.style.zIndex = '1200';
+      const other = document.createElement('div');
+      other.className = 'os-window';
+      other.style.zIndex = '1500';
+      document.body.append(panel, other);
+      expect(aboveWindows(panel)).toBe(false);
+
+      animateWindowClose(other, vi.fn());
+      expect(other.classList.contains('window-closing')).toBe(true);
+      expect(aboveWindows(panel)).toBe(true);
+      waapi.calls[0].finish();
+      expect(other.classList.contains('window-closing')).toBe(false);
+
+      // Medium 9: closing a HIDE_WIN_IDS window and immediately re-opening cancels extraEl close and never hides it
+      const vmOverlay = document.createElement('div');
+      vmOverlay.id = 'vm-overlay';
+      const vmWin = document.createElement('div');
+      vmWin.id = 'vm-manager-window';
+      document.body.append(vmOverlay, vmWin);
+      DockManager.register('vm', vmOverlay, '#i-vm', 'VMs', false);
+
+      DockManager.closeWindow('vm');
+      const closeAnimCount = waapi.calls.length;
+      expect(closeAnimCount).toBeGreaterThan(1);
+
+      // Immediately reopen vm before close animation completes
+      DockManager.register('vm', vmOverlay, '#i-vm', 'VMs', false);
+      // Even if a stale finish fires, vm-manager-window MUST stay visible
+      for (let i = 1; i < closeAnimCount; i++) waapi.calls[i].finish();
+      expect(vmWin.classList.contains('window-minimized')).toBe(false);
+      expect(vmWin.style.display).not.toBe('none');
+    } finally {
+      waapi.restore();
+    }
+  });
+
+  it('E2E regressions: DockManager.register defers placeIfUnplaced to microtask (preserving app firstOpenSize) and skips animateWindowOpen while isRestoring(id)', async () => {
+    const waapi = stubAnimate();
+    try {
+      // 1. App calls DockManager.register() then sizes & places itself synchronously (like File Explorer)
+      const fm = document.createElement('div');
+      fm.id = 'file-manager-window';
+      fm.className = 'os-window file-manager-window';
+      document.body.appendChild(fm);
+      fm.getBoundingClientRect = () =>
+        /** @type {DOMRect} */ ({ left: 0, top: 0, width: 480, height: 320, right: 480, bottom: 320 });
+
+      DockManager.register('fm', fm, '#i-storage', 'Files', false);
+      // Immediately after register(), style.top MUST NOT be stamped yet so the app's own placeIfUnplaced() can size it
+      expect(fm.style.top).toBe('');
+      fm.style.width = '1024px';
+      fm.style.height = '660px';
+      fm.style.left = '208px';
+      fm.style.top = '100px';
+      await Promise.resolve();
+      // Microtask placeIfUnplaced respects the app's own placement
+      expect(fm.style.width).toBe('1024px');
+      expect(fm.style.left).toBe('208px');
+      expect(fm.style.top).toBe('100px');
+
+      // 2. Late-restoring window (isRestoring(id) === true even after SETTLED) skips animateWindowOpen
+      const callsBefore = waapi.calls.length;
+      const mgmtOverlay = document.createElement('div');
+      mgmtOverlay.id = 'management-modal-overlay';
+      const mgmtWin = document.createElement('div');
+      mgmtWin.id = 'management-window';
+      mgmtWin.className = 'mgmt-app-window';
+      mgmtOverlay.appendChild(mgmtWin);
+      document.body.appendChild(mgmtOverlay);
+      DockManager.windowSession = /** @type {any} */ ({
+        phase: 'SETTLED',
+        isRestoring: (id) => id === 'management',
+      });
+      expect(windowMotionMode('management')).toBe('none');
+      DockManager.register('management', mgmtOverlay, '#i-management', 'Settings', false);
+      expect(waapi.calls.length).toBe(callsBefore);
+    } finally {
+      waapi.restore();
+    }
   });
 });

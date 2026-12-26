@@ -485,6 +485,22 @@ export function hydrateDockTooltipPreview(tooltipEl, opts) {
       };
     }
   }
+  let previewContent = null;
+  if (previewEl) {
+    previewContent = generatePreviewForWindow(opts);
+    if (previewContent) {
+      if (typeof previewEl.replaceChildren === 'function') previewEl.replaceChildren(previewContent);
+      else {
+        previewEl.innerHTML = '';
+        previewEl.appendChild(previewContent);
+      }
+      previewEl.style.display = 'flex';
+    } else {
+      previewEl.style.display = 'none';
+      if (typeof previewEl.replaceChildren === 'function') previewEl.replaceChildren();
+      else previewEl.innerHTML = '';
+    }
+  }
   if (tooltip && dockItem && !wasVisibleForItem) {
     const dockEl = document.getElementById('os-dock');
     const dockRect = dockEl ? dockEl.getBoundingClientRect() : null;
@@ -504,10 +520,17 @@ export function hydrateDockTooltipPreview(tooltipEl, opts) {
         `${Math.max(16, Math.min(tooltipH - 16, Math.round(rect.top + rect.height / 2 - tipY)))}px`
       );
     } else {
-      const hasLayout = dockEl && dockRect && dockItem.offsetWidth > 0;
-      const centerX = hasLayout
-        ? dockRect.left + dockItem.offsetLeft - (dockEl.scrollLeft || 0) + dockItem.offsetWidth / 2
-        : rect.left + rect.width / 2;
+      const hasLayout = dockItem.offsetWidth > 0;
+      const op = hasLayout ? dockItem.offsetParent : null;
+      let centerX;
+      if (hasLayout && dockEl && dockRect && op === dockEl) {
+        centerX = dockRect.left + dockItem.offsetLeft - (dockEl.scrollLeft || 0) + dockItem.offsetWidth / 2;
+      } else if (hasLayout && op) {
+        const opRect = op.getBoundingClientRect();
+        centerX = opRect.left + dockItem.offsetLeft - (op.scrollLeft || 0) + dockItem.offsetWidth / 2;
+      } else {
+        centerX = rect.left + rect.width / 2;
+      }
       tipX = Math.max(16, Math.min(window.innerWidth - tooltipW - 16, Math.round(centerX - tooltipW / 2)));
       if (dockPos === 'top') {
         tipY = dockRect ? Math.round(dockRect.bottom + 12) : Math.round(rect.bottom + 12);
@@ -520,19 +543,5 @@ export function hydrateDockTooltipPreview(tooltipEl, opts) {
     tooltip.style.setProperty('--tip-x', `${tipX}px`);
     tooltip.style.setProperty('--tip-y', `${tipY}px`);
   }
-  if (!previewEl) return null;
-  const previewContent = generatePreviewForWindow(opts);
-  if (previewContent) {
-    if (typeof previewEl.replaceChildren === 'function') previewEl.replaceChildren(previewContent);
-    else {
-      previewEl.innerHTML = '';
-      previewEl.appendChild(previewContent);
-    }
-    previewEl.style.display = 'flex';
-  } else {
-    previewEl.style.display = 'none';
-    if (typeof previewEl.replaceChildren === 'function') previewEl.replaceChildren();
-    else previewEl.innerHTML = '';
-  }
-  return previewContent;
+  return previewEl ? previewContent : null;
 }

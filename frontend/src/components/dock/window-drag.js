@@ -213,9 +213,11 @@ export const DESKTOP_WINDOW_SELECTOR =
 
 const NATIVE_RESIZE_WIN_SELECTOR = '.os-window, .management-window';
 
+const NATIVE_RESIZE_IGNORE_SELECTOR = '.window-resizer-grip, button, a, input, select, textarea, [role="button"]';
+
 function trackNativeCssResize(e, windowEl) {
   if (e.button !== 0 || isCompact()) return;
-  if (e.target?.closest?.('.window-resizer-grip')) return;
+  if (e.target?.closest?.(NATIVE_RESIZE_IGNORE_SELECTOR)) return;
   const target = windowEl.matches?.(NATIVE_RESIZE_WIN_SELECTOR)
     ? windowEl
     : e.target?.closest?.(NATIVE_RESIZE_WIN_SELECTOR);
@@ -231,19 +233,26 @@ function trackNativeCssResize(e, windowEl) {
     target.classList.add('window-resizing');
     beginWindowInteract('resize');
     let ended = false;
+    const onMoveReleaseCheck = (ev) => {
+      if ((ev.buttons & 1) === 0) stopNativeResize();
+    };
     const stopNativeResize = () => {
       if (ended) return;
       ended = true;
       target.classList.remove('window-resizing');
       endWindowInteract('resize');
       window.removeEventListener('pointerup', stopNativeResize);
+      window.removeEventListener('mouseup', stopNativeResize);
       window.removeEventListener('pointercancel', stopNativeResize);
+      window.removeEventListener('pointermove', onMoveReleaseCheck);
       window.removeEventListener('blur', stopNativeResize);
       window.removeEventListener('contextmenu', stopNativeResize);
       target.removeEventListener('lostpointercapture', stopNativeResize);
     };
     window.addEventListener('pointerup', stopNativeResize);
+    window.addEventListener('mouseup', stopNativeResize);
     window.addEventListener('pointercancel', stopNativeResize);
+    window.addEventListener('pointermove', onMoveReleaseCheck);
     window.addEventListener('blur', stopNativeResize);
     window.addEventListener('contextmenu', stopNativeResize);
     target.addEventListener('lostpointercapture', stopNativeResize);
@@ -466,6 +475,9 @@ export function makeDraggable(dragEl, handleEl, customId) {
         window.removeEventListener('pointermove', onTouchMove);
         window.removeEventListener('pointerup', onTouchEnd);
         window.removeEventListener('pointercancel', onTouchEnd);
+        window.removeEventListener('blur', onTouchEnd);
+        window.removeEventListener('contextmenu', onTouchEnd);
+        handleEl.removeEventListener('lostpointercapture', onTouchEnd);
         relCap(handleEl, pointerId);
 
         const resetSwipe = () => {
@@ -510,6 +522,9 @@ export function makeDraggable(dragEl, handleEl, customId) {
       window.addEventListener('pointermove', onTouchMove);
       window.addEventListener('pointerup', onTouchEnd);
       window.addEventListener('pointercancel', onTouchEnd);
+      window.addEventListener('blur', onTouchEnd);
+      window.addEventListener('contextmenu', onTouchEnd);
+      handleEl.addEventListener('lostpointercapture', onTouchEnd);
       return;
     }
     e.preventDefault();

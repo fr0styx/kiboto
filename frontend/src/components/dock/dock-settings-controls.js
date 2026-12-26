@@ -40,16 +40,29 @@ export function initParabolicDockMagnification(dockEl) {
     const dockRect = dockEl.getBoundingClientRect();
     const scrollX = dockEl.scrollLeft || 0;
     const scrollY = dockEl.scrollTop || 0;
-    // Compute unscaled layout centers via offsetLeft/offsetTop + dockRect (immune to mid-transition scales);
-    // fall back to item.getBoundingClientRect() in layout-less test environments where offsetWidth === 0.
+    // Compute unscaled layout centers via offsetLeft/offsetTop relative to item.offsetParent
+    // (avoiding double-counting dockRect when offsetParent !== dockEl); fall back to getBoundingClientRect()
+    // in layout-less test environments where offsetWidth === 0.
+    /** @type {Map<Element, DOMRect>} */
+    const parentRects = new Map([[dockEl, dockRect]]);
     cachedItems = items.map((el) => {
       const item = /** @type {HTMLElement} */ (el);
       const hasLayout = item.offsetWidth > 0 || item.offsetHeight > 0;
+      const op = hasLayout ? item.offsetParent : null;
       let center;
-      if (hasLayout) {
+      if (hasLayout && op === dockEl) {
         center = cachedVertical
           ? dockRect.top + item.offsetTop - scrollY + item.offsetHeight / 2
           : dockRect.left + item.offsetLeft - scrollX + item.offsetWidth / 2;
+      } else if (hasLayout && op) {
+        let opRect = parentRects.get(op);
+        if (!opRect) {
+          opRect = op.getBoundingClientRect();
+          parentRects.set(op, opRect);
+        }
+        center = cachedVertical
+          ? opRect.top + item.offsetTop - (op.scrollTop || 0) + item.offsetHeight / 2
+          : opRect.left + item.offsetLeft - (op.scrollLeft || 0) + item.offsetWidth / 2;
       } else {
         const rect = item.getBoundingClientRect();
         center = cachedVertical ? rect.top + rect.height / 2 : rect.left + rect.width / 2;

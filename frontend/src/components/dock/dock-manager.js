@@ -25,7 +25,7 @@ import {
   cancelWindowAnimation,
 } from './window-motion.js';
 import { placeIfUnplaced } from '../../window-focus.js';
-import { applySavedBounds, restoredWindowOpened, saveOpenWindowsState } from './window-state.js';
+import { applySavedBounds, restoredWindowOpened, saveOpenWindowsState, windowSession } from './window-state.js';
 import { syncDesktopTabOrder } from './desktop-tab-order.js';
 import { prefetchWindow } from '../../lazy-windows.js';
 import { startDockButton } from '../start/start-button.js';
@@ -278,7 +278,11 @@ export const DockManager = {
     } else if (HIDE_WIN_IDS[id]) {
       const extraEl = document.getElementById(HIDE_WIN_IDS[id]);
       if (extraEl && extraEl !== this.windows[id]?.el) {
-        animateWindowClose(extraEl, () => hideWinEl(extraEl, false));
+        animateWindowClose(extraEl, () => {
+          const cur = this.windows[id];
+          if (cur && !cur.closed && !cur.minimized) return;
+          hideWinEl(extraEl, false);
+        });
       }
     }
     this.unregister(id);
@@ -301,18 +305,21 @@ export const DockManager = {
     const target = innerWinOf(el);
     cancelWindowAnimation(el);
     if (target && target !== el) cancelWindowAnimation(target);
+    const extraEl = HIDE_WIN_IDS[id] ? document.getElementById(HIDE_WIN_IDS[id]) : null;
+    if (extraEl && extraEl !== el && extraEl !== target) cancelWindowAnimation(extraEl);
     if (!initialMinimized) {
       this.windows[id].minimized = false;
       this.windows[id].closed = false;
       showWinEl(el, false);
       const innerWin = el.querySelector(INNER_WIN_SEL);
       if (innerWin) {
-        innerWin.classList.remove('window-minimized', 'window-minimizing');
+        innerWin.classList.remove('window-minimized', 'window-minimizing', 'window-closing');
         innerWin.style.removeProperty('display');
       }
       if (target) {
-        placeIfUnplaced(target);
-        if (wasHidden) animateWindowOpen(target);
+        const restoring = Boolean(windowSession?.isRestoring?.(id) || this.windowSession?.isRestoring?.(id));
+        queueMicrotask(() => placeIfUnplaced(target));
+        if (wasHidden && !restoring) animateWindowOpen(target);
       }
     } else {
       this.windows[id].minimized = true;
@@ -403,15 +410,20 @@ export const DockManager = {
     const winEl = innerWinOf(el);
     cancelWindowAnimation(el);
     if (winEl && winEl !== el) cancelWindowAnimation(winEl);
+    const extraEl = HIDE_WIN_IDS[id] ? document.getElementById(HIDE_WIN_IDS[id]) : null;
+    if (extraEl && extraEl !== el && extraEl !== winEl) cancelWindowAnimation(extraEl);
     showWinEl(el, true);
     if (winEl) {
-      winEl.classList.remove('window-minimized', 'window-minimizing');
+      winEl.classList.remove('window-minimized', 'window-minimizing', 'window-closing');
       if (winEl !== el) winEl.style.removeProperty('display');
+      const restoring = Boolean(windowSession?.isRestoring?.(id) || this.windowSession?.isRestoring?.(id));
       bringToFront(winEl);
       applySavedBounds(winEl, id);
-      placeIfUnplaced(winEl);
-      if (wasMinimized) animateWindowRestore(winEl, isFmAppId(id) ? 'fm' : id);
-      else if (wasClosed) animateWindowOpen(winEl);
+      queueMicrotask(() => placeIfUnplaced(winEl));
+      if (!restoring) {
+        if (wasMinimized) animateWindowRestore(winEl, isFmAppId(id) ? 'fm' : id);
+        else if (wasClosed) animateWindowOpen(winEl);
+      }
     }
     if (id === 'console' && window.updateLcdPages && state.latestStats) {
       window.updateLcdPages(state.latestStats);

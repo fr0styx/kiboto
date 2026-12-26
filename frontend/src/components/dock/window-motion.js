@@ -11,13 +11,24 @@ const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const EASE_IN = 'cubic-bezier(0.4, 0, 1, 1)';
 const EASE_MIN = 'cubic-bezier(0.4, 0, 0.2, 1)';
 
-/** @returns {'none' | 'eco' | 'full'} */
-export function windowMotionMode() {
+/**
+ * @param {string} [winId]
+ * @returns {'none' | 'eco' | 'full'}
+ */
+export function windowMotionMode(winId = '') {
   if (prefersReducedMotion()) return 'none';
-  const phase =
-    windowSession?.phase ||
-    (typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager?.windowSession?.phase : '');
-  if (phase === 'HYDRATING') return 'none';
+  const dockWs = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager?.windowSession : null;
+  if (
+    windowSession?.phase === 'HYDRATING' ||
+    windowSession?.phase === 'BOOT_SHELLS' ||
+    dockWs?.phase === 'HYDRATING' ||
+    dockWs?.phase === 'BOOT_SHELLS'
+  ) {
+    return 'none';
+  }
+  if (winId && (windowSession?.isRestoring?.(winId) || dockWs?.isRestoring?.(winId))) {
+    return 'none';
+  }
   if (typeof Element === 'undefined' || typeof Element.prototype.animate !== 'function') return 'none';
   if (typeof document !== 'undefined' && document.body?.dataset?.performanceMode === 'eco') return 'eco';
   return 'full';
@@ -45,16 +56,18 @@ export function cancelWindowAnimation(el) {
  * @param {HTMLElement} el
  * @param {Keyframe[]} keyframes
  * @param {KeyframeAnimationOptions} timing
- * @param {{ onDone?: () => void, extraCleanup?: () => void, minimizing?: boolean }} [hooks]
+ * @param {{ onDone?: () => void, extraCleanup?: () => void, minimizing?: boolean, closing?: boolean }} [hooks]
  * @returns {Animation | null}
  */
 function runAnim(el, keyframes, timing, hooks = {}) {
   cancelWindowAnimation(el);
   el.classList.add('window-animating');
   if (hooks.minimizing) el.classList.add('window-minimizing');
+  if (hooks.closing) el.classList.add('window-closing');
   const cleanup = () => {
     el.classList.remove('window-animating');
     if (hooks.minimizing) el.classList.remove('window-minimizing');
+    if (hooks.closing) el.classList.remove('window-closing');
     hooks.extraCleanup?.();
   };
   let anim;
@@ -168,8 +181,16 @@ export function animateWindowRectFLIP(el, applyFinalBounds, opts = {}) {
   }
 
   const prevOrigin = el.style.transformOrigin;
-  if (!finalTf) el.style.transformOrigin = 'top left';
-  const fromTf = `translate3d(${Math.round(dx * 10) / 10}px, ${Math.round(dy * 10) / 10}px, 0) scale(${Math.round(sx * 10000) / 10000}, ${Math.round(sy * 10000) / 10000})${finalTf ? ` ${finalTf}` : ''}`;
+  el.style.transformOrigin = finalTf ? 'center center' : 'top left';
+  const rDx = Math.round(dx * 10) / 10;
+  const rDy = Math.round(dy * 10) / 10;
+  const rSx = Math.round(sx * 10000) / 10000;
+  const rSy = Math.round(sy * 10000) / 10000;
+  // When finalTf is present (e.g. translate(-50%, -50%) scale(S)), place scale(sx, sy) to the RIGHT
+  // of finalTf around center origin so finalTf's translation is never distorted by (sx, sy).
+  const fromTf = finalTf
+    ? `translate3d(${rDx}px, ${rDy}px, 0) ${finalTf} scale(${rSx}, ${rSy})`
+    : `translate3d(${rDx}px, ${rDy}px, 0) scale(${rSx}, ${rSy})`;
   const toTf = finalTf || 'none';
   const duration = opts.duration ?? (mode === 'eco' ? 110 : 210);
   const easing = opts.easing ?? EASE_OUT;
@@ -180,10 +201,8 @@ export function animateWindowRectFLIP(el, applyFinalBounds, opts = {}) {
     { duration, easing },
     {
       extraCleanup: () => {
-        if (!finalTf) {
-          if (prevOrigin) el.style.transformOrigin = prevOrigin;
-          else el.style.removeProperty('transform-origin');
-        }
+        if (prevOrigin) el.style.transformOrigin = prevOrigin;
+        else el.style.removeProperty('transform-origin');
         el.style.removeProperty('transition');
       },
     }
@@ -232,7 +251,7 @@ export function animateWindowClose(el, onDone) {
       { opacity: 0, transform: toTf },
     ],
     { duration: mode === 'eco' ? 80 : 130, easing: EASE_IN },
-    { onDone }
+    { onDone, closing: true }
   );
 }
 

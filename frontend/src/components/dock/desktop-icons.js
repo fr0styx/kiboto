@@ -844,6 +844,14 @@ export function initDraggableDesktopIcons() {
             pickUp();
           }, LONG_PRESS_MS)
         : 0;
+      // Dynamically attach non-passive touchmove only while an active touch pointer is down
+      // (W3C Pointer Events ignores touch-action: none added mid-gesture after the 450ms hold).
+      const onTouchMove = (tEvt) => {
+        if (dragThresholdPassed) tEvt.preventDefault();
+      };
+      if (touch) {
+        el.addEventListener('touchmove', onTouchMove, { passive: false });
+      }
 
       const applyDragTransform = () => {
         el.style.transform = `translate3d(${Math.round(curLeft - initLeft)}px, ${Math.round(curTop - initTop)}px, 0px) scale(1.05)`;
@@ -884,6 +892,7 @@ export function initDraggableDesktopIcons() {
           cancelAnimationFrame(dragRaf);
           dragRaf = 0;
         }
+        if (touch) el.removeEventListener('touchmove', onTouchMove);
         document.removeEventListener('pointermove', onPointerMove);
         document.removeEventListener('pointerup', onPointerUp);
         document.removeEventListener('pointercancel', onPointerCancel);
