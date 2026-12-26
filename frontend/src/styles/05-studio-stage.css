@@ -279,15 +279,6 @@ body.drawer-is-open .chassis-workbench-stage {
   white-space: nowrap;
 }
 
-.desktop-icon-label .icon-dot-status {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ok2);
-  box-shadow: 0 0 6px var(--ok2);
-  animation: pulseDot 2s infinite ease-in-out;
-  flex-shrink: 0;
-}
 
 .chassis-front-panel {
   z-index: 50;

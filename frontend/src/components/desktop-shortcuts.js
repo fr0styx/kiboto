@@ -356,16 +356,11 @@ export function createShortcutElement(shortcut) {
     ? `<svg class="console-hero-icon" style="${shortcut.color ? `color:var(--role-primary-text, ${shortcut.color});` : ''}"><use href="${shortcut.icon}"/></svg>`
     : `<span class="dss-emoji">${escapeHtml(shortcut.icon || '🔗')}</span>`;
 
-  const dotStyle = shortcut.color
-    ? `background:var(--role-primary, ${shortcut.color}); box-shadow:var(--kb-elev-0, 0 0 6px ${shortcut.color});`
-    : '';
-
   el.innerHTML = `
     <div class="console-hero-box">
       ${iconInner}
     </div>
     <div class="desktop-icon-label">
-      <span class="icon-dot-status" style="${dotStyle}"></span>
       <span class="icon-text">${escapeHtml(name)}</span>
     </div>
   `;
