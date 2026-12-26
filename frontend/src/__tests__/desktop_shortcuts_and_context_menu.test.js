@@ -445,4 +445,25 @@ describe('Desktop Shortcuts & Unified Context Menu Integration', () => {
       expect(iconCtxMenu.style.display).toBe('none');
     });
   });
+
+  it('desktop icons in index.html and pinned desktop shortcuts do not render green status dots', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const html = readFileSync(resolve(process.cwd(), 'frontend/index.html'), 'utf8');
+    expect(html).not.toContain('icon-dot-status');
+
+    const { addDesktopShortcut } = await import('../components/desktop-shortcuts.js');
+    addDesktopShortcut({
+      id: 'activity-test',
+      type: 'app',
+      name: 'Activity',
+      icon: '#i-activity',
+      svg: true,
+      color: '#33d17a',
+    });
+    const rendered = document.querySelector('[data-shortcut-id="activity-test"]');
+    expect(rendered).not.toBeNull();
+    expect(rendered?.querySelector('.icon-dot-status')).toBeNull();
+    expect(rendered?.querySelector('.desktop-icon-label .icon-text')?.textContent).toBe('Activity');
+  });
 });

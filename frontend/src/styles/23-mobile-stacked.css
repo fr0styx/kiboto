@@ -158,11 +158,6 @@
     text-overflow: ellipsis !important;
   }
 
-  .desktop-icons-container .icon-dot-status {
-    width: 5px !important;
-    height: 5px !important;
-    flex-shrink: 0 !important;
-  }
 
   /* Desktop Widgets - Mobile 2-Column Glance Widget Grid */
   #desktop-widgets-container {
