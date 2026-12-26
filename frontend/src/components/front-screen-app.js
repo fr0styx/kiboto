@@ -35,7 +35,7 @@
  */
 import { api, signedUrl } from '../api.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
-import { loadTexts, t } from '../i18n.js';
+import { getLanguage, loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { state } from '../state.js';
 import { showToast } from '../toast.js';
@@ -416,15 +416,25 @@ function freshThumbs() {
   _frameAt = 0;
 }
 
-function drawPages(win = _win) {
-  const list = win?.querySelector('[data-fsapp-pages]');
+function drawPages(win = _win, { force = false } = {}) {
+  const list = /** @type {HTMLElement | null} */ (win?.querySelector('[data-fsapp-pages]'));
   if (!list) return;
   const may = mayChange();
   const cur = PAGES[Number(state.latestStats?.lcd?.page) || 0];
-  const drag = t('ui.drag_to_reorder', 'Drag to reorder'); // the list is drawn again with each update
+  const rows = pageRows();
+  const drag = t('ui.drag_to_reorder', 'Drag to reorder');
+  const sig = `${getLanguage()}|${may ? 1 : 0}|${drag}|${rows.map(({ id, on }) => `${id}:${on ? 1 : 0}:${PAGE_NAME[id]()}`).join(',')}`;
+  if (!force && list.dataset.pagesSig === sig && list.childElementCount === rows.length) {
+    list.querySelectorAll('.fsapp-pg').forEach((li) => {
+      const item = /** @type {HTMLElement} */ (li);
+      item.classList.toggle('is-now', item.dataset.page === cur);
+    });
+    return;
+  }
+  list.dataset.pagesSig = sig;
   // a chip per page (fpstyle-a): a handle to drag, its name (a button that shows that page now, only a page
   // that is on, for those who may) and its Show switch; what the page holds is the chip's tip
-  list.innerHTML = html`${pageRows().map(({ id, on }) => {
+  list.innerHTML = html`${rows.map(({ id, on }) => {
     const show = t('fscr.show_page', 'Show {page} on the screen now', { page: PAGE_NAME[id]() });
     return html`<li class="fsapp-pg ${on ? '' : 'is-off'} ${id === cur ? 'is-now' : ''}" data-page="${id}" draggable="${may ? 'true' : 'false'}" title="${PAGE_WHAT[id]()}">
       <button type="button" class="fsapp-grip" data-fsapp="move" aria-label="${drag}: ${PAGE_NAME[id]()}" title="${drag}" ${may ? '' : 'disabled'}>${svg(PATHS.grip)}</button>
@@ -458,18 +468,23 @@ function drawNow(win = _win) {
   const s = state.latestStats || {};
   const lcd = s.lcd || {};
   const now = win.querySelector('[data-fsapp-now]');
-  if (now) now.textContent = nowLine(s);
+  const nextNow = nowLine(s);
+  if (now && now.textContent !== nextNow) now.textContent = nextNow;
   const paused = Number(lcd.next_in) > Number(lcd.cycle_seconds) && Number(lcd.cycle_seconds) > 0;
-  const hold = win.querySelector('[data-fsapp="hold"]');
+  const hold = /** @type {HTMLElement | null} */ (win.querySelector('[data-fsapp="hold"]'));
   if (hold) {
-    hold.setAttribute('aria-pressed', String(paused));
-    const key = paused ? 'transfers.resume' : 'video.pause';
     const words = paused ? t('transfers.resume', 'Resume') : t('video.pause', 'Pause');
-    hold.setAttribute('data-i18n-title', key);
-    hold.setAttribute('data-i18n-aria-label', key);
-    hold.setAttribute('aria-label', words);
-    hold.setAttribute('title', words);
-    hold.innerHTML = String(svg(paused ? PATHS.play : PATHS.pause));
+    const holdSig = `${paused ? 1 : 0}|${words}`;
+    if (hold.dataset.holdSig !== holdSig || !hold.firstElementChild) {
+      hold.dataset.holdSig = holdSig;
+      hold.setAttribute('aria-pressed', String(paused));
+      const key = paused ? 'transfers.resume' : 'video.pause';
+      hold.setAttribute('data-i18n-title', key);
+      hold.setAttribute('data-i18n-aria-label', key);
+      hold.setAttribute('aria-label', words);
+      hold.setAttribute('title', words);
+      hold.innerHTML = String(svg(paused ? PATHS.play : PATHS.pause));
+    }
   }
   const pill = /** @type {HTMLElement | null} */ (win.querySelector('[data-fsapp-pill]'));
   if (pill) {
@@ -631,7 +646,7 @@ export async function saveScreen(/** @type {Record<string, any>} */ part) {
     );
   }
   drawSettings();
-  drawPages();
+  drawPages(_win, { force: true });
   drawNow();
 }
 
@@ -722,7 +737,7 @@ function wireDrag(win) {
           to
         ),
       });
-    else drawPages();
+    else drawPages(_win, { force: true });
   });
   list.addEventListener('dragend', () => {
     _dragFrom = '';
@@ -767,6 +782,7 @@ export function fitScreen(win = _win) {
       screen.before(_screenHome);
     }
     fit.append(screen);
+    if (state.latestStats) /** @type {any} */ (window).applyStats?.(state.latestStats, { force: true });
   }
   const frame = /** @type {HTMLElement} */ (fit.parentElement);
   const w = screen.offsetWidth || 640;

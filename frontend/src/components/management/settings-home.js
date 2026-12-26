@@ -610,6 +610,16 @@ export async function renderChanges(root = document, user = currentUser()) {
   return rows.length;
 }
 
+function isManagementVisible(root = document) {
+  const overlay = el(root, 'management-modal-overlay');
+  if (!overlay) return true;
+  return (
+    overlay.classList.contains('open') &&
+    !overlay.classList.contains('window-minimized') &&
+    overlay.style.display !== 'none'
+  );
+}
+
 let _wired = false;
 /** One click handler for the Overview's buttons that open a page; the alerts tile follows the readings. */
 export function wireHome(root = document) {
@@ -623,8 +633,15 @@ export function wireHome(root = document) {
   if (!_wired) {
     _wired = true;
     KibotoEventBus.on('stats:updated', () => {
+      if (!isManagementVisible(root)) return;
       setTile(root, 'alerts', alertsTile());
       countLine(root);
+    });
+    KibotoEventBus.on('window:state-changed', (d) => {
+      if (d?.id === 'management' && d?.action === 'restore') {
+        setTile(root, 'alerts', alertsTile());
+        countLine(root);
+      }
     });
   }
   return true;
@@ -636,6 +653,31 @@ function markTileAccess(root, user) {
     const route = /** @type {HTMLElement} */ (tile).dataset.route || '';
     /** @type {HTMLElement} */ (tile).dataset.noAccess = canOpen(route, user) ? '' : '1';
   }
+}
+
+/** Paints synchronous home structure immediately so async hydration does not shift layout. */
+export function primeHome(root = document) {
+  const user = currentUser();
+  wireHome(root);
+  paintAccount(root, user);
+  drawTiles(root);
+  markTileAccess(root, user);
+  setTile(root, 'alerts', alertsTile());
+  for (const id of ['updates', 'drives', 'backup']) {
+    const tile = el(root, `mgmt-home-t-${id}`);
+    if (tile && tile.dataset.noAccess !== '1' && tile.hidden) {
+      const big = el(root, `mgmt-home-${id}-big`);
+      if (big && !big.textContent) big.textContent = '—';
+      tile.hidden = false;
+    }
+  }
+  const look = el(root, 'mgmt-home-look');
+  if (look) {
+    const anyTile = [...root.querySelectorAll('.mgmt-home-tile')].some((x) => !(/** @type {HTMLElement} */ (x).hidden));
+    look.hidden = !anyTile;
+  }
+  drawRows(root);
+  syncRows(root);
 }
 
 /**

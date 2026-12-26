@@ -78,10 +78,53 @@ import { applyDesktopTheme, applyLcdTheme } from './components/desktop-theme.js'
 // the telemetry dashboard (~20 kB) loads with the first stats or click wiring, not with the page
 let _dashboard = null;
 const dashboard = () => (_dashboard ||= import('./components/dashboard.js'));
-const applyStats = (s) =>
+const applyStats = (s, opts) =>
   dashboard()
-    .then((m) => m.applyStats(s))
+    .then((m) => m.applyStats(s, opts))
     .catch(() => {});
+
+let _deferredStatsApply = false;
+let _lastDeferredRemotesTs = 0;
+
+function applyStatsOrDefer(s) {
+  if (
+    !state.isLcdDirect &&
+    typeof document !== 'undefined' &&
+    document.body?.classList?.contains('kb-window-interacting')
+  ) {
+    if (s && s.remotes_event && s.remotes_event.timestamp !== _lastDeferredRemotesTs) {
+      _lastDeferredRemotesTs = s.remotes_event.timestamp;
+      KibotoEventBus.emit('fm:refresh');
+      KibotoEventBus.emit('storage:mount_changed', s.remotes_event);
+    }
+    state.setStats(s);
+    _deferredStatsApply = true;
+    return;
+  }
+  _deferredStatsApply = false;
+  applyStats(s);
+}
+
+KibotoEventBus.on('window:interact', (detail) => {
+  if ((!detail || detail.active === false) && _deferredStatsApply) {
+    _deferredStatsApply = false;
+    const flush = () => {
+      if (typeof document !== 'undefined' && document.body?.classList?.contains('kb-window-interacting')) {
+        _deferredStatsApply = true;
+        return;
+      }
+      if (!state.latestStats) return;
+      const payload = { ...state.latestStats };
+      delete payload.remotes_event;
+      applyStats(payload, { force: true });
+    };
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(flush);
+    } else {
+      flush();
+    }
+  }
+});
 const initDashboardClicks = () =>
   dashboard()
     .then((m) => m.initDashboardClicks())
@@ -247,7 +290,7 @@ KibotoEventBus.on('console:dom-ready', () => {
   ensureDashboardClicks();
   applyLcdTheme(state.lcdTheme, state.lcdCustomAccent, state.lcdTextClarity);
   applyDashboardLayout();
-  if (state.latestStats) applyStats(state.latestStats);
+  if (state.latestStats) applyStats(state.latestStats, { force: true });
 });
 
 function ensureWidgets() {
@@ -350,7 +393,7 @@ export async function tick() {
   _pollAbortController = new AbortController();
   try {
     const s = await api.get('/api/stats', { signal: _pollAbortController.signal });
-    applyStats(s);
+    applyStatsOrDefer(s);
   } catch (e) {
     if (e.name !== 'AbortError') {
       console.warn('Polling stats failed', e);
@@ -424,7 +467,7 @@ export function startSSE() {
     }
     try {
       const s = JSON.parse(e.data);
-      applyStats(s);
+      applyStatsOrDefer(s);
     } catch (err) {
       console.error('Failed to parse SSE payload:', err);
     }

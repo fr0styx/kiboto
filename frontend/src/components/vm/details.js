@@ -122,18 +122,26 @@ export async function openVmDetails(vmId) {
       ${factsHtml(vm)} ${agentPanelHtml(vm)}`;
   };
   const vm = find();
+  const initial = render();
+  let lastHtml = String(initial);
   let timer = null;
   const { modal } = openVmDialog({
     id: 'modal-vm-details',
     title: t('vmx.details_title', '{name}: details', { name: vm.name }),
-    body: html`<div class="vmx-details">${render()}</div>`,
+    body: html`<div class="vmx-details">${initial}</div>`,
     wide: true,
     onClose: () => clearInterval(timer),
   });
   timer = setInterval(() => {
-    const box = modal.querySelector('.vmx-details');
     if (!document.body.contains(modal)) return clearInterval(timer);
-    if (box) box.innerHTML = String(render());
+    if (document.hidden || document.body?.classList?.contains('kb-window-interacting')) return;
+    const box = modal.querySelector('.vmx-details');
+    if (!box) return;
+    const next = String(render());
+    if (next !== lastHtml) {
+      lastHtml = next;
+      box.innerHTML = next;
+    }
   }, LIST_EVERY_MS);
   modal.addEventListener('click', async (e) => {
     const code = /** @type {HTMLElement} */ (e.target).closest('code');

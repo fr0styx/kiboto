@@ -159,9 +159,13 @@ function entryRow(e) {
       <button type="button" class="btn-pill-toggle history-copy">${escapeHtml(t('act.copy', 'Copy'))}</button>
     </div>`;
   const details = /** @type {HTMLElement} */ (row.querySelector('.history-details'));
-  /** @type {HTMLElement} */ (row.querySelector('pre')).textContent = JSON.stringify(e, null, 2);
+  const pre = /** @type {HTMLElement} */ (row.querySelector('pre'));
   const more = /** @type {HTMLElement} */ (row.querySelector('.history-more'));
   const setOpen = (open) => {
+    if (open && !pre.dataset.populated) {
+      pre.textContent = JSON.stringify(e, null, 2);
+      pre.dataset.populated = '1';
+    }
     details.hidden = !open;
     more.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) _expandedEvents.add(key);
@@ -293,6 +297,25 @@ export function initEvents() {
   drawNow();
   KibotoEventBus.on('dom:management-section-ready', (d) => {
     if (d?.id === 'mgmt-sec-activity') drawNow();
+  });
+  KibotoEventBus.on('window:state-changed', (d) => {
+    if (d?.id !== 'management' || d?.action !== 'restore') return;
+    const list = document.getElementById('events-list');
+    if (!list) return;
+    const detail = list.closest('#management-detail-container');
+    if (detail && /** @type {HTMLElement} */ (detail).style.display === 'none') return;
+    const sec = list.closest('#mgmt-sec-activity, .mgmt-detail-card');
+    if (sec && (/** @type {HTMLElement} */ (sec).hidden || /** @type {HTMLElement} */ (sec).style.display === 'none')) {
+      return;
+    }
+    const pane = list.closest('#mgmt-pane-events, .mgmt-tab-pane, [role="tabpanel"]');
+    if (
+      pane &&
+      (/** @type {HTMLElement} */ (pane).hidden || /** @type {HTMLElement} */ (pane).style.display === 'none')
+    ) {
+      return;
+    }
+    drawNow();
   });
 
   // "Clear Event Log" is gone (SET-13): it deleted for everyone, with no undo and no record of

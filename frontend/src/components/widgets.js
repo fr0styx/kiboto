@@ -2451,8 +2451,14 @@ export function initWidgets() {
     }
   };
 
+  let _skippedDuringInteract = false;
   const onStats = (stats) => {
     if (!stats) return;
+    if (typeof document !== 'undefined' && document.body?.classList?.contains('kb-window-interacting')) {
+      _skippedDuringInteract = true;
+      return;
+    }
+    _skippedDuringInteract = false;
     if (widgetsObscured()) return;
     updateTopbarAiPill(stats);
     const container = document.getElementById('desktop-widgets-container');
@@ -2796,29 +2802,37 @@ export function initWidgets() {
       }
 
       if (aiEngineStatus) {
+        let statusKey;
+        let statusMarkup;
         if (nUtil > 0 || (stats.ai_active && stats.ai_accelerator === 'npu')) {
-          aiEngineStatus.innerHTML =
+          const text = t('wai.npu_active', 'Intel AI Boost NPU active');
+          statusKey = `npu:${text}`;
+          statusMarkup =
             '<span class="ai-status-dot active"></span> <strong style="color:var(--lt-ink-brand, var(--brand, #33cdb8));">' +
-            escapeHtml(t('wai.npu_active', 'Intel AI Boost NPU active')) +
+            escapeHtml(text) +
             '</strong>';
         } else if (
           gUtil > 0 ||
           (stats.ai_active && (stats.ai_accelerator === 'gpu' || stats.ai_accelerator === 'arc'))
         ) {
-          aiEngineStatus.innerHTML =
+          const text = t('wai.gpu_active_named', '{name} active', { name: gpu.short_name || 'GPU' });
+          statusKey = `gpu:${text}`;
+          statusMarkup =
             '<span class="ai-status-dot active-gpu"></span> <strong style="color:var(--kb-text-ai);">' +
-            escapeHtml(t('wai.gpu_active_named', '{name} active', { name: gpu.short_name || 'GPU' })) +
+            escapeHtml(text) +
             '</strong>';
         } else if (npu.present && gpu.present) {
-          aiEngineStatus.innerHTML =
-            '<span class="ai-status-dot standby"></span> <span>' +
-            escapeHtml(t('wai.hybrid', 'NPU and GPU ready')) +
-            '</span>';
+          const text = t('wai.hybrid', 'NPU and GPU ready');
+          statusKey = `hybrid:${text}`;
+          statusMarkup = '<span class="ai-status-dot standby"></span> <span>' + escapeHtml(text) + '</span>';
         } else {
-          aiEngineStatus.innerHTML =
-            '<span class="ai-status-dot standby"></span> <span>' +
-            escapeHtml(t('wai.neural_ready', 'Neural engine ready')) +
-            '</span>';
+          const text = t('wai.neural_ready', 'Neural engine ready');
+          statusKey = `ready:${text}`;
+          statusMarkup = '<span class="ai-status-dot standby"></span> <span>' + escapeHtml(text) + '</span>';
+        }
+        if (aiEngineStatus.dataset.aiStatusKey !== statusKey) {
+          aiEngineStatus.dataset.aiStatusKey = statusKey;
+          aiEngineStatus.innerHTML = statusMarkup;
         }
       }
 
@@ -2913,6 +2927,12 @@ export function initWidgets() {
         onLangChanged();
       });
     }
+    KibotoEventBus.on('window:interact', (d) => {
+      if ((!d || d.active === false) && _skippedDuringInteract) {
+        _skippedDuringInteract = false;
+        refreshVisible();
+      }
+    });
     KibotoEventBus.on('auth:logout', () => resetTopbarAi(true));
     KibotoEventBus.on('session:user', () => resetTopbarAi(false));
   }

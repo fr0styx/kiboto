@@ -20,6 +20,8 @@ import {
 } from './metrics-view.js';
 
 let _metricsChart = null;
+let _metricsChartGroup = null;
+let _metricsChartCanvas = null;
 let _metricsRange = '24h';
 // 'system' | 'disks' | 'network' | 'fans'; it opens on the person's last choice (kept with their
 // account, savedGroup) or on the processor and memory. "All" drew °C and % on one axis and is gone: every
@@ -158,7 +160,9 @@ function keepFresh() {
       stopMetricsRefresh();
       return;
     }
-    if (!document.hidden && !_zoomed) fetchAndRenderMetrics(false);
+    if (!document.hidden && !_zoomed && !document.body?.classList?.contains('kb-window-interacting')) {
+      fetchAndRenderMetrics(false, { inPlace: true });
+    }
   }, REFRESH_MS);
 }
 
@@ -211,14 +215,23 @@ export function stopMetricsRefresh() {
   _refreshTimer = null;
 }
 
-export async function fetchAndRenderMetrics(skipFetch = false) {
+export async function fetchAndRenderMetrics(skipFetch = false, { inPlace = false } = {}) {
   const reqId = ++_renderRequestId;
-  if (_metricsChart) {
-    _metricsChart.destroy();
-    _metricsChart = null;
-  }
   const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('metricsChart'));
   if (!canvas) return;
+  const preserveChart = Boolean(
+    inPlace &&
+    _metricsChart &&
+    _metricsChartGroup === _metricsGroup &&
+    _metricsChartCanvas === canvas &&
+    typeof _metricsChart.update === 'function'
+  );
+  if (_metricsChart && !preserveChart) {
+    _metricsChart.destroy();
+    _metricsChart = null;
+    _metricsChartGroup = null;
+    _metricsChartCanvas = null;
+  }
 
   try {
     if (!skipFetch || !_cachedData) {
@@ -227,6 +240,12 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
     }
   } catch (e) {
     if (reqId !== _renderRequestId) return;
+    if (_metricsChart) {
+      _metricsChart.destroy();
+      _metricsChart = null;
+      _metricsChartGroup = null;
+      _metricsChartCanvas = null;
+    }
     _cachedData = null;
     updateSummaryStrip(null);
     say(canvas, 'failed', {
@@ -239,9 +258,16 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
 
   try {
     if (reqId !== _renderRequestId) return;
+    if (inPlace && _zoomed) return;
     const data = withGaps(_cachedData);
     updateSummaryStrip(_cachedData);
     if (!data || data.length === 0) {
+      if (_metricsChart) {
+        _metricsChart.destroy();
+        _metricsChart = null;
+        _metricsChartGroup = null;
+        _metricsChartCanvas = null;
+      }
       say(canvas, 'empty', {
         text: t('mch.empty', 'No history yet. The first reading is stored five minutes after Kiboto starts.'),
       });
@@ -420,56 +446,77 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
     }
 
     if (reqId !== _renderRequestId) return;
-    if (_metricsChart) {
-      _metricsChart.destroy();
-      _metricsChart = null;
-    }
-    const existingChart = Chart.getChart ? Chart.getChart(canvas) : null;
-    if (existingChart) {
-      existingChart.destroy();
-    }
+    const canUpdateInPlace = Boolean(
+      inPlace &&
+      _metricsChart &&
+      _metricsChartGroup === _metricsGroup &&
+      _metricsChartCanvas === canvas &&
+      typeof _metricsChart.update === 'function'
+    );
+    if (canUpdateInPlace) {
+      _metricsChart.data.labels = labels;
+      _metricsChart.data.datasets = datasets;
+      if (_metricsChart.options) {
+        _metricsChart.options.scales = scales;
+      }
+      _metricsChart.update('none');
+    } else {
+      if (_metricsChart) {
+        _metricsChart.destroy();
+        _metricsChart = null;
+        _metricsChartGroup = null;
+        _metricsChartCanvas = null;
+      }
+      const existingChart = Chart.getChart ? Chart.getChart(canvas) : null;
+      if (existingChart) {
+        existingChart.destroy();
+      }
 
-    const ctx = canvas.getContext('2d');
-    Chart.defaults.color = colors.muted;
-    Chart.defaults.font.family = 'Inter, sans-serif';
+      const ctx = canvas.getContext('2d');
+      Chart.defaults.color = colors.muted;
+      Chart.defaults.font.family = 'Inter, sans-serif';
 
-    _metricsChart = new Chart(ctx, {
-      type: 'line',
-      data: {
-        labels,
-        datasets,
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 300 },
-        interaction: { mode: 'index', intersect: false },
-        plugins: {
-          legend: {
-            position: 'top',
-            labels: { boxWidth: 10, usePointStyle: true, font: { size: 11 }, color: colors.text },
-          },
-          tooltip: {
-            backgroundColor: colors.panel,
-            titleColor: colors.text,
-            bodyColor: colors.text,
-            borderColor: colors.grid,
-            borderWidth: 1,
-            padding: 10,
-            cornerRadius: 8,
-          },
-          kbZoom: {
-            wheelSpeed: 0.08,
-            onChange: (_chart, zoomed) => {
-              _zoomed = Boolean(zoomed); // a zoomed chart is not read again under the reader
-              const resetBtn = document.getElementById('metrics-reset-zoom-btn');
-              if (resetBtn) resetBtn.hidden = !zoomed;
+      _metricsChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets,
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          resizeDelay: 120,
+          animation: { duration: 300 },
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: { boxWidth: 10, usePointStyle: true, font: { size: 11 }, color: colors.text },
+            },
+            tooltip: {
+              backgroundColor: colors.panel,
+              titleColor: colors.text,
+              bodyColor: colors.text,
+              borderColor: colors.grid,
+              borderWidth: 1,
+              padding: 10,
+              cornerRadius: 8,
+            },
+            kbZoom: {
+              wheelSpeed: 0.08,
+              onChange: (_chart, zoomed) => {
+                _zoomed = Boolean(zoomed); // a zoomed chart is not read again under the reader
+                const resetBtn = document.getElementById('metrics-reset-zoom-btn');
+                if (resetBtn) resetBtn.hidden = !zoomed;
+              },
             },
           },
+          scales,
         },
-        scales,
-      },
-    });
+      });
+      _metricsChartGroup = _metricsGroup;
+      _metricsChartCanvas = canvas;
+    }
 
     // the chart in words for screen readers (Activity finding 25)
     const rangeSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('metrics-range-select'));
