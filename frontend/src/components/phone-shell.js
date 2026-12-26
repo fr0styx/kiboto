@@ -92,6 +92,7 @@ const KIB_BAR_MASCOT_HTML =
   '<circle cx="48.8" cy="51.25" r="3.2" fill="var(--kib-nf-led)"/>' +
   '</svg>';
 
+const BAR_CACHE_KEY = 'kiboto_phone_bar_v1'; // gitleaks:allow (a storage key name)
 let _lastHost = '';
 let _lastBarStatusText = '';
 let _lastBarStatusTone = 'ok';
@@ -101,6 +102,41 @@ export function cleanHostLabel(raw) {
   const s = String(raw || '').trim();
   if (!s || CONTAINER_ID_RE.test(s)) return '';
   return s;
+}
+
+function hydrateBarCache() {
+  try {
+    const cached = JSON.parse(globalThis.sessionStorage?.getItem(BAR_CACHE_KEY) || 'null');
+    if (!cached || typeof cached !== 'object') return;
+    if (!_lastHost) _lastHost = cleanHostLabel(cached.host);
+    if (!_lastBarStatusText && typeof cached.text === 'string') {
+      _lastBarStatusText = cached.text;
+      if (cached.tone === 'ok' || cached.tone === 'warn' || cached.tone === 'crit') {
+        _lastBarStatusTone = cached.tone;
+      }
+    }
+  } catch {
+    /* sessionStorage unavailable */
+  }
+}
+
+function persistBarCache() {
+  try {
+    globalThis.sessionStorage?.setItem(
+      BAR_CACHE_KEY,
+      JSON.stringify({ host: _lastHost, text: _lastBarStatusText, tone: _lastBarStatusTone })
+    );
+  } catch {
+    /* sessionStorage unavailable or full */
+  }
+}
+
+function clearBarCache() {
+  try {
+    globalThis.sessionStorage?.removeItem(BAR_CACHE_KEY);
+  } catch {
+    /* sessionStorage unavailable */
+  }
 }
 
 function syncLauncherInert(launcher, view) {
@@ -137,9 +173,11 @@ function homeTitleText() {
 function syncBarStatus(tabId = launcherView) {
   const wrap = document.getElementById('phone-bar-status');
   if (!wrap) return;
-  const show = tabId === 'home' && Boolean(_lastBarStatusText);
-  wrap.hidden = !show;
-  if (!show) return;
+  const isHome = tabId === 'home';
+  // Keep fixed 1rem height in layout on Home (zero CLS when status text arrives); hide only on non-Home tabs
+  wrap.hidden = !isHome;
+  const hasText = Boolean(_lastBarStatusText);
+  wrap.classList.toggle('is-empty', !hasText);
   wrap.dataset.tone = _lastBarStatusTone || 'ok';
   const txt = wrap.querySelector('.phone-bar-status-text');
   if (txt && txt.textContent !== _lastBarStatusText) txt.textContent = _lastBarStatusText;
@@ -161,6 +199,7 @@ function updateHost(raw) {
   const clean = cleanHostLabel(raw);
   if (!clean || clean === _lastHost) return;
   _lastHost = clean;
+  persistBarCache();
   if (launcherView === 'home') syncBarTitle('home');
 }
 
@@ -1008,6 +1047,7 @@ export async function refreshHealth(force = false, root = document) {
         : st === 'warn' || st === 'warning' || st === 'attention' || itemCount > 0
           ? 'warn'
           : 'ok';
+    persistBarCache();
     syncBarStatus();
     box.innerHTML = ov.statusHtml(summary);
     box.hidden = false;
@@ -1115,6 +1155,7 @@ function mountTopAppBar(shell) {
   _navAbort = new AbortController();
   const sig = _navAbort.signal;
 
+  hydrateBarCache();
   const brand = nav.querySelector('.suite-brand');
   if (brand && !brand.querySelector('#phone-bar-title')) {
     if (!brand.querySelector('#phone-bar-mascot')) {
@@ -1131,7 +1172,7 @@ function mountTopAppBar(shell) {
     const barStatus = document.createElement('span');
     barStatus.id = 'phone-bar-status';
     barStatus.className = 'phone-bar-status';
-    barStatus.hidden = true;
+    barStatus.setAttribute('data-live', '');
     barStatus.innerHTML =
       '<span class="phone-bar-dot" aria-hidden="true"></span><span class="phone-bar-status-text"></span>';
     textWrap.append(barTitle, barStatus);
@@ -1273,7 +1314,8 @@ function bindPhoneEvents() {
   KibotoEventBus.on('desktop-prefs:changed', () => {
     if (document.body.classList.contains('phone-shell')) refreshPhonePinned();
   });
-  KibotoEventBus.on('session:user', () => {
+  KibotoEventBus.on('session:user', (u) => {
+    if (!u) clearBarCache();
     if (document.body.classList.contains('phone-shell')) refreshPhonePinned();
   });
   if (typeof window !== 'undefined') {

@@ -142,6 +142,7 @@ describe('Mobile 2.0 Wave 1: CSS Safe-Area, Typography rem, Contrast, OLED, Ligh
 describe('Mobile 2.0 Wave 1: Root-Tab vs Drilled-Page Chrome & Home Brand Emblem', () => {
   beforeEach(() => {
     enablePhoneShell(false);
+    sessionStorage.clear();
     document.body.innerHTML = '';
     document.body.className = '';
     document.documentElement.className = '';
@@ -149,6 +150,7 @@ describe('Mobile 2.0 Wave 1: Root-Tab vs Drilled-Page Chrome & Home Brand Emblem
 
   afterEach(() => {
     enablePhoneShell(false);
+    sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -178,11 +180,24 @@ describe('Mobile 2.0 Wave 1: Root-Tab vs Drilled-Page Chrome & Home Brand Emblem
     updateStatus({ system: { hostname: 'kiboto.local' } });
     expect(document.getElementById('phone-bar-title')?.textContent).toBe('kiboto.local');
 
-    // Health summary updates live status dot underneath hostname
-    await refreshHealth(true);
+    // Status line reserves fixed height before health arrives (zero CLS: hidden=false, is-empty=true)
     const barStatus = document.getElementById('phone-bar-status');
     expect(barStatus?.hidden).toBe(false);
+    expect(barStatus?.classList.contains('is-empty')).toBe(true);
+    expect(barStatus?.hasAttribute('data-live')).toBe(true);
+
+    // Health summary updates live status dot underneath hostname and persists cache for reload parity
+    await refreshHealth(true);
+    expect(barStatus?.hidden).toBe(false);
+    expect(barStatus?.classList.contains('is-empty')).toBe(false);
     expect(barStatus?.dataset.tone).toBe('ok');
+
+    // Simulated reload: remounting hydrates cached hostname & status synchronously before first paint
+    enablePhoneShell(false);
+    mountNavbar();
+    enablePhoneShell(true);
+    expect(document.getElementById('phone-bar-title')?.textContent).toBe('kiboto.local');
+    expect(document.getElementById('phone-bar-status')?.classList.contains('is-empty')).toBe(false);
 
     // Scrolling launcher toggles phone-bar-scrolled for hairline border
     const launcher = document.getElementById('phone-launcher');

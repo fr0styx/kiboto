@@ -83,6 +83,7 @@ body.phone-shell .suite-navbar {
   border-bottom: 1px solid var(--kb-line-8);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
+html.phone-preboot.has-auth-session body:not(.lcd-direct) .suite-navbar,
 body.phone-shell:is(.phone-root-tab, :not(.phone-page-open)):not(.phone-bar-scrolled) .suite-navbar {
   background: var(--bg);
   border-bottom-color: transparent;
@@ -92,6 +93,7 @@ body.phone-shell .suite-brand {
   flex: 1 1 auto;
   gap: 9px;
 }
+html.phone-preboot.has-auth-session body:not(.lcd-direct) .suite-brand > #suite-brand-icon,
 body.phone-shell .suite-brand > #suite-brand-icon {
   display: none;
 }
@@ -113,7 +115,8 @@ body.phone-shell .suite-brand > #suite-brand-icon {
 .phone-bar-title {
   font-size: var(--kb-fs-title, 1rem);
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.25rem;
+  min-height: 1.25rem;
   color: var(--fg);
   white-space: nowrap;
   overflow: hidden;
@@ -121,19 +124,25 @@ body.phone-shell .suite-brand > #suite-brand-icon {
 }
 .phone-bar-title.is-editorial {
   font-size: var(--kb-fs-heading, 1.25rem);
+  line-height: 1.5rem;
+  min-height: 1.5rem;
   letter-spacing: -0.025em;
 }
 .phone-bar-status {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  height: 1rem;
   font-size: 0.6875rem;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1rem;
   color: var(--ok);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.phone-bar-status.is-empty {
+  visibility: hidden;
 }
 .phone-bar-status[data-tone="warn"] {
   color: var(--kb-text-warn, var(--warn));
