@@ -239,26 +239,29 @@
 .smart-modal-backdrop {
   position: fixed; inset: 0;
   opacity: 0; pointer-events: none;
-  transition:
-    opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    display var(--kb-dur-sheet, 200ms) allow-discrete,
-    visibility var(--kb-dur-sheet, 200ms) allow-discrete;
+  transition: opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
   z-index: var(--z-modal-backdrop, 9000);
   display: flex; align-items: center; justify-content: center; padding: 20px;
   background: var(--lt-b-00000073, rgba(0, 0, 0, 0.45));
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
-.smart-modal-backdrop .smart-modal-window {
+.smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)) {
+  transition:
+    opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    display var(--kb-dur-sheet, 200ms) allow-discrete,
+    visibility var(--kb-dur-sheet, 200ms) allow-discrete;
+}
+.smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)) .smart-modal-window {
   transition:
     opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
     transform var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 @starting-style {
-  .smart-modal-backdrop.open {
+  .smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)).open {
     opacity: 0;
   }
-  .smart-modal-backdrop.open .smart-modal-window {
+  .smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)).open .smart-modal-window {
     opacity: 0;
     transform: translate3d(0, 8px, 0) scale(0.97);
   }
