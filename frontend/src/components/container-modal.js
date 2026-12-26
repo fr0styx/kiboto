@@ -30,6 +30,21 @@ await loadTexts('apps');
 // An icon next to translated words: screen readers skip it and the words stay plain (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
 let _activeCid = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _logFilterTimer = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _envFilterTimer = null;
+
+function clearInspectorFilterTimers() {
+  if (_logFilterTimer !== null) {
+    clearTimeout(_logFilterTimer);
+    _logFilterTimer = null;
+  }
+  if (_envFilterTimer !== null) {
+    clearTimeout(_envFilterTimer);
+    _envFilterTimer = null;
+  }
+}
 let _activeCname = null;
 let _activeComposeData = null;
 let _activeLogLines = [];
@@ -307,19 +322,17 @@ export function initContainerModal() {
 
   const logFilterInput = document.getElementById('ci-logs-filter-input');
   if (logFilterInput) {
-    /** @type {ReturnType<typeof setTimeout> | null} */
-    let logFilterTimer = null;
     logFilterInput.addEventListener('input', (e) => {
       _activeLogFilter = (/** @type {HTMLInputElement} */ (e.target).value || '').toLowerCase();
-      if (logFilterTimer !== null) {
-        clearTimeout(logFilterTimer);
-        logFilterTimer = null;
+      if (_logFilterTimer !== null) {
+        clearTimeout(_logFilterTimer);
+        _logFilterTimer = null;
       }
       if (!_activeLogFilter) {
         renderLogsOutput();
       } else {
-        logFilterTimer = setTimeout(() => {
-          logFilterTimer = null;
+        _logFilterTimer = setTimeout(() => {
+          _logFilterTimer = null;
           renderLogsOutput();
         }, 100);
       }
@@ -348,8 +361,6 @@ export function initContainerModal() {
   // Env search input
   const envSearchInput = document.getElementById('ci-env-search');
   if (envSearchInput) {
-    /** @type {ReturnType<typeof setTimeout> | null} */
-    let envFilterTimer = null;
     const applyEnvFilter = (query) => {
       document.querySelectorAll('#ci-env-content tr').forEach((row) => {
         const text = row.textContent.toLowerCase();
@@ -358,15 +369,15 @@ export function initContainerModal() {
     };
     envSearchInput.addEventListener('input', (e) => {
       const query = (/** @type {HTMLInputElement} */ (e.target).value || '').toLowerCase();
-      if (envFilterTimer !== null) {
-        clearTimeout(envFilterTimer);
-        envFilterTimer = null;
+      if (_envFilterTimer !== null) {
+        clearTimeout(_envFilterTimer);
+        _envFilterTimer = null;
       }
       if (!query) {
         applyEnvFilter('');
       } else {
-        envFilterTimer = setTimeout(() => {
-          envFilterTimer = null;
+        _envFilterTimer = setTimeout(() => {
+          _envFilterTimer = null;
           applyEnvFilter(query);
         }, 100);
       }
@@ -457,6 +468,7 @@ export function closeContainerInspector() {
     } catch (_) {}
     _activeTermWs = null;
   }
+  clearInspectorFilterTimers();
   stopLogStream();
   _activeCid = null;
   _activeCname = null;
@@ -805,6 +817,7 @@ export function releaseContainerInspector() {
   _embedded = false;
   const win = document.getElementById('container-inspector-window');
   const overlay = document.getElementById('container-inspector-overlay');
+  clearInspectorFilterTimers();
   closeTerminalSocket();
   stopLogStream();
   if (win) {
@@ -838,6 +851,7 @@ export function markDetailTabs(root, details, asked = '') {
 }
 
 export async function openContainerInspector(cid, cname, initialTab = 'overview') {
+  clearInspectorFilterTimers();
   initContainerModal();
   if (_embedded) releaseContainerInspector(); // the floating window takes it back from the app's page
   const overlay = document.getElementById('container-inspector-overlay');
@@ -2357,6 +2371,7 @@ async function renderContainerEditTab(cid) {
 }
 
 export function _resetContainerModalForTesting() {
+  clearInspectorFilterTimers();
   _activeCid = null;
   _activeCname = null;
   _activeComposeData = null;

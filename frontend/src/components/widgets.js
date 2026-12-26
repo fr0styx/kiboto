@@ -123,6 +123,15 @@ let _tempSelectedFormat = '24';
 let _tzPreviewTimer = null;
 let _tzActiveRegion = 'all';
 let _tzSearchQuery = '';
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _tzSearchTimer = null;
+
+function clearTzSearchTimer() {
+  if (_tzSearchTimer !== null) {
+    clearTimeout(_tzSearchTimer);
+    _tzSearchTimer = null;
+  }
+}
 
 function formatSpeed(bytesPerSec) {
   if (bytesPerSec === 0 || isNaN(bytesPerSec)) return '0 B/s';
@@ -3161,6 +3170,7 @@ export function initTimezoneControls() {
 window.initTimezoneControls = initTimezoneControls;
 
 export function closeTimezoneModal() {
+  clearTzSearchTimer();
   const modal = document.getElementById('modal-clock-timezone');
   if (modal) {
     modal.classList.remove('open');
@@ -3380,6 +3390,7 @@ export function onTimezoneListKey(e) {
 
 /** Undo puts back what is saved: zone, 12/24 h, search and region (NUX-8). */
 export function resetTimezoneChoice() {
+  clearTzSearchTimer();
   const cfg = _config || loadWidgetConfig();
   _tempSelectedTz = cfg.clockTimezone || 'auto';
   _tempSelectedFormat = cfg.clockFormat || state.clockFormat || '24';
@@ -3433,6 +3444,7 @@ export function setupTimezoneModalEvents() {
 
   if (btn12) {
     btn12.addEventListener('click', () => {
+      clearTzSearchTimer();
       _tempSelectedFormat = '12';
       updateTzModalPreview();
       renderTimezoneList();
@@ -3440,6 +3452,7 @@ export function setupTimezoneModalEvents() {
   }
   if (btn24) {
     btn24.addEventListener('click', () => {
+      clearTzSearchTimer();
       _tempSelectedFormat = '24';
       updateTzModalPreview();
       renderTimezoneList();
@@ -3448,6 +3461,7 @@ export function setupTimezoneModalEvents() {
 
   if (useBrowserBtn) {
     useBrowserBtn.addEventListener('click', () => {
+      clearTzSearchTimer();
       _tempSelectedTz = 'auto';
       updateTzModalPreview();
       renderTimezoneList();
@@ -3455,19 +3469,14 @@ export function setupTimezoneModalEvents() {
   }
 
   if (searchInput) {
-    /** @type {ReturnType<typeof setTimeout> | null} */
-    let tzSearchTimer = null;
     searchInput.addEventListener('input', (e) => {
       _tzSearchQuery = /** @type {HTMLInputElement} */ (e.target).value;
-      if (tzSearchTimer !== null) {
-        clearTimeout(tzSearchTimer);
-        tzSearchTimer = null;
-      }
+      clearTzSearchTimer();
       if (!_tzSearchQuery) {
         renderTimezoneList();
       } else {
-        tzSearchTimer = setTimeout(() => {
-          tzSearchTimer = null;
+        _tzSearchTimer = setTimeout(() => {
+          _tzSearchTimer = null;
           renderTimezoneList();
         }, 100);
       }
@@ -3475,6 +3484,10 @@ export function setupTimezoneModalEvents() {
     searchInput.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' && listContainer) {
         e.preventDefault();
+        if (_tzSearchTimer !== null) {
+          clearTzSearchTimer();
+          renderTimezoneList();
+        }
         listContainer.focus(); // from the search box into the matches
       }
     });
@@ -3483,6 +3496,7 @@ export function setupTimezoneModalEvents() {
   const pills = document.querySelectorAll('.tz-region-pill');
   pills.forEach((p) => {
     p.addEventListener('click', () => {
+      clearTzSearchTimer();
       pills.forEach((el) => el.classList.remove('active'));
       p.classList.add('active');
       _tzActiveRegion = p.dataset.region || 'all';

@@ -201,6 +201,7 @@ export function renderEventLog(events) {
   if (!list) return;
   _events = events || [];
   ensureControls(list);
+  if (list.isConnected && list.offsetParent !== null) keepFitted(list);
 
   // a counted repeat changes neither the length nor the first time: the hash carries both, and the language
   const top = _events[0];
@@ -350,7 +351,7 @@ export function initEvents() {
     if (d?.id === 'mgmt-sec-activity') drawNow();
   });
   KibotoEventBus.on('window:state-changed', (d) => {
-    if (d?.id === 'management' && d?.action === 'close') {
+    if (d?.id === 'management' && (d?.action === 'unregister' || d?.action === 'minimize')) {
       disconnectSizer();
       return;
     }

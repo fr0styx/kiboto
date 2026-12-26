@@ -1265,6 +1265,43 @@ function updateFindCountDom(precomputed = null) {
   });
 }
 
+function syncFindUi(win) {
+  const matches = computeFindMatches();
+  updateFindCountDom(matches);
+  const ro = !_doc?.writable;
+  const dis = ro || !matches.length;
+  const repTitle = ro
+    ? t('docapp.read_only', 'Read-only')
+    : !matches.length
+      ? t('docapp.find_no_matches', 'No matches to replace')
+      : t('docapp.replace_one', 'Replace');
+  const repAllTitle = ro
+    ? t('docapp.read_only', 'Read-only')
+    : !matches.length
+      ? t('docapp.find_no_matches', 'No matches to replace')
+      : t('docapp.replace_all', 'Replace all');
+  const repBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace"]'));
+  if (repBtn) {
+    repBtn.disabled = dis;
+    repBtn.title = repTitle;
+  }
+  const repAllBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace-all"]'));
+  if (repAllBtn) {
+    repAllBtn.disabled = dis;
+    repAllBtn.title = repAllTitle;
+  }
+  const prevBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="prev"]'));
+  if (prevBtn) {
+    prevBtn.disabled = !matches.length;
+    prevBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_prev', 'Previous match');
+  }
+  const nextBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="next"]'));
+  if (nextBtn) {
+    nextBtn.disabled = !matches.length;
+    nextBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_next', 'Next match');
+  }
+}
+
 // ---- Clean inline SVG icon helpers (zero emoji, zero external assets) ----
 
 /**
@@ -1433,6 +1470,7 @@ function resetState() {
   clearSideScrollers();
   clearPresenterTimer();
   clearDraftTimer();
+  clearInputTimers();
   cleanupPrintRoot();
   _view = 'home';
   _doc = null;
@@ -1620,6 +1658,7 @@ function showWindow() {
 function loadDocIntoState(payload) {
   clearPresenterTimer();
   clearDraftTimer();
+  clearInputTimers();
   _doc = payload;
   _editSeq = 0;
   const loadedParent = parentFolderLabel(payload?.path || '');
@@ -5202,6 +5241,11 @@ function bindEvents(win) {
 
     const findEl = target.closest('[data-docapp-find]');
     if (findEl) {
+      if (_findTimerId !== null) {
+        clearTimeout(_findTimerId);
+        _findTimerId = null;
+        syncFindUi(win);
+      }
       const fAct = findEl.getAttribute('data-docapp-find');
       if (fAct === 'case') {
         _findCaseSensitive = !_findCaseSensitive;
@@ -5624,54 +5668,21 @@ function bindEvents(win) {
     }
   });
 
-  const syncFindUi = () => {
-    const matches = computeFindMatches();
-    updateFindCountDom(matches);
-    const ro = !_doc?.writable;
-    const dis = ro || !matches.length;
-    const repTitle = ro
-      ? t('docapp.read_only', 'Read-only')
-      : !matches.length
-        ? t('docapp.find_no_matches', 'No matches to replace')
-        : t('docapp.replace_one', 'Replace');
-    const repAllTitle = ro
-      ? t('docapp.read_only', 'Read-only')
-      : !matches.length
-        ? t('docapp.find_no_matches', 'No matches to replace')
-        : t('docapp.replace_all', 'Replace all');
-    const repBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace"]'));
-    if (repBtn) {
-      repBtn.disabled = dis;
-      repBtn.title = repTitle;
-    }
-    const repAllBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace-all"]'));
-    if (repAllBtn) {
-      repAllBtn.disabled = dis;
-      repAllBtn.title = repAllTitle;
-    }
-    const prevBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="prev"]'));
-    if (prevBtn) {
-      prevBtn.disabled = !matches.length;
-      prevBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_prev', 'Previous match');
-    }
-    const nextBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="next"]'));
-    if (nextBtn) {
-      nextBtn.disabled = !matches.length;
-      nextBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_next', 'Next match');
-    }
+  const refreshSheetFxVal = () => {
+    if (!_doc || _doc.kind !== 'sheet') return;
+    const cur = activeSheet();
+    const evaluated = evaluateActiveSheet();
+    const ev = evaluated[_selRow]?.[_selCol];
+    const fmt = cur.formats[`${_selRow}:${_selCol}`];
+    const fxVal = document.getElementById('docapp-fx-val');
+    if (fxVal) fxVal.textContent = ev && ev.isFormula ? `= ${formatCellDisplay(ev, fmt)}` : '';
   };
 
   const scheduleSheetEval = (refreshGrid) => {
     if (_sheetEvalTimerId !== null) clearTimeout(_sheetEvalTimerId);
     _sheetEvalTimerId = setTimeout(() => {
       _sheetEvalTimerId = null;
-      if (!_doc || _doc.kind !== 'sheet') return;
-      const cur = activeSheet();
-      const evaluated = evaluateActiveSheet();
-      const ev = evaluated[_selRow]?.[_selCol];
-      const fmt = cur.formats[`${_selRow}:${_selCol}`];
-      const fxVal = document.getElementById('docapp-fx-val');
-      if (fxVal) fxVal.textContent = ev && ev.isFormula ? `= ${formatCellDisplay(ev, fmt)}` : '';
+      refreshSheetFxVal();
       if (refreshGrid) refreshSheetGridInPlace();
     }, INPUT_DEBOUNCE_MS);
   };
@@ -5717,11 +5728,11 @@ function bindEvents(win) {
         clearTimeout(_findTimerId);
         _findTimerId = null;
       }
-      if (!_findQuery) syncFindUi();
+      if (!_findQuery) syncFindUi(win);
       else {
         _findTimerId = setTimeout(() => {
           _findTimerId = null;
-          syncFindUi();
+          syncFindUi(win);
         }, INPUT_DEBOUNCE_MS);
       }
     } else if (el.id === 'docapp-replace-input') {
@@ -5774,6 +5785,13 @@ function bindEvents(win) {
       const slideTa = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('docapp-slide-textarea'));
       if (slideTa && slideTa.value !== combined) slideTa.value = combined;
       syncDirtyUi(win, { deferHeavy: true });
+      if (_findOpen) {
+        if (_findTimerId !== null) clearTimeout(_findTimerId);
+        _findTimerId = setTimeout(() => {
+          _findTimerId = null;
+          if (_findOpen) updateFindCountDom();
+        }, INPUT_DEBOUNCE_MS);
+      }
     } else if (el.id === 'docapp-fx-input' && _doc?.writable) {
       maybePushTypingUndo();
       updateSheetCell(_selRow, _selCol, el.value);
@@ -5838,6 +5856,7 @@ function bindEvents(win) {
         clearTimeout(_sheetEvalTimerId);
         _sheetEvalTimerId = null;
       }
+      refreshSheetFxVal();
       refreshSheetGridInPlace();
     } else if (el.id === 'docapp-active-cell') {
       _editingCell = false;
@@ -5927,7 +5946,7 @@ function bindEvents(win) {
         if (_findTimerId !== null) {
           clearTimeout(_findTimerId);
           _findTimerId = null;
-          syncFindUi();
+          syncFindUi(win);
         }
         jumpFindMatch(e.shiftKey ? -1 : 1, { focusEditor: false });
       }

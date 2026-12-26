@@ -123,9 +123,11 @@ body.phone-shell .vm-rdp-window, body.mobile-mode .vm-rdp-window { min-width: 0;
 
 @supports not (content-visibility: auto) {
   .vmx-card,
-  .vmcr-sys,
   .vmdi-row,
   .vmba-row {
+    contain: layout style;
+  }
+  .vmcr-sys {
     contain: layout style paint;
   }
 }

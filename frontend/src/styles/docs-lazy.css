@@ -3033,6 +3033,13 @@ body.theme-light .docapp-lib-head .docapp-search-wrap {
   contain-intrinsic-size: auto 48px;
 }
 
+.docapp-tile-card:hover,
+.docapp-tile-card:focus-within,
+.docapp-recent-item:hover,
+.docapp-recent-item:focus-within {
+  content-visibility: visible;
+}
+
 .docapp-version-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 64px;
@@ -3040,7 +3047,9 @@ body.theme-light .docapp-lib-head .docapp-search-wrap {
 
 @supports not (content-visibility: auto) {
   .docapp-tile-card,
-  .docapp-recent-item,
+  .docapp-recent-item {
+    contain: layout style;
+  }
   .docapp-version-row {
     contain: layout style paint;
   }

@@ -1686,7 +1686,9 @@ body.theme-light .syspeed-day {
 }
 
 @supports not (content-visibility: auto) {
-  .sy-pair-row,
+  .sy-pair-row {
+    contain: layout style;
+  }
   .sy-row,
   .sy-guide-item {
     contain: layout style paint;

@@ -158,6 +158,15 @@ let _cwKeepDays = 7; // how long a kept copy no way back remembers stays (App Ce
 let _cwKeptByBase = new Map(); // the old versions updates kept, by the container they were kept for
 let _cwFilter = 'all';
 let _cwSearchQuery = '';
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _cwSearchTimer = null;
+
+function clearCwSearchTimer() {
+  if (_cwSearchTimer !== null) {
+    clearTimeout(_cwSearchTimer);
+    _cwSearchTimer = null;
+  }
+}
 let _cwSortCol = null;
 let _cwSortDir = 'asc';
 let _cwCatalogApps = [];
@@ -443,8 +452,6 @@ export function initContainersManager() {
   // Search Input (debounced 100 ms; clearing applies immediately)
   const searchInput = document.getElementById('cw-docker-search-input');
   if (searchInput) {
-    /** @type {ReturnType<typeof setTimeout> | null} */
-    let searchTimer = null;
     const applySearch = () => {
       clearSelectedContainers();
       renderContainersWindowTable();
@@ -452,15 +459,12 @@ export function initContainersManager() {
     };
     searchInput.addEventListener('input', (e) => {
       _cwSearchQuery = (/** @type {HTMLInputElement} */ (e.target).value || '').trim().toLowerCase();
-      if (searchTimer !== null) {
-        clearTimeout(searchTimer);
-        searchTimer = null;
-      }
+      clearCwSearchTimer();
       if (!_cwSearchQuery) {
         applySearch();
       } else {
-        searchTimer = setTimeout(() => {
-          searchTimer = null;
+        _cwSearchTimer = setTimeout(() => {
+          _cwSearchTimer = null;
           applySearch();
         }, 100);
       }
@@ -732,6 +736,7 @@ function cwOnScreen() {
 }
 
 function closeContainersManager() {
+  clearCwSearchTimer();
   stopCwAutoRefresh();
   // an app's page goes with the window: its log stream and terminal close (unsaved edits too)
   if (containersWindow?.querySelector('#aps-inspect:not([hidden])')) pageModule().then((m) => m.closeAppPage(true));
@@ -1276,6 +1281,7 @@ export function countLine(counts) {
 }
 
 export function renderContainersWindowTable(containersList = null) {
+  clearCwSearchTimer();
   if (Array.isArray(containersList)) setCwList(containersList);
   const tbody = document.getElementById('cw-docker-containers-tbody');
   if (!tbody) return;

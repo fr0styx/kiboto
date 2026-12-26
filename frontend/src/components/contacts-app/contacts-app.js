@@ -2331,6 +2331,10 @@ function wireEvents(win) {
       }
       if (_search) {
         e.preventDefault();
+        if (_searchTimer) {
+          clearTimeout(_searchTimer);
+          _searchTimer = null;
+        }
         _search = '';
         const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('ct-search'));
         if (searchEl) searchEl.value = '';
@@ -2715,6 +2719,10 @@ function wireEvents(win) {
 
     const navBtn = target.closest('[data-ct-nav]');
     if (navBtn) {
+      if (_searchTimer) {
+        clearTimeout(_searchTimer);
+        _searchTimer = null;
+      }
       const nav = navBtn.getAttribute('data-ct-nav');
       _editing = false;
       _draft = null;
@@ -3050,6 +3058,10 @@ function wireEvents(win) {
       _navOpen = false;
       syncShellClasses();
     } else if (act === 'clear-search') {
+      if (_searchTimer) {
+        clearTimeout(_searchTimer);
+        _searchTimer = null;
+      }
       _search = '';
       const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('ct-search'));
       if (searchEl) {

@@ -2204,9 +2204,16 @@ body.theme-light .papers-window .ppr-head .ppr-search-wrap {
   contain-intrinsic-size: auto 36px;
 }
 
+.ppr-grid-item:hover,
+.ppr-grid-item:focus-within,
+.ppr-saved-row:hover,
+.ppr-saved-row:focus-within {
+  content-visibility: visible;
+}
+
 @supports not (content-visibility: auto) {
   .ppr-grid-item,
   .ppr-saved-row {
-    contain: layout style paint;
+    contain: layout style;
   }
 }

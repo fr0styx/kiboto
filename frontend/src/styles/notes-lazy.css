@@ -2743,13 +2743,13 @@ body.phone-shell .notes-window .nt-phone-top { display: none; }
   }
 }
 
-/* Off-screen note cards, revision items, and trash rows skip layout/paint until scrolled near */
+/* Off-screen note cards, revision cards, and trash rows skip layout/paint until scrolled near */
 .nt-card {
   content-visibility: auto;
   contain-intrinsic-size: auto 76px;
 }
 
-.nt-rev-item {
+.nt-rev-card {
   content-visibility: auto;
   contain-intrinsic-size: auto 88px;
 }
@@ -2761,7 +2761,7 @@ body.phone-shell .notes-window .nt-phone-top { display: none; }
 
 @supports not (content-visibility: auto) {
   .nt-card,
-  .nt-rev-item,
+  .nt-rev-card,
   .nt-trash-item {
     contain: layout style paint;
   }

@@ -124,6 +124,6 @@ body.mobile-mode .fmsb-chips, body.phone-shell .fmsb-chips { overflow-x: auto; p
 
 @supports not (content-visibility: auto) {
   .fmsb-row {
-    contain: layout style paint;
+    contain: layout style;
   }
 }
