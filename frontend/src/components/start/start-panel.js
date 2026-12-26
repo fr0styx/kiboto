@@ -978,6 +978,15 @@ function onPointerDown(e) {
   tile.addEventListener('pointermove', moved);
 }
 
+function prefetchFromTarget(target) {
+  const el = target?.closest?.('.kb-start-tile[data-key], .kb-start-opt[data-i]');
+  if (!el) return;
+  const item = el.classList.contains('kb-start-opt') ? rowAt(Number(el.dataset.i)) : itemByKey(el.dataset.key);
+  if (!item || item.absent || item.closed) return;
+  const appId = item.kind === 'view' ? item.entry?.app : item.kind === 'app' ? item.entry?.id || item.key : '';
+  if (appId) _ctx?.prefetch?.(appId);
+}
+
 function wire(panel) {
   const input = /** @type {HTMLInputElement} */ (panel.querySelector('#kb-start-search'));
   _ime = imeSafe(input, setQuery); // a word still being composed (Chinese, Japanese) is not searched
@@ -985,6 +994,9 @@ function wire(panel) {
   panel.addEventListener('click', onPanelClick);
   panel.addEventListener('contextmenu', onContextMenu);
   panel.addEventListener('pointerdown', onPointerDown);
+  panel.addEventListener('pointerenter', (e) => prefetchFromTarget(e.target), true);
+  panel.addEventListener('pointerdown', (e) => prefetchFromTarget(e.target));
+  panel.addEventListener('focusin', (e) => prefetchFromTarget(e.target));
   // scrolling the lists is not a long press; a late scroll event that moved nothing cancels nothing
   const body = /** @type {HTMLElement} */ (panel.querySelector('.kb-start-body'));
   body.addEventListener('scroll', () => Math.abs(body.scrollTop - _pressTop) > 10 && _cancelPress?.(), {

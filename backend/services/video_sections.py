@@ -47,33 +47,84 @@ def _online_details(it: dict[str, Any]) -> dict[str, Any] | None:
 DETAILS_PROVIDERS: list[Callable[[dict[str, Any]], dict[str, Any] | None]] = [_online_details]
 
 
+def _country() -> str:
+    from backend.services import video_online
+
+    return video_online.country()
+
+
+def _online_from_hit(hit: dict[str, Any] | None, cc: str) -> tuple[str | None, str | None, str | None]:
+    if not hit:
+        return None, None, None
+    from backend.services import video_meta, video_ratings
+
+    rating = video_ratings.shown(hit.get("certs") or {}, cc)
+    return video_meta.art_url(hit, "poster"), rating, video_meta.art_url(hit, "backdrop")
+
+
 def _online(e: Entry) -> tuple[str | None, str | None, str | None]:
     """(TMDb's poster address, the rating a card shows, TMDb's backdrop address) for an entry's
     title (an episode's show), from the cache."""
-    from backend.services import video_meta, video_online, video_ratings
+    from backend.services import video_meta
 
-    hit = video_meta.for_entry(e)
-    if not hit:
-        return None, None, None
-    rating = video_ratings.shown(hit.get("certs") or {}, video_online.country())
-    return video_meta.art_url(hit, "poster"), rating, video_meta.art_url(hit, "backdrop")
+    return _online_from_hit(video_meta.for_entry(e), _country())
+
+
+def _age_of(rating: str | None, cc: str) -> int | None:
+    if not rating:
+        return None
+    from backend.services import video_ratings
+
+    return video_ratings.age_of(rating, cc)
 
 
 def _age(rating: str | None) -> int | None:
     """The youngest age the rating a card shows suits (the browse grids sort by it), else None."""
-    if not rating:
-        return None
-    from backend.services import video_online, video_ratings
+    return _age_of(rating, _country()) if rating else None
 
-    return video_ratings.age_of(rating, video_online.country())
+
+def _genres_from_hit(hit: dict[str, Any] | None) -> list[str]:
+    return [str(g) for g in (hit.get("genres") or [])][:4] if hit else []
 
 
 def _genres(e: Entry) -> list[str]:
     """A film's or show's genres from the cached online details (the browse grids filter by them)."""
     from backend.services import video_meta
 
-    hit = video_meta.for_entry(e)
-    return [str(g) for g in (hit.get("genres") or [])][:4] if hit else []
+    return _genres_from_hit(video_meta.for_entry(e))
+
+
+_ORIG_ONLINE = _online
+_ORIG_AGE = _age
+_ORIG_GENRES = _genres
+
+
+def _online_fast(
+    e: Entry, cc: str, hit: Any = None, has_hit: bool = False
+) -> tuple[str | None, str | None, str | None]:
+    if _online is _ORIG_ONLINE:
+        if not has_hit:
+            from backend.services import video_meta
+
+            hit = video_meta.for_entry(e)
+        return _online_from_hit(hit, cc)
+    return _online(e)
+
+
+def _age_fast(rating: str | None, cc: str) -> int | None:
+    if not rating:
+        return None
+    return _age_of(rating, cc) if _age is _ORIG_AGE else _age(rating)
+
+
+def _genres_fast(e: Entry, hit: Any = None, has_hit: bool = False) -> list[str]:
+    if _genres is _ORIG_GENRES:
+        if not has_hit:
+            from backend.services import video_meta
+
+            hit = video_meta.for_entry(e)
+        return _genres_from_hit(hit)
+    return _genres(e)
 
 
 def _progress(place: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -82,8 +133,17 @@ def _progress(place: dict[str, Any] | None) -> dict[str, Any] | None:
     return {k: place.get(k) for k in ("position", "duration", "finished", "updated")}
 
 
-def item(e: Entry, places: Places) -> dict[str, Any]:
+def item(e: Entry, places: Places, *, country: str | None = None) -> dict[str, Any]:
     """What a card and a row need of one video."""
+    from backend.services import video_meta
+
+    cc = _country() if country is None else country
+    hit = (
+        video_meta.for_entry(e)
+        if (_online is _ORIG_ONLINE or (_genres is _ORIG_GENRES and e["kind"] == "film"))
+        else None
+    )
+    has_hit = _online is _ORIG_ONLINE or (_genres is _ORIG_GENRES and e["kind"] == "film")
     out = {
         "path": e["path"],
         "name": e["name"],
@@ -97,16 +157,16 @@ def item(e: Entry, places: Places) -> dict[str, Any]:
         "rating": None,
         "indexed": e.get("indexed") is True,  # age limits judge an item as they judge its entry
     }
-    online_poster, out["rating"], backdrop = _online(e)
+    online_poster, out["rating"], backdrop = _online_fast(e, cc, hit, has_hit)
     if online_poster and e["kind"] != "home":  # an episode shows its show's poster, not a frame of it
         out["poster_url"] = online_poster
     real = bool(online_poster) or (e.get("poster_file") is True and e["kind"] != "home")
     out["art"] = "poster" if real else "frame"
     if backdrop and e["kind"] != "home":
         out["backdrop_url"] = backdrop
-    out["age"] = _age(out["rating"])
+    out["age"] = _age_fast(out["rating"], cc)
     if e["kind"] == "film":
-        out["genres"] = _genres(e)
+        out["genres"] = _genres_fast(e, hit, has_hit)
     elif e["kind"] == "episode":
         out.update(show=e.get("show"), show_key=e.get("show_key"), season=e.get("season"), episode=e.get("episode"))
         if not e.get("title") or e.get("title") == e["name"]:
@@ -162,16 +222,19 @@ def counts(vis: list[Entry]) -> dict[str, int]:
 
 
 def films(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
+    cc = _country()
     return [
-        item(e, places) for e in sorted((e for e in vis if e["kind"] == "film"), key=lambda e: _natural(e["title"]))
+        item(e, places, country=cc)
+        for e in sorted((e for e in vis if e["kind"] == "film"), key=lambda e: _natural(e["title"]))
     ]
 
 
 def home_videos(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
     """Home videos, the newest month first (the date in a phone's name, else the file's date)."""
+    cc = _country()
     clips = sorted((e for e in vis if e["kind"] == "home"), key=lambda e: _natural(e["name"]))
     clips.sort(key=lambda e: e.get("month") or "", reverse=True)
-    return [item(e, places) for e in clips]
+    return [item(e, places, country=cc) for e in clips]
 
 
 def _order(e: Entry) -> tuple:
@@ -202,12 +265,17 @@ def _started(places: Places, path: str) -> bool:
 def shows(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
     """One card per show: name, year, poster (its first episode's, which is the show's poster
     when one lies in its folder), seasons, episodes and how many are watched."""
+    from backend.services import video_meta
+
+    cc = _country()
     out = []
     for key, eps in _by_show(vis).items():
         first = eps[0]
         watched = sum(1 for e in eps if _done(places, e["path"]))
         last_watched = max(((places.get(e["path"]) or {}).get("updated") or 0 for e in eps), default=0)
-        online_poster, rating, _backdrop = _online(first)
+        has_hit = _online is _ORIG_ONLINE or _genres is _ORIG_GENRES
+        hit = video_meta.for_entry(first) if has_hit else None
+        online_poster, rating, _backdrop = _online_fast(first, cc, hit, has_hit)
         out.append(
             {
                 "key": key,
@@ -220,8 +288,8 @@ def shows(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
                 "seen": max((e.get("seen") or 0) for e in eps),
                 "last_watched": last_watched or None,
                 "rating": rating,
-                "age": _age(rating),
-                "genres": _genres(first),
+                "age": _age_fast(rating, cc),
+                "genres": _genres_fast(first, hit, has_hit),
                 "art": "poster" if online_poster or first.get("poster_file") is True else "frame",
             }
         )
@@ -268,7 +336,14 @@ def _resolution(eps: list[Entry]) -> str:
     return found.most_common(1)[0][0] if found else ""
 
 
-def _episode(e: Entry, places: Places, since: float | None, local_ep: dict[str, Any] | None = None) -> dict[str, Any]:
+def _episode(
+    e: Entry,
+    places: Places,
+    since: float | None,
+    local_ep: dict[str, Any] | None = None,
+    *,
+    country: str | None = None,
+) -> dict[str, Any]:
     """One episode's row: its card, its own name and picture, length (from the indexer's read when
     nobody played it yet), local .nfo or online air date and summary, and whether it is New."""
     from backend.services import video_meta
@@ -277,7 +352,7 @@ def _episode(e: Entry, places: Places, since: float | None, local_ep: dict[str, 
     info = video_meta.episode_info(e)
     loc = local_ep or {}
     fresh = since is not None and (e.get("seen") or 0) >= since and not place.get("finished")
-    return item(e, places) | {
+    return item(e, places, country=country) | {
         "ep_title": e.get("title") or loc.get("title") or video_meta.episode_name(e) or "",
         # its own 16:9 picture (a cached frame, or one made while the drive is awake), not the show's poster
         "still_url": video_library.poster_url(e["path"], e.get("mtime_ns")),
@@ -295,14 +370,17 @@ def show(key: str, vis: list[Entry], places: Places, now: float | None = None) -
     eps = _by_show(vis).get(key)
     if not eps:
         return None
+    cc = _country()
     since = _new_since(eps, time.time() if now is None else now)
     local_show, local_eps = indexed_show_details(eps)
     seasons: dict[int, list[dict[str, Any]]] = {}
     for e in eps:
-        seasons.setdefault(e.get("season") or 0, []).append(_episode(e, places, since, local_eps.get(e["path"])))
+        seasons.setdefault(e.get("season") or 0, []).append(
+            _episode(e, places, since, local_eps.get(e["path"]), country=cc)
+        )
     nxt, how = _show_next(eps, places)
     first = eps[0]
-    online_poster, rating, _backdrop = _online(first)
+    online_poster, rating, _backdrop = _online_fast(first, cc)
     online = video_meta.details(first) or {}
     local_bg = indexed_backdrop_url(first["path"], first.get("mtime_ns"), show_root=_show_root(first["path"]))
     return {
@@ -320,7 +398,7 @@ def show(key: str, vis: list[Entry], places: Places, now: float | None = None) -
         "seasons": [
             {"season": s, "episodes": seasons[s]} for s in sorted(seasons, key=lambda s: 1000 if s == 0 else s)
         ],
-        "next": item(nxt, places) if nxt else None,
+        "next": item(nxt, places, country=cc) if nxt else None,
         "next_how": how,
         "rating": rating or local_show.get("rating"),
         "resolution": _resolution(eps),
@@ -330,6 +408,7 @@ def show(key: str, vis: list[Entry], places: Places, now: float | None = None) -
 def next_up(vis: list[Entry], places: Places, now: float | None = None) -> list[dict[str, Any]]:
     """For each show the person finished an episode of in the last 60 days, the episode after it,
     unless that one is already started (it is in Continue watching then). The newest first."""
+    cc = _country()
     since = (now or time.time()) - NEXT_UP_DAYS * 86400
     found: list[tuple[float, dict[str, Any]]] = []
     for eps in _by_show(vis).values():
@@ -343,14 +422,15 @@ def next_up(vis: list[Entry], places: Places, now: float | None = None) -> list[
         when, last = max(done)
         nxt = _next_after(eps, places, last)
         if nxt and not _started(places, nxt["path"]):
-            found.append((when, item(nxt, places)))
+            found.append((when, item(nxt, places, country=cc)))
     return [i for _w, i in sorted(found, key=lambda x: -x[0])]
 
 
 def recent(vis: list[Entry], places: Places, limit: int = RECENT_MAX) -> list[dict[str, Any]]:
     """The videos Kiboto saw first most recently (not the files' own dates), newest first. Kept for
     one release beside new_shows / new_of, which Home reads now."""
-    return [item(e, places) for e in sorted(vis, key=lambda e: -(e.get("seen") or 0))[:limit]]
+    cc = _country()
+    return [item(e, places, country=cc) for e in sorted(vis, key=lambda e: -(e.get("seen") or 0))[:limit]]
 
 
 def _last_watched(eps: list[Entry], places: Places) -> Entry | None:
@@ -368,6 +448,7 @@ def up_next(
     (`next`: True). A card taken off the row (the hide mark) keeps its show off until the person
     watches one of its episodes again. `started` is the person's unfinished videos, newest first,
     already checked for what they may open (Continue watching)."""
+    cc = _country()
     since = (now or time.time()) - NEXT_UP_DAYS * 86400
     by_show = _by_show(vis)
     off = set()
@@ -395,7 +476,7 @@ def up_next(
             continue
         nxt = _next_after(eps, places, eps.index(last))
         if nxt and not _started(places, nxt["path"]) and not (places.get(nxt["path"]) or {}).get("hidden"):
-            found.append((when, item(nxt, places) | {"next": True}))
+            found.append((when, item(nxt, places, country=cc) | {"next": True}))
     found.sort(key=lambda x: -x[0])
     return [i for _w, i in found[:limit]]
 
@@ -409,12 +490,13 @@ def new_shows(vis: list[Entry], places: Places, limit: int = RECENT_MAX) -> list
     how many came together (those first seen within two weeks of the show's newest), the first and
     last of them, how many of those the person has not watched, and the show's picture (its cached
     poster, else the first episode's picture, never a frame of a new episode)."""
+    cc = _country()
     groups = []
     for key, eps in _by_show(vis).items():
         newest = max((e.get("seen") or 0) for e in eps)
         batch = [e for e in eps if (e.get("seen") or 0) >= newest - NEW_BATCH_DAYS * 86400]
         first = eps[0]
-        online_poster, rating, backdrop = _online(first)
+        online_poster, rating, backdrop = _online_fast(first, cc)
         groups.append(
             {
                 "key": key,
@@ -437,8 +519,9 @@ def new_shows(vis: list[Entry], places: Places, limit: int = RECENT_MAX) -> list
 
 def new_of(vis: list[Entry], places: Places, kind: str, limit: int = RECENT_MAX) -> list[dict[str, Any]]:
     """Home's New films or New home videos: the ones Kiboto saw first most recently, newest first."""
+    cc = _country()
     mine = [e for e in vis if e["kind"] == kind]
-    return [item(e, places) for e in sorted(mine, key=lambda e: -(e.get("seen") or 0))[:limit]]
+    return [item(e, places, country=cc) for e in sorted(mine, key=lambda e: -(e.get("seen") or 0))[:limit]]
 
 
 # --- folders inside folders -------------------------------------------------------------------------
@@ -483,12 +566,13 @@ def roots(vis: list[Entry], places: Places, watched: list[str], readable: Callab
 
 def folder(path: str, vis: list[Entry], places: Places, readable: Callable[[str], bool]) -> dict[str, Any]:
     """One folder: the folders inside it that hold videos (at any depth) and its own videos."""
+    cc = _country()
     base = path.rstrip("/") or "/"
     subs: dict[str, list[Entry]] = {}
     own: dict[str, dict[str, Any]] = {}
     for e in vis:
         if e["folder"] == base:
-            own[e["path"]] = item(e, places)
+            own[e["path"]] = item(e, places, country=cc)
         elif _within(e["path"], base):
             nxt = e["path"][len(base.rstrip("/")) + 1 :].split("/", 1)[0]
             subs.setdefault(f"{base.rstrip('/')}/{nxt}", []).append(e)
@@ -497,7 +581,7 @@ def folder(path: str, vis: list[Entry], places: Places, readable: Callable[[str]
             if not video_library._left_out(p) and readable(p):
                 name = p.rsplit("/", 1)[-1]
                 entry = {"path": p, "name": name, "kind": "home", "title": name, "home_by": "guess", "indexed": False}
-                own[p] = item(entry, places)
+                own[p] = item(entry, places, country=cc)
     items = sorted(own.values(), key=lambda i: _natural(i["name"]))
     return {"folders": _cards(subs), "items": items}
 
@@ -522,6 +606,7 @@ def _words(query: str) -> tuple[list[str], int | None, int | None]:
 def search(query: str, vis: list[Entry], places: Places) -> dict[str, list[dict[str, Any]]]:
     """Shows, films, episodes and home videos whose title, show name or file name hold the words;
     "office s2" finds the show and its second season's episodes."""
+    cc = _country()
     words, season, episode = _words(query)
     out: dict[str, list[dict[str, Any]]] = {"shows": [], "films": [], "episodes": [], "home": []}
     if not words and season is None:
@@ -537,7 +622,7 @@ def search(query: str, vis: list[Entry], places: Places) -> dict[str, list[dict[
             continue
         group = {"film": "films", "episode": "episodes", "home": "home"}[e["kind"]]
         if len(out[group]) < SEARCH_MAX:
-            out[group].append(item(e, places))
+            out[group].append(item(e, places, country=cc))
         if e["kind"] == "episode" and all(w in str(e.get("show") or "").lower() for w in words):
             shows_hit.add(e["show_key"])
     if shows_hit:
@@ -565,11 +650,12 @@ def spoken(query: str, readable: Callable[[str], bool], where: video_library.Whe
         f" AND instr(t.chunk_text, 'Transcript of ') > 0) AND ({where[0]}) LIMIT ?",
         (match, *where[1], SPOKEN_MAX * 3),
     )
+    cc = _country()
     out = []
     for (path,) in rows:
         e = video_catalog.by_path(path)
         if e and not e["left_out"] and readable(path):
-            out.append(item(e, places))
+            out.append(item(e, places, country=cc))
     return out[:SPOKEN_MAX]
 
 

@@ -12,6 +12,7 @@
  */
 import '../styles/drive-tools-lazy.css';
 import { api } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { html, raw } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
@@ -234,20 +235,35 @@ export function listHtml(data, state = {}) {
 let _dlg = null;
 let _data = null;
 let _timer = 0;
+let _loadSeq = 0;
+/** @type {any} */
+let _lastDrawn = null;
 const _state = { opened: '', showHandled: false, error: '' };
 
 function draw() {
   if (!_dlg) return;
+  _lastDrawn = { data: _data, state: { ..._state } };
   _dlg.innerHTML = listHtml(_data, _state);
 }
 
-async function load() {
+async function load({ fromAction = false } = {}) {
+  const seq = ++_loadSeq;
+  const dlg = _dlg;
+  let changed = true;
   try {
-    _data = await api.get(`${LIST_URL}${_state.showHandled ? '?handled=1' : ''}`);
+    const next = await api.get(`${LIST_URL}${_state.showHandled ? '?handled=1' : ''}`);
+    if (seq !== _loadSeq || _dlg !== dlg) return;
+    if (!_state.showHandled) writeSwr('drives:damaged', next);
+    _data = next;
+    if (!fromAction) _state.error = '';
+    changed = !_lastDrawn || !isSwrSame(_lastDrawn, { data: _data, state: _state });
   } catch (e) {
+    if (seq !== _loadSeq || _dlg !== dlg) return;
+    const status = Number(/** @type {any} */ (e)?.status || 0);
+    if (status === 401 || status === 403) _data = null;
     _state.error = e instanceof Error ? e.message : String(e);
   }
-  draw();
+  if (changed) draw();
   clearTimeout(_timer);
   if ((_data?.items || []).some((i) => i.put_back?.state === 'running'))
     _timer = window.setTimeout(() => _dlg && load(), POLL_MS);
@@ -262,7 +278,7 @@ async function go(id, how, button) {
   } catch (e) {
     _state.error = e instanceof Error ? e.message : String(e);
   }
-  await load();
+  await load({ fromAction: true });
 }
 
 function replace(id, button) {
@@ -285,7 +301,7 @@ async function handled(id, on) {
   } catch (e) {
     _state.error = e instanceof Error ? e.message : String(e);
   }
-  await load();
+  await load({ fromAction: true });
 }
 
 function close() {
@@ -333,7 +349,8 @@ export async function openDamagedFiles() {
     close();
   });
   _dlg = dlg;
-  _data = null;
+  _lastDrawn = null;
+  _data = readSwr('drives:damaged')?.data || null;
   document.body.append(dlg);
   draw();
   if (typeof dlg.showModal === 'function') dlg.showModal();

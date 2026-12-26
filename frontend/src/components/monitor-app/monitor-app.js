@@ -8,6 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatFixed, formatNumber, formatTime } from '../../format.js';
@@ -3020,13 +3021,18 @@ function renderBody() {
   renderPanel();
 }
 
-async function loadSummary({ sampleIo = false } = {}) {
+async function loadSummary({ sampleIo = false, keepCachedOnError = false } = {}) {
   const seq = ++_summarySeq;
-  _loadingSummary = true;
+  const prevSummary = _summary;
+  const hadSummary = Boolean(_summary);
+  _loadingSummary = !hadSummary;
   _errorMsg = '';
+  let changed = true;
   try {
     const res = await api.get(`/api/monitor/summary?sample_io=${sampleIo ? 'true' : 'false'}`);
     if (!isOpen() || seq !== _summarySeq) return;
+    writeSwr('monitor:summary', res);
+    changed = !hadSummary || !isSwrSame(prevSummary, res);
     _summary = res;
     if (res?.stats) {
       _liveStats = res.stats;
@@ -3034,19 +3040,33 @@ async function loadSummary({ sampleIo = false } = {}) {
     }
   } catch (err) {
     if (!isOpen() || seq !== _summarySeq) return;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 401 || status === 403) {
+      _summary = null;
+      _liveStats = null;
+    } else if (keepCachedOnError && hadSummary) {
+      changed = false;
+      return;
+    }
     _errorMsg = err?.message || t('mon.err_load', 'Could not load Monitor telemetry.');
   } finally {
     if (seq === _summarySeq) {
+      const wasLoading = _loadingSummary;
       _loadingSummary = false;
-      if (isOpen()) renderBody();
+      if (isOpen()) {
+        if (changed || wasLoading) renderBody();
+        else renderMetaLine();
+      }
     }
   }
 }
 
 async function loadHistory(range = _range) {
   const seq = ++_histSeq;
-  _loadingHistory = true;
-  if (isOpen()) renderBody();
+  const prevHistory = _history;
+  const hadHistory = prevHistory.length > 0;
+  _loadingHistory = !hadHistory;
+  if (!hadHistory && isOpen()) renderBody();
   if (!_levelsTried) {
     // the level lines come when the alert levels are read, without holding the charts back
     void loadAlertLevels().then(() => {
@@ -3061,36 +3081,63 @@ async function loadHistory(range = _range) {
         renderPanel();
     });
   }
+  let changed = true;
   try {
     const data = await api.get(`/api/history?range=${encodeURIComponent(range)}`);
     if (!isOpen() || seq !== _histSeq) return;
-    _history = Array.isArray(data) ? data : [];
+    const nextHistory = Array.isArray(data) ? data : [];
+    writeSwr(`monitor:tab:history:${range}`, nextHistory);
+    changed = !hadHistory || !isSwrSame(prevHistory, nextHistory);
+    _history = nextHistory;
   } catch (err) {
     if (!isOpen() || seq !== _histSeq) return;
-    showToast(err?.message || t('mon.err_history', 'Could not load history.'), 'error');
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 401 || status === 403) {
+      _history = [];
+      _errorMsg = err?.message || t('mon.err_history', 'Could not load history.');
+      changed = true;
+    } else {
+      changed = false;
+      if (!hadHistory) showToast(err?.message || t('mon.err_history', 'Could not load history.'), 'error');
+    }
   } finally {
     if (seq === _histSeq) {
+      const wasLoading = _loadingHistory;
       _loadingHistory = false;
-      if (isOpen()) renderBody();
+      if (isOpen() && (changed || wasLoading)) renderBody();
     }
   }
 }
 
 async function loadProcesses({ silent = false } = {}) {
   const seq = ++_procSeq;
-  _loadingProcs = true;
-  if (!silent && isOpen()) renderBody();
+  const prevProcs = _processes;
+  const hadProcs = Boolean(prevProcs);
+  _loadingProcs = !hadProcs;
+  if (!silent && !hadProcs && isOpen()) renderBody();
+  let changed = true;
   try {
     const data = await api.get(`/api/system/machine/processes?sort_by=${encodeURIComponent(_procSort)}&limit=40`);
     if (!isOpen() || seq !== _procSeq) return;
+    writeSwr('monitor:tab:processes', data);
+    changed = !hadProcs || !isSwrSame(prevProcs, data);
     _processes = data;
   } catch (err) {
     if (!isOpen() || seq !== _procSeq) return;
-    if (!silent) showToast(err?.message || t('mon.err_procs', 'Could not load processes.'), 'error');
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 401 || status === 403) {
+      _processes = null;
+      _errorMsg = err?.message || t('mon.err_procs', 'Could not load processes.');
+      changed = true;
+    } else {
+      changed = false;
+      if (!silent && !hadProcs) showToast(err?.message || t('mon.err_procs', 'Could not load processes.'), 'error');
+    }
   } finally {
     if (seq === _procSeq) {
+      const wasLoading = _loadingProcs;
       _loadingProcs = false;
-      if (isOpen() && _tab === 'processes') {
+      if (isOpen() && _tab === 'processes' && (changed || wasLoading)) {
         if (silent) patchProcessesPanel({ includeProcs: true, includeApps: false });
         else renderPanel();
       }
@@ -3123,8 +3170,11 @@ async function loadStorageIo() {
 
 async function loadConnections() {
   const seq = ++_connSeq;
-  _loadingConns = true;
-  if (isOpen()) renderBody();
+  const prevSnap = { network: _network, smb: _smb, nfs: _nfs };
+  const hadConns = Boolean(_network || _smb || _nfs);
+  _loadingConns = !hadConns;
+  if (!hadConns && isOpen()) renderBody();
+  let changed = true;
   try {
     const canShare = getCaps().can_view_connections;
     const reqs = [api.get('/api/monitor/network')];
@@ -3133,6 +3183,15 @@ async function loadConnections() {
     }
     const results = await Promise.allSettled(reqs);
     if (!isOpen() || seq !== _connSeq) return;
+    const authFail = results.find((r) => r.status === 'rejected' && [401, 403].includes(Number(r.reason?.status || 0)));
+    if (authFail && authFail.status === 'rejected') {
+      _network = null;
+      _smb = null;
+      _nfs = null;
+      _errorMsg = authFail.reason?.message || t('mon.err_load', 'Could not load Monitor telemetry.');
+      changed = true;
+      return;
+    }
     const netRes = results[0];
     if (netRes?.status === 'fulfilled' && netRes.value && typeof netRes.value === 'object') {
       _network = netRes.value;
@@ -3143,19 +3202,24 @@ async function loadConnections() {
       _smb = smbRes?.status === 'fulfilled' ? smbRes.value : { supported: false, sessions: [] };
       _nfs = nfsRes?.status === 'fulfilled' ? nfsRes.value : { supported: false, clients: [], v3_mounts: [] };
     }
+    const nextSnap = { network: _network, smb: _smb, nfs: _nfs };
+    writeSwr('monitor:tab:connections', nextSnap);
+    changed = !hadConns || !isSwrSame(prevSnap, nextSnap);
   } finally {
     if (seq === _connSeq) {
+      const wasLoading = _loadingConns;
       _loadingConns = false;
-      if (isOpen()) renderBody();
+      if (isOpen() && (changed || wasLoading)) renderBody();
     }
   }
 }
 
 async function refreshActiveTab() {
-  await loadSummary({ sampleIo: _tab === 'storage' });
-  if (_tab === 'history') await loadHistory(_range);
-  else if (_tab === 'processes') await loadProcesses();
-  else if (_tab === 'connections') await loadConnections();
+  const tasks = [loadSummary({ sampleIo: _tab === 'storage' })];
+  if (_tab === 'history') tasks.push(loadHistory(_range));
+  else if (_tab === 'processes') tasks.push(loadProcesses());
+  else if (_tab === 'connections') tasks.push(loadConnections());
+  await Promise.all(tasks);
 }
 
 async function switchTab(nextTab) {
@@ -3718,17 +3782,44 @@ export async function openMonitorApp(opts = null) {
   }
 
   if (!requestedTab) applyPendingAppState(DOCK_ID);
+  if (!_summary) {
+    const cachedSummary = readSwr('monitor:summary')?.data;
+    if (cachedSummary && typeof cachedSummary === 'object') {
+      _summary = cachedSummary;
+      if (cachedSummary.stats && !_liveStats) {
+        _liveStats = cachedSummary.stats;
+        pushSample(cachedSummary.stats);
+      }
+    }
+  }
+  if (_tab === 'history' && !_history.length) {
+    const cachedHist = readSwr(`monitor:tab:history:${_range}`)?.data;
+    if (Array.isArray(cachedHist)) _history = cachedHist;
+  } else if (_tab === 'processes' && !_processes) {
+    const cachedProcs = readSwr('monitor:tab:processes')?.data;
+    if (cachedProcs) _processes = cachedProcs;
+  } else if (_tab === 'connections' && !_network) {
+    const cachedConns = readSwr('monitor:tab:connections')?.data;
+    if (cachedConns && typeof cachedConns === 'object') {
+      _network = cachedConns.network ?? _network;
+      _smb = cachedConns.smb ?? _smb;
+      _nfs = cachedConns.nfs ?? _nfs;
+    }
+  }
   syncProcTimer();
   renderBody();
 
-  const loadedSummary = !alreadyOpen || !_summary;
+  const hadCachedSummary = Boolean(_summary);
+  const loadedSummary = !alreadyOpen || !hadCachedSummary;
+  const tasks = [];
   if (loadedSummary) {
-    await loadSummary({ sampleIo: _tab === 'storage' });
+    tasks.push(loadSummary({ sampleIo: _tab === 'storage', keepCachedOnError: hadCachedSummary }));
   }
-  if (_tab === 'history') await loadHistory(_range);
-  else if (_tab === 'processes') await loadProcesses();
-  else if (_tab === 'storage' && !loadedSummary) await loadStorageIo();
-  else if (_tab === 'connections') await loadConnections();
+  if (_tab === 'history') tasks.push(loadHistory(_range));
+  else if (_tab === 'processes') tasks.push(loadProcesses());
+  else if (_tab === 'storage' && !loadedSummary) tasks.push(loadStorageIo());
+  else if (_tab === 'connections') tasks.push(loadConnections());
+  await Promise.all(tasks);
 }
 setStateHooks(DOCK_ID, {
   serializeState: () => ({

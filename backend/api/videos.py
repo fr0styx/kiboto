@@ -12,7 +12,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
+import sqlite3
+import threading
+import time
+from collections import OrderedDict
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -21,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import KIB_MANAGE, AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError, said
+from backend.ignored_errors import ignored
 from backend.services import (
     ai_access,
     auto_captions,
@@ -132,6 +138,128 @@ def _with_plot(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{**first, "plot": str(plot or "")[:400]}, *items[1:]]
 
 
+_HOME_CACHE_MAX = 16
+_SECTION_CACHE_MAX = 16
+_CACHE_TTL_S = 60.0
+_CACHE_LOCK = threading.Lock()
+_HOME_CACHE: OrderedDict[tuple[Any, ...], dict[str, Any]] = OrderedDict()
+_SECTION_CACHE: OrderedDict[tuple[Any, ...], dict[str, Any]] = OrderedDict()
+
+
+def forget_response_cache() -> None:
+    """Clears cached /videos/home and /videos/section payloads (tests)."""
+    with _CACHE_LOCK:
+        _HOME_CACHE.clear()
+        _SECTION_CACHE.clear()
+
+
+def _clone_payload(val: Any) -> Any:
+    if isinstance(val, dict):
+        return {k: _clone_payload(x) for k, x in val.items()}
+    if isinstance(val, list):
+        return [_clone_payload(x) for x in val]
+    return val
+
+
+def _stat_stamp(path: str) -> tuple[int, int] | None:
+    if not path:
+        return None
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def _progress_stamp() -> Any:
+    db = watch_progress.db_path()
+    file_stamp = (_stat_stamp(db), _stat_stamp(db + "-wal"), id(watch_progress.places), id(video_lists.lists))
+    if not os.path.exists(db):
+        return (file_stamp, None)
+    try:
+        conn = watch_progress.connect()
+        try:
+            row = conn.execute(
+                "SELECT"
+                " (SELECT COUNT(*) || ':' || COALESCE(MAX(updated), 0) FROM progress),"
+                " (SELECT COUNT(*) || ':' || COALESCE(MAX(updated), 0) || ':' || COALESCE(SUM(hidden), 0) FROM marks),"
+                " (SELECT COUNT(*) || ':' || COALESCE(MAX(updated), 0) FROM video_lists),"
+                " (SELECT COUNT(*) || ':' || COALESCE(MAX(added), 0) FROM video_list_items),"
+                " (SELECT COUNT(*) || ':' || COALESCE(MAX(seen), 0) FROM first_seen),"
+                " (SELECT COUNT(*) || ':' || COALESCE(SUM(mtime_ns), 0) FROM video_sizes)"
+            ).fetchone()
+        finally:
+            conn.close()
+        return (file_stamp, tuple(row) if row else None)
+    except (sqlite3.Error, OSError):
+        ignored("backend.api.videos._progress_stamp")
+        return (file_stamp, time.monotonic_ns())
+
+
+def _cache_stamp(principal: AuthenticatedPrincipal) -> tuple[Any, ...]:
+    from backend import config
+    from backend.services import path_access, video_meta, video_online
+
+    data_dir = config.DATA_DIR
+    entries = video_catalog.entries()
+    idx_path = video_library.index_path()
+    meta_db = os.path.join(video_meta.cache_dir(), "meta.db")
+    meta_rows = video_meta.rows()
+    limit = video_ratings.limit_for(_user(principal))
+    return (
+        data_dir,
+        path_access.who_key(principal),
+        can_manage(principal),
+        (id(entries), len(entries)),
+        idx_path,
+        _stat_stamp(idx_path),
+        _stat_stamp(idx_path + "-wal"),
+        _stat_stamp(video_catalog.kinds_file()),
+        tuple(sorted(video_catalog.folder_kinds().items())),
+        _stat_stamp(os.path.join(data_dir, "videos_ratings.json")),
+        json.dumps(limit, sort_keys=True) if limit is not None else None,
+        _stat_stamp(os.path.join(data_dir, "videos_online.json")),
+        video_online.country(),
+        _stat_stamp(os.path.join(data_dir, "media_folder_apps.json")),
+        _stat_stamp(os.path.join(data_dir, "share_access.json")),
+        _stat_stamp(os.path.join(data_dir, "groups.json")),
+        _progress_stamp(),
+        _stat_stamp(meta_db),
+        _stat_stamp(meta_db + "-wal"),
+        id(meta_rows),
+        id(indexed_path_checker),
+        id(video_catalog.visible),
+        id(video_ratings.gate),
+        id(video_meta.for_entry),
+        id(video_meta.certs_for),
+        id(video_meta.episode_name),
+    )
+
+
+def _cache_get(cache: OrderedDict[tuple[Any, ...], dict[str, Any]], key: tuple[Any, ...]) -> dict[str, Any] | None:
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        entry = cache.get(key)
+        if entry is None:
+            return None
+        if now - entry["ts"] > _CACHE_TTL_S:
+            cache.pop(key, None)
+            return None
+        cache.move_to_end(key)
+        return entry
+
+
+def _cache_put(
+    cache: OrderedDict[tuple[Any, ...], dict[str, Any]], key: tuple[Any, ...], entry: dict[str, Any], max_items: int
+) -> None:
+    entry["ts"] = time.monotonic()
+    with _CACHE_LOCK:
+        cache[key] = entry
+        cache.move_to_end(key)
+        while len(cache) > max_items:
+            cache.popitem(last=False)
+
+
 @router.get("/videos/home", dependencies=[READ])
 def videos_home(
     legacy: bool = False,
@@ -144,11 +272,20 @@ def videos_home(
     `status` is the library line (folders, videos, folders whose drive sleeps, reading); `why` says
     why there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is "".
     Pass `?legacy=1` to also include the superseded `continue`, `next_up`, and `recent` rows."""
+    home_key = ("home", bool(legacy), *_cache_stamp(principal))
+    cached = _cache_get(_HOME_CACHE, home_key)
     readable = indexed_path_checker(principal)
+    if cached is not None:
+        out = _clone_payload(cached["payload"])
+        vis_len = cached["vis_len"]
+        out["status"] = video_sources.status(readable, can_manage(principal), vis_len)
+        out["indexed"] = video_library.indexed()
+        out["why"] = video_sources.why(readable, vis_len)
+        return out
     places = places_for(principal)
     vis = _visible(principal, readable)
     started = _continue(principal, readable, places)
-    out: dict[str, Any] = {
+    out = {
         "up_next": _with_plot(video_sections.up_next(started, vis, places)),
         "new_shows": video_sections.new_shows(vis, places),
         "new_films": video_sections.new_of(vis, places, "film"),
@@ -166,6 +303,7 @@ def videos_home(
         out["continue"] = started
         out["next_up"] = video_sections.next_up(vis, places)
         out["recent"] = video_sections.recent(vis, places)
+    _cache_put(_HOME_CACHE, home_key, {"payload": _clone_payload(out), "vis_len": len(vis)}, _HOME_CACHE_MAX)
     return out
 
 
@@ -188,24 +326,33 @@ def videos_section(
     `limited` says an age limit hides some videos from this person. With `limit`, one page of them
     from `offset` (A11-PERF-11), with `total` and `next_offset` (None after the last page); without
     it, all of them as before."""
+    sec_key = ("section", kind, *_cache_stamp(principal))
+    cached = _cache_get(_SECTION_CACHE, sec_key)
+    row_key = "shows" if kind == "shows" else "items"
+    if cached is not None:
+        rows = cached["rows"]
+        limited = cached["limited"]
+        return {
+            "kind": kind,
+            row_key: _clone_payload(_paged(rows, offset, limit)),
+            "limited": limited,
+            **_pages(rows, offset, limit),
+        }
     readable = indexed_path_checker(principal)
     places = places_for(principal)
     vis = _visible(principal, readable)
     if kind == "shows":
-        shows = video_sections.shows(vis, places)
-        return {
-            "kind": kind,
-            "shows": _paged(shows, offset, limit),
-            "limited": _limited(principal),
-            **_pages(shows, offset, limit),
-        }
-    items = video_sections.films(vis, places) if kind == "films" else video_sections.home_videos(vis, places)
-    items = [i for i in items if allowed(principal, i)]
+        rows = video_sections.shows(vis, places)
+    else:
+        rows = video_sections.films(vis, places) if kind == "films" else video_sections.home_videos(vis, places)
+        rows = [i for i in rows if allowed(principal, i)]
+    limited = _limited(principal)
+    _cache_put(_SECTION_CACHE, sec_key, {"rows": _clone_payload(rows), "limited": limited}, _SECTION_CACHE_MAX)
     return {
         "kind": kind,
-        "items": _paged(items, offset, limit),
-        "limited": _limited(principal),
-        **_pages(items, offset, limit),
+        row_key: _paged(rows, offset, limit),
+        "limited": limited,
+        **_pages(rows, offset, limit),
     }
 
 

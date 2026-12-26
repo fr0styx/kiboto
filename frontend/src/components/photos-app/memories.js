@@ -179,14 +179,21 @@ export async function loadMore() {
   }
 }
 
-/** The memories for this person: none when they turned Memories off. */
-export async function loadMemories(/** @type {any} */ prefs, /** @type {MonthInfo[]} */ months) {
-  if (prefs?.memories === false) return [];
+/** Fetches raw serializable memories data (`{ otd, more }`) for SWR caching and `memoriesFrom`. */
+export async function loadMemoriesRaw(/** @type {any} */ prefs) {
+  if (prefs?.memories === false) return { otd: null, more: [] };
   const [otd, more] = await Promise.all([
     // On this day could not be read: the trips and the others still show
     prefs?.on_this_day !== false ? photosApi.onThisDay().catch(() => null) : null,
     loadMore(),
   ]);
+  return { otd, more };
+}
+
+/** The memories for this person: none when they turned Memories off. */
+export async function loadMemories(/** @type {any} */ prefs, /** @type {MonthInfo[]} */ months) {
+  if (prefs?.memories === false) return [];
+  const { otd, more } = await loadMemoriesRaw(prefs);
   return memoriesFrom(otd, months, more);
 }
 
@@ -206,9 +213,12 @@ export async function dayPhotos(/** @type {Memory} */ m) {
 
 /** One memory's card: its cover with the words on a dark scrim, or a plain card. */
 export function cardHtml(/** @type {Memory} */ m, /** @type {number} */ i) {
+  const eager = i >= 0 && i < 6;
   const pic =
     m.cover !== null
-      ? html`<img class="pa-mem-pic" src="${coverUrl(m.cover, m.edge)}" alt="" loading="lazy" decoding="async" />`
+      ? eager
+        ? html`<img class="pa-mem-pic" src="${coverUrl(m.cover, m.edge)}" alt="" loading="eager" fetchpriority="high" decoding="async" />`
+        : html`<img class="pa-mem-pic" src="${coverUrl(m.cover, m.edge)}" alt="" loading="lazy" decoding="async" />`
       : html`<span class="pa-mem-pic pa-mem-blank" aria-hidden="true"></span>`;
   const short = m.short && m.short !== m.title;
   const parts = m.parts || [m.sub];

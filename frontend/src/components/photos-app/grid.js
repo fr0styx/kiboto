@@ -96,7 +96,12 @@ export function tileHtml(
   const label = tileLabel(p);
   const pressed = chosen ? raw(` aria-pressed="${chosen.has(p.path)}"`) : '';
   const cls = `pa-tile${p.asleep ? ' is-asleep' : ''}${src ? '' : ' is-plain'}${chosen?.has(p.path) ? ' is-chosen' : ''}`;
-  const picture = src ? html`<img src="${src}" alt="" loading="lazy" decoding="async" />` : '';
+  const eager = i >= 0 && i < 18;
+  const picture = src
+    ? eager
+      ? html`<img src="${src}" alt="" loading="eager" fetchpriority="high" decoding="async" />`
+      : html`<img src="${src}" alt="" loading="lazy" decoding="async" />`
+    : '';
   const moon =
     mark && p.asleep
       ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="${MOON}" /></svg></span>`

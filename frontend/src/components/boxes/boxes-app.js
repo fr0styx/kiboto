@@ -21,6 +21,7 @@
 import '../../styles/drive-tools-lazy.css';
 import '../../styles/boxes-app-lazy.css';
 import { api } from '../../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
 import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { formatBytes, formatDate, formatTime, formatUptime } from '../../format.js';
@@ -423,6 +424,9 @@ function footHtml(data, card, ui) {
 let _dlg = null;
 let _data = null;
 let _timer = 0;
+let _loadSeq = 0;
+/** @type {any} */
+let _lastDrawn = null;
 const _ui = { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false, pair: false };
 
 const FOCUS_KEYS = [
@@ -454,33 +458,52 @@ function focusKey() {
 function draw() {
   if (!_dlg) return;
   const key = focusKey();
+  _lastDrawn = { data: _data, ui: { ..._ui } };
   _dlg.innerHTML = bodyHtml(_data, _ui);
   wireTablists(_dlg);
   if (key) focusFirst(key); // a refresh every 30 seconds must not throw the keyboard back to the start
 }
 
 /** Reads the list, and the open box again (asked anew when its answer is 30 seconds old). */
-async function load() {
+async function load(opts = {}) {
+  const skipIfSame = Boolean(opts?.skipIfSame);
   clearTimeout(_timer);
   if (_ui.pair) return; // the pairing page follows itself (boxes-pair.js)
+  const seq = ++_loadSeq;
+  const dlg = _dlg;
+  let changed = true;
   try {
-    const data = await api.get(URL);
-    if (_ui.box && data?.enabled && _ui.box !== data.this?.id) {
-      const fresh = await api.get(`${URL}/${encodeURIComponent(_ui.box)}`).catch(() => null);
+    const rawData = await api.get(URL);
+    if (seq !== _loadSeq || _dlg !== dlg || _ui.pair) return;
+    const data = rawData && typeof rawData === 'object' ? { ...rawData } : rawData;
+    if (data?.enabled) {
+      const [fresh, updateAll, pairing] = await Promise.all([
+        _ui.box && _ui.box !== data.this?.id
+          ? api.get(`${URL}/${encodeURIComponent(_ui.box)}`).catch(() => null)
+          : Promise.resolve(null),
+        !_ui.box && _ui.view === 'updates' ? readAll() : Promise.resolve(null),
+        !_ui.box ? api.get(`${URL}/pairing`).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (seq !== _loadSeq || _dlg !== dlg || _ui.pair) return;
       if (fresh) data.boxes = (data.boxes || []).map((c) => (c.id === fresh.id ? fresh : c));
+      if (updateAll !== null) data.update_all = updateAll;
+      if (!_ui.box) data.can_pair = Boolean(pairing?.can_pair);
+      else data.can_pair = Boolean(_data?.can_pair);
+    } else if (data && typeof data === 'object') {
+      data.can_pair = Boolean(_data?.can_pair);
     }
-    if (!_ui.box && _ui.view === 'updates' && data?.enabled) data.update_all = await readAll();
-    if (data?.enabled && !_ui.box)
-      data.can_pair = Boolean((await api.get(`${URL}/pairing`).catch(() => null))?.can_pair);
-    else data.can_pair = Boolean(_data?.can_pair);
-    if (_ui.pair) return; // opened while this was read
+    writeSwr('boxes:list', data);
     _data = data;
     _ui.error = '';
+    changed = !skipIfSame || !_lastDrawn || !isSwrSame(_lastDrawn, { data: _data, ui: _ui });
   } catch (e) {
+    if (seq !== _loadSeq || _dlg !== dlg) return;
+    const status = Number(/** @type {any} */ (e)?.status || 0);
+    if (status === 401 || status === 403) _data = null;
     _ui.error = t('boxv.error', 'Could not load: {error}', { error: /** @type {any} */ (e)?.message || String(e) });
   }
-  draw();
-  if (_dlg) _timer = window.setTimeout(load, _data?.update_all?.running ? POLL_RUN_MS : POLL_MS);
+  if (changed) draw();
+  if (_dlg === dlg && _dlg) _timer = window.setTimeout(load, _data?.update_all?.running ? POLL_RUN_MS : POLL_MS);
 }
 
 function focusFirst(selector) {
@@ -660,7 +683,9 @@ export async function openBoxes({ link: request = '', box = '' } = {}) {
     close();
   });
   _dlg = dlg;
-  _data = null;
+  _lastDrawn = null;
+  _data = request ? null : readSwr('boxes:list')?.data || null;
+  const hadCached = Boolean(_data);
   document.body.append(dlg);
   draw();
   if (typeof dlg.showModal === 'function') dlg.showModal();
@@ -671,6 +696,6 @@ export async function openBoxes({ link: request = '', box = '' } = {}) {
     if (mount) await showAccept(mount, request);
     return dlg; // no list under it: the window is this question
   }
-  await load();
+  await load({ skipIfSame: hadCached });
   return dlg;
 }

@@ -9,6 +9,7 @@
  * app tokens and keys. On a phone the filters fold behind one Filter button, with chips.
  */
 import { api } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { loadTexts, t } from '../i18n.js';
 import { formatDate, formatDateTime, formatTime } from '../format.js';
 import { html } from '../html.js';
@@ -512,6 +513,9 @@ export async function renderMyActivity(host = document.getElementById('my-activi
   const f = { span: 'week', category: '', q: '' };
   let cursor = null;
   let ticket = 0;
+  /** @type {any} */
+  let lastDefaultRes = null;
+  const isDefaultFilter = () => f.span === 'week' && !f.category && !f.q;
   host.classList.add('actlog', 'actlog--mine');
   host.classList.toggle('is-kid', kid);
   const tools = opts.tools || null;
@@ -576,35 +580,7 @@ export async function renderMyActivity(host = document.getElementById('my-activi
     return p;
   }
 
-  async function load(append = false) {
-    pressChip(host, 'when', ['day', 'week', 'month', 'pick'].includes(f.span) ? f.span : '');
-    pressChip(host, 'cat', f.category);
-    $('.actlog-clear').hidden = f.span === 'week' && !f.category && !f.q;
-    $('[data-actlog-fsum]').innerHTML = filterSumHtml(f);
-    pick.hidden = f.span !== 'pick' || Boolean(f.since);
-    const mine = ++ticket;
-    const p = params();
-    p.set('limit', '50');
-    if (append && cursor) p.set('cursor', cursor);
-    if (!append) {
-      list.setAttribute('aria-busy', 'true');
-      if (!list.children.length) state.innerHTML = stateHtml('loading', t('actv.loading', 'Loading the activity…'));
-    }
-    let res;
-    try {
-      [res] = await Promise.all([api.get(`/api/activity/mine?${p}`), loadPlaces()]); // places: Files' names
-    } catch (err) {
-      if (mine !== ticket) return;
-      list.removeAttribute('aria-busy');
-      state.innerHTML = stateHtml(
-        'error',
-        t('actlog.load_failed', "Couldn't load the activity: {error}", { error: err?.message || '' }),
-        t('actv.retry', 'Try again')
-      );
-      return;
-    }
-    if (mine !== ticket) return;
-    list.removeAttribute('aria-busy');
+  function applyMineData(res, append = false) {
     $('[data-actlog-readers]').textContent = readersText(res.readers);
     $('[data-actlog-kept]').textContent = [
       mineKeptText(res.retention),
@@ -629,6 +605,54 @@ export async function renderMyActivity(host = document.getElementById('my-activi
             f.span === 'all' || f.span === 'pick' ? '' : t('actv.further', 'Look further back')
           )
         : '';
+  }
+
+  async function load(append = false) {
+    pressChip(host, 'when', ['day', 'week', 'month', 'pick'].includes(f.span) ? f.span : '');
+    pressChip(host, 'cat', f.category);
+    $('.actlog-clear').hidden = f.span === 'week' && !f.category && !f.q;
+    $('[data-actlog-fsum]').innerHTML = filterSumHtml(f);
+    pick.hidden = f.span !== 'pick' || Boolean(f.since);
+    const mine = ++ticket;
+    const isDef = !append && isDefaultFilter();
+    const p = params();
+    p.set('limit', '50');
+    if (append && cursor) p.set('cursor', cursor);
+    if (!append) {
+      list.setAttribute('aria-busy', 'true');
+      if (!list.children.length && !lastDefaultRes)
+        state.innerHTML = stateHtml('loading', t('actv.loading', 'Loading the activity…'));
+    }
+    let res;
+    try {
+      [res] = await Promise.all([api.get(`/api/activity/mine?${p}`), loadPlaces()]); // places: Files' names
+    } catch (err) {
+      if (mine !== ticket) return;
+      list.removeAttribute('aria-busy');
+      const status = Number(/** @type {any} */ (err)?.status || 0);
+      if (isDef && lastDefaultRes !== null && status !== 401 && status !== 403) {
+        return;
+      }
+      lastDefaultRes = null;
+      list.replaceChildren();
+      older.hidden = true;
+      state.innerHTML = stateHtml(
+        'error',
+        t('actlog.load_failed', "Couldn't load the activity: {error}", { error: err?.message || '' }),
+        t('actv.retry', 'Try again')
+      );
+      return;
+    }
+    if (mine !== ticket) return;
+    list.removeAttribute('aria-busy');
+    if (isDef) writeSwr('activity:mine', res);
+    if (isDef && lastDefaultRes !== null && isSwrSame(lastDefaultRes, res)) {
+      cursor = res.next || null;
+      older.hidden = !cursor && (f.span === 'all' || f.span === 'pick');
+      return;
+    }
+    lastDefaultRes = isDef ? res : null;
+    applyMineData(res, append);
   }
 
   async function loadSide() {
@@ -684,6 +708,17 @@ export async function renderMyActivity(host = document.getElementById('my-activi
       load(false);
     }, 300);
   });
+  if (isDefaultFilter()) {
+    const cached = readSwr('activity:mine')?.data;
+    if (cached && Array.isArray(cached.items)) {
+      lastDefaultRes = cached;
+      pressChip(host, 'when', 'week');
+      pressChip(host, 'cat', '');
+      $('.actlog-clear').hidden = true;
+      $('[data-actlog-fsum]').innerHTML = filterSumHtml(f);
+      applyMineData(cached, false);
+    }
+  }
   loadSide();
   await load(false);
   return { load, filters: f };

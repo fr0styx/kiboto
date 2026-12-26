@@ -13,7 +13,7 @@ import { showToast } from '../../toast.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { pageBackByButton } from '../page-back.js';
-import { coverUrl, photosApi, errorText } from './api.js';
+import { PAGE, coverUrl, photosApi, errorText } from './api.js';
 import {
   asleepNoteHtml,
   asleepState,
@@ -28,9 +28,9 @@ import {
 import { renderFolders } from './folders.js';
 import { renderPeople } from './people.js';
 import { albumCounts, renderAlbums } from './albums.js';
-import { current as currentTimeline, renderTimeline, stopTimeline } from './timeline.js';
+import { Z, current as currentTimeline, renderTimeline, stopTimeline } from './timeline.js';
 import { renderFavourites, renderMemories, renderTiles, statusHtml } from './collections.js';
-import { bindCards, dayPhotos, loadMemories, rowHtml } from './memories.js';
+import { bindCards, dayPhotos, loadMemoriesRaw, memoriesFrom, monthsOf, rowHtml } from './memories.js';
 import {
   ALIASES,
   COLLECTIONS,
@@ -59,8 +59,43 @@ import {
 import { watchMoving } from './moving.js';
 import '../../styles/photos-app-lazy.css';
 import { signedUrl } from '../../signed-url.js';
+/** @type {typeof import('../../app-swr.js') | null} */
+let _swrMod = null;
+const _swrPromise = import('../../app-swr.js')
+  .then((m) => {
+    _swrMod = m;
+    return m;
+  })
+  .catch(() => null);
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
 await loadTexts('photos');
+await _swrPromise;
+
+let _memoriesStale = false;
+const swrRead = (/** @type {string} */ key) => _swrMod?.readSwr?.(key) ?? null;
+const swrWrite = (/** @type {string} */ key, /** @type {any} */ data) => {
+  if (data !== undefined) _swrMod?.writeSwr?.(key, data);
+};
+const swrSame = (/** @type {any} */ a, /** @type {any} */ b) => (_swrMod?.isSwrSame ? _swrMod.isSwrSame(a, b) : false);
+
+function memSig(/** @type {any[]|null} */ list) {
+  return (list || []).map((m) => `${m.key}|${m.title}|${m.sub}|${m.cover}|${m.edge}|${m.count}`).join('\n');
+}
+
+function hydrateMemories(/** @type {any} */ cached, /** @type {any} */ monthsRes) {
+  if (!cached) return null;
+  if (Array.isArray(cached)) {
+    return cached.map((m) =>
+      typeof m?.load === 'function'
+        ? m
+        : { ...m, load: (/** @type {number} */ o) => photosApi.memoryPhotos(String(m.key || ''), o) }
+    );
+  }
+  if (typeof cached === 'object') {
+    return memoriesFrom(cached.otd ?? null, monthsOf(monthsRes), cached.more || []);
+  }
+  return null;
+}
 
 const WIN_ID = 'photos-window';
 const DOCK_ID = 'photos';
@@ -203,6 +238,7 @@ function hide(/** @type {HTMLElement} */ win, /** @type {string} */ how, fromDoc
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
   if (how === 'close') {
+    ++S.opens;
     detachWindowResizeObserver();
     S.pick = null; // a choice left half-made ends with the window, and so does its bar
     drawPickBar();
@@ -751,20 +787,29 @@ function bindHead(/** @type {HTMLElement} */ box, /** @type {any[]} */ months) {
   S.months = months;
   const host = /** @type {HTMLElement|null} */ (box.querySelector('[data-pa-memories]'));
   if (!host || S.prefs?.memories === false) return;
+  const needsRefresh = _memoriesStale;
   if (S.memories) {
     if (!host.firstElementChild) host.innerHTML = String(rowHtml(S.memories)); // turned on again
     bindCards(host, S.memories, openMemory);
-    return;
+    if (!needsRefresh) return;
   }
   const my = S.seq;
-  loadMemories(S.prefs, months).then((list) => {
+  const prev = S.memories;
+  const memPref = JSON.stringify([S.prefs?.memories, S.prefs?.on_this_day, S.prefs?.skip_dates]);
+  loadMemoriesRaw(S.prefs).then((raw) => {
+    const curMemPref = JSON.stringify([S.prefs?.memories, S.prefs?.on_this_day, S.prefs?.skip_dates]);
+    if (my !== S.seq || !host.isConnected || S.prefs?.memories === false || curMemPref !== memPref) return;
+    swrWrite('photos:memories', raw);
+    const list = memoriesFrom(raw.otd, months, raw.more);
+    _memoriesStale = false;
     S.memories = list;
-    if (my !== S.seq || !host.isConnected || !list.length) return;
+    if (prev && memSig(list) === memSig(prev)) return;
+    if (!list.length && !prev?.length) return;
     const view = viewEl();
     const before = view.scrollTop;
     const was = host.offsetHeight;
     host.innerHTML = String(rowHtml(list));
-    bindCards(host, list, openMemory);
+    if (list.length) bindCards(host, list, openMemory);
     if (before > 0) view.scrollTop = before + host.offsetHeight - was; // what was shown stays where it was
   });
 }
@@ -874,6 +919,8 @@ const timelineCtx = {
   head: headHtml,
   bindHead,
   onTools: libraryTools,
+  onMonths: (/** @type {any} */ res) => swrWrite('photos:months', res),
+  onFirstPage: (/** @type {any} */ res) => swrWrite('photos:timeline:0', res),
   /** the person's own view choices (Square tiles): kept at once, saved for next time */
   savePrefs: (/** @type {any} */ changes) => {
     if (S.prefs) S.prefs = { ...S.prefs, ...changes };
@@ -960,6 +1007,149 @@ function drawEmptyLibrary(/** @type {any} */ ov) {
     ?.addEventListener('click', () => import('../photo-import.js').then((m) => m.openBringHome()));
 }
 
+function applyOverviewSetup(/** @type {HTMLElement} */ win, /** @type {any} */ ov, /** @type {any} */ opts) {
+  if (opts.folder) S.folder = opts.folder;
+  else if (!S.started) S.folder = ov?.prefs?.folder || ''; // where this person left Folders, on any device
+  applyPrefs(ov?.prefs || null, false);
+  // a slideshow of this person's still on a TV gets its bar back (cast-slides.js, only while casting is on)
+  if (ov?.cast)
+    import('./cast-slides.js').then((m) => {
+      _castMod = m;
+      m.resume(win);
+    });
+  S.started = true;
+}
+
+function patchStatusLine(/** @type {any} */ reading) {
+  const head = $('[data-pa-head]');
+  if (!head) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = String(statusHtml(reading));
+  const oldStatus = head.querySelector('.pa-status');
+  const newStatus = tmp.firstElementChild;
+  if (oldStatus && newStatus) oldStatus.replaceWith(newStatus);
+  else if (oldStatus) oldStatus.remove();
+  else if (newStatus) head.insertBefore(newStatus, head.querySelector('[data-pa-memories]'));
+}
+
+async function openWarmTimeline(
+  /** @type {HTMLElement} */ win,
+  /** @type {any} */ opts,
+  /** @type {number} */ open,
+  /** @type {boolean} */ fresh,
+  /** @type {any} */ swrOv,
+  /** @type {any} */ swrMonths,
+  /** @type {any} */ swrFirstPage,
+  /** @type {any} */ swrMem
+) {
+  S.overview = swrOv;
+  if (opts.folder) S.folder = opts.folder;
+  else if (!S.started) S.folder = swrOv?.prefs?.folder || '';
+  applyPrefs(swrOv?.prefs || null, false);
+  if (swrMem && swrOv?.prefs?.memories !== false) {
+    S.memories = hydrateMemories(swrMem, swrMonths);
+    _memoriesStale = true;
+  } else {
+    S.memories = null;
+    _memoriesStale = false;
+  }
+  const firstCount = Number(swrMonths?.months?.[0]?.count) || 0;
+  const zoom =
+    Z.zoom || (swrOv?.prefs?.group === 'year' ? 'years' : swrOv?.prefs?.group === 'month' ? 'months' : 'days');
+  const overviewP = photosApi.overview();
+  const monthsP = photosApi.months();
+  const firstPageP =
+    firstCount > 0 && zoom === 'days' ? photosApi.timeline(0, Math.min(PAGE, firstCount), 'day') : null;
+  setView(LIBRARY, () =>
+    renderTimeline(timelineCtx, {
+      monthsRes: swrMonths,
+      firstPageRes: swrFirstPage,
+      firstPagePromise: !swrFirstPage ? firstPageP : null,
+    })
+  );
+  const tlTurn = S.seq;
+  const [ovRes, monthsRes, firstRes] = await Promise.allSettled([
+    overviewP,
+    monthsP,
+    firstPageP ?? Promise.resolve(null),
+  ]);
+  if (open !== S.opens) return win;
+  if (ovRes.status === 'rejected') {
+    const err = ovRes.reason;
+    if (err?.status === 401 || err?.status === 403) {
+      S.overview = null;
+      stopTimeline();
+      turn();
+      viewEl().innerHTML = note(errorText(err), 'alert');
+    } else {
+      showToast(errorText(err), 'warn');
+    }
+    return win;
+  }
+  const ov = ovRes.value;
+  S.overview = ov;
+  swrWrite('photos:overview', ov);
+  if (!isCurrent(tlTurn)) {
+    applyOverviewSetup(win, ov, opts);
+    const d = S.drawn;
+    if (d?.blind) await setView(d.view, d.then);
+    return win;
+  }
+  const prevReading = JSON.stringify(swrOv?.reading || null);
+  const prevMemPref = JSON.stringify([S.prefs?.memories, S.prefs?.on_this_day, S.prefs?.skip_dates]);
+  const prevOrder = S.prefs?.order;
+  const prevSquare = Boolean(S.prefs?.square);
+  applyOverviewSetup(win, ov, opts);
+  const memPrefChanged = prevMemPref !== JSON.stringify([S.prefs?.memories, S.prefs?.on_this_day, S.prefs?.skip_dates]);
+  loadCounts();
+  if (fresh && S.prefs?.start === 'folders') {
+    const gone = hiddenViews(S.prefs);
+    await setView(gone.includes('folders') ? LIBRARY : 'folders');
+    return win;
+  }
+  if (ov && !ov.photos) {
+    stopTimeline();
+    drawEmptyLibrary(ov);
+    return win;
+  }
+  const freshMonths = monthsRes.status === 'fulfilled' && monthsRes.value ? monthsRes.value : null;
+  const freshFirst = firstRes.status === 'fulfilled' && firstRes.value ? firstRes.value : null;
+  const newFirstCount = Number(freshMonths?.months?.[0]?.count) || 0;
+  const firstTruncated = Boolean(freshMonths && firstCount > 0 && firstCount < Math.min(PAGE, newFirstCount));
+  const usableFreshFirst = !firstTruncated && freshFirst ? freshFirst : null;
+  if (freshMonths) swrWrite('photos:months', freshMonths);
+  if (usableFreshFirst) swrWrite('photos:timeline:0', usableFreshFirst);
+  const monthsChanged = Boolean(freshMonths && !swrSame(swrMonths, freshMonths));
+  const firstChanged = Boolean(swrFirstPage && usableFreshFirst && !swrSame(swrFirstPage, usableFreshFirst));
+  if (monthsChanged || firstChanged || prevOrder !== S.prefs?.order) {
+    const prevScroll = viewEl()?.scrollTop || 0;
+    if (memPrefChanged) _memoriesStale = false;
+    await renderTimeline(timelineCtx, {
+      monthsRes: freshMonths || swrMonths,
+      firstPageRes: firstTruncated ? null : usableFreshFirst || (monthsChanged ? null : swrFirstPage),
+      preserveScroll: prevScroll,
+    });
+  } else {
+    if (prevReading !== JSON.stringify(ov?.reading || null)) patchStatusLine(ov?.reading);
+    if (memPrefChanged) {
+      _memoriesStale = false;
+      const host = $('[data-pa-memories]');
+      if (host) {
+        host.innerHTML = '';
+        if (S.prefs?.memories !== false) bindHead(viewEl(), S.months || []);
+      }
+    }
+    if (prevSquare !== Boolean(S.prefs?.square)) {
+      const cur = currentTimeline();
+      if (cur) {
+        cur.square = Boolean(S.prefs?.square);
+        cur.relayoutAll();
+      }
+    }
+  }
+  return win;
+}
+
 /** Opens Photos (from the dock, or File Explorer's sidebar). `view` picks the first view; `person`
  *  (with its `name`) opens that person's photos from People (a contact linked to them in Contacts). */
 export async function openPhotos(
@@ -984,18 +1174,41 @@ export async function openPhotos(
   bringToFront(win);
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   S.albumsP = null;
-  S.memories = null; // read again: a new day, new photos
   S.things = null;
   const my = turn();
   const open = ++S.opens;
   ctx.faces = null; // the overview read now is the newer word on face recognition
-  try {
-    S.overview = await photosApi.overview();
-  } catch (err) {
+  const hasPending = !opts.view && !opts.folder && !opts.settings && Boolean(peekPendingAppState(DOCK_ID));
+  const swrOv = swrRead('photos:overview')?.data ?? null;
+  const swrMonths = swrRead('photos:months')?.data ?? null;
+  const swrFirstPage = swrRead('photos:timeline:0')?.data ?? null;
+  const swrMem = swrRead('photos:memories')?.data ?? null;
+  const canSwrTimeline =
+    Boolean(swrOv && swrMonths) &&
+    asked === LIBRARY &&
+    !opts.folder &&
+    !opts.settings &&
+    !opts.person &&
+    !hasPending &&
+    !(fresh && swrOv?.prefs?.start === 'folders') &&
+    (swrOv?.photos ?? 1) > 0;
+  if (canSwrTimeline) {
+    return openWarmTimeline(win, opts, open, fresh, swrOv, swrMonths, swrFirstPage, swrMem);
+  }
+  S.memories = null; // read again: a new day, new photos
+  _memoriesStale = false;
+  const mayOpenTimeline = asked === LIBRARY && !opts.folder && !opts.settings && !opts.person && !hasPending;
+  const overviewP = photosApi.overview();
+  const monthsP = mayOpenTimeline ? photosApi.months() : null;
+  const [ovRes, monthsRes] = await Promise.allSettled([overviewP, monthsP ?? Promise.resolve(null)]);
+  if (ovRes.status === 'rejected') {
     S.overview = null;
-    if (isCurrent(my)) viewEl().innerHTML = note(errorText(err), 'alert');
+    if (isCurrent(my)) viewEl().innerHTML = note(errorText(ovRes.reason), 'alert');
     return win;
   }
+  const ov = ovRes.value;
+  S.overview = ov;
+  swrWrite('photos:overview', ov);
   if (open !== S.opens) return win; // Photos was opened again meanwhile: that call draws
   if (!isCurrent(my)) {
     // a view was picked while the overview loaded: it stays, drawn again now with what the person
@@ -1004,23 +1217,27 @@ export async function openPhotos(
     if (d?.blind) await setView(d.view, d.then);
     return win;
   }
-  if (opts.folder) S.folder = opts.folder;
-  else if (!S.started) S.folder = S.overview?.prefs?.folder || ''; // where this person left Folders, on any device
-  applyPrefs(S.overview?.prefs || null, false);
-  // a slideshow of this person's still on a TV gets its bar back (cast-slides.js, only while casting is on)
-  if (S.overview?.cast)
-    import('./cast-slides.js').then((m) => {
-      _castMod = m;
-      m.resume(win);
-    });
-  S.started = true;
+  applyOverviewSetup(win, ov, opts);
   const first = fresh && S.prefs?.start === 'folders' ? 'folders' : asked;
   const gone = hiddenViews(S.prefs);
+  const target = known(first) && !gone.includes(first) ? first : LIBRARY;
   loadCounts(); // in the background: the sidebar's counts, and whether Things has any
-  if (!opts.view && !opts.folder && !opts.settings && peekPendingAppState(DOCK_ID)) {
+  if (hasPending) {
     await applyPendingAppState(DOCK_ID);
+  } else if (target === LIBRARY && (!ov || ov.photos) && !opts.settings && !opts.person && monthsP) {
+    if (monthsRes.status === 'rejected') {
+      setView(LIBRARY, () => {
+        viewEl().innerHTML = String(
+          html`${headHtml()}<p class="pa-note" role="alert">${errorText(monthsRes.reason)}</p>`
+        );
+      });
+    } else {
+      const mData = monthsRes.value || { months: [] };
+      if (monthsRes.value) swrWrite('photos:months', monthsRes.value);
+      await setView(LIBRARY, () => renderTimeline(timelineCtx, { monthsRes: mData }));
+    }
   } else {
-    await setView(known(first) && !gone.includes(first) ? first : LIBRARY);
+    await setView(target);
     if (opts.settings) await showSettings({ tab: opts.settings, section: opts.section });
     const pid = Number(opts.person) || 0;
     if (pid)

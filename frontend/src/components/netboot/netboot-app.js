@@ -11,6 +11,7 @@
 import '../../styles/drive-tools-lazy.css';
 import '../../styles/netboot-lazy.css';
 import { api } from '../../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
 import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { showConfirmToast, showToast } from '../../toast.js';
@@ -187,10 +188,15 @@ export function bodyHtml(data, state = {}) {
 let _dlg = null;
 let _data = null;
 let _timer = 0;
+let _loadSeq = 0;
+/** @type {any} */
+let _lastDrawn = null;
 const _state = { error: '', name: '', mac: '', choose: '', systems: null };
 
 function draw() {
-  if (_dlg) _dlg.innerHTML = bodyHtml(_data, _state);
+  if (!_dlg) return;
+  _lastDrawn = { data: _data, state: { ..._state } };
+  _dlg.innerHTML = bodyHtml(_data, _state);
 }
 
 function busy(data) {
@@ -200,14 +206,28 @@ function busy(data) {
   return Boolean(Number(data.look_until) || (data.jobs || []).some((j) => ['armed', 'started'].includes(j.state)));
 }
 
-async function load() {
+async function load({ fromAction = false } = {}) {
+  const seq = ++_loadSeq;
+  const dlg = _dlg;
+  let changed = true;
   try {
-    _data = await api.get(`${URL}?service=${Number(_data?.look_until) ? 1 : 0}`);
-    if (_state.choose) _state.systems = await api.get(`${URL}/systems`);
+    const [next, systems] = await Promise.all([
+      api.get(`${URL}?service=${Number(_data?.look_until) ? 1 : 0}`),
+      _state.choose ? api.get(`${URL}/systems`) : Promise.resolve(null),
+    ]);
+    if (seq !== _loadSeq || _dlg !== dlg) return;
+    writeSwr('netboot:status', next);
+    _data = next;
+    if (_state.choose) _state.systems = systems;
+    if (!fromAction) _state.error = '';
+    changed = !_lastDrawn || !isSwrSame(_lastDrawn, { data: _data, state: _state });
   } catch (e) {
+    if (seq !== _loadSeq || _dlg !== dlg) return;
+    const status = Number(/** @type {any} */ (e)?.status || 0);
+    if (status === 401 || status === 403) _data = null;
     _state.error = errorText(e);
   }
-  draw();
+  if (changed) draw();
   clearTimeout(_timer);
   if (busy(_data)) _timer = window.setTimeout(() => _dlg && load(), POLL_MS);
 }
@@ -236,7 +256,7 @@ async function send(url, body = {}, method = 'post') {
     if (/** @type {any} */ (e)?.error !== 'cancelled') _state.error = errorText(e);
     return null;
   } finally {
-    await load();
+    await load({ fromAction: true });
   }
 }
 
@@ -326,7 +346,8 @@ export async function openNetboot() {
     close();
   });
   _dlg = dlg;
-  _data = null;
+  _lastDrawn = null;
+  _data = readSwr('netboot:status')?.data || null;
   document.body.append(dlg);
   draw();
   if (typeof dlg.showModal === 'function') dlg.showModal();

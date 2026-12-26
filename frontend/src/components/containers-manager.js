@@ -5,6 +5,7 @@
  */
 
 import { api } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { html } from '../html.js';
 import { iconSvg } from './apps-icons.js';
@@ -172,6 +173,8 @@ let _cwSortDir = 'asc';
 let _cwCatalogApps = [];
 let _cwCatalogLoading = null;
 let _cwPendingPage = ''; // an app's page asked for before the catalog was read
+let _cwLoadSeq = 0;
+let _cwCatalogSeq = 0;
 let _cwListDrawn = false; // the list has been drawn once from the server (and the person's folders)
 
 /** Whether the account may see every app (the App Center window); true while the account isn't known.
@@ -786,14 +789,29 @@ export function openContainersManager(opts = {}) {
   bringToFront(containersWindow);
   KibotoEventBus.emit('window:open', { id: 'containers-manager-window' });
   applyPendingAppState('containers');
-  if (
-    _cwContainersList.length === 0 &&
-    Array.isArray(state.latestStats?.docker) &&
-    state.latestStats.docker.length > 0
-  ) {
-    setCwList(state.latestStats.docker);
-    renderContainersWindowTable(_cwContainersList);
-    renderAppsSummary();
+  if (_cwContainersList.length === 0) {
+    const swrList = readSwr('containers:list')?.data;
+    if (Array.isArray(state.latestStats?.docker) && state.latestStats.docker.length > 0) {
+      setCwList(state.latestStats.docker);
+      renderContainersWindowTable(_cwContainersList);
+      renderAppsSummary();
+    } else if (swrList && Array.isArray(swrList.containers)) {
+      if (swrList.status && typeof swrList.status === 'object') _cwDockerState = swrList.status;
+      setCwList(swrList.containers);
+      renderContainersWindowTable(_cwContainersList);
+      renderAppsSummary();
+    }
+  }
+  if ((opts.view === 'discover' || opts.view === 'catalog') && _cwCatalogApps.length === 0) {
+    const swrCat = readSwr('containers:catalog')?.data;
+    if (swrCat) {
+      const catList = swrCat.templates || swrCat.apps || (Array.isArray(swrCat) ? swrCat : []);
+      if (catList.length) {
+        _cwCatalogApps = catList;
+        rememberCatalog(_cwCatalogApps);
+        renderCwCatalogGrid(true);
+      }
+    }
   }
   // "For the family" sits under the list: it shows once the list is drawn, not at the top of an
   // empty list to jump down when the apps come (a refresh with Apps open moved it)
@@ -1136,6 +1154,8 @@ function renderInstalledHead(list) {
 }
 
 export async function loadContainersData(isBackground = false) {
+  const seq = ++_cwLoadSeq;
+  const prevSnap = { containers: _cwContainersList, status: _cwDockerState };
   try {
     // a failed or forbidden request was swallowed here and drawn as "no containers"
     const [list, docker, wayBack] = await Promise.all([
@@ -1143,20 +1163,37 @@ export async function loadContainersData(isBackground = false) {
       api.get('/api/docker/status', { ttlMs: 5000 }).catch(() => null),
       api.get('/api/docker/apps/way-back').catch(() => null),
     ]);
-    _cwDockerState = docker && typeof docker === 'object' ? docker : null;
+    if (seq !== _cwLoadSeq) return;
+    const normalized = Array.isArray(list) ? list : [];
+    const nextStatus = docker && typeof docker === 'object' ? docker : null;
+    writeSwr('containers:list', { containers: normalized, status: nextStatus });
+    const same =
+      _cwContainersList.length > 0 &&
+      isSwrSame(prevSnap, { containers: normalized, status: nextStatus }) &&
+      Boolean(document.getElementById('cw-docker-containers-tbody')?.childElementCount);
+    _cwDockerState = nextStatus;
     if (wayBack && typeof wayBack === 'object') {
       _cwWayBack = wayBack.apps || {};
       if (Number(wayBack.keep_days) > 0) _cwKeepDays = Number(wayBack.keep_days);
     }
-    setCwList(Array.isArray(list) ? list : []);
+    setCwList(normalized);
     recordLoad(_cwContainersList);
-    renderContainersWindowTable(_cwContainersList);
-    renderAppsSummary();
+    if (!same) {
+      renderContainersWindowTable(_cwContainersList);
+      renderAppsSummary();
+    }
     refreshCwAppPage(); // an app's page says its state now
     if (currentTab() === 'discover' && _cwCatalogApps.length) storeSync(); // Install becomes Open
   } catch (err) {
+    if (seq !== _cwLoadSeq) return;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 401 || status === 403) {
+      _cwDockerState = null;
+      setCwList([]);
+      renderContainersWindowTable([]);
+    }
     renderAppsSummary(err.message || String(err));
-    if (!isBackground || _cwContainersList.length === 0) {
+    if (!isBackground || _cwContainersList.length === 0 || status === 401 || status === 403) {
       showToast(
         t('toast.failed_to_load_containers', 'Failed to load containers: {error}', { error: err.message }),
         'error'
@@ -1198,12 +1235,25 @@ async function fetchCwCatalog() {
       )
       .catch(() => {});
   }
+  const cseq = ++_cwCatalogSeq;
   try {
     const res = await api.get('/api/docker/catalog?view=summary', { ttlMs: 60_000 });
-    _cwCatalogApps = res.templates || res.apps || (Array.isArray(res) ? res : []);
+    if (cseq !== _cwCatalogSeq) return;
+    writeSwr('containers:catalog', res);
+    const nextCatalog = res.templates || res.apps || (Array.isArray(res) ? res : []);
+    const same =
+      _cwCatalogApps.length > 0 && isSwrSame(_cwCatalogApps, nextCatalog) && Boolean(results.childElementCount);
+    _cwCatalogApps = nextCatalog;
     rememberCatalog(_cwCatalogApps); // the install dialog's trust labels and wiring questions
-    renderCwCatalogGrid(true);
+    if (!same) renderCwCatalogGrid(true);
   } catch (err) {
+    if (cseq !== _cwCatalogSeq) return;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 401 || status === 403) {
+      _cwCatalogApps = [];
+    } else if (_cwCatalogApps.length > 0 && results.childElementCount) {
+      return;
+    }
     results.replaceChildren(
       Object.assign(document.createElement('p'), {
         className: 'aps-error',

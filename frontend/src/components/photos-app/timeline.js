@@ -39,7 +39,8 @@ export const ZOOMS = /** @type {const} */ (['years', 'months', 'days']);
  *   isCurrent: (n: number) => boolean, chosen: () => Set<string>|null,
  *   choose: (list: Photo[], i: number, e: {shiftKey?: boolean, ctrlKey?: boolean, metaKey?: boolean}, start?: boolean) => boolean,
  *   chooseDay: (items: Photo[]) => void, head: () => any, bindHead: (box: HTMLElement, months: Month[]) => void,
- *   onTools?: (tools: HTMLElement) => void, savePrefs: (changes: any) => any}} TimelineCtx
+ *   onTools?: (tools: HTMLElement) => void, onMonths?: (res: any) => void, onFirstPage?: (res: any) => void,
+ *   savePrefs: (changes: any) => any}} TimelineCtx
  * @typedef {{list: Photo[], offs: number[], pos: {get: (o: number) => number|undefined}, sorted: boolean,
  *   asleep: number}} Loaded
  */
@@ -92,9 +93,13 @@ export function jtileHtml(
   const label = p.burst ? `${tileLabel(p)}, ${burstLabel(p.burst.count)}` : tileLabel(p);
   const on = chosen?.has(p.path);
   const cls = `pa-tile pa-jtile${p.asleep ? ' is-asleep' : ''}${src ? '' : ' is-plain'}${on ? ' is-chosen' : ''}`;
-  return html`<button type="button" class="${cls}" data-i="${o}" tabindex="-1" aria-label="${label}" title="${p.name}"${chosen ? html` aria-pressed="${String(Boolean(on))}"` : ''}${movingAttrHtml(p)}>${
-    src ? html`<img src="${src}" alt="" loading="lazy" decoding="async" />` : ''
-  }${mark && p.asleep ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="/zi-sprite.svg#zi-moon" /></svg></span>` : ''}${rawBadgeHtml(p)}${burstBadgeHtml(p)}${movingBadgeHtml(p)}<span class="pa-tcheck" aria-hidden="true"></span></button>`;
+  const eager = o >= 0 && o < 18;
+  const img = src
+    ? eager
+      ? html`<img src="${src}" alt="" loading="eager" fetchpriority="high" decoding="async" />`
+      : html`<img src="${src}" alt="" loading="lazy" decoding="async" />`
+    : '';
+  return html`<button type="button" class="${cls}" data-i="${o}" tabindex="-1" aria-label="${label}" title="${p.name}"${chosen ? html` aria-pressed="${String(Boolean(on))}"` : ''}${movingAttrHtml(p)}>${img}${mark && p.asleep ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="/zi-sprite.svg#zi-moon" /></svg></span>` : ''}${rawBadgeHtml(p)}${burstBadgeHtml(p)}${movingBadgeHtml(p)}<span class="pa-tcheck" aria-hidden="true"></span></button>`;
 }
 
 /** A stacked burst's tile opens its sheet (bursts.js, loaded when used): its photos, Open, and Keep
@@ -967,14 +972,63 @@ export class Timeline {
     }
   }
 
+  /** Seeds the first month from a cached SWR first-page response before drawing. */
+  seedFirstPage(/** @type {any} */ res) {
+    const m = this.months[0];
+    if (!m || !res || m.offset !== 0 || m.next !== 0 || m.count <= 0) return;
+    let matched = 0;
+    let totalItems = 0;
+    for (const d of res?.days || []) {
+      const n = (d.items || []).length;
+      totalItems += n;
+      if (String(d.date ?? '').slice(0, 7) === m.key) matched += n;
+    }
+    if (matched <= 0) return;
+    this.ingest(m, res, matched);
+    // Do not treat a truncated slice (< CHUNK and < m.count) as the full month
+    if (m.items.length < m.count && m.items.length < CHUNK && totalItems === matched) {
+      m.done = false;
+    }
+  }
+
+  /** Attaches an already-in-flight first-page fetch to the first month so pump() does not re-fetch it. */
+  async attachFirstPage(/** @type {Promise<any>} */ promise) {
+    const m = this.months[0];
+    if (!m || !promise || m.done || m.loading || m.next !== 0 || m.count <= 0) return;
+    m.loading = true;
+    this.inflight += 1;
+    const ask = Math.min(CHUNK, Math.max(1, m.count));
+    try {
+      const res = await promise;
+      if (!this.dead && res) {
+        this.ctx.onFirstPage?.(res);
+        this.ingest(m, res, ask);
+      }
+    } catch (err) {
+      m.error = errorText(err);
+      m.done = true;
+    } finally {
+      m.loading = false;
+      this.inflight -= 1;
+    }
+    if (this.dead || !this.vt) return;
+    this.relayout(m);
+    this.render();
+    this.pump();
+  }
+
   /** The next part of a month, at its offset in the timeline. */
   async load(/** @type {Month} */ m) {
     m.loading = true;
     this.inflight += 1;
+    const isFirst = m.offset === 0 && m.next === 0;
     const ask = Math.min(CHUNK, Math.max(1, m.count - m.next));
     try {
       const res = await photosApi.timeline(m.offset + m.next, ask, 'day');
-      if (!this.dead) this.ingest(m, res, ask);
+      if (!this.dead) {
+        if (isFirst && res) this.ctx.onFirstPage?.(res);
+        this.ingest(m, res, ask);
+      }
     } catch (err) {
       m.error = errorText(err);
       m.done = true;
@@ -1048,8 +1102,8 @@ export class Timeline {
     }
     const delta = m.height - before.h;
     // a change above the view's top moves the view with it, so what was shown stays put
-    if (delta && before.top + Math.max(0, before.solid - this.target - GAP) < this.viewTop())
-      this.ctx.main.scrollTop += delta;
+    if (delta && before.solid > MONTH_H && before.top + Math.max(0, before.solid - this.target - GAP) < this.viewTop())
+      this.ctx.main.scrollTop = Math.max(0, this.ctx.main.scrollTop + delta);
     if (focused && this.focus >= 0) {
       this.render();
       /** @type {HTMLElement|null|undefined} */ (this.vt?.querySelector(`.pa-tile[data-i="${this.focus}"]`))?.focus({
@@ -1076,23 +1130,37 @@ export class Timeline {
 }
 
 /** Shows the Timeline: the months first, then each month's photos as it scrolls near. */
-export async function renderTimeline(/** @type {TimelineCtx} */ ctx) {
+export async function renderTimeline(
+  /** @type {TimelineCtx} */ ctx,
+  /** @type {{monthsRes?: any, firstPageRes?: any, firstPagePromise?: Promise<any>|null, preserveScroll?: number}} */ opts = {}
+) {
   stopTimeline();
   const my = ctx.turn();
   const box = ctx.main;
-  box.innerHTML = String(html`${ctx.head()}<p class="pa-note" role="status">${t('photos.loading', 'Reading…')}</p>`);
-  let res;
-  try {
-    res = await photosApi.months();
-  } catch (err) {
-    if (ctx.isCurrent(my)) {
-      box.innerHTML = String(html`${ctx.head()}<p class="pa-note" role="alert">${errorText(err)}</p>`);
+  const { monthsRes = null, firstPageRes = null, firstPagePromise = null, preserveScroll = 0 } = opts || {};
+  let res = monthsRes;
+  if (!res) {
+    box.innerHTML = String(html`${ctx.head()}<p class="pa-note" role="status">${t('photos.loading', 'Reading…')}</p>`);
+    try {
+      res = await photosApi.months();
+    } catch (err) {
+      if (ctx.isCurrent(my)) {
+        box.innerHTML = String(html`${ctx.head()}<p class="pa-note" role="alert">${errorText(err)}</p>`);
+      }
+      return null;
     }
-    return null;
+    if (!ctx.isCurrent(my)) return null;
+    ctx.onMonths?.(res);
   }
-  if (!ctx.isCurrent(my)) return null;
   const tl = new Timeline(ctx, my, res);
+  if (firstPageRes) tl.seedFirstPage(firstPageRes);
+  else if (firstPagePromise && tl.zoom === 'days') tl.attachFirstPage(firstPagePromise);
   shown = tl;
   tl.start();
+  if (preserveScroll > 0 && tl.vt) {
+    box.scrollTop = preserveScroll;
+    tl.render();
+    tl.pump();
+  }
   return tl;
 }

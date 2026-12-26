@@ -12,6 +12,7 @@
  * on phones the bar and the tabs stay where they are.
  */
 import { api } from '../../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
 import { signedUrl } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
@@ -54,6 +55,12 @@ export { cardHtml, cardTitle, pctStep, shownName, showCardHtml } from './videos-
 
 export const SEARCH_DELAY_MS = 250;
 export const TABS = ['home', 'films', 'shows', 'clips', 'folders'];
+const SWR_KEYS = {
+  home: 'videos:home',
+  films: 'videos:section:film',
+  shows: 'videos:section:show',
+  clips: 'videos:section:home',
+};
 
 function folderOf(path) {
   const parts = String(path || '').split('/');
@@ -99,22 +106,29 @@ function videoRow(
   key,
   title,
   items,
-  opts = /** @type {{play?: boolean, more?: string, moreText?: string, note?: string, spoilers?: boolean}} */ ({})
+  opts = /** @type {{play?: boolean, more?: string, moreText?: string, note?: string, spoilers?: boolean, eager?: {left: number}}} */ ({})
 ) {
   const shape = opts.play ? 'wide' : rowShape(items);
   const spoilers = Boolean(opts.spoilers);
+  const eager = opts.eager;
   const cards = items.map((i) =>
-    cardHtml(i, folderOf(i.path), { detail: !opts.play && opensPage(i), shape, spoilers })
+    cardHtml(i, folderOf(i.path), {
+      detail: !opts.play && opensPage(i),
+      shape,
+      spoilers,
+      eager: eager ? eager.left-- > 0 : false,
+    })
   );
   return rowHtml(key, title, cards, { shape, more: opts.more, moreText: opts.moreText, note: opts.note });
 }
 
-function listsHtml(lists, spoilers = false) {
+function listsHtml(lists, spoilers = false, eager = undefined) {
   return (lists || [])
     .filter((l) => l.items && l.items.length)
     .map((l) =>
       videoRow(`list-${l.id}`, listName(l), l.items, {
         spoilers,
+        eager,
         more: `list:${l.id}`,
         moreText: l.count > l.items.length ? t('vhome.see_all_n', 'See all {n}', { n: l.count }) : '',
       })
@@ -136,21 +150,24 @@ export function limitNote(d) {
 export function homeHtml(data, spoilers = false) {
   const d = data || {};
   const up = d.up_next || [];
-  const shows = (d.new_shows || []).map((g) => newShowHtml(g, spoilers));
+  const eager = { left: 6 };
+  const upRow = videoRow('up', t('vhome.next_up', 'Up next'), up, {
+    play: true,
+    spoilers,
+    eager,
+    note: t('vhome.note_up', 'One card per show, newest first'),
+  });
+  const shows = (d.new_shows || []).map((g) => newShowHtml(g, spoilers, eager.left-- > 0));
   const rows = [
-    videoRow('up', t('vhome.next_up', 'Up next'), up, {
-      play: true,
-      spoilers,
-      note: t('vhome.note_up', 'One card per show, newest first'),
-    }),
+    upRow,
     rowHtml('new-shows', t('vhome.new_episodes', 'New episodes'), shows, {
       shape: 'wide',
       note: t('vhome.note_new', 'Grouped by show'),
       more: 'shows',
     }),
-    videoRow('new-films', t('vhome.new_films', 'New films'), d.new_films || []),
-    videoRow('new-home', t('vhome.new_home', 'New home videos'), d.new_home || [], { play: true }),
-    ...listsHtml(d.lists, spoilers),
+    videoRow('new-films', t('vhome.new_films', 'New films'), d.new_films || [], { eager }),
+    videoRow('new-home', t('vhome.new_home', 'New home videos'), d.new_home || [], { play: true, eager }),
+    ...listsHtml(d.lists, spoilers, eager),
   ].filter(Boolean);
   if (!rows.length) return html`${statusHtml(d.status, d.can_manage)}${emptyHtml(d)}`;
   return html`${statusHtml(d.status, d.can_manage)}${limitNote(d)}${spotHtml(up[0], spoilers)}${rows}
@@ -202,10 +219,13 @@ export function sectionHtml(kind, all, view) {
   const az = view.sort === 'name' && shown.length > AZ_MIN;
   const letter = (i) => (az ? letterOf(kind === 'shows' ? i.name : i.title || i.name) : '');
   const shape = gridShape(shown, kind); // tall only when every tile has a real poster
-  const card = (i) =>
-    kind === 'shows'
-      ? showCardHtml(i, letter(i), shape)
-      : cardHtml(i, '', { detail: kind === 'films', letter: letter(i), shape });
+  let cardIdx = 0;
+  const card = (i) => {
+    const eager = cardIdx++ < 6;
+    return kind === 'shows'
+      ? showCardHtml(i, letter(i), shape, eager)
+      : cardHtml(i, '', { detail: kind === 'films', letter: letter(i), shape, eager });
+  };
   const body = !shown.length
     ? html`<p class="vapp-note">${t('vsec.none_match', 'Nothing here matches. Show all to see everything.')}</p>`
     : kind === 'home'
@@ -278,6 +298,27 @@ function listPageHtml(list) {
 const failed = () =>
   html`<p class="vapp-note" role="alert">${t('vapp.load_failed', "Your videos couldn't be loaded. Try again in a moment.")}</p>`;
 
+/** Lightweight CSS-only placeholder cards on cold open without SWR (never uses .vapp-card/.vapp-spot/.vapp-shelf). */
+export function coldPlaceholderHtml(view) {
+  const tile = (wide) =>
+    html`<div class="vapp-skel-tile${wide ? ' is-wide' : ''}"><span class="vapp-skel-art"></span><span class="vapp-skel-line"></span><span class="vapp-skel-line is-short"></span></div>`;
+  if (view === 'home') {
+    return html`<div class="vapp-skel" aria-hidden="true">
+      <div class="vapp-skel-status"></div>
+      <div class="vapp-skel-hero"></div>
+      <div class="vapp-skel-head"></div>
+      <div class="vapp-skel-row">${Array.from({ length: 5 }, () => tile(true))}</div>
+      <div class="vapp-skel-head"></div>
+      <div class="vapp-skel-row">${Array.from({ length: 6 }, () => tile(false))}</div>
+    </div>`;
+  }
+  const wide = view === 'clips';
+  return html`<div class="vapp-skel" aria-hidden="true">
+    <div class="vapp-skel-tools"></div>
+    <div class="vapp-skel-grid${wide ? ' is-wide' : ''}">${Array.from({ length: 8 }, () => tile(wide))}</div>
+  </div>`;
+}
+
 /**
  * The window's views in one element and moving between them.
  * host: {body, heading, back, search, find?, findOpen?, status?, tabs?, settings?, root?, open(path, name, gallery, opts),
@@ -302,6 +343,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     lib: /** @type {any} */ (null),
     unrows: /** @type {null | (() => void)} */ (null), // undoes the rows' keys and side-scroll cues
     setMod: /** @type {any} */ (null),
+    rendered: /** @type {{view: string, arg: string} | null} */ (null),
   };
   const enc = encodeURIComponent;
   const root = () => host.root || host.body;
@@ -426,6 +468,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     st.byPath = new Map(st.items.filter(Boolean).map((i) => [i.path, i]));
     st.unrows?.();
     say(v.paint(d));
+    st.rendered = { view: st.cur.view, arg: st.cur.arg };
     st.unrows = bindRows(host.body);
     topStatus();
     host.heading.textContent = v.title(st.cur.arg, d);
@@ -461,14 +504,51 @@ export function createHome(host, get = (u) => api.get(u)) {
     const my = ++st.seq;
     const { view, arg } = st.cur;
     const v = VIEWS[view];
+    const cacheKey = SWR_KEYS[view] || '';
     st.lib?.destroy();
     st.lib = null;
     chrome();
     host.heading.textContent = v.title(arg, null);
-    host.body.setAttribute('aria-busy', 'true');
+
+    const cached = cacheKey ? readSwr(cacheKey) : null;
+    const hasCached = Boolean(cached && cached.data != null);
+    const sameRendered = Boolean(
+      st.rendered && st.rendered.view === view && st.rendered.arg === arg && st.data != null
+    );
+    let prevData = null;
+
+    if (hasCached) {
+      prevData = cached.data;
+      st.data = cached.data;
+      if (view === 'home') {
+        counts(cached.data);
+        st.lists = null;
+      }
+      paint();
+      host.body.scrollTop = scroll;
+    } else if (sameRendered) {
+      prevData = st.data;
+    } else if (view === 'home' || view === 'films' || view === 'shows' || view === 'clips') {
+      st.rendered = null;
+      st.unrows?.();
+      st.unrows = null;
+      host.body.innerHTML = String(coldPlaceholderHtml(view));
+      host.body.setAttribute('aria-busy', 'true');
+    } else {
+      st.rendered = null;
+      host.body.setAttribute('aria-busy', 'true');
+    }
+
     try {
       const d = await v.load(arg);
       if (my !== st.seq) return;
+      if (cacheKey && d != null) writeSwr(cacheKey, d);
+      const hadPainted = hasCached || sameRendered;
+      if (hadPainted && isSwrSame(prevData, d)) {
+        host.body.setAttribute('aria-busy', 'false');
+        return;
+      }
+      const keepScroll = hadPainted ? host.body.scrollTop : scroll;
       st.data = d;
       if (view === 'home') {
         counts(d);
@@ -482,10 +562,17 @@ export function createHome(host, get = (u) => api.get(u)) {
             : { asleep: false, plays: null, checking: true };
       }
       paint();
-      host.body.scrollTop = scroll;
+      host.body.scrollTop = keepScroll;
       after(view, d, my);
-    } catch {
-      if (my === st.seq) say(failed());
+    } catch (err) {
+      if (my !== st.seq) return;
+      const status = Number(/** @type {any} */ (err)?.status || 0);
+      if ((hasCached || sameRendered) && status !== 401 && status !== 403) {
+        host.body.setAttribute('aria-busy', 'false');
+        return;
+      }
+      st.rendered = null;
+      say(failed());
     }
   }
 
@@ -1030,6 +1117,9 @@ export function createHome(host, get = (u) => api.get(u)) {
     },
     get trail() {
       return st.stack.map((s) => s.view);
+    },
+    get hasContent() {
+      return st.rendered !== null;
     },
     destroy() {
       st.unrows?.();

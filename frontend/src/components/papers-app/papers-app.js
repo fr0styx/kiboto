@@ -8,6 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { readSwr, writeSwr, isSwrSame } from '../../app-swr.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { formatBytes, formatDate, formatFixed, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
@@ -376,7 +377,64 @@ function syncWindowClasses() {
   win.classList.toggle('is-filters-open', _filtersOpen);
 }
 
-async function loadList({ preserveSelectedId = '', append = false } = {}) {
+const DEFAULT_LIST_QS = 'view=inbox&scope=all&expiring_days=90';
+
+function listSwrKey(qs) {
+  return qs === DEFAULT_LIST_QS ? 'papers:list' : `papers:list:${qs}`;
+}
+
+function applyListPayload(res, { preserveSelectedId = '', append = false } = {}) {
+  const incoming = Array.isArray(res?.items) ? res.items : [];
+  if (append) {
+    const seen = new Set(_papers.map((p) => p.id));
+    _papers = [..._papers, ...incoming.filter((p) => !seen.has(p.id))];
+  } else {
+    _papers = incoming;
+  }
+  _total = Number.isFinite(Number(res?.total)) ? Number(res.total) : _papers.length;
+  _counts = {
+    all: 0,
+    inbox: 0,
+    filed: 0,
+    expiring: 0,
+    duplicates: 0,
+    ...(res?.counts || {}),
+  };
+  if (res?.facets && typeof res.facets === 'object') {
+    _facets = {
+      years: Array.isArray(res.facets.years) ? res.facets.years : [],
+      tags: Array.isArray(res.facets.tags) ? res.facets.tags : [],
+      senders: Array.isArray(res.facets.senders) ? res.facets.senders : [],
+    };
+  }
+  if (Array.isArray(res?.saved_views)) {
+    _savedViews = res.saved_views;
+  }
+  if (Array.isArray(res?.all_categories) && res.all_categories.length) {
+    _allCategories = res.all_categories;
+  }
+  if (res?.settings && typeof res.settings === 'object') {
+    _settings = { ..._settings, ...res.settings };
+  }
+  _mailPaused = Number(res?.mail_paused || 0);
+  _errorMsg = '';
+  const validIds = new Set(_papers.map((p) => p.id));
+  for (const id of [..._mergeIds]) {
+    if (!validIds.has(id)) _mergeIds.delete(id);
+  }
+  if (preserveSelectedId) {
+    _selectedId = preserveSelectedId;
+  } else if (_selectedId && !validIds.has(_selectedId)) {
+    _selectedId = _papers[0]?.id || '';
+    _selectedDetail = null;
+    _cfDraftPaperId = '';
+    if (!_selectedId) _inspectorOpen = false;
+  } else if (!_selectedId && _papers.length) {
+    _selectedId = _papers[0].id;
+  }
+}
+
+async function loadList({ preserveSelectedId = '', append = false, fromSwr = null, fromSwrDetail = null } = {}) {
   if (_tab === 'summary') {
     await loadSummary();
     return;
@@ -390,76 +448,65 @@ async function loadList({ preserveSelectedId = '', append = false } = {}) {
     return;
   }
   const seq = ++_reqSeq;
+  const baseQs = listParams();
+  const prevHadError = Boolean(_errorMsg);
+  const preSelectedId = !append && fromSwr ? preserveSelectedId || _selectedId : '';
+  let parallelDetailPromise = null;
+  if (!append && preSelectedId) {
+    parallelDetailPromise = loadDetail(preSelectedId, { fromSwr: fromSwrDetail });
+  }
   if (append) {
     _loadingMore = true;
     renderList();
   }
+  let skipRender = false;
   try {
-    const baseQs = listParams();
     const offsetQs = append ? `&offset=${_papers.length}` : '';
     const res = await api.get(`/api/papers?${baseQs}${offsetQs}`);
     if (seq !== _reqSeq || !isOpen()) return;
-    const incoming = Array.isArray(res?.items) ? res.items : [];
-    if (append) {
-      const seen = new Set(_papers.map((p) => p.id));
-      _papers = [..._papers, ...incoming.filter((p) => !seen.has(p.id))];
-    } else {
-      _papers = incoming;
+    if (!append) {
+      writeSwr(listSwrKey(baseQs), res);
     }
-    _total = Number.isFinite(Number(res?.total)) ? Number(res.total) : _papers.length;
-    _counts = {
-      all: 0,
-      inbox: 0,
-      filed: 0,
-      expiring: 0,
-      duplicates: 0,
-      ...(res?.counts || {}),
-    };
-    if (res?.facets && typeof res.facets === 'object') {
-      _facets = {
-        years: Array.isArray(res.facets.years) ? res.facets.years : [],
-        tags: Array.isArray(res.facets.tags) ? res.facets.tags : [],
-        senders: Array.isArray(res.facets.senders) ? res.facets.senders : [],
-      };
-    }
-    if (Array.isArray(res?.saved_views)) {
-      _savedViews = res.saved_views;
-    }
-    if (Array.isArray(res?.all_categories) && res.all_categories.length) {
-      _allCategories = res.all_categories;
-    }
-    if (res?.settings && typeof res.settings === 'object') {
-      _settings = { ..._settings, ...res.settings };
-    }
-    _mailPaused = Number(res?.mail_paused || 0);
-    _errorMsg = '';
-    const validIds = new Set(_papers.map((p) => p.id));
-    for (const id of [..._mergeIds]) {
-      if (!validIds.has(id)) _mergeIds.delete(id);
-    }
-    if (preserveSelectedId) {
-      _selectedId = preserveSelectedId;
-    } else if (_selectedId && !validIds.has(_selectedId)) {
-      _selectedId = _papers[0]?.id || '';
-      _selectedDetail = null;
-      _cfDraftPaperId = '';
-      if (!_selectedId) _inspectorOpen = false;
-    } else if (!_selectedId && _papers.length) {
-      _selectedId = _papers[0].id;
-    }
+    applyListPayload(res, { preserveSelectedId, append });
+    skipRender = Boolean(fromSwr && !prevHadError && res !== fromSwr && isSwrSame(fromSwr, res));
   } catch (err) {
     if (seq !== _reqSeq || !isOpen()) return;
+    if (err?.status === 401 || err?.status === 403) {
+      _papers = [];
+      _selectedDetail = null;
+    }
     _errorMsg = (err && err.message) || t('ppr.load_failed', 'Could not load papers.');
   } finally {
     _loadingMore = false;
   }
-  renderAll();
-  if (_selectedId && !append) {
-    await loadDetail(_selectedId);
+  if (!skipRender) {
+    if (_editingOcr) {
+      syncWindowClasses();
+      renderSidebar();
+      renderHeader();
+      renderChips();
+      renderFilterStrip();
+      renderBanners();
+      renderList();
+    } else {
+      renderAll();
+    }
+  }
+  if (!append) {
+    if (_selectedId) {
+      if (_selectedId === preSelectedId && parallelDetailPromise) {
+        await parallelDetailPromise;
+      } else {
+        await loadDetail(_selectedId);
+      }
+    } else if (!skipRender) {
+      _selectedDetail = null;
+      _cfDraftPaperId = '';
+    }
   }
 }
 
-async function loadDetail(paperId) {
+async function loadDetail(paperId, { fromSwr = null } = {}) {
   if (!paperId) {
     _selectedDetail = null;
     _cfDraftPaperId = '';
@@ -467,18 +514,32 @@ async function loadDetail(paperId) {
     return;
   }
   const seq = ++_detailSeq;
+  const prevHadError = Boolean(_errorMsg);
   try {
     const res = await api.get(`/api/papers/${encodeURIComponent(paperId)}`);
     if (seq !== _detailSeq || !isOpen() || _selectedId !== paperId) return;
-    _selectedDetail = res?.paper || null;
-    _cfDraftPaperId = '';
-    syncCfDraftFromPaper(_selectedDetail);
+    if (res?.paper) {
+      writeSwr(`papers:detail:${paperId}`, res);
+    }
+    const nextDetail = res?.paper || null;
+    if (fromSwr && nextDetail && !prevHadError && nextDetail !== fromSwr && isSwrSame(fromSwr, nextDetail)) {
+      _selectedDetail = nextDetail;
+      return;
+    }
+    _selectedDetail = nextDetail;
+    if (!_editingOcr) {
+      _cfDraftPaperId = '';
+      syncCfDraftFromPaper(_selectedDetail);
+    }
   } catch (err) {
     if (seq !== _detailSeq || !isOpen() || _selectedId !== paperId) return;
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
+      _selectedDetail = null;
+    }
     _errorMsg = (err && err.message) || t('ppr.load_failed', 'Could not load papers.');
     renderBanners();
   }
-  renderDetail();
+  if (!_editingOcr) renderDetail();
 }
 
 async function loadSummary() {
@@ -2192,6 +2253,7 @@ function renderList() {
   }
   const listEl = document.getElementById('ppr-list');
   if (!listEl) return;
+  const prevListScroll = listEl.scrollTop;
 
   if (_tab === 'summary') {
     renderSummaryCanvas(listEl);
@@ -2450,6 +2512,7 @@ function renderList() {
   }`;
   const tableWrap = /** @type {HTMLElement | null} */ (listEl.querySelector('.ppr-table-wrap'));
   if (tableWrap) _stopTableScroll = watchSideScroll(tableWrap);
+  if (prevListScroll > 0) listEl.scrollTop = prevListScroll;
 }
 
 function renderRuleEditor(el) {
@@ -3937,8 +4000,27 @@ export async function openPapersApp(opts = null) {
   if (!user || !canOpen('papers', user)) return;
   showWindow();
   applyPendingAppState(DOCK_ID);
+  let swrListSnap = null;
+  let swrDetailSnap = null;
+  if (!toolTab()) {
+    const qs = listParams();
+    const cachedList = readSwr(listSwrKey(qs));
+    if (cachedList?.data && typeof cachedList.data === 'object') {
+      swrListSnap = structuredClone(cachedList.data);
+      applyListPayload(cachedList.data);
+      if (_selectedId) {
+        const cachedDetail = readSwr(`papers:detail:${_selectedId}`);
+        if (cachedDetail?.data?.paper) {
+          swrDetailSnap = structuredClone(cachedDetail.data.paper);
+          _selectedDetail = cachedDetail.data.paper;
+          _cfDraftPaperId = '';
+          syncCfDraftFromPaper(_selectedDetail);
+        }
+      }
+    }
+  }
   renderAll();
-  await loadList();
+  await loadList({ fromSwr: swrListSnap, fromSwrDetail: swrDetailSnap });
   if (!isOpen()) return;
   if (opts && typeof opts === 'object' && typeof opts.importPath === 'string' && opts.importPath.trim()) {
     await importFromNasPath(opts.importPath.trim());

@@ -143,13 +143,14 @@ export function spoilerFrame(item, src, spoilers) {
 /** The picture part of a tile: the art (a wide tile takes the wide picture first), the title card
  * under it (what shows while there is none, or when its drive sleeps), the chips and the bar;
  * `spoilers`: the person hides spoilers (spoilerFrame). */
-function artHtml(item, title, shape, extra, spoilers = false) {
+function artHtml(item, title, shape, extra, spoilers = false, eager = false) {
   const src = shape === 'wide' ? item.backdrop_url || item.poster_url : item.poster_url;
   const icon = TYPE_ICON[item.kind] || '/zi-sprite.svg#zi-camera';
   const secret = spoilerFrame(item, src, spoilers);
+  const imgLoad = eager ? html`loading="eager" fetchpriority="high"` : html`loading="lazy"`;
   return html`<span class="vapp-poster${shape === 'wide' ? ' is-wide' : ''}${src ? '' : ' is-plain'}${secret ? ' is-spoiler' : ''}" aria-hidden="true">
     <span class="vapp-tcard"><svg class="zi vapp-tcard-ic" focusable="false"><use href="${icon}"/></svg><span class="vapp-tcard-title">${title}</span></span>
-    ${src ? html`<img class="vapp-img" src="${signedUrl(src)}" alt="" loading="lazy" decoding="async">` : ''}
+    ${src ? html`<img class="vapp-img" src="${signedUrl(src)}" alt="" ${imgLoad} decoding="async">` : ''}
     ${secret ? html`<span class="vapp-unseen">${t('vshow.unseen', 'Not seen yet')}</span>` : ''}
     ${extra}
   </span>`;
@@ -164,7 +165,7 @@ function artHtml(item, title, shape, extra, spoilers = false) {
 export function cardHtml(
   item,
   sub = '',
-  opts = /** @type {{detail?: boolean, letter?: string, shape?: string, spoilers?: boolean}} */ ({})
+  opts = /** @type {{detail?: boolean, letter?: string, shape?: string, spoilers?: boolean, eager?: boolean}} */ ({})
 ) {
   const p = placeOf(item);
   const pct = p && !p.finished ? pctStep(p.position, p.duration) : 0;
@@ -175,7 +176,7 @@ export function cardHtml(
     ${pct ? html`<span class="vapp-bar"><span class="vapp-fill" data-pct="${pct}"></span></span>` : ''}`;
   return html`<li class="vapp-item" data-vapp-item="${item.path}" ${opts.letter ? html`data-vapp-letter-of="${opts.letter}"` : ''}>
     <button type="button" class="vapp-card" ${opts.detail ? html`data-vapp-detail="${item.path}"` : html`data-vapp-open="${item.path}" data-vapp-name="${item.name}"`} title="${[name, meta].filter(Boolean).join(' · ')}">
-      ${artHtml(item, name, opts.shape || 'tall', chips, opts.spoilers)}
+      ${artHtml(item, name, opts.shape || 'tall', chips, opts.spoilers, Boolean(opts.eager))}
       <span class="vapp-name">${name}</span>
       ${meta ? html`<span class="vapp-sub">${meta}</span>` : ''}
     </button>
@@ -184,7 +185,7 @@ export function cardHtml(
 }
 
 /** A show's tile in TV shows and search: tall with its poster, wide in a grid of frame grabs. */
-export function showCardHtml(s, letter = '', shape = 'tall') {
+export function showCardHtml(s, letter = '', shape = 'tall', eager = false) {
   const facts = [
     t('vshow.count_eps', '{n, plural, one {# episode} other {# episodes}}', { n: s.count || 0 }),
     s.watched ? t('vshow.watched_of', '{n} of {total} watched', { n: s.watched, total: s.count }) : '',
@@ -193,7 +194,7 @@ export function showCardHtml(s, letter = '', shape = 'tall') {
   const chips = done ? html`<span class="vapp-done">${t('vapp.watched', 'Watched')}</span>` : '';
   return html`<li class="vapp-item" ${letter ? html`data-vapp-letter-of="${letter}"` : ''}>
     <button type="button" class="vapp-card" data-vapp-show="${s.key}" title="${[s.name, ...facts].join(' · ')}">
-      ${artHtml({ ...s, kind: 'show' }, s.name, shape, chips)}
+      ${artHtml({ ...s, kind: 'show' }, s.name, shape, chips, false, Boolean(eager))}
       <span class="vapp-name">${s.name}</span>
       <span class="vapp-sub">${facts.join(' · ')}</span>
     </button>
@@ -202,14 +203,14 @@ export function showCardHtml(s, letter = '', shape = 'tall') {
 
 /** A show's new episodes on Home: the show's picture, "3 new" while some are not watched yet;
  * `spoilers`: the person hides spoilers, so a frame of an unwatched episode is blurred. */
-export function newShowHtml(g, spoilers = false) {
+export function newShowHtml(g, spoilers = false, eager = false) {
   const added = addedLine(g);
   const chips = g.unwatched
     ? html`<span class="vapp-new">${t('vhome.new_n', '{n} new', { n: g.unwatched })}</span>`
     : '';
   return html`<li class="vapp-item">
     <button type="button" class="vapp-card" data-vapp-show="${g.key}" title="${g.name} · ${added}">
-      ${artHtml({ ...g, kind: 'show' }, g.name, 'wide', chips, spoilers)}
+      ${artHtml({ ...g, kind: 'show' }, g.name, 'wide', chips, spoilers, Boolean(eager))}
       <span class="vapp-name">${g.name}</span>
       <span class="vapp-sub">${added}</span>
     </button>
@@ -278,7 +279,7 @@ export function spotHtml(item, spoilers = false) {
       ? html`<button type="button" class="vapp-spot-btn" data-vapp-show="${item.show_key}">${t('vhome.show_details', 'Show details')}</button>`
       : html`<button type="button" class="vapp-spot-btn" data-vapp-detail="${item.path}">${t('vmark.details', 'Details')}</button>`;
   return html`<section class="vapp-spot" aria-labelledby="vapp-spot-title" data-vapp-spot>
-    ${art ? html`<span class="vapp-spot-art" aria-hidden="true"><img class="vapp-spot-img" src="${signedUrl(art)}" alt="" decoding="async"></span>` : ''}
+    ${art ? html`<span class="vapp-spot-art" aria-hidden="true"><img class="vapp-spot-img" src="${signedUrl(art)}" alt="" fetchpriority="high" decoding="async"></span>` : ''}
     <div class="vapp-spot-text">
       <p class="vapp-spot-label">${t('vhome.spot_label', 'Up next for you')}</p>
       <h2 class="vapp-spot-title" id="vapp-spot-title">${title}</h2>

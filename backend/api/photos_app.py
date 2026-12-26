@@ -364,6 +364,7 @@ async def photos_rule_add(req: PhotoRuleIn, principal: AuthenticatedPrincipal = 
         await asyncio.to_thread(photo_rules.make, principal, req.when, req.value, req.then, req.target)
     except photo_rules.Refused as e:
         raise _rules_refused(e) from None
+    photo_library.forget_snapshots()
     return await _rules_out(principal)
 
 
@@ -372,6 +373,7 @@ async def photos_rule_delete(rule_id: str, principal: AuthenticatedPrincipal = D
     """Deletes one of the person's rules; photos it hid show in the Library again."""
     if not await asyncio.to_thread(photo_rule_store.delete, _user(principal), rule_id[:32]):
         raise ApiError(404, "No such rule.", "rule_not_found")
+    photo_library.forget_snapshots()
     return await _rules_out(principal)
 
 
@@ -460,7 +462,9 @@ async def photos_settings(principal: AuthenticatedPrincipal = Depends(get_curren
 async def photos_settings_me(req: PhotosPrefsIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Changes the person's own photo settings (values Photos doesn't know are left as they were)."""
     changes = req.model_dump(exclude_none=True)
-    return {"me": await asyncio.to_thread(photo_settings.save_prefs, _user(principal), changes)}
+    me = await asyncio.to_thread(photo_settings.save_prefs, _user(principal), changes)
+    photo_library.forget_snapshots()
+    return {"me": me}
 
 
 class LookAlikeHideIn(BaseModel):
@@ -480,6 +484,7 @@ async def photos_look_alike_hide(
     """Not look-alikes: hides one set from this person's Look-alikes for good, or shows it again.
     Their own list only; no photo is touched."""
     n = await asyncio.to_thread(photo_settings.mark_not_alike, _user(principal), req.id, req.hidden)
+    photo_library.forget_snapshots()
     return {"status": "ok", "hidden": n}
 
 
@@ -491,6 +496,7 @@ async def photos_settings_household(
     photos developed on this NAS and how much of them is kept, Immich's library in Photos, folders
     photos arrive in added by themselves."""
     await asyncio.to_thread(photo_settings.save_household, req.model_dump(exclude_none=True))
+    photo_library.forget_snapshots()
     return await asyncio.to_thread(_household_view, principal)
 
 
@@ -499,6 +505,7 @@ async def photos_settings_scan(principal: AuthenticatedPrincipal = Depends(get_c
     """Scan now: Kib reads Photos' folders on drives that are awake; the others wait for their
     drive to wake (no drive is woken for it)."""
     found = await asyncio.to_thread(photo_folders.scan_now, principal)
+    photo_library.forget_snapshots()
     return {**found, "indexing": await asyncio.to_thread(photo_folders.indexing, principal)}
 
 
@@ -532,6 +539,7 @@ async def photos_faces(principal: AuthenticatedPrincipal = Depends(get_current_p
 async def photos_faces_put(req: PhotosFacesIn):
     """An administrator turns people grouping on or off and chooses the kids whose photos may be read."""
     await asyncio.to_thread(photo_faces.save_settings, req.enabled, req.kids_allowed)
+    photo_library.forget_snapshots()
     return await asyncio.to_thread(photo_faces.status, True)
 
 
@@ -543,6 +551,7 @@ async def photos_faces_forget(req: PhotosForgetIn | None = None):
         await asyncio.to_thread(photo_faces.forget_all, bool(req and req.delete_model))
     except face_fetch.FetchError as e:
         raise _fetch_refused(e) from None
+    photo_library.forget_snapshots()
     return await asyncio.to_thread(photo_faces.status, True)
 
 
@@ -663,6 +672,7 @@ async def photos_person_put(
             out = {**set_day, **out}
     except KeyError:
         raise ApiError(404, "This person is not in photos you can open.", "person_not_found") from None
+    photo_library.forget_snapshots()
     return out
 
 

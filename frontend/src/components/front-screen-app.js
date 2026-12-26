@@ -34,6 +34,7 @@
  * may not change it see the same window with the controls off. Loaded the first time it opens.
  */
 import { api, signedUrl } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { getLanguage, loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
@@ -148,6 +149,7 @@ export function mayChange(user = /** @type {any} */ (globalThis).kibotoUser) {
 
 let _win = /** @type {HTMLElement | null} */ (null);
 let _cfg = /** @type {any} */ ({});
+let _loadSeq = 0;
 let _moved = /** @type {{ pane: HTMLElement, marker: Comment, display: string }[]} */ ([]);
 let _screenHome = /** @type {Comment | null} */ (null);
 let _off = /** @type {(() => void) | null} */ (null);
@@ -600,33 +602,65 @@ export async function saveColours(/** @type {string} */ id) {
   }
 }
 
-async function load() {
-  try {
-    _cfg = (await api.get('/api/screen')) || {};
-  } catch {
-    _cfg = _cfg || {};
+function applyFrontCache(cached) {
+  if (!cached || typeof cached !== 'object') return false;
+  const cfg = cached.cfg && typeof cached.cfg === 'object' ? cached.cfg : cached;
+  if (cfg && typeof cfg === 'object') _cfg = cfg;
+  if (cached.lcd_status && typeof cached.lcd_status === 'object') {
+    _brightnessOk = cached.lcd_status.brightness_possible !== false;
+    _renderer = typeof cached.lcd_status.renderer === 'string' ? cached.lcd_status.renderer : '';
   }
-  try {
-    const st = await api.get('/api/lcd_status');
-    _brightnessOk = st?.brightness_possible !== false;
-    _renderer = typeof st?.renderer === 'string' ? st.renderer : '';
-  } catch {
-    /* as before: offered, and the web copy shows */
+  if (cached.prefs && typeof cached.prefs === 'object') _prefs = cached.prefs;
+  return true;
+}
+
+async function load() {
+  const seq = ++_loadSeq;
+  const prevSnap = { cfg: _cfg, brightnessOk: _brightnessOk, renderer: _renderer, prefs: _prefs };
+  const [cfgRes, stRes, prefsRes] = await Promise.allSettled([
+    api.get('/api/screen'),
+    api.get('/api/lcd_status'),
+    api.get('/api/system/client-preferences'),
+  ]);
+  if (seq !== _loadSeq || !_win) return;
+  const authErr = [cfgRes, stRes, prefsRes].find(
+    (r) => r.status === 'rejected' && [401, 403].includes(Number(r.reason?.status || 0))
+  );
+  if (authErr && authErr.status === 'rejected') {
+    _cfg = {};
+    _prefs = {};
+    drawSettings();
+    drawLooks();
+    drawPages();
+    drawNow();
+    showToast(t('front.failed', "That wasn't changed: {error}", { error: authErr.reason?.message || '' }), 'error');
+    return;
+  }
+  if (cfgRes.status === 'fulfilled') _cfg = cfgRes.value || {};
+  else _cfg = _cfg || {};
+  let lcdStatus = null;
+  if (stRes.status === 'fulfilled' && stRes.value) {
+    lcdStatus = stRes.value;
+    _brightnessOk = lcdStatus.brightness_possible !== false;
+    _renderer = typeof lcdStatus.renderer === 'string' ? lcdStatus.renderer : '';
+  }
+  if (prefsRes.status === 'fulfilled') {
+    _prefs = prefsRes.value?.preferences || {};
   }
   if (!realFrame()) {
     if (!document.getElementById('screen')) await ensureConsoleDom().catch(() => {});
+    if (seq !== _loadSeq || !_win) return;
     fitScreen();
   }
-  drawSettings();
-  drawLooks();
-  drawPages();
-  drawNow();
-  try {
-    _prefs = (await api.get('/api/system/client-preferences'))?.preferences || {};
-    drawSettings(); // Colours: the household's saved choice ("Same as Appearance" included)
-    drawLooks(); // and the look
-  } catch {
-    /* the screen's theme on this device stands in */
+  const nextSnap = { cfg: _cfg, brightnessOk: _brightnessOk, renderer: _renderer, prefs: _prefs };
+  if (cfgRes.status === 'fulfilled') {
+    writeSwr('front:screen', { cfg: _cfg, lcd_status: lcdStatus, prefs: _prefs });
+  }
+  if (!isSwrSame(prevSnap, nextSnap) || !_win.querySelector('.fsapp-look')) {
+    drawSettings();
+    drawLooks();
+    drawPages();
+    drawNow();
   }
 }
 
@@ -1004,6 +1038,13 @@ export function openFrontScreenApp(opts = {}) {
   if (opts.pane && tabForPane(opts.pane) === 'screen' && /hardware-lcd/.test(opts.pane)) {
     const more = /** @type {HTMLDetailsElement | null} */ (win.querySelector('[data-fsapp-more]'));
     if (more) more.open = true;
+  }
+  const cached = readSwr('front:screen')?.data;
+  if (applyFrontCache(cached)) {
+    drawSettings(win);
+    drawLooks(win);
+    drawPages(win);
+    drawNow(win);
   }
   fitScreen(win);
   load();

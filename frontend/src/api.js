@@ -98,6 +98,148 @@ const _MAX_GET_CACHE = 128;
 const _MAX_ETAG_CACHE = 64;
 let _cacheEpoch = 0;
 
+// Synchronous SWR localStorage scrubber & mutation-epoch tracker (kept here so auth/mutation
+// invalidation works even before lazy app-swr.js loads, without adding app-swr.js to boot-core).
+const SWR_STORAGE_PREFIX = 'kiboto_swr_v1:'; // gitleaks:allow (a storage key name)
+let _swrAuthEpoch = 0;
+let _swrMutationEpoch = 0;
+/** @type {Map<string, number>} */
+const _swrPrefixEpoch = new Map();
+/** @type {string | null} */
+let _lastSwrOwner = null;
+
+/** @type {Record<string, string[]>} */
+const _API_TO_SWR_PREFIXES = {
+  '/api/auth/': ['activity:', 'security:'],
+  '/api/videos': ['videos:'],
+  '/api/photos': ['photos:'],
+  '/api/media': ['videos:', 'photos:', 'kib:'],
+  '/api/notes': ['notes:'],
+  '/api/contacts': ['contacts:'],
+  '/api/papers': ['papers:'],
+  '/api/docs': ['docs:'],
+  '/api/calendar': ['calendar:'],
+  '/api/vms': ['vm:'],
+  '/api/monitor': ['monitor:'],
+  '/api/history': ['monitor:'],
+  '/api/samba': ['monitor:'],
+  '/api/security-hub': ['security:'],
+  '/api/sync-hub': ['sync:'],
+  '/api/desktop-sync': ['sync:'],
+  '/api/terminal': ['terminal:'],
+  '/api/cameras': ['cameras:'],
+  '/api/apps': ['myapps:', 'containers:', 'apps:'],
+  '/api/docker': ['myapps:', 'containers:', 'apps:'],
+  '/api/catalog': ['containers:', 'apps:'],
+  '/api/family-signin': ['containers:', 'myapps:', 'apps:'],
+  '/api/activity': ['activity:'],
+  '/api/jobs': ['jobs:'],
+  '/api/drives': ['drives:', 'drive-health:'],
+  '/api/disk': ['drives:', 'drive-health:'],
+  '/api/storage': ['drives:', 'drive-health:', 'monitor:', 'fm:', 'sync:', 'security:'],
+  '/api/pools': ['drives:', 'drive-health:', 'fm:'],
+  '/api/shares': ['fm:', 'sync:', 'security:'],
+  '/api/zfs': ['drives:', 'drive-health:', 'fm:'],
+  '/api/remotes': ['fm:', 'sync:'],
+  '/api/cloud': ['fm:', 'sync:'],
+  '/api/ai': ['kib:'],
+  '/api/kib': ['kib:'],
+  '/api/screen': ['front:'],
+  '/api/lcd': ['front:'],
+  '/api/lcd/page': ['front:'],
+  '/api/lcd_status': ['front:'],
+  '/api/boxes': ['boxes:'],
+  '/api/netboot': ['netboot:'],
+  '/api/fs': ['fm:', 'docs:', 'videos:', 'photos:', 'jobs:', 'kib:'],
+  '/api/browse': ['fm:'],
+};
+
+/** @param {string | string[]} apiPrefixes */
+function _swrPrefixesForApi(apiPrefixes) {
+  const list = Array.isArray(apiPrefixes) ? apiPrefixes : [apiPrefixes];
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'string') continue;
+    const norm = raw.startsWith('/api/v1/') ? `/api/${raw.slice(8)}` : raw;
+    const mapped = _API_TO_SWR_PREFIXES[norm] || _API_TO_SWR_PREFIXES[_apiDomainOf(norm)];
+    if (mapped) {
+      for (const p of mapped) out.add(p);
+    } else if (norm.startsWith('/api/')) {
+      const seg = norm.slice(5).split('/')[0];
+      if (seg) out.add(`${seg}:`);
+    }
+  }
+  return [...out];
+}
+
+export function getSwrSyncState() {
+  return {
+    authEpoch: _swrAuthEpoch,
+    mutationEpoch: _swrMutationEpoch,
+    prefixEpochs: Object.fromEntries(_swrPrefixEpoch),
+  };
+}
+
+/**
+ * Synchronously scrubs persisted SWR entries from localStorage and advances SWR epochs.
+ * Pass `null` to wipe all `kiboto_swr_v1:*` keys (auth/system reset) or API prefix strings to
+ * scrub only matching domains.
+ * @param {string | string[] | null} [apiPrefixes]
+ */
+export function scrubSwrStorage(apiPrefixes = null) {
+  if (apiPrefixes === null || (Array.isArray(apiPrefixes) && !apiPrefixes.length)) {
+    _swrAuthEpoch += 1;
+    _swrMutationEpoch += 1;
+    _swrPrefixEpoch.clear();
+    _ls((ls) => {
+      for (const k of Object.keys(ls)) {
+        if (k.startsWith(SWR_STORAGE_PREFIX)) ls.removeItem(k);
+      }
+    });
+    KibotoEventBus.emit?.('swr:invalidated', { all: true, prefixes: null });
+    return;
+  }
+  const swrPrefixes = _swrPrefixesForApi(apiPrefixes);
+  if (!swrPrefixes.length) return;
+  for (const sp of swrPrefixes) {
+    _swrPrefixEpoch.set(sp, (_swrPrefixEpoch.get(sp) || 0) + 1);
+  }
+  _ls((ls) => {
+    for (const k of Object.keys(ls)) {
+      if (!k.startsWith(SWR_STORAGE_PREFIX)) continue;
+      const rest = k.slice(SWR_STORAGE_PREFIX.length);
+      const sep = rest.indexOf(':');
+      const cacheKey = sep >= 0 ? rest.slice(sep + 1) : '';
+      if (swrPrefixes.some((sp) => cacheKey.startsWith(sp))) {
+        ls.removeItem(k);
+      }
+    }
+  });
+  KibotoEventBus.emit?.('swr:invalidated', { all: false, prefixes: swrPrefixes });
+}
+
+for (const _swrAuthEv of ['auth:logout', 'auth:locked', 'auth:session-locked', 'auth:required']) {
+  KibotoEventBus.on?.(_swrAuthEv, () => scrubSwrStorage(null));
+}
+KibotoEventBus.on?.('session:user', (/** @type {any} */ user) => {
+  if (user?.id == null || String(user.id).trim() === '') return;
+  const uid = encodeURIComponent(String(user.id).trim());
+  if (_lastSwrOwner !== null && _lastSwrOwner !== uid) {
+    scrubSwrStorage(null);
+  } else {
+    const keepPrefix = `${SWR_STORAGE_PREFIX}${uid}:`;
+    _ls((ls) => {
+      for (const k of Object.keys(ls)) {
+        if (k.startsWith(SWR_STORAGE_PREFIX) && !k.startsWith(keepPrefix)) {
+          ls.removeItem(k);
+        }
+      }
+    });
+  }
+  _lastSwrOwner = uid;
+});
+
 /** Top-level API domain key for cache scoping (e.g. "/api/v1/auth/me" -> "/api/auth"). */
 function _apiDomainOf(url) {
   const path = String(url || '').split('?')[0];
@@ -248,6 +390,7 @@ export const auth = {
     _ls((ls) => ls.setItem(SESSION_HINT_KEY, '1'));
     _bumpCacheEpoch(true);
     forgetNumbers();
+    scrubSwrStorage(null);
   },
   clearToken: () => {
     // Only the cache is dropped here, not the sign-in epoch or kiboto_tab_session_v3:
@@ -261,6 +404,7 @@ export const auth = {
     });
     keepPageKeyForWorker('');
     forgetNumbers();
+    scrubSwrStorage(null);
   },
   getPageKey: () => _ls((ls) => ls.getItem(PAGE_KEY_KEY)) || '',
   hasToken: () => !!_memoryToken || _ls((ls) => ls.getItem(SESSION_HINT_KEY) === '1') === true,
@@ -591,8 +735,10 @@ function _invalidateForMutation(url) {
   const prefixes = _mutationInvalidationPrefixes(url);
   if (prefixes === null) {
     _bumpCacheEpoch(false);
+    scrubSwrStorage(null);
   } else if (prefixes.length) {
     invalidateGetCache(prefixes);
+    scrubSwrStorage(prefixes);
   }
 }
 

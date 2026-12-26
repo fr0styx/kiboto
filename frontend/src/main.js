@@ -158,7 +158,8 @@ const fitMiniPreviewScale = () => {
 import { initWallpapers, loadWallpapers } from './components/wallpapers.js';
 import { initSetupWizardLauncher } from './components/setup-wizard-gate.js';
 import { initCommandPalette } from './components/command-palette.js';
-import { lazyWindow, prefetchWindow, setFallbackPrefetch, whenTextsReady } from './lazy-windows.js';
+import { lazyWindow, prefetchWindow, setFallbackPrefetch, setPrefetchHooks, whenTextsReady } from './lazy-windows.js';
+import { warmAppExtras } from './components/dock/apps.js';
 import { arbitrateInitialRoute, initRouter } from './router.js';
 // Phone shell (~48 KB) loads immediately on phone/compact viewports, and only on resize for desktop
 let _phoneShellPromise = null;
@@ -623,6 +624,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const textsReady = initI18n();
   whenTextsReady(textsReady.then(textsComplete)); // windows build their markup once the whole language is in
   setFallbackPrefetch(prefetchKnownApp);
+  setPrefetchHooks((id, key) => warmAppExtras(key || id));
   setStartPrefetcher(prefetchWindow);
   initDockSystem();
   // Dialog chrome (~10 KB) loads on the first modal/dialog added to the page or at idle
@@ -755,6 +757,29 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     { once: true }
   );
+  const iconsBox = document.getElementById('desktop-icons-container');
+  if (iconsBox) {
+    const warmDesktopIcon = (/** @type {Event} */ e) => {
+      if (!auth.hasToken() || document.documentElement.classList.contains('auth-required')) return;
+      const target = /** @type {HTMLElement | null} */ (e.target);
+      const icon = target?.closest?.(
+        '[data-action="open-app"][data-app], [data-action="open-drive-health"], .custom-desktop-shortcut[data-shortcut-id]'
+      );
+      if (!icon) return;
+      let appId = '';
+      if (icon.dataset.action === 'open-drive-health') appId = 'drive-health';
+      else if (icon.dataset.app) appId = icon.dataset.app;
+      else if (icon.dataset.shortcutId === 'activity-app-desktop-icon') appId = 'activity';
+      else {
+        const m = /^start-(.+)-desktop-icon$/.exec(icon.dataset.shortcutId || '');
+        if (m) appId = m[1];
+      }
+      if (appId) Promise.resolve(prefetchWindow(appId)).catch(() => {});
+    };
+    iconsBox.addEventListener('pointerenter', warmDesktopIcon, true);
+    iconsBox.addEventListener('pointerdown', warmDesktopIcon);
+    iconsBox.addEventListener('focusin', warmDesktopIcon);
+  }
   (window.requestIdleCallback || ((fn) => setTimeout(fn, 1500)))(
     () => {
       forDesktopUser(
@@ -861,12 +886,28 @@ document.addEventListener('DOMContentLoaded', () => {
   applyLcdTheme(state.lcdTheme, state.lcdCustomAccent, state.lcdTextClarity);
   bindSigninLook(document.getElementById('login-username')); // the look of the person signing in (APP-D)
 
+  let _idleAppWarmupDone = false;
+  const triggerIdleAppWarmup = (rr) => {
+    if (_idleAppWarmupDone) return;
+    _idleAppWarmupDone = true;
+    loadWhen()
+      .then((m) =>
+        m.scheduleIdleAppWarmup({
+          restoreReady: rr,
+          prefetch: prefetchWindow,
+          hasAuth: () => auth.hasToken(),
+          flags: desktopFlags(),
+        })
+      )
+      .catch(() => {});
+  };
   let restoreReady = null;
   const hasAuth = auth.hasToken() || state.isLcdDirect;
   if (hasAuth) {
     ensureDashboardClicks();
     ensureWidgets();
     restoreReady = restoreOpenWindowsState();
+    triggerIdleAppWarmup(restoreReady);
     if (!phoneBoot) {
       fetchDashboardLayout();
       checkLcdStatus();
@@ -957,6 +998,7 @@ document.addEventListener('DOMContentLoaded', () => {
     checkSecurityBadge();
     DockManager.render();
     const restoreReady = restoreOpenWindowsState();
+    triggerIdleAppWarmup(restoreReady);
     if (window.location.hash) {
       Promise.all([Promise.resolve(langReady), Promise.resolve(restoreReady)]).finally(() => {
         if (window.location.hash) arbitrateInitialRoute(window.location.hash);

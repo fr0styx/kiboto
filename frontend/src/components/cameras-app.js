@@ -5,6 +5,7 @@
 // anyone else the cameras picked for them in this window's Settings (none by default). Alerts of what
 // Frigate sees are Settings › Notifications, and reach only people who may see that camera.
 import { api, signedUrl } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -24,7 +25,18 @@ const DOCK_ID = 'cameras';
 export const LIVE_EVERY_MS = 3000;
 const LIVE_URL_SECS = 120; // a live picture's address is used at once
 
-const view = { tab: 'live', label: '', admin: false, cameras: /** @type {string[]} */ ([]), timer: 0, n: 0, seq: 0 };
+const view = {
+  tab: 'live',
+  label: '',
+  admin: false,
+  cameras: /** @type {string[]} */ ([]),
+  timer: 0,
+  n: 0,
+  seq: 0,
+  refreshSeq: 0,
+};
+/** @type {any} */
+let _lastState = null;
 
 /** A camera's name as people read it: Frigate's names use _ for spaces. */
 export function cameraName(name) {
@@ -298,14 +310,37 @@ function ensureWindow() {
   return win;
 }
 
+function applyCameraState(win, state, { skipShow = false } = {}) {
+  view.admin = !!state?.admin;
+  view.cameras = state?.cameras || [];
+  const line = /** @type {HTMLElement | null} */ (win?.querySelector('[data-cams-state]'));
+  const say = stateLine(state);
+  if (line) {
+    line.textContent = say;
+    line.hidden = !say;
+  }
+  const admin = /** @type {HTMLElement | null} */ (win?.querySelector('.cams-admin'));
+  if (admin) admin.hidden = !view.admin;
+  const targetTab = view.tab === 'settings' && !view.admin ? 'live' : view.tab;
+  if (skipShow) return Promise.resolve();
+  return show(targetTab);
+}
+
 /** Reads Frigate's state again: the line on top, the cameras, and the Settings tab for administrators. */
 export async function refresh() {
   const win = document.getElementById(WIN_ID);
   const line = /** @type {HTMLElement | null} */ (win?.querySelector('[data-cams-state]'));
+  const rseq = ++view.refreshSeq;
+  const hadCached = _lastState !== null && Boolean(body()?.childElementCount || line?.textContent);
   let state;
   try {
     state = await api.get('/api/cameras');
   } catch (err) {
+    if (rseq !== view.refreshSeq) return null;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (hadCached && status !== 401 && status !== 403) {
+      return _lastState;
+    }
     if (line) {
       line.textContent = failed(err);
       line.hidden = false;
@@ -315,16 +350,11 @@ export async function refresh() {
     if (box) box.replaceChildren();
     return null;
   }
-  view.admin = !!state?.admin;
-  view.cameras = state?.cameras || [];
-  const say = stateLine(state);
-  if (line) {
-    line.textContent = say;
-    line.hidden = !say;
-  }
-  const admin = /** @type {HTMLElement | null} */ (win?.querySelector('.cams-admin'));
-  if (admin) admin.hidden = !view.admin;
-  await show(view.tab === 'settings' && !view.admin ? 'live' : view.tab);
+  if (rseq !== view.refreshSeq) return state;
+  const same = _lastState !== null && isSwrSame(_lastState, state);
+  _lastState = state;
+  writeSwr('cameras:state', state);
+  await applyCameraState(win, state, { skipShow: same && view.tab === 'live' && Boolean(body()?.childElementCount) });
   return state;
 }
 
@@ -342,9 +372,17 @@ export async function openCamerasApp() {
   win.style.display = 'flex';
   bringToFront(win);
   applyPendingAppState(DOCK_ID);
+  const cached = readSwr('cameras:state')?.data;
+  if (cached) {
+    _lastState = cached;
+    void applyCameraState(win, cached, { skipShow: view.tab === 'events' || view.tab === 'settings' });
+    if (view.tab === 'live') startLive();
+  }
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   await refresh();
-  startLive();
+  if (win.classList.contains('open') && !win.classList.contains('window-minimized')) {
+    startLive();
+  }
   return win;
 }
 setStateHooks(DOCK_ID, {

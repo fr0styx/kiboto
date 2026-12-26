@@ -8,6 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { readSwr, writeSwr, isSwrSame } from '../../app-swr.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -754,30 +755,52 @@ function showWindow() {
   return win;
 }
 
-async function loadOverview() {
+function applyContactsOverview(res) {
+  _overview = res;
+  _serverDupCount = null;
+  _errorMsg = '';
+  const allKeys = new Set((Array.isArray(res?.contacts) ? res.contacts : []).map((c) => cardKey(c)));
+  for (const k of [..._selectedSet]) {
+    if (!allKeys.has(k)) _selectedSet.delete(k);
+  }
+  const list = filteredContacts();
+  if (_selectedKey && !selectedContact()) {
+    _selectedKey = list[0] ? cardKey(list[0]) : '';
+  } else if (!_selectedKey && list.length) {
+    _selectedKey = cardKey(list[0]);
+  }
+}
+
+async function loadOverview({ fromSwr = null } = {}) {
   const seq = ++_overviewSeq;
+  const prevKey = _selectedKey;
+  const prevHadError = Boolean(_errorMsg);
   try {
     const url = _bdayDays === 60 ? '/api/contacts/overview' : `/api/contacts/overview?bday_days=${_bdayDays}`;
     const res = await api.get(url);
     if (seq !== _overviewSeq || !isOpen()) return;
-    _overview = res;
-    _serverDupCount = null;
-    _errorMsg = '';
-    const allKeys = new Set((Array.isArray(res?.contacts) ? res.contacts : []).map((c) => cardKey(c)));
-    for (const k of [..._selectedSet]) {
-      if (!allKeys.has(k)) _selectedSet.delete(k);
+    if (_bdayDays === 60) {
+      writeSwr('contacts:overview', res);
     }
-    const list = filteredContacts();
-    if (_selectedKey && !selectedContact()) {
-      _selectedKey = list[0] ? cardKey(list[0]) : '';
-    } else if (!_selectedKey && list.length) {
-      _selectedKey = cardKey(list[0]);
-    }
+    const unchanged = Boolean(fromSwr && !prevHadError && res !== fromSwr && isSwrSame(fromSwr, res));
+    applyContactsOverview(res);
+    if (unchanged && prevKey === _selectedKey) return;
   } catch (err) {
     if (seq !== _overviewSeq || !isOpen()) return;
+    if (err?.status === 401 || err?.status === 403) {
+      _overview = null;
+    }
     _errorMsg = (err && err.message) || t('ct.load_failed', 'Could not load contacts.');
   }
-  renderAll();
+  if (_editing) {
+    syncShellClasses();
+    renderSidebar();
+    renderListControls();
+    renderList();
+    if (_errorMsg) showToast(_errorMsg, 'error');
+  } else {
+    renderAll();
+  }
 }
 
 async function loadDuplicates() {
@@ -1073,6 +1096,7 @@ function renderList() {
   const el = document.getElementById('ct-list');
   const rail = document.getElementById('ct-az-rail');
   if (!el) return;
+  const prevListScroll = el.scrollTop;
   const list = filteredContacts();
   if (!list.length) {
     if (rail) {
@@ -1154,6 +1178,7 @@ function renderList() {
       rail.innerHTML = '';
     }
   }
+  if (prevListScroll > 0) el.scrollTop = prevListScroll;
   renderBulkBar();
 }
 
@@ -3386,7 +3411,16 @@ export async function openContactsApp(opts = null) {
   if (!user || !canOpen('contacts', user)) return;
   showWindow();
   applyPendingAppState(DOCK_ID);
-  await loadOverview();
+  let swrSnap = null;
+  if (_bdayDays === 60 && _mode === 'contacts' && !_editing) {
+    const cached = readSwr('contacts:overview');
+    if (cached?.data && typeof cached.data === 'object') {
+      swrSnap = structuredClone(cached.data);
+      applyContactsOverview(cached.data);
+      renderAll();
+    }
+  }
+  await loadOverview({ fromSwr: swrSnap });
   if (!isOpen()) return;
   if (opts && typeof opts === 'object' && typeof opts.importPath === 'string' && opts.importPath.trim()) {
     await importContactsFromNasPath(opts.importPath.trim());
