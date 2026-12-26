@@ -4,7 +4,6 @@
 // while the owner still had the default password got the owner's setup wizard.
 import { ensureManagementDom } from '../management-dom.js';
 import { t, textsComplete } from '../i18n.js';
-import { showToast } from '../toast.js';
 
 /** 'wizard' | 'own_password' | 'mfa' | null, from the sign-in answer. */
 export function signInStep(data) {
@@ -21,6 +20,7 @@ export async function chooseOwnPassword(user) {
   await ensureManagementDom();
   const users = await import('./users.js');
   users.showResetPasswordModal(user.id, user.username);
+  const { showToast } = await import('../toast.js');
   showToast(t('auth.choose_own_pw', 'Choose your own password to go on.'), 'info');
   return true;
 }

@@ -3,10 +3,58 @@ import './ui/primitives.js';
 import { showToast } from './toast.js';
 import { api, ApiError } from './api.js';
 import { DockManager, bringToFront } from './components/dock.js';
+import { makeDraggable } from './components/dock/window-drag.js';
 import { trapFocus } from './utils.js';
 
-import { t } from './i18n.js';
-window.addEventListener('DOMContentLoaded', () => {
+import { applyTranslations, t } from './i18n.js';
+let _fbDom = null;
+let _openFbImpl = null;
+let _fbClickBound = false;
+
+export function ensureFolderBrowserDom() {
+  if (document.getElementById('folder-browser-modal')) {
+    initFolderBrowser();
+    return Promise.resolve();
+  }
+  _fbDom ||= import('./windows/folder-browser.html?raw').then(
+    ({ default: markup }) => markup,
+    (err) => {
+      _fbDom = null;
+      throw err;
+    }
+  );
+  return _fbDom.then((markup) => {
+    if (!document.getElementById('folder-browser-modal')) {
+      const slot = document.getElementById('folder-browser-slot');
+      if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+      else document.body.insertAdjacentHTML('beforeend', markup);
+      slot?.remove();
+      applyTranslations(document.getElementById('folder-browser-modal') || document);
+    }
+    initFolderBrowser();
+  });
+}
+
+export function openFolderBrowser(initialPath, onSelect = null) {
+  if (document.getElementById('folder-browser-modal')) {
+    initFolderBrowser();
+    if (_openFbImpl) _openFbImpl(initialPath, onSelect);
+    return;
+  }
+  ensureFolderBrowserDom()
+    .then(() => {
+      if (_openFbImpl) _openFbImpl(initialPath, onSelect);
+    })
+    .catch(() => {});
+}
+
+export function initFolderBrowser() {
+  const existing = document.getElementById('folder-browser-modal');
+  if (!existing || existing.dataset.kbFbBound) return;
+  existing.dataset.kbFbBound = '1';
+  const fbWin = existing.querySelector('.smart-modal-window');
+  const fbHdr = existing.querySelector('.smart-modal-header');
+  if (fbWin && makeDraggable) makeDraggable(fbWin, fbHdr, 'folder-browser');
   const $ = (id) => document.getElementById(id);
   // Folder Browser Modal Logic
   // the card-copy drawer's Browse button and folder field: the drawer is loaded later than this
@@ -201,7 +249,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  window.openFolderBrowser = openFbModal;
+  _openFbImpl = openFbModal;
 
   function closeFbModal() {
     if (_unbindFbTrap) {
@@ -219,13 +267,16 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  document.addEventListener('click', (e) => {
-    const target = /** @type {HTMLElement | null} */ (e.target);
-    if (!target?.closest?.('#btn-browse-dst')) return;
-    e.preventDefault();
-    const field = copyDst();
-    openFbModal(field && field.value ? field.value : home(), null);
-  });
+  if (!_fbClickBound) {
+    _fbClickBound = true;
+    document.addEventListener('click', (e) => {
+      const target = /** @type {HTMLElement | null} */ (e.target);
+      if (!target?.closest?.('#btn-browse-dst')) return;
+      e.preventDefault();
+      const field = copyDst();
+      openFolderBrowser(field && field.value ? field.value : home(), null);
+    });
+  }
 
   if (fbCancel) {
     fbCancel.addEventListener('click', closeFbModal);
@@ -321,4 +372,11 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
-});
+}
+
+window.openFolderBrowser = openFolderBrowser;
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', initFolderBrowser);
+} else {
+  initFolderBrowser();
+}

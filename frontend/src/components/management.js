@@ -83,7 +83,6 @@ import {
 import { closeHttpsGuideModal, handleSecurityAdvisorClick } from './management/security.js';
 import {
   applySystemUpdate,
-  closeDiagnosticsPreviewModal,
   copySupportMarkdown,
   downloadDiagnosticsBundle,
   fetchAndRenderSystemAbout,
@@ -2004,31 +2003,7 @@ export function initManagement() {
   if (copySupportMdBtn) {
     copySupportMdBtn.addEventListener('click', copySupportMarkdown);
   }
-  const closeDiagPreviewBtn = document.getElementById('diagnostics-preview-close');
-  if (closeDiagPreviewBtn) {
-    closeDiagPreviewBtn.addEventListener('click', closeDiagnosticsPreviewModal);
-  }
-  const closeDiagPreviewFooterBtn = document.getElementById('btn-diag-preview-close');
-  if (closeDiagPreviewFooterBtn) {
-    closeDiagPreviewFooterBtn.addEventListener('click', closeDiagnosticsPreviewModal);
-  }
-  const copyDiagPreviewBtn = document.getElementById('btn-diag-preview-copy');
-  if (copyDiagPreviewBtn) {
-    copyDiagPreviewBtn.addEventListener('click', copySupportMarkdown);
-  }
-  const diagPreviewOverlay = document.getElementById('diagnostics-preview-modal-overlay');
-  if (diagPreviewOverlay) {
-    diagPreviewOverlay.addEventListener('click', (e) => {
-      if (e.target === diagPreviewOverlay) {
-        closeDiagnosticsPreviewModal();
-      }
-    });
-    const diagWin = diagPreviewOverlay.querySelector('.smart-modal-window');
-    const diagHeader = document.getElementById('diagnostics-preview-header');
-    if (diagWin && diagHeader && typeof makeDraggable === 'function') {
-      makeDraggable(diagWin, diagHeader, 'diagnostics-preview');
-    }
-  }
+  // diagnostics-preview modal listeners & draggable chrome are bound in management/system.js when injected
 
   // HTTPS Guidance Modal triggers
   const closeHttpsGuideBtn = document.getElementById('modal-https-guide-close');

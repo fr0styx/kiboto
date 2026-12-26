@@ -1,3 +1,4 @@
+import '../error-text.js';
 import { ApiError } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { loadLook, lookFor, wallpaperFor } from '../look.js';

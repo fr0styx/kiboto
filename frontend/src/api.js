@@ -4,7 +4,19 @@
  */
 import { KibotoEventBus } from './event-bus.js';
 import { reportOffline, reportOnline } from './connection.js';
-import { explain } from './error-text.js';
+import { explainErrorSync } from './error-details.js';
+
+let _errorTextMod = null;
+function loadErrorExplainer() {
+  _errorTextMod ||= import('./error-text.js').then(
+    (m) => m.explain,
+    () => {
+      _errorTextMod = null;
+      return explainErrorSync;
+    }
+  );
+  return _errorTextMod;
+}
 import { noteServerDate } from './signed-url.js';
 import { noteServerBuild } from './stale-build.js';
 
@@ -316,6 +328,7 @@ export class ApiError extends Error {
     } catch (e) {
       /* non-JSON body */
     }
+    await loadErrorExplainer();
     return ApiError.fromBody(res.status, body, res.statusText);
   }
 
@@ -330,7 +343,7 @@ export class ApiError extends Error {
     const error = (body && body.error) || 'error';
     // UX-14: what happened (the server's words) and what to do next
     const withCode = body && typeof body === 'object' ? { code: status, ...body } : { code: status };
-    return new ApiError(explain(detail, error, withCode), { status, error, body });
+    return new ApiError(explainErrorSync(detail, error, withCode), { status, error, body });
   }
 }
 
@@ -455,6 +468,7 @@ async function request(endpoint, options = {}) {
     if (isMutation) _invalidateForMutation(url);
   } catch (netErr) {
     if (timedOut) {
+      const explain = await loadErrorExplainer();
       throw new ApiError(explain(`The server did not answer within ${Math.round(timeoutMs / 1000)} s.`, 'timeout'), {
         status: 0,
         error: 'timeout',

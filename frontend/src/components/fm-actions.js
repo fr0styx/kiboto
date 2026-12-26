@@ -1,3 +1,4 @@
+import '../error-text.js';
 /**
  * File Explorer actions that talk to the server on their own: what a drop carries, a download of
  * several items, deletes in one request, and how a paste is split. Kept out of the window class so

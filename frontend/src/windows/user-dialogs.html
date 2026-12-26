@@ -1,0 +1,95 @@
+<!-- Modal: Add User -->
+<div id="modal-reset-password" class="smart-modal-backdrop" role="dialog" aria-modal="true">
+  <div class="smart-modal-window udg-size-2">
+    <div class="smart-modal-header udg-row">
+      <div class="smart-modal-title udg-row-2">
+        <span class="udg-fs15">🔑</span> <span><span data-i18n="users.dlg_pwd_title">New password for</span> <strong id="reset-pwd-username">@user</strong></span>
+      </div>
+      <button type="button" class="win-btn close-btn modal-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+    </div>
+    <form id="form-reset-password" class="smart-modal-body udg-x" style="display: flex;">
+      <div id="reset-pwd-current-wrap" style="display:none;">
+        <label class="udg-xs-bold-warn" for="reset-pwd-current" data-i18n="users.f_current_password">Current password</label>
+        <input type="password" id="reset-pwd-current" class="tz-select-input udg-strong-box" placeholder="Your current password" data-i18n-placeholder="ui.your_current_password" autocomplete="current-password">
+      </div>
+      <label id="reset-pwd-tokens-wrap" class="reset-pwd-tokens" hidden>
+        <input type="checkbox" id="reset-pwd-revoke-tokens">
+        <span data-i18n="users.revoke_tokens">Also revoke my API tokens (scripts and apps that use them stop working)</span>
+      </label>
+      <div>
+        <label class="udg-xs-bold-warn" for="reset-pwd-input" data-i18n="users.f_new_password">New password</label>
+        <input type="password" id="reset-pwd-input" class="tz-select-input udg-strong-box" placeholder="Min. 8 characters" data-i18n-placeholder="ui.min_8_characters" minlength="8" required autocomplete="new-password">
+      </div>
+      <div>
+        <label class="udg-xs-bold-warn" for="reset-pwd-confirm" data-i18n="users.f_confirm_password">New password again</label>
+        <input type="password" id="reset-pwd-confirm" class="tz-select-input udg-strong-box" placeholder="Repeat new password" data-i18n-placeholder="mgmt.sec_confirm_placeholder" minlength="8" required autocomplete="new-password">
+      </div>
+      <div class="udg-row-3">
+        <button type="button" class="btn-pill-toggle modal-close-btn" data-i18n="common.cancel">Cancel</button>
+        <button type="submit" class="btn-save-preset udg-x-2" data-i18n="users.update_password">Change password</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Setup 2FA -->
+<div id="modal-setup-2fa" class="smart-modal-backdrop" role="dialog" aria-modal="true">
+  <div class="smart-modal-window udg-size-3">
+    <div class="smart-modal-header udg-row">
+      <div class="smart-modal-title udg-row-2">
+        <span class="udg-fs15">🛡️</span> <span data-i18n="users.dlg_2fa_title">Set up two-step sign-in</span>
+      </div>
+      <button type="button" class="win-btn close-btn modal-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+    </div>
+    <div class="smart-modal-body udg-x-3">
+      <!-- Step 1: Scan & Verify -->
+      <div id="mfa-step-verify">
+        <div class="udg-xs-soft" data-i18n="users.2fa_scan">
+          Scan this QR code with an authenticator app, such as Aegis, 1Password, Bitwarden or Google Authenticator:
+        </div>
+        <div id="mfa-qr-container" style="display:flex;">
+          <!-- QR SVG injected here -->
+        </div>
+        <div class="udg-xs-muted-center">
+          <span data-i18n="users.2fa_manual">Or type this key into the app:</span> <code class="udg-bold-accent-box" id="mfa-secret-key">--</code>
+        </div>
+        <form class="udg-x-4" id="form-verify-2fa" style="display: flex;">
+          <div>
+            <label class="udg-xs-bold-muted" for="mfa-current-password" data-i18n="users.f_current_password">Current password</label>
+            <input type="password" id="mfa-current-password" class="tz-select-input" required autocomplete="current-password">
+          </div>
+          <div>
+            <label class="udg-xs-bold-muted" for="mfa-verify-code" data-i18n="users.f_2fa_code">6-digit code from the app</label>
+            <input type="text" id="mfa-verify-code" class="tz-select-input" placeholder="000000" maxlength="6" pattern="[0-9]{6}" required autocomplete="one-time-code">
+          </div>
+          <div class="udg-row-4">
+            <button type="button" class="btn-pill-toggle modal-close-btn" data-i18n="common.cancel">Cancel</button>
+            <button type="submit" class="btn-save-preset udg-x-2" data-i18n="users.2fa_activate">Check the code and turn on</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Step 2: Emergency Recovery Codes -->
+      <div id="mfa-step-success" style="display: none;">
+        <div class="udg-row-ok">
+          <span class="udg-fs20">✅</span>
+          <strong class="udg-fs14" data-i18n="users.2fa_on_title">Two-step sign-in is on</strong>
+        </div>
+        <div class="udg-xs-soft-2" data-i18n="users.2fa_codes_help">
+          Keep these recovery codes in a password manager. Each one signs you in once if you lose the phone with the authenticator app.
+        </div>
+        <div class="udg-x-5" id="mfa-recovery-codes-list" style="display: grid;">
+          <!-- Populated via users.js -->
+        </div>
+        <div class="udg-row-5">
+          <button type="button" id="btn-copy-recovery-codes" class="btn-pill-toggle" data-i18n="users.2fa_copy_codes">
+            Copy all codes
+          </button>
+          <button type="button" class="btn-save-preset modal-close-btn ixmss-button1" data-i18n="common.done">
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

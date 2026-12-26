@@ -1,0 +1,58 @@
+<!-- Connect New Cloud Remote Modal -->
+<div id="modal-new-cloud-remote" class="smart-modal-backdrop os-window-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-remote-title" style="display: none;">
+  <div class="smart-modal-window os-window cloud-remote-window" id="cloud-remote-window">
+    <div class="smart-modal-header os-window-header ncr-x" id="cloud-remote-window-header">
+      <span class="smart-modal-title os-window-title ncr-x-2" id="modal-remote-title" style="display: flex;">
+        <svg class="ic ixmrt-svg1"><use href="#i-cloud"/></svg>
+        <span data-i18n="ix.connect_new_cloud_remote_storage">Connect new cloud / remote storage</span>
+      </span>
+      <div class="os-window-controls ncr-row">
+        <button class="win-btn min-btn" id="modal-remote-min-btn" title="Minimize" data-i18n-title="window.minimize" aria-label="Minimize" data-i18n-aria-label="window.minimize"></button>
+        <button class="win-btn max-btn" id="modal-remote-max-btn" title="Maximize" data-i18n-title="ui.maximize" aria-label="Maximize" data-i18n-aria-label="ui.maximize"></button>
+        <button class="win-btn close-btn" id="modal-remote-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+      </div>
+    </div>
+    <form id="new-remote-form">
+      <div class="cloud-remote-scroll-body">
+        <div class="remote-form-section">
+          <label for="new-remote-provider-select" class="remote-section-label" data-i18n="remote.step_provider">1. Choose the cloud or storage service</label>
+          <select id="new-remote-provider-select" class="tz-select-input ncr-size">
+            <!-- Dynamically populated from /api/remotes/providers -->
+          </select>
+          <div class="ncr-xs-muted" id="new-remote-provider-desc"></div>
+        </div>
+
+        <div class="remote-form-section">
+          <label for="new-remote-name" class="remote-section-label" data-i18n="remote.step_name">2. A name for it on this NAS</label>
+          <input type="text" id="new-remote-name" class="tz-select-input ncr-size" placeholder="e.g. backup-s3, gdrive, onedrive-photos, offsite-nas" data-i18n-placeholder="ph.remote_name" required pattern="^[a-zA-Z0-9_\-\.]{1,64}$" />
+          <div class="ncr-xs-muted-2"><span data-i18n="ix.will_be_mounted_to">Will be mounted to:</span> <code class="ncr-semi-accent">/mnt/remotes/&lt;name&gt;</code></div>
+        </div>
+
+        <div class="remote-form-section">
+          <div class="remote-section-label" data-i18n="remote.step_params">3. Its settings</div>
+          <div class="ncr-x-3" id="new-remote-dynamic-fields" style="display: flex;">
+            <!-- Dynamically populated fields based on provider -->
+          </div>
+        </div>
+
+        <div class="remote-form-section ixnrf-div1">
+          <label class="ncr-row-xs" for="new-remote-auto-mount">
+            <input type="checkbox" id="new-remote-auto-mount" checked />
+            <span><span data-i18n="ix.mount_immediately_to">Mount immediately to</span> <code class="ncr-accent">/mnt/remotes</code> <span data-i18n="ix.via_fuse">via FUSE</span></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="ncr-xs-box" id="new-remote-test-result" style="display: none;"></div>
+      <div id="new-remote-error-box" style="display: none;"></div>
+
+      <div class="cloud-remote-footer">
+        <button type="button" id="modal-remote-cancel-btn" class="btn-cloud-cancel" data-i18n="common.cancel">Cancel</button>
+        <button type="button" id="new-remote-test-btn" class="btn-cloud-test">
+          <span><span aria-hidden="true">⚡</span> <span data-i18n="ix.test_connection">Test Connection</span></span>
+        </button>
+        <button type="submit" id="new-remote-submit-btn" class="btn-cloud-submit" data-i18n="ui.save_connect_remote">Save & connect remote</button>
+      </div>
+    </form>
+  </div>
+</div>

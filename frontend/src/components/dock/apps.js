@@ -8,7 +8,6 @@ import { DockManager } from './dock-manager.js';
 import { bringToFront } from './window-drag.js';
 import { APP_VIEWS, appById, canonicalAppId, movedTo } from '../../app-registry.js';
 import { canOpen, currentUser } from '../../route-access.js';
-import { showToast } from '../../toast.js';
 import { ROUTES } from '../../router.js';
 import { warmNotifCenter } from './notifications.js';
 
@@ -350,7 +349,7 @@ function openAt(id, view, was = '') {
     const name = entry ? entry.title() : was || view;
     const where = appById(id)?.title() || id;
     return import('../start/start-model.js')
-      .then((m) => showToast(m.movedClosedText(name, where), 'info'))
+      .then((m) => import('../../toast.js').then((tm) => tm.showToast(m.movedClosedText(name, where), 'info')))
       .catch((err) => console.error('Could not say why it did not open:', err));
   }
   return import('./app-view-openers.js').then(({ APP_VIEW_OPENERS }) => {

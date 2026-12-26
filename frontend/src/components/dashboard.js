@@ -1953,7 +1953,8 @@ export function updateMediaSlots(mediaSlots) {
 
 export function initDashboardClicks() {
   const screen = $('screen');
-  if (!screen) return;
+  if (!screen || screen.dataset.kbClicksBound) return;
+  screen.dataset.kbClicksBound = '1';
   screen
     .querySelectorAll('.card-storage')
     .forEach((el) => el.addEventListener('click', () => KibotoEventBus.emit('modal:metric:open', 'storage')));

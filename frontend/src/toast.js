@@ -5,8 +5,9 @@
 import { KibotoEventBus } from './event-bus.js';
 import { state } from './state.js';
 import { t } from './i18n.js';
-import { detailsFor } from './error-text.js';
-import { escapeHtml, sanitizeModalHtml } from './utils.js';
+import { detailsFor } from './error-details.js';
+import { escapeHtml } from './utils.js';
+import { sanitizeModalHtml } from './sanitize-html.js';
 import { triggerHaptic } from './haptics.js';
 
 let _toastContainer = null;

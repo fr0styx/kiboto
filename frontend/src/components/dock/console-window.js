@@ -3,11 +3,43 @@
 
 import { state } from '../../state.js';
 import { t } from '../../i18n.js';
-import { bringToFront } from './window-drag.js';
+import { ensureConsoleDom } from './console-dom.js';
+import { bringToFront, makeDraggable } from './window-drag.js';
+
+function bindConsoleWindow() {
+  const consoleOverlay = document.getElementById('console-modal-overlay');
+  const consoleModal = document.getElementById('console-window');
+  if (!consoleOverlay || !consoleModal || consoleOverlay.dataset.kbConsoleBound) return;
+  consoleOverlay.dataset.kbConsoleBound = '1';
+  const consoleHeader = document.querySelector('#console-window .chassis-panel-header');
+  if (consoleModal && typeof makeDraggable === 'function') makeDraggable(consoleModal, consoleHeader, 'console');
+  const bindTap = (id, fn, stopTouch = true) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const h = (e) => {
+      if (stopTouch && e?.type === 'touchend') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      fn(e);
+    };
+    el.addEventListener('click', h);
+    el.addEventListener('touchend', h);
+  };
+  bindTap('console-min', () => window.DockManager?.minimize('console'));
+  bindTap('console-max', toggleConsoleMaximize, false);
+  bindTap('console-close', () => window.DockManager?.closeWindow('console'));
+}
 
 export function openConsoleWindow() {
   const consoleOverlay = document.getElementById('console-modal-overlay');
   const consoleModal = document.getElementById('console-window');
+  if (!consoleOverlay || !consoleModal) {
+    return ensureConsoleDom(bindConsoleWindow)
+      .then(() => openConsoleWindow())
+      .catch(() => {});
+  }
+  bindConsoleWindow();
   if (consoleOverlay) {
     if (window.DockManager && !window.DockManager.windows['console']?.el) {
       window.DockManager.register('console', consoleOverlay, '#i-screen', t('front.title', 'Front Panel'), false);

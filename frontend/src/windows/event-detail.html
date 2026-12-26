@@ -1,0 +1,68 @@
+<div id="event-detail-modal-overlay" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="event-detail-title" style="display: none;">
+  <div class="smart-modal-window event-detail-window ixedmo-div1">
+    <div class="smart-modal-header evd-x" id="event-detail-header">
+      <span class="smart-modal-title evd-x-2" id="event-detail-title" style="display: flex;">
+        <span class="evd-fs15" id="event-detail-header-icon">ℹ️</span>
+        <span data-i18n="event_detail.title">Event details</span>
+      </span>
+      <div class="os-window-controls">
+        <button class="win-btn close-btn" id="event-detail-close" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+      </div>
+    </div>
+    <div class="smart-modal-body evd-col">
+      
+      <!-- Top meta pills: Level badge, Subsystem badge, Relative time -->
+      <div class="evd-row-box">
+        <div class="evd-row">
+          <span class="evd-xs-bold-box" id="event-detail-badge" style="display: inline-flex;">
+            <span id="event-detail-badge-icon">ℹ️</span>
+            <span id="event-detail-badge-text">INFO</span>
+          </span>
+          <span class="evd-xs-bold-muted-box" id="event-detail-subsystem">SYSTEM</span>
+        </div>
+        <div class="evd-xs-semi-muted" id="event-detail-reltime">--</div>
+      </div>
+
+      <!-- Main Event Title & Description Box -->
+      <div>
+        <div class="evd-xs-bold-muted" data-i18n="event_detail.headline">Event headline</div>
+        <div class="evd-fs135-bold-strong" id="event-detail-event-title"></div>
+        <div class="evd-xs-bold-muted" data-i18n="event_detail.message">MESSAGE</div>
+        <div class="evd-xs-box" id="event-detail-event-message"></div>
+      </div>
+
+      <!-- Time breakdown: Local time & Epoch -->
+      <div class="evd-grid-box">
+        <div>
+          <div class="evd-xs-bold-muted-2" data-i18n="event_detail.timestamp">Local time</div>
+          <div class="evd-xs-semi-strong" id="event-detail-localtime">--</div>
+        </div>
+        <div>
+          <div class="evd-xs-bold-muted-2" data-i18n="event_detail.epoch">Unix epoch</div>
+          <div class="evd-xs-muted-mono" id="event-detail-epoch">--</div>
+        </div>
+      </div>
+
+      <!-- Technical JSON Diagnostics -->
+      <div>
+        <div class="evd-row-2">
+          <span class="evd-xs-bold-muted-3" data-i18n="event_detail.technical">Technical details</span>
+          <button id="event-detail-copy-btn" type="button" class="btn-pill-toggle is-small evd-x-3" style="display: inline-flex;">
+            <span id="event-detail-copy-icon">📋</span>
+            <span id="event-detail-copy-text" data-i18n="event_detail.copy">Copy details</span>
+          </button>
+        </div>
+        <pre id="event-detail-raw" class="smart-raw-pre"></pre>
+      </div>
+
+      <!-- Footer Action Buttons -->
+      <div class="evd-row-box-2">
+        <div class="evd-x-4" id="event-detail-actions-left" style="display: flex;">
+          <button id="event-detail-context-btn" type="button" class="btn-pill-toggle is-primary is-small" style="display: none;"></button>
+        </div>
+        <button id="event-detail-close-btn" type="button" class="btn-pill-toggle is-small" data-i18n="event_detail.close">Close</button>
+      </div>
+
+    </div>
+  </div>
+</div>

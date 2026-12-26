@@ -58,7 +58,7 @@ export {
   initDockSettingsControls,
   initParabolicDockMagnification,
 } from './dock/dock-settings.js';
-export { initDesktopLasso } from './dock/lasso.js';
+export { initDesktopLasso } from './dock/lasso-lazy.js';
 export {
   CHECKED_EVENTS_KEY,
   DOCK_PINNED_KEY,
@@ -185,9 +185,7 @@ export function initDockSystem() {
 
   // the reading window is made draggable when modals.js puts it in the page (budgetmv2)
 
-  const fbModal = document.querySelector('#folder-browser-modal .smart-modal-window');
-  const fbHeader = document.querySelector('#folder-browser-modal .smart-modal-header');
-  if (fbModal) makeDraggable(fbModal, fbHeader, 'folder-browser');
+  // folder-browser is made draggable when folder-browser.js puts it in the page
 
   const copyToast = document.getElementById('copy-toast');
   const copyToastHeader = document.querySelector('#copy-toast .smart-modal-header');
@@ -204,11 +202,7 @@ export function initDockSystem() {
 
   // the Notification Center is a sheet along the right edge (dock/notifications.js places it)
 
-  const crModal = document.getElementById('cloud-remote-window');
-  const crHeader = document.getElementById('cloud-remote-window-header');
-  if (crModal && crHeader) {
-    makeDraggable(crModal, crHeader, 'cloud-remote');
-  }
+  // cloud-remote is made draggable when chassis-visualizer.js puts it in the page
 
   // Stacked view (mobile mode): on by itself on narrow screens, a top-bar button where it helps
   const purgeAllMobileWindows = () => {

@@ -11,7 +11,7 @@ import { getWidgetKeyFromElement, getWidgetDisplayName } from './widget-names.js
 // the rest of the widgets code loads after the first paint (PERF-9)
 const removeWidget = (key) => import('./widgets.js').then((m) => m.removeWidget(key));
 const openWidgetSettings = () => import('./widgets.js').then((m) => m.openWidgetSettings());
-import { t } from '../i18n.js';
+import { applyTranslations, t } from '../i18n.js';
 
 let _contextMenuInitialized = false;
 let _activeContextWidgetKey = null;
@@ -21,9 +21,35 @@ export function _resetDesktopContextMenuForTesting() {
   _activeContextWidgetKey = null;
 }
 
+let _desktopMenusDom = null;
+
+export function ensureDesktopMenusDom() {
+  if (document.getElementById('desktop-context-menu')) return Promise.resolve();
+  _desktopMenusDom ||= import('../windows/desktop-menus.html?raw').then(
+    ({ default: markup }) => markup,
+    (err) => {
+      _desktopMenusDom = null;
+      throw err;
+    }
+  );
+  return _desktopMenusDom.then((markup) => {
+    if (!document.getElementById('desktop-context-menu')) {
+      const slot = document.getElementById('desktop-menus-slot');
+      if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+      else document.body.insertAdjacentHTML('beforeend', markup);
+      slot?.remove();
+      applyTranslations(document.getElementById('desktop-context-menu') || document);
+      applyTranslations(document.getElementById('widget-context-menu') || document);
+    }
+  });
+}
+
 export function initDesktopContextMenu() {
   if (_contextMenuInitialized) return;
   _contextMenuInitialized = true;
+  if (!document.getElementById('desktop-context-menu')) {
+    ensureDesktopMenusDom().catch(() => {});
+  }
 
   // Global right-click handler
   document.addEventListener('contextmenu', (e) => {

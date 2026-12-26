@@ -6,7 +6,7 @@ import { auth, pageHeaders } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
 import { state } from '../state.js';
-import { showToast } from '../toast.js';
+const lazyToast = (msg, type = 'error') => import('../toast.js').then((m) => m.showToast(msg, type)).catch(() => {});
 import { fetchCurrentProfile, getCurrentUser, setCurrentUser, promptRequiredMfa } from './session.js';
 import { flushDesktopPrefs } from '../account-desktop-prefs.js';
 import { openSetupWizard } from './setup-wizard-gate.js';
@@ -470,7 +470,7 @@ export async function keepNetworkFromLink(win = window) {
   win.history.replaceState(null, '', win.location.pathname + (rest ? `?${rest}` : '') + win.location.hash);
   const { confirmKeepNetwork } = await loadChrome();
   const kept = await confirmKeepNetwork(win, key);
-  showToast(
+  await lazyToast(
     kept
       ? t('net.trial_kept', 'The new network settings are kept.')
       : t('net.trial_over', 'These network settings were not kept: the trial was already over.'),
@@ -782,7 +782,7 @@ export async function signInWithPasskey(mfaToken = '') {
     if (e && e.name === 'NotAllowedError') return false; // the person closed the browser's passkey window
     const msg = (e && e.message) || String(e);
     if (mfaToken) {
-      if (!_showMfaError(msg)) showToast(msg, 'error');
+      if (!_showMfaError(msg)) await lazyToast(msg, 'error');
     } else {
       _showLoginError(msg);
     }
@@ -881,7 +881,7 @@ async function submitMfaChallenge() {
       }
       KibotoEventBus.emit('auth:login');
     } else {
-      if (!_showMfaError(out.msg)) showToast(out.msg, 'error');
+      if (!_showMfaError(out.msg)) await lazyToast(out.msg, 'error');
       codeInput.value = '';
       codeInput.focus();
     }

@@ -5,7 +5,7 @@
  * and custom Web / URL bookmarks directly on their desktop workspace.
  */
 
-import { showToast } from '../toast.js';
+const showToast = (msg, type = 'info') => import('../toast.js').then((m) => m.showToast(msg, type)).catch(() => {});
 import { escapeHtml } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
 

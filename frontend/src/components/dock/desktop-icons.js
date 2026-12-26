@@ -3,7 +3,7 @@
 
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
-import { openSpotlight, initSpotlight } from '../spotlight.js';
+import { openCommandPalette as openSpotlight, initCommandPalette as initSpotlight } from '../command-palette.js';
 import {
   GONE_ICONS,
   SHORTCUTS_STORAGE_KEY,
@@ -15,7 +15,7 @@ import {
 import { KibotoEventBus } from '../../event-bus.js';
 import { KNOWN_APPS } from './apps.js';
 import { DockManager } from './dock-manager.js';
-import { initDesktopLasso } from './lasso.js';
+import { initDesktopLasso } from './lasso-lazy.js';
 import { restoreWindowsAfterWiden } from './window-state.js';
 import { isCompact } from '../../device.js';
 import { noteHidden, readHints } from '../../boot-hints.js';
@@ -438,8 +438,8 @@ export function initDraggableDesktopIcons() {
     }
 
     // Right-clicked on empty desktop space:
-    // If the unified desktop context menu element is present in the DOM, let desktop-context-menu.js handle it!
-    if (document.getElementById('desktop-context-menu')) {
+    // If the unified desktop context menu (or its lazy slot) is present, let desktop-context-menu.js handle it!
+    if (document.getElementById('desktop-context-menu') || document.getElementById('desktop-menus-slot')) {
       return;
     }
 

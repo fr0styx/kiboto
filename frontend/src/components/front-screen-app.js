@@ -41,6 +41,7 @@ import { state } from '../state.js';
 import { showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { bringToFront, makeDraggable } from './dock.js';
+import { ensureConsoleDom } from './dock/console-dom.js';
 import '../styles/front-screen-lazy.css';
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
 await loadTexts('front');
@@ -597,7 +598,10 @@ async function load() {
   } catch {
     /* as before: offered, and the web copy shows */
   }
-  if (!realFrame()) fitScreen();
+  if (!realFrame()) {
+    if (!document.getElementById('screen')) await ensureConsoleDom().catch(() => {});
+    fitScreen();
+  }
   drawSettings();
   drawLooks();
   drawPages();
@@ -749,8 +753,14 @@ export function fitScreen(win = _win) {
     return;
   }
   const fit = /** @type {HTMLElement | null} */ (win.querySelector('[data-fsapp-fit]'));
+  if (!fit) return;
   const screen = document.getElementById('screen');
-  if (!fit || !screen) return;
+  if (!screen) {
+    ensureConsoleDom()
+      .then(() => fitScreen(win))
+      .catch(() => {});
+    return;
+  }
   if (screen.parentElement !== fit) {
     if (!_screenHome) {
       _screenHome = document.createComment('front screen app: screen');

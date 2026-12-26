@@ -1,3 +1,4 @@
+import '../error-text.js';
 /**
  * Kiboto - Multi-User Identity, RBAC & Two-Factor Authentication Component
  * Handles User inventory, Role assignment, Session revocation, and TOTP 2FA setup.
@@ -17,7 +18,7 @@ import {
 } from './session.js';
 import { escapeHtml, trapFocus, copyText } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { loadTexts, t } from '../i18n.js';
+import { applyTranslations, loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import '../styles/users-lazy.css'; // the people dialogs' own sheet loads with this code (NUX-15)
 import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from '../toast.js';
@@ -73,6 +74,36 @@ let _usersCache = {};
 
 // the dialogs this page still opens (the old Add and Edit ones are gone: SET-19)
 const PERSON_DIALOGS = ['modal-setup-2fa', 'modal-reset-password'];
+
+let _userDialogsDom = null;
+let _userEscBound = false;
+
+export function ensureUserDialogsDom() {
+  if (document.getElementById('modal-reset-password') && document.getElementById('modal-setup-2fa')) {
+    bindUserModals();
+    return Promise.resolve();
+  }
+  _userDialogsDom ||= import('../windows/user-dialogs.html?raw').then(
+    ({ default: markup }) => markup,
+    (err) => {
+      _userDialogsDom = null;
+      throw err;
+    }
+  );
+  return _userDialogsDom.then((markup) => {
+    if (!document.getElementById('modal-reset-password')) {
+      const slot = document.getElementById('user-dialogs-slot');
+      if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+      else document.body.insertAdjacentHTML('beforeend', markup);
+      slot?.remove();
+      for (const id of PERSON_DIALOGS) {
+        const el = document.getElementById(id);
+        if (el) applyTranslations(el);
+      }
+    }
+    bindUserModals();
+  });
+}
 
 export function initUsersManagement() {
   initTopbarUserPill();
@@ -142,14 +173,16 @@ function bindUsersPane() {
 
 function bindUserModals() {
   // Close modals via buttons
-  document.querySelectorAll('.modal-close-btn').forEach((btn) => {
-    btn.onclick = (e) => {
-      const modal =
-        /** @type {HTMLElement} */ (e.target).closest('.smart-modal-backdrop') ||
-        /** @type {HTMLElement} */ (e.target).closest('.os-modal');
-      if (modal) closeModal(modal);
-    };
-  });
+  document
+    .querySelectorAll('#modal-reset-password .modal-close-btn, #modal-setup-2fa .modal-close-btn')
+    .forEach((btn) => {
+      btn.onclick = (e) => {
+        const modal =
+          /** @type {HTMLElement} */ (e.target).closest('.smart-modal-backdrop') ||
+          /** @type {HTMLElement} */ (e.target).closest('.os-modal');
+        if (modal) closeModal(modal);
+      };
+    });
 
   // Close modals on clicking outer backdrop
   PERSON_DIALOGS.forEach((id) => {
@@ -162,14 +195,17 @@ function bindUserModals() {
   });
 
   // Escape key closes open user modals
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      PERSON_DIALOGS.forEach((id) => {
-        const el = document.getElementById(id);
-        if (el && el.classList.contains('open')) closeModal(el);
-      });
-    }
-  });
+  if (!_userEscBound) {
+    _userEscBound = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        PERSON_DIALOGS.forEach((id) => {
+          const el = document.getElementById(id);
+          if (el && el.classList.contains('open')) closeModal(el);
+        });
+      }
+    });
+  }
 }
 
 /** People, sign-ins and two-step sign-in are one page (UX-25); a link to a part scrolls to it. */
@@ -384,7 +420,11 @@ export function openPerson(user) {
 
 export function showResetPasswordModal(userId, username) {
   const modal = document.getElementById('modal-reset-password');
-  if (!modal) return;
+  if (!modal) {
+    return ensureUserDialogsDom()
+      .then(() => showResetPasswordModal(userId, username))
+      .catch(() => {});
+  }
   openModal(modal);
   document.getElementById('reset-pwd-username').textContent = `@${username}`;
 
@@ -672,6 +712,9 @@ export async function load2FAStatus() {
 }
 
 export async function start2FASetup() {
+  if (!document.getElementById('modal-setup-2fa')) {
+    await ensureUserDialogsDom().catch(() => {});
+  }
   const modal = document.getElementById('modal-setup-2fa');
   if (!modal) return;
   openModal(modal);

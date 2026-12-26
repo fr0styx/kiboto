@@ -2,7 +2,7 @@
  "frontend/index.html": {
   "buttons": 0,
   "globals": 0,
-  "styles": 53,
+  "styles": 18,
   "templates": 0
  },
  "frontend/src/a11y.js": {
@@ -20,7 +20,7 @@
  "frontend/src/components/auth.js": {
   "buttons": 0,
   "globals": 2,
-  "styles": 5,
+  "styles": 0,
   "templates": 0
  },
  "frontend/src/components/chassis-visualizer.js": {
@@ -491,16 +491,64 @@
   "styles": 2,
   "templates": 8
  },
+ "frontend/src/windows/cloud-remote.html": {
+  "buttons": 0,
+  "globals": 0,
+  "styles": 5,
+  "templates": 0
+ },
+ "frontend/src/windows/console-window.html": {
+  "buttons": 0,
+  "globals": 0,
+  "styles": 2,
+  "templates": 0
+ },
+ "frontend/src/windows/desktop-menus.html": {
+  "buttons": 0,
+  "globals": 0,
+  "styles": 2,
+  "templates": 0
+ },
+ "frontend/src/windows/diagnostics-preview.html": {
+  "buttons": 0,
+  "globals": 0,
+  "styles": 4,
+  "templates": 0
+ },
  "frontend/src/windows/drawer.html": {
   "buttons": 0,
   "globals": 0,
   "styles": 39,
   "templates": 0
  },
+ "frontend/src/windows/event-detail.html": {
+  "buttons": 0,
+  "globals": 0,
+  "styles": 6,
+  "templates": 0
+ },
+ "frontend/src/windows/fan-presets.html": {
+  "buttons": 0,
+  "globals": 0,
+  "styles": 6,
+  "templates": 0
+ },
+ "frontend/src/windows/folder-browser.html": {
+  "buttons": 0,
+  "globals": 0,
+  "styles": 1,
+  "templates": 0
+ },
  "frontend/src/windows/management-window.html": {
   "buttons": 0,
   "globals": 0,
   "styles": 182,
+  "templates": 0
+ },
+ "frontend/src/windows/user-dialogs.html": {
+  "buttons": 0,
+  "globals": 0,
+  "styles": 6,
   "templates": 0
  }
 }

@@ -150,8 +150,9 @@ describe('desktop icons and shortcuts say the name', () => {
   });
 
   it('the front screen window says Front screen, not system console', () => {
-    expect(INDEX).toContain('data-i18n="console.engraved_title">KIBOTO • FRONT SCREEN<');
-    expect(INDEX).toContain('id="console-close" title="Close" data-i18n-title="diagnostics.close_btn"');
+    const CONSOLE_HTML = fs.readFileSync(path.resolve(SRC, 'windows/console-window.html'), 'utf8');
+    expect(CONSOLE_HTML).toContain('data-i18n="console.engraved_title">KIBOTO • FRONT SCREEN<');
+    expect(CONSOLE_HTML).toContain('id="console-close" title="Close" data-i18n-title="diagnostics.close_btn"');
   });
 });
 
