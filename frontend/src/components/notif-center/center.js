@@ -586,6 +586,7 @@ export function wireSwipe(panel) {
       /** @type {HTMLElement} */ (ev.target).closest('.ncx-card-wrap > .ncx-card')
     );
     if (!card || /** @type {HTMLElement} */ (ev.target).closest('button')) return;
+    if (start) end({ type: 'pointercancel' });
     cancelMoveRaf();
     start = {
       card,

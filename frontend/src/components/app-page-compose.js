@@ -237,18 +237,11 @@ function stackEditor(panel, name, data, opts) {
     changed();
   });
   const gutterEl = $('[data-apc-gutter]');
-  let scrollRaf = 0;
-  const syncGutterScroll = () => {
-    scrollRaf = 0;
-    const g = gutterEl?.isConnected ? gutterEl : $('[data-apc-gutter]');
-    if (g) g.scrollTop = text.scrollTop;
-  };
   text.addEventListener(
     'scroll',
     () => {
-      if (scrollRaf) return;
-      if (typeof requestAnimationFrame === 'function') scrollRaf = requestAnimationFrame(syncGutterScroll);
-      else syncGutterScroll();
+      const g = gutterEl?.isConnected ? gutterEl : $('[data-apc-gutter]');
+      if (g) g.scrollTop = text.scrollTop;
     },
     { passive: true }
   );
@@ -264,8 +257,6 @@ function stackEditor(panel, name, data, opts) {
     dirty,
     dispose: () => {
       clearTimeout(timer);
-      if (scrollRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(scrollRaf);
-      scrollRaf = 0;
       view.texts = { compose: '', env: '' }; // the values shown go with the tab
     },
   };

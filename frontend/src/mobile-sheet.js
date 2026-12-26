@@ -133,8 +133,16 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     if (!drag) return;
     cancelMoveRaf();
     drag = false;
+    const wasCaptured = captured;
+    const prevTarget = capTarget;
+    const prevPid = pid;
     captured = false;
     capTarget = null;
+    if (wasCaptured && prevPid !== undefined && prevTarget) {
+      try {
+        prevTarget.releasePointerCapture?.(prevPid);
+      } catch {}
+    }
     const now = evT(e);
     if (now - lt > 100) vy = 0;
     else if (now - t0 >= 8 && dy > 0) vy = Math.max(vy, dy / (now - t0));
@@ -158,6 +166,7 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     el.addEventListener('pointermove', onMove, { signal });
     el.addEventListener('pointerup', onEnd, { signal });
     el.addEventListener('pointercancel', onEnd, { signal });
+    el.addEventListener('lostpointercapture', onEnd, { signal });
   }
   window.addEventListener('blur', onEnd, { signal });
   return () => {

@@ -786,6 +786,7 @@ export function initFanControl() {
       const target = /** @type {HTMLElement | null} */ (e.target);
       if (!target?.classList?.contains('curve-handle')) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (dragIndex >= 0 || _captureHandle) return;
       target.style.touchAction = 'none';
       if (e.cancelable) e.preventDefault();
       isDraggingCurve = true;

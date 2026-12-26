@@ -276,7 +276,7 @@ describe('UX Wave 2 Pod E: Passive scroll listeners & RAF coalescing', () => {
     }
   });
 
-  it('app-page-compose syncs gutter scroll in RAF and cancels pending RAF on dispose', async () => {
+  it('app-page-compose syncs gutter scroll immediately inside passive scroll listener (no 1-frame lag)', async () => {
     const { api } = await import('../api.js');
     vi.spyOn(api, 'get').mockResolvedValue({
       compose_yaml: 'services:\n  app:\n    image: alpine\n',
@@ -292,16 +292,11 @@ describe('UX Wave 2 Pod E: Passive scroll listeners & RAF coalescing', () => {
     const gutter = /** @type {HTMLElement} */ (panel.querySelector('[data-apc-gutter]'));
     text.scrollTop = 120;
     text.dispatchEvent(new Event('scroll'));
+    expect(gutter.scrollTop).toBe(120);
     text.scrollTop = 240;
     text.dispatchEvent(new Event('scroll'));
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     expect(gutter.scrollTop).toBe(240);
-
-    text.scrollTop = 360;
-    text.dispatchEvent(new Event('scroll'));
     ctl.dispose();
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-    expect(gutter.scrollTop).toBe(240);
   });
 });
 
@@ -318,16 +313,19 @@ describe('UX Wave 2 Pod E: Mobile edge swipe-back, bottom sheet & notification s
     document.body.innerHTML = '';
   });
 
-  it('phone-gestures applies 60fps translate3d drag feedback, springs back on cancel, slides out on commit, and respects prefers-reduced-motion', async () => {
+  it('phone-gestures applies 60fps translate3d drag feedback, clears immediately when onBack closes target, springs back for in-app stepBack, ignores underlying windows when #mobile-bottom-sheet is open, and respects prefers-reduced-motion', async () => {
     const { installEdgeSwipeBack } = await import('../phone-gestures.js');
     const page = document.createElement('div');
     page.className = 'os-window open';
     document.body.appendChild(page);
 
-    const onBack = vi.fn();
-    const unsub = installEdgeSwipeBack({ canBack: () => true, onBack, getTarget: () => page });
+    let closeOnBack = false;
+    const onBack = vi.fn(() => {
+      if (closeOnBack) page.classList.remove('open');
+    });
+    const unsub = installEdgeSwipeBack({ canBack: () => true, onBack });
 
-    // Interactive drag below commit threshold -> live translate3d via RAF, then spring-back and cleanup on transitionend
+    // 1) Interactive drag below commit threshold -> live translate3d via RAF, then spring-back and cleanup on transitionend
     page.dispatchEvent(pointerEv('pointerdown', { clientX: 8, clientY: 200, pointerId: 1 }));
     page.dispatchEvent(pointerEv('pointermove', { clientX: 48, clientY: 202, pointerId: 1 }));
     vi.advanceTimersByTime(16);
@@ -346,28 +344,55 @@ describe('UX Wave 2 Pod E: Mobile edge swipe-back, bottom sheet & notification s
     expect(page.style.transition).toBe('');
     expect(page.hasAttribute('data-kb-edge-swiping')).toBe(false);
 
-    // Drag past commit threshold -> slides out to 100%, calls onBack, cleans up via fallback timer
+    // 2) Commit where onBack keeps window open (in-app stepBack) -> springs smoothly back to 0px (never 100% off-screen)
+    closeOnBack = false;
     page.dispatchEvent(pointerEv('pointerdown', { clientX: 8, clientY: 200, pointerId: 2 }));
     page.dispatchEvent(pointerEv('pointermove', { clientX: 90, clientY: 204, pointerId: 2 }));
     vi.advanceTimersByTime(16);
     expect(page.style.transform).toBe('translate3d(82px, 0, 0)');
     page.dispatchEvent(pointerEv('pointerup', { clientX: 90, clientY: 204, pointerId: 2 }));
     expect(onBack).toHaveBeenCalledTimes(1);
-    expect(page.style.transform).toBe('translate3d(100%, 0, 0)');
+    expect(page.style.transform).toBe('translate3d(0px, 0, 0)');
     vi.advanceTimersByTime(300);
     expect(page.style.transform).toBe('');
     expect(page.style.transition).toBe('');
 
-    // Reduced motion -> skips inline drag transform while still committing back
+    // 3) Commit where onBack closes target -> inline styles cleared IMMEDIATELY (zero stale transform on rapid reopen)
+    closeOnBack = true;
+    page.dispatchEvent(pointerEv('pointerdown', { clientX: 8, clientY: 200, pointerId: 3 }));
+    page.dispatchEvent(pointerEv('pointermove', { clientX: 92, clientY: 202, pointerId: 3 }));
+    vi.advanceTimersByTime(16);
+    expect(page.style.transform).toBe('translate3d(84px, 0, 0)');
+    page.dispatchEvent(pointerEv('pointerup', { clientX: 92, clientY: 202, pointerId: 3 }));
+    expect(onBack).toHaveBeenCalledTimes(2);
+    expect(page.style.transform).toBe('');
+    expect(page.style.transition).toBe('');
+    expect(page.hasAttribute('data-kb-edge-swiping')).toBe(false);
+
+    // 4) Reopen page + open #mobile-bottom-sheet.open -> underlying window is NOT dragged
+    page.classList.add('open');
+    closeOnBack = false;
+    const sheet = document.createElement('div');
+    sheet.id = 'mobile-bottom-sheet';
+    sheet.className = 'mobile-bottom-sheet open';
+    document.body.appendChild(sheet);
+    page.dispatchEvent(pointerEv('pointerdown', { clientX: 8, clientY: 200, pointerId: 4 }));
+    page.dispatchEvent(pointerEv('pointermove', { clientX: 60, clientY: 200, pointerId: 4 }));
+    vi.advanceTimersByTime(16);
+    expect(page.style.transform).toBe('');
+    page.dispatchEvent(pointerEv('pointerup', { clientX: 60, clientY: 200, pointerId: 4 }));
+    sheet.remove();
+
+    // 5) Reduced motion -> skips inline drag transform while still committing back
     const origMatchMedia = window.matchMedia;
     window.matchMedia = vi.fn().mockReturnValue(/** @type {any} */ ({ matches: true }));
     try {
-      page.dispatchEvent(pointerEv('pointerdown', { clientX: 8, clientY: 200, pointerId: 3 }));
-      page.dispatchEvent(pointerEv('pointermove', { clientX: 95, clientY: 200, pointerId: 3 }));
+      page.dispatchEvent(pointerEv('pointerdown', { clientX: 8, clientY: 200, pointerId: 5 }));
+      page.dispatchEvent(pointerEv('pointermove', { clientX: 95, clientY: 200, pointerId: 5 }));
       vi.advanceTimersByTime(16);
       expect(page.style.transform).toBe('');
-      page.dispatchEvent(pointerEv('pointerup', { clientX: 95, clientY: 200, pointerId: 3 }));
-      expect(onBack).toHaveBeenCalledTimes(2);
+      page.dispatchEvent(pointerEv('pointerup', { clientX: 95, clientY: 200, pointerId: 5 }));
+      expect(onBack).toHaveBeenCalledTimes(3);
     } finally {
       window.matchMedia = origMatchMedia;
     }
@@ -429,12 +454,65 @@ describe('UX Wave 2 Pod E: Mobile edge swipe-back, bottom sheet & notification s
   });
 });
 
-describe('UX Wave 2 Pod E: Player scrubber GPU transform & pointer capture', () => {
-  it('player.js uses setPointerCapture, cached dragRect, RAF coalescing, and GPU scaleX/translate3d', () => {
+describe('UX Wave 2 Pod E: Player scrubber GPU transform & pointer capture (no transition lag/overshoot)', () => {
+  it('player.js uses setPointerCapture, cached dragRect, RAF coalescing, and CSS never transitions transform on the thumb', () => {
     const src = readFileSync(resolve(SRC, 'components/player/player.js'), 'utf8');
+    const css = readFileSync(resolve(SRC, 'styles/25-mobile-ergonomics.css'), 'utf8');
     expect(src).toContain('scrubEl.setPointerCapture?.(pointerId)');
     expect(src).toContain('progressBarEl.style.transform = `scaleX(${clamped})`');
-    expect(src).toContain('translate3d(${(clamped * trackWidth).toFixed(1)}px, -50%, 0)');
+    expect(src).toContain('translate3d(${(clamped * trackWidth).toFixed(1)}px, -50%, 0) translateX(-50%)');
     expect(src).toContain('dragRaf = requestAnimationFrame(applyDragFrame)');
+    expect(css).toContain('transition: scale 0.15s ease;');
+    expect(css).toMatch(
+      /\.quicklook-video-scrub-container\.is-dragging \.quicklook-video-scrub-thumb\s*\{\s*transition:\s*none;/
+    );
+  });
+});
+
+describe('UX Wave 2 Pod E: Photos scrubber flushes final pointermove on immediate pointerup', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  it('jumps to the final pointermove coordinate even when pointerup fires before RAF runs', async () => {
+    const { mountScrubber } = await import('../components/photos-app/scrubber.js');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const ac = new AbortController();
+    const jumped = [];
+    const months = [
+      { key: '2026-01', top: 0, height: 1000 },
+      { key: '2025-01', top: 1000, height: 1000 },
+    ];
+    mountScrubber(host, {
+      months: () => months,
+      total: () => 2000,
+      title: (k) => k,
+      jump: (y) => jumped.push(Math.round(y)),
+      toMonth: () => {},
+      signal: ac.signal,
+    });
+    const rail = /** @type {HTMLElement} */ (host.querySelector('[data-pa-rail]'));
+    Object.defineProperty(rail, 'clientHeight', { value: 400, configurable: true });
+    rail.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 0, left: 0, width: 24, height: 400 });
+    rail.setPointerCapture = vi.fn();
+    rail.releasePointerCapture = vi.fn();
+
+    rail.dispatchEvent(pointerEv('pointerdown', { clientY: 100, pointerId: 11 }));
+    expect(jumped[jumped.length - 1]).toBe(500);
+
+    // Fast drag + immediate pointerup BEFORE requestAnimationFrame fires
+    rail.dispatchEvent(pointerEv('pointermove', { clientY: 360, pointerId: 11 }));
+    expect(jumped[jumped.length - 1]).toBe(500);
+    rail.dispatchEvent(pointerEv('pointerup', { clientY: 360, pointerId: 11 }));
+    expect(jumped[jumped.length - 1]).toBe(1800);
+    expect(rail.releasePointerCapture).toHaveBeenCalledWith(11);
+    ac.abort();
   });
 });

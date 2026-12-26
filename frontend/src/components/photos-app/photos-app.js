@@ -152,6 +152,8 @@ const $ = (/** @type {string} */ sel) => /** @type {HTMLElement|null} */ (docume
 let _castMod = null;
 /** @type {ResizeObserver | null} */
 let _winResizeObserver = null;
+/** @type {HTMLElement | null} */
+let _winResizeTarget = null;
 let _winResizeRaf = 0;
 let _winLastW = 0;
 
@@ -160,10 +162,14 @@ function detachWindowResizeObserver() {
   _winResizeRaf = 0;
   _winResizeObserver?.disconnect();
   _winResizeObserver = null;
+  _winResizeTarget = null;
 }
 
 function attachWindowResizeObserver(/** @type {HTMLElement} */ w) {
-  if (_winResizeObserver || typeof ResizeObserver === 'undefined') return;
+  if (typeof ResizeObserver === 'undefined') return;
+  if (_winResizeObserver && _winResizeTarget === w) return;
+  if (_winResizeObserver) detachWindowResizeObserver();
+  _winResizeTarget = w;
   _winLastW = w.clientWidth || 0;
   const apply = () => {
     _winResizeRaf = 0;

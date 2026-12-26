@@ -1685,6 +1685,10 @@ function closeSearchBar() {
 }
 
 function runSearch(step = 0) {
+  if (_searchDebounce) {
+    clearTimeout(_searchDebounce);
+    _searchDebounce = null;
+  }
   const tab = activeTab();
   if (!tab || !_searchQuery) {
     _searchMatches = [];
@@ -2028,19 +2032,26 @@ function renderSidebar() {
       ${lightGroupHtml(active, filterQ)}
   `);
 
+  const hasBackStr = String(_tabs.length > 0);
+  const backKey = `${hasBackStr}:${_tabs.length > 0 ? t('term.back_session', 'Back to session') : ''}`;
+  const newSessionLabel = t('term.new_session', 'New session');
+  const filterPh = t('term.filter_targets_ph', 'Filter targets…');
+  const paletteTip = t('term.jump_palette_tip', 'Quick jump (Ctrl+K)');
+  const auditNote = t('term.audit_note', 'Sessions are recorded in History.');
+
   const existingFilter = /** @type {HTMLInputElement | null} */ (el.querySelector('#tm-side-filter'));
   const existingScroll = /** @type {HTMLElement | null} */ (el.querySelector('.tm-side-scroll'));
   if (!existingFilter || !existingScroll) {
     el.innerHTML = html`
       <div class="tm-side-top">
-        <div class="tm-side-back-slot">${raw(backBtnHtml)}</div>
+        <div class="tm-side-back-slot" data-has-back="${backKey}">${raw(backBtnHtml)}</div>
         <button type="button" class="tm-btn is-primary is-block tm-new-btn" data-tm-act="toggle-launcher" aria-pressed="${_launcherOpen ? 'true' : 'false'}">
           <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-plus"/></svg>
-          <span>${t('term.new_session', 'New session')}</span>
+          <span>${newSessionLabel}</span>
         </button>
         <div class="tm-side-search">
-          <input id="tm-side-filter" type="search" class="tm-input tm-side-search-input" value="${_sidebarFilter}" placeholder="${t('term.filter_targets_ph', 'Filter targets…')}" aria-label="${t('term.filter_targets_ph', 'Filter targets…')}" />
-          <button type="button" class="tm-icon-btn tm-palette-trigger" data-tm-act="open-palette" title="${t('term.jump_palette_tip', 'Quick jump (Ctrl+K)')}" aria-label="${t('term.jump_palette_tip', 'Quick jump (Ctrl+K)')}">
+          <input id="tm-side-filter" type="search" class="tm-input tm-side-search-input" value="${_sidebarFilter}" placeholder="${filterPh}" aria-label="${filterPh}" />
+          <button type="button" class="tm-icon-btn tm-palette-trigger" data-tm-act="open-palette" title="${paletteTip}" aria-label="${paletteTip}">
             <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-search"/></svg>
           </button>
         </div>
@@ -2049,7 +2060,7 @@ function renderSidebar() {
       <div class="tm-side-scroll">${raw(scrollHtml)}</div>
       <div class="tm-side-foot">
         <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-shield"/></svg>
-        <span>${t('term.audit_note', 'Sessions are recorded in History.')}</span>
+        <span>${auditNote}</span>
       </div>
     `;
     return;
@@ -2057,15 +2068,29 @@ function renderSidebar() {
 
   // Keep #tm-side-filter mounted in place so typing never destroys focus, selection, or IME state
   const backSlot = /** @type {HTMLElement | null} */ (el.querySelector('.tm-side-back-slot'));
-  if (backSlot && backSlot.dataset.hasBack !== String(_tabs.length > 0)) {
-    backSlot.dataset.hasBack = String(_tabs.length > 0);
+  if (backSlot && backSlot.dataset.hasBack !== backKey) {
+    backSlot.dataset.hasBack = backKey;
     backSlot.innerHTML = backBtnHtml;
   }
   const toggleBtn = el.querySelector('[data-tm-act="toggle-launcher"]');
-  if (toggleBtn) toggleBtn.setAttribute('aria-pressed', _launcherOpen ? 'true' : 'false');
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-pressed', _launcherOpen ? 'true' : 'false');
+    const toggleSpan = toggleBtn.querySelector('span');
+    if (toggleSpan && toggleSpan.textContent !== newSessionLabel) toggleSpan.textContent = newSessionLabel;
+  }
+  if (existingFilter.placeholder !== filterPh) existingFilter.placeholder = filterPh;
+  if (existingFilter.getAttribute('aria-label') !== filterPh) existingFilter.setAttribute('aria-label', filterPh);
+  const paletteBtn = el.querySelector('.tm-palette-trigger');
+  if (paletteBtn) {
+    if (paletteBtn.getAttribute('title') !== paletteTip) paletteBtn.setAttribute('title', paletteTip);
+    if (paletteBtn.getAttribute('aria-label') !== paletteTip) paletteBtn.setAttribute('aria-label', paletteTip);
+  }
+  const footSpan = el.querySelector('.tm-side-foot span');
+  if (footSpan && footSpan.textContent !== auditNote) footSpan.textContent = auditNote;
+
   const launcherSlot = /** @type {HTMLElement | null} */ (el.querySelector('.tm-launcher-slot'));
   if (launcherSlot) {
-    const launcherKey = `${_launcherOpen ? 1 : 0}:${_shellChoice}:${_userChoice}`;
+    const launcherKey = `${_launcherOpen ? 1 : 0}:${_shellChoice}:${_userChoice}:${t('term.start_session', 'Start a new shell')}`;
     const userFocused = document.activeElement?.id === 'tm-user-input';
     if (!userFocused && launcherSlot.dataset.key !== launcherKey) {
       launcherSlot.dataset.key = launcherKey;

@@ -583,7 +583,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     progressBarEl.style.transform = `scaleX(${clamped})`;
     if (dragging && trackWidth > 0) {
       scrubThumbEl.style.left = '0px';
-      scrubThumbEl.style.transform = `translate3d(${(clamped * trackWidth).toFixed(1)}px, -50%, 0) translateX(-50%) scale(1)`;
+      scrubThumbEl.style.transform = `translate3d(${(clamped * trackWidth).toFixed(1)}px, -50%, 0) translateX(-50%)`;
     } else {
       scrubThumbEl.style.transform = '';
       scrubThumbEl.style.left = `${clamped * 100}%`;

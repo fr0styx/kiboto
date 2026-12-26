@@ -156,6 +156,8 @@ export class FmMarqueeController {
     this._vpRect = null;
     /** @type {Array<{ path: string, left: number, top: number, right: number, bottom: number }> | null} */
     this._itemBounds = null;
+    this._itemBoundsScrollTop = 0;
+    this._itemBoundsScrollLeft = 0;
     this._moveRaf = 0;
     /** @type {{ clientX: number, clientY: number } | null} */
     this._pendingPos = null;
@@ -197,6 +199,8 @@ export class FmMarqueeController {
       });
     });
     this._itemBounds = bounds;
+    this._itemBoundsScrollTop = scrollTop;
+    this._itemBoundsScrollLeft = scrollLeft;
     return bounds;
   }
 
@@ -317,6 +321,12 @@ export class FmMarqueeController {
     const mBottom = mTop + mHeight;
 
     const vpRect = this._vpRect || this.viewport.getBoundingClientRect();
+    if (
+      this._itemBounds &&
+      (this.viewport.scrollTop !== this._itemBoundsScrollTop || this.viewport.scrollLeft !== this._itemBoundsScrollLeft)
+    ) {
+      this._itemBounds = null;
+    }
     const bounds = this._itemBounds || this._snapshotItems(vpRect);
     const newSelected = new Set(this.shiftKey || this.ctrlKey ? this.initialSelection : []);
 

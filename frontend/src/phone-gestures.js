@@ -47,15 +47,25 @@ export function insideHorizontalScroller(target) {
 const SWIPE_LAYER_SELECTOR =
   '#hw-drawer.open, dialog[open], .smart-modal-backdrop.open, .os-window.open:not(.window-minimized), .file-manager-window.open:not(.window-minimized), #management-window.open, #notif-center-panel.open, #containers-manager-window.open, #phone-alerts-page.open';
 const SWIPE_SPRING_EASE = 'transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1)';
-const SWIPE_COMMIT_EASE = 'transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1)';
 const SWIPE_SETTLE_FALLBACK_MS = 260;
 
 function reducedMotion() {
   return Boolean(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 }
 
+function isLayerClosed(/** @type {HTMLElement} */ el) {
+  if (!el.isConnected || el.hidden || el.style.display === 'none') return true;
+  if (el.classList.contains('window-minimized') || el.classList.contains('window-closing')) return true;
+  const st = window.getComputedStyle?.(el);
+  if (st && (st.display === 'none' || st.visibility === 'hidden')) return true;
+  if (el.tagName === 'DIALOG') return !el.hasAttribute('open');
+  return !el.classList.contains('open');
+}
+
 /** Finds the top swipeable phone layer for interactive edge-swipe visual feedback. */
 function resolveSwipeTarget(/** @type {Element | null} */ eventTarget) {
+  // Never drag an underlying window while the bottom sheet is open (mobile-sheet.js owns the sheet)
+  if (document.querySelector('#mobile-bottom-sheet.open')) return null;
   const closest = /** @type {HTMLElement | null} */ (eventTarget?.closest?.(SWIPE_LAYER_SELECTOR) || null);
   if (closest) return closest;
   let best = /** @type {HTMLElement | null} */ (null);
@@ -101,10 +111,7 @@ export function installEdgeSwipeBack({ canBack, onBack, getTarget }) {
     el.removeAttribute('data-kb-edge-swiping');
   };
 
-  const settleTarget = (
-    /** @type {HTMLElement | null} */ el,
-    /** @type {'spring' | 'commit' | 'immediate'} */ mode
-  ) => {
+  const settleTarget = (/** @type {HTMLElement | null} */ el, /** @type {'spring' | 'immediate'} */ mode) => {
     activeSettleCleanup?.();
     activeSettleCleanup = null;
     if (!el) return;
@@ -132,8 +139,8 @@ export function installEdgeSwipeBack({ canBack, onBack, getTarget }) {
     activeSettleCleanup = finish;
     el.addEventListener('transitionend', onEnd);
     fallbackTimer = setTimeout(finish, SWIPE_SETTLE_FALLBACK_MS);
-    el.style.transition = mode === 'commit' ? SWIPE_COMMIT_EASE : SWIPE_SPRING_EASE;
-    el.style.transform = mode === 'commit' ? 'translate3d(100%, 0, 0)' : 'translate3d(0px, 0, 0)';
+    el.style.transition = SWIPE_SPRING_EASE;
+    el.style.transform = 'translate3d(0px, 0, 0)';
   };
 
   const applyDragFrame = () => {
@@ -221,8 +228,11 @@ export function installEdgeSwipeBack({ canBack, onBack, getTarget }) {
       const dy = e.clientY - cur.y;
       track = null;
       if (dx > EDGE_SWIPE_MIN_DX && Math.abs(dx) > 2 * Math.abs(dy)) {
-        if (cur.visualActive && cur.target) settleTarget(cur.target, 'commit');
         onBack();
+        if (cur.visualActive && cur.target) {
+          if (isLayerClosed(cur.target)) clearInlineStyles(cur.target);
+          else settleTarget(cur.target, 'spring');
+        }
       } else if (cur.visualActive && cur.target) {
         settleTarget(cur.target, 'spring');
       }
