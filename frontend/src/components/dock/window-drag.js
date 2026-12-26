@@ -13,6 +13,7 @@ import {
 import { applySavedBounds, saveOpenWindowsState, saveWindowBounds } from './window-state.js';
 import { COMPACT_MAX, isCompact } from '../../device.js';
 import { KibotoEventBus } from '../../event-bus.js';
+import { prefersReducedMotion } from '../../motion.js';
 
 /**
  * Kiboto Dock & Window Manager
@@ -63,6 +64,55 @@ export function applyDeterministicZIndex(winEl, z) {
   }
   syncActiveWindowZIndex(num);
   return true;
+}
+
+let _interactCount = 0;
+let _dragCount = 0;
+let _resizeCount = 0;
+let _focusSaveQueued = false;
+
+function scheduleFocusStateSave() {
+  if (_focusSaveQueued) return;
+  _focusSaveQueued = true;
+  const run = () => {
+    _focusSaveQueued = false;
+    saveOpenWindowsState();
+  };
+  if (typeof queueMicrotask === 'function') queueMicrotask(run);
+  else Promise.resolve().then(run);
+}
+
+/**
+ * Ref-counts active drag/resize sessions on `document.body` and broadcasts `window:interact`.
+ * @param {'drag' | 'resize'} kind
+ */
+export function beginWindowInteract(kind) {
+  _interactCount += 1;
+  if (kind === 'drag') _dragCount += 1;
+  else if (kind === 'resize') _resizeCount += 1;
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.add('kb-window-interacting');
+    if (kind === 'drag') document.body.classList.add('kb-window-dragging');
+    else if (kind === 'resize') document.body.classList.add('kb-window-resizing');
+  }
+  if (_interactCount === 1) {
+    KibotoEventBus.emit('window:interact', { active: true });
+  }
+}
+
+/** @param {'drag' | 'resize'} kind */
+export function endWindowInteract(kind) {
+  if (_interactCount > 0) _interactCount -= 1;
+  if (kind === 'drag' && _dragCount > 0) _dragCount -= 1;
+  else if (kind === 'resize' && _resizeCount > 0) _resizeCount -= 1;
+  if (typeof document !== 'undefined' && document.body) {
+    if (_dragCount === 0) document.body.classList.remove('kb-window-dragging');
+    if (_resizeCount === 0) document.body.classList.remove('kb-window-resizing');
+    if (_interactCount === 0) document.body.classList.remove('kb-window-interacting');
+  }
+  if (_interactCount === 0) {
+    KibotoEventBus.emit('window:interact', { active: false });
+  }
 }
 
 export function bringToFront(windowEl) {
@@ -145,13 +195,13 @@ export function bringToFront(windowEl) {
       } else {
         window.DockManager.activeId = foundId;
       }
-      saveOpenWindowsState();
+      scheduleFocusStateSave();
     }
   }
 
-  // Update active-window class for specular border highlight
+  // Update active-window class for specular border highlight without stripping .dock-item active state
   try {
-    document.querySelectorAll('.active-window').forEach((w) => {
+    document.querySelectorAll('.active-window:not(.dock-item)').forEach((w) => {
       w.classList.remove('active-window');
     });
     if (targetWin && targetWin.classList) targetWin.classList.add('active-window');
@@ -161,6 +211,54 @@ export function bringToFront(windowEl) {
 export const DESKTOP_WINDOW_SELECTOR =
   '#console-window, #management-window, #file-manager-window, .file-manager-window, #notif-center-panel, .container-inspector-window, #container-inspector-window, #stack-inspector-window, #stack-picker-window, #app-deploy-modal-window, #cloud-remote-window, .cloud-remote-window, .os-window, .vm-modal-window';
 
+const NATIVE_RESIZE_WIN_SELECTOR = '.os-window, .management-window';
+
+const NATIVE_RESIZE_IGNORE_SELECTOR = '.window-resizer-grip, button, a, input, select, textarea, [role="button"]';
+
+function trackNativeCssResize(e, windowEl) {
+  if (e.button !== 0 || isCompact()) return;
+  if (e.target?.closest?.(NATIVE_RESIZE_IGNORE_SELECTOR)) return;
+  const target = windowEl.matches?.(NATIVE_RESIZE_WIN_SELECTOR)
+    ? windowEl
+    : e.target?.closest?.(NATIVE_RESIZE_WIN_SELECTOR);
+  if (!target || target.dataset?.snapped || target.classList.contains('maximized')) return;
+  const rect = target.getBoundingClientRect?.();
+  if (!rect || rect.width <= 0 || rect.height <= 0) return;
+  if (
+    e.clientX >= rect.right - 28 &&
+    e.clientX <= rect.right &&
+    e.clientY >= rect.bottom - 28 &&
+    e.clientY <= rect.bottom
+  ) {
+    target.classList.add('window-resizing');
+    beginWindowInteract('resize');
+    let ended = false;
+    const onMoveReleaseCheck = (ev) => {
+      if ((ev.buttons & 1) === 0) stopNativeResize();
+    };
+    const stopNativeResize = () => {
+      if (ended) return;
+      ended = true;
+      target.classList.remove('window-resizing');
+      endWindowInteract('resize');
+      window.removeEventListener('pointerup', stopNativeResize);
+      window.removeEventListener('mouseup', stopNativeResize);
+      window.removeEventListener('pointercancel', stopNativeResize);
+      window.removeEventListener('pointermove', onMoveReleaseCheck);
+      window.removeEventListener('blur', stopNativeResize);
+      window.removeEventListener('contextmenu', stopNativeResize);
+      target.removeEventListener('lostpointercapture', stopNativeResize);
+    };
+    window.addEventListener('pointerup', stopNativeResize);
+    window.addEventListener('mouseup', stopNativeResize);
+    window.addEventListener('pointercancel', stopNativeResize);
+    window.addEventListener('pointermove', onMoveReleaseCheck);
+    window.addEventListener('blur', stopNativeResize);
+    window.addEventListener('contextmenu', stopNativeResize);
+    target.addEventListener('lostpointercapture', stopNativeResize);
+  }
+}
+
 export const handleWindowActivation = (e) => {
   // If the click directly targeted an overlay backdrop, do not activate it as a window
   if (e.target?.matches?.(`${OVERLAY_SELECTOR}, #modal-vm-edit, #modal-vm-create`)) {
@@ -169,14 +267,15 @@ export const handleWindowActivation = (e) => {
   const windowEl = e.target.closest?.(DESKTOP_WINDOW_SELECTOR);
   if (windowEl) {
     bringToFront(windowEl);
-    document.querySelectorAll('.chassis-hero-box').forEach((el) => {
+    if (document.activeElement?.classList?.contains('chassis-hero-box')) {
       try {
-        el.blur();
+        /** @type {HTMLElement} */ (document.activeElement).blur();
       } catch (_) {}
-    });
+    }
+    trackNativeCssResize(e, windowEl);
   } else if (e.target.closest?.('#desktop') && !e.target.closest?.(DESKTOP_WINDOW_SELECTOR)) {
     // User clicked on empty desktop wallpaper or desktop icons/widgets
-    document.querySelectorAll('.active-window').forEach((w) => w.classList.remove('active-window'));
+    document.querySelectorAll('.active-window:not(.dock-item)').forEach((w) => w.classList.remove('active-window'));
     if (window.DockManager) {
       if (typeof window.DockManager.setActiveId === 'function') {
         window.DockManager.setActiveId(null);
@@ -208,6 +307,25 @@ export function getOrCreateSnapGhost() {
     ghost.appendChild(badge);
   }
   return ghost;
+}
+
+/** @param {{ left: number, top: number, width: number, height: number, label?: string }} geom */
+export function showSnapGhost(geom) {
+  if (!geom) return;
+  const ghost = getOrCreateSnapGhost();
+  const badge = ghost.querySelector('.snap-ghost-indicator');
+  Object.assign(ghost.style, {
+    width: `${geom.width}px`,
+    height: `${geom.height}px`,
+    transform: `translate3d(${geom.left}px, ${geom.top}px, 0px)`,
+  });
+  if (badge && geom.label !== undefined) badge.textContent = geom.label;
+  ghost.classList.add('visible');
+}
+
+export function hideSnapGhost() {
+  const ghost = typeof document !== 'undefined' ? document.getElementById('window-snap-ghost') : null;
+  if (ghost) ghost.classList.remove('visible');
 }
 
 export /** True when focus came from the keyboard; previews then open on focus, never when the app moves focus. */
@@ -255,20 +373,22 @@ export function makeDraggable(dragEl, handleEl, customId) {
   let ro = null;
   if (window.ResizeObserver && winId) {
     let resizeTimer = null;
-    const canPersistResize = () =>
+    const canPersistResize = (checkComputed = false) =>
       !isCompact() &&
       !dragEl.dataset.snapped &&
       !dragEl.classList.contains('is-maximized') &&
       !dragEl.classList.contains('maximized') &&
+      !dragEl.classList.contains('window-minimized') &&
       dragEl.dataset.kbHydrated !== '0' &&
       dragEl.isConnected &&
-      (typeof getComputedStyle !== 'function' || getComputedStyle(dragEl).display !== 'none');
+      dragEl.style.display !== 'none' &&
+      (!checkComputed || typeof getComputedStyle !== 'function' || getComputedStyle(dragEl).display !== 'none');
 
     ro = new ResizeObserver(() => {
-      if (!canPersistResize()) return;
+      if (!canPersistResize(false)) return;
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
-        if (!canPersistResize()) return;
+        if (!canPersistResize(true)) return;
         const rect = dragEl.getBoundingClientRect();
         if (rect.width > 50 && rect.height > 50 && winId !== 'copy-toast') {
           // The observer also fires when a window first appears after a reload. Keep
@@ -325,6 +445,8 @@ export function makeDraggable(dragEl, handleEl, customId) {
       const xPrefix = hasTranslateX50 ? 'translateX(-50%) ' : '';
 
       dragEl.classList.add('window-dragging');
+      beginWindowInteract('drag');
+      let swipeEnded = false;
       let swipeRaf = 0;
 
       const onTouchMove = (eMove) => {
@@ -343,56 +465,74 @@ export function makeDraggable(dragEl, handleEl, customId) {
       };
 
       const onTouchEnd = () => {
+        if (swipeEnded) return;
+        swipeEnded = true;
         if (swipeRaf) {
           cancelAnimationFrame(swipeRaf);
           swipeRaf = 0;
         }
+        endWindowInteract('drag');
         window.removeEventListener('pointermove', onTouchMove);
         window.removeEventListener('pointerup', onTouchEnd);
         window.removeEventListener('pointercancel', onTouchEnd);
+        window.removeEventListener('blur', onTouchEnd);
+        window.removeEventListener('contextmenu', onTouchEnd);
+        handleEl.removeEventListener('lostpointercapture', onTouchEnd);
         relCap(handleEl, pointerId);
 
         const resetSwipe = () => {
           dragEl.classList.remove('window-dragging');
           for (const p of ['transform', 'opacity', 'transition']) dragEl.style.removeProperty(p);
         };
+        const dismissNow = () => {
+          resetSwipe();
+          if (winId && DockManager.windows[winId]?.el) {
+            DockManager.minimize(winId);
+          } else {
+            const closeBtn = dragEl.querySelector(
+              '.close-btn, .modal-close, .modal-ctrl-btn, #console-close, #management-close'
+            );
+            if (closeBtn) closeBtn.click();
+            else dragEl.style.setProperty('display', 'none', 'important');
+          }
+        };
         if (currentDy >= 70) {
+          if (prefersReducedMotion()) {
+            dismissNow();
+            return;
+          }
           dragEl.style.transition = 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease';
           dragEl.style.transform = `${xPrefix}translateY(260px)`;
           dragEl.style.opacity = '0';
-          setTimeout(() => {
-            resetSwipe();
-            if (winId && DockManager.windows[winId]?.el) {
-              DockManager.minimize(winId);
-            } else {
-              const closeBtn = dragEl.querySelector(
-                '.close-btn, .modal-close, .modal-ctrl-btn, #console-close, #management-close'
-              );
-              if (closeBtn) closeBtn.click();
-              else dragEl.style.setProperty('display', 'none', 'important');
-            }
-          }, 220);
+          setTimeout(dismissNow, 220);
         } else if (currentDy > 0) {
+          if (prefersReducedMotion()) {
+            resetSwipe();
+            return;
+          }
           dragEl.style.transition = 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
           dragEl.style.transform = hasTranslateX50 ? 'translateX(-50%) translateY(0)' : 'translateY(0)';
           dragEl.style.opacity = '1';
           setTimeout(resetSwipe, 200);
         } else {
-          dragEl.classList.remove('window-dragging');
+          resetSwipe();
         }
       };
 
       window.addEventListener('pointermove', onTouchMove);
       window.addEventListener('pointerup', onTouchEnd);
       window.addEventListener('pointercancel', onTouchEnd);
+      window.addEventListener('blur', onTouchEnd);
+      window.addEventListener('contextmenu', onTouchEnd);
+      handleEl.addEventListener('lostpointercapture', onTouchEnd);
       return;
     }
     e.preventDefault();
 
-    const ghost = getOrCreateSnapGhost();
-    const ghostBadge = ghost.querySelector('.snap-ghost-indicator');
+    getOrCreateSnapGhost();
     activeSnap = null;
 
+    const vpW = window.innerWidth;
     const initialRect = dragEl.getBoundingClientRect();
     startX = initialRect.left;
     startY = initialRect.top;
@@ -401,6 +541,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
     const wasSnapped = Boolean(dragEl.dataset.snapped);
     const wasConsoleMax = Boolean(dragEl.dataset.maximized);
     let didDrag = false;
+    let interactActive = false;
     let curDx = 0;
     let curDy = 0;
     let lastClientX = initialMouseX;
@@ -416,18 +557,9 @@ export function makeDraggable(dragEl, handleEl, customId) {
       activeSnap = zone || null;
       if (activeSnap) {
         const geom = getSnapGeometry(activeSnap);
-        if (geom) {
-          Object.assign(ghost.style, {
-            display: 'flex',
-            left: `${geom.left}px`,
-            top: `${geom.top}px`,
-            width: `${geom.width}px`,
-            height: `${geom.height}px`,
-          });
-          if (ghostBadge) ghostBadge.textContent = geom.label;
-        }
+        if (geom) showSnapGhost(geom);
       } else {
-        ghost.style.display = 'none';
+        hideSnapGhost();
       }
     };
 
@@ -444,6 +576,8 @@ export function makeDraggable(dragEl, handleEl, customId) {
       if (!didDrag) {
         if (Math.hypot(rawDx, rawDy) <= DRAG_THRESHOLD_PX) return;
         didDrag = true;
+        interactActive = true;
+        beginWindowInteract('drag');
 
         if (wasConsoleMax) {
           const cMax = document.getElementById('console-max');
@@ -460,24 +594,30 @@ export function makeDraggable(dragEl, handleEl, customId) {
           if (targetH > 0) dragEl.style.height = `${Math.round(targetH)}px`;
           dragEl._preSnapWidth = null;
           dragEl._preSnapHeight = null;
-          startX = Math.max(8, Math.min(window.innerWidth - targetW - 8, Math.round(eMove.clientX - targetW / 2)));
+          startX = Math.max(8, Math.min(vpW - targetW - 8, Math.round(eMove.clientX - targetW / 2)));
           startY = Math.max(48, Math.round(eMove.clientY - 20));
           initialMouseX = eMove.clientX;
           initialMouseY = eMove.clientY;
           KibotoEventBus.emit('window:state-changed', { id: winId, action: 'unsnap' });
         }
 
+        curDx = eMove.clientX - initialMouseX;
+        curDy = eMove.clientY - initialMouseY;
+        lastClientX = eMove.clientX;
+        lastClientY = eMove.clientY;
         Object.assign(dragEl.style, {
           transition: 'none',
           position: 'fixed',
           left: `${Math.round(startX)}px`,
           top: `${Math.round(startY)}px`,
-          transform: 'translate3d(0px, 0px, 0px)',
+          transform: `translate3d(${Math.round(curDx)}px, ${Math.round(curDy)}px, 0px)`,
           margin: '0',
           bottom: 'auto',
           right: 'auto',
         });
         dragEl.classList.add('window-dragging');
+        updateSnapGhost(lastClientX, lastClientY);
+        return;
       }
 
       curDx = eMove.clientX - initialMouseX;
@@ -498,7 +638,12 @@ export function makeDraggable(dragEl, handleEl, customId) {
         dragRaf = 0;
       }
       dragEl.classList.remove('window-dragging');
-      ghost.style.display = 'none';
+      dragEl.style.removeProperty('transition');
+      if (interactActive) {
+        interactActive = false;
+        endWindowInteract('drag');
+      }
+      hideSnapGhost();
       window.removeEventListener('pointermove', drag);
       window.removeEventListener('pointerup', stopDrag);
       window.removeEventListener('pointercancel', stopDrag);
@@ -602,6 +747,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     const maxH = Math.max(minH, window.innerHeight - rect.top - 70);
 
     dragEl.classList.add('window-resizing');
+    beginWindowInteract('resize');
     dragEl.style.transition = 'none';
     const prevUserSelect = document.body.style.userSelect;
     document.body.style.userSelect = 'none';
@@ -644,6 +790,8 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
       }
       if (hasResized) applyResize();
       dragEl.classList.remove('window-resizing');
+      dragEl.style.removeProperty('transition');
+      endWindowInteract('resize');
       document.body.style.userSelect = prevUserSelect;
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);

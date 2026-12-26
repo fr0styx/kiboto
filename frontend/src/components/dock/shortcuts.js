@@ -8,7 +8,8 @@ import {
   resolveCanonicalWindowId,
   restoreWindowSnap,
 } from './snap.js';
-import { getOrCreateSnapGhost } from './window-drag.js';
+import { hideSnapGhost, showSnapGhost } from './window-drag.js';
+import { prefersReducedMotion } from '../../motion.js';
 import { saveOpenWindowsState } from './window-state.js';
 import { aboveWindows } from '../../window-focus.js';
 
@@ -48,18 +49,9 @@ export function initWindowKeyboardShortcuts() {
         if (snapZone) {
           e.preventDefault();
           const geom = getSnapGeometry(snapZone);
-          if (geom) {
-            const ghost = getOrCreateSnapGhost();
-            ghost.style.display = 'flex';
-            ghost.style.left = `${geom.left}px`;
-            ghost.style.top = `${geom.top}px`;
-            ghost.style.width = `${geom.width}px`;
-            ghost.style.height = `${geom.height}px`;
-            const badge = ghost.querySelector('.snap-ghost-indicator');
-            if (badge) badge.textContent = geom.label;
-            setTimeout(() => {
-              ghost.style.display = 'none';
-            }, 180);
+          if (geom && !prefersReducedMotion()) {
+            showSnapGhost(geom);
+            setTimeout(hideSnapGhost, 180);
           }
           const winId = resolveCanonicalWindowId(activeWin);
           applyWindowSnap(activeWin, snapZone, winId);

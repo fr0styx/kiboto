@@ -534,8 +534,6 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   position: fixed;
   z-index: 7200;
   background: var(--lt-b-0e1c1ef0, rgba(14, 28, 30, 0.94));
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
   border: 1px solid var(--kb-line-15);
   border-radius: 12px;
   padding: 10px;
@@ -647,8 +645,6 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   height: 86vh;
   max-height: 860px;
   background: var(--lt-b-0e1c1ff5, rgba(14, 28, 31, 0.96));
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  backdrop-filter: blur(28px) saturate(150%);
   border: 1px solid var(--kb-line-14);
   border-radius: 14px;
   box-shadow: var(--kb-elev-3, 0 28px 70px rgba(0, 0, 0, 0.85), 0 0 40px rgba(var(--c-primary-rgb), 0.08));
@@ -657,7 +653,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   overflow: hidden;
   position: relative;
   transition: 0.25s cubic-bezier(0.2, 0, 0, 1);
-  transition-property: background-color, border-color, color, box-shadow, opacity, transform, filter, width, height, max-height, left, right, top, bottom;
+  transition-property: transform, opacity;
   transform: scale(0.97);
   animation: quicklookScaleIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -869,8 +865,6 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   width: 320px;
   max-width: 85vw;
   background: var(--lt-b-0e1c1ff5, rgba(14, 28, 31, 0.96));
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  backdrop-filter: blur(28px) saturate(150%);
   border-left: 1px solid var(--kb-line-14);
   z-index: 25;
   display: flex;
@@ -1425,6 +1419,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
 }
 
 .os-window {
+  contain: style;
   position: fixed;
   background: rgba(var(--win-tint, 18, 31, 33), var(--win-glass, 0.88));
   -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
@@ -1443,7 +1438,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   min-height: 320px;
   max-width: 98vw;
   max-height: 94vh;
-  transition: border-radius 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.16s ease;
 }
 .os-window-header {
   height: 40px;
@@ -1596,8 +1591,6 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   margin: 0 -20px 14px -20px;
   padding: 8px 20px 8px 20px;
   background: transparent; /* the window's own glass shows through, at the opacity chosen in Appearance */
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--kb-line-8);
   display: flex;
   align-items: center;
@@ -1622,8 +1615,6 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   top: 0;
   z-index: 45;
   margin-top: 0;
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
 }
 
 body.theme-oled .mgmt-sticky-subnav {

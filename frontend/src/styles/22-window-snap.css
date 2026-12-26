@@ -3,19 +3,28 @@
    ========================================================================= */
 #window-snap-ghost {
   position: fixed;
+  left: 0;
+  top: 0;
   border-radius: 14px;
-  background: var(--lt-b-33cdb814, rgba(51, 205, 184, 0.08));
+  background: rgba(var(--c-primary-rgb), 0.12);
   border: 2px dashed var(--focus-ring);
-  box-shadow: var(--kb-elev-4, 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 24px rgba(var(--c-primary-rgb), 0.18) inset);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  box-shadow: var(--kb-elev-3, 0 12px 32px rgba(0, 0, 0, 0.4));
   pointer-events: none;
   z-index: 5500;
-  transition: 0.16s cubic-bezier(0.16, 1, 0.3, 1);
-  transition-property: background-color, border-color, color, box-shadow, opacity, transform, filter, width, height, max-height, left, right, top, bottom;
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(0, 0, 0) scale(0.97);
+  transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.14s;
+  will-change: transform, opacity;
+}
+
+#window-snap-ghost.visible {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
 }
 
 .snap-ghost-indicator {
@@ -40,33 +49,27 @@
   background: var(--lt-b-132023f0, rgba(19, 32, 35, 0.94));
   border: 1px solid var(--kb-line-18);
   box-shadow: var(--kb-elev-4, 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 1px rgba(255, 255, 255, 0.25) inset);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
   border-radius: 12px;
   padding: 12px;
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 10px;
   width: 220px;
   user-select: none;
-  transition: opacity 0.15s ease, transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px) scale(0.96);
+  transition: opacity 0.15s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.15s;
   transform-origin: top center;
 }
 
 .snap-assist-flyout.visible {
-  display: flex;
-  animation: snapFlyoutIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes snapFlyoutIn {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition: opacity 0.15s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
 }
 
 .snap-layout-title {

@@ -21,7 +21,11 @@ export function startDesktopLasso(e) {
     return;
   }
 
+  e.preventDefault();
   document.querySelectorAll('.desktop-icon-selected').forEach((el) => el.classList.remove('desktop-icon-selected'));
+
+  const prevUserSelect = document.body.style.userSelect;
+  document.body.style.userSelect = 'none';
 
   let isLassoing = true;
   const startX = e.clientX;
@@ -32,11 +36,12 @@ export function startDesktopLasso(e) {
     el: icon,
     rect: icon.getBoundingClientRect(),
   }));
+  /** @type {Set<Element>} */
+  const selectedSet = new Set();
 
   let lassoEl = document.createElement('div');
   lassoEl.id = 'desktop-lasso-rect';
-  lassoEl.style.left = `${startX}px`;
-  lassoEl.style.top = `${startY}px`;
+  lassoEl.style.transform = `translate3d(${startX}px, ${startY}px, 0px)`;
   lassoEl.style.width = '0px';
   lassoEl.style.height = '0px';
   document.body.appendChild(lassoEl);
@@ -53,17 +58,25 @@ export function startDesktopLasso(e) {
     const width = Math.abs(currentX - startX);
     const height = Math.abs(currentY - startY);
 
-    lassoEl.style.left = `${left}px`;
-    lassoEl.style.top = `${top}px`;
-    lassoEl.style.width = `${width}px`;
-    lassoEl.style.height = `${height}px`;
+    lassoEl.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0px)`;
+    lassoEl.style.width = `${Math.round(width)}px`;
+    lassoEl.style.height = `${Math.round(height)}px`;
 
     const right = left + width;
     const bottom = top + height;
     for (let i = 0; i < iconEntries.length; i++) {
       const { el, rect: iRect } = iconEntries[i];
       const overlaps = !(right < iRect.left || left > iRect.right || bottom < iRect.top || top > iRect.bottom);
-      el.classList.toggle('desktop-icon-selected', overlaps);
+      const wasSelected = selectedSet.has(el);
+      if (overlaps !== wasSelected) {
+        if (overlaps) {
+          selectedSet.add(el);
+          el.classList.add('desktop-icon-selected');
+        } else {
+          selectedSet.delete(el);
+          el.classList.remove('desktop-icon-selected');
+        }
+      }
     }
   };
 
@@ -82,6 +95,7 @@ export function startDesktopLasso(e) {
       lassoRaf = 0;
     }
     isLassoing = false;
+    document.body.style.userSelect = prevUserSelect;
     if (lassoEl) {
       lassoEl.remove();
       lassoEl = null;

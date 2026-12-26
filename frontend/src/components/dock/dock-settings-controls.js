@@ -13,13 +13,19 @@ export function initParabolicDockMagnification(dockEl) {
   dockEl._parabolicBound = true;
   const radius = 130;
 
-  /** @type {Array<{ el: HTMLElement, center: number }>} */
+  /** @type {Array<{ el: HTMLElement, center: number, lastScale: string }>} */
   let cachedItems = [];
   /** @type {{ magnification: boolean, position: string, scale: number } | null} */
   let cachedSettings = null;
   let cachedVertical = false;
   let magRaf = 0;
   let lastPointerPos = 0;
+
+  const isEcoMode = () => typeof document !== 'undefined' && document.body?.dataset?.performanceMode === 'eco';
+  const isMagActive = () =>
+    Boolean(
+      cachedSettings && cachedSettings.magnification && !prefersReducedMotion() && !isEcoMode() && cachedItems.length
+    );
 
   const invalidateCache = () => {
     cachedItems = [];
@@ -31,40 +37,73 @@ export function initParabolicDockMagnification(dockEl) {
     cachedSettings = settings;
     cachedVertical = settings.position === 'left';
     const items = Array.from(dockEl.querySelectorAll('.dock-item'));
-    // Read all unscaled item centers in a single read pass (no writes interleaved).
+    const dockRect = dockEl.getBoundingClientRect();
+    const scrollX = dockEl.scrollLeft || 0;
+    const scrollY = dockEl.scrollTop || 0;
+    // Compute unscaled layout centers via offsetLeft/offsetTop relative to item.offsetParent
+    // (avoiding double-counting dockRect when offsetParent !== dockEl); fall back to getBoundingClientRect()
+    // in layout-less test environments where offsetWidth === 0.
+    /** @type {Map<Element, DOMRect>} */
+    const parentRects = new Map([[dockEl, dockRect]]);
     cachedItems = items.map((el) => {
       const item = /** @type {HTMLElement} */ (el);
-      const rect = item.getBoundingClientRect();
+      const hasLayout = item.offsetWidth > 0 || item.offsetHeight > 0;
+      const op = hasLayout ? item.offsetParent : null;
+      let center;
+      if (hasLayout && op === dockEl) {
+        center = cachedVertical
+          ? dockRect.top + item.offsetTop - scrollY + item.offsetHeight / 2
+          : dockRect.left + item.offsetLeft - scrollX + item.offsetWidth / 2;
+      } else if (hasLayout && op) {
+        let opRect = parentRects.get(op);
+        if (!opRect) {
+          opRect = op.getBoundingClientRect();
+          parentRects.set(op, opRect);
+        }
+        center = cachedVertical
+          ? opRect.top + item.offsetTop - (op.scrollTop || 0) + item.offsetHeight / 2
+          : opRect.left + item.offsetLeft - (op.scrollLeft || 0) + item.offsetWidth / 2;
+      } else {
+        const rect = item.getBoundingClientRect();
+        center = cachedVertical ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
+      }
       return {
         el: item,
-        center: cachedVertical ? rect.top + rect.height / 2 : rect.left + rect.width / 2,
+        center,
+        lastScale: item.style.getPropertyValue('--dock-item-scale') || '1',
       };
     });
   };
 
   const applyFrame = () => {
     magRaf = 0;
-    if (!cachedSettings || !cachedSettings.magnification || prefersReducedMotion() || !cachedItems.length) return;
+    if (!isMagActive()) return;
     const maxScale = cachedSettings.scale;
     const pointerPos = lastPointerPos;
-    // Pure write-only pass using cached item centers (zero getBoundingClientRect on pointermove).
+    // Pure write-only pass using cached unscaled item centers; skip unchanged values.
     for (let i = 0; i < cachedItems.length; i++) {
       const entry = cachedItems[i];
       const distance = Math.abs(pointerPos - entry.center);
       const scale = distance < radius ? 1 + (maxScale - 1) * Math.cos((distance / radius) * (Math.PI / 2)) : 1;
-      entry.el.style.setProperty('--dock-item-scale', scale.toFixed(3));
+      const val = scale === 1 ? '1' : scale.toFixed(3);
+      if (val !== entry.lastScale) {
+        entry.lastScale = val;
+        entry.el.style.setProperty('--dock-item-scale', val);
+      }
     }
   };
 
   dockEl.addEventListener('pointerenter', () => {
     measureCache();
+    if (isMagActive()) dockEl.classList.add('dock-tracking');
   });
 
   dockEl.addEventListener('pointermove', (e) => {
     if (!cachedSettings || !cachedItems.length || !cachedItems[0].el.isConnected) {
       measureCache();
     }
-    if (!cachedSettings || !cachedSettings.magnification || prefersReducedMotion() || !cachedItems.length) return;
+    if (!isMagActive()) return;
+    dockEl.classList.add('dock-tracking');
     lastPointerPos = cachedVertical ? (e.clientY ?? 0) : (e.clientX ?? 0);
     if (!magRaf) {
       magRaf = requestAnimationFrame(applyFrame);
@@ -76,6 +115,8 @@ export function initParabolicDockMagnification(dockEl) {
       cancelAnimationFrame(magRaf);
       magRaf = 0;
     }
+    // Remove .dock-tracking BEFORE resetting scale so CSS spring smoothly settles back to 1.
+    dockEl.classList.remove('dock-tracking');
     const items = cachedItems.length ? cachedItems.map((c) => c.el) : Array.from(dockEl.querySelectorAll('.dock-item'));
     for (let i = 0; i < items.length; i++) {
       /** @type {HTMLElement} */ (items[i]).style.setProperty('--dock-item-scale', '1');

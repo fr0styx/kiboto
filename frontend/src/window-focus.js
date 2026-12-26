@@ -19,7 +19,12 @@ const _openers = new WeakMap();
 
 function visible(el) {
   if (!el || !el.isConnected) return false;
-  if (el.classList.contains('window-minimized')) return false;
+  if (
+    el.classList.contains('window-minimized') ||
+    el.classList.contains('window-minimizing') ||
+    el.classList.contains('window-closing')
+  )
+    return false;
   const st = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
   return !(st && (st.display === 'none' || st.visibility === 'hidden'));
 }
@@ -280,7 +285,9 @@ export function installWindowFocus(dock) {
       if (next && !otherThanRestoredFocus(next.d, next.id)) focusWindow(winOf(next.d.windows?.[next.id]));
     });
   };
+  const beforePaint = (fn) => (typeof queueMicrotask === 'function' ? queueMicrotask(fn) : Promise.resolve().then(fn));
   wrap('restore', (d, id) => {
+    beforePaint(() => placeIfUnplaced(winOf(d.windows?.[id])));
     later(() => {
       placeIfUnplaced(winOf(d.windows?.[id]));
       labelWindow(winOf(d.windows?.[id]));
@@ -288,6 +295,7 @@ export function installWindowFocus(dock) {
     scheduleFocus(d, id);
   });
   wrap('register', (d, id, before, rest) => {
+    if (!rest[3]) beforePaint(() => placeIfUnplaced(winOf(d.windows?.[id])));
     later(() => labelWindow(winOf(d.windows?.[id])));
     if (!rest[3]) scheduleFocus(d, id);
   });

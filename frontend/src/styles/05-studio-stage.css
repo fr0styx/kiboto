@@ -161,10 +161,14 @@ body.drawer-is-open .chassis-workbench-stage {
 }
 
 .desktop-icons-container .chassis-desktop-icon.dragging,
-.desktop-icons-container .management-desktop-icon.dragging {
+.desktop-icons-container .management-desktop-icon.dragging,
+.desktop-icons-container .chassis-hero-box.dragging {
   cursor: grabbing !important;
   z-index: 99 !important;
-  transform: scale(1.05) !important;
+  will-change: transform;
+  touch-action: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: var(--kb-elev-0, 0 16px 36px rgba(0, 0, 0, 0.75), 0 0 20px rgba(var(--c-primary-rgb), 0.4)) !important;
   border-color: rgba(var(--c-primary-rgb), 0.6) !important;
   transition: none !important;

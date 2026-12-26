@@ -2,6 +2,17 @@
 // Part of dock.js, split out by ARC-5.
 
 import { t } from '../../i18n.js';
+import { getSnapGeometry } from './snap.js';
+import { hideSnapGhost, showSnapGhost } from './window-drag.js';
+
+const MAX_BTN_SELECTOR =
+  '.win-btn.max-btn, #console-max, #management-max, #fb-max, #smart-modal-max, #copy-toast-max, #setup-wizard-max';
+const SNAP_WIN_SELECTOR =
+  '.os-window, .win-box, .modal-container, .chassis-front-panel, .mgmt-app-window, .file-manager-window, .smart-modal-window, .container-inspector-window';
+
+/** @type {{ onOver: (e: Event) => void, onOut: (e: Event) => void, onFocusIn: (e: Event) => void, onFocusOut: (e: Event) => void, onKeyDown: (e: KeyboardEvent) => void, onContextMenu: () => void, onPointerDown: (e: Event) => void, onBlur: () => void } | null} */
+let _docHandlers = null;
+
 /** @param {{ applyWindowSnap?: Function, keyboardFocused?: Function, resolveCanonicalWindowId?: Function }} [deps] */
 export function initSnapAssistFlyout({ applyWindowSnap, keyboardFocused, resolveCanonicalWindowId } = {}) {
   if (typeof document === 'undefined') return;
@@ -34,19 +45,39 @@ export function initSnapAssistFlyout({ applyWindowSnap, keyboardFocused, resolve
 
   if (!flyout) return;
 
+  // Tear down prior global listeners if re-initialized (e.g. across tests)
+  if (_docHandlers && document.body) {
+    document.body.removeEventListener('mouseover', _docHandlers.onOver);
+    document.body.removeEventListener('mouseout', _docHandlers.onOut);
+    document.body.removeEventListener('focusin', _docHandlers.onFocusIn);
+    document.body.removeEventListener('focusout', _docHandlers.onFocusOut);
+    document.removeEventListener('keydown', _docHandlers.onKeyDown);
+    document.removeEventListener('contextmenu', _docHandlers.onContextMenu, true);
+    document.removeEventListener('pointerdown', _docHandlers.onPointerDown, true);
+    window.removeEventListener('blur', _docHandlers.onBlur);
+    _docHandlers = null;
+  }
+
   let activeTargetWindow = null;
   let activeTargetWinId = null;
   let hideTimer = null;
   let showTimer = null;
 
+  const hideNow = () => {
+    clearTimeout(showTimer);
+    clearTimeout(hideTimer);
+    hideSnapGhost();
+    if (flyout.classList.contains('visible')) {
+      flyout.classList.remove('visible');
+      flyout.setAttribute('aria-hidden', 'true');
+    }
+  };
+
   const showFlyout = (btn) => {
     clearTimeout(hideTimer);
     clearTimeout(showTimer);
     showTimer = setTimeout(() => {
-      const win =
-        btn.closest(
-          '.win-box, .modal-container, .chassis-front-panel, .mgmt-app-window, .file-manager-window, .smart-modal-window, .container-inspector-window'
-        ) || btn.closest('[id$="-window"]');
+      const win = btn.closest(SNAP_WIN_SELECTOR) || btn.closest('[id$="-window"]');
       if (!win) return;
       activeTargetWindow = win;
       activeTargetWinId = resolveCanonicalWindowId ? resolveCanonicalWindowId(win) : win.dataset?.windowId || win.id;
@@ -63,83 +94,83 @@ export function initSnapAssistFlyout({ applyWindowSnap, keyboardFocused, resolve
     clearTimeout(showTimer);
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
+      hideSnapGhost();
       flyout.classList.remove('visible');
       flyout.setAttribute('aria-hidden', 'true');
     }, 220);
   };
 
-  flyout.addEventListener('mouseenter', () => clearTimeout(hideTimer));
-  flyout.addEventListener('mouseleave', scheduleHide);
+  if (!(/** @type {any} */ (flyout)._snapSlotsBound)) {
+    /** @type {any} */ (flyout)._snapSlotsBound = true;
+    flyout.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+    flyout.addEventListener('mouseleave', () => {
+      hideSnapGhost();
+      scheduleHide();
+    });
 
-  flyout.querySelectorAll('.snap-slot').forEach((slot) => {
-    slot.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const zone = slot.dataset.snap;
-      if (zone && activeTargetWindow) {
-        applyWindowSnap?.(activeTargetWindow, zone, activeTargetWinId);
-      }
-      flyout.classList.remove('visible');
-      flyout.setAttribute('aria-hidden', 'true');
-    });
-  });
-
-  const MAX_BTN_SELECTOR =
-    '.win-btn.max-btn, #console-max, #management-max, #fb-max, #smart-modal-max, #copy-toast-max, #setup-wizard-max';
-  const isMaxBtn = (el) => el && el.closest && el.closest(MAX_BTN_SELECTOR);
-
-  // High-performance event delegation replaces full-body subtree MutationObserver
-  if (document.body) {
-    document.body.addEventListener('mouseover', (e) => {
-      const btn = isMaxBtn(e.target);
-      if (btn) showFlyout(btn);
-    });
-    document.body.addEventListener('mouseout', (e) => {
-      const btn = isMaxBtn(e.target);
-      if (btn) scheduleHide();
-    });
-    document.body.addEventListener('focusin', (e) => {
-      const btn = isMaxBtn(e.target);
-      if (btn) showFlyout(btn);
-    });
-    document.body.addEventListener('focusout', (e) => {
-      const btn = isMaxBtn(e.target);
-      if (btn) scheduleHide();
+    flyout.querySelectorAll('.snap-slot').forEach((slot) => {
+      const slotEl = /** @type {HTMLElement} */ (slot);
+      const previewZone = () => {
+        const zone = slotEl.dataset.snap;
+        if (!zone) return;
+        const geom = getSnapGeometry(zone);
+        if (geom) showSnapGhost(geom);
+      };
+      slotEl.addEventListener('mouseenter', previewZone);
+      slotEl.addEventListener('focus', previewZone);
+      slotEl.addEventListener('mouseleave', hideSnapGhost);
+      slotEl.addEventListener('blur', hideSnapGhost);
+      slotEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const zone = slotEl.dataset.snap;
+        hideSnapGhost();
+        if (zone && activeTargetWindow) {
+          applyWindowSnap?.(activeTargetWindow, zone, activeTargetWinId);
+        }
+        flyout.classList.remove('visible');
+        flyout.setAttribute('aria-hidden', 'true');
+      });
     });
   }
 
-  const attachToMaxButtons = () => {
-    const maxButtons = document.querySelectorAll(MAX_BTN_SELECTOR);
-    maxButtons.forEach((btn) => {
-      if (btn._snapAssistBound) return;
-      btn._snapAssistBound = true;
-      btn.addEventListener('mouseenter', () => showFlyout(btn));
-      btn.addEventListener('mouseleave', scheduleHide);
-      btn.addEventListener('focus', () => keyboardFocused?.(btn) && showFlyout(btn));
-      btn.addEventListener('blur', scheduleHide);
-    });
+  const isMaxBtn = (el) => el && el.closest && el.closest(MAX_BTN_SELECTOR);
+
+  // Pure event delegation (no per-button duplicate listeners or body MutationObserver)
+  const onOver = (e) => {
+    const btn = isMaxBtn(e.target);
+    if (btn) showFlyout(btn);
   };
-
-  attachToMaxButtons();
-
-  const hideNow = () => {
-    clearTimeout(showTimer);
-    clearTimeout(hideTimer);
-    if (flyout.classList.contains('visible')) {
-      flyout.classList.remove('visible');
-      flyout.setAttribute('aria-hidden', 'true');
-    }
+  const onOut = (e) => {
+    const btn = isMaxBtn(e.target);
+    if (btn) scheduleHide();
   };
-
-  document.addEventListener('keydown', (e) => {
+  const onFocusIn = (e) => {
+    const btn = isMaxBtn(e.target);
+    if (btn && (!keyboardFocused || keyboardFocused(btn))) showFlyout(btn);
+  };
+  const onFocusOut = (e) => {
+    const btn = isMaxBtn(e.target);
+    if (btn) scheduleHide();
+  };
+  const onKeyDown = (e) => {
     if (e.key === 'Escape') hideNow();
-  });
-  document.addEventListener('contextmenu', hideNow, true);
-  document.addEventListener(
-    'pointerdown',
-    (e) => {
-      if (!flyout.contains(/** @type {Node | null} */ (e.target))) hideNow();
-    },
-    true
-  );
-  window.addEventListener('blur', hideNow);
+  };
+  const onContextMenu = () => hideNow();
+  const onPointerDown = (e) => {
+    if (!flyout.contains(/** @type {Node | null} */ (e.target))) hideNow();
+  };
+  const onBlur = () => hideNow();
+
+  if (document.body) {
+    document.body.addEventListener('mouseover', onOver);
+    document.body.addEventListener('mouseout', onOut);
+    document.body.addEventListener('focusin', onFocusIn);
+    document.body.addEventListener('focusout', onFocusOut);
+  }
+  document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('contextmenu', onContextMenu, true);
+  document.addEventListener('pointerdown', onPointerDown, true);
+  window.addEventListener('blur', onBlur);
+
+  _docHandlers = { onOver, onOut, onFocusIn, onFocusOut, onKeyDown, onContextMenu, onPointerDown, onBlur };
 }

@@ -49,7 +49,7 @@ body.theme-light #desktop-wallpaper-dimmer {
 .os-window.active,
 .os-window.active-window,
 .os-window:focus-within,
-.active-window {
+.active-window:not(.dock-item) {
   border-color: rgba(var(--accent-rgb), calc(0.55 * var(--window-glow-enabled, 1))) !important;
   box-shadow: var(--kb-elev-3, 0 25px 65px rgba(0, 0, 0, 0.88), 0 0 24px rgba(var(--accent-rgb), calc(0.3 * var(--window-glow-enabled, 1)))) !important;
 }
@@ -64,6 +64,11 @@ body.no-specular-glow #management-modal-overlay #management-window.active-window
 body.no-specular-glow .os-window.active-window {
   border-color: var(--kb-line-12) !important;
   box-shadow: var(--kb-elev-3, 0 24px 56px var(--kb-shade-40)) !important;
+}
+
+.os-window > .os-window-header,
+.management-window > .os-window-header {
+  transition: opacity 0.14s ease;
 }
 
 .os-window:not(.active-window) > .os-window-header,

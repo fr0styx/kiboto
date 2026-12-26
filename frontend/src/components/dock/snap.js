@@ -6,6 +6,7 @@ import { t } from '../../i18n.js';
 import { _dockAutohide, _dockPosition, _dockSize } from './dock-settings.js';
 import { DESKTOP_WINDOW_SELECTOR, INNER_WIN_SELECTOR, OVERLAY_SELECTOR } from './window-drag.js';
 import { loadSavedWindowBounds, saveOpenWindowsState, saveWindowBounds } from './window-state.js';
+import { animateWindowRectFLIP } from './window-motion.js';
 
 export const NAVBAR_OFFSET = 48;
 export const DOCK_MARGIN = 76;
@@ -143,16 +144,15 @@ export function readPreferredRect(dragEl, winId = '') {
 
 /** Snapshots floating geometry before entering snap/maximize without overwriting an existing snapshot. */
 function animateSnapStyle(dragEl, extra) {
-  dragEl.classList.remove('is-maximized', 'maximized');
-  Object.assign(dragEl.style, {
-    transition: 'all 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
-    position: 'fixed',
-    transform: 'none',
-    ...extra,
+  animateWindowRectFLIP(dragEl, () => {
+    dragEl.classList.remove('is-maximized', 'maximized');
+    dragEl.style.removeProperty('transition');
+    Object.assign(dragEl.style, {
+      position: 'fixed',
+      transform: 'none',
+      ...extra,
+    });
   });
-  setTimeout(() => {
-    dragEl.style.transition = 'none';
-  }, 250);
 }
 
 export function capturePreferredRect(dragEl, winId = '') {
