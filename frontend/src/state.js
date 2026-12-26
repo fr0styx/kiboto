@@ -348,4 +348,4 @@ export const state = {
 
 export default state;
 
-KibotoEventBus.setLcdDirectCheck(() => Boolean(state.isLcdDirect));
+KibotoEventBus?.setLcdDirectCheck?.(() => Boolean(state.isLcdDirect));
