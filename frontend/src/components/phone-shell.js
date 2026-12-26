@@ -15,6 +15,7 @@ import {
   TABLET_SHELL_QUERY,
   ensureResponsiveStyles,
   isPhone,
+  registerPhoneShell,
   syncShellDataset,
 } from '../device.js';
 import { api } from '../api.js';
@@ -1284,3 +1285,5 @@ export function initPhoneShell() {
     if (!document.body.classList.contains('phone-page-open')) refreshHealth();
   });
 }
+
+registerPhoneShell(initPhoneShell);

@@ -54,6 +54,9 @@ export function withCollectionAssets(html, bundle) {
     if (!file) throw new Error('Missing collection asset ' + name);
     return '/' + file;
   }
+  const phoneShellFile =
+    names.find((key) => bundle[key]?.name === 'phone-shell' && key.endsWith('.js')) ||
+    names.find((key) => /^assets\/phone-shell-[\w-]+\.js$/.test(key) && !key.startsWith('assets/phone-shell-alerts-'));
   const files = {
     themes: Object.fromEntries(collections.map(({ id }) => [id, asset(id, 'css')])),
     chrome: asset('collections-lazy', 'css'),
@@ -62,6 +65,7 @@ export function withCollectionAssets(html, bundle) {
     lcd: asset('lcd-direct', 'css'),
     vmConsole: asset('vm-console-direct', 'css'),
     icons: [asset('clear-tiles', 'svg'), asset('clear-marks', 'svg')],
+    ...(phoneShellFile ? { phoneShell: '/' + phoneShellFile } : {}),
   };
   return html.replace(marker, JSON.stringify(files));
 }

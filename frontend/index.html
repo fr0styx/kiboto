@@ -248,6 +248,14 @@
           }
           if (lightFirst) sheet(files.light);
           if (shell !== 'desktop' || (mm && mm('(pointer: coarse)').matches)) sheet(files.responsive);
+          if ((shell === 'phone' || (mm && mm('(max-width: 768px)').matches)) && files.phoneShell) {
+            var ps = document.createElement('script');
+            ps.type = 'module';
+            ps.crossOrigin = '';
+            ps.setAttribute('blocking', 'render');
+            ps.src = files.phoneShell;
+            head.appendChild(ps);
+          }
         }
       }
       var pc = /^(light|dark) (#[0-9a-f]{6})$/.exec(painted);

@@ -172,3 +172,28 @@ export function initResponsiveStyles() {
     else if (typeof lq.addListener === 'function') lq.addListener(syncShellDataset);
   }
 }
+
+let _phoneShellInit = null;
+let _phoneShellWanted = false;
+let _phoneShellStarted = false;
+
+/** Register phone-shell's initializer when the render-blocking phone script evaluates. */
+export function registerPhoneShell(initFn) {
+  _phoneShellInit = initFn;
+  if (_phoneShellWanted && !_phoneShellStarted) {
+    _phoneShellStarted = true;
+    initFn();
+  }
+}
+
+/** Run phone-shell immediately if already loaded, or arm it to run synchronously as soon as it lands. */
+export function requestPhoneShell() {
+  if (_phoneShellStarted) return true;
+  if (_phoneShellInit) {
+    _phoneShellStarted = true;
+    _phoneShellInit();
+    return true;
+  }
+  _phoneShellWanted = true;
+  return false;
+}

@@ -18,7 +18,15 @@ import './style.css';
 import { initClientLogger } from './client-logger.js';
 import { startIconizer } from './icons.js';
 import { installDomActions } from './dom-actions.js';
-import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, initResponsiveStyles, isCompact, isPhone } from './device.js';
+import {
+  COMPACT_QUERY,
+  PHONE_QUERY,
+  SHORT_TOUCH_QUERY,
+  initResponsiveStyles,
+  isCompact,
+  isPhone,
+  requestPhoneShell,
+} from './device.js';
 import { installDialogFocusRestore } from './a11y-dialogs.js';
 
 initResponsiveStyles();
@@ -112,9 +120,10 @@ import { arbitrateInitialRoute, initRouter } from './router.js';
 // Phone shell (~48 KB) loads immediately on phone/compact viewports, and only on resize for desktop
 let _phoneShellPromise = null;
 function loadPhoneShell() {
+  if (requestPhoneShell()) return Promise.resolve();
   _phoneShellPromise ||= import('./components/phone-shell.js').then(
     (m) => {
-      m.initPhoneShell();
+      requestPhoneShell();
       return m;
     },
     (err) => {

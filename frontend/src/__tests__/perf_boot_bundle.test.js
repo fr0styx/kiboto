@@ -130,12 +130,16 @@ describe('Perf Batch 1: boot waterfall, X-Kiboto-Build seeding, wallpapers & SW 
       'assets/vm-console-direct-eee.css': {},
       'assets/clear-tiles-fff.svg': {},
       'assets/clear-marks-ggg.svg': {},
+      'assets/phone-shell-alerts-zzz.js': { name: 'phone-shell-alerts' },
+      'assets/phone-shell-hhh.js': { name: 'phone-shell' },
       ...Object.fromEntries(collections.map(({ id }) => [`assets/${id}-111.css`, {}])),
     };
     const injected = withCollectionAssets('<script>var f = /* @kb-collection-files */ null;</script>', bundle);
     expect(injected).toContain('"responsive":"/assets/responsive-lazy-ccc.css"');
     expect(injected).toContain('"lcd":"/assets/lcd-direct-ddd.css"');
     expect(injected).toContain('"vmConsole":"/assets/vm-console-direct-eee.css"');
+    expect(injected).toContain('"phoneShell":"/assets/phone-shell-hhh.js"');
+    expect(injected).not.toContain('phone-shell-alerts-zzz.js');
 
     const sample =
       '<head><style>body{}</style>\n<script>preboot()</script>\n<link rel="stylesheet" crossorigin href="/assets/main-xyz.css"></head>';
