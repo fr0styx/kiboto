@@ -1125,7 +1125,7 @@ function ensureWindow() {
       renderLayer();
       return true;
     }
-    if (state.layer) {
+    if (state.layer || state.menu) {
       closeLayer();
       return true;
     }

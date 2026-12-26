@@ -13,6 +13,7 @@ import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.
 import { formatBytes, formatDate, formatFixed, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { addLateIcons } from '../../icons/late-icons.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { watchSideScroll } from '../../side-scroll.js';
 import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
@@ -22,6 +23,7 @@ import '../../styles/papers-lazy.css';
 import { attachFilterChipBar, attachMobileCardTables, attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
 await loadTexts('papers');
+addLateIcons();
 
 export const WIN_ID = 'papers-window';
 export const DOCK_ID = 'papers';
@@ -502,6 +504,7 @@ function syncWindowClasses() {
   win.classList.toggle('is-sidebar-open', _sidebarOpen);
   win.classList.toggle('is-inspector-open', _inspectorOpen);
   win.classList.toggle('is-filters-open', _filtersOpen);
+  syncPhoneHeader();
 }
 
 const DEFAULT_LIST_QS = 'view=inbox&scope=all&expiring_days=90';
@@ -3330,6 +3333,7 @@ function renderDetail() {
             }<pre class="ppr-ocr-pre">${ocrText.trim() || (noEmbeddedText ? t('ppr.ocr_no_embedded', 'No embedded text found — edit notes or text below') : t('ppr.ocr_empty', 'No extracted text stored for this document.'))}</pre>`
       }
     </details>`;
+  syncPhoneHeader();
 }
 
 function renderAll() {

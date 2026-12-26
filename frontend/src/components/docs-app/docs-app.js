@@ -5298,7 +5298,7 @@ function goHome(force = false) {
     return;
   }
   if (_doc && !_dirty) clearStoredDraft(_doc.path);
-  clearPresenterTimer();
+  exitPhonePresenter();
   clearDraftTimer();
   clearInputTimers();
   cleanupPrintRoot();
@@ -5306,7 +5306,6 @@ function goHome(force = false) {
   _dirty = false;
   _conflict = false;
   _errorMsg = '';
-  _presenting = false;
   _versionsOpen = false;
   _inspectorOpen = false;
   _findOpen = false;
@@ -5348,7 +5347,7 @@ function confirmDiscardIfDirty(onProceed) {
 }
 
 function exitEditorToHomeState() {
-  clearPresenterTimer();
+  exitPhonePresenter();
   clearDraftTimer();
   clearInputTimers();
   cleanupPrintRoot();

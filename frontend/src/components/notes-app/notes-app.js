@@ -13,6 +13,7 @@ import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.
 import { formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { addLateIcons } from '../../icons/late-icons.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
@@ -22,6 +23,7 @@ import { attachMasterDetail, attachMobileOverflowBar, isPhoneLayout } from '../.
 import * as lk from './notes-lock.js';
 
 await loadTexts('notes');
+addLateIcons();
 
 export const WIN_ID = 'notes-window';
 export const DOCK_ID = 'notes';
@@ -345,18 +347,27 @@ function openNotebooksSheet() {
       },
     });
   }
-  items.push({
-    id: 'nt-deleted',
-    label: t('nt.recently_deleted', 'Recently deleted'),
-    iconHref: '#i-trash',
-    onClick: () => {
-      _navMode = 'deleted';
-      _activeNotebookId = '';
-      _activeTag = '';
-      setPhoneStep('list');
-      void loadDeleted();
+  items.push(
+    {
+      id: 'nt-manage-nav',
+      label: t('nt.notebooks_nav', 'Notebooks'),
+      subtitle: t('nt.tags', 'Tags'),
+      iconHref: '#i-sliders',
+      onClick: () => setPhoneStep('nav'),
     },
-  });
+    {
+      id: 'nt-deleted',
+      label: t('nt.recently_deleted', 'Recently deleted'),
+      iconHref: '#i-trash',
+      onClick: () => {
+        _navMode = 'deleted';
+        _activeNotebookId = '';
+        _activeTag = '';
+        setPhoneStep('list');
+        void loadDeleted();
+      },
+    }
+  );
   void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
     openMobileSheet({ title: t('nt.notebooks_nav', 'Notebooks'), items });
   });
@@ -409,10 +420,7 @@ function openNoteMoreSheet() {
       id: 'nt-pin',
       label: _draft.pinned ? t('nt.unpin', 'Unpin') : t('nt.pin', 'Pin'),
       iconHref: '#i-notes',
-      onClick: () => {
-        const win = document.getElementById(WIN_ID);
-        /** @type {HTMLElement | null} */ (win?.querySelector('[data-nt-act="toggle-pin"]'))?.click();
-      },
+      onClick: () => void togglePinCurrent(),
     });
     const nb = activeNotebook();
     if (nb && nb.scope === 'personal') {
@@ -421,15 +429,13 @@ function openNoteMoreSheet() {
         label: nb.locked ? t('ntl.lock_now', 'Lock now') : t('ntl.lock_go', 'Lock notebook'),
         iconHref: '#i-key',
         onClick: () => {
-          const win = document.getElementById(WIN_ID);
-          const lockBtn = /** @type {HTMLElement | null} */ (
-            win?.querySelector('[data-nt-act="ntl-lock-now"], [data-nt-act="ntl-start"]')
-          );
-          if (lockBtn) lockBtn.click();
-          else {
+          if (nb.locked) {
+            void lk.handleAction('ntl-lock-now', lockCtx());
+          } else {
+            _drawer = 'none';
             _phoneDrawerFromList = false;
             setPhoneStep('detail');
-            renderAll();
+            void lk.handleAction('ntl-start-lock', lockCtx());
           }
         },
       });
@@ -513,7 +519,7 @@ function setPhoneStep(step) {
   _phoneStep = step;
   const shell = document.getElementById('nt-shell');
   if (shell) shell.dataset.ntStep = step;
-  if (_masterDetail && !isPhoneShell()) {
+  if (_masterDetail) {
     _masterDetail.setPane(step === 'detail' ? 'detail' : 'list', {
       title: step === 'detail' ? _draft?.title || t('nt.untitled', 'Untitled note') : '',
     });
@@ -2369,9 +2375,11 @@ function renderDrawerOnly() {
   const slot = document.getElementById('nt-drawer-slot');
   if (!slot) {
     renderDetail();
+    syncPhoneHeader();
     return;
   }
   slot.innerHTML = renderDrawer();
+  syncPhoneHeader();
 }
 
 function updateDrawerToggleStates() {
@@ -3897,6 +3905,7 @@ function renderAll() {
   renderSidebar();
   renderList();
   renderDetail();
+  syncPhoneHeader();
 }
 
 /* --- Window lifecycle & events ---------------------------------------------------------------- */
@@ -4818,6 +4827,7 @@ function showWindow() {
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
+  syncPhoneHeader();
   return win;
 }
 
@@ -4929,6 +4939,7 @@ export async function openNotesApp(opts = null) {
     _masterDetail = attachMasterDetail(shell, {
       initialPane: 'list',
       pageId: WIN_ID,
+      manageHeader: false,
       backLabel: () => t('nt.back_notes', 'Notes'),
       onBack: () => setPhoneStep('list'),
     });

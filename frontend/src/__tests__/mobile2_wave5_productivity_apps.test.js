@@ -143,9 +143,23 @@ describe('Mobile 2.0 Wave 5 — Productivity & Personal Apps', () => {
     await flush();
     expect(sheetCalls.length).toBeGreaterThanOrEqual(1);
 
-    // Drill into note detail and switch to edit mode to test 44px keyboard accessory bar
+    // Manage notebooks/tags path reachable from switcher sheet
+    const navItem = sheetCalls.at(-1).items.find((i) => i.id === 'nt-manage-nav');
+    expect(navItem).toBeTruthy();
+    navItem.onClick();
+    expect(document.getElementById('nt-shell')?.dataset.ntStep).toBe('nav');
+    expect(win.pageBack()).toBe(true);
+    expect(document.getElementById('nt-shell')?.dataset.ntStep).toBe('list');
+
+    // Drill into note detail: detail pane MUST NOT be inert and phoneActivePane must sync to 'detail'
     win.querySelector('[data-nt-select="n1"]').click();
-    expect(document.getElementById('nt-shell')?.dataset.ntStep).toBe('detail');
+    const ntShell = document.getElementById('nt-shell');
+    const ntDetail = /** @type {HTMLElement} */ (win.querySelector('[data-phone-pane="detail"]'));
+    expect(ntShell?.dataset.ntStep).toBe('detail');
+    expect(ntShell?.dataset.phoneActivePane).toBe('detail');
+    expect(Boolean(ntDetail?.inert)).toBe(false);
+    expect(ntDetail?.hasAttribute('inert')).toBe(false);
+    expect(win.querySelector('[data-phone-pane="list"]')?.hasAttribute('inert')).toBe(true);
     win.querySelector('[data-nt-view="edit"]').click();
     const kbdBar = win.querySelector('.nt-kbd-bar');
     expect(kbdBar).not.toBeNull();
@@ -162,6 +176,13 @@ describe('Mobile 2.0 Wave 5 — Productivity & Personal Apps', () => {
     await flush();
     const moreSheet = sheetCalls.at(-1);
     expect(moreSheet.items.some((i) => i.id === 'nt-delete' && i.destructive === true)).toBe(true);
+    // Verify Pin actually persists via togglePinCurrent()
+    api.put.mockResolvedValueOnce({ note: { id: 'n1', pinned: false, etag: 'e2' } });
+    const pinItem = moreSheet.items.find((i) => i.id === 'nt-pin');
+    expect(pinItem).toBeTruthy();
+    pinItem.onClick();
+    await flush();
+    expect(api.put).toHaveBeenCalled();
 
     // pageBack steps detail -> list -> false
     expect(win.pageBack()).toBe(true);
@@ -331,10 +352,13 @@ describe('Mobile 2.0 Wave 5 — Productivity & Personal Apps', () => {
     const win = /** @type {any} */ (document.getElementById(CONTACTS_WIN));
     expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: CONTACTS_WIN }));
 
-    // A-Z rail uses <span class="mp-scrub-letter"> (never <button>) on phone-shell
+    // A-Z rail uses <span class="mp-scrub-letter"> (never <button>) with keyboard support on phone-shell
     const azLetters = win.querySelectorAll('#ct-az-rail span.mp-scrub-letter');
     expect(azLetters.length).toBeGreaterThan(10);
     expect(win.querySelectorAll('#ct-az-rail button').length).toBe(0);
+    const activeA = win.querySelector('#ct-az-rail span.mp-scrub-letter[data-ct-az="A"]');
+    expect(activeA?.getAttribute('tabindex')).toBe('0');
+    activeA?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
     // Header More opens openMobileSheet
     const listHdr = setHeader.mock.calls.at(-1)?.[0];
@@ -342,8 +366,14 @@ describe('Mobile 2.0 Wave 5 — Productivity & Personal Apps', () => {
     await flush();
     expect(sheetCalls.at(-1).items.some((i) => i.id === 'ct-sync')).toBe(true);
 
-    // Selecting a contact opens detail with sms: link, Edit header action, and pageBack returns to list
+    // Selecting a contact opens detail: detail pane MUST NOT be inert and phoneActivePane === 'detail'
     win.querySelector('[data-ct-select]').click();
+    const ctShell = document.getElementById('ct-shell');
+    const ctDetail = /** @type {HTMLElement} */ (win.querySelector('[data-phone-pane="detail"]'));
+    expect(ctShell?.dataset.phoneActivePane).toBe('detail');
+    expect(Boolean(ctDetail?.inert)).toBe(false);
+    expect(ctDetail?.hasAttribute('inert')).toBe(false);
+    expect(win.querySelector('[data-phone-pane="list"]')?.hasAttribute('inert')).toBe(true);
     expect(win.querySelector('a[href^="sms:"]')).not.toBeNull();
     expect(win.pageBack()).toBe(true);
     expect(win.pageBack()).toBe(false);
@@ -393,7 +423,11 @@ describe('Mobile 2.0 Wave 5 — Productivity & Personal Apps', () => {
     summary.click();
     await flush();
     const pairSheet = sheetCalls.at(-1);
-    expect(pairSheet.items.some((i) => i.id === 'pair-forget' && i.destructive === true)).toBe(true);
+    const forgetItem = pairSheet.items.find((i) => i.id === 'pair-forget' && i.destructive === true);
+    expect(forgetItem).toBeTruthy();
+    api.delete.mockResolvedValueOnce({ ok: true });
+    forgetItem.onClick();
+    expect(win.querySelector('#sy-sheet-host')?.hidden).toBe(true);
 
     // Opening Add pair sheet -> pageBack closes .sy-sheet cleanly instead of exiting Sync
     const hdr = setHeader.mock.calls.at(-1)?.[0];
@@ -444,10 +478,16 @@ describe('Mobile 2.0 Wave 5 — Productivity & Personal Apps', () => {
     expect(win.querySelector('#ed-find-input')).toBeNull();
     expect(win.pageBack()).toBe(false);
 
-    // More orb opens Inspector & tools sheet
+    // More orb opens Inspector & tools sheet; Go to line updates header onBack and pageBack dismisses it
     hdr.actions.find((a) => a.id === 'ed-more').onClick();
     await flush();
-    expect(sheetCalls.at(-1).items.some((i) => i.id === 'ed-goto')).toBe(true);
+    const gotoItem = sheetCalls.at(-1).items.find((i) => i.id === 'ed-goto');
+    expect(gotoItem).toBeTruthy();
+    gotoItem.onClick();
+    expect(document.getElementById('ed-path-input')).not.toBeNull();
+    expect(typeof setHeader.mock.calls.at(-1)?.[0]?.onBack).toBe('function');
+    expect(win.pageBack()).toBe(true);
+    expect(document.getElementById('ed-path-input')).toBeNull();
 
     closeEditorApp(true);
     expect(clearHeader).toHaveBeenCalledWith(EDITOR_WIN);
@@ -475,7 +515,8 @@ describe('Mobile 2.0 Wave 5 — Productivity & Personal Apps', () => {
         /(?:phone-shell|mobile-mode)[^}]*backdrop-filter:\s*blur/i
       );
     }
-    // Verify Calendar is included in 61-touch.css virtual keyboard management
+    // Verify Calendar is included in 61-touch.css virtual keyboard management and FAB clears CalDAV banner
     expect(readCss('61-touch.css')).toContain('body.phone-shell.kb-keyboard-open .calendar-window');
+    expect(readCss('calendar-app-lazy.css')).toContain('body.phone-shell .calx-ph:has(.calx-phbanner) .calx-fab');
   });
 });

@@ -12,6 +12,7 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { formatBytes, formatDateTime, formatNumber, formatPercent, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { addLateIcons } from '../../icons/late-icons.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { uiField } from '../../ui/primitives.js';
@@ -23,6 +24,7 @@ import { attachFilterChipBar, attachMobileCardTables } from '../../ui/mobile-pri
 import * as syspeed from './sync-speed.js';
 
 await loadTexts('sync');
+addLateIcons();
 
 export const WIN_ID = 'sync-window';
 export const DOCK_ID = 'sync';
@@ -291,10 +293,7 @@ function openPairActionSheet(pair) {
       label: t('sy.forget_pair', 'Remove'),
       iconHref: '#i-trash',
       destructive: true,
-      onClick: () => {
-        openPairSheet(pair, null);
-        confirmForgetPair();
-      },
+      onClick: () => confirmForgetPair(pair),
     });
   }
   void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
@@ -2777,10 +2776,15 @@ async function triggerTestRemote() {
   }
 }
 
-function confirmForgetPair() {
-  if (!_sheet || _sheet.kind !== 'pair' || _sheet.mode !== 'edit' || !_sheet.id) return;
-  const pid = _sheet.id;
-  const name = _sheet.name || pid;
+/** @param {any} [targetPair] */
+function confirmForgetPair(targetPair = null) {
+  const pid = targetPair?.id
+    ? String(targetPair.id)
+    : _sheet && _sheet.kind === 'pair' && _sheet.mode === 'edit' && _sheet.id
+      ? String(_sheet.id)
+      : '';
+  if (!pid) return;
+  const name = targetPair?.name || (_sheet && _sheet.kind === 'pair' ? _sheet.name : '') || pid;
   showDangerConfirm(
     t('sy.forget_title', 'Forget sync pair?'),
     t('sy.forget_msg', 'Remove “{name}” from Sync? Your files on both this Kiboto and the cloud will not be deleted.', {
@@ -3721,6 +3725,7 @@ function showWindow() {
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
+  syncPhoneHeader();
   return win;
 }
 

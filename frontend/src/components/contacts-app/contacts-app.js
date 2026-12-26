@@ -12,6 +12,7 @@ import { readSwr, writeSwr, isSwrSame } from '../../app-swr.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { addLateIcons } from '../../icons/late-icons.js';
 import { watchSideScroll } from '../../side-scroll.js';
 import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { formatDate } from '../../format.js';
@@ -28,6 +29,7 @@ import {
 } from '../../ui/mobile-primitives.js';
 
 await loadTexts('contacts');
+addLateIcons();
 
 export const WIN_ID = 'contacts-window';
 export const DOCK_ID = 'contacts';
@@ -814,7 +816,7 @@ function syncShellClasses() {
   if (!shell) return;
   shell.classList.toggle('is-phone-detail', _phoneDetail);
   shell.classList.toggle('is-nav-open', _navOpen);
-  if (_masterDetail && !isPhoneShell()) {
+  if (_masterDetail) {
     const sel = _phoneDetail ? selectedContact() : null;
     const title = sel ? String(sel.fn || sel.name || '') : '';
     _masterDetail.setPane(_phoneDetail ? 'detail' : 'list', { title });
@@ -946,6 +948,7 @@ function ensureWindow() {
     _masterDetail = attachMasterDetail(shellEl, {
       initialPane: _phoneDetail ? 'detail' : 'list',
       pageId: WIN_ID,
+      manageHeader: false,
       backLabel: () => t('ct.back', 'Back'),
       onBack: () => {
         _phoneDetail = false;
@@ -1428,7 +1431,7 @@ function renderList() {
           const has = presentLetters.has(L);
           const tip = has ? L : t('ct.az_empty', 'No contacts under {letter}', { letter: L });
           if (isPhoneShell()) {
-            return html`<span class="mp-scrub-letter ct-az-btn" data-ct-az="${L}" role="button" aria-label="${tip}"${has ? raw('') : raw(' aria-disabled="true" data-disabled="1"')}>${L}</span>`;
+            return html`<span class="mp-scrub-letter ct-az-btn" data-ct-az="${L}" role="button" aria-label="${tip}"${has ? raw(' tabindex="0"') : raw(' aria-disabled="true" data-disabled="1"')}>${L}</span>`;
           }
           return html`<button type="button" class="ct-az-btn" data-ct-az="${L}" title="${tip}" aria-label="${tip}" ${has ? raw('') : raw('disabled')}>${L}</button>`;
         }).join('')
@@ -2572,6 +2575,15 @@ function wireEvents(win) {
       return;
     }
 
+    if (e.key === 'Enter' || e.key === ' ') {
+      const azEl = e.target instanceof Element ? e.target.closest('span.ct-az-btn[data-ct-az]') : null;
+      if (azEl && azEl.getAttribute('data-disabled') !== '1') {
+        e.preventDefault();
+        const letter = azEl.getAttribute('data-ct-az') || '';
+        if (letter) jumpToAlphaLetter(win, letter);
+        return;
+      }
+    }
     if (e.key === 'Escape') {
       const ioMenu = /** @type {HTMLDetailsElement | null} */ (document.getElementById('ct-io-menu'));
       if (ioMenu?.open) {

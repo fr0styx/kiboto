@@ -7,6 +7,7 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { formatBytes, formatDateTime } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { addLateIcons } from '../../icons/late-icons.js';
 import { currentUser } from '../../route-access.js';
 import { watchSideScroll } from '../../side-scroll.js';
 import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
@@ -39,6 +40,7 @@ import '../../styles/editor-lazy.css';
 import { attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
 await loadTexts('editor');
+addLateIcons();
 
 export const WIN_ID = 'editor-window';
 export const DOCK_ID = 'editor';
@@ -668,7 +670,7 @@ function syncPhoneHeader() {
 function applyEditorKbdKey(key) {
   const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
   const tab = activeTab();
-  if (!ta || !tab || !tab.writable) return;
+  if (!ta || !tab) return;
   ta.focus();
   const start = ta.selectionStart ?? ta.value.length;
   const end = ta.selectionEnd ?? start;
@@ -684,6 +686,7 @@ function applyEditorKbdKey(key) {
     updateStatusbar(tab, ta);
     return;
   }
+  if (!tab.writable) return;
   if (key === 'undo') {
     try {
       document.execCommand?.('undo');
@@ -1158,6 +1161,13 @@ function updateInspectorMetrics(tab) {
 }
 
 function updateStatusbar(tab, ta = null) {
+  const kbdBar = document.getElementById('ed-kbd-bar');
+  if (kbdBar) {
+    const showKbd = Boolean(
+      tab && tab.writable && !tab.loading && !tab.diffMode && tab.previewMode !== 'preview' && !tab.asleep && !tab.error
+    );
+    kbdBar.hidden = !showKbd;
+  }
   const bar = document.getElementById('ed-statusbar');
   if (!bar) return;
   if (!tab) {
@@ -1366,6 +1376,7 @@ function renderPrompt() {
   if (!slot) return;
   if (!_pathPrompt) {
     slot.innerHTML = '';
+    syncPhoneHeader();
     return;
   }
   const isGoto = _pathPrompt.mode === 'goto';
@@ -1390,6 +1401,7 @@ function renderPrompt() {
     input.focus();
     input.select();
   }
+  syncPhoneHeader();
 }
 
 function renderBanners(tab) {
@@ -2029,6 +2041,7 @@ function renderAll() {
   renderWorkspace(tab);
   renderInspector(tab);
   updateStatusbar(tab);
+  syncPhoneHeader();
 }
 
 function jumpToLineCol(tab, line, col = 1) {
