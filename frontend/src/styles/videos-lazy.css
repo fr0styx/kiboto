@@ -222,7 +222,9 @@
 
 /* the ⋯ menu: next to its button in the window; a sheet at the bottom on phones */
 .vapp-menu { position: absolute; left: var(--vmenu-left, 16px); top: var(--vmenu-top, 96px); z-index: 30; width: 240px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto; overscroll-behavior: contain; }
-.vapp-menu-sheet { padding: 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--kb-line-14); box-shadow: 0 12px 36px var(--kb-shade-40); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.vapp-menu-sheet { padding: 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--kb-line-14); box-shadow: 0 12px 36px var(--kb-shade-40); -webkit-backdrop-filter: none; backdrop-filter: none; opacity: 1; transform: none; transition: opacity var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)), transform var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)); }
+@starting-style { .vapp-menu-sheet { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .vapp-menu-sheet { transition: none; } }
 body.theme-light .vapp-menu-sheet { background: var(--role-n0); }
 body.theme-oled:not(.theme-light) .vapp-menu-sheet { background: var(--c-bg); }
 .vapp-menu-title { padding: 6px 10px 4px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

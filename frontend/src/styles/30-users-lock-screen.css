@@ -99,7 +99,7 @@
   }
 }
 
-/* User Profile Flyout from Topbar */
+/* User Profile Flyout from Topbar / Dock (CSS-class driven so prefers-reduced-motion applies) */
 .user-profile-flyout {
   background: var(--card);
   -webkit-backdrop-filter: none;
@@ -108,28 +108,57 @@
   border-radius: 14px;
   box-shadow: var(--kb-elev-4, 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05));
   overflow: hidden;
-  animation: flyoutSlideDown 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+.user-profile-flyout.is-from-top {
+  animation: flyoutSlideDown var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+.user-profile-flyout.is-from-bottom {
+  animation: flyoutSlideUp var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+@starting-style {
+  .user-profile-flyout {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.97);
+  }
+  .user-profile-flyout.is-from-bottom {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
 }
 
 @keyframes flyoutSlideDown {
   from {
     opacity: 0;
-    transform: translateY(-8px) scale(0.97);
+    transform: translate3d(0, -8px, 0) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
 @keyframes flyoutSlideUp {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.97);
+    transform: translate3d(0, 8px, 0) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-profile-flyout,
+  .user-profile-flyout.is-from-top,
+  .user-profile-flyout.is-from-bottom {
+    animation: none;
+    transition: none;
   }
 }
 

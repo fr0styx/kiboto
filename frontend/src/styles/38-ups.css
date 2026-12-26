@@ -220,12 +220,13 @@
   border-radius: 10px;
   background: rgba(245, 166, 35, 0.15);
   border: 1px solid var(--warn);
+  box-shadow: 0 0 16px rgba(245, 166, 35, 0.3);
   animation: ups-banner-pulse 2s ease infinite;
 }
 
 @keyframes ups-banner-pulse {
-  0%, 100% { box-shadow: 0 0 12px rgba(245, 166, 35, 0.2); }
-  50% { box-shadow: 0 0 24px rgba(245, 166, 35, 0.45); }
+  0%, 100% { opacity: 0.82; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.008); }
 }
 
 .ups-eb-icon {

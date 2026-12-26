@@ -227,13 +227,15 @@ export function toggleUserProfileFlyout(anchorEl) {
   const flyoutW = isPhoneMode ? Math.min(280, (typeof window !== 'undefined' ? window.innerWidth : 360) - 16) : 250;
   const isTopBar = isPhoneMode || rect.top < (typeof window !== 'undefined' ? window.innerHeight / 2 : 400);
 
+  flyout.style.removeProperty('animation');
   if (isPhoneMode) {
     flyout.style.position = 'fixed';
     flyout.style.top = '56px';
     flyout.style.bottom = 'auto';
     flyout.style.left = 'auto';
     flyout.style.right = '8px';
-    flyout.style.animation = 'flyoutSlideDown 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
+    flyout.classList.add('is-from-top');
+    flyout.classList.remove('is-from-bottom');
   } else if (isTopBar) {
     const topPos = rect.bottom + 8;
     const leftPos = Math.max(
@@ -245,7 +247,8 @@ export function toggleUserProfileFlyout(anchorEl) {
     flyout.style.bottom = 'auto';
     flyout.style.left = `${leftPos}px`;
     flyout.style.right = 'auto';
-    flyout.style.animation = 'flyoutSlideDown 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
+    flyout.classList.add('is-from-top');
+    flyout.classList.remove('is-from-bottom');
   } else {
     const bottomPos = (typeof window !== 'undefined' ? window.innerHeight : 900) - rect.top + 12;
     const leftPos = Math.max(
@@ -260,7 +263,8 @@ export function toggleUserProfileFlyout(anchorEl) {
     flyout.style.bottom = `${bottomPos}px`;
     flyout.style.left = `${leftPos}px`;
     flyout.style.right = 'auto';
-    flyout.style.animation = 'flyoutSlideUp 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
+    flyout.classList.add('is-from-bottom');
+    flyout.classList.remove('is-from-top');
   }
 
   flyout.style.width = `${flyoutW}px`;

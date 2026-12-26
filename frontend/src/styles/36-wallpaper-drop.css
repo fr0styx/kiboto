@@ -35,12 +35,11 @@
 @keyframes dropCardPulse {
   0%, 100% {
     transform: scale(1);
-    border-color: var(--brand);
+    opacity: 0.92;
   }
   50% {
     transform: scale(1.02);
-    border-color: var(--ok2);
-    box-shadow: var(--kb-elev-3, 0 25px 70px rgba(0, 0, 0, 0.85), 0 0 50px rgba(var(--c-primary-rgb), 0.35));
+    opacity: 1;
   }
 }
 

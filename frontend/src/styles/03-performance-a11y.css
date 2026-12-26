@@ -58,17 +58,42 @@
   contain: layout style paint;
 }
 
+/* Atomic theme swap: suppress transitions while tokens/classes flip so hundreds of elements
+   do not launch simultaneous colour/border transitions (UX Wave 1). Uses :is(#_, ...) specificity
+   to keep specificity high without overriding declarations. */
+:root.kb-theme-switching:is(#_, html),
+:root.kb-theme-switching:is(#_, html) :is(#_, *),
+:root.kb-theme-switching:is(#_, html) :is(#_, *)::before,
+:root.kb-theme-switching:is(#_, html) :is(#_, *)::after {
+  transition: none;
+}
+
 /* A window behind another keeps its glass: Appearance's see-through applies to every window, the
    one in front or not. The blur is dropped only for the moment a window is dragged or resized. */
 .window-dragging,
 .window-resizing {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  background: var(--card) !important;
+  background: rgb(var(--win-tint, 18, 31, 33)) !important;
 }
 
 .window-dragging {
   will-change: transform;
+}
+
+/* Global drag/resize GPU hygiene: suppress text selection, prevent iframes/canvases/terminals
+   from stealing pointer events, and pause live wallpaper & Kib animations during interaction. */
+:root body.kb-window-interacting:is(#_, body),
+:root body.kb-window-interacting:is(#_, body)
+  :is(.mgmt-detail-card, .kib-window-body, .ai-chat-messages, .ai-chat-bubble, .ai-rag-answer, .cw-table, .fm-list-container, pre, code, textarea, input) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+:root body.kb-window-interacting:is(#_, body) :is(#_, iframe, canvas, .xterm) {
+  pointer-events: none;
+}
+:root body.kb-window-interacting:is(#_, body) :is(#_, .kb-live-layer, .kib-buddy-art *) {
+  animation-play-state: paused;
 }
 
 #screen,
@@ -450,30 +475,35 @@ body.lcd-direct.lcd-theme-light.text-clarity-on #screen {
   outline-offset: 2px;
 }
 
-/* Reusable content-shaped loading skeleton primitive */
+/* Reusable content-shaped loading skeleton primitive (composited transform shimmer) */
 .kb-skeleton {
+  position: relative;
+  overflow: hidden;
   display: block;
   border-radius: 8px;
-  background: linear-gradient(
-    90deg,
-    var(--kb-glaze-5) 25%,
-    var(--kb-glaze-12) 50%,
-    var(--kb-glaze-5) 75%
-  );
-  background-size: 200% 100%;
-  animation: kb-skeleton-shimmer 1.4s ease-in-out infinite;
+  background: var(--kb-glaze-5);
   min-height: 14px;
+}
+.kb-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--kb-glaze-12) 50%, transparent 100%);
+  transform: translate3d(-100%, 0, 0);
+  animation: kb-skeleton-shimmer 1.4s ease-in-out infinite;
+  pointer-events: none;
 }
 .kb-skeleton-row {
   height: 36px;
   margin-bottom: 8px;
 }
 @keyframes kb-skeleton-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .kb-skeleton {
+  .kb-skeleton::after {
     animation: none;
+    opacity: 0;
   }
 }

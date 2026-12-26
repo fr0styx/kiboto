@@ -16,7 +16,7 @@
   background: var(--kb-glaze-6);
   color: var(--kb-text-soft);
   transition: 0.15s ease;
-  transition-property: background, border-color, color, box-shadow, opacity, transform, width, min-height, padding, font-size;
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform;
   line-height: 1.2;
 }
 .btn-rect:hover:not(:disabled) {

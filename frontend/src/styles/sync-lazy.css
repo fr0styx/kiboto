@@ -673,10 +673,10 @@ body.theme-light .sy-sheet {
 }
 @keyframes sy-slide {
   from {
-    margin-left: 0;
+    transform: translate3d(0, 0, 0);
   }
   to {
-    margin-left: 60%;
+    transform: translate3d(150%, 0, 0);
   }
 }
 @media (prefers-reduced-motion: reduce) {

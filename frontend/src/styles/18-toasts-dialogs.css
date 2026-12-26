@@ -30,13 +30,13 @@ body.theme-light { --kb-toast-err: var(--role-danger-text); --kb-toast-warn: var
   z-index: var(--z-toast, 200000);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
   min-width: 340px;
   max-width: 620px;
   width: max-content;
   background: var(--lt-b-0e1b1df5, rgba(14, 27, 29, 0.96));
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
   border: 1px solid var(--kb-line-15);
   border-radius: 10px;
   box-shadow: var(--kb-elev-4, 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 1px rgba(255, 255, 255, 0.2));
@@ -45,13 +45,13 @@ body.theme-light { --kb-toast-err: var(--role-danger-text); --kb-toast-warn: var
   align-items: center;
   gap: 14px;
   font-family: inherit;
-  transform: translateY(-10px);
+  transform: translate3d(0, -10px, 0) scale(0.97);
 }
 #top-notification-toast.show,
 .top-toast-item.show {
   opacity: 1 !important;
   pointer-events: auto !important;
-  transform: translateY(0) !important;
+  transform: translate3d(0, 0, 0) scale(1) !important;
 }
 
 #confirm-toast-backdrop {
@@ -64,7 +64,7 @@ body.theme-light { --kb-toast-err: var(--role-danger-text); --kb-toast-warn: var
   opacity: 0;
   pointer-events: none;
   display: none;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 #confirm-toast-backdrop.open {
   display: block !important;
@@ -76,17 +76,17 @@ body.theme-light { --kb-toast-err: var(--role-danger-text); --kb-toast-warn: var
   position: fixed;
   top: 64px;
   left: 50%;
-  transform: translate(-50%, -15px);
+  transform: translate3d(-50%, -12px, 0) scale(0.97);
   z-index: var(--z-confirm-modal, 11001);
   opacity: 0;
   pointer-events: none;
   display: none;
-  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
   width: 480px;
   max-width: 92vw;
   background: var(--lt-b-101e21fa, rgba(16, 30, 33, 0.98));
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
   border: 1px solid rgba(245, 158, 11, 0.5);
   border-radius: 12px;
   box-shadow: var(--kb-elev-4, 0 24px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(245, 158, 11, 0.2));
@@ -98,6 +98,24 @@ body.theme-light { --kb-toast-err: var(--role-danger-text); --kb-toast-warn: var
   display: flex !important;
   opacity: 1 !important;
   pointer-events: auto !important;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+@starting-style {
+  #confirm-toast-backdrop.open {
+    opacity: 0;
+  }
+  #confirm-toast-modal.open {
+    opacity: 0;
+    transform: translate3d(-50%, -12px, 0) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #top-notification-toast,
+  .top-toast-item,
+  #confirm-toast-backdrop,
+  #confirm-toast-modal {
+    transition: none;
+  }
 }
 
 

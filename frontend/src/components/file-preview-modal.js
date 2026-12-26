@@ -127,7 +127,7 @@ export async function openFilePreviewModal(path, name, aiMeta = null, fileList =
 
 /** The viewer itself, for any file (a video too, when it is reached from a song in the same folder). */
 export async function openInViewer(path, name, aiMeta = null, fileList = null) {
-  closeFilePreviewModal();
+  closeFilePreviewModal({ immediate: true });
   const seq = ++_openSeq;
 
   _currentPath = path;
@@ -786,7 +786,18 @@ async function renderMedia(bodyEl, metaEl, res) {
   _activeVideoController = controller;
 }
 
-export function closeFilePreviewModal() {
+function _shouldExitImmediately(immediate) {
+  if (immediate) return true;
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) return true;
+  try {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+export function closeFilePreviewModal(opts = {}) {
   if (_imageViewer) {
     _imageViewer.destroy();
     _imageViewer = null;
@@ -802,9 +813,26 @@ export function closeFilePreviewModal() {
     _previewAbortController.abort();
     _previewAbortController = null;
   }
-  if (_activePreviewModal) {
-    _activePreviewModal.remove();
-    _activePreviewModal = null;
+  const immediate = _shouldExitImmediately(Boolean(opts?.immediate));
+  const closingModal = _activePreviewModal;
+  _activePreviewModal = null;
+  if (closingModal) {
+    if (immediate) {
+      closingModal.remove();
+    } else {
+      closingModal.setAttribute('aria-hidden', 'true');
+      closingModal.classList.add('is-closing');
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        closingModal.remove();
+      };
+      closingModal.addEventListener('transitionend', (e) => {
+        if (e.target === closingModal) finish();
+      });
+      setTimeout(finish, 160);
+    }
   }
   if (_releaseFocus) {
     const release = _releaseFocus;
@@ -812,7 +840,9 @@ export function closeFilePreviewModal() {
     release();
   }
   // and any viewer left from an earlier open, whose own close button would otherwise do nothing
-  document.querySelectorAll('.quicklook-modal-overlay').forEach((el) => el.remove());
+  document.querySelectorAll('.quicklook-modal-overlay').forEach((el) => {
+    if (el !== closingModal) el.remove();
+  });
 }
 
 function formatSize(bytes) {

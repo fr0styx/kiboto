@@ -168,21 +168,78 @@ export function showDangerConfirm(title, msg, onConfirm, onCancel, options = {})
   return showConfirmToast(title, msg, onConfirm, onCancel, { ...options, destructive: true });
 }
 
+const CONFIRM_TRANSITION_MS = 200;
+const TOAST_DISMISS_MS = 200;
+
+function _reducedMotion() {
+  try {
+    return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  } catch {
+    return false;
+  }
+}
+
+function _cancelConfirmTimers(backdrop) {
+  if (!backdrop) return;
+  if (backdrop._hideTimer) {
+    clearTimeout(backdrop._hideTimer);
+    backdrop._hideTimer = 0;
+  }
+  if (backdrop._openRaf1 && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(backdrop._openRaf1);
+    backdrop._openRaf1 = 0;
+  }
+  if (backdrop._openRaf2 && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(backdrop._openRaf2);
+    backdrop._openRaf2 = 0;
+  }
+}
+
+function _openConfirmAnimated(backdrop, card, onShown) {
+  _cancelConfirmTimers(backdrop);
+  backdrop.style.display = 'block';
+  card.style.display = 'flex';
+  card.style.pointerEvents = 'auto';
+  const reveal = () => {
+    backdrop.classList.add('open');
+    card.classList.add('open');
+    backdrop.style.opacity = '1';
+    card.style.opacity = '1';
+    card.style.transform = 'translate3d(-50%, 0, 0) scale(1)';
+    onShown?.();
+  };
+  if (typeof requestAnimationFrame === 'function' && !_reducedMotion()) {
+    backdrop._openRaf1 = requestAnimationFrame(() => {
+      backdrop._openRaf1 = 0;
+      reveal();
+    });
+  } else {
+    reveal();
+  }
+}
+
+function _closeConfirmAnimated(backdrop, card) {
+  if (!backdrop || !card) return;
+  _cancelConfirmTimers(backdrop);
+  backdrop.classList.remove('open');
+  card.classList.remove('open');
+  backdrop.style.opacity = '0';
+  card.style.opacity = '0';
+  card.style.pointerEvents = 'none';
+  card.style.transform = 'translate3d(-50%, -12px, 0) scale(0.97)';
+  const hideNow = () => {
+    backdrop._hideTimer = 0;
+    backdrop.style.display = 'none';
+    card.style.display = 'none';
+  };
+  if (_reducedMotion()) hideNow();
+  else backdrop._hideTimer = setTimeout(hideNow, CONFIRM_TRANSITION_MS);
+}
+
 export function hideConfirmToast() {
   const backdrop = document.getElementById('confirm-toast-backdrop');
   const card = document.getElementById('confirm-toast-modal');
-  if (backdrop && card) {
-    backdrop.classList.remove('open');
-    card.classList.remove('open');
-    backdrop.style.opacity = '0';
-    card.style.opacity = '0';
-    card.style.pointerEvents = 'none';
-    card.style.transform = 'translate(-50%, -15px) scale(0.95)';
-    setTimeout(() => {
-      backdrop.style.display = 'none';
-      card.style.display = 'none';
-    }, 200);
-  }
+  _closeConfirmAnimated(backdrop, card);
 }
 
 KibotoEventBus.on('auth:required', hideConfirmToast);
@@ -306,12 +363,37 @@ if (typeof document !== 'undefined' && !document._znUndoKey) {
 }
 
 function _dismissToastItem(toast) {
-  if (!toast || !toast.parentNode) return;
-  if (toast._dismissTimer) clearTimeout(toast._dismissTimer);
+  if (!toast || !toast.parentNode || toast._dismissing) return;
+  toast._dismissing = true;
+  if (toast._dismissTimer) {
+    clearTimeout(toast._dismissTimer);
+    toast._dismissTimer = null;
+  }
   toast.classList.remove('show');
-  setTimeout(() => {
-    if (toast.parentNode) toast.parentNode.removeChild(toast);
-  }, 260);
+  const removeAndSlideSiblings = () => {
+    const parent = toast.parentNode;
+    if (!parent) return;
+    const reduced = _reducedMotion();
+    const siblings = reduced
+      ? []
+      : Array.from(parent.querySelectorAll('.top-toast-item')).filter(
+          (el) => el !== toast && !el._dismissing && typeof el.getBoundingClientRect === 'function'
+        );
+    const beforeTops = siblings.map((el) => el.getBoundingClientRect().top);
+    parent.removeChild(toast);
+    if (!siblings.length) return;
+    siblings.forEach((el, idx) => {
+      if (!el.isConnected || typeof el.animate !== 'function') return;
+      const dy = beforeTops[idx] - el.getBoundingClientRect().top;
+      if (Math.abs(dy) < 1) return;
+      el.animate([{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], {
+        duration: 180,
+        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+      });
+    });
+  };
+  if (_reducedMotion()) removeAndSlideSiblings();
+  else setTimeout(removeAndSlideSiblings, TOAST_DISMISS_MS);
 }
 
 // --- Confirm Toast (Top-centered below navbar with backdrop) ---
@@ -525,16 +607,7 @@ function _showTopConfirm(title, msg, onConfirm, onCancel, options = {}) {
   }
 
   resetDraggedPosition(card);
-  backdrop.style.display = 'block';
-  card.style.display = 'block';
-  card.style.pointerEvents = 'auto';
-
-  setTimeout(() => {
-    backdrop.classList.add('open');
-    card.classList.add('open');
-    backdrop.style.opacity = '1';
-    card.style.opacity = '1';
-    card.style.transform = 'translate(-50%, 0) scale(1)';
+  _openConfirmAnimated(backdrop, card, () => {
     // UX-5: focus moves into the dialog; a destructive action starts on Cancel
     const start = typeInput || (card.dataset.destructive === 'true' ? cancelBtn : okBtn);
     try {
@@ -542,19 +615,10 @@ function _showTopConfirm(title, msg, onConfirm, onCancel, options = {}) {
     } catch {
       start.focus();
     }
-  }, 10);
+  });
 
   const cleanup = () => {
-    backdrop.classList.remove('open');
-    card.classList.remove('open');
-    backdrop.style.opacity = '0';
-    card.style.opacity = '0';
-    card.style.pointerEvents = 'none';
-    card.style.transform = 'translate(-50%, -15px) scale(0.95)';
-    setTimeout(() => {
-      backdrop.style.display = 'none';
-      card.style.display = 'none';
-    }, 200);
+    _closeConfirmAnimated(backdrop, card);
     closeBtn.removeEventListener('click', onCancelClick);
     cancelBtn.removeEventListener('click', onCancelClick);
     backdrop.removeEventListener('click', onCancelClick);
@@ -676,34 +740,16 @@ export function showPromptToast(title, msg, defaultVal, onConfirm, onCancel = nu
   `;
 
   resetDraggedPosition(card);
-  backdrop.style.display = 'block';
-  card.style.display = 'flex';
-  card.style.pointerEvents = 'auto';
-
-  setTimeout(() => {
-    backdrop.classList.add('open');
-    card.classList.add('open');
-    backdrop.style.opacity = '1';
-    card.style.opacity = '1';
-    card.style.transform = 'translate(-50%, 0) scale(1)';
+  _openConfirmAnimated(backdrop, card, () => {
     const input = document.getElementById('prompt-toast-input');
     if (input) {
       input.focus();
       input.select();
     }
-  }, 10);
+  });
 
   const cleanup = () => {
-    backdrop.classList.remove('open');
-    card.classList.remove('open');
-    backdrop.style.opacity = '0';
-    card.style.opacity = '0';
-    card.style.pointerEvents = 'none';
-    card.style.transform = 'translate(-50%, -15px) scale(0.95)';
-    setTimeout(() => {
-      backdrop.style.display = 'none';
-      card.style.display = 'none';
-    }, 200);
+    _closeConfirmAnimated(backdrop, card);
     document.removeEventListener('keydown', onKeyDown);
   };
 

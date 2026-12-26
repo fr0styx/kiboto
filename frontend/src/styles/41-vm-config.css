@@ -222,11 +222,11 @@
 @keyframes aiPulseThinking {
   0%, 100% {
     transform: scale(1);
-    filter: drop-shadow(0 0 2px rgba(192, 132, 252, 0.4));
+    opacity: 0.78;
   }
   50% {
-    transform: scale(1.15);
-    filter: drop-shadow(0 0 8px rgba(192, 132, 252, 0.85));
+    transform: scale(1.14);
+    opacity: 1;
   }
 }
 

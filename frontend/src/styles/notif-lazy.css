@@ -13,7 +13,30 @@
 .ncx-svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* the panel: a sheet along the right edge, its parts in a column, only the middle scrolls */
-#notif-center-panel.ncx { border-radius: 14px; }
+#notif-center-panel.ncx {
+  border-radius: 14px;
+  opacity: 0;
+  transform: translate3d(14px, 0, 0);
+  transition:
+    opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    display var(--kb-dur-sheet, 200ms) allow-discrete;
+}
+#notif-center-panel.ncx.is-open {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  #notif-center-panel.ncx.is-open {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #notif-center-panel.ncx {
+    transition: none;
+  }
+}
 #notif-center-panel.ncx #notif-center-list { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
 .ncx-head { display: flex; align-items: center; gap: 6px; padding: 16px 12px 12px 14px; }
 .ncx-h { min-width: 0; margin: 0; overflow: hidden; font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); text-overflow: ellipsis; white-space: nowrap; }

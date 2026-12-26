@@ -103,6 +103,11 @@
   --z-toast: 200000;
   --z-confirm-backdrop: 11000;
   --z-confirm-modal: 11001;
+  /* Shared compositor motion curves & durations (UX Wave 1) */
+  --kb-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --kb-ease-spring: cubic-bezier(0.22, 1.08, 0.36, 1);
+  --kb-dur-pop: 150ms;
+  --kb-dur-sheet: 200ms;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 /* The reset above takes the margin that centres a native dialog: the snapshot browser, the
@@ -133,7 +138,6 @@ body, body.studio-workbench:not(.lcd-direct) {
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
-  background-attachment: fixed;
   user-select: none;
   margin: 0;
   padding: 0;
@@ -145,7 +149,6 @@ body, body.studio-workbench:not(.lcd-direct) {
   flex-direction: column;
   overflow: hidden;
   overscroll-behavior: none;
-  transition: background-color 0.35s ease, color 0.35s ease;
 }
 
 /* A selected tab, segment or filter (A11-UX-9): an inset edge and an accent underline, drawn as a

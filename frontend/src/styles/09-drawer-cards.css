@@ -115,7 +115,7 @@ select.fan-preset-select:focus {
   cursor: pointer;
   white-space: nowrap;
   transition: 0.18s ease;
-  transition-property: background-color, border-color, color, box-shadow, opacity, transform, filter, width, height, max-height, left, right, top, bottom;
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform;
   user-select: none;
   font-family: inherit;
 }
@@ -297,10 +297,10 @@ select.fan-preset-select:focus {
 .switch { position: relative; display: inline-block; width: 38px; height: 20px; flex-shrink: 0; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .toggle-slider {
-  position: absolute; cursor: pointer; inset: 0; background-color: var(--lt-b-253c40ff, #253c40); transition: .25s; border-radius: 20px; border: 1px solid var(--kb-line-10);
+  position: absolute; cursor: pointer; inset: 0; background-color: var(--lt-b-253c40ff, #253c40); transition: background-color 0.25s ease, border-color 0.25s ease; border-radius: 20px; border: 1px solid var(--kb-line-10);
 }
 .toggle-slider:before {
-  position: absolute; content: ""; height: 14px; width: 14px; left: 2px; bottom: 2px; background-color: var(--c-muted); transition: .25s; border-radius: 50%;
+  position: absolute; content: ""; height: 14px; width: 14px; left: 2px; bottom: 2px; background-color: var(--c-muted); transition: transform 0.25s ease, background-color 0.25s ease; border-radius: 50%;
 }
 input:checked + .toggle-slider { background-color: rgba(var(--c-primary-rgb), 0.25); border-color: var(--ok2); }
 input:checked + .toggle-slider:before { transform: translateX(18px); background-color: var(--ok2); box-shadow: 0 0 6px var(--ok2); }
