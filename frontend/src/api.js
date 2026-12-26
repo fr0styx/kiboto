@@ -103,6 +103,7 @@ let _cacheEpoch = 0;
 const SWR_STORAGE_PREFIX = 'kiboto_swr_v1:'; // gitleaks:allow (a storage key name)
 let _swrAuthEpoch = 0;
 let _swrMutationEpoch = 0;
+let _swrOwnerRevoked = false;
 /** @type {Map<string, number>} */
 const _swrPrefixEpoch = new Map();
 /** @type {string | null} */
@@ -135,6 +136,7 @@ const _API_TO_SWR_PREFIXES = {
   '/api/activity': ['activity:'],
   '/api/jobs': ['jobs:'],
   '/api/drives': ['drives:', 'drive-health:'],
+  '/api/drive-health': ['drives:', 'drive-health:'],
   '/api/disk': ['drives:', 'drive-health:'],
   '/api/storage': ['drives:', 'drive-health:', 'monitor:', 'fm:', 'sync:', 'security:'],
   '/api/pools': ['drives:', 'drive-health:', 'fm:'],
@@ -161,7 +163,8 @@ function _swrPrefixesForApi(apiPrefixes) {
   const out = new Set();
   for (const raw of list) {
     if (!raw || typeof raw !== 'string') continue;
-    const norm = raw.startsWith('/api/v1/') ? `/api/${raw.slice(8)}` : raw;
+    const path = raw.split('?')[0];
+    const norm = path.startsWith('/api/v1/') ? `/api/${path.slice(8)}` : path;
     const mapped = _API_TO_SWR_PREFIXES[norm] || _API_TO_SWR_PREFIXES[_apiDomainOf(norm)];
     if (mapped) {
       for (const p of mapped) out.add(p);
@@ -177,8 +180,14 @@ export function getSwrSyncState() {
   return {
     authEpoch: _swrAuthEpoch,
     mutationEpoch: _swrMutationEpoch,
+    ownerRevoked: _swrOwnerRevoked,
     prefixEpochs: Object.fromEntries(_swrPrefixEpoch),
   };
+}
+
+export function _resetSwrSyncForTesting() {
+  _swrOwnerRevoked = false;
+  _lastSwrOwner = null;
 }
 
 /**
@@ -220,11 +229,15 @@ export function scrubSwrStorage(apiPrefixes = null) {
 }
 
 for (const _swrAuthEv of ['auth:logout', 'auth:locked', 'auth:session-locked', 'auth:required']) {
-  KibotoEventBus.on?.(_swrAuthEv, () => scrubSwrStorage(null));
+  KibotoEventBus.on?.(_swrAuthEv, () => {
+    _swrOwnerRevoked = true;
+    scrubSwrStorage(null);
+  });
 }
 KibotoEventBus.on?.('session:user', (/** @type {any} */ user) => {
   if (user?.id == null || String(user.id).trim() === '') return;
   const uid = encodeURIComponent(String(user.id).trim());
+  _swrOwnerRevoked = false;
   if (_lastSwrOwner !== null && _lastSwrOwner !== uid) {
     scrubSwrStorage(null);
   } else {
@@ -382,6 +395,7 @@ export const auth = {
   getToken: () => _memoryToken,
   setToken: (token, { memory = false, pageKey = '' } = {}) => {
     _authEpoch += 1;
+    if (_lastSwrOwner !== null) _swrOwnerRevoked = true;
     if (memory) _memoryToken = token;
     if (pageKey) {
       _ls((ls) => ls.setItem(PAGE_KEY_KEY, pageKey));
@@ -396,6 +410,7 @@ export const auth = {
     // Only the cache is dropped here, not the sign-in epoch or kiboto_tab_session_v3:
     // transient 401s must preserve open window state and unsaved drafts until explicit logout or user switch.
     _memoryToken = null;
+    _swrOwnerRevoked = true;
     _bumpCacheEpoch(true);
     _ls((ls) => {
       ls.removeItem(SESSION_HINT_KEY);
@@ -665,9 +680,13 @@ async function request(endpoint, options = {}) {
     KibotoEventBus.emit('auth:session-locked', { url });
   }
 
-  if (res.status === 403 && !options._privateRetry) {
-    const again = await _privateFolderRetry(res, endpoint, options);
-    if (again) return again;
+  if (res.status === 403) {
+    if (!options._privateRetry) {
+      const again = await _privateFolderRetry(res, endpoint, options);
+      if (again) return again;
+    }
+    invalidateGetCache([_apiDomainOf(url)]);
+    scrubSwrStorage([url]);
   }
 
   if (res.status === 428 && !options._confirmRetry) {

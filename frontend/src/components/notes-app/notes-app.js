@@ -7,7 +7,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
-import { readSwr, writeSwr, isSwrSame, sanitizeNotesSwr } from '../../app-swr.js';
+import { invalidateSwrPrefix, readSwr, writeSwr, isSwrSame, sanitizeNotesSwr } from '../../app-swr.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
@@ -941,6 +941,7 @@ async function loadOverview({ preserveDraft = false, skipDetailRender = false, f
     }
   } catch (err) {
     if (seq !== _overviewSeq || !isOpen()) return;
+    if (err?.status === 403) invalidateSwrPrefix('notes:');
     if (err?.status === 401 || err?.status === 403) {
       _overview = null;
       if (!_dirty) syncDraftFromNote(null);

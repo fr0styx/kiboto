@@ -7,7 +7,7 @@
  * first paint.
  */
 import { api, ApiError } from '../api.js';
-import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
+import { invalidateSwrPrefix, isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { t } from '../i18n.js';
 import { formatDate } from '../format.js';
 import { html } from '../html.js';
@@ -421,10 +421,12 @@ export async function renderActivityLog(host = document.getElementById('activity
       list.dataset.day = '';
       rowsByKey.clear();
     }
-    for (const row of res.items || []) rowsByKey.set(row.key, row);
-    // the household's names for its people ("Sam", not "sam"); filters keep the sign-in name
-    for (const item of res.items || []) if (res.names?.[item.person]) item.name = res.names[item.person];
-    drawDays(list, res.items || [], rowOpts);
+    // Clone rows with display names ("Sam", not "sam") without mutating cached SWR items in place.
+    const displayItems = (res.items || []).map((item) =>
+      res.names?.[item.person] ? { ...item, name: res.names[item.person] } : item
+    );
+    for (const row of displayItems) rowsByKey.set(row.key, row);
+    drawDays(list, displayItems, rowOpts);
     cursor = res.next || null;
     older.hidden = !cursor;
     state.innerHTML =
@@ -463,6 +465,9 @@ export async function renderActivityLog(host = document.getElementById('activity
         (err instanceof ApiError && (err.error === 'activity_password' || err.status === 403 || err.status === 401)) ||
         err?.status === 401 ||
         err?.status === 403;
+      if (isAuth) {
+        invalidateSwrPrefix('activity:');
+      }
       if (!isAuth && isDef && lastDefaultRes !== null) {
         return;
       }

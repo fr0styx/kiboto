@@ -375,11 +375,17 @@ def _left_out(principal: Any, snap: dict[str, Any] | None = None) -> tuple[set[i
     hidden = photo_rule_store.hidden_ids(who) if who else set()
     if not who or not photo_settings.prefs(who)["bursts"]:
         return hidden, {}
-    found = snap.get("bursts") if snap is not None else None
+    found = None
+    if snap is not None:
+        with _SNAP_LOCK:
+            found = snap.get("bursts")
     if found is None:
-        found = bursts(principal)
+        computed = bursts(principal)
         if snap is not None:
-            snap["bursts"] = found
+            with _SNAP_LOCK:
+                found = snap.setdefault("bursts", computed)
+        else:
+            found = computed
     covers, behind = photo_bursts.stacks(found, hidden)
     return hidden | behind, covers
 

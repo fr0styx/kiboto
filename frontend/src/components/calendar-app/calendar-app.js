@@ -1121,6 +1121,7 @@ export function openCalendarApp(opts = {}) {
     state.layer = '';
     state.data = null;
     state.q = '';
+    state.phoneCount = 0;
     P.phones.data = null; // whoever opens it now: their own phones
   }
   state.day = day;
@@ -1152,12 +1153,14 @@ export function openCalendarApp(opts = {}) {
       state.feedList = swr.data.feeds?.feeds || [];
       const [rStart, rEnd] = loadRange();
       state.holidays = holidaysFor(rStart, rEnd);
+      const ph = P.phones.data;
+      state.phoneCount = ph?.on ? (ph.passwords || []).length : 0;
       swrSnap = {
         overview: state.data,
         feeds: state.feeds,
         feedList: state.feedList,
         holidays: state.holidays,
-        phoneCount: state.phoneCount,
+        phoneCount: Number(state.phoneCount || 0),
       };
       render();
     }
