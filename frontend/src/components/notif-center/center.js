@@ -382,6 +382,10 @@ export function renderCenter(panel, ctx, opts = {}) {
   if (had !== null) refocus(mount, had);
   /** @type {any} */ (mount)._cards = cards;
   /** @type {any} */ (mount)._groups = groups;
+  const isAct = (c) =>
+    Boolean(c.signin) ||
+    (ctx.isActionableEvent ? ctx.isActionableEvent(c.event) : c.look === 'bad' || c.look === 'warn');
+  ctx.reportCounts?.({ total: cards.length, actionable: cards.filter(isAct).length });
   loadSignins(() => renderCenter(panel, ctx));
 }
 

@@ -703,6 +703,83 @@ export function renderJobsApp(win = _win) {
   sayEnded(sorted);
 }
 
+function syncPhoneJobsHeader(win) {
+  if (!win || !document.body?.classList.contains('phone-shell')) return;
+  const shell = /** @type {any} */ (globalThis).kibotoPhoneShell;
+  if (!shell?.setHeader) return;
+  const v = win.dataset.view || 'now';
+  const title =
+    v === 'finished'
+      ? t('jobs.finished', 'Finished')
+      : v === 'coming'
+        ? t('jobsapp.coming', 'Coming up')
+        : t('jobs.title', 'Tasks');
+  shell.setHeader({
+    pageId: WIN_ID,
+    title,
+    backLabel: v === 'now' ? '' : t('jobs.title', 'Tasks'),
+    onBack:
+      v === 'now'
+        ? null
+        : () => {
+            showJobsView('now', win);
+            return true;
+          },
+  });
+}
+
+function openJobsOverflowSheet(moreBtn) {
+  const clearExpanded = () => moreBtn?.setAttribute('aria-expanded', 'false');
+  /** @type {Array<any>} */
+  const items = [];
+  if (seesEveryone()) {
+    items.push(
+      {
+        id: 'jobs-scope-mine',
+        iconHref: _scope === 'mine' ? '/zi-sprite.svg#zi-check' : '/zi-sprite.svg#zi-sliders-horizontal',
+        label: t('jobs.mine', 'Mine'),
+        onClick: () => {
+          clearExpanded();
+          _scope = 'mine';
+          renderJobsApp();
+        },
+      },
+      {
+        id: 'jobs-scope-everyone',
+        iconHref: _scope === 'everyone' ? '/zi-sprite.svg#zi-check' : '/zi-sprite.svg#zi-sliders-horizontal',
+        label: t('jobsapp.everyones', 'Everyone’s'),
+        onClick: () => {
+          clearExpanded();
+          _scope = 'everyone';
+          renderJobsApp();
+        },
+      }
+    );
+  }
+  items.push({
+    id: 'jobs-clear-finished',
+    iconHref: '/zi-sprite.svg#zi-trash-2',
+    label: t('transfers.clear', 'Clear finished'),
+    danger: true,
+    onClick: () => {
+      clearExpanded();
+      Promise.resolve(clearJobHistory())
+        .then(() => refresh())
+        .catch(() => {});
+    },
+  });
+  return import('../mobile-sheet.js')
+    .then((m) => {
+      m.openMobileSheet({
+        title: t('jobs.title', 'Tasks'),
+        items,
+        onCancel: clearExpanded,
+        onReplace: clearExpanded,
+      });
+    })
+    .catch(() => clearExpanded());
+}
+
 /** Shows Now, Coming up (a phone's tab) or Finished. */
 export function showJobsView(view, win = _win) {
   if (!win) return;
@@ -713,6 +790,7 @@ export function showJobsView(view, win = _win) {
     tab.setAttribute('aria-selected', String(on));
     /** @type {HTMLElement} */ (tab).tabIndex = on ? 0 : -1;
   });
+  syncPhoneJobsHeader(win);
 }
 
 async function refresh() {
@@ -770,10 +848,15 @@ async function act(target) {
     await clearJobHistory();
     await refresh();
   } else if (d.jobsapp === 'more') {
-    // a phone's ··· shows Mine / Everyone's and Clear finished under the title line
-    const open = el.getAttribute('aria-expanded') !== 'true';
-    el.setAttribute('aria-expanded', String(open));
-    _win?.classList.toggle('is-more', open);
+    if (document.body?.classList.contains('phone-shell')) {
+      el.setAttribute('aria-expanded', 'true');
+      openJobsOverflowSheet(el);
+    } else {
+      // a narrow window's ··· shows Mine / Everyone's and Clear finished under the title line
+      const open = el.getAttribute('aria-expanded') !== 'true';
+      el.setAttribute('aria-expanded', String(open));
+      _win?.classList.toggle('is-more', open);
+    }
   } else if (d.jobsappAsk !== undefined || d.jobsappNoask !== undefined) {
     _asking = d.jobsappAsk || '';
     renderJobsApp();
@@ -865,6 +948,9 @@ async function serverAct(d) {
 }
 
 function hide(win, how) {
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.();
+  }
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');

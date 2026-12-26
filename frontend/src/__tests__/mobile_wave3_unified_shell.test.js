@@ -165,7 +165,8 @@ describe('Wave 3: 5-Tab IA, Retired 20-Tile Settings, Upgraded Home & Persistent
       storage: { used: '113GB', total: '8TB' }, // as the server writes them
       net: { rx_bytes_sec: 2097152, tx_bytes_sec: 4096 },
     });
-    expect(document.querySelector('[data-phone-stat="cpu"]').textContent).toBe('22% · 46°C');
+    expect(document.querySelector('[data-phone-stat="cpu"]').textContent).toBe('22%');
+    expect(document.querySelector('[data-phone-stat-temp="cpu"]').textContent).toBe('46°C');
     expect(document.querySelector('[data-phone-stat="ram"]').textContent).toBe('55%');
     expect(document.querySelector('[data-phone-stat="storage"]').textContent).toBe('113 GB of 8 TB');
     expect(document.querySelector('[data-phone-stat="net"]').textContent).toContain('MB/s');
@@ -255,7 +256,7 @@ describe('Wave 3: 5-Tab IA, Retired 20-Tile Settings, Upgraded Home & Persistent
     expect(btn.getAttribute('aria-label')).toContain('5');
 
     updatePhoneAlertsBadge(140);
-    expect(badge.textContent).toBe('99+');
+    expect(badge.textContent).toBe('9+');
 
     updatePhoneAlertsBadge(0);
     expect(badge.hidden).toBe(true);

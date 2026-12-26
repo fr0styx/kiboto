@@ -98,7 +98,7 @@ body.theme-light .ncx-link[aria-pressed="true"] { color: var(--kb-text-accent); 
 
 /* a phone: the Alerts tab's page, Needs you and By app as two parts, round buttons, a swipe for Snooze and Done */
 :root body.phone-shell #notif-center-panel.ncx { position: fixed; inset: calc(52px + var(--sat)) var(--sar) calc(61px + var(--sab)) var(--sal); width: auto; max-width: 100%; height: auto; border: 0; border-radius: 0; background-color: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.ncx.is-phone .ncx-head { padding: 10px 16px 8px; justify-content: flex-end; }
+.ncx.is-phone .ncx-head { padding: 4px 14px 4px; justify-content: flex-end; }
 .ncx.is-phone .ncx-h { flex: 1; }
 body.phone-shell .ncx.is-phone .ncx-h { display: none; }
 .ncx.is-phone .ncx-ico { width: 44px; height: 44px; }
@@ -148,8 +148,72 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
 .ncs-tick:disabled { cursor: not-allowed; opacity: 0.5; }
 .ncs-hit { display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; vertical-align: middle; cursor: pointer; }
 .ncs-hit:has(.ncs-tick:disabled) { cursor: not-allowed; }
+.ncs-way-label { display: none; }
 :root body.phone-shell .ncs-hit { min-width: 44px; min-height: 44px; }
 :root body.phone-shell .ncs-body { padding-inline: 12px; }
+:root body.phone-shell .ncs-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:root body.phone-shell .ncs-table,
+:root body.phone-shell .ncs-table tbody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+:root body.phone-shell .ncs-table tbody tr {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--kb-line-8);
+  border-radius: 12px;
+  background: var(--card);
+}
+:root body.phone-shell .ncs-table tbody tr[hidden],
+:root body.phone-shell .ncs-table tbody tr.ncs-miss {
+  display: none;
+}
+:root body.phone-shell .ncs-table tbody tr.ncs-kind {
+  margin-left: 10px;
+}
+:root body.phone-shell .ncs-table tbody tr th[scope="row"] {
+  grid-column: 1 / -1;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--kb-line-6);
+  text-align: left;
+}
+:root body.phone-shell .ncs-table tbody tr td {
+  padding: 0;
+  border: 0;
+  text-align: left;
+}
+:root body.phone-shell .ncs-table tbody tr .ncs-hit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 1px solid var(--kb-line-8);
+  border-radius: 10px;
+  background: var(--kb-glaze-3);
+  box-sizing: border-box;
+}
+:root body.phone-shell .ncs-way-label {
+  display: inline;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--kb-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* a narrow window or a phone: the three tick columns get narrower and their headings wrap, so the apps' names keep
    their words together instead of one word a line */
 @container ncs-body (max-width: 560px) {
@@ -207,6 +271,35 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
 .ncs #push-device-card .push-device .kb-tag { justify-self: start; }
 .ncs #push-device-card .push-device .push-pause { grid-column: 2; grid-row: 1 / span 3; align-self: center; min-width: 40px; min-height: 24px; }
 :root body.phone-shell .ncs-find { flex-basis: 100%; }
+:root body.phone-shell .ncs #push-device-card .push-device .push-pause { min-width: 44px; min-height: 44px; }
+
+/* OLED pure-black & Light Mode 2.0 surface parity for Canvas NotifPhone & Settings */
+:root body.theme-oled:not(.theme-light) #notif-center-panel.ncx,
+:root body.theme-oled:not(.theme-light) .ncs {
+  background-color: var(--c-bg);
+}
+:root body.theme-oled:not(.theme-light) .ncx-quiet,
+:root body.theme-oled:not(.theme-light) .ncx-card,
+:root body.theme-oled:not(.theme-light) .ncs-card,
+:root body.theme-oled:not(.theme-light).phone-shell .ncs-table tbody tr {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+:root body.theme-oled:not(.theme-light) .ncx-seg {
+  background: var(--card-hi);
+}
+:root body.theme-oled:not(.theme-light) .ncx-seg-btn[aria-selected="true"] {
+  background: var(--card);
+}
+:root body.theme-light.phone-shell .ncs-table tbody tr {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  box-shadow: var(--kb-elev-1);
+}
+:root body.theme-light.phone-shell .ncs-table tbody tr .ncs-hit {
+  background: var(--role-n1);
+  border-color: var(--kb-stroke-1);
+}
 .ncs #push-device-card .push-device .btn-pill-toggle { grid-column: 3; grid-row: 1 / span 3; align-self: center; margin-inline-start: 0; }
 .ncs #push-device-card .push-device-state { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .ncs #push-device-card .push-device-state.is-on { font-weight: 700; color: var(--ss-aurora-4); }

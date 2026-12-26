@@ -271,15 +271,25 @@ export function showDockToast(msg, targetId = null) {
   }, 2200);
 }
 
+export function isActionableEvent(e) {
+  if (!e) return false;
+  return needsALook(e) || Boolean(e.actionable) || e.details?.alert === 'calendar_invite';
+}
+
 export function updateNotificationBadge() {
   if (!state.latestStats) return; // a kid has no household entries, only their own news
 
-  const unreadCount = bellEvents().filter((e) => !isEventChecked(e) && !hiddenFromBell(e)).length;
+  const unread = bellEvents().filter((e) => !isEventChecked(e) && !hiddenFromBell(e));
+  const unreadCount = unread.length;
+  const actionableCount = unread.filter(isActionableEvent).length;
   setAppBadge(unreadCount); // the installed app's icon shows it too (COMP-02)
   KibotoEventBus.emit('notif:unread', unreadCount);
+  KibotoEventBus.emit('notif:counts', { total: unreadCount, actionable: actionableCount });
 
   const badge = document.getElementById('dock-notif-badge');
   if (!badge) return;
+  badge.dataset.total = String(unreadCount);
+  badge.dataset.actionable = String(actionableCount);
   if (unreadCount > 0) {
     badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
     badge.style.display = 'block';
@@ -345,6 +355,8 @@ export const centerContext = {
   markEventChecked,
   markAllRead: () => markAllRead(),
   updateNotificationBadge,
+  isActionableEvent,
+  reportCounts: (counts) => KibotoEventBus.emit('notif:counts', counts),
   eventView,
   eventPlace,
   openApp: (id) => KibotoEventBus.emit('app:open', { id }),

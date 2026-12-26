@@ -11,6 +11,8 @@ import { announceChange } from '../../a11y.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { driveCounts, markStorage, setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
 
+export { setListShown };
+
 await loadTexts('mgmtover');
 
 const MESSAGES = {

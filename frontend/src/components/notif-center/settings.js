@@ -128,7 +128,7 @@ function tableHtml(choices, user = me()) {
         : apps[app].name;
     const off = why && way !== 'bell';
     // the label around the tick is its touch target: 44 px on a phone, the tick itself stays small
-    return html`<td><label class="ncs-hit"><input type="checkbox" class="ncs-tick" data-ncs-app="${app}" data-ncs-way="${way}"${kind ? html` data-ncs-kind="${kind}"` : ''} aria-label="${name}: ${ways[way]}"${on && !off ? ' checked' : ''}${why ? html` disabled title="${why}"` : ''}></label></td>`;
+    return html`<td><label class="ncs-hit"><input type="checkbox" class="ncs-tick" data-ncs-app="${app}" data-ncs-way="${way}"${kind ? html` data-ncs-kind="${kind}"` : ''} aria-label="${name}: ${ways[way]}"${on && !off ? ' checked' : ''}${why ? html` disabled title="${why}"` : ''}><span class="ncs-way-label" aria-hidden="true">${ways[way]}</span></label></td>`;
   };
   const kinds = () =>
     KINDS.map((kind) => {
