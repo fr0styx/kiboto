@@ -471,10 +471,16 @@ def fs_trickplay_sheet(path: str, n: int, principal: AuthenticatedPrincipal = De
     """One sheet of seek previews (WebP or JPEG)."""
     target = _video_file(path, principal)
     sheet = trickplay.sheet_file(target, n)
-    if sheet is None or not os.path.exists(sheet):
+    if sheet is None:
+        raise HTTPException(status_code=404, detail="No such sheet")
+    cache_root = os.path.realpath(trickplay.cache_dir())
+    safe_sheet = os.path.realpath(sheet)
+    if not safe_sheet.startswith(cache_root.rstrip(os.sep) + os.sep) or not os.path.exists(safe_sheet):
         raise HTTPException(status_code=404, detail="No such sheet")
     return FileResponse(
-        sheet, media_type=trickplay.sheet_media_type(sheet), headers={"Cache-Control": "private, max-age=86400"}
+        safe_sheet,
+        media_type=trickplay.sheet_media_type(safe_sheet),
+        headers={"Cache-Control": "private, max-age=86400"},
     )
 
 

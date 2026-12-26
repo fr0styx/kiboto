@@ -561,8 +561,12 @@ def _to_webp(body: bytes) -> bytes | None:
 
 def art_media_type(path: str) -> str:
     """Content-Type for a cached poster/backdrop based on magic bytes, then extension."""
+    base = os.path.realpath(cache_dir())
+    safe_path = os.path.realpath(path)
+    if not safe_path.startswith(base.rstrip(os.sep) + os.sep):
+        return "image/jpeg"
     try:
-        with open(path, "rb") as f:
+        with open(safe_path, "rb") as f:
             head = f.read(12)
         if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
             return "image/webp"
@@ -571,8 +575,8 @@ def art_media_type(path: str) -> str:
         if head[:3] == b"\xff\xd8\xff":
             return "image/jpeg"
     except OSError:
-        logger.debug("Could not sniff cached video art header for %s", os.path.basename(path))
-    low = path.lower()
+        logger.debug("Could not sniff cached video art header")
+    low = safe_path.lower()
     if low.endswith(".webp"):
         return "image/webp"
     if low.endswith(".png"):

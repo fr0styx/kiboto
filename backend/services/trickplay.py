@@ -65,27 +65,39 @@ def _webp_supported() -> bool:
 
 def sheet_media_type(sheet_path: str) -> str:
     """Content-Type for a cached trickplay sheet based on magic bytes, then extension."""
+    base = os.path.realpath(cache_dir())
+    safe_path = os.path.realpath(sheet_path)
+    if not safe_path.startswith(base.rstrip(os.sep) + os.sep):
+        return "image/jpeg"
     try:
-        with open(sheet_path, "rb") as f:
+        with open(safe_path, "rb") as f:
             head = f.read(12)
         if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
             return "image/webp"
         if head[:3] == b"\xff\xd8\xff":
             return "image/jpeg"
     except OSError:
-        logger.debug("Could not sniff trickplay sheet header for %s", os.path.basename(sheet_path))
-    return "image/webp" if sheet_path.lower().endswith(".webp") else "image/jpeg"
+        logger.debug("Could not sniff trickplay sheet header")
+    return "image/webp" if safe_path.lower().endswith(".webp") else "image/jpeg"
 
 
 def sheet_file(path: str, n: int) -> str | None:
     m = manifest(path)
-    if m is None or not 0 <= n < m["sheets"]:
+    idx = int(n)
+    if m is None or not 0 <= idx < int(m["sheets"]):
         return None
+    base = os.path.realpath(cache_dir())
+    prefix = base.rstrip(os.sep) + os.sep
     folder = _folder(path)
-    webp = os.path.join(folder, f"{n}.webp")
+    webp = os.path.realpath(os.path.join(folder, f"{idx}.webp"))
+    if not webp.startswith(prefix):
+        return None
     if os.path.isfile(webp):
         return webp
-    return os.path.join(folder, f"{n}.jpg")
+    jpg = os.path.realpath(os.path.join(folder, f"{idx}.jpg"))
+    if not jpg.startswith(prefix):
+        return None
+    return jpg
 
 
 def _stamp(t: float) -> str:

@@ -127595,7 +127595,7 @@
   },
   "/api/v1/fs/trickplay/sheet": {
    "get": {
-    "description": "One sheet of seek previews (JPEG).",
+    "description": "One sheet of seek previews (WebP or JPEG).",
     "operationId": "fs_trickplay_sheet_api_v1_fs_trickplay_sheet_get",
     "parameters": [
      {
