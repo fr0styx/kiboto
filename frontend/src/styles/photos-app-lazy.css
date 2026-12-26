@@ -913,7 +913,9 @@ body.phone-shell .pa-is-tabs .pa-tools-title,
 body.phone-shell .pa-is-tabs .pa-sel-btn,
 body.phone-shell .pa-set-back,
 body.phone-shell .pa-head > [data-pa-back],
-body.phone-shell .pa-head > [data-sa-back] {
+body.phone-shell .pa-head > [data-sa-back],
+body.phone-shell .pa-head > [data-fa-back],
+body.phone-shell .pa-head > [data-map-back] {
   display: none;
 }
 body.phone-shell .pa-vw.kb-phone-fullscreen {
@@ -938,7 +940,10 @@ body.phone-shell .pa-ra-back {
 }
 body.phone-shell .pa-ra {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) fit-content(55%);
+}
+body.phone-shell .pa-ra-tools {
+  overflow-y: auto;
 }
 body.phone-shell .pa-selbar {
   justify-content: space-between;

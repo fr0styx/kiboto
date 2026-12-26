@@ -1133,6 +1133,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     home,
     search,
     back,
+    syncPhoneHeader,
     folder: (path) => go('folder', path),
     section: (kind) => go(kind, '', 'root'),
     show: (key) => go('show', key),

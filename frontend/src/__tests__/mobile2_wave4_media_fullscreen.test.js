@@ -442,4 +442,188 @@ describe('Mobile 2.0 Wave 4 — Fullscreen Media & Viewing Suite', () => {
       expect(v90).toContain('body.theme-oled:not(.theme-light) .iv-panel');
     });
   });
+
+  describe('F. Adversarial Review Regressions (Blockers 1–4 & Medium Fixes)', () => {
+    it('Blocker 1: mobile-bottom-sheet.css z-index renders strictly above .kb-phone-fullscreen (10070)', () => {
+      const sheetCss = css('mobile-bottom-sheet.css');
+      const touchCss = css('61-touch.css');
+      const fsZ = Number(touchCss.match(/\.kb-phone-fullscreen[\s\S]*?z-index:\s*(\d+)/)?.[1] || 0);
+      const bdZ = Number(sheetCss.match(/\.mobile-sheet-backdrop[\s\S]*?z-index:\s*(\d+)/)?.[1] || 0);
+      const shZ = Number(sheetCss.match(/\.mobile-bottom-sheet\s*\{[\s\S]*?z-index:\s*(\d+)/)?.[1] || 0);
+      expect(fsZ).toBe(10070);
+      expect(bdZ).toBeGreaterThan(fsZ);
+      expect(shZ).toBeGreaterThan(bdZ);
+    });
+
+    it('Blocker 2: Cameras clears kb-phone-fs-open on refresh error & empty state, restores focus on exit, and phone-shell sync() strips hidden stale fullscreen', async () => {
+      const { openCamerasApp, refresh, show } = await import('../components/cameras-app.js');
+      const { enablePhoneShell, syncPhoneShell } = await import('../components/phone-shell.js');
+      mockApi.get.mockResolvedValueOnce({ installed: true, running: true, admin: true, cameras: ['front_door'] });
+
+      const win = await openCamerasApp();
+      await show('live');
+      const bigBtn = /** @type {HTMLElement} */ (win.querySelector('[data-cams-big]'));
+      bigBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(document.body.classList.contains('kb-phone-fs-open')).toBe(true);
+
+      // Exiting fullscreen restores focus to triggering [data-cams-big] button
+      expect(win.pageBack()).toBe(true);
+      expect(document.activeElement).toBe(bigBtn);
+
+      // Re-open fullscreen, then refresh() returns empty cameras -> exits fullscreen cleanly
+      bigBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(document.body.classList.contains('kb-phone-fs-open')).toBe(true);
+      mockApi.get.mockResolvedValueOnce({ installed: true, running: true, admin: true, cameras: [] });
+      await refresh();
+      expect(document.body.classList.contains('kb-phone-fs-open')).toBe(false);
+
+      // Re-populate, re-open fullscreen, then refresh() fails with 403 -> exits fullscreen cleanly
+      mockApi.get.mockResolvedValueOnce({ installed: true, running: true, admin: true, cameras: ['front_door'] });
+      await refresh();
+      win.querySelector('[data-cams-big]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(document.body.classList.contains('kb-phone-fs-open')).toBe(true);
+      const err403 = Object.assign(new Error('Forbidden'), { status: 403 });
+      mockApi.get.mockRejectedValueOnce(err403);
+      await refresh();
+      expect(document.body.classList.contains('kb-phone-fs-open')).toBe(false);
+
+      // phone-shell sync() strips stale .kb-phone-fullscreen inside a minimized/hidden window
+      enablePhoneShell(true);
+      const staleWin = document.createElement('div');
+      staleWin.className = 'os-window window-minimized';
+      const staleFs = document.createElement('div');
+      staleFs.className = 'kb-phone-fullscreen';
+      staleWin.appendChild(staleFs);
+      document.body.appendChild(staleWin);
+      document.body.classList.add('kb-phone-fs-open');
+      syncPhoneShell();
+      expect(staleFs.classList.contains('kb-phone-fullscreen')).toBe(false);
+      expect(document.body.classList.contains('kb-phone-fs-open')).toBe(false);
+      enablePhoneShell(false);
+    });
+
+    it('Blocker 3: RAW Adjust Escape and phone-shell handleBackAction cancel RAW Adjust without closing Photo Viewer', async () => {
+      const { openViewer } = await import('../components/photos-app/viewer.js');
+      const { handleBackAction } = await import('../components/phone-shell.js');
+      const host = document.createElement('div');
+      host.id = 'photos-window';
+      host.className = 'os-window open';
+      host.style.display = 'flex';
+      document.body.appendChild(host);
+
+      const v = openViewer([{ path: '/p/raw.dng', name: 'raw.dng', width: 1200, height: 800 }], 0, host);
+      const addRawAdjust = () => {
+        const raBack = document.createElement('div');
+        raBack.className = 'pa-ra-back';
+        const raDlg = document.createElement('div');
+        raDlg.className = 'pa-ra';
+        raDlg.setAttribute('role', 'dialog');
+        raDlg.setAttribute('aria-modal', 'true');
+        const cancelBtn = document.createElement('button');
+        cancelBtn.setAttribute('data-ra-act', 'cancel');
+        cancelBtn.addEventListener('click', () => raBack.remove());
+        raDlg.appendChild(cancelBtn);
+        raBack.appendChild(raDlg);
+        v?.root.querySelector('.pa-vw-main')?.appendChild(raBack);
+        return raBack;
+      };
+
+      // Escape on viewer root cancels RAW Adjust only, keeping viewer open
+      addRawAdjust();
+      v?.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(host.querySelector('.pa-ra-back')).toBeNull();
+      expect(host.querySelector('.pa-vw')).not.toBeNull();
+      expect(document.body.classList.contains('kb-phone-fs-open')).toBe(true);
+
+      // handleBackAction() with nested dialog inside topPage() cancels RAW Adjust first, keeping viewer open
+      host.pageBack = () => {
+        const c = host.querySelector('.pa-ra-back [data-ra-act="cancel"]');
+        if (c) {
+          c.click();
+          return true;
+        }
+        return false;
+      };
+      addRawAdjust();
+      expect(handleBackAction()).toBe(true);
+      expect(host.querySelector('.pa-ra-back')).toBeNull();
+      expect(host.querySelector('.pa-vw')).not.toBeNull();
+
+      v?.close(false);
+    });
+
+    it('Blocker 4: Cinema player Escape closes player and restores drilled Show header on open #videos-window', async () => {
+      const { openVideosApp, openVideo, closeAllVideos } = await import('../components/videos/videos-app.js');
+      mockApi.get.mockImplementation(async (url) => {
+        if (url.includes('/api/videos/home')) return { counts: {}, continue: [], recent: [], lists: [] };
+        if (url.includes('/api/videos/settings') || url.includes('/api/videos/library')) return { lib: {} };
+        return { type: 'video', url: '/api/fs/raw' };
+      });
+
+      const homeWin = openVideosApp({ settings: true });
+      await vi.waitFor(() =>
+        expect(headerCalls.some((c) => c.fn === 'setHeader' && c.args[0].pageId === 'videos-window')).toBe(true)
+      );
+      const beforeCount = headerCalls.length;
+
+      // Open fullscreen video player, then press Escape on it
+      const playerWin = openVideo('/videos/ep1.mp4', 'Episode 1');
+      expect(document.body.classList.contains('kb-phone-fs-open')).toBe(true);
+      playerWin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+      expect(document.body.classList.contains('kb-phone-fs-open')).toBe(false);
+      expect(document.querySelector('.videos-player-window')).toBeNull();
+      expect(homeWin.classList.contains('open')).toBe(true);
+      // Closing player re-synced the drilled Cinema header on #videos-window
+      const restored = headerCalls
+        .slice(beforeCount)
+        .find((c) => c.fn === 'setHeader' && c.args[0].pageId === 'videos-window');
+      expect(restored).toBeTruthy();
+      closeAllVideos();
+    });
+
+    it('Medium fixes: Quick Look omits maximize on phone, iv-menu uses phone-shell sheet, Music deduplicates URL, RAW Adjust uses fit-content(55%)', async () => {
+      const { openInViewer, closeFilePreviewModal } = await import('../components/file-preview-modal.js');
+      const { openMenu, closeMenu } = await import('../components/image-viewer/menu.js');
+      const { helpHtml } = await import('../components/music-phone.js');
+
+      // Quick Look overflow sheet omits redundant maximize on body.phone-shell
+      mockApi.get.mockResolvedValue({ type: 'text', content: 'ok', size: 2 });
+      await openInViewer('/docs/a.txt', 'a.txt', null, [{ path: '/docs/a.txt', name: 'a.txt' }]);
+      document.getElementById('quicklook-phone-more')?.click();
+      await vi.waitFor(() => expect(sheetCalls.length).toBeGreaterThan(0));
+      const qlOpts = sheetCalls[sheetCalls.length - 1];
+      expect(qlOpts.items.some((i) => i.id === 'maximize')).toBe(false);
+      closeFilePreviewModal({ immediate: true });
+
+      // image-viewer/menu.js avoids inline desktop positioning on phone-shell even when matchMedia is false (landscape)
+      const anchor = document.createElement('button');
+      document.body.appendChild(anchor);
+      openMenu(anchor, [{ label: 'Test', onSelect: () => {} }], 'More');
+      const ivMenu = document.querySelector('.iv-menu');
+      expect(ivMenu?.style.top).toBe('');
+      closeMenu(false);
+
+      // Music helpHtml renders server URL exactly once (no duplication)
+      const h = String(helpHtml('https://kiboto.local:4533'));
+      expect(h.split('<code class="jtv-code"').length - 1).toBe(1);
+
+      // CSS invariants: RAW Adjust fit-content(55%), 76-player hides #ql-video-vol-btn + zero blur, music :modal parity
+      const pcss = css('photos-app-lazy.css');
+      expect(pcss).toContain('grid-template-rows: minmax(0, 1fr) fit-content(55%)');
+      expect(pcss).toContain('[data-fa-back]');
+      expect(pcss).toContain('[data-map-back]');
+
+      const plcss = css('76-player.css');
+      expect(plcss).toContain('#ql-video-vol-btn');
+      expect(plcss).toContain(':is(.kbp-status, .kbp-skip, .kbp-card, .kbp-info, .kbp-menu)');
+
+      const vcss = css('videos-lazy.css');
+      expect(vcss).toContain('body.phone-shell .vapp-dialog');
+
+      const mcss = css('music-settings-lazy.css');
+      expect(mcss).toContain('body.theme-light dialog.drive-guide.mus-dialog:modal');
+      expect(mcss).toContain('body.theme-oled:not(.theme-light) dialog.drive-guide.mus-dialog:modal');
+    });
+  });
 });

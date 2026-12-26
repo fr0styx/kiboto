@@ -338,6 +338,7 @@ export async function renderMap(ctx, turn = 0, /** @type {MapScope} */ scope = {
       String(html`<div class="pa-head">${backHtml(scope)}<h2 class="pa-title">${headHtml(scope)}</h2></div>
       ${emptyHtml(none)}
       <p class="pa-note">${t('photos.map_note', 'The map is drawn on this Kiboto; no map service is asked.')}</p>`);
+    if (scope?.name) ctx.syncPhoneHeader?.(scope.name);
     box.querySelector('[data-map-back]')?.addEventListener('click', () => scope.back?.());
     return points;
   }
@@ -558,6 +559,7 @@ function startMap(
     showRows();
   });
   box.querySelector('[data-map-gear]')?.addEventListener('click', () => ctx.openSettings?.({ section: 'map' }));
+  if (scope?.name) ctx.syncPhoneHeader?.(scope.name);
   box.querySelector('[data-map-back]')?.addEventListener('click', () => scope.back?.());
   if (typeof ResizeObserver === 'function') {
     let lastW = mapBox.clientWidth || 0;

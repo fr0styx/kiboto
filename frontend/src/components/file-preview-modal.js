@@ -196,9 +196,9 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
   const overlay = document.createElement('div');
   overlay.id = 'quicklook-modal-overlay';
   overlay.className = 'quicklook-modal-overlay';
-  if (document.body.classList.contains('phone-shell')) {
+  const isPhone = document.body.classList.contains('phone-shell');
+  if (isPhone) {
     overlay.classList.add('kb-phone-fullscreen');
-    document.body.classList.add('kb-phone-fs-open');
   }
   overlay.innerHTML = `
     <div class="quicklook-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(_currentName)}" id="quicklook-modal-dialog" tabindex="-1">
@@ -244,6 +244,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
   `;
 
   document.body.appendChild(overlay);
+  if (isPhone) document.body.classList.add('kb-phone-fs-open');
   _activePreviewModal = overlay;
   bindToolbarScrollHint(overlay.querySelector('#quicklook-toolbar'), overlay.querySelector('#quicklook-toolbar-more'));
 
@@ -876,12 +877,14 @@ export async function openQuickLookMoreSheet(overlay = _activePreviewModal) {
       onClick: () => ivMore.click(),
     });
   }
-  items.push({
-    id: 'maximize',
-    label: _isMaximized ? t('preview.restore', 'Exit fullscreen') : t('preview.maximize', 'Fullscreen'),
-    iconHref: '/zi-sprite.svg#zi-maximize',
-    onClick: () => toggleMaximize(),
-  });
+  if (!document.body.classList.contains('phone-shell')) {
+    items.push({
+      id: 'maximize',
+      label: _isMaximized ? t('preview.restore', 'Exit fullscreen') : t('preview.maximize', 'Fullscreen'),
+      iconHref: '/zi-sprite.svg#zi-maximize',
+      onClick: () => toggleMaximize(),
+    });
+  }
   const { openMobileSheet } = await import('../mobile-sheet.js');
   openMobileSheet({
     title: _currentName || t('preview.more_tools', 'More tools'),

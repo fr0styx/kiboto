@@ -38,6 +38,8 @@ const view = {
 };
 /** @type {any} */
 let _lastState = null;
+/** @type {HTMLElement | null} */
+let _fsReturnFocus = null;
 
 /** A camera's name as people read it: Frigate's names use _ for spaces. */
 export function cameraName(name) {
@@ -78,7 +80,7 @@ export function liveHtml(cameras, n) {
   return `<ul class="cams-grid" role="list">${cameras
     .map((c) => {
       const name = escapeHtml(cameraName(c));
-      const closeLabel = escapeHtml(t('cams.close_fs', 'Exit fullscreen'));
+      const closeLabel = escapeHtml(t('preview.restore', 'Exit fullscreen'));
       return `<li class="cams-tile" data-cams-cam="${escapeHtml(c)}">
         <div class="cams-fs-bar">
           <span class="cams-fs-title">${name}</span>
@@ -210,13 +212,22 @@ function exitCameraFullscreen(win = document.getElementById(WIN_ID)) {
   const openTiles = [...win.querySelectorAll('.cams-tile.kb-phone-fullscreen, .cams-tile.is-big')];
   const hadFs = openTiles.some((tEl) => tEl.classList.contains('kb-phone-fullscreen'));
   if (!hadFs && !document.body.classList.contains('phone-shell')) return false;
-  if (!openTiles.length) return false;
+  if (!openTiles.length) {
+    if (!document.querySelector('.kb-phone-fullscreen')) {
+      document.body.classList.remove('kb-phone-fs-open');
+    }
+    _fsReturnFocus = null;
+    return false;
+  }
   openTiles.forEach((tEl) => {
     tEl.classList.remove('kb-phone-fullscreen', 'is-big');
   });
   if (!document.querySelector('.kb-phone-fullscreen')) {
     document.body.classList.remove('kb-phone-fs-open');
   }
+  const ret = _fsReturnFocus;
+  _fsReturnFocus = null;
+  if (ret && ret.isConnected) ret.focus();
   return true;
 }
 
@@ -284,6 +295,7 @@ function onClick(e) {
         exitCameraFullscreen();
       } else {
         exitCameraFullscreen();
+        _fsReturnFocus = /** @type {HTMLElement} */ (big);
         tile.classList.add('is-big', 'kb-phone-fullscreen');
         document.body.classList.add('kb-phone-fs-open');
         /** @type {HTMLElement | null} */ (tile.querySelector('[data-cams-fs-close]'))?.focus();
@@ -367,6 +379,7 @@ function ensureWindow() {
 function applyCameraState(win, state, { skipShow = false } = {}) {
   view.admin = !!state?.admin;
   view.cameras = state?.cameras || [];
+  if (!view.cameras.length) exitCameraFullscreen(win);
   const line = /** @type {HTMLElement | null} */ (win?.querySelector('[data-cams-state]'));
   const say = stateLine(state);
   if (line) {
@@ -399,6 +412,7 @@ export async function refresh() {
       line.textContent = failed(err);
       line.hidden = false;
     }
+    exitCameraFullscreen(win);
     view.cameras = [];
     const box = body();
     if (box) box.replaceChildren();

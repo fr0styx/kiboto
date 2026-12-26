@@ -206,7 +206,7 @@ export function drawBar(/** @type {HTMLElement|null} */ bar) {
       bar.innerHTML =
         String(html`<span class="pa-sel-count" role="status" aria-live="polite">${t('phb.sel_count', '{n} selected', { n })}</span>
         <div class="pa-sel-acts pa-sel-phone-acts">
-          <button type="button" class="pa-sel-act pa-sel-sheet-btn" data-sel-sheet ${n ? '' : 'disabled'}><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-sliders-horizontal" /></svg><span>${t('phb.sel_actions', 'Actions')}</span></button>
+          <button type="button" class="pa-sel-act pa-sel-sheet-btn" data-sel-sheet title="${n ? t('phb.sel_actions', 'Actions') : t('phb.sel_none', 'Select photos first.')}" ${n ? '' : 'disabled'}><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-sliders-horizontal" /></svg><span>${t('phb.sel_actions', 'Actions')}</span></button>
         </div>
         <button type="button" class="pa-icon-btn pa-sel-close" data-sel-close data-i18n-title="phb.sel_leave" data-i18n-aria-label="phb.sel_leave" title="${t('phb.sel_leave', 'Leave selection')}"
           aria-label="${t('phb.sel_leave', 'Leave selection')}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-x" /></svg></button>`);
@@ -217,7 +217,10 @@ export function drawBar(/** @type {HTMLElement|null} */ bar) {
     const countEl = /** @type {HTMLElement|null} */ (bar.querySelector('.pa-sel-count'));
     if (countEl) countEl.textContent = t('phb.sel_count', '{n} selected', { n });
     const sheetBtn = /** @type {HTMLButtonElement|null} */ (bar.querySelector('[data-sel-sheet]'));
-    if (sheetBtn) sheetBtn.disabled = !n;
+    if (sheetBtn) {
+      sheetBtn.disabled = !n;
+      sheetBtn.setAttribute('title', n ? t('phb.sel_actions', 'Actions') : t('phb.sel_none', 'Select photos first.'));
+    }
     return;
   }
   if (!bar.querySelector('[data-sel-close]') || bar.querySelector('[data-sel-sheet]')) {

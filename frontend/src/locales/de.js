@@ -22923,10 +22923,6 @@ export default {
   'kibw.paperwork': "Unterlagen",
   'stm.ph_letters': "Zu Buchstabe springen",
   "phb.sel_actions": "Aktionen",
-  "cams.close_fs": "Vollbild beenden",
-  "musset.copy_url": "Server-URL kopieren",
-  "musset.copied_url": "Server-URL kopiert",
-  "musset.show_qr": "QR-Code anzeigen",
   "mph.copy_url": "Server-URL kopieren",
   "mph.copied_url": "Server-URL kopiert",
 };

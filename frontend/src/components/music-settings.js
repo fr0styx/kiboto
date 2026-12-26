@@ -41,10 +41,10 @@ export function connectHtml(o, loc = window.location) {
   const qrBox = html`<div class="mus-qrbox"><span class="mus-qr" role="img" aria-label="${t('musset.qr', 'QR code with the music server’s address')}" data-i18n-aria-label="musset.qr" data-mus-qr="${address}"></span></div>`;
   const phoneCopy = isPhone
     ? html`<div class="mus-phone-connect">
-        <button type="button" class="vset-btn is-primary mus-copy-btn" data-mus-copy="${address}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-clipboard-list" /></svg><span>${t('musset.copy_url', 'Copy server URL')}</span></button>
+        <button type="button" class="vset-btn is-primary mus-copy-btn" data-mus-copy="${address}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-clipboard-list" /></svg><span>${t('mph.copy_url', 'Copy server URL')}</span></button>
         <p class="vset-said" role="status" aria-live="polite" data-mus-copy-status></p>
         <details class="mus-qr-details">
-          <summary class="vset-btn mus-qr-toggle">${t('musset.show_qr', 'Show QR code')}</summary>
+          <summary class="vset-btn mus-qr-toggle">${t('fmshare.show_qr', 'Show the QR code')}</summary>
           ${qrBox}
         </details>
       </div>`
@@ -148,7 +148,7 @@ export async function openMusicSettings(http = api, after = () => {}) {
       const status = /** @type {HTMLElement | null} */ (dlg.querySelector('[data-mus-copy-status]'));
       Promise.resolve(copyText(el.dataset.musCopy))
         .then(() => {
-          if (status) status.textContent = t('musset.copied_url', 'Server URL copied');
+          if (status) status.textContent = t('mph.copied_url', 'Server URL copied');
         })
         .catch(() => {});
       return;

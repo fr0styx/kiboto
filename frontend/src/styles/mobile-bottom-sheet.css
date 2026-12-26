@@ -10,7 +10,7 @@
   background: rgba(var(--kb-scrim-rgb), 0.65);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  z-index: 10050;
+  z-index: 10080;
   opacity: 0;
   transition: opacity 190ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
@@ -43,7 +43,7 @@ body.theme-light .mobile-sheet-backdrop,
   border-top: 1px solid var(--kb-line-12);
   border-radius: 24px 24px 0 0;
   box-shadow: var(--kb-elev-4, 0 -10px 40px var(--kb-shade-40));
-  z-index: 10051;
+  z-index: 10081;
   flex-direction: column;
   box-sizing: border-box;
   padding: 8px calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal));

@@ -587,3 +587,7 @@ body.theme-oled:not(.theme-light) #videos-window :is(.vset-box, .vapp-menu-sheet
   background: var(--card);
   border-color: var(--kb-line-14);
 }
+body.phone-shell .vapp-dialog {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

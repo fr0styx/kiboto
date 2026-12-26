@@ -37,11 +37,11 @@ export function helpHtml(address) {
     </ul>
     ${
       address
-        ? html`<div class="mus-copy-bar">
+        ? html`<p class="jtv-p">${t('mph.help_server', 'In the player, add this server:')}</p>
+          <div class="mus-copy-bar">
             <button type="button" class="vset-btn is-primary mus-copy-btn" data-mph-copy="${address}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-clipboard-list" /></svg><span>${t('mph.copy_url', 'Copy server URL')}</span></button>
             <code class="jtv-code" translate="no">${address}</code>
-          </div>
-          <p class="jtv-p">${t('mph.help_server', 'In the player, add this server:')} <code class="jtv-code" translate="no">${address}</code></p>`
+          </div>`
         : html`<p class="jtv-p">${t('mph.no_address', 'Navidrome has no port on this NAS yet, so a phone can’t reach it.')}</p>`
     }
     <p class="jtv-p">${t('mph.help_signin', 'Then sign in with your Kiboto name and the player password you chose in My account.')}</p>

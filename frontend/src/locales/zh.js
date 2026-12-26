@@ -22923,10 +22923,6 @@ export default {
   'kibw.paperwork': "文件资料",
   'stm.ph_letters': "跳转到字母",
   "phb.sel_actions": "操作",
-  "cams.close_fs": "退出全屏",
-  "musset.copy_url": "复制服务器地址",
-  "musset.copied_url": "已复制服务器地址",
-  "musset.show_qr": "显示二维码",
   "mph.copy_url": "复制服务器地址",
   "mph.copied_url": "已复制服务器地址",
 };

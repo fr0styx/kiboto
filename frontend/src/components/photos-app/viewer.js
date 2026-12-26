@@ -555,7 +555,9 @@ function createViewer(host, list, start) {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation(); // the viewer closes, not the window
-      if (typing) /** @type {HTMLElement} */ (e.target).blur();
+      const raCancel = /** @type {HTMLElement | null} */ (root.querySelector('.pa-ra-back [data-ra-act="cancel"]'));
+      if (raCancel) raCancel.click();
+      else if (typing) /** @type {HTMLElement} */ (e.target).blur();
       else if (S.info && host.classList.contains('pa-is-tabs')) toggleInfo(false);
       else close();
       return;

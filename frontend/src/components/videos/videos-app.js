@@ -15,6 +15,7 @@ import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { formatBytes } from '../../format.js';
 import { makeDraggable, bringToFront, toggleWindowMaximize } from '../dock.js';
+import { pageBackByButton } from '../page-back.js';
 import { createHome } from './videos-home.js';
 import '../../styles/viewer-lazy.css'; // the player's look (shared with the file viewer)
 import '../../styles/videos-lazy.css';
@@ -127,13 +128,13 @@ function ensureHome() {
   bindWindow(win, 'vappw', DOCK_ID, closeHome);
   makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   // the phone's own Back: show/movie detail or settings go back one step before closing Cinema
-  /** @type {any} */ (win).pageBack = () => {
+  pageBackByButton(win, '[data-vapp-back], [data-vset-back]', () => {
     if (_home && (_home.trail.length > 0 || _home.view === 'settings')) {
       _home.back();
       return true;
     }
     return false;
-  };
+  });
   _home = createHome({
     body: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-body]')),
     heading: /** @type {HTMLElement} */ (win.querySelector('.vapp-heading')),
@@ -177,6 +178,7 @@ export function openVideosApp(/** @type {{settings?: boolean}} */ opts = {}) {
   if (opts.settings) _home?.settings();
   else if (peekPendingAppState(DOCK_ID)) applyPendingAppState(DOCK_ID);
   else if (!alreadyOpen || !_home?.hasContent || _home?.view === 'home') _home?.home();
+  else _home?.syncPhoneHeader?.();
   return win;
 }
 
@@ -201,6 +203,10 @@ function closePlayer(dockId) {
   hide(p.win, dockId, 'close');
   p.win.remove();
   syncPlayerFullscreen(p.win, false);
+  const homeWin = document.getElementById(HOME_ID);
+  if (!_players.size && homeWin?.classList.contains('open')) {
+    _home?.syncPhoneHeader?.();
+  }
 }
 
 function playerWindow(dockId, n, name) {
@@ -238,7 +244,23 @@ function playerWindow(dockId, n, name) {
 
 function onPlayerKey(dockId, e) {
   const p = _players.get(dockId);
-  if (!p || !p.controller) return;
+  if (!p) return;
+  if (e.key === 'Escape') {
+    const openMenu = p.win.querySelector('.kbp-menu');
+    if (openMenu) return;
+    const openInfo = /** @type {HTMLElement | null} */ (p.win.querySelector('.kbp-info:not([hidden])'));
+    if (openInfo) {
+      e.preventDefault();
+      e.stopPropagation();
+      /** @type {HTMLElement | null} */ (p.win.querySelector('#kbp-info-btn'))?.click();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    closePlayer(dockId);
+    return;
+  }
+  if (!p.controller) return;
   const pageKey = e.key === 'PageDown' || e.key === 'PageUp';
   if (pageKey && p.gallery.length > 1) {
     e.preventDefault();

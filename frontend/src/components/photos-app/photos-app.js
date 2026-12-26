@@ -12,6 +12,7 @@ import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
+import { pageBackByButton } from '../page-back.js';
 import { PAGE, coverUrl, photosApi, errorText } from './api.js';
 import {
   asleepNoteHtml,
@@ -240,7 +241,7 @@ function syncPhoneHeader(titleOverride = '') {
   if (!ps?.setHeader) return;
   const inSettings = Boolean(win.querySelector('[data-pa-settings]'));
   const hasDetailBack = Boolean(
-    Array.from(win.querySelectorAll('[data-pa-back], [data-sa-back]')).find(
+    Array.from(win.querySelectorAll('[data-pa-back], [data-sa-back], [data-fa-back], [data-map-back]')).find(
       (el) => !el.closest('[hidden]') && !(/** @type {HTMLButtonElement} */ (el).disabled)
     )
   );
@@ -265,7 +266,7 @@ function syncPhoneHeader(titleOverride = '') {
 
 function hide(/** @type {HTMLElement} */ win, /** @type {string} */ how, fromDock = false) {
   /** @type {any} */ (win)._paViewerClose?.();
-  win.querySelectorAll('.kb-phone-fullscreen').forEach((el) => el.classList.remove('.kb-phone-fullscreen'.slice(1)));
+  win.querySelectorAll('.kb-phone-fullscreen').forEach((el) => el.classList.remove('kb-phone-fullscreen'));
   if (!document.querySelector('.kb-phone-fullscreen')) {
     document.body.classList.remove('kb-phone-fs-open');
   }
@@ -346,7 +347,7 @@ function ensureWindow() {
   makeDraggable(w, w.querySelector('.os-window-header'), DOCK_ID);
   w.addEventListener('mousedown', () => bringToFront(w));
   // the phone's own Back: RAW Adjust -> Info drawer -> Photo Viewer -> Settings -> Collection/Album detail
-  /** @type {any} */ (w).pageBack = () => {
+  pageBackByButton(w, '[data-pa-back], [data-sa-back], [data-fa-back], [data-map-back]', () => {
     const raCancel = /** @type {HTMLElement | null} */ (w.querySelector('.pa-ra-back [data-ra-act="cancel"]'));
     if (raCancel) {
       raCancel.click();
@@ -360,7 +361,7 @@ function ensureWindow() {
       setClose.click();
       return true;
     }
-    const back = Array.from(w.querySelectorAll('[data-pa-back], [data-sa-back]')).find(
+    const back = Array.from(w.querySelectorAll('[data-pa-back], [data-sa-back], [data-fa-back], [data-map-back]')).find(
       (el) => !el.closest('[hidden]') && !(/** @type {HTMLButtonElement} */ (el).disabled)
     );
     if (back) {
@@ -368,7 +369,7 @@ function ensureWindow() {
       return true;
     }
     return false;
-  };
+  });
   return w;
 }
 
@@ -654,6 +655,7 @@ function drawPickBar() {
   bar.hidden = !S.pick;
   if (!S.pick) {
     bar.innerHTML = '';
+    syncPhoneHeader();
     return;
   }
   const n = S.pick.chosen.size;
@@ -672,6 +674,7 @@ function drawPickBar() {
     drawPickBar();
     setView('shared');
   });
+  syncPhoneHeader();
 }
 
 /** Choose photos from the library (the timeline); `done` gets their paths. */
