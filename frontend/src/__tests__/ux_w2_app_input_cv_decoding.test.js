@@ -82,8 +82,9 @@ describe('UX Wave 2 Pod D: scroll content-visibility: auto CSS invariants', () =
     expect(syncCss).toMatch(/\.sy-pair-row\s*\{\s*contain:\s*layout\s+style\s*;/);
 
     const vmCss = readSrc('styles/vm-lazy.css');
-    expect(vmCss).toMatch(/\.vmx-card:has\(\.vmx-menu:not\(\[hidden\]\)\)[^}]*content-visibility:\s*visible/);
-    expect(vmCss).toMatch(/\.vmx-card,\s*\.vmdi-row,\s*\.vmba-row\s*\{\s*contain:\s*layout\s+style\s*;/);
+    expect(vmCss).not.toMatch(/\.vmx-card\s*\{\s*content-visibility:\s*auto/);
+    expect(vmCss).toMatch(/\.vmdi-row:has\(\.vmx-menu:not\(\[hidden\]\)\)[^}]*content-visibility:\s*visible/);
+    expect(vmCss).toMatch(/\.vmdi-row,\s*\.vmba-row\s*\{\s*contain:\s*layout\s+style\s*;/);
 
     // Focus-ring & hover-lift exemptions on docs-lazy.css and papers-lazy.css
     const docsCss = readSrc('styles/docs-lazy.css');
