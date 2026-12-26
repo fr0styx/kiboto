@@ -12,6 +12,7 @@
 import '../styles/mobile-primitives.css';
 import { t } from '../i18n.js';
 import { labelCells, watchSideScroll, watchTableCardsIn } from '../side-scroll.js';
+import { attachSheetSwipe } from '../mobile-sheet.js';
 
 export function prefersReducedMotion() {
   return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -134,6 +135,8 @@ export function attachMobileOverflowBar(toolbarEl, opts = {}) {
   let prevFocus = null;
   /** @type {((e: KeyboardEvent) => void) | null} */
   let onKeyDown = null;
+  /** @type {(() => void) | null} */
+  let detachSwipe = null;
 
   const getControls = () =>
     [...toolbarEl.querySelectorAll(selector)].filter(
@@ -161,6 +164,8 @@ export function attachMobileOverflowBar(toolbarEl, opts = {}) {
 
   const close = ({ restoreFocus = true } = {}) => {
     if (!dialogEl) return;
+    detachSwipe?.();
+    detachSwipe = null;
     const dlg = dialogEl;
     dialogEl = null;
     if (onKeyDown) {
@@ -335,6 +340,11 @@ export function attachMobileOverflowBar(toolbarEl, opts = {}) {
       dlg.classList.add('is-open');
       dlg.setAttribute('open', '');
     }
+    detachSwipe = attachSheetSwipe(sheet, () => close({ restoreFocus: true }), {
+      handles: [handle, head, list],
+      backdrop: fallbackBackdrop,
+      backdropHost: dlg,
+    });
 
     onKeyDown = (e) => {
       if (e.key === 'Escape') {

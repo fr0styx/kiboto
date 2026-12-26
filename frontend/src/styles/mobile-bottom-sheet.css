@@ -41,7 +41,7 @@ body.theme-light .mobile-sheet-backdrop,
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border-top: 1px solid var(--kb-line-12);
-  border-radius: 20px 20px 0 0;
+  border-radius: 24px 24px 0 0;
   box-shadow: var(--kb-elev-4, 0 -10px 40px var(--kb-shade-40));
   z-index: 10051;
   flex-direction: column;
@@ -80,9 +80,9 @@ body.theme-light .mobile-sheet-backdrop,
   user-select: none;
 }
 .sheet-drag-handle {
-  width: 36px;
+  width: 38px;
   height: 4px;
-  border-radius: 2px;
+  border-radius: 999px;
   background: color-mix(in srgb, var(--fg) 30%, transparent);
 }
 body.theme-light .sheet-drag-handle {
@@ -102,6 +102,14 @@ body.theme-light .sheet-cancel-btn {
   border-color: var(--kb-stroke-2);
   color: var(--role-n11);
 }
+body.theme-oled:not(.theme-light) .mobile-sheet-backdrop {
+  background: rgba(var(--kb-scrim-rgb), 0.78);
+}
+body.theme-oled:not(.theme-light) .mobile-bottom-sheet {
+  background: var(--card);
+  border-top-color: var(--kb-line-18);
+  box-shadow: none;
+}
 
 .sheet-header {
   margin-bottom: 10px;
@@ -112,7 +120,7 @@ body.theme-light .sheet-cancel-btn {
   user-select: none;
 }
 .sheet-title {
-  font-size: 15px;
+  font-size: var(--kb-fs-title, 1rem);
   font-weight: 700;
   color: var(--kb-text-strong);
   white-space: nowrap;
@@ -149,10 +157,10 @@ body.theme-light .sheet-cancel-btn {
   padding: 10px 14px;
   background: var(--kb-glaze-4);
   border: 1px solid var(--kb-line-6);
-  border-radius: 10px;
+  border-radius: 14px;
   color: var(--kb-text-bright);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: var(--kb-fs, 0.875rem);
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -160,11 +168,15 @@ body.theme-light .sheet-cancel-btn {
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
   touch-action: manipulation;
 }
-.sheet-action-item:hover,
-.sheet-action-item:focus-visible {
+.sheet-action-item:hover {
   background: var(--kb-glaze-8);
   border-color: var(--lt-r-ffffff29, var(--kb-line-18));
-  outline: none;
+}
+.sheet-action-item:focus-visible,
+.sheet-cancel-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: var(--focus-shadow);
 }
 .sheet-action-item:active {
   transform: scale(0.98);
@@ -183,19 +195,46 @@ body.theme-light .sheet-cancel-btn {
 }
 
 .sheet-action-icon {
-  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--kb-fs-title, 1rem);
   line-height: 1;
   flex-shrink: 0;
-  width: 22px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(var(--brand-rgb), 0.14);
+  color: var(--lt-ink-brand, var(--brand));
   text-align: center;
+}
+.sheet-action-icon .ic {
+  width: 17px;
+  height: 17px;
+  color: inherit;
+}
+.sheet-action-item.destructive .sheet-action-icon {
+  background: var(--kb-danger-bg);
+  color: var(--kb-danger-text, var(--crit));
+}
+.sheet-action-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .sheet-action-label {
   flex: 1 1 auto;
   font-weight: 600;
 }
+.sheet-action-sub {
+  font-size: var(--kb-fs-xs, 0.8125rem);
+  color: var(--kb-text-muted);
+}
 .sheet-action-arrow {
   color: var(--lt-t-ffffff4c, var(--kb-text-muted));
-  font-size: 18px;
+  font-size: var(--kb-fs-lg, 1.125rem);
   line-height: 1;
   flex-shrink: 0;
 }
@@ -212,10 +251,10 @@ body.theme-light .sheet-cancel-btn {
   padding: 10px;
   background: var(--kb-glaze-6);
   border: 1px solid var(--kb-line-10);
-  border-radius: 10px;
+  border-radius: 12px;
   color: var(--kb-text-soft);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--kb-fs-sm, 0.8125rem);
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;

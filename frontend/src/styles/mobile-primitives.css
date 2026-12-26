@@ -96,10 +96,15 @@ body.theme-light:is(.phone-shell, .mobile-mode) .mobile-app-bar > .mp-overflow-t
 
 .mp-overflow-dialog::backdrop {
   background: rgba(var(--kb-scrim-rgb), 0.62);
+  opacity: var(--kb-sheet-backdrop-opacity, 1);
 }
 
 body.theme-light .mp-overflow-dialog::backdrop {
   background: rgba(var(--role-ink-rgb), 0.36);
+}
+
+body.theme-oled:not(.theme-light) .mp-overflow-dialog::backdrop {
+  background: rgba(var(--kb-scrim-rgb), 0.78);
 }
 
 .mp-overflow-backdrop {
@@ -113,6 +118,10 @@ body.theme-light .mp-overflow-backdrop {
   background: rgba(var(--role-ink-rgb), 0.36);
 }
 
+body.theme-oled:not(.theme-light) .mp-overflow-backdrop {
+  background: rgba(var(--kb-scrim-rgb), 0.78);
+}
+
 .mp-overflow-sheet {
   display: flex;
   flex-direction: column;
@@ -120,7 +129,7 @@ body.theme-light .mp-overflow-backdrop {
   max-height: 82dvh;
   box-sizing: border-box;
   padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px;
-  border-radius: 20px 20px 0 0;
+  border-radius: 24px 24px 0 0;
   border-top: 1px solid var(--kb-line-14, var(--c-border));
   background: var(--lt-b-0e1c1ef5, var(--card));
   box-shadow: var(--kb-elev-4, 0 -10px 40px var(--kb-shade-40));
@@ -132,12 +141,19 @@ body.theme-light .mp-overflow-sheet {
   border-top-color: var(--kb-stroke-2, var(--c-border));
 }
 
+body.theme-oled:not(.theme-light) .mp-overflow-sheet {
+  background: var(--card);
+  border-top-color: var(--kb-line-18);
+  box-shadow: none;
+}
+
 .mp-overflow-handle {
-  width: 36px;
+  width: 38px;
   height: 4px;
   margin: 4px auto 10px auto;
   border-radius: 999px;
   background: color-mix(in srgb, var(--fg) 30%, transparent);
+  touch-action: none;
 }
 
 body.theme-light .mp-overflow-handle {
@@ -152,11 +168,12 @@ body.theme-light .mp-overflow-handle {
   padding: 0 4px 10px 4px;
   border-bottom: 1px solid var(--kb-line-10, var(--c-border));
   margin-bottom: 10px;
+  touch-action: none;
 }
 
 .mp-overflow-title {
   margin: 0;
-  font-size: var(--kb-fs-md, 1rem);
+  font-size: var(--kb-fs-title, 1rem);
   font-weight: 600;
   color: var(--kb-text-strong, var(--fg));
 }
@@ -394,7 +411,7 @@ body.theme-light:is(.phone-shell, .mobile-mode) .kb-datatable--mobile-cards > tb
 }
 
 body.theme-light:is(.phone-shell, .mobile-mode) .kb-datatable--mobile-cards > tbody > tr > td[data-label]::before {
-  color: var(--role-n8, var(--muted));
+  color: var(--role-n9, var(--muted));
 }
 
 /* ---------- 6. Floating A-Z Touch-Scrub Bubble (Contacts) ---------- */
