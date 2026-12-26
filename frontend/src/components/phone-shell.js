@@ -622,7 +622,12 @@ export function isRootTabPage(page) {
       .trim();
     return !folder;
   }
-  if (page.id === 'kib-window') return !page.classList.contains('is-settings');
+  if (page.id === 'kib-window')
+    return (
+      !page.classList.contains('is-settings') &&
+      !page.classList.contains('is-find') &&
+      !page.classList.contains('is-paper')
+    );
   if (page.id === 'management-window') {
     if (page.classList.contains('is-hub')) return true;
     const hubView = /** @type {HTMLElement | null} */ (page.querySelector('#management-hub-view'));
@@ -1235,6 +1240,9 @@ function sync() {
   }
 
   if (wasPageOpen !== Boolean(page)) document.body.classList.toggle('phone-page-open', Boolean(page));
+  if (!page || !page.matches('.file-manager-window')) {
+    document.body.classList.remove('phone-selection-mode');
+  }
   const launcherEl = document.getElementById('phone-launcher');
   const shouldScrollBorder = !page && Boolean(launcherEl && launcherEl.scrollTop > 4);
   if (document.body.classList.contains('phone-bar-scrolled') !== shouldScrollBorder) {

@@ -271,7 +271,7 @@ function groupName(g) {
 
 function azHtml(items) {
   return byLetter(items, getLanguage()).map(
-    ([letter, list]) => html`<h3 class="phone-all-letter">
+    ([letter, list]) => html`<h3 class="phone-all-letter phone-all-h3">
         <button type="button" class="phone-all-lbtn" data-letter="${letter}" aria-haspopup="dialog" aria-label="${t('stm.ph_letter', '{letter}: go to another letter', { letter })}">${letter}</button>
       </h3>
       ${listHtml(list, letter)}`
@@ -297,7 +297,7 @@ function hiddenNote() {
 
 function canOpenDiscover(user) {
   if (!user || !_ctx?.canOpen) return false;
-  return Boolean(_ctx.canOpen('containers', user));
+  return Boolean(_ctx.canOpen('apps/catalog', user));
 }
 
 function segHtml(user) {
@@ -492,6 +492,8 @@ function mountScrubRail(compact, items) {
   host.appendChild(rail);
   _page?.classList.add('has-scrub-rail');
   _stopScrubRail = attachTouchScrubRail(rail, {
+    itemSelector: '.mp-scrub-letter',
+    letterAttr: 'data-letter',
     onSelect: (letter) => goToLetter(letter, false),
   });
 }

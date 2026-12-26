@@ -64,7 +64,7 @@ export function wherePath(dir) {
 }
 
 /** Where a click on "/" goes when the server does not show "/" itself. */
-function rootTarget(path) {
+export function rootTarget(path) {
   const roots = /** @type {any} */ (window)._fmRoots;
   if (path !== '/' || (Array.isArray(roots) && roots.includes('/'))) return path;
   return Array.isArray(roots) && roots.includes('/mnt') ? '/mnt' : fmHome();

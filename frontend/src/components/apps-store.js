@@ -164,6 +164,18 @@ export function showTab(win, tab) {
     if (panel) panel.hidden = id !== tab;
   }
   if (tab === 'discover' && !_pageId) showList(win);
+  if (document.body.classList.contains('phone-shell')) {
+    const pageId = win.id || 'containers-manager-window';
+    if (tab === 'settings') {
+      /** @type {any} */ (globalThis).kibotoPhoneShell?.setHeader?.({
+        pageId,
+        title: t('aps.tab_settings', 'Settings'),
+        onBack: () => stepBack(win) || goTab(win, 'installed'),
+      });
+    } else if (!_pageId) {
+      /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(pageId);
+    }
+  }
   return true;
 }
 

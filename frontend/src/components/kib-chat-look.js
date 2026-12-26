@@ -188,6 +188,7 @@ export async function markPin(win) {
   }
   const title = win.querySelector('[data-kibw-title]');
   if (title) title.textContent = chat?.id ? m.shownTitle(chat.title) : '';
+  KibotoEventBus.emit?.('kib:title-updated', { title: title?.textContent || '' });
 }
 
 /** Pins or unpins the open chat. */

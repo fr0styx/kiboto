@@ -109,7 +109,7 @@
 .phone-all-chip[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--brand) 42%, transparent);
   background: color-mix(in srgb, var(--brand) 16%, transparent);
-  color: var(--kb-text-accent, var(--brand));
+  color: var(--kb-text-accent);
 }
 .phone-all.has-scrub-rail .phone-all-home {
   padding-inline-end: 26px;

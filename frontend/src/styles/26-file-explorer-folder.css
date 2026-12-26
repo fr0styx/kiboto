@@ -50,7 +50,7 @@ body.theme-oled:not(.theme-light).phone-shell .fm-selection-bar {
 }
 body.phone-shell .fm-selection-bar .fm-sel-acts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   flex: 1 1 auto;
   gap: 4px;
 }

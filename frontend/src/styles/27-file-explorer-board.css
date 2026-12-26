@@ -741,20 +741,18 @@ body.phone-shell .fmbin-phone-ret {
   color: var(--muted);
   font-size: var(--kb-fs-xs);
 }
-body.phone-shell .fmbin-side,
 body.phone-shell .fm-bin-win .fm-head .fmbin-empty {
   display: none;
 }
 body.phone-shell .fmbin-row {
   grid-template-columns: auto 34px minmax(0, 1fr) auto;
-  row-gap: 2px;
+  row-gap: 4px;
   padding: 10px 8px;
   cursor: pointer;
 }
 body.phone-shell .fmbin-was,
 body.phone-shell .fmbin-who,
-body.phone-shell .fmbin-sub,
-body.phone-shell .fmbin-act {
+body.phone-shell .fmbin-sub {
   display: none;
 }
 body.phone-shell .fmbin-phone-prov {
@@ -766,14 +764,19 @@ body.phone-shell .fmbin-phone-prov {
   white-space: nowrap;
 }
 body.phone-shell .fmbin-goes {
-  grid-column: 4;
-  grid-row: 1 / span 2;
-  justify-self: end;
-  padding: 3px 8px;
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: start;
+  padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--kb-line-10);
   background: var(--kb-glaze-5);
   white-space: nowrap;
+}
+body.phone-shell .fmbin-act {
+  grid-column: 4;
+  grid-row: 1 / span 2;
+  align-self: center;
 }
 body.phone-shell .fmbin-goes.is-urgent {
   border-color: color-mix(in srgb, var(--warn) 42%, transparent);
@@ -797,17 +800,26 @@ body.phone-shell .fmbin-sel.has-sel :is(.fmbin-ck, .fmbin-sel-words) {
   display: none;
 }
 body.phone-shell .fmbin-sel.has-sel .fmbin-sel-acts {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  display: flex;
   flex: 1 1 auto;
+  min-width: 0;
   gap: 8px;
   align-items: center;
 }
 body.phone-shell .fmbin-sel.has-sel .fmbin-primary,
 body.phone-shell .fmbin-sel.has-sel .fmbin-danger {
+  flex: 1 1 0;
+  min-width: 0;
   justify-content: center;
   min-height: 44px;
+  padding: 0 10px;
   border-radius: 999px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.phone-shell .fmbin-sel.has-sel .fmbin-x {
+  flex: 0 0 auto;
 }
 body.phone-shell .fmbin-sel.has-sel .fmbin-sel-n {
   display: inline;

@@ -90,7 +90,8 @@ import { actionList, flatList } from './fm-menu-list.js';
 import { openFileInApp, primaryAppForFile } from './fm-file-apps.js';
 import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-sizes.js';
 import { cloudDeleteText } from './fm-cloud.js';
-import { closeCrumbMenu, crumbParts, folderLabel, renderCrumbs, wherePath } from './fm-breadcrumbs.js';
+import { shownFolderName } from './file-kind.js';
+import { closeCrumbMenu, crumbParts, folderLabel, renderCrumbs, rootTarget, wherePath } from './fm-breadcrumbs.js';
 import { noMatchBox } from './fm-no-match.js';
 import { leaveHome, markChosen, redrawHome, showHome } from './fm-home.js';
 import { emptyFolderBox, loadingSoon } from './fm-states.js';
@@ -1597,15 +1598,19 @@ export class FileManagerWindow {
         subtitle: t('mgmt.sidebar_files', 'Files'),
         onClick: () => this.goHome(),
       },
-      ...parts.map((part, idx) => ({
-        id: `fm-path-${idx}`,
-        iconHref: idx === parts.length - 1 ? '/zi-sprite.svg#zi-folder-open' : '/zi-sprite.svg#zi-folder',
-        label: part.name,
-        subtitle: idx === parts.length - 1 ? t('fm.current_folder', 'Current folder') : part.path,
-        onClick: () => {
-          if (part.path && part.path !== this.currentPath) this.loadPath(part.path);
-        },
-      })),
+      ...parts.map((part, idx) => {
+        const target = rootTarget(part.path);
+        const label = shownFolderName(part.name);
+        return {
+          id: `fm-path-${idx}`,
+          iconHref: idx === parts.length - 1 ? '/zi-sprite.svg#zi-folder-open' : '/zi-sprite.svg#zi-folder',
+          label,
+          subtitle: idx === parts.length - 1 ? t('fm.current_folder', 'Current folder') : wherePath(target),
+          onClick: () => {
+            if (target && target !== this.currentPath) this.loadPath(target);
+          },
+        };
+      }),
     ];
     showBottomSheet({
       title: t('fm.jump_folder', 'Jump to folder'),

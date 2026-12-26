@@ -134,7 +134,8 @@
 /* a phone (KibPhone board): a row with My chats, Kib and the chat's title, New chat and the settings;
    no tabs (Find photos and files is in My chats); My chats covers the chat while it is open */
 body.phone-shell .kibw-top { display: none; }
-body.phone-shell .kibw-phone-top { display: none; }
+body.phone-shell .kibw-phone-top,
+body.phone-shell #kib-settings [data-kibw="back"] { display: none; }
 body.phone-shell .kibw-phone-top .kibw-ico { width: 44px; height: 44px; border-radius: 50%; border-color: transparent; background: var(--kb-glaze-8); }
 .kibw-phone-name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .kibw-phone-kib { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-title, 22px); font-weight: 800; color: var(--kb-text-strong); }

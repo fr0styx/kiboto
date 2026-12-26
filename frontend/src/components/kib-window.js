@@ -88,44 +88,44 @@ export async function openKibMoreSheet(win = document.getElementById(WIN_ID)) {
         iconHref: '/zi-sprite.svg#zi-pencil',
         label: t('mgmt.wallpaper_rename', 'Rename'),
         onClick: () => void lookMod?.runMenu?.('rename'),
+      },
+      {
+        id: 'kib-more-md',
+        iconHref: '/zi-sprite.svg#zi-download',
+        label: t('ai.export_md', 'Export as Markdown (.md)'),
+        onClick: () => void lookMod?.runMenu?.('md'),
+      },
+      {
+        id: 'kib-more-json',
+        iconHref: '/zi-sprite.svg#zi-file-text',
+        label: t('ai.export_json', 'Export as JSON (.json)'),
+        onClick: () => void lookMod?.runMenu?.('json'),
       }
     );
   }
-  items.push(
-    {
-      id: 'kib-more-md',
-      iconHref: '/zi-sprite.svg#zi-download',
-      label: t('ai.export_md', 'Export as Markdown (.md)'),
-      onClick: () => void lookMod?.runMenu?.('md'),
-    },
-    {
-      id: 'kib-more-json',
-      iconHref: '/zi-sprite.svg#zi-file-text',
-      label: t('ai.export_json', 'Export as JSON (.json)'),
-      onClick: () => void lookMod?.runMenu?.('json'),
-    },
-    {
-      id: 'kib-more-settings',
-      iconHref: '/zi-sprite.svg#zi-sliders-horizontal',
-      label: t('kibw.customize', 'Customize Kib'),
-      onClick: () => void showKibSettings(),
-    },
-    {
-      id: 'kib-more-clear',
-      iconHref: '/zi-sprite.svg#zi-brush-cleaning',
-      label: t('ai.chat_clear_btn', 'Clear chat'),
-      destructive: true,
-      onClick: () => void lookMod?.runMenu?.('clear'),
-    }
-  );
+  items.push({
+    id: 'kib-more-settings',
+    iconHref: '/zi-sprite.svg#zi-sliders-horizontal',
+    label: t('kibw.customize', 'Customize Kib'),
+    onClick: () => void showKibSettings(),
+  });
   if (hasChat) {
-    items.push({
-      id: 'kib-more-delete',
-      iconHref: '/zi-sprite.svg#zi-trash-2',
-      label: t('kibc.delete_chat', 'Delete this chat'),
-      destructive: true,
-      onClick: () => void lookMod?.runMenu?.('delete'),
-    });
+    items.push(
+      {
+        id: 'kib-more-clear',
+        iconHref: '/zi-sprite.svg#zi-brush-cleaning',
+        label: t('ai.chat_clear_btn', 'Clear chat'),
+        destructive: true,
+        onClick: () => void lookMod?.runMenu?.('clear'),
+      },
+      {
+        id: 'kib-more-delete',
+        iconHref: '/zi-sprite.svg#zi-trash-2',
+        label: t('kibc.delete_chat', 'Delete this chat'),
+        destructive: true,
+        onClick: () => void lookMod?.runMenu?.('delete'),
+      }
+    );
   }
   openMobileSheet({ title, items });
 }
@@ -637,6 +637,9 @@ KibotoEventBus.on?.('kib:chat', (payload) => {
     if (titleEl && typeof payload?.title === 'string') titleEl.textContent = payload.title;
     syncKibPhoneHeader(win);
   }
+});
+KibotoEventBus.on?.('kib:title-updated', () => {
+  syncKibPhoneHeader();
 });
 
 setStateHooks('kib', {

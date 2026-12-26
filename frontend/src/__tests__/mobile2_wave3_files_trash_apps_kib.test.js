@@ -79,6 +79,9 @@ const { openKibWindow, openKibMoreSheet, showKibPane, syncKibPhoneHeader } =
 const { APPS, APP_GROUPS } = await import('../app-registry.js');
 const { canOpen, hasScope } = await import('../route-access.js');
 const { KibotoEventBus } = await import('../event-bus.js');
+const { markPin } = await import('../components/kib-chat-look.js');
+const { APP_VIEW_OPENERS } = await import('../components/dock/app-view-openers.js');
+const { openAppSettings, closeAppSettings } = await import('../components/apps-app-settings.js');
 
 function mountPhoneDom() {
   document.body.className = '';
@@ -415,8 +418,166 @@ describe('Wave 3D: Kib zero keyboard ambush, single header & restored chat actio
     expect(focusSpy).toHaveBeenCalledTimes(1);
 
     const kibCss = readCss('kib-window.css');
-    expect(kibCss).toContain('body.phone-shell .kibw-phone-top { display: none; }');
+    expect(kibCss).toMatch(
+      /body\.phone-shell \.kibw-phone-top,[\s\S]*#kib-settings \[data-kibw="back"\]\s*\{\s*display:\s*none;/
+    );
     expect(kibCss).toContain('body.theme-oled:not(.theme-light).phone-shell .kib-window');
     expect(kibCss).toContain('body.theme-light.phone-shell .kib-window');
+  });
+});
+
+describe('Wave 3 Adversarial Review Regressions (Blockers 1–4 & Medium fixes)', () => {
+  it('Blocker 1: hides My apps | Discover segmented control for kid and guest roles via real canOpen', () => {
+    const launcher = document.getElementById('phone-launcher');
+    for (const role of [
+      { id: 'u-kid', role_id: 'kid', display_name: 'Kid', scopes: ['shares:read'], ai: { chat: false } },
+      { id: 'u-guest', role_id: 'guest', display_name: 'Guest', scopes: ['shares:read'], ai: { chat: false } },
+      { id: 'u-mem', role_id: 'share_user', display_name: 'Member', scopes: ['shares:read'], ai: { chat: true } },
+    ]) {
+      resetPhoneApps();
+      showPhoneApps(launcher, {
+        apps: APPS,
+        views: [],
+        aliases: [],
+        groups: APP_GROUPS,
+        user: () => role,
+        canOpen,
+        hasScope,
+        hasLcd: () => false,
+        open: vi.fn(),
+      });
+      expect(document.querySelector('[data-phone-apps-seg="discover"]')).toBeNull();
+    }
+  });
+
+  it('Blocker 2: APP_VIEW_OPENERS.containers.discover opens Containers Manager directly on catalog view', () => {
+    const openSpy = vi.fn();
+    /** @type {any} */ (window).openContainersManager = openSpy;
+    try {
+      APP_VIEW_OPENERS.containers.discover();
+      expect(openSpy).toHaveBeenCalledWith({ view: 'catalog' });
+    } finally {
+      delete (/** @type {any} */ (window).openContainersManager);
+    }
+  });
+
+  it('Blocker 3: touch scrub rail matches .mp-scrub-letter + data-letter and navigates on pointerdown/pointermove', () => {
+    const launcher = document.getElementById('phone-launcher');
+    const admin = { id: 'u1', role_id: 'share_user', display_name: 'Alex', scopes: ['*'], ai: { chat: true } };
+    const manyApps = [
+      ...APPS,
+      ...Array.from({ length: 18 }, (_, i) => ({
+        id: `scrub-${i}`,
+        route: 'files',
+        icon: '#i-grid',
+        group: 'tools',
+        title: () => `${String.fromCharCode(65 + (i % 26))} Scrub App ${i}`,
+      })),
+    ];
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    showPhoneApps(launcher, {
+      apps: manyApps,
+      views: [],
+      aliases: [],
+      groups: APP_GROUPS,
+      user: () => admin,
+      canOpen,
+      hasScope,
+      hasLcd: () => false,
+      open: vi.fn(),
+    });
+
+    const rail = /** @type {HTMLElement | null} */ (document.querySelector('.phone-all-scrub'));
+    expect(rail).not.toBeNull();
+    const btns = Array.from(rail?.querySelectorAll('.mp-scrub-letter') || []);
+    expect(btns.length).toBeGreaterThan(2);
+
+    rail.getBoundingClientRect = () => ({
+      top: 100,
+      bottom: 300,
+      height: 200,
+      left: 360,
+      right: 390,
+      width: 30,
+      x: 360,
+      y: 100,
+      toJSON: () => ({}),
+    });
+    btns.forEach((b, i) => {
+      b.getBoundingClientRect = () => ({
+        top: 100 + i * 10,
+        bottom: 110 + i * 10,
+        height: 10,
+        left: 360,
+        right: 390,
+        width: 30,
+        x: 360,
+        y: 100 + i * 10,
+        toJSON: () => ({}),
+      });
+    });
+
+    const targetLetter = btns[2].getAttribute('data-letter');
+    const heading = document.querySelector(`.phone-all-lbtn[data-letter="${targetLetter}"]`)?.closest('h3');
+    const scrollSpy = vi.fn();
+    if (heading) heading.scrollIntoView = scrollSpy;
+
+    const down = new Event('pointerdown', { bubbles: true });
+    Object.defineProperty(down, 'clientY', { value: 125 });
+    Object.defineProperty(down, 'pointerId', { value: 1 });
+    rail.dispatchEvent(down);
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('Blocker 4 & Medium 9: async markPin chat title update syncs #phone-page-title and empty chats omit Export/Clear', async () => {
+    const chatPane = document.createElement('div');
+    chatPane.id = 'mgmt-pane-ai-chat';
+    chatPane.innerHTML = `<textarea id="ai-chat-input"></textarea><button id="btn-ai-chat-send"></button>`;
+    const ragPane = document.createElement('div');
+    ragPane.id = 'mgmt-pane-ai-rag';
+    ragPane.innerHTML = `<input id="ai-rag-query-input" /><button id="btn-ai-rag-ask"></button>`;
+    document.body.append(chatPane, ragPane);
+
+    const win = await openKibWindow('mgmt-pane-ai-chat');
+    aiSpies.activeChat.mockReturnValue({ id: 'conv-99', title: 'Renamed Porto Trip', pinned: true });
+    KibotoEventBus.emit('kib:chat', { id: 'conv-99' });
+    await markPin(win);
+    expect(document.getElementById('phone-page-title')?.textContent).toBe('Renamed Porto Trip');
+
+    aiSpies.activeChat.mockReturnValue(null);
+    openedSheets.length = 0;
+    await openKibMoreSheet(win);
+    expect(openedSheets[0].items.map((i) => i.id)).toEqual(['kib-more-find', 'kib-more-settings']);
+
+    aiSpies.activeChat.mockReturnValue({ id: 'conv-42', title: 'Lasagne for 8', pinned: false });
+  });
+
+  it('Medium 8 & 10: Kib isRootTabPage checks is-find/is-paper, Kib Settings back hidden, and App Settings syncs header', () => {
+    const kibWin = document.createElement('div');
+    kibWin.id = 'kib-window';
+    kibWin.className = 'os-window kib-window open is-find';
+    expect(phoneShell.isRootTabPage(kibWin)).toBe(false);
+    kibWin.classList.remove('is-find');
+    kibWin.classList.add('is-paper');
+    expect(phoneShell.isRootTabPage(kibWin)).toBe(false);
+    kibWin.classList.remove('is-paper');
+    expect(phoneShell.isRootTabPage(kibWin)).toBe(true);
+
+    expect(readCss('kib-window.css')).toContain('body.phone-shell #kib-settings [data-kibw="back"]');
+    expect(readCss('26-file-explorer-folder.css')).toContain('repeat(auto-fit, minmax(0, 1fr))');
+    expect(readCss('27-file-explorer-board.css')).toContain('flex: 1 1 0;');
+
+    const win = document.createElement('div');
+    win.id = 'containers-manager-window';
+    win.className = 'os-window open';
+    win.style.display = 'flex';
+    win.innerHTML = `<div id="aps-installed"><div id="aps-appset" hidden></div></div>`;
+    document.body.appendChild(win);
+
+    openAppSettings(win, { name: 'Immich' }, { state: 'Running', canManage: true, items: [] });
+    expect(document.getElementById('phone-page-title')?.textContent).toBe('Immich');
+    expect(document.getElementById('phone-back')?.hidden).toBe(false);
+    closeAppSettings();
+    expect(document.getElementById('phone-page-title')?.textContent).not.toBe('Immich');
   });
 });

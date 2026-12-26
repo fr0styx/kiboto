@@ -101,7 +101,9 @@ describe('Storage Routing, File Manager Solid Styling, and Stack Inspector Eleva
       expect(cssContent).toContain('#stack-picker-overlay');
       expect(cssContent).toMatch(/#stack-inspector-overlay[\s\S]*?z-index:\s*10030\s*!important/);
       expect(cssContent).toContain('#stack-inspector-overlay .stack-inspector-window');
-      expect(cssContent).toMatch(/background: (?:var\(--lt-b-0e1b1dff, )?#0e1b1d\)? !important/);
+      expect(cssContent).toMatch(
+        /#stack-inspector-overlay \.stack-inspector-window,[\s\S]*?background:\s*var\(--card\)/
+      );
     });
 
     it('openStackModal properly removes display:none, removes window-minimized, adds open, and calls bringToFront', async () => {

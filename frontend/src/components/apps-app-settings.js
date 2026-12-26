@@ -123,6 +123,7 @@ export function closeAppSettings() {
     box.textContent = '';
   }
   win.querySelector('#aps-installed')?.classList.remove('aps-appset-on');
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(win.id || 'containers-manager-window');
   onBack?.();
   return true;
 }
@@ -211,7 +212,16 @@ export function openAppSettings(win, row, opts) {
     })
   );
   box.hidden = false;
-  if (!opts.box) win.querySelector('#aps-installed')?.classList.add('aps-appset-on');
+  if (!opts.box) {
+    win.querySelector('#aps-installed')?.classList.add('aps-appset-on');
+    if (document.body.classList.contains('phone-shell')) {
+      /** @type {any} */ (globalThis).kibotoPhoneShell?.setHeader?.({
+        pageId: win.id || 'containers-manager-window',
+        title: row?.name || t('aps.tab_settings', 'Settings'),
+        onBack: () => closeAppSettings(),
+      });
+    }
+  }
   if (!box.dataset.bound) {
     box.dataset.bound = '1';
     box.addEventListener('click', (e) => {
