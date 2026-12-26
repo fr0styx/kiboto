@@ -161,8 +161,7 @@ describe('PR 3 — Theme token cache, True Black OLED & index.html pre-boot', ()
     document.body.style.setProperty('--role-n1-rgb', '243, 244, 246');
 
     applyLook({ theme: 'fjord', mode: 'dark', trueBlack: true, accent: '#2288ff' });
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(localStorage.getItem(SHELL_TOKENS_KEY)).not.toBeNull());
 
     const saved = JSON.parse(localStorage.getItem(SHELL_TOKENS_KEY));
     expect(saved.dark).toBe(true);
@@ -177,6 +176,7 @@ describe('PR 3 — Theme token cache, True Black OLED & index.html pre-boot', ()
 
     // Light mode forces trueBlack=false
     applyLook({ theme: 'lagoon', mode: 'light', trueBlack: true });
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(SHELL_TOKENS_KEY) || '{}').dark).toBe(false));
     const lightSaved = JSON.parse(localStorage.getItem(SHELL_TOKENS_KEY));
     expect(lightSaved.dark).toBe(false);
     expect(lightSaved.trueBlack).toBe(false);

@@ -144,17 +144,49 @@ input[type="range"].tz-range-slider::-moz-range-thumb {
   display: none;
   flex-direction: column;
   gap: 2px;
-  animation: contextMenuFadeIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 
-@keyframes contextMenuFadeIn {
-  from {
+@starting-style {
+  .desktop-context-menu {
     opacity: 0;
-    transform: scale(0.95) translateY(-4px);
+    transform: translate3d(0, -4px, 0) scale(0.96);
   }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
+}
+
+#desktop-context-menu,
+#widget-context-menu {
+  opacity: 0;
+  transform: translate3d(0, -4px, 0) scale(0.96);
+  transition:
+    opacity var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    display var(--kb-dur-pop, 150ms) allow-discrete;
+}
+
+#desktop-context-menu[aria-hidden="false"],
+#widget-context-menu[aria-hidden="false"] {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  #desktop-context-menu[aria-hidden="false"],
+  #widget-context-menu[aria-hidden="false"] {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-context-menu,
+  #desktop-context-menu,
+  #widget-context-menu {
+    transition: none;
   }
 }
 

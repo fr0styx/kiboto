@@ -149,9 +149,53 @@ const FOAM = Array.from({ length: 170 }, (_, i) => ({
   size: 0.32 + 0.76 * hash01(i * 3 + 3),
 }));
 
+const GLOW_SPRITE_SIZE = 64;
+
+/** Pre-bakes a reusable 64x64 offscreen radial glow sprite so frames blit instead of allocating gradients. */
+function bakeGlowSprite(stops) {
+  if (typeof document === 'undefined') return null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = GLOW_SPRITE_SIZE;
+    c.height = GLOW_SPRITE_SIZE;
+    const sctx = c.getContext('2d');
+    if (!sctx || typeof sctx.createRadialGradient !== 'function') return null;
+    const half = GLOW_SPRITE_SIZE / 2;
+    const grad = sctx.createRadialGradient(half, half, 0, half, half, half);
+    for (const [offset, color] of stops) grad.addColorStop(offset, color);
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, GLOW_SPRITE_SIZE, GLOW_SPRITE_SIZE);
+    return c;
+  } catch {
+    return null;
+  }
+}
+
+function getBioGlowSprite(pal) {
+  if (pal._bioSprite !== undefined) return pal._bioSprite;
+  pal._bioSprite = bakeGlowSprite([
+    [0, rgbStr(pal.waveA, 0.36)],
+    [0.52, rgbStr(pal.waveB, 0.22)],
+    [1, rgbStr(pal.waveB, 0)],
+  ]);
+  return pal._bioSprite;
+}
+
+function getCarinaHaloSprite(pal) {
+  if (pal._carinaHaloSprite !== undefined) return pal._carinaHaloSprite;
+  pal._carinaHaloSprite = bakeGlowSprite([
+    [0, rgbStr(pal.star, 0.78)],
+    [0.18, rgbStr(pal.rim, 0.36)],
+    [1, rgbStr(pal.rim, 0)],
+  ]);
+  return pal._carinaHaloSprite;
+}
+
 // The white water curves around the headland. Use local pools of light
 // within the water, never a wash clipped across the middle of the image.
 function drawBioTide(ctx, w, h, t, pal) {
+  const canBlit = typeof ctx.drawImage === 'function';
+  const glowSprite = canBlit ? getBioGlowSprite(pal) : null;
   for (let band = 0; band < 3; band++) {
     const v = (t / 10 + band / 3) % 1;
     const fade = Math.sin(v * Math.PI) ** 2;
@@ -162,14 +206,20 @@ function drawBioTide(ctx, w, h, t, pal) {
       const cx = x * w,
         cy = crest(x) * h;
       const r = (0.035 + 0.01 * Math.cos(i * 2.4 + t * 0.45)) * w;
-      const strength = fade * (0.7 + 0.3 * Math.sin(i * 0.8 + t * 1.1)) * (1 - 1.6 * x);
-      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-      glow.addColorStop(0, rgbStr(pal.waveA, 0.36 * strength));
-      glow.addColorStop(0.52, rgbStr(pal.waveB, 0.22 * strength));
-      glow.addColorStop(1, rgbStr(pal.waveB, 0));
-      ctx.fillStyle = glow;
-      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      const strength = Math.max(0, Math.min(1, fade * (0.7 + 0.3 * Math.sin(i * 0.8 + t * 1.1)) * (1 - 1.6 * x)));
+      if (glowSprite) {
+        ctx.globalAlpha = strength;
+        ctx.drawImage(glowSprite, cx - r, cy - r, r * 2, r * 2);
+      } else {
+        const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        glow.addColorStop(0, rgbStr(pal.waveA, 0.36 * strength));
+        glow.addColorStop(0.52, rgbStr(pal.waveB, 0.22 * strength));
+        glow.addColorStop(1, rgbStr(pal.waveB, 0));
+        ctx.fillStyle = glow;
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      }
     }
+    if (glowSprite) ctx.globalAlpha = 1;
     ctx.fillStyle = rgbStr(pal.mote, 0.86 * fade);
     ctx.beginPath();
     for (const p of FOAM) {
@@ -210,18 +260,25 @@ function drawCarinaDrift(ctx, w, h, t, pal) {
   gas.addColorStop(1, rgbStr(pal.nebA, 0));
   ctx.fillStyle = gas;
   ctx.fillRect(0, 0, w, h);
+  const haloSprite = typeof ctx.drawImage === 'function' ? getCarinaHaloSprite(pal) : null;
   CARINA_STARS.forEach(([x, y], i) => {
     const pulse = 0.5 + 0.5 * Math.sin(t * (1.3 + i * 0.031) + i * 3.7);
     const cx = w * x,
       cy = h * y;
     const r = w * (0.012 + 0.019 * pulse);
-    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    halo.addColorStop(0, rgbStr(pal.star, 0.78 * pulse));
-    halo.addColorStop(0.18, rgbStr(pal.rim, 0.36 * pulse));
-    halo.addColorStop(1, rgbStr(pal.rim, 0));
-    ctx.fillStyle = halo;
-    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    if (haloSprite) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, pulse));
+      ctx.drawImage(haloSprite, cx - r, cy - r, r * 2, r * 2);
+    } else {
+      const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      halo.addColorStop(0, rgbStr(pal.star, 0.78 * pulse));
+      halo.addColorStop(0.18, rgbStr(pal.rim, 0.36 * pulse));
+      halo.addColorStop(1, rgbStr(pal.rim, 0));
+      ctx.fillStyle = halo;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
   });
+  if (haloSprite) ctx.globalAlpha = 1;
   // A thin foreground dust field has a separate drift speed at each depth.
   for (let i = 1; i <= 85; i++) {
     const depth = hash01(i * 11);
@@ -382,6 +439,7 @@ export function shouldPauseLiveWallpaper(opts = {}) {
   if (document.hidden) return true;
   if (prefersReducedMotion()) return true;
   if (document.body?.classList.contains('phone-shell') || document.body?.classList.contains('lcd-direct')) return true;
+  if (document.body?.classList.contains('kb-window-interacting')) return true;
   if (readWallpaperMotion() === 'still') return true;
   if (opts.preview) return !isPreviewVisible(opts.host);
   return isDesktopOccluded();
@@ -560,6 +618,7 @@ const OCCLUDER_SELECTOR =
 const LIFECYCLE_EVENTS = [
   'window:open',
   'window:state-changed',
+  'window:interact',
   'app:open',
   'app:launched',
   'auth:locked',

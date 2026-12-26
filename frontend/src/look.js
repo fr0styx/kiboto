@@ -79,6 +79,111 @@ const PAINTED_KEY = 'kiboto_look_painted';
 export const SHELL_TOKENS_KEY = 'kiboto_shell_tokens_v1'; // gitleaks:allow (a storage key name)
 const SHELL_TOKEN_NAMES = '--win-tint --card-hi --accent-rgb --track --fg --role-n0-rgb --role-n1-rgb'.split(' ');
 let _applySeq = 0;
+let _switchRaf1 = 0;
+let _switchRaf2 = 0;
+let _persistRaf = 0;
+let _persistIdle = 0;
+/** @type {(() => void) | null} */
+let _pendingPersistFn = null;
+const _pagehideWins = new WeakSet();
+
+function _flushPendingPersist() {
+  const fn = _pendingPersistFn;
+  if (!fn) return;
+  _cancelPersistShellTokens(typeof window === 'undefined' ? null : window);
+  fn();
+}
+
+function _ensurePagehideFlush(win) {
+  if (!win || typeof win.addEventListener !== 'function' || _pagehideWins.has(win)) return;
+  _pagehideWins.add(win);
+  win.addEventListener('pagehide', _flushPendingPersist);
+}
+
+function _cancelSwitchRelease(win) {
+  const cRaf = win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+  if (_switchRaf1) {
+    cRaf?.(_switchRaf1);
+    _switchRaf1 = 0;
+  }
+  if (_switchRaf2) {
+    cRaf?.(_switchRaf2);
+    _switchRaf2 = 0;
+  }
+}
+
+function _scheduleReleaseThemeSwitch(seq, doc, win) {
+  const root = doc?.documentElement;
+  if (!root) return;
+  _cancelSwitchRelease(win);
+  const raf =
+    win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+  if (!raf) {
+    root.classList.remove('kb-theme-switching');
+    return;
+  }
+  _switchRaf1 = raf(() => {
+    _switchRaf1 = 0;
+    if (seq !== _applySeq) return;
+    _switchRaf2 = raf(() => {
+      _switchRaf2 = 0;
+      if (seq !== _applySeq) return;
+      root.classList.remove('kb-theme-switching');
+    });
+  });
+}
+
+function _cancelPersistShellTokens(win) {
+  _pendingPersistFn = null;
+  if (_persistRaf) {
+    const cRaf =
+      win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+    cRaf?.(_persistRaf);
+    _persistRaf = 0;
+  }
+  if (_persistIdle) {
+    if (typeof win?.cancelIdleCallback === 'function') win.cancelIdleCallback(_persistIdle);
+    else clearTimeout(_persistIdle);
+    _persistIdle = 0;
+  }
+}
+
+function _schedulePersistShellTokens(seq, dark, isOled, doc, win) {
+  _cancelPersistShellTokens(win);
+  const run = () => {
+    _pendingPersistFn = null;
+    _persistRaf = 0;
+    _persistIdle = 0;
+    if (seq !== _applySeq) return;
+    _persistShellTokens(dark, isOled, doc, win);
+  };
+  if (typeof win?.requestIdleCallback === 'function') {
+    _pendingPersistFn = run;
+    _ensurePagehideFlush(win);
+    if (typeof win.requestAnimationFrame === 'function') {
+      _persistRaf = win.requestAnimationFrame(() => {
+        _persistRaf = 0;
+        if (seq !== _applySeq) return;
+        _persistIdle = win.requestIdleCallback(run, { timeout: 500 });
+      });
+    } else {
+      _persistIdle = win.requestIdleCallback(run, { timeout: 500 });
+    }
+    return;
+  }
+  const isJsdom = typeof win?.navigator?.userAgent === 'string' && /jsdom/i.test(win.navigator.userAgent);
+  if (!isJsdom && typeof win?.requestAnimationFrame === 'function') {
+    _pendingPersistFn = run;
+    _ensurePagehideFlush(win);
+    _persistRaf = win.requestAnimationFrame(() => {
+      _persistRaf = 0;
+      if (seq !== _applySeq) return;
+      _persistIdle = /** @type {any} */ (setTimeout(run, 0));
+    });
+    return;
+  }
+  run();
+}
 // a theme's stylesheet loads when it is chosen, not with the first page (first-load budget)
 const SHEETS = {
   lagoon: () => import('./styles/themes/lagoon.css'),
@@ -296,33 +401,50 @@ export function applyLook(
   _applied = { look: l, doc };
   const body = doc?.body;
   if (body) {
-    for (const c of [...body.classList]) if (c.startsWith('kb-theme-')) body.classList.remove(c);
-    const collection = isCollection(l.theme);
-    body.classList.toggle('kb-collection', collection);
-    body.classList.add(`kb-theme-${l.theme}`);
     const seq = ++_applySeq;
-    const isOled = dark && l.trueBlack;
-    const deferLight = !dark && !isLightSheetLoaded(doc);
-    if (!deferLight) body.classList.toggle('theme-light', !dark);
-    body.classList.toggle('theme-oled', isOled);
-    body.classList.toggle('kb-tinted', l.tint > 0);
-    if (l.tint > 0) body.style.setProperty('--kb-tint', String(tintFactor(l)));
-    else body.style.removeProperty('--kb-tint');
-    const pending = [];
-    if (l.theme !== 'lagoon' || l.tint > 0) pending.push(SHEETS[l.theme]().catch(() => null));
-    if (collection) pending.push(import('./styles/collections-lazy.css').catch(() => null));
-    if (!dark) pending.push(ensureLightSheet(doc));
-    if (!pending.length) _clearPrebootTokens(doc, false);
-    // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
-    paintAccent(l.accent, dark, doc);
-    _persistShellTokens(dark, isOled, doc, win);
-    if (pending.length) {
-      Promise.all(pending).then(() => {
-        if (seq !== _applySeq) return;
-        if (deferLight) body.classList.add('theme-light');
+    _cancelSwitchRelease(win);
+    _cancelPersistShellTokens(win);
+    let releaseScheduled = false;
+    doc?.documentElement?.classList?.add('kb-theme-switching');
+    try {
+      for (const c of [...body.classList]) if (c.startsWith('kb-theme-')) body.classList.remove(c);
+      const collection = isCollection(l.theme);
+      body.classList.toggle('kb-collection', collection);
+      body.classList.add(`kb-theme-${l.theme}`);
+      const isOled = dark && l.trueBlack;
+      const deferLight = !dark && !isLightSheetLoaded(doc);
+      if (!deferLight) body.classList.toggle('theme-light', !dark);
+      body.classList.toggle('theme-oled', isOled);
+      body.classList.toggle('kb-tinted', l.tint > 0);
+      if (l.tint > 0) body.style.setProperty('--kb-tint', String(tintFactor(l)));
+      else body.style.removeProperty('--kb-tint');
+      const pending = [];
+      if (l.theme !== 'lagoon' || l.tint > 0) pending.push(SHEETS[l.theme]().catch(() => null));
+      if (collection) pending.push(import('./styles/collections-lazy.css').catch(() => null));
+      if (!dark) pending.push(ensureLightSheet(doc).catch(() => null));
+      // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
+      paintAccent(l.accent, dark, doc);
+      if (pending.length) {
+        releaseScheduled = true;
+        Promise.all(pending)
+          .then(() => {
+            if (seq !== _applySeq) return;
+            if (deferLight) body.classList.add('theme-light');
+            _clearPrebootTokens(doc, Boolean(l.accent));
+            _schedulePersistShellTokens(seq, dark, isOled, doc, win);
+            _scheduleReleaseThemeSwitch(seq, doc, win);
+          })
+          .catch(() => {
+            if (seq === _applySeq) doc?.documentElement?.classList?.remove('kb-theme-switching');
+          });
+      } else {
         _clearPrebootTokens(doc, Boolean(l.accent));
-        _persistShellTokens(dark, isOled, doc, win);
-      });
+        _schedulePersistShellTokens(seq, dark, isOled, doc, win);
+        _scheduleReleaseThemeSwitch(seq, doc, win);
+        releaseScheduled = true;
+      }
+    } finally {
+      if (!releaseScheduled) doc?.documentElement?.classList?.remove('kb-theme-switching');
     }
   } else {
     paintAccent(l.accent, dark, doc);
@@ -369,6 +491,10 @@ function _persistShellTokens(dark, trueBlack, doc, win, storage = _storage()) {
 /** Clears cached Frame-0 shell tokens and any pre-boot root overrides. */
 export function clearShellTokens(doc = typeof document === 'undefined' ? null : document, storage = _storage()) {
   _applySeq++;
+  const win = typeof window === 'undefined' ? null : window;
+  _cancelSwitchRelease(win);
+  _cancelPersistShellTokens(win);
+  doc?.documentElement?.classList?.remove('kb-theme-switching');
   _clearPrebootTokens(doc, false);
   try {
     storage?.removeItem(SHELL_TOKENS_KEY);
@@ -577,5 +703,9 @@ export function _resetForTests() {
   _lightSheetLoaded = false;
   _lightSheetPromise = null;
   clearTimeout(_sunTimer);
+  const win = typeof window === 'undefined' ? null : window;
+  _cancelSwitchRelease(win);
+  _cancelPersistShellTokens(win);
+  if (typeof document !== 'undefined') document.documentElement?.classList?.remove('kb-theme-switching');
   cancelPendingSave();
 }

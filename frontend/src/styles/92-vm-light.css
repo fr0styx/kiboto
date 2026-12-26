@@ -98,11 +98,11 @@ fieldset.vmlx-sec > legend.vmlx-h { margin-bottom: 8px; }
 .vmlx-pdot { display: grid; place-items: center; flex: none; width: 14px; height: 14px; border: 2px solid var(--kb-line-14); border-radius: 50%; }
 .vmlx-pdot .vmcr-chk { width: 9px; height: 9px; }
 li[data-state="done"] > .vmlx-pdot { border-color: var(--brand); background: var(--brand); color: rgb(var(--kb-scrim-rgb)); }
-li[data-state="now"] > .vmlx-pdot { border-color: var(--brand); }
+li[data-state="now"] > .vmlx-pdot { border-color: var(--brand); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.25); }
 @media (prefers-reduced-motion: no-preference) {
   li[data-state="now"] > .vmlx-pdot { animation: vmlx-pulse 1.4s ease-in-out infinite; }
 }
-@keyframes vmlx-pulse { 50% { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.25); } }
+@keyframes vmlx-pulse { 0%, 100% { transform: scale(1); opacity: 0.78; } 50% { transform: scale(1.18); opacity: 1; } }
 /* why making it failed, or why it did not start: the tile's red line and its details */
 /* a tile that opens nothing (being made, or light machines off) does not look clickable; the rest are as a VM's tile */
 #vm-manager-window .vmlx-card[data-opens="0"]:not(:has(.vmlx-why)) { cursor: default; }

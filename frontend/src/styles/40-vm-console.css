@@ -195,7 +195,7 @@
   backdrop-filter: blur(20px);
   box-shadow: 0 12px 35px rgba(0, 0, 0, 0.85);
   transition: 0.25s ease;
-  transition-property: background-color, border-color, color, box-shadow, opacity, transform, filter, width, height, max-height, left, right, top, bottom;
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform;
   pointer-events: auto;
   max-width: 90%;
 }

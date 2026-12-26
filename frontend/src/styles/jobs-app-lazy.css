@@ -87,7 +87,7 @@ body.theme-light .jobsapp-run.is-blue { --job-ink: var(--job-tint); }
 .jobsapp-bar { height: 6px; border-radius: 3px; background: var(--kb-glaze-8); overflow: hidden; }
 .jobsapp-fill { display: block; height: 100%; border-radius: 3px; background: var(--job-tint); }
 .jobsapp-fill.is-unknown { animation: jobsapp-slide 1.4s ease-in-out infinite alternate; }
-@keyframes jobsapp-slide { from { margin-left: 0; } to { margin-left: 60%; } }
+@keyframes jobsapp-slide { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(150%, 0, 0); } }
 .jobsapp-run .jobsapp-sub { white-space: nowrap; }
 .jobsapp-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .jobsapp-run .jobsapp-btn { min-width: 76px; }

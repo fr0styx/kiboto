@@ -117,7 +117,7 @@
   justify-content: center;
   align-items: center;
   transition: 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  transition-property: background-color, border-color, color, box-shadow, opacity, transform, filter, width, height, max-height, left, right, top, bottom;
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform;
   pointer-events: none;
 }
 

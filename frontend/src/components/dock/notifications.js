@@ -303,6 +303,7 @@ window.toggleNotificationCenter = function () {
   if (!panel) return;
   if (panel.style.display === 'none' || panel.style.display === '') {
     panel.style.display = 'flex';
+    panel.classList.add('is-open');
 
     if (document.body.classList.contains('phone-shell')) {
       // a phone: the Alerts tab's page, placed by its sheet (notif-lazy.css)
@@ -328,6 +329,7 @@ window.toggleNotificationCenter = function () {
     loadMyNews(true);
     saveOpenWindowsState();
   } else {
+    panel.classList.remove('is-open');
     panel.style.display = 'none';
     saveOpenWindowsState();
   }
@@ -348,7 +350,10 @@ export const centerContext = {
   openApp: (id) => KibotoEventBus.emit('app:open', { id }),
   close: () => {
     const panel = document.getElementById('notif-center-panel');
-    if (panel) panel.style.display = 'none';
+    if (panel) {
+      panel.classList.remove('is-open');
+      panel.style.display = 'none';
+    }
     saveOpenWindowsState();
   },
 };
@@ -378,6 +383,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.stopPropagation();
       const panel = document.getElementById('notif-center-panel');
       if (panel) {
+        panel.classList.remove('is-open');
         panel.style.display = 'none';
         saveOpenWindowsState();
       }

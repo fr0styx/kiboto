@@ -245,3 +245,31 @@ body.theme-light {
   height: 24px;
   margin: 0;
 }
+
+/* Unified GPU-composited entrance for native modal <dialog> elements (skips dialog.kb-sheet) */
+dialog:not(.kb-sheet):modal {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--kb-dur-pop, 150ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+dialog:not(.kb-sheet):modal::backdrop {
+  opacity: 1;
+  transition: opacity var(--kb-dur-pop, 150ms) ease-out;
+}
+@starting-style {
+  dialog:not(.kb-sheet):modal {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+  dialog:not(.kb-sheet):modal::backdrop {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog:not(.kb-sheet):modal,
+  dialog:not(.kb-sheet):modal::backdrop {
+    transition: none;
+  }
+}

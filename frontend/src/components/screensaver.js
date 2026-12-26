@@ -257,21 +257,20 @@ function startRetroClock(clockEl) {
   update();
   _clockInterval = setInterval(update, 1000);
 
-  // Gentle position drift every 45 seconds to prevent pixel phosphor burn-in on OLED displays
-  const driftPositions = [
-    { top: '35%', left: '48%' },
-    { top: '45%', left: '52%' },
-    { top: '42%', left: '46%' },
-    { top: '38%', left: '54%' },
-    { top: '40%', left: '50%' },
+  // Gentle compositor-only transform drift every 45 seconds to prevent pixel burn-in on OLED displays
+  const driftOffsets = [
+    { x: '-2vw', y: '-5vh' },
+    { x: '2vw', y: '5vh' },
+    { x: '-4vw', y: '2vh' },
+    { x: '4vw', y: '-2vh' },
+    { x: '0vw', y: '0vh' },
   ];
   let driftIdx = 0;
 
   _driftInterval = setInterval(() => {
-    driftIdx = (driftIdx + 1) % driftPositions.length;
-    const target = driftPositions[driftIdx];
-    clockEl.style.top = target.top;
-    clockEl.style.left = target.left;
+    driftIdx = (driftIdx + 1) % driftOffsets.length;
+    const target = driftOffsets[driftIdx];
+    clockEl.style.transform = `translate3d(calc(-50% + ${target.x}), calc(-50% + ${target.y}), 0)`;
   }, 45000);
 }
 
