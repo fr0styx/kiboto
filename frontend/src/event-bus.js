@@ -10,11 +10,25 @@ function isWindowInteracting() {
   return typeof document !== 'undefined' && Boolean(document.body?.classList?.contains('kb-window-interacting'));
 }
 
+let _lcdDirectCheck = null;
+
+function isLcdDirectMode() {
+  if (typeof _lcdDirectCheck === 'function' && _lcdDirectCheck()) return true;
+  return (
+    (typeof window !== 'undefined' && Boolean(window.location?.search?.includes('mode=lcd'))) ||
+    (typeof document !== 'undefined' && Boolean(document.body?.classList?.contains('lcd-direct')))
+  );
+}
+
 function isPageHidden() {
-  return typeof document !== 'undefined' && Boolean(document.hidden);
+  return typeof document !== 'undefined' && Boolean(document.hidden) && !isLcdDirectMode();
 }
 
 class EventBus extends EventTarget {
+  setLcdDirectCheck(fn) {
+    _lcdDirectCheck = typeof fn === 'function' ? fn : null;
+  }
+
   constructor() {
     super();
     this._handlerMap = new Map();

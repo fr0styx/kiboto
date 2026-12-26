@@ -226,7 +226,7 @@ describe('SSE drag-pause gate, hidden-window guards & runtime smoothness', () =>
 
     signIn(OWNER);
     vi.mocked(api.get).mockImplementation(async (url) => {
-      if (url === '/api/monitor/summary') {
+      if (url.startsWith('/api/monitor/summary')) {
         return {
           edition: 'os',
           capabilities: { can_view_apps: true, can_manage_apps: false },
@@ -259,6 +259,7 @@ describe('SSE drag-pause gate, hidden-window guards & runtime smoothness', () =>
     const coreBarBefore = win.querySelector('[data-mon-live="cpu-cores"] svg.mon-tbar');
     expect(cpuSparkBefore).not.toBeNull();
     expect(cpuBarBefore).not.toBeNull();
+    expect(coreBarBefore).not.toBeNull();
 
     // Emit next live tick with updated CPU value
     const nextStats = {
@@ -285,6 +286,52 @@ describe('SSE drag-pause gate, hidden-window guards & runtime smoothness', () =>
     expect(win.querySelector('[data-mon-live="cpu-bar"] svg.mon-tbar')).toBe(cpuBarBefore);
     expect(win.querySelector('[data-mon-live="cpu-cores"] svg.mon-tbar')).toBe(coreBarBefore);
     expect(cpuBarBefore.querySelector('rect.mon-tbar-fill')?.getAttribute('width')).toBe('55');
+
+    // Blocker 1 regression: 0% -> 42% -> 0% core bar transition must replace only <svg>, keeping .mon-core-id & .mon-core-pct
+    const zeroStats = {
+      ...nextStats,
+      cpu: {
+        ...nextStats.cpu,
+        util: 0,
+        breakdown: { available: true, user_pct: 0, system_pct: 0, iowait_pct: 0, per_core: [{ core: 0, util_pct: 0 }] },
+      },
+    };
+    state.latestStats = zeroStats;
+    KibotoEventBus.emit('stats:updated', zeroStats);
+    await nextRaf();
+    const coreCell = win.querySelector('[data-mon-live="cpu-cores"] .mon-core-cell');
+    expect(coreCell?.querySelector('.mon-core-id')?.textContent).toBe('C0');
+    expect(coreCell?.querySelector('.mon-core-pct')?.textContent).toBe('0%');
+    expect(coreCell?.querySelector('rect.mon-tbar-fill')).toBeNull();
+
+    const activeStats = {
+      ...nextStats,
+      cpu: {
+        ...nextStats.cpu,
+        util: 42,
+        breakdown: {
+          available: true,
+          user_pct: 30,
+          system_pct: 12,
+          iowait_pct: 0,
+          per_core: [{ core: 0, util_pct: 42 }],
+        },
+      },
+    };
+    state.latestStats = activeStats;
+    KibotoEventBus.emit('stats:updated', activeStats);
+    await nextRaf();
+    expect(coreCell?.querySelector('.mon-core-id')?.textContent).toBe('C0');
+    expect(coreCell?.querySelector('.mon-core-pct')?.textContent).toBe('42%');
+    expect(coreCell?.querySelector('rect.mon-tbar-fill')?.getAttribute('width')).toBe('42');
+
+    // Transition back 42% -> 0% still preserves siblings
+    state.latestStats = zeroStats;
+    KibotoEventBus.emit('stats:updated', zeroStats);
+    await nextRaf();
+    expect(coreCell?.querySelector('.mon-core-id')?.textContent).toBe('C0');
+    expect(coreCell?.querySelector('.mon-core-pct')?.textContent).toBe('0%');
+    expect(coreCell?.querySelector('rect.mon-tbar-fill')).toBeNull();
 
     mon.closeMonitorApp();
   });
@@ -516,5 +563,103 @@ describe('SSE drag-pause gate, hidden-window guards & runtime smoothness', () =>
     expect(src).toContain("if (currentTab() !== 'installed')");
     expect(src).toContain('_cwStatsDirty = true');
     expect(src).toContain('if (_cwStatsDirty && Array.isArray(state.latestStats?.docker))');
+  });
+
+  it('front-screen-app.js restores toggled page switch checkbox on failed saveScreen rollback despite drawPages memoization', async () => {
+    signIn(OWNER);
+    const fsapp = await import('../components/front-screen-app.js');
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url === '/api/screen') {
+        return {
+          power: true,
+          brightness: 80,
+          cycle_seconds: 10,
+          pages: [0, 1, 2, 3],
+          page_order: ['overview', 'drives', 'network', 'copy', 'clock'],
+        };
+      }
+      if (url === '/api/lcd_status') return { brightness_possible: true, renderer: 'pil' };
+      if (url === '/api/system/client-preferences') return { preferences: {} };
+      return {};
+    });
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('save failed'));
+
+    fsapp.openFrontScreenApp();
+    const win = document.getElementById(fsapp.WIN_ID);
+    await vi.waitFor(() => {
+      expect(win?.querySelector('input[data-fsapp-show="drives"]')).not.toBeNull();
+    });
+    const toggle = /** @type {HTMLInputElement} */ (win?.querySelector('input[data-fsapp-show="drives"]'));
+    expect(toggle.checked).toBe(true);
+
+    // User unchecks the switch, API fails -> rollback must force-redraw and restore checked === true
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => {
+      const restored = /** @type {HTMLInputElement | null} */ (win?.querySelector('input[data-fsapp-show="drives"]'));
+      expect(restored?.checked).toBe(true);
+    });
+    win?.querySelector('#fsapp-close')?.click();
+  });
+
+  it('EventBus delivers telemetry when state.isLcdDirect is true even if document.hidden is true', async () => {
+    const received = [];
+    const unsub = KibotoEventBus.on('stats:updated', (d) => received.push(d));
+    try {
+      state.isLcdDirect = true;
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      KibotoEventBus.emit('stats:updated', { seq: 99 });
+      await nextRaf();
+      expect(received).toEqual([{ seq: 99 }]);
+    } finally {
+      state.isLcdDirect = false;
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+      unsub();
+    }
+  });
+
+  it('dashboard.js updates drawer-nas-name while drawer is open, defers console layout changes until visible, and respects #mgmt-pane-events', () => {
+    document.body.innerHTML = `
+      <span id="drawer-nas-name">NAS</span>
+      <div id="management-modal-overlay" class="open">
+        <div id="management-detail-container">
+          <div id="mgmt-sec-activity">
+            <div id="mgmt-pane-events" class="mgmt-tab-pane" style="display:none">
+              <div id="events-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="console-modal-overlay" style="display:none"><div id="screen"></div></div>`;
+    document.body.classList.add('drawer-is-open');
+    state.activeLayoutVersion = 1;
+
+    applyStats({
+      name: 'StudioBox',
+      layout: { version: 42, timezone: 'UTC', clock_format: '24' },
+      events: [{ id: 'ev-hidden-tab', ts: 1700000200, level: 'info', title: 'Hidden pane event' }],
+    });
+
+    // Drawer name updated even though console is closed
+    expect(document.getElementById('drawer-nas-name')?.textContent).toBe('STUDIOBOX');
+    // Clock timezone synced immediately, while activeLayoutVersion waited for consoleVisible
+    expect(state.currentTimezone).toBe('UTC');
+    expect(state.activeLayoutVersion).toBe(1);
+    // Events skipped because #mgmt-pane-events tab pane is display:none
+    expect(document.querySelector('#events-list .history-entry')).toBeNull();
+
+    // Opening console applies deferred layout version
+    const overlay = document.getElementById('console-modal-overlay');
+    overlay.style.display = '';
+    overlay.classList.add('open');
+    applyStats(state.latestStats, { force: true });
+    expect(state.activeLayoutVersion).toBe(42);
+  });
+
+  it('management-lazy.css scopes reserved Settings Overview heights to desktop (body:not(.phone-shell))', () => {
+    const lazyCss = readFileSync(resolve(__dirname, '../styles/management-lazy.css'), 'utf8');
+    expect(lazyCss).toContain('body:not(.phone-shell) .mgmt-home-tile');
+    expect(lazyCss).toContain('body:not(.phone-shell) #mgmt-home-look');
+    expect(lazyCss).toContain('body:not(.phone-shell) .mgmt-home-account');
   });
 });

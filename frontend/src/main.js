@@ -84,7 +84,7 @@ const applyStats = (s, opts) =>
     .catch(() => {});
 
 let _deferredStatsApply = false;
-let _deferredRemotesEvent = null;
+let _lastDeferredRemotesTs = 0;
 
 function applyStatsOrDefer(s) {
   if (
@@ -92,27 +92,30 @@ function applyStatsOrDefer(s) {
     typeof document !== 'undefined' &&
     document.body?.classList?.contains('kb-window-interacting')
   ) {
+    if (s && s.remotes_event && s.remotes_event.timestamp !== _lastDeferredRemotesTs) {
+      _lastDeferredRemotesTs = s.remotes_event.timestamp;
+      KibotoEventBus.emit('fm:refresh');
+      KibotoEventBus.emit('storage:mount_changed', s.remotes_event);
+    }
     state.setStats(s);
-    if (s && s.remotes_event) _deferredRemotesEvent = s.remotes_event;
     _deferredStatsApply = true;
     return;
   }
+  _deferredStatsApply = false;
   applyStats(s);
 }
 
 KibotoEventBus.on('window:interact', (detail) => {
   if ((!detail || detail.active === false) && _deferredStatsApply) {
     _deferredStatsApply = false;
-    const remotes = _deferredRemotesEvent;
-    _deferredRemotesEvent = null;
     const flush = () => {
       if (typeof document !== 'undefined' && document.body?.classList?.contains('kb-window-interacting')) {
         _deferredStatsApply = true;
-        if (remotes) _deferredRemotesEvent = remotes;
         return;
       }
       if (!state.latestStats) return;
-      const payload = remotes ? { ...state.latestStats, remotes_event: remotes } : state.latestStats;
+      const payload = { ...state.latestStats };
+      delete payload.remotes_event;
       applyStats(payload, { force: true });
     };
     if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {

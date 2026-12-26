@@ -386,7 +386,10 @@ const _lastSig = new WeakMap();
 function jobsSig(jobs) {
   if (!Array.isArray(jobs) || !jobs.length) return '';
   return jobs
-    .map((j) => `${j.id || ''}:${j.status || ''}:${j.percent ?? ''}:${j.title_id || j.title || ''}:${j.detail || ''}`)
+    .map(
+      (j) =>
+        `${j.id || ''}:${j.status || ''}:${j.percent ?? ''}:${j.title_id || j.title || ''}:${j.title_params ? JSON.stringify(j.title_params) : ''}:${j.detail || ''}`
+    )
     .join(';');
 }
 
@@ -404,8 +407,15 @@ function isRightNowVisible(m) {
   }
   const detail = m.closest('#management-detail-container');
   if (detail && /** @type {HTMLElement} */ (detail).style.display === 'none') return false;
-  const sec = m.closest('#mgmt-sec-activity, .mgmt-detail-card, [role="tabpanel"]');
+  const sec = m.closest('#mgmt-sec-activity, .mgmt-detail-card');
   if (sec && (/** @type {HTMLElement} */ (sec).hidden || /** @type {HTMLElement} */ (sec).style.display === 'none')) {
+    return false;
+  }
+  const pane = m.closest('.mgmt-tab-pane, [role="tabpanel"]');
+  if (
+    pane &&
+    (/** @type {HTMLElement} */ (pane).hidden || /** @type {HTMLElement} */ (pane).style.display === 'none')
+  ) {
     return false;
   }
   return true;

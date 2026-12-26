@@ -8,7 +8,7 @@ import { formatBytes } from '../../format.js';
 import { loadTexts, t } from '../../i18n.js';
 import { ROUTES } from '../../router.js';
 import { announceChange } from '../../a11y.js';
-import { canOpen, currentUser } from '../../route-access.js';
+import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { driveCounts, markStorage, setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
 
 await loadTexts('mgmtover');
@@ -221,6 +221,15 @@ export async function renderStatusSummary(root = document) {
   const check = Symbol();
   activeChecks.set(box, check);
   const current = () => activeChecks.get(box) === check && root.getElementById('mgmt-status-summary') === box;
+  const isManagementVisible = () => {
+    const overlay = root.getElementById ? root.getElementById('management-modal-overlay') : null;
+    if (!overlay) return true;
+    return (
+      overlay.classList.contains('open') &&
+      !overlay.classList.contains('window-minimized') &&
+      overlay.style.display !== 'none'
+    );
+  };
   // Prime visible home blocks synchronously before first paint so hydrating cards
   // never push section.mgmt-home-block or #mgmt-status-summary down (CLS = 0).
   const signedInUser = currentUser();
@@ -230,14 +239,20 @@ export async function renderStatusSummary(root = document) {
     const me = root.getElementById('mgmt-home-me');
     if (me && me.hidden) me.hidden = false;
     const look = root.getElementById('mgmt-home-look');
-    if (look && look.hidden) look.hidden = false;
+    const tilesHost = root.getElementById('mgmt-home-tiles');
+    const hasPrimedTiles = Boolean(tilesHost?.querySelector('.mgmt-home-tile'));
+    const canSeeTiles =
+      canOpen('storage', signedInUser) ||
+      canOpen('backup', signedInUser) ||
+      hasScope(signedInUser.scopes, 'system:view');
+    if (look && look.hidden && !hasPrimedTiles && canSeeTiles) look.hidden = false;
   }
   let slowLoadingTimer = null;
   if (!box.dataset.read) {
     // Keep status summary hidden on initial fetch so healthy systems never flash and collapse a 68px banner.
     box.hidden = true;
     slowLoadingTimer = setTimeout(() => {
-      if (current() && !box.dataset.read) {
+      if (current() && !box.dataset.read && currentUser() && isManagementVisible()) {
         box.innerHTML = statusBoxHtml(statusState({}));
         box.hidden = false;
       }

@@ -304,23 +304,42 @@ function patchThresholdBarInPlace(slotEl, value, max, warnAt, tone) {
   const fillW = clampPct(value, max);
   const tickX = warnAt != null ? clampPct(warnAt, max) : null;
   const svg = slotEl.querySelector('svg.mon-tbar');
-  const fill = svg?.querySelector('rect.mon-tbar-fill');
-  const tick = svg?.querySelector('rect.mon-tbar-tick');
-  const fillShapeOk = fillW > 0 ? Boolean(fill) : !fill;
-  const tickShapeOk = tickX != null ? Boolean(tick) : !tick;
-  if (!svg || !fillShapeOk || !tickShapeOk) {
+  if (!svg) {
     slotEl.innerHTML = String(thresholdBarSvg(value, max, warnAt, tone));
     return;
   }
   const cls = `mon-tbar is-${tone}`;
   if (svg.getAttribute('class') !== cls) svg.setAttribute('class', cls);
-  if (fill) {
+  let fill = svg.querySelector('rect.mon-tbar-fill');
+  const tick = svg.querySelector('rect.mon-tbar-tick');
+  if (fillW > 0) {
+    if (!fill) {
+      fill = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      fill.setAttribute('class', 'mon-tbar-fill');
+      fill.setAttribute('height', '10');
+      fill.setAttribute('rx', '5');
+      if (tick) svg.insertBefore(fill, tick);
+      else svg.appendChild(fill);
+    }
     const nextW = String(fillW);
     if (fill.getAttribute('width') !== nextW) fill.setAttribute('width', nextW);
+  } else if (fill) {
+    fill.remove();
   }
-  if (tick && tickX != null) {
+  if (tickX != null) {
+    let tickEl = tick;
+    if (!tickEl) {
+      tickEl = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      tickEl.setAttribute('class', 'mon-tbar-tick');
+      tickEl.setAttribute('y', '0');
+      tickEl.setAttribute('width', '1.6');
+      tickEl.setAttribute('height', '10');
+      svg.appendChild(tickEl);
+    }
     const nextX = String(tickX);
-    if (tick.getAttribute('x') !== nextX) tick.setAttribute('x', nextX);
+    if (tickEl.getAttribute('x') !== nextX) tickEl.setAttribute('x', nextX);
+  } else if (tick) {
+    tick.remove();
   }
 }
 

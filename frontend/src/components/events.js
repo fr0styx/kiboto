@@ -298,6 +298,25 @@ export function initEvents() {
   KibotoEventBus.on('dom:management-section-ready', (d) => {
     if (d?.id === 'mgmt-sec-activity') drawNow();
   });
+  KibotoEventBus.on('window:state-changed', (d) => {
+    if (d?.id !== 'management' || d?.action !== 'restore') return;
+    const list = document.getElementById('events-list');
+    if (!list) return;
+    const detail = list.closest('#management-detail-container');
+    if (detail && /** @type {HTMLElement} */ (detail).style.display === 'none') return;
+    const sec = list.closest('#mgmt-sec-activity, .mgmt-detail-card');
+    if (sec && (/** @type {HTMLElement} */ (sec).hidden || /** @type {HTMLElement} */ (sec).style.display === 'none')) {
+      return;
+    }
+    const pane = list.closest('#mgmt-pane-events, .mgmt-tab-pane, [role="tabpanel"]');
+    if (
+      pane &&
+      (/** @type {HTMLElement} */ (pane).hidden || /** @type {HTMLElement} */ (pane).style.display === 'none')
+    ) {
+      return;
+    }
+    drawNow();
+  });
 
   // "Clear Event Log" is gone (SET-13): it deleted for everyone, with no undo and no record of
   // who did it. Entries leave by themselves after 90 days.

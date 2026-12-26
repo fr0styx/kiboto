@@ -775,6 +775,13 @@ function isEventsPanelVisible() {
   if (sec && (/** @type {HTMLElement} */ (sec).hidden || /** @type {HTMLElement} */ (sec).style.display === 'none')) {
     return false;
   }
+  const pane = list.closest('#mgmt-pane-events, .mgmt-tab-pane, [role="tabpanel"]');
+  if (
+    pane &&
+    (/** @type {HTMLElement} */ (pane).hidden || /** @type {HTMLElement} */ (pane).style.display === 'none')
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -796,6 +803,8 @@ export function applyStats(raw, { force = false } = {}) {
     const consoleVisible = isConsoleVisible();
 
     if (s.layout) {
+      if (s.layout.clock_format) state.clockFormat = s.layout.clock_format;
+      if (s.layout.timezone) state.currentTimezone = s.layout.timezone;
       const layoutVer = s.layout.version;
       const verChanged = Boolean(layoutVer && layoutVer !== state.activeLayoutVersion);
       const styleChanged = Boolean(s.layout.style && s.layout.style !== state.screenLayoutStyle);
@@ -805,13 +814,11 @@ export function applyStats(raw, { force = false } = {}) {
           s.layout.order.length !== state.dashOrder.length ||
           s.layout.order.some((id, idx) => id !== state.dashOrder[idx]))
       );
-      if (verChanged || styleChanged || orderChanged) {
+      if (consoleVisible && (verChanged || styleChanged || orderChanged)) {
         if (layoutVer) state.activeLayoutVersion = layoutVer;
         if (s.layout.order) state.dashOrder = s.layout.order;
         if (s.layout.vis) state.dashVis = s.layout.vis;
         if (s.layout.sizes) state.dashSizes = s.layout.sizes;
-        if (s.layout.clock_format) state.clockFormat = s.layout.clock_format;
-        if (s.layout.timezone) state.currentTimezone = s.layout.timezone;
         if (s.layout.style) {
           state.screenLayoutStyle = s.layout.style;
           if (typeof localStorage !== 'undefined') {
@@ -819,9 +826,9 @@ export function applyStats(raw, { force = false } = {}) {
               localStorage.setItem('screen_layout_style', s.layout.style);
             } catch (e) {}
           }
-          if (consoleVisible) syncScreenLayoutStyle();
+          syncScreenLayoutStyle();
         }
-        if (consoleVisible) applyDashboardLayout();
+        applyDashboardLayout();
       }
     }
 
@@ -881,6 +888,9 @@ export function applyStats(raw, { force = false } = {}) {
         updateRowTelemetryBadges(s);
         updateFanCurveWorkstation(s);
       }
+      if (consoleVisible || drawerOpen) {
+        setText($('drawer-nas-name'), s.name ? s.name.toUpperCase() : '');
+      }
       if (drawerOpen) {
         syncMiniPreviewTelemetry();
       }
@@ -889,7 +899,6 @@ export function applyStats(raw, { force = false } = {}) {
     if (!consoleVisible) return;
 
     setText($('nasName'), s.name);
-    setText($('drawer-nas-name'), s.name ? s.name.toUpperCase() : '');
 
     if ($('statusText')) {
       const statusVal = s.status;

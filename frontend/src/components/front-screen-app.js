@@ -35,7 +35,7 @@
  */
 import { api, signedUrl } from '../api.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
-import { loadTexts, t } from '../i18n.js';
+import { getLanguage, loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { state } from '../state.js';
 import { showToast } from '../toast.js';
@@ -416,15 +416,15 @@ function freshThumbs() {
   _frameAt = 0;
 }
 
-function drawPages(win = _win) {
+function drawPages(win = _win, { force = false } = {}) {
   const list = /** @type {HTMLElement | null} */ (win?.querySelector('[data-fsapp-pages]'));
   if (!list) return;
   const may = mayChange();
   const cur = PAGES[Number(state.latestStats?.lcd?.page) || 0];
   const rows = pageRows();
   const drag = t('ui.drag_to_reorder', 'Drag to reorder');
-  const sig = `${may ? 1 : 0}|${drag}|${rows.map(({ id, on }) => `${id}:${on ? 1 : 0}:${PAGE_NAME[id]()}`).join(',')}`;
-  if (list.dataset.pagesSig === sig && list.childElementCount === rows.length) {
+  const sig = `${getLanguage()}|${may ? 1 : 0}|${drag}|${rows.map(({ id, on }) => `${id}:${on ? 1 : 0}:${PAGE_NAME[id]()}`).join(',')}`;
+  if (!force && list.dataset.pagesSig === sig && list.childElementCount === rows.length) {
     list.querySelectorAll('.fsapp-pg').forEach((li) => {
       const item = /** @type {HTMLElement} */ (li);
       item.classList.toggle('is-now', item.dataset.page === cur);
@@ -646,7 +646,7 @@ export async function saveScreen(/** @type {Record<string, any>} */ part) {
     );
   }
   drawSettings();
-  drawPages();
+  drawPages(_win, { force: true });
   drawNow();
 }
 
@@ -737,7 +737,7 @@ function wireDrag(win) {
           to
         ),
       });
-    else drawPages();
+    else drawPages(_win, { force: true });
   });
   list.addEventListener('dragend', () => {
     _dragFrom = '';
@@ -782,6 +782,7 @@ export function fitScreen(win = _win) {
       screen.before(_screenHome);
     }
     fit.append(screen);
+    if (state.latestStats) /** @type {any} */ (window).applyStats?.(state.latestStats, { force: true });
   }
   const frame = /** @type {HTMLElement} */ (fit.parentElement);
   const w = screen.offsetWidth || 640;

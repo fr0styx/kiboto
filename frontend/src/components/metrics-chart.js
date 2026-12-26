@@ -258,6 +258,7 @@ export async function fetchAndRenderMetrics(skipFetch = false, { inPlace = false
 
   try {
     if (reqId !== _renderRequestId) return;
+    if (inPlace && _zoomed) return;
     const data = withGaps(_cachedData);
     updateSummaryStrip(_cachedData);
     if (!data || data.length === 0) {

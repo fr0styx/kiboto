@@ -541,6 +541,24 @@ export function initContainersManager() {
     }
     onCwStatsTick(stats.docker);
   });
+  KibotoEventBus.on('window:state-changed', (d) => {
+    if (d?.id !== 'containers' || d?.action !== 'restore') return;
+    if (!containersWindow) {
+      containersWindow = document.getElementById('containers-manager-window');
+    }
+    if (
+      !containersWindow ||
+      containersWindow.style.display === 'none' ||
+      containersWindow.classList.contains('minimized') ||
+      containersWindow.classList.contains('window-minimized')
+    ) {
+      return;
+    }
+    if (_cwStatsDirty && currentTab() === 'installed' && Array.isArray(state.latestStats?.docker)) {
+      _cwStatsDirty = false;
+      onCwStatsTick(state.latestStats.docker);
+    }
+  });
 
   // Enable drag and bringToFront
   if (containersWindow) {
