@@ -8,6 +8,7 @@
  * (#/apps/app/<id>) leaves Back at the same place in the same list. Choosing a category or typing
  * keeps the keyboard where it is: the list is drawn again, never the search or the categories.
  */
+import { KibotoEventBus } from '../event-bus.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 import { watchSideScroll } from '../side-scroll.js';
@@ -252,6 +253,7 @@ export function setNavCounts(win, { installed = null, updates = 0 } = {}) {
       'aria-label',
       updates ? t('acv.updates_n', 'Updates: {count}', { count: updates }) : t('mgmt.docker_filter_updates', 'Updates')
     );
+  KibotoEventBus.emit?.('apps:updates-count', Number(updates) || 0);
 }
 
 /** The catalog and what is installed, for the cards; `canManage`: the person may install. */
@@ -534,6 +536,13 @@ export function openAppPage(win, id, { push = true } = {}) {
   listChrome(win, false);
   wrap.hidden = false;
   wrap.scrollTop = 0;
+  if (document.body.classList.contains('phone-shell')) {
+    /** @type {any} */ (globalThis).kibotoPhoneShell?.setHeader?.({
+      pageId: win.id || 'containers-manager-window',
+      title: app.name || app.id || '',
+      onBack: () => closeAppPage(win),
+    });
+  }
   /** @type {HTMLElement | null} */ (wrap.querySelector('#aps-page-title'))?.focus({ preventScroll: true });
   if (push) {
     setAddress(`#/apps/app/${encodeURIComponent(id)}`, from);
@@ -547,6 +556,7 @@ export function closeAppPage(win) {
   const page = `#/apps/app/${encodeURIComponent(_pageId)}`;
   _pageId = '';
   showList(win);
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(win?.id || 'containers-manager-window');
   if (phoneBack() && _trail.length) _trail.pop();
   if (typeof window !== 'undefined' && window.location.hash === page) mirrorRouteHash('containers', TAB_HASH.discover);
 }
@@ -554,6 +564,7 @@ export function closeAppPage(win) {
 /** Discover's list, the page closed (the router's #/apps/catalog: a link, or Back from a page). */
 export function showDiscover(win) {
   _pageId = '';
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(win?.id || 'containers-manager-window');
   return showTab(win, 'discover');
 }
 

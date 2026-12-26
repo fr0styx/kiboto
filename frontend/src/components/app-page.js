@@ -288,6 +288,13 @@ export async function openAppPage(win, row, ctx, tab = 'overview', opts = {}) {
   box.innerHTML = String(pageHtml(row, ctx, tab));
   box.hidden = false;
   win.querySelector('#aps-installed')?.classList.add('aps-inspect-on');
+  if (document.body.classList.contains('phone-shell')) {
+    /** @type {any} */ (globalThis).kibotoPhoneShell?.setHeader?.({
+      pageId: win.id || 'containers-manager-window',
+      title: row.name || '',
+      onBack: () => closeAppPage(),
+    });
+  }
   if (!box.dataset.bound) {
     box.dataset.bound = '1';
     box.addEventListener('click', onPageClick);
@@ -330,6 +337,7 @@ export function closeAppPage(force = false) {
     box.hidden = true;
     box.textContent = '';
     win.querySelector('#aps-installed')?.classList.remove('aps-inspect-on');
+    /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(win.id || 'containers-manager-window');
     ctx.onClose?.();
   };
   if (force) done();

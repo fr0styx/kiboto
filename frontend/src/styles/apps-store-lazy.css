@@ -740,3 +740,22 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
     scroll-snap-align: start;
   }
 }
+
+/* Mobile 2.0: single Top App Bar back, trimmed phonebar chrome, OLED parity */
+body.phone-shell :is([data-aps-back], .aps-page > .aps-back, .aps-appset-back) {
+  display: none;
+}
+body.phone-shell .aps-phonebar {
+  margin: 6px 12px 4px;
+  padding: 3px;
+}
+body.phone-shell .aps-head {
+  padding: 6px 12px;
+}
+body.theme-oled:not(.theme-light).phone-shell .aps-phonebar {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light).phone-shell .aps-phonebar .aps-nav[aria-current='page'] {
+  background: var(--c-bg);
+}

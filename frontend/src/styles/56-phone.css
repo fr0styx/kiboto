@@ -161,7 +161,78 @@ body.phone-shell .suite-brand > #suite-brand-icon {
 .phone-bar-status[hidden] {
   display: none;
 }
-.phone-page-title[hidden], .phone-back[hidden], .phone-header-action[hidden] { display: none; }
+.phone-page-title[hidden], .phone-back[hidden], .phone-header-action[hidden], .phone-header-actions[hidden] { display: none; }
+body.phone-shell .phone-page-title.is-tappable {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-12);
+  background: var(--card);
+  cursor: pointer;
+}
+body.phone-shell .phone-page-title.is-tappable::after {
+  content: "▾";
+  font-size: 0.75rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+body.phone-shell .phone-page-title.is-tappable:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+body.phone-shell .phone-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+body.phone-shell.phone-has-custom-actions :is(#phone-alerts-btn, #topbar-user-pill) {
+  display: none;
+}
+body.phone-shell .phone-header-orb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-8);
+  background: var(--card);
+  color: var(--fg);
+  box-sizing: border-box;
+  cursor: pointer;
+}
+body.phone-shell .phone-header-orb .ic,
+body.phone-shell .phone-header-orb .kibi {
+  width: 19px;
+  height: 19px;
+  color: inherit;
+}
+body.phone-shell .phone-header-orb:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+body.theme-light.phone-shell .phone-header-orb,
+body.theme-light.phone-shell .phone-page-title.is-tappable {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-oled:not(.theme-light).phone-shell .phone-header-orb,
+body.theme-oled:not(.theme-light).phone-shell .phone-page-title.is-tappable {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.phone-shell.phone-selection-mode .phone-tabs {
+  display: none;
+}
 body.phone-shell .suite-telemetry-pills {
   flex: 0 0 auto;
   gap: 6px;

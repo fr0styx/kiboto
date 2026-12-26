@@ -191,7 +191,7 @@ export async function markPin(win) {
 }
 
 /** Pins or unpins the open chat. */
-async function togglePin(win) {
+export async function togglePin(win) {
   const m = await ai();
   const chat = m.activeChat();
   if (!chat?.id) return;
@@ -205,7 +205,7 @@ async function togglePin(win) {
 }
 
 /** More for this chat: rename, the two downloads, clear, delete. */
-async function runMenu(act) {
+export async function runMenu(act) {
   const m = await ai();
   const chat = m.activeChat();
   if (act === 'rename') await m.renameAiConversation(chat?.id);

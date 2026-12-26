@@ -47,8 +47,147 @@ function hide(win, how) {
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) (how === 'close' ? dm.closeWindow : dm.minimize).call(dm, 'kib');
+}
+
+/** Opens the phone overflow sheet restoring all chat actions hidden with the desktop toolbar. */
+export async function openKibMoreSheet(win = document.getElementById(WIN_ID)) {
+  const [{ openMobileSheet }, aiMod, lookMod] = await Promise.all([
+    import('../mobile-sheet.js'),
+    import('./management/ai.js').catch(() => null),
+    import('./kib-chat-look.js').catch(() => null),
+  ]);
+  const chat = typeof aiMod?.activeChat === 'function' ? aiMod.activeChat() : null;
+  const hasChat = Boolean(chat?.id);
+  const pinned = Boolean(chat?.pinned);
+  const title =
+    (hasChat && typeof aiMod?.shownTitle === 'function' ? aiMod.shownTitle(chat.title) : '') ||
+    win?.querySelector?.('[data-kibw-title]')?.textContent?.trim() ||
+    t('kibw.title', 'Kib');
+  /** @type {Array<any>} */
+  const items = [
+    {
+      id: 'kib-more-find',
+      iconHref: '/zi-sprite.svg#zi-search',
+      label: t('ai.tab_rag', 'Find photos and files'),
+      onClick: () => void showKibPane('mgmt-pane-ai-rag'),
+    },
+  ];
+  if (hasChat) {
+    items.push(
+      {
+        id: 'kib-more-pin',
+        iconHref: '/zi-sprite.svg#zi-pin',
+        label: pinned ? t('kibc.unpin', 'Unpin chat') : t('kibc.pin', 'Pin chat'),
+        onClick: () => void lookMod?.togglePin?.(win),
+      },
+      {
+        id: 'kib-more-rename',
+        iconHref: '/zi-sprite.svg#zi-pencil',
+        label: t('mgmt.wallpaper_rename', 'Rename'),
+        onClick: () => void lookMod?.runMenu?.('rename'),
+      }
+    );
+  }
+  items.push(
+    {
+      id: 'kib-more-md',
+      iconHref: '/zi-sprite.svg#zi-download',
+      label: t('ai.export_md', 'Export as Markdown (.md)'),
+      onClick: () => void lookMod?.runMenu?.('md'),
+    },
+    {
+      id: 'kib-more-json',
+      iconHref: '/zi-sprite.svg#zi-file-text',
+      label: t('ai.export_json', 'Export as JSON (.json)'),
+      onClick: () => void lookMod?.runMenu?.('json'),
+    },
+    {
+      id: 'kib-more-settings',
+      iconHref: '/zi-sprite.svg#zi-sliders-horizontal',
+      label: t('kibw.customize', 'Customize Kib'),
+      onClick: () => void showKibSettings(),
+    },
+    {
+      id: 'kib-more-clear',
+      iconHref: '/zi-sprite.svg#zi-brush-cleaning',
+      label: t('ai.chat_clear_btn', 'Clear chat'),
+      destructive: true,
+      onClick: () => void lookMod?.runMenu?.('clear'),
+    }
+  );
+  if (hasChat) {
+    items.push({
+      id: 'kib-more-delete',
+      iconHref: '/zi-sprite.svg#zi-trash-2',
+      label: t('kibc.delete_chat', 'Delete this chat'),
+      destructive: true,
+      onClick: () => void lookMod?.runMenu?.('delete'),
+    });
+  }
+  openMobileSheet({ title, items });
+}
+
+/** Syncs Kib's single unified phone Top App Bar (no duplicate .kibw-phone-top row). */
+export function syncKibPhoneHeader(win = document.getElementById(WIN_ID)) {
+  if (!document.body.classList.contains('phone-shell') || !win || !win.classList.contains('open')) return;
+  const shell = /** @type {any} */ (globalThis).kibotoPhoneShell;
+  if (!shell?.setHeader) return;
+  if (win.classList.contains('is-settings')) {
+    shell.setHeader({
+      pageId: WIN_ID,
+      title: t('setb.kib_settings', 'Kib settings'),
+      onBack: () => closeKibSettings(),
+    });
+    return;
+  }
+  if (win.classList.contains('is-find')) {
+    shell.setHeader({
+      pageId: WIN_ID,
+      title: t('ai.tab_rag', 'Find photos and files'),
+      onBack: () => void showKibPane('mgmt-pane-ai-chat'),
+    });
+    return;
+  }
+  if (win.classList.contains('is-paper')) {
+    shell.setHeader({
+      pageId: WIN_ID,
+      title: t('kibw.paperwork', 'Paperwork'),
+      onBack: () => void showKibPane('mgmt-pane-ai-chat'),
+    });
+    return;
+  }
+  const chatTitle = win.querySelector('[data-kibw-title]')?.textContent?.trim() || '';
+  shell.setHeader({
+    pageId: WIN_ID,
+    title: chatTitle || t('kibw.title', 'Kib'),
+    actions: [
+      {
+        id: 'kib-chats',
+        iconHref: '/zi-sprite.svg#zi-message-circle',
+        ariaLabel: t('kibc.my_chats', 'My chats'),
+        onClick: () => {
+          import('./management/ai.js').then((m) => m.toggleAiSidebar?.()).catch(() => {});
+        },
+      },
+      {
+        id: 'kib-new',
+        iconHref: '/zi-sprite.svg#zi-plus',
+        ariaLabel: t('ai.new_chat', 'New chat'),
+        onClick: () => {
+          import('./management/ai.js').then((m) => m.createNewAiConversation?.()).catch(() => {});
+        },
+      },
+      {
+        id: 'kib-more',
+        iconHtml: ki('more', 18),
+        ariaLabel: t('kibc.more', 'More for this chat'),
+        onClick: () => void openKibMoreSheet(win),
+      },
+    ],
+  });
 }
 
 /** A round icon button of the window's own rows. */
@@ -125,11 +264,17 @@ export function ensureKibWindow() {
   bindWindow(win);
   makeDraggable(win, win.querySelector('.os-window-header'), 'kib');
   win.addEventListener('mousedown', () => bringToFront(win));
-  // the phone's own Back: Kib's settings go back to the chat first, as their Back button does
+  // the phone's own Back: Kib's settings or Find/Paperwork go back to Ask chat first
   /** @type {any} */ (win).pageBack = () => {
-    if (!win?.classList.contains('is-settings')) return false;
-    closeKibSettings();
-    return true;
+    if (win?.classList.contains('is-settings')) {
+      closeKibSettings();
+      return true;
+    }
+    if (win?.classList.contains('is-find') || win?.classList.contains('is-paper')) {
+      void showKibPane('mgmt-pane-ai-chat');
+      return true;
+    }
+    return false;
   };
   return win;
 }
@@ -224,6 +369,7 @@ export async function showKibSettings(view) {
   /** @type {HTMLElement} */ (win.querySelector('.kibw-app')).hidden = true;
   const box = /** @type {HTMLElement} */ (win.querySelector('#kib-settings'));
   box.hidden = false;
+  syncKibPhoneHeader(win);
   const m = await import('./kib-settings.js');
   await m.drawKibSettings(box, { may, view: v }).catch(() => {});
   return v;
@@ -241,6 +387,7 @@ export function closeKibSettings() {
   /** @type {HTMLElement} */ (win.querySelector('#kib-settings')).hidden = true;
   const open = /** @type {HTMLElement | null} */ (win.querySelector('[data-kib-tab][aria-selected="true"]'));
   showKibPane(open?.dataset.kibTab || 'mgmt-pane-ai-chat');
+  syncKibPhoneHeader(win);
 }
 
 /** Takes the chat, Find photos and files and My chats out of Settings into the window (once). */
@@ -321,6 +468,7 @@ function markTabs(pane) {
     b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
   document.getElementById('kib-phone-paper')?.setAttribute('aria-pressed', pane === PAPER ? 'true' : 'false');
+  syncKibPhoneHeader(win);
 }
 
 /** Shows one pane and marks its tab; My chats, Pin chat, More and what Kib can see go with Ask.
@@ -347,7 +495,7 @@ export async function showKibPane(pane, opts = null, preloadedAi = null) {
       if (q) {
         if (chatInput) chatInput.value = q;
         void ai.sendAiChatMessage(q);
-      } else {
+      } else if (!document.body.classList.contains('phone-shell')) {
         chatInput?.focus();
       }
     } else {
@@ -396,7 +544,7 @@ function applyPaperContext(ctx) {
   if (meta.length) lines.push(meta.join(' · '));
   if (snippet) lines.push(`${t('ppr.kib_prompt_excerpt', 'Excerpt')}:\n${snippet}`);
   input.value = lines.join('\n');
-  input.focus();
+  if (!document.body.classList.contains('phone-shell')) input.focus();
 }
 
 function seedKibMemoryCache() {
@@ -472,6 +620,7 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat', opts = null) {
   void convPromise;
   void statusPromise;
   applyPendingAppState('kib');
+  syncKibPhoneHeader(win);
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   return win;
 }
@@ -482,6 +631,12 @@ export function initKibWindow() {
 let _kibTrackedConvId = '';
 KibotoEventBus.on?.('kib:chat', (payload) => {
   _kibTrackedConvId = payload?.id ? String(payload.id) : '';
+  const win = document.getElementById(WIN_ID);
+  if (win) {
+    const titleEl = win.querySelector('[data-kibw-title]');
+    if (titleEl && typeof payload?.title === 'string') titleEl.textContent = payload.title;
+    syncKibPhoneHeader(win);
+  }
 });
 
 setStateHooks('kib', {

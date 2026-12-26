@@ -557,7 +557,7 @@ export function tabsHtml() {
 
 /* ---------- Unified Single-Row Top App Bar Header API ---------- */
 
-/** @type {{ title?: string, backLabel?: string, onBack?: (() => any) | null, primaryAction?: { label: string, onClick: () => void, ariaLabel?: string } | null, pageId?: string } | null} */
+/** @type {{ title?: string, backLabel?: string, onBack?: (() => any) | null, onTitleClick?: (() => void) | null, titleAriaLabel?: string, primaryAction?: { label: string, onClick: () => void, ariaLabel?: string } | null, actions?: Array<{ id?: string, iconHref?: string, iconHtml?: string, label?: string, ariaLabel?: string, onClick: () => void }>, pageId?: string } | null} */
 let _headerOverride = null;
 /** @type {Element | null} */
 let _lastTopPage = null;
@@ -640,6 +640,7 @@ function renderPhoneHeader(page = topPage()) {
   const titleEl = document.getElementById('phone-page-title');
   const backBtn = document.getElementById('phone-back');
   const actionBtn = document.getElementById('phone-header-action');
+  const actionsWrap = document.getElementById('phone-header-actions');
   const hasPage = Boolean(page);
   const override = hasPage ? activeHeaderOverride(page) : null;
   const isRoot = !hasPage || isRootTabPage(page);
@@ -659,6 +660,19 @@ function renderPhoneHeader(page = topPage()) {
     if (titleEl.hidden !== !hasPage) titleEl.hidden = !hasPage;
     const nextTitle = hasPage ? (override && override.title) || pageTitleFor(page) : '';
     if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
+    const tappable = Boolean(hasPage && override?.onTitleClick);
+    titleEl.classList.toggle('is-tappable', tappable);
+    if (tappable) {
+      titleEl.setAttribute('role', 'button');
+      titleEl.setAttribute('tabindex', '0');
+      titleEl.setAttribute('aria-haspopup', 'dialog');
+      titleEl.setAttribute('aria-label', override?.titleAriaLabel || nextTitle);
+    } else {
+      titleEl.removeAttribute('role');
+      titleEl.removeAttribute('tabindex');
+      titleEl.removeAttribute('aria-haspopup');
+      titleEl.removeAttribute('aria-label');
+    }
   }
 
   if (actionBtn) {
@@ -672,19 +686,44 @@ function renderPhoneHeader(page = topPage()) {
       actionBtn.textContent = '';
     }
   }
+
+  const customActions = hasPage && Array.isArray(override?.actions) ? override.actions : [];
+  const hasCustomActions = customActions.length > 0;
+  document.body.classList.toggle('phone-has-custom-actions', hasCustomActions);
+  if (actionsWrap) {
+    actionsWrap.hidden = !hasCustomActions;
+    if (!hasCustomActions) {
+      if (actionsWrap.childElementCount) actionsWrap.replaceChildren();
+    } else {
+      actionsWrap.innerHTML = String(
+        html`${customActions.map((a, idx) => {
+          const icon = a.iconHref
+            ? html`<svg class="ic" aria-hidden="true"><use href="${a.iconHref}"/></svg>`
+            : a.iconHtml
+              ? raw(a.iconHtml)
+              : html`<span>${a.label || ''}</span>`;
+          return html`<button type="button" class="phone-header-orb" data-phone-hdr-act="${idx}"${a.id ? html` data-phone-hdr-id="${a.id}"` : ''} aria-label="${a.ariaLabel || a.label || ''}" title="${a.ariaLabel || a.label || ''}">${icon}</button>`;
+        })}`
+      );
+    }
+  }
 }
 
 /**
  * Configures the unified mobile Top App Bar while a page is open.
- * @param {{ title?: string, backLabel?: string, onBack?: (() => any) | null, primaryAction?: { label: string, onClick: () => void, ariaLabel?: string } | null, action?: { label: string, onClick: () => void, ariaLabel?: string } | null, pageId?: string }} [opts]
+ * @param {{ title?: string, backLabel?: string, onBack?: (() => any) | null, onTitleClick?: (() => void) | null, titleAriaLabel?: string, primaryAction?: { label: string, onClick: () => void, ariaLabel?: string } | null, action?: { label: string, onClick: () => void, ariaLabel?: string } | null, actions?: Array<{ id?: string, iconHref?: string, iconHtml?: string, label?: string, ariaLabel?: string, onClick: () => void }>, pageId?: string }} [opts]
  */
 export function setPhoneHeader(opts = {}) {
   const act = opts.primaryAction || opts.action;
+  const actions = Array.isArray(opts.actions) ? opts.actions.filter((a) => a && typeof a.onClick === 'function') : [];
   _headerOverride = {
     title: typeof opts.title === 'string' ? opts.title : '',
     backLabel: typeof opts.backLabel === 'string' ? opts.backLabel : '',
     onBack: typeof opts.onBack === 'function' ? opts.onBack : null,
+    onTitleClick: typeof opts.onTitleClick === 'function' ? opts.onTitleClick : null,
+    titleAriaLabel: typeof opts.titleAriaLabel === 'string' ? opts.titleAriaLabel : '',
     primaryAction: act && typeof act.onClick === 'function' ? act : null,
+    actions,
     pageId: typeof opts.pageId === 'string' ? opts.pageId : '',
   };
   renderPhoneHeader();
@@ -859,6 +898,24 @@ function openTab(id, label = '') {
   if (awaitingPage) scheduleAwaitFallback();
   const pages = openPages();
   const curTop = pages[0] || null;
+  document.body.classList.remove('phone-selection-mode');
+  if (id === 'files' && curTop?.matches('.file-manager-window')) {
+    const fm = /** @type {any} */ (curTop)._fm;
+    if (fm && typeof fm.goHome === 'function') {
+      hideLoadingShell();
+      closeHardwarePanel();
+      if (!fm.atHome) fm.goHome();
+      else {
+        fm.selectedPaths?.clear?.();
+        fm.updateSelectionToolbar?.();
+        curTop.querySelector('.fm-home')?.scrollTo?.({ top: 0 });
+      }
+      clearPhoneHeader(curTop.id || 'file-manager-window');
+      document.body.classList.remove('phone-bar-scrolled');
+      schedule();
+      return;
+    }
+  }
   const alreadyMatchesTab =
     (id === 'files' && Boolean(curTop?.matches('.file-manager-window'))) ||
     (id === 'kib' && curTop?.id === 'kib-window') ||
@@ -1528,6 +1585,13 @@ function mountTopAppBar(shell) {
       actBtn.hidden = true;
       pills.appendChild(actBtn);
     }
+    if (!document.getElementById('phone-header-actions')) {
+      const actWrap = document.createElement('div');
+      actWrap.id = 'phone-header-actions';
+      actWrap.className = 'phone-header-actions';
+      actWrap.hidden = true;
+      pills.appendChild(actWrap);
+    }
     if (!document.getElementById('phone-alerts-btn')) {
       const alertsBtn = document.createElement('button');
       alertsBtn.type = 'button';
@@ -1582,9 +1646,17 @@ function mountTopAppBar(shell) {
     'click',
     (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
+      const hdrOrb = /** @type {HTMLElement | null} */ (target.closest('[data-phone-hdr-act]'));
       if (target.closest('#phone-back')) {
         triggerHaptic('light');
         handleBackAction();
+      } else if (target.closest('#phone-page-title.is-tappable')) {
+        triggerHaptic('light');
+        activeHeaderOverride(topPage())?.onTitleClick?.();
+      } else if (hdrOrb) {
+        triggerHaptic('light');
+        const idx = Number(hdrOrb.dataset.phoneHdrAct);
+        activeHeaderOverride(topPage())?.actions?.[idx]?.onClick?.();
       } else if (target.closest('#phone-header-action')) {
         activeHeaderOverride(topPage())?.primaryAction?.onClick?.();
       } else if (target.closest('#phone-alerts-btn')) {
@@ -1592,6 +1664,20 @@ function mountTopAppBar(shell) {
         closeHardwarePanel();
         openCenterPage();
         schedule();
+      }
+    },
+    { signal: sig }
+  );
+
+  nav.addEventListener(
+    'keydown',
+    (e) => {
+      if (
+        (e.key === 'Enter' || e.key === ' ') &&
+        /** @type {HTMLElement | null} */ (e.target)?.matches?.('#phone-page-title.is-tappable')
+      ) {
+        e.preventDefault();
+        activeHeaderOverride(topPage())?.onTitleClick?.();
       }
     },
     { signal: sig }
@@ -1607,6 +1693,7 @@ function unmountTopAppBar() {
   document.getElementById('phone-bar-status')?.remove();
   document.getElementById('phone-alerts-btn')?.remove();
   document.getElementById('phone-header-action')?.remove();
+  document.getElementById('phone-header-actions')?.remove();
   document.getElementById('phone-back')?.remove();
   document.getElementById('phone-page-title')?.remove();
   const userPill = document.getElementById('topbar-user-pill');
@@ -1718,7 +1805,14 @@ export function enablePhoneShell(on) {
     _lastBarStatusText = '';
     _lastBarStatusTone = 'ok';
     _cpuSamples = [];
-    document.body.classList.remove('phone-page-open', 'phone-root-tab', 'phone-bar-scrolled', 'phone-own-tabs');
+    document.body.classList.remove(
+      'phone-page-open',
+      'phone-root-tab',
+      'phone-bar-scrolled',
+      'phone-own-tabs',
+      'phone-selection-mode',
+      'phone-has-custom-actions'
+    );
     window.removeEventListener('popstate', onPhoneBack);
     backEntry = false;
     ignorePop = false;

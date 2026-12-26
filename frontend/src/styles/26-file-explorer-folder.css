@@ -34,16 +34,58 @@
 .fm-ctx-more[hidden] { display: none; }
 .fm-ctx-more { display: flex; flex-direction: column; padding-left: 10px; }
 
-/* a phone: the selection bar is a bar at the bottom of the screen, with 44 px buttons */
+/* a phone: the selection bar swaps in place of .phone-tabs at the bottom, with 44 px targets */
 body.mobile-mode .fm-selection-bar, body.phone-shell .fm-selection-bar {
-  position: fixed; top: auto; left: 0; right: 0; bottom: 0; margin: 0; z-index: 40; flex-wrap: nowrap; overflow: visible;
-  justify-content: space-between; border-radius: 14px 14px 0 0; border: 0 solid var(--kb-line-12); border-top-width: 1px; background: var(--card);
-  padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+  position: fixed; top: auto; left: 0; right: 0; bottom: 0; margin: 0; z-index: 10051; flex-wrap: nowrap; overflow: visible;
+  justify-content: space-between; align-items: center; border-radius: 0; border: 0 solid var(--kb-line-12); border-top-width: 1px; background: var(--card);
+  padding: 6px calc(8px + var(--sar, 0px)) calc(6px + var(--sab, env(safe-area-inset-bottom, 0px))) calc(8px + var(--sal, 0px));
+}
+body.theme-light.phone-shell .fm-selection-bar {
+  background: var(--role-n0);
+  border-top-color: var(--kb-stroke-1);
+}
+body.theme-oled:not(.theme-light).phone-shell .fm-selection-bar {
+  background: var(--c-bg);
+  border-top-color: var(--kb-line-14);
+}
+body.phone-shell .fm-selection-bar .fm-sel-acts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  flex: 1 1 auto;
+  gap: 4px;
+}
+body.phone-shell .fm-selection-bar .fm-sel-acts .fm-sel-btn {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 46px;
+  height: auto;
+  padding: 4px 6px;
+}
+body.phone-shell .fm-selection-bar .fm-sel-acts .fm-sel-label,
+body.phone-shell .fm-selection-bar :is(.fm-sel-divider, .fm-sel-all-btn, .fm-selected-count, .fm-bulk-delete-btn) {
+  display: none;
+}
+body.phone-shell .fm-selection-bar .fm-sel-acts .fm-sel-short {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.15;
 }
 body.mobile-mode .fm-sel-btn, body.phone-shell .fm-sel-btn { min-width: 44px; height: 44px; }
 body.mobile-mode .fm-statusbar, body.phone-shell .fm-statusbar { display: none; }
-/* a phone has room for the main buttons only: Copy to and Label are in the ⋯ sheet */
+/* a phone has room for the 4 Canvas buttons only (Share, Save, Move, More): rest are in the ⋯ sheet */
 body.mobile-mode :is(.fm-bulk-copy-btn, .fm-bulk-label-btn), body.phone-shell :is(.fm-bulk-copy-btn, .fm-bulk-label-btn) { display: none; }
+/* phone folder view: Top App Bar carries Back + tappable folder path pill, so hide redundant desktop toolbar nav/breadcrumbs */
+body.phone-shell .file-manager-window:not(.fm-at-home-win):not(.fm-bin-win) .fm-toolbar :is(.fm-nav-btn-group, .fm-path-container) {
+  display: none;
+}
+.fm-mobile-fab .ic {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
 
 /* the details panel: over the list on its right (the names keep their room), glass like the window */
 .fm-3pane-layout > .fm-details-pane:not([hidden]) {
