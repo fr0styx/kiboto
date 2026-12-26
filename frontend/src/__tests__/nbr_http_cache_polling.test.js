@@ -216,7 +216,7 @@ describe('NBR: polling hygiene in jobs-centre and transfer-center', () => {
     expect(getSpy.mock.calls.length).toBe(beforeHidden);
   });
 
-  it('jobs-centre backs off to 60s when closed and idle, snaps to 15s when active, and refreshes on jobs:pulse and transfers:changed', async () => {
+  it('jobs-centre backs off to 60s when closed and idle, snaps to 15s when active, refreshes on jobs:pulse, and never polls on rAF transfers:changed', async () => {
     let payload = { active: [], history: [] };
     const getSpy = vi.spyOn(api, 'get').mockImplementation(() => Promise.resolve(payload));
 
@@ -228,6 +228,14 @@ describe('NBR: polling hygiene in jobs-centre and transfer-center', () => {
     const afterInit = getSpy.mock.calls.length;
     await vi.advanceTimersByTimeAsync(300000);
     expect(getSpy.mock.calls.length - afterInit).toBe(5);
+
+    // Rapid rAF-rate transfers:changed emissions must NOT trigger /api/jobs fetches
+    const beforeXfer = getSpy.mock.calls.length;
+    for (let i = 0; i < 20; i += 1) {
+      KibotoEventBus.emit('transfers:changed', null);
+    }
+    await vi.advanceTimersByTimeAsync(200);
+    expect(getSpy.mock.calls.length).toBe(beforeXfer);
 
     // Immediate refresh on jobs:pulse without waiting 60s
     payload = { active: [{ id: 'job:1', kind: 'backup', title: 'Backup', status: 'running' }], history: [] };
@@ -242,20 +250,17 @@ describe('NBR: polling hygiene in jobs-centre and transfer-center', () => {
     await vi.advanceTimersByTimeAsync(60000);
     expect(getSpy.mock.calls.length - afterActive).toBe(4);
 
-    // transfers:changed triggers immediate refresh; once job finishes, backs off to 60s again
+    // Once job finishes, backs off to 60s again
     payload = { active: [], history: [{ id: 'job:1', kind: 'backup', title: 'Backup', status: 'done' }] };
-    const beforeXfer = getSpy.mock.calls.length;
-    KibotoEventBus.emit('transfers:changed', null);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(getSpy.mock.calls.length - beforeXfer).toBe(1);
-    await vi.advanceTimersByTimeAsync(100);
+    KibotoEventBus.emit('jobs:pulse');
+    await vi.advanceTimersByTimeAsync(150);
 
     const afterIdleAgain = getSpy.mock.calls.length;
     await vi.advanceTimersByTimeAsync(120000);
     expect(getSpy.mock.calls.length - afterIdleAgain).toBe(2);
   });
 
-  it('jobs-centre coalesces event bursts (10 events -> <=2 fetches) and discards out-of-order responses', async () => {
+  it('jobs-centre coalesces jobs:pulse bursts (10 events -> <=2 fetches) and discards out-of-order responses', async () => {
     const resolvers = [];
     const getSpy = vi.spyOn(api, 'get').mockImplementation(
       () =>
@@ -269,10 +274,10 @@ describe('NBR: polling hygiene in jobs-centre and transfer-center', () => {
     resolvers.shift()({ active: [], history: [] });
     await vi.advanceTimersByTimeAsync(0);
 
-    // Burst of 10 rapid events within 100ms coalesces into at most 2 fetches (1 leading + 1 trailing)
+    // Burst of 10 rapid jobs:pulse events within 100ms coalesces into at most 2 fetches (1 leading + 1 trailing)
     const beforeBurst = getSpy.mock.calls.length;
     for (let i = 0; i < 10; i += 1) {
-      KibotoEventBus.emit(i % 2 === 0 ? 'jobs:pulse' : 'transfers:changed', null);
+      KibotoEventBus.emit('jobs:pulse');
     }
     expect(getSpy.mock.calls.length - beforeBurst).toBe(1);
     resolvers.shift()({ active: [], history: [] });
@@ -317,13 +322,20 @@ describe('NBR: polling hygiene in jobs-centre and transfer-center', () => {
     await vi.advanceTimersByTimeAsync(150);
     expect(getSpy.mock.calls.length).toBe(afterLogout);
 
-    // SPA re-login via session:user restarts polling cleanly
+    // SPA re-login via auth:login restarts polling cleanly when token is present
     payload = { active: [], history: [] };
     auth.setToken('relogin-tok', { memory: true });
     try {
-      KibotoEventBus.emit('session:user', { username: 'admin' });
+      KibotoEventBus.emit('auth:login');
       await vi.advanceTimersByTimeAsync(150);
       expect(getSpy.mock.calls.length).toBeGreaterThan(afterLogout);
+
+      // Second logout + re-login via session:user also resumes cleanly
+      KibotoEventBus.emit('auth:required');
+      const afterReq = getSpy.mock.calls.length;
+      KibotoEventBus.emit('session:user', { username: 'admin' });
+      await vi.advanceTimersByTimeAsync(150);
+      expect(getSpy.mock.calls.length).toBeGreaterThan(afterReq);
 
       // Returning to visible triggers an immediate coalesced refresh
       const beforeVis = getSpy.mock.calls.length;

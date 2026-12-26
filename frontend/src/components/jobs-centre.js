@@ -317,11 +317,22 @@ function _stopForSignOut() {
   setJobsBadge(0);
 }
 
+function _resumeAfterSignIn(user = null) {
+  const authed = Boolean(user) || (typeof auth?.hasToken === 'function' && auth.hasToken());
+  if (!authed) return;
+  _signedOut = false;
+  if (_jobsBooted && !_badgeInitialized) {
+    _badgeInitialized = true;
+    _scheduleBadgePoll();
+    _refreshOnJobEvent();
+  }
+}
+
 // the transfers change between two answers from the server: the count and the lists follow at once
+// (fires up to 60x/s during uploads/copies, so render locally without polling /api/jobs)
 KibotoEventBus.on('transfers:changed', (center) => {
   if (center) _xfer = center;
   renderJobs(null);
-  _refreshOnJobEvent();
 });
 // File Explorer's Transfers button and menu entry (transfer-center.js toggle) open and close the panel
 KibotoEventBus.on('jobs:open', (/** @type {{tab?: string, scope?: string}} */ opts) => openJobsCentre(opts || {}));
@@ -338,16 +349,8 @@ KibotoEventBus.on('jobs:pulse', () => {
 });
 KibotoEventBus.on('auth:logout', _stopForSignOut);
 KibotoEventBus.on('auth:required', _stopForSignOut);
-KibotoEventBus.on('session:user', (user) => {
-  const authed = Boolean(user) || (typeof auth?.hasToken === 'function' && auth.hasToken());
-  if (!authed) return;
-  _signedOut = false;
-  if (_jobsBooted && !_badgeInitialized) {
-    _badgeInitialized = true;
-    _scheduleBadgePoll();
-    _refreshOnJobEvent();
-  }
-});
+KibotoEventBus.on('auth:login', () => _resumeAfterSignIn());
+KibotoEventBus.on('session:user', (user) => _resumeAfterSignIn(user));
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && _badgeInitialized && !_signedOut) {
