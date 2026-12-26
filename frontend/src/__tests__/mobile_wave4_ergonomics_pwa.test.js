@@ -280,7 +280,7 @@ describe('Wave 4: Unified spring bottom sheet primitive (attachSheetSwipe & clos
     sheet.dispatchEvent(pointerEv('pointerdown', { clientY: 100, timeStamp: 1000 }));
     sheet.dispatchEvent(pointerEv('pointermove', { clientY: 150, timeStamp: 1040 }));
     vi.advanceTimersByTime(16);
-    expect(sheet.style.transform).toBe('translateY(50px)');
+    expect(sheet.style.transform).toBe('translate3d(0, 50px, 0)');
     expect(parseFloat(backdrop.style.opacity)).toBeCloseTo(0.875, 2);
     expect(parseFloat(sheet.style.getPropertyValue('--kb-sheet-backdrop-opacity'))).toBeCloseTo(0.875, 2);
 
@@ -304,7 +304,7 @@ describe('Wave 4: Unified spring bottom sheet primitive (attachSheetSwipe & clos
     sheet.dispatchEvent(pointerEv('pointerdown', { clientY: 200, timeStamp: 100 }));
     sheet.dispatchEvent(pointerEv('pointermove', { clientY: 100, timeStamp: 300 }));
     vi.advanceTimersByTime(16);
-    expect(sheet.style.transform).toBe('translateY(-25px)');
+    expect(sheet.style.transform).toBe('translate3d(0, -25px, 0)');
     expect(backdrop.style.opacity).toBe('');
     sheet.dispatchEvent(pointerEv('pointerup', { clientY: 100, timeStamp: 300 }));
     expect(onDismiss).not.toHaveBeenCalled();

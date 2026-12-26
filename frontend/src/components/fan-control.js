@@ -657,73 +657,122 @@ export function initFanControl() {
   }
 
   if (fanCurveSvg) {
-    fanCurveSvg.addEventListener('mousedown', (e) => {
-      if (/** @type {HTMLElement} */ (e.target).classList.contains('curve-handle')) {
-        isDraggingCurve = true;
-        dragIndex = parseInt(/** @type {HTMLElement} */ (e.target).id.replace('ch-', ''), 10);
-      }
+    fanCurveSvg.querySelectorAll('.curve-handle').forEach((handle) => {
+      /** @type {HTMLElement} */ (handle).style.touchAction = 'none';
     });
 
-    fanCurveSvg.addEventListener(
-      'touchstart',
-      (e) => {
-        const touch = /** @type {Element} */ (e.target);
-        if (touch.classList.contains('curve-handle')) {
-          isDraggingCurve = true;
-          dragIndex = parseInt(touch.id.replace('ch-', ''), 10);
-        }
-      },
-      { passive: false }
-    );
+    let _curveRafId = 0;
+    /** @type {DOMRect | null} */
+    let _dragRect = null;
+    /** @type {number | null} */
+    let _activePointerId = null;
+    /** @type {Element | null} */
+    let _captureHandle = null;
+    let _pendingClientX = 0;
+    let _pendingClientY = 0;
+    let _hasPendingMove = false;
+    let _dragBound = false;
 
-    let _curveRafPending = false;
-    function onCurveMove(e) {
-      if (!isDraggingCurve || dragIndex < 0) return;
-      e.preventDefault();
-      if (_curveRafPending) return;
-      _curveRafPending = true;
-      requestAnimationFrame(() => {
-        _curveRafPending = false;
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-        const rect = fanCurveSvg.getBoundingClientRect();
-        const svgX = (clientX - rect.left) * (300 / rect.width);
-        const svgY = (clientY - rect.top) * (140 / rect.height);
+    const preventDragTouchScroll = (/** @type {TouchEvent} */ e) => {
+      if (isDraggingCurve && e.cancelable) e.preventDefault();
+    };
 
-        let t = Math.max(30, Math.min(60, xToTemp(svgX)));
-        let p = Math.max(0, Math.min(100, yToPct(svgY)));
+    function applyCurvePoint() {
+      _curveRafId = 0;
+      if (!isDraggingCurve || dragIndex < 0 || !_hasPendingMove) return;
+      _hasPendingMove = false;
+      const rect = _dragRect && _dragRect.width && _dragRect.height ? _dragRect : fanCurveSvg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const svgX = (_pendingClientX - rect.left) * (300 / rect.width);
+      const svgY = (_pendingClientY - rect.top) * (140 / rect.height);
 
-        const pts = [...state.curvePoints];
-        if (dragIndex > 0) t = Math.max(t, pts[dragIndex - 1][0] + 1);
-        if (dragIndex < pts.length - 1) t = Math.min(t, pts[dragIndex + 1][0] - 1);
+      let t = Math.max(30, Math.min(60, xToTemp(svgX)));
+      let p = Math.max(0, Math.min(100, yToPct(svgY)));
 
-        // Enforce monotonicity: higher temperature points must have >= fan PWM
-        if (dragIndex > 0) p = Math.max(p, pts[dragIndex - 1][1]);
-        if (dragIndex < pts.length - 1) p = Math.min(p, pts[dragIndex + 1][1]);
+      const pts = [...state.curvePoints];
+      if (dragIndex > 0) t = Math.max(t, pts[dragIndex - 1][0] + 1);
+      if (dragIndex < pts.length - 1) t = Math.min(t, pts[dragIndex + 1][0] - 1);
 
-        if (dragIndex === 0) t = 30;
-        if (dragIndex === pts.length - 1) t = 60;
+      // Enforce monotonicity: higher temperature points must have >= fan PWM
+      if (dragIndex > 0) p = Math.max(p, pts[dragIndex - 1][1]);
+      if (dragIndex < pts.length - 1) p = Math.min(p, pts[dragIndex + 1][1]);
 
-        pts[dragIndex] = [t, p];
-        state.setCurvePoints(pts);
-        renderCurveLines();
+      if (dragIndex === 0) t = 30;
+      if (dragIndex === pts.length - 1) t = 60;
 
-        const readout = $('curve-readout-text');
-        if (readout) {
-          readout.textContent = tr('fan.dragging', 'Moving point {n}: {temp}°C • {pct}% PWM', {
-            n: dragIndex + 1,
-            temp: t,
-            pct: p,
-          });
-        }
-      });
+      pts[dragIndex] = [t, p];
+      state.setCurvePoints(pts);
+      renderCurveLines();
+
+      const readout = $('curve-readout-text');
+      if (readout) {
+        readout.textContent = tr('fan.dragging', 'Moving point {n}: {temp}°C • {pct}% PWM', {
+          n: dragIndex + 1,
+          temp: t,
+          pct: p,
+        });
+      }
     }
 
-    window.addEventListener('mousemove', onCurveMove);
-    window.addEventListener('touchmove', onCurveMove, { passive: false });
+    function detachCurveDrag() {
+      if (_curveRafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(_curveRafId);
+        _curveRafId = 0;
+      }
+      if (_dragBound) {
+        _dragBound = false;
+        window.removeEventListener('pointermove', onCurveMove);
+        window.removeEventListener('pointerup', onCurveUp);
+        window.removeEventListener('pointercancel', onCurveUp);
+        window.removeEventListener('blur', onCurveUp);
+        window.removeEventListener('touchmove', preventDragTouchScroll);
+      }
+      if (_captureHandle) {
+        _captureHandle.removeEventListener('lostpointercapture', onCurveUp);
+        if (_activePointerId !== null) {
+          try {
+            /** @type {any} */ (_captureHandle).releasePointerCapture?.(_activePointerId);
+          } catch (_) {}
+        }
+        _captureHandle = null;
+      }
+      _activePointerId = null;
+      _dragRect = null;
+    }
 
-    function onCurveUp() {
-      if (!isDraggingCurve) return;
+    function onCurveMove(e) {
+      if (!isDraggingCurve || dragIndex < 0) return;
+      if (_activePointerId !== null && e.pointerId !== undefined && e.pointerId !== _activePointerId) return;
+      if (e.cancelable) e.preventDefault();
+      _pendingClientX = e.clientX;
+      _pendingClientY = e.clientY;
+      _hasPendingMove = true;
+      if (_curveRafId) return;
+      if (typeof requestAnimationFrame === 'function') _curveRafId = requestAnimationFrame(applyCurvePoint);
+      else applyCurvePoint();
+    }
+
+    function onCurveUp(e) {
+      if (!isDraggingCurve) {
+        detachCurveDrag();
+        return;
+      }
+      if (
+        e &&
+        e.type !== 'blur' &&
+        e.type !== 'lostpointercapture' &&
+        _activePointerId !== null &&
+        e.pointerId !== undefined &&
+        e.pointerId !== _activePointerId
+      ) {
+        return;
+      }
+      if (_curveRafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(_curveRafId);
+        _curveRafId = 0;
+      }
+      if (_hasPendingMove) applyCurvePoint();
+      detachCurveDrag();
       dragIndex = -1;
       _lastCurveSaveTime = Date.now();
       const savedPoints = state.curvePoints.map((p) => [...p]);
@@ -732,8 +781,33 @@ export function initFanControl() {
         isDraggingCurve = false;
       });
     }
-    window.addEventListener('mouseup', onCurveUp);
-    window.addEventListener('touchend', onCurveUp);
+
+    fanCurveSvg.addEventListener('pointerdown', (e) => {
+      const target = /** @type {HTMLElement | null} */ (e.target);
+      if (!target?.classList?.contains('curve-handle')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (dragIndex >= 0 || _captureHandle) return;
+      target.style.touchAction = 'none';
+      if (e.cancelable) e.preventDefault();
+      isDraggingCurve = true;
+      dragIndex = parseInt(target.id.replace('ch-', ''), 10);
+      _activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+      _dragRect = fanCurveSvg.getBoundingClientRect();
+      _captureHandle = target;
+      _hasPendingMove = false;
+      try {
+        if (_activePointerId !== null) target.setPointerCapture?.(_activePointerId);
+      } catch (_) {}
+      target.addEventListener('lostpointercapture', onCurveUp);
+      if (!_dragBound) {
+        _dragBound = true;
+        window.addEventListener('pointermove', onCurveMove);
+        window.addEventListener('pointerup', onCurveUp);
+        window.addEventListener('pointercancel', onCurveUp);
+        window.addEventListener('blur', onCurveUp);
+        window.addEventListener('touchmove', preventDragTouchScroll, { passive: false });
+      }
+    });
   }
 
   // the curve's points typed in (Hardware 2), saved like a dragged point; the recommended curve is Balanced

@@ -1132,6 +1132,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   align-items: center;
   cursor: pointer;
   user-select: none;
+  touch-action: none;
 }
 .quicklook-video-scrub-track {
   position: relative;
@@ -1159,6 +1160,10 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   left: 0;
   top: 0;
   bottom: 0;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
   background: linear-gradient(90deg, var(--accent-cyan, #33cdb8), var(--c-primary-text));
   border-radius: 3px;
   pointer-events: none;
@@ -1167,18 +1172,23 @@ body.mobile-mode #vm-grid .glassmorphic-card {
 .quicklook-video-scrub-thumb {
   position: absolute;
   top: 50%;
-  transform: translate(-50%, -50%) scale(0);
+  transform: translate(-50%, -50%);
+  scale: 0;
+  will-change: transform, scale;
   width: 14px;
   height: 14px;
   border-radius: 50%;
   background: #fff;
   box-shadow: var(--kb-elev-1, 0 2px 6px rgba(0, 0, 0, 0.5), 0 0 10px var(--accent-cyan, #33cdb8));
   pointer-events: none;
-  transition: transform 0.15s ease;
+  transition: scale 0.15s ease;
 }
 .quicklook-video-scrub-container:hover .quicklook-video-scrub-thumb,
 .quicklook-video-scrub-container.is-dragging .quicklook-video-scrub-thumb {
-  transform: translate(-50%, -50%) scale(1);
+  scale: 1;
+}
+.quicklook-video-scrub-container.is-dragging .quicklook-video-scrub-thumb {
+  transition: none;
 }
 .quicklook-video-time-tooltip {
   position: absolute;

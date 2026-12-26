@@ -102,9 +102,12 @@ export function mountScrubber(host, api) {
   };
   let now = 0;
   let dragging = false;
+  let dragTop = /** @type {number | null} */ (null);
+  let activePointerId = /** @type {number | null} */ (null);
   let lastYear = /** @type {string | null} */ (null);
   let moveRaf = 0;
   let pendingClientY = 0;
+  let hasPendingMove = false;
   const cancelMoveRaf = () => {
     if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
     moveRaf = 0;
@@ -114,6 +117,8 @@ export function mountScrubber(host, api) {
     () => {
       ro?.disconnect();
       cancelMoveRaf();
+      dragging = false;
+      dragTop = null;
     },
     { once: true }
   );
@@ -125,8 +130,8 @@ export function mountScrubber(host, api) {
     return i;
   };
   const yAt = (/** @type {number} */ clientY) => {
-    const r = rail.getBoundingClientRect();
-    return Math.min(Math.max(clientY - r.top, 0), height());
+    const top = dragTop !== null ? dragTop : rail.getBoundingClientRect().top;
+    return Math.min(Math.max(clientY - top, 0), height());
   };
   const show = (/** @type {number} */ y) => {
     const list = api.months();
@@ -147,8 +152,13 @@ export function mountScrubber(host, api) {
     (e) => {
       cancelMoveRaf();
       dragging = true;
+      hasPendingMove = false;
+      activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+      dragTop = rail.getBoundingClientRect().top;
       rail.classList.add('is-dragging');
-      rail.setPointerCapture?.(e.pointerId);
+      try {
+        if (activePointerId !== null) rail.setPointerCapture?.(activePointerId);
+      } catch (_) {}
       dragAt(e.clientY);
       e.preventDefault();
     },
@@ -158,10 +168,12 @@ export function mountScrubber(host, api) {
     'pointermove',
     (e) => {
       pendingClientY = e.clientY;
+      hasPendingMove = true;
       if (moveRaf) return;
       const run = () => {
         moveRaf = 0;
-        if (api.signal.aborted) return;
+        if (api.signal.aborted || !hasPendingMove) return;
+        hasPendingMove = false;
         if (dragging) dragAt(pendingClientY);
         else show(yAt(pendingClientY));
       };
@@ -170,15 +182,26 @@ export function mountScrubber(host, api) {
     },
     opts
   );
-  const end = () => {
+  const end = (/** @type {Event} */ e) => {
     cancelMoveRaf();
+    const shouldFlush = dragging && hasPendingMove && e?.type !== 'pointercancel' && e?.type !== 'blur';
+    hasPendingMove = false;
+    if (shouldFlush) dragAt(pendingClientY);
+    const pid = activePointerId;
+    activePointerId = null;
     dragging = false;
+    dragTop = null;
+    try {
+      if (pid !== null) rail.releasePointerCapture?.(pid);
+    } catch (_) {}
     rail.classList.remove('is-dragging');
     bubble.hidden = true;
   };
   rail.addEventListener('pointerup', end, opts);
   rail.addEventListener('pointercancel', end, opts);
-  rail.addEventListener('pointerleave', () => !dragging && end(), opts);
+  rail.addEventListener('lostpointercapture', end, opts);
+  rail.addEventListener('pointerleave', (e) => !dragging && end(e), opts);
+  window.addEventListener('blur', (e) => dragging && end(e), opts);
   rail.addEventListener(
     'keydown',
     (e) => {

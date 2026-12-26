@@ -190,6 +190,7 @@ export class Timeline {
     this.height = 0;
     /** @type {ReturnType<typeof setTimeout>|undefined} */ this.calm = undefined;
     /** @type {number} */ this._scrollRaf = 0;
+    /** @type {number} */ this._resizeRaf = 0;
     /** @type {HTMLElement|null} */ this._tabStopEl = null;
     /** @type {ReturnType<typeof mountScrubber>|null} */ this.rail = null;
     this.asleep = 'none';
@@ -220,6 +221,8 @@ export class Timeline {
 
   stop() {
     this.cancelScrollRaf();
+    if (this._resizeRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._resizeRaf);
+    this._resizeRaf = 0;
     this._tabStopEl = null;
     this.ac.abort();
     this.drawn.abort();
@@ -760,7 +763,8 @@ export class Timeline {
     );
     vt.addEventListener('keydown', (e) => this.key(e), opts);
     const seen = { w: this.width, t: this.target };
-    const ro = new ResizeObserver(() => {
+    const runResize = () => {
+      this._resizeRaf = 0;
       if (this.dead || !this.vt) return;
       this.measure();
       if (this.width !== seen.w || this.target !== seen.t) {
@@ -768,9 +772,26 @@ export class Timeline {
         seen.t = this.target;
         this.relayoutAll();
       }
+    };
+    const ro = new ResizeObserver(() => {
+      if (this.dead || !this.vt) {
+        ro.disconnect();
+        return;
+      }
+      if (this._resizeRaf) return;
+      if (typeof requestAnimationFrame === 'function') this._resizeRaf = requestAnimationFrame(runResize);
+      else runResize();
     });
     ro.observe(box);
-    opts.signal?.addEventListener('abort', () => ro.disconnect());
+    opts.signal?.addEventListener(
+      'abort',
+      () => {
+        if (this._resizeRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._resizeRaf);
+        this._resizeRaf = 0;
+        ro.disconnect();
+      },
+      { once: true }
+    );
   }
 
   clicked(/** @type {MouseEvent} */ e) {

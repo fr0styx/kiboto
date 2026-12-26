@@ -236,9 +236,15 @@ function stackEditor(panel, name, data, opts) {
     view.texts[view.file] = text.value;
     changed();
   });
-  text.addEventListener('scroll', () => {
-    $('[data-apc-gutter]').scrollTop = text.scrollTop;
-  });
+  const gutterEl = $('[data-apc-gutter]');
+  text.addEventListener(
+    'scroll',
+    () => {
+      const g = gutterEl?.isConnected ? gutterEl : $('[data-apc-gutter]');
+      if (g) g.scrollTop = text.scrollTop;
+    },
+    { passive: true }
+  );
   const undo = () => {
     view.texts = { ...base };
     draw();

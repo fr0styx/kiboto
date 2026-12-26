@@ -106,8 +106,13 @@ function editorHtml() {
  *   onClose: () => void, onEdited: (edited: boolean, saved?: any) => void}} ctx
  */
 export function openEditor(ctx) {
+  /** @type {Array<() => void>} */
+  const teardowns = [];
   const panel = createPanel(ctx.body, t('iv.edit_title', 'Crop and straighten: {name}', { name: ctx.item.name }), {
-    onClose: ctx.onClose,
+    onClose: () => {
+      while (teardowns.length) teardowns.pop()?.();
+      ctx.onClose?.();
+    },
     cls: 'iv-editor',
   });
   panel.content.innerHTML = editorHtml();
@@ -173,27 +178,61 @@ export function openEditor(ctx) {
     draw();
   };
 
-  // dragging the crop box or a handle
+  // dragging the crop box or a handle (RAF-coalesced)
   /** @type {null | {h: string, x: number, y: number, crop: any}} */
   let drag = null;
+  let moveRaf = 0;
+  let pendingX = 0;
+  let pendingY = 0;
+  let hasPendingMove = false;
+  const cancelMoveRaf = () => {
+    if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
+    moveRaf = 0;
+  };
+  const applyCropDrag = () => {
+    moveRaf = 0;
+    if (!drag || !frame.w || !frame.h || !hasPendingMove) return;
+    hasPendingMove = false;
+    const dx = (pendingX - drag.x) / frame.w;
+    const dy = (pendingY - drag.y) / frame.h;
+    st.crop = dragCrop(drag.crop, drag.h, dx, dy);
+    draw();
+  };
   cropEl.addEventListener('pointerdown', (e) => {
     const h = /** @type {HTMLElement} */ (e.target).dataset.h;
     if (!h) return;
     e.preventDefault();
     e.stopPropagation();
+    cancelMoveRaf();
+    hasPendingMove = false;
     drag = { h, x: e.clientX, y: e.clientY, crop: { ...st.crop } };
-    cropEl.setPointerCapture(e.pointerId);
+    try {
+      cropEl.setPointerCapture(e.pointerId);
+    } catch (_) {}
   });
   cropEl.addEventListener('pointermove', (e) => {
     if (!drag || !frame.w) return;
-    const dx = (e.clientX - drag.x) / frame.w;
-    const dy = (e.clientY - drag.y) / frame.h;
-    st.crop = dragCrop(drag.crop, drag.h, dx, dy);
-    draw();
+    pendingX = e.clientX;
+    pendingY = e.clientY;
+    hasPendingMove = true;
+    if (moveRaf) return;
+    if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(applyCropDrag);
+    else applyCropDrag();
   });
-  const endDrag = () => (drag = null);
+  const endDrag = (/** @type {PointerEvent} */ e) => {
+    if (!drag) return;
+    cancelMoveRaf();
+    if (hasPendingMove && e?.type !== 'pointercancel') applyCropDrag();
+    hasPendingMove = false;
+    drag = null;
+  };
   cropEl.addEventListener('pointerup', endDrag);
   cropEl.addEventListener('pointercancel', endDrag);
+  teardowns.push(() => {
+    cancelMoveRaf();
+    hasPendingMove = false;
+    drag = null;
+  });
 
   angleEl.addEventListener('input', () => {
     st.straighten = clamp(Number(angleEl.value) || 0, -45, 45);
@@ -256,8 +295,36 @@ export function openEditor(ctx) {
   });
 
   img.onload = () => draw();
-  if (typeof ResizeObserver !== 'undefined')
-    new ResizeObserver(() => draw()).observe(/** @type {HTMLElement} */ (canvas.parentElement));
+  if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+    const stageEl = /** @type {HTMLElement} */ (canvas.parentElement);
+    let roRaf = 0;
+    let lastW = stageEl.clientWidth || 0;
+    let lastH = stageEl.clientHeight || 0;
+    const ro = new ResizeObserver(() => {
+      if (panel.closed) {
+        ro.disconnect();
+        return;
+      }
+      const w = stageEl.clientWidth || 0;
+      const h = stageEl.clientHeight || 0;
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
+      if (roRaf) return;
+      const run = () => {
+        roRaf = 0;
+        if (!panel.closed) draw();
+      };
+      if (typeof requestAnimationFrame === 'function') roRaf = requestAnimationFrame(run);
+      else run();
+    });
+    ro.observe(stageEl);
+    teardowns.push(() => {
+      if (roRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(roRaf);
+      roRaf = 0;
+      ro.disconnect();
+    });
+  }
   const dlEdited = /** @type {HTMLElement|null} */ (panel.content.querySelector('[data-ed="dl-edited"]'));
   if (dlEdited) dlEdited.hidden = !ctx.edited;
   const revert = /** @type {HTMLElement|null} */ (panel.content.querySelector('[data-ed="revert"]'));

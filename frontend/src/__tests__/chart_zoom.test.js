@@ -34,7 +34,8 @@ describe('chart zoom without hammerjs (ARC-15)', () => {
     expect(changes.every(Boolean)).toBe(true);
   });
 
-  it('wires wheel, drag and pinch on the canvas, and resets', () => {
+  it('wires wheel, drag and pinch on the canvas, and resets', async () => {
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
     const canvas = new EventTarget();
     canvas.style = {};
     canvas.getBoundingClientRect = () => ({ left: 0 });
@@ -55,12 +56,15 @@ describe('chart zoom without hammerjs (ARC-15)', () => {
     const ev = (type, id, x) => Object.assign(new Event(type), { pointerId: id, clientX: x });
     canvas.dispatchEvent(ev('pointerdown', 1, 500));
     canvas.dispatchEvent(ev('pointermove', 1, 502)); // under the threshold: no pan
+    await nextFrame();
     expect(windowOf(c)).toEqual([lo, hi]);
     canvas.dispatchEvent(ev('pointermove', 1, 300)); // drag left: later points
+    await nextFrame();
     expect(windowOf(c)[0]).toBeGreaterThan(lo);
     canvas.dispatchEvent(ev('pointerdown', 2, 600)); // a second finger: pinch
     const before = windowOf(c);
     canvas.dispatchEvent(ev('pointermove', 2, 900)); // fingers apart: zoom in
+    await nextFrame();
     const after = windowOf(c);
     expect(after[1] - after[0]).toBeLessThan(before[1] - before[0]);
     canvas.dispatchEvent(ev('pointerup', 2, 900));

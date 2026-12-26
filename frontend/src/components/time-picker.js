@@ -13,6 +13,7 @@ let _activePopover = null;
 let _activeInput = null;
 let _activeTrigger = null;
 let _listenersBound = false;
+let _repositionRaf = 0;
 
 /**
  * Parses 24-hour time string ("23:00") into numeric components.
@@ -82,21 +83,22 @@ function bindGlobalEvents() {
     closeGlassTimePicker();
   });
 
-  window.addEventListener('resize', () => {
-    if (_activePopover && _activePopover.style.display !== 'none' && _activeTrigger) {
-      positionPopover(_activePopover, _activeTrigger);
-    }
-  });
-
-  window.addEventListener(
-    'scroll',
-    () => {
+  const scheduleReposition = () => {
+    if (!_activePopover || _activePopover.style.display === 'none' || !_activeTrigger) return;
+    if (_repositionRaf) return;
+    const run = () => {
+      _repositionRaf = 0;
       if (_activePopover && _activePopover.style.display !== 'none' && _activeTrigger) {
         positionPopover(_activePopover, _activeTrigger);
       }
-    },
-    true
-  );
+    };
+    if (typeof requestAnimationFrame === 'function') _repositionRaf = requestAnimationFrame(run);
+    else run();
+  };
+
+  window.addEventListener('resize', scheduleReposition, { passive: true });
+
+  window.addEventListener('scroll', scheduleReposition, { capture: true, passive: true });
 
   document.addEventListener('keydown', (e) => {
     if (!_activePopover || _activePopover.style.display === 'none') return;
@@ -163,6 +165,10 @@ function getOrCreatePopover() {
  * Closes the active glassmorphic time picker popover.
  */
 export function closeGlassTimePicker() {
+  if (_repositionRaf && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(_repositionRaf);
+    _repositionRaf = 0;
+  }
   if (_activePopover) {
     _activePopover.style.display = 'none';
     _activePopover.setAttribute('aria-hidden', 'true');

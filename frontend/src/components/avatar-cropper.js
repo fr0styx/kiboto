@@ -174,42 +174,111 @@ function wire(stage, img, slider, mini) {
   });
   const pointers = new Map();
   let pinch = 0;
+  let cachedStageW = 0;
+  let moveRaf = 0;
+  let resizeRaf = 0;
+  let pendingDx = 0;
+  let pendingDy = 0;
+  let pinchDirty = false;
+  const cancelMoveRaf = () => {
+    if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
+    moveRaf = 0;
+  };
+  const applyMove = () => {
+    moveRaf = 0;
+    const scale = (cachedStageW || stage.clientWidth || 280) / sq.side;
+    if (pointers.size === 1 && (pendingDx || pendingDy)) {
+      const dx = pendingDx;
+      const dy = pendingDy;
+      pendingDx = 0;
+      pendingDy = 0;
+      set(
+        clampSquare(size, {
+          ...sq,
+          left: sq.left - dx / scale,
+          top: sq.top - dy / scale,
+        })
+      );
+    } else if (pointers.size === 2 && pinch > 0 && pinchDirty) {
+      pinchDirty = false;
+      const now = spread(pointers);
+      set(zoomSquare(size, sq, (sq.side * pinch) / Math.max(now, 1)));
+      pinch = now;
+    } else {
+      pendingDx = 0;
+      pendingDy = 0;
+      pinchDirty = false;
+    }
+  };
   stage.addEventListener('pointerdown', (e) => {
+    cachedStageW = stage.clientWidth || 280;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    stage.setPointerCapture?.(e.pointerId);
-    if (pointers.size === 2) pinch = spread(pointers);
+    try {
+      stage.setPointerCapture?.(e.pointerId);
+    } catch (_) {}
+    if (pointers.size === 2) {
+      if (pendingDx || pendingDy) {
+        cancelMoveRaf();
+        applyMove();
+      }
+      pinch = spread(pointers);
+    }
   });
   stage.addEventListener('pointermove', (e) => {
     const was = pointers.get(e.pointerId);
     if (!was) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const scale = (stage.clientWidth || 280) / sq.side;
     if (pointers.size === 1) {
-      set(
-        clampSquare(size, {
-          ...sq,
-          left: sq.left - (e.clientX - was.x) / scale,
-          top: sq.top - (e.clientY - was.y) / scale,
-        })
-      );
+      pendingDx += e.clientX - was.x;
+      pendingDy += e.clientY - was.y;
     } else if (pointers.size === 2 && pinch > 0) {
-      const now = spread(pointers);
-      set(zoomSquare(size, sq, (sq.side * pinch) / Math.max(now, 1)));
-      pinch = now;
+      pinchDirty = true;
+    } else {
+      return;
     }
+    if (moveRaf) return;
+    if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(applyMove);
+    else applyMove();
   });
   const lift = (e) => {
+    if (pendingDx || pendingDy || pinchDirty) {
+      cancelMoveRaf();
+      if (e.type !== 'pointercancel') applyMove();
+      else {
+        pendingDx = 0;
+        pendingDy = 0;
+        pinchDirty = false;
+      }
+    } else {
+      cancelMoveRaf();
+    }
     pointers.delete(e.pointerId);
     pinch = pointers.size === 2 ? spread(pointers) : 0;
+    if (pointers.size === 0) cachedStageW = 0;
   };
   stage.addEventListener('pointerup', lift);
   stage.addEventListener('pointercancel', lift);
-  const onResize = () => draw();
-  window.addEventListener('resize', onResize);
+  const onResize = () => {
+    if (resizeRaf) return;
+    const run = () => {
+      resizeRaf = 0;
+      cachedStageW = stage.clientWidth || 280;
+      draw();
+    };
+    if (typeof requestAnimationFrame === 'function') resizeRaf = requestAnimationFrame(run);
+    else run();
+  };
+  window.addEventListener('resize', onResize, { passive: true });
   draw();
   return {
     crop: () => cropOf(size, sq),
-    destroy: () => window.removeEventListener('resize', onResize),
+    destroy: () => {
+      cancelMoveRaf();
+      if (resizeRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(resizeRaf);
+      resizeRaf = 0;
+      pointers.clear();
+      window.removeEventListener('resize', onResize);
+    },
   };
 }
 

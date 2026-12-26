@@ -75,11 +75,11 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     const raw = pendingRaw;
     if (raw !== 0 && sheetEl.style.transition !== 'none') sheetEl.style.transition = 'none';
     if (raw < 0) {
-      sheetEl.style.transform = `translateY(${-Math.min(maxOverDragPx, Math.round(-raw * rubberBandFactor))}px)`;
+      sheetEl.style.transform = `translate3d(0, ${-Math.min(maxOverDragPx, Math.round(-raw * rubberBandFactor))}px, 0)`;
       setOp('');
       return;
     }
-    sheetEl.style.transform = `translateY(${Math.round(raw)}px)`;
+    sheetEl.style.transform = `translate3d(0, ${Math.round(raw)}px, 0)`;
     setOp(Math.max(0, Math.min(1, 1 - raw / (sheetHeight > 0 ? sheetHeight : 280))).toFixed(3));
   };
 
@@ -133,14 +133,23 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     if (!drag) return;
     cancelMoveRaf();
     drag = false;
+    const wasCaptured = captured;
+    const prevTarget = capTarget;
+    const prevPid = pid;
     captured = false;
     capTarget = null;
+    if (wasCaptured && prevPid !== undefined && prevTarget) {
+      try {
+        prevTarget.releasePointerCapture?.(prevPid);
+      } catch {}
+    }
     const now = evT(e);
     if (now - lt > 100) vy = 0;
     else if (now - t0 >= 8 && dy > 0) vy = Math.max(vy, dy / (now - t0));
     const h = sheetHeight > 0 ? sheetHeight : sheetEl.getBoundingClientRect?.().height || 0;
     if (
       e.type !== 'pointercancel' &&
+      e.type !== 'blur' &&
       (dy > (h > 0 ? h * dismissRatio : minDismissPx) || (dy >= 16 && vy > velocityThreshold))
     ) {
       sheetEl.style.transition = '';
@@ -157,7 +166,9 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     el.addEventListener('pointermove', onMove, { signal });
     el.addEventListener('pointerup', onEnd, { signal });
     el.addEventListener('pointercancel', onEnd, { signal });
+    el.addEventListener('lostpointercapture', onEnd, { signal });
   }
+  window.addEventListener('blur', onEnd, { signal });
   return () => {
     cancelMoveRaf();
     drag = false;
@@ -238,6 +249,11 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
     s._raf1 = s._raf2 = 0;
   };
   clearTimeout(s._hide);
+  s._hide = 0;
+  if (s._onHideEnd) {
+    sheet.removeEventListener('transitionend', s._onHideEnd);
+    s._onHideEnd = null;
+  }
   stopRaf();
   sheet.removeAttribute('data-closing');
   backdrop.style.display = 'block';
@@ -285,13 +301,32 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
     sheet.style.transform = '';
     sheet.style.transition = '';
     const hide = () => {
-      s._hide = 0;
+      if (s._hide) {
+        clearTimeout(s._hide);
+        s._hide = 0;
+      }
+      if (s._onHideEnd) {
+        sheet.removeEventListener('transitionend', s._onHideEnd);
+        s._onHideEnd = null;
+      }
       sheet.removeAttribute('data-closing');
       backdrop.style.display = 'none';
       sheet.style.display = 'none';
     };
     if (prefersReducedMotion()) hide();
-    else s._hide = setTimeout(hide, 200);
+    else {
+      const onHideEnd = (/** @type {TransitionEvent} */ ev) => {
+        if (
+          ev.target === sheet &&
+          (!ev.propertyName || ev.propertyName === 'transform' || ev.propertyName === 'opacity')
+        ) {
+          hide();
+        }
+      };
+      s._onHideEnd = onHideEnd;
+      sheet.addEventListener('transitionend', onHideEnd);
+      s._hide = setTimeout(hide, 200);
+    }
     document.removeEventListener('keydown', onKeyDown);
     s._onKeyDown = null;
     if (prevFocus && typeof prevFocus.focus === 'function' && document.contains(prevFocus)) prevFocus.focus();

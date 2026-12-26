@@ -522,10 +522,9 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
 
   function drawTime(at = now()) {
     const len = duration();
-    const pct = len ? Math.min(100, (at / len) * 100) : 0;
+    const ratio = len ? Math.max(0, Math.min(1, at / len)) : 0;
     if (!dragging) {
-      $('#ql-video-progress-bar').style.width = `${pct}%`;
-      $('#ql-video-scrub-thumb').style.left = `${pct}%`;
+      drawRatio(ratio);
     }
     $('#ql-video-time').textContent = `${clockText(at)} / ${len ? formatDuration(len) : '0:00'}`;
     const sl = $('#ql-video-scrub-container');
@@ -567,42 +566,144 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   // ---- scrubbing, seek preview, chapters
   let dragging = false;
   let pendingRatio = null;
+  let dragRaf = 0;
+  let hoverRaf = 0;
+  let pendingHoverX = 0;
+  let dragRect = /** @type {DOMRect | null} */ (null);
+  let activeScrubCleanup = /** @type {(() => void) | null} */ (null);
   const scrubEl = $('#ql-video-scrub-container');
-  const ratioAt = (e) => {
-    const r = scrubEl.getBoundingClientRect();
-    return r.width ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0;
+  const progressBarEl = $('#ql-video-progress-bar');
+  const scrubThumbEl = $('#ql-video-scrub-thumb');
+  const ratioFromX = (clientX, rect = null) => {
+    const r = rect && rect.width ? rect : scrubEl.getBoundingClientRect();
+    return r.width ? Math.max(0, Math.min(1, (clientX - r.left) / r.width)) : 0;
   };
-  function drawRatio(ratio) {
-    $('#ql-video-progress-bar').style.width = `${ratio * 100}%`;
-    $('#ql-video-scrub-thumb').style.left = `${ratio * 100}%`;
+  function drawRatio(ratio, trackWidth = 0) {
+    const clamped = Math.max(0, Math.min(1, ratio));
+    progressBarEl.style.transform = `scaleX(${clamped})`;
+    if (dragging && trackWidth > 0) {
+      scrubThumbEl.style.left = '0px';
+      scrubThumbEl.style.transform = `translate3d(${(clamped * trackWidth).toFixed(1)}px, -50%, 0) translateX(-50%)`;
+    } else {
+      scrubThumbEl.style.transform = '';
+      scrubThumbEl.style.left = `${clamped * 100}%`;
+    }
   }
   scrubEl.addEventListener('pointerdown', (e) => {
     if (!duration()) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activeScrubCleanup?.();
+    if (hoverRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(hoverRaf);
+      hoverRaf = 0;
+    }
     dragging = true;
     scrubEl.classList.add('is-dragging');
-    pendingRatio = ratioAt(e);
-    drawRatio(pendingRatio);
-    preview(e);
-    const move = (ev) => {
-      pendingRatio = ratioAt(ev);
-      drawRatio(pendingRatio);
-      preview(ev);
+    dragRect = scrubEl.getBoundingClientRect();
+    const pointerId = e.pointerId;
+    try {
+      if (pointerId !== undefined) scrubEl.setPointerCapture?.(pointerId);
+    } catch (_) {}
+    let pendingClientX = e.clientX;
+    let hasPendingMove = false;
+    pendingRatio = ratioFromX(e.clientX, dragRect);
+    drawRatio(pendingRatio, dragRect.width);
+    previewAtRatio(pendingRatio);
+    const applyDragFrame = () => {
+      dragRaf = 0;
+      if (!dragging || !hasPendingMove) return;
+      hasPendingMove = false;
+      pendingRatio = ratioFromX(pendingClientX, dragRect);
+      drawRatio(pendingRatio, dragRect ? dragRect.width : 0);
+      previewAtRatio(pendingRatio);
       if (!isLive()) seekTo(pendingRatio * duration()); // a plain file follows the finger; a conversion waits
     };
-    const up = () => {
-      dragging = false;
-      scrubEl.classList.remove('is-dragging');
-      hidePreview();
-      if (pendingRatio !== null) seekTo(pendingRatio * duration());
-      pendingRatio = null;
+    const move = (ev) => {
+      if (!dragging) return;
+      if (pointerId !== undefined && ev.pointerId !== undefined && ev.pointerId !== pointerId) return;
+      pendingClientX = ev.clientX;
+      hasPendingMove = true;
+      if (dragRaf) return;
+      if (typeof requestAnimationFrame === 'function') dragRaf = requestAnimationFrame(applyDragFrame);
+      else applyDragFrame();
+    };
+    const detach = () => {
+      if (dragRaf && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(dragRaf);
+        dragRaf = 0;
+      }
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
+      scrubEl.removeEventListener('lostpointercapture', up);
+      try {
+        if (pointerId !== undefined) scrubEl.releasePointerCapture?.(pointerId);
+      } catch (_) {}
+      activeScrubCleanup = null;
+    };
+    const up = (ev) => {
+      if (!dragging) {
+        detach();
+        return;
+      }
+      if (dragRaf && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(dragRaf);
+        dragRaf = 0;
+      }
+      if (hasPendingMove && (!ev || (ev.type !== 'pointercancel' && ev.type !== 'blur'))) {
+        pendingRatio = ratioFromX(pendingClientX, dragRect);
+      }
+      const commitRatio = pendingRatio;
+      dragging = false;
+      dragRect = null;
+      pendingRatio = null;
+      scrubEl.classList.remove('is-dragging');
+      hidePreview();
+      detach();
+      if (commitRatio !== null) {
+        drawRatio(commitRatio);
+        seekTo(commitRatio * duration());
+      }
+    };
+    activeScrubCleanup = () => {
+      dragging = false;
+      dragRect = null;
+      pendingRatio = null;
+      scrubEl.classList.remove('is-dragging');
+      detach();
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
+    scrubEl.addEventListener('lostpointercapture', up);
   });
-  scrubEl.addEventListener('pointermove', (e) => preview(e));
-  scrubEl.addEventListener('pointerleave', () => !dragging && hidePreview());
+  scrubEl.addEventListener('pointermove', (e) => {
+    if (dragging) return;
+    pendingHoverX = e.clientX;
+    if (hoverRaf) return;
+    const run = () => {
+      hoverRaf = 0;
+      if (!dragging && !S.destroyed) previewAtRatio(ratioFromX(pendingHoverX));
+    };
+    if (typeof requestAnimationFrame === 'function') hoverRaf = requestAnimationFrame(run);
+    else run();
+  });
+  scrubEl.addEventListener('pointerleave', () => {
+    if (hoverRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(hoverRaf);
+      hoverRaf = 0;
+    }
+    if (!dragging) hidePreview();
+  });
+  cleanups.push(() => {
+    activeScrubCleanup?.();
+    if (hoverRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(hoverRaf);
+      hoverRaf = 0;
+    }
+  });
   scrubEl.addEventListener('keydown', (e) => {
     const step = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 60, PageDown: -60 }[e.key];
     if (step) {
@@ -616,10 +717,9 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     }
   });
 
-  function preview(e) {
+  function previewAtRatio(ratio) {
     const len = duration();
     if (!len) return;
-    const ratio = ratioAt(e);
     const at = ratio * len;
     const tip = $('#ql-video-time-tooltip');
     const ch = chapterAt(chapters, at);

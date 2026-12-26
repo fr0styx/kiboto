@@ -150,12 +150,60 @@ const $ = (/** @type {string} */ sel) => /** @type {HTMLElement|null} */ (docume
 
 /** @type {any} cast-slides.js once imported */
 let _castMod = null;
+/** @type {ResizeObserver | null} */
+let _winResizeObserver = null;
+/** @type {HTMLElement | null} */
+let _winResizeTarget = null;
+let _winResizeRaf = 0;
+let _winLastW = 0;
+
+function detachWindowResizeObserver() {
+  if (_winResizeRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_winResizeRaf);
+  _winResizeRaf = 0;
+  _winResizeObserver?.disconnect();
+  _winResizeObserver = null;
+  _winResizeTarget = null;
+}
+
+function attachWindowResizeObserver(/** @type {HTMLElement} */ w) {
+  if (typeof ResizeObserver === 'undefined') return;
+  if (_winResizeObserver && _winResizeTarget === w) return;
+  if (_winResizeObserver) detachWindowResizeObserver();
+  _winResizeTarget = w;
+  _winLastW = w.clientWidth || 0;
+  const apply = () => {
+    _winResizeRaf = 0;
+    if (!w.isConnected) {
+      detachWindowResizeObserver();
+      return;
+    }
+    if (!w.classList.contains('open')) return;
+    const was = w.classList.contains('pa-is-tabs');
+    fitLayout(w);
+    if (was !== w.classList.contains('pa-is-tabs')) markNav(S.view);
+  };
+  _winResizeObserver = new ResizeObserver(() => {
+    if (!w.isConnected) {
+      detachWindowResizeObserver();
+      return;
+    }
+    if (!w.classList.contains('open')) return;
+    const cw = w.clientWidth || 0;
+    if (cw === _winLastW) return;
+    _winLastW = cw;
+    if (_winResizeRaf) return;
+    if (typeof requestAnimationFrame === 'function') _winResizeRaf = requestAnimationFrame(apply);
+    else apply();
+  });
+  _winResizeObserver.observe(w);
+}
 
 function hide(/** @type {HTMLElement} */ win, /** @type {string} */ how, fromDock = false) {
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
   if (how === 'close') {
+    detachWindowResizeObserver();
     S.pick = null; // a choice left half-made ends with the window, and so does its bar
     drawPickBar();
     _castMod?.forget();
@@ -212,11 +260,7 @@ function ensureWindow() {
     stopSelect();
   });
   // the sidebar keeps its icons only in a narrow window, and gives way to tabs on a phone
-  new ResizeObserver(() => {
-    const was = w.classList.contains('pa-is-tabs');
-    fitLayout(w);
-    if (was !== w.classList.contains('pa-is-tabs')) markNav(S.view);
-  }).observe(w);
+  attachWindowResizeObserver(w);
   fitLayout(w);
   useHooks({
     overview: () => S.overview,
@@ -935,6 +979,8 @@ export async function openPhotos(
   win.classList.add('open');
   win.style.removeProperty('display');
   win.style.display = 'flex';
+  attachWindowResizeObserver(win);
+  fitLayout(win);
   bringToFront(win);
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   S.albumsP = null;
