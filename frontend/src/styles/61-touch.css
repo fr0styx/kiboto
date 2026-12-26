@@ -574,13 +574,18 @@ body.phone-shell.kb-keyboard-open dialog.dt-dialog {
 }
 
 /* Shared fullscreen media/preview overlay on phone (reclaims Top Bar & Bottom Tabs) */
-body.phone-shell .kb-phone-fullscreen {
+body.phone-shell .kb-phone-fullscreen,
+:root body.phone-shell .quicklook-modal-overlay.kb-phone-fullscreen,
+:root body.phone-shell .os-window.kb-phone-fullscreen {
   position: fixed;
   inset: 0;
   z-index: 10070;
   background: var(--c-bg);
   height: var(--kb-vvh, 100dvh);
+  max-height: none;
   width: 100%;
+  max-width: 100%;
+  border-radius: 0;
 }
 body.phone-shell.kb-phone-fs-open .suite-navbar,
 body.phone-shell.kb-phone-fs-open .phone-tabs {

@@ -1243,6 +1243,9 @@ function sync() {
   if (!page || !page.matches('.file-manager-window')) {
     document.body.classList.remove('phone-selection-mode');
   }
+  if (document.body.classList.contains('kb-phone-fs-open') && !document.querySelector('.kb-phone-fullscreen')) {
+    document.body.classList.remove('kb-phone-fs-open');
+  }
   const launcherEl = document.getElementById('phone-launcher');
   const shouldScrollBorder = !page && Boolean(launcherEl && launcherEl.scrollTop > 4);
   if (document.body.classList.contains('phone-bar-scrolled') !== shouldScrollBorder) {
@@ -1813,13 +1816,15 @@ export function enablePhoneShell(on) {
     _lastBarStatusText = '';
     _lastBarStatusTone = 'ok';
     _cpuSamples = [];
+    document.querySelectorAll('.kb-phone-fullscreen').forEach((el) => el.classList.remove('kb-phone-fullscreen'));
     document.body.classList.remove(
       'phone-page-open',
       'phone-root-tab',
       'phone-bar-scrolled',
       'phone-own-tabs',
       'phone-selection-mode',
-      'phone-has-custom-actions'
+      'phone-has-custom-actions',
+      'kb-phone-fs-open'
     );
     window.removeEventListener('popstate', onPhoneBack);
     backEntry = false;

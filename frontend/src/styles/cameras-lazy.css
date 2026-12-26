@@ -61,3 +61,145 @@ body.theme-light #cameras-window .cams-tabs .btn-pill-toggle:not([aria-pressed="
   .cams-chips { gap: 8px; margin-bottom: 14px; }
   .cams-event { gap: 14px; }
 }
+
+/* Mobile 2.0 Wave 4: Snap-scroll chip bars, 1-col aspect-locked cards, true fullscreen live feed, Light 2.0 & OLED parity */
+.cams-fs-bar { display: none; }
+body.phone-shell #cameras-window .cams-tabs,
+body.phone-shell #cameras-window .cams-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+body.phone-shell #cameras-window .cams-tabs::-webkit-scrollbar,
+body.phone-shell #cameras-window .cams-chips::-webkit-scrollbar {
+  display: none;
+}
+body.phone-shell #cameras-window .cams-tabs .btn-pill-toggle,
+body.phone-shell #cameras-window .cams-chips .btn-pill-toggle {
+  scroll-snap-align: start;
+}
+body.phone-shell #cameras-window .cams-grid {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+body.phone-shell #cameras-window .cams-tile {
+  background: var(--card);
+  border: 1px solid var(--kb-line-10);
+  border-radius: var(--kb-radius);
+  overflow: hidden;
+  gap: 0;
+}
+body.phone-shell #cameras-window .cams-pic {
+  border: 0;
+  border-radius: 0;
+  aspect-ratio: 16 / 9;
+}
+body.phone-shell #cameras-window .cams-name {
+  padding: 10px 12px;
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-strong);
+}
+body.phone-shell #cameras-window .cams-tile.kb-phone-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 10070;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  height: var(--kb-vvh, 100dvh);
+  border: 0;
+  border-radius: 0;
+  background: rgb(var(--kb-scrim-rgb));
+  color: rgb(var(--kb-on-scrim-rgb));
+}
+body.phone-shell #cameras-window .cams-tile.kb-phone-fullscreen .cams-fs-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(10px + var(--sat, 0px)) calc(12px + var(--sar, 0px)) 10px calc(16px + var(--sal, 0px));
+  background: rgba(var(--kb-scrim-rgb), 0.72);
+}
+body.phone-shell #cameras-window .cams-tile.kb-phone-fullscreen .cams-fs-title {
+  font-size: var(--kb-fs);
+  font-weight: 700;
+  color: rgb(var(--kb-on-scrim-rgb));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.phone-shell #cameras-window .cams-tile.kb-phone-fullscreen .cams-fs-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(var(--kb-on-scrim-rgb), 0.22);
+  border-radius: 50%;
+  background: rgba(var(--kb-scrim-rgb), 0.65);
+  color: rgb(var(--kb-on-scrim-rgb));
+  cursor: pointer;
+}
+body.phone-shell #cameras-window .cams-tile.kb-phone-fullscreen .cams-fs-close .zi {
+  width: 20px;
+  height: 20px;
+}
+body.phone-shell #cameras-window .cams-tile.kb-phone-fullscreen .cams-pic {
+  flex: 1 1 auto;
+  height: 100%;
+  aspect-ratio: auto;
+  background: rgb(var(--kb-scrim-rgb));
+}
+body.phone-shell #cameras-window .cams-tile.kb-phone-fullscreen .cams-name {
+  display: none;
+}
+
+/* Light Mode 2.0 parity */
+body.theme-light #cameras-window {
+  background: var(--role-n1);
+}
+body.theme-light #cameras-window .cams-tile,
+body.theme-light #cameras-window .cams-cam-set {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-light #cameras-window .cams-chips .btn-pill-toggle {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light #cameras-window .cams-chips .btn-pill-toggle[aria-pressed="true"],
+body.theme-light #cameras-window .cams-tabs .btn-pill-toggle[aria-pressed="true"] {
+  border-color: var(--role-primary-text);
+  color: var(--role-primary-text);
+}
+body.theme-light #cameras-window .cams-event {
+  background: var(--role-n0);
+  border: 1px solid var(--kb-stroke-1);
+  border-radius: var(--kb-radius-sm);
+  padding: 8px 10px;
+}
+
+/* OLED pure-black parity */
+body.theme-oled:not(.theme-light) #cameras-window,
+body.theme-oled:not(.theme-light) #cameras-window .cams-body {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) #cameras-window :is(.cams-tile, .cams-cam-set, .cams-chips .btn-pill-toggle) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) #cameras-window .cams-tile.kb-phone-fullscreen,
+body.theme-oled:not(.theme-light) #cameras-window .cams-tile.kb-phone-fullscreen .cams-pic {
+  background: var(--c-bg);
+}

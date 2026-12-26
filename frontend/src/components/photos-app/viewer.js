@@ -121,6 +121,11 @@ function createViewer(host, list, start) {
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.innerHTML = frameHtml(may);
+  const isPhone = document.body.classList.contains('phone-shell');
+  if (isPhone) {
+    root.classList.add('kb-phone-fullscreen');
+    document.body.classList.add('kb-phone-fs-open');
+  }
   host.appendChild(root);
   host.classList.add('pa-has-viewer');
   const $ = (/** @type {string} */ sel) => /** @type {HTMLElement} */ (root.querySelector(sel));
@@ -604,12 +609,36 @@ function createViewer(host, list, start) {
     flushTurn();
     ungesture();
     resize.disconnect();
+    root.classList.remove('kb-phone-fullscreen');
     root.remove();
     host.classList.remove('pa-has-viewer');
+    if (/** @type {any} */ (host)._paViewerPageBack === viewerPageBack)
+      delete (/** @type {any} */ (host)._paViewerPageBack);
+    if (/** @type {any} */ (host)._paViewerClose === forceClose) delete (/** @type {any} */ (host)._paViewerClose);
+    if (!document.querySelector('.kb-phone-fullscreen')) {
+      document.body.classList.remove('kb-phone-fs-open');
+    }
     if (open === api) open = null;
     if (redraw) for (const why of S.changed) appHooks().refresh(why);
     if (back?.isConnected) back.focus();
   }
+
+  const viewerPageBack = () => {
+    const raCancel = /** @type {HTMLElement | null} */ (root.querySelector('.pa-ra-back [data-ra-act="cancel"]'));
+    if (raCancel) {
+      raCancel.click();
+      return true;
+    }
+    if (S.info) {
+      toggleInfo(false);
+      return true;
+    }
+    close();
+    return true;
+  };
+  const forceClose = () => close(false);
+  /** @type {any} */ (host)._paViewerPageBack = viewerPageBack;
+  /** @type {any} */ (host)._paViewerClose = forceClose;
 
   const api = { close, show, toggleInfo, root, list, index: () => S.i };
   show(start);

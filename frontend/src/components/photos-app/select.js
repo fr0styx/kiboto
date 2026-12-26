@@ -129,6 +129,67 @@ export function barHtml(/** @type {number} */ n, /** @type {any} */ ov) {
       aria-label="${t('phb.sel_leave', 'Leave selection')}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-x" /></svg></button>`;
 }
 
+/** Builds the mobile bottom-sheet actions for the currently selected photos (SVG #zi-* icons). */
+export async function openSelectActionsSheet(/** @type {HTMLElement} */ bar) {
+  const list = ticked();
+  if (!list.length) return;
+  const ov = hooks.overview() || {};
+  const guest = ov.can_album === false;
+  const n = list.length;
+  /** @type {Array<{id: string, label: string, iconHref: string, destructive?: boolean, onClick: () => void}>} */
+  const items = [];
+  if (!guest) {
+    items.push({
+      id: 'album',
+      label: t('phb.sel_album', 'Add to album'),
+      iconHref: '/zi-sprite.svg#zi-plus',
+      onClick: () => runAction('album', bar),
+    });
+    items.push({
+      id: 'fav',
+      label: t('phb.sel_fav', 'Favourite'),
+      iconHref: '/zi-sprite.svg#zi-star',
+      onClick: () => runAction('fav', bar),
+    });
+  }
+  if (ov.can_link && n === 1) {
+    items.push({
+      id: 'link',
+      label: t('phb.sel_link', 'Share link'),
+      iconHref: '/zi-sprite.svg#zi-link',
+      onClick: () => runAction('link', bar),
+    });
+  }
+  if (ov.cast) {
+    items.push({
+      id: 'tv',
+      label: tvWords(),
+      iconHref: '/zi-sprite.svg#zi-tv',
+      onClick: () => runAction('tv', bar),
+    });
+  }
+  items.push({
+    id: 'download',
+    label: t('phb.sel_download', 'Download'),
+    iconHref: '/zi-sprite.svg#zi-download',
+    onClick: () => runAction('download', bar),
+  });
+  if (!guest) {
+    items.push({
+      id: 'bin',
+      label: t('phb.sel_bin', 'Move to Trash'),
+      iconHref: '/zi-sprite.svg#zi-trash-2',
+      destructive: true,
+      onClick: () => runAction('bin', bar),
+    });
+  }
+  const { openMobileSheet } = await import('../../mobile-sheet.js');
+  openMobileSheet({
+    title: t('phb.sel_count', '{n} selected', { n }),
+    items,
+  });
+}
+
 /** The bar at the bottom: shown while selecting. Built once; then only its count and its buttons'
  *  state change, so the count stays one live region that screen readers follow. */
 export function drawBar(/** @type {HTMLElement|null} */ bar) {
@@ -139,7 +200,27 @@ export function drawBar(/** @type {HTMLElement|null} */ bar) {
     return;
   }
   const n = SEL.chosen.size;
-  if (!bar.querySelector('[data-sel-close]')) {
+  const isPhone = document.body.classList.contains('phone-shell');
+  if (isPhone) {
+    if (!bar.querySelector('[data-sel-sheet]')) {
+      bar.innerHTML =
+        String(html`<span class="pa-sel-count" role="status" aria-live="polite">${t('phb.sel_count', '{n} selected', { n })}</span>
+        <div class="pa-sel-acts pa-sel-phone-acts">
+          <button type="button" class="pa-sel-act pa-sel-sheet-btn" data-sel-sheet ${n ? '' : 'disabled'}><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-sliders-horizontal" /></svg><span>${t('phb.sel_actions', 'Actions')}</span></button>
+        </div>
+        <button type="button" class="pa-icon-btn pa-sel-close" data-sel-close data-i18n-title="phb.sel_leave" data-i18n-aria-label="phb.sel_leave" title="${t('phb.sel_leave', 'Leave selection')}"
+          aria-label="${t('phb.sel_leave', 'Leave selection')}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-x" /></svg></button>`);
+      bar.querySelector('[data-sel-close]')?.addEventListener('click', () => stopSelect());
+      bar.querySelector('[data-sel-sheet]')?.addEventListener('click', () => openSelectActionsSheet(bar));
+      return;
+    }
+    const countEl = /** @type {HTMLElement|null} */ (bar.querySelector('.pa-sel-count'));
+    if (countEl) countEl.textContent = t('phb.sel_count', '{n} selected', { n });
+    const sheetBtn = /** @type {HTMLButtonElement|null} */ (bar.querySelector('[data-sel-sheet]'));
+    if (sheetBtn) sheetBtn.disabled = !n;
+    return;
+  }
+  if (!bar.querySelector('[data-sel-close]') || bar.querySelector('[data-sel-sheet]')) {
     bar.innerHTML = String(barHtml(n, hooks.overview()));
     bar.querySelector('[data-sel-close]')?.addEventListener('click', () => stopSelect());
     bar
@@ -266,8 +347,9 @@ export async function toBin(/** @type {string[]} */ paths) {
 
 /** The albums the ticked photos can go to (the person's shared albums), as a small menu. */
 async function albumMenu(/** @type {HTMLElement} */ bar, /** @type {string[]} */ paths) {
-  const menu = /** @type {HTMLElement} */ (bar.querySelector('[data-sel-menu]'));
-  if (!menu.hidden) {
+  const isPhone = document.body.classList.contains('phone-shell');
+  const menu = /** @type {HTMLElement|null} */ (bar.querySelector('[data-sel-menu]'));
+  if (!isPhone && menu && !menu.hidden) {
     menu.hidden = true;
     return null;
   }
@@ -277,6 +359,45 @@ async function albumMenu(/** @type {HTMLElement} */ bar, /** @type {string[]} */
   } catch (err) {
     showToast(errorText(err), 'error');
     return null;
+  }
+  if (isPhone || !menu) {
+    const { openMobileSheet } = await import('../../mobile-sheet.js');
+    const items = albums.length
+      ? albums.map((/** @type {any} */ a) => ({
+          id: String(a.id),
+          label: a.title,
+          iconHref: '/zi-sprite.svg#zi-image',
+          onClick: async () => {
+            try {
+              const res = await photosApi.addToShared(String(a.id), paths);
+              const n = res?.added?.length || 0;
+              showToast(t('photos.added', '{n, plural, one {# photo added} other {# photos added}}', { n }), 'success');
+              const skipped = res?.skipped?.length || 0;
+              if (skipped)
+                showToast(
+                  t('phb.sel_skipped', 'Photos not added (already there, or not yours to add): {n}', { n: skipped }),
+                  'warn'
+                );
+              stopSelect();
+            } catch (err) {
+              showToast(errorText(err), 'error');
+            }
+          },
+        }))
+      : [
+          {
+            id: 'shared',
+            label: t('photos.nav_shared', 'Shared albums'),
+            subtitle: t('phb.sel_no_albums', 'No shared albums yet. Make one in Shared albums first.'),
+            iconHref: '/zi-sprite.svg#zi-plus',
+            onClick: () => {
+              stopSelect();
+              hooks.openShared();
+            },
+          },
+        ];
+    openMobileSheet({ title: t('phb.sel_album', 'Add to album'), items });
+    return albums;
   }
   menu.innerHTML = String(
     albums.length

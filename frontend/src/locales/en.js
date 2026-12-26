@@ -22922,4 +22922,11 @@ export default {
   'fmbin.preview': "Preview",
   'kibw.paperwork': "Paperwork",
   'stm.ph_letters': "Go to letter",
+  "phb.sel_actions": "Actions",
+  "cams.close_fs": "Exit fullscreen",
+  "musset.copy_url": "Copy server URL",
+  "musset.copied_url": "Server URL copied",
+  "musset.show_qr": "Show QR code",
+  "mph.copy_url": "Copy server URL",
+  "mph.copied_url": "Server URL copied",
 };

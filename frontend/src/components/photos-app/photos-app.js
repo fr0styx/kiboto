@@ -12,7 +12,6 @@ import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
-import { pageBackByButton } from '../page-back.js';
 import { PAGE, coverUrl, photosApi, errorText } from './api.js';
 import {
   asleepNoteHtml,
@@ -233,7 +232,44 @@ function attachWindowResizeObserver(/** @type {HTMLElement} */ w) {
   _winResizeObserver.observe(w);
 }
 
+function syncPhoneHeader(titleOverride = '') {
+  if (!document.body.classList.contains('phone-shell')) return;
+  const win = document.getElementById(WIN_ID);
+  if (!win || !win.classList.contains('open')) return;
+  const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
+  if (!ps?.setHeader) return;
+  const inSettings = Boolean(win.querySelector('[data-pa-settings]'));
+  const hasDetailBack = Boolean(
+    Array.from(win.querySelectorAll('[data-pa-back], [data-sa-back]')).find(
+      (el) => !el.closest('[hidden]') && !(/** @type {HTMLButtonElement} */ (el).disabled)
+    )
+  );
+  const domTitle = hasDetailBack ? win.querySelector('.pa-title')?.textContent?.trim() || '' : '';
+  const title = inSettings
+    ? t('phs.title', 'Photo settings')
+    : titleOverride || domTitle || (S.view !== LIBRARY ? navLabel(S.view) : t('photos.title', 'Photos'));
+  const primaryAction =
+    !inSettings && !S.pick
+      ? {
+          label: selecting() ? t('common.done', 'Done') : t('phb.select', 'Select'),
+          onClick: () => (selecting() ? stopSelect() : startSelect()),
+        }
+      : null;
+  ps.setHeader({
+    pageId: WIN_ID,
+    title,
+    ...(inSettings || hasDetailBack ? { onBack: () => /** @type {any} */ (win).pageBack?.() } : {}),
+    ...(primaryAction ? { primaryAction } : {}),
+  });
+}
+
 function hide(/** @type {HTMLElement} */ win, /** @type {string} */ how, fromDock = false) {
+  /** @type {any} */ (win)._paViewerClose?.();
+  win.querySelectorAll('.kb-phone-fullscreen').forEach((el) => el.classList.remove('.kb-phone-fullscreen'.slice(1)));
+  if (!document.querySelector('.kb-phone-fullscreen')) {
+    document.body.classList.remove('kb-phone-fs-open');
+  }
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -309,8 +345,30 @@ function ensureWindow() {
   });
   makeDraggable(w, w.querySelector('.os-window-header'), DOCK_ID);
   w.addEventListener('mousedown', () => bringToFront(w));
-  // the phone's own Back: an album's, a person's or a shared album's page goes back as its Back does
-  pageBackByButton(w, '[data-pa-back], [data-sa-back]');
+  // the phone's own Back: RAW Adjust -> Info drawer -> Photo Viewer -> Settings -> Collection/Album detail
+  /** @type {any} */ (w).pageBack = () => {
+    const raCancel = /** @type {HTMLElement | null} */ (w.querySelector('.pa-ra-back [data-ra-act="cancel"]'));
+    if (raCancel) {
+      raCancel.click();
+      return true;
+    }
+    if (typeof (/** @type {any} */ (w)._paViewerPageBack) === 'function') {
+      if (/** @type {any} */ (w)._paViewerPageBack()) return true;
+    }
+    const setClose = /** @type {HTMLElement | null} */ (w.querySelector('[data-pa-settings] [data-set-close]'));
+    if (setClose) {
+      setClose.click();
+      return true;
+    }
+    const back = Array.from(w.querySelectorAll('[data-pa-back], [data-sa-back]')).find(
+      (el) => !el.closest('[hidden]') && !(/** @type {HTMLButtonElement} */ (el).disabled)
+    );
+    if (back) {
+      /** @type {HTMLElement} */ (back).click();
+      return true;
+    }
+    return false;
+  };
   return w;
 }
 
@@ -401,13 +459,16 @@ export async function showSettings(/** @type {{tab?: string, section?: string}} 
   if (!win) return null;
   const m = await import('./settings.js');
   const faces = (ctx.faces || S.overview?.faces)?.enabled; // the People view's answer is the newer one
-  return m.openSettings(win, {
+  const res = await m.openSettings(win, {
     ...opts,
     faces: typeof faces === 'boolean' ? faces : undefined,
     reading: S.overview?.reading,
     onChange: (p) => applyPrefs(p),
     onPeople: () => setView('people'),
+    onClose: () => syncPhoneHeader(),
   });
+  syncPhoneHeader(t('phs.title', 'Photo settings'));
+  return res;
 }
 
 const viewEl = () => /** @type {HTMLElement} */ ($('[data-pa-view]'));
@@ -471,6 +532,7 @@ export async function showList(title, load, opts = {}) {
       ${items.length ? daysHtml(days, 0, chosenSet()) : emptyHtml(opts.empty || t('photos.list_empty', 'No photos here.'))}
       ${next !== null ? html`<button type="button" class="btn-pill-toggle pa-more" data-pa-more>${t('photos.more', 'Show more')}</button>` : ''}`;
     paintTiles(box, items);
+    syncPhoneHeader(title);
     box
       .querySelector('[data-pa-back]')
       ?.addEventListener('click', () =>
@@ -550,6 +612,7 @@ function selectionChanged() {
   drawBar($('[data-pa-selbar]'));
   const btn = $('[data-pa-select]');
   if (btn) btn.setAttribute('aria-pressed', String(selecting()));
+  syncPhoneHeader();
 }
 
 /** A tile opens its photo, or chooses it (Ctrl/⌘, its circle, while choosing); a day's circle chooses the day. */
@@ -763,6 +826,7 @@ const ctx = {
   openSettings: (/** @type {any} */ opts) => showSettings(opts),
   /** the person's own choices made in a view (Albums' order): kept at once, saved for next time */
   savePrefs: (/** @type {any} */ changes) => timelineCtx.savePrefs(changes)?.catch?.(() => null),
+  syncPhoneHeader: (/** @type {string} */ title) => syncPhoneHeader(title),
 };
 
 /** Opens a memory: an On this day card's photos in the viewer (Back returns to the card), a trip's
@@ -945,6 +1009,7 @@ export function setView(/** @type {string} */ asked, /** @type {(() => void)|und
   if (view !== S.view) stopSelect(); // a selection belongs to the view it was made in
   S.view = view;
   markNav(view);
+  syncPhoneHeader();
   stopTimeline(); // its rail, month bar and tools belong to it alone
   turn(); // whatever an older view still loads is dropped, also when `then` draws without a turn
   S.drawn = { view, then, blind: !S.overview };
@@ -1179,6 +1244,7 @@ export async function openPhotos(
   fitLayout(win);
   bringToFront(win);
   KibotoEventBus.emit('window:open', { id: WIN_ID });
+  syncPhoneHeader();
   S.albumsP = null;
   S.things = null;
   const my = turn();

@@ -260,6 +260,7 @@ export async function renderAlbum(ctx, id, opts = {}) {
     ${items.length ? daysHtml(a.days) : emptyHtml(t('photos.album_empty', 'No photos in this album yet.'))}`;
   paintTiles(box, items);
   const slot = /** @type {HTMLElement} */ (box.querySelector('[data-sa-slot]'));
+  ctx.syncPhoneHeader?.(a.title);
   box.querySelector('[data-sa-back]')?.addEventListener('click', leave);
   box.querySelector('[data-pa-tv]')?.addEventListener('click', () =>
     playOnTv(

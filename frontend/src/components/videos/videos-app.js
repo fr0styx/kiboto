@@ -15,7 +15,6 @@ import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { formatBytes } from '../../format.js';
 import { makeDraggable, bringToFront, toggleWindowMaximize } from '../dock.js';
-import { pageBackByButton } from '../page-back.js';
 import { createHome } from './videos-home.js';
 import '../../styles/viewer-lazy.css'; // the player's look (shared with the file viewer)
 import '../../styles/videos-lazy.css';
@@ -63,7 +62,25 @@ function show(win, dockId, title, onClose = null) {
   bringToFront(win);
 }
 
+function syncPlayerFullscreen(win, active) {
+  if (!win) return;
+  if (active && document.body.classList.contains('phone-shell')) {
+    win.classList.add('kb-phone-fullscreen');
+    document.body.classList.add('kb-phone-fs-open');
+    return;
+  }
+  win.classList.remove('kb-phone-fullscreen');
+  if (!document.querySelector('.kb-phone-fullscreen')) {
+    document.body.classList.remove('kb-phone-fs-open');
+  }
+}
+
 function hide(win, dockId, how) {
+  if (win.classList.contains('videos-player-window')) {
+    syncPlayerFullscreen(win, false);
+  } else if (win.id === HOME_ID) {
+    /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(HOME_ID);
+  }
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -109,8 +126,14 @@ function ensureHome() {
   win = /** @type {HTMLElement} */ (document.getElementById(HOME_ID));
   bindWindow(win, 'vappw', DOCK_ID, closeHome);
   makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
-  // the phone's own Back: a show's page or the settings go back one step, as the window's Back does
-  pageBackByButton(win, '[data-vapp-back], [data-vset-back]');
+  // the phone's own Back: show/movie detail or settings go back one step before closing Cinema
+  /** @type {any} */ (win).pageBack = () => {
+    if (_home && (_home.trail.length > 0 || _home.view === 'settings')) {
+      _home.back();
+      return true;
+    }
+    return false;
+  };
   _home = createHome({
     body: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-body]')),
     heading: /** @type {HTMLElement} */ (win.querySelector('.vapp-heading')),
@@ -177,6 +200,7 @@ function closePlayer(dockId) {
   }
   hide(p.win, dockId, 'close');
   p.win.remove();
+  syncPlayerFullscreen(p.win, false);
 }
 
 function playerWindow(dockId, n, name) {
@@ -189,11 +213,17 @@ function playerWindow(dockId, n, name) {
         <div class="os-window-title"><svg class="ic vapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="${id}-title" class="vapp-film-title os-window-title-text" title="${name}">${name}</span><span class="vapp-meta os-window-title-meta" data-vapp-meta></span></div>
         ${controlsHtml('vappp')}
       </div>
+      <button type="button" class="vapp-player-fs-close" data-vapp-fs-close title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-x" /></svg></button>
       <div class="quicklook-body vapp-stage" data-vapp-stage></div>
     </div>`
   );
   const win = /** @type {HTMLElement} */ (document.getElementById(id));
   bindWindow(win, 'vappp', dockId, () => closePlayer(dockId));
+  win.querySelector('[data-vapp-fs-close]')?.addEventListener('click', () => closePlayer(dockId));
+  /** @type {any} */ (win).pageBack = () => {
+    closePlayer(dockId);
+    return true;
+  };
   makeDraggable(win, win.querySelector('.os-window-header'), 'videos-player');
   // each new window a little below and right of the one before, so none hides another
   const left = parseInt(win.style.left, 10);
@@ -336,6 +366,7 @@ export function openVideo(path, name, opts = /** @type {{gallery?: any[], from?:
   for (const [id, p] of _players) {
     if (p.path === path) {
       show(p.win, id, p.name);
+      syncPlayerFullscreen(p.win, true);
       return p.win;
     }
   }
@@ -351,6 +382,7 @@ export function openVideo(path, name, opts = /** @type {{gallery?: any[], from?:
   const win = playerWindow(dockId, n, shown);
   _players.set(dockId, { win, path, name: shown, gallery, index, controller: null, seq: 0, from: opts.from });
   show(win, dockId, shown, () => closePlayer(dockId));
+  syncPlayerFullscreen(win, true);
   const d = dm();
   if (d?.windows?.[dockId]) d.windows[dockId].transient = true; // not reopened after a reload
   play(dockId);

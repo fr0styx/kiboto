@@ -259,3 +259,33 @@ button.quicklook-zoom-pill:focus-visible { outline: 2px solid var(--focus-ring, 
     animation: none;
   }
 }
+
+/* Mobile 2.0 Wave 4: Zero backdrop-filter on phone-shell + Light Mode 2.0 & OLED parity */
+body.phone-shell :is(.iv-badge, .iv-hint, .iv-menu, .iv-show-bar) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.phone-shell .iv-menu {
+  background: var(--card);
+}
+body.theme-light .iv-menu,
+body.theme-light .iv-panel {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light .iv-la-card,
+body.theme-light .iv-chip,
+body.theme-light .iv-field textarea,
+body.theme-light .iv-field input {
+  background: var(--role-n2);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-oled:not(.theme-light) .iv-panel {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) :is(.iv-menu, .iv-la-card, .iv-field textarea, .iv-field input) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
