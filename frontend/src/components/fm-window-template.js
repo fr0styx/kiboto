@@ -86,12 +86,12 @@ function selectionBar(p) {
       <div class="fm-sel-acts">
         ${btn('bulk-restore-btn', 'fm-bulk-restore-btn', SVG.restore, 'fm.restore', 'Restore', true)}
         ${btn('bulk-share-btn', 'fm-bulk-share-btn', SVG.share, 'fmmenu.share', 'Share…', false, ['fmsel.short_share', 'Share'])}
-        ${btn('bulk-zip-btn', 'fm-bulk-zip-btn', SVG.download, 'fm.download', 'Download')}
+        ${btn('bulk-zip-btn', 'fm-bulk-zip-btn', SVG.download, 'fm.download', 'Download', false, ['fmsel.short_save', 'Save'])}
         ${btn('bulk-move-btn', 'fm-bulk-move-btn', SVG.move, 'fm.move_to', 'Move to…', false, ['fmsel.short_move', 'Move'])}
         ${btn('bulk-copy-btn', 'fm-bulk-copy-btn', SVG.copy, 'fmmenu.copy_to', 'Copy to…')}
         ${btn('bulk-label-btn', 'fm-bulk-label-btn', SVG.label, 'fmsel.label', 'Label')}
         ${btn('bulk-delete-btn', 'fm-sel-danger fm-bulk-delete-btn', SVG.trash, 'fmmenu.to_bin', 'Move to Trash', false, ['fmside.bin', 'Trash'])}
-        ${btn('bulk-more-btn', 'fm-bulk-more-btn fm-sel-more', SVG.dots, 'fm.m_more', 'More')}
+        ${btn('bulk-more-btn', 'fm-bulk-more-btn fm-sel-more', SVG.dots, 'fm.m_more', 'More', false, ['fm.m_more', 'More'])}
       </div>
       <button type="button" id="${p}sel-all-btn" class="fm-sel-btn fm-sel-all-btn"></button>
     </div>`;
@@ -248,7 +248,7 @@ export function fmWindowHtml({ id, prefix, viewMode = 'list', showHidden = false
           </div>
         </div>
         <input type="file" class="fm-file-upload-input" multiple hidden />
-        <button type="button" class="fm-mobile-fab" title="${t('ui.quick_actions', 'Quick actions')}" data-i18n-title="ui.quick_actions" aria-label="${t('ui.quick_actions', 'Quick actions')}" data-i18n-aria-label="ui.quick_actions">+</button>
+        <button type="button" class="fm-mobile-fab" title="${t('ui.quick_actions', 'Quick actions')}" data-i18n-title="ui.quick_actions" aria-label="${t('ui.quick_actions', 'Quick actions')}" data-i18n-aria-label="ui.quick_actions"><svg class="ic" aria-hidden="true"><use href="/zi-sprite.svg#zi-plus"/></svg></button>
       </div>
     </div>`;
 }

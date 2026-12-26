@@ -40,7 +40,10 @@ export const APP_VIEW_OPENERS = {
   jobs: {
     transfers: () => /** @type {any} */ (window).openJobsCentre?.({ tab: 'now', scope: 'mine' }),
   },
-  containers: { settings: () => /** @type {any} */ (window).openContainersManager?.({ view: 'settings' }) },
+  containers: {
+    discover: () => /** @type {any} */ (window).openContainersManager?.({ view: 'catalog' }),
+    settings: () => /** @type {any} */ (window).openContainersManager?.({ view: 'settings' }),
+  },
   photos: {
     settings: () =>
       KNOWN_APPS.photos

@@ -8,27 +8,181 @@
   gap: var(--kb-space-1);
   padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
-.phone-all-head {
+.phone-all-seg-wrap:empty {
+  display: none;
+}
+.phone-all-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: var(--kb-glaze-6);
+  border: 1px solid var(--kb-line-10);
+}
+.phone-all-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+.phone-all-seg-btn.is-active {
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: var(--kb-elev-1, none);
+}
+.phone-all-seg-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.phone-all-seg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: var(--role-on-warning, var(--accent-contrast-fg));
+  font-size: 0.6875rem;
+  font-weight: 800;
+}
+.phone-all-find-row {
+  position: sticky;
+  top: calc(-1 * var(--kb-space-3));
+  z-index: 2;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--kb-space-3);
+  gap: 8px;
+  padding: var(--kb-space-2) 0;
+  background: var(--bg);
 }
-.phone-all-title {
-  margin: 0;
-  font-size: var(--kb-fs-lg, 18px);
+.phone-all-tools:empty {
+  display: none;
 }
 .phone-all-view {
   min-height: 44px;
+  flex-shrink: 0;
 }
-
-/* the search field stays at the top while the list scrolls under it */
 .phone-all-find {
-  position: sticky;
-  top: calc(-1 * var(--kb-space-3));
-  z-index: 1;
-  padding: var(--kb-space-2) 0;
-  background: var(--bg);
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.phone-all-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0 6px;
+}
+.phone-all-chips::-webkit-scrollbar {
+  display: none;
+}
+.phone-all-chip {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-12);
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.phone-all-chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--brand) 42%, transparent);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--kb-text-accent);
+}
+.phone-all.has-scrub-rail .phone-all-home,
+.phone-all-home.has-scrub {
+  padding-inline-end: 28px;
+}
+.phone-all-scrub-host {
+  position: fixed;
+  top: calc(52px + var(--sat, 0px) + 88px);
+  bottom: calc(60px + var(--sab, 0px) + 12px);
+  right: calc(2px + var(--sar, 0px));
+  left: auto;
+  width: 22px;
+  z-index: 5;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+}
+.phone-all-scrub-host:empty,
+body.phone-page-open .phone-all-scrub-host,
+#phone-launcher:not([data-view="all"]) .phone-all-scrub-host {
+  display: none;
+}
+.phone-all-scrub {
+  pointer-events: auto;
+  position: static;
+  left: auto;
+  right: auto;
+  width: 22px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  touch-action: none;
+  user-select: none;
+}
+.phone-all-scrub .mp-scrub-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  min-width: 0;
+  min-height: 0;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+body.theme-light .phone-all-seg {
+  background: var(--role-n2);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-light .phone-all-seg-btn.is-active,
+body.theme-light .phone-all-chip {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-oled:not(.theme-light) .phone-all-seg {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) .phone-all-seg-btn.is-active {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) .phone-all-chip {
+  background: var(--card);
+  border-color: var(--kb-line-14);
 }
 .phone-all-find-ico {
   position: absolute;

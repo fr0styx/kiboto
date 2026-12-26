@@ -427,6 +427,7 @@ export async function showHome(fm, isNavigatingHistory = false) {
   clearTimeout(fm._liveTimer);
   fm.atHome = true;
   fm.windowEl?.classList.add('fm-at-home-win'); // the header shows "Home" large, with no folder menu
+  fm.syncPhoneHeader?.();
   fm.currentPath = FM_HOME; // nothing pastes, drops or uploads into a folder out of sight
   mainPane(fm)?.classList.add('fm-at-home');
   if (!isNavigatingHistory) fm.pane.visit(FM_HOME);

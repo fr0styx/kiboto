@@ -63,6 +63,7 @@ beforeEach(() => {
 describe('moving a pin', () => {
   it('Move up, Move down, Move to top: only those that apply; focus stays on the row; the place is said', () => {
     show();
+    $('[data-phone-apps-filter="pinned"]').click();
     const keys = pinned();
     expect(keys.length).toBeGreaterThan(2);
     more(keys[0]).click();
@@ -88,8 +89,10 @@ describe('moving a pin', () => {
 
   it('the same app further down the list has no Move items', () => {
     show();
+    $('[data-phone-apps-filter="pinned"]').click();
     const k = pinned()[1];
-    $$(`.phone-all-more[data-more="${k}"]`)[1].click(); // its row under its letter
+    $('[data-phone-apps-filter="all"]').click();
+    $(`.phone-all-more[data-more="${k}"]`).click(); // its row under its letter
     expect(labels().some((l) => l.startsWith('Move'))).toBe(false);
   });
 });

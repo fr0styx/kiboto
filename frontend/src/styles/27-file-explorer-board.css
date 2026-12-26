@@ -635,8 +635,10 @@ body.mobile-mode .fm-selecting .fm-row .fm-col-more, body.phone-shell .fm-select
 .fmbin-av[data-tint="2"] { background: var(--kb-text-ai); }
 .fmbin-av[data-tint="3"] { background: var(--kb-text-ok); }
 .fmbin-av[data-tint="4"] { background: var(--kb-text-soft); }
+.fmbin-phone-summary, .fmbin-phone-prov, .fmbin-sel-n { display: none; }
 .fmbin-goes { color: var(--kb-text-soft); font-size: var(--kb-fs-xs); }
 .fmbin-goes.is-soon { color: var(--kb-text-warn); font-weight: 700; }
+.fmbin-goes.is-urgent { color: var(--kb-text-warn, var(--warn)); font-weight: 700; }
 .fmbin-act { display: flex; justify-content: flex-end; }
 .fmbin-back, .fmbin-link { min-height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; cursor: pointer; }
 .fmbin-link { align-self: flex-start; padding: 0; }
@@ -658,10 +660,11 @@ body.mobile-mode .fm-selecting .fm-row .fm-col-more, body.phone-shell .fm-select
 }
 @container fmwin (max-width: 720px) {
   .fmbin-head { display: none; }
-  .fmbin-row { grid-template-columns: auto 34px minmax(0, 1fr) auto; row-gap: 0; padding: 6px 4px; }
+  .fmbin-row { grid-template-columns: auto 34px minmax(0, 1fr) auto; row-gap: 2px; padding: 8px 6px; }
   .fmbin-kind { grid-row: 1 / span 2; }
   .fmbin-ck { grid-row: 1 / span 2; }
-  .fmbin-was, .fmbin-who { display: none; }
+  .fmbin-was, .fmbin-who, .fmbin-sub { display: none; }
+  .fmbin-phone-prov { display: block; overflow: hidden; color: var(--muted); font-size: var(--kb-fs-xs); text-overflow: ellipsis; white-space: nowrap; }
   .fmbin-goes { grid-column: 3; grid-row: 2; }
   .fmbin-act { grid-column: 4; grid-row: 1 / span 2; }
   .fmbin-asleep { margin-left: 0; }
@@ -685,8 +688,154 @@ body.mobile-mode .fmbin-body, body.phone-shell .fmbin-body {
   padding: 6px 12px calc(var(--phone-tabs-h, 60px) + env(safe-area-inset-bottom, 0px) + 12px);
 }
 
-/* Light mode (lightfix-a): Files' cards are white content with one .10 stroke */
-body.theme-light :where(.fm-cfg-card, .fmbin-card) { background: var(--role-n0); border-color: var(--kb-stroke-2); }
+/* Dedicated phone-shell Trash (iOS Recently Deleted): top summary card, provenance rows, urgent chip & bottom bar swap */
+body.phone-shell .fmbin-phone-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 12px 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--kb-line-10);
+  border-radius: 16px;
+  background: var(--card);
+}
+body.phone-shell .fmbin-phone-sum-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+body.phone-shell .fmbin-phone-sum-stats {
+  min-width: 0;
+  font-size: var(--kb-fs-sm);
+}
+body.phone-shell .fmbin-phone-sum-used {
+  color: var(--kb-text-strong);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+body.phone-shell .fmbin-phone-sum-count {
+  color: var(--muted);
+  font-size: var(--kb-fs-xs);
+}
+body.phone-shell .fmbin-phone-empty {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--crit) 42%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--kb-text-crit);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+body.phone-shell .fmbin-phone-sum-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+body.phone-shell .fmbin-phone-ret {
+  color: var(--muted);
+  font-size: var(--kb-fs-xs);
+}
+body.phone-shell .fm-bin-win .fm-head .fmbin-empty {
+  display: none;
+}
+body.phone-shell .fmbin-row {
+  grid-template-columns: auto 34px minmax(0, 1fr) auto;
+  row-gap: 4px;
+  padding: 10px 8px;
+  cursor: pointer;
+}
+body.phone-shell .fmbin-was,
+body.phone-shell .fmbin-who,
+body.phone-shell .fmbin-sub {
+  display: none;
+}
+body.phone-shell .fmbin-phone-prov {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--kb-fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.phone-shell .fmbin-goes {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--kb-glaze-5);
+  white-space: nowrap;
+}
+body.phone-shell .fmbin-act {
+  grid-column: 4;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+body.phone-shell .fmbin-goes.is-urgent {
+  border-color: color-mix(in srgb, var(--warn) 42%, transparent);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--kb-text-warn, var(--warn));
+}
+body.phone-shell .fmbin-sel.has-sel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10051;
+  margin: 0;
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--kb-line-14);
+  background: var(--card);
+  padding: 8px calc(14px + var(--sar, 0px)) calc(8px + var(--sab, env(safe-area-inset-bottom, 0px))) calc(14px + var(--sal, 0px));
+}
+body.phone-shell .fmbin-sel.has-sel :is(.fmbin-ck, .fmbin-sel-words) {
+  display: none;
+}
+body.phone-shell .fmbin-sel.has-sel .fmbin-sel-acts {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 8px;
+  align-items: center;
+}
+body.phone-shell .fmbin-sel.has-sel .fmbin-primary,
+body.phone-shell .fmbin-sel.has-sel .fmbin-danger {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.phone-shell .fmbin-sel.has-sel .fmbin-x {
+  flex: 0 0 auto;
+}
+body.phone-shell .fmbin-sel.has-sel .fmbin-sel-n {
+  display: inline;
+}
+
+/* Light Mode 2.0 & OLED parity for Trash / Bin */
+body.theme-light :where(.fm-cfg-card, .fmbin-card, .fmbin-phone-summary) { background: var(--role-n0); border-color: var(--kb-stroke-1); }
+body.theme-light .fmbin-list { background: var(--role-n0); border-radius: 14px; border: 1px solid var(--kb-stroke-1); }
+body.theme-light .fmbin-chip { background: var(--role-n0); border-color: var(--kb-stroke-1); }
+body.theme-light .fmbin-sel { background: var(--role-n1); border-color: var(--kb-stroke-1); }
+body.theme-light.phone-shell .fmbin-sel.has-sel { background: var(--role-n0); border-top-color: var(--kb-stroke-1); }
+body.theme-light.phone-shell .fmbin-goes { background: var(--role-n1); border-color: var(--kb-stroke-1); }
+body.theme-oled:not(.theme-light) .fmbin { background: var(--c-bg); }
+body.theme-oled:not(.theme-light) :where(.fmbin-card, .fmbin-phone-summary) { background: var(--card); border-color: var(--kb-line-14); }
+body.theme-oled:not(.theme-light).phone-shell .fmbin-sel.has-sel { background: var(--c-bg); border-top-color: var(--kb-line-14); }
+body.theme-oled:not(.theme-light).phone-shell .fmbin-goes { background: var(--card); border-color: var(--kb-line-14); }
 
 /* lookfix-5: a locked encrypted folder as the FilesEncryptedLocked board draws it. The strip: a line
    lock, the words taking the row, its buttons at the end; the list: a lock, the folder's name, why. */

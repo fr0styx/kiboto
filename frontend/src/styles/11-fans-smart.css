@@ -409,15 +409,36 @@
 
 #stack-inspector-overlay .stack-inspector-window,
 .stack-inspector-window {
-  background: var(--lt-b-0e1b1dff, #0e1b1d) !important;
-  border: 1px solid var(--kb-line-12) !important;
-  box-shadow: var(--kb-elev-3, 0 25px 65px rgba(0, 0, 0, 0.9)) !important;
+  background: var(--card);
+  border: 1px solid var(--kb-line-12);
+  box-shadow: var(--kb-elev-3);
   border-radius: 12px;
   overflow: hidden;
 }
 #stack-inspector-overlay .smart-modal-header {
-  background: var(--lt-b-122225ff, #122225) !important;
+  background: var(--kb-surface-elevated, var(--card));
   border-bottom: 1px solid var(--kb-line-8);
+}
+body.phone-shell #stack-inspector-overlay {
+  align-items: flex-end;
+  padding: 0;
+}
+body.phone-shell #stack-inspector-overlay .stack-inspector-window,
+body.phone-shell .stack-inspector-window {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(var(--kb-vvh, 100dvh) - var(--sat, 0px) - 16px);
+  border-radius: 20px 20px 0 0;
+  padding-bottom: var(--sab, 0px);
+}
+body.theme-light.phone-shell #stack-inspector-overlay .stack-inspector-window {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-oled:not(.theme-light).phone-shell #stack-inspector-overlay .stack-inspector-window {
+  background: var(--card);
+  border-color: var(--kb-line-14);
 }
 
 #console-modal-overlay:not(.open),

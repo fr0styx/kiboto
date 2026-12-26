@@ -41,6 +41,7 @@ import {
   englishName,
   absentItems,
 } from './start-model.js';
+import { attachTouchScrubRail } from '../../ui/mobile-primitives.js';
 import { householdSource, lxcSource, nameHtml, resetSources, vmSource } from './start-sources.js';
 import '../../styles/start-lazy.css';
 import '../../styles/start-phone-lazy.css';
@@ -187,6 +188,10 @@ let _picker = null;
 /** @type {(() => void) | null} */
 let _cancelPress = null;
 let _pressTop = 0; // where the list was scrolled to when the press began
+let _filter = 'all'; // all | pinned | builtin | installed | vms
+let _updateCount = 0;
+/** @type {(() => void) | null} */
+let _stopScrubRail = null;
 
 const $ = (sel) => /** @type {HTMLElement | null} */ (_page?.querySelector(sel) || null);
 const listed = () => _items.filter((i) => i.listed !== false);
@@ -266,7 +271,7 @@ function groupName(g) {
 
 function azHtml(items) {
   return byLetter(items, getLanguage()).map(
-    ([letter, list]) => html`<h3 class="phone-all-letter">
+    ([letter, list]) => html`<h3 class="phone-all-letter phone-all-h3">
         <button type="button" class="phone-all-lbtn" data-letter="${letter}" aria-haspopup="dialog" aria-label="${t('stm.ph_letter', '{letter}: go to another letter', { letter })}">${letter}</button>
       </h3>
       ${listHtml(list, letter)}`
@@ -290,6 +295,47 @@ function hiddenNote() {
   </p>`;
 }
 
+function canOpenDiscover(user) {
+  if (!user || !_ctx?.canOpen) return false;
+  return Boolean(_ctx.canOpen('apps/catalog', user));
+}
+
+function segHtml(user) {
+  if (!canOpenDiscover(user)) return '';
+  const domBadge = Number(document.querySelector('[data-aps-n-updates], #aps-n-updates')?.textContent || 0) || 0;
+  const count = Math.max(_updateCount, domBadge);
+  return html`<div class="phone-all-seg" role="tablist" aria-label="${t('apv.title', 'Apps')}">
+    <button type="button" class="phone-all-seg-btn is-active" role="tab" aria-selected="true" data-phone-apps-seg="my">${t('phone.apps_my', 'My apps')}</button>
+    <button type="button" class="phone-all-seg-btn" role="tab" aria-selected="false" data-phone-apps-seg="discover">${t('aps.tab_discover', 'Discover')}${count > 0 ? html`<span class="phone-all-seg-badge">${count > 99 ? '99+' : count}</span>` : ''}</button>
+  </div>`;
+}
+
+function filteredItems(user, items) {
+  if (_filter === 'pinned') return pinsFor(user.role_id, pinnable()).map(itemByKey).filter(Boolean);
+  if (_filter === 'builtin') return items.filter((i) => i.kind === 'app');
+  if (_filter === 'installed') return items.filter((i) => i.kind === 'household');
+  if (_filter === 'vms') return items.filter((i) => i.kind === 'vm' || i.kind === 'lxc');
+  return items;
+}
+
+function filterChipsHtml(items) {
+  const hasInstalled = items.some((i) => i.kind === 'household');
+  const hasVms = items.some((i) => i.kind === 'vm' || i.kind === 'lxc');
+  const chips = [
+    ['all', t('phone.apps_filter_all', 'All')],
+    ['pinned', t('stm.pinned', 'Pinned')],
+    ['builtin', t('phone.apps_filter_builtin', 'Built-in')],
+  ];
+  if (hasInstalled) chips.push(['installed', t('aps.tab_installed', 'Installed')]);
+  if (hasVms) chips.push(['vms', t('stm.grp_vms', 'Machines')]);
+  return html`<div class="phone-all-chips" role="toolbar" aria-label="${t('space.show', 'Show')}">
+    ${chips.map(
+      ([id, label]) =>
+        html`<button type="button" class="phone-all-chip" data-phone-apps-filter="${id}" aria-pressed="${_filter === id ? 'true' : 'false'}">${label}</button>`
+    )}
+  </div>`;
+}
+
 function homeHtml(user, items) {
   const loc = getLanguage();
   if (compactFor(user.role_id)) {
@@ -297,12 +343,27 @@ function homeHtml(user, items) {
     const az = [...items].sort((a, b) => collator(loc).compare(a.name, b.name));
     return html`${listHtml(az, t('stm.all', 'All apps'))}${hiddenNote()}`;
   }
-  const pinned = pinsFor(user.role_id, pinnable()).map(itemByKey).filter(Boolean);
-  const pinnedLabel = t('stm.pinned', 'Pinned');
-  return html`<h3 class="phone-all-h3">${pinnedLabel}</h3>
-    ${pinned.length ? listHtml(pinned, pinnedLabel, 'pinned') : html`<p class="phone-all-hint">${t('stm.ph_pinned_none', 'Pin apps here with the ⋯ button next to an app.')}</p>`}
-    ${recentHtml(items)}
-    ${readView() === 'groups' ? groupsHtml(items) : azHtml(items)}${hiddenNote()}${recentSwitchHtml()}`;
+  const shown = filteredItems(user, items);
+  if (_filter === 'pinned') {
+    const pinnedLabel = t('stm.pinned', 'Pinned');
+    return html`${filterChipsHtml(items)}
+      <h3 class="phone-all-h3">${pinnedLabel}</h3>
+      ${shown.length ? listHtml(shown, pinnedLabel, 'pinned') : html`<p class="phone-all-hint">${t('stm.ph_pinned_none', 'Pin apps here with the ⋯ button next to an app.')}</p>`}${hiddenNote()}`;
+  }
+  const body =
+    _filter !== 'all'
+      ? shown.length
+        ? listHtml(
+            [...shown].sort((a, b) => collator(loc).compare(a.name, b.name)),
+            t('stm.all', 'All apps')
+          )
+        : html`<p class="phone-all-hint">${t('stm.ph_none', 'No apps match. Try other words.')}</p>`
+      : readView() === 'groups'
+        ? groupsHtml(items)
+        : azHtml(items);
+  return html`${filterChipsHtml(items)}
+    ${_filter === 'all' ? recentHtml(items) : ''}
+    ${body}${hiddenNote()}${_filter === 'all' ? recentSwitchHtml() : ''}`;
 }
 
 /** Recent (stage 6a), as on the desktop: only after the person turned it on; none, nothing. */
@@ -342,17 +403,19 @@ function ensurePage(launcher) {
   const page = document.createElement('section');
   page.className = 'phone-all';
   page.setAttribute('aria-labelledby', 'phone-all-h');
-  page.innerHTML = html`<div class="phone-all-head">
-      <h2 class="phone-all-title" id="phone-all-h">${t('stm.all', 'All apps')}</h2>
+  page.innerHTML = html`<h2 class="phone-all-title sr-only" id="phone-all-h">${t('stm.all', 'All apps')}</h2>
+    <div class="phone-all-seg-wrap"></div>
+    <div class="phone-all-find-row">
+      <div class="phone-all-find">
+        <label class="sr-only" for="phone-all-q">${t('stm.search_apps', 'Search apps')}</label>
+        <svg class="ic phone-all-find-ico" aria-hidden="true"><use href="#i-search" /></svg>
+        <input id="phone-all-q" class="phone-all-q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" placeholder="${t('stm.search_apps', 'Search apps')}" />
+      </div>
       <div class="phone-all-tools"></div>
-    </div>
-    <div class="phone-all-find">
-      <label class="sr-only" for="phone-all-q">${t('stm.search_apps', 'Search apps')}</label>
-      <svg class="ic phone-all-find-ico" aria-hidden="true"><use href="#i-search" /></svg>
-      <input id="phone-all-q" class="phone-all-q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" placeholder="${t('stm.search_apps', 'Search apps')}" />
     </div>
     <div class="phone-all-results" hidden></div>
     <div class="phone-all-home"></div>
+    <div class="phone-all-scrub-host"></div>
     <div class="phone-all-status sr-only" role="status" aria-live="polite"></div>`;
   launcher.appendChild(page);
   _page = page;
@@ -376,9 +439,18 @@ function render() {
   const items = listed();
   const compact = compactFor(user.role_id);
   _page.classList.toggle('phone-all-compact', compact);
+  if (
+    (_filter === 'installed' && !items.some((i) => i.kind === 'household')) ||
+    (_filter === 'vms' && !items.some((i) => i.kind === 'vm' || i.kind === 'lxc'))
+  ) {
+    _filter = 'all';
+  }
   /** @type {HTMLElement} */ ($('#phone-all-h')).textContent = t('stm.all', 'All apps');
+  const segWrap = $('.phone-all-seg-wrap');
+  if (segWrap) segWrap.innerHTML = String(segHtml(user));
   /** @type {HTMLElement} */ ($('.phone-all-tools')).innerHTML = toolsHtml(compact);
   /** @type {HTMLElement} */ ($('.phone-all-home')).innerHTML = homeHtml(user, items);
+  mountScrubRail(compact, items);
   if (_query) showResults();
   if (focus?.key) {
     const sel = focus.more ? '.phone-all-more' : '.phone-all-open';
@@ -388,6 +460,44 @@ function render() {
     /** @type {HTMLElement | undefined} */ (again)?.focus({ preventScroll: true });
   } else if (focus?.cls?.includes('phone-all-view')) $('.phone-all-view')?.focus();
   else if (focus?.cls?.includes('phone-all-recent-on')) $('.phone-all-recent-on')?.focus();
+}
+
+function unmountScrubRail() {
+  _stopScrubRail?.();
+  _stopScrubRail = null;
+  const host = $('.phone-all-scrub-host');
+  if (host) host.replaceChildren();
+  _page?.classList.remove('has-scrub-rail');
+  $('.phone-all-home')?.classList.remove('has-scrub');
+}
+
+function mountScrubRail(compact, items) {
+  unmountScrubRail();
+  const host = $('.phone-all-scrub-host');
+  const vw = typeof window !== 'undefined' ? window.innerWidth || 390 : 390;
+  if (!host || compact || _query || _filter !== 'all' || readView() === 'groups' || items.length < 24 || vw < 360) {
+    return;
+  }
+  const present = Array.from(
+    _page?.querySelectorAll('.phone-all-lbtn') || [],
+    (b) => /** @type {HTMLElement} */ (b).dataset.letter || ''
+  ).filter(Boolean);
+  if (present.length < 2) return;
+  const rail = document.createElement('div');
+  rail.className = 'mp-scrub-rail phone-all-scrub';
+  rail.setAttribute('role', 'navigation');
+  rail.setAttribute('aria-label', t('stm.ph_letters', 'Go to letter'));
+  rail.innerHTML = String(
+    html`${present.map((l) => html`<span class="mp-scrub-letter" data-letter="${l}">${l}</span>`)}`
+  );
+  host.appendChild(rail);
+  _page?.classList.add('has-scrub-rail');
+  $('.phone-all-home')?.classList.add('has-scrub');
+  _stopScrubRail = attachTouchScrubRail(rail, {
+    itemSelector: '.mp-scrub-letter',
+    letterAttr: 'data-letter',
+    onSelect: (letter) => goToLetter(letter, false),
+  });
 }
 
 /** Draws now, or once the finger lifts, so nothing moves under a tap. */
@@ -579,15 +689,19 @@ function openPicker(current, from) {
 }
 
 /** Moves to a letter's section: its heading to the top, focus on its first app. */
-function goToLetter(letter) {
+function goToLetter(letter, focusFirst = true) {
   closePicker(false);
   const btn = Array.from(_page?.querySelectorAll('.phone-all-lbtn') || []).find(
     (b) => /** @type {HTMLElement} */ (b).dataset.letter === letter
   );
   const head = btn?.closest('h3');
   head?.scrollIntoView?.({ block: 'start' });
-  const first = /** @type {HTMLElement | null} */ (head?.nextElementSibling?.querySelector('.phone-all-open') || null);
-  first?.focus({ preventScroll: true });
+  if (focusFirst) {
+    const first = /** @type {HTMLElement | null} */ (
+      head?.nextElementSibling?.querySelector('.phone-all-open') || null
+    );
+    first?.focus({ preventScroll: true });
+  }
 }
 
 /* ---------- wiring ---------- */
@@ -597,6 +711,17 @@ function onClick(e) {
   if (_swallowClick) {
     _swallowClick = false; // the tap that ends a long press opened the menu already
     e.preventDefault();
+    return;
+  }
+  const seg = /** @type {HTMLElement | null} */ (target.closest('[data-phone-apps-seg]'));
+  if (seg) {
+    if (seg.dataset.phoneAppsSeg === 'discover') _ctx?.open?.('containers', 'discover');
+    return;
+  }
+  const chip = /** @type {HTMLElement | null} */ (target.closest('[data-phone-apps-filter]'));
+  if (chip) {
+    _filter = chip.dataset.phoneAppsFilter || 'all';
+    render();
     return;
   }
   const open = /** @type {HTMLElement | null} */ (target.closest('.phone-all-open'));
@@ -751,6 +876,7 @@ export function showPhoneApps(launcher, ctx) {
   if (!launcher || !user) return false;
   if ((user.id ?? null) !== _userId) resetSources(); // another person's apps are not kept
   _userId = user.id ?? null;
+  _filter = 'all';
   const page = ensurePage(launcher);
   closePicker(false);
   const input = /** @type {HTMLInputElement} */ (page.querySelector('#phone-all-q'));
@@ -764,11 +890,13 @@ export function showPhoneApps(launcher, ctx) {
 /** Forgets the page (the phone shell went away; tests). */
 export function resetPhoneApps() {
   closePicker(false);
+  unmountScrubRail();
   _page?.remove();
   _page = null;
   _items = [];
   _closed = [];
   _query = '';
+  _filter = 'all';
   _touching = false;
   _pending = false;
   _swallowClick = false;
@@ -788,5 +916,9 @@ KibotoEventBus.on?.('desktop-prefs:applied', (/** @type {any} */ d) => {
     (d?.keys || []).some((/** @type {string} */ k) => [PINS_STORE, VIEW_STORE, HIDDEN_STORE, RECENT_STORE].includes(k))
   )
     render();
+});
+KibotoEventBus.on?.('apps:updates-count', (/** @type {number} */ count) => {
+  _updateCount = Math.max(0, Number(count) || 0);
+  if (_page?.isConnected) requestRender();
 });
 if (typeof window !== 'undefined') window.addEventListener('kiboto:lang-changed', () => _page?.isConnected && render());

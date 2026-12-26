@@ -131,7 +131,7 @@
   .apg-more { position: absolute; top: 8px; right: 16px; width: 44px; height: 44px; border-radius: 22px; border: 0; background: var(--kb-glaze-8); }
   .apg-head { position: relative; }
   .apg-tabs-note { display: none; }
-  .apg-tabs-more { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 24px; margin-bottom: 4px; padding: 0; border: 0; border-radius: 16px; background: var(--kb-glaze-10); color: var(--kb-text-strong); cursor: pointer; }
+  .apg-tabs-more { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin-bottom: 4px; padding: 0; border: 0; border-radius: 22px; background: var(--kb-glaze-10); color: var(--kb-text-strong); cursor: pointer; }
   .apg-tabs-more .aps-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; }
   .apg-tab { min-height: 44px; padding: 0 10px; }
   .apg-tab-ic { display: none; }
@@ -145,4 +145,23 @@
 /* a phone forces Installed's header to show (containers-lazy.css): here it steps out of sight */
 @media (max-width: 768px) {
   #containers-manager-window .aps-installed.aps-inspect-on > .containers-telemetry-header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); visibility: hidden; }
+}
+
+/* Mobile 2.0: single Top App Bar back, Light Mode 2.0 & OLED parity */
+body.phone-shell [data-apg-back] {
+  display: none;
+}
+body.phone-shell .apg-page {
+  padding-top: 6px;
+}
+body.theme-light.phone-shell .apc-card {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-oled:not(.theme-light).phone-shell .apg-page {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light).phone-shell :is(.apc-card, .apg-tabs-more) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
 }

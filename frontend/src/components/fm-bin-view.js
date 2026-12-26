@@ -18,6 +18,7 @@ import { watchSideScroll } from '../side-scroll.js';
 
 const DAY = 86400;
 const SOON_DAYS = 7;
+const URGENT_DAYS = 3;
 let lastCount = /** @type {number | null} */ (null); // the sidebar's "12 items", once the bin was read
 
 /** Who may empty the bins and delete chosen items for good: the scopes the server checks. */
@@ -77,10 +78,20 @@ function wasIn(item) {
   return wherePath(dir).split(' › ').slice(-2).join(' › ');
 }
 
+function whoPlain(item) {
+  const name = item.mine ? t('fmdet.you', 'You') : item.deleted_by_name || item.deleted_by || '';
+  return name || (item.original_path ? '–' : t('fmbin.network', 'Over the network'));
+}
+
+function provenanceText(item) {
+  const parts = [wasIn(item), whoPlain(item)].filter((x) => x && x !== '–');
+  return parts.join(' · ') || sizeLine(item);
+}
+
 /** The deleter's initial and name: "You", a name, or "Over the network" when nobody is recorded. */
 function whoCell(item) {
   const name = item.mine ? t('fmdet.you', 'You') : item.deleted_by_name || item.deleted_by || '';
-  const words = name || (item.original_path ? '–' : t('fmbin.network', 'Over the network'));
+  const words = whoPlain(item);
   const tint = item.mine ? 0 : ([...String(item.deleted_by || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 4) + 1;
   const initial = name ? [...(item.deleted_by_name || item.deleted_by || name)][0].toUpperCase() : '';
   return html`${initial ? html`<span class="fmbin-av" data-tint="${tint}" aria-hidden="true">${initial}</span>` : ''}<span class="fmbin-who-name">${words}</span>`;
@@ -144,14 +155,16 @@ function chip(value, label, on) {
 function rowHtml(item, sel, now) {
   const kind = kindOf(item);
   const goes = goesText(item, now);
+  const soon = goesSoon(item, SOON_DAYS, now);
+  const urgent = goesSoon(item, URGENT_DAYS, now);
   const label = t('fmw.select_named', 'Select {name}', { name: item.name });
   return html`<li class="fmbin-row${sel ? ' is-selected' : ''}" data-bin-id="${item.id}" data-bin-name="${item.name}" data-path="${item.path}" aria-selected="${sel ? 'true' : 'false'}">
       <label class="fmbin-ck"><input type="checkbox" data-bin-check="${item.id}" aria-label="${label}"${raw(sel ? ' checked' : '')} /></label>
       <span class="fmbin-kind" data-kind="${kind}">${raw(kindIcon(kind, 17))}</span>
-      <span class="fmbin-name"><span class="fmbin-title" title="${item.name}">${item.name}</span><span class="fmbin-sub">${sizeLine(item)}</span></span>
+      <span class="fmbin-name"><span class="fmbin-title" title="${item.name}">${item.name}</span><span class="fmbin-sub">${sizeLine(item)}</span><span class="fmbin-phone-prov">${provenanceText(item)}</span></span>
       <span class="fmbin-was" title="${item.original_path || ''}">${wasIn(item)}</span>
       <span class="fmbin-who">${whoCell(item)}</span>
-      <span class="fmbin-goes${goesSoon(item, SOON_DAYS, now) ? ' is-soon' : ''}">${goes}</span>
+      <span class="fmbin-goes${soon ? ' is-soon' : ''}${urgent ? ' is-urgent' : ''}">${goes}</span>
       <span class="fmbin-act"><button type="button" class="fmbin-back" data-bin-act="restore" data-bin-item="${item.id}">${t('fmbin.put_back', 'Put back')}</button></span>
     </li>`;
 }
@@ -203,6 +216,75 @@ function rulesHtml(data) {
     </section>`;
 }
 
+/** Compact top summary card shown on phone-shell: storage meter, retention notice, guarded Empty. */
+function phoneSummaryHtml(data, admin) {
+  const rules = data?.rules || {};
+  const days = rules.keep_days || 30;
+  const items = data?.items || [];
+  const bytes = items.reduce((a, i) => a + (i.size || 0), 0);
+  const meter = [...(data?.meters || [])].filter((m) => m.cap > 0).sort((a, b) => b.bytes / b.cap - a.bytes / a.cap)[0];
+  const pct = meter ? Math.min(100, Math.max(meter.bytes ? 5 : 0, Math.round((meter.bytes / meter.cap) * 20) * 5)) : 0;
+  const countText = t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: items.length });
+  const usageText = meter
+    ? t('fmbin.of', '{used} of {cap}', { used: formatBytes(meter.bytes), cap: formatBytes(meter.cap) })
+    : formatBytes(bytes);
+  return html`<section class="fmbin-phone-summary" aria-label="${t('fmbin.how', 'How Trash works')}">
+      <div class="fmbin-phone-sum-top">
+        <div class="fmbin-phone-sum-stats">
+          <span class="fmbin-phone-sum-used">${usageText}</span>
+          <span class="fmbin-phone-sum-count"> · ${countText}</span>
+        </div>
+        ${
+          admin && items.length
+            ? html`<button type="button" class="fmbin-phone-empty" data-bin-act="empty" aria-haspopup="dialog">${t('fmbin.empty_short', 'Empty')}</button>`
+            : ''
+        }
+      </div>
+      ${meter ? html`<span class="fm-store-bar"><span class="fm-store-fill" data-pct="${pct}"></span></span>` : ''}
+      <div class="fmbin-phone-sum-foot">
+        <span class="fmbin-phone-ret">${t('fmbin.phone_retention', 'Items clear automatically after {days} days', { days })}</span>
+        <button type="button" class="fmbin-link" data-bin-act="settings">${t('fmbin.retention_settings', 'Retention ›')}</button>
+      </div>
+    </section>`;
+}
+
+function openTrashRowSheet(fm, item, now = Date.now() / 1000) {
+  const admin = mayEmpty(currentUser());
+  const goes = goesText(item, now);
+  const subParts = [wasIn(item), whoPlain(item), goes, item.is_dir ? '' : formatBytes(item.size || 0)].filter(
+    (x) => x && x !== '–'
+  );
+  /** @type {Array<any>} */
+  const actions = [
+    {
+      id: 'trash-restore',
+      iconHref: '/zi-sprite.svg#zi-refresh-cw',
+      label: t('fmbin.put_back', 'Put back'),
+      onClick: () => putBack(fm, [item]),
+    },
+  ];
+  if (!item.is_dir && item.path && typeof fm.handleAction === 'function') {
+    actions.push({
+      id: 'trash-preview',
+      iconHref: '/zi-sprite.svg#zi-eye',
+      label: t('fmbin.preview', 'Preview'),
+      onClick: () => fm.handleAction('preview', item.path, item.name),
+    });
+  }
+  if (admin) {
+    actions.push({
+      id: 'trash-delete',
+      iconHref: '/zi-sprite.svg#zi-trash-2',
+      label: t('fm.delete_for_good', 'Delete for good'),
+      destructive: true,
+      onClick: () => askForGood(fm, [item]),
+    });
+  }
+  return import('../mobile-sheet.js')
+    .then((m) => m.openMobileSheet({ title: item.name, subtitle: subParts.join(' · '), items: actions }))
+    .catch(() => {});
+}
+
 function asleepNote(data) {
   const names = (data?.asleep || []).map((b) => folderLabel(b.root_path));
   if (!names.length) return '';
@@ -221,7 +303,7 @@ function selHtml(state, items, admin) {
       <label class="fmbin-ck"><input type="checkbox" data-bin-all aria-label="${t('ui.select_all', 'Select all')}" data-i18n-aria-label="ui.select_all"${raw(all ? ' checked' : '')} /></label>
       <span class="fmbin-sel-words" aria-live="polite">${words}</span>
       <span class="fmbin-sel-acts">
-        <button type="button" class="fmbin-primary" data-bin-act="restore-sel">${svg(ICON.undo, 14)}${t('fmbin.put_back', 'Put back')}</button>
+        <button type="button" class="fmbin-primary" data-bin-act="restore-sel">${svg(ICON.undo, 14)}<span>${t('fmbin.put_back', 'Put back')}</span>${chosen.length ? html`<span class="fmbin-sel-n"> (${chosen.length})</span>` : ''}</button>
         ${admin ? html`<button type="button" class="fmbin-danger" data-bin-act="purge-sel">${t('fmbin.forgood_ask', 'Delete for good…')}</button>` : ''}
         <button type="button" class="fmbin-x" data-bin-act="clear" aria-label="${t('fmkeys.clear', 'Clear the selection')}" data-i18n-aria-label="fmkeys.clear" title="${t('fmkeys.clear', 'Clear the selection')}" data-i18n-title="fmkeys.clear">${svg(ICON.close, 14)}</button>
       </span>
@@ -264,7 +346,10 @@ export function drawBin(fm, now = Date.now() / 1000) {
   const items = shownItems(state, now);
   const soon = (data.items || []).filter((i) => goesSoon(i, SOON_DAYS, now)).length;
   const admin = mayEmpty(currentUser());
-  box.innerHTML = html`<div class="fmbin-chips" role="toolbar" aria-label="${t('space.show', 'Show')}" data-i18n-aria-label="space.show">
+  if (document.body.classList.contains('phone-shell')) {
+    document.body.classList.toggle('phone-selection-mode', state.sel.size > 0);
+  }
+  box.innerHTML = html`${phoneSummaryHtml(data, admin)}<div class="fmbin-chips" role="toolbar" aria-label="${t('space.show', 'Show')}" data-i18n-aria-label="space.show">
       ${chip('all', t('fmbin.all', 'Everything I may see'), state.filter === 'all')}
       ${chip('mine', t('fmbin.mine', 'Deleted by me'), state.filter === 'mine')}
       ${chip('soon', t('fmbin.soon', 'Goes this week · {n}', { n: soon }), state.filter === 'soon')}
@@ -331,20 +416,36 @@ function wire(fm, box) {
       return;
     }
     const act = /** @type {HTMLElement | null} */ (el.closest('[data-bin-act]'));
-    if (!act) return;
-    const chosen = () => (state.data?.items || []).filter((i) => state.sel.has(i.id));
-    const kind = act.dataset.binAct;
-    if (kind === 'restore')
-      putBack(
-        fm,
-        (state.data?.items || []).filter((i) => i.id === act.dataset.binItem)
-      );
-    else if (kind === 'restore-sel') putBack(fm, chosen());
-    else if (kind === 'purge-sel') askForGood(fm, chosen());
-    else if (kind === 'clear') {
-      state.sel.clear();
-      drawBin(fm);
-    } else if (kind === 'settings') import('./fm-settings.js').then((m) => m.openFilesSettings(fm));
+    if (act) {
+      const chosen = () => (state.data?.items || []).filter((i) => state.sel.has(i.id));
+      const kind = act.dataset.binAct;
+      if (kind === 'restore')
+        putBack(
+          fm,
+          (state.data?.items || []).filter((i) => i.id === act.dataset.binItem)
+        );
+      else if (kind === 'restore-sel') putBack(fm, chosen());
+      else if (kind === 'purge-sel') askForGood(fm, chosen());
+      else if (kind === 'empty') askEmpty(fm);
+      else if (kind === 'clear') {
+        state.sel.clear();
+        drawBin(fm);
+      } else if (kind === 'settings') import('./fm-settings.js').then((m) => m.openFilesSettings(fm));
+      return;
+    }
+    if (document.body.classList.contains('phone-shell') && !el.closest('.fmbin-ck, input, button')) {
+      const row = /** @type {HTMLElement | null} */ (el.closest('.fmbin-row'));
+      const id = row?.dataset.binId;
+      if (!id) return;
+      if (state.sel.size > 0) {
+        if (state.sel.has(id)) state.sel.delete(id);
+        else state.sel.add(id);
+        drawBin(fm);
+        return;
+      }
+      const item = (state.data?.items || []).find((i) => i.id === id);
+      if (item) void openTrashRowSheet(fm, item);
+    }
   });
   box.addEventListener('change', (e) => {
     const el = /** @type {HTMLInputElement} */ (e.target);
@@ -409,6 +510,9 @@ export function leaveBin(fm) {
   fm.windowEl?.classList.remove('fm-bin-win');
   fm.windowEl?.querySelectorAll('.fm-head .fmbin-headline, .fm-head .fmbin-empty').forEach((el) => el.remove());
   if (fm._bin) fm._bin.sel.clear();
+  if (document.body.classList.contains('phone-shell')) {
+    document.body.classList.remove('phone-selection-mode');
+  }
 }
 
 /** The search box in the bin looks through the bin's items, on this page. */

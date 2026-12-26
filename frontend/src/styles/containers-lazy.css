@@ -406,3 +406,17 @@ body.phone-shell #containers-manager-window > .os-window-header { display: none 
     contain: layout style paint;
   }
 }
+
+/* Mobile 2.0: trim stacked header density on Installed phone view + Light/OLED parity */
+body.phone-shell #containers-manager-window .aps-installed .containers-telemetry-header {
+  padding: 6px 12px;
+  gap: 6px;
+}
+body.theme-light.phone-shell #containers-manager-window .cw-card {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-oled:not(.theme-light).phone-shell #containers-manager-window .cw-card {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}

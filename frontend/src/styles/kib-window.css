@@ -134,7 +134,8 @@
 /* a phone (KibPhone board): a row with My chats, Kib and the chat's title, New chat and the settings;
    no tabs (Find photos and files is in My chats); My chats covers the chat while it is open */
 body.phone-shell .kibw-top { display: none; }
-body.phone-shell .kibw-phone-top { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+body.phone-shell .kibw-phone-top,
+body.phone-shell #kib-settings [data-kibw="back"] { display: none; }
 body.phone-shell .kibw-phone-top .kibw-ico { width: 44px; height: 44px; border-radius: 50%; border-color: transparent; background: var(--kb-glaze-8); }
 .kibw-phone-name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .kibw-phone-kib { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-title, 22px); font-weight: 800; color: var(--kb-text-strong); }
@@ -180,3 +181,29 @@ body.phone-shell .kibs-find { width: 100%; }
 body.phone-shell .kibs-saved { display: none; }
 
 body.phone-shell .kibw-phone-kib { display: none; }
+
+/* Mobile 2.0 Canvas KibPhone: Light Mode 2.0 & OLED pure-black parity (zero backdrop-filter on phone) */
+body.phone-shell .kib-window,
+body.phone-shell .kib-window :is(.kibw-sees, .kibc-bottom, .kibc-composer, .ai-chat-sidebar) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.theme-light.phone-shell .kib-window {
+  background: var(--role-n1);
+}
+body.theme-light.phone-shell :is(.kibw-sees, .kibc-composer, .kibc-chip, .ai-chat-sidebar) {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-light.phone-shell .kibc-bottom {
+  background: var(--role-n1);
+  border-top-color: var(--kb-stroke-1);
+}
+body.theme-oled:not(.theme-light).phone-shell .kib-window,
+body.theme-oled:not(.theme-light).phone-shell .kibc-bottom {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light).phone-shell :is(.kibw-sees, .kibc-composer, .kibc-chip, .ai-chat-sidebar, .kibc-src) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}

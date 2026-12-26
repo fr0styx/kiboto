@@ -274,6 +274,9 @@ describe('entries per person', () => {
     expect(page.getAttribute('aria-labelledby')).toBe('phone-all-h');
     expect($('#phone-all-h').textContent).toBe('All apps');
     expect(document.activeElement?.id).not.toBe('phone-all-q'); // the keyboard does not cover the list
+    expect($('[data-phone-apps-filter="pinned"]')).not.toBeNull();
+    expect($('.phone-all-home [data-nav="pinned"]')).toBeNull(); // Home already shows Pinned; Apps defaults to A–Z
+    $('[data-phone-apps-filter="pinned"]').click();
     expect($('.phone-all-home .phone-all-h3').textContent.trim()).toBe('Pinned');
     const pinned = $$('.phone-all-home ul')[0];
     expect(Array.from(pinned.querySelectorAll('.phone-all-open'), (b) => b.dataset.key)).toEqual([
@@ -288,6 +291,7 @@ describe('entries per person', () => {
       'videos',
       'management',
     ]);
+    $('[data-phone-apps-filter="all"]').click();
     expect(row('containers')).not.toBeNull();
     const letters = $$('.phone-all-lbtn').map((b) => b.dataset.letter);
     expect(letters).toEqual([...letters].sort());
@@ -344,7 +348,10 @@ describe('entries per person', () => {
     replies['/api/containers'] = { here: true, on: true, containers: [{ name: 'builder', state: 'running' }] };
     await show();
     const entries = $$('.phone-all-home .phone-all-open[data-key="lxc:builder"]');
-    expect(entries.length).toBe(2);
+    expect(entries.length).toBe(1);
+    $('[data-phone-apps-filter="pinned"]').click();
+    expect($$('.phone-all-home .phone-all-open[data-key="lxc:builder"]').length).toBe(1);
+    $('[data-phone-apps-filter="all"]').click();
     for (const entry of entries) {
       expect(entry.querySelector('.kb-start-name + .kb-start-chip').textContent).toBe('Light machine');
       expect(entry.getAttribute('aria-label')).toBe('builder, Linux container (LXC), Running');
@@ -365,7 +372,7 @@ describe('entries per person', () => {
     replies['/api/apps/mine'] = { apps: [app('a-very-long-media-server-name')] };
     await show();
     const rows = $$(`.phone-all-home .phone-all-open[data-key="${key}"]`);
-    expect(rows.length).toBe(2); // Pinned and the A–Z list
+    expect(rows.length).toBe(1); // A–Z list (Pinned is under the Pinned filter chip)
     for (const r of rows) {
       const nl = r.querySelector('.phone-all-text > .kb-start-nl');
       expect(nl.children[0].className).toBe('kb-start-name');
@@ -401,7 +408,9 @@ describe('the ⋯ menu', () => {
     expect(lastMenu().items.map((i) => i.label)).toEqual(['Open', 'Pin to Start']);
     item('Pin to Start').onClick();
     expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('backup');
-    expect(row('backup', '.phone-all-home ul:first-of-type')).not.toBeNull();
+    $('[data-phone-apps-filter="pinned"]').click();
+    expect(row('backup', '.phone-all-home [data-nav="pinned"]')).not.toBeNull();
+    $('[data-phone-apps-filter="all"]').click();
     more('backup').click();
     item('Unpin from Start').onClick();
     expect(JSON.parse(localStorage.getItem(PINS_STORE))).not.toContain('backup');
@@ -416,6 +425,7 @@ describe('the ⋯ menu', () => {
   it("a household app: Hide from my Start; an administrator also shows it in everyone's Start", async () => {
     replies['/api/apps/mine'] = { apps: [app('jellyfin'), app('immich', { in_start: false })] };
     await show();
+    $('[data-phone-apps-filter="pinned"]').click();
     more('docker:jellyfin').click();
     expect(lastMenu().items.map((i) => i.label)).toEqual([
       'Open',

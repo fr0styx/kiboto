@@ -85,3 +85,30 @@
 :is(#management-modal-overlay, #app-deploy-modal-overlay, #docker-prune-modal-overlay, #app-sources-modal-overlay) .dkr-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.4; }
 
 /* Sideload dialog (index.html): classes instead of inline styles (NUX-15), same look */
+
+/* Mobile 2.0: Deploy, Prune & Sources dialogs render as full-width tokenized bottom sheets on phone-shell */
+body.phone-shell :is(#app-deploy-modal-overlay, #docker-prune-modal-overlay, #app-sources-modal-overlay) {
+  align-items: flex-end;
+  padding: 0;
+}
+body.phone-shell :is(#app-deploy-modal-overlay, #docker-prune-modal-overlay, #app-sources-modal-overlay) .dkd-size {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(var(--kb-vvh, 100dvh) - var(--sat, 0px) - 16px);
+  border-radius: 20px 20px 0 0;
+  border-bottom: 0;
+  padding-bottom: var(--sab, 0px);
+  background: var(--card);
+}
+body.phone-shell :is(#app-deploy-modal-overlay, #docker-prune-modal-overlay, #app-sources-modal-overlay) .dkd-grid {
+  grid-template-columns: 1fr;
+}
+body.theme-light.phone-shell :is(#app-deploy-modal-overlay, #docker-prune-modal-overlay, #app-sources-modal-overlay) .dkd-size {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-oled:not(.theme-light).phone-shell :is(#app-deploy-modal-overlay, #docker-prune-modal-overlay, #app-sources-modal-overlay) .dkd-size {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}

@@ -90,7 +90,8 @@ import { actionList, flatList } from './fm-menu-list.js';
 import { openFileInApp, primaryAppForFile } from './fm-file-apps.js';
 import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-sizes.js';
 import { cloudDeleteText } from './fm-cloud.js';
-import { closeCrumbMenu, folderLabel, renderCrumbs, wherePath } from './fm-breadcrumbs.js';
+import { shownFolderName } from './file-kind.js';
+import { closeCrumbMenu, crumbParts, folderLabel, renderCrumbs, rootTarget, wherePath } from './fm-breadcrumbs.js';
 import { noMatchBox } from './fm-no-match.js';
 import { leaveHome, markChosen, redrawHome, showHome } from './fm-home.js';
 import { emptyFolderBox, loadingSoon } from './fm-states.js';
@@ -549,10 +550,15 @@ export class FileManagerWindow {
     this.titleFolderSpan = q('.fm-title-folder');
     this.whoChip = q('.fm-who-chip');
     this.backBtn = q('.fm-back-btn');
+    /** @type {any} */ (this.windowEl)._fm = this;
     // a phone's or tablet's Back goes back a folder before it leaves Files (UX-37)
     this.windowEl.pageBack = () => {
       if (this.historyIndex > 0) {
         this.goBack();
+        return true;
+      }
+      if (document.body.classList.contains('phone-shell') && !this.atHome) {
+        void this.goHome();
         return true;
       }
       return false;
@@ -835,7 +841,7 @@ export class FileManagerWindow {
           title: t('fm.quick_locations', 'Quick locations'),
           subtitle: t('fm.sheet_in', 'In {path}', { path: this.currentPath }),
           items: places.map((pl) => ({
-            icon: pl.icon,
+            iconHref: pl.action ? '/zi-sprite.svg#zi-star' : '/zi-sprite.svg#zi-folder',
             label: pl.action ? pl.name : `${pl.name} (${pl.path})`,
             onClick: () => (pl.action ? pl.action() : this.loadPath(pl.path)),
           })),
@@ -864,16 +870,42 @@ export class FileManagerWindow {
     this.mobileFab?.addEventListener('click', (e) => {
       e.stopPropagation();
       const fabItems = [
-        { icon: '📁', label: t('fm.new_folder', 'New folder'), onClick: () => this.newFolderBtn?.click() },
-        { icon: '📝', label: t('fmren.new_file', 'New text file'), onClick: () => this.newTextFile() },
-        { icon: '⬆️', label: t('fm.sheet_upload', 'Upload files'), onClick: () => this.uploadInput?.click() },
+        {
+          id: 'fm-fab-upload',
+          iconHref: '/zi-sprite.svg#zi-upload',
+          label: t('fm.sheet_upload', 'Upload files'),
+          onClick: () => this.uploadInput?.click(),
+        },
         // photos into the person's Phone uploads folder, picking up after the phone slept (ADR 0023)
-        { icon: '🖼️', label: t('fmph.title', 'Add photos'), onClick: () => this.openPhoneUpload() },
-        { icon: '🏠', label: t('phi.title', 'Bring photos home'), onClick: () => this.openBringHome() },
+        {
+          id: 'fm-fab-photos',
+          iconHref: '/zi-sprite.svg#zi-image',
+          label: t('fmph.title', 'Add photos'),
+          onClick: () => this.openPhoneUpload(),
+        },
+        {
+          id: 'fm-fab-new-folder',
+          iconHref: '/zi-sprite.svg#zi-folder',
+          label: t('fm.new_folder', 'New folder'),
+          onClick: () => this.newFolderBtn?.click(),
+        },
+        {
+          id: 'fm-fab-new-file',
+          iconHref: '/zi-sprite.svg#zi-file-text',
+          label: t('fmren.new_file', 'New text file'),
+          onClick: () => this.newTextFile(),
+        },
+        {
+          id: 'fm-fab-bring-home',
+          iconHref: '/zi-sprite.svg#zi-house',
+          label: t('phi.title', 'Bring photos home'),
+          onClick: () => this.openBringHome(),
+        },
       ];
       if (_clipboard && _clipboard.items && _clipboard.items.length > 0) {
         fabItems.push({
-          icon: '📋',
+          id: 'fm-fab-paste',
+          iconHref: '/zi-sprite.svg#zi-clipboard-list',
           label: t('fm.sheet_paste', 'Paste here ({n, plural, one {# item} other {# items}})', {
             n: _clipboard.items.length,
           }),
@@ -881,12 +913,22 @@ export class FileManagerWindow {
         });
       }
       fabItems.push(
-        { icon: '🎬', label: t('fm.organize_media', 'Organize media'), onClick: () => this.organizeBtn?.click() },
-        { icon: '🔄', label: t('fm.refresh', 'Refresh'), onClick: () => this.refresh() }
+        {
+          id: 'fm-fab-organize',
+          iconHref: '/zi-sprite.svg#zi-clapperboard',
+          label: t('fm.organize_media', 'Organize media'),
+          onClick: () => this.organizeBtn?.click(),
+        },
+        {
+          id: 'fm-fab-refresh',
+          iconHref: '/zi-sprite.svg#zi-refresh-cw',
+          label: t('fm.refresh', 'Refresh'),
+          onClick: () => this.refresh(),
+        }
       );
       showBottomSheet({
         title: t('fm.sheet_folder', 'This folder'),
-        subtitle: this.currentPath,
+        subtitle: wherePath(this.currentPath),
         items: fabItems,
       });
     });
@@ -1541,7 +1583,74 @@ export class FileManagerWindow {
     setTimeout(() => this.ensureFocus(), 40);
   }
 
+  goHome() {
+    return this.loadPath(FM_HOME);
+  }
+
+  openPathJumpSheet() {
+    if (this.atHome || this._inBin) return;
+    const parts = crumbParts(this.currentPath);
+    const items = [
+      {
+        id: 'fm-path-home',
+        iconHref: '/zi-sprite.svg#zi-house',
+        label: t('fmhome.home', 'Home'),
+        subtitle: t('mgmt.sidebar_files', 'Files'),
+        onClick: () => this.goHome(),
+      },
+      ...parts.map((part, idx) => {
+        const target = rootTarget(part.path);
+        const label = shownFolderName(part.name);
+        return {
+          id: `fm-path-${idx}`,
+          iconHref: idx === parts.length - 1 ? '/zi-sprite.svg#zi-folder-open' : '/zi-sprite.svg#zi-folder',
+          label,
+          subtitle: idx === parts.length - 1 ? t('fm.current_folder', 'Current folder') : wherePath(target),
+          onClick: () => {
+            if (target && target !== this.currentPath) this.loadPath(target);
+          },
+        };
+      }),
+    ];
+    showBottomSheet({
+      title: t('fm.jump_folder', 'Jump to folder'),
+      subtitle: wherePath(this.currentPath),
+      items,
+    });
+  }
+
+  syncPhoneHeader() {
+    if (!document.body.classList.contains('phone-shell') || !this.windowEl) return;
+    const pageId = this.windowEl.id || 'file-manager-window';
+    const shell = /** @type {any} */ (globalThis).kibotoPhoneShell;
+    if (!shell) return;
+    if (this.atHome) {
+      shell.clearHeader?.(pageId);
+      return;
+    }
+    if (this._inBin) {
+      shell.setHeader?.({
+        pageId,
+        title: t('fmside.bin', 'Trash'),
+        onBack: () => this.windowEl?.pageBack?.(),
+      });
+      return;
+    }
+    const title = folderLabel(this.currentPath);
+    shell.setHeader?.({
+      pageId,
+      title,
+      titleAriaLabel: t('fm.jump_folder', 'Jump to folder'),
+      onBack: () => this.windowEl?.pageBack?.(),
+      onTitleClick: () => this.openPathJumpSheet(),
+    });
+  }
+
   minimize() {
+    if (document.body.classList.contains('phone-shell')) {
+      document.body.classList.remove('phone-selection-mode');
+      /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(this.windowEl?.id || 'file-manager-window');
+    }
     if (window.DockManager) {
       if (!window.DockManager.windows[this.dockId]?.el) {
         window.DockManager.register(this.dockId, this.windowEl, '#i-storage', this.getTitle());
@@ -1666,6 +1775,10 @@ export class FileManagerWindow {
     if (this._activeDropdownMenu) {
       this._activeDropdownMenu.remove();
       this._activeDropdownMenu = null;
+    }
+    if (document.body.classList.contains('phone-shell')) {
+      document.body.classList.remove('phone-selection-mode');
+      /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(this.windowEl?.id || 'file-manager-window');
     }
     const el = /** @type {any} */ (this.windowEl);
     if (el?._resizeObserver) {
@@ -2283,6 +2396,9 @@ export class FileManagerWindow {
     const count = this.selectedPaths.size;
     this.frame()?.classList.toggle('fm-selecting', count > 0);
     this.selectionBar.parentElement?.classList.toggle('is-selecting', count > 0); // its row keeps its height
+    if (document.body.classList.contains('phone-shell') && !this._inBin) {
+      document.body.classList.toggle('phone-selection-mode', count > 0);
+    }
     if (count === 0) {
       this.selectionBar.style.display = 'none';
       return;
@@ -2714,6 +2830,7 @@ export class FileManagerWindow {
         const folderName = this.currentPath.split('/').filter(Boolean).pop();
         this.titleFolderSpan.textContent = folderName ? `— ${folderLabel(this.currentPath)}` : '';
       }
+      this.syncPhoneHeader();
 
       // Update DockManager title
       if (window.DockManager && window.DockManager.windows[this.dockId]) {
