@@ -933,4 +933,47 @@ describe('UX Wave 1 Pod A — Window Motion, Drag/Resize, Snap, Dock & Desktop I
       waapi.restore();
     }
   });
+
+  it('keeps transition:none across drag drop commit and excludes desktop OS windows from smart-modal transform transitions', () => {
+    const css = readFileSync(resolve(process.cwd(), 'frontend/src/styles/11-fans-smart.css'), 'utf8');
+    expect(css).toContain(
+      '.smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)) .smart-modal-window'
+    );
+    expect(css).not.toMatch(/^\.smart-modal-backdrop \.smart-modal-window\s*\{/m);
+
+    const dragEl = document.createElement('div');
+    dragEl.id = 'management-window';
+    dragEl.className = 'smart-modal-window';
+    dragEl.style.left = '200px';
+    dragEl.style.top = '100px';
+    const handle = document.createElement('div');
+    dragEl.appendChild(handle);
+    document.body.appendChild(dragEl);
+
+    let transitionDuringTransformReset = null;
+    dragEl.getBoundingClientRect = () => {
+      if (dragEl.style.transform === 'none') {
+        transitionDuringTransformReset = dragEl.style.transition;
+      }
+      return { left: 200, top: 100, right: 800, bottom: 600, width: 600, height: 500, x: 200, y: 100, toJSON() {} };
+    };
+
+    const cleanup = makeDraggable(dragEl, handle, 'management');
+    try {
+      handle.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 250, clientY: 120 })
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 410, clientY: 160 })
+      );
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 410, clientY: 160 }));
+      expect(transitionDuringTransformReset).toBe('none');
+      expect(dragEl.style.transition).toBe('');
+      expect(dragEl.style.left).toBe('360px');
+      expect(dragEl.style.transform).toBe('none');
+    } finally {
+      cleanup();
+      dragEl.remove();
+    }
+  });
 });

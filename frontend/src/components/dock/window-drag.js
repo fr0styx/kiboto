@@ -638,7 +638,6 @@ export function makeDraggable(dragEl, handleEl, customId) {
         dragRaf = 0;
       }
       dragEl.classList.remove('window-dragging');
-      dragEl.style.removeProperty('transition');
       if (interactActive) {
         interactActive = false;
         endWindowInteract('drag');
@@ -652,21 +651,27 @@ export function makeDraggable(dragEl, handleEl, customId) {
       handleEl.removeEventListener('lostpointercapture', stopDrag);
       relCap(handleEl, pointerId);
 
-      if (!didDrag) return;
+      if (!didDrag) {
+        dragEl.style.removeProperty('transition');
+        return;
+      }
 
       activeSnap = evaluateSnapZone(lastClientX, lastClientY) || null;
       const finalLeft = Math.round(startX + curDx);
       const finalTop = Math.round(startY + curDy);
+      // Keep transition:none while committing translate3d -> left/top/transform:none
+      // so any CSS transform transition on the window can never animate a 2x drop overshoot.
       dragEl.style.left = `${finalLeft}px`;
       dragEl.style.top = `${finalTop}px`;
       dragEl.style.transform = 'none';
+      const finalRect = dragEl.getBoundingClientRect();
+      dragEl.style.removeProperty('transition');
 
       if (activeSnap) {
         applyWindowSnap(dragEl, activeSnap, winId);
         KibotoEventBus.emit('window:state-changed', { id: winId, action: 'snap', zone: activeSnap });
       } else if (winId) {
         dragEl.dataset.snapped = '';
-        const finalRect = dragEl.getBoundingClientRect();
         const styleL = parseFloat(dragEl.style.left);
         const styleT = parseFloat(dragEl.style.top);
         const styleW = parseFloat(dragEl.style.width);

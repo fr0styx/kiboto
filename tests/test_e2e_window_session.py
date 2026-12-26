@@ -272,6 +272,23 @@ def _wait_window_hidden(page, win_id, timeout=10000):
     )
 
 
+def _wait_window_settled(page, win_id, timeout=6000):
+    """Waits until any active WAAPI open/snap/FLIP animation on win_id finishes."""
+    sel = WIN_SELECTORS[win_id]
+    page.wait_for_function(
+        """(sel) => {
+          const el = document.querySelector(sel);
+          if (!el || el.classList.contains('window-animating')) return false;
+          if (typeof el.getAnimations === 'function') {
+            return el.getAnimations().every((a) => a.playState !== 'running');
+          }
+          return true;
+        }""",
+        arg=sel,
+        timeout=timeout,
+    )
+
+
 def _window_rect(page, win_id):
     sel = WIN_SELECTORS[win_id]
     return page.evaluate(
@@ -389,7 +406,8 @@ def _open_window(page, win_id, *, path=None, section=None):
     else:
         raise ValueError(f"Unknown window id: {win_id}")
     _wait_window_visible(page, win_id)
-    page.wait_for_timeout(200)
+    _wait_window_settled(page, win_id)
+    page.wait_for_timeout(120)
 
 
 def _close_window(page, win_id):
@@ -481,7 +499,7 @@ def test_hard_reload_preserves_multi_window_geometry_snap_minimize_zorder_and_st
                 "() => document.getElementById('management-window')?.dataset.snapped === 'left'",
                 timeout=6000,
             )
-            page.wait_for_timeout(320)
+            _wait_window_settled(page, "management")
             snapped_mgmt_rect = _window_rect(page, "management")
             assert (
                 abs(snapped_mgmt_rect["left"] - pre_snap_mgmt_rect["left"]) > 40
@@ -587,7 +605,7 @@ def test_hard_reload_preserves_multi_window_geometry_snap_minimize_zorder_and_st
                 "() => !document.getElementById('management-window')?.dataset.snapped",
                 timeout=6000,
             )
-            page.wait_for_timeout(320)
+            _wait_window_settled(page, "management")
             _assert_rect_close(
                 _window_rect(page, "management"),
                 pre_snap_mgmt_rect,
@@ -799,7 +817,7 @@ def test_server_prefs_do_not_clobber_live_window_geometry():
                 "() => document.getElementById('management-window')?.dataset.snapped === 'left'",
                 timeout=6000,
             )
-            page.wait_for_timeout(320)
+            _wait_window_settled(page, "management")
             pre_snapped_mgmt_rect = _window_rect(page, "management")
 
             # Push conflicting server preferences (dock position+size AND kiboto_fm_last_path)
