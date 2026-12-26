@@ -12,7 +12,7 @@
  * on phones the bar and the tabs stay where they are.
  */
 import { api } from '../../api.js';
-import { isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
+import { invalidateSwrPrefix, isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
 import { signedUrl } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
@@ -513,7 +513,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     const cached = cacheKey ? readSwr(cacheKey) : null;
     const hasCached = Boolean(cached && cached.data != null);
     const sameRendered = Boolean(
-      st.rendered && st.rendered.view === view && st.rendered.arg === arg && st.data != null
+      cacheKey && st.rendered && st.rendered.view === view && st.rendered.arg === arg && st.data != null
     );
     let prevData = null;
 
@@ -544,7 +544,7 @@ export function createHome(host, get = (u) => api.get(u)) {
       if (my !== st.seq) return;
       if (cacheKey && d != null) writeSwr(cacheKey, d);
       const hadPainted = hasCached || sameRendered;
-      if (hadPainted && isSwrSame(prevData, d)) {
+      if (cacheKey && hadPainted && isSwrSame(prevData, d)) {
         host.body.setAttribute('aria-busy', 'false');
         return;
       }
@@ -567,6 +567,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     } catch (err) {
       if (my !== st.seq) return;
       const status = Number(/** @type {any} */ (err)?.status || 0);
+      if (status === 403) invalidateSwrPrefix('videos:');
       if ((hasCached || sameRendered) && status !== 401 && status !== 403) {
         host.body.setAttribute('aria-busy', 'false');
         return;

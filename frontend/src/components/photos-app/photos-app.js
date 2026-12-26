@@ -1076,6 +1076,7 @@ async function openWarmTimeline(
   if (open !== S.opens) return win;
   if (ovRes.status === 'rejected') {
     const err = ovRes.reason;
+    if (err?.status === 403) _swrMod?.invalidateSwrPrefix?.('photos:');
     if (err?.status === 401 || err?.status === 403) {
       S.overview = null;
       stopTimeline();
@@ -1123,7 +1124,12 @@ async function openWarmTimeline(
   const firstChanged = Boolean(swrFirstPage && usableFreshFirst && !swrSame(swrFirstPage, usableFreshFirst));
   if (monthsChanged || firstChanged || prevOrder !== S.prefs?.order) {
     const prevScroll = viewEl()?.scrollTop || 0;
-    if (memPrefChanged) _memoriesStale = false;
+    if (memPrefChanged) {
+      S.memories = null;
+      _memoriesStale = false;
+    } else if (monthsChanged) {
+      _memoriesStale = true;
+    }
     await renderTimeline(timelineCtx, {
       monthsRes: freshMonths || swrMonths,
       firstPageRes: firstTruncated ? null : usableFreshFirst || (monthsChanged ? null : swrFirstPage),
@@ -1202,6 +1208,7 @@ export async function openPhotos(
   const monthsP = mayOpenTimeline ? photosApi.months() : null;
   const [ovRes, monthsRes] = await Promise.allSettled([overviewP, monthsP ?? Promise.resolve(null)]);
   if (ovRes.status === 'rejected') {
+    if (ovRes.reason?.status === 403) _swrMod?.invalidateSwrPrefix?.('photos:');
     S.overview = null;
     if (isCurrent(my)) viewEl().innerHTML = note(errorText(ovRes.reason), 'alert');
     return win;

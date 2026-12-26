@@ -337,3 +337,38 @@ def test_people_groups_change_invalidates_home_and_section_cache(client, monkeyp
         h3 = client.get("/api/videos/home", headers=bob_headers).json()
         s3 = client.get("/api/videos/section", params={"kind": "films"}, headers=bob_headers).json()
         assert h3["counts"]["films"] == 0 and s3["items"] == []
+
+
+def test_encrypted_places_change_invalidates_home_and_section_cache(client, auth_headers, vtree, tmp_path, monkeypatch):
+    from backend import encrypted_places
+
+    enc_root = f"{vtree}/Secret"
+    engine = _index(
+        tmp_path,
+        [
+            (f"{vtree}/Films/Alien (1979).mkv", 100, 1_700_000_000, 1_700_000_100),
+            (f"{enc_root}/Hidden (2020).mkv", 100, 1_700_000_000, 1_700_000_200),
+        ],
+    )
+    places_path = tmp_path / "data" / "encrypted_places.json"
+    monkeypatch.setattr(encrypted_places, "PLACES_FILE", str(places_path))
+
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(vtree):
+        h1 = client.get("/api/videos/home", headers=auth_headers).json()
+        s1 = client.get("/api/videos/section", params={"kind": "films"}, headers=auth_headers).json()
+        assert h1["counts"]["films"] == 2
+        assert {i["title"] for i in s1["items"]} == {"Alien", "Hidden"}
+
+        # Registering an encrypted place updates encrypted_places.json and MUST invalidate Cinema caches immediately
+        encrypted_places.register(enc_root, "gocryptfs", "enc-1", ["admin"])
+        h2 = client.get("/api/videos/home", headers=auth_headers).json()
+        s2 = client.get("/api/videos/section", params={"kind": "films"}, headers=auth_headers).json()
+        assert h2["counts"]["films"] == 1
+        assert [i["title"] for i in s2["items"]] == ["Alien"]
+
+        # Unregistering must also invalidate cached responses immediately
+        encrypted_places.unregister(enc_root)
+        h3 = client.get("/api/videos/home", headers=auth_headers).json()
+        s3 = client.get("/api/videos/section", params={"kind": "films"}, headers=auth_headers).json()
+        assert h3["counts"]["films"] == 2
+        assert {i["title"] for i in s3["items"]} == {"Alien", "Hidden"}

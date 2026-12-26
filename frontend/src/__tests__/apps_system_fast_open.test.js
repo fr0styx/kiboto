@@ -812,4 +812,120 @@ describe('Milestone 5: Gate 2 regressions (401/403 clear, my-apps .ma-ask dedupe
     ]);
     expect(Object.keys(localStorage).filter((k) => k.includes('kib:conversations'))).toEqual([]);
   });
+
+  it('monitor-app: cold open directly to connections tab awaits summary then fetches SMB and NFS sessions', async () => {
+    const { api, auth } = await import('../api.js');
+    const swr = await import('../app-swr.js');
+    const getSpy = await setupAuthAndSwr(api, auth, swr);
+    const mon = await import('../components/monitor-app/monitor-app.js');
+
+    const requested = [];
+    getSpy.mockImplementation(async (url) => {
+      requested.push(url);
+      if (url.startsWith('/api/monitor/summary')) {
+        return {
+          edition: 'os',
+          capabilities: { is_admin: true, can_view_apps: true, can_view_connections: true, can_disconnect_smb: true },
+          stats: { name: 'cold-box', uptime: '1d', cpu: { util: 10 }, mem: { pct: 30 }, net: {}, storage: {} },
+        };
+      }
+      if (url === '/api/monitor/network') return { interfaces: [] };
+      if (url === '/api/samba/sessions') return { sessions: [{ pid: 1, user: 'alice', share: 'Media' }] };
+      if (url === '/api/storage/nfs/sessions') return { clients: [{ host: '192.168.1.5', export: '/export/media' }] };
+      return {};
+    });
+
+    // Ensure cold open (no cached summary)
+    expect(swr.readSwr('monitor:summary')).toBeNull();
+    await mon.openMonitorApp({ tab: 'connections' });
+
+    expect(requested.some((u) => u.startsWith('/api/monitor/summary'))).toBe(true);
+    expect(requested).toContain('/api/monitor/network');
+    expect(requested).toContain('/api/samba/sessions');
+    expect(requested).toContain('/api/storage/nfs/sessions');
+    mon.closeMonitorApp();
+  });
+
+  it('activity-log: does not mutate cached SWR items in-place and deletes activity:all on 403 activity_password', async () => {
+    const { api, auth, ApiError } = await import('../api.js');
+    const swr = await import('../app-swr.js');
+    const getSpy = await setupAuthAndSwr(api, auth, swr);
+    const { renderActivityLog } = await import('../components/activity-log.js');
+
+    const cachedRes = {
+      items: [{ key: 'ev-1', ts: 1700000000, person: 'sam', category: 'auth', action: 'login', summary: 'Signed in' }],
+      names: { sam: 'Sam' },
+      next: null,
+    };
+    swr.writeSwr('activity:all', cachedRes);
+
+    const freshRes = {
+      items: [{ key: 'ev-1', ts: 1700000000, person: 'sam', category: 'auth', action: 'login', summary: 'Signed in' }],
+      names: { sam: 'Sam' },
+      next: null,
+    };
+    getSpy.mockImplementation(async (url) => {
+      if (url.startsWith('/api/activity?')) return freshRes;
+      if (url.startsWith('/api/activity/groups')) return { groups: [], names: {} };
+      if (url === '/api/activity/summary') return { counts: {} };
+      if (url === '/api/storage/shares') return { shares: [] };
+      return {};
+    });
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    await renderActivityLog(host);
+    await tick(4);
+
+    // Cached SWR item must NOT have been mutated in-place with `.name`
+    const stored = swr.readSwr('activity:all')?.data;
+    expect('name' in stored.items[0]).toBe(false);
+    expect(swr.isSwrSame(stored, freshRes)).toBe(true);
+
+    // 403 activity_password scrubs activity:all from _mem and localStorage
+    getSpy.mockImplementation(async (url) => {
+      if (url.startsWith('/api/activity?')) {
+        throw new ApiError('Password required', { status: 403, error: 'activity_password' });
+      }
+      return {};
+    });
+    const host2 = document.createElement('div');
+    document.body.appendChild(host2);
+    await renderActivityLog(host2);
+    await tick(4);
+
+    expect(swr.readSwr('activity:all')).toBeNull();
+    expect(localStorage.getItem(`${swr.SWR_STORAGE_PREFIX}u-sys:activity:all`)).toBeNull();
+  });
+
+  it('terminal-app: skips /api/terminal/sessions when keep_sessions is disabled', async () => {
+    const { api, auth } = await import('../api.js');
+    const swr = await import('../app-swr.js');
+    const getSpy = await setupAuthAndSwr(api, auth, swr);
+    const term = await import('../components/terminal-app/terminal-app.js');
+
+    const urls = [];
+    getSpy.mockImplementation(async (url) => {
+      urls.push(url);
+      if (url === '/api/terminal/targets') {
+        return { host_shell_enabled: false, keep_sessions: false, containers: [] };
+      }
+      if (url === '/api/terminal/sessions') {
+        return { sessions: [], ended: [], others: [] };
+      }
+      return {};
+    });
+
+    // Cold open with keep_sessions: false -> must NOT fetch /api/terminal/sessions
+    await term.openTerminalApp();
+    expect(urls).toContain('/api/terminal/targets');
+    expect(urls).not.toContain('/api/terminal/sessions');
+
+    // Warm open with cached keep_sessions: false -> still must NOT fetch /api/terminal/sessions
+    urls.length = 0;
+    await term.openTerminalApp();
+    expect(urls).toContain('/api/terminal/targets');
+    expect(urls).not.toContain('/api/terminal/sessions');
+    term.closeTerminalApp();
+  });
 });

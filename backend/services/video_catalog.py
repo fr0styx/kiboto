@@ -210,12 +210,16 @@ def entries() -> list[dict[str, Any]]:
     object until the index or the folder overrides change. While the index's files are as they
     were at the last look, nothing is read at all (Videos Home asks once per item, A11-PERF-1);
     else only the index's cheap version is read, and rows only when it changed."""
+    from backend import encrypted_places
+
     kinds = folder_kinds()
+    kinds_json = json.dumps(kinds, sort_keys=True)
+    enc_roots = tuple(sorted(encrypted_places.roots()))
     db_path = video_library.index_path()
     stamp = index_stamp.look(db_path) if db_path else None
     with _lock:
         if stamp is not None and _cache.get("stamp") == stamp and _cache["key"] is not None:
-            if _cache["key"][0] == db_path and _cache["key"][2] == json.dumps(kinds, sort_keys=True):
+            if _cache["key"][0] == db_path and _cache["key"][2] == kinds_json and _cache["key"][3] == enc_roots:
                 return _cache["entries"]
     looked = time.time()
     conn = video_library._index_conn()
@@ -224,7 +228,7 @@ def entries() -> list[dict[str, Any]]:
     trusted = stamp if index_stamp.settled(stamp, looked) else None
     try:
         key, full = _key(conn)
-        full_key = (video_library.index_path(), key, json.dumps(kinds, sort_keys=True))
+        full_key = (video_library.index_path(), key, kinds_json, enc_roots)
         with _lock:
             if _cache["key"] == full_key:
                 _cache["stamp"] = trusted

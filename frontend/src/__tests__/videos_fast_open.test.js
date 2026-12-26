@@ -321,4 +321,37 @@ describe('Milestone 2: Cinema (videos) fast open, SWR & eager media', () => {
 
     app.closeAllVideos();
   });
+
+  it('keeps Cinema settings handlers alive after refresh() with unchanged data and invalidates videos SWR on 403', async () => {
+    const swr = await import('../app-swr.js');
+    swr._resetSwrForTesting();
+    const bindSpy = vi.fn(() => ({ destroy: vi.fn() }));
+    const settingsPayload = { folders: [{ path: '/mnt/user/Films' }], can_manage: true };
+    vi.doMock('../components/videos/videos-settings.js', () => ({
+      loadSettings: vi.fn(async () => settingsPayload),
+      settingsHtml: vi.fn(() => '<div class="vset-root"><button data-vset-test>Save</button></div>'),
+      bindSettings: bindSpy,
+    }));
+
+    const homeMod = await import('../components/videos/videos-home.js');
+    const host = makeHost();
+    const h = homeMod.createHome(host);
+
+    // Open Settings via settings button
+    host.settings.click();
+    await vi.waitFor(() => expect(bindSpy).toHaveBeenCalledTimes(1));
+
+    // Trigger reload() callback passed into bindSettings with identical data
+    const reloadFn = bindSpy.mock.calls[0][0].reload;
+    await reloadFn();
+    // bindSettings MUST be called again (handlers never left dead after destroy)
+    expect(bindSpy).toHaveBeenCalledTimes(2);
+
+    // 403 clears cached videos:home so reopening cannot flash forbidden videos
+    swr.writeSwr('videos:home', { up_next: [film('Secret')], counts: { films: 1, shows: 0, home: 0 }, indexed: true });
+    answers['/api/videos/home'] = Object.assign(new Error('Forbidden'), { status: 403 });
+    await h.home();
+    expect(swr.readSwr('videos:home')).toBeNull();
+    vi.doUnmock('../components/videos/videos-settings.js');
+  });
 });

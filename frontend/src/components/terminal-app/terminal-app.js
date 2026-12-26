@@ -3857,7 +3857,12 @@ export async function openTerminalApp(opts = {}) {
     }
   }
   let hasCachedSessions = false;
-  if (!_sessionsState.sessions.length && !_sessionsState.ended.length && !_sessionsState.others.length) {
+  if (
+    _targets?.keep_sessions !== false &&
+    !_sessionsState.sessions.length &&
+    !_sessionsState.ended.length &&
+    !_sessionsState.others.length
+  ) {
     const cachedSessions = readSwr('terminal:sessions')?.data;
     if (cachedSessions && typeof cachedSessions === 'object') {
       const list = (v) => (Array.isArray(v) ? v : []);
@@ -3872,17 +3877,21 @@ export async function openTerminalApp(opts = {}) {
     }
   }
   showWindow();
-  if (hasCachedTargets || hasCachedSessions) {
+  if (_targets || hasCachedSessions) {
     renderChrome();
     renderSessions();
     renderToolbar();
     syncStageVisibility();
   }
-  // Parallelize targets & kept sessions fetch on open instead of sequential waterfall
-  await Promise.all([
-    fetchTargets({ skipSessions: true, keepCachedOnError: hasCachedTargets }),
-    refreshSessions({ keepCachedOnError: hasCachedSessions }),
-  ]);
+  // Parallelize targets & kept sessions fetch only when keep_sessions is already known enabled.
+  if (_targets?.keep_sessions === true) {
+    await Promise.all([
+      fetchTargets({ skipSessions: true, keepCachedOnError: hasCachedTargets }),
+      refreshSessions({ keepCachedOnError: hasCachedSessions }),
+    ]);
+  } else {
+    await fetchTargets({ skipSessions: false, keepCachedOnError: hasCachedTargets });
+  }
   if (_targets && !_targets.keep_sessions && (_sessionsState.sessions.length || _sessionsState.error)) {
     _sessionsState = { sessions: [], ended: [], others: [], loading: false, error: '' };
     renderSessions();

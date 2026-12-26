@@ -443,4 +443,66 @@ describe('Photos fast-open (SWR, parallel fetch, reconciliation, eager priority)
       }
     }
   });
+
+  it('refreshes memories against freshMonths when monthsChanged is true even if early memories resolved against stale swrMonths', async () => {
+    const ov = {
+      index: true,
+      photos: 4,
+      is_admin: true,
+      me: 'ann',
+      prefs: { start: 'timeline', group: 'day', memories: true },
+    };
+    const staleMonths = {
+      total: 2,
+      months: [{ month: '2024-05', count: 2, places: ['Rome'], covers: [1], edges: [512] }],
+    };
+    const freshMonths = {
+      total: 4,
+      months: [
+        { month: '2024-06', count: 2, places: ['Paris'], covers: [3], edges: [512] },
+        { month: '2024-05', count: 2, places: ['Rome'], covers: [1], edges: [512] },
+      ],
+    };
+    const tl0 = {
+      total: 2,
+      next_offset: null,
+      days: [{ date: '2024-05-02', count: 2, items: [photo(1), photo(2)] }],
+    };
+    const memRaw = {
+      otd: { date: '05-02', years: [{ year: 2020, years_ago: 4, count: 1, items: [photo(9)] }] },
+      more: [],
+    };
+    swr.writeSwr('photos:overview', ov);
+    swr.writeSwr('photos:months', staleMonths);
+    swr.writeSwr('photos:timeline:0', tl0);
+    swr.writeSwr('photos:memories', memRaw);
+
+    const dMonths = later();
+    let otdCalls = 0;
+    answers['/api/photos/overview'] = ov;
+    answers['/api/photos/timeline/months'] = () => dMonths.promise;
+    answers['/api/photos/timeline'] = () => ({
+      total: 4,
+      next_offset: null,
+      days: [{ date: '2024-06-01', count: 2, items: [photo(3), photo(4)] }],
+    });
+    answers['/api/photos/on-this-day'] = () => {
+      otdCalls += 1;
+      return memRaw.otd;
+    };
+    answers['/api/photos/memories'] = () => ({ memories: [] });
+    answers['/api/photos/counts'] = {};
+
+    const openP = app.openPhotos();
+    // Let early bindHead(box, staleMonths) resolve BEFORE freshMonths arrives
+    await flush();
+    expect(otdCalls).toBe(1);
+
+    // Now resolve months with changed months -> must refresh memories against freshMonths!
+    dMonths.resolve(freshMonths);
+    await openP;
+    await flush();
+    expect(otdCalls).toBeGreaterThanOrEqual(2);
+    expect(app.S.months.map((m) => m.key)).toContain('2024-06');
+  });
 });

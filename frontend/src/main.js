@@ -760,7 +760,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const iconsBox = document.getElementById('desktop-icons-container');
   if (iconsBox) {
     const warmDesktopIcon = (/** @type {Event} */ e) => {
-      if (!auth.hasToken() || document.documentElement.classList.contains('auth-required')) return;
+      if (
+        !auth.hasToken() ||
+        document.documentElement.classList.contains('auth-required') ||
+        document.documentElement.classList.contains('is-desktop-locked')
+      )
+        return;
       const target = /** @type {HTMLElement | null} */ (e.target);
       const icon = target?.closest?.(
         '[data-action="open-app"][data-app], [data-action="open-drive-health"], .custom-desktop-shortcut[data-shortcut-id]'

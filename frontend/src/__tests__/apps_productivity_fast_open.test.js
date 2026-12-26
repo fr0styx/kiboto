@@ -885,4 +885,54 @@ describe('Productivity apps fast open (M4)', () => {
 
     cal.closeCalendarApp();
   });
+
+  it('calendar-app: normalizes phoneCount in swrSnap so unchanged warm open skips redundant rebuild', async () => {
+    const { auth } = await import('../api.js');
+    const swr = await import('../app-swr.js');
+    swr._resetSwrForTesting();
+    auth.setToken('tok-cal', { memory: true });
+    localStorage.setItem('kiboto_desktop_owner', 'u-alice');
+
+    const cal = await import('../components/calendar-app/calendar-app.js');
+    // Simulate a previous open having left a stale/non-zero phoneCount
+    cal.state.phoneCount = /** @type {any} */ (undefined);
+
+    const overview = {
+      calendars: [{ id: 'c1', name: 'Personal', color: '#3b82f6', can_edit: true }],
+      events: [{ id: 'e1', calendar_id: 'c1', title: 'Standup', start: '2026-12-01T09:00', end: '2026-12-01T09:30' }],
+      tasks: [],
+      notes: [],
+      prefs: { view: 'week', week_start: 'mon', day_start: '08:00', hidden: [] },
+    };
+    swr.writeSwr('calendar:overview:default', {
+      overview,
+      events: { events: [] },
+      feeds: { feeds: [] },
+      start: '2026-11-24',
+      end: '2027-01-14',
+    });
+
+    const ovDef = deferred();
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/calendar/overview')) return ovDef.promise;
+      if (url.startsWith('/api/calendar/events')) return Promise.resolve({ events: [] });
+      if (url === '/api/calendar/feeds') return Promise.resolve({ feeds: [] });
+      if (url === '/api/calendar/phones') return Promise.resolve({ on: false, passwords: [] });
+      return Promise.resolve({});
+    });
+
+    cal.openCalendarApp({ day: '2026-12-01' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(cal.WIN_ID));
+    const gridBefore = win.querySelector('[data-calx-scroll]');
+    expect(gridBefore).not.toBeNull();
+    // Mark DOM node so we can prove unchanged revalidation did NOT rebuild innerHTML
+    gridBefore.setAttribute('data-preserved', 'yes');
+
+    ovDef.resolve(overview);
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('/api/calendar/overview')));
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(win.querySelector('[data-calx-scroll]')?.getAttribute('data-preserved')).toBe('yes');
+    cal.closeCalendarApp();
+  });
 });

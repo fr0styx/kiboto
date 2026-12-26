@@ -215,3 +215,28 @@ def test_parallel_overview_and_months_share_single_build_and_stay_quiet(client, 
     r_mo = client.get("/api/photos/timeline/months", headers=auth_headers)
     assert r_ov.status_code == 200 and r_ov.json()["photos"] == 3
     assert r_mo.status_code == 200 and r_mo.json()["total"] == 3
+
+
+def test_concurrent_left_out_bursts_cache_synchronized_under_snap_lock(lib, monkeypatch):
+    _engine, _root = lib
+    sam = _person("sam")
+    photo_settings.save_prefs("sam", {"bursts": True})
+    try:
+        # Warm snapshot first so concurrent threads race on snap["bursts"] population
+        snap = photo_library._snapshot(sam, fresh=True)
+        assert snap is not None and "bursts" not in snap
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = [pool.submit(photo_library._left_out, sam, snap) for _ in range(12)]
+            results = [f.result() for f in futs]
+
+        first_drop, first_covers = results[0]
+        assert len(first_drop) == 1  # second burst shot stacked behind cover
+        assert len(first_covers) == 1
+        for drop, covers in results[1:]:
+            assert drop == first_drop
+            assert covers == first_covers
+        with photo_library._SNAP_LOCK:
+            assert "bursts" in snap
+    finally:
+        photo_settings.save_prefs("sam", {"bursts": False})

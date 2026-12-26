@@ -8,7 +8,7 @@
  * Lazy-loaded on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
-import { isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
+import { invalidateSwrPrefix, isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatDateTime, formatNumber } from '../../format.js';
@@ -3047,6 +3047,7 @@ async function loadSummary(opts = null) {
   } catch (err) {
     if (seq !== _loadSeq || !isOpen()) return;
     const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 403) invalidateSwrPrefix('security:');
     if (status === 401 || status === 403) {
       _data = null;
     } else if (keepCachedOnError && hadData) {

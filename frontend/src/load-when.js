@@ -131,13 +131,17 @@ export function scheduleIdleAppWarmup({
   stepMs = 1500,
 }) {
   if (typeof prefetch !== 'function') return;
+  const isLocked = () =>
+    Boolean(
+      doc?.documentElement?.classList?.contains('is-desktop-locked') || doc?.body?.classList?.contains('desktop-locked')
+    );
   const runWarmup = () => {
-    if (!desktopUser(doc, flags) || !connectionAllowsWarmup(nav) || !hasAuth()) return;
+    if (!desktopUser(doc, flags) || isLocked() || !connectionAllowsWarmup(nav) || !hasAuth()) return;
     const ids = collectIdleWarmupIds(ls);
     for (let i = 0; i < ids.length; i += 2) {
       const batch = ids.slice(i, i + 2);
       const runBatch = () => {
-        if (!desktopUser(doc, flags) || !connectionAllowsWarmup(nav) || !hasAuth()) return;
+        if (!desktopUser(doc, flags) || isLocked() || !connectionAllowsWarmup(nav) || !hasAuth()) return;
         for (const id of batch) {
           try {
             Promise.resolve(prefetch(id)).catch(() => {});

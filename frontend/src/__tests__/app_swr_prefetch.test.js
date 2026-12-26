@@ -535,4 +535,209 @@ describe('Milestone 1: app-swr, api scrubber, i18n fast-path & launcher prefetch
       else window.requestIdleCallback = prevIdle;
     }
   });
+
+  it('drops in-flight warmer writes after logout+user switch or mutation, and clears _inflightWarms on swr:invalidated', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const ra = await import('../route-access.js');
+    const { auth, api } = await import('../api.js');
+    const swr = await import('../app-swr.js');
+    swr._resetSwrForTesting();
+
+    // (a) User A in-flight warmer resolving after logout + User B login writes NOTHING
+    auth.setToken('tok-a', { memory: true });
+    KibotoEventBus.emit('session:user', { id: 'uA', username: 'alice', scopes: ['*'], role_id: 'superadmin' });
+    localStorage.setItem('kiboto_desktop_owner', 'uA');
+
+    let resolveUserA;
+    let calls = 0;
+    const getSpy = vi.spyOn(api, 'get').mockImplementation(() => {
+      calls += 1;
+      if (calls === 1) return new Promise((r) => (resolveUserA = r));
+      return Promise.resolve({ up_next: [{ title: 'User B Fresh' }] });
+    });
+
+    const warmA = swr.warmAppData('videos', { force: true });
+    await Promise.resolve();
+
+    // Logout User A -> login User B while warmA is still in flight
+    auth.clearToken();
+    KibotoEventBus.emit('auth:logout');
+    localStorage.removeItem('kiboto_desktop_owner');
+    expect(ra.currentUser()).toBeNull();
+
+    auth.setToken('tok-b', { memory: true });
+    KibotoEventBus.emit('session:user', { id: 'uB', username: 'bob', scopes: ['*'], role_id: 'superadmin' });
+    localStorage.setItem('kiboto_desktop_owner', 'uB');
+
+    // User A's stale response finally resolves -> MUST NOT poison User B's _mem or localStorage
+    resolveUserA({ up_next: [{ title: 'User A Secret' }] });
+    expect(await warmA).toBe(false);
+    expect(swr.readSwr('videos:home')).toBeNull();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith(swr.SWR_STORAGE_PREFIX))).toEqual([]);
+
+    // (b) In-flight warmer resolving after a mutation writes NOTHING, AND swr:invalidated clears _inflightWarms
+    let resolvePreMut;
+    let resolvePostMut;
+    let mutCalls = 0;
+    getSpy.mockImplementation(() => {
+      mutCalls += 1;
+      if (mutCalls === 1) return new Promise((r) => (resolvePreMut = r));
+      return new Promise((r) => (resolvePostMut = r));
+    });
+
+    const warmBefore = swr.warmAppData('videos', { force: true });
+    await Promise.resolve();
+    // Coalesced while still valid
+    expect(swr.warmAppData('videos', { force: true })).toBe(warmBefore);
+
+    // Mutation triggers swr:invalidated -> clears _inflightWarms and bumps videos: prefix epoch
+    await api.post('/api/videos/mark', { path: '/x.mkv' });
+
+    // Post-mutation warm starts a NEW promise (does NOT coalesce onto warmBefore)
+    const warmAfter = swr.warmAppData('videos', { force: true });
+    expect(warmAfter).not.toBe(warmBefore);
+
+    // Stale pre-mutation response resolves -> MUST be dropped
+    resolvePreMut({ up_next: [{ title: 'Pre-Mutation Stale' }] });
+    await warmBefore;
+    expect(swr.readSwr('videos:home')).toBeNull();
+    expect(localStorage.getItem(`${swr.SWR_STORAGE_PREFIX}uB:videos:home`)).toBeNull();
+
+    // Fresh post-mutation response resolves -> accepted
+    resolvePostMut({ up_next: [{ title: 'Post-Mutation Fresh' }] });
+    expect(await warmAfter).toBe(true);
+    expect(swr.readSwr('videos:home')?.data).toEqual({ up_next: [{ title: 'Post-Mutation Fresh' }] });
+  });
+
+  it('blocks readSwr, writeSwr, warmAppData, warmAppExtras, and idle warmup while html.is-desktop-locked is set', async () => {
+    mockUser({ id: 'u1', username: 'alice', scopes: ['*'], role_id: 'superadmin' });
+    const { auth, api } = await import('../api.js');
+    const swr = await import('../app-swr.js');
+    const { warmAppExtras, prefetchKnownApp } = await import('../components/dock/apps.js');
+    const lw = await import('../load-when.js');
+    swr._resetSwrForTesting();
+    auth.setToken('tok-lock', { memory: true });
+    localStorage.setItem('kiboto_desktop_owner', 'u1');
+
+    // Seed before lock
+    expect(swr.writeSwr('videos:home', { items: ['a'] })).toBe(true);
+    expect(swr.readSwr('videos:home')?.data).toEqual({ items: ['a'] });
+
+    // Lock desktop
+    document.documentElement.classList.add('is-desktop-locked');
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({ ok: true });
+
+    expect(swr.readSwr('videos:home')).toBeNull();
+    expect(swr.writeSwr('videos:home', { items: ['b'] })).toBe(false);
+    expect(await swr.warmAppData('videos', { force: true })).toBe(false);
+    expect(warmAppExtras('videos')).toBeUndefined();
+    expect(prefetchKnownApp('videos')).toBeUndefined();
+    expect(getSpy).not.toHaveBeenCalled();
+
+    // Idle warmup skips while locked
+    vi.useFakeTimers();
+    const warmed = [];
+    lw.scheduleIdleAppWarmup({
+      restoreReady: Promise.resolve(),
+      prefetch: (id) => warmed.push(id),
+      hasAuth: () => true,
+      delayMs: 50,
+      stepMs: 25,
+    });
+    await vi.runAllTimersAsync();
+    expect(warmed).toEqual([]);
+    vi.useRealTimers();
+
+    // Unlock restores normal SWR behavior
+    document.documentElement.classList.remove('is-desktop-locked');
+    expect(swr.readSwr('videos:home')?.data).toEqual({ items: ['a'] });
+  });
+
+  it('resets activeUser on auth:logout/auth:required, blocks warmers when activeUser is null, and ignores stale kiboto_desktop_owner', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const ra = await import('../route-access.js');
+    const { auth, api } = await import('../api.js');
+    const swr = await import('../app-swr.js');
+    const { warmAppExtras } = await import('../components/dock/apps.js');
+    swr._resetSwrForTesting();
+
+    auth.setToken('tok-admin', { memory: true });
+    localStorage.setItem('kiboto_desktop_owner', 'u-admin');
+    KibotoEventBus.emit('session:user', { id: 'u-admin', username: 'admin', scopes: ['*'], role_id: 'superadmin' });
+    expect(ra.currentUser()?.id).toBe('u-admin');
+    expect(swr.writeSwr('security:summary', { secret: true })).toBe(true);
+
+    // auth:logout resets activeUser() and revokes kiboto_desktop_owner trust
+    KibotoEventBus.emit('auth:logout');
+    expect(ra.currentUser()).toBeNull();
+    expect(globalThis.kibotoUser).toBeNull();
+
+    // Simulate stale kiboto_desktop_owner still left in localStorage + new token before session:user fires
+    localStorage.setItem('kiboto_desktop_owner', 'u-admin');
+    auth.setToken('tok-next', { memory: true });
+
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({ ok: true });
+    await Promise.resolve();
+    getSpy.mockClear();
+    expect(swr.getSwrUserKey()).toBe('');
+    expect(swr.readSwr('security:summary')).toBeNull();
+    expect(swr.writeSwr('security:summary', { leak: true })).toBe(false);
+    expect(await swr.warmAppData('security-hub', { force: true })).toBe(false);
+    expect(warmAppExtras('security-hub')).toBeUndefined();
+    expect(getSpy).not.toHaveBeenCalled();
+
+    // auth:required also clears activeUser()
+    KibotoEventBus.emit('session:user', { id: 'u-kid', username: 'kid', scopes: [], role_id: 'kid' });
+    expect(ra.currentUser()?.id).toBe('u-kid');
+    KibotoEventBus.emit('auth:required');
+    expect(ra.currentUser()).toBeNull();
+  });
+
+  it('scrubs matching SWR cache from _mem and localStorage on HTTP 403 (including activity_password) and warms activity with 7-day since', async () => {
+    mockUser({ id: 'u1', username: 'alice', scopes: ['*', 'audit:read'], role_id: 'superadmin' });
+    const { auth, api } = await import('../api.js');
+    const swr = await import('../app-swr.js');
+    swr._resetSwrForTesting();
+    auth.setToken('tok-403', { memory: true });
+    localStorage.setItem('kiboto_desktop_owner', 'u1');
+
+    // (a) Activity warmer passes 7-day since + limit=50 for /mine and limit=100 for /api/activity
+    const warmUrls = [];
+    const getSpy = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      warmUrls.push(url);
+      return { items: [{ key: 'k1', person: 'alice' }], names: {} };
+    });
+    const nowSec = Math.floor(Date.now() / 1000);
+    expect(await swr.warmAppData('activity', { force: true })).toBe(true);
+    const mineUrl = warmUrls.find((u) => u.startsWith('/api/activity/mine?'));
+    const allUrl = warmUrls.find((u) => u.startsWith('/api/activity?'));
+    expect(mineUrl).toBeTruthy();
+    expect(allUrl).toBeTruthy();
+    const mineParams = new URLSearchParams(mineUrl.split('?')[1]);
+    const allParams = new URLSearchParams(allUrl.split('?')[1]);
+    expect(mineParams.get('limit')).toBe('50');
+    expect(allParams.get('limit')).toBe('100');
+    expect(Math.abs(nowSec - 7 * 86400 - Number(mineParams.get('since')))).toBeLessThan(10);
+    expect(Math.abs(nowSec - 7 * 86400 - Number(allParams.get('since')))).toBeLessThan(10);
+    getSpy.mockRestore();
+
+    // (b) 403 activity_password immediately deletes activity:all from both _mem and localStorage
+    swr.writeSwr('activity:all', { items: [{ key: 'secret-log' }] });
+    expect(swr.readSwr('activity:all')?.data.items).toHaveLength(1);
+    expect(localStorage.getItem(`${swr.SWR_STORAGE_PREFIX}u1:activity:all`)).not.toBeNull();
+
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: 'activity_password', detail: 'Password required' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        })
+    );
+    await expect(api.get('/api/activity?since=1000&limit=100')).rejects.toMatchObject({
+      status: 403,
+      error: 'activity_password',
+    });
+    expect(swr.readSwr('activity:all')).toBeNull();
+    expect(localStorage.getItem(`${swr.SWR_STORAGE_PREFIX}u1:activity:all`)).toBeNull();
+  });
 });

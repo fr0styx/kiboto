@@ -197,10 +197,11 @@ def _progress_stamp() -> Any:
 
 
 def _cache_stamp(principal: AuthenticatedPrincipal) -> tuple[Any, ...]:
-    from backend import config
+    from backend import config, encrypted_places
     from backend.services import path_access, video_meta, video_online
 
     data_dir = config.DATA_DIR
+    enc_file = encrypted_places._file()
     entries = video_catalog.entries()
     idx_path = video_library.index_path()
     meta_db = os.path.join(video_meta.cache_dir(), "meta.db")
@@ -223,6 +224,9 @@ def _cache_stamp(principal: AuthenticatedPrincipal) -> tuple[Any, ...]:
         _stat_stamp(os.path.join(data_dir, "media_folder_apps.json")),
         _stat_stamp(os.path.join(data_dir, "share_access.json")),
         _stat_stamp(os.path.join(data_dir, "groups.json")),
+        enc_file,
+        _stat_stamp(enc_file),
+        tuple(sorted(encrypted_places.roots())),
         _progress_stamp(),
         _stat_stamp(meta_db),
         _stat_stamp(meta_db + "-wal"),

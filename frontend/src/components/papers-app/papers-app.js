@@ -8,7 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
-import { readSwr, writeSwr, isSwrSame } from '../../app-swr.js';
+import { invalidateSwrPrefix, readSwr, writeSwr, isSwrSame } from '../../app-swr.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { formatBytes, formatDate, formatFixed, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
@@ -471,6 +471,7 @@ async function loadList({ preserveSelectedId = '', append = false, fromSwr = nul
     skipRender = Boolean(fromSwr && !prevHadError && res !== fromSwr && isSwrSame(fromSwr, res));
   } catch (err) {
     if (seq !== _reqSeq || !isOpen()) return;
+    if (err?.status === 403) invalidateSwrPrefix('papers:');
     if (err?.status === 401 || err?.status === 403) {
       _papers = [];
       _selectedDetail = null;
@@ -533,6 +534,7 @@ async function loadDetail(paperId, { fromSwr = null } = {}) {
     }
   } catch (err) {
     if (seq !== _detailSeq || !isOpen() || _selectedId !== paperId) return;
+    if (err?.status === 403) invalidateSwrPrefix('papers:');
     if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       _selectedDetail = null;
     }

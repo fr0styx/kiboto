@@ -9,7 +9,7 @@
  * app tokens and keys. On a phone the filters fold behind one Filter button, with chips.
  */
 import { api } from '../api.js';
-import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
+import { invalidateSwrPrefix, isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { loadTexts, t } from '../i18n.js';
 import { formatDate, formatDateTime, formatTime } from '../format.js';
 import { html } from '../html.js';
@@ -630,6 +630,7 @@ export async function renderMyActivity(host = document.getElementById('my-activi
       if (mine !== ticket) return;
       list.removeAttribute('aria-busy');
       const status = Number(/** @type {any} */ (err)?.status || 0);
+      if (status === 403) invalidateSwrPrefix('activity:mine');
       if (isDef && lastDefaultRes !== null && status !== 401 && status !== 403) {
         return;
       }

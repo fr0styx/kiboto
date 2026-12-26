@@ -8,7 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
-import { isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
+import { invalidateSwrPrefix, isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatFixed, formatNumber, formatTime } from '../../format.js';
@@ -3041,6 +3041,7 @@ async function loadSummary({ sampleIo = false, keepCachedOnError = false } = {})
   } catch (err) {
     if (!isOpen() || seq !== _summarySeq) return;
     const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 403) invalidateSwrPrefix('monitor:');
     if (status === 401 || status === 403) {
       _summary = null;
       _liveStats = null;
@@ -3092,6 +3093,7 @@ async function loadHistory(range = _range) {
   } catch (err) {
     if (!isOpen() || seq !== _histSeq) return;
     const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 403) invalidateSwrPrefix('monitor:');
     if (status === 401 || status === 403) {
       _history = [];
       _errorMsg = err?.message || t('mon.err_history', 'Could not load history.');
@@ -3125,6 +3127,7 @@ async function loadProcesses({ silent = false } = {}) {
   } catch (err) {
     if (!isOpen() || seq !== _procSeq) return;
     const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 403) invalidateSwrPrefix('monitor:');
     if (status === 401 || status === 403) {
       _processes = null;
       _errorMsg = err?.message || t('mon.err_procs', 'Could not load processes.');
@@ -3185,6 +3188,7 @@ async function loadConnections() {
     if (!isOpen() || seq !== _connSeq) return;
     const authFail = results.find((r) => r.status === 'rejected' && [401, 403].includes(Number(r.reason?.status || 0)));
     if (authFail && authFail.status === 'rejected') {
+      if (Number(authFail.reason?.status || 0) === 403) invalidateSwrPrefix('monitor:');
       _network = null;
       _smb = null;
       _nfs = null;
@@ -3215,10 +3219,22 @@ async function loadConnections() {
 }
 
 async function refreshActiveTab() {
+  if (_tab === 'connections') {
+    if (!_summary) {
+      await loadSummary({ sampleIo: false });
+      await loadConnections();
+      return;
+    }
+    const prevCanShare = Boolean(getCaps().can_view_connections);
+    await Promise.all([loadSummary({ sampleIo: false }), loadConnections()]);
+    if (!prevCanShare && getCaps().can_view_connections && isOpen() && _tab === 'connections') {
+      await loadConnections();
+    }
+    return;
+  }
   const tasks = [loadSummary({ sampleIo: _tab === 'storage' })];
   if (_tab === 'history') tasks.push(loadHistory(_range));
   else if (_tab === 'processes') tasks.push(loadProcesses());
-  else if (_tab === 'connections') tasks.push(loadConnections());
   await Promise.all(tasks);
 }
 
@@ -3811,6 +3827,28 @@ export async function openMonitorApp(opts = null) {
 
   const hadCachedSummary = Boolean(_summary);
   const loadedSummary = !alreadyOpen || !hadCachedSummary;
+  if (_tab === 'connections') {
+    if (hadCachedSummary) {
+      const prevCanShare = Boolean(getCaps().can_view_connections);
+      const tasks = [];
+      if (loadedSummary) {
+        tasks.push(loadSummary({ sampleIo: false, keepCachedOnError: true }));
+      }
+      tasks.push(loadConnections());
+      await Promise.all(tasks);
+      if (!prevCanShare && getCaps().can_view_connections && isOpen() && _tab === 'connections') {
+        await loadConnections();
+      }
+    } else {
+      if (loadedSummary) {
+        await loadSummary({ sampleIo: false, keepCachedOnError: false });
+      }
+      if (isOpen() && _tab === 'connections') {
+        await loadConnections();
+      }
+    }
+    return;
+  }
   const tasks = [];
   if (loadedSummary) {
     tasks.push(loadSummary({ sampleIo: _tab === 'storage', keepCachedOnError: hadCachedSummary }));
@@ -3818,7 +3856,6 @@ export async function openMonitorApp(opts = null) {
   if (_tab === 'history') tasks.push(loadHistory(_range));
   else if (_tab === 'processes') tasks.push(loadProcesses());
   else if (_tab === 'storage' && !loadedSummary) tasks.push(loadStorageIo());
-  else if (_tab === 'connections') tasks.push(loadConnections());
   await Promise.all(tasks);
 }
 setStateHooks(DOCK_ID, {

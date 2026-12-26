@@ -104,6 +104,13 @@ function normalizeWarmId(id) {
  * @param {string} id
  */
 export function warmAppExtras(id) {
+  if (
+    typeof document !== 'undefined' &&
+    (document.documentElement?.classList?.contains('is-desktop-locked') ||
+      document.body?.classList?.contains('desktop-locked'))
+  ) {
+    return undefined;
+  }
   const key = normalizeWarmId(id);
   if (!key) return undefined;
   const entry = appById(key);
@@ -113,7 +120,10 @@ export function warmAppExtras(id) {
   if (part) safeExport(i18nMod, 'warmTexts')?.(part);
   if (
     typeof document !== 'undefined' &&
+    Boolean(user) &&
     !document.documentElement?.classList?.contains('auth-required') &&
+    !document.documentElement?.classList?.contains('is-desktop-locked') &&
+    !document.body?.classList?.contains('desktop-locked') &&
     !document.body?.classList?.contains('lcd-direct') &&
     !document.body?.classList?.contains('vm-console-direct') &&
     Boolean(safeExport(apiMod, 'auth')?.hasToken?.())
@@ -136,6 +146,13 @@ const lazyApp = (id, load, open) =>
 
 /** Read-only chunk + locale + SWR prefetch for lazy KNOWN_APPS entries; never opens windows. */
 export function prefetchKnownApp(id) {
+  if (
+    typeof document !== 'undefined' &&
+    (document.documentElement?.classList?.contains('is-desktop-locked') ||
+      document.body?.classList?.contains('desktop-locked'))
+  ) {
+    return undefined;
+  }
   const key = normalizeWarmId(id);
   const entry = appById(key);
   const user = currentUser();

@@ -9,7 +9,7 @@ import * as apiMod from './api.js';
 import * as eventBusMod from './event-bus.js';
 import * as routeAccessMod from './route-access.js';
 
-const DEFAULT_SYNC_STATE = { authEpoch: 0, mutationEpoch: 0, prefixEpochs: {} };
+const DEFAULT_SYNC_STATE = { authEpoch: 0, mutationEpoch: 0, ownerRevoked: false, prefixEpochs: {} };
 const safeExport = (/** @type {any} */ mod, /** @type {string} */ key) => {
   try {
     return mod?.[key];
@@ -62,18 +62,55 @@ const APP_ROUTES = {
   fm: 'files',
 };
 
+/** SWR key prefixes owned by each built-in app warmer (for cooldown & in-flight cleanup). */
+const APP_SWR_PREFIXES = {
+  videos: ['videos:'],
+  photos: ['photos:'],
+  notes: ['notes:'],
+  contacts: ['contacts:'],
+  papers: ['papers:'],
+  docs: ['docs:'],
+  calendar: ['calendar:'],
+  vm: ['vm:'],
+  monitor: ['monitor:'],
+  'security-hub': ['security:'],
+  sync: ['sync:'],
+  terminal: ['terminal:'],
+  cameras: ['cameras:'],
+  myapps: ['myapps:'],
+  activity: ['activity:'],
+  jobs: ['jobs:'],
+  'drive-health': ['drives:', 'drive-health:'],
+  containers: ['containers:'],
+  boxes: ['boxes:'],
+  netboot: ['netboot:'],
+  console: ['front:'],
+  netmap: ['apps:'],
+  'drives/damaged': ['drives:'],
+  fm: ['fm:'],
+};
+
+function appMatchesPrefix(appId, prefix) {
+  const own = APP_SWR_PREFIXES[appId];
+  if (own) return own.some((p) => p.startsWith(prefix) || prefix.startsWith(p));
+  return prefix.startsWith(`${appId}:`) || appId.startsWith(prefix.replace(/:$/, ''));
+}
+
 /**
  * In-memory SWR cache keyed by `${userKey}\0${cacheKey}`.
  * @type {Map<string, { data: any, ts: number, authEpoch: number, mutationEpoch: number, prefixEpochs: Record<string, number> }>}
  */
 const _mem = new Map();
 
-/** @type {Map<string, () => Promise<any>>} */
+/** @type {Map<string, (write?: (key: string, data: any, opts?: any) => boolean) => Promise<any>>} */
 const _customWarmers = new Map();
 /** @type {Map<string, number>} */
 const _warmAt = new Map();
 /** @type {Map<string, Promise<boolean>>} */
 const _inflightWarms = new Map();
+let _localGlobalEpoch = 0;
+/** @type {Map<string, number>} */
+const _localPrefixEpochs = new Map();
 
 /** Canonical per-user SWR scope key (`user.id` or `kiboto_desktop_owner`). Empty string disables persistence. */
 export function getSwrUserKey() {
@@ -81,6 +118,7 @@ export function getSwrUserKey() {
   if (u?.id != null && String(u.id).trim() !== '') {
     return encodeURIComponent(String(u.id).trim());
   }
+  if (swrSyncState().ownerRevoked) return '';
   try {
     const stored = globalThis.localStorage?.getItem('kiboto_desktop_owner');
     if (stored && stored.trim() !== '') return encodeURIComponent(stored.trim());
@@ -92,8 +130,47 @@ export function getSwrUserKey() {
 
 function canUseSwr() {
   if (!hasAuthToken()) return false;
-  if (typeof document !== 'undefined' && document.documentElement?.classList?.contains('auth-required')) {
+  if (
+    typeof document !== 'undefined' &&
+    (document.documentElement?.classList?.contains('auth-required') ||
+      document.documentElement?.classList?.contains('is-desktop-locked') ||
+      document.body?.classList?.contains('desktop-locked'))
+  ) {
     return false;
+  }
+  if (swrSyncState().ownerRevoked && !activeUser()) return false;
+  return true;
+}
+
+/** Captures the active user and invalidation epochs so async warmers cannot poison newer sessions/state. */
+export function captureSwrGuard() {
+  const sync = swrSyncState();
+  return {
+    userKey: getSwrUserKey(),
+    authEpoch: sync.authEpoch,
+    mutationEpoch: sync.mutationEpoch,
+    prefixEpochs: { ...(sync.prefixEpochs || {}) },
+    localGlobalEpoch: _localGlobalEpoch,
+    localPrefixEpochs: Object.fromEntries(_localPrefixEpochs),
+  };
+}
+
+function isWriteGuardValid(key, guard) {
+  if (!guard || typeof guard !== 'object') return true;
+  if (guard.userKey !== undefined && getSwrUserKey() !== guard.userKey) return false;
+  const sync = swrSyncState();
+  if (guard.authEpoch !== undefined && sync.authEpoch !== guard.authEpoch) return false;
+  if (guard.mutationEpoch !== undefined && sync.mutationEpoch !== guard.mutationEpoch) return false;
+  if (guard.localGlobalEpoch !== undefined && _localGlobalEpoch !== guard.localGlobalEpoch) return false;
+  if (guard.prefixEpochs) {
+    for (const [sp, ep] of Object.entries(sync.prefixEpochs || {})) {
+      if (key.startsWith(sp) && (guard.prefixEpochs[sp] || 0) !== ep) return false;
+    }
+  }
+  if (guard.localPrefixEpochs) {
+    for (const [sp, ep] of _localPrefixEpochs.entries()) {
+      if (key.startsWith(sp) && (guard.localPrefixEpochs[sp] || 0) !== ep) return false;
+    }
   }
   return true;
 }
@@ -244,10 +321,17 @@ safeExport(eventBusMod, 'KibotoEventBus')?.on?.('swr:invalidated', (/** @type {a
   if (!detail || detail.all) {
     _mem.clear();
     _warmAt.clear();
+    _inflightWarms.clear();
+    _localGlobalEpoch += 1;
+    _localPrefixEpochs.clear();
     return;
   }
   const prefixes = Array.isArray(detail.prefixes) ? detail.prefixes : [];
   if (!prefixes.length) return;
+  for (const p of prefixes) {
+    _localPrefixEpochs.set(p, (_localPrefixEpochs.get(p) || 0) + 1);
+  }
+  _inflightWarms.clear();
   for (const mk of [..._mem.keys()]) {
     const sep = mk.indexOf('\0');
     const cacheKey = sep >= 0 ? mk.slice(sep + 1) : '';
@@ -258,7 +342,7 @@ safeExport(eventBusMod, 'KibotoEventBus')?.on?.('swr:invalidated', (/** @type {a
   for (const wk of [..._warmAt.keys()]) {
     const sep = wk.indexOf('\0');
     const appId = sep >= 0 ? wk.slice(sep + 1) : wk;
-    if (prefixes.some((p) => p.startsWith(`${appId}:`) || appId.startsWith(p.replace(/:$/, '')))) {
+    if (prefixes.some((p) => appMatchesPrefix(appId, p))) {
       _warmAt.delete(wk);
     }
   }
@@ -345,11 +429,12 @@ export function readSwr(key, maxAgeMs = DEFAULT_MAX_AGE_MS, opts = {}) {
  * Writes an SWR snapshot to memory and (unless `memoryOnly`/`sessionOnly` or no `userKey`) `localStorage`.
  * @param {string} key
  * @param {any} data
- * @param {{ memoryOnly?: boolean, sessionOnly?: boolean }} [opts]
+ * @param {{ memoryOnly?: boolean, sessionOnly?: boolean, guard?: any }} [opts]
  * @returns {boolean}
  */
 export function writeSwr(key, data, opts = {}) {
   if (!key || data === undefined || !canUseSwr()) return false;
+  if (opts?.guard && !isWriteGuardValid(key, opts.guard)) return false;
   const userKey = getSwrUserKey();
   const safeData = sanitizeForWrite(key, data);
   const now = Date.now();
@@ -387,10 +472,21 @@ export function deleteSwr(key) {
  */
 export function invalidateSwrPrefix(prefix) {
   if (!prefix) return;
+  _localPrefixEpochs.set(prefix, (_localPrefixEpochs.get(prefix) || 0) + 1);
   for (const mk of [..._mem.keys()]) {
     const sep = mk.indexOf('\0');
     const cacheKey = sep >= 0 ? mk.slice(sep + 1) : '';
     if (cacheKey.startsWith(prefix)) _mem.delete(mk);
+  }
+  for (const wk of [..._warmAt.keys()]) {
+    const sep = wk.indexOf('\0');
+    const appId = sep >= 0 ? wk.slice(sep + 1) : wk;
+    if (appMatchesPrefix(appId, prefix)) _warmAt.delete(wk);
+  }
+  for (const wk of [..._inflightWarms.keys()]) {
+    const sep = wk.indexOf('\0');
+    const appId = sep >= 0 ? wk.slice(sep + 1) : wk;
+    if (appMatchesPrefix(appId, prefix)) _inflightWarms.delete(wk);
   }
   const ls = safeLs();
   if (!ls) return;
@@ -411,6 +507,9 @@ export function invalidateSwrPrefix(prefix) {
 export function clearAllSwr() {
   _mem.clear();
   _warmAt.clear();
+  _inflightWarms.clear();
+  _localGlobalEpoch += 1;
+  _localPrefixEpochs.clear();
   const scrub = safeExport(apiMod, 'scrubSwrStorage');
   if (typeof scrub === 'function') {
     scrub(null);
@@ -489,45 +588,45 @@ function userMaySeeAllActivity() {
 /**
  * Built-in read-only, zero-disk-wake warmers for Kiboto apps.
  * Every endpoint called here reads DB/index/cached metadata only.
- * @type {Record<string, () => Promise<any>>}
+ * @type {Record<string, (write: (key: string, data: any, opts?: any) => boolean) => Promise<any>>}
  */
 const BUILTIN_WARMERS = {
-  videos: async () => {
+  videos: async (write) => {
     const data = await apiClient()?.get('/api/videos/home', { ttlMs: 15_000 });
-    writeSwr('videos:home', data);
+    write('videos:home', data);
     return data;
   },
-  photos: async () => {
+  photos: async (write) => {
     const [overview, months] = await Promise.all([
       apiClient()?.get('/api/photos/overview', { ttlMs: 15_000 }),
       apiClient()?.get('/api/photos/timeline/months', { ttlMs: 15_000 }),
     ]);
-    writeSwr('photos:overview', overview);
-    writeSwr('photos:months', months);
+    write('photos:overview', overview);
+    write('photos:months', months);
     const firstCount = Number(months?.months?.[0]?.count) || 0;
     if (firstCount > 0) {
       const limit = Math.min(300, firstCount);
       const tl = await apiClient()?.get(`/api/photos/timeline?offset=0&limit=${limit}&group=day`, { ttlMs: 15_000 });
-      writeSwr('photos:timeline:0', tl);
+      write('photos:timeline:0', tl);
     }
     return { overview, months };
   },
-  notes: async () => {
+  notes: async (write) => {
     const data = await apiClient()?.get('/api/notes/overview', { ttlMs: 15_000 });
-    writeSwr('notes:overview', sanitizeNotesSwr(data));
+    write('notes:overview', sanitizeNotesSwr(data));
     return data;
   },
-  contacts: async () => {
+  contacts: async (write) => {
     const data = await apiClient()?.get('/api/contacts/overview', { ttlMs: 15_000 });
-    writeSwr('contacts:overview', data);
+    write('contacts:overview', data);
     return data;
   },
-  papers: async () => {
+  papers: async (write) => {
     const data = await apiClient()?.get('/api/papers?view=inbox&scope=all&expiring_days=90', { ttlMs: 15_000 });
-    writeSwr('papers:list', data);
+    write('papers:list', data);
     return data;
   },
-  docs: async () => {
+  docs: async (write) => {
     const [recent, status, engine] = await Promise.all([
       apiClient()?.get('/api/docs/recent', { ttlMs: 15_000 }),
       apiClient()
@@ -538,10 +637,10 @@ const BUILTIN_WARMERS = {
         .catch(() => null),
     ]);
     const data = { recent, status, engine };
-    writeSwr('docs:home', data);
+    write('docs:home', data);
     return data;
   },
-  calendar: async () => {
+  calendar: async (write) => {
     const [start, end] = calendarMonthRange();
     const [overview, events, feeds] = await Promise.all([
       apiClient()?.get(`/api/calendar/overview?start=${start}&end=${end}`, { ttlMs: 15_000 }),
@@ -553,11 +652,11 @@ const BUILTIN_WARMERS = {
         .catch(() => null),
     ]);
     const bundle = { overview, events, feeds, start, end };
-    writeSwr(`calendar:overview:${start}:${end}`, bundle);
-    writeSwr('calendar:overview:default', bundle);
+    write(`calendar:overview:${start}:${end}`, bundle);
+    write('calendar:overview:default', bundle);
     return bundle;
   },
-  vm: async () => {
+  vm: async (write) => {
     const [telemetry, vms] = await Promise.all([
       apiClient()
         ?.get('/api/vms/telemetry', { ttlMs: 10_000 })
@@ -565,56 +664,57 @@ const BUILTIN_WARMERS = {
       apiClient()?.get('/api/vms', { ttlMs: 10_000 }),
     ]);
     const data = { telemetry, vms };
-    writeSwr('vm:dashboard', data);
+    write('vm:dashboard', data);
     return data;
   },
-  monitor: async () => {
+  monitor: async (write) => {
     const data = await apiClient()?.get('/api/monitor/summary?sample_io=false', { ttlMs: 10_000 });
-    writeSwr('monitor:summary', data);
+    write('monitor:summary', data);
     return data;
   },
-  'security-hub': async () => {
+  'security-hub': async (write) => {
     const data = await apiClient()?.get('/api/security-hub/summary', { ttlMs: 15_000 });
-    writeSwr('security:summary', data);
+    write('security:summary', data);
     return data;
   },
-  sync: async () => {
+  sync: async (write) => {
     const data = await apiClient()?.get('/api/sync-hub/overview', { ttlMs: 15_000 });
-    writeSwr('sync:overview', data);
+    write('sync:overview', data);
     return data;
   },
-  terminal: async () => {
+  terminal: async (write) => {
     const data = await apiClient()?.get('/api/terminal/targets', { ttlMs: 15_000 });
-    writeSwr('terminal:targets', data);
+    write('terminal:targets', data);
     return data;
   },
-  cameras: async () => {
+  cameras: async (write) => {
     const data = await apiClient()?.get('/api/cameras', { ttlMs: 15_000 });
-    writeSwr('cameras:state', data);
+    write('cameras:state', data);
     return data;
   },
-  myapps: async () => {
+  myapps: async (write) => {
     const data = await apiClient()?.get('/api/apps/mine', { ttlMs: 15_000 });
-    writeSwr('myapps:mine', data);
+    write('myapps:mine', data);
     return data;
   },
-  activity: async () => {
-    const mine = await apiClient()?.get('/api/activity/mine?limit=50', { ttlMs: 15_000 });
-    writeSwr('activity:mine', mine);
+  activity: async (write) => {
+    const since = Math.floor(Date.now() / 1000 - 7 * 86400);
+    const mine = await apiClient()?.get(`/api/activity/mine?since=${since}&limit=50`, { ttlMs: 15_000 });
+    write('activity:mine', mine);
     if (userMaySeeAllActivity()) {
       const all = await apiClient()
-        ?.get('/api/activity?limit=50', { ttlMs: 15_000 })
+        ?.get(`/api/activity?since=${since}&limit=100`, { ttlMs: 15_000 })
         .catch(() => null);
-      if (all) writeSwr('activity:all', all);
+      if (all) write('activity:all', all);
     }
     return mine;
   },
-  jobs: async () => {
+  jobs: async (write) => {
     const data = await apiClient()?.get('/api/jobs', { ttlMs: 10_000 });
-    writeSwr('jobs:list', data);
+    write('jobs:list', data);
     return data;
   },
-  'drive-health': async () => {
+  'drive-health': async (write) => {
     // Strictly omit ?refresh=1 so sleeping drives stay asleep.
     const [health, notes, retired] = await Promise.all([
       apiClient()?.get('/api/drives/health', { ttlMs: 15_000 }),
@@ -626,10 +726,10 @@ const BUILTIN_WARMERS = {
         .catch(() => null),
     ]);
     const data = { health, notes, retired };
-    writeSwr('drives:health', data);
+    write('drives:health', data);
     return data;
   },
-  containers: async () => {
+  containers: async (write) => {
     const [containers, status] = await Promise.all([
       apiClient()?.get('/api/docker/containers', { ttlMs: 10_000 }),
       apiClient()
@@ -637,35 +737,35 @@ const BUILTIN_WARMERS = {
         .catch(() => null),
     ]);
     const data = { containers, status };
-    writeSwr('containers:list', data);
+    write('containers:list', data);
     return data;
   },
-  boxes: async () => {
+  boxes: async (write) => {
     const data = await apiClient()?.get('/api/boxes', { ttlMs: 15_000 });
-    writeSwr('boxes:list', data);
+    write('boxes:list', data);
     return data;
   },
-  netboot: async () => {
+  netboot: async (write) => {
     const data = await apiClient()?.get('/api/netboot?service=0', { ttlMs: 15_000 });
-    writeSwr('netboot:status', data);
+    write('netboot:status', data);
     return data;
   },
-  console: async () => {
+  console: async (write) => {
     const data = await apiClient()?.get('/api/screen', { ttlMs: 15_000 });
-    writeSwr('front:screen', data);
+    write('front:screen', data);
     return data;
   },
-  netmap: async () => {
+  netmap: async (write) => {
     const data = await apiClient()?.get('/api/docker/networks/topology', { ttlMs: 15_000 });
-    writeSwr('apps:netmap', data);
+    write('apps:netmap', data);
     return data;
   },
-  'drives/damaged': async () => {
+  'drives/damaged': async (write) => {
     const data = await apiClient()?.get('/api/storage/damaged-files/list', { ttlMs: 15_000 });
-    writeSwr('drives:damaged', data);
+    write('drives:damaged', data);
     return data;
   },
-  fm: async () => {
+  fm: async (write) => {
     // Strictly index/memory-backed endpoints only (never /api/browse which can touch pool paths).
     const [roots, recent] = await Promise.all([
       apiClient()
@@ -675,7 +775,7 @@ const BUILTIN_WARMERS = {
         ?.get('/api/fs/recent?limit=8', { ttlMs: 15_000 })
         .catch(() => null),
     ]);
-    if (recent) writeSwr('fm:recent', recent.items || []);
+    if (recent) write('fm:recent', recent.items || []);
     return { roots, recent };
   },
 };
@@ -708,14 +808,16 @@ export function warmAppData(appId, warmFnOrOpts = null, maybeOpts = {}) {
   }
 
   if (!canUseSwr()) return Promise.resolve(false);
+  const user = activeUser();
+  if (!user) return Promise.resolve(false);
   const route = APP_ROUTES[appId];
-  if (route && !canOpenRoute(route, activeUser())) return Promise.resolve(false);
+  if (route && !canOpenRoute(route, user)) return Promise.resolve(false);
 
   const fn = _customWarmers.get(appId) || BUILTIN_WARMERS[appId];
   if (typeof fn !== 'function') return Promise.resolve(false);
 
-  const userKey = getSwrUserKey();
-  const wk = `${userKey}\0${appId}`;
+  const guard = captureSwrGuard();
+  const wk = `${guard.userKey}\0${appId}`;
   const now = Date.now();
   const prev = _warmAt.get(wk) || 0;
   if (!opts.force && prev > 0 && now - prev < WARM_COOLDOWN_MS) {
@@ -724,10 +826,19 @@ export function warmAppData(appId, warmFnOrOpts = null, maybeOpts = {}) {
   const existing = _inflightWarms.get(wk);
   if (existing) return existing;
 
+  const writeSafe = (/** @type {string} */ key, /** @type {any} */ data, /** @type {any} */ writeOpts = {}) =>
+    writeSwr(key, data, { ...writeOpts, guard });
+
   _warmAt.set(wk, now);
   const p = Promise.resolve()
-    .then(() => fn())
-    .then(() => true)
+    .then(() => fn(writeSafe))
+    .then(() => {
+      if (!isWriteGuardValid('', guard)) {
+        if (_warmAt.get(wk) === now) _warmAt.delete(wk);
+        return false;
+      }
+      return true;
+    })
     .catch(() => {
       if (_warmAt.get(wk) === now) _warmAt.delete(wk);
       return false;
@@ -746,4 +857,7 @@ export function _resetSwrForTesting() {
   _warmAt.clear();
   _inflightWarms.clear();
   _customWarmers.clear();
+  _localGlobalEpoch = 0;
+  _localPrefixEpochs.clear();
+  safeExport(apiMod, '_resetSwrSyncForTesting')?.();
 }
