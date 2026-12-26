@@ -381,23 +381,65 @@ export function loadLine(stats) {
   });
 }
 
+const _lastSig = new WeakMap();
+
+function jobsSig(jobs) {
+  if (!Array.isArray(jobs) || !jobs.length) return '';
+  return jobs
+    .map((j) => `${j.id || ''}:${j.status || ''}:${j.percent ?? ''}:${j.title_id || j.title || ''}:${j.detail || ''}`)
+    .join(';');
+}
+
+function isRightNowVisible(m) {
+  if (!m || !m.isConnected || m.hidden) return false;
+  const overlay = document.getElementById('management-modal-overlay');
+  if (overlay) {
+    if (
+      !overlay.classList.contains('open') ||
+      overlay.classList.contains('window-minimized') ||
+      overlay.style.display === 'none'
+    ) {
+      return false;
+    }
+  }
+  const detail = m.closest('#management-detail-container');
+  if (detail && /** @type {HTMLElement} */ (detail).style.display === 'none') return false;
+  const sec = m.closest('#mgmt-sec-activity, .mgmt-detail-card, [role="tabpanel"]');
+  if (sec && (/** @type {HTMLElement} */ (sec).hidden || /** @type {HTMLElement} */ (sec).style.display === 'none')) {
+    return false;
+  }
+  return true;
+}
+
 export function renderRightNow(mount = document.getElementById('right-now'), stats = state.latestStats, jobs = _jobs) {
   if (!mount) return false;
   const busy = (Number(stats && stats.cpu && stats.cpu.util) || 0) >= BUSY_PCT;
+  const sentences = rightNowSentences(stats).join(' ');
+  const tiles = rightNowTiles(stats);
+  const apps = topApps(stats && stats.docker);
+  const cores = coresOf(stats);
+  const jSig = jobsSig(jobs);
+  const aSig = apps.map((c) => `${c.id || c.name}:${c.cpu_pct ?? ''}:${c.mem_used ?? ''}:${c.image || ''}`).join(';');
+  const tSig = tiles.map((n) => `${n.className}|${n.title}|${n.textContent}`).join('||');
+  const sig = `${busy ? 1 : 0}#${sentences}#${tSig}#${jSig}#${aSig}#${cores}#${_catalogNames ? _catalogNames.size : 0}`;
+  if (mount.childElementCount > 0 && _lastSig.get(mount) === sig) {
+    mount.hidden = false;
+    return true;
+  }
+  _lastSig.set(mount, sig);
+
   const head = el('p', `right-now-line${busy ? ' is-busy' : ''}`);
-  head.append(el('span', 'right-now-dot'), el('span', '', rightNowSentences(stats).join(' ')));
+  head.append(el('span', 'right-now-dot'), el('span', '', sentences));
   head.firstElementChild?.setAttribute('aria-hidden', 'true');
   const parts = [head];
-  const tiles = rightNowTiles(stats);
   if (tiles.length) {
     const grid = el('div', 'right-now-tiles');
     grid.append(...tiles);
     parts.push(grid);
   }
-  const apps = topApps(stats && stats.docker);
   const panels = [];
   if (jobs && jobs.length) panels.push(jobsBlock(jobs));
-  if (apps.length) panels.push(appsBlock(apps, coresOf(stats)));
+  if (apps.length) panels.push(appsBlock(apps, cores));
   if (!_catalogAsked && managesApps() && apps.some((c) => c.kiboto_app)) {
     loadCatalogNames()
       .then(() => mount.isConnected && renderRightNow(mount, state.latestStats || stats, _jobs))
@@ -418,19 +460,29 @@ let _listening = false;
 /** Draws Right now and keeps it current while it is on screen. */
 export function installRightNow(mount = document.getElementById('right-now')) {
   if (!mount) return false;
-  renderRightNow(mount);
+  renderRightNow(mount, state.latestStats, _jobs);
   _jobsAt = 0;
+  const prevJobsSig = jobsSig(_jobs);
   refreshJobs()
-    .then(() => renderRightNow(mount))
+    .then((jobs) => {
+      if (jobsSig(jobs) !== prevJobsSig && mount.isConnected) {
+        renderRightNow(mount, state.latestStats, jobs);
+      }
+    })
     .catch(() => {});
   if (!_listening) {
     _listening = true;
     KibotoEventBus.on('stats:updated', (stats) => {
       const m = document.getElementById('right-now');
-      if (!m || m.offsetParent === null) return;
-      renderRightNow(m, stats);
+      if (!isRightNowVisible(m)) return;
+      const beforeSig = jobsSig(_jobs);
+      renderRightNow(m, stats, _jobs);
       refreshJobs()
-        .then((jobs) => renderRightNow(m, stats, jobs))
+        .then((jobs) => {
+          if (jobsSig(jobs) !== beforeSig && isRightNowVisible(m)) {
+            renderRightNow(m, state.latestStats || stats, jobs);
+          }
+        })
         .catch(() => {});
     });
   }

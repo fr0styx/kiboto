@@ -78,10 +78,50 @@ import { applyDesktopTheme, applyLcdTheme } from './components/desktop-theme.js'
 // the telemetry dashboard (~20 kB) loads with the first stats or click wiring, not with the page
 let _dashboard = null;
 const dashboard = () => (_dashboard ||= import('./components/dashboard.js'));
-const applyStats = (s) =>
+const applyStats = (s, opts) =>
   dashboard()
-    .then((m) => m.applyStats(s))
+    .then((m) => m.applyStats(s, opts))
     .catch(() => {});
+
+let _deferredStatsApply = false;
+let _deferredRemotesEvent = null;
+
+function applyStatsOrDefer(s) {
+  if (
+    !state.isLcdDirect &&
+    typeof document !== 'undefined' &&
+    document.body?.classList?.contains('kb-window-interacting')
+  ) {
+    state.setStats(s);
+    if (s && s.remotes_event) _deferredRemotesEvent = s.remotes_event;
+    _deferredStatsApply = true;
+    return;
+  }
+  applyStats(s);
+}
+
+KibotoEventBus.on('window:interact', (detail) => {
+  if ((!detail || detail.active === false) && _deferredStatsApply) {
+    _deferredStatsApply = false;
+    const remotes = _deferredRemotesEvent;
+    _deferredRemotesEvent = null;
+    const flush = () => {
+      if (typeof document !== 'undefined' && document.body?.classList?.contains('kb-window-interacting')) {
+        _deferredStatsApply = true;
+        if (remotes) _deferredRemotesEvent = remotes;
+        return;
+      }
+      if (!state.latestStats) return;
+      const payload = remotes ? { ...state.latestStats, remotes_event: remotes } : state.latestStats;
+      applyStats(payload, { force: true });
+    };
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(flush);
+    } else {
+      flush();
+    }
+  }
+});
 const initDashboardClicks = () =>
   dashboard()
     .then((m) => m.initDashboardClicks())
@@ -247,7 +287,7 @@ KibotoEventBus.on('console:dom-ready', () => {
   ensureDashboardClicks();
   applyLcdTheme(state.lcdTheme, state.lcdCustomAccent, state.lcdTextClarity);
   applyDashboardLayout();
-  if (state.latestStats) applyStats(state.latestStats);
+  if (state.latestStats) applyStats(state.latestStats, { force: true });
 });
 
 function ensureWidgets() {
@@ -350,7 +390,7 @@ export async function tick() {
   _pollAbortController = new AbortController();
   try {
     const s = await api.get('/api/stats', { signal: _pollAbortController.signal });
-    applyStats(s);
+    applyStatsOrDefer(s);
   } catch (e) {
     if (e.name !== 'AbortError') {
       console.warn('Polling stats failed', e);
@@ -424,7 +464,7 @@ export function startSSE() {
     }
     try {
       const s = JSON.parse(e.data);
-      applyStats(s);
+      applyStatsOrDefer(s);
     } catch (err) {
       console.error('Failed to parse SSE payload:', err);
     }

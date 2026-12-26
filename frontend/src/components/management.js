@@ -1009,6 +1009,10 @@ export function initManagement() {
       // the chart's code loads when its page opens: it came with Settings, in the first seconds
       // after sign-in, and took the page over its download budget
       setTimeout(() => import('./metrics-chart.js').then((m) => m.showMetricsPage()), 50);
+    } else if (paneId === 'mgmt-pane-events') {
+      if (state.latestStats?.events) {
+        import('./events.js').then((m) => m.renderEventLog(state.latestStats.events)).catch(() => {});
+      }
     } else if (paneId === 'mgmt-pane-copy') {
       fetchAndRenderCopyHistory();
     } else if (paneId === 'mgmt-pane-network' || paneId === 'mgmt-pane-network-physical') {

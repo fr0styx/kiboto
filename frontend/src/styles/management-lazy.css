@@ -2082,3 +2082,31 @@ body.phone-shell #friends-tunnel > #fedtun-way { flex: 1 1 100%; }
 @media (max-width: 768px), (pointer: coarse) {
   .bkg-dialog .bkg-os .btn-pill-toggle, .bkg-dialog .bkg-acts .btn-pill-toggle, .bkg-dialog .snap-head .btn-pill-toggle, .bkg-dialog .bkg-check { min-height: 44px; }
 }
+
+/* Settings Overview layout stability: reserve deterministic heights before async hydration (CLS = 0) */
+.mgmt-home-account {
+  min-height: 86px;
+  box-sizing: border-box;
+  contain: layout style;
+}
+#mgmt-status-summary {
+  contain: layout style;
+}
+.mgmt-home-block {
+  contain: layout style;
+}
+#mgmt-home-look {
+  min-height: 164px;
+}
+#mgmt-home-look .mgmt-home-tiles {
+  min-height: 136px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+.mgmt-home-tile {
+  min-height: 136px;
+  box-sizing: border-box;
+}
+.mgmt-home-rows {
+  min-height: 220px;
+  contain: layout style;
+}

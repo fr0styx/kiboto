@@ -10,7 +10,7 @@ import { formatDateTime, formatPercent } from '../../format.js';
 import { t } from '../../i18n.js';
 import { state } from '../../state.js';
 import { coolingLine } from '../hw-status.js';
-import { drawRows, networkLine, renderHome } from './settings-home.js';
+import { drawRows, networkLine, primeHome, renderHome } from './settings-home.js';
 import { awaitingFirstCopy, driveCounts, drivesLook, drivesUnread, noConfirmedCopy } from './status-box.js';
 
 const HEALTHY = new Set(['', 'ok', 'passed', 'healthy', 'good', 'standby']);
@@ -89,14 +89,32 @@ export function updateHubTiles(stats, root = document) {
   setLine(root, 'mgmt-home-line-network', networkLine(stats));
 }
 
+function isManagementVisible(root = document) {
+  const overlay = root.getElementById ? root.getElementById('management-modal-overlay') : null;
+  if (!overlay) return true;
+  return (
+    overlay.classList.contains('open') &&
+    !overlay.classList.contains('window-minimized') &&
+    overlay.style.display !== 'none'
+  );
+}
+
 let _listening = false;
 /** Fills the Storage and Apps tiles now and with every live reading after. */
 export function installHubTiles(root = document) {
-  drawRows(root); // the rows whose lines these are (setui-a)
+  primeHome(root); // paint account, tile placeholders and rows immediately (0 CLS)
   updateHubTiles(state.latestStats, root);
   if (_listening) return;
   _listening = true;
-  KibotoEventBus.on('stats:updated', (stats) => updateHubTiles(stats, root));
+  KibotoEventBus.on('stats:updated', (stats) => {
+    if (!isManagementVisible(root)) return;
+    updateHubTiles(stats, root);
+  });
+  KibotoEventBus.on('window:state-changed', (d) => {
+    if (d?.id === 'management' && d?.action === 'restore' && state.latestStats) {
+      updateHubTiles(state.latestStats, root);
+    }
+  });
 }
 
 /** The Backup row's line and the Overview's tiles and lists (setui-a), after the status box has its answer. */

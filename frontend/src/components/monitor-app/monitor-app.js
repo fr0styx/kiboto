@@ -250,7 +250,7 @@ function thresholdBarSvg(value, max, warnAt, tone) {
   </svg>`;
 }
 
-function sparklineSvg(values, maxVal, toneClass, label, compact = false) {
+function sparklineGeometry(values, maxVal, compact = false) {
   const pts = values.length >= 2 ? values : values.length === 1 ? [values[0], values[0]] : [0, 0];
   const hi = Math.max(maxVal || 0, ...pts, 1);
   const w = compact ? 72 : 180;
@@ -262,7 +262,13 @@ function sparklineSvg(values, maxVal, toneClass, label, compact = false) {
     const y = Math.round((h - pad - (Math.max(0, v) / hi) * (h - pad * 2)) * 10) / 10;
     return `${x},${y}`;
   });
-  const area = `0,${h} ${coords.join(' ')} ${w},${h}`;
+  const line = coords.join(' ');
+  const area = `0,${h} ${line} ${w},${h}`;
+  return { w, h, line, area };
+}
+
+function sparklineSvg(values, maxVal, toneClass, label, compact = false) {
+  const { w, h, line, area } = sparklineGeometry(values, maxVal, compact);
   return html`<svg
     class="mon-spark ${compact ? 'is-mini ' : ''}${toneClass}"
     viewBox="0 0 ${w} ${h}"
@@ -272,8 +278,50 @@ function sparklineSvg(values, maxVal, toneClass, label, compact = false) {
   >
     ${compact ? '' : html`<line class="mon-spark-grid" x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}"></line>`}
     <polygon class="mon-spark-fill" points="${area}"></polygon>
-    <polyline class="mon-spark-line" points="${coords.join(' ')}"></polyline>
+    <polyline class="mon-spark-line" points="${line}"></polyline>
   </svg>`;
+}
+
+function patchSparklineInPlace(slotEl, values, maxVal, toneClass, label, compact = false) {
+  if (!slotEl) return;
+  const svg = slotEl.querySelector('svg.mon-spark');
+  const poly = svg?.querySelector('polygon.mon-spark-fill');
+  const lineEl = svg?.querySelector('polyline.mon-spark-line');
+  if (!svg || !poly || !lineEl) {
+    slotEl.innerHTML = String(sparklineSvg(values, maxVal, toneClass, label, compact));
+    return;
+  }
+  const { line, area } = sparklineGeometry(values, maxVal, compact);
+  const cls = `mon-spark ${compact ? 'is-mini ' : ''}${toneClass}`;
+  if (svg.getAttribute('class') !== cls) svg.setAttribute('class', cls);
+  if (svg.getAttribute('aria-label') !== label) svg.setAttribute('aria-label', label);
+  if (poly.getAttribute('points') !== area) poly.setAttribute('points', area);
+  if (lineEl.getAttribute('points') !== line) lineEl.setAttribute('points', line);
+}
+
+function patchThresholdBarInPlace(slotEl, value, max, warnAt, tone) {
+  if (!slotEl) return;
+  const fillW = clampPct(value, max);
+  const tickX = warnAt != null ? clampPct(warnAt, max) : null;
+  const svg = slotEl.querySelector('svg.mon-tbar');
+  const fill = svg?.querySelector('rect.mon-tbar-fill');
+  const tick = svg?.querySelector('rect.mon-tbar-tick');
+  const fillShapeOk = fillW > 0 ? Boolean(fill) : !fill;
+  const tickShapeOk = tickX != null ? Boolean(tick) : !tick;
+  if (!svg || !fillShapeOk || !tickShapeOk) {
+    slotEl.innerHTML = String(thresholdBarSvg(value, max, warnAt, tone));
+    return;
+  }
+  const cls = `mon-tbar is-${tone}`;
+  if (svg.getAttribute('class') !== cls) svg.setAttribute('class', cls);
+  if (fill) {
+    const nextW = String(fillW);
+    if (fill.getAttribute('width') !== nextW) fill.setAttribute('width', nextW);
+  }
+  if (tick && tickX != null) {
+    const nextX = String(tickX);
+    if (tick.getAttribute('x') !== nextX) tick.setAttribute('x', nextX);
+  }
 }
 
 function swatchClass(tone) {
@@ -1208,21 +1256,10 @@ function renderOverview() {
   const rxLabel = s.net?.rx || fmtRate(rxRate);
   const txLabel = s.net?.tx || fmtRate(txRate);
   const linkText = fmtLinkSpeed(s.net?.link_speed_mbps);
-  const storagePct = num(s.storage?.pct, 0);
-  const storageDetail =
-    s.storage?.used && s.storage?.total ? `${s.storage.used} / ${s.storage.total}` : `${formatFixed(storagePct, 0)}%`;
-  const disks = Array.isArray(s.disks) ? s.disks : [];
-  const activeCount = disks.filter((d) => !d.standby).length;
   const pressure = _summary?.pressure;
   const psi = pressure?.psi || {};
   const memInfo = pressure?.memory || {};
   const arc = _summary?.zfs_arc;
-  const containers = caps.can_view_apps && Array.isArray(s.docker) ? s.docker : [];
-  const runningApps = containers.filter((c) => {
-    const st = String(c.state || c.status || '').toLowerCase();
-    return st.includes('run') || st.startsWith('up');
-  }).length;
-  const loadAvg = Array.isArray(s.cpu?.load_avg) ? s.cpu.load_avg : null;
 
   const verdict = evaluateVerdict(s, pressure);
   const verdictOpen = 'ctaOpen' in verdict ? verdict.ctaOpen : '';
@@ -1241,7 +1278,6 @@ function renderOverview() {
   </section>`;
 
   const cpuTone = cpuPct >= 85 ? 'crit' : cpuPct >= 65 ? 'warn' : 'brand';
-  const storageTone = storagePct >= 92 ? 'crit' : storagePct >= 85 ? 'warn' : 'brand';
   const iowaitHigh = cpuBd?.available && num(cpuBd.iowait_pct, 0) >= 10;
   const perCores = cpuBd?.available && Array.isArray(cpuBd.per_core) ? cpuBd.per_core : [];
 
@@ -1421,6 +1457,31 @@ function renderOverview() {
       </section>`
     : '';
 
+  return html`<div class="mon-stack" data-mon-panel-tab="overview">
+    <div id="mon-ov-verdict-host">${verdictBanner}</div>
+    <div class="mon-ov-grid">
+      <div class="mon-ov-main">${liveStrips}${psiSection}</div>
+      <aside class="mon-ov-rail" id="mon-ov-rail-host">${renderOverviewRightRail(s, caps)}</aside>
+    </div>
+  </div>`;
+}
+
+function renderOverviewRightRail(s, caps) {
+  const cpuTemp = s.cpu?.temp;
+  const storagePct = num(s.storage?.pct, 0);
+  const storageDetail =
+    s.storage?.used && s.storage?.total ? `${s.storage.used} / ${s.storage.total}` : `${formatFixed(storagePct, 0)}%`;
+  const storageTone = storagePct >= 92 ? 'crit' : storagePct >= 85 ? 'warn' : 'brand';
+  const disks = Array.isArray(s.disks) ? s.disks : [];
+  const activeCount = disks.filter((d) => !d.standby).length;
+  const arc = _summary?.zfs_arc;
+  const containers = caps.can_view_apps && Array.isArray(s.docker) ? s.docker : [];
+  const runningApps = containers.filter((c) => {
+    const st = String(c.state || c.status || '').toLowerCase();
+    return st.includes('run') || st.startsWith('up');
+  }).length;
+  const loadAvg = Array.isArray(s.cpu?.load_avg) ? s.cpu.load_avg : null;
+
   const sortedDisks = [...disks].sort(
     (a, b) => Number(Boolean(a.standby)) - Number(Boolean(b.standby)) || num(b.temp, -1) - num(a.temp, -1)
   );
@@ -1586,13 +1647,7 @@ function renderOverview() {
     </div>
   </section>`;
 
-  return html`<div class="mon-stack" data-mon-panel-tab="overview">
-    <div id="mon-ov-verdict-host">${verdictBanner}</div>
-    <div class="mon-ov-grid">
-      <div class="mon-ov-main">${liveStrips}${psiSection}</div>
-      <aside class="mon-ov-rail" id="mon-ov-rail-host">${thermalsCard}${coolingHwCard}${vitalsCard}</aside>
-    </div>
-  </div>`;
+  return html`${thermalsCard}${coolingHwCard}${vitalsCard}`;
 }
 
 function patchOverviewLive(panel) {
@@ -1632,8 +1687,14 @@ function patchOverviewLive(panel) {
     'cpu-temp',
     cpuTemp != null ? html`<span class="mon-pill mon-mono">${Math.round(num(cpuTemp))}°C</span>` : ''
   );
-  setHtml('cpu-spark', sparklineSvg(_cpuRing, 100, `mon-tone-${cpuTone}`, t('mon.spark_cpu', 'Live CPU utilization')));
-  setHtml('cpu-bar', thresholdBarSvg(cpuPct, 100, 65, cpuTone));
+  patchSparklineInPlace(
+    host.querySelector('[data-mon-live="cpu-spark"]'),
+    _cpuRing,
+    100,
+    `mon-tone-${cpuTone}`,
+    t('mon.spark_cpu', 'Live CPU utilization')
+  );
+  patchThresholdBarInPlace(host.querySelector('[data-mon-live="cpu-bar"]'), cpuPct, 100, 65, cpuTone);
   setHtml(
     'cpu-bd',
     cpuBd?.available
@@ -1649,22 +1710,42 @@ function patchOverviewLive(panel) {
       : ''
   );
   if (perCores.length) {
-    setHtml(
-      'cpu-cores',
-      perCores.map((c) => {
+    const coresHost = host.querySelector('[data-mon-live="cpu-cores"]');
+    const cells = coresHost ? coresHost.querySelectorAll('.mon-core-cell') : [];
+    if (coresHost && cells.length === perCores.length) {
+      for (let i = 0; i < perCores.length; i++) {
+        const c = perCores[i];
         const u = num(c.util_pct, 0);
         const tone = u >= 85 ? 'crit' : u >= 65 ? 'warn' : 'brand';
-        return html`<div class="mon-core-cell">
-          <span class="mon-core-id mon-mono">C${c.core}</span>
-          ${thresholdBarSvg(u, 100, null, tone)}
-          <span class="mon-core-pct mon-mono">${Math.round(u)}%</span>
-        </div>`;
-      })
-    );
+        patchThresholdBarInPlace(cells[i], u, 100, null, tone);
+        const pctEl = cells[i].querySelector('.mon-core-pct');
+        const nextPct = `${Math.round(u)}%`;
+        if (pctEl && pctEl.textContent !== nextPct) pctEl.textContent = nextPct;
+      }
+    } else {
+      setHtml(
+        'cpu-cores',
+        perCores.map((c) => {
+          const u = num(c.util_pct, 0);
+          const tone = u >= 85 ? 'crit' : u >= 65 ? 'warn' : 'brand';
+          return html`<div class="mon-core-cell">
+            <span class="mon-core-id mon-mono">C${c.core}</span>
+            ${thresholdBarSvg(u, 100, null, tone)}
+            <span class="mon-core-pct mon-mono">${Math.round(u)}%</span>
+          </div>`;
+        })
+      );
+    }
   }
   setText('mem-pct', `${formatFixed(memPct, 0)}%`);
   setText('mem-val', memDetail);
-  setHtml('mem-spark', sparklineSvg(_memRing, 100, 'mon-tone-ok', t('mon.spark_mem', 'Live memory utilization')));
+  patchSparklineInPlace(
+    host.querySelector('[data-mon-live="mem-spark"]'),
+    _memRing,
+    100,
+    'mon-tone-ok',
+    t('mon.spark_mem', 'Live memory utilization')
+  );
   setHtml('mem-comp', renderMemoryComposition(s, memInfo, arc));
   setHtml('net-link', linkText ? html`<span class="mon-pill mon-mono">${linkText}</span>` : '');
   setHtml(
@@ -1678,7 +1759,13 @@ function patchOverviewLive(panel) {
         <span>↑ ${txLabel}</span>
       </span>`
   );
-  setHtml('net-spark', sparklineSvg(_netRing, null, 'mon-tone-warn', t('mon.spark_net', 'Live network throughput')));
+  patchSparklineInPlace(
+    host.querySelector('[data-mon-live="net-spark"]'),
+    _netRing,
+    null,
+    'mon-tone-warn',
+    t('mon.spark_net', 'Live network throughput')
+  );
 
   // Patch verdict and right rail only when their rendered HTML actually changes (preserving PSI <details> and focus).
   const verdict = evaluateVerdict(s, pressure);
@@ -1704,12 +1791,10 @@ function patchOverviewLive(panel) {
 
   const railHost = host.querySelector('#mon-ov-rail-host');
   if (railHost) {
-    const temp = document.createElement('div');
-    temp.innerHTML = String(renderOverview());
-    const nextRail = temp.querySelector('#mon-ov-rail-host');
-    if (nextRail && railHost.innerHTML !== nextRail.innerHTML) {
+    const nextRailHtml = String(renderOverviewRightRail(s, getCaps()));
+    if (railHost.innerHTML !== nextRailHtml) {
       const snap = capturePanelFocus(railHost);
-      railHost.innerHTML = nextRail.innerHTML;
+      railHost.innerHTML = nextRailHtml;
       restorePanelFocus(railHost, snap);
     }
   }

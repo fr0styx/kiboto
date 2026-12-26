@@ -714,10 +714,15 @@ export function clearDefaultPwdWarning(doc = document) {
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && state.latestStats) {
-      applyStats(state.latestStats);
+      applyStats(state.latestStats, { force: true });
     }
   });
 }
+KibotoEventBus.on('window:state-changed', (d) => {
+  if (d?.id === 'console' && d?.action === 'restore' && state.latestStats) {
+    applyStats(state.latestStats, { force: true });
+  }
+});
 
 let _lastRemotesEventTs = 0;
 
@@ -735,15 +740,42 @@ export function statsView(raw) {
 
 /** True when the front-panel console DOM (#console-window / #screen) is actually shown. */
 export function isConsoleVisible() {
-  if (typeof document === 'undefined' || !document.body?.classList.contains('phone-shell')) return true;
-  if ($('screen')?.closest('.fsapp.open')) return true;
+  if (typeof document === 'undefined') return false;
+  if (state.isLcdDirect) return true;
+  const screen = $('screen');
+  if (screen?.closest('.fsapp.open')) return true;
   const overlay = $('console-modal-overlay');
-  if (!overlay) return false;
-  return (
-    overlay.classList.contains('open') &&
-    !overlay.classList.contains('window-minimized') &&
-    overlay.style.display !== 'none'
-  );
+  if (overlay) {
+    return (
+      overlay.classList.contains('open') &&
+      !overlay.classList.contains('window-minimized') &&
+      overlay.style.display !== 'none'
+    );
+  }
+  // Standalone #screen without #console-modal-overlay (e.g. unit-test fixtures)
+  return Boolean(screen && !document.body?.classList?.contains('phone-shell'));
+}
+
+function isEventsPanelVisible() {
+  const list = $('events-list');
+  if (!list) return false;
+  const overlay = $('management-modal-overlay');
+  if (overlay) {
+    if (
+      !overlay.classList.contains('open') ||
+      overlay.classList.contains('window-minimized') ||
+      overlay.style.display === 'none'
+    ) {
+      return false;
+    }
+  }
+  const detail = list.closest('#management-detail-container');
+  if (detail && /** @type {HTMLElement} */ (detail).style.display === 'none') return false;
+  const sec = list.closest('#mgmt-sec-activity, .mgmt-detail-card');
+  if (sec && (/** @type {HTMLElement} */ (sec).hidden || /** @type {HTMLElement} */ (sec).style.display === 'none')) {
+    return false;
+  }
+  return true;
 }
 
 export function applyStats(raw, { force = false } = {}) {
@@ -820,7 +852,7 @@ export function applyStats(raw, { force = false } = {}) {
     if (!force && !changed && state.latestStats) {
       return;
     }
-    if (s.events) renderEventLog(s.events);
+    if (s.events && isEventsPanelVisible()) renderEventLog(s.events);
 
     if (s.security && s.security.is_default_password) {
       const warnEl = document.getElementById('sec-default-pwd-warning');

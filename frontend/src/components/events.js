@@ -159,9 +159,13 @@ function entryRow(e) {
       <button type="button" class="btn-pill-toggle history-copy">${escapeHtml(t('act.copy', 'Copy'))}</button>
     </div>`;
   const details = /** @type {HTMLElement} */ (row.querySelector('.history-details'));
-  /** @type {HTMLElement} */ (row.querySelector('pre')).textContent = JSON.stringify(e, null, 2);
+  const pre = /** @type {HTMLElement} */ (row.querySelector('pre'));
   const more = /** @type {HTMLElement} */ (row.querySelector('.history-more'));
   const setOpen = (open) => {
+    if (open && !pre.dataset.populated) {
+      pre.textContent = JSON.stringify(e, null, 2);
+      pre.dataset.populated = '1';
+    }
     details.hidden = !open;
     more.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) _expandedEvents.add(key);

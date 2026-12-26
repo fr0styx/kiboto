@@ -536,6 +536,7 @@ export function initContainersManager() {
       containersWindow.classList.contains('minimized') ||
       containersWindow.classList.contains('window-minimized')
     ) {
+      _cwStatsDirty = true;
       return;
     }
     onCwStatsTick(stats.docker);
@@ -552,6 +553,7 @@ let _cwAutoRefreshTimer = null;
 let _isCwAutoRefreshing = false;
 let _cwAutoRefreshCount = 0;
 let _cwLastSseAt = 0;
+let _cwStatsDirty = false;
 
 // Live container data arrives over SSE (stats:updated), so there is no REST poll.
 // A slow watchdog refreshes update badges and falls back to HTTP only when the
@@ -922,7 +924,13 @@ function onTabShown(tab) {
   if (tab !== 'installed') {
     document.getElementById('cw-docker-table-sticky-scroll')?.style.setProperty('display', 'none');
     pauseCwAppPage(); // an app's page stops its live log and terminal while hidden
-  } else containersWindow?.querySelector('.cw-docker-table-wrap')?._syncScrollbarsController?.update();
+  } else {
+    if (_cwStatsDirty && Array.isArray(state.latestStats?.docker)) {
+      _cwStatsDirty = false;
+      onCwStatsTick(state.latestStats.docker);
+    }
+    containersWindow?.querySelector('.cw-docker-table-wrap')?._syncScrollbarsController?.update();
+  }
 }
 
 /** The person's role on the window: read-only accounts lose the buttons the server would refuse. */
@@ -1520,6 +1528,11 @@ export function onCwStatsTick(all) {
   const list = _cwContainersList;
   recordLoad(list);
   renderAppsSummary(); // the sentence above the list follows the same live data (it stayed as it was)
+  if (currentTab() !== 'installed') {
+    _cwStatsDirty = true;
+    return;
+  }
+  _cwStatsDirty = false;
   if (cwShapeSig(list) !== _cwShapeSig || !_cwFilteredList.length || (_cwSortCol === 'cpu' && cpuOrderMoved(list))) {
     renderContainersWindowTable(list);
     return;

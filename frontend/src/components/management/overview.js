@@ -221,9 +221,27 @@ export async function renderStatusSummary(root = document) {
   const check = Symbol();
   activeChecks.set(box, check);
   const current = () => activeChecks.get(box) === check && root.getElementById('mgmt-status-summary') === box;
+  // Prime visible home blocks synchronously before first paint so hydrating cards
+  // never push section.mgmt-home-block or #mgmt-status-summary down (CLS = 0).
+  const signedInUser = currentUser();
+  if (signedInUser) {
+    const acc = root.getElementById('mgmt-home-account');
+    if (acc && acc.hidden) acc.hidden = false;
+    const me = root.getElementById('mgmt-home-me');
+    if (me && me.hidden) me.hidden = false;
+    const look = root.getElementById('mgmt-home-look');
+    if (look && look.hidden) look.hidden = false;
+  }
+  let slowLoadingTimer = null;
   if (!box.dataset.read) {
-    box.innerHTML = statusBoxHtml(statusState({}));
-    box.hidden = false;
+    // Keep status summary hidden on initial fetch so healthy systems never flash and collapse a 68px banner.
+    box.hidden = true;
+    slowLoadingTimer = setTimeout(() => {
+      if (current() && !box.dataset.read) {
+        box.innerHTML = statusBoxHtml(statusState({}));
+        box.hidden = false;
+      }
+    }, 400);
   }
   box.setAttribute('aria-busy', 'true');
   const retry = box.querySelector('[data-ov-retry]');
@@ -233,6 +251,7 @@ export async function renderStatusSummary(root = document) {
     api.get('/api/system/status-summary'),
     api.get('/api/system/protection'),
   ]);
+  if (slowLoadingTimer) clearTimeout(slowLoadingTimer);
   if (!current()) return null;
   box.removeAttribute('aria-busy');
   if (summaryRes.status === 'rejected' || !Array.isArray(summaryRes.value?.items)) {
