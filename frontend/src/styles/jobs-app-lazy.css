@@ -203,7 +203,7 @@ body.phone-shell .jobsapp-done .jobsapp-sub {
 }
 
 /* Light Mode 2.0 & OLED pure-black surface parity for Canvas JobsPhone */
-:root body.theme-light .jobs-app-window {
+:root body.theme-light.phone-shell .jobs-app-window {
   background: var(--role-n1);
 }
 :root body.theme-light .jobsapp-tabs,

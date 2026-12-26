@@ -385,7 +385,7 @@ export function renderCenter(panel, ctx, opts = {}) {
   const isAct = (c) =>
     Boolean(c.signin) ||
     (ctx.isActionableEvent ? ctx.isActionableEvent(c.event) : c.look === 'bad' || c.look === 'warn');
-  ctx.reportCounts?.({ total: cards.length, actionable: cards.filter(isAct).length });
+  ctx.reportCounts?.({ total: cards.length, actionable: cards.filter(isAct).length, signins: view.signins.length });
   loadSignins(() => renderCenter(panel, ctx));
 }
 

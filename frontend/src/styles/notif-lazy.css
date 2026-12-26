@@ -194,25 +194,32 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
 }
 :root body.phone-shell .ncs-table tbody tr .ncs-hit {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   width: 100%;
   min-height: 44px;
-  padding: 0 6px;
+  padding: 6px 4px;
   border: 1px solid var(--kb-line-8);
   border-radius: 10px;
   background: var(--kb-glaze-3);
+  text-align: center;
   box-sizing: border-box;
 }
+:root body.phone-shell .ncs-table tbody tr .ncs-tick {
+  width: 20px;
+  height: 20px;
+}
 :root body.phone-shell .ncs-way-label {
-  display: inline;
+  display: block;
   font-size: var(--kb-fs-xs);
   font-weight: 600;
+  line-height: 1.15;
   color: var(--kb-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 /* a narrow window or a phone: the three tick columns get narrower and their headings wrap, so the apps' names keep
    their words together instead of one word a line */

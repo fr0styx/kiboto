@@ -760,7 +760,7 @@ function openJobsOverflowSheet(moreBtn) {
     id: 'jobs-clear-finished',
     iconHref: '/zi-sprite.svg#zi-trash-2',
     label: t('transfers.clear', 'Clear finished'),
-    danger: true,
+    destructive: true,
     onClick: () => {
       clearExpanded();
       Promise.resolve(clearJobHistory())
@@ -949,7 +949,7 @@ async function serverAct(d) {
 
 function hide(win, how) {
   if (document.body?.classList.contains('phone-shell')) {
-    /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.();
+    /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   }
   win.classList.add('window-minimized');
   win.classList.remove('open');

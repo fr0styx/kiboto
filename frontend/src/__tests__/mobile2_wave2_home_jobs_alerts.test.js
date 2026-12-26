@@ -6,10 +6,12 @@ import { ROUTES } from '../router.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import {
+  clearPhoneHeader,
   enablePhoneShell,
   mutatePhonePin,
   openPinnedCustomizeSheet,
   refreshHealth,
+  setPhoneHeader,
   updatePhoneAlertsBadge,
   updatePhoneTasksCard,
   updateStatus,
@@ -17,6 +19,7 @@ import {
 import { renderJobs, _resetJobsCentreForTesting } from '../components/jobs-centre.js';
 import { openJobsApp, showJobsView, _resetJobsAppForTesting } from '../components/jobs-app.js';
 import {
+  centerContext,
   isActionableEvent,
   resetCheckedEventsState,
   updateNotificationBadge,
@@ -64,7 +67,7 @@ describe('Mobile 2.0 Wave 2 — CSS craft, Light Mode 2.0 & OLED parity', () => 
     expect(jobsCss).toContain('body.phone-shell .jobsapp-done .jobsapp-sub');
     expect(jobsCss).toContain('max-width: none;');
     expect(jobsCss).toContain('white-space: normal;');
-    expect(jobsCss).toContain(':root body.theme-light .jobs-app-window');
+    expect(jobsCss).toContain(':root body.theme-light.phone-shell .jobs-app-window');
     expect(jobsCss).toContain(':root body.theme-oled:not(.theme-light) .jobs-app-window');
   });
 
@@ -72,6 +75,8 @@ describe('Mobile 2.0 Wave 2 — CSS craft, Light Mode 2.0 & OLED parity', () => 
     const notifCss = css('notif-lazy.css');
     expect(notifCss).toContain(':root body.phone-shell .ncs-table tbody tr');
     expect(notifCss).toContain(':root body.phone-shell .ncs-way-label');
+    expect(notifCss).toContain('flex-direction: column;');
+    expect(notifCss).toContain('white-space: normal;');
     expect(notifCss).toContain(
       ':root body.phone-shell .ncs #push-device-card .push-device .push-pause { min-width: 44px; min-height: 44px; }'
     );
@@ -209,7 +214,10 @@ describe('Mobile 2.0 Wave 2 — Home Appliance Cockpit', () => {
 
     // Every dynamic reading carries data-live for zero-CLS reload parity
     expect(document.querySelector('[data-phone-stat="storage"]').hasAttribute('data-live')).toBe(true);
-    expect(document.querySelector('[data-phone-bar="storage"]').hasAttribute('data-live')).toBe(true);
+    expect(document.querySelector('.phone-stat-storage .phone-bar-track').hasAttribute('data-live')).toBe(true);
+    expect(document.querySelector('.phone-stat-ram .phone-bar-track').hasAttribute('data-live')).toBe(true);
+    expect(document.querySelector('.phone-stat-reading').hasAttribute('data-live')).toBe(true);
+    expect(document.querySelector('.phone-stat-net-left').hasAttribute('data-live')).toBe(true);
     expect(document.querySelector('[data-phone-spark="cpu"]').hasAttribute('data-live')).toBe(true);
     expect(document.querySelector('[data-phone-stat="uptime"]').hasAttribute('data-live')).toBe(true);
 
@@ -281,6 +289,7 @@ describe('Mobile 2.0 Wave 2 — Home Appliance Cockpit', () => {
     expect(sheet.textContent).toContain('Move earlier');
     expect(sheet.textContent).toContain('Move later');
     expect(sheet.textContent).toContain('Unpin from Home');
+    expect(sheet.querySelector('[data-sheet-item="pin-unpin"]').classList.contains('destructive')).toBe(true);
 
     expect(mutatePhonePin('notes', 'unpin')).toBe(true);
     expect(JSON.parse(localStorage.getItem('kiboto_start_pinned_v1'))).toEqual(['photos', 'videos', 'docs']);
@@ -313,6 +322,7 @@ describe('Mobile 2.0 Wave 2 — Canvas JobsPhone & Calm Actionable Notifications
     const sheet = document.getElementById('mobile-bottom-sheet');
     expect(sheet.textContent).toContain('Mine');
     expect(sheet.textContent).toContain('Clear finished');
+    expect(sheet.querySelector('[data-sheet-item="jobs-clear-finished"]').classList.contains('destructive')).toBe(true);
     expect(win.classList.contains('is-more')).toBe(false);
     globalThis.kibotoUser = null;
   });
@@ -361,5 +371,120 @@ describe('Mobile 2.0 Wave 2 — Canvas JobsPhone & Calm Actionable Notifications
     const labels = box.querySelectorAll('.ncs-table .ncs-hit .ncs-way-label');
     expect(labels.length).toBeGreaterThan(0);
     globalThis.kibotoUser = null;
+  });
+});
+
+describe('Mobile 2.0 Wave 2 — Adversarial Review Regressions', () => {
+  const origRoutes = { ...ROUTES };
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    mountNavbar();
+    ROUTES.drives = vi.fn();
+    ROUTES.storage = vi.fn();
+    ROUTES.performance = vi.fn();
+    ROUTES.hardware = vi.fn();
+    ROUTES.overview = vi.fn();
+    ROUTES.photos = vi.fn();
+  });
+
+  afterEach(() => {
+    enablePhoneShell(false);
+    KibotoEventBus.emit('session:user', null);
+    resetCheckedEventsState();
+    Object.assign(ROUTES, origRoutes);
+    state.latestStats = null;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('sets topbar status tone to crit when status-summary items contain a critical item', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({
+      status: 'ok',
+      items: [{ kind: 'drive_failing', level: 'critical', subject: 'Bay 2', open: 'drives' }],
+    });
+    enablePhoneShell(true);
+    await refreshHealth(true);
+    expect(document.getElementById('phone-bar-status').dataset.tone).toBe('crit');
+  });
+
+  it('normalizes pin aliases, seeds when stored list only holds desktop IDs, and prevents unpinning the last pin', async () => {
+    // Desktop-only IDs stored: seeding preserves desktop IDs and allows reordering/unpinning Home defaults
+    localStorage.setItem('kiboto_start_pinned_v1', JSON.stringify(['fm', 'kib']));
+    enablePhoneShell(true);
+    expect(mutatePhonePin('videos', 'earlier')).toBe(true);
+    const afterSeed = JSON.parse(localStorage.getItem('kiboto_start_pinned_v1'));
+    expect(afterSeed).toContain('fm');
+    expect(afterSeed.indexOf('videos')).toBeLessThan(afterSeed.indexOf('photos'));
+
+    // Single remaining Home pin cannot be unpinned and omits Unpin from Home in sheet
+    localStorage.setItem('kiboto_start_pinned_v1', JSON.stringify(['photos']));
+    KibotoEventBus.emit('desktop-prefs:changed');
+    expect(mutatePhonePin('photos', 'unpin')).toBe(false);
+    expect(JSON.parse(localStorage.getItem('kiboto_start_pinned_v1'))).toEqual(['photos']);
+    await openPinnedCustomizeSheet('photos');
+    expect(document.querySelector('[data-sheet-item="pin-unpin"]')).toBeNull();
+  });
+
+  it('prevents sticky long-press tap swallow after release and avoids Android double-open on contextmenu', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem('kiboto_start_pinned_v1', JSON.stringify(['photos', 'notes']));
+    enablePhoneShell(true);
+    const tile = document.querySelector('.phone-pin-tile[data-app-id="photos"]');
+
+    tile.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    vi.advanceTimersByTime(500);
+    // Simulate Android firing contextmenu right after 500ms timer
+    const ctxEv = new Event('contextmenu', { bubbles: true, cancelable: true });
+    tile.dispatchEvent(ctxEv);
+    expect(ctxEv.defaultPrevented).toBe(true);
+
+    // Release over backdrop (no click on tile), wait 450ms -> next normal tap is NOT swallowed
+    tile.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    vi.advanceTimersByTime(450);
+    tile.click();
+    expect(ROUTES.photos).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides hardware-only bento cards for restricted family_view users and never falls back to overview', () => {
+    enablePhoneShell(true);
+    KibotoEventBus.emit('session:user', { username: 'kid', role_id: 'kid', scopes: ['shares:read'] });
+    expect(document.querySelector('#phone-shell .phone-bento-2').hidden).toBe(true);
+    expect(document.querySelector('#phone-shell .phone-stat-net').hidden).toBe(true);
+
+    // Clicking Storage or CPU must NOT fall back to overview
+    document.querySelector('.phone-stat-storage').click();
+    document.querySelector('.phone-stat-cpu').click();
+    expect(ROUTES.overview).not.toHaveBeenCalled();
+
+    // Even without user object, family_view stats omitting cpu/mem/net hide hardware cards
+    KibotoEventBus.emit('session:user', null);
+    updateStatus({ storage: { used: '1TB', total: '4TB', pct: 25 } });
+    expect(document.querySelector('#phone-shell .phone-bento-2').hidden).toBe(true);
+    expect(document.querySelector('#phone-shell .phone-stat-net').hidden).toBe(true);
+  });
+
+  it('scopes clearPhoneHeader(pageId) to the owning page and preserves sign-in actionable counts across badge updates', () => {
+    enablePhoneShell(true);
+    const page = document.createElement('div');
+    page.id = 'other-win';
+    page.className = 'os-window open';
+    page.style.display = 'flex';
+    document.body.appendChild(page);
+    setPhoneHeader({ pageId: 'other-win', title: 'Other Page' });
+    expect(document.getElementById('phone-page-title').textContent).toBe('Other Page');
+
+    // Clearing another pageId must not wipe other-win's header
+    clearPhoneHeader('jobs-app-window');
+    expect(document.getElementById('phone-page-title').textContent).toBe('Other Page');
+    clearPhoneHeader('other-win');
+    page.remove();
+
+    // Sign-in actionable count reported by Notification Center survives updateNotificationBadge()
+    state.latestStats = { events: [{ id: 'e1', level: 'warning', ts: 2000, title: 'Warm' }] };
+    centerContext.reportCounts({ total: 3, actionable: 3, signins: 2 });
+    updateNotificationBadge();
+    expect(document.getElementById('phone-alerts-badge').textContent).toBe('3');
   });
 });

@@ -427,8 +427,11 @@ body.phone-shell .phone-alerts-btn .ic {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  flex: 1;
   min-width: 0;
 }
+.phone-bento-2[hidden],
+.phone-stat-net[hidden] { display: none; }
 .phone-stat-net-val {
   font-size: var(--kb-fs-xs);
   white-space: nowrap;
