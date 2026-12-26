@@ -828,10 +828,10 @@ export function closeFilePreviewModal(opts = {}) {
         done = true;
         closingModal.remove();
       };
-      closingModal.addEventListener('transitionend', (e) => {
+      closingModal.addEventListener('animationend', (e) => {
         if (e.target === closingModal) finish();
       });
-      setTimeout(finish, 160);
+      setTimeout(finish, 180);
     }
   }
   if (_releaseFocus) {

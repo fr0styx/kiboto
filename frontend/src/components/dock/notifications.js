@@ -383,6 +383,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.stopPropagation();
       const panel = document.getElementById('notif-center-panel');
       if (panel) {
+        panel.classList.remove('is-open');
         panel.style.display = 'none';
         saveOpenWindowsState();
       }

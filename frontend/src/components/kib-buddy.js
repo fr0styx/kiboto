@@ -245,18 +245,26 @@ export function initKibBuddy(doc = document) {
   // Apply cached skin/season immediately for the active owner, then let account preferences supersede.
   applyLook(readCachedKibLook(), false);
 
-  let tapRaf = 0;
+  let tapRaf1 = 0;
+  let tapRaf2 = 0;
   btn.addEventListener('click', () => {
-    if (tapRaf) {
-      cancelAnimationFrame(tapRaf);
-      tapRaf = 0;
+    if (tapRaf1) {
+      cancelAnimationFrame(tapRaf1);
+      tapRaf1 = 0;
+    }
+    if (tapRaf2) {
+      cancelAnimationFrame(tapRaf2);
+      tapRaf2 = 0;
     }
     if (!prefersReducedMotion() && doc.body.dataset.performanceMode !== 'eco') {
       if (btn.classList.contains('is-tapped')) {
         btn.classList.remove('is-tapped');
-        tapRaf = requestAnimationFrame(() => {
-          tapRaf = 0;
-          btn.classList.add('is-tapped');
+        tapRaf1 = requestAnimationFrame(() => {
+          tapRaf1 = 0;
+          tapRaf2 = requestAnimationFrame(() => {
+            tapRaf2 = 0;
+            btn.classList.add('is-tapped');
+          });
         });
       } else {
         btn.classList.add('is-tapped');

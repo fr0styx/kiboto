@@ -569,16 +569,14 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
-@media (max-width: 1024px) and (pointer: coarse) and (orientation: portrait) and (prefers-reduced-motion: no-preference) {
-  .kb-start {
-    animation-name: kbStartSheet;
+@media (max-width: 1024px) and (pointer: coarse) and (orientation: portrait) {
+  .kb-start[hidden] {
+    transform: translate3d(0, 24px, 0);
   }
-}
-@keyframes kbStartSheet {
-  from {
-    transform: translateY(24px);
-  }
-  to {
-    transform: none;
+  @starting-style {
+    .kb-start:not([hidden]) {
+      opacity: 0;
+      transform: translate3d(0, 24px, 0);
+    }
   }
 }

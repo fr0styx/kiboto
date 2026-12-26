@@ -237,22 +237,25 @@ button.quicklook-zoom-pill:focus-visible { outline: 2px solid var(--focus-ring, 
   .iv-star, .iv-swatch, .iv-fav-btn { min-width: 40px; min-height: 40px; }
 }
 
-/* Crisp GPU-composited exit for QuickLook preview overlay */
+/* Crisp GPU-composited exit for QuickLook preview overlay (keyframes override forwards enter animation) */
+@keyframes quicklookFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes quicklookScaleOut {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.97); }
+}
 .quicklook-modal-overlay.is-closing {
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 140ms var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+  animation: quicklookFadeOut 140ms var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) forwards;
 }
 .quicklook-modal-overlay.is-closing .quicklook-modal {
-  opacity: 0;
-  transform: scale(0.97);
-  transition:
-    opacity 140ms var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    transform 140ms var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+  animation: quicklookScaleOut 140ms var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) forwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .quicklook-modal-overlay.is-closing,
   .quicklook-modal-overlay.is-closing .quicklook-modal {
-    transition: none;
+    animation: none;
   }
 }

@@ -212,7 +212,7 @@ describe('Modal HTML Formatting & Sanitization', () => {
     const { KibotoEventBus } = await import('../event-bus.js');
     vi.useFakeTimers();
     showConfirmToast('Kiboto was updated', 'Reload to use the new version.', () => {});
-    vi.advanceTimersByTime(20);
+    vi.advanceTimersByTime(40);
     const modal = document.getElementById('confirm-toast-modal');
     const backdrop = document.getElementById('confirm-toast-backdrop');
     expect(modal.classList.contains('open')).toBe(true);

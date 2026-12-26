@@ -136,6 +136,41 @@ describe('UX Wave 1 Pod B — Atomic theme switching', () => {
     expect(saved.trueBlack).toBe(true);
     expect(saved['--fg']).toBe('#ffffff');
   });
+
+  it('preserves custom --accent-rgb on documentElement on the fast lagoon dark path (tint=0)', () => {
+    applyLook({ theme: 'lagoon', mode: 'dark', tint: 0, accent: '#ff5500' }, document);
+    expect(document.documentElement.style.getPropertyValue('--accent-rgb').trim()).toMatch(/^\d+,\s*\d+,\s*\d+$/);
+  });
+
+  it('flushes deferred shell token persistence synchronously on pagehide', () => {
+    /** @type {Record<string, Array<() => void>>} */
+    const listeners = {};
+    const getCS = vi.fn(() => ({
+      getPropertyValue: (k) => (k === '--fg' ? '#e0f0f0' : ''),
+    }));
+    const fakeWin = {
+      matchMedia: () => ({ matches: true, addEventListener() {} }),
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: vi.fn(),
+      requestIdleCallback: () => 2,
+      cancelIdleCallback: vi.fn(),
+      addEventListener: (ev, fn) => {
+        (listeners[ev] ||= []).push(fn);
+      },
+      getComputedStyle: getCS,
+    };
+
+    applyLook({ theme: 'lagoon', mode: 'dark', trueBlack: true }, document, /** @type {any} */ (fakeWin));
+    expect(localStorage.getItem(SHELL_TOKENS_KEY)).toBeNull();
+    expect(listeners.pagehide?.length).toBe(1);
+
+    // Simulate reload before idle callback fires
+    listeners.pagehide[0]();
+    expect(getCS).toHaveBeenCalledTimes(1);
+    const saved = JSON.parse(localStorage.getItem(SHELL_TOKENS_KEY) || '{}');
+    expect(saved.trueBlack).toBe(true);
+    expect(saved['--fg']).toBe('#e0f0f0');
+  });
 });
 
 describe('UX Wave 1 Pod B — Live wallpaper drag pause & offscreen glow sprites', () => {
@@ -360,9 +395,32 @@ describe('UX Wave 1 Pod B — Static CSS GPU hygiene & unified motion invariants
     expect(readStyle('50-components.css')).toContain('dialog:not(.kb-sheet):modal');
     expect(readStyle('50-components.css')).toContain('@starting-style');
     expect(readStyle('30-users-lock-screen.css')).toContain('@media (prefers-reduced-motion: reduce)');
-    expect(readStyle('35-glass-context-menu.css')).toContain('allow-discrete');
-    expect(readStyle('notif-lazy.css')).toContain('@starting-style');
+    const ctxCss = readStyle('35-glass-context-menu.css');
+    const ctxBase = ctxCss.match(/\.desktop-context-menu\s*\{[^}]*\}/)?.[0] || '';
+    expect(ctxBase).toContain('opacity: 1;');
+    expect(ctxCss).toMatch(/#desktop-context-menu,\s*#widget-context-menu/);
+    expect(ctxCss).toContain('allow-discrete');
+
+    const toastCss = readStyle('18-toasts-dialogs.css');
+    const toastShow = toastCss.match(/\.top-toast-item\.show\s*\{[^}]*\}/)?.[0] || '';
+    expect(toastShow).toBeTruthy();
+    expect(toastShow).not.toContain('!important');
+
+    const notifCss = readStyle('notif-lazy.css');
+    expect(notifCss).toContain('@starting-style');
+    expect(notifCss).toContain('#notif-center-panel.ncx:is(.window-dragging, .window-resizing)');
+    expect(notifCss).not.toContain('allow-discrete');
+
+    const startCss = readStyle('start-lazy.css');
+    expect(startCss).not.toContain('kbStartSheet');
+    expect(startCss).toContain('translate3d(0, 24px, 0)');
+
+    expect(readStyle('03-performance-a11y.css')).toContain('.kib-buddy-art, .kib-buddy-art *');
     expect(readStyle('11-fans-smart.css')).toContain('allow-discrete');
-    expect(readStyle('90-image-viewer.css')).toContain('.quicklook-modal-overlay.is-closing');
+
+    const qlCss = readStyle('90-image-viewer.css');
+    expect(qlCss).toContain('@keyframes quicklookFadeOut');
+    expect(qlCss).toContain('@keyframes quicklookScaleOut');
+    expect(qlCss).toContain('.quicklook-modal-overlay.is-closing');
   });
 });

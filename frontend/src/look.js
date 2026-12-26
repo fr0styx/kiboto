@@ -83,6 +83,22 @@ let _switchRaf1 = 0;
 let _switchRaf2 = 0;
 let _persistRaf = 0;
 let _persistIdle = 0;
+/** @type {(() => void) | null} */
+let _pendingPersistFn = null;
+const _pagehideWins = new WeakSet();
+
+function _flushPendingPersist() {
+  const fn = _pendingPersistFn;
+  if (!fn) return;
+  _cancelPersistShellTokens(typeof window === 'undefined' ? null : window);
+  fn();
+}
+
+function _ensurePagehideFlush(win) {
+  if (!win || typeof win.addEventListener !== 'function' || _pagehideWins.has(win)) return;
+  _pagehideWins.add(win);
+  win.addEventListener('pagehide', _flushPendingPersist);
+}
 
 function _cancelSwitchRelease(win) {
   const cRaf = win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
@@ -118,6 +134,7 @@ function _scheduleReleaseThemeSwitch(seq, doc, win) {
 }
 
 function _cancelPersistShellTokens(win) {
+  _pendingPersistFn = null;
   if (_persistRaf) {
     const cRaf =
       win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
@@ -134,12 +151,15 @@ function _cancelPersistShellTokens(win) {
 function _schedulePersistShellTokens(seq, dark, isOled, doc, win) {
   _cancelPersistShellTokens(win);
   const run = () => {
+    _pendingPersistFn = null;
     _persistRaf = 0;
     _persistIdle = 0;
     if (seq !== _applySeq) return;
     _persistShellTokens(dark, isOled, doc, win);
   };
   if (typeof win?.requestIdleCallback === 'function') {
+    _pendingPersistFn = run;
+    _ensurePagehideFlush(win);
     if (typeof win.requestAnimationFrame === 'function') {
       _persistRaf = win.requestAnimationFrame(() => {
         _persistRaf = 0;
@@ -153,6 +173,8 @@ function _schedulePersistShellTokens(seq, dark, isOled, doc, win) {
   }
   const isJsdom = typeof win?.navigator?.userAgent === 'string' && /jsdom/i.test(win.navigator.userAgent);
   if (!isJsdom && typeof win?.requestAnimationFrame === 'function') {
+    _pendingPersistFn = run;
+    _ensurePagehideFlush(win);
     _persistRaf = win.requestAnimationFrame(() => {
       _persistRaf = 0;
       if (seq !== _applySeq) return;
@@ -382,36 +404,47 @@ export function applyLook(
     const seq = ++_applySeq;
     _cancelSwitchRelease(win);
     _cancelPersistShellTokens(win);
+    let releaseScheduled = false;
     doc?.documentElement?.classList?.add('kb-theme-switching');
-    for (const c of [...body.classList]) if (c.startsWith('kb-theme-')) body.classList.remove(c);
-    const collection = isCollection(l.theme);
-    body.classList.toggle('kb-collection', collection);
-    body.classList.add(`kb-theme-${l.theme}`);
-    const isOled = dark && l.trueBlack;
-    const deferLight = !dark && !isLightSheetLoaded(doc);
-    if (!deferLight) body.classList.toggle('theme-light', !dark);
-    body.classList.toggle('theme-oled', isOled);
-    body.classList.toggle('kb-tinted', l.tint > 0);
-    if (l.tint > 0) body.style.setProperty('--kb-tint', String(tintFactor(l)));
-    else body.style.removeProperty('--kb-tint');
-    const pending = [];
-    if (l.theme !== 'lagoon' || l.tint > 0) pending.push(SHEETS[l.theme]().catch(() => null));
-    if (collection) pending.push(import('./styles/collections-lazy.css').catch(() => null));
-    if (!dark) pending.push(ensureLightSheet(doc));
-    // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
-    paintAccent(l.accent, dark, doc);
-    if (pending.length) {
-      Promise.all(pending).then(() => {
-        if (seq !== _applySeq) return;
-        if (deferLight) body.classList.add('theme-light');
+    try {
+      for (const c of [...body.classList]) if (c.startsWith('kb-theme-')) body.classList.remove(c);
+      const collection = isCollection(l.theme);
+      body.classList.toggle('kb-collection', collection);
+      body.classList.add(`kb-theme-${l.theme}`);
+      const isOled = dark && l.trueBlack;
+      const deferLight = !dark && !isLightSheetLoaded(doc);
+      if (!deferLight) body.classList.toggle('theme-light', !dark);
+      body.classList.toggle('theme-oled', isOled);
+      body.classList.toggle('kb-tinted', l.tint > 0);
+      if (l.tint > 0) body.style.setProperty('--kb-tint', String(tintFactor(l)));
+      else body.style.removeProperty('--kb-tint');
+      const pending = [];
+      if (l.theme !== 'lagoon' || l.tint > 0) pending.push(SHEETS[l.theme]().catch(() => null));
+      if (collection) pending.push(import('./styles/collections-lazy.css').catch(() => null));
+      if (!dark) pending.push(ensureLightSheet(doc).catch(() => null));
+      // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
+      paintAccent(l.accent, dark, doc);
+      if (pending.length) {
+        releaseScheduled = true;
+        Promise.all(pending)
+          .then(() => {
+            if (seq !== _applySeq) return;
+            if (deferLight) body.classList.add('theme-light');
+            _clearPrebootTokens(doc, Boolean(l.accent));
+            _schedulePersistShellTokens(seq, dark, isOled, doc, win);
+            _scheduleReleaseThemeSwitch(seq, doc, win);
+          })
+          .catch(() => {
+            if (seq === _applySeq) doc?.documentElement?.classList?.remove('kb-theme-switching');
+          });
+      } else {
         _clearPrebootTokens(doc, Boolean(l.accent));
         _schedulePersistShellTokens(seq, dark, isOled, doc, win);
         _scheduleReleaseThemeSwitch(seq, doc, win);
-      });
-    } else {
-      _clearPrebootTokens(doc, false);
-      _schedulePersistShellTokens(seq, dark, isOled, doc, win);
-      _scheduleReleaseThemeSwitch(seq, doc, win);
+        releaseScheduled = true;
+      }
+    } finally {
+      if (!releaseScheduled) doc?.documentElement?.classList?.remove('kb-theme-switching');
     }
   } else {
     paintAccent(l.accent, dark, doc);

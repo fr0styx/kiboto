@@ -15,19 +15,17 @@
 /* the panel: a sheet along the right edge, its parts in a column, only the middle scrolls */
 #notif-center-panel.ncx {
   border-radius: 14px;
-  opacity: 0;
-  transform: translate3d(14px, 0, 0);
-  transition:
-    opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    transform var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    display var(--kb-dur-sheet, 200ms) allow-discrete;
-}
-#notif-center-panel.ncx.is-open {
   opacity: 1;
   transform: none;
+  transition:
+    opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+#notif-center-panel.ncx:is(.window-dragging, .window-resizing) {
+  transition: none;
 }
 @starting-style {
-  #notif-center-panel.ncx.is-open {
+  #notif-center-panel.ncx {
     opacity: 0;
     transform: translate3d(14px, 0, 0);
   }

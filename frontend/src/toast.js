@@ -211,7 +211,10 @@ function _openConfirmAnimated(backdrop, card, onShown) {
   if (typeof requestAnimationFrame === 'function' && !_reducedMotion()) {
     backdrop._openRaf1 = requestAnimationFrame(() => {
       backdrop._openRaf1 = 0;
-      reveal();
+      backdrop._openRaf2 = requestAnimationFrame(() => {
+        backdrop._openRaf2 = 0;
+        reveal();
+      });
     });
   } else {
     reveal();

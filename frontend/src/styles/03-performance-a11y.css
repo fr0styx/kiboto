@@ -92,7 +92,7 @@
 :root body.kb-window-interacting:is(#_, body) :is(#_, iframe, canvas, .xterm) {
   pointer-events: none;
 }
-:root body.kb-window-interacting:is(#_, body) :is(#_, .kb-live-layer, .kib-buddy-art *) {
+:root body.kb-window-interacting:is(#_, body) :is(#_, .kb-live-layer, .kib-buddy-art, .kib-buddy-art *) {
   animation-play-state: paused;
 }
 
