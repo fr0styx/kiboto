@@ -468,6 +468,7 @@ function unmountScrubRail() {
   const host = $('.phone-all-scrub-host');
   if (host) host.replaceChildren();
   _page?.classList.remove('has-scrub-rail');
+  $('.phone-all-home')?.classList.remove('has-scrub');
 }
 
 function mountScrubRail(compact, items) {
@@ -487,10 +488,11 @@ function mountScrubRail(compact, items) {
   rail.setAttribute('role', 'navigation');
   rail.setAttribute('aria-label', t('stm.ph_letters', 'Go to letter'));
   rail.innerHTML = String(
-    html`${present.map((l) => html`<button type="button" class="mp-scrub-letter" data-letter="${l}" tabindex="-1">${l}</button>`)}`
+    html`${present.map((l) => html`<span class="mp-scrub-letter" data-letter="${l}">${l}</span>`)}`
   );
   host.appendChild(rail);
   _page?.classList.add('has-scrub-rail');
+  $('.phone-all-home')?.classList.add('has-scrub');
   _stopScrubRail = attachTouchScrubRail(rail, {
     itemSelector: '.mp-scrub-letter',
     letterAttr: 'data-letter',
