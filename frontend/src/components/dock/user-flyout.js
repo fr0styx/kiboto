@@ -4,6 +4,8 @@
 import { lockScreen, mayPower, openAccount, openPeople, openPower, signOut, switchPerson } from './account-actions.js';
 import { html } from '../../html.js';
 import { getLanguage, setLanguage, t } from '../../i18n.js';
+import { openMobileSheet } from '../../mobile-sheet.js';
+import { currentUser } from '../../route-access.js';
 import { ROUTES } from '../../router.js';
 
 function syncFlyoutQuickControls(flyout) {
@@ -33,7 +35,159 @@ function syncFlyoutQuickControls(flyout) {
   }
 }
 
+function toggleLightDarkTheme() {
+  const isLight = document.body.classList.contains('theme-light');
+  import('../../look.js')
+    .then(({ applyLook, loadLook, saveLookToAccount, storeLook }) => {
+      const cur = loadLook();
+      const next = { ...cur, mode: isLight ? 'dark' : 'light' };
+      storeLook(next);
+      applyLook(next, document);
+      saveLookToAccount(next);
+    })
+    .catch(() => {});
+}
+
+function openPhoneUserSheet(anchorEl) {
+  const desktopFlyout = document.getElementById('user-profile-flyout');
+  if (desktopFlyout) desktopFlyout.style.display = 'none';
+
+  const resetTrigger = () => {
+    if (anchorEl) {
+      anchorEl.setAttribute('aria-expanded', 'false');
+      anchorEl.classList.remove('active');
+    }
+    const topbarPill = document.getElementById('topbar-user-pill');
+    if (topbarPill) {
+      topbarPill.setAttribute('aria-expanded', 'false');
+      topbarPill.classList.remove('active');
+    }
+  };
+
+  const sheetEl = document.getElementById('mobile-bottom-sheet');
+  if (sheetEl && sheetEl.dataset.phoneUserSheet === '1' && sheetEl.style.display !== 'none') {
+    const cancelBtn = /** @type {HTMLElement | null} */ (document.getElementById('sheet-cancel-btn'));
+    cancelBtn?.click();
+    resetTrigger();
+    return;
+  }
+
+  const user = currentUser();
+  const displayName =
+    user?.display_name ||
+    document.getElementById('topbar-user-display-name')?.textContent?.trim() ||
+    user?.username ||
+    t('dock.uf_admin', 'Administrator');
+  const username = user?.username ? `@${user.username}` : '';
+  const roleId = user?.role_id || user?.role || '';
+  const roleLabel = roleId ? t(`role.${roleId}`, roleId) : '';
+  const subtitle = [username, roleLabel].filter(Boolean).join(' · ');
+  const isLight = document.body.classList.contains('theme-light');
+  const desktopHw = document.getElementById('hw-drawer-btn');
+  const showHardware = Boolean(desktopHw && !desktopHw.hidden);
+
+  const run = (fn) => () => {
+    const el = document.getElementById('mobile-bottom-sheet');
+    if (el) delete el.dataset.phoneUserSheet;
+    resetTrigger();
+    fn();
+  };
+
+  /** @type {Array<any>} */
+  const items = [
+    {
+      id: 'account',
+      iconHref: '#i-shield',
+      label: t('account.title', 'My account'),
+      i18nKey: 'account.title',
+      onClick: run(openAccount),
+    },
+    {
+      id: 'appearance',
+      iconHref: '#i-screen',
+      label: t('mgmt.sidebar_appearance', 'Appearance'),
+      i18nKey: 'mgmt.sidebar_appearance',
+      subtitle: isLight ? t('look.mode_dark', 'Dark') : t('look.mode_light', 'Light'),
+      onClick: run(toggleLightDarkTheme),
+    },
+    {
+      id: 'lock',
+      iconHref: '#i-security-hub',
+      label: t('dock.uf_lock', 'Lock screen'),
+      i18nKey: 'dock.uf_lock',
+      onClick: run(lockScreen),
+    },
+    {
+      id: 'users',
+      iconHref: '#i-users',
+      label: t('dock.uf_people', 'People and permissions'),
+      i18nKey: 'dock.uf_people',
+      onClick: run(openPeople),
+    },
+  ];
+  if (showHardware) {
+    items.push({
+      id: 'hardware',
+      iconHref: '#i-fan',
+      label: t('hwd.open', 'Hardware'),
+      i18nKey: 'hwd.open',
+      onClick: run(() => {
+        const hwBtn = document.getElementById('hw-drawer-btn');
+        if (hwBtn && !hwBtn.hidden) hwBtn.click();
+        else ROUTES.hardware?.();
+      }),
+    });
+  }
+  if (mayPower()) {
+    items.push({
+      id: 'power',
+      iconHref: '#i-bolt',
+      label: t('pws.title', 'Restart or shut down'),
+      i18nKey: 'pws.title',
+      onClick: run(openPower),
+    });
+  }
+  items.push(
+    {
+      id: 'switch',
+      iconHref: '#i-sync',
+      label: t('dock.uf_switch', 'Switch person'),
+      i18nKey: 'dock.uf_switch',
+      onClick: run(switchPerson),
+    },
+    {
+      id: 'logout',
+      iconHref: '#i-globe',
+      label: t('mgmt.sec_logout', 'Sign out'),
+      i18nKey: 'mgmt.sec_logout',
+      destructive: true,
+      onClick: run(signOut),
+    }
+  );
+
+  if (anchorEl) {
+    anchorEl.setAttribute('aria-expanded', 'true');
+    anchorEl.classList.add('active');
+  }
+  openMobileSheet({
+    title: displayName,
+    subtitle,
+    items,
+    onCancel: () => {
+      const el = document.getElementById('mobile-bottom-sheet');
+      if (el) delete el.dataset.phoneUserSheet;
+      resetTrigger();
+    },
+  });
+  const mounted = document.getElementById('mobile-bottom-sheet');
+  if (mounted) mounted.dataset.phoneUserSheet = '1';
+}
+
 export function toggleUserProfileFlyout(anchorEl) {
+  if (document.body.classList.contains('phone-shell')) {
+    openPhoneUserSheet(anchorEl);
+    return;
+  }
   let flyout = document.getElementById('user-profile-flyout');
   if (!flyout) {
     flyout = document.createElement('div');

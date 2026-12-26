@@ -76,6 +76,33 @@ const TABS = () => [
 const TAB_ROUTES = { files: 'files', kib: 'ask', settings: 'overview' };
 let launcherView = 'home';
 
+const CONTAINER_ID_RE = /^[0-9a-f]{12}$/i;
+const KIB_BAR_MASCOT_HTML =
+  '<svg id="phone-bar-mascot" class="phone-bar-mascot" width="28" height="28" viewBox="2 3 60 60" fill="none" aria-hidden="true">' +
+  '<g transform="translate(2 2)" fill="var(--kib-nf-drop)">' +
+  '<path d="M19 7H45A13 13 0 0 1 58 20V38.5A2.5 2.5 0 0 1 55.5 41H8.5A2.5 2.5 0 0 1 6 38.5V20A13 13 0 0 1 19 7Z"/>' +
+  '<path d="M8.5 43.5H55.5A2.5 2.5 0 0 1 58 46V46A13 13 0 0 1 45 59H19A13 13 0 0 1 6 46V46A2.5 2.5 0 0 1 8.5 43.5Z"/>' +
+  '</g>' +
+  '<path d="M19 7H45A13 13 0 0 1 58 20V38.5A2.5 2.5 0 0 1 55.5 41H8.5A2.5 2.5 0 0 1 6 38.5V20A13 13 0 0 1 19 7Z" fill="var(--kib-nf-case)" stroke="var(--kib-nf-ink)" stroke-width="2.2" stroke-linejoin="round"/>' +
+  '<path d="M18 9.2 H46" stroke="var(--kib-nf-case-hi)" stroke-width="2.2" stroke-linecap="round"/>' +
+  '<path d="M8.5 43.5H55.5A2.5 2.5 0 0 1 58 46V46A13 13 0 0 1 45 59H19A13 13 0 0 1 6 46V46A2.5 2.5 0 0 1 8.5 43.5Z" fill="var(--kib-nf-case)" stroke="var(--kib-nf-ink)" stroke-width="2.2" stroke-linejoin="round"/>' +
+  '<path d="M19 14H45A6.5 6.5 0 0 1 51.5 20.5V28A6.5 6.5 0 0 1 45 34.5H19A6.5 6.5 0 0 1 12.5 28V20.5A6.5 6.5 0 0 1 19 14Z" fill="var(--kib-nf-visor)"/>' +
+  '<rect x="21.5" y="18.5" width="6.2" height="10.5" rx="3.1" fill="var(--kib-nf-eye)"/>' +
+  '<rect x="36.3" y="18.5" width="6.2" height="10.5" rx="3.1" fill="var(--kib-nf-eye)"/>' +
+  '<circle cx="48.8" cy="51.25" r="3.2" fill="var(--kib-nf-led)"/>' +
+  '</svg>';
+
+let _lastHost = '';
+let _lastBarStatusText = '';
+let _lastBarStatusTone = 'ok';
+
+/** Filters absent or raw 12-char hex container IDs so the Home topbar shows a clean hostname. */
+export function cleanHostLabel(raw) {
+  const s = String(raw || '').trim();
+  if (!s || CONTAINER_ID_RE.test(s)) return '';
+  return s;
+}
+
 function syncLauncherInert(launcher, view) {
   if (!launcher) return;
   for (const c of launcher.children) {
@@ -94,6 +121,7 @@ function showView(view) {
   launcher.dataset.view = launcherView;
   syncLauncherInert(launcher, launcherView);
   launcher.scrollTop = 0;
+  document.body.classList.remove('phone-bar-scrolled');
   syncBarTitle(launcherView);
 }
 
@@ -102,9 +130,38 @@ function tabLabelFor(id) {
   return found ? found[1] : t('phone.home', 'Home');
 }
 
+function homeTitleText() {
+  return _lastHost || tabLabelFor('home');
+}
+
+function syncBarStatus(tabId = launcherView) {
+  const wrap = document.getElementById('phone-bar-status');
+  if (!wrap) return;
+  const show = tabId === 'home' && Boolean(_lastBarStatusText);
+  wrap.hidden = !show;
+  if (!show) return;
+  wrap.dataset.tone = _lastBarStatusTone || 'ok';
+  const txt = wrap.querySelector('.phone-bar-status-text');
+  if (txt && txt.textContent !== _lastBarStatusText) txt.textContent = _lastBarStatusText;
+}
+
 function syncBarTitle(tabId = launcherView) {
   const el = document.getElementById('phone-bar-title');
-  if (el) el.textContent = tabLabelFor(tabId);
+  const mascot = document.getElementById('phone-bar-mascot');
+  const isHome = tabId === 'home';
+  if (el) {
+    el.textContent = isHome ? homeTitleText() : tabLabelFor(tabId);
+    el.classList.toggle('is-editorial', tabId === 'all');
+  }
+  if (mascot) mascot.hidden = !isHome;
+  syncBarStatus(tabId);
+}
+
+function updateHost(raw) {
+  const clean = cleanHostLabel(raw);
+  if (!clean || clean === _lastHost) return;
+  _lastHost = clean;
+  if (launcherView === 'home') syncBarTitle('home');
 }
 
 let loadingTimer = 0;
@@ -280,6 +337,9 @@ export function pageTitleFor(page) {
     return page.querySelector('#management-header-title-text')?.textContent?.trim() || t('mgmt.title', 'Settings');
   }
   if (page.matches('.file-manager-window')) {
+    if (page.classList.contains('fm-at-home-win')) {
+      return page.querySelector('.fm-title-main')?.textContent?.trim() || t('mgmt.sidebar_files', 'Files');
+    }
     // the window's title says "Files — Holidays"; the phone's bar says the folder alone, no dash
     const folder = page
       .querySelector('.fm-title-folder')
@@ -317,15 +377,38 @@ function activeHeaderOverride(page) {
   return _headerOverride;
 }
 
+/** True when the active view sits at the root of one of the 5 bottom tabs (no Back button). */
+export function isRootTabPage(page) {
+  if (!page) return true;
+  const override = activeHeaderOverride(page);
+  if (override?.onBack) return false;
+  if (page.matches?.('.file-manager-window')) {
+    if (page.classList.contains('fm-at-home-win')) return true;
+    const folder = page
+      .querySelector('.fm-title-folder')
+      ?.textContent?.replace(/^\s*—\s*/, '')
+      .trim();
+    return !folder;
+  }
+  if (page.id === 'kib-window') return true;
+  if (page.id === 'management-window') return true;
+  return false;
+}
+
 function renderPhoneHeader(page = topPage()) {
   const titleEl = document.getElementById('phone-page-title');
   const backBtn = document.getElementById('phone-back');
   const actionBtn = document.getElementById('phone-header-action');
   const hasPage = Boolean(page);
   const override = hasPage ? activeHeaderOverride(page) : null;
+  const isRoot = !hasPage || isRootTabPage(page);
+  if (document.body.classList.contains('phone-root-tab') !== isRoot) {
+    document.body.classList.toggle('phone-root-tab', isRoot);
+  }
+  const showBack = hasPage && !isRoot;
 
   if (backBtn) {
-    if (backBtn.hidden !== !hasPage) backBtn.hidden = !hasPage;
+    if (backBtn.hidden !== !showBack) backBtn.hidden = !showBack;
     const backSpan = backBtn.querySelector('.phone-back-label');
     const backText = (override && override.backLabel) || t('setup.back', 'Back');
     if (backSpan && backSpan.textContent !== backText) backSpan.textContent = backText;
@@ -867,6 +950,7 @@ function fmtRate(bytes) {
 
 export function updateStatus(stats, root = document) {
   if (!stats) return;
+  updateHost(stats.system?.hostname ?? stats.hostname);
   const set = (key, text) => {
     const el = root.querySelector(`[data-phone-stat="${key}"]`);
     if (el && text != null) el.textContent = text;
@@ -898,9 +982,21 @@ export async function refreshHealth(force = false, root = document) {
   healthAt = Date.now();
   try {
     const [ov, summary] = await Promise.all([overview(), api.get('/api/system/status-summary')]);
+    updateHost(summary?.hostname ?? summary?.host_name);
+    const sentence = ov.statusSentence(summary);
+    _lastBarStatusText = sentence || '';
+    const st = String(summary?.status || summary?.level || '').toLowerCase();
+    const itemCount = Array.isArray(summary?.items) ? summary.items.length : 0;
+    _lastBarStatusTone =
+      st === 'crit' || st === 'critical' || st === 'error'
+        ? 'crit'
+        : st === 'warn' || st === 'warning' || st === 'attention' || itemCount > 0
+          ? 'warn'
+          : 'ok';
+    syncBarStatus();
     box.innerHTML = ov.statusHtml(summary);
     box.hidden = false;
-    announceChange('phone-health', ov.statusSentence(summary));
+    announceChange('phone-health', sentence);
     return summary;
   } catch {
     box.hidden = true;
@@ -1006,12 +1102,26 @@ function mountTopAppBar(shell) {
 
   const brand = nav.querySelector('.suite-brand');
   if (brand && !brand.querySelector('#phone-bar-title')) {
+    if (!brand.querySelector('#phone-bar-mascot')) {
+      brand.insertAdjacentHTML('beforeend', KIB_BAR_MASCOT_HTML);
+    }
+    const textWrap = document.createElement('span');
+    textWrap.id = 'phone-bar-brand-text';
+    textWrap.className = 'phone-bar-brand-text';
     const barTitle = document.createElement('span');
     barTitle.id = 'phone-bar-title';
     barTitle.className = 'phone-bar-title';
     barTitle.dataset.i18n = 'phone.home';
-    barTitle.textContent = tabLabelFor(launcherView);
-    brand.appendChild(barTitle);
+    barTitle.textContent = homeTitleText();
+    const barStatus = document.createElement('span');
+    barStatus.id = 'phone-bar-status';
+    barStatus.className = 'phone-bar-status';
+    barStatus.hidden = true;
+    barStatus.innerHTML =
+      '<span class="phone-bar-dot" aria-hidden="true"></span><span class="phone-bar-status-text"></span>';
+    textWrap.append(barTitle, barStatus);
+    brand.appendChild(textWrap);
+    syncBarStatus();
   }
 
   if (!document.getElementById('phone-back')) {
@@ -1092,7 +1202,10 @@ function mountTopAppBar(shell) {
 function unmountTopAppBar() {
   _navAbort?.abort();
   _navAbort = null;
+  document.getElementById('phone-bar-mascot')?.remove();
+  document.getElementById('phone-bar-brand-text')?.remove();
   document.getElementById('phone-bar-title')?.remove();
+  document.getElementById('phone-bar-status')?.remove();
   document.getElementById('phone-alerts-btn')?.remove();
   document.getElementById('phone-header-action')?.remove();
   document.getElementById('phone-back')?.remove();
@@ -1185,7 +1298,10 @@ export function enablePhoneShell(on) {
     _unsubEdgeSwipe = null;
     unwatch?.();
     unwatch = null;
-    document.body.classList.remove('phone-page-open', 'phone-own-tabs');
+    _lastHost = '';
+    _lastBarStatusText = '';
+    _lastBarStatusTone = 'ok';
+    document.body.classList.remove('phone-page-open', 'phone-root-tab', 'phone-bar-scrolled', 'phone-own-tabs');
     window.removeEventListener('popstate', onPhoneBack);
     backEntry = false;
     ignorePop = false;
@@ -1204,7 +1320,15 @@ export function enablePhoneShell(on) {
   ensureLoadingShell(shell);
   document.body.appendChild(shell);
   mountTopAppBar(shell);
-  syncLauncherInert(shell.querySelector('#phone-launcher'), 'home');
+  const launcherEl = shell.querySelector('#phone-launcher');
+  syncLauncherInert(launcherEl, 'home');
+  launcherEl?.addEventListener(
+    'scroll',
+    () => {
+      document.body.classList.toggle('phone-bar-scrolled', launcherEl.scrollTop > 4);
+    },
+    { passive: true }
+  );
   holdHealthRoom();
   followTopBar(document.querySelector('.suite-navbar'));
   import('./session.js').then((m) => hideUnusable(shell, m.getCurrentUser())).catch(() => {});

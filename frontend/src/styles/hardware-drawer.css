@@ -69,7 +69,7 @@
   color: var(--kb-text-strong);
 }
 .hwd-tab[aria-selected='true'] {
-  background: var(--lt-b-1f3337ff);
+  background: var(--lt-b-1f3337ff, var(--kb-glaze-12));
   color: var(--ok2);
   box-shadow: var(--kb-elev-1, 0 2px 6px rgba(0, 0, 0, 0.4));
 }

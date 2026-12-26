@@ -375,7 +375,7 @@ describe('Wave 3: 5-Tab IA, Retired 20-Tile Settings, Upgraded Home & Persistent
   });
 });
 
-describe('Wave 3: User Flyout Mobile Quick-Actions (Language, Theme Light/Dark, Hardware)', () => {
+describe('Wave 3 / Mobile 2.0: User Profile Bottom Sheet Quick-Actions (Theme Light/Dark, Hardware)', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     document.body.className = 'phone-shell';
@@ -390,7 +390,7 @@ describe('Wave 3: User Flyout Mobile Quick-Actions (Language, Theme Light/Dark, 
     vi.restoreAllMocks();
   });
 
-  it('syncs language switcher with #suite-lang-select, toggles Light/Dark mode, and opens Hardware panel', async () => {
+  it('opens unified swipeable bottom sheet on phone-shell, toggles Light/Dark mode, and opens Hardware panel', async () => {
     mountFullNavbar();
     document.body.classList.add('phone-shell');
     const hwClick = vi.fn();
@@ -399,27 +399,20 @@ describe('Wave 3: User Flyout Mobile Quick-Actions (Language, Theme Light/Dark, 
     const pill = document.getElementById('topbar-user-pill');
     toggleUserProfileFlyout(pill);
 
-    const flyout = document.getElementById('user-profile-flyout');
-    expect(flyout).not.toBeNull();
-    expect(flyout.style.top).toBe('56px');
-    expect(flyout.style.right).toBe('8px');
+    // Phone shell uses unified #mobile-bottom-sheet instead of desktop #user-profile-flyout
+    expect(document.getElementById('user-profile-flyout')).toBeNull();
+    const sheet = document.getElementById('mobile-bottom-sheet');
+    expect(sheet).not.toBeNull();
+    expect(sheet.style.display).toBe('flex');
 
-    // Language switcher syncs #suite-lang-select
-    const uflLang = /** @type {HTMLSelectElement} */ (flyout.querySelector('#ufl-lang-select'));
-    expect(uflLang).not.toBeNull();
-    uflLang.value = 'de';
-    uflLang.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(/** @type {HTMLSelectElement} */ (document.getElementById('suite-lang-select')).value).toBe('de');
-
-    // Theme Light/Dark toggle flips body.theme-light
+    // Appearance item toggles Light/Dark mode
     expect(document.body.classList.contains('theme-light')).toBe(false);
-    flyout.querySelector('#btn-flyout-theme').click();
+    /** @type {HTMLElement} */ (sheet.querySelector('[data-sheet-item="appearance"]')).click();
     await vi.waitFor(() => expect(document.body.classList.contains('theme-light')).toBe(true));
 
-    // Reopen flyout -> toggle back to Dark + click Hardware shortcut
+    // Reopen sheet -> click Hardware shortcut
     toggleUserProfileFlyout(pill);
-    expect(flyout.querySelector('#ufl-theme-label').textContent).toBeTruthy();
-    flyout.querySelector('#btn-flyout-hardware').click();
+    /** @type {HTMLElement} */ (sheet.querySelector('[data-sheet-item="hardware"]')).click();
     expect(hwClick).toHaveBeenCalledTimes(1);
   });
 });
@@ -444,9 +437,10 @@ describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & 
     const dhCss = fs.readFileSync('frontend/src/styles/drive-health-lazy.css', 'utf8');
     const fmCss = fs.readFileSync('frontend/src/styles/26-file-explorer-folder.css', 'utf8');
 
-    // No hardcoded white chrome in 56-phone.css
+    // No hardcoded white chrome or translucent bleed-through in 56-phone.css
     expect(phoneCss).not.toContain('rgba(255, 255, 255, 0.96)');
-    expect(phoneCss).toContain('rgba(var(--role-n0-rgb), 0.92)');
+    expect(phoneCss).not.toContain('rgba(var(--role-n0-rgb), 0.92)');
+    expect(phoneCss).toContain('var(--role-n0)');
     expect(phoneCss).toContain('var(--kb-stroke-1)');
 
     // Eager first-paint Light Mode 2.0 surface hierarchy + Lagoon active pill in 56-phone.css (zero reload CLS)
@@ -686,19 +680,16 @@ describe('Wave 3 Review Hardening: Non-admin Kib tab, stale header pageId guard,
     expect(flyout.querySelector('#btn-flyout-lock [data-i18n="dock.uf_lock"]')).not.toBeNull();
     expect(flyout.querySelector('#btn-flyout-logout [data-i18n="mgmt.sec_logout"]')).not.toBeNull();
 
-    // Phone mode: quick controls unhide and #ufl-lang-select change stops propagation to document
-    toggleUserProfileFlyout(pill); // close
+    // Phone mode: opens unified bottom sheet and hides desktop flyout + missing Hardware item
+    toggleUserProfileFlyout(pill); // close desktop flyout
     document.body.classList.add('phone-shell');
-    toggleUserProfileFlyout(pill); // reopen
-    expect(/** @type {HTMLElement} */ (flyout.querySelector('.ufl-phone-quick')).hidden).toBe(false);
-
-    const docChange = vi.fn();
-    document.addEventListener('change', docChange);
-    const uflLang = /** @type {HTMLSelectElement} */ (flyout.querySelector('#ufl-lang-select'));
-    uflLang.value = 'fr';
-    uflLang.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(docChange).not.toHaveBeenCalled();
-    document.removeEventListener('change', docChange);
+    toggleUserProfileFlyout(pill); // open phone sheet
+    expect(flyout.style.display).toBe('none');
+    const sheet = document.getElementById('mobile-bottom-sheet');
+    expect(sheet).not.toBeNull();
+    expect(sheet.querySelector('[data-sheet-item="hardware"]')).toBeNull();
+    expect(sheet.querySelector('[data-sheet-item="lock"] [data-i18n="dock.uf_lock"]')).not.toBeNull();
+    expect(sheet.querySelector('[data-sheet-item="logout"] [data-i18n="mgmt.sec_logout"]')).not.toBeNull();
 
     // syncShellDataset updates dataset.shell cleanly without phone-shell.js loaded
     const origMM = window.matchMedia;

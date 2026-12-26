@@ -85,9 +85,13 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
 
   const onDown = (e) => {
     if (e.button !== undefined && e.button !== 0) return;
-    if (!list.length && e.target instanceof Element) {
-      if (e.target.closest(INTERACTIVE)) return;
-      for (let el = e.target; el; el = el === sheetEl ? null : el.parentElement) {
+    const targetEl = e.target instanceof Element ? e.target : null;
+    const curEl = e.currentTarget instanceof Element ? e.currentTarget : null;
+    const checkInteractive =
+      !list.length || curEl === sheetEl || Boolean(curEl?.matches?.('.sheet-content, .mp-overflow-list'));
+    if (targetEl) {
+      if (checkInteractive && targetEl.closest(INTERACTIVE)) return;
+      for (let el = targetEl; el; el = el === sheetEl ? null : el.parentElement) {
         if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight + 1) return;
       }
     }
@@ -355,17 +359,37 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
   };
   s._onKeyDown = onKeyDown;
 
+  const SVG_NS = 'http://www.w3.org/2000/svg';
   items.forEach((item, idx) => {
     const btn = /** @type {HTMLButtonElement} */ (
       mk('button', `sheet-action-item${item.destructive ? ' destructive' : ''}`)
     );
     btn.type = 'button';
     btn.dataset.index = String(idx);
-    btn.append(
-      mk('span', 'sheet-action-icon', item.icon || '•'),
-      mk('span', 'sheet-action-label', item.label || ''),
-      mk('span', 'sheet-action-arrow', '›')
-    );
+    if (item.id) btn.dataset.sheetItem = String(item.id);
+    const iconWrap = mk('span', 'sheet-action-icon');
+    iconWrap.setAttribute('aria-hidden', 'true');
+    if (item.iconHref) {
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', 'ic');
+      svg.setAttribute('aria-hidden', 'true');
+      const use = document.createElementNS(SVG_NS, 'use');
+      use.setAttribute('href', item.iconHref);
+      svg.appendChild(use);
+      iconWrap.appendChild(svg);
+    } else {
+      iconWrap.textContent = item.icon || '•';
+    }
+    const labelEl = mk('span', 'sheet-action-label', item.label || '');
+    if (item.i18nKey) labelEl.dataset.i18n = item.i18nKey;
+    const middle = item.subtitle
+      ? (() => {
+          const textWrap = mk('span', 'sheet-action-text');
+          textWrap.append(labelEl, mk('span', 'sheet-action-sub', item.subtitle));
+          return textWrap;
+        })()
+      : labelEl;
+    btn.append(iconWrap, middle, mk('span', 'sheet-action-arrow', '›'));
     btn.onclick = () => {
       cleanup();
       item.onClick?.();
@@ -374,8 +398,10 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
   });
 
   s._detachSwipe?.();
-  s._detachSwipe = attachSheetSwipe(sheet, onCancelClick, { handles: [handleBar, headerBar], backdrop });
+  s._detachSwipe = attachSheetSwipe(sheet, onCancelClick, { handles: [handleBar, headerBar, content], backdrop });
   backdrop.onclick = onCancelClick;
   cancelBtn.onclick = onCancelClick;
   document.addEventListener('keydown', onKeyDown);
 }
+
+export const openMobileSheet = showBottomSheet;

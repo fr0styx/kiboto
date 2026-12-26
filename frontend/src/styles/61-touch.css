@@ -124,7 +124,7 @@
   border-radius: 50%;
   background: var(--card);
   color: var(--kb-text-strong);
-  font-size: 20px;
+  font-size: var(--kb-fs-heading, 1.25rem);
   font-weight: 700;
   line-height: 1;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--bg) 75%, transparent);
@@ -231,12 +231,17 @@
   flex: 1 1 auto;
   min-width: 0;
   text-align: center;
-  font-size: 16px;
-  font-weight: 700;
+  font-size: var(--kb-fs-title, 1rem);
+  font-weight: 800;
   color: var(--fg);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+body.phone-shell.phone-root-tab .phone-page-title {
+  text-align: left;
+  font-size: var(--kb-fs-heading, 1.25rem);
+  letter-spacing: -0.025em;
 }
 .phone-page-title[hidden],
 .phone-back[hidden],
@@ -248,10 +253,10 @@ body.phone-shell .suite-navbar > .phone-back {
   min-height: 44px;
   min-width: 44px;
   max-width: 128px;
-  padding: 0 12px 0 8px;
-  border-radius: 12px;
-  background: var(--kb-glaze-6);
-  border: 1px solid var(--kb-line-12);
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--kb-line-8);
   white-space: nowrap;
 }
 body.phone-shell .phone-back-label {
@@ -262,9 +267,9 @@ body.phone-shell .phone-back-label {
   min-height: 44px;
   min-width: 44px;
   padding: 0 12px;
-  border-radius: 12px;
-  border: 1px solid var(--kb-line-12);
-  background: var(--kb-glaze-8);
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-8);
+  background: var(--card);
   color: var(--lt-ink-brand, var(--brand));
   font: inherit;
   font-size: var(--kb-fs-sm);
@@ -272,9 +277,16 @@ body.phone-shell .phone-back-label {
   cursor: pointer;
 }
 body.phone-page-open .suite-navbar .suite-brand,
-body.phone-page-open .suite-navbar #topbar-jobs-btn,
-body.phone-page-open .suite-navbar #phone-alerts-btn {
+body.phone-page-open .suite-navbar #topbar-jobs-btn {
   display: none;
+}
+body.phone-page-open:not(.phone-root-tab) .suite-navbar #phone-alerts-btn,
+body.phone-page-open:not(.phone-root-tab) .suite-navbar #topbar-user-pill {
+  display: none;
+}
+body.phone-page-open:not(.phone-root-tab) .suite-navbar .suite-telemetry-pills {
+  min-width: 44px;
+  justify-content: flex-end;
 }
 
 /* Mobile quick actions inside the user profile flyout */
@@ -357,7 +369,7 @@ body.phone-shell .ufl-phone-quick {
 body.phone-page-open .phone-alerts-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body.phone-page-open .phone-alerts-close { display: none; }
 .phone-alerts-head h2 { margin: 0; font-size: var(--kb-fs-lg, 18px); }
-.phone-alerts-close { min-width: 44px; min-height: 44px; border: none; background: none; color: var(--fg); font-size: 24px; }
+.phone-alerts-close { min-width: 44px; min-height: 44px; border: none; background: none; color: var(--fg); font-size: var(--kb-fs-display, 1.5rem); }
 .phone-alerts-log { align-self: flex-start; }
 
 .phone-tile,
@@ -431,6 +443,15 @@ body.phone-page-open .phone-alerts-close { display: none; }
   box-shadow: var(--kb-elev-1);
 }
 :root body.theme-light.phone-shell .suite-navbar > .phone-back,
+:root body.theme-light.phone-shell .phone-header-action {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  box-shadow: var(--kb-elev-1);
+  color: var(--role-n11);
+}
+:root body.theme-light.phone-shell .phone-header-action {
+  color: var(--role-primary-text);
+}
 :root body.theme-light.phone-shell .ufl-lang-select {
   background: var(--role-n2);
   border-color: var(--kb-stroke-2);
@@ -530,9 +551,31 @@ body.phone-shell.kb-keyboard-open .kib-window,
 body.phone-shell.kb-keyboard-open .terminal-window,
 body.phone-shell.kb-keyboard-open .editor-window,
 body.phone-shell.kb-keyboard-open .notes-window,
-body.phone-shell.kb-keyboard-open .docs-window {
+body.phone-shell.kb-keyboard-open .docs-window,
+body.phone-shell.kb-keyboard-open #vm-console-window,
+body.phone-shell.kb-keyboard-open .vm-rdp-window,
+body.phone-shell.kb-keyboard-open #containers-manager-window {
   bottom: var(--kb-kb-h, 0px);
   max-height: calc(var(--kb-vvh, 100dvh) - 52px - var(--sat));
+}
+body.phone-shell.kb-keyboard-open dialog.hs-dialog,
+body.phone-shell.kb-keyboard-open dialog.bxv-dialog,
+body.phone-shell.kb-keyboard-open dialog.dt-dialog {
+  max-height: calc(var(--kb-vvh, 100dvh) - var(--sat) - 16px);
+}
+
+/* Shared fullscreen media/preview overlay on phone (reclaims Top Bar & Bottom Tabs) */
+body.phone-shell .kb-phone-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 10070;
+  background: var(--c-bg);
+  height: var(--kb-vvh, 100dvh);
+  width: 100%;
+}
+body.phone-shell.kb-phone-fs-open .suite-navbar,
+body.phone-shell.kb-phone-fs-open .phone-tabs {
+  display: none;
 }
 body.phone-shell.kb-keyboard-open .kibc-bottom,
 body.phone-shell.kb-keyboard-open .tm-touch-keys {
@@ -547,7 +590,7 @@ body.phone-shell.kb-keyboard-open dialog.kb-sheet {
 
 /* Landscape notch & home-indicator safe-area padding (Wave 4) */
 body.phone-shell .suite-navbar {
-  padding-inline: calc(8px + var(--sal)) calc(8px + var(--sar));
+  padding-inline: calc(14px + var(--sal)) calc(14px + var(--sar));
 }
 body.phone-shell .phone-tabs {
   padding-inline: var(--sal) var(--sar);
