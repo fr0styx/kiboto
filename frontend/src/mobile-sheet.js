@@ -325,7 +325,7 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
       };
       s._onHideEnd = onHideEnd;
       sheet.addEventListener('transitionend', onHideEnd);
-      s._hide = setTimeout(hide, 220);
+      s._hide = setTimeout(hide, 200);
     }
     document.removeEventListener('keydown', onKeyDown);
     s._onKeyDown = null;
