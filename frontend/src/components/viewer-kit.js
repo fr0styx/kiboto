@@ -241,6 +241,23 @@ export function attachGestures(el, { get, onSwipe, onPinch }) {
   const pts = new Map();
   let start = null;
   let pinchStart = null;
+  let pinchRaf = 0;
+  let pinchDirty = false;
+  const cancelPinchRaf = () => {
+    if (pinchRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pinchRaf);
+    pinchRaf = 0;
+  };
+  const applyPinch = () => {
+    pinchRaf = 0;
+    if (!pinchDirty || pts.size !== 2 || !pinchStart || pinchStart.d <= 0) {
+      pinchDirty = false;
+      return;
+    }
+    pinchDirty = false;
+    const [a, b] = [...pts.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    onPinch(Math.max(0.5, Math.min(10, (pinchStart.zoom * d) / pinchStart.d)), (a.x + b.x) / 2, (a.y + b.y) / 2);
+  };
   const down = (e) => {
     if (e.pointerType === 'mouse') return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -255,13 +272,21 @@ export function attachGestures(el, { get, onSwipe, onPinch }) {
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2 && pinchStart && pinchStart.d > 0) {
-      const [a, b] = [...pts.values()];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      onPinch(Math.max(0.5, Math.min(10, (pinchStart.zoom * d) / pinchStart.d)), (a.x + b.x) / 2, (a.y + b.y) / 2);
+      pinchDirty = true;
+      if (pinchRaf) return;
+      if (typeof requestAnimationFrame === 'function') pinchRaf = requestAnimationFrame(applyPinch);
+      else applyPinch();
     }
   };
   const up = (e) => {
     if (!pts.has(e.pointerId)) return;
+    if (pinchDirty) {
+      cancelPinchRaf();
+      if (e.type !== 'pointercancel') applyPinch();
+      else pinchDirty = false;
+    } else {
+      cancelPinchRaf();
+    }
     pts.delete(e.pointerId);
     if (pts.size < 2) pinchStart = null;
     if (start && pts.size === 0) {
@@ -278,6 +303,11 @@ export function attachGestures(el, { get, onSwipe, onPinch }) {
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
   return () => {
+    cancelPinchRaf();
+    pinchDirty = false;
+    pts.clear();
+    start = null;
+    pinchStart = null;
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('pointermove', move);
     el.removeEventListener('pointerup', up);

@@ -21,12 +21,21 @@ export function watchSideScroll(row) {
   // a row of buttons carries the arrow as one of its items; anything else (a wide table in a box)
   // gets it laid over its top corner
   if (!String(getComputedStyle(row).display).includes('flex')) row.dataset.moreBlock = '1';
+  let sayRaf = 0;
+  let stopped = false;
   const say = () => {
+    sayRaf = 0;
+    if (stopped) return;
     const more = sidesWithMore(row);
     if (row.dataset.more !== more) row.dataset.more = more;
   };
-  row.addEventListener('scroll', say, { passive: true });
-  const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(say);
+  const scheduleSay = () => {
+    if (sayRaf || stopped) return;
+    if (typeof requestAnimationFrame === 'function') sayRaf = requestAnimationFrame(say);
+    else say();
+  };
+  row.addEventListener('scroll', scheduleSay, { passive: true });
+  const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleSay);
   // the row and each thing in it: a button shown by a switch elsewhere on the page changes size,
   // and with it how much there is to scroll, without anything changing in the row itself
   const follow = () => {
@@ -47,7 +56,10 @@ export function watchSideScroll(row) {
   });
   say();
   return () => {
-    row.removeEventListener('scroll', say);
+    stopped = true;
+    if (sayRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(sayRaf);
+    sayRaf = 0;
+    row.removeEventListener('scroll', scheduleSay);
     sized?.disconnect();
     changed.disconnect();
     delete row.dataset.sideWatch;

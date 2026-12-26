@@ -549,36 +549,31 @@ function wire(panel, ctx) {
 /** A phone: a card dragged left shows Snooze and Done; let go past half of them and it stays open. */
 export function wireSwipe(panel) {
   let start = null;
+  let moveRaf = 0;
   const OPEN = -152;
-  panel.addEventListener('pointerdown', (ev) => {
-    const card = /** @type {HTMLElement | null} */ (
-      /** @type {HTMLElement} */ (ev.target).closest('.ncx-card-wrap > .ncx-card')
-    );
-    if (!card || /** @type {HTMLElement} */ (ev.target).closest('button')) return;
-    start = {
-      card,
-      x: ev.clientX,
-      y: ev.clientY,
-      base: card.parentElement?.classList.contains('is-open') ? OPEN : 0,
-      dx: 0,
-    };
-  });
-  panel.addEventListener('pointermove', (ev) => {
+  const cancelMoveRaf = () => {
+    if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
+    moveRaf = 0;
+  };
+  const applySwipeFrame = () => {
+    moveRaf = 0;
     if (!start) return;
-    const dx = ev.clientX - start.x;
-    if (Math.abs(ev.clientY - start.y) > Math.abs(dx) && !start.dx) {
-      start = null; // a scroll
-      return;
-    }
-    start.dx = dx;
-    start.card.parentElement?.classList.add('is-dragging'); // shows Snooze and Done underneath
-    start.card.style.transform = `translateX(${Math.min(0, Math.max(OPEN, start.base + dx))}px)`;
-  });
-  const end = () => {
+    const x = Math.round(Math.min(0, Math.max(OPEN, start.base + start.dx)));
+    start.card.style.transform = `translate3d(${x}px, 0, 0)`;
+  };
+  const end = (ev) => {
     if (!start) return;
-    const { card, base, dx } = start;
+    cancelMoveRaf();
+    const { card, base, dx, pointerId, captured } = start;
     start = null;
-    const open = base + dx < OPEN / 2;
+    window.removeEventListener('blur', end);
+    if (captured && pointerId !== undefined) {
+      try {
+        card.releasePointerCapture?.(pointerId);
+      } catch (_) {}
+    }
+    const cancelled = ev?.type === 'pointercancel' || ev?.type === 'blur';
+    const open = cancelled ? base < OPEN / 2 : base + dx < OPEN / 2;
     card.style.transform = '';
     card.parentElement?.classList.remove('is-dragging');
     card.parentElement?.classList.toggle('is-open', open);
@@ -586,6 +581,46 @@ export function wireSwipe(panel) {
       /** @type {HTMLElement} */ (b).tabIndex = open ? 0 : -1;
     });
   };
+  panel.addEventListener('pointerdown', (ev) => {
+    const card = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement} */ (ev.target).closest('.ncx-card-wrap > .ncx-card')
+    );
+    if (!card || /** @type {HTMLElement} */ (ev.target).closest('button')) return;
+    cancelMoveRaf();
+    start = {
+      card,
+      x: ev.clientX,
+      y: ev.clientY,
+      base: card.parentElement?.classList.contains('is-open') ? OPEN : 0,
+      dx: 0,
+      pointerId: ev.pointerId,
+      captured: false,
+    };
+    window.addEventListener('blur', end);
+  });
+  panel.addEventListener('pointermove', (ev) => {
+    if (!start) return;
+    if (start.pointerId !== undefined && ev.pointerId !== undefined && ev.pointerId !== start.pointerId) return;
+    const dx = ev.clientX - start.x;
+    if (Math.abs(ev.clientY - start.y) > Math.abs(dx) && !start.dx) {
+      cancelMoveRaf();
+      window.removeEventListener('blur', end);
+      start = null; // a scroll
+      return;
+    }
+    start.dx = dx;
+    if (!start.captured && Math.abs(dx) > 4 && start.pointerId !== undefined) {
+      start.captured = true;
+      try {
+        start.card.setPointerCapture?.(start.pointerId);
+      } catch (_) {}
+    }
+    start.card.parentElement?.classList.add('is-dragging'); // shows Snooze and Done underneath
+    if (moveRaf) return;
+    if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(applySwipeFrame);
+    else applySwipeFrame();
+  });
   panel.addEventListener('pointerup', end);
   panel.addEventListener('pointercancel', end);
+  panel.addEventListener('lostpointercapture', end);
 }

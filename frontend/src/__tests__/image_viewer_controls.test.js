@@ -113,13 +113,17 @@ describe('gestures on the picture', () => {
     expect(h.onDoubleTap).toHaveBeenCalledWith(101, 100);
   });
 
-  it('drags a zoomed picture only as far as it goes', () => {
+  const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+  it('drags a zoomed picture only as far as it goes', async () => {
     const { el, h, view } = setup(2);
     el.dispatchEvent(pointer('pointerdown', 500, 300, { kind: 'mouse' }));
     expect(el.classList.contains('is-grabbing')).toBe(true);
     el.dispatchEvent(pointer('pointermove', 450, 280, { kind: 'mouse' }));
+    await nextFrame();
     expect(view()).toEqual({ zoom: 2, panX: -50, panY: -20 });
     el.dispatchEvent(pointer('pointermove', -5000, 300, { kind: 'mouse' }));
+    await nextFrame();
     expect(view().panX).toBe(-500);
     el.dispatchEvent(pointer('pointermove', 0, 0, { kind: 'mouse', id: 9 })); // another pointer: ignored
     el.dispatchEvent(pointer('pointerup', -5000, 300, { kind: 'mouse' }));
@@ -127,16 +131,18 @@ describe('gestures on the picture', () => {
     expect(h.onSwipe).not.toHaveBeenCalled();
   });
 
-  it('a pinch zooms around the fingers; the finger left carries on panning', () => {
+  it('a pinch zooms around the fingers; the finger left carries on panning', async () => {
     const { el, h, view, off } = setup();
     el.getBoundingClientRect = () => /** @type {DOMRect} */ ({ left: 0, top: 0, width: 1000, height: 600 });
     el.dispatchEvent(pointer('pointerdown', 400, 300, { id: 1 }));
     el.dispatchEvent(pointer('pointerdown', 600, 300, { id: 2 }));
     el.dispatchEvent(pointer('pointermove', 300, 300, { id: 1 }));
     el.dispatchEvent(pointer('pointermove', 700, 300, { id: 2 }));
+    await nextFrame();
     expect(view().zoom).toBeCloseTo(2, 6);
     el.dispatchEvent(pointer('pointerup', 700, 300, { id: 2 }));
     el.dispatchEvent(pointer('pointermove', 350, 300, { id: 1 }));
+    await nextFrame();
     expect(view().panX).toBeCloseTo(50, 6);
     el.dispatchEvent(pointer('pointerup', 350, 300, { id: 1 }));
     expect(h.onSwipe).not.toHaveBeenCalled();

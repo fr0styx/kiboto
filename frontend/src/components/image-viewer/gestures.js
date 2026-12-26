@@ -22,10 +22,45 @@ export function attachPictureGestures(el, h) {
   /** @type {null | {d: number, mx: number, my: number, view: View}} */
   let pinch = null;
   let lastTap = { t: 0, x: 0, y: 0 };
+  let moveRaf = 0;
+  let moveDirty = false;
+  /** @type {{cx: number, cy: number} | null} */
+  let cachedCentre = null;
 
   const centre = () => {
     const r = el.getBoundingClientRect();
     return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+  };
+  const cancelMoveRaf = () => {
+    if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
+    moveRaf = 0;
+  };
+  const applyMove = () => {
+    moveRaf = 0;
+    if (!moveDirty) return;
+    moveDirty = false;
+    if (pinch && pts.size >= 2 && pinch.d > 0) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const { cx, cy } = cachedCentre || centre();
+      const box = h.box();
+      // zoom around where the fingers started, then follow the fingers as they move together
+      const z = zoomAt(pinch.view, d / pinch.d, pinch.mx - cx, pinch.my - cy, box);
+      h.setView(clampPan({ zoom: z.zoom, panX: z.panX + (mx - pinch.mx), panY: z.panY + (my - pinch.my) }, box));
+      return;
+    }
+    if (one && one.pan) {
+      const p = pts.get(one.id);
+      if (!p) return;
+      h.setView(
+        clampPan(
+          { zoom: one.view.zoom, panX: one.view.panX + (p.x - one.x), panY: one.view.panY + (p.y - one.y) },
+          h.box()
+        )
+      );
+    }
   };
   const startOne = (/** @type {PointerEvent} */ e) => {
     const view = h.view();
@@ -45,6 +80,7 @@ export function attachPictureGestures(el, h) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 1) {
+      cachedCentre = centre();
       startOne(e);
       if (one && (one.pan || one.touch)) {
         try {
@@ -55,6 +91,11 @@ export function attachPictureGestures(el, h) {
       }
       if (one && one.pan) el.classList.add('is-grabbing');
     } else if (pts.size === 2 && e.pointerType !== 'mouse') {
+      if (moveDirty) {
+        cancelMoveRaf();
+        applyMove();
+      }
+      cachedCentre = centre();
       const [a, b] = [...pts.values()];
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, view: h.view() };
       one = null;
@@ -64,30 +105,22 @@ export function attachPictureGestures(el, h) {
   const move = (/** @type {PointerEvent} */ e) => {
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch && pts.size >= 2 && pinch.d > 0) {
-      const [a, b] = [...pts.values()];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2;
-      const { cx, cy } = centre();
-      const box = h.box();
-      // zoom around where the fingers started, then follow the fingers as they move together
-      const z = zoomAt(pinch.view, d / pinch.d, pinch.mx - cx, pinch.my - cy, box);
-      h.setView(clampPan({ zoom: z.zoom, panX: z.panX + (mx - pinch.mx), panY: z.panY + (my - pinch.my) }, box));
-      return;
-    }
-    if (one && one.pan && e.pointerId === one.id) {
-      h.setView(
-        clampPan(
-          { zoom: one.view.zoom, panX: one.view.panX + (e.clientX - one.x), panY: one.view.panY + (e.clientY - one.y) },
-          h.box()
-        )
-      );
-    }
+    if (!(pinch && pts.size >= 2 && pinch.d > 0) && !(one && one.pan && e.pointerId === one.id)) return;
+    moveDirty = true;
+    if (moveRaf) return;
+    if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(applyMove);
+    else applyMove();
   };
 
   const up = (/** @type {PointerEvent} */ e) => {
     if (!pts.has(e.pointerId)) return;
+    if (moveDirty) {
+      cancelMoveRaf();
+      if (e.type !== 'pointercancel') applyMove();
+      else moveDirty = false;
+    } else {
+      cancelMoveRaf();
+    }
     pts.delete(e.pointerId);
     el.classList.remove('is-grabbing');
     if (pinch) {
@@ -98,10 +131,12 @@ export function attachPictureGestures(el, h) {
         const view = h.view();
         one = { x: p.x, y: p.y, t: Date.now(), view, pan: canPan(view, h.box()), touch: true, id };
       }
+      if (pts.size === 0) cachedCentre = null;
       return;
     }
     if (!one || e.pointerId !== one.id || e.type === 'pointercancel') {
       one = null;
+      if (pts.size === 0) cachedCentre = null;
       return;
     }
     const dx = e.clientX - one.x;
@@ -109,6 +144,7 @@ export function attachPictureGestures(el, h) {
     const dt = Date.now() - one.t;
     const s = one;
     one = null;
+    cachedCentre = null;
     if (!s.touch) return;
     if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && dt < 300) {
       const now = Date.now();
@@ -130,6 +166,12 @@ export function attachPictureGestures(el, h) {
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
   return () => {
+    cancelMoveRaf();
+    moveDirty = false;
+    pts.clear();
+    one = null;
+    pinch = null;
+    cachedCentre = null;
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('pointermove', move);
     el.removeEventListener('pointerup', up);

@@ -44,21 +44,122 @@ export function insideHorizontalScroller(target) {
   return false;
 }
 
+const SWIPE_LAYER_SELECTOR =
+  '#hw-drawer.open, dialog[open], .smart-modal-backdrop.open, .os-window.open:not(.window-minimized), .file-manager-window.open:not(.window-minimized), #management-window.open, #notif-center-panel.open, #containers-manager-window.open, #phone-alerts-page.open';
+const SWIPE_SPRING_EASE = 'transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1)';
+const SWIPE_COMMIT_EASE = 'transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1)';
+const SWIPE_SETTLE_FALLBACK_MS = 260;
+
+function reducedMotion() {
+  return Boolean(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+}
+
+/** Finds the top swipeable phone layer for interactive edge-swipe visual feedback. */
+function resolveSwipeTarget(/** @type {Element | null} */ eventTarget) {
+  const closest = /** @type {HTMLElement | null} */ (eventTarget?.closest?.(SWIPE_LAYER_SELECTOR) || null);
+  if (closest) return closest;
+  let best = /** @type {HTMLElement | null} */ (null);
+  let bestZ = -1;
+  document.querySelectorAll(SWIPE_LAYER_SELECTOR).forEach((node) => {
+    const el = /** @type {HTMLElement} */ (node);
+    const st = window.getComputedStyle?.(el);
+    if (st && (st.display === 'none' || st.visibility === 'hidden')) return;
+    const z = parseInt(st?.zIndex || '0', 10) || 0;
+    if (z >= bestZ) {
+      bestZ = z;
+      best = el;
+    }
+  });
+  return best;
+}
+
 /**
- * Installs iOS left-edge swipe-back on document. Returns an unsubscribe function.
- * @param {{ canBack: () => boolean, onBack: () => void }} handlers
+ * Installs iOS left-edge swipe-back on document with 60fps interactive translate3d drag feedback.
+ * Returns an unsubscribe function.
+ * @param {{ canBack: () => boolean, onBack: () => void, getTarget?: () => HTMLElement | null }} handlers
  * @returns {() => void}
  */
-export function installEdgeSwipeBack({ canBack, onBack }) {
+export function installEdgeSwipeBack({ canBack, onBack, getTarget }) {
   const ctrl = new AbortController();
   const { signal } = ctrl;
-  /** @type {{ id: number | undefined, x: number, y: number } | null} */
+  /** @type {{ id: number | undefined, x: number, y: number, target: HTMLElement | null, visualActive: boolean, pendingDx: number } | null} */
   let track = null;
+  let dragRaf = 0;
+  /** @type {(() => void) | null} */
+  let activeSettleCleanup = null;
+
+  const cancelDragRaf = () => {
+    if (dragRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dragRaf);
+    dragRaf = 0;
+  };
+
+  const clearInlineStyles = (/** @type {HTMLElement | null} */ el) => {
+    if (!el) return;
+    el.style.transition = '';
+    el.style.transform = '';
+    el.style.willChange = '';
+    el.removeAttribute('data-kb-edge-swiping');
+  };
+
+  const settleTarget = (
+    /** @type {HTMLElement | null} */ el,
+    /** @type {'spring' | 'commit' | 'immediate'} */ mode
+  ) => {
+    activeSettleCleanup?.();
+    activeSettleCleanup = null;
+    if (!el) return;
+    if (mode === 'immediate' || reducedMotion()) {
+      clearInlineStyles(el);
+      return;
+    }
+    let done = false;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let fallbackTimer = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      el.removeEventListener('transitionend', onEnd);
+      clearInlineStyles(el);
+      if (activeSettleCleanup === finish) activeSettleCleanup = null;
+    };
+    const onEnd = (/** @type {TransitionEvent} */ ev) => {
+      if (ev.target === el && (!ev.propertyName || ev.propertyName === 'transform')) finish();
+    };
+    activeSettleCleanup = finish;
+    el.addEventListener('transitionend', onEnd);
+    fallbackTimer = setTimeout(finish, SWIPE_SETTLE_FALLBACK_MS);
+    el.style.transition = mode === 'commit' ? SWIPE_COMMIT_EASE : SWIPE_SPRING_EASE;
+    el.style.transform = mode === 'commit' ? 'translate3d(100%, 0, 0)' : 'translate3d(0px, 0, 0)';
+  };
+
+  const applyDragFrame = () => {
+    dragRaf = 0;
+    if (!track || !track.target || reducedMotion()) return;
+    const dx = Math.max(0, Math.round(track.pendingDx));
+    if (!track.visualActive) {
+      track.visualActive = true;
+      track.target.setAttribute('data-kb-edge-swiping', '');
+      track.target.style.willChange = 'transform';
+      track.target.style.transition = 'none';
+    }
+    track.target.style.transform = `translate3d(${dx}px, 0, 0)`;
+  };
+
+  const abortTrack = (/** @type {'spring' | 'immediate'} */ mode = 'spring') => {
+    cancelDragRaf();
+    const cur = track;
+    track = null;
+    if (cur?.visualActive && cur.target) settleTarget(cur.target, mode);
+  };
 
   document.addEventListener(
     'pointerdown',
     (e) => {
-      track = null;
+      abortTrack('immediate');
       if (e.isPrimary === false) return;
       if (!document.body.classList.contains('phone-shell')) return;
       if (e.button !== undefined && e.button !== 0) return;
@@ -76,7 +177,8 @@ export function installEdgeSwipeBack({ canBack, onBack }) {
         return;
       }
       if (insideHorizontalScroller(tEl)) return;
-      track = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      const target = typeof getTarget === 'function' ? getTarget() : resolveSwipeTarget(tEl);
+      track = { id: e.pointerId, x: e.clientX, y: e.clientY, target, visualActive: false, pendingDx: 0 };
     },
     { passive: true, signal }
   );
@@ -87,7 +189,24 @@ export function installEdgeSwipeBack({ canBack, onBack }) {
       if (!track || (track.id !== undefined && e.pointerId !== track.id)) return;
       const dx = e.clientX - track.x;
       const dy = e.clientY - track.y;
-      if (Math.abs(dy) > 20 && Math.abs(dx) <= 2 * Math.abs(dy)) track = null;
+      if (Math.abs(dy) > 20 && Math.abs(dx) <= 2 * Math.abs(dy)) {
+        abortTrack('spring');
+        return;
+      }
+      if (!track.target || reducedMotion()) return;
+      if (dx > 6 && (track.visualActive || Math.abs(dx) > Math.abs(dy))) {
+        track.pendingDx = dx;
+        if (!dragRaf) {
+          if (typeof requestAnimationFrame === 'function') dragRaf = requestAnimationFrame(applyDragFrame);
+          else applyDragFrame();
+        }
+      } else if (track.visualActive && dx <= 0) {
+        track.pendingDx = 0;
+        if (!dragRaf) {
+          if (typeof requestAnimationFrame === 'function') dragRaf = requestAnimationFrame(applyDragFrame);
+          else applyDragFrame();
+        }
+      }
     },
     { passive: true, signal }
   );
@@ -96,11 +215,16 @@ export function installEdgeSwipeBack({ canBack, onBack }) {
     'pointerup',
     (e) => {
       if (!track || (track.id !== undefined && e.pointerId !== track.id)) return;
-      const dx = e.clientX - track.x;
-      const dy = e.clientY - track.y;
+      cancelDragRaf();
+      const cur = track;
+      const dx = e.clientX - cur.x;
+      const dy = e.clientY - cur.y;
       track = null;
       if (dx > EDGE_SWIPE_MIN_DX && Math.abs(dx) > 2 * Math.abs(dy)) {
+        if (cur.visualActive && cur.target) settleTarget(cur.target, 'commit');
         onBack();
+      } else if (cur.visualActive && cur.target) {
+        settleTarget(cur.target, 'spring');
       }
     },
     { passive: true, signal }
@@ -109,13 +233,23 @@ export function installEdgeSwipeBack({ canBack, onBack }) {
   document.addEventListener(
     'pointercancel',
     () => {
-      track = null;
+      abortTrack('spring');
+    },
+    { passive: true, signal }
+  );
+
+  window.addEventListener(
+    'blur',
+    () => {
+      abortTrack('immediate');
     },
     { passive: true, signal }
   );
 
   return () => {
-    track = null;
+    abortTrack('immediate');
+    activeSettleCleanup?.();
+    activeSettleCleanup = null;
     ctrl.abort();
   };
 }

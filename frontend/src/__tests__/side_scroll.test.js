@@ -26,21 +26,25 @@ describe('a row that scrolls sideways', () => {
     expect(sidesWithMore(row(700, 400, 300))).toBe('start'); // at the end
   });
 
-  it('marks the row, and keeps the mark current while it scrolls', () => {
+  it('marks the row, and keeps the mark current while it scrolls', async () => {
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
     const el = row(700, 400);
     const stop = watchSideScroll(el);
     expect(el.dataset.more).toBe('end');
     el.scrollLeft = 120;
     el.dispatchEvent(new Event('scroll'));
+    await nextFrame();
     expect(el.dataset.more).toBe('both');
     el.scrollLeft = 300;
     el.dispatchEvent(new Event('scroll'));
+    await nextFrame();
     expect(el.dataset.more).toBe('start');
     expect(watchSideScroll(el)()).toBeUndefined(); // watched once: a second call changes nothing
     stop();
     expect(el.dataset.more).toBeUndefined();
     el.scrollLeft = 0;
     el.dispatchEvent(new Event('scroll'));
+    await nextFrame();
     expect(el.dataset.more).toBeUndefined(); // no longer watched
     expect(watchSideScroll(null)()).toBeUndefined();
   });

@@ -134,14 +134,20 @@ function stateNote(/** @type {any} */ res) {
  *   setOrder: (items: TPhoto[], i: number) => void}} ctx
  */
 export async function openTimeline(ctx) {
+  /** @type {Array<() => void>} */
+  const teardowns = [];
   const panel = createPanel(
     ctx.body,
     t('iv.timeline_title', 'Timeline: {folder}', { folder: ctx.folder.split('/').pop() || ctx.folder }),
     {
-      onClose: ctx.onClose,
+      onClose: () => {
+        while (teardowns.length) teardowns.pop()?.();
+        ctx.onClose?.();
+      },
       cls: 'iv-timeline',
     }
   );
+  /** @type {any} */ (panel)._teardowns = teardowns;
   panel.content.innerHTML = statusHtml(t('iv.tl_loading', 'Sorting photos by date…'));
   let res;
   try {
@@ -233,8 +239,42 @@ function drawTimeline(/** @type {any} */ panel, /** @type {any} */ ctx, /** @typ
     cols = 0;
     draw();
   };
-  scroller.addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true });
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => draw()).observe(scroller);
+  let drawRaf = 0;
+  const scheduleDraw = () => {
+    if (drawRaf || panel.closed) return;
+    const run = () => {
+      drawRaf = 0;
+      if (!panel.closed) draw();
+    };
+    if (typeof requestAnimationFrame === 'function') drawRaf = requestAnimationFrame(run);
+    else run();
+  };
+  scroller.addEventListener('scroll', scheduleDraw, { passive: true });
+  /** @type {ResizeObserver | null} */
+  let ro = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    let lastW = scroller.clientWidth || 0;
+    let lastH = scroller.clientHeight || 0;
+    ro = new ResizeObserver(() => {
+      if (panel.closed) {
+        ro?.disconnect();
+        return;
+      }
+      const w = scroller.clientWidth || 0;
+      const h = scroller.clientHeight || 0;
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
+      scheduleDraw();
+    });
+    ro.observe(scroller);
+  }
+  panel._teardowns?.push(() => {
+    if (drawRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(drawRaf);
+    drawRaf = 0;
+    ro?.disconnect();
+    ro = null;
+  });
   canvas.addEventListener('click', (e) => {
     const cell = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('.iv-tl-cell'));
     if (!cell) return;

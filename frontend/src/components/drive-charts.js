@@ -249,11 +249,34 @@ function attachReadout(svg, points, map, fmt, readout) {
     });
     return best;
   };
-  svg.addEventListener('pointermove', (e) => {
-    const box = svg.getBoundingClientRect();
+  let moveRaf = 0;
+  let pendingX = 0;
+  /** @type {DOMRect | null} */
+  let cachedBox = null;
+  const applyHover = () => {
+    moveRaf = 0;
+    if (!svg.isConnected) return;
+    const box = cachedBox && cachedBox.width ? cachedBox : svg.getBoundingClientRect();
     if (!box.width) return;
     const vb = svg.viewBox.baseVal;
-    show(nearest(((e.clientX - box.left) / box.width) * (vb ? vb.width : box.width)));
+    const idx = nearest(((pendingX - box.left) / box.width) * (vb ? vb.width : box.width));
+    if (idx !== at) show(idx);
+  };
+  svg.addEventListener('pointerenter', () => {
+    cachedBox = svg.getBoundingClientRect();
+  });
+  svg.addEventListener('pointerleave', () => {
+    cachedBox = null;
+    if (moveRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(moveRaf);
+      moveRaf = 0;
+    }
+  });
+  svg.addEventListener('pointermove', (e) => {
+    pendingX = e.clientX;
+    if (moveRaf) return;
+    if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(applyHover);
+    else applyHover();
   });
   svg.addEventListener('keydown', (e) => {
     const moves = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: points.length - 1 };

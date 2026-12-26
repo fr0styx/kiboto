@@ -13,7 +13,7 @@
 const START_PX = 6;
 const PINNED = '[data-nav="pinned"] .kb-start-tile';
 
-/** @type {null | {tile: HTMLElement, panel: HTMLElement, x: number, y: number, moving: boolean, to: number, from: number, end: () => void}} */
+/** @type {null | {tile: HTMLElement, panel: HTMLElement, x: number, y: number, moving: boolean, to: number, from: number, rtl: boolean, tiles: HTMLElement[], rects: Array<{left: number, right: number, top: number, bottom: number}>, rafId: number, pendingX: number, pendingY: number, hasPending: boolean, end: () => void}} */
 let _drag = null;
 
 /** Whether a tile is being dragged now. */
@@ -53,17 +53,31 @@ export function dropTarget(tiles, x, y, rtl = false) {
   return best;
 }
 
+/** Drop target using pre-cached tile rects (avoids per-move layout thrashing). */
+function cachedDropTarget(tiles, rects, x, y, rtl = false) {
+  let best = null;
+  let bestD = Infinity;
+  for (let i = 0; i < tiles.length; i++) {
+    const r = rects[i];
+    const inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    const d = inside ? -1 : Math.hypot(x - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2);
+    if (d < bestD) {
+      bestD = d;
+      best = { tile: tiles[i], idx: i, after: rtl ? x < (r.left + r.right) / 2 : x > (r.left + r.right) / 2 };
+    }
+  }
+  return best;
+}
+
 /** The place the dragged tile goes to for the pointer at (x, y), and the marker beside its target. */
 function track(x, y) {
   if (!_drag) return;
-  const { panel, tile, from } = _drag;
-  const tiles = tilesOf(panel);
-  const rtl = getComputedStyle(tile).direction === 'rtl';
-  const hit = dropTarget(tiles, x, y, rtl);
+  const { panel, tile, from, tiles, rects, rtl } = _drag;
+  const hit = cachedDropTarget(tiles, rects, x, y, rtl);
   clearMarks(panel);
   _drag.to = from;
   if (!hit || hit.tile === tile) return;
-  let to = tiles.indexOf(hit.tile) + (hit.after ? 1 : 0);
+  let to = hit.idx + (hit.after ? 1 : 0);
   if (from < to) to -= 1;
   _drag.to = to;
   if (to !== from) hit.tile.classList.add(hit.after ? 'kb-start-drop-after' : 'kb-start-drop-before');
@@ -82,7 +96,20 @@ export function wireReorder(panel, hooks) {
     if (e.pointerType !== 'mouse' || e.button !== 0 || _drag) return;
     const tile = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest?.(PINNED));
     if (!tile) return;
-    const from = tilesOf(panel).indexOf(tile);
+    const tiles = tilesOf(panel);
+    const from = tiles.indexOf(tile);
+    const rects = tiles.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    });
+    const rtl = getComputedStyle(tile).direction === 'rtl';
+    const flushMove = () => {
+      if (!_drag) return;
+      _drag.rafId = 0;
+      if (!_drag.hasPending) return;
+      _drag.hasPending = false;
+      track(_drag.pendingX, _drag.pendingY);
+    };
     const move = (/** @type {PointerEvent} */ m) => {
       if (!_drag) return;
       if (!_drag.moving) {
@@ -92,11 +119,23 @@ export function wireReorder(panel, hooks) {
         panel.classList.add('kb-start-drag-on');
       }
       m.preventDefault(); // no text selection while dragging
-      track(m.clientX, m.clientY);
+      _drag.pendingX = m.clientX;
+      _drag.pendingY = m.clientY;
+      _drag.hasPending = true;
+      if (_drag.rafId) return;
+      if (typeof requestAnimationFrame === 'function') {
+        _drag.rafId = requestAnimationFrame(flushMove);
+      } else {
+        flushMove();
+      }
     };
     const up = (/** @type {PointerEvent} */ u) => {
       const was = _drag;
       if (!was) return;
+      if (was.rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(was.rafId);
+        was.rafId = 0;
+      }
       if (was.moving) track(u.clientX, u.clientY);
       const { moving, to } = was;
       was.end();
@@ -120,6 +159,10 @@ export function wireReorder(panel, hooks) {
     };
     const cancel = () => _drag?.end();
     const end = () => {
+      if (_drag?.rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(_drag.rafId);
+        _drag.rafId = 0;
+      }
       tile.classList.remove('kb-start-dragging');
       panel.classList.remove('kb-start-drag-on');
       clearMarks(panel);
@@ -130,7 +173,23 @@ export function wireReorder(panel, hooks) {
       window.removeEventListener('blur', cancel);
       _drag = null;
     };
-    _drag = { tile, panel, x: e.clientX, y: e.clientY, moving: false, to: from, from, end };
+    _drag = {
+      tile,
+      panel,
+      x: e.clientX,
+      y: e.clientY,
+      moving: false,
+      to: from,
+      from,
+      rtl,
+      tiles,
+      rects,
+      rafId: 0,
+      pendingX: e.clientX,
+      pendingY: e.clientY,
+      hasPending: false,
+      end,
+    };
     document.addEventListener('pointermove', move, true);
     document.addEventListener('pointerup', up, true);
     document.addEventListener('pointercancel', cancel, true);

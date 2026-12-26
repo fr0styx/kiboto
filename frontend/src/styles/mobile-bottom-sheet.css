@@ -49,24 +49,24 @@ body.theme-light .mobile-sheet-backdrop,
   padding: 8px calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal));
   overscroll-behavior: contain;
   opacity: 0;
-  transform: translateY(100%);
+  transform: translate3d(0, 100%, 0);
   transition: transform 190ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 190ms ease-out;
   will-change: transform;
   contain: layout style paint;
 }
 .mobile-bottom-sheet.open:not([data-closing]) {
   opacity: 1;
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
 }
 @starting-style {
   .mobile-bottom-sheet.open:not([data-closing]) {
     opacity: 0;
-    transform: translateY(100%);
+    transform: translate3d(0, 100%, 0);
   }
 }
 .mobile-bottom-sheet[data-closing] {
   opacity: 0;
-  transform: translateY(100%);
+  transform: translate3d(0, 100%, 0);
 }
 
 .sheet-handle-bar {

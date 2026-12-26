@@ -87,10 +87,36 @@ export const kbZoomPlugin = {
     const pointers = new Map();
     let drag = null;
     let pinch = null;
+    let cachedLeft = /** @type {number | null} */ (null);
+    let moveRaf = 0;
+    let moveDirty = false;
+    let lastDragX = 0;
 
-    const local = (e) => {
+    const local = (e, useCached = false) => {
+      if (useCached && cachedLeft !== null) return e.clientX - cachedLeft;
       const r = canvas.getBoundingClientRect();
       return e.clientX - r.left;
+    };
+    const cancelMoveRaf = () => {
+      if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
+      moveRaf = 0;
+    };
+    const applyMove = () => {
+      moveRaf = 0;
+      if (!moveDirty) return;
+      moveDirty = false;
+      if (pinch && pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.abs(a - b) || 1;
+        zoomAround(chart, pinch.dist / dist, pinch.mid);
+        pinch.dist = dist;
+      } else if (drag) {
+        const dx = lastDragX - drag.x;
+        if (!drag.moved && Math.abs(dx) < PAN_THRESHOLD_PX) return;
+        drag.moved = true;
+        panBy(chart, -dx * pointsPerPixel(chart));
+        drag.x = lastDragX;
+      }
     };
     const onWheel = (e) => {
       if (opts().enabled === false) return;
@@ -103,10 +129,20 @@ export const kbZoomPlugin = {
     };
     const onDown = (e) => {
       if (opts().enabled === false) return;
-      pointers.set(e.pointerId, local(e));
+      cachedLeft = canvas.getBoundingClientRect().left;
+      const x = local(e, true);
+      pointers.set(e.pointerId, x);
+      try {
+        canvas.setPointerCapture?.(e.pointerId);
+      } catch (_) {}
       if (pointers.size === 1) {
-        drag = { x: local(e), moved: false };
+        drag = { x, moved: false };
+        lastDragX = x;
       } else if (pointers.size === 2) {
+        if (moveDirty) {
+          cancelMoveRaf();
+          applyMove();
+        }
         const [a, b] = [...pointers.values()];
         pinch = { dist: Math.abs(a - b) || 1, mid: indexAt(chart, (a + b) / 2) };
         drag = null;
@@ -114,24 +150,31 @@ export const kbZoomPlugin = {
     };
     const onMove = (e) => {
       if (!pointers.has(e.pointerId)) return;
-      pointers.set(e.pointerId, local(e));
-      if (pinch && pointers.size === 2) {
-        const [a, b] = [...pointers.values()];
-        const dist = Math.abs(a - b) || 1;
-        zoomAround(chart, pinch.dist / dist, pinch.mid);
-        pinch.dist = dist;
-      } else if (drag) {
-        const dx = local(e) - drag.x;
-        if (!drag.moved && Math.abs(dx) < PAN_THRESHOLD_PX) return;
-        drag.moved = true;
-        panBy(chart, -dx * pointsPerPixel(chart));
-        drag.x = local(e);
-      }
+      const x = local(e, true);
+      pointers.set(e.pointerId, x);
+      if (drag) lastDragX = x;
+      moveDirty = true;
+      if (moveRaf) return;
+      if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(applyMove);
+      else applyMove();
     };
     const onUp = (e) => {
+      if (moveDirty) {
+        cancelMoveRaf();
+        if (e.type !== 'pointercancel') applyMove();
+        else moveDirty = false;
+      } else {
+        cancelMoveRaf();
+      }
       pointers.delete(e.pointerId);
+      try {
+        canvas.releasePointerCapture?.(e.pointerId);
+      } catch (_) {}
       if (pointers.size < 2) pinch = null;
-      if (pointers.size === 0) drag = null;
+      if (pointers.size === 0) {
+        drag = null;
+        cachedLeft = null;
+      }
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('pointerdown', onDown);
@@ -141,6 +184,12 @@ export const kbZoomPlugin = {
     canvas.style.touchAction = 'pan-y'; // vertical scrolling stays with the page
     chart.resetZoom = () => setWindow(chart, 0, Math.max(0, pointCount(chart) - 1));
     chart._kbZoomCleanup = () => {
+      cancelMoveRaf();
+      moveDirty = false;
+      pointers.clear();
+      drag = null;
+      pinch = null;
+      cachedLeft = null;
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointermove', onMove);

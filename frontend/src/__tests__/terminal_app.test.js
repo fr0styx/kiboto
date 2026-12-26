@@ -394,7 +394,7 @@ describe('terminal-app', () => {
     const input = /** @type {HTMLInputElement} */ (win.querySelector('#tm-search-input'));
     input.value = 'Error';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(win.querySelector('#tm-search-count')?.textContent).toBe('1 / 2');
+    await vi.waitFor(() => expect(win.querySelector('#tm-search-count')?.textContent).toBe('1 / 2'));
     expect(createdViews[0].highlightMatch).toHaveBeenLastCalledWith({ line: 0, col: 0, length: 5 });
 
     // Enter advances to match 2; Shift+Enter goes back to match 1
@@ -830,11 +830,14 @@ describe('terminal-app', () => {
       win.querySelector('[data-tm-key="enter"]')?.dispatchEvent(pd);
       expect(pd.defaultPrevented).toBe(true);
 
-      // Sidebar filter narrows containers
+      // Sidebar filter narrows containers without replacing #tm-side-filter or breaking focus
       const filterInp = /** @type {HTMLInputElement} */ (win.querySelector('#tm-side-filter'));
       expect(filterInp).toBeTruthy();
+      filterInp.focus();
       filterInp.value = 'postgres';
       filterInp.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(win.querySelector('#tm-side-filter')).toBe(filterInp);
+      expect(document.activeElement).toBe(filterInp);
       expect(win.querySelectorAll('[data-tm-open-cid]').length).toBe(1);
       expect(win.querySelector('[data-tm-open-cid="c-pg"]')).toBeTruthy();
 

@@ -224,11 +224,14 @@ describe('dragging with a mouse', () => {
     ptr(tile(k), 'pointerdown', 50);
     ptr(document, 'pointermove', 52); // under the threshold: still a click
     expect(reorder.isDragging()).toBe(false);
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
     ptr(document, 'pointermove', 260); // over the third tile's right half
+    await nextFrame();
     expect(reorder.isDragging()).toBe(true);
     expect(tile(k).classList.contains('kb-start-dragging')).toBe(true);
     expect(tile(keys[2]).classList.contains('kb-start-drop-after')).toBe(true);
     ptr(document, 'pointermove', 205); // its left half: before it
+    await nextFrame();
     expect(tile(keys[2]).classList.contains('kb-start-drop-before')).toBe(true);
     expect(tile(keys[2]).classList.contains('kb-start-drop-after')).toBe(false);
     ptr(document, 'pointermove', 260);

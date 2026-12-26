@@ -315,6 +315,9 @@ let _searchCaseSensitive = false;
 /** @type {Array<{ line: number, col: number, length: number }>} */
 let _searchMatches = [];
 let _searchIndex = -1;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _searchDebounce = null;
+const SEARCH_DEBOUNCE_MS = 100;
 
 // Snippets state
 /** @type {TermSnippet[]} */
@@ -1668,6 +1671,10 @@ function openSearchBar() {
 }
 
 function closeSearchBar() {
+  if (_searchDebounce) {
+    clearTimeout(_searchDebounce);
+    _searchDebounce = null;
+  }
   _searchOpen = false;
   _searchMatches = [];
   _searchIndex = -1;
@@ -1934,13 +1941,6 @@ function renderSidebar() {
       )
     : allContainers;
   const active = activeTab();
-  const hadFilterFocus = document.activeElement?.id === 'tm-side-filter';
-  const filterSel = hadFilterFocus
-    ? [
-        /** @type {HTMLInputElement} */ (document.activeElement).selectionStart,
-        /** @type {HTMLInputElement} */ (document.activeElement).selectionEnd,
-      ]
-    : null;
   const hostActive = active?.kind === 'host';
   const hostTabs = _tabs.filter((x) => x.kind === 'host').length;
 
@@ -1992,22 +1992,13 @@ function renderSidebar() {
         .join('')
     : html`<p class="tm-side-empty">${t('term.no_containers', 'No running containers found.')}</p>`;
 
-  el.innerHTML = html`
-    <div class="tm-side-top">
-      ${_tabs.length > 0 ? html`<button type="button" class="tm-btn is-ghost tm-phone-close-targets" data-tm-act="show-main"><span aria-hidden="true">‹</span><span>${t('term.back_session', 'Back to session')}</span></button>` : raw('')}
-      <button type="button" class="tm-btn is-primary is-block tm-new-btn" data-tm-act="toggle-launcher" aria-pressed="${_launcherOpen ? 'true' : 'false'}">
-        <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-plus"/></svg>
-        <span>${t('term.new_session', 'New session')}</span>
-      </button>
-      <div class="tm-side-search">
-        <input id="tm-side-filter" type="search" class="tm-input tm-side-search-input" value="${_sidebarFilter}" placeholder="${t('term.filter_targets_ph', 'Filter targets…')}" aria-label="${t('term.filter_targets_ph', 'Filter targets…')}" />
-        <button type="button" class="tm-icon-btn tm-palette-trigger" data-tm-act="open-palette" title="${t('term.jump_palette_tip', 'Quick jump (Ctrl+K)')}" aria-label="${t('term.jump_palette_tip', 'Quick jump (Ctrl+K)')}">
-          <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-search"/></svg>
-        </button>
-      </div>
-      ${launcherOpts}
-    </div>
-    <div class="tm-side-scroll">
+  const backBtnHtml =
+    _tabs.length > 0
+      ? String(
+          html`<button type="button" class="tm-btn is-ghost tm-phone-close-targets" data-tm-act="show-main"><span aria-hidden="true">‹</span><span>${t('term.back_session', 'Back to session')}</span></button>`
+        )
+      : '';
+  const scrollHtml = String(html`
       <div class="tm-side-group">
         <div class="tm-side-heading-row">
           <span class="tm-side-heading">${t('term.this_machine', 'This machine')}</span>
@@ -2035,21 +2026,56 @@ function renderSidebar() {
         <div class="tm-target-list">${raw(containerRows)}</div>
       </div>
       ${lightGroupHtml(active, filterQ)}
-    </div>
-    <div class="tm-side-foot">
-      <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-shield"/></svg>
-      <span>${t('term.audit_note', 'Sessions are recorded in History.')}</span>
-    </div>
-  `;
-  if (hadFilterFocus) {
-    const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('tm-side-filter'));
-    if (inp) {
-      inp.focus();
-      if (filterSel && filterSel[0] !== null && filterSel[1] !== null) {
-        inp.setSelectionRange(filterSel[0], filterSel[1]);
-      }
+  `);
+
+  const existingFilter = /** @type {HTMLInputElement | null} */ (el.querySelector('#tm-side-filter'));
+  const existingScroll = /** @type {HTMLElement | null} */ (el.querySelector('.tm-side-scroll'));
+  if (!existingFilter || !existingScroll) {
+    el.innerHTML = html`
+      <div class="tm-side-top">
+        <div class="tm-side-back-slot">${raw(backBtnHtml)}</div>
+        <button type="button" class="tm-btn is-primary is-block tm-new-btn" data-tm-act="toggle-launcher" aria-pressed="${_launcherOpen ? 'true' : 'false'}">
+          <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+          <span>${t('term.new_session', 'New session')}</span>
+        </button>
+        <div class="tm-side-search">
+          <input id="tm-side-filter" type="search" class="tm-input tm-side-search-input" value="${_sidebarFilter}" placeholder="${t('term.filter_targets_ph', 'Filter targets…')}" aria-label="${t('term.filter_targets_ph', 'Filter targets…')}" />
+          <button type="button" class="tm-icon-btn tm-palette-trigger" data-tm-act="open-palette" title="${t('term.jump_palette_tip', 'Quick jump (Ctrl+K)')}" aria-label="${t('term.jump_palette_tip', 'Quick jump (Ctrl+K)')}">
+            <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-search"/></svg>
+          </button>
+        </div>
+        <div class="tm-launcher-slot">${launcherOpts}</div>
+      </div>
+      <div class="tm-side-scroll">${raw(scrollHtml)}</div>
+      <div class="tm-side-foot">
+        <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-shield"/></svg>
+        <span>${t('term.audit_note', 'Sessions are recorded in History.')}</span>
+      </div>
+    `;
+    return;
+  }
+
+  // Keep #tm-side-filter mounted in place so typing never destroys focus, selection, or IME state
+  const backSlot = /** @type {HTMLElement | null} */ (el.querySelector('.tm-side-back-slot'));
+  if (backSlot && backSlot.dataset.hasBack !== String(_tabs.length > 0)) {
+    backSlot.dataset.hasBack = String(_tabs.length > 0);
+    backSlot.innerHTML = backBtnHtml;
+  }
+  const toggleBtn = el.querySelector('[data-tm-act="toggle-launcher"]');
+  if (toggleBtn) toggleBtn.setAttribute('aria-pressed', _launcherOpen ? 'true' : 'false');
+  const launcherSlot = /** @type {HTMLElement | null} */ (el.querySelector('.tm-launcher-slot'));
+  if (launcherSlot) {
+    const launcherKey = `${_launcherOpen ? 1 : 0}:${_shellChoice}:${_userChoice}`;
+    const userFocused = document.activeElement?.id === 'tm-user-input';
+    if (!userFocused && launcherSlot.dataset.key !== launcherKey) {
+      launcherSlot.dataset.key = launcherKey;
+      launcherSlot.innerHTML = String(launcherOpts);
     }
   }
+  if (document.activeElement !== existingFilter && existingFilter.value !== _sidebarFilter) {
+    existingFilter.value = _sidebarFilter;
+  }
+  existingScroll.innerHTML = scrollHtml;
 }
 
 function syncStageVisibility() {
@@ -2219,17 +2245,58 @@ function renderPaneSwitch(leaves, current) {
   el.innerHTML = list.length ? String(panes.switcherHtml(list, current)) : '';
 }
 
+function refitActivePanes() {
+  for (const tab of _tabs) if (tab.groupId === activeGroupId() && !tab.boxEl?.hidden) tab.view?.refit?.();
+}
+
 /** A divider moved to `ratio` of its split: the panes follow at once. */
-function moveDivider(path, ratio) {
+function moveDivider(path, ratio, { refit = true } = {}) {
   const group = _groups.get(activeGroupId());
   if (!group) return;
   group.tree = panes.setRatio(group.tree, path, ratio);
   applyPaneLayout();
-  for (const tab of _tabs) if (tab.groupId === activeGroupId() && !tab.boxEl?.hidden) tab.view?.refit?.();
+  if (refit) refitActivePanes();
 }
 
 /** Dragging a divider: where the pointer is, as a share of the split the divider belongs to. */
 function wireDividerDrag(stage) {
+  const flushDrag = (refitNow = false) => {
+    if (!_drag) return;
+    _drag.rafId = 0;
+    if (_drag.pendingRatio !== null) {
+      const ratio = _drag.pendingRatio;
+      _drag.pendingRatio = null;
+      moveDivider(_drag.path, ratio, { refit: false });
+      const now = Date.now();
+      if (refitNow || (now - _drag.startAt >= 120 && now - _drag.lastRefitAt >= 120)) {
+        _drag.lastRefitAt = now;
+        refitActivePanes();
+      }
+    } else if (refitNow) {
+      refitActivePanes();
+    }
+  };
+  const stop = (e) => {
+    if (!_drag) return;
+    const d = _drag;
+    if (d.rafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(d.rafId);
+      d.rafId = 0;
+    }
+    if (d.pendingRatio !== null) {
+      moveDivider(d.path, d.pendingRatio, { refit: false });
+      d.pendingRatio = null;
+    }
+    d.el.classList.remove('is-dragging');
+    d.el.removeEventListener('lostpointercapture', stop);
+    window.removeEventListener('blur', stop);
+    const pid = e && e.pointerId !== undefined ? e.pointerId : d.pointerId;
+    try {
+      if (pid !== undefined && pid !== null) d.el.releasePointerCapture?.(pid);
+    } catch (_) {}
+    _drag = null;
+    refitActivePanes();
+  };
   stage.addEventListener('pointerdown', (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
     const div = /** @type {HTMLElement | null} */ (target?.closest?.('.tm-divider'));
@@ -2238,8 +2305,24 @@ function wireDividerDrag(stage) {
       const place = group ? panes.layoutBoxes(group.tree).dividers.find((d) => d.path === div.dataset.tmDivider) : null;
       if (!place) return;
       e.preventDefault();
-      _drag = { path: place.path, dir: place.dir, area: place.area, el: div };
-      div.setPointerCapture?.(e.pointerId);
+      const now = Date.now();
+      _drag = {
+        path: place.path,
+        dir: place.dir,
+        area: place.area,
+        el: div,
+        rect: stage.getBoundingClientRect(),
+        pointerId: e.pointerId,
+        pendingRatio: /** @type {number | null} */ (null),
+        rafId: 0,
+        startAt: now,
+        lastRefitAt: now,
+      };
+      try {
+        div.setPointerCapture?.(e.pointerId);
+      } catch (_) {}
+      div.addEventListener('lostpointercapture', stop);
+      window.addEventListener('blur', stop);
       div.classList.add('is-dragging');
       return;
     }
@@ -2252,21 +2335,20 @@ function wireDividerDrag(stage) {
   });
   stage.addEventListener('pointermove', (e) => {
     if (!_drag) return;
-    const rect = stage.getBoundingClientRect();
+    const rect = _drag.rect && _drag.rect.width && _drag.rect.height ? _drag.rect : stage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const a = _drag.area;
-    const ratio =
+    _drag.pendingRatio =
       _drag.dir === 'row'
         ? ((e.clientX - rect.left) / rect.width - a.x / 100) / (a.w / 100)
         : ((e.clientY - rect.top) / rect.height - a.y / 100) / (a.h / 100);
-    moveDivider(_drag.path, ratio);
+    if (_drag.rafId) return;
+    if (typeof requestAnimationFrame === 'function') {
+      _drag.rafId = requestAnimationFrame(() => flushDrag(false));
+    } else {
+      flushDrag(false);
+    }
   });
-  const stop = (e) => {
-    if (!_drag) return;
-    _drag.el.classList.remove('is-dragging');
-    _drag.el.releasePointerCapture?.(e.pointerId);
-    _drag = null;
-  };
   stage.addEventListener('pointerup', stop);
   stage.addEventListener('pointercancel', stop);
   stage.addEventListener('keydown', (e) => {
@@ -3210,12 +3292,29 @@ function wireEvents(win) {
   searchInput?.addEventListener('input', () => {
     _searchQuery = searchInput.value;
     _searchIndex = -1;
-    runSearch(0);
+    if (_searchDebounce) {
+      clearTimeout(_searchDebounce);
+      _searchDebounce = null;
+    }
+    if (!_searchQuery) {
+      runSearch(0);
+      return;
+    }
+    _searchDebounce = setTimeout(() => {
+      _searchDebounce = null;
+      if (_searchOpen) runSearch(0);
+    }, SEARCH_DEBOUNCE_MS);
   });
   searchInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      runSearch(e.shiftKey ? -1 : 1);
+      if (_searchDebounce) {
+        clearTimeout(_searchDebounce);
+        _searchDebounce = null;
+        runSearch(0);
+      } else {
+        runSearch(e.shiftKey ? -1 : 1);
+      }
     }
   });
 

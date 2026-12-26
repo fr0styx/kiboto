@@ -213,26 +213,42 @@ export class TerminalView {
       return true;
     });
     for (const chunk of this._chunks) term.write(chunk);
+    this._lastW = 0;
+    this._lastH = 0;
+    this._refitRaf = 0;
     this.refit();
     if (typeof ResizeObserver !== 'undefined') {
-      this._resizeObserver = new ResizeObserver(() => this._scheduleRefit());
+      this._resizeObserver = new ResizeObserver(() => {
+        if (this._disposed) return;
+        const w = this.host.offsetWidth;
+        const h = this.host.offsetHeight;
+        if (!w || !h || (w === this._lastW && h === this._lastH)) return;
+        this._scheduleRefit();
+      });
       this._resizeObserver.observe(this.host);
     }
     return true;
   }
 
   _scheduleRefit() {
-    if (this._refitPending) return;
+    if (this._refitPending || this._disposed) return;
     this._refitPending = true;
-    requestAnimationFrame(() => {
+    const run = () => {
+      this._refitRaf = 0;
       this._refitPending = false;
       this.refit();
-    });
+    };
+    if (typeof requestAnimationFrame === 'function') this._refitRaf = requestAnimationFrame(run);
+    else run();
   }
 
   refit() {
     if (!this.term || !this.fit || this._disposed) return;
-    if (!this.host.offsetWidth || !this.host.offsetHeight) return; // hidden tab
+    const w = this.host.offsetWidth;
+    const h = this.host.offsetHeight;
+    if (!w || !h) return; // hidden tab
+    this._lastW = w;
+    this._lastH = h;
     try {
       this.fit.fit();
     } catch (_) {}
@@ -409,7 +425,13 @@ export class TerminalView {
 
   dispose() {
     this._disposed = true;
+    if (this._refitRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._refitRaf);
+      this._refitRaf = 0;
+    }
+    this._refitPending = false;
     this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
     this.host.removeEventListener('keydown', this._stopKeys);
     try {
       this.term?.dispose();

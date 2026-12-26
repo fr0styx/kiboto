@@ -131,7 +131,7 @@ describe('Mobile sheet & A-Z rail zero-layout-thrash pointermove', () => {
 
     vi.advanceTimersByTime(16);
     expect(rectSpy).toHaveBeenCalledTimes(1);
-    expect(sheet.style.transform).toBe('translateY(80px)');
+    expect(sheet.style.transform).toBe('translate3d(0, 80px, 0)');
 
     sheet.dispatchEvent(mk('pointerup', 180, 1040));
     expect(rectSpy).toHaveBeenCalledTimes(1);

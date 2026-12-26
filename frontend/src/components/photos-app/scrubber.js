@@ -102,6 +102,7 @@ export function mountScrubber(host, api) {
   };
   let now = 0;
   let dragging = false;
+  let dragTop = /** @type {number | null} */ (null);
   let lastYear = /** @type {string | null} */ (null);
   let moveRaf = 0;
   let pendingClientY = 0;
@@ -114,6 +115,8 @@ export function mountScrubber(host, api) {
     () => {
       ro?.disconnect();
       cancelMoveRaf();
+      dragging = false;
+      dragTop = null;
     },
     { once: true }
   );
@@ -125,8 +128,8 @@ export function mountScrubber(host, api) {
     return i;
   };
   const yAt = (/** @type {number} */ clientY) => {
-    const r = rail.getBoundingClientRect();
-    return Math.min(Math.max(clientY - r.top, 0), height());
+    const top = dragTop !== null ? dragTop : rail.getBoundingClientRect().top;
+    return Math.min(Math.max(clientY - top, 0), height());
   };
   const show = (/** @type {number} */ y) => {
     const list = api.months();
@@ -147,8 +150,11 @@ export function mountScrubber(host, api) {
     (e) => {
       cancelMoveRaf();
       dragging = true;
+      dragTop = rail.getBoundingClientRect().top;
       rail.classList.add('is-dragging');
-      rail.setPointerCapture?.(e.pointerId);
+      try {
+        rail.setPointerCapture?.(e.pointerId);
+      } catch (_) {}
       dragAt(e.clientY);
       e.preventDefault();
     },
@@ -173,12 +179,14 @@ export function mountScrubber(host, api) {
   const end = () => {
     cancelMoveRaf();
     dragging = false;
+    dragTop = null;
     rail.classList.remove('is-dragging');
     bubble.hidden = true;
   };
   rail.addEventListener('pointerup', end, opts);
   rail.addEventListener('pointercancel', end, opts);
   rail.addEventListener('pointerleave', () => !dragging && end(), opts);
+  window.addEventListener('blur', () => dragging && end(), opts);
   rail.addEventListener(
     'keydown',
     (e) => {

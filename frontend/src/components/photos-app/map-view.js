@@ -491,23 +491,57 @@ function startMap(
     { passive: false }
   );
   /** @type {{x: number, y: number, id: number}|null} */ let drag = null;
+  let dragMoveRaf = 0;
+  let pendingDx = 0;
+  let pendingDy = 0;
+  const flushDragMove = () => {
+    dragMoveRaf = 0;
+    if (!pendingDx && !pendingDy) return;
+    const dx = pendingDx;
+    const dy = pendingDy;
+    pendingDx = 0;
+    pendingDy = 0;
+    if (live()) moveBy(dx, dy);
+  };
+  const stop = () => {
+    if (dragMoveRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(dragMoveRaf);
+      dragMoveRaf = 0;
+    }
+    if (pendingDx || pendingDy) flushDragMove();
+    if (drag) {
+      try {
+        mapBox.releasePointerCapture?.(drag.id);
+      } catch (_) {}
+    }
+    window.removeEventListener('blur', stop);
+    drag = null;
+    mapBox.classList.remove('is-dragging');
+  };
   mapBox.addEventListener('pointerdown', (e) => {
     if (/** @type {HTMLElement} */ (e.target).closest('button, input')) return;
     drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    mapBox.setPointerCapture?.(e.pointerId);
+    pendingDx = 0;
+    pendingDy = 0;
+    try {
+      mapBox.setPointerCapture?.(e.pointerId);
+    } catch (_) {}
+    window.addEventListener('blur', stop);
     mapBox.classList.add('is-dragging');
   });
   mapBox.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    moveBy(e.clientX - drag.x, e.clientY - drag.y);
-    drag = { ...drag, x: e.clientX, y: e.clientY };
+    pendingDx += e.clientX - drag.x;
+    pendingDy += e.clientY - drag.y;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (dragMoveRaf) return;
+    if (typeof requestAnimationFrame === 'function') dragMoveRaf = requestAnimationFrame(flushDragMove);
+    else flushDragMove();
   });
-  const stop = () => {
-    drag = null;
-    mapBox.classList.remove('is-dragging');
-  };
   mapBox.addEventListener('pointerup', stop);
   mapBox.addEventListener('pointercancel', stop);
+  mapBox.addEventListener('lostpointercapture', stop);
   rows.addEventListener('click', (e) => {
     const row = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-map-row]'));
     if (row) pick([row.dataset.mapRow || ''], true);
@@ -525,7 +559,27 @@ function startMap(
   });
   box.querySelector('[data-map-gear]')?.addEventListener('click', () => ctx.openSettings?.({ section: 'map' }));
   box.querySelector('[data-map-back]')?.addEventListener('click', () => scope.back?.());
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => later()).observe(mapBox);
+  if (typeof ResizeObserver === 'function') {
+    let lastW = mapBox.clientWidth || 0;
+    let lastH = mapBox.clientHeight || 0;
+    const ro = new ResizeObserver(() => {
+      if (!live()) {
+        ro.disconnect();
+        if (frame && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        }
+        return;
+      }
+      const w = mapBox.clientWidth || 0;
+      const h = mapBox.clientHeight || 0;
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
+      later();
+    });
+    ro.observe(mapBox);
+  }
   draw();
   // the first time: the pin with the most photos is picked, as on the board, so its photos show
   if (!lit.size && pins.length) lit = new Set(pins[0].members.map((m) => m.key));

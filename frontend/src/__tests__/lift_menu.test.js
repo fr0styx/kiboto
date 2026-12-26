@@ -125,7 +125,8 @@ describe('liftMenu and dropMenu', () => {
     expect(menu.style.position).toBe('');
   });
 
-  it('follows its button when the list under it scrolls, and closes once the button is out of sight', () => {
+  it('follows its button when the list under it scrolls, and closes once the button is out of sight', async () => {
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
     const { btn, menu } = card();
     const list = /** @type {HTMLElement} */ (document.querySelector('.card'));
     list.style.overflow = 'auto';
@@ -134,12 +135,15 @@ describe('liftMenu and dropMenu', () => {
     liftMenu(menu, btn, close);
     btn.getBoundingClientRect = () => rect(300, 200, 32, 32); // the list scrolled up
     list.dispatchEvent(new Event('scroll'));
+    await nextFrame();
     expect(close).not.toHaveBeenCalled();
     expect(menu.style.top).toBe('236px');
     menu.dispatchEvent(new Event('scroll')); // scrolling inside the menu itself changes nothing
+    await nextFrame();
     expect(menu.style.top).toBe('236px');
     btn.getBoundingClientRect = () => rect(300, -100, 32, 32); // gone above the list's edge
     list.dispatchEvent(new Event('scroll'));
+    await nextFrame();
     expect(close).toHaveBeenCalledTimes(1);
     expect(inSight(btn)).toBe(false);
   });

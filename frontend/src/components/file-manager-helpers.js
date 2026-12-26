@@ -152,6 +152,14 @@ export class FmMarqueeController {
     this.startX = 0;
     this.startY = 0;
     this.initialSelection = new Set();
+    /** @type {DOMRect | null} */
+    this._vpRect = null;
+    /** @type {Array<{ path: string, left: number, top: number, right: number, bottom: number }> | null} */
+    this._itemBounds = null;
+    this._moveRaf = 0;
+    /** @type {{ clientX: number, clientY: number } | null} */
+    this._pendingPos = null;
+    this._activePointerId = /** @type {number | null} */ (null);
     this.boundOnPointerMove = this.onPointerMove.bind(this);
     this.boundOnPointerUp = this.onPointerUp.bind(this);
     this.init();
@@ -162,11 +170,48 @@ export class FmMarqueeController {
     this.viewport.addEventListener('pointerdown', (e) => this.onPointerDown(e));
   }
 
+  _cancelMoveRaf() {
+    if (this._moveRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._moveRaf);
+    }
+    this._moveRaf = 0;
+  }
+
+  _snapshotItems(vpRect) {
+    const items = this.viewport.querySelectorAll('.fm-row, .fm-grid-card');
+    const scrollLeft = this.viewport.scrollLeft;
+    const scrollTop = this.viewport.scrollTop;
+    const bounds = [];
+    items.forEach((item) => {
+      const path = item.dataset.path;
+      if (!path || item.dataset.name === '..') return;
+      const r = item.getBoundingClientRect();
+      const itemLeft = r.left - vpRect.left + scrollLeft;
+      const itemTop = r.top - vpRect.top + scrollTop;
+      bounds.push({
+        path,
+        left: itemLeft,
+        top: itemTop,
+        right: itemLeft + r.width,
+        bottom: itemTop + r.height,
+      });
+    });
+    this._itemBounds = bounds;
+    return bounds;
+  }
+
   /** Lets go of the page: a window closed in the middle of a rubber-band selection. */
   destroy() {
+    this._cancelMoveRaf();
     window.removeEventListener('pointermove', this.boundOnPointerMove);
     window.removeEventListener('pointerup', this.boundOnPointerUp);
+    window.removeEventListener('pointercancel', this.boundOnPointerUp);
+    window.removeEventListener('blur', this.boundOnPointerUp);
     this.isSelecting = false;
+    this._vpRect = null;
+    this._itemBounds = null;
+    this._pendingPos = null;
+    this._activePointerId = null;
   }
 
   onPointerDown(e) {
@@ -177,18 +222,24 @@ export class FmMarqueeController {
       return;
     }
 
+    this._cancelMoveRaf();
     this.isSelecting = true;
     this.hasMoved = false;
+    this._activePointerId = e.pointerId !== undefined ? e.pointerId : null;
     const vpRect = this.viewport.getBoundingClientRect();
+    this._vpRect = vpRect;
+    this._snapshotItems(vpRect);
     this.startX = e.clientX - vpRect.left + this.viewport.scrollLeft;
     this.startY = e.clientY - vpRect.top + this.viewport.scrollTop;
     this.shiftKey = e.shiftKey;
     this.ctrlKey = e.ctrlKey || e.metaKey;
     this.initialSelection = new Set(this.fm.selectedPaths);
+    this._pendingPos = null;
 
     if (this.marqueeBox) {
-      this.marqueeBox.style.left = `${this.startX}px`;
-      this.marqueeBox.style.top = `${this.startY}px`;
+      this.marqueeBox.style.left = '0px';
+      this.marqueeBox.style.top = '0px';
+      this.marqueeBox.style.transform = `translate3d(${Math.round(this.startX)}px, ${Math.round(this.startY)}px, 0)`;
       this.marqueeBox.style.width = '0px';
       this.marqueeBox.style.height = '0px';
       this.marqueeBox.style.display = 'none';
@@ -196,16 +247,21 @@ export class FmMarqueeController {
 
     window.addEventListener('pointermove', this.boundOnPointerMove);
     window.addEventListener('pointerup', this.boundOnPointerUp);
+    window.addEventListener('pointercancel', this.boundOnPointerUp);
+    window.addEventListener('blur', this.boundOnPointerUp);
     try {
       this.viewport.setPointerCapture(e.pointerId);
     } catch (_) {}
   }
 
-  onPointerMove(e) {
-    if (!this.isSelecting) return;
-    const vpRect = this.viewport.getBoundingClientRect();
-    const curX = e.clientX - vpRect.left + this.viewport.scrollLeft;
-    const curY = e.clientY - vpRect.top + this.viewport.scrollTop;
+  _applyMoveFrame() {
+    this._moveRaf = 0;
+    if (!this.isSelecting || !this._pendingPos) return;
+    const { clientX, clientY } = this._pendingPos;
+    this._pendingPos = null;
+    const vpRect = this._vpRect || this.viewport.getBoundingClientRect();
+    const curX = clientX - vpRect.left + this.viewport.scrollLeft;
+    const curY = clientY - vpRect.top + this.viewport.scrollTop;
 
     const left = Math.min(this.startX, curX);
     const top = Math.min(this.startY, curY);
@@ -222,10 +278,9 @@ export class FmMarqueeController {
       }
 
       if (this.marqueeBox) {
-        this.marqueeBox.style.left = `${left}px`;
-        this.marqueeBox.style.top = `${top}px`;
-        this.marqueeBox.style.width = `${width}px`;
-        this.marqueeBox.style.height = `${height}px`;
+        this.marqueeBox.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+        this.marqueeBox.style.width = `${Math.round(width)}px`;
+        this.marqueeBox.style.height = `${Math.round(height)}px`;
         this.marqueeBox.style.display = 'block';
       }
 
@@ -234,10 +289,26 @@ export class FmMarqueeController {
 
     // Auto-scroll when near top or bottom edges
     const edgeMargin = 28;
-    if (e.clientY < vpRect.top + edgeMargin) {
+    const prevScrollTop = this.viewport.scrollTop;
+    if (clientY < vpRect.top + edgeMargin) {
       this.viewport.scrollTop -= 14;
-    } else if (e.clientY > vpRect.bottom - edgeMargin) {
+    } else if (clientY > vpRect.bottom - edgeMargin) {
       this.viewport.scrollTop += 14;
+    }
+    if (this.viewport.scrollTop !== prevScrollTop) {
+      // Virtualized viewport scrolled: refresh cached item bounds on next frame
+      this._itemBounds = null;
+    }
+  }
+
+  onPointerMove(e) {
+    if (!this.isSelecting) return;
+    this._pendingPos = { clientX: e.clientX, clientY: e.clientY };
+    if (this._moveRaf) return;
+    if (typeof requestAnimationFrame === 'function') {
+      this._moveRaf = requestAnimationFrame(() => this._applyMoveFrame());
+    } else {
+      this._applyMoveFrame();
     }
   }
 
@@ -245,29 +316,21 @@ export class FmMarqueeController {
     const mRight = mLeft + mWidth;
     const mBottom = mTop + mHeight;
 
-    const vpRect = this.viewport.getBoundingClientRect();
-    const items = this.viewport.querySelectorAll('.fm-row, .fm-grid-card');
+    const vpRect = this._vpRect || this.viewport.getBoundingClientRect();
+    const bounds = this._itemBounds || this._snapshotItems(vpRect);
     const newSelected = new Set(this.shiftKey || this.ctrlKey ? this.initialSelection : []);
 
-    items.forEach((item) => {
-      const path = item.dataset.path;
-      if (!path || item.dataset.name === '..') return;
-      const r = item.getBoundingClientRect();
-      const itemLeft = r.left - vpRect.left + this.viewport.scrollLeft;
-      const itemTop = r.top - vpRect.top + this.viewport.scrollTop;
-      const itemRight = itemLeft + r.width;
-      const itemBottom = itemTop + r.height;
-
-      const intersects = !(itemRight < mLeft || itemLeft > mRight || itemBottom < mTop || itemTop > mBottom);
-
+    for (let i = 0; i < bounds.length; i++) {
+      const item = bounds[i];
+      const intersects = !(item.right < mLeft || item.left > mRight || item.bottom < mTop || item.top > mBottom);
       if (intersects) {
-        if (this.ctrlKey && this.initialSelection.has(path)) {
-          newSelected.delete(path);
+        if (this.ctrlKey && this.initialSelection.has(item.path)) {
+          newSelected.delete(item.path);
         } else {
-          newSelected.add(path);
+          newSelected.add(item.path);
         }
       }
-    });
+    }
 
     this.fm.selectedPaths = newSelected;
     this.fm.updateRowSelectionUI();
@@ -276,14 +339,26 @@ export class FmMarqueeController {
 
   onPointerUp(e) {
     if (!this.isSelecting) return;
+    this._cancelMoveRaf();
+    if (this._pendingPos && (!e || (e.type !== 'pointercancel' && e.type !== 'blur'))) {
+      this._applyMoveFrame();
+    }
     this.isSelecting = false;
+    this._pendingPos = null;
+    this._vpRect = null;
+    this._itemBounds = null;
     if (this.marqueeBox) {
       this.marqueeBox.style.display = 'none';
+      this.marqueeBox.style.transform = '';
     }
     window.removeEventListener('pointermove', this.boundOnPointerMove);
     window.removeEventListener('pointerup', this.boundOnPointerUp);
+    window.removeEventListener('pointercancel', this.boundOnPointerUp);
+    window.removeEventListener('blur', this.boundOnPointerUp);
+    const pid = e && e.pointerId !== undefined ? e.pointerId : this._activePointerId;
+    this._activePointerId = null;
     try {
-      this.viewport.releasePointerCapture(e.pointerId);
+      if (pid !== null && pid !== undefined) this.viewport.releasePointerCapture(pid);
     } catch (_) {}
 
     // Suppress subsequent synthetic click on viewport if the pointer actually dragged

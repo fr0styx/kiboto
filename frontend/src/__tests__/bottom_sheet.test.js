@@ -137,7 +137,7 @@ describe('showBottomSheet - Mobile Bottom Sheet Component', () => {
     handleBar.dispatchEvent(new MouseEvent('pointerdown', { clientY: 100, bubbles: true }));
     handleBar.dispatchEvent(new MouseEvent('pointermove', { clientY: 190, bubbles: true }));
     vi.advanceTimersByTime(16);
-    expect(sheet.style.transform).toContain('translateY(90px)');
+    expect(sheet.style.transform).toContain('translate3d(0, 90px, 0)');
 
     handleBar.dispatchEvent(new MouseEvent('pointerup', { clientY: 190, bubbles: true }));
     expect(onCancel).toHaveBeenCalledTimes(1);

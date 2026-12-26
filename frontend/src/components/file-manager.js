@@ -999,12 +999,7 @@ export class FileManagerWindow {
     }
 
     // ResizeObserver on viewport for dynamic virtual scroll recalculation
-    if (this.viewport && typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => {
-        if (this.isOpen()) this.renderViewport();
-      });
-      this.resizeObserver.observe(this.viewport);
-    }
+    this._attachViewportResizeObserver();
 
     // Viewport scrolling
     if (this.viewport) {
@@ -1044,24 +1039,35 @@ export class FileManagerWindow {
         }
       });
 
-      // Viewport & Subfolder Unified Drag & Drop Engine
+      // Viewport & Subfolder Unified Drag & Drop Engine (Map-indexed targets to avoid O(N) scans on dragover)
+      this.viewport.addEventListener('dragenter', () => {
+        this._ensureFilePathIndex();
+      });
+
       this.viewport.addEventListener('dragover', (e) => {
         e.preventDefault();
 
         // Detect if hovering over a specific subfolder row or card
         const folderItem = /** @type {HTMLElement} */ (e.target).closest('.fm-row, .fm-grid-card');
         const p = folderItem?.dataset?.path;
-        const file = p ? this.fileList.find((f) => f.path === p) : null;
+        const file = p ? this._getFileByPath(p) : null;
         const isDir = Boolean(file && file.is_dir && file.name !== '..');
+        const targetEl = isDir && folderItem ? folderItem : this.viewport;
+        const modMask = (e.shiftKey ? 1 : 0) | (e.altKey ? 2 : 0) | (e.ctrlKey ? 4 : 0) | (e.metaKey ? 8 : 0);
+        const dragSig = `${isDir ? file.path : this.currentPath}|${modMask}|${this.canWrite === false ? 0 : 1}`;
+        if (this._lastDragTarget === targetEl && this._lastDragSig === dragSig) {
+          if (e.dataTransfer && this._lastDropEffect) e.dataTransfer.dropEffect = this._lastDropEffect;
+          return;
+        }
+        this._lastDragTarget = targetEl;
+        this._lastDragSig = dragSig;
+
         // moves within one place, copies to another; Shift moves, Alt copies; the target says which
-        const action = markDrop(
-          isDir ? folderItem : this.viewport,
-          liveDrag(),
-          isDir ? file.path : this.currentPath,
-          e
-        );
+        const action = markDrop(targetEl, liveDrag(), isDir ? file.path : this.currentPath, e);
         if (isDir) this.viewport.removeAttribute('data-drop');
-        e.dataTransfer.dropEffect = !isDir && this.canWrite === false ? 'none' : action;
+        const effect = !isDir && this.canWrite === false ? 'none' : action;
+        this._lastDropEffect = effect;
+        if (e.dataTransfer) e.dataTransfer.dropEffect = effect;
 
         if (isDir && folderItem) {
           if (this._currentHoveredFolder !== folderItem) {
@@ -1085,6 +1091,9 @@ export class FileManagerWindow {
 
       this.viewport.addEventListener('dragleave', (e) => {
         if (!this.viewport.contains(/** @type {Node} */ (e.relatedTarget))) {
+          this._lastDragTarget = null;
+          this._lastDragSig = '';
+          this._lastDropEffect = '';
           this.viewport.classList.remove('fm-drop-hover');
           this.viewport.removeAttribute('data-drop');
           if (this._currentHoveredFolder) {
@@ -1096,6 +1105,9 @@ export class FileManagerWindow {
       });
 
       this.viewport.addEventListener('drop', async (e) => {
+        this._lastDragTarget = null;
+        this._lastDragSig = '';
+        this._lastDropEffect = '';
         e.preventDefault();
         e.stopPropagation();
         this.viewport.classList.remove('fm-drop-hover');
@@ -1459,12 +1471,7 @@ export class FileManagerWindow {
     if (!this.viewport || !this.list || !this.spacer) {
       this.bindElements();
     }
-    if (!this.resizeObserver && this.viewport && typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => {
-        if (this.isOpen()) this.renderViewport();
-      });
-      this.resizeObserver.observe(this.viewport);
-    }
+    this._attachViewportResizeObserver();
     const pending = takePendingAppState(this.dockId);
     const restoreSnap = opts.state || pending?.snap || null;
     const isRestoring = Boolean(opts.restoring || pending?.ctx?.restoring);
@@ -1627,6 +1634,14 @@ export class FileManagerWindow {
     clearTimeout(this._liveTimer);
     clearTimeout(this._searchDebounceTimer);
     this._searchDebounceTimer = undefined;
+    if (this._resizeRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._resizeRaf);
+    if (this._crumbRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._crumbRaf);
+    this._resizeRaf = 0;
+    this._crumbRaf = 0;
+    this._fileByPath = null;
+    this._fileByPathSrc = null;
+    this._lastDragTarget = null;
+    this._lastDragSig = '';
     for (const obs of [this._crumbObserver, this.resizeObserver]) {
       try {
         obs?.disconnect();
@@ -2373,17 +2388,68 @@ export class FileManagerWindow {
     }
   }
 
+  _ensureFilePathIndex() {
+    const list = this.fileList;
+    if (this._fileByPath && this._fileByPathSrc === list && this._fileByPathLen === (list ? list.length : 0)) {
+      return this._fileByPath;
+    }
+    const map = new Map();
+    if (Array.isArray(list)) {
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i];
+        if (f?.path) map.set(f.path, f);
+      }
+    }
+    this._fileByPath = map;
+    this._fileByPathSrc = list;
+    this._fileByPathLen = list ? list.length : 0;
+    return map;
+  }
+
+  _getFileByPath(p) {
+    if (!p) return null;
+    return this._ensureFilePathIndex().get(p) || null;
+  }
+
+  _attachViewportResizeObserver() {
+    if (this.resizeObserver || !this.viewport || typeof ResizeObserver === 'undefined') return;
+    let lastW = this.viewport.clientWidth || 0;
+    let lastH = this.viewport.clientHeight || 0;
+    this.resizeObserver = new ResizeObserver((entries) => {
+      if (!this.viewport) return;
+      const box = entries?.[0]?.contentRect;
+      const w = Math.round(box ? box.width : this.viewport.clientWidth || 0);
+      const h = Math.round(box ? box.height : this.viewport.clientHeight || 0);
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
+      if (!this.isOpen() || this._resizeRaf) return;
+      const run = () => {
+        this._resizeRaf = 0;
+        if (this.viewport && this.isOpen()) this.renderViewport();
+      };
+      if (typeof requestAnimationFrame === 'function') this._resizeRaf = requestAnimationFrame(run);
+      else run();
+    });
+    this.resizeObserver.observe(this.viewport);
+  }
+
   renderBreadcrumbs() {
     this.renderWho?.(); // the chip and the search box follow the folder
     renderCrumbs(this); // buttons with a › between them; each › opens the folders inside (fm-breadcrumbs.js)
     if (!this._crumbObserver && this.breadcrumbs && typeof ResizeObserver !== 'undefined') {
-      let lastWidth = 0;
+      let lastWidth = this.breadcrumbs.clientWidth || 0;
       this._crumbObserver = new ResizeObserver(() => {
         const w = this.breadcrumbs?.clientWidth || 0;
-        if (w !== lastWidth) {
-          lastWidth = w;
-          this._fitBreadcrumbs?.();
-        }
+        if (w === lastWidth) return;
+        lastWidth = w;
+        if (this._crumbRaf) return;
+        const run = () => {
+          this._crumbRaf = 0;
+          if (this.breadcrumbs) this._fitBreadcrumbs?.();
+        };
+        if (typeof requestAnimationFrame === 'function') this._crumbRaf = requestAnimationFrame(run);
+        else run();
       });
       this._crumbObserver.observe(this.breadcrumbs);
     }

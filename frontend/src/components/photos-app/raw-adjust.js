@@ -218,30 +218,74 @@ export async function openAdjust(host, file, opts = {}) {
     later();
   });
 
-  /** @type {null | {h: string, x: number, y: number, crop: any}} */
+  /** @type {null | {h: string, x: number, y: number, crop: any, frame: {x: number, y: number, w: number, h: number}}} */
   let drag = null;
+  let moveRaf = 0;
+  let resizeRaf = 0;
+  let pendingX = 0;
+  let pendingY = 0;
+  let hasPendingMove = false;
+  const cancelMoveRaf = () => {
+    if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
+    moveRaf = 0;
+  };
+  const applyCropDrag = () => {
+    moveRaf = 0;
+    if (!drag || !hasPendingMove) return;
+    hasPendingMove = false;
+    const f = drag.frame.w && drag.frame.h ? drag.frame : frame();
+    if (!f.w || !f.h) return;
+    a = { ...a, crop: dragCrop(drag.crop, drag.h, (pendingX - drag.x) / f.w, (pendingY - drag.y) / f.h) };
+    drawCrop();
+  };
   cropEl.addEventListener('pointerdown', (e) => {
     const h = /** @type {HTMLElement} */ (e.target).dataset.h;
     if (!h) return;
     e.preventDefault();
-    drag = { h, x: e.clientX, y: e.clientY, crop: { ...(a.crop || WHOLE) } };
-    cropEl.setPointerCapture?.(e.pointerId);
+    cancelMoveRaf();
+    hasPendingMove = false;
+    drag = { h, x: e.clientX, y: e.clientY, crop: { ...(a.crop || WHOLE) }, frame: frame() };
+    try {
+      cropEl.setPointerCapture?.(e.pointerId);
+    } catch (_) {}
   });
   cropEl.addEventListener('pointermove', (e) => {
-    const f = frame();
-    if (!drag || !f.w || !f.h) return;
-    a = { ...a, crop: dragCrop(drag.crop, drag.h, (e.clientX - drag.x) / f.w, (e.clientY - drag.y) / f.h) };
-    drawCrop();
+    if (!drag) return;
+    pendingX = e.clientX;
+    pendingY = e.clientY;
+    hasPendingMove = true;
+    if (moveRaf) return;
+    if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(applyCropDrag);
+    else applyCropDrag();
   });
-  const endDrag = () => (drag = null);
+  const endDrag = (/** @type {PointerEvent} */ e) => {
+    if (!drag) return;
+    cancelMoveRaf();
+    if (hasPendingMove && e?.type !== 'pointercancel') applyCropDrag();
+    hasPendingMove = false;
+    drag = null;
+  };
   cropEl.addEventListener('pointerup', endDrag);
   cropEl.addEventListener('pointercancel', endDrag);
-  const onResize = () => drawCrop();
-  window.addEventListener('resize', onResize);
+  const onResize = () => {
+    if (resizeRaf) return;
+    const run = () => {
+      resizeRaf = 0;
+      drawCrop();
+    };
+    if (typeof requestAnimationFrame === 'function') resizeRaf = requestAnimationFrame(run);
+    else run();
+  };
+  window.addEventListener('resize', onResize, { passive: true });
 
   return new Promise((resolve) => {
     const close = (/** @type {any} */ state) => {
       clearTimeout(timer);
+      cancelMoveRaf();
+      if (resizeRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(resizeRaf);
+      resizeRaf = 0;
+      drag = null;
+      hasPendingMove = false;
       window.removeEventListener('resize', onResize);
       untrap?.();
       back.remove();

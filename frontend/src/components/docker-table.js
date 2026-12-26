@@ -428,12 +428,30 @@ export function initSynchronizedTableScrollbars(tableWrapEl, topScrollEl, sticky
   if (stickyScrollEl) stickyScrollEl.addEventListener('scroll', onStickyScroll, { passive: true });
 
   let resizeObserver = null;
+  let roRaf = 0;
   if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => {
+    const table = tableWrapEl.querySelector('table');
+    let lastWrapW = tableWrapEl.clientWidth || 0;
+    let lastScrollW = tableWrapEl.scrollWidth || 0;
+    let lastTableW = table ? table.clientWidth || 0 : 0;
+    const flushResize = () => {
+      roRaf = 0;
+      if (!tableWrapEl.isConnected) return;
       update();
+    };
+    resizeObserver = new ResizeObserver(() => {
+      const wrapW = tableWrapEl.clientWidth || 0;
+      const scrollW = tableWrapEl.scrollWidth || 0;
+      const tableW = table ? table.clientWidth || 0 : 0;
+      if (wrapW === lastWrapW && scrollW === lastScrollW && tableW === lastTableW) return;
+      lastWrapW = wrapW;
+      lastScrollW = scrollW;
+      lastTableW = tableW;
+      if (roRaf) return;
+      if (typeof requestAnimationFrame === 'function') roRaf = requestAnimationFrame(flushResize);
+      else flushResize();
     });
     resizeObserver.observe(tableWrapEl);
-    const table = tableWrapEl.querySelector('table');
     if (table) resizeObserver.observe(table);
   }
 
@@ -447,7 +465,11 @@ export function initSynchronizedTableScrollbars(tableWrapEl, topScrollEl, sticky
       if (topScrollEl) topScrollEl.removeEventListener('scroll', onTopScroll);
       if (stickyScrollEl) stickyScrollEl.removeEventListener('scroll', onStickyScroll);
       if (resizeObserver) resizeObserver.disconnect();
+      resizeObserver = null;
+      if (roRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(roRaf);
+      roRaf = 0;
       if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
       delete tableWrapEl._syncScrollbarsController;
     },
   };

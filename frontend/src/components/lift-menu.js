@@ -78,17 +78,55 @@ export function inSight(/** @type {HTMLElement} */ btn) {
   return true;
 }
 
-/** Scrolling under a lifted menu or a new screen size: it follows its button, or closes. */
-function follow(/** @type {Event} */ e) {
-  for (const [menu, l] of [...lifted]) {
-    if (!menu.isConnected) lifted.delete(menu);
-    else if (e.type === 'scroll' && e.target instanceof Node && menu.contains(e.target)) continue;
-    else if (inSight(l.btn)) place(menu, l);
-    else l.close();
+let listening = false;
+let followRaf = 0;
+/** @type {Set<EventTarget | null>} */
+const scrollTargets = new Set();
+let sawNonScroll = false;
+
+function detachListeners() {
+  if (followRaf && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(followRaf);
+    followRaf = 0;
   }
+  scrollTargets.clear();
+  sawNonScroll = false;
+  if (!listening) return;
+  listening = false;
+  document.removeEventListener('scroll', scheduleFollow, true);
+  window.removeEventListener('resize', scheduleFollow);
 }
 
-let listening = false;
+/** Scrolling under a lifted menu or a new screen size: it follows its button, or closes. */
+function flushFollow() {
+  followRaf = 0;
+  const onlyScroll = !sawNonScroll && scrollTargets.size > 0;
+  const targets = onlyScroll ? [...scrollTargets] : [];
+  scrollTargets.clear();
+  sawNonScroll = false;
+  for (const [menu, l] of [...lifted]) {
+    if (!menu.isConnected) {
+      lifted.delete(menu);
+      continue;
+    }
+    if (onlyScroll && targets.every((t) => t instanceof Node && menu.contains(t))) continue;
+    if (inSight(l.btn)) place(menu, l);
+    else l.close();
+  }
+  if (lifted.size === 0) detachListeners();
+}
+
+function scheduleFollow(/** @type {Event} */ e) {
+  if (lifted.size === 0) {
+    detachListeners();
+    return;
+  }
+  if (e.type === 'scroll') scrollTargets.add(e.target);
+  else sawNonScroll = true;
+  if (followRaf) return;
+  if (typeof requestAnimationFrame === 'function') followRaf = requestAnimationFrame(flushFollow);
+  else flushFollow();
+}
 
 /**
  * Lifts an open menu (already shown where the stylesheet puts it) next to its button.
@@ -120,8 +158,8 @@ export function liftMenu(menu, btn, close) {
   place(menu, l);
   if (!listening) {
     listening = true;
-    document.addEventListener('scroll', follow, true);
-    window.addEventListener('resize', follow);
+    document.addEventListener('scroll', scheduleFollow, { capture: true, passive: true });
+    window.addEventListener('resize', scheduleFollow, { passive: true });
   }
   return true;
 }
@@ -135,4 +173,5 @@ export function dropMenu(/** @type {HTMLElement} */ menu) {
     /* closed already: it left the page */
   }
   for (const k of PROPS) menu.style.removeProperty(k);
+  if (lifted.size === 0) detachListeners();
 }

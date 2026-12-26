@@ -236,9 +236,22 @@ function stackEditor(panel, name, data, opts) {
     view.texts[view.file] = text.value;
     changed();
   });
-  text.addEventListener('scroll', () => {
-    $('[data-apc-gutter]').scrollTop = text.scrollTop;
-  });
+  const gutterEl = $('[data-apc-gutter]');
+  let scrollRaf = 0;
+  const syncGutterScroll = () => {
+    scrollRaf = 0;
+    const g = gutterEl?.isConnected ? gutterEl : $('[data-apc-gutter]');
+    if (g) g.scrollTop = text.scrollTop;
+  };
+  text.addEventListener(
+    'scroll',
+    () => {
+      if (scrollRaf) return;
+      if (typeof requestAnimationFrame === 'function') scrollRaf = requestAnimationFrame(syncGutterScroll);
+      else syncGutterScroll();
+    },
+    { passive: true }
+  );
   const undo = () => {
     view.texts = { ...base };
     draw();
@@ -251,6 +264,8 @@ function stackEditor(panel, name, data, opts) {
     dirty,
     dispose: () => {
       clearTimeout(timer);
+      if (scrollRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
       view.texts = { compose: '', env: '' }; // the values shown go with the tab
     },
   };
