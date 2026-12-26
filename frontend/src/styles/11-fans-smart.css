@@ -246,22 +246,22 @@
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
-.smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay) {
+.smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)) {
   transition:
     opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
     display var(--kb-dur-sheet, 200ms) allow-discrete,
     visibility var(--kb-dur-sheet, 200ms) allow-discrete;
 }
-.smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay) .smart-modal-window {
+.smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)) .smart-modal-window {
   transition:
     opacity var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
     transform var(--kb-dur-sheet, 200ms) var(--kb-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 @starting-style {
-  .smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay).open {
+  .smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)).open {
     opacity: 0;
   }
-  .smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay).open .smart-modal-window {
+  .smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)).open .smart-modal-window {
     opacity: 0;
     transform: translate3d(0, 8px, 0) scale(0.97);
   }

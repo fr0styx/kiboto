@@ -937,7 +937,7 @@ describe('UX Wave 1 Pod A — Window Motion, Drag/Resize, Snap, Dock & Desktop I
   it('keeps transition:none across drag drop commit and excludes desktop OS windows from smart-modal transform transitions', () => {
     const css = readFileSync(resolve(process.cwd(), 'frontend/src/styles/11-fans-smart.css'), 'utf8');
     expect(css).toContain(
-      '.smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay) .smart-modal-window'
+      '.smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)) .smart-modal-window'
     );
     expect(css).not.toMatch(/^\.smart-modal-backdrop \.smart-modal-window\s*\{/m);
 
