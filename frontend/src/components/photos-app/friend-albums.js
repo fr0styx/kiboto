@@ -225,6 +225,7 @@ export async function renderFriendAlbum(ctx, id, opts = {}) {
   box.innerHTML = String(html`<div class="pa-fa-page">${headHtml(a)}${body}</div>`);
   const slot = /** @type {HTMLElement} */ (box.querySelector('[data-sa-slot]'));
   const again = () => renderFriendAlbum(ctx, id, { back });
+  ctx.syncPhoneHeader?.(a.title);
   box.querySelector('[data-fa-back]')?.addEventListener('click', () => ctx.setView(back));
   box
     .querySelectorAll('.pa-tile img')

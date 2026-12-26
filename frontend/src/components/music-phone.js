@@ -11,6 +11,7 @@
 import { api } from '../api.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
+import { copyText } from '../utils.js';
 import { bindMyOwn, fillConv, myOwnHtml, ownAct, ownCardHtml, rowHtml } from './music-own.js';
 import '../styles/tv-lazy.css'; // the same look as Jellyfin on the TV; tokens only
 
@@ -36,7 +37,11 @@ export function helpHtml(address) {
     </ul>
     ${
       address
-        ? html`<p class="jtv-p">${t('mph.help_server', 'In the player, add this server:')} <code class="jtv-code">${address}</code></p>`
+        ? html`<p class="jtv-p">${t('mph.help_server', 'In the player, add this server:')}</p>
+          <div class="mus-copy-bar">
+            <button type="button" class="vset-btn is-primary mus-copy-btn" data-mph-copy="${address}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-clipboard-list" /></svg><span>${t('mph.copy_url', 'Copy server URL')}</span></button>
+            <code class="jtv-code" translate="no">${address}</code>
+          </div>`
         : html`<p class="jtv-p">${t('mph.no_address', 'Navidrome has no port on this NAS yet, so a phone can’t reach it.')}</p>`
     }
     <p class="jtv-p">${t('mph.help_signin', 'Then sign in with your Kiboto name and the player password you chose in My account.')}</p>
@@ -172,8 +177,16 @@ export function bindMusic(host) {
   }
 
   function onClick(e) {
-    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-mph],[data-mph-help],[data-mown]');
+    const el = /** @type {HTMLElement} */ (e.target).closest?.(
+      '[data-mph],[data-mph-help],[data-mph-copy],[data-mown]'
+    );
     if (!el || !host.body.contains(el)) return;
+    if (el.dataset.mphCopy) {
+      Promise.resolve(copyText(el.dataset.mphCopy))
+        .then(() => say(t('mph.copied_url', 'Server URL copied')))
+        .catch(() => {});
+      return;
+    }
     if (el.dataset.mphHelp) toggleHelp(host.body, el);
     else if (el.dataset.mown) ownClicked(el, '[data-mown="scan"]');
     else act(el.dataset.mph || '', el);
@@ -354,8 +367,17 @@ export async function installMyMusic(root = document, http = api) {
     }
   });
   mount.addEventListener('click', (e) => {
-    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-mph-help]');
-    if (el) toggleHelp(mount, /** @type {HTMLElement} */ (el));
+    const el = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement} */ (e.target).closest?.('[data-mph-help],[data-mph-copy]')
+    );
+    if (!el) return;
+    if (el.dataset.mphCopy) {
+      Promise.resolve(copyText(el.dataset.mphCopy))
+        .then(() => say(t('mph.copied_url', 'Server URL copied')))
+        .catch(() => {});
+      return;
+    }
+    toggleHelp(mount, el);
   });
   return mount;
 }

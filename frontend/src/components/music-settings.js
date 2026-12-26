@@ -10,6 +10,7 @@
 import { api } from '../api.js';
 import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
+import { copyText } from '../utils.js';
 import { bindMusic, musicCardHtml } from './music-phone.js';
 import '../styles/music-settings-lazy.css';
 
@@ -36,15 +37,28 @@ export function connectHtml(o, loc = window.location) {
         <button type="button" class="vset-btn" data-mus="away">${t('musset.https_link', 'Set up HTTPS: Settings › Away from home')}</button></div></div>
     </section>`;
   const step = (n, words) => html`<li><span class="mus-stepn" aria-hidden="true">${n}</span><span>${words}</span></li>`;
+  const isPhone = typeof document !== 'undefined' && document.body?.classList?.contains('phone-shell');
+  const qrBox = html`<div class="mus-qrbox"><span class="mus-qr" role="img" aria-label="${t('musset.qr', 'QR code with the music server’s address')}" data-i18n-aria-label="musset.qr" data-mus-qr="${address}"></span></div>`;
+  const phoneCopy = isPhone
+    ? html`<div class="mus-phone-connect">
+        <button type="button" class="vset-btn is-primary mus-copy-btn" data-mus-copy="${address}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-clipboard-list" /></svg><span>${t('mph.copy_url', 'Copy server URL')}</span></button>
+        <p class="vset-said" role="status" aria-live="polite" data-mus-copy-status></p>
+        <details class="mus-qr-details">
+          <summary class="vset-btn mus-qr-toggle">${t('fmshare.show_qr', 'Show the QR code')}</summary>
+          ${qrBox}
+        </details>
+      </div>`
+    : '';
   return html`<section class="mus-sec" aria-labelledby="mus-connect-h" data-mus-connect>${head}
     <div class="mus-group">
+      ${phoneCopy}
       <div class="mus-pad mus-connect-row">
         <ol class="mus-steps">
           ${step(1, t('musset.step_player', 'Install a player that speaks Subsonic or OpenSubsonic, such as Symfonium on Android or Amperfy on an iPhone.'))}
           ${step(2, html`${t('musset.step_server', 'Add this server, or scan the code with the phone:')} <code class="jtv-code" translate="no">${address}</code>`)}
           ${step(3, t('musset.step_signin', 'Sign in with your user name {user} and a music phone password. Each phone gets its own.', { user: o.user || '' }))}
         </ol>
-        <div class="mus-qrbox"><span class="mus-qr" role="img" aria-label="${t('musset.qr', 'QR code with the music server’s address')}" data-i18n-aria-label="musset.qr" data-mus-qr="${address}"></span></div>
+        ${isPhone ? '' : qrBox}
       </div>
       <div class="mus-row"><span class="mus-row-text"><span class="mus-row-l">${t('musset.make', 'Make a music phone password')}</span>
         <span class="mus-row-n">${t('musset.where', 'Music phone passwords and music keys are made and removed in My account › Music.')}</span></span>
@@ -128,8 +142,17 @@ export async function openMusicSettings(http = api, after = () => {}) {
     after();
   });
   dlg.addEventListener('click', (e) => {
-    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-mus],[data-mus-close]');
+    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-mus],[data-mus-close],[data-mus-copy]');
     if (!el) return;
+    if (el.dataset.musCopy) {
+      const status = /** @type {HTMLElement | null} */ (dlg.querySelector('[data-mus-copy-status]'));
+      Promise.resolve(copyText(el.dataset.musCopy))
+        .then(() => {
+          if (status) status.textContent = t('mph.copied_url', 'Server URL copied');
+        })
+        .catch(() => {});
+      return;
+    }
     if ('musClose' in el.dataset) return close();
     const page = el.dataset.mus === 'away' ? 'settings/away' : 'settings/you/account';
     close();

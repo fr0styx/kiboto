@@ -907,3 +907,71 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
     contain: layout style paint;
   }
 }
+
+/* Mobile 2.0 Wave 4: Photos single header, true fullscreen viewer/RAW Adjust, bottom-sheet selection & OLED parity */
+body.phone-shell .pa-is-tabs .pa-tools-title,
+body.phone-shell .pa-is-tabs .pa-sel-btn,
+body.phone-shell .pa-set-back,
+body.phone-shell .pa-head > [data-pa-back],
+body.phone-shell .pa-head > [data-sa-back],
+body.phone-shell .pa-head > [data-fa-back],
+body.phone-shell .pa-head > [data-map-back] {
+  display: none;
+}
+body.phone-shell .pa-vw.kb-phone-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 10070;
+  height: var(--kb-vvh, 100dvh);
+  width: 100%;
+  border-radius: 0;
+  background: rgb(var(--kb-scrim-rgb));
+}
+body.phone-shell .pa-vw.kb-phone-fullscreen .pa-vw-top {
+  padding-top: var(--sat, 0px);
+}
+body.phone-shell .pa-vw.kb-phone-fullscreen .pa-vw-main {
+  grid-template-rows: calc(56px + var(--sat, 0px)) minmax(0, 1fr) 64px auto;
+}
+body.phone-shell .pa-ra-back {
+  padding-top: var(--sat, 0px);
+  padding-bottom: var(--sab, 0px);
+  background: rgb(var(--kb-scrim-rgb));
+}
+body.phone-shell .pa-ra {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) fit-content(55%);
+}
+body.phone-shell .pa-ra-tools {
+  overflow-y: auto;
+}
+body.phone-shell .pa-selbar {
+  justify-content: space-between;
+  padding: 8px 12px calc(8px + var(--sab, 0px));
+}
+body.phone-shell .pa-sel-phone-acts {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+body.phone-shell .pa-sel-sheet-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--brand);
+  color: var(--accent-contrast-fg, var(--bg));
+  font-weight: 700;
+}
+body.theme-oled:not(.theme-light) #photos-window,
+body.theme-oled:not(.theme-light) #photos-window .pa-nav,
+body.theme-oled:not(.theme-light) #photos-window .pa-tabs,
+body.theme-oled:not(.theme-light) #photos-window .pa-settings {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) #photos-window :is(.pa-set-card, .pa-card, .pa-ctile, .pa-selbar, .pa-zoom, .pa-vw-info, .pa-ra-tools) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) #photos-window .pa-vw.kb-phone-fullscreen {
+  background: var(--c-bg);
+}

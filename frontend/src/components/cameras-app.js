@@ -14,6 +14,7 @@ import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { serverSaid } from '../server-text.js';
 import { formatDateTime } from '../format.js';
+import { attachFilterChipBar } from '../ui/mobile-primitives.js';
 import '../styles/cameras-lazy.css';
 // this window's words, before anything of it draws (frontend/scripts/locale-parts.mjs)
 await loadTexts('cams');
@@ -37,6 +38,8 @@ const view = {
 };
 /** @type {any} */
 let _lastState = null;
+/** @type {HTMLElement | null} */
+let _fsReturnFocus = null;
 
 /** A camera's name as people read it: Frigate's names use _ for spaces. */
 export function cameraName(name) {
@@ -77,7 +80,12 @@ export function liveHtml(cameras, n) {
   return `<ul class="cams-grid" role="list">${cameras
     .map((c) => {
       const name = escapeHtml(cameraName(c));
+      const closeLabel = escapeHtml(t('preview.restore', 'Exit fullscreen'));
       return `<li class="cams-tile" data-cams-cam="${escapeHtml(c)}">
+        <div class="cams-fs-bar">
+          <span class="cams-fs-title">${name}</span>
+          <button type="button" class="cams-fs-close" data-cams-fs-close aria-label="${closeLabel}" title="${closeLabel}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-x" /></svg></button>
+        </div>
         <button type="button" class="cams-pic" data-cams-big aria-label="${escapeHtml(t('cams.bigger', 'Show {name} bigger', { name: cameraName(c) }))}">
           <img alt="${name}" src="${escapeHtml(liveUrl(c, n))}" decoding="async" />
         </button>
@@ -199,7 +207,32 @@ function markTabs() {
 }
 
 /** Draws the chosen tab. */
+function exitCameraFullscreen(win = document.getElementById(WIN_ID)) {
+  if (!win) return false;
+  const openTiles = [...win.querySelectorAll('.cams-tile.kb-phone-fullscreen, .cams-tile.is-big')];
+  const hadFs = openTiles.some((tEl) => tEl.classList.contains('kb-phone-fullscreen'));
+  if (!hadFs && !document.body.classList.contains('phone-shell')) return false;
+  if (!openTiles.length) {
+    if (!document.querySelector('.kb-phone-fullscreen')) {
+      document.body.classList.remove('kb-phone-fs-open');
+    }
+    _fsReturnFocus = null;
+    return false;
+  }
+  openTiles.forEach((tEl) => {
+    tEl.classList.remove('kb-phone-fullscreen', 'is-big');
+  });
+  if (!document.querySelector('.kb-phone-fullscreen')) {
+    document.body.classList.remove('kb-phone-fs-open');
+  }
+  const ret = _fsReturnFocus;
+  _fsReturnFocus = null;
+  if (ret && ret.isConnected) ret.focus();
+  return true;
+}
+
 export async function show(tab = view.tab) {
+  exitCameraFullscreen();
   const seq = ++view.seq;
   view.tab = tab;
   markTabs();
@@ -211,6 +244,8 @@ export async function show(tab = view.tab) {
       const res = await api.get(`/api/cameras/events${q}`);
       if (seq !== view.seq) return;
       box.innerHTML = eventsHtml(res?.events || [], view.label);
+      const chipsEl = /** @type {HTMLElement | null} */ (box.querySelector('.cams-chips'));
+      if (chipsEl) attachFilterChipBar(chipsEl);
     } else if (tab === 'settings') {
       const res = await api.get('/api/cameras/viewers');
       if (seq !== view.seq) return;
@@ -247,8 +282,28 @@ function onClick(e) {
     view.label = chip.dataset.camsLabel || '';
     return show('events');
   }
+  if (el.closest('[data-cams-fs-close]')) {
+    exitCameraFullscreen();
+    return undefined;
+  }
   const big = el.closest('[data-cams-big]');
-  if (big) return big.closest('.cams-tile')?.classList.toggle('is-big');
+  if (big) {
+    const tile = /** @type {HTMLElement | null} */ (big.closest('.cams-tile'));
+    if (!tile) return undefined;
+    if (document.body.classList.contains('phone-shell')) {
+      if (tile.classList.contains('kb-phone-fullscreen')) {
+        exitCameraFullscreen();
+      } else {
+        exitCameraFullscreen();
+        _fsReturnFocus = /** @type {HTMLElement} */ (big);
+        tile.classList.add('is-big', 'kb-phone-fullscreen');
+        document.body.classList.add('kb-phone-fs-open');
+        /** @type {HTMLElement | null} */ (tile.querySelector('[data-cams-fs-close]'))?.focus();
+      }
+      return undefined;
+    }
+    return tile.classList.toggle('is-big');
+  }
   const btn = /** @type {HTMLButtonElement | null} */ (el.closest('[data-cams-save]'));
   if (btn) return save(btn);
   if (el.closest('[data-cams-alerts]'))
@@ -261,6 +316,7 @@ function onClick(e) {
 function hide(how) {
   const win = document.getElementById(WIN_ID);
   if (!win) return;
+  exitCameraFullscreen(win);
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -305,6 +361,16 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   win.addEventListener('click', onClick);
+  win.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (exitCameraFullscreen(win)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+  /** @type {any} */ (win).pageBack = () => exitCameraFullscreen(win);
+  const tabsEl = /** @type {HTMLElement | null} */ (win.querySelector('.cams-tabs'));
+  if (tabsEl) attachFilterChipBar(tabsEl);
   makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;
@@ -313,6 +379,7 @@ function ensureWindow() {
 function applyCameraState(win, state, { skipShow = false } = {}) {
   view.admin = !!state?.admin;
   view.cameras = state?.cameras || [];
+  if (!view.cameras.length) exitCameraFullscreen(win);
   const line = /** @type {HTMLElement | null} */ (win?.querySelector('[data-cams-state]'));
   const say = stateLine(state);
   if (line) {
@@ -345,6 +412,7 @@ export async function refresh() {
       line.textContent = failed(err);
       line.hidden = false;
     }
+    exitCameraFullscreen(win);
     view.cameras = [];
     const box = body();
     if (box) box.replaceChildren();

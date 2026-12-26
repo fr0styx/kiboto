@@ -458,6 +458,31 @@ export function createHome(host, get = (u) => api.get(u)) {
       else b.removeAttribute('aria-current');
     });
     host.settings?.setAttribute('aria-pressed', inSettings ? 'true' : 'false');
+    syncPhoneHeader();
+  }
+
+  function syncPhoneHeader(titleOverride = '') {
+    if (!document.body.classList.contains('phone-shell')) return;
+    const pageId = host.root?.id || 'videos-window';
+    const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
+    if (!ps?.setHeader) return;
+    const drilled = st.stack.length > 0 || st.cur.view === 'settings';
+    if (!drilled) {
+      ps.clearHeader?.(pageId);
+      return;
+    }
+    const title =
+      titleOverride ||
+      host.heading.textContent?.trim() ||
+      (st.cur.view === 'settings' ? t('vset.title', 'Cinema settings') : t('vapp.title', 'Cinema'));
+    ps.setHeader({
+      pageId,
+      title,
+      onBack: () => {
+        if (st.cur.view === 'search') host.search.value = '';
+        back();
+      },
+    });
   }
 
   /** Shows the data loaded for the current view again (after a sort, a season, a mark). */
@@ -471,7 +496,9 @@ export function createHome(host, get = (u) => api.get(u)) {
     st.rendered = { view: st.cur.view, arg: st.cur.arg };
     st.unrows = bindRows(host.body);
     topStatus();
-    host.heading.textContent = v.title(st.cur.arg, d);
+    const nextTitle = v.title(st.cur.arg, d);
+    host.heading.textContent = nextTitle;
+    syncPhoneHeader(nextTitle);
   }
 
   /** On a phone the library's button (a moon with the sleeping drives, else the folders) sits in the
@@ -508,7 +535,9 @@ export function createHome(host, get = (u) => api.get(u)) {
     st.lib?.destroy();
     st.lib = null;
     chrome();
-    host.heading.textContent = v.title(arg, null);
+    const initialTitle = v.title(arg, null);
+    host.heading.textContent = initialTitle;
+    syncPhoneHeader(initialTitle);
 
     const cached = cacheKey ? readSwr(cacheKey) : null;
     const hasCached = Boolean(cached && cached.data != null);
@@ -1104,6 +1133,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     home,
     search,
     back,
+    syncPhoneHeader,
     folder: (path) => go('folder', path),
     section: (kind) => go(kind, '', 'root'),
     show: (key) => go('show', key),
@@ -1129,6 +1159,7 @@ export function createHome(host, get = (u) => api.get(u)) {
       st.seq++;
       st.lib?.destroy();
       unpress();
+      /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(host.root?.id || 'videos-window');
     },
   };
 }

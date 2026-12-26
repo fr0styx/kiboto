@@ -47,7 +47,9 @@ export function openMenu(anchor, items, title) {
   menu.innerHTML = menuHtml(shown, title);
   host.appendChild(menu);
   // on a phone it is a sheet at the foot of the viewer (image-viewer.css); elsewhere under its button
-  const sheet = typeof matchMedia === 'function' && matchMedia('(max-width: 600px)').matches;
+  const sheet =
+    document.body.classList.contains('phone-shell') ||
+    (typeof matchMedia === 'function' && matchMedia('(max-width: 600px)').matches);
   if (!sheet) {
     const r = anchor.getBoundingClientRect();
     const hr = host.getBoundingClientRect();

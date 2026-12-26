@@ -73,3 +73,120 @@ body.phone-shell .mus-back { display: inline-flex; align-items: center; gap: 6px
 .mus-head.sth-head-text { gap: 4px; }
 .mus-head .sth-title { line-height: 1.25; }
 .mus-head .sth-line { margin-top: 2px; font-size: var(--kb-fs); line-height: 1.45; color: var(--kb-text); }
+
+/* Mobile 2.0 Wave 4: Opaque full-bleed mobile subpage (zero blur), 1-tap Copy URL, Light 2.0 & OLED parity */
+.mus-copy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 10px;
+}
+.mus-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.mus-copy-btn .zi {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.mus-phone-connect {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.mus-qr-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mus-qr-toggle {
+  list-style: none;
+  justify-content: center;
+}
+.mus-qr-toggle::-webkit-details-marker {
+  display: none;
+}
+body.phone-shell dialog.drive-guide.mus-dialog,
+body.phone-shell dialog.drive-guide.mus-dialog:modal {
+  width: 100%;
+  max-width: none;
+  height: var(--kb-vvh, 100dvh);
+  max-height: var(--kb-vvh, 100dvh);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+body.phone-shell dialog.drive-guide.mus-dialog::backdrop {
+  background: var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.phone-shell .mus-head {
+  padding: calc(10px + var(--sat, 0px)) calc(16px + var(--sar, 0px)) 10px calc(16px + var(--sal, 0px));
+}
+body.phone-shell .mus-body {
+  padding: 4px calc(16px + var(--sar, 0px)) calc(20px + var(--sab, 0px)) calc(16px + var(--sal, 0px));
+}
+body.phone-shell .mus-foot {
+  display: none;
+}
+body.phone-shell .mus-phone-connect .mus-copy-btn,
+body.phone-shell .mus-phone-connect .mus-qr-toggle {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* Light Mode 2.0 parity */
+body.theme-light dialog.drive-guide.mus-dialog,
+body.theme-light dialog.drive-guide.mus-dialog:modal {
+  background: var(--role-n1);
+  color: var(--role-n11);
+}
+body.theme-light .mus-group {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-light .mus-group > * + *,
+body.theme-light .mus-foot {
+  border-top-color: var(--kb-stroke-1);
+}
+body.theme-light .mus-stepn {
+  background: var(--role-n2);
+  color: var(--role-n11);
+}
+body.theme-light .mus-dialog .vset-btn:not(.is-primary),
+body.theme-light .mus-dialog .vset-select,
+body.theme-light .mus-dialog .vonl-input {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light .mus-back {
+  color: var(--role-primary-text);
+}
+
+/* OLED pure-black parity */
+body.theme-oled:not(.theme-light) dialog.drive-guide.mus-dialog,
+body.theme-oled:not(.theme-light) dialog.drive-guide.mus-dialog:modal {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) .mus-group {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) .mus-stepn,
+body.theme-oled:not(.theme-light) .mus-dialog .vset-select,
+body.theme-oled:not(.theme-light) .mus-dialog .vonl-input {
+  background: var(--c-bg);
+  border-color: var(--kb-line-14);
+}

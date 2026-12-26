@@ -1064,7 +1064,11 @@ function closeTopDialog() {
   const sh = openBottomSheet();
   if (sh) return void closeBottomSheet(sh);
   const before = openDialogs();
-  const top = before.reduce((a, d) => (stackZ(d) >= stackZ(a) ? d : a), before[0]);
+  const top = before.reduce((a, d) => {
+    if (a.contains(d)) return d;
+    if (d.contains(a)) return a;
+    return stackZ(d) >= stackZ(a) ? d : a;
+  }, before[0]);
   (top || document).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   const after = openDialogs();
   if (!top || after.length !== before.length || after.some((d) => !before.includes(d))) return;
@@ -1137,8 +1141,13 @@ export function handleBackAction() {
     }
     return (schedule(), true);
   }
-  if (openDialogs().length) return (closeTopDialog(), schedule(), true);
   const page = topPage();
+  const dlgs = openDialogs();
+  if (dlgs.length) {
+    const allInsidePage = Boolean(page && typeof page.pageBack === 'function' && dlgs.every((d) => page.contains(d)));
+    if (allInsidePage && stepBack(page)) return (schedule(), true);
+    return (closeTopDialog(), schedule(), true);
+  }
   if (page) {
     const override = activeHeaderOverride(page);
     if ((override?.onBack && override.onBack() !== false) || stepBack(page)) return (schedule(), true);
@@ -1218,6 +1227,10 @@ function onDomRecords(records) {
   if (isRelevantDomChange(records)) schedule();
 }
 
+export function syncPhoneShell() {
+  sync();
+}
+
 function sync() {
   const page = topPage();
   const hwdOpen = hardwarePanelOpen();
@@ -1242,6 +1255,23 @@ function sync() {
   if (wasPageOpen !== Boolean(page)) document.body.classList.toggle('phone-page-open', Boolean(page));
   if (!page || !page.matches('.file-manager-window')) {
     document.body.classList.remove('phone-selection-mode');
+  }
+  const fsNodes = [...document.querySelectorAll('.kb-phone-fullscreen')];
+  let hasLiveFs = false;
+  for (const el of fsNodes) {
+    const htmlEl = /** @type {HTMLElement} */ (el);
+    const hiddenByClassOrAttr =
+      Boolean(htmlEl.closest('[hidden], .window-minimized')) ||
+      htmlEl.style.display === 'none' ||
+      window.getComputedStyle(htmlEl).display === 'none';
+    if (hiddenByClassOrAttr) {
+      htmlEl.classList.remove('kb-phone-fullscreen');
+    } else {
+      hasLiveFs = true;
+    }
+  }
+  if (document.body.classList.contains('kb-phone-fs-open') && !hasLiveFs) {
+    document.body.classList.remove('kb-phone-fs-open');
   }
   const launcherEl = document.getElementById('phone-launcher');
   const shouldScrollBorder = !page && Boolean(launcherEl && launcherEl.scrollTop > 4);
@@ -1813,13 +1843,15 @@ export function enablePhoneShell(on) {
     _lastBarStatusText = '';
     _lastBarStatusTone = 'ok';
     _cpuSamples = [];
+    document.querySelectorAll('.kb-phone-fullscreen').forEach((el) => el.classList.remove('kb-phone-fullscreen'));
     document.body.classList.remove(
       'phone-page-open',
       'phone-root-tab',
       'phone-bar-scrolled',
       'phone-own-tabs',
       'phone-selection-mode',
-      'phone-has-custom-actions'
+      'phone-has-custom-actions',
+      'kb-phone-fs-open'
     );
     window.removeEventListener('popstate', onPhoneBack);
     backEntry = false;

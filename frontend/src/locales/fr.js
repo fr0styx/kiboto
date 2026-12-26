@@ -22922,4 +22922,7 @@ export default {
   'fmbin.preview': "Aperçu",
   'kibw.paperwork': "Papiers",
   'stm.ph_letters': "Aller à la lettre",
+  "phb.sel_actions": "Actions",
+  "mph.copy_url": "Copier l’URL du serveur",
+  "mph.copied_url": "URL du serveur copiée",
 };

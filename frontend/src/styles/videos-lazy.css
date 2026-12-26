@@ -543,3 +543,51 @@ body.phone-shell .vapp-back[hidden] + .vapp-heading { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .vapp-skel-status, .vapp-skel-hero, .vapp-skel-head, .vapp-skel-tools, .vapp-skel-art, .vapp-skel-line { animation: none; opacity: 0.7; }
 }
+
+/* Mobile 2.0 Wave 4: Cinema single header, fullscreen video player close button & OLED parity */
+body.phone-shell .vapp-back,
+body.phone-shell .vapp-heading,
+body.phone-shell .vset-back,
+body.phone-shell .vset-title {
+  display: none;
+}
+.vapp-player-fs-close {
+  display: none;
+}
+body.phone-shell .videos-player-window.kb-phone-fullscreen {
+  background: rgb(var(--kb-scrim-rgb));
+}
+body.phone-shell .videos-player-window.kb-phone-fullscreen .vapp-player-fs-close {
+  position: absolute;
+  top: calc(10px + var(--sat, 0px));
+  left: calc(12px + var(--sal, 0px));
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(var(--kb-on-scrim-rgb), 0.22);
+  border-radius: 50%;
+  background: rgba(var(--kb-scrim-rgb), 0.72);
+  color: rgb(var(--kb-on-scrim-rgb));
+  cursor: pointer;
+}
+body.phone-shell .videos-player-window.kb-phone-fullscreen .vapp-player-fs-close .zi {
+  width: 20px;
+  height: 20px;
+}
+body.theme-oled:not(.theme-light) #videos-window,
+body.theme-oled:not(.theme-light) #videos-window .vapp-top,
+body.theme-oled:not(.theme-light) #videos-window .vset-head {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) #videos-window :is(.vset-box, .vapp-menu-sheet, .vapp-dialog-card) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.phone-shell .vapp-dialog {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

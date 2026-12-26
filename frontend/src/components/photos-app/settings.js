@@ -18,7 +18,7 @@ import { switchFaces } from './people.js';
 
 /** `faces`: whether face recognition is on, as Photos last heard (left out when it does not know);
  *  `reading`: the Library's status line (overview.reading), for the pill of anyone not an administrator.
- *  @typedef {{tab?: string, section?: string, faces?: boolean, reading?: any, onChange?: (prefs: any) => void, onPeople?: () => void}} SheetOpts */
+ *  @typedef {{tab?: string, section?: string, faces?: boolean, reading?: any, onChange?: (prefs: any) => void, onPeople?: () => void, onClose?: () => void}} SheetOpts */
 
 const SHEET = 'pa-settings';
 const on = (/** @type {boolean} */ v) => raw(v ? ' checked' : '');
@@ -400,6 +400,7 @@ export async function openSettings(/** @type {HTMLElement} */ win, /** @type {Sh
   const close = () => {
     untrap();
     sheet.remove();
+    opts.onClose?.();
     /** @type {HTMLElement | null} */ (win.querySelector('[data-pa-gear]'))?.focus();
   };
   sheet.querySelector('[data-set-close]')?.addEventListener('click', close);

@@ -209,3 +209,78 @@ body.theme-light .kbp-player[data-kind="video"] { --lt-b-000000ff: initial; }
 @media (pointer: coarse) and (max-width: 600px) {
   .kbp-player:has(#kbp-airplay-btn:not([hidden]), #kbp-remote-btn:not([hidden])) { --kbp-hud-h: 242px; }
 }
+
+/* Mobile 2.0 Wave 4: Compact portrait player HUD (<=120px) on phone-shell, zero backdrop-filter */
+body.phone-shell .kbp-player {
+  --kbp-hud-h: 112px;
+}
+body.phone-shell .kbp-player:has(#kbp-airplay-btn:not([hidden]), #kbp-remote-btn:not([hidden])) {
+  --kbp-hud-h: 116px;
+}
+body.phone-shell .kbp-player .quicklook-video-hud {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  padding: 6px 6px calc(6px + var(--sab, 0px));
+  gap: 4px;
+  max-height: calc(120px + var(--sab, 0px));
+  background: rgba(var(--kb-scrim-rgb), 0.92);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+body.phone-shell .kbp-player :is(.kbp-status, .kbp-skip, .kbp-card, .kbp-info, .kbp-menu) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(var(--kb-scrim-rgb), 0.94);
+}
+body.phone-shell .kbp-player .quicklook-video-scrub-container {
+  height: 24px;
+}
+body.phone-shell .kbp-player .quicklook-video-controls-row {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+body.phone-shell .kbp-player .quicklook-video-controls-row::-webkit-scrollbar {
+  display: none;
+}
+body.phone-shell .kbp-player .quicklook-video-controls-row > .quicklook-video-ctrl-group {
+  flex-wrap: nowrap;
+  gap: 2px;
+  flex-shrink: 0;
+}
+body.phone-shell .kbp-player .quicklook-vctrl-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px;
+  flex: 0 0 auto;
+}
+body.phone-shell .kbp-player .quicklook-vctrl-pill {
+  min-width: 44px;
+  min-height: 44px;
+  flex: 0 0 auto;
+}
+body.phone-shell .kbp-player .quicklook-video-vol-container,
+body.phone-shell .kbp-player #ql-video-vol-btn,
+body.phone-shell .kbp-player .quicklook-video-vol-slider,
+body.phone-shell .kbp-player #ql-video-loop-btn,
+body.phone-shell .kbp-player #ql-video-pip-btn,
+body.phone-shell .kbp-player #ql-video-fs-btn {
+  display: none;
+}
+body.phone-shell .kbp-player .quicklook-video-time {
+  font-size: var(--kb-fs-xs);
+  padding: 0 2px;
+  white-space: nowrap;
+}
+body.phone-shell .kbp-audio-main {
+  padding-bottom: 128px;
+}

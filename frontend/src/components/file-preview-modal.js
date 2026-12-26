@@ -196,6 +196,10 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
   const overlay = document.createElement('div');
   overlay.id = 'quicklook-modal-overlay';
   overlay.className = 'quicklook-modal-overlay';
+  const isPhone = document.body.classList.contains('phone-shell');
+  if (isPhone) {
+    overlay.classList.add('kb-phone-fullscreen');
+  }
   overlay.innerHTML = `
     <div class="quicklook-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(_currentName)}" id="quicklook-modal-dialog" tabindex="-1">
       <div class="quicklook-header" id="quicklook-header">
@@ -220,6 +224,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
           </div>
         </div>
         <button type="button" class="quicklook-toolbar-more" id="quicklook-toolbar-more" hidden title="${t('preview.more_tools', 'More tools')}" data-i18n-title="preview.more_tools" aria-label="${t('preview.more_tools', 'More tools')}" data-i18n-aria-label="preview.more_tools"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button type="button" class="quicklook-btn quicklook-phone-more" id="quicklook-phone-more" title="${t('preview.more_tools', 'More tools')}" data-i18n-title="preview.more_tools" aria-label="${t('preview.more_tools', 'More tools')}" data-i18n-aria-label="preview.more_tools"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
         <button type="button" class="quicklook-close-btn" id="quicklook-close-btn" title="${t('preview.close', 'Close (esc)')}" data-i18n-title="preview.close" aria-label="${t('preview.close', 'Close (esc)')}" data-i18n-aria-label="preview.close">${ICONS.close}</button>
       </div>
       <div class="quicklook-body" id="quicklook-body">
@@ -239,6 +244,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
   `;
 
   document.body.appendChild(overlay);
+  if (isPhone) document.body.classList.add('kb-phone-fs-open');
   _activePreviewModal = overlay;
   bindToolbarScrollHint(overlay.querySelector('#quicklook-toolbar'), overlay.querySelector('#quicklook-toolbar-more'));
 
@@ -317,6 +323,11 @@ function bindModalGlobalEvents(overlay) {
     const targetPath = _currentPath;
     closeFilePreviewModal();
     if (targetPath) KibotoEventBus.emit('app:open', { id: 'editor', arg: { path: targetPath } });
+  });
+
+  const phoneMoreBtn = overlay.querySelector('#quicklook-phone-more');
+  phoneMoreBtn?.addEventListener('click', () => {
+    openQuickLookMoreSheet(overlay);
   });
 
   _previewKeydownListener = (e) => {
@@ -797,6 +808,90 @@ function _shouldExitImmediately(immediate) {
   return false;
 }
 
+/** Opens the unified mobile bottom sheet for Quick Look secondary toolbar actions (#zi-* SVG icons). */
+export async function openQuickLookMoreSheet(overlay = _activePreviewModal) {
+  if (!overlay) return;
+  const shown = (el) => Boolean(el && !el.hidden && el.style.display !== 'none');
+  /** @type {Array<{id: string, label: string, iconHref: string, onClick: () => void}>} */
+  const items = [];
+  const appBtn = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#ql-app-action-btn'));
+  if (shown(appBtn) && appBtn?.textContent?.trim()) {
+    items.push({
+      id: 'app',
+      label: appBtn.textContent.trim(),
+      iconHref: '/zi-sprite.svg#zi-app-window',
+      onClick: () => appBtn.click(),
+    });
+  }
+  const editBtn = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#ql-edit-btn'));
+  if (shown(editBtn)) {
+    items.push({
+      id: 'edit',
+      label: t('preview.edit', 'Open in Editor'),
+      iconHref: '/zi-sprite.svg#zi-pencil',
+      onClick: () => editBtn?.click(),
+    });
+  }
+  const infoBtn = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#ql-info-toggle'));
+  if (shown(infoBtn)) {
+    items.push({
+      id: 'info',
+      label: t('preview.info', 'Photo details & EXIF'),
+      iconHref: '/zi-sprite.svg#zi-info',
+      onClick: () => toggleInspector(),
+    });
+  }
+  const filmstripBtn = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#ql-filmstrip-toggle'));
+  if (shown(filmstripBtn)) {
+    items.push({
+      id: 'filmstrip',
+      label: t('preview.filmstrip', 'Filmstrip'),
+      iconHref: '/zi-sprite.svg#zi-image',
+      onClick: () => toggleFilmstrip(),
+    });
+  }
+  const copyBtn = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#quicklook-copy-btn'));
+  if (shown(copyBtn)) {
+    items.push({
+      id: 'copy',
+      label: copyBtn?.getAttribute('aria-label') || t('preview.copy', 'Copy image'),
+      iconHref: '/zi-sprite.svg#zi-clipboard-list',
+      onClick: () => triggerCopy(),
+    });
+  }
+  const downloadBtn = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#ql-download-btn'));
+  if (shown(downloadBtn)) {
+    items.push({
+      id: 'download',
+      label: t('preview.download', 'Download'),
+      iconHref: '/zi-sprite.svg#zi-download',
+      onClick: () => triggerDownload(),
+    });
+  }
+  const ivMore = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#ql-more-btn'));
+  if (_imageActive && ivMore && !ivMore.hidden) {
+    items.push({
+      id: 'image-more',
+      label: t('preview.more_tools', 'More tools'),
+      iconHref: '/zi-sprite.svg#zi-sliders-horizontal',
+      onClick: () => ivMore.click(),
+    });
+  }
+  if (!document.body.classList.contains('phone-shell')) {
+    items.push({
+      id: 'maximize',
+      label: _isMaximized ? t('preview.restore', 'Exit fullscreen') : t('preview.maximize', 'Fullscreen'),
+      iconHref: '/zi-sprite.svg#zi-maximize',
+      onClick: () => toggleMaximize(),
+    });
+  }
+  const { openMobileSheet } = await import('../mobile-sheet.js');
+  openMobileSheet({
+    title: _currentName || t('preview.more_tools', 'More tools'),
+    items,
+  });
+}
+
 export function closeFilePreviewModal(opts = {}) {
   if (_imageViewer) {
     _imageViewer.destroy();
@@ -817,6 +912,7 @@ export function closeFilePreviewModal(opts = {}) {
   const closingModal = _activePreviewModal;
   _activePreviewModal = null;
   if (closingModal) {
+    closingModal.classList.remove('kb-phone-fullscreen');
     if (immediate) {
       closingModal.remove();
     } else {
@@ -841,8 +937,12 @@ export function closeFilePreviewModal(opts = {}) {
   }
   // and any viewer left from an earlier open, whose own close button would otherwise do nothing
   document.querySelectorAll('.quicklook-modal-overlay').forEach((el) => {
+    el.classList.remove('kb-phone-fullscreen');
     if (el !== closingModal) el.remove();
   });
+  if (!document.querySelector('.kb-phone-fullscreen')) {
+    document.body.classList.remove('kb-phone-fs-open');
+  }
 }
 
 function formatSize(bytes) {

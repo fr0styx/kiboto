@@ -1,5 +1,5 @@
 /* ===== Viewer revamp: SVG toolbar, close always visible, touch, phone layout ===== */
-.quicklook-title-icon { display: inline-flex; color: #94a3b8; }
+.quicklook-title-icon { display: inline-flex; color: var(--kb-text-muted); }
 .quicklook-toolbar {
   min-width: 0;
   flex-shrink: 1;
@@ -9,6 +9,7 @@
 .quicklook-toolbar::-webkit-scrollbar { display: none; }
 .quicklook-btn { min-width: 32px; min-height: 32px; }
 .quicklook-btn svg { display: block; }
+.quicklook-phone-more { display: none; }
 .quicklook-header > .quicklook-close-btn {
   flex-shrink: 0;
   display: inline-flex;
@@ -16,7 +17,7 @@
   justify-content: center;
   min-width: 36px;
   min-height: 36px;
-  color: #e2e8f0;
+  color: var(--kb-text-strong);
 }
 .quicklook-close-btn svg { display: block; }
 .quicklook-viewport { touch-action: none; }
@@ -24,14 +25,14 @@
 .quicklook-nav-btn svg { display: block; }
 .quicklook-btn:focus-visible,
 .quicklook-close-btn:focus-visible,
-.quicklook-nav-btn:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+.quicklook-nav-btn:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
 
 .quicklook-markdown {
   width: 100%;
   height: 100%;
   overflow: auto;
   padding: 24px 32px;
-  color: #e2e8f0;
+  color: var(--kb-text-strong);
   font-size: 14px;
   line-height: 1.6;
   max-width: 860px;
@@ -39,21 +40,21 @@
   box-sizing: border-box;
   align-self: stretch;
 }
-.quicklook-markdown h1, .quicklook-markdown h2, .quicklook-markdown h3 { color: #fff; margin: 1.2em 0 0.4em; line-height: 1.25; }
-.quicklook-markdown h1 { font-size: 1.7em; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 0.25em; }
+.quicklook-markdown h1, .quicklook-markdown h2, .quicklook-markdown h3 { color: var(--kb-text-strong); margin: 1.2em 0 0.4em; line-height: 1.25; }
+.quicklook-markdown h1 { font-size: 1.7em; border-bottom: 1px solid var(--kb-line-10); padding-bottom: 0.25em; }
 .quicklook-markdown h2 { font-size: 1.35em; }
-.quicklook-markdown code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
-.quicklook-markdown pre { background: rgba(0,0,0,0.35); padding: 12px; border-radius: 8px; overflow: auto; }
+.quicklook-markdown code { background: var(--kb-glaze-8); padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+.quicklook-markdown pre { background: var(--kb-shade-30); padding: 12px; border-radius: 8px; overflow: auto; }
 .quicklook-markdown pre code { background: none; padding: 0; }
-.quicklook-markdown a { color: #38bdf8; }
-.quicklook-markdown blockquote { border-left: 3px solid rgba(56,189,248,0.5); margin: 0.6em 0; padding: 0.1em 0.9em; color: #cbd5e1; }
+.quicklook-markdown a { color: var(--kb-text-accent); }
+.quicklook-markdown blockquote { border-left: 3px solid var(--kb-text-accent); margin: 0.6em 0; padding: 0.1em 0.9em; color: var(--kb-text-soft); }
 
 .quicklook-unplayable {
   display: flex; flex-direction: column; align-items: center; gap: 10px;
-  max-width: 420px; margin: auto; padding: 24px; text-align: center; color: #e2e8f0;
+  max-width: 420px; margin: auto; padding: 24px; text-align: center; color: var(--kb-text-strong);
 }
 .quicklook-unplayable-title { font-size: 15px; font-weight: 700; }
-.quicklook-unplayable-text { font-size: var(--kb-fs-xs); color: #94a3b8; line-height: 1.5; }
+.quicklook-unplayable-text { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.5; }
 .quicklook-unplayable button { display: inline-flex; align-items: center; gap: 6px; }
 
 @media (max-width: 600px) {
@@ -61,24 +62,23 @@
   .quicklook-meta { display: none; }
   .quicklook-title { font-size: var(--kb-fs-xs); }
   .quicklook-zoom-pill, #ql-actual-size, #ql-flip-h, #ql-rotate-ccw { display: none; }
-  .quicklook-btn { min-width: 36px; min-height: 36px; padding: 4px; }
+  .quicklook-btn, .quicklook-toolbar-more, .quicklook-header > .quicklook-close-btn { min-width: 44px; min-height: 44px; padding: 4px; }
   .quicklook-nav-btn { opacity: 0.85; }
   .quicklook-markdown { padding: 16px; font-size: 13.5px; }
 }
 
-
 /* Toolbar that scrolls sideways: fade the cut-off edge, chevron to reveal the rest */
-.quicklook-toolbar.ql-more-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
-.quicklook-toolbar.ql-more-left { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
-.quicklook-toolbar.ql-more-left.ql-more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.quicklook-toolbar.ql-more-right { -webkit-mask-image: linear-gradient(to right, currentColor calc(100% - 28px), transparent); mask-image: linear-gradient(to right, currentColor calc(100% - 28px), transparent); }
+.quicklook-toolbar.ql-more-left { -webkit-mask-image: linear-gradient(to left, currentColor calc(100% - 28px), transparent); mask-image: linear-gradient(to left, currentColor calc(100% - 28px), transparent); }
+.quicklook-toolbar.ql-more-left.ql-more-right { -webkit-mask-image: linear-gradient(to right, transparent, currentColor 28px, currentColor calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, currentColor 28px, currentColor calc(100% - 28px), transparent); }
 .quicklook-toolbar-more {
   flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
   min-width: 36px; min-height: 36px; padding: 0; border: none; border-radius: 8px;
-  background: rgba(255, 255, 255, 0.08); color: #e2e8f0; cursor: pointer;
+  background: var(--kb-glaze-8); color: var(--kb-text-strong); cursor: pointer;
 }
 .quicklook-toolbar-more[hidden] { display: none; }
 .quicklook-toolbar-more.is-back svg { transform: scaleX(-1); }
-.quicklook-toolbar-more:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+.quicklook-toolbar-more:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
 
 /* Touch screens: video controls a finger can hit; they wrap to a second row on a phone */
 @media (pointer: coarse) {
@@ -88,4 +88,62 @@
   .quicklook-video-scrub-container { height: 28px; }
   .quicklook-video-controls-row { flex-wrap: wrap; row-gap: 2px; }
   .quicklook-video-controls-row > .quicklook-video-ctrl-group:last-child { margin-left: auto; }
+}
+
+/* Mobile 2.0 Wave 4: True fullscreen Quick Look, 44px controls, overflow bottom sheet, Light 2.0 & OLED parity */
+body.phone-shell .quicklook-modal-overlay.kb-phone-fullscreen .quicklook-header {
+  padding: calc(6px + var(--sat, 0px)) calc(8px + var(--sar, 0px)) 6px calc(12px + var(--sal, 0px));
+  min-height: calc(52px + var(--sat, 0px));
+}
+body.phone-shell .quicklook-modal-overlay .quicklook-toolbar,
+body.phone-shell .quicklook-modal-overlay .quicklook-toolbar-more {
+  display: none;
+}
+body.phone-shell .quicklook-modal-overlay .quicklook-phone-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--kb-text-strong);
+}
+body.phone-shell .quicklook-modal-overlay .quicklook-btn,
+body.phone-shell .quicklook-modal-overlay .quicklook-header > .quicklook-close-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Light Mode 2.0 parity */
+body.theme-light .quicklook-modal-overlay .quicklook-header {
+  background: var(--role-n0);
+  border-bottom-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light .quicklook-modal-overlay .quicklook-body,
+body.theme-light .quicklook-modal-overlay .quicklook-markdown,
+body.theme-light .quicklook-modal-overlay .quicklook-inspector {
+  background: var(--role-n1);
+  color: var(--role-n11);
+}
+body.theme-light .quicklook-modal-overlay .quicklook-markdown code,
+body.theme-light .quicklook-modal-overlay .quicklook-markdown pre {
+  background: var(--role-n2);
+}
+body.theme-light .quicklook-modal-overlay .quicklook-btn,
+body.theme-light .quicklook-modal-overlay .quicklook-toolbar-more,
+body.theme-light .quicklook-modal-overlay .quicklook-close-btn {
+  color: var(--role-n11);
+}
+
+/* OLED pure-black parity */
+body.theme-oled:not(.theme-light) .quicklook-modal-overlay,
+body.theme-oled:not(.theme-light) .quicklook-modal-overlay .quicklook-modal,
+body.theme-oled:not(.theme-light) .quicklook-modal-overlay .quicklook-body {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) .quicklook-modal-overlay .quicklook-header,
+body.theme-oled:not(.theme-light) .quicklook-modal-overlay .quicklook-inspector {
+  background: var(--card);
+  border-color: var(--kb-line-14);
 }
