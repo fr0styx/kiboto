@@ -5,6 +5,7 @@ import { state } from '../../state.js';
 import { t } from '../../i18n.js';
 import { ensureConsoleDom } from './console-dom.js';
 import { bringToFront, makeDraggable } from './window-drag.js';
+import { animateWindowRectFLIP } from './window-motion.js';
 
 function bindConsoleWindow() {
   const consoleOverlay = document.getElementById('console-modal-overlay');
@@ -96,45 +97,49 @@ export function toggleConsoleMaximize(e) {
   if (!consoleModal) return;
   const consoleMax = document.getElementById('console-max');
 
-  consoleModal.style.transition = 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), left 0.25s ease, top 0.25s ease';
-  if (!_isConsoleMaximized) {
-    const st = consoleModal.style;
-    _consolePreMaxBounds = { left: st.left, top: st.top, transform: st.transform, width: st.width, height: st.height };
-    const scale = Math.max(
-      1,
-      Math.min(Math.max(320, window.innerWidth - 64) / 712, Math.max(200, window.innerHeight - 150) / 270)
-    );
-    Object.assign(st, {
-      position: 'fixed',
-      left: '50%',
-      top: 'calc(50% - 20px)',
-      transform: `translate(-50%, -50%) scale(${scale.toFixed(3)})`,
-      transformOrigin: 'center center',
-    });
-    consoleModal.dataset.maximized = 'true';
-    consoleMax?.setAttribute('title', t('ui.restore_size', 'Restore'));
-    _isConsoleMaximized = true;
-  } else {
-    const prev = _consolePreMaxBounds;
-    Object.assign(
-      consoleModal.style,
-      prev?.left && prev.left !== '50%'
-        ? {
-            left: prev.left,
-            top: prev.top,
-            transform: prev.transform || 'none',
-            width: prev.width || '',
-            height: prev.height || '',
-          }
-        : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: '', height: '' }
-    );
-    delete consoleModal.dataset.maximized;
-    consoleMax?.setAttribute('title', t('ui.maximize', 'Maximize'));
-    _isConsoleMaximized = false;
-  }
-  setTimeout(() => {
-    if (consoleModal) consoleModal.style.transition = '';
-  }, 260);
+  animateWindowRectFLIP(consoleModal, () => {
+    if (!_isConsoleMaximized) {
+      const st = consoleModal.style;
+      _consolePreMaxBounds = {
+        left: st.left,
+        top: st.top,
+        transform: st.transform,
+        width: st.width,
+        height: st.height,
+      };
+      const scale = Math.max(
+        1,
+        Math.min(Math.max(320, window.innerWidth - 64) / 712, Math.max(200, window.innerHeight - 150) / 270)
+      );
+      Object.assign(st, {
+        position: 'fixed',
+        left: '50%',
+        top: 'calc(50% - 20px)',
+        transform: `translate(-50%, -50%) scale(${scale.toFixed(3)})`,
+        transformOrigin: 'center center',
+      });
+      consoleModal.dataset.maximized = 'true';
+      consoleMax?.setAttribute('title', t('ui.restore_size', 'Restore'));
+      _isConsoleMaximized = true;
+    } else {
+      const prev = _consolePreMaxBounds;
+      Object.assign(
+        consoleModal.style,
+        prev?.left && prev.left !== '50%'
+          ? {
+              left: prev.left,
+              top: prev.top,
+              transform: prev.transform || 'none',
+              width: prev.width || '',
+              height: prev.height || '',
+            }
+          : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: '', height: '' }
+      );
+      delete consoleModal.dataset.maximized;
+      consoleMax?.setAttribute('title', t('ui.maximize', 'Maximize'));
+      _isConsoleMaximized = false;
+    }
+  });
 }
 if (typeof window !== 'undefined') {
   window.toggleConsoleMaximize = toggleConsoleMaximize;

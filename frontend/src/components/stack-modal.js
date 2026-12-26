@@ -7,7 +7,7 @@
 import { api } from '../api.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { escapeHtml, copyText } from '../utils.js';
-import { DockManager, bringToFront } from './dock.js';
+import { DockManager, bringToFront, makeDraggable } from './dock.js';
 import { openContainerModal, shownSecrets } from './container-modal.js';
 import { lintCompose, composeRiskSummary } from '../compose-lint.js';
 
@@ -133,40 +133,9 @@ export function initStackModal() {
 
   win.addEventListener('mousedown', () => bringToFront(win));
 
-  // Window drag handling
+  // Window drag handling via GPU-composited makeDraggable
   const header = document.getElementById('stack-inspector-header');
-  let isDragging = false;
-  let startX = 0,
-    startY = 0,
-    origX = 0,
-    origY = 0;
-
-  header.addEventListener('mousedown', (e) => {
-    if (/** @type {HTMLElement} */ (e.target).closest('.os-window-controls')) return;
-    isDragging = true;
-    startX = e.clientX;
-    startY = e.clientY;
-    const rect = win.getBoundingClientRect();
-    origX = rect.left;
-    origY = rect.top;
-    win.style.position = 'fixed';
-    win.style.left = `${origX}px`;
-    win.style.top = `${origY}px`;
-    win.style.margin = '0';
-
-    const onMove = (ev) => {
-      if (!isDragging) return;
-      win.style.left = `${origX + (ev.clientX - startX)}px`;
-      win.style.top = `${origY + (ev.clientY - startY)}px`;
-    };
-    const onUp = () => {
-      isDragging = false;
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  });
+  makeDraggable(win, header, 'stack-inspector');
 
   // Window controls
   document.getElementById('stack-close-btn')?.addEventListener('click', () => closeStackModal());

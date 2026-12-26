@@ -2,7 +2,7 @@
    SYSTEM MANAGEMENT DESKTOP WINDOW & HUB
    ========================================================================= */
 .management-window {
-  contain: layout style paint;
+  contain: layout style;
   position: fixed;
   top: 50%;
   left: 50%;
@@ -24,7 +24,7 @@
   overflow: hidden;
   resize: both;
   z-index: var(--z-window-base, 1000);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease, border-radius 0.2s ease;
+  transition: border-color 0.16s ease;
 }
 
 /* the Jobs window shares the regular windows' title bar */

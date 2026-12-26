@@ -231,6 +231,36 @@ export function generatePreviewForWindow(opts) {
         '.smart-modal-window, .os-window, .management-window, .containers-manager-window, .vm-manager-window, .file-manager-window, #screen'
       ) || winEl;
 
+    // Avoid janky deep DOM cloning on huge windows (>350 nodes): show a crisp lightweight summary card.
+    const nodeCount = typeof winCard.getElementsByTagName === 'function' ? winCard.getElementsByTagName('*').length : 0;
+    if (nodeCount > 350) {
+      const container = document.createElement('div');
+      container.className = 'dock-preview-app-splash dock-preview-lightweight';
+      const appObj = KNOWN_APPS[id];
+      const appTitle = appObj?.getTitle ? appObj.getTitle() : title || id;
+      const appIcon = appObj?.icon || icon || '#i-chip';
+      const appDesc = (APP_DESCRIPTIONS[id] ? APP_DESCRIPTIONS[id]() : '') || '';
+      const actionText = isMinimized
+        ? `↩ ${t('dock.click_to_restore', 'Click to Restore')}`
+        : `🔍 ${t('dock.click_to_focus', 'Click to Bring to Front')}`;
+      container.innerHTML = html`
+        <div class="dock-splash-icon-ring"><svg><use href="${appIcon}" /></svg></div>
+        <div class="dock-splash-title">${appTitle}</div>
+        ${appDesc ? html`<div class="dock-splash-desc">${appDesc}</div>` : ''}
+        <div class="dock-preview-action-chip dkp-chip-gap"><span>${actionText}</span></div>
+      `;
+      container.addEventListener('click', (e) => {
+        e.stopPropagation();
+        hideDockTooltip();
+        if (id === 'fm') DockManager.focusWindow(DockManager.lastUsedFmId() || 'fm');
+        else {
+          DockManager.restore(id);
+          if (winCard) bringToFront(winCard);
+        }
+      });
+      return container;
+    }
+
     let origW = parseInt(winCard.style?.width, 10) || winCard.offsetWidth;
     let origH = parseInt(winCard.style?.height, 10) || winCard.offsetHeight;
     if (!origW || origW < 300) {
@@ -461,41 +491,34 @@ export function hydrateDockTooltipPreview(tooltipEl, opts) {
     const rect = dockItem.getBoundingClientRect();
     const tooltipW = tooltip.offsetWidth || 280;
     const tooltipH = tooltip.offsetHeight || 190;
+    let tipX;
+    let tipY;
     if (dockPos === 'left') {
-      const leftPos = dockRect ? Math.round(dockRect.right + 12) : Math.round(rect.right + 12);
-      const topPos = Math.max(
+      tipX = dockRect ? Math.round(dockRect.right + 12) : Math.round(rect.right + 12);
+      tipY = Math.max(
         56,
         Math.min(window.innerHeight - tooltipH - 16, Math.round(rect.top + rect.height / 2 - tooltipH / 2))
       );
-      tooltip.style.left = `${leftPos}px`;
-      tooltip.style.top = `${topPos}px`;
-      tooltip.style.bottom = 'auto';
       tooltip.style.setProperty(
         '--arrow-y',
-        `${Math.max(16, Math.min(tooltipH - 16, Math.round(rect.top + rect.height / 2 - topPos)))}px`
+        `${Math.max(16, Math.min(tooltipH - 16, Math.round(rect.top + rect.height / 2 - tipY)))}px`
       );
     } else {
-      const centerX =
-        dockEl && dockRect && typeof dockItem.offsetLeft === 'number'
-          ? dockRect.left + dockItem.offsetLeft - (dockEl.scrollLeft || 0) + dockItem.offsetWidth / 2
-          : rect.left + rect.width / 2;
-      const leftPos = Math.max(16, Math.min(window.innerWidth - tooltipW - 16, Math.round(centerX - tooltipW / 2)));
-      tooltip.style.left = `${leftPos}px`;
+      const hasLayout = dockEl && dockRect && dockItem.offsetWidth > 0;
+      const centerX = hasLayout
+        ? dockRect.left + dockItem.offsetLeft - (dockEl.scrollLeft || 0) + dockItem.offsetWidth / 2
+        : rect.left + rect.width / 2;
+      tipX = Math.max(16, Math.min(window.innerWidth - tooltipW - 16, Math.round(centerX - tooltipW / 2)));
       if (dockPos === 'top') {
-        tooltip.style.top = `${dockRect ? Math.round(dockRect.bottom + 12) : Math.round(rect.bottom + 12)}px`;
-        tooltip.style.bottom = 'auto';
+        tipY = dockRect ? Math.round(dockRect.bottom + 12) : Math.round(rect.bottom + 12);
       } else {
-        const bottomPos = dockRect
-          ? Math.max(10, Math.round(window.innerHeight - dockRect.top + 14))
-          : Math.max(10, Math.round(window.innerHeight - rect.top + 10));
-        tooltip.style.bottom = `${bottomPos}px`;
-        tooltip.style.top = 'auto';
+        const anchorTop = dockRect && dockRect.top > 0 ? dockRect.top : rect.top;
+        tipY = Math.max(12, Math.round(anchorTop - tooltipH - (dockRect && dockRect.top > 0 ? 14 : 10)));
       }
-      tooltip.style.setProperty(
-        '--arrow-x',
-        `${Math.max(16, Math.min(tooltipW - 16, Math.round(centerX - leftPos)))}px`
-      );
+      tooltip.style.setProperty('--arrow-x', `${Math.max(16, Math.min(tooltipW - 16, Math.round(centerX - tipX)))}px`);
     }
+    tooltip.style.setProperty('--tip-x', `${tipX}px`);
+    tooltip.style.setProperty('--tip-y', `${tipY}px`);
   }
   if (!previewEl) return null;
   const previewContent = generatePreviewForWindow(opts);

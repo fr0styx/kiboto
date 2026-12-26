@@ -13,6 +13,7 @@ import {
   openAddDesktopShortcutModal,
 } from '../desktop-shortcuts.js';
 import { KibotoEventBus } from '../../event-bus.js';
+import { animateWindowRectFLIP } from './window-motion.js';
 import { KNOWN_APPS } from './apps.js';
 import { DockManager } from './dock-manager.js';
 import { initDesktopLasso } from './lasso-lazy.js';
@@ -730,9 +731,9 @@ export function initDraggableDesktopIcons() {
   };
 
   /** An icon let go where it stands: kept inside the screen, moved to a free slot when it is on
-   *  another or under a panel, saved. */
-  const settleIcon = (el, id) => {
-    const dropped = standsAt(el);
+   *  another or under a panel, saved. Uses FLIP when settling from an active drag (no post-write reflow). */
+  const settleIcon = (el, id, droppedPos = null) => {
+    const dropped = droppedPos || standsAt(el);
     const max = maxSpot(el);
     let finalLeft = Math.max(ORIGIN_X, Math.min(max.left, Math.round(dropped.left)));
     let finalTop = Math.max(ORIGIN_Y, Math.min(max.top, Math.round(dropped.top)));
@@ -740,6 +741,15 @@ export function initDraggableDesktopIcons() {
     const otherPositions = getAllIconElements()
       .filter((item) => item.id !== id)
       .map((item) => {
+        const saved = savedPositions[item.id];
+        const sL = parseFloat(item.el.style.left);
+        const sT = parseFloat(item.el.style.top);
+        if (Number.isFinite(sL) && Number.isFinite(sT)) {
+          return { id: item.id, left: Math.round(sL), top: Math.round(sT) };
+        }
+        if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+          return { id: item.id, left: Math.round(saved.left), top: Math.round(saved.top) };
+        }
         const r = item.el.getBoundingClientRect();
         return { id: item.id, left: Math.round(r.left), top: Math.round(r.top) };
       })
@@ -754,8 +764,17 @@ export function initDraggableDesktopIcons() {
         id
       ));
     }
-    el.style.left = `${finalLeft}px`;
-    el.style.top = `${finalTop}px`;
+    const applyFinal = () => {
+      el.classList.remove('dragging');
+      el.style.removeProperty('transform');
+      el.style.left = `${finalLeft}px`;
+      el.style.top = `${finalTop}px`;
+    };
+    if (droppedPos) {
+      animateWindowRectFLIP(el, applyFinal, { duration: 180 });
+    } else {
+      applyFinal();
+    }
     savedPositions[id] = { left: finalLeft, top: finalTop };
     try {
       persist();
@@ -826,9 +845,13 @@ export function initDraggableDesktopIcons() {
           }, LONG_PRESS_MS)
         : 0;
 
+      const applyDragTransform = () => {
+        el.style.transform = `translate3d(${Math.round(curLeft - initLeft)}px, ${Math.round(curTop - initTop)}px, 0px) scale(1.05)`;
+      };
+
       const flushDrag = () => {
         dragRaf = 0;
-        el.style.transform = `translate3d(${Math.round(curLeft - initLeft)}px, ${Math.round(curTop - initTop)}px, 0px)`;
+        applyDragTransform();
       };
 
       const onPointerMove = (mEvt) => {
@@ -838,12 +861,15 @@ export function initDraggableDesktopIcons() {
           if (Math.hypot(dx, dy) > 10) end(false); // a swipe, not a hold
           return;
         }
-        if (!dragThresholdPassed && Math.hypot(dx, dy) > DESKTOP_DRAG_THRESHOLD_PX) pickUp();
+        const justPickedUp = !dragThresholdPassed && Math.hypot(dx, dy) > DESKTOP_DRAG_THRESHOLD_PX;
+        if (justPickedUp) pickUp();
         if (dragThresholdPassed) {
           mEvt.preventDefault();
           curLeft = Math.max(ORIGIN_X, Math.min(max.left, initLeft + dx));
           curTop = Math.max(ORIGIN_Y, Math.min(max.top, initTop + dy));
-          if (!dragRaf) {
+          if (justPickedUp) {
+            applyDragTransform();
+          } else if (!dragRaf) {
             dragRaf = requestAnimationFrame(flushDrag);
           }
         }
@@ -867,13 +893,12 @@ export function initDraggableDesktopIcons() {
           didDrag = false;
           return;
         }
-        el.classList.remove('dragging');
-        el.style.removeProperty('transform');
         if (drop) {
-          el.style.left = `${Math.round(curLeft)}px`;
-          el.style.top = `${Math.round(curTop)}px`;
-          settleIcon(el, id);
+          applyDragTransform();
+          settleIcon(el, id, { left: Math.round(curLeft), top: Math.round(curTop) });
         } else {
+          el.classList.remove('dragging');
+          el.style.removeProperty('transform');
           el.style.left = `${initLeft}px`;
           el.style.top = `${initTop}px`;
           didDrag = false;
@@ -898,14 +923,6 @@ export function initDraggableDesktopIcons() {
     };
 
     el.addEventListener('pointerdown', onPointerDown);
-    // a held finger drags the icon, not the page, and opens no callout menu over it
-    el.addEventListener(
-      'touchmove',
-      (e) => {
-        if (dragThresholdPassed) e.preventDefault();
-      },
-      { passive: false }
-    );
 
     // Capture phase click interceptor to stop modal opening on drag drop
     el.addEventListener(

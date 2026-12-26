@@ -3,15 +3,15 @@
    ========================================================================= */
 .dock-hover-tooltip {
   position: fixed;
+  left: 0;
+  top: 0;
   z-index: var(--z-dock-tooltip, 6100);
   pointer-events: none;
   opacity: 0;
-  transform: translateY(8px) scale(0.96);
-  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-              left 0.15s ease-out,
-              bottom 0.15s ease-out,
-              top 0.15s ease-out;
+  transform: translate3d(var(--tip-x, 0px), calc(var(--tip-y, 0px) + 8px), 0) scale(0.96);
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
   background: var(--lt-b-0f1c1ef0, rgba(15, 28, 30, 0.94));
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
@@ -31,7 +31,7 @@
 .dock-hover-tooltip.visible {
   opacity: 1;
   pointer-events: auto;
-  transform: translateY(0) scale(1);
+  transform: translate3d(var(--tip-x, 0px), var(--tip-y, 0px), 0) scale(1);
 }
 
 /* Dynamic arrow pointing precisely to dock item */
@@ -236,8 +236,6 @@
 
 .dock-preview-action-chip {
   background: var(--lt-b-0f1c1ee0, rgba(15, 28, 30, 0.88));
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
   border: 1px solid var(--kb-line-20);
   color: var(--kb-text-strong);
   font-size: var(--kb-fs-xs);

@@ -17,6 +17,14 @@ import {
   updateNotificationBadge,
 } from './notifications.js';
 import { bringToFront, keyboardFocused } from './window-drag.js';
+import {
+  animateWindowClose,
+  animateWindowMinimize,
+  animateWindowOpen,
+  animateWindowRestore,
+  cancelWindowAnimation,
+} from './window-motion.js';
+import { placeIfUnplaced } from '../../window-focus.js';
 import { applySavedBounds, restoredWindowOpened, saveOpenWindowsState } from './window-state.js';
 import { syncDesktopTabOrder } from './desktop-tab-order.js';
 import { prefetchWindow } from '../../lazy-windows.js';
@@ -256,22 +264,31 @@ export const DockManager = {
         return void window.closeAllFileManagerWindows();
       }
     } else if (id === 'console') {
-      hideWinEl(document.getElementById('console-modal-overlay'), false);
-      hideWinEl(document.getElementById('console-window'), false);
-      return void this.unregister('console');
+      if (this.windows['console']) return void this.unregister('console');
+      const overlay = document.getElementById('console-modal-overlay');
+      const modal = document.getElementById('console-window');
+      animateWindowClose(modal || overlay, () => {
+        hideWinEl(overlay, false);
+        hideWinEl(modal, false);
+      });
+      return;
     } else if (CLOSE_BTN_IDS[id]) {
       const btn = document.getElementById(CLOSE_BTN_IDS[id]);
       if (btn) return void btn.click();
     } else if (HIDE_WIN_IDS[id]) {
-      hideWinEl(document.getElementById(HIDE_WIN_IDS[id]), false);
+      const extraEl = document.getElementById(HIDE_WIN_IDS[id]);
+      if (extraEl && extraEl !== this.windows[id]?.el) {
+        animateWindowClose(extraEl, () => hideWinEl(extraEl, false));
+      }
     }
-    if (this.windows[id]?.el) hideWinEl(this.windows[id].el);
     this.unregister(id);
   },
 
   register(id, el, icon, title, initialMinimized = false) {
     clearInflightStub(id);
     const rec = this.windows[id];
+    const wasHidden =
+      !rec || rec.closed || rec.minimized || el.classList.contains('window-minimized') || el.style.display === 'none';
     if (!rec) {
       this.windows[id] = { el, icon, title, minimized: initialMinimized, closed: initialMinimized, lazyStub: false };
     } else {
@@ -281,14 +298,21 @@ export const DockManager = {
       if (title) rec.title = title;
       rec.closed = initialMinimized;
     }
+    const target = innerWinOf(el);
+    cancelWindowAnimation(el);
+    if (target && target !== el) cancelWindowAnimation(target);
     if (!initialMinimized) {
       this.windows[id].minimized = false;
       this.windows[id].closed = false;
       showWinEl(el, false);
       const innerWin = el.querySelector(INNER_WIN_SEL);
       if (innerWin) {
-        innerWin.classList.remove('window-minimized');
+        innerWin.classList.remove('window-minimized', 'window-minimizing');
         innerWin.style.removeProperty('display');
+      }
+      if (target) {
+        placeIfUnplaced(target);
+        if (wasHidden) animateWindowOpen(target);
       }
     } else {
       this.windows[id].minimized = true;
@@ -313,7 +337,7 @@ export const DockManager = {
     const winObj = this.windows[id];
     if (!winObj) return;
     clearInflightStub(id);
-    hideWinEl(winObj.el);
+    const el = winObj.el;
     if (this.isPinned(id)) {
       winObj.minimized = true;
       winObj.closed = true;
@@ -322,6 +346,22 @@ export const DockManager = {
       delete this.windows[id];
     }
     if (this.activeId === id) this.activeId = null;
+    if (el) {
+      const winEl = innerWinOf(el);
+      const alreadyHidden = el.style.display === 'none' || el.classList.contains('window-minimized');
+      const finishHide = () => {
+        const cur = this.windows[id];
+        if (cur && !cur.closed && !cur.minimized) return;
+        hideWinEl(el);
+        if (id === 'console') hideWinEl(document.getElementById('console-window'), false);
+      };
+      if (alreadyHidden) {
+        cancelWindowAnimation(winEl);
+        finishHide();
+      } else {
+        animateWindowClose(winEl, finishHide);
+      }
+    }
     this.render();
     KibotoEventBus.emit('window:state-changed', { id, action: 'unregister' });
     scheduleSaveOpenWindowsState();
@@ -331,7 +371,20 @@ export const DockManager = {
     const rec = this.windows[id];
     if (!rec) return;
     rec.minimized = true;
-    if (!isLazyStub(rec) && rec.el) hideWinEl(rec.el);
+    if (!isLazyStub(rec) && rec.el) {
+      const el = rec.el;
+      const winEl = innerWinOf(el);
+      const dockId = isFmAppId(id) ? 'fm' : id;
+      const alreadyHidden = el.style.display === 'none' || el.classList.contains('window-minimized');
+      if (alreadyHidden) {
+        cancelWindowAnimation(winEl);
+        hideWinEl(el);
+      } else {
+        animateWindowMinimize(winEl, dockId, () => {
+          if (this.windows[id]?.minimized) hideWinEl(el);
+        });
+      }
+    }
     this.updateWindowState(id);
     KibotoEventBus.emit('window:state-changed', { id, action: 'minimize' });
     scheduleSaveOpenWindowsState();
@@ -341,17 +394,24 @@ export const DockManager = {
     const rec = this.windows[id];
     if (!rec) return;
     if (isLazyStub(rec)) return this.hydrateStub(id);
+    const wasMinimized = Boolean(rec.minimized && !rec.closed);
+    const wasClosed = Boolean(rec.closed);
     rec.minimized = false;
     rec.closed = false;
     const el = rec.el;
     if (!el) return;
-    showWinEl(el, true);
     const winEl = innerWinOf(el);
+    cancelWindowAnimation(el);
+    if (winEl && winEl !== el) cancelWindowAnimation(winEl);
+    showWinEl(el, true);
     if (winEl) {
-      winEl.classList.remove('window-minimized');
+      winEl.classList.remove('window-minimized', 'window-minimizing');
       if (winEl !== el) winEl.style.removeProperty('display');
       bringToFront(winEl);
       applySavedBounds(winEl, id);
+      placeIfUnplaced(winEl);
+      if (wasMinimized) animateWindowRestore(winEl, isFmAppId(id) ? 'fm' : id);
+      else if (wasClosed) animateWindowOpen(winEl);
     }
     if (id === 'console' && window.updateLcdPages && state.latestStats) {
       window.updateLcdPages(state.latestStats);

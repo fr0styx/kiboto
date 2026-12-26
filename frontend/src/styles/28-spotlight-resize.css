@@ -4,7 +4,10 @@
 
 /* Desktop Lasso Selection Marquee */
 #desktop-lasso-rect {
-  position: absolute;
+  position: fixed;
+  left: 0;
+  top: 0;
+  will-change: transform;
   border: 1px solid var(--brand);
   background: var(--lt-b-33cdb81f, rgba(51, 205, 184, 0.12));
   pointer-events: none;
