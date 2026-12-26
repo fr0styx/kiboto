@@ -104,7 +104,23 @@ def _merge(state, msg, *, v2: bool = False):
     if v2:
         for k in NESTED_DIFF_KEYS:
             if isinstance(msg.get(k), dict) and isinstance(state.get(k), dict):
-                msg[k] = {**state[k], **msg[k]}
+                merged_nested = {**state[k], **msg[k]}
+                if k == "net" and isinstance(msg[k].get("interfaces_tel"), dict):
+                    itel = merged_nested.pop("interfaces_tel")
+                    base_if = msg[k].get("interfaces", state[k].get("interfaces"))
+                    if isinstance(base_if, list):
+                        merged_nested["interfaces"] = [
+                            {**it, **itel[it.get("name") or it.get("iface")]}
+                            if isinstance(it, dict) and (it.get("name") or it.get("iface")) in itel
+                            else it
+                            for it in base_if
+                        ]
+                    elif isinstance(base_if, dict):
+                        merged_nested["interfaces"] = {
+                            iname: ({**info, **itel[iname]} if iname in itel and isinstance(info, dict) else info)
+                            for iname, info in base_if.items()
+                        }
+                msg[k] = merged_nested
     return {**state, **msg}
 
 
@@ -783,3 +799,243 @@ def test_broadcaster_subscriber_checks_thread_safe():
 
     asyncio.run(churn())
     assert errors == []
+
+
+def test_disks_tel_includes_throughput_and_status_fields():
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    base_disks = [
+        _disk("sda", read_bytes_sec=0.0, write_bytes_sec=0.0, read_kbps=0.0, write_kbps=0.0, status="active"),
+        _disk("sdb", read_bytes_sec=0.0, write_bytes_sec=0.0, read_kbps=0.0, write_kbps=0.0, status="standby"),
+    ]
+    state = enc.encode(_tick(disks=base_disks))
+
+    moved_disks = [
+        _disk(
+            "sda", read_bytes_sec=1048576.0, write_bytes_sec=524288.0, read_kbps=1024.0, write_kbps=512.0, status="busy"
+        ),
+        _disk("sdb", read_bytes_sec=0.0, write_bytes_sec=0.0, read_kbps=0.0, write_kbps=0.0, status="standby"),
+    ]
+    delta = enc.encode(_tick(disks=moved_disks))
+    assert "disks" not in delta
+    assert delta == {
+        "disks_tel": {
+            "sda": {
+                "read_bytes_sec": 1048576.0,
+                "write_bytes_sec": 524288.0,
+                "read_kbps": 1024.0,
+                "write_kbps": 512.0,
+                "status": "busy",
+            }
+        }
+    }
+    state = _merge(state, delta, v2=True)
+    assert state["disks"] == moved_disks
+
+
+def test_net_interfaces_dict_emits_compact_interfaces_tel_v2():
+    def _net(eth0_rx=100.0, eth0_tx=50.0, eth0_state="up", extra=None):
+        ifaces = {
+            "eth0": {
+                "rx": f"{int(eth0_rx)} B/s",
+                "tx": f"{int(eth0_tx)} B/s",
+                "rx_bytes": int(eth0_rx * 10),
+                "tx_bytes": int(eth0_tx * 10),
+                "rx_rate": eth0_rx,
+                "tx_rate": eth0_tx,
+                "is_physical": True,
+                "is_bond": False,
+                "is_bridge": False,
+                "operstate": eth0_state,
+                "link_speed_mbps": 2500,
+            },
+            "br0": {
+                "rx": "0 B/s",
+                "tx": "0 B/s",
+                "rx_bytes": 5000,
+                "tx_bytes": 4000,
+                "rx_rate": 0.0,
+                "tx_rate": 0.0,
+                "is_physical": False,
+                "is_bond": False,
+                "is_bridge": True,
+                "operstate": "up",
+                "link_speed_mbps": 2500,
+            },
+        }
+        if extra:
+            ifaces.update(extra)
+        return {
+            "rx": f"{int(eth0_rx)} B/s",
+            "tx": f"{int(eth0_tx)} B/s",
+            "rx_bytes": int(eth0_rx * 10),
+            "tx_bytes": int(eth0_tx * 10),
+            "rx_rate": eth0_rx,
+            "tx_rate": eth0_tx,
+            "rx_bytes_sec": eth0_rx,
+            "tx_bytes_sec": eth0_tx,
+            "iface": "combined",
+            "link_speed_mbps": 2500,
+            "interfaces": ifaces,
+        }
+
+    enc_v2 = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    enc_v1 = StatsDeltaEncoder(clock=FakeClock(), version=1)
+
+    first = _tick(net=_net())
+    state_v2 = enc_v2.encode(copy.deepcopy(first))
+    enc_v1.encode(copy.deepcopy(first))
+
+    # Only live counters on eth0 change: v2 emits compact interfaces_tel, v1 emits full net
+    second = _tick(net=_net(eth0_rx=250.0, eth0_tx=50.0))
+    delta_v2 = enc_v2.encode(copy.deepcopy(second))
+    delta_v1 = enc_v1.encode(copy.deepcopy(second))
+
+    assert "interfaces" not in delta_v2["net"]
+    assert delta_v2["net"]["interfaces_tel"] == {"eth0": {"rx": "250 B/s", "rx_bytes": 2500, "rx_rate": 250.0}}
+    assert "interfaces" in delta_v1["net"] and "interfaces_tel" not in delta_v1["net"]
+
+    state_v2 = _merge(state_v2, delta_v2, v2=True)
+    assert state_v2["net"]["interfaces"] == second["net"]["interfaces"]
+
+    # Identical tick sends no net key at all
+    assert enc_v2.encode(copy.deepcopy(second)) == {}
+
+    # Structural change (operstate changes) sends full interfaces
+    third = _tick(net=_net(eth0_rx=250.0, eth0_tx=50.0, eth0_state="down"))
+    delta_struct = enc_v2.encode(copy.deepcopy(third))
+    assert "interfaces" in delta_struct["net"] and "interfaces_tel" not in delta_struct["net"]
+    state_v2 = _merge(state_v2, delta_struct, v2=True)
+    assert state_v2["net"]["interfaces"] == third["net"]["interfaces"]
+
+
+def test_net_interfaces_list_emits_compact_interfaces_tel_and_handles_removal_v2():
+    def _list_net(rx0=100.0, mac0="aa:bb:cc:dd:ee:01", include_ifaces=True):
+        net = {"rx": f"{int(rx0)} B/s", "tx": "0 B/s", "rx_rate": rx0, "tx_rate": 0.0}
+        if include_ifaces:
+            net["interfaces"] = [
+                {
+                    "name": "eth0",
+                    "mac": mac0,
+                    "ip": "192.168.1.10",
+                    "speed": 2500,
+                    "duplex": "full",
+                    "state": "up",
+                    "mtu": 1500,
+                    "rx_bytes_sec": rx0,
+                    "tx_bytes_sec": 0.0,
+                    "rx_bytes": int(rx0 * 5),
+                    "tx_bytes": 0,
+                    "rx": f"{int(rx0)} B/s",
+                    "tx": "0 B/s",
+                },
+                {
+                    "iface": "eth1",
+                    "mac": "aa:bb:cc:dd:ee:02",
+                    "ip": "192.168.1.11",
+                    "speed": 1000,
+                    "duplex": "full",
+                    "state": "up",
+                    "mtu": 1500,
+                    "rx_bytes_sec": 0.0,
+                    "tx_bytes_sec": 0.0,
+                    "rx_bytes": 10,
+                    "tx_bytes": 20,
+                    "rx": "0 B/s",
+                    "tx": "0 B/s",
+                },
+            ]
+        return net
+
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    t1 = _tick(net=_list_net(rx0=100.0))
+    state = enc.encode(copy.deepcopy(t1))
+
+    t2 = _tick(net=_list_net(rx0=400.0))
+    d2 = enc.encode(copy.deepcopy(t2))
+    assert "interfaces" not in d2["net"]
+    assert d2["net"]["interfaces_tel"] == {"eth0": {"rx": "400 B/s", "rx_bytes": 2000, "rx_bytes_sec": 400.0}}
+    state = _merge(state, d2, v2=True)
+    assert state["net"]["interfaces"] == t2["net"]["interfaces"]
+
+    # Metadata change (mac) sends full list
+    t3 = _tick(net=_list_net(rx0=400.0, mac0="aa:bb:cc:dd:ee:99"))
+    d3 = enc.encode(copy.deepcopy(t3))
+    assert "interfaces" in d3["net"] and "interfaces_tel" not in d3["net"]
+    state = _merge(state, d3, v2=True)
+    assert state["net"]["interfaces"] == t3["net"]["interfaces"]
+
+    # Removing interfaces emits None
+    t4 = _tick(net=_list_net(rx0=400.0, include_ifaces=False))
+    d4 = enc.encode(copy.deepcopy(t4))
+    assert d4["net"] == {"interfaces": None}
+
+
+def test_net_none_dict_oscillation_and_interfaces_dict_list_transition_v2():
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    net_dict = {
+        "rx": "10 B/s",
+        "tx": "5 B/s",
+        "rx_rate": 10.0,
+        "tx_rate": 5.0,
+        "interfaces": {
+            "eth0": {"rx": "10 B/s", "rx_bytes": 100, "operstate": "up"},
+        },
+    }
+    net_list = {
+        "rx": "20 B/s",
+        "tx": "5 B/s",
+        "rx_rate": 20.0,
+        "tx_rate": 5.0,
+        "interfaces": [
+            {"name": "eth0", "rx": "20 B/s", "rx_bytes": 200, "operstate": "up"},
+        ],
+    }
+
+    # First tick None -> dict -> None must NOT drop the second None
+    assert enc.encode(_tick(net=None))["net"] is None
+    d1 = enc.encode(_tick(net=copy.deepcopy(net_dict)))
+    assert d1["net"] == net_dict
+    d2 = enc.encode(_tick(net=None))
+    assert d2 == {"net": None}
+
+    # Back to dict, then switch interfaces dict -> list -> dict cleanly
+    state = _merge({"net": None}, enc.encode(_tick(net=copy.deepcopy(net_dict))), v2=True)
+    assert state["net"] == net_dict
+
+    d_list = enc.encode(_tick(net=copy.deepcopy(net_list)))
+    assert isinstance(d_list["net"]["interfaces"], list) and "interfaces_tel" not in d_list["net"]
+    state = _merge(state, d_list, v2=True)
+    assert state["net"] == net_list
+
+    # Counter-only change while list-shaped uses interfaces_tel
+    net_list_2 = copy.deepcopy(net_list)
+    net_list_2["interfaces"][0]["rx_bytes"] = 300
+    d_list_tel = enc.encode(_tick(net=net_list_2))
+    assert "interfaces" not in d_list_tel["net"]
+    assert d_list_tel["net"]["interfaces_tel"] == {"eth0": {"rx_bytes": 300}}
+    state = _merge(state, d_list_tel, v2=True)
+    assert state["net"]["interfaces"] == net_list_2["interfaces"]
+
+    # Switch back list -> dict sends full dict interfaces
+    d_dict_back = enc.encode(_tick(net=copy.deepcopy(net_dict)))
+    assert isinstance(d_dict_back["net"]["interfaces"], dict) and "interfaces_tel" not in d_dict_back["net"]
+    state = _merge(state, d_dict_back, v2=True)
+    assert state["net"]["interfaces"] == net_dict["interfaces"]
+
+
+def test_disks_tel_emits_none_when_field_disappears():
+    enc = StatsDeltaEncoder(clock=FakeClock(), version=2)
+    d_active = _disk("sda", temp=38, active=True, read_bytes_sec=4096.0, status="active")
+    state = enc.encode(_tick(disks=[d_active]))
+
+    # Drive enters standby and omits read_bytes_sec & status from its telemetry dict
+    d_standby = _disk("sda", temp=None, active=False, standby=True)
+    delta = enc.encode(_tick(disks=[d_standby]))
+    assert "disks" not in delta
+    assert delta["disks_tel"]["sda"]["read_bytes_sec"] is None
+    assert delta["disks_tel"]["sda"]["status"] is None
+    assert delta["disks_tel"]["sda"]["temp"] is None
+    assert delta["disks_tel"]["sda"]["standby"] is True
+    state = _merge(state, delta, v2=True)
+    assert state["disks"][0]["read_bytes_sec"] is None
+    assert state["disks"][0]["status"] is None

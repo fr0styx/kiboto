@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import errno
 import os
 import time
@@ -903,3 +904,237 @@ async def test_docker_ws_auth_no_fallback_and_alpine_idle_timeout(monkeypatch: p
     assert term_api._safe_cwd(str(sub)) == str(sub.resolve())
     assert term_api._safe_cwd("/etc/passwd") == ""
     assert term_api._safe_cwd("") == ""
+
+
+@pytest.mark.asyncio
+async def test_host_pty_coalesces_burst_and_preserves_order():
+    r_fd, w_fd = os.pipe()
+    os.set_blocking(r_fd, False)
+    sent: list[bytes] = []
+
+    class BurstWS:
+        async def send_bytes(self, data: bytes) -> None:
+            sent.append(data)
+
+        async def receive(self) -> dict[str, Any]:
+            await asyncio.sleep(5)
+            return {"type": "websocket.disconnect"}
+
+    expected_parts = [f"line-{i:03d}: output payload\r\n".encode() for i in range(25)]
+    expected = b"".join(expected_parts)
+
+    async def writer() -> None:
+        for part in expected_parts:
+            os.write(w_fd, part)
+            await asyncio.sleep(0)
+        os.close(w_fd)
+
+    try:
+        wt = asyncio.create_task(writer())
+        await host_terminal.stream_pty(BurstWS(), r_fd, idle_timeout_seconds=60)  # type: ignore[arg-type]
+        await wt
+    finally:
+        with contextlib.suppress(OSError):
+            os.close(r_fd)
+        with contextlib.suppress(OSError):
+            os.close(w_fd)
+
+    assert b"".join(sent) == expected
+    assert len(sent) < len(expected_parts)
+
+
+@pytest.mark.asyncio
+async def test_host_pty_flushes_immediately_at_coalesce_cap():
+    r_fd, w_fd = os.pipe()
+    os.set_blocking(r_fd, False)
+    sent: list[bytes] = []
+
+    class CapWS:
+        async def send_bytes(self, data: bytes) -> None:
+            sent.append(data)
+
+        async def receive(self) -> dict[str, Any]:
+            await asyncio.sleep(5)
+            return {"type": "websocket.disconnect"}
+
+    # Write 40 KiB (> 16 KiB coalesce cap) and close
+    payload = b"A" * (40 * 1024)
+
+    async def writer() -> None:
+        mv = memoryview(payload)
+        off = 0
+        while off < len(payload):
+            n = os.write(w_fd, mv[off : off + 4096])
+            off += n
+            await asyncio.sleep(0)
+        os.close(w_fd)
+
+    try:
+        wt = asyncio.create_task(writer())
+        await host_terminal.stream_pty(CapWS(), r_fd, idle_timeout_seconds=60)  # type: ignore[arg-type]
+        await wt
+    finally:
+        with contextlib.suppress(OSError):
+            os.close(r_fd)
+        with contextlib.suppress(OSError):
+            os.close(w_fd)
+
+    assert b"".join(sent) == payload
+    assert 2 <= len(sent) <= 4
+
+
+@pytest.mark.asyncio
+async def test_docker_terminal_coalesces_burst_output(monkeypatch: pytest.MonkeyPatch, tmp_path):
+    from backend.services import docker_terminal
+
+    sock = tmp_path / "docker.sock"
+    sock.write_text("")
+    monkeypatch.setattr(docker_terminal, "docker_sock", lambda: str(sock))
+
+    chunks = [f"docker-log-{i:02d}\n".encode() for i in range(16)]
+    expected = b"".join(chunks)
+
+    class BurstReader:
+        def __init__(self, items: list[bytes]) -> None:
+            self._items = list(items)
+
+        async def read(self, _n: int = 4096) -> bytes:
+            if self._items:
+                return self._items.pop(0)
+            return b""
+
+    class DummyWriter:
+        def write(self, _d: bytes) -> None:
+            return None
+
+        async def drain(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+        async def wait_closed(self) -> None:
+            return None
+
+    async def fake_open(_cid: str, _shell: str, _user: str):
+        return BurstReader(chunks), DummyWriter(), "exec-burst", b""
+
+    monkeypatch.setattr(docker_terminal, "_open_with_fallback", fake_open)
+
+    sent: list[bytes] = []
+
+    class DummyWS:
+        async def send_bytes(self, data: bytes) -> None:
+            sent.append(data)
+
+        async def send_text(self, _text: str) -> None:
+            return None
+
+        async def receive(self) -> dict[str, Any]:
+            await asyncio.sleep(5)
+            return {"type": "websocket.disconnect"}
+
+        async def close(self, code: int = 1000, reason: str = "") -> None:
+            return None
+
+    await docker_terminal.stream_container_terminal(
+        DummyWS(),  # type: ignore[arg-type]
+        "cid1",
+        shell="/bin/sh",
+        idle_timeout_seconds=10,
+    )
+    assert b"".join(sent) == expected
+    assert len(sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_host_pty_flushes_single_keystroke_after_coalesce_timeout():
+    r_fd, w_fd = os.pipe()
+    os.set_blocking(r_fd, False)
+    sent: list[bytes] = []
+    got_first = asyncio.Event()
+
+    class QuietWS:
+        async def send_bytes(self, data: bytes) -> None:
+            sent.append(data)
+            got_first.set()
+
+        async def receive(self) -> dict[str, Any]:
+            await asyncio.sleep(5)
+            return {"type": "websocket.disconnect"}
+
+    try:
+        task = asyncio.create_task(host_terminal.stream_pty(QuietWS(), r_fd, idle_timeout_seconds=60))  # type: ignore[arg-type]
+        os.write(w_fd, b"k")
+        # Single keystroke without EOF must flush promptly via the 6 ms coalesce timeout
+        await asyncio.wait_for(got_first.wait(), timeout=0.5)
+        assert sent == [b"k"]
+        os.close(w_fd)
+        await asyncio.wait_for(task, timeout=1.0)
+    finally:
+        with contextlib.suppress(OSError):
+            os.close(r_fd)
+        with contextlib.suppress(OSError):
+            os.close(w_fd)
+
+
+@pytest.mark.asyncio
+async def test_docker_terminal_flushes_single_keystroke_after_coalesce_timeout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+):
+    from backend.services import docker_terminal
+
+    sock = tmp_path / "docker.sock"
+    sock.write_text("")
+    monkeypatch.setattr(docker_terminal, "docker_sock", lambda: str(sock))
+
+    queue: asyncio.Queue[bytes] = asyncio.Queue()
+    queue.put_nowait(b"z")
+
+    class QuietReader:
+        async def read(self, _n: int = 4096) -> bytes:
+            return await queue.get()
+
+    class DummyWriter:
+        def write(self, _d: bytes) -> None:
+            return None
+
+        async def drain(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+        async def wait_closed(self) -> None:
+            return None
+
+    async def fake_open(_cid: str, _shell: str, _user: str):
+        return QuietReader(), DummyWriter(), "exec-quiet", b""
+
+    monkeypatch.setattr(docker_terminal, "_open_with_fallback", fake_open)
+
+    sent: list[bytes] = []
+    got_first = asyncio.Event()
+
+    class QuietWS:
+        async def send_bytes(self, data: bytes) -> None:
+            sent.append(data)
+            got_first.set()
+
+        async def send_text(self, _text: str) -> None:
+            return None
+
+        async def receive(self) -> dict[str, Any]:
+            await asyncio.sleep(5)
+            return {"type": "websocket.disconnect"}
+
+        async def close(self, code: int = 1000, reason: str = "") -> None:
+            return None
+
+    task = asyncio.create_task(
+        docker_terminal.stream_container_terminal(QuietWS(), "cid-quiet", shell="/bin/sh", idle_timeout_seconds=10)  # type: ignore[arg-type]
+    )
+    await asyncio.wait_for(got_first.wait(), timeout=0.5)
+    assert sent == [b"z"]
+    queue.put_nowait(b"")
+    await asyncio.wait_for(task, timeout=1.0)

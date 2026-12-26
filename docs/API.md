@@ -755,7 +755,7 @@ request and response schemas.
 | `POST` | `/api/v1/fs/trash/purge` | any of `shares:manage`, `storage:admin` | Deletes chosen bin items for good (administrators only; the page always asks first) |
 | `POST` | `/api/v1/fs/trash/restore` | any of `shares:user_write`, `storage:write`, `storage:admin` | Restores an item where it was (or into target_path), never over an existing one |
 | `GET` | `/api/v1/fs/trickplay` | any of `shares:read`, `storage:read`, `system:view` | {vtt_url} of the video's seek previews; 404 while they are being made (asking starts that) |
-| `GET` | `/api/v1/fs/trickplay/sheet` | any of `shares:read`, `storage:read`, `system:view` | One sheet of seek previews (JPEG) |
+| `GET` | `/api/v1/fs/trickplay/sheet` | any of `shares:read`, `storage:read`, `system:view` | One sheet of seek previews (WebP or JPEG) |
 | `GET` | `/api/v1/fs/trickplay/vtt` | any of `shares:read`, `storage:read`, `system:view` | The seek previews' WebVTT index: each cue names a tile of a sheet (#xywh=) |
 | `POST` | `/api/v1/fs/upload` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Upload |
 | `POST` | `/api/v1/fs/upload/chunk` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | One piece |

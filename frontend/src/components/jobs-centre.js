@@ -8,7 +8,7 @@
  * the same list, with the Transfers panel's pause, resume, undo and dismiss: Now (a job that failed
  * today first) and Finished, and for administrators, who see everyone's jobs, Mine and Everyone.
  */
-import { api } from '../api.js';
+import { api, auth } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { formatBytes, formatDateTime, formatNumber } from '../format.js';
 import { t } from '../i18n.js';
@@ -17,10 +17,22 @@ import { showToast } from '../toast.js';
 import { announceChange } from '../a11y.js';
 import { KibotoEventBus } from '../event-bus.js';
 
-const BADGE_POLL_MS = 15000;
+export const BADGE_POLL_MS = 15000;
+export const IDLE_BADGE_POLL_MS = 60000;
 const OPEN_POLL_MS = 2000;
+const EVENT_COALESCE_MS = 100;
 let _badgeTimer = null;
+let _badgeIntervalMs = IDLE_BADGE_POLL_MS;
+let _badgeInitialized = false;
+let _jobsBooted = false;
+let _signedOut = false;
+let _hasActiveJobs = false;
 let _openTimer = null;
+let _reqSeq = 0;
+let _appliedSeq = 0;
+let _inFlight = null;
+let _trailingQueued = false;
+let _coalesceTimer = null;
 let _win = null;
 let _tab = 'now'; // Now or Finished
 let _scope = 'everyone'; // Mine or Everyone, for those who see everyone's jobs
@@ -255,6 +267,9 @@ export function renderJobs(data, root = document) {
     'jobs:storage-check',
     merged.now.some((j) => j.kind === 'storage_check' && j.status === 'running')
   );
+  const serverActive = ((_data && _data.active) || []).some((j) => !j.status || RUNNING.has(j.status));
+  _hasActiveJobs = running > 0 || serverActive;
+  if (_badgeInitialized) _scheduleBadgePoll();
   setJobsBadge(running);
   // UX-28: say when the number of running jobs changes, not each progress update
   announceChange(
@@ -265,7 +280,56 @@ export function renderJobs(data, root = document) {
   );
 }
 
+function _refreshOnJobEvent() {
+  if (!_badgeInitialized || _signedOut || document.hidden) return;
+  if (_inFlight || _coalesceTimer) {
+    _trailingQueued = true;
+    return;
+  }
+  refreshJobs({ trailing: true });
+  _coalesceTimer = setTimeout(() => {
+    _coalesceTimer = null;
+    if (_trailingQueued && !_inFlight) {
+      _trailingQueued = false;
+      if ((_badgeInitialized || isShown()) && !_signedOut && !document.hidden) {
+        refreshJobs({ trailing: true });
+      }
+    }
+  }, EVENT_COALESCE_MS);
+}
+
+function _stopForSignOut() {
+  clearInterval(_badgeTimer);
+  clearInterval(_openTimer);
+  clearTimeout(_coalesceTimer);
+  _badgeTimer = null;
+  _openTimer = null;
+  _coalesceTimer = null;
+  _trailingQueued = false;
+  _inFlight = null;
+  _reqSeq += 1;
+  _appliedSeq = _reqSeq;
+  _badgeInitialized = false;
+  _signedOut = true;
+  _badgeIntervalMs = IDLE_BADGE_POLL_MS;
+  _hasActiveJobs = false;
+  _data = null;
+  setJobsBadge(0);
+}
+
+function _resumeAfterSignIn(user = null) {
+  const authed = Boolean(user) || (typeof auth?.hasToken === 'function' && auth.hasToken());
+  if (!authed) return;
+  _signedOut = false;
+  if (_jobsBooted && !_badgeInitialized) {
+    _badgeInitialized = true;
+    _scheduleBadgePoll();
+    _refreshOnJobEvent();
+  }
+}
+
 // the transfers change between two answers from the server: the count and the lists follow at once
+// (fires up to 60x/s during uploads/copies, so render locally without polling /api/jobs)
 KibotoEventBus.on('transfers:changed', (center) => {
   if (center) _xfer = center;
   renderJobs(null);
@@ -275,6 +339,7 @@ KibotoEventBus.on('jobs:open', (/** @type {{tab?: string, scope?: string}} */ op
 KibotoEventBus.on('jobs:close', () => closeJobsCentre());
 // an operation taking longer than a moment: the button calls for a look instead of a window popping up
 KibotoEventBus.on('jobs:pulse', () => {
+  _refreshOnJobEvent();
   const btn = document.getElementById('topbar-jobs-btn');
   if (!btn) return;
   btn.classList.remove('is-pulse');
@@ -282,6 +347,17 @@ KibotoEventBus.on('jobs:pulse', () => {
   btn.classList.add('is-pulse');
   setTimeout(() => btn.classList.remove('is-pulse'), 1600);
 });
+KibotoEventBus.on('auth:logout', _stopForSignOut);
+KibotoEventBus.on('auth:required', _stopForSignOut);
+KibotoEventBus.on('auth:login', () => _resumeAfterSignIn());
+KibotoEventBus.on('session:user', (user) => _resumeAfterSignIn(user));
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && _badgeInitialized && !_signedOut) {
+      _refreshOnJobEvent();
+    }
+  });
+}
 
 /** Shows Now or Finished, and Mine or Everyone, as chosen. */
 function showChoice() {
@@ -347,17 +423,43 @@ export async function clearJobHistory() {
     showToast(t('jobs.clear_failed', 'The list could not be cleared.'), 'error');
   }
   if (_xfer) await _xfer.clearFinished(); // finished transfers too
-  return refreshJobs();
+  return refreshJobs({ trailing: true });
 }
 
-export async function refreshJobs() {
-  try {
-    const data = await api.get('/api/jobs');
-    renderJobs(data);
-    return data;
-  } catch (e) {
-    return null;
+/**
+ * Fetches `/api/jobs` with single-flight coalescing and a monotonic sequence guard so
+ * out-of-order or pre-logout responses never overwrite newer state.
+ * @param {{trailing?: boolean, force?: boolean}} [opts]
+ */
+export function refreshJobs(opts = {}) {
+  if (_inFlight && !opts.force) {
+    if (opts.trailing) _trailingQueued = true;
+    return _inFlight;
   }
+  const seq = ++_reqSeq;
+  const run = (async () => {
+    try {
+      const data = await api.get('/api/jobs');
+      if (seq < _appliedSeq || seq !== _reqSeq) return null;
+      _appliedSeq = seq;
+      renderJobs(data);
+      return data;
+    } catch (e) {
+      return null;
+    } finally {
+      if (_inFlight === run) {
+        _inFlight = null;
+      }
+      if (_trailingQueued && !_coalesceTimer && !_inFlight) {
+        _trailingQueued = false;
+        if ((_badgeInitialized || isShown()) && !_signedOut && !document.hidden) {
+          refreshJobs({ trailing: true });
+        }
+      }
+    }
+  })();
+  _inFlight = run;
+  return run;
 }
 
 function ensureWindow() {
@@ -445,7 +547,7 @@ function ensureWindow() {
     } catch (err) {
       showToast(t('jobs.cancel_failed', 'That task can no longer be cancelled.'), 'error');
     }
-    refreshJobs();
+    refreshJobs({ trailing: true });
   });
   try {
     makeDraggable(_win, _win.querySelector('.os-window-header'));
@@ -496,6 +598,17 @@ export function openJobsCentre(opts = {}) {
   }, OPEN_POLL_MS);
 }
 
+function _scheduleBadgePoll() {
+  if (!_badgeInitialized) return;
+  const wantMs = _hasActiveJobs ? BADGE_POLL_MS : IDLE_BADGE_POLL_MS;
+  if (_badgeTimer && _badgeIntervalMs === wantMs) return;
+  clearInterval(_badgeTimer);
+  _badgeIntervalMs = wantMs;
+  _badgeTimer = setInterval(() => {
+    if (!document.hidden && !isShown()) refreshJobs();
+  }, _badgeIntervalMs);
+}
+
 export function closeJobsCentre() {
   if (_win) {
     _win.hidden = true;
@@ -504,6 +617,7 @@ export function closeJobsCentre() {
   }
   clearInterval(_openTimer);
   _openTimer = null;
+  _scheduleBadgePoll();
   KibotoEventBus.emit('jobs:shown', false);
 }
 
@@ -517,17 +631,34 @@ export function initJobsCentre() {
   }
   window.openJobsCentre = openJobsCentre;
   clearInterval(_badgeTimer);
+  clearTimeout(_coalesceTimer);
+  _badgeTimer = null;
+  _coalesceTimer = null;
+  _trailingQueued = false;
+  _jobsBooted = true;
+  _signedOut = false;
+  _badgeInitialized = true;
+  _hasActiveJobs = false;
+  _scheduleBadgePoll();
   refreshJobs();
-  _badgeTimer = setInterval(() => {
-    if (!document.hidden && !isShown()) refreshJobs();
-  }, BADGE_POLL_MS);
 }
 
 export function _resetJobsCentreForTesting() {
   clearInterval(_badgeTimer);
   clearInterval(_openTimer);
+  clearTimeout(_coalesceTimer);
   _badgeTimer = null;
+  _badgeIntervalMs = IDLE_BADGE_POLL_MS;
+  _badgeInitialized = false;
+  _jobsBooted = false;
+  _signedOut = false;
+  _hasActiveJobs = false;
   _openTimer = null;
+  _coalesceTimer = null;
+  _inFlight = null;
+  _trailingQueued = false;
+  _reqSeq = 0;
+  _appliedSeq = 0;
   _win = null;
   _tab = 'now';
   _scope = 'everyone';

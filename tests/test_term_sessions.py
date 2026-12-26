@@ -818,3 +818,37 @@ async def test_resume_token_not_burned_while_screen_open_and_revoked_viewer_kick
     ws_ok.leave()
     await t_ok
     await brk.end_all("keeping_off")
+
+
+async def test_send_loop_coalesces_bytes_preserves_str_order_and_accounts_queued(env: dict[str, Any]):
+    brk: Broker = env["broker"]
+    ws = FakeWS()
+    v = term_sessions.Viewer(id="v-coalesce", ws=ws)
+    big_chunk = b"X" * (20 * 1024)  # > 16 KiB coalesce cap
+    items: list[bytes | str] = [
+        b"one-",
+        b"two-",
+        b"three",
+        json.dumps({"type": "viewers", "n": 2}),
+        b"after-note-1",
+        b"after-note-2",
+        big_chunk,
+        b"tail",
+    ]
+    for it in items:
+        v.queue.append(it)
+        if isinstance(it, bytes):
+            v.queued += len(it)
+    v.close_with = (1000, "done")
+    v.wake.set()
+
+    await brk._send_loop(v)
+    assert v.queued == 0
+    assert ws.frames == [
+        b"one-two-three",
+        {"type": "viewers", "n": 2},
+        b"after-note-1after-note-2",
+        big_chunk,
+        b"tail",
+    ]
+    assert ws.closed == [(1000, "done")]

@@ -363,3 +363,36 @@ def test_a_download_link_elsewhere_is_refused(monkeypatch):
     monkeypatch.setattr(opensubtitles, "MIN_GAP_S", 0)
     with pytest.raises(opensubtitles.Refused):
         opensubtitles.download(1, {"key": "Dummy-Os-1", "username": "", "password": ""}, http=fake)
+
+
+def test_tmdb_image_caches_webp_and_reuses_legacy_jpg(here):
+    import hashlib
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (200, 300), (120, 40, 80)).save(buf, format="JPEG", quality=90)
+    real_jpg = buf.getvalue()
+
+    calls = []
+
+    def fake_http(url, _headers):
+        calls.append(url)
+        return 200, real_jpg
+
+    saved = tmdb._image("/poster1.jpg", "w500", fake_http)
+    assert saved is not None and saved.endswith(".webp") and len(calls) == 1
+    with open(saved, "rb") as f:
+        raw = f.read()
+    assert raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    # Second request hits cache without HTTP
+    assert tmdb._image("/poster1.jpg", "w500", fake_http) == saved and len(calls) == 1
+
+    # Pre-existing legacy .jpg on disk is returned cleanly without re-fetching
+    stem = hashlib.sha256(b"w500/legacy.jpg").hexdigest()[:32]
+    legacy = os.path.join(tmdb.cache_dir(), "img", stem + ".jpg")
+    os.makedirs(os.path.dirname(legacy), exist_ok=True)
+    with open(legacy, "wb") as f:
+        f.write(real_jpg)
+    assert tmdb._image("/legacy.jpg", "w500", fake_http) == legacy and len(calls) == 1

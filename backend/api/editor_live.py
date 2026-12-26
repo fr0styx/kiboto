@@ -43,6 +43,7 @@ from backend.auth import (
     websocket_held_back,
 )
 from backend.config import logger
+from backend.fast_json import dumps as fast_dumps
 from backend.logging_config import one_line
 from backend.services import editor_rooms as rooms
 
@@ -224,7 +225,7 @@ async def _writer(websocket: WebSocket, person: rooms.Person) -> None:
         msg = await person.out.get()
         if person.dropped or msg is None:
             break
-        await websocket.send_text(json.dumps(msg))
+        await websocket.send_text(fast_dumps(msg))
     if person.dropped:
         with contextlib.suppress(RuntimeError, OSError):  # already closed by the browser
             await websocket.close(code=person.close_code, reason=person.close_reason)

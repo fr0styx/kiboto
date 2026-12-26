@@ -865,3 +865,68 @@ def test_local_tvshow_and_episode_nfo_and_fanart_populate_show_and_detail_withou
     assert item["details"]["genres"] == ["Drama", "Thriller"]
     assert item["item"]["rating"] == "TV-14"
     assert item["details"]["backdrop_url"] and "kind=backdrop" in item["details"]["backdrop_url"]
+
+
+def test_tmdb_art_cached_as_webp_and_legacy_jpeg_fallback(client, auth_headers, tree, tmp_path, monkeypatch):
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    img = Image.new("RGB", (342, 513), (34, 89, 145))
+    img.save(buf, format="JPEG", quality=90)
+    real_jpg = buf.getvalue()
+
+    tid = "0123456789abcdef"
+    webp_name = video_meta._write_img(real_jpg, tid, "p")
+    assert webp_name == f"{tid}-p.webp"
+    webp_path = os.path.join(video_meta.cache_dir(), "img", webp_name)
+    with open(webp_path, "rb") as f:
+        webp_bytes = f.read()
+    assert webp_bytes[:4] == b"RIFF" and webp_bytes[8:12] == b"WEBP"
+    assert len(webp_bytes) < len(real_jpg)
+    assert video_meta.art_media_type(webp_path) == "image/webp"
+
+    # Legacy cached .jpg on disk still serves with image/jpeg Content-Type
+    legacy_tid = "fedcba9876543210"
+    legacy_name = f"{legacy_tid}-p.jpg"
+    legacy_path = os.path.join(video_meta.cache_dir(), "img", legacy_name)
+    with open(legacy_path, "wb") as f:
+        f.write(real_jpg)
+    assert video_meta.art_media_type(legacy_path) == "image/jpeg"
+
+    conn = video_meta._connect()
+    try:
+        video_meta._save(
+            conn,
+            "film|webp test|2025",
+            "film",
+            {"found": True, "title": "WebP Test", "poster_file": webp_name},
+            time.time(),
+        )
+        conn.execute("UPDATE titles SET id = ? WHERE qkey = ?", (tid, "film|webp test|2025"))
+        video_meta._save(
+            conn,
+            "film|legacy test|2025",
+            "film",
+            {"found": True, "title": "Legacy Test", "poster_file": legacy_name},
+            time.time(),
+        )
+        conn.execute("UPDATE titles SET id = ? WHERE qkey = ?", (legacy_tid, "film|legacy test|2025"))
+        conn.commit()
+    finally:
+        conn.close()
+    video_meta.forget_memory()
+
+    r_webp = client.get("/api/videos/art", params={"id": tid, "kind": "poster"}, headers=auth_headers)
+    assert r_webp.status_code == 200 and r_webp.headers["content-type"] == "image/webp"
+    assert r_webp.content == webp_bytes
+
+    r_jpg = client.get("/api/videos/art", params={"id": legacy_tid, "kind": "poster"}, headers=auth_headers)
+    assert r_jpg.status_code == 200 and r_jpg.headers["content-type"] == "image/jpeg"
+    assert r_jpg.content == real_jpg
+
+    # Safe fallback when WebP encoder is unavailable
+    monkeypatch.setattr("PIL.features.check", lambda name: name != "webp")
+    fb_name = video_meta._write_img(real_jpg, "1111222233334444", "b")
+    assert fb_name == "1111222233334444-b.jpg"

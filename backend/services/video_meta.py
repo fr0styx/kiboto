@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import io
 import json
 import logging
 import os
@@ -538,15 +539,69 @@ def episode_info(e: dict[str, Any]) -> dict[str, str]:
     return {k: str(got[k]) for k in ("aired", "plot") if got.get(k)}
 
 
-def _write_img(body: bytes | None, tid: str, suffix: str) -> str | None:
-    if not body or len(body) > MAX_IMAGE or not (body[:3] == b"\xff\xd8\xff" or body[:8] == b"\x89PNG\r\n\x1a\n"):
+def _to_webp(body: bytes) -> bytes | None:
+    """Convert JPEG/PNG image bytes to WebP (q=80, method=4), or None if unavailable/unreadable."""
+    if len(body) >= 12 and body[:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return body
+    from PIL import Image, UnidentifiedImageError, features
+
+    if not features.check("webp"):
         return None
-    name = f"{tid}-{suffix}.jpg"
+    try:
+        with Image.open(io.BytesIO(body)) as img:
+            if img.mode not in ("RGB", "RGBA"):
+                has_alpha = "A" in img.mode or img.info.get("transparency") is not None
+                img = img.convert("RGBA" if has_alpha else "RGB")
+            buf = io.BytesIO()
+            img.save(buf, format="WEBP", quality=80, method=4)
+            return buf.getvalue()
+    except (UnidentifiedImageError, OSError, ValueError, KeyError):
+        return None
+
+
+def art_media_type(path: str) -> str:
+    """Content-Type for a cached poster/backdrop based on magic bytes, then extension."""
+    base = os.path.realpath(cache_dir())
+    safe_path = os.path.realpath(path)
+    if not safe_path.startswith(base.rstrip(os.sep) + os.sep):
+        return "image/jpeg"
+    try:
+        with open(safe_path, "rb") as f:
+            head = f.read(12)
+        if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+            return "image/webp"
+        if head[:8] == b"\x89PNG\r\n\x1a\n":
+            return "image/png"
+        if head[:3] == b"\xff\xd8\xff":
+            return "image/jpeg"
+    except OSError:
+        logger.debug("Could not sniff cached video art header")
+    low = safe_path.lower()
+    if low.endswith(".webp"):
+        return "image/webp"
+    if low.endswith(".png"):
+        return "image/png"
+    return "image/jpeg"
+
+
+def _write_img(body: bytes | None, tid: str, suffix: str) -> str | None:
+    if not body or len(body) > MAX_IMAGE:
+        return None
+    is_jpeg = body[:3] == b"\xff\xd8\xff"
+    is_png = body[:8] == b"\x89PNG\r\n\x1a\n"
+    is_webp = len(body) >= 12 and body[:4] == b"RIFF" and body[8:12] == b"WEBP"
+    if not (is_jpeg or is_png or is_webp):
+        return None
+    webp = _to_webp(body)
+    if webp and len(webp) <= MAX_IMAGE:
+        name, payload = f"{tid}-{suffix}.webp", webp
+    else:
+        name, payload = f"{tid}-{suffix}.jpg", body
     target = os.path.join(cache_dir(), "img", name)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     tmp = f"{target}.{threading.get_ident()}.tmp"
     with open(tmp, "wb") as f:
-        f.write(body)
+        f.write(payload)
     os.replace(tmp, target)
     return name
 

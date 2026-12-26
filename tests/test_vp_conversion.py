@@ -346,7 +346,26 @@ def test_seek_previews_are_made_in_the_background_and_indexed(client, auth_heade
     assert vtt.startswith("WEBVTT") and "#xywh=0,0,240,180" in vtt and "00:00:01.000 --> 00:00:02.000" in vtt
     sheet_url = [ln for ln in vtt.splitlines() if "#xywh=" in ln][0].split("#")[0]
     sheet = client.get(sheet_url, headers=auth_headers)
-    assert sheet.status_code == 200 and sheet.headers["content-type"] == "image/jpeg"
+    assert sheet.status_code == 200 and sheet.headers["content-type"] == "image/webp"
+    assert sheet.content[:4] == b"RIFF" and sheet.content[8:12] == b"WEBP"
+
+
+def test_trickplay_legacy_jpeg_and_encoder_fallback(client, auth_headers, here, monkeypatch):
+    clip = make_mkv(os.path.join(here, "legacy.mkv"), seconds=4)
+    monkeypatch.setattr(trickplay, "MIN_STEP_S", 1.0)
+    monkeypatch.setattr(trickplay, "_asleep", lambda p: False)
+    # Encoder unavailable -> falls back cleanly to JPEG and serves image/jpeg
+    monkeypatch.setattr(trickplay, "_webp_supported", lambda: False)
+    assert trickplay.make(clip, asleep=lambda p: False) is True
+    sheet_path = trickplay.sheet_file(clip, 0)
+    assert sheet_path is not None and sheet_path.endswith(".jpg")
+    r = client.get("/api/fs/trickplay/sheet", params={"path": clip, "n": 0}, headers=auth_headers)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    assert r.content[:3] == b"\xff\xd8\xff"
+    # Even when WebP support is re-enabled, an existing legacy .jpg sheet on disk still serves cleanly
+    monkeypatch.setattr(trickplay, "_webp_supported", lambda: True)
+    r2 = client.get("/api/fs/trickplay/sheet", params={"path": clip, "n": 0}, headers=auth_headers)
+    assert r2.status_code == 200 and r2.headers["content-type"] == "image/jpeg"
 
 
 def test_seek_previews_wait_while_the_disk_sleeps(here):
@@ -365,3 +384,32 @@ def test_a_stopped_live_stream_frees_its_slot(here):
     ok.set()
     b"".join(nxt.chunks())
     assert ok.is_set()
+
+
+def test_trickplay_unlinks_partial_webp_on_save_failure(client, auth_headers, here, monkeypatch):
+    from PIL import Image
+
+    clip = make_mkv(os.path.join(here, "partial_webp.mkv"), seconds=4)
+    monkeypatch.setattr(trickplay, "MIN_STEP_S", 1.0)
+    monkeypatch.setattr(trickplay, "_asleep", lambda p: False)
+    monkeypatch.setattr(trickplay, "_webp_supported", lambda: True)
+
+    orig_save = Image.Image.save
+
+    def failing_webp_save(self, fp, format=None, **kwargs):
+        if format == "WEBP":
+            with open(fp, "wb") as f:
+                f.write(b"")  # simulate truncated 0-byte .webp left on disk before error
+            raise OSError("simulated webp encoder failure")
+        return orig_save(self, fp, format=format, **kwargs)
+
+    monkeypatch.setattr(Image.Image, "save", failing_webp_save)
+    assert trickplay.make(clip, asleep=lambda p: False) is True
+    sheet_path = trickplay.sheet_file(clip, 0)
+    assert sheet_path is not None and sheet_path.endswith(".jpg")
+    # Partial 0-byte .webp must have been unlinked so sheet_file() never serves it
+    webp_path = sheet_path[:-4] + ".webp"
+    assert not os.path.exists(webp_path)
+    r = client.get("/api/fs/trickplay/sheet", params={"path": clip, "n": 0}, headers=auth_headers)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    assert r.content[:3] == b"\xff\xd8\xff"

@@ -468,12 +468,20 @@ def fs_trickplay_vtt(path: str, principal: AuthenticatedPrincipal = Depends(get_
 
 @router.get("/fs/trickplay/sheet", dependencies=[READ])
 def fs_trickplay_sheet(path: str, n: int, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """One sheet of seek previews (JPEG)."""
+    """One sheet of seek previews (WebP or JPEG)."""
     target = _video_file(path, principal)
     sheet = trickplay.sheet_file(target, n)
-    if sheet is None or not os.path.exists(sheet):
+    if sheet is None:
         raise HTTPException(status_code=404, detail="No such sheet")
-    return FileResponse(sheet, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+    cache_root = os.path.realpath(trickplay.cache_dir())
+    safe_sheet = os.path.realpath(sheet)
+    if not safe_sheet.startswith(cache_root.rstrip(os.sep) + os.sep) or not os.path.exists(safe_sheet):
+        raise HTTPException(status_code=404, detail="No such sheet")
+    return FileResponse(
+        safe_sheet,
+        media_type=trickplay.sheet_media_type(safe_sheet),
+        headers={"Cache-Control": "private, max-age=86400"},
+    )
 
 
 # --- HLS ----------------------------------------------------------------------------------------

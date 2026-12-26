@@ -5,6 +5,7 @@ import {
   initJobsCentre,
   openJobsCentre,
   closeJobsCentre,
+  refreshJobs,
   _resetJobsCentreForTesting,
 } from '../components/jobs-centre.js';
 import { transferCenter } from '../components/transfer-center.js';
@@ -213,6 +214,139 @@ describe('NBR: polling hygiene in jobs-centre and transfer-center', () => {
     setHidden(true);
     await vi.advanceTimersByTimeAsync(20000);
     expect(getSpy.mock.calls.length).toBe(beforeHidden);
+  });
+
+  it('jobs-centre backs off to 60s when closed and idle, snaps to 15s when active, refreshes on jobs:pulse, and never polls on rAF transfers:changed', async () => {
+    let payload = { active: [], history: [] };
+    const getSpy = vi.spyOn(api, 'get').mockImplementation(() => Promise.resolve(payload));
+
+    initJobsCentre();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getSpy).toHaveBeenCalledTimes(1);
+
+    // Closed + idle for 5 minutes (300s): 5 polls at 60s instead of 20 at 15s (-75%)
+    const afterInit = getSpy.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(300000);
+    expect(getSpy.mock.calls.length - afterInit).toBe(5);
+
+    // Rapid rAF-rate transfers:changed emissions must NOT trigger /api/jobs fetches
+    const beforeXfer = getSpy.mock.calls.length;
+    for (let i = 0; i < 20; i += 1) {
+      KibotoEventBus.emit('transfers:changed', null);
+    }
+    await vi.advanceTimersByTimeAsync(200);
+    expect(getSpy.mock.calls.length).toBe(beforeXfer);
+
+    // Immediate refresh on jobs:pulse without waiting 60s
+    payload = { active: [{ id: 'job:1', kind: 'backup', title: 'Backup', status: 'running' }], history: [] };
+    const beforeEv = getSpy.mock.calls.length;
+    KibotoEventBus.emit('jobs:pulse');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getSpy.mock.calls.length - beforeEv).toBe(1);
+    await vi.advanceTimersByTimeAsync(100); // clear event coalesce window
+
+    // Active job present -> snapped back to 15s cadence (4 polls over 60s)
+    const afterActive = getSpy.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(getSpy.mock.calls.length - afterActive).toBe(4);
+
+    // Once job finishes, backs off to 60s again
+    payload = { active: [], history: [{ id: 'job:1', kind: 'backup', title: 'Backup', status: 'done' }] };
+    KibotoEventBus.emit('jobs:pulse');
+    await vi.advanceTimersByTimeAsync(150);
+
+    const afterIdleAgain = getSpy.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(getSpy.mock.calls.length - afterIdleAgain).toBe(2);
+  });
+
+  it('jobs-centre coalesces jobs:pulse bursts (10 events -> <=2 fetches) and discards out-of-order responses', async () => {
+    const resolvers = [];
+    const getSpy = vi.spyOn(api, 'get').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        })
+    );
+
+    initJobsCentre();
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    resolvers.shift()({ active: [], history: [] });
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Burst of 10 rapid jobs:pulse events within 100ms coalesces into at most 2 fetches (1 leading + 1 trailing)
+    const beforeBurst = getSpy.mock.calls.length;
+    for (let i = 0; i < 10; i += 1) {
+      KibotoEventBus.emit('jobs:pulse');
+    }
+    expect(getSpy.mock.calls.length - beforeBurst).toBe(1);
+    resolvers.shift()({ active: [], history: [] });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(getSpy.mock.calls.length - beforeBurst).toBe(2);
+    resolvers.shift()({ active: [], history: [] });
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Out-of-order monotonic sequence guard: stale response from req1 must not overwrite newer req2
+    const p1 = refreshJobs({ force: true });
+    const p2 = refreshJobs({ force: true });
+    const r1 = resolvers.shift();
+    const r2 = resolvers.shift();
+    r2({ active: [{ id: 'new', kind: 'backup', title: 'New', status: 'running' }], history: [] });
+    await p2;
+    expect(document.getElementById('topbar-jobs-count').textContent).toBe('1');
+
+    r1({ active: [], history: [] });
+    await p1;
+    expect(document.getElementById('topbar-jobs-count').textContent).toBe('1');
+  });
+
+  it('jobs-centre tears down on auth:logout/auth:required, resumes on session:user, and refreshes on visibilitychange', async () => {
+    let payload = { active: [{ id: 'j1', kind: 'backup', title: 'Backup', status: 'running' }], history: [] };
+    const getSpy = vi.spyOn(api, 'get').mockImplementation(() => Promise.resolve(payload));
+
+    initJobsCentre();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.getElementById('topbar-jobs-count').textContent).toBe('1');
+
+    // SPA logout stops timers and clears badge/state
+    KibotoEventBus.emit('auth:logout');
+    expect(document.getElementById('topbar-jobs-count').hidden).toBe(true);
+    const afterLogout = getSpy.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(getSpy.mock.calls.length).toBe(afterLogout);
+
+    // Returning to visible while signed out does not poll
+    setHidden(true);
+    setHidden(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(getSpy.mock.calls.length).toBe(afterLogout);
+
+    // SPA re-login via auth:login restarts polling cleanly when token is present
+    payload = { active: [], history: [] };
+    auth.setToken('relogin-tok', { memory: true });
+    try {
+      KibotoEventBus.emit('auth:login');
+      await vi.advanceTimersByTimeAsync(150);
+      expect(getSpy.mock.calls.length).toBeGreaterThan(afterLogout);
+
+      // Second logout + re-login via session:user also resumes cleanly
+      KibotoEventBus.emit('auth:required');
+      const afterReq = getSpy.mock.calls.length;
+      KibotoEventBus.emit('session:user', { username: 'admin' });
+      await vi.advanceTimersByTimeAsync(150);
+      expect(getSpy.mock.calls.length).toBeGreaterThan(afterReq);
+
+      // Returning to visible triggers an immediate coalesced refresh
+      const beforeVis = getSpy.mock.calls.length;
+      setHidden(true);
+      setHidden(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getSpy.mock.calls.length - beforeVis).toBe(1);
+    } finally {
+      auth.clearToken();
+    }
   });
 
   it('transfer-center closes idle SSE when hidden >30s and reconnects when visible, but keeps SSE when active', () => {

@@ -13,6 +13,7 @@ gets none: its frames would sit readable on the system disk after the folder is 
 from __future__ import annotations
 
 import collections
+import contextlib
 import hashlib
 import json
 import logging
@@ -56,11 +57,47 @@ def manifest(path: str) -> dict | None:
         return None
 
 
+def _webp_supported() -> bool:
+    from PIL import features
+
+    return bool(features.check("webp"))
+
+
+def sheet_media_type(sheet_path: str) -> str:
+    """Content-Type for a cached trickplay sheet based on magic bytes, then extension."""
+    base = os.path.realpath(cache_dir())
+    safe_path = os.path.realpath(sheet_path)
+    if not safe_path.startswith(base.rstrip(os.sep) + os.sep):
+        return "image/jpeg"
+    try:
+        with open(safe_path, "rb") as f:
+            head = f.read(12)
+        if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+            return "image/webp"
+        if head[:3] == b"\xff\xd8\xff":
+            return "image/jpeg"
+    except OSError:
+        logger.debug("Could not sniff trickplay sheet header")
+    return "image/webp" if safe_path.lower().endswith(".webp") else "image/jpeg"
+
+
 def sheet_file(path: str, n: int) -> str | None:
     m = manifest(path)
-    if m is None or not 0 <= n < m["sheets"]:
+    idx = int(n)
+    if m is None or not 0 <= idx < int(m["sheets"]):
         return None
-    return os.path.join(_folder(path), f"{n}.jpg")
+    base = os.path.realpath(cache_dir())
+    prefix = base.rstrip(os.sep) + os.sep
+    folder = _folder(path)
+    webp = os.path.realpath(os.path.join(folder, f"{idx}.webp"))
+    if not webp.startswith(prefix):
+        return None
+    if os.path.isfile(webp):
+        return webp
+    jpg = os.path.realpath(os.path.join(folder, f"{idx}.jpg"))
+    if not jpg.startswith(prefix):
+        return None
+    return jpg
 
 
 def _stamp(t: float) -> str:
@@ -221,6 +258,7 @@ def _write_sheets(folder: str, tiles: list, tile_w: int, tile_h: int) -> int:
     from PIL import Image
 
     per = COLS * ROWS
+    use_webp = _webp_supported()
     count = 0
     for n in range(0, len(tiles), per):
         chunk = tiles[n : n + per]
@@ -228,7 +266,17 @@ def _write_sheets(folder: str, tiles: list, tile_w: int, tile_h: int) -> int:
         sheet = Image.new("RGB", (tile_w * min(COLS, len(chunk)), tile_h * rows))
         for i, tile in enumerate(chunk):
             sheet.paste(tile.resize((tile_w, tile_h)), ((i % COLS) * tile_w, (i // COLS) * tile_h))
-        sheet.save(os.path.join(folder, f"{count}.jpg"), format="JPEG", quality=70)
+        if use_webp:
+            webp_path = os.path.join(folder, f"{count}.webp")
+            try:
+                sheet.save(webp_path, format="WEBP", quality=78, method=4)
+            except (OSError, KeyError, ValueError):
+                with contextlib.suppress(OSError):
+                    os.unlink(webp_path)
+                use_webp = False
+                sheet.save(os.path.join(folder, f"{count}.jpg"), format="JPEG", quality=70)
+        else:
+            sheet.save(os.path.join(folder, f"{count}.jpg"), format="JPEG", quality=70)
         count += 1
     return count
 

@@ -787,3 +787,30 @@ async def test_reload_rejected_while_saving_and_drops_slow_viewers(live, monkeyp
     assert p2.dropped is True
     assert "c2" not in room.people
     assert p1.out.get_nowait()["t"] == "reset"
+
+
+@pytest.mark.asyncio
+async def test_editor_live_writer_uses_compact_fast_dumps(live):
+    sent: list[str] = []
+
+    class FakeWS:
+        async def send_text(self, text: str) -> None:
+            sent.append(text)
+
+        async def close(self, code: int = 1000, reason: str = "") -> None:
+            return None
+
+    room = rooms.Room(
+        path=str(live.target),
+        doc=rooms.to_bytes("hello"),
+        etag="e1",
+        eol="lf",
+        encoding="utf-8",
+        sig=(1, 5),
+    )
+    person = room.add("c1", "ck-11111111", "u1", "Sam")
+    person.out.put_nowait({"t": "ack", "rev": 1, "sel": [0, 5]})
+    person.out.put_nowait(None)
+
+    await editor_live._writer(FakeWS(), person)  # type: ignore[arg-type]
+    assert sent == ['{"t":"ack","rev":1,"sel":[0,5]}']

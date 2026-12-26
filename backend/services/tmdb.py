@@ -12,6 +12,7 @@ about who asked), so a film is looked up once.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
 import os
@@ -121,20 +122,46 @@ def _lookup(query: dict[str, Any], key: str, http: Http) -> dict[str, Any]:
     }
 
 
+def _to_webp(body: bytes) -> bytes | None:
+    if len(body) >= 12 and body[:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return body
+    from PIL import Image, UnidentifiedImageError, features
+
+    if not features.check("webp"):
+        return None
+    try:
+        with Image.open(io.BytesIO(body)) as img:
+            if img.mode not in ("RGB", "RGBA"):
+                has_alpha = "A" in img.mode or img.info.get("transparency") is not None
+                img = img.convert("RGBA" if has_alpha else "RGB")
+            buf = io.BytesIO()
+            img.save(buf, format="WEBP", quality=80, method=4)
+            return buf.getvalue()
+    except (UnidentifiedImageError, OSError, ValueError, KeyError):
+        return None
+
+
 def _image(rel: str | None, size: str, http: Http) -> str | None:
     if not rel or not str(rel).startswith("/") or ".." in rel:
         return None
-    name = hashlib.sha256(f"{size}{rel}".encode()).hexdigest()[:32] + ".jpg"
-    target = os.path.join(cache_dir(), "img", name)
-    if os.path.exists(target):
-        return target
+    stem = hashlib.sha256(f"{size}{rel}".encode()).hexdigest()[:32]
+    img_dir = os.path.join(cache_dir(), "img")
+    for ext in (".webp", ".jpg"):
+        existing = os.path.join(img_dir, stem + ext)
+        if os.path.exists(existing):
+            return existing
     status, body = http(f"{IMAGES}/{size}{rel}", {})
     if status != 200 or not body or len(body) > MAX_IMAGE_BYTES:
         return None
-    os.makedirs(os.path.dirname(target), exist_ok=True)
+    webp = _to_webp(body)
+    if webp and len(webp) <= MAX_IMAGE_BYTES:
+        target, payload = os.path.join(img_dir, stem + ".webp"), webp
+    else:
+        target, payload = os.path.join(img_dir, stem + ".jpg"), body
+    os.makedirs(img_dir, exist_ok=True)
     tmp = f"{target}.{threading.get_ident()}.tmp"
     with open(tmp, "wb") as f:
-        f.write(body)
+        f.write(payload)
     os.replace(tmp, target)
     return target
 

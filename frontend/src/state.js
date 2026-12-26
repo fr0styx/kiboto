@@ -118,6 +118,28 @@ function isFullStatsSnapshot(s) {
   return Boolean(s && 'name' in s && 'status' in s && ('hardware' in s || 'peripherals' in s || 'chassis' in s));
 }
 
+function mergeNetInterfacesTelemetry(mergedNet, incoming, existing) {
+  if (!('interfaces_tel' in mergedNet)) return mergedNet;
+  const { interfaces_tel: tel, ...netRest } = mergedNet;
+  if (!isPlainObject(tel)) return netRest;
+  const base = incoming.interfaces !== undefined ? incoming.interfaces : existing.interfaces;
+  if (Array.isArray(base)) {
+    netRest.interfaces = base.map((iface) => {
+      const k = iface && (iface.name || iface.iface);
+      return k && isPlainObject(tel[k]) ? { ...iface, ...tel[k] } : iface;
+    });
+  } else if (isPlainObject(base)) {
+    const nextIfaces = { ...base };
+    for (const [k, patch] of Object.entries(tel)) {
+      if (isPlainObject(nextIfaces[k]) && isPlainObject(patch)) {
+        nextIfaces[k] = { ...nextIfaces[k], ...patch };
+      }
+    }
+    netRest.interfaces = nextIfaces;
+  }
+  return netRest;
+}
+
 export function mergeNestedStats(s, current) {
   if (!s || !current || isFullStatsSnapshot(s)) return s;
   let copy = null;
@@ -126,7 +148,8 @@ export function mergeNestedStats(s, current) {
     const existing = current[key];
     if (isPlainObject(incoming) && isPlainObject(existing)) {
       if (!copy) copy = { ...s };
-      copy[key] = { ...existing, ...incoming };
+      const merged = { ...existing, ...incoming };
+      copy[key] = key === 'net' ? mergeNetInterfacesTelemetry(merged, incoming, existing) : merged;
     }
   }
   return copy || s;

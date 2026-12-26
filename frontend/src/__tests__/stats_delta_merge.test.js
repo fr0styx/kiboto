@@ -540,3 +540,163 @@ describe('phone-shell net rate compatibility', () => {
     expect(text).toContain('KB/s');
   });
 });
+
+describe('state.setStats disks_tel throughput/status & net.interfaces_tel merging', () => {
+  it('merges extended disks_tel throughput and status fields without cloning untouched disks', () => {
+    state.latestStats = null;
+    state.setStats({
+      name: 'nas',
+      status: '2 OK',
+      hardware: {},
+      disks: [
+        {
+          dev: 'sda',
+          temp: 35,
+          active: false,
+          read_bytes_sec: 0,
+          write_bytes_sec: 0,
+          read_kbps: 0,
+          write_kbps: 0,
+          status: 'idle',
+        },
+        {
+          dev: 'sdb',
+          temp: 32,
+          active: false,
+          read_bytes_sec: 0,
+          write_bytes_sec: 0,
+          read_kbps: 0,
+          write_kbps: 0,
+          status: 'standby',
+        },
+      ],
+    });
+    const untouchedBefore = state.latestStats.disks[1];
+
+    const changed = state.setStats({
+      disks_tel: {
+        sda: { read_bytes_sec: 2048000, write_bytes_sec: 512000, read_kbps: 2000, write_kbps: 500, status: 'active' },
+      },
+    });
+    expect(changed).toBe(true);
+    expect(state.latestStats.disks[0]).toMatchObject({
+      dev: 'sda',
+      temp: 35,
+      read_bytes_sec: 2048000,
+      write_bytes_sec: 512000,
+      read_kbps: 2000,
+      write_kbps: 500,
+      status: 'active',
+    });
+    expect(state.latestStats.disks[1]).toBe(untouchedBefore);
+  });
+
+  it('merges net.interfaces_tel into dict-shaped net.interfaces and strips interfaces_tel', () => {
+    state.latestStats = null;
+    state.setStats({
+      name: 'nas',
+      status: 'ok',
+      hardware: {},
+      net: {
+        rx: '0 B/s',
+        tx: '0 B/s',
+        rx_rate: 0,
+        tx_rate: 0,
+        interfaces: {
+          eth0: {
+            rx: '0 B/s',
+            tx: '0 B/s',
+            rx_bytes: 100,
+            tx_bytes: 200,
+            rx_rate: 0,
+            tx_rate: 0,
+            operstate: 'up',
+            link_speed_mbps: 2500,
+          },
+          br0: {
+            rx: '0 B/s',
+            tx: '0 B/s',
+            rx_bytes: 300,
+            tx_bytes: 400,
+            rx_rate: 0,
+            tx_rate: 0,
+            operstate: 'up',
+            link_speed_mbps: 2500,
+          },
+        },
+      },
+    });
+    const br0Before = state.latestStats.net.interfaces.br0;
+
+    const changed = state.setStats({
+      net: {
+        rx: '1.0 MB/s',
+        rx_rate: 1048576,
+        interfaces_tel: {
+          eth0: { rx: '1.0 MB/s', rx_bytes: 1048676, rx_rate: 1048576 },
+        },
+      },
+    });
+    expect(changed).toBe(true);
+    expect(state.latestStats.net.interfaces_tel).toBeUndefined();
+    expect(state.latestStats.net.interfaces.eth0).toEqual({
+      rx: '1.0 MB/s',
+      tx: '0 B/s',
+      rx_bytes: 1048676,
+      tx_bytes: 200,
+      rx_rate: 1048576,
+      tx_rate: 0,
+      operstate: 'up',
+      link_speed_mbps: 2500,
+    });
+    expect(state.latestStats.net.interfaces.br0).toBe(br0Before);
+  });
+
+  it('merges net.interfaces_tel into array-shaped net.interfaces keyed by name or iface', () => {
+    state.latestStats = null;
+    state.setStats({
+      name: 'nas',
+      status: 'ok',
+      hardware: {},
+      net: {
+        rx: '0 B/s',
+        interfaces: [
+          { name: 'eth0', mac: 'aa:bb:cc:dd:ee:01', mtu: 1500, rx_bytes_sec: 0, rx_bytes: 10 },
+          { iface: 'eth1', mac: 'aa:bb:cc:dd:ee:02', mtu: 1500, rx_bytes_sec: 0, rx_bytes: 20 },
+        ],
+      },
+    });
+    const eth0Before = state.latestStats.net.interfaces[0];
+
+    const changed = state.setStats({
+      net: {
+        interfaces_tel: {
+          eth1: { rx_bytes_sec: 4096, rx_bytes: 8212 },
+        },
+      },
+    });
+    expect(changed).toBe(true);
+    expect(state.latestStats.net.interfaces_tel).toBeUndefined();
+    expect(state.latestStats.net.interfaces[0]).toBe(eth0Before);
+    expect(state.latestStats.net.interfaces[1]).toEqual({
+      iface: 'eth1',
+      mac: 'aa:bb:cc:dd:ee:02',
+      mtu: 1500,
+      rx_bytes_sec: 4096,
+      rx_bytes: 8212,
+    });
+  });
+
+  it('strips interfaces_tel even when null or non-object', () => {
+    state.latestStats = null;
+    state.setStats({
+      name: 'nas',
+      status: 'ok',
+      hardware: {},
+      net: { rx: '0 B/s', interfaces: { eth0: { rx: '0 B/s' } } },
+    });
+    state.setStats({ net: { rx: '1 B/s', interfaces_tel: null } });
+    expect('interfaces_tel' in state.latestStats.net).toBe(false);
+    expect(state.latestStats.net.rx).toBe('1 B/s');
+  });
+});
