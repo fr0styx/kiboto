@@ -2,7 +2,17 @@
 // Part of dock.js, split out by ARC-5.
 
 import { escapeHtml } from '../../utils.js';
-import { t } from '../../i18n.js';
+import * as apiMod from '../../api.js';
+import * as i18nMod from '../../i18n.js';
+
+const safeExport = (/** @type {any} */ mod, /** @type {string} */ key) => {
+  try {
+    return mod?.[key];
+  } catch {
+    return undefined;
+  }
+};
+const t = (/** @type {any[]} */ ...args) => safeExport(i18nMod, 't')(...args);
 import { KibotoEventBus } from '../../event-bus.js';
 import { DockManager } from './dock-manager.js';
 import { bringToFront } from './window-drag.js';
@@ -36,20 +46,102 @@ function openFm(path = null) {
   }
 }
 
+export const APP_TEXT_PARTS = {
+  videos: 'videos',
+  photos: 'photos',
+  notes: 'notes',
+  contacts: 'contacts',
+  papers: 'papers',
+  docs: 'docs',
+  calendar: 'calendar',
+  editor: 'editor',
+  vm: 'vms',
+  monitor: 'monitor',
+  'security-hub': 'security',
+  sync: 'sync',
+  terminal: 'terminal',
+  cameras: 'cams',
+  myapps: 'myapps',
+  activity: 'activity',
+  jobs: 'jobs',
+  'drive-health': 'drives',
+  containers: 'apps',
+  management: 'settings',
+  kib: 'kib',
+  console: 'front',
+  boxes: 'boxv',
+  netboot: 'netboot',
+  'drives/damaged': 'dmgfiles',
+  fm: 'files',
+  recycle: 'files',
+};
+
+const EXTRA_PREFETCH_LOADERS = {
+  jobs: () => import('../jobs-app.js'),
+  boxes: () => import('../boxes/boxes-app.js'),
+  netboot: () => import('../netboot/netboot-app.js'),
+  'drives/damaged': () => import('../damaged-files.js'),
+};
+
+function normalizeWarmId(id) {
+  if (!id) return '';
+  if (id === 'file-manager-window' || id === 'files' || id === 'recycle' || id === 'rb-desktop-icon') {
+    return 'fm';
+  }
+  if (id === 'kib-window' || id === 'ask') return 'kib';
+  if (id === 'management-window') return 'management';
+  if (id === 'containers-manager-window' || id === 'apps') return 'containers';
+  if (id === 'vm-manager-window' || id === 'vms') return 'vm';
+  if (id === 'vms/netboot') return 'netboot';
+  if (id === 'apps/map') return 'netmap';
+  if (id === 'drives/damaged') return 'drives/damaged';
+  return canonicalAppId(id);
+}
+
+/**
+ * Warms an app's locale part (`loadTexts`) and read-only SWR metadata (via dynamic `app-swr.js`)
+ * gated on active auth and `canOpen(route, currentUser())`. Never statically imports `app-swr.js`.
+ * @param {string} id
+ */
+export function warmAppExtras(id) {
+  const key = normalizeWarmId(id);
+  if (!key) return undefined;
+  const entry = appById(key);
+  const user = currentUser();
+  if (entry?.route && !canOpen(entry.route, user)) return undefined;
+  const part = KNOWN_APPS[key]?.textsPart || APP_TEXT_PARTS[key] || APP_TEXT_PARTS[id];
+  if (part) safeExport(i18nMod, 'warmTexts')?.(part);
+  if (
+    typeof document !== 'undefined' &&
+    !document.documentElement?.classList?.contains('auth-required') &&
+    !document.body?.classList?.contains('lcd-direct') &&
+    !document.body?.classList?.contains('vm-console-direct') &&
+    Boolean(safeExport(apiMod, 'auth')?.hasToken?.())
+  ) {
+    return import('../../app-swr.js').then((m) => m.warmAppData(key)).catch(() => false);
+  }
+  return undefined;
+}
+
 const _appChunkCache = {};
 const lazyApp = (id, load, open) =>
   registered(id, {
     load,
+    textsPart: APP_TEXT_PARTS[id] || '',
     launch: (opts = undefined) =>
       load()
         .then((m) => open(m, opts))
         .catch((err) => console.error(`Could not open ${id}:`, err)),
   });
 
-/** Read-only chunk prefetch for lazy KNOWN_APPS entries; never opens or calls APIs. */
+/** Read-only chunk + locale + SWR prefetch for lazy KNOWN_APPS entries; never opens windows. */
 export function prefetchKnownApp(id) {
-  const key = canonicalAppId(id || '');
-  const load = KNOWN_APPS[key]?.load || KNOWN_APPS[id]?.load;
+  const key = normalizeWarmId(id);
+  const entry = appById(key);
+  const user = currentUser();
+  if (entry?.route && !canOpen(entry.route, user)) return undefined;
+  const load = KNOWN_APPS[key]?.load || KNOWN_APPS[id]?.load || EXTRA_PREFETCH_LOADERS[key];
+  warmAppExtras(key);
   if (typeof load !== 'function') return undefined;
   if (!_appChunkCache[key]) {
     _appChunkCache[key] = Promise.resolve()

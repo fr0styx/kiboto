@@ -128,23 +128,51 @@ function loadSignIn(lang) {
   return _signinLoading[lang];
 }
 
+let _partListMod = null;
+let _partListLoading = null;
+const _resolvedParts = new Set();
+
+function _getPartList(list = loadPartList) {
+  if (list !== loadPartList) return list();
+  if (_partListMod) return Promise.resolve(_partListMod);
+  if (!_partListLoading) {
+    _partListLoading = loadPartList().then(
+      (m) => {
+        _partListMod = m;
+        return m;
+      },
+      (err) => {
+        _partListLoading = null;
+        throw err;
+      }
+    );
+  }
+  return _partListLoading;
+}
+
 /** One window's words in one language (once); false when they could not be loaded. */
 function _loadPart(lang, part, list = loadPartList) {
   const id = lang === 'en' && (TRANSLATIONS.en || _hadNonEnglish) ? `en-full-${part}` : `${lang}-${part}`;
-  if (!_parts[id]) {
-    _parts[id] = list()
-      .then((m) => m.PARTS[id]?.())
-      .then((mod) => {
-        if (mod) _add(lang, mod.default);
-        if (mod && typeof document !== 'undefined') applyTranslations();
-        return true;
-      })
-      .catch((err) => {
-        delete _parts[id];
-        console.warn(`[i18n] Could not load the words of ${id}:`, err);
-        return false;
-      });
+  if (_parts[id]) return _parts[id];
+  if (list === loadPartList && _partListMod && !_partListMod.PARTS?.[id]) {
+    _resolvedParts.add(id);
+    _parts[id] = Promise.resolve(true);
+    return _parts[id];
   }
+  _parts[id] = _getPartList(list)
+    .then((m) => m.PARTS[id]?.())
+    .then((mod) => {
+      if (mod) _add(lang, mod.default);
+      if (mod && typeof document !== 'undefined') applyTranslations();
+      _resolvedParts.add(id);
+      return true;
+    })
+    .catch((err) => {
+      delete _parts[id];
+      _resolvedParts.delete(id);
+      console.warn(`[i18n] Could not load the words of ${id}:`, err);
+      return false;
+    });
   return _parts[id];
 }
 
@@ -153,7 +181,15 @@ function _loadPart(lang, part, list = loadPartList) {
  *  can't be loaded leaves its keys to the English beside each t() call. Never rejects. */
 export function loadTexts(part, list = loadPartList) {
   _wanted.add(part);
+  const id = _wantLang === 'en' && (TRANSLATIONS.en || _hadNonEnglish) ? `en-full-${part}` : `${_wantLang}-${part}`;
+  if (_resolvedParts.has(id) && _parts[id]) return _parts[id];
   return _loadPart(_wantLang, part, list);
+}
+
+/** Pre-warms a window's locale part alongside chunk prefetching so module evaluation does not stall. */
+export function warmTexts(part) {
+  if (!part) return Promise.resolve(true);
+  return loadTexts(part).catch(() => false);
 }
 
 /** Whether only the sign-in screen's words of `lang` are in so far. */

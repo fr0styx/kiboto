@@ -7,6 +7,7 @@
 import { ensureManagementDom, ensureManagementSection } from '../management-dom.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { api } from '../api.js';
+import { readSwr, writeSwr } from '../app-swr.js';
 import { makeDraggable, bringToFront, toggleWindowMaximize } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
@@ -326,17 +327,17 @@ function markTabs(pane) {
  * @param {string} pane
  * @param {{ query?: string } | null} [opts]
  */
-export async function showKibPane(pane, opts = null) {
+export async function showKibPane(pane, opts = null, preloadedAi = null) {
   if (pane === PAPER) {
     const on = await syncKibPaper();
-    if (!on) return showKibPane('mgmt-pane-ai-chat', opts);
+    if (!on) return showKibPane('mgmt-pane-ai-chat', opts, preloadedAi);
     markTabs(PAPER);
     import('./management/kib-paperwork.js').then((m) => m.drawPaperwork()).catch(() => {});
     return;
   }
   markTabs(pane);
   try {
-    const ai = await import('./management/ai.js');
+    const ai = preloadedAi || (await import('./management/ai.js'));
     if ('initAiKnowledgeEngine' in ai && typeof ai.initAiKnowledgeEngine === 'function') ai.initAiKnowledgeEngine();
     ai.fetchAndRenderAiStatus();
     import('./management/kib-access.js').then((m) => m.loadKibExtras(pane)).catch(() => {}); // each person's Immich with Search
@@ -398,6 +399,17 @@ function applyPaperContext(ctx) {
   input.focus();
 }
 
+function seedKibMemoryCache() {
+  const listEl = document.getElementById('ai-chat-threads-list');
+  const cachedConvs = readSwr('kib:conversations', undefined, { memoryOnly: true })?.data;
+  if (listEl && !listEl.childElementCount && Array.isArray(cachedConvs) && cachedConvs.length) {
+    listEl.innerHTML = cachedConvs
+      .slice(0, 20)
+      .map((c) => `<div class="ai-thread-item" data-conv-id="${esc(c.id || '')}">${esc(c.title || '')}</div>`)
+      .join('');
+  }
+}
+
 /**
  * Opens the Kib window on Ask, Find photos and files or its settings (SETTINGS). Settings' markup is
  * loaded first if it is not yet, since the panes live there until the window takes them.
@@ -405,10 +417,30 @@ function applyPaperContext(ctx) {
  * @param {{ query?: string, paperContext?: { paperId?: string, title?: string, sender?: string, docDate?: string, amount?: number|string|null, currency?: string, ocrSnippet?: string } } | null} [opts]
  */
 export async function openKibWindow(pane = 'mgmt-pane-ai-chat', opts = null) {
+  const accessPromise = api.get('/api/ai/access/me').catch(() => null);
+  const aiPromise = import('./management/ai.js').catch(() => null);
+  const lookPromise = import('./kib-chat-look.js').catch(() => null);
+  readSwr('kib:status');
+  const convPromise = api
+    .get('/api/ai/conversations')
+    .then((res) => {
+      const convs = Array.isArray(res?.conversations) ? res.conversations : [];
+      writeSwr('kib:conversations', convs, { memoryOnly: true });
+      return convs;
+    })
+    .catch(() => null);
+  const statusPromise = api
+    .get('/api/media/status')
+    .then((res) => {
+      if (res) writeSwr('kib:status', res);
+      return res;
+    })
+    .catch(() => null);
+
   await ensureManagementDom('mgmt-sec-ai');
   const win = ensureKibWindow();
   adoptPanes(win);
-  await syncKibPaper(win); // the Paperwork tab, when the person turned it on
+  seedKibMemoryCache();
   followKibChatFace(win); // the person's own mascot in the empty chat, as in the dock
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
@@ -424,19 +456,21 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat', opts = null) {
   // attribute, as the phone layout forces the header on
   const head = /** @type {HTMLElement | null} */ (win.querySelector(':scope > .os-window-header'));
   if (head) head.hidden = document.body.classList.contains('phone-shell');
+  const [, aiMod] = await Promise.all([syncKibPaper(win), aiPromise]);
   if (pane === SETTINGS) await showKibSettings();
   else {
     if (win.classList.contains('is-settings')) closeKibSettings();
-    await showKibPane(kibPane(pane), opts);
+    await showKibPane(kibPane(pane), opts, aiMod);
     if (opts?.paperContext && kibPane(pane) === 'mgmt-pane-ai-chat') {
       applyPaperContext(opts.paperContext);
     }
   }
-  api
-    .get('/api/ai/access/me')
-    .then(markKibAccess)
-    .catch(() => {}); // unknown: leave it as it is
-  import('./kib-chat-look.js').then((m) => m.refreshChatLook(win)).catch(() => {});
+  accessPromise.then((me) => {
+    if (me) markKibAccess(me);
+  });
+  lookPromise.then((m) => m?.refreshChatLook?.(win)).catch(() => {});
+  void convPromise;
+  void statusPromise;
   applyPendingAppState('kib');
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   return win;

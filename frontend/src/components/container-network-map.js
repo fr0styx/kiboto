@@ -5,6 +5,7 @@
  * container:X) get a dashed line to that container instead.
  */
 import { api } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { html } from '../html.js';
@@ -24,6 +25,7 @@ const CTR_W = 218;
 
 let _topology = null;
 let _highlight = null;
+let _openSeq = 0;
 
 function trimLabel(text, max) {
   const s = String(text || '');
@@ -293,14 +295,38 @@ export function networkMapListHtml(layout) {
 export async function openNetworkMap() {
   const overlay = ensureOverlay();
   const body = overlay.querySelector('#netmap-body');
+  const seq = ++_openSeq;
   overlay.hidden = false;
   overlay.classList.add('open');
   _highlight = null;
-  body.innerHTML = `<div class="nm-note">${escapeHtml(t('cw.netmap_loading', 'Loading networks…'))}</div>`;
-  try {
-    _topology = await api.get('/api/docker/networks/topology');
+  const cached = readSwr('apps:netmap')?.data;
+  if (cached) {
+    _topology = cached;
     renderBody(overlay);
-  } catch {
+  } else {
+    body.innerHTML = `<div class="nm-note">${escapeHtml(t('cw.netmap_loading', 'Loading networks…'))}</div>`;
+  }
+  try {
+    const fresh = await api.get('/api/docker/networks/topology');
+    if (seq !== _openSeq || overlay.hidden) return;
+    writeSwr('apps:netmap', fresh);
+    if (!cached || !isSwrSame(_topology, fresh)) {
+      _topology = fresh;
+      renderBody(overlay);
+    }
+  } catch (err) {
+    if (seq !== _openSeq || overlay.hidden) return;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (cached && status !== 401 && status !== 403) {
+      if (!body.querySelector('.netmap-error')) {
+        const note = document.createElement('div');
+        note.className = 'netmap-error nm-note';
+        note.setAttribute('role', 'status');
+        note.textContent = t('cw.netmap_failed', 'Could not load Docker networks.');
+        body.prepend(note);
+      }
+      return;
+    }
     _topology = null;
     body.innerHTML = `<div class="netmap-error nm-note">${escapeHtml(t('cw.netmap_failed', 'Could not load Docker networks.'))}</div>`;
   }

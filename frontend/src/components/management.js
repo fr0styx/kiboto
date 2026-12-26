@@ -1438,6 +1438,27 @@ export function initManagement() {
     };
     sidebarEl.addEventListener('pointerenter', warmSidebarTarget, { capture: true, passive: true });
     sidebarEl.addEventListener('pointerdown', warmSidebarTarget, { passive: true });
+    sidebarEl.addEventListener('focusin', warmSidebarTarget, { passive: true });
+  }
+
+  for (const [containerSel, itemSel] of [
+    ['#management-hub-view', '.mgmt-app-card[data-mgmt-target]'],
+    ['#management-header-nav', '.mgmt-category-tab[data-mgmt-target]'],
+  ]) {
+    const box = document.querySelector(containerSel);
+    if (box && box.dataset.kbPrefetchBound !== '1') {
+      box.dataset.kbPrefetchBound = '1';
+      const warmBoxTarget = (e) => {
+        const el = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest(itemSel) : null);
+        const targetId = el?.dataset.mgmtTarget;
+        if (targetId && isLazyManagementSection(targetId) && !isManagementSectionReady(targetId)) {
+          prefetchManagementSection(targetId);
+        }
+      };
+      box.addEventListener('pointerenter', warmBoxTarget, { capture: true, passive: true });
+      box.addEventListener('pointerdown', warmBoxTarget, { passive: true });
+      box.addEventListener('focusin', warmBoxTarget, { passive: true });
+    }
   }
 
   document.querySelectorAll('.mgmt-sidebar-item').forEach((item) => {
@@ -1568,6 +1589,30 @@ export function initManagement() {
     writeOpenAddress(); // the page's address, now that Settings shows (a closed Settings writes none)
     if (!sectionId && !paneId) applyPendingAppState('management');
     else keepScrollOf(sectionId);
+
+    // Pre-warm settings texts & active lazy section chunks gently on idle without blocking window open
+    const warmMgmtIdle = () => {
+      void loadTexts('settings');
+      const lazySections = [
+        'mgmt-sec-wallpaper',
+        'mgmt-sec-network',
+        'mgmt-sec-away',
+        'mgmt-sec-ups',
+        'mgmt-sec-activity',
+        'mgmt-sec-system',
+        'mgmt-sec-shares',
+      ];
+      for (const sec of lazySections) {
+        if (isLazyManagementSection(sec) && !isManagementSectionReady(sec)) {
+          prefetchManagementSection(sec);
+        }
+      }
+    };
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(warmMgmtIdle, { timeout: 1500 });
+    } else {
+      setTimeout(warmMgmtIdle, 250);
+    }
   };
 
   /** A refresh reopens the page it had (window-session.js passes its pane): the page comes back where

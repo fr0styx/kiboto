@@ -683,14 +683,16 @@ export const DockManager = {
         });
       }
       if (!isRealRunning) {
-        let prefetched = false;
+        let lastPrefetchAt = 0;
         const triggerPrefetch = () => {
-          if (prefetched) return;
-          prefetched = true;
+          const now = Date.now();
+          if (lastPrefetchAt && now - lastPrefetchAt < 15_000) return;
+          lastPrefetchAt = now;
           Promise.resolve(prefetchWindow(id)).catch(() => {});
         };
-        item.addEventListener('pointerenter', triggerPrefetch, { once: true });
-        item.addEventListener('pointerdown', triggerPrefetch, { once: true });
+        item.addEventListener('pointerenter', triggerPrefetch);
+        item.addEventListener('pointerdown', triggerPrefetch);
+        item.addEventListener('focus', triggerPrefetch);
       }
       wireTip(item, id, win.title, win.icon, !isRunning || allMin, !isRunning);
       item.addEventListener('click', () => {

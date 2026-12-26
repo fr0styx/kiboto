@@ -6,6 +6,7 @@
  * 100% lazy-loaded on first open (0 B first-load budget).
  */
 import { ApiError, api } from '../../api.js';
+import { readSwr, writeSwr, isSwrSame } from '../../app-swr.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { formatBytes, formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
@@ -1749,31 +1750,123 @@ async function ensureTemplatesLoaded() {
   _templates = FALLBACK_TEMPLATES.slice();
 }
 
+let _homeSeq = 0;
+
+function applyHomeSnapshot(snap) {
+  if (!snap || typeof snap !== 'object') return false;
+  const rawItems = Array.isArray(snap.recent?.items)
+    ? snap.recent.items
+    : Array.isArray(snap.recent)
+      ? snap.recent
+      : null;
+  if (rawItems) _recent = rawItems;
+  const eng =
+    snap.status?.engine && typeof snap.status.engine === 'object'
+      ? snap.status.engine
+      : snap.engine && typeof snap.engine === 'object'
+        ? snap.engine
+        : null;
+  if (eng) _engine = eng;
+  if (snap.status && typeof snap.status.default_folder === 'string' && snap.status.default_folder.trim()) {
+    _defaultFolder = snap.status.default_folder.trim();
+  }
+  return Boolean(rawItems || eng);
+}
+
 async function fetchHomeData() {
-  _loading = true;
+  const seq = ++_homeSeq;
+  const cached = readSwr('docs:home');
+  const hadCached = Boolean(cached?.data && applyHomeSnapshot(cached.data));
+  const prevSnap = hadCached
+    ? structuredClone({ recent: _recent, engine: _engine, defaultFolder: _defaultFolder })
+    : null;
+  _loading = !hadCached;
+  if (hadCached) _errorMsg = '';
   renderAll();
+  let unchanged = false;
   try {
-    const [recentRes, statusRes] = await Promise.all([
-      api.get('/api/docs/recent').catch(() => ({ items: [] })),
-      api.get('/api/docs/status').catch(() => null),
-    ]);
-    if (!isOpen()) return;
-    _recent = Array.isArray(recentRes?.items) ? recentRes.items : [];
-    let engineRes = statusRes && statusRes.engine && typeof statusRes.engine === 'object' ? statusRes.engine : null;
-    if (!engineRes) {
-      engineRes = await api.get('/api/docs/engine').catch(() => null);
-      if (!isOpen()) return;
+    /** @type {any} */
+    let recentErr = null;
+    /** @type {any} */
+    let statusErr = null;
+    const recentP = api.get('/api/docs/recent').then(
+      (res) => ({ ok: true, res, err: null }),
+      (err) => {
+        recentErr = err;
+        return { ok: false, res: null, err };
+      }
+    );
+    const statusP = api.get('/api/docs/status').then(
+      (res) => ({ ok: true, res, err: null }),
+      (err) => {
+        statusErr = err;
+        return { ok: false, res: null, err };
+      }
+    );
+    void recentP.then((out) => {
+      if (!out.ok || seq !== _homeSeq || !isOpen() || _view !== 'home' || !_loading) return;
+      _recent = Array.isArray(out.res?.items) ? out.res.items : [];
+      _loading = false;
+      renderAll();
+    });
+    const [recentOut, statusOut] = await Promise.all([recentP, statusP]);
+    if (seq !== _homeSeq || !isOpen()) return;
+    const authErr = [recentErr, statusErr].find((e) => e && (e.status === 401 || e.status === 403));
+    if (authErr) {
+      _recent = [];
+      _engine = null;
+      _errorMsg = (authErr && authErr.message) || t('docapp.load_failed', 'Could not load Docs home.');
+      return;
     }
-    _engine = engineRes && typeof engineRes === 'object' ? engineRes : null;
-    if (statusRes && typeof statusRes.default_folder === 'string' && statusRes.default_folder.trim()) {
-      _defaultFolder = statusRes.default_folder.trim();
+    if (!recentOut.ok) {
+      if (!hadCached) _recent = [];
+      _errorMsg = (recentErr && recentErr.message) || t('docapp.load_failed', 'Could not load Docs home.');
+      return;
+    }
+    const recentRes = recentOut.res;
+    const statusRes = statusOut.ok ? statusOut.res : null;
+    const nextRecent = Array.isArray(recentRes?.items) ? recentRes.items : [];
+    let engineRes = statusRes && statusRes.engine && typeof statusRes.engine === 'object' ? statusRes.engine : null;
+    if (!engineRes && (statusOut.ok || !hadCached)) {
+      engineRes = await api.get('/api/docs/engine').catch(() => null);
+      if (seq !== _homeSeq || !isOpen()) return;
+    }
+    const nextEngine =
+      engineRes && typeof engineRes === 'object' ? engineRes : !statusOut.ok && hadCached ? _engine : null;
+    const nextFolder =
+      statusRes && typeof statusRes.default_folder === 'string' && statusRes.default_folder.trim()
+        ? statusRes.default_folder.trim()
+        : _defaultFolder;
+    if (statusOut.ok) {
+      writeSwr('docs:home', { recent: recentRes, status: statusRes, engine: nextEngine });
+    }
+    unchanged = Boolean(
+      prevSnap &&
+      !_loading &&
+      !_errorMsg &&
+      isSwrSame(prevSnap, { recent: nextRecent, engine: nextEngine, defaultFolder: nextFolder })
+    );
+    _recent = nextRecent;
+    _engine = nextEngine;
+    _defaultFolder = nextFolder;
+    if (!statusOut.ok && statusErr) {
+      _errorMsg = (statusErr && statusErr.message) || t('docapp.load_failed', 'Could not load Docs home.');
+    } else {
+      _errorMsg = '';
     }
   } catch (err) {
-    if (!isOpen()) return;
+    if (seq !== _homeSeq || !isOpen()) return;
+    if (err?.status === 401 || err?.status === 403 || !hadCached) {
+      _recent = [];
+      if (err?.status === 401 || err?.status === 403) _engine = null;
+    }
     _errorMsg = (err && err.message) || t('docapp.load_failed', 'Could not load Docs home.');
   } finally {
+    const wasLoading = _loading;
     _loading = false;
-    if (isOpen()) renderAll();
+    if (seq === _homeSeq && isOpen() && _view === 'home' && (wasLoading || !unchanged)) {
+      renderAll();
+    }
   }
 }
 
@@ -4855,6 +4948,11 @@ function renderAll() {
     .join(' ');
 
   if (_view === 'home' || !_doc) {
+    const prevMainScroll = document.getElementById('docapp-main')?.scrollTop || 0;
+    const prevSearchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-search-input'));
+    const searchFocused = Boolean(prevSearchEl && document.activeElement === prevSearchEl);
+    const selStart = searchFocused ? prevSearchEl.selectionStart : null;
+    const selEnd = searchFocused ? prevSearchEl.selectionEnd : null;
     shell.innerHTML = html`
       <div class="${frameCls}">
         ${renderSidebar()}
@@ -4865,6 +4963,15 @@ function renderAll() {
       </div>
     `;
     attachSideScrollers(shell);
+    const nextMain = document.getElementById('docapp-main');
+    if (nextMain && prevMainScroll > 0) nextMain.scrollTop = prevMainScroll;
+    if (searchFocused) {
+      const nextSearch = /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-search-input'));
+      if (nextSearch) {
+        nextSearch.focus();
+        if (selStart !== null && selEnd !== null) nextSearch.setSelectionRange(selStart, selEnd);
+      }
+    }
     return;
   }
 

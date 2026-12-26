@@ -10,6 +10,7 @@
  * this window only draws. Loaded the first time it opens, never with the page.
  */
 import { api } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
@@ -22,6 +23,8 @@ import { bringToFront, makeDraggable } from './dock.js';
 import {
   clearJobHistory,
   dayStart,
+  _resetJobsCentreForTesting,
+  getCachedJobsData,
   jobDetail,
   jobPercent,
   jobTitle,
@@ -179,6 +182,7 @@ let _win = /** @type {HTMLElement | null} */ (null);
 let _data = /** @type {any} */ (null);
 let _coming = /** @type {{items: any[], can_change: boolean} | null} */ (null);
 let _comingAt = 0;
+let _refreshSeq = 0;
 let _scope = 'everyone';
 let _asking = ''; // the waiting job whose "Start now" asks first (or the failed backup whose "Wake and retry" asks)
 let _timer = /** @type {any} */ (null);
@@ -712,20 +716,39 @@ export function showJobsView(view, win = _win) {
 }
 
 async function refresh() {
-  try {
-    _data = await api.get('/api/jobs');
-  } catch (e) {
-    /* keeps the last list */
+  const seq = ++_refreshSeq;
+  const needComing = Date.now() - _comingAt > COMING_MS;
+  if (needComing) _comingAt = Date.now();
+  const prevData = _data;
+  const prevComing = _coming;
+  const [jobsRes, comingRes] = await Promise.allSettled([
+    api.get('/api/jobs'),
+    needComing ? api.get('/api/jobs/coming-up') : Promise.resolve(_coming),
+  ]);
+  if (seq !== _refreshSeq) return;
+  if (jobsRes.status === 'fulfilled') {
+    _data = jobsRes.value;
+    writeSwr('jobs:list', _data);
+  } else {
+    const status = Number(/** @type {any} */ (jobsRes.reason)?.status || 0);
+    if (status === 401 || status === 403) {
+      _data = null;
+      _coming = null;
+      renderJobsApp();
+      return;
+    }
   }
-  if (Date.now() - _comingAt > COMING_MS) {
-    _comingAt = Date.now();
-    try {
-      _coming = await api.get('/api/jobs/coming-up');
-    } catch (e) {
+  if (needComing) {
+    if (comingRes.status === 'fulfilled') {
+      _coming = comingRes.value;
+      writeSwr('jobs:coming-up', _coming);
+    } else {
       _coming = _coming || { items: [], can_change: false };
     }
   }
-  renderJobsApp();
+  if (!isSwrSame(prevData, _data) || !isSwrSame(prevComing, _coming)) {
+    renderJobsApp();
+  }
 }
 
 /** Runs one of the page's own actions; true when it was one. */
@@ -941,6 +964,8 @@ export function openJobsApp(opts = {}) {
   win.style.display = 'flex';
   bringToFront(win);
   showJobsView(opts.view || win.dataset.view || 'now', win);
+  if (!_data) _data = readSwr('jobs:list')?.data || getCachedJobsData() || null;
+  if (!_coming) _coming = readSwr('jobs:coming-up')?.data || null;
   if (!opts.view) applyPendingAppState(DOCK_ID);
   renderJobsApp(win);
   _comingAt = 0;
@@ -954,6 +979,8 @@ export function openJobsApp(opts = {}) {
 }
 
 export function _resetJobsAppForTesting() {
+  _resetJobsCentreForTesting();
+  _refreshSeq = 0;
   clearInterval(_timer);
   _timer = null;
   _offTransfers?.();

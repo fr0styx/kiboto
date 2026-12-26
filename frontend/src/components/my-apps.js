@@ -3,6 +3,7 @@
 // restart it, read its logs and update it. The server checks every one of those itself: this
 // window only shows what it was told. People who manage every app use the Apps window instead.
 import { api } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -19,6 +20,9 @@ const WIN_ID = 'my-apps-window';
 const POLL_MS = 2000;
 const POLL_MAX = 450; // 15 minutes of an update, then the window stops asking
 const OFFERED_KEY = 'kiboto_my_apps_offered_v1'; // gitleaks:allow (a storage key name)
+/** @type {any[] | null} */
+let _lastApps = null;
+let _refreshSeq = 0;
 
 /** The address with this page's host in place of [HOST]. */
 export function openUrl(url, host = typeof window !== 'undefined' ? window.location.hostname : '') {
@@ -198,16 +202,33 @@ async function onAction(target) {
 }
 
 /** Reads the person's apps again and draws them. */
-export async function refresh() {
+export async function refresh(opts = {}) {
+  const keepCachedOnError = Boolean(opts?.keepCachedOnError);
   const body = document.querySelector(`#${WIN_ID} [data-ma-body]`);
   if (!body) return [];
+  const seq = ++_refreshSeq;
   try {
     const res = await api.get('/api/apps/mine');
+    if (seq !== _refreshSeq) return _lastApps || [];
     const apps = res?.apps || [];
-    body.innerHTML = listHtml(apps);
+    writeSwr('myapps:mine', res || { apps });
+    const same = _lastApps !== null && isSwrSame(_lastApps, apps);
+    _lastApps = apps;
+    if (!same || !body.querySelector('.ma-list, .ma-empty')) {
+      body.innerHTML = listHtml(apps);
+    } else {
+      body.querySelectorAll('.ma-ask').forEach((el) => el.remove());
+    }
     await renderAskSection(body); // adults who may not install ask for an app (appui-b)
+    if (seq !== _refreshSeq) return _lastApps || [];
     return apps;
   } catch (err) {
+    if (seq !== _refreshSeq) return _lastApps || [];
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (keepCachedOnError && _lastApps !== null && status !== 401 && status !== 403) {
+      return _lastApps;
+    }
+    _lastApps = null;
     body.innerHTML = html`<p class="ma-empty" role="alert">${failed(err)}</p>`;
     return [];
   }
@@ -227,10 +248,16 @@ export async function openMyApps() {
   win.style.display = 'flex';
   bringToFront(win);
   const body = win.querySelector('[data-ma-body]');
-  if (body && !body.childElementCount)
-    body.innerHTML = html`<p class="ma-empty">${t('myapps.loading', 'Reading…')}</p>`;
+  const cached = readSwr('myapps:mine')?.data;
+  const hasCached = Boolean(body && cached && Array.isArray(cached.apps));
+  if (hasCached && body) {
+    _lastApps = cached.apps;
+    body.innerHTML = listHtml(cached.apps);
+  } else if (body && !body.childElementCount) {
+    body.innerHTML = html`<p class="ma-empty" data-ma-loading="1">${t('myapps.loading', 'Reading…')}</p>`;
+  }
   KibotoEventBus.emit('window:open', { id: WIN_ID });
-  await refresh();
+  await refresh({ keepCachedOnError: hasCached });
   applyPendingAppState('myapps');
   return win;
 }

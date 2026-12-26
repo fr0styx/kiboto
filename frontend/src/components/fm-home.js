@@ -5,6 +5,7 @@
  * reading): nothing on this page wakes a drive. A sleeping place says so before it is clicked.
  */
 import { api } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
 import { formatBytes, formatNumber } from '../format.js';
@@ -449,8 +450,16 @@ export async function showHome(fm, isNavigatingHistory = false) {
   fm.renderBreadcrumbs?.();
   fm.sidebarTree?.updateActive(fm.currentPath);
   fm.canWrite = null; // what is chosen on Home says it (markChosen)
-  const data = { places: getPlaces(), pinned: favorites(), recent: /** @type {any[] | null} */ (null) };
-  draw(fm, data);
+  const seq = (fm._homeSeq = (fm._homeSeq || 0) + 1);
+  const cachedRecent = readSwr('fm:recent')?.data;
+  const cachedKinds = onPhone() ? readSwr('fm:kinds')?.data : null;
+  const data = {
+    places: getPlaces(),
+    pinned: favorites(),
+    recent: Array.isArray(cachedRecent) ? cachedRecent.slice(0, RECENT_SHOWN) : /** @type {any[] | null} */ (null),
+    kinds: cachedKinds || null,
+  };
+  const initialBox = draw(fm, data);
   const [roots, pinned, recent, kinds] = await Promise.all([
     api.get('/api/fs/roots', { ttlMs: 15000 }).catch(() => null),
     loadFavorites().catch(() => favorites()),
@@ -458,9 +467,14 @@ export async function showHome(fm, isNavigatingHistory = false) {
     // the kind tiles are a phone's: a computer's Home asks for no counts
     onPhone() ? api.get('/api/fs/kinds', { ttlMs: KINDS_TTL_MS }).catch(() => null) : null,
   ]);
+  if (!fm.atHome || fm._homeSeq !== seq) return initialBox;
   if (roots && typeof roots === 'object') setPlaces(roots);
-  if (fm.atHome) writeButtonsOff(fm); // My files is known now: Upload goes there
-  return draw(fm, { places: getPlaces(), pinned: pinned || [], recent: recent || [], kinds });
+  writeSwr('fm:recent', recent || []);
+  if (kinds) writeSwr('fm:kinds', kinds);
+  writeButtonsOff(fm); // My files is known now: Upload goes there
+  const nextData = { places: getPlaces(), pinned: pinned || [], recent: recent || [], kinds };
+  if (fm._homeData && isSwrSame(fm._homeData, nextData)) return initialBox;
+  return draw(fm, nextData);
 }
 
 /** Leaves Home for a folder: the list comes back. */

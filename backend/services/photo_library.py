@@ -446,6 +446,17 @@ def _version() -> tuple | None:
         conn.close()
 
 
+MAX_COVERS = 5  # a month's mosaic in the Months zoom
+MAX_MONTH_PLACES = 2
+_MONTH_EXTRA = ", p.location_label, (p.thumb_webp IS NOT NULL) AS has_thumb"
+
+
+def _row_col(row: Any, key: str, default: Any = None) -> Any:
+    if isinstance(row, dict):
+        return row.get(key, default)
+    return row[key] if key in row.keys() else default
+
+
 def _snapshot(principal: Any, fresh: bool) -> dict[str, Any] | None:
     """The person's whole library as light rows with its photos per day, kept SNAPSHOT_TTL_S while
     the index holds the same photos; `fresh`: read it again whatever is kept (a view that starts)."""
@@ -462,8 +473,29 @@ def _snapshot(principal: Any, fresh: bool) -> dict[str, Any] | None:
             if snap is not None and not fresh and version is not None and snap["version"] == version:
                 _SNAPSHOTS.move_to_end(who)
                 return snap
-        rows = _lights(mine(principal))
-        snap = {"at": now, "version": version, "rows": rows, "days": _totals(rows), "order": {}}
+        raw_rows = mine(principal, extra=_MONTH_EXTRA)
+        rows = _lights(raw_rows)
+        place_by_id: dict[int, str] = {}
+        thumb_ids: set[int] = set()
+        for r in raw_rows:
+            fid = int(r["file_id"])
+            loc = _row_col(r, "location_label", "") or ""
+            if loc:
+                name = place_parts(loc)[0]
+                if name:
+                    place_by_id[fid] = name
+            if _row_col(r, "has_thumb", 0):
+                thumb_ids.add(fid)
+        snap = {
+            "at": now,
+            "version": version,
+            "rows": rows,
+            "days": _totals(rows),
+            "order": {},
+            "places": place_by_id,
+            "thumbs": thumb_ids,
+            "months": {},
+        }
         with _SNAP_LOCK:
             _SNAPSHOTS[who] = snap
             _SNAPSHOTS.move_to_end(who)
@@ -478,11 +510,6 @@ def forget_snapshots() -> None:
         _SNAPSHOTS.clear()
 
 
-MAX_COVERS = 5  # a month's mosaic in the Months zoom
-MAX_MONTH_PLACES = 2
-_MONTH_EXTRA = ", p.location_label, (p.thumb_webp IS NOT NULL) AS has_thumb"
-
-
 def _spread(ids: list[int], n: int) -> list[int]:
     """Up to n of the ids, spread evenly from the first to the last (not five of one burst)."""
     if len(ids) <= n:
@@ -490,11 +517,83 @@ def _spread(ids: list[int], n: int) -> list[int]:
     return [ids[round(i * (len(ids) - 1) / (n - 1))] for i in range(n)]
 
 
+def _copy_months(res: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "total": res["total"],
+        "order": res["order"],
+        "months": [
+            {
+                "month": m["month"],
+                "count": m["count"],
+                "places": list(m["places"]),
+                "covers": list(m["covers"]),
+                "edges": list(m["edges"]),
+            }
+            for m in res["months"]
+        ],
+    }
+
+
+def _months_from_snap(principal: Any, snap: dict[str, Any], oldest: bool) -> dict[str, Any]:
+    from backend.services import photo_settings
+
+    who = str(getattr(principal, "username", "") or "")
+    hidden = photo_rule_store.hidden_ids(who) if who else set()
+    bursts_on = bool(who and photo_settings.prefs(who)["bursts"])
+    cache_key = (bool(oldest), frozenset(hidden), bursts_on)
+    with _SNAP_LOCK:
+        cached = snap.setdefault("months", {}).get(cache_key)
+        if cached is not None:
+            return _copy_months(cached)
+    drop, _covers = _left_out(principal, snap)
+    with _SNAP_LOCK:
+        ordered_rows = snap["order"].get(bool(oldest))
+        if ordered_rows is None:
+            ordered_rows = snap["order"][bool(oldest)] = _ordered(snap["rows"], bool(oldest))
+    groups: dict[str, list[int]] = {}
+    total = 0
+    for fid, _path, ts in ordered_rows:
+        if fid in drop:
+            continue
+        total += 1
+        groups.setdefault(_day(ts)[:7], []).append(fid)
+    place_by_id: dict[int, str] = snap.get("places", {})
+    thumb_ids: set[int] = snap.get("thumbs", set())
+    out: list[dict[str, Any]] = []
+    for key, fids in groups.items():
+        places: dict[str, int] = {}
+        covers: list[int] = []
+        for fid in fids:
+            name = place_by_id.get(fid)
+            if name:
+                places[name] = places.get(name, 0) + 1
+            if fid in thumb_ids:
+                covers.append(fid)
+        out.append(
+            {
+                "month": key,
+                "count": len(fids),
+                "places": sorted(places, key=lambda k: -places[k])[:MAX_MONTH_PLACES],
+                "covers": _spread(covers, MAX_COVERS),
+            }
+        )
+    edges = photo_index.edges([i for m in out for i in m["covers"]])
+    for m in out:
+        m["edges"] = [edges.get(i, 0) for i in m["covers"]]
+    result = {"total": total, "order": "oldest" if oldest else "newest", "months": out}
+    with _SNAP_LOCK:
+        snap.setdefault("months", {})[cache_key] = result
+    return _copy_months(result)
+
+
 def months(principal: Any, oldest: bool = False) -> dict[str, Any]:
     """The timeline's months in its order: how many photos each holds, the places they show most and
     up to five photos with a thumbnail Kib keeps (a mosaic, a year's cover). The app builds its zoom
     levels and date scrubber from it and loads each month at its offset in the timeline (the sum of
     the counts before it). Read from the index alone, like every view: no drive wakes."""
+    snap = _snapshot(principal, fresh=False)
+    if snap is not None:
+        return _months_from_snap(principal, snap, oldest)
     sign = 1.0 if oldest else -1.0
     drop, _covers = _left_out(principal)  # as the Library shows them: its offsets are these counts
     rows = sorted(
@@ -786,6 +885,6 @@ def overview(principal: Any) -> dict[str, Any]:
     indexed = os.path.exists(engine.db_path)
     if not indexed:
         return {"index": False, "photos": 0}
-    # read afresh, and kept for the timeline's pages that follow the app's start
-    snap = _snapshot(principal, fresh=True)
+    # reuse cached snapshot when _version() (COUNT(*), MAX(file_id)) is unchanged
+    snap = _snapshot(principal, fresh=False)
     return {"index": True, "photos": len(snap["rows"] if snap is not None else mine(principal))}

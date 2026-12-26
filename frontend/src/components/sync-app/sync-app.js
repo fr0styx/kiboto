@@ -6,6 +6,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatBytes, formatDateTime, formatNumber, formatPercent, formatTime, toDate } from '../../format.js';
@@ -2673,46 +2674,78 @@ async function executeForgetPair(pairId) {
 /** @param {string} pairId */
 async function loadHistory(pairId = '') {
   const seq = ++_historySeq;
-  _historyLoading = true;
-  if (_activeTab === 'cloud') renderPanels();
+  const prevRuns = _historyRuns;
+  const wasLoaded = _historyLoaded;
+  _historyLoading = !wasLoaded;
+  if (!wasLoaded && _activeTab === 'cloud') renderPanels();
+  let changed = true;
   try {
     const qs = pairId ? `?pair_id=${encodeURIComponent(pairId)}&limit=30` : '?limit=30';
     const res = await api.get(`/api/sync-hub/history${qs}`);
     if (seq !== _historySeq || !isOpen()) return;
-    _historyRuns = Array.isArray(res?.runs) ? res.runs : [];
+    const nextRuns = Array.isArray(res?.runs) ? res.runs : [];
+    if (!pairId) writeSwr('sync:history', nextRuns);
+    changed = !wasLoaded || !isSwrSame(prevRuns, nextRuns);
+    _historyRuns = nextRuns;
     _historyLoaded = true;
   } catch (err) {
     if (seq !== _historySeq || !isOpen()) return;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 401 || status === 403) {
+      _overview = null;
+      _historyRuns = [];
+      _historyLoaded = false;
+    } else if (wasLoaded) {
+      changed = false;
+      return;
+    }
     _errorMsg = (err && /** @type {any} */ (err).message) || t('sy.load_failed', 'Could not load sync status.');
   } finally {
     if (seq === _historySeq) {
+      const wasLoading = _historyLoading;
       _historyLoading = false;
-      if (isOpen() && _activeTab === 'cloud') renderPanels();
+      if (isOpen() && _activeTab === 'cloud' && (changed || wasLoading)) renderPanels();
     }
   }
 }
 
-async function loadOverview() {
+async function loadOverview({ skipHistory = false, keepCachedOnError = false } = {}) {
   const seq = ++_overviewSeq;
-  _loading = true;
-  if (!_overview) renderPanels();
+  const prevOverview = _overview;
+  const hadOverview = Boolean(prevOverview);
+  const hadError = Boolean(_errorMsg);
+  _loading = !hadOverview;
+  if (!hadOverview) renderPanels();
   renderHeaderActions();
+  let changed = true;
   try {
     const res = await api.get('/api/sync-hub/overview');
     if (seq !== _overviewSeq || !isOpen()) return;
+    writeSwr('sync:overview', res);
+    changed = !hadOverview || hadError || !isSwrSame(prevOverview, res);
     _overview = res;
     _errorMsg = '';
     updateSyncTopbar(res);
     KibotoEventBus.emit?.('sync:status', res);
   } catch (err) {
     if (seq !== _overviewSeq || !isOpen()) return;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 401 || status === 403) {
+      _overview = null;
+      _historyRuns = [];
+      _historyLoaded = false;
+    } else if (keepCachedOnError && hadOverview) {
+      changed = false;
+      return;
+    }
     _errorMsg = (err && /** @type {any} */ (err).message) || t('sy.load_failed', 'Could not load sync status.');
   } finally {
     if (seq === _overviewSeq) {
+      const wasLoading = _loading;
       _loading = false;
       if (isOpen()) {
-        renderAll();
-        if (_activeTab === 'cloud') {
+        if (changed || wasLoading) renderAll();
+        if (_activeTab === 'cloud' && !skipHistory) {
           void loadHistory(_historyPairFilter);
         }
         scheduleSpeedPoll();
@@ -3529,8 +3562,30 @@ export async function openSyncApp(opts = null) {
   if (reqTab) _activeTab = normalizeTab(reqTab);
   showWindow();
   applyPendingAppState(DOCK_ID);
+  let hasCachedOverview = false;
+  if (!_overview) {
+    const cachedOverview = readSwr('sync:overview')?.data;
+    if (cachedOverview && typeof cachedOverview === 'object') {
+      _overview = cachedOverview;
+      hasCachedOverview = true;
+    }
+  }
+  if (_activeTab === 'cloud' && !_historyLoaded) {
+    const cachedHist = readSwr('sync:history')?.data;
+    if (Array.isArray(cachedHist)) {
+      _historyRuns = cachedHist;
+      _historyLoaded = true;
+    }
+  }
   renderAll();
-  await loadOverview();
+  if (_activeTab === 'cloud') {
+    await Promise.all([
+      loadOverview({ skipHistory: true, keepCachedOnError: hasCachedOverview }),
+      loadHistory(_historyPairFilter),
+    ]);
+  } else {
+    await loadOverview({ keepCachedOnError: hasCachedOverview });
+  }
   if (!isOpen()) return;
   if (addLocal && canManageCloud()) {
     openPairSheet(null, null, { local: addLocal });

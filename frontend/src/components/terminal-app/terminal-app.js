@@ -8,6 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { ApiError, api } from '../../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -289,6 +290,8 @@ let _hostNeedsAuth = false;
 let _errorMsg = '';
 /** @type {any} */
 let _targets = null;
+let _targetsSeq = 0;
+let _sessionsSeq = 0;
 let _lastPanelKey = '';
 let _lastEmptyKey = '';
 let _lastSidebarKey = '';
@@ -852,37 +855,80 @@ function selectStripTab(gid) {
   setActiveTab(group ? group.focus : gid);
 }
 
-async function fetchTargets() {
+async function fetchTargets({ skipSessions = false, keepCachedOnError = false } = {}) {
+  const seq = ++_targetsSeq;
+  const prevTargets = _targets;
+  const prevErr = _errorMsg;
+  let changed = true;
   try {
-    _targets = await api.get('/api/terminal/targets');
+    const res = await api.get('/api/terminal/targets');
+    if (seq !== _targetsSeq) return;
+    writeSwr('terminal:targets', res);
+    changed = !prevTargets || Boolean(prevErr) || !isSwrSame(prevTargets, res);
+    _targets = res;
     _errorMsg = '';
   } catch (err) {
-    _errorMsg = (err && err.message) || t('term.targets_failed', 'Could not load available shells.');
+    if (seq !== _targetsSeq) return;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 401 || status === 403) {
+      _targets = null;
+      _errorMsg = (err && err.message) || t('term.targets_failed', 'Could not load available shells.');
+    } else if (keepCachedOnError && prevTargets) {
+      changed = false;
+    } else {
+      _errorMsg = (err && err.message) || t('term.targets_failed', 'Could not load available shells.');
+    }
   }
-  renderChrome();
-  if (_targets?.keep_sessions) await refreshSessions();
+  if (changed) renderChrome();
+  if (!skipSessions && _targets?.keep_sessions) await refreshSessions();
 }
 
 /** The administrator's kept sessions, for the Sessions list and the toolbar's count. */
-async function refreshSessions() {
-  _sessionsState = { ..._sessionsState, loading: true, error: '' };
-  renderSessions();
+async function refreshSessions({ keepCachedOnError = false } = {}) {
+  const seq = ++_sessionsSeq;
+  const prevSessions = {
+    sessions: _sessionsState.sessions,
+    ended: _sessionsState.ended,
+    others: _sessionsState.others,
+  };
+  const hadSessions = Boolean(prevSessions.sessions.length || prevSessions.ended.length || prevSessions.others.length);
+  const hadError = Boolean(_sessionsState.error);
+  _sessionsState = { ..._sessionsState, loading: !hadSessions, error: '' };
+  if (!hadSessions) renderSessions();
+  let changed = true;
   try {
     const res = await sess.fetchSessions();
+    if (seq !== _sessionsSeq) return;
+    writeSwr('terminal:sessions', res);
     const list = (v) => (Array.isArray(v) ? v : []);
-    _sessionsState = {
+    const nextData = {
       sessions: list(res?.sessions),
       ended: list(res?.ended),
       others: list(res?.others),
+    };
+    changed = !keepCachedOnError || !hadSessions || hadError || !isSwrSame(prevSessions, nextData);
+    _sessionsState = {
+      ...nextData,
       loading: false,
       error: '',
     };
   } catch (err) {
-    _sessionsState = { ..._sessionsState, loading: false, error: (err && err.message) || '' };
+    if (seq !== _sessionsSeq) return;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 401 || status === 403) {
+      _sessionsState = { sessions: [], ended: [], others: [], loading: false, error: (err && err.message) || '' };
+    } else if (keepCachedOnError && hadSessions) {
+      _sessionsState = { ..._sessionsState, loading: false };
+      changed = false;
+    } else {
+      _sessionsState = { ..._sessionsState, loading: false, error: (err && err.message) || '' };
+    }
   }
-  renderSessions();
-  renderToolbar();
-  syncStageVisibility();
+  if (changed) {
+    renderSessions();
+    renderToolbar();
+    syncStageVisibility();
+  }
 }
 
 /** After the settings changed: the list again while keeping is on (sessions may have ended), else empty. */
@@ -3802,8 +3848,46 @@ function regroupRestored(saved, byPlace, created) {
 export async function openTerminalApp(opts = {}) {
   const user = currentUser();
   if (user && !canOpen('terminal', user)) return;
+  let hasCachedTargets = false;
+  if (!_targets) {
+    const cachedTargets = readSwr('terminal:targets')?.data;
+    if (cachedTargets && typeof cachedTargets === 'object') {
+      _targets = cachedTargets;
+      hasCachedTargets = true;
+    }
+  }
+  let hasCachedSessions = false;
+  if (!_sessionsState.sessions.length && !_sessionsState.ended.length && !_sessionsState.others.length) {
+    const cachedSessions = readSwr('terminal:sessions')?.data;
+    if (cachedSessions && typeof cachedSessions === 'object') {
+      const list = (v) => (Array.isArray(v) ? v : []);
+      _sessionsState = {
+        sessions: list(cachedSessions.sessions),
+        ended: list(cachedSessions.ended),
+        others: list(cachedSessions.others),
+        loading: false,
+        error: '',
+      };
+      hasCachedSessions = true;
+    }
+  }
   showWindow();
-  await fetchTargets();
+  if (hasCachedTargets || hasCachedSessions) {
+    renderChrome();
+    renderSessions();
+    renderToolbar();
+    syncStageVisibility();
+  }
+  // Parallelize targets & kept sessions fetch on open instead of sequential waterfall
+  await Promise.all([
+    fetchTargets({ skipSessions: true, keepCachedOnError: hasCachedTargets }),
+    refreshSessions({ keepCachedOnError: hasCachedSessions }),
+  ]);
+  if (_targets && !_targets.keep_sessions && (_sessionsState.sessions.length || _sessionsState.error)) {
+    _sessionsState = { sessions: [], ended: [], others: [], loading: false, error: '' };
+    renderSessions();
+    renderToolbar();
+  }
   if (opts?.light && LIGHT_NAME_RE.test(String(opts.light))) {
     await openSessionTab({ kind: 'light', containerId: String(opts.light), name: String(opts.light) });
   } else if (opts?.containerId) {

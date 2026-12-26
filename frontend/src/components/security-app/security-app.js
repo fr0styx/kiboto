@@ -8,6 +8,7 @@
  * Lazy-loaded on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../../app-swr.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatDateTime, formatNumber } from '../../format.js';
@@ -3026,25 +3027,40 @@ function syncLivePoll() {
 
 async function loadSummary(opts = null) {
   const silent = Boolean(opts && opts.silent);
+  const keepCachedOnError = Boolean(opts && opts.keepCachedOnError);
   const seq = ++_loadSeq;
-  _loading = true;
-  if (!silent) renderAll();
+  const prevData = _data;
+  const hadData = Boolean(prevData);
+  const hadError = Boolean(_errorMsg);
+  _loading = !(silent || (keepCachedOnError && hadData));
+  if (_loading) renderAll();
+  let changed = true;
   try {
     const res = await api.get('/api/security-hub/summary');
     if (seq !== _loadSeq || !isOpen()) return;
+    writeSwr('security:summary', res);
+    changed = !hadData || hadError || !keepCachedOnError || !isSwrSame(prevData, res);
     _data = res;
     _errorMsg = '';
-    _summaryStamp += 1;
+    if (changed) _summaryStamp += 1;
     KibotoEventBus.emit('security:badge-refresh');
   } catch (err) {
     if (seq !== _loadSeq || !isOpen()) return;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (status === 401 || status === 403) {
+      _data = null;
+    } else if (keepCachedOnError && hadData) {
+      changed = false;
+      return;
+    }
     _errorMsg =
       (/** @type {Error} */ (err) && /** @type {Error} */ (err).message) ||
       t('sechub.load_failed', 'Could not load security summary.');
   } finally {
     if (seq === _loadSeq && isOpen()) {
+      const wasLoading = _loading;
       _loading = false;
-      renderAll();
+      if (changed || wasLoading) renderAll();
       syncLivePoll();
     }
   }
@@ -3822,7 +3838,16 @@ export async function openSecurityApp(opts = null) {
     _unsubRefresh = typeof off === 'function' ? off : () => KibotoEventBus.off('security:summary-refresh', onRefresh);
   }
   if (!opts?.tab) applyPendingAppState(DOCK_ID);
-  await loadSummary();
+  let hasCached = false;
+  if (!_data) {
+    const cached = readSwr('security:summary')?.data;
+    if (cached && typeof cached === 'object') {
+      _data = cached;
+      hasCached = true;
+      renderAll();
+    }
+  }
+  await loadSummary({ keepCachedOnError: hasCached });
 }
 
 if (typeof window !== 'undefined') {

@@ -10,6 +10,7 @@
 
 import { formatBytes } from '../format.js';
 import { api } from '../api.js';
+import { getSwrUserKey, isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { html, raw } from '../html.js';
@@ -89,6 +90,7 @@ export { openVmSnapshotsModal } from './vm/snapshots.js';
 
 const TELEMETRY_EVERY = 3; // the host's numbers are read again every third list refresh (30 s)
 let _ticks = 0;
+let _dashSeq = 0;
 
 export function initVmManager() {
   if (window._vmManagerInitialized) return;
@@ -325,23 +327,55 @@ function bindLoadState(box) {
 /** Reads the host's numbers, the list and the networks, and redraws. Starts the live refresh. The
  *  first read shows placeholder tiles; a failed one says so in the window, with Try again (11). */
 export async function loadVmDashboard(lightName = '') {
+  const seq = ++_dashSeq;
+  const hadLoadedBefore = Boolean(vmState.loaded);
+  let seededFromSwr = false;
+  const userKey = getSwrUserKey();
+  if (!vmState.loaded && userKey) {
+    const cached = readSwr('vm:dashboard')?.data;
+    if (cached && (cached.telemetry || Array.isArray(cached.vms))) {
+      seededFromSwr = true;
+      vmState.telemetry = cached.telemetry || null;
+      vmState.list = Array.isArray(cached.vms) ? cached.vms : [];
+      vmState.bridges = Array.isArray(cached.telemetry?.bridges) ? cached.telemetry.bridges : [];
+      vmState.loaded = true;
+      gateHeader();
+      showLoadState('ready');
+      renderTelemetry(vmState.telemetry);
+      renderVmGrid(vmState.list);
+    }
+  }
   if (!vmState.loaded) showLoadState('loading');
   gateHeader();
   try {
     const [tel, list] = await Promise.all([api.get('/api/vms/telemetry'), api.get('/api/vms')]);
+    if (seq !== _dashSeq) return;
+    const normalized = Array.isArray(list) ? list : [];
+    if (userKey) writeSwr('vm:dashboard', { telemetry: tel, vms: normalized });
+    const same =
+      seededFromSwr &&
+      isSwrSame({ telemetry: vmState.telemetry, vms: vmState.list }, { telemetry: tel, vms: normalized });
     vmState.telemetry = tel;
-    vmState.list = Array.isArray(list) ? list : [];
+    vmState.list = normalized;
     vmState.bridges = Array.isArray(tel?.bridges) ? tel.bridges : []; // none known: the private network alone
     vmState.loaded = true;
     showLoadState('ready');
-    renderTelemetry(tel);
-    renderVmGrid(vmState.list);
+    if (!same) {
+      renderTelemetry(tel);
+      renderVmGrid(vmState.list);
+    }
     loadNetworks();
     loadBackupFacts();
     loadLight(lightName);
     if (vmState.window && vmState.window.style.display !== 'none') startLive(vmState.window, refreshLight);
   } catch (err) {
-    if (vmState.loaded) {
+    if (seq !== _dashSeq) return;
+    const status = Number(/** @type {any} */ (err)?.status || 0);
+    if (seededFromSwr && status !== 401 && status !== 403) {
+      return;
+    }
+    if (seededFromSwr) vmState.loaded = false;
+    if (hadLoadedBefore) {
       showToast(t('toast.failed_to_load_vm_data', 'Failed to load VM data: {error}', { error: err.message }), 'error');
     } else {
       showLoadState('error', refusalText(err));

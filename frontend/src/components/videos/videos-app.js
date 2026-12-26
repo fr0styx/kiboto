@@ -148,11 +148,12 @@ function openInFiles(path) {
 /** Opens the Videos home (or brings it forward) and reads what is new; `settings`: at its Settings
  *  (from Settings' search and Start's). */
 export function openVideosApp(/** @type {{settings?: boolean}} */ opts = {}) {
+  const alreadyOpen = Boolean(document.getElementById(HOME_ID));
   const win = ensureHome();
   show(win, DOCK_ID, t('vapp.title', 'Cinema'), closeHome);
   if (opts.settings) _home?.settings();
   else if (peekPendingAppState(DOCK_ID)) applyPendingAppState(DOCK_ID);
-  else _home?.home();
+  else if (!alreadyOpen || !_home?.hasContent || _home?.view === 'home') _home?.home();
   return win;
 }
 

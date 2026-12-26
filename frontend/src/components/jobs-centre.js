@@ -9,6 +9,7 @@
  * today first) and Finished, and for administrators, who see everyone's jobs, Mine and Everyone.
  */
 import { api, auth } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { escapeHtml } from '../utils.js';
 import { formatBytes, formatDateTime, formatNumber } from '../format.js';
 import { t } from '../i18n.js';
@@ -426,6 +427,10 @@ export async function clearJobHistory() {
   return refreshJobs({ trailing: true });
 }
 
+export function getCachedJobsData() {
+  return _data || readSwr('jobs:list')?.data || null;
+}
+
 /**
  * Fetches `/api/jobs` with single-flight coalescing and a monotonic sequence guard so
  * out-of-order or pre-logout responses never overwrite newer state.
@@ -442,7 +447,10 @@ export function refreshJobs(opts = {}) {
       const data = await api.get('/api/jobs');
       if (seq < _appliedSeq || seq !== _reqSeq) return null;
       _appliedSeq = seq;
-      renderJobs(data);
+      writeSwr('jobs:list', data);
+      if (_data === null || !isSwrSame(_data, data) || (_win && !_win.querySelector('#jobs-active-list li'))) {
+        renderJobs(data);
+      }
       return data;
     } catch (e) {
       return null;
@@ -588,6 +596,10 @@ export function openJobsCentre(opts = {}) {
   } catch (e) {
     /* tests */
   }
+  if (!_data) {
+    const cached = readSwr('jobs:list')?.data;
+    if (cached) _data = cached;
+  }
   showChoice();
   refreshJobs();
   loadTransfers();
@@ -639,6 +651,10 @@ export function initJobsCentre() {
   _signedOut = false;
   _badgeInitialized = true;
   _hasActiveJobs = false;
+  if (!_data) {
+    const cached = readSwr('jobs:list')?.data;
+    if (cached) renderJobs(cached);
+  }
   _scheduleBadgePoll();
   refreshJobs();
 }

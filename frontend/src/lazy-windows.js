@@ -31,9 +31,15 @@ export function whenTextsReady(promise) {
 
 /** @type {((id: string) => any) | null} */
 let _fallbackPrefetch = null;
+/** @type {((id: string, resolvedKey?: string) => any) | null} */
+let _prefetchHooks = null;
 
 export function setFallbackPrefetch(fn) {
   _fallbackPrefetch = typeof fn === 'function' ? fn : null;
+}
+
+export function setPrefetchHooks(fn) {
+  _prefetchHooks = typeof fn === 'function' ? fn : null;
 }
 
 export function registerPrefetch(id, loader) {
@@ -56,9 +62,29 @@ export function prefetchWindow(id) {
   if (!id) return undefined;
   const key = _PREFETCH_ALIASES[id] || id;
   const entry = _entries[key] || _entries[id];
-  if (entry && typeof entry.prefetch === 'function') return entry.prefetch();
+  if (entry && typeof entry.prefetch === 'function') {
+    const p = entry.prefetch();
+    if (_prefetchHooks) {
+      try {
+        _prefetchHooks(id, key);
+      } catch {
+        /* ignore prefetch hook error */
+      }
+    }
+    return p;
+  }
   const extra = _extraPrefetch[key] || _extraPrefetch[id];
-  if (typeof extra === 'function') return extra();
+  if (typeof extra === 'function') {
+    const p = extra();
+    if (_prefetchHooks) {
+      try {
+        _prefetchHooks(id, key);
+      } catch {
+        /* ignore prefetch hook error */
+      }
+    }
+    return p;
+  }
   if (_fallbackPrefetch) return _fallbackPrefetch(key) || (key !== id ? _fallbackPrefetch(id) : undefined);
   return undefined;
 }
@@ -135,13 +161,12 @@ export function lazyWindow({
   }
   if (icon) {
     EVENTS.forEach((ev) => icon.addEventListener(ev, onIcon));
-    icon.addEventListener(
-      'pointerenter',
-      () => {
-        prefetch().catch(() => {});
-      },
-      { once: true }
-    );
+    const onWarm = () => {
+      Promise.resolve(prefetchWindow(id || iconId)).catch(() => {});
+    };
+    icon.addEventListener('pointerenter', onWarm);
+    icon.addEventListener('pointerdown', onWarm);
+    icon.addEventListener('focus', onWarm);
   }
   _entries[id || iconId] = { ensure, prefetch };
   return ensure;

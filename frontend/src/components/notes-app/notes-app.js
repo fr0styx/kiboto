@@ -7,6 +7,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { readSwr, writeSwr, isSwrSame, sanitizeNotesSwr } from '../../app-swr.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
@@ -844,17 +845,55 @@ function overviewQueryPath() {
   return qs ? `/api/notes/overview?${qs}` : '/api/notes/overview';
 }
 
-async function loadOverview({ preserveDraft = false, skipDetailRender = false } = {}) {
+function applyNotesSwrSnapshot(snap, preferredId = '') {
+  if (!snap || typeof snap !== 'object') return false;
+  const safe = sanitizeNotesSwr(snap);
+  _overview = safe;
+  _errorMsg = '';
+  const list = notesList();
+  if (preferredId && list.some((n) => n.id === preferredId)) {
+    _selectedId = preferredId;
+  } else if (_selectedId && list.some((n) => n.id === _selectedId)) {
+    /* keep selection */
+  } else {
+    _selectedId = list[0]?.id || '';
+  }
+  const sel = selectedNote();
+  if (sel) {
+    const needsBody = hydrateCachedBody(sel);
+    syncDraftFromNote(sel);
+    if (needsBody) {
+      const targetId = String(sel.id);
+      void hydrateAndSyncNote(sel).then((ok) => {
+        if (ok && isOpen() && _selectedId === targetId && !_dirty) renderDetail();
+      });
+    }
+  } else {
+    syncDraftFromNote(null);
+  }
+  return true;
+}
+
+async function loadOverview({ preserveDraft = false, skipDetailRender = false, fromSwr = null } = {}) {
   const seq = ++_overviewSeq;
   const prevId = _selectedId;
+  const prevHadError = Boolean(_errorMsg);
+  const prevBodyLoaded = Boolean(_draft?.body_loaded);
+  const qPath = overviewQueryPath();
   let selectionChanged = false;
+  let dataUnchanged = false;
   try {
-    const res = await api.get(overviewQueryPath());
+    const res = await api.get(qPath);
     if (seq !== _overviewSeq || !isOpen()) return;
+    if (qPath === '/api/notes/overview') {
+      writeSwr('notes:overview', sanitizeNotesSwr(res));
+    }
+    dataUnchanged = Boolean(fromSwr && !prevHadError && res !== fromSwr && isSwrSame(fromSwr, res));
     _overview = res;
     _errorMsg = '';
     const lockedNb = activeNotebook();
     if (lockedNb && lockedNb.locked) {
+      dataUnchanged = false;
       await lk.fillLocked(res, lockedNb, _search, lockCtx());
       if (seq !== _overviewSeq || !isOpen()) return;
     }
@@ -865,32 +904,36 @@ async function loadOverview({ preserveDraft = false, skipDetailRender = false } 
     }
     const stillThere = _selectedId ? list.find((n) => n.id === _selectedId) : null;
     if (stillThere) {
-      if (!preserveDraft || !_dirty) {
+      if (!preserveDraft && !(_dirty && _draft?.id === stillThere.id)) {
         if (hydrateCachedBody(stillThere)) {
-          renderSidebar();
-          renderList();
+          if (!dataUnchanged) {
+            renderSidebar();
+            renderList();
+          }
           await hydrateAndSyncNote(stillThere, { expectedSeq: seq });
           if (seq !== _overviewSeq || !isOpen()) return;
         } else {
           if (_bodyLoadFailedId === stillThere.id) _bodyLoadFailedId = '';
-          syncDraftFromNote(stillThere);
+          if (!dataUnchanged || !prevBodyLoaded) syncDraftFromNote(stillThere);
         }
       }
     } else if (list.length) {
-      _selectedId = list[0].id;
-      selectionChanged = _selectedId !== prevId;
-      if (hydrateCachedBody(list[0])) {
-        renderSidebar();
-        renderList();
-        await hydrateAndSyncNote(list[0], { expectedSeq: seq });
-        if (seq !== _overviewSeq || !isOpen()) return;
-      } else {
-        if (_bodyLoadFailedId === list[0].id) _bodyLoadFailedId = '';
-        syncDraftFromNote(list[0]);
+      if (!(_dirty && _draft)) {
+        _selectedId = list[0].id;
+        selectionChanged = _selectedId !== prevId;
+        if (hydrateCachedBody(list[0])) {
+          renderSidebar();
+          renderList();
+          await hydrateAndSyncNote(list[0], { expectedSeq: seq });
+          if (seq !== _overviewSeq || !isOpen()) return;
+        } else {
+          if (_bodyLoadFailedId === list[0].id) _bodyLoadFailedId = '';
+          syncDraftFromNote(list[0]);
+        }
+        if (_drawer === 'history') void loadRevisions(_selectedId);
+        if (_drawer === 'links') void loadNoteLinks(_selectedId);
       }
-      if (_drawer === 'history') void loadRevisions(_selectedId);
-      if (_drawer === 'links') void loadNoteLinks(_selectedId);
-    } else {
+    } else if (!(_dirty && _draft)) {
       _selectedId = '';
       selectionChanged = prevId !== '';
       syncDraftFromNote(null);
@@ -898,14 +941,22 @@ async function loadOverview({ preserveDraft = false, skipDetailRender = false } 
     }
   } catch (err) {
     if (seq !== _overviewSeq || !isOpen()) return;
+    if (err?.status === 401 || err?.status === 403) {
+      _overview = null;
+      if (!_dirty) syncDraftFromNote(null);
+    }
     _errorMsg = (err && err.message) || t('nt.load_failed', 'Could not load notes.');
     selectionChanged = true;
   }
   if (!isOpen()) return;
-  if (skipDetailRender && !selectionChanged) {
+  if (dataUnchanged && !selectionChanged && (prevBodyLoaded || _dirty || !notesList().length)) {
+    return;
+  }
+  if ((skipDetailRender && !selectionChanged) || (_dirty && _draft?.id === _selectedId)) {
     renderSidebar();
     renderList();
     renderStatusText();
+    if (_errorMsg) showToast(_errorMsg, 'error');
   } else {
     renderAll();
   }
@@ -2725,6 +2776,7 @@ function renderList() {
   const phoneTitleEl = document.getElementById('nt-phone-list-title');
   const clearBtn = document.getElementById('nt-search-clear');
   if (!itemsEl || !barSlot) return;
+  const prevListScroll = itemsEl.scrollTop;
 
   const nb = activeNotebook();
   const canCreate = Boolean(targetCreateNotebook());
@@ -2924,6 +2976,7 @@ function renderList() {
             </div>`
     }
   `;
+  if (prevListScroll > 0) itemsEl.scrollTop = prevListScroll;
 }
 
 function renderDrawer() {
@@ -4604,7 +4657,21 @@ export async function openNotesApp(opts = null) {
     _activeTag = '';
   }
 
-  await loadOverview({ preserveDraft: alreadyOpen && _dirty });
+  let swrSnap = null;
+  if (
+    _navMode !== 'deleted' &&
+    overviewQueryPath() === '/api/notes/overview' &&
+    !(alreadyOpen && _dirty) &&
+    opts?.action !== 'new'
+  ) {
+    const cached = readSwr('notes:overview');
+    if (cached?.data && applyNotesSwrSnapshot(cached.data, opts?.noteId ? String(opts.noteId) : '')) {
+      swrSnap = structuredClone(cached.data);
+      renderAll();
+    }
+  }
+
+  await loadOverview({ preserveDraft: alreadyOpen && _dirty, fromSwr: swrSnap });
   if (!isOpen()) return;
   if (_navMode === 'deleted') {
     await loadDeleted();

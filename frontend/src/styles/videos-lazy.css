@@ -521,3 +521,25 @@ label.vset-line { cursor: pointer; }
 }
 
 body.phone-shell .vapp-back[hidden] + .vapp-heading { display: none; }
+
+/* Cold-open structural placeholders (never share .vapp-card/.vapp-spot/.vapp-shelf selectors) */
+.vapp-skel { display: flex; flex-direction: column; gap: 14px; }
+.vapp-skel-status { height: 14px; width: min(260px, 60%); border-radius: 6px; background: var(--kb-glaze-6); }
+.vapp-skel-hero { height: min(240px, 40cqh); border-radius: 14px; background: var(--kb-glaze-6); }
+.vapp-skel-head { height: 18px; width: 140px; border-radius: 6px; background: var(--kb-glaze-6); margin-top: 4px; }
+.vapp-skel-tools { height: 34px; width: min(360px, 80%); border-radius: 10px; background: var(--kb-glaze-6); }
+.vapp-skel-row { display: flex; gap: var(--kb-space-3); overflow: hidden; }
+.vapp-skel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.vapp-skel-grid.is-wide { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.vapp-skel-tile { display: flex; flex-direction: column; gap: 6px; flex: 0 0 156px; }
+.vapp-skel-tile.is-wide { flex: 0 0 240px; }
+.vapp-skel-grid > .vapp-skel-tile { flex: initial; }
+.vapp-skel-art { display: block; width: 100%; aspect-ratio: 2 / 3; border-radius: 10px; background: var(--kb-glaze-6); }
+.vapp-skel-tile.is-wide .vapp-skel-art { aspect-ratio: 16 / 9; }
+.vapp-skel-line { display: block; height: 12px; width: 82%; border-radius: 4px; background: var(--kb-glaze-6); }
+.vapp-skel-line.is-short { width: 52%; }
+.vapp-skel-status, .vapp-skel-hero, .vapp-skel-head, .vapp-skel-tools, .vapp-skel-art, .vapp-skel-line { animation: vapp-skel-pulse 1.4s ease-in-out infinite; }
+@keyframes vapp-skel-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) {
+  .vapp-skel-status, .vapp-skel-hero, .vapp-skel-head, .vapp-skel-tools, .vapp-skel-art, .vapp-skel-line { animation: none; opacity: 0.7; }
+}

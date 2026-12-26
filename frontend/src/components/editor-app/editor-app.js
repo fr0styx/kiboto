@@ -2862,6 +2862,7 @@ export async function openEditorApp(opts = null) {
     _activeId = nt.id;
     renderAll();
   } else if (peekPendingAppState(DOCK_ID)) {
+    renderAll();
     await applyPendingAppState(DOCK_ID);
   } else {
     renderAll();

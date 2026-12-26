@@ -14,6 +14,7 @@ import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.
 import { html } from '../../html.js';
 import { formatDate } from '../../format.js';
 import { api } from '../../api.js';
+import { readSwr, writeSwr, isSwrSame } from '../../app-swr.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { makeDraggable, bringToFront } from '../dock.js';
@@ -124,20 +125,49 @@ function holidaysFor(start, end) {
   return out;
 }
 
+function writeCalendarSwr(start, end, overview, events, feeds) {
+  if (!overview || typeof overview !== 'object') return;
+  const bundle = { overview, events, feeds, start, end };
+  writeSwr(`calendar:overview:${start}:${end}`, bundle);
+  const tdy = today();
+  if (start <= tdy && tdy <= end) {
+    const existingDef = readSwr('calendar:overview:default');
+    if (
+      !existingDef?.data?.start ||
+      !existingDef?.data?.end ||
+      (start <= existingDef.data.start && end >= existingDef.data.end)
+    ) {
+      writeSwr('calendar:overview:default', bundle);
+    }
+  }
+}
+
 /** Reads the days shown: the overview, the links' events and the links. */
-export async function load() {
+export async function load({ fromSwr = null } = {}) {
   const seq = ++state.seq;
   const [start, end] = loadRange();
+  const prevSnap = fromSwr ? structuredClone(fromSwr) : null;
+  /** @type {any} */
+  let loadErr = null;
   const [data, feeds, feedList] = await Promise.all([
     api.get(`/api/calendar/overview?start=${start}&end=${end}`),
     api.get(`/api/calendar/events?start_date=${start}&end_date=${end}`).catch(() => null),
     api.get('/api/calendar/feeds').catch(() => null),
     P.phones.data ? null : P.loadPhones(), // once: the sidebar says how many phones sync
   ]).catch((err) => {
+    loadErr = err;
     showToast(err?.message || t('calx.not_read', 'Calendar could not be read just now.'), 'error');
     return [null, null, null];
   });
   if (seq !== state.seq || !win()) return false;
+  if (loadErr && (loadErr.status === 401 || loadErr.status === 403)) {
+    state.data = null;
+    state.feeds = [];
+    state.feedList = [];
+    state.holidays = holidaysFor(start, end);
+    render({ keepEditorLayer: true });
+    return false;
+  }
   if (data) {
     const fresh = !state.data;
     state.data = data;
@@ -145,12 +175,41 @@ export async function load() {
       state.hidden = new Set(data.prefs?.hidden || []);
       if (!onPhone() && VIEWS.includes(data.prefs?.view)) state.view = data.prefs.view;
     }
+    writeCalendarSwr(start, end, data, feeds, feedList);
+    if (feeds) {
+      state.feeds = (feeds.events || []).filter((e) => e.source === 'synced');
+    } else if (!fromSwr) {
+      state.feeds = [];
+    }
+    if (feedList) {
+      state.feedList = feedList.feeds || [];
+    } else if (!fromSwr) {
+      state.feedList = [];
+    }
+  } else if (!state.data) {
+    state.feeds = (feeds?.events || []).filter((e) => e.source === 'synced');
+    state.feedList = feedList?.feeds || [];
   }
-  state.feeds = (feeds?.events || []).filter((e) => e.source === 'synced');
-  state.feedList = feedList?.feeds || [];
   state.holidays = holidaysFor(start, end);
   if (data && data.prefs && loadRange().join() !== [start, end].join()) return load(); // the week start changed the days
-  render();
+  if (!data && prevSnap) {
+    return false;
+  }
+  const ph = P.phones.data;
+  const nextPhoneCount = ph?.on ? (ph.passwords || []).length : 0;
+  if (
+    prevSnap &&
+    isSwrSame(prevSnap, {
+      overview: state.data,
+      feeds: state.feeds,
+      feedList: state.feedList,
+      holidays: state.holidays,
+      phoneCount: nextPhoneCount,
+    })
+  ) {
+    return true;
+  }
+  render({ keepEditorLayer: true });
   return true;
 }
 
@@ -267,12 +326,23 @@ function drawFriends(app) {
 }
 
 /** Draws the page the window is on, keeping the hour grid where it was scrolled. */
-export function render() {
+export function render({ keepEditorLayer = false } = {}) {
   const app = $('[data-calx-app]');
   if (!app) return;
   const scroller = app.querySelector('[data-calx-scroll]');
   const top = scroller ? scroller.scrollTop : null;
   const focusSel = activeSelector();
+  const activeEl = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (
+    document.activeElement && app.contains(document.activeElement) ? document.activeElement : null
+  );
+  const selStart = activeEl && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+  const selEnd = activeEl && typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null;
+  const qEl = /** @type {HTMLInputElement | null} */ (app.querySelector('[data-calx-q]'));
+  if (qEl && qEl.value !== state.q) {
+    state.q = qEl.value;
+  }
+  const existingLayer = keepEditorLayer && state.layer === 'editor' ? app.querySelector('[data-calx-layer]') : null;
+  const preservedLayer = existingLayer && existingLayer.querySelector('[data-calx-drawer]') ? existingLayer : null;
   app.classList.toggle('is-phone', onPhone());
   app.classList.toggle('is-settings', state.page === 'settings');
   const ph = P.phones.data;
@@ -288,8 +358,25 @@ export function render() {
     const grid = app.querySelector('[data-calx-scroll]');
     if (grid) grid.scrollTop = top ?? minutesOf(state.data?.prefs?.day_start || '08:00') * (HOUR_PX / 60);
   }
-  renderLayer();
-  if (focusSel) /** @type {HTMLElement | null} */ (app.querySelector(focusSel))?.focus();
+  if (preservedLayer) {
+    const freshLayer = app.querySelector('[data-calx-layer]');
+    if (freshLayer) freshLayer.replaceWith(preservedLayer);
+  } else {
+    renderLayer();
+  }
+  if (focusSel) {
+    const refocus = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (app.querySelector(focusSel));
+    if (refocus) {
+      refocus.focus();
+      if (selStart !== null && selEnd !== null && typeof refocus.setSelectionRange === 'function') {
+        try {
+          refocus.setSelectionRange(selStart, selEnd);
+        } catch {
+          /* input type may not support selection range */
+        }
+      }
+    }
+  }
 }
 
 function activeSelector() {
@@ -812,7 +899,15 @@ function onInput(ev) {
   if (el.hasAttribute('data-calx-q')) {
     clearTimeout(searchTimer);
     const q = /** @type {HTMLInputElement} */ (el).value;
+    state.q = q;
     searchTimer = /** @type {any} */ (setTimeout(() => search(q), 250));
+  } else if (
+    el.dataset.calxField &&
+    ['title', 'where', 'notes'].includes(el.dataset.calxField) &&
+    state.layer === 'editor' &&
+    E.draft.form
+  ) {
+    E.draft.form[el.dataset.calxField] = /** @type {HTMLInputElement} */ (el).value;
   } else if (el.hasAttribute('data-calx-find')) {
     S.ui.find = /** @type {HTMLInputElement} */ (el).value;
     const app = $('[data-calx-app]');
@@ -1031,7 +1126,43 @@ export function openCalendarApp(opts = {}) {
   state.day = day;
   state.mini = day;
   if (!opts?.day && !opts?.view) applyPendingAppState(DOCK_ID);
-  const ready = load();
+  let swrSnap = null;
+  if (!state.data) {
+    const [start, end] = loadRange();
+    let swr = readSwr(`calendar:overview:${start}:${end}`);
+    if (!swr?.data?.overview) {
+      const def = readSwr('calendar:overview:default');
+      if (
+        def?.data?.overview &&
+        (!def.data.start ||
+          !def.data.end ||
+          (def.data.start <= start && def.data.end >= end) ||
+          (def.data.start <= state.day && state.day <= def.data.end))
+      ) {
+        swr = def;
+      }
+    }
+    if (swr?.data?.overview) {
+      state.data = swr.data.overview;
+      if (fresh) {
+        state.hidden = new Set(state.data.prefs?.hidden || []);
+        if (!onPhone() && VIEWS.includes(state.data.prefs?.view)) state.view = state.data.prefs.view;
+      }
+      state.feeds = (swr.data.events?.events || []).filter((e) => e.source === 'synced');
+      state.feedList = swr.data.feeds?.feeds || [];
+      const [rStart, rEnd] = loadRange();
+      state.holidays = holidaysFor(rStart, rEnd);
+      swrSnap = {
+        overview: state.data,
+        feeds: state.feeds,
+        feedList: state.feedList,
+        holidays: state.holidays,
+        phoneCount: state.phoneCount,
+      };
+      render();
+    }
+  }
+  const ready = load({ fromSwr: swrSnap });
   if (!liveTimer) liveTimer = window.setInterval(liveTick, LIVE_MS);
   if (opts?.view === 'settings') ready.then(() => openSettings());
   if (opts?.action === 'new') ready.then(() => openEditor('', '', state.day));

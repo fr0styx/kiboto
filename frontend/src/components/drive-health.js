@@ -19,6 +19,7 @@ import { setStateHooks, peekPendingAppState, applyPendingAppState } from './dock
  * opens its page, Back returns to the list.
  */
 import { api } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { escapeHtml } from '../utils.js';
 import { formatBytes, formatDate, formatDateTime, formatTime } from '../format.js';
 import { loadTexts, t } from '../i18n.js';
@@ -120,7 +121,8 @@ let _pools = new Map(); // dev -> {name, copies, others} (/api/storage/pools), r
 let _limits = null; // the usual warning and too-hot levels per kind, from the server
 let _checked = null; // when the drives were last read (unix seconds)
 let _intervals = null; // how often awake drives are read (seconds), for Settings
-let _loadFailed = false; // the last read of the list failed: the list says so, with Try again
+let _loadFailed = false;
+let _drivesSeq = 0; // the last read of the list failed: the list says so, with Try again
 let _events = null; // what changed lately across the drives (30 days), for the home page and the phone's list
 
 const VERDICT_CLASS = { ok: 'is-ok', watch: 'is-watch', soon: 'is-soon', now: 'is-now', unknown: 'is-unknown' };
@@ -559,30 +561,56 @@ function markNav() {
 const failedHtml = (text, retry, tag = 'p') =>
   `<${tag} class="dh-empty dh-failed">${escapeHtml(text)} <button type="button" class="btn-pill-toggle is-small" data-dh-retry="${retry}">${escapeHtml(t('dhh.retry', 'Try again'))}</button></${tag}>`;
 
-export async function loadDrives(refresh = false) {
+function applyDrivesSnapshot(data, notes, retired) {
+  if (notes && notes.notes) _notes = notes.notes;
+  if (retired && retired.drives) _retired = retired.drives;
+  _loadFailed = false;
+  _drives = (data && data.drives) || [];
+  _limits = (data && data.limits) || _limits;
+  _intervals = (data && data.intervals) || _intervals;
+  _checked = lastChecked(data, _drives);
+  if (_selected && !_drives.some((d) => d.dev === _selected)) _selected = null;
+}
+
+export async function loadDrives(refresh = false, opts = {}) {
+  const seq = ++_drivesSeq;
+  const keepCachedOnError = Boolean(opts?.keepCachedOnError);
+  const prevSnap = _drives.length ? { drives: _drives, notes: _notes, retired: _retired, checked: _checked } : null;
   try {
     const [data, notes, retired] = await Promise.all([
       api.get(`/api/drives/health${refresh ? '?refresh=1' : ''}`),
       api.get('/api/drives/notes').catch(() => null),
       api.get('/api/drives/retired').catch(() => null),
     ]);
-    if (notes && notes.notes) _notes = notes.notes;
-    if (retired && retired.drives) _retired = retired.drives;
-    renderRetired();
-    _loadFailed = false;
-    _drives = (data && data.drives) || [];
-    _limits = (data && data.limits) || _limits;
-    _intervals = (data && data.intervals) || _intervals;
-    _checked = lastChecked(data, _drives);
-    if (_selected && !_drives.some((d) => d.dev === _selected)) _selected = null;
-    renderList();
-    if (_view === 'home') renderHome();
+    if (seq !== _drivesSeq) return data;
+    writeSwr('drives:health', { health: data, notes, retired });
+    applyDrivesSnapshot(data, notes, retired);
+    const nextSnap = { drives: _drives, notes: _notes, retired: _retired, checked: _checked };
+    if (!prevSnap || !isSwrSame(prevSnap, nextSnap) || !_win?.querySelector('#dh-list [data-dh-dev]')) {
+      renderRetired();
+      renderList();
+      if (_view === 'home') renderHome();
+    }
     // Shown at once from the last readings; the fresh read already running updates the list.
     if (data && data.stale && !refresh) loadDrives(true);
     return data;
   } catch (e) {
+    if (seq !== _drivesSeq) return null;
+    const status = Number(/** @type {any} */ (e)?.status || 0);
+    if (keepCachedOnError && _drives.length && status !== 401 && status !== 403) {
+      return null;
+    }
+    if (status === 401 || status === 403) {
+      _drives = [];
+      _notes = {};
+      _retired = [];
+      _selected = null;
+      _current = null;
+      renderRetired();
+    }
     _loadFailed = true;
     renderList();
+    if (_view === 'home') renderHome();
     return null;
   }
 }
@@ -649,16 +677,19 @@ export function showDetailView(on) {
       ?.focus();
 }
 
-async function loadDetail(dev, wake = false) {
+async function loadDetail(dev, wake = false, waitBays = null) {
   const pane = _win?.querySelector('#dh-detail');
   let drive = _drives.find((d) => d.dev === dev);
   if (!pane) return;
   pane.dataset.view = 'drive';
   pane.innerHTML = detailHtml(drive, null, null);
   try {
+    const detailP = api.get(`/api/disk_detail?dev=${encodeURIComponent(dev)}${wake ? '&wake=true' : ''}`);
+    const testsP = api.get(`/api/disk/smart_tests?dev=${encodeURIComponent(dev)}&limit=50`).catch(() => null);
     const [detail, tests] = await Promise.all([
-      api.get(`/api/disk_detail?dev=${encodeURIComponent(dev)}${wake ? '&wake=true' : ''}`),
-      api.get(`/api/disk/smart_tests?dev=${encodeURIComponent(dev)}&limit=50`).catch(() => null),
+      detailP,
+      testsP,
+      waitBays ? Promise.resolve(waitBays).catch(() => null) : Promise.resolve(),
     ]);
     if (_selected !== dev || _view !== 'drive') return; // another drive or view was chosen meanwhile
     drive = _drives.find((d) => d.dev === dev) || drive;
@@ -923,30 +954,48 @@ export async function openDriveHealth(dev = null, view = '') {
   }
   // a phone opens on the list, unless a drive was asked for (from the Storage page or a bay)
   win.classList.toggle('dh-show-detail', Boolean(dev));
+  // Seed immediately from SWR cache without ever passing ?refresh=1 (sleeping drives stay asleep)
+  const cachedBays = readSwr('drives:bays')?.data;
+  if (cachedBays && (cachedBays.config || cachedBays.pools)) {
+    _bayConfig = cachedBays.config || null;
+    _bays = bayIndex(_bayConfig);
+    _pools = poolIndex(cachedBays.pools || null);
+  }
+  const cachedHealth = readSwr('drives:health')?.data;
+  const hasCachedHealth = Boolean(cachedHealth?.health?.drives);
+  if (hasCachedHealth) {
+    applyDrivesSnapshot(cachedHealth.health, cachedHealth.notes, cachedHealth.retired);
+    renderRetired();
+    renderList();
+  }
   // the bay map and the pools (which drive holds a copy of which): records only, no drive is woken
   const bays = Promise.all([readBays(), api.get('/api/storage/pools', { ttlMs: 30000 }).catch(() => null)]).then(
     ([config, pools]) => {
       _bayConfig = config;
       _bays = bayIndex(config);
       _pools = poolIndex(pools);
+      writeSwr('drives:bays', { config, pools });
     }
   );
   if (dev) {
     _selected = String(dev).replace(/^\/dev\//, '');
     _view = 'drive';
-    await Promise.all([bays, loadDrives()]); // the page's head names the drive by its bay
-    renderList();
-    await loadDetail(_selected);
+    // Fire bays+drives and drive detail in parallel to eliminate sequential open waterfall
+    const baysAndDrives = Promise.all([bays, loadDrives(false, { keepCachedOnError: hasCachedHealth })]).then(() =>
+      renderList()
+    );
+    await Promise.all([baysAndDrives, loadDetail(_selected, false, baysAndDrives)]);
   } else if (view === 'settings' && (may(RIGHTS.admin) || may(RIGHTS.alerts))) {
     _view = 'settings'; // from Settings > Notifications: the drive settings that moved here
-    await Promise.all([bays, loadDrives()]);
+    await Promise.all([bays, loadDrives(false, { keepCachedOnError: hasCachedHealth })]);
     await showSettings();
   } else if (peekPendingAppState(DOCK_ID)) {
     await bays;
     await applyPendingAppState(DOCK_ID);
   } else {
     _view = 'home';
-    await Promise.all([bays, loadDrives()]);
+    if (hasCachedHealth) renderHome();
+    await Promise.all([bays, loadDrives(false, { keepCachedOnError: hasCachedHealth })]);
     await showHome();
     win.classList.remove('dh-show-detail'); // a phone shows the list first
   }

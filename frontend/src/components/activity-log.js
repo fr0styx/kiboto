@@ -7,6 +7,7 @@
  * first paint.
  */
 import { api, ApiError } from '../api.js';
+import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { t } from '../i18n.js';
 import { formatDate } from '../format.js';
 import { html } from '../html.js';
@@ -337,7 +338,10 @@ export async function renderActivityLog(host = document.getElementById('activity
   let ticket = 0;
   let grouped = false;
   let lastGroups = [];
+  /** @type {any} */
+  let lastDefaultRes = null;
   const covers = { shares: null, retention: null, filesOnly: false };
+  const isDefaultFilter = () => f.span === 'week' && !f.category && !f.person && !f.address && !f.q;
   const drawCovers = () => ($('.actlog-covers-mount').innerHTML = coversHtml(covers));
 
   function drawFilters() {
@@ -402,48 +406,67 @@ export async function renderActivityLog(host = document.getElementById('activity
     drawCovers();
   }
 
+  function applyActivityData(res, append = false) {
+    $('.actlog-foot').hidden = false;
+    if (res.files_only)
+      seen(t('actv.files_only_me', 'You see file changes in shared folders only: no sign-ins, devices or addresses.'));
+    const kept = keptText(res.retention);
+    if (kept) host.querySelectorAll('[data-actlog-kept]').forEach((k) => (k.textContent = kept));
+    if (res.retention && !covers.retention) {
+      covers.retention = res.retention;
+      drawCovers();
+    }
+    if (!append) {
+      list.replaceChildren();
+      list.dataset.day = '';
+      rowsByKey.clear();
+    }
+    for (const row of res.items || []) rowsByKey.set(row.key, row);
+    // the household's names for its people ("Sam", not "sam"); filters keep the sign-in name
+    for (const item of res.items || []) if (res.names?.[item.person]) item.name = res.names[item.person];
+    drawDays(list, res.items || [], rowOpts);
+    cursor = res.next || null;
+    older.hidden = !cursor;
+    state.innerHTML =
+      !append && !(res.items || []).length
+        ? stateHtml('empty', emptyText(f), f.span === 'all' ? '' : t('actv.further', 'Look further back'))
+        : '';
+  }
+
   async function load(append = false) {
     drawFilters();
     const mine = ++ticket;
+    const isDef = !append && isDefaultFilter();
     const p = activityParams(f, now());
     p.set('limit', '100');
     if (append && cursor) p.set('cursor', cursor);
     if (!append) {
       list.setAttribute('aria-busy', 'true');
       list.classList.add('is-loading');
-      state.innerHTML = list.children.length ? '' : stateHtml('loading', t('actv.loading', 'Loading the activity…'));
+      state.innerHTML =
+        list.children.length || lastDefaultRes ? '' : stateHtml('loading', t('actv.loading', 'Loading the activity…'));
     }
     try {
       const [res] = await Promise.all([api.get(`/api/activity?${p}`), loadPlaces()]); // places: Files' names
       if (mine !== ticket) return;
-      $('.actlog-foot').hidden = false;
-      if (res.files_only)
-        seen(
-          t('actv.files_only_me', 'You see file changes in shared folders only: no sign-ins, devices or addresses.')
-        );
-      const kept = keptText(res.retention);
-      if (kept) host.querySelectorAll('[data-actlog-kept]').forEach((k) => (k.textContent = kept));
-      if (res.retention && !covers.retention) {
-        covers.retention = res.retention;
-        drawCovers();
+      if (isDef) writeSwr('activity:all', res);
+      if (isDef && lastDefaultRes !== null && isSwrSame(lastDefaultRes, res)) {
+        cursor = res.next || null;
+        older.hidden = !cursor;
+        return;
       }
-      if (!append) {
-        list.replaceChildren();
-        list.dataset.day = '';
-        rowsByKey.clear();
-      }
-      for (const row of res.items || []) rowsByKey.set(row.key, row);
-      // the household's names for its people ("Sam", not "sam"); filters keep the sign-in name
-      for (const item of res.items || []) if (res.names?.[item.person]) item.name = res.names[item.person];
-      drawDays(list, res.items || [], rowOpts);
-      cursor = res.next || null;
-      older.hidden = !cursor;
-      state.innerHTML =
-        !append && !(res.items || []).length
-          ? stateHtml('empty', emptyText(f), f.span === 'all' ? '' : t('actv.further', 'Look further back'))
-          : '';
+      lastDefaultRes = isDef ? res : null;
+      applyActivityData(res, append);
     } catch (err) {
       if (mine !== ticket) return;
+      const isAuth =
+        (err instanceof ApiError && (err.error === 'activity_password' || err.status === 403 || err.status === 401)) ||
+        err?.status === 401 ||
+        err?.status === 403;
+      if (!isAuth && isDef && lastDefaultRes !== null) {
+        return;
+      }
+      lastDefaultRes = null;
       list.replaceChildren();
       older.hidden = true;
       if (err instanceof ApiError && err.error === 'activity_password') {
@@ -660,6 +683,14 @@ export async function renderActivityLog(host = document.getElementById('activity
       if (line && all) seen(line);
     })
     .catch(() => {});
+  if (isDefaultFilter()) {
+    const cached = readSwr('activity:all')?.data;
+    if (cached && Array.isArray(cached.items)) {
+      lastDefaultRes = cached;
+      drawFilters();
+      applyActivityData(cached, false);
+    }
+  }
   loadWeek();
   loadWho();
   await load(false);

@@ -12,6 +12,14 @@ export function desktopUser(doc = document, flags = {}) {
   return !doc.documentElement.classList.contains('auth-required') && !doc.body.classList.contains('phone-shell');
 }
 
+/** True when the network connection is not constrained (Save-Data off and not 2G/slow-2g). */
+export function connectionAllowsWarmup(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  const conn = /** @type {any} */ (nav)?.connection;
+  if (conn?.saveData === true) return false;
+  if (conn?.effectiveType && ['slow-2g', '2g'].includes(conn.effectiveType)) return false;
+  return true;
+}
+
 /**
  * True on a signed-in phone when the connection is not constrained (Save-Data off and not 2G/slow-2g),
  * allowing lightweight idle warmup of core phone chunks (file-manager and start-phone) after first paint.
@@ -24,10 +32,7 @@ export function phoneIdleWarmupOk(
   if (flags.lcd || flags.console) return false;
   if (doc.documentElement.classList.contains('auth-required')) return false;
   if (!doc.body.classList.contains('phone-shell')) return false;
-  const conn = /** @type {any} */ (nav)?.connection;
-  if (conn?.saveData === true) return false;
-  if (conn?.effectiveType && ['slow-2g', '2g'].includes(conn.effectiveType)) return false;
-  return true;
+  return connectionAllowsWarmup(nav);
 }
 
 /**
@@ -65,4 +70,89 @@ export function idleLoad(fn, after = 3000, win = window) {
   } else {
     win.setTimeout(run, after + 1000);
   }
+}
+
+const DEFAULT_IDLE_WARM_APPS = ['photos', 'videos', 'notes', 'contacts', 'calendar', 'papers'];
+
+function safeReadPinList(ls, key) {
+  try {
+    const parsed = JSON.parse(ls?.getItem(key) || 'null');
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string' && x.trim()) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Picks up to `limit` top pinned/default app IDs for gentle idle post-boot warmup. */
+export function collectIdleWarmupIds(ls = typeof localStorage !== 'undefined' ? localStorage : null, limit = 6) {
+  const seen = new Set(['fm', 'management', 'kib']); // fm & management have dedicated warmups
+  const out = [];
+  const candidates = [
+    ...safeReadPinList(ls, 'kiboto_dock_pinned_apps_v1'),
+    ...safeReadPinList(ls, 'kiboto_start_pinned_v1'),
+    ...DEFAULT_IDLE_WARM_APPS,
+  ];
+  for (const raw of candidates) {
+    const id = raw === 'smart' ? 'drive-health' : raw;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/**
+ * Schedules gentle staggered idle warmup (~3.5 s after restoreReady settles) for top pinned/default apps.
+ * Skips on constrained connections (Save-Data / 2G) and unauthenticated / direct modes.
+ * @param {{
+ *   restoreReady?: Promise<any> | null,
+ *   prefetch: (id: string) => any,
+ *   hasAuth?: () => boolean,
+ *   flags?: { lcd?: boolean, console?: boolean },
+ *   doc?: Document,
+ *   win?: typeof window,
+ *   nav?: Navigator | null,
+ *   ls?: Storage | null,
+ *   delayMs?: number,
+ *   stepMs?: number,
+ * }} opts
+ */
+export function scheduleIdleAppWarmup({
+  restoreReady = null,
+  prefetch,
+  hasAuth = () => true,
+  flags = {},
+  doc = document,
+  win = window,
+  nav = typeof navigator !== 'undefined' ? navigator : null,
+  ls = typeof localStorage !== 'undefined' ? localStorage : null,
+  delayMs = 3500,
+  stepMs = 1500,
+}) {
+  if (typeof prefetch !== 'function') return;
+  const runWarmup = () => {
+    if (!desktopUser(doc, flags) || !connectionAllowsWarmup(nav) || !hasAuth()) return;
+    const ids = collectIdleWarmupIds(ls);
+    for (let i = 0; i < ids.length; i += 2) {
+      const batch = ids.slice(i, i + 2);
+      const runBatch = () => {
+        if (!desktopUser(doc, flags) || !connectionAllowsWarmup(nav) || !hasAuth()) return;
+        for (const id of batch) {
+          try {
+            Promise.resolve(prefetch(id)).catch(() => {});
+          } catch {
+            /* ignore warmup errors */
+          }
+        }
+      };
+      if (i === 0) runBatch();
+      else win.setTimeout(runBatch, Math.floor(i / 2) * stepMs);
+    }
+  };
+  Promise.resolve(restoreReady)
+    .catch(() => {})
+    .finally(() => {
+      win.setTimeout(() => idleLoad(runWarmup, 1000, win), delayMs);
+    });
 }
