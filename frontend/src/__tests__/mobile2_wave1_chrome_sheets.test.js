@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KibotoEventBus } from '../event-bus.js';
 import { api } from '../api.js';
+import { getLanguage, setLanguage } from '../i18n.js';
 import {
   cleanHostLabel,
+  clearPhoneHeader,
   enablePhoneShell,
   isRootTabPage,
   refreshHealth,
@@ -38,6 +40,13 @@ function mountNavbar() {
       </div>
       <div class="suite-telemetry-pills">
         <button type="button" id="topbar-jobs-btn" class="topbar-jobs-btn"><span id="topbar-jobs-count" hidden></span></button>
+        <select id="suite-lang-select" class="language-picker-select">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="zh">中文</option>
+          <option value="fr">Français</option>
+          <option value="es">Español</option>
+        </select>
         <button id="hw-drawer-btn" class="suite-toolkit-btn" type="button">Hardware</button>
       </div>
     </header>
@@ -45,16 +54,23 @@ function mountNavbar() {
 }
 
 describe('Mobile 2.0 Wave 1: CSS Safe-Area, Typography rem, Contrast, OLED, Light 2.0 & Fallbacks', () => {
-  it('scopes 23-mobile-stacked.css .suite-navbar off phone-shell and preserves safe-area geometry', () => {
+  it('scopes 23-mobile-stacked.css and collections-lazy.css off phone-shell and styles .phone-tab-pill active rim', () => {
     const stacked = fs.readFileSync('frontend/src/styles/23-mobile-stacked.css', 'utf8');
     expect(stacked).toContain('body:not(.phone-shell) .suite-navbar {');
     expect(stacked).not.toMatch(/^\s*\.suite-navbar\s*\{/m);
+
+    const collections = fs.readFileSync('frontend/src/styles/collections-lazy.css', 'utf8');
+    expect(collections).toContain(
+      'body.kb-collection:not(.lcd-direct):not(.theme-oled):not([data-performance-mode="eco"]):not(.phone-shell) :is(.os-dock, .suite-navbar, .kib-buddy)'
+    );
 
     const phone = fs.readFileSync('frontend/src/styles/56-phone.css', 'utf8');
     expect(phone).toContain('height: calc(52px + var(--sat));');
     expect(phone).toContain('position: fixed;');
     expect(phone).toContain('-webkit-backdrop-filter: none; backdrop-filter: none;');
     expect(phone).toContain('border-radius: 999px;');
+    expect(phone).toContain('.phone-tab.is-current .phone-tab-pill {');
+    expect(phone).not.toContain('.phone-tab-ic');
     expect(phone).toContain('box-shadow: inset 0 0 0 1px rgba(var(--brand-rgb), 0.28);');
   });
 
@@ -67,15 +83,16 @@ describe('Mobile 2.0 Wave 1: CSS Safe-Area, Typography rem, Contrast, OLED, Ligh
     const hwDrawer = fs.readFileSync('frontend/src/styles/hardware-drawer.css', 'utf8');
     const toolkit = fs.readFileSync('frontend/src/styles/07-toolkit-drawer.css', 'utf8');
 
-    // Zero hardcoded px font-sizes in core phone stylesheets
-    expect(phone).not.toMatch(/font-size:\s*\d+(?:\.\d+)?px/);
-    expect(touch).not.toMatch(/font-size:\s*\d+(?:\.\d+)?px/);
-    expect(sheet).not.toMatch(/font-size:\s*\d+(?:\.\d+)?px/);
+    // Zero hardcoded px font-sizes (including fallbacks) in core phone stylesheets
+    expect(phone).not.toMatch(/font-size:\s*[^;]*\d+(?:\.\d+)?px/);
+    expect(touch).not.toMatch(/font-size:\s*[^;]*\d+(?:\.\d+)?px/);
+    expect(sheet).not.toMatch(/font-size:\s*[^;]*\d+(?:\.\d+)?px/);
 
-    // OLED & Eco tab bar + Light Mode 2.0 opaque bar & elevated health card
+    // OLED & Eco tab bar (Light+Eco stays opaque --role-n0) + Light Mode 2.0 borderless box-shadow reset & elevated health card
     expect(phone).toContain('body.theme-oled:not(.theme-light) .phone-tabs');
     expect(phone).toContain('background: var(--c-bg);');
-    expect(phone).toContain('[data-performance-mode="eco"] body.phone-shell .phone-tabs');
+    expect(phone).toContain('[data-performance-mode="eco"] body.phone-shell:not(.theme-light) .phone-tabs');
+    expect(phone).toContain('box-shadow: none;');
     expect(phone).toContain(':root body.theme-light.phone-shell .phone-health .ov-status');
     // Light Mode 2.0 does not force monochrome --role-n2 on .phone-pin-ic
     expect(phone).not.toMatch(
@@ -96,11 +113,14 @@ describe('Mobile 2.0 Wave 1: CSS Safe-Area, Typography rem, Contrast, OLED, Ligh
     expect(touch).toContain('body.phone-shell.kb-keyboard-open dialog.dt-dialog');
     expect(touch).toContain('body.phone-page-open:not(.phone-root-tab) .suite-navbar #topbar-user-pill');
 
-    // mobile-primitives.css title token & Light Mode WCAG AA contrast
+    // mobile-primitives.css title token, Light Mode WCAG AA contrast, touch-action on head & OLED backdrop
     expect(prim).toContain('font-size: var(--kb-fs-title, 1rem);');
     expect(prim).not.toContain('--kb-fs-md');
     expect(prim).toContain('color: var(--role-n9, var(--muted));');
     expect(prim).not.toContain('--role-n8');
+    expect(prim).toMatch(/\.mp-overflow-head\s*\{[^}]*touch-action:\s*none;/);
+    expect(prim).toContain('opacity: var(--kb-sheet-backdrop-opacity, 1);');
+    expect(prim).toContain('body.theme-oled:not(.theme-light) .mp-overflow-dialog::backdrop');
 
     // mobile-bottom-sheet.css OLED + restored focus-visible outline + 24px radius
     expect(sheet).toContain('body.theme-oled:not(.theme-light) .mobile-bottom-sheet');
@@ -170,13 +190,17 @@ describe('Mobile 2.0 Wave 1: Root-Tab vs Drilled-Page Chrome & Home Brand Emblem
     launcher.dispatchEvent(new Event('scroll'));
     expect(document.body.classList.contains('phone-bar-scrolled')).toBe(true);
 
+    // Switching to another tab clears Home's phone-bar-scrolled state
+    document.querySelector('[data-phone-tab="kib"]')?.click();
+    expect(document.body.classList.contains('phone-bar-scrolled')).toBe(false);
+
     enablePhoneShell(false);
     expect(document.getElementById('phone-bar-mascot')).toBeNull();
     expect(document.body.classList.contains('phone-root-tab')).toBe(false);
     expect(document.body.classList.contains('phone-bar-scrolled')).toBe(false);
   });
 
-  it('hides #phone-back and sets body.phone-root-tab on all 5 root tabs, and shows #phone-back only when drilled', () => {
+  it('hides #phone-back on root tabs, shows #phone-back on Kib Settings, drilled Settings after Alerts return, folders & apps', () => {
     mountNavbar();
     enablePhoneShell(true);
 
@@ -208,7 +232,7 @@ describe('Mobile 2.0 Wave 1: Root-Tab vs Drilled-Page Chrome & Home Brand Emblem
     expect(document.getElementById('phone-page-title').textContent).toBe('Holidays');
     fm.remove();
 
-    // 3. Kib root -> root tab, Back hidden
+    // 3. Kib root -> root tab, Back hidden; Kib Settings (is-settings) -> drilled, Back visible
     const kib = document.createElement('div');
     kib.id = 'kib-window';
     kib.className = 'os-window kib-window';
@@ -220,9 +244,15 @@ describe('Mobile 2.0 Wave 1: Root-Tab vs Drilled-Page Chrome & Home Brand Emblem
     expect(isRootTabPage(kib)).toBe(true);
     expect(document.body.classList.contains('phone-root-tab')).toBe(true);
     expect(document.getElementById('phone-back').hidden).toBe(true);
+
+    kib.classList.add('is-settings');
+    setPhoneHeader({});
+    expect(isRootTabPage(kib)).toBe(false);
+    expect(document.body.classList.contains('phone-root-tab')).toBe(false);
+    expect(document.getElementById('phone-back').hidden).toBe(false);
     kib.remove();
 
-    // 4. Settings Overview root vs drilled group
+    // 4. Settings Overview root vs drilled Security sub-page (including after Alerts clears _headerOverride)
     const mgmt = document.createElement('div');
     mgmt.id = 'management-window';
     mgmt.style.display = 'flex';
@@ -240,10 +270,18 @@ describe('Mobile 2.0 Wave 1: Root-Tab vs Drilled-Page Chrome & Home Brand Emblem
     const hubBtn = mgmt.querySelector('[data-mgmt-target="management-hub-view"]');
     const secBtn = mgmt.querySelector('[data-mgmt-target="mgmt-sec-security"]');
     syncSettingsNav(hubBtn);
+    expect(mgmt.classList.contains('is-hub')).toBe(true);
     expect(document.body.classList.contains('phone-root-tab')).toBe(true);
     expect(document.getElementById('phone-back').hidden).toBe(true);
 
     syncSettingsNav(secBtn);
+    expect(mgmt.classList.contains('is-hub')).toBe(false);
+    expect(document.body.classList.contains('phone-root-tab')).toBe(false);
+    expect(document.getElementById('phone-back').hidden).toBe(false);
+
+    // Simulating return from Alerts (clears _headerOverride): drilled Settings MUST still show Back
+    clearPhoneHeader(mgmt);
+    expect(isRootTabPage(mgmt)).toBe(false);
     expect(document.body.classList.contains('phone-root-tab')).toBe(false);
     expect(document.getElementById('phone-back').hidden).toBe(false);
     mgmt.remove();
@@ -263,30 +301,32 @@ describe('Mobile 2.0 Wave 1: Root-Tab vs Drilled-Page Chrome & Home Brand Emblem
   });
 });
 
-describe('Mobile 2.0 Wave 1: Unified Swipeable Bottom Sheets (User Profile, Sheet Body & Overflow Dialog)', () => {
+describe('Mobile 2.0 Wave 1: Unified Swipeable Bottom Sheets (User Profile, Language, Sheet Body & Overflow Dialog)', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     document.body.className = 'phone-shell';
     vi.useFakeTimers();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
+    enablePhoneShell(false);
     document.body.innerHTML = '';
     document.body.className = '';
     KibotoEventBus.emit('session:user', null);
+    await setLanguage('en');
     vi.restoreAllMocks();
   });
 
-  it('opens openMobileSheet for user profile on phone-shell with #i-* SVG icons only, zero emojis, zero Cmd+L', () => {
+  it('opens openMobileSheet for user profile with semantic sprite icons, language switcher, preemption & resize cleanup', async () => {
     expect(openMobileSheet).toBe(showBottomSheet);
     mountNavbar();
-    document.body.classList.add('phone-shell');
+    enablePhoneShell(true);
     KibotoEventBus.emit('session:user', {
       username: 'alex',
       display_name: 'Alex',
       role_id: 'superadmin',
-      scopes: ['system:power'],
+      scopes: ['users:read', 'system:power'],
     });
 
     const pill = document.getElementById('topbar-user-pill');
@@ -296,41 +336,93 @@ describe('Mobile 2.0 Wave 1: Unified Swipeable Bottom Sheets (User Profile, Shee
     const sheet = document.getElementById('mobile-bottom-sheet');
     expect(sheet).not.toBeNull();
     expect(pill.getAttribute('aria-expanded')).toBe('true');
+    expect(sheet.querySelector('.sheet-subtitle')?.textContent).toContain('Administrator');
 
-    // Clean SVG sprite icons on every action, zero emojis, zero Cmd+L
+    // Semantic sprite icons only, zero emojis, zero Cmd+L, Sign out uses zi-door-open (never #i-globe)
     const items = [...sheet.querySelectorAll('.sheet-action-item')];
-    expect(items.length).toBeGreaterThanOrEqual(6);
+    expect(items.length).toBeGreaterThanOrEqual(7);
     for (const btn of items) {
-      const use = btn.querySelector('.sheet-action-icon svg.ic use');
-      expect(use?.getAttribute('href')).toMatch(/^#i-/);
+      const href = btn.querySelector('.sheet-action-icon svg.ic use')?.getAttribute('href') || '';
+      expect(href).toMatch(/^(?:\/zi-sprite\.svg#zi-|#i-)/);
+      expect(href).not.toBe('#i-globe');
     }
+    expect(sheet.querySelector('[data-sheet-item="logout"] use')?.getAttribute('href')).toBe(
+      '/zi-sprite.svg#zi-door-open'
+    );
     expect(sheet.textContent).not.toContain('Cmd+L');
     expect(sheet.textContent).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
     expect(sheet.querySelector('[data-sheet-item="account"]')).not.toBeNull();
     expect(sheet.querySelector('[data-sheet-item="appearance"]')).not.toBeNull();
+    expect(sheet.querySelector('[data-sheet-item="language"]')).not.toBeNull();
     expect(sheet.querySelector('[data-sheet-item="lock"]')).not.toBeNull();
     expect(sheet.querySelector('[data-sheet-item="users"]')).not.toBeNull();
     expect(sheet.querySelector('[data-sheet-item="logout"]')?.classList.contains('destructive')).toBe(true);
 
-    // Dismissing resets aria-expanded
-    /** @type {HTMLElement} */ (document.getElementById('sheet-cancel-btn')).click();
+    // Preempting the open user sheet with another sheet clears aria-expanded & phoneUserSheet cleanly
+    showBottomSheet({ title: 'Other sheet', items: [{ label: 'One' }] });
     expect(pill.getAttribute('aria-expanded')).toBe('false');
+    expect(sheet.dataset.phoneUserSheet).toBeUndefined();
+
+    // Language switcher inside user sheet opens language picker and updates #suite-lang-select
+    toggleUserProfileFlyout(pill);
+    /** @type {HTMLElement} */ (sheet.querySelector('[data-sheet-item="language"]')).click();
+    const deBtn = /** @type {HTMLElement | null} */ (sheet.querySelector('[data-sheet-item="lang-de"]'));
+    expect(deBtn).not.toBeNull();
+    deBtn.click();
+    expect(/** @type {HTMLSelectElement} */ (document.getElementById('suite-lang-select')).value).toBe('de');
+    await vi.waitFor(() => expect(getLanguage()).toBe('de'));
+
+    // Resizing back to desktop (enablePhoneShell(false)) closes open phone user sheet cleanly
+    toggleUserProfileFlyout(pill);
+    expect(pill.getAttribute('aria-expanded')).toBe('true');
+    enablePhoneShell(false);
+    expect(pill.getAttribute('aria-expanded')).toBe('false');
+    expect(sheet.dataset.phoneUserSheet).toBeUndefined();
   });
 
-  it('allows swipe-to-dismiss on .sheet-content when scrollTop === 0 and blocks when scrolled', () => {
+  it('hides People & permissions for non-admin users and formats role via formatRole', () => {
+    mountNavbar();
+    document.body.classList.add('phone-shell');
+    KibotoEventBus.emit('session:user', {
+      username: 'sam',
+      display_name: 'Sam',
+      role_id: 'share_user',
+      scopes: ['shares:read'],
+    });
+
+    const pill = document.getElementById('topbar-user-pill');
+    toggleUserProfileFlyout(pill);
+
+    const sheet = document.getElementById('mobile-bottom-sheet');
+    expect(sheet).not.toBeNull();
+    expect(sheet.querySelector('[data-sheet-item="users"]')).toBeNull();
+    expect(sheet.querySelector('[data-sheet-item="power"]')).toBeNull();
+    expect(sheet.querySelector('.sheet-subtitle')?.textContent).toBe('@sam · Family member');
+  });
+
+  it('allows downward swipe-to-dismiss on .sheet-content at scrollTop === 0, bails on upward scroll drag, and blocks when scrolled', () => {
     const onCancel = vi.fn();
     showBottomSheet({
       title: 'Body Swipe',
-      items: [{ iconHref: '#i-shield', label: 'Account' }],
+      items: [{ iconHref: '/zi-sprite.svg#zi-user', label: 'Account' }],
       onCancel,
     });
     const sheet = /** @type {HTMLElement} */ (document.getElementById('mobile-bottom-sheet'));
     const content = /** @type {HTMLElement} */ (sheet.querySelector('.sheet-content'));
+    Object.defineProperty(content, 'scrollHeight', { value: 400, configurable: true });
+    Object.defineProperty(content, 'clientHeight', { value: 200, configurable: true });
+
+    // Upward drag inside scrollable body at scrollTop === 0 bails cleanly (no upward rubber-band hijacking scroll)
+    Object.defineProperty(content, 'scrollTop', { value: 0, configurable: true });
+    content.dispatchEvent(pointerEv('pointerdown', { clientY: 200, timeStamp: 10 }));
+    content.dispatchEvent(pointerEv('pointermove', { clientY: 120, timeStamp: 50 }));
+    vi.advanceTimersByTime(16);
+    expect(sheet.style.transform).toBe('');
+    content.dispatchEvent(pointerEv('pointerup', { clientY: 120, timeStamp: 50 }));
+    expect(onCancel).not.toHaveBeenCalled();
 
     // Scrolled body does NOT dismiss
     Object.defineProperty(content, 'scrollTop', { value: 40, configurable: true });
-    Object.defineProperty(content, 'scrollHeight', { value: 400, configurable: true });
-    Object.defineProperty(content, 'clientHeight', { value: 200, configurable: true });
     content.dispatchEvent(pointerEv('pointerdown', { clientY: 100, timeStamp: 100 }));
     content.dispatchEvent(pointerEv('pointermove', { clientY: 260, timeStamp: 140 }));
     content.dispatchEvent(pointerEv('pointerup', { clientY: 260, timeStamp: 140 }));
@@ -344,7 +436,7 @@ describe('Mobile 2.0 Wave 1: Unified Swipeable Bottom Sheets (User Profile, Shee
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('wires attachSheetSwipe onto .mp-overflow-dialog drag handle so swiping down closes the overflow sheet', () => {
+  it('wires attachSheetSwipe onto .mp-overflow-dialog drag handle and updates dialog backdrop opacity live', () => {
     const bar = document.createElement('div');
     bar.innerHTML = '<button type="button" data-mobile-overflow>Export</button>';
     document.body.appendChild(bar);
@@ -352,14 +444,19 @@ describe('Mobile 2.0 Wave 1: Unified Swipeable Bottom Sheets (User Profile, Shee
     const ctrl = attachMobileOverflowBar(bar, { title: 'Tools' });
     ctrl.open();
 
-    const dlg = document.querySelector('.mp-overflow-dialog');
+    const dlg = /** @type {HTMLElement | null} */ (document.querySelector('.mp-overflow-dialog'));
     expect(dlg).not.toBeNull();
+    const sheet = /** @type {HTMLElement} */ (dlg.querySelector('.mp-overflow-sheet'));
+    sheet.getBoundingClientRect = () => /** @type {any} */ ({ height: 300 });
     const handle = /** @type {HTMLElement} */ (dlg.querySelector('.mp-overflow-handle'));
     expect(handle).not.toBeNull();
 
     handle.dispatchEvent(pointerEv('pointerdown', { clientY: 100, timeStamp: 100 }));
-    handle.dispatchEvent(pointerEv('pointermove', { clientY: 240, timeStamp: 140 }));
-    handle.dispatchEvent(pointerEv('pointerup', { clientY: 240, timeStamp: 140 }));
+    handle.dispatchEvent(pointerEv('pointermove', { clientY: 190, timeStamp: 160 }));
+    vi.advanceTimersByTime(16);
+    expect(parseFloat(dlg.style.getPropertyValue('--kb-sheet-backdrop-opacity'))).toBeCloseTo(0.7, 1);
+
+    handle.dispatchEvent(pointerEv('pointerup', { clientY: 240, timeStamp: 200 }));
     expect(document.querySelector('.mp-overflow-dialog')).toBeNull();
 
     ctrl.destroy();

@@ -96,10 +96,15 @@ body.theme-light:is(.phone-shell, .mobile-mode) .mobile-app-bar > .mp-overflow-t
 
 .mp-overflow-dialog::backdrop {
   background: rgba(var(--kb-scrim-rgb), 0.62);
+  opacity: var(--kb-sheet-backdrop-opacity, 1);
 }
 
 body.theme-light .mp-overflow-dialog::backdrop {
   background: rgba(var(--role-ink-rgb), 0.36);
+}
+
+body.theme-oled:not(.theme-light) .mp-overflow-dialog::backdrop {
+  background: rgba(var(--kb-scrim-rgb), 0.78);
 }
 
 .mp-overflow-backdrop {
@@ -111,6 +116,10 @@ body.theme-light .mp-overflow-dialog::backdrop {
 
 body.theme-light .mp-overflow-backdrop {
   background: rgba(var(--role-ink-rgb), 0.36);
+}
+
+body.theme-oled:not(.theme-light) .mp-overflow-backdrop {
+  background: rgba(var(--kb-scrim-rgb), 0.78);
 }
 
 .mp-overflow-sheet {
@@ -159,6 +168,7 @@ body.theme-light .mp-overflow-handle {
   padding: 0 4px 10px 4px;
   border-bottom: 1px solid var(--kb-line-10, var(--c-border));
   margin-bottom: 10px;
+  touch-action: none;
 }
 
 .mp-overflow-title {

@@ -349,7 +349,7 @@ body.phone-shell .ufl-phone-quick {
   contain: layout style paint;
 }
 .phone-loading-shell[hidden] { display: none; }
-.phone-loading-title { margin: 0; font-size: var(--kb-fs-lg, 18px); color: var(--fg); }
+.phone-loading-title { margin: 0; font-size: var(--kb-fs-lg, 1.125rem); color: var(--fg); }
 .phone-loading-rows { display: flex; flex-direction: column; gap: var(--kb-space-2); }
 
 /* Fallback Alerts page */
@@ -368,7 +368,7 @@ body.phone-shell .ufl-phone-quick {
 .phone-alerts-head { display: flex; justify-content: space-between; align-items: center; }
 body.phone-page-open .phone-alerts-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body.phone-page-open .phone-alerts-close { display: none; }
-.phone-alerts-head h2 { margin: 0; font-size: var(--kb-fs-lg, 18px); }
+.phone-alerts-head h2 { margin: 0; font-size: var(--kb-fs-lg, 1.125rem); }
 .phone-alerts-close { min-width: 44px; min-height: 44px; border: none; background: none; color: var(--fg); font-size: var(--kb-fs-display, 1.5rem); }
 .phone-alerts-log { align-self: flex-start; }
 

@@ -343,6 +343,7 @@ export function attachMobileOverflowBar(toolbarEl, opts = {}) {
     detachSwipe = attachSheetSwipe(sheet, () => close({ restoreFocus: true }), {
       handles: [handle, head, list],
       backdrop: fallbackBackdrop,
+      backdropHost: dlg,
     });
 
     onKeyDown = (e) => {

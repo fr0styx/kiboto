@@ -3,15 +3,23 @@
 
 import { lockScreen, mayPower, openAccount, openPeople, openPower, signOut, switchPerson } from './account-actions.js';
 import { html } from '../../html.js';
-import { getLanguage, setLanguage, t } from '../../i18n.js';
+import { SUPPORTED_LANGUAGES, getLanguage, setLanguage, t } from '../../i18n.js';
 import { openMobileSheet } from '../../mobile-sheet.js';
-import { currentUser } from '../../route-access.js';
+import { canOpen, currentUser } from '../../route-access.js';
+import { formatRole } from '../role-names.js';
 import { ROUTES } from '../../router.js';
 
+function readLanguageOptions() {
+  const topSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('suite-lang-select'));
+  if (topSel && topSel.options.length) {
+    return [...topSel.options].map((o) => ({ value: o.value, label: (o.textContent || o.value).trim() }));
+  }
+  return SUPPORTED_LANGUAGES.map((l) => ({ value: l.code, label: l.name }));
+}
+
 function syncFlyoutQuickControls(flyout) {
-  const isPhone = document.body.classList.contains('phone-shell');
   const quick = /** @type {HTMLElement | null} */ (flyout.querySelector('.ufl-phone-quick'));
-  if (quick) quick.hidden = !isPhone;
+  if (quick) quick.hidden = true;
 
   const sel = /** @type {HTMLSelectElement | null} */ (flyout.querySelector('#ufl-lang-select'));
   if (sel) {
@@ -72,6 +80,12 @@ function openPhoneUserSheet(anchorEl) {
     return;
   }
 
+  const clearSheetState = () => {
+    const el = document.getElementById('mobile-bottom-sheet');
+    if (el) delete el.dataset.phoneUserSheet;
+    resetTrigger();
+  };
+
   const user = currentUser();
   const displayName =
     user?.display_name ||
@@ -80,51 +94,81 @@ function openPhoneUserSheet(anchorEl) {
     t('dock.uf_admin', 'Administrator');
   const username = user?.username ? `@${user.username}` : '';
   const roleId = user?.role_id || user?.role || '';
-  const roleLabel = roleId ? t(`role.${roleId}`, roleId) : '';
+  const roleLabel = roleId ? formatRole(roleId, user?.role_name) : '';
   const subtitle = [username, roleLabel].filter(Boolean).join(' · ');
   const isLight = document.body.classList.contains('theme-light');
   const desktopHw = document.getElementById('hw-drawer-btn');
   const showHardware = Boolean(desktopHw && !desktopHw.hidden);
+  const langOptions = readLanguageOptions();
+  const topSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('suite-lang-select'));
+  const currentLang = (topSel && topSel.value) || getLanguage() || 'en';
+  const currentLangLabel = langOptions.find((o) => o.value === currentLang)?.label || currentLang;
 
   const run = (fn) => () => {
-    const el = document.getElementById('mobile-bottom-sheet');
-    if (el) delete el.dataset.phoneUserSheet;
-    resetTrigger();
+    clearSheetState();
     fn();
+  };
+
+  const openLanguageSheet = () => {
+    clearSheetState();
+    openMobileSheet({
+      title: t('ui.select_display_language', 'Select Display Language'),
+      items: langOptions.map((opt) => ({
+        id: `lang-${opt.value}`,
+        iconHref: '/zi-sprite.svg#zi-languages',
+        label: opt.label,
+        subtitle: opt.value === currentLang ? '✓' : '',
+        onClick: () => {
+          const sel = /** @type {HTMLSelectElement | null} */ (document.getElementById('suite-lang-select'));
+          if (sel && sel.value !== opt.value) sel.value = opt.value;
+          setLanguage(opt.value);
+        },
+      })),
+    });
   };
 
   /** @type {Array<any>} */
   const items = [
     {
       id: 'account',
-      iconHref: '#i-shield',
+      iconHref: '/zi-sprite.svg#zi-user',
       label: t('account.title', 'My account'),
       i18nKey: 'account.title',
       onClick: run(openAccount),
     },
     {
       id: 'appearance',
-      iconHref: '#i-screen',
+      iconHref: isLight ? '/zi-sprite.svg#zi-moon' : '/zi-sprite.svg#zi-sun',
       label: t('mgmt.sidebar_appearance', 'Appearance'),
       i18nKey: 'mgmt.sidebar_appearance',
       subtitle: isLight ? t('look.mode_dark', 'Dark') : t('look.mode_light', 'Light'),
       onClick: run(toggleLightDarkTheme),
     },
     {
+      id: 'language',
+      iconHref: '/zi-sprite.svg#zi-languages',
+      label: t('ui.select_display_language', 'Select Display Language'),
+      i18nKey: 'ui.select_display_language',
+      subtitle: currentLangLabel,
+      onClick: openLanguageSheet,
+    },
+    {
       id: 'lock',
-      iconHref: '#i-security-hub',
+      iconHref: '/zi-sprite.svg#zi-lock',
       label: t('dock.uf_lock', 'Lock screen'),
       i18nKey: 'dock.uf_lock',
       onClick: run(lockScreen),
     },
-    {
+  ];
+  if (canOpen('users', user)) {
+    items.push({
       id: 'users',
-      iconHref: '#i-users',
+      iconHref: '/zi-sprite.svg#zi-users',
       label: t('dock.uf_people', 'People and permissions'),
       i18nKey: 'dock.uf_people',
       onClick: run(openPeople),
-    },
-  ];
+    });
+  }
   if (showHardware) {
     items.push({
       id: 'hardware',
@@ -150,14 +194,14 @@ function openPhoneUserSheet(anchorEl) {
   items.push(
     {
       id: 'switch',
-      iconHref: '#i-sync',
+      iconHref: '/zi-sprite.svg#zi-refresh-cw',
       label: t('dock.uf_switch', 'Switch person'),
       i18nKey: 'dock.uf_switch',
       onClick: run(switchPerson),
     },
     {
       id: 'logout',
-      iconHref: '#i-globe',
+      iconHref: '/zi-sprite.svg#zi-door-open',
       label: t('mgmt.sec_logout', 'Sign out'),
       i18nKey: 'mgmt.sec_logout',
       destructive: true,
@@ -173,11 +217,8 @@ function openPhoneUserSheet(anchorEl) {
     title: displayName,
     subtitle,
     items,
-    onCancel: () => {
-      const el = document.getElementById('mobile-bottom-sheet');
-      if (el) delete el.dataset.phoneUserSheet;
-      resetTrigger();
-    },
+    onCancel: clearSheetState,
+    onReplace: clearSheetState,
   });
   const mounted = document.getElementById('mobile-bottom-sheet');
   if (mounted) mounted.dataset.phoneUserSheet = '1';
@@ -377,20 +418,11 @@ export function toggleUserProfileFlyout(anchorEl) {
   import('../session.js').then((m) => m.updateUserInterfaceElements());
 
   const rect = anchorEl ? anchorEl.getBoundingClientRect() : { top: 0, bottom: 48, left: 16, width: 30 };
-  const isPhoneMode = document.body.classList.contains('phone-shell');
-  const flyoutW = isPhoneMode ? Math.min(280, (typeof window !== 'undefined' ? window.innerWidth : 360) - 16) : 250;
-  const isTopBar = isPhoneMode || rect.top < (typeof window !== 'undefined' ? window.innerHeight / 2 : 400);
+  const flyoutW = 250;
+  const isTopBar = rect.top < (typeof window !== 'undefined' ? window.innerHeight / 2 : 400);
 
   flyout.style.removeProperty('animation');
-  if (isPhoneMode) {
-    flyout.style.position = 'fixed';
-    flyout.style.top = '56px';
-    flyout.style.bottom = 'auto';
-    flyout.style.left = 'auto';
-    flyout.style.right = '8px';
-    flyout.classList.add('is-from-top');
-    flyout.classList.remove('is-from-bottom');
-  } else if (isTopBar) {
+  if (isTopBar) {
     const topPos = rect.bottom + 8;
     const leftPos = Math.max(
       12,

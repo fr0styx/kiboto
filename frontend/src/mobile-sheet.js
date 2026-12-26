@@ -22,7 +22,7 @@ function mk(tag, cls, text) {
  * Velocity-aware swipe-to-dismiss with upward rubber-band resistance & live backdrop fade.
  * @param {HTMLElement | null} sheetEl
  * @param {() => void} onDismiss
- * @param {{ handles?: (Element | null | undefined)[], backdrop?: HTMLElement | null, dismissRatio?: number, minDismissPx?: number, velocityThreshold?: number, rubberBandFactor?: number, maxOverDragPx?: number }} [opts]
+ * @param {{ handles?: (Element | null | undefined)[], backdrop?: HTMLElement | null, backdropHost?: HTMLElement | null, dismissRatio?: number, minDismissPx?: number, velocityThreshold?: number, rubberBandFactor?: number, maxOverDragPx?: number }} [opts]
  * @returns {() => void}
  */
 export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
@@ -30,6 +30,7 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
   const {
     handles = null,
     backdrop = null,
+    backdropHost = null,
     dismissRatio = SHEET_DISMISS_RATIO,
     minDismissPx = 70,
     velocityThreshold = SHEET_VELOCITY_THRESHOLD,
@@ -41,6 +42,7 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
   const ctrl = new AbortController();
   const { signal } = ctrl;
   let drag = false,
+    fromScrollBody = false,
     captured = false,
     pid = /** @type {number | undefined} */ (undefined),
     capTarget = /** @type {any} */ (null),
@@ -55,8 +57,13 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     pendingRaw = 0;
 
   const setOp = (v) => {
-    if (v) sheetEl.style.setProperty('--kb-sheet-backdrop-opacity', v);
-    else sheetEl.style.removeProperty('--kb-sheet-backdrop-opacity');
+    if (v) {
+      sheetEl.style.setProperty('--kb-sheet-backdrop-opacity', v);
+      backdropHost?.style.setProperty('--kb-sheet-backdrop-opacity', v);
+    } else {
+      sheetEl.style.removeProperty('--kb-sheet-backdrop-opacity');
+      backdropHost?.style.removeProperty('--kb-sheet-backdrop-opacity');
+    }
     if (backdrop) backdrop.style.opacity = v;
   };
   const cancelMoveRaf = () => {
@@ -87,16 +94,21 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     if (e.button !== undefined && e.button !== 0) return;
     const targetEl = e.target instanceof Element ? e.target : null;
     const curEl = e.currentTarget instanceof Element ? e.currentTarget : null;
-    const checkInteractive =
-      !list.length || curEl === sheetEl || Boolean(curEl?.matches?.('.sheet-content, .mp-overflow-list'));
+    const isBodyTarget = Boolean(curEl?.matches?.('.sheet-content, .mp-overflow-list'));
+    const checkInteractive = !list.length || curEl === sheetEl || isBodyTarget;
+    let scrollableOrigin = isBodyTarget && Boolean(curEl && curEl.scrollHeight > curEl.clientHeight + 1);
     if (targetEl) {
       if (checkInteractive && targetEl.closest(INTERACTIVE)) return;
       for (let el = targetEl; el; el = el === sheetEl ? null : el.parentElement) {
-        if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight + 1) return;
+        if (el.scrollHeight > el.clientHeight + 1) {
+          if (el.scrollTop > 0) return;
+          scrollableOrigin = true;
+        }
       }
     }
     cancelMoveRaf();
     drag = true;
+    fromScrollBody = scrollableOrigin;
     captured = false;
     pid = e.pointerId;
     capTarget = e.currentTarget;
@@ -112,6 +124,13 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
       now = evT(e),
       raw = y - y0,
       dt = now - lt;
+    // Inside a scrollable body at scrollTop === 0, an upward drag scrolls the list instead of rubber-banding
+    if (fromScrollBody && raw < 0) {
+      drag = false;
+      fromScrollBody = false;
+      clear();
+      return;
+    }
     if (!captured && raw > 6 && pid !== undefined) {
       captured = true;
       try {
@@ -137,6 +156,7 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     if (!drag) return;
     cancelMoveRaf();
     drag = false;
+    fromScrollBody = false;
     const wasCaptured = captured;
     const prevTarget = capTarget;
     const prevPid = pid;
@@ -200,9 +220,9 @@ export function closeSheetDialog(dlg, onClosed) {
 
 /**
  * Mobile action bottom sheet (#mobile-bottom-sheet) powered by unified attachSheetSwipe.
- * @param {{ title?: string, subtitle?: string, items?: Array<any>, onCancel?: (() => void) | null }} opts
+ * @param {{ title?: string, subtitle?: string, items?: Array<any>, onCancel?: (() => void) | null, onReplace?: (() => void) | null }} opts
  */
-export function showBottomSheet({ title, subtitle, items = [], onCancel = null }) {
+export function showBottomSheet({ title, subtitle, items = [], onCancel = null, onReplace = null }) {
   if (
     state.isLcdDirect ||
     (typeof window !== 'undefined' && window.location.search.includes('mode=lcd')) ||
@@ -245,6 +265,12 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
   sheet.replaceChildren(handleBar, headerBar, content, footer);
 
   const s = /** @type {any} */ (sheet);
+  if (typeof s._onReplace === 'function') {
+    const prevReplace = s._onReplace;
+    s._onReplace = null;
+    prevReplace();
+  }
+  s._onReplace = typeof onReplace === 'function' ? onReplace : null;
   const stopRaf = () => {
     if (typeof cancelAnimationFrame === 'function') {
       if (s._raf1) cancelAnimationFrame(s._raf1);
@@ -293,6 +319,7 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
   const cleanup = () => {
     if (closed) return;
     closed = true;
+    s._onReplace = null;
     clearTimeout(s._hide);
     s._hide = 0;
     stopRaf();

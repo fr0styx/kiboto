@@ -41,7 +41,7 @@ body.kb-collection:not(.lcd-direct) :is(.os-window,.management-window) .btn-pill
 }
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
-    body.kb-collection:not(.lcd-direct):not(.theme-oled):not([data-performance-mode="eco"]) :is(.os-dock, .suite-navbar, .kib-buddy) {
+    body.kb-collection:not(.lcd-direct):not(.theme-oled):not([data-performance-mode="eco"]):not(.phone-shell) :is(.os-dock, .suite-navbar, .kib-buddy) {
       background: color-mix(in srgb, var(--collection-chrome) var(--collection-density), transparent);
       backdrop-filter: blur(var(--glass-blur)) saturate(135%);
     }

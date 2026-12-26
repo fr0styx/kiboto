@@ -390,8 +390,17 @@ export function isRootTabPage(page) {
       .trim();
     return !folder;
   }
-  if (page.id === 'kib-window') return true;
-  if (page.id === 'management-window') return true;
+  if (page.id === 'kib-window') return !page.classList.contains('is-settings');
+  if (page.id === 'management-window') {
+    if (page.classList.contains('is-hub')) return true;
+    const hubView = /** @type {HTMLElement | null} */ (page.querySelector('#management-hub-view'));
+    if (hubView && !hubView.hidden && hubView.style.display !== 'none') return true;
+    const hubEntry = /** @type {HTMLElement | null} */ (
+      page.querySelector('.mgmt-sidebar-item[data-mgmt-target="management-hub-view"]')
+    );
+    if (hubEntry && !hubEntry.hidden) return false;
+    return true;
+  }
   return false;
 }
 
@@ -596,6 +605,7 @@ function openTab(id, label = '') {
   closeHardwarePanel();
   closeAllPages(pages);
   clearPhoneHeader(null);
+  document.body.classList.remove('phone-bar-scrolled');
   if (id === 'home') showView('home');
   else if (id === 'all') showAllApps(gen);
   else {
@@ -903,6 +913,11 @@ function sync() {
   }
 
   if (wasPageOpen !== Boolean(page)) document.body.classList.toggle('phone-page-open', Boolean(page));
+  const launcherEl = document.getElementById('phone-launcher');
+  const shouldScrollBorder = !page && Boolean(launcherEl && launcherEl.scrollTop > 4);
+  if (document.body.classList.contains('phone-bar-scrolled') !== shouldScrollBorder) {
+    document.body.classList.toggle('phone-bar-scrolled', shouldScrollBorder);
+  }
   renderPhoneHeader(page);
 
   if (page || hwdOpen || dlgOpen) {
@@ -1289,6 +1304,8 @@ export function enablePhoneShell(on) {
     if (pendingRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pendingRaf);
     pending = false;
     pendingRaf = 0;
+    const openSh = openBottomSheet();
+    if (openSh) closeBottomSheet(openSh);
     hideLoadingShell();
     followTopBar(null);
     unmountTopAppBar();

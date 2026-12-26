@@ -49,8 +49,8 @@ body.theme-oled:not(.theme-light) .phone-tabs {
   background: var(--c-bg);
   border-top-color: var(--kb-line-18);
 }
-[data-performance-mode="eco"] body.phone-shell .phone-tabs,
-body.phone-shell[data-performance-mode="eco"] .phone-tabs {
+[data-performance-mode="eco"] body.phone-shell:not(.theme-light) .phone-tabs,
+body.phone-shell[data-performance-mode="eco"]:not(.theme-light) .phone-tabs {
   background: var(--bg);
 }
 
@@ -438,8 +438,7 @@ body.phone-shell .phone-alerts-btn .ic {
   color: var(--lt-ink-brand, var(--brand));
   font-weight: 700;
 }
-.phone-tab.is-current .phone-tab-pill,
-.phone-tab.is-current .phone-tab-ic {
+.phone-tab.is-current .phone-tab-pill {
   background: rgba(var(--brand-rgb), 0.16);
   box-shadow: inset 0 0 0 1px rgba(var(--brand-rgb), 0.28);
 }
@@ -453,6 +452,7 @@ body.phone-shell .phone-alerts-btn .ic {
 :root body.theme-light.phone-shell:is(.phone-root-tab, :not(.phone-page-open)):not(.phone-bar-scrolled) .suite-navbar {
   background: var(--role-n1);
   border-bottom-color: transparent;
+  box-shadow: none;
 }
 :root body.theme-light.phone-shell .phone-launcher {
   background: var(--role-n1);
@@ -509,8 +509,7 @@ body.phone-shell .phone-alerts-btn .ic {
 :root body.theme-light.phone-shell .phone-tab.is-current {
   color: var(--role-primary-text);
 }
-:root body.theme-light.phone-shell .phone-tab.is-current .phone-tab-pill,
-:root body.theme-light.phone-shell .phone-tab.is-current .phone-tab-ic {
+:root body.theme-light.phone-shell .phone-tab.is-current .phone-tab-pill {
   background: var(--role-primary-selected);
   box-shadow: inset 0 0 0 1px rgba(var(--brand-rgb), 0.28);
 }
