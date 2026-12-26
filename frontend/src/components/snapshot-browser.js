@@ -3,10 +3,12 @@
  */
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { formatBytes, formatDateTime } from '../format.js';
 import { lockChoice, lockOptions } from './snapshot-locks.js';
+
+await loadTexts('snapbr');
 
 const EVERY = () => ({
   hourly: t('snap.every_hourly', 'Every hour'),

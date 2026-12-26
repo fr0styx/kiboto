@@ -13,11 +13,13 @@
 import { api } from '../api.js';
 import { clockTime, formatDateTime, formatNumber, formatPercent } from '../format.js';
 import { html } from '../html.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { showDangerConfirm, showPromptToast, showToast } from '../toast.js';
 import '../styles/media-pools-lazy.css'; // tokens only
 
 const LIST = '/api/storage/media-pools';
+
+await loadTexts('mediapool');
 const POLL_MS = 5000;
 const STALE_DAYS = 3; // a last safety copy older than this reads as a warning
 const NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;

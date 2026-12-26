@@ -8,6 +8,8 @@ vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), 
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 
 const { api } = await import('../api.js');
+const { loadTexts } = await import('../i18n.js');
+await loadTexts('drives');
 const S = await import('../components/drive-health-summary.js');
 const C = await import('../components/drive-charts.js');
 const TL = await import('../components/drive-health-timeline.js');

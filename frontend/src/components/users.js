@@ -17,7 +17,7 @@ import {
 } from './session.js';
 import { escapeHtml, trapFocus, copyText } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import '../styles/users-lazy.css'; // the people dialogs' own sheet loads with this code (NUX-15)
 import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from '../toast.js';
@@ -28,6 +28,8 @@ import { formatDateTime } from '../format.js';
 import { askRevokeInvite, renderInvites } from './invites-admin.js';
 import { emptyStateHtml } from './empty-state.js';
 import { peopleRowsHtml, peopleMessageHtml } from './people-rows.js';
+
+await loadTexts('users');
 // The signed-in person's state lives in session.js (PERF-9); re-exported for older imports
 export { setCurrentUser, getCurrentUser, fetchCurrentProfile, updateUserInterfaceElements, formatRole };
 

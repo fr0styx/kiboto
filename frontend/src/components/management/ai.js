@@ -9,7 +9,7 @@ import { api, auth, pageHeaders } from '../../api.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml } from '../../utils.js';
 import { html } from '../../html.js';
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { serverSaid } from '../../server-text.js';
 import { immichResultsHtml } from '../immich-settings.js';
 import { installDocFilters } from './doc-filters.js';
@@ -39,6 +39,8 @@ import {
   citationPage,
 } from './ai-formatters.js';
 import { bindFind, renderFindHistory, runFind } from './kib-find.js';
+
+await loadTexts('mgmtai');
 
 // Find photos and files lives in kib-find.js (kibcv-d); its old names stay for the pages that call them
 export {

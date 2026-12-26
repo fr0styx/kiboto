@@ -7,8 +7,10 @@
  */
 import { api } from '../../api.js';
 import { showToast } from '../../toast.js';
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { formatBytes, formatDateTime } from '../../format.js';
+
+await loadTexts('mgmtha');
 
 let _view = null;
 let _mode = ''; // '', 'code' (a pairing key is on screen) or 'pair' (the form)

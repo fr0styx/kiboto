@@ -6,7 +6,7 @@ import { isNvmeDrive, tempLevel } from './temp-rule.js';
 import { showReadError } from './refresh-say.js';
 import { locateSaid } from './locate-text.js';
 import { api } from '../api.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { announceA11y } from '../a11y.js';
 import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from '../toast.js';
@@ -29,6 +29,8 @@ import {
   refreshEncryptedRow,
   wireEncryptChoice,
 } from './encrypted-share.js';
+
+await loadTexts('chassis');
 
 addLateIcons(); // the NVMe icon is not in the first load (budgetmv)
 

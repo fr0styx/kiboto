@@ -26,6 +26,9 @@ import { isOrphan, restoredName, backupList } from '../components/vm/backups.js'
 import { copyName } from '../components/vm/clone-export.js';
 import { currentNetwork, editExtraHtml, editExtraPayload, networkChoices } from '../components/vm/edit-extra.js';
 import { vmState } from '../components/vm/state.js';
+import { loadTexts } from '../i18n.js';
+
+await loadTexts('vms');
 
 describe('A shutdown request is not proof the guest is shutting down', () => {
   const waiting = { id: 'vm-lab', state: 'shutting_down', name: 'lab', os_family: 'linux' };

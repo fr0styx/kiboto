@@ -8,11 +8,13 @@ import { api } from '../../api.js';
 import { postWithOwnPassword } from '../admin-password.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyTextToClipboard } from '../../utils.js';
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { resolveParams, serverSaid } from '../../server-text.js';
 import { collectClientEnvironment, getClientLogs } from '../../client-logger.js';
 import { formatDateTime, formatTime, formatUptime } from '../../format.js';
 import { setIconLabel } from '../../ui/primitives.js';
+
+await loadTexts('mgmtsys');
 
 const UPDATE_CHANNELS = ['stable', 'preview', 'edge'];
 /** A channel's name, Beta (before Preview replaced it) read as Preview; '' for anything else. */

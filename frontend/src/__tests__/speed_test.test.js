@@ -9,7 +9,9 @@ import {
   measureUpload,
   measureDownload,
 } from '../components/management/speed-test.js';
-import { setLanguage } from '../i18n.js';
+import { loadTexts, setLanguage } from '../i18n.js';
+
+await loadTexts('mgmtnet');
 
 describe('speed test', () => {
   afterEach(async () => {

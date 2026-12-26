@@ -9,7 +9,7 @@ import { api } from '../../api.js';
 import { initNetworkPortsInspector, fetchListeningPorts } from '../network-manager.js';
 import { showToast, showConfirmToast, showDangerConfirm } from '../../toast.js';
 import { escapeHtml, copyText } from '../../utils.js';
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { html } from '../../html.js';
 import { serverSaid } from '../../server-text.js';
 import { stateBlock } from '../state-block.js';
@@ -21,6 +21,8 @@ const ico = (e) => `<span aria-hidden="true">${e}</span>`;
 import { formatBytes as formatSize, formatDate, formatDateTime, formatFixed } from '../../format.js';
 import { hideAdminOnly } from '../../admin-only.js';
 import { setIconLabel } from '../../ui/primitives.js';
+
+await loadTexts('mgmtnet');
 
 /** How a card copy ended, in Recent copies: a tone for its colour and its word. */
 function copyEnd(status) {

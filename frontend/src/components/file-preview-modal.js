@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
 import { escapeHtml, copyText, scrollMotion } from '../utils.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { serverSaid } from '../server-text.js';
 import { showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -20,6 +20,8 @@ import '../styles/files-lazy.css'; // shared with the explorer (PERF-9)
 import '../styles/viewer-lazy.css'; // the viewer's own sheet loads with this code (PERF-9)
 let _activePreviewModal = null;
 import { setIconLabel } from '../ui/primitives.js';
+
+await loadTexts('fprev');
 let _previewAbortController = null;
 let _previewKeydownListener = null;
 let _activeVideoController = null;

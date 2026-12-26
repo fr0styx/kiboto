@@ -4,12 +4,14 @@
  * address to open Kiboto on the phone. No port is opened on the router.
  */
 import { api } from '../api.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { copyText } from '../utils.js';
 import { pollWhileOpen } from '../poll-while-open.js';
 import { stateBlock } from './state-block.js';
 import { installExposure, renderExposure, LINE_ID } from './exposure-line.js';
+
+await loadTexts('remacc');
 
 const CARD_ID = 'remote-access-card';
 const POLL_MS = 3000;

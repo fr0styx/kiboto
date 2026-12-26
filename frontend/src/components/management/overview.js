@@ -5,11 +5,13 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { formatBytes } from '../../format.js';
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { ROUTES } from '../../router.js';
 import { announceChange } from '../../a11y.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { driveCounts, markStorage, setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
+
+await loadTexts('mgmtover');
 
 const MESSAGES = {
   drive_failing: () =>

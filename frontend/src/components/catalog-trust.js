@@ -7,11 +7,13 @@
  * sends it.
  */
 import { api } from '../api.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { showToast } from '../toast.js';
 import { installedIndex } from './catalog-view.js';
 import { copyText } from '../utils.js';
+
+await loadTexts('cattrust');
 
 let _catalog = [];
 

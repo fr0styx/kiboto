@@ -9,7 +9,7 @@
  * app tokens and keys. On a phone the filters fold behind one Filter button, with chips.
  */
 import { api } from '../api.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { formatDate, formatDateTime, formatTime } from '../format.js';
 import { html } from '../html.js';
 import { showToast, showDangerConfirm } from '../toast.js';
@@ -27,6 +27,8 @@ import {
   stateHtml,
   svgIcon,
 } from './activity-rows.js';
+
+await loadTexts('myact');
 
 // the Kind chips of My activity (Settings includes Storage; the server reads it so)
 export const CHIPS = [

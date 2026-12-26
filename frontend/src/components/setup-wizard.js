@@ -13,8 +13,10 @@ import { showToast } from '../toast.js';
 import { bringToFront } from './dock.js';
 import { zoneCatalog } from '../time-zones.js';
 import { currentLocale } from '../format.js';
-import { getLanguage, t } from '../i18n.js';
+import { getLanguage, loadTexts, t } from '../i18n.js';
 import { announceA11y } from '../a11y.js';
+
+await loadTexts('setup');
 
 let _wizardInitialized = false;
 let _wizardShown = false;

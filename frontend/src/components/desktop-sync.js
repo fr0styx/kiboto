@@ -5,13 +5,15 @@
 // opens (management.js), and in My account › Connected services for every adult (mkt-r: their own
 // computers only, without the administrator's tools).
 import { api } from '../api.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { html, raw } from '../html.js';
 import { showDangerConfirm, showToast } from '../toast.js';
 import { formatDateTime } from '../format.js';
 import '../styles/desktop-sync-lazy.css'; // tokens only
 
 export const GET_PAGE = 'https://syncthing.net/downloads/';
+
+await loadTexts('desksync');
 /** the last answer drawn in each mount */
 const answers = new WeakMap();
 const TAGS = {

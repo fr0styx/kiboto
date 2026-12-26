@@ -14,7 +14,7 @@ import { KibotoEventBus } from '../event-bus.js';
 import { html, raw } from '../html.js';
 import { showToast, showPromptToast, showConfirmToast, showDangerConfirm } from '../toast.js';
 import { escapeHtml } from '../utils.js';
-import { getLanguage, t } from '../i18n.js';
+import { getLanguage, loadTexts, t } from '../i18n.js';
 import { rememberCurrentWallpaper, sanitizePublicWallpaperChoice } from '../look.js';
 import {
   LOGIN_BG_KEY,
@@ -31,6 +31,8 @@ import {
   setWallpaper,
 } from './wallpapers.js';
 import { BUILTIN_WALLPAPERS, presetWallpaperById, presetWallpaperUrl } from './wallpaper-presets.js';
+
+await loadTexts('wallpane');
 
 /** The card of the picture shown is marked, whoever changed it. */
 function _updateGalleryActiveState(choice) {
