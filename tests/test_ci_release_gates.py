@@ -196,7 +196,7 @@ def test_the_unit_suite_also_runs_on_the_python_kiboto_os_uses():
     names = [step.get("name") for step in job["steps"]]
     assert names.index("Search speed") > names.index("Run Pytest Shard with Coverage")
     speed = job["steps"][names.index("Search speed")]
-    assert speed["if"] == "matrix.shard == 1" and "-p no:cov" in speed["run"]
+    assert speed["if"] == "matrix.shard == 4" and "-p no:cov" in speed["run"]
     assert speed["run"].endswith("tests/test_rag_eval_baseline.py::test_search_stays_fast")
 
 

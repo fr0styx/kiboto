@@ -349,9 +349,9 @@ jobs:
 
       # Coverage slows the search code far more than the yardstick it is measured against, so the
       # search speed gate (AI-16) runs on its own, without coverage, when nothing else is running. In
-      # the first part, the one that ends soonest: everything after the tests waits for the last part.
+      # the fourth part, the one that ends soonest: everything after the tests waits for the last part.
       - name: Search speed
-        if: matrix.shard == 1
+        if: matrix.shard == 4
         env:
           TESTING: "1"
           PYTHONPATH: .
