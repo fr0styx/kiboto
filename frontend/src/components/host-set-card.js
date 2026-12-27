@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
+import { askRestart, restartHere } from './management/power-switch.js';
 
 const GROUPS = [
   { id: 'kernel', pkg: 'linux-image-amd64', name: () => t('hset.kernel', 'Kernel') },
@@ -37,11 +38,13 @@ export function hostSetStatus(st) {
   if (st.security?.failed)
     return t(
       'hset.security_failed',
-      "Debian's security fixes did not install at the last daily try. It is tried again tomorrow; the log is in /var/log/unattended-upgrades on this machine."
+      "Debian's security fixes did not install at the last daily try. Kiboto tries again tomorrow."
     );
   const last = st.last || {};
   if (last.result === 'failed') return t('hset.failed', 'The last try did not work: {error}', { error: last.error });
   if (last.result === 'zfs_missing') return last.error;
+  // a restart in the middle of an install is refused: it is asked for once that is done
+  if (st.restart_needed && st.debian?.running) return t('hset.debian_running', "Installing Debian's updates…");
   if (st.restart_needed) return t('hset.restart', 'Restart this machine to finish: the new kernel starts then.');
   if (st.move?.length) return t('hset.can_move', 'Versions this Kiboto was tested with are ready to install.');
   if (st.waiting?.length)
@@ -54,7 +57,7 @@ export function hostSetHelp(st) {
   if (st.security && !st.security.on)
     return t(
       'hset.security_off',
-      "Debian's security fixes are not installed by themselves on this machine (KIBOTO_SECURITY_UPDATES=0)."
+      "Debian's security fixes are not installed by themselves on this machine. You can switch them on below."
     );
   if (follows(st))
     return t(
@@ -86,13 +89,16 @@ export function debianLines(d) {
   if (!d || !d.managed) return [];
   const out = [];
   if (d.running) out.push(t('hset.debian_running', "Installing Debian's updates…"));
-  else if (d.count > 0) out.push(t('hset.debian_waiting', '{n} updates from Debian waiting.', { n: d.count }));
+  else if (d.count > 0)
+    out.push(
+      t('hset.debian_waiting', '{n} updates from Debian are waiting. They are not security fixes.', { n: d.count })
+    );
   else if (d.error)
     out.push(t('hset.debian_error', 'Debian could not say what is waiting: {error}', { error: d.error }));
   else out.push(t('hset.debian_none', 'Nothing from Debian is waiting.'));
   if (d.removes?.length)
     out.push(
-      t('hset.debian_removes', 'They would remove {names}: install them by hand with apt.', {
+      t('hset.debian_removes', 'Kiboto leaves them waiting, because installing them would remove {names}.', {
         names: d.removes.slice(0, 5).join(', '),
       })
     );
@@ -103,10 +109,36 @@ export function debianLines(d) {
   } else if (last && last.result === 'failed') {
     out.push(t('hset.debian_failed', 'The last install did not finish: {error}', { error: last.error || '' }));
   }
-  if (d.restart_needed)
-    out.push(t('hset.debian_restart', 'A restart finishes them: Kiboto does not restart the machine.'));
   return out;
 }
+
+const NAMES_FIRST = 6;
+/** Which updates wait, by name: the first few, then "and n more", which opens the rest. The server sends
+ * at most 200 names; `count` is all of them. */
+function debianNames(d) {
+  const names = d.running ? [] : d.packages || [];
+  if (!names.length) return '';
+  const rest = names.slice(NAMES_FIRST);
+  const all = Math.max(d.count || 0, names.length);
+  const more = (n) => t('hset.names_more', 'and {n} more', { n });
+  return html`<p class="fw-why hset-names">
+    <span translate="no">${names.slice(0, NAMES_FIRST).join(', ')}</span
+    >${
+      rest.length
+        ? html`<span id="hset-names-rest" hidden
+              ><span translate="no">, ${rest.join(', ')}</span>${all > names.length ? ` ${more(all - names.length)}` : ''}</span
+            >
+            <button type="button" class="hset-more" id="hset-names-more" aria-expanded="false" aria-controls="hset-names-rest">${more(all - NAMES_FIRST)}</button>`
+        : ''
+    }
+  </p>`;
+}
+
+/** "Restart now" beside a line that asks for a restart, for who may restart this machine. */
+const restartButton = (here) =>
+  here
+    ? html`<button type="button" class="btn-pill-toggle is-small" data-hset-restart>${t('hset.restart_now', 'Restart now')}</button>`
+    : '';
 
 /** Draws the card into mount and wires it; returns the state shown (null when there is none). */
 export async function renderHostSetCard(mount = document.getElementById('host-set-card'), shown = null) {
@@ -124,6 +156,12 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
     mount.innerHTML = '';
     return st;
   }
+  // the kernel's own notice stands in the status line unless something more urgent does
+  // while something installs no restart is offered: it would stop that in the middle, and is refused
+  const installing = Boolean(st.running || st.debian?.running);
+  const kernelWaits = !installing && st.restart_needed && hostSetStatus(st) === hostSetStatus({ restart_needed: true });
+  const debianWaits = !installing && Boolean(st.debian?.managed && st.debian.restart_needed);
+  const here = kernelWaits || debianWaits ? await restartHere() : null;
   // not from a copy of the system: what it installs there is gone at the next start (OS10-OS-4)
   const canMove = Boolean(st.move?.length) && !st.running && !st.security?.from_copy;
   mount.innerHTML = html`<div class="fw-head">
@@ -131,6 +169,7 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
         <h3 class="account-h" id="hset-title">${t('hset.title', 'Kernel, ZFS and Docker')}</h3>
         <p class="fw-status" id="hset-status" aria-live="polite">${hostSetStatus(st)}</p>
       </div>
+      ${kernelWaits ? restartButton(here) : ''}
     </div>
     <p class="fw-why" id="hset-help">${hostSetHelp(st)}</p>
     <ul class="pcopy-list" aria-labelledby="hset-title">
@@ -149,8 +188,16 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
     ${
       st.debian?.managed
         ? html`<div class="hset-debian" id="hset-debian">
-            <h4 class="account-h">${t('hset.debian_title', "Debian's other updates")}</h4>
-            ${debianLines(st.debian).map((line) => html`<p class="fw-why">${line}</p>`)}
+            <h4 class="account-h" id="hset-debian-title" tabindex="-1">${t('hset.debian_title', "Debian's other updates")}</h4>
+            ${debianLines(st.debian).map((line, i) => html`<p class="fw-why">${line}</p>${i ? '' : debianNames(st.debian)}`)}
+            ${
+              debianWaits
+                ? html`<div class="hset-restart">
+                    <p class="fw-why">${t('hset.debian_restart', 'Restart this machine to finish them. Kiboto never does that by itself.')}</p>
+                    ${restartButton(here)}
+                  </div>`
+                : ''
+            }
           </div>`
         : ''
     }
@@ -184,6 +231,15 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
       button.disabled = false;
     }
   };
+  mount
+    .querySelectorAll('[data-hset-restart]')
+    .forEach((b) => b.addEventListener('click', () => askRestart(here?.machines)));
+  $('hset-names-more')?.addEventListener('click', () => {
+    const rest = $('hset-names-rest');
+    rest.hidden = false;
+    $('hset-names-more').remove();
+    $('hset-debian-title').focus(); // the button that had the focus is gone
+  });
   $('hset-check').addEventListener('click', () => send('/api/system/host-set/check', $('hset-check')));
   // B6d: the setting KIBOTO_SECURITY_UPDATES, as a switch; turning it off asks first (the server's confirmation)
   $('hset-security')?.addEventListener('click', async () => {

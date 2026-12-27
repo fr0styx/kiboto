@@ -70,3 +70,17 @@ export async function renderPowerSwitch(mount) {
     });
   });
 }
+
+/** Whether this person may restart this machine from here, and how many virtual machines run on it. */
+export async function restartHere() {
+  const user = currentUser();
+  if (user && !hasScope(user.scopes || [], 'system:power')) return null;
+  const can = await api.get('/api/system/power-actions').catch(() => null);
+  return can?.reboot?.ok ? { machines: Number(can.machines) || 0 } : null;
+}
+
+/** "Restart now" beside a notice: the same question and page as Restart this Kiboto. */
+export async function askRestart(machines) {
+  const [m, here] = await Promise.all([import('../restart-page.js'), machines ?? restartHere()]);
+  return m.askPower('reboot', { machines: typeof here === 'number' ? here : here?.machines || 0 });
+}

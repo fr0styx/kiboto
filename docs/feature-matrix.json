@@ -1495,7 +1495,7 @@
           "beside": "host",
           "linux": "host",
           "os": "yes",
-          "note": "Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. A switch on the Updates card turns this off, after a question. ZFS moves to the version a release was tested with (the kernel and Docker too while that switch is off). Debian's point releases (fixes that are not security fixes) are counted on the Updates card and installed on a click, with a copy of the system kept first."
+          "note": "Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. A switch on the Updates card turns this off, after a question. ZFS moves to the version a release was tested with (the kernel and Docker too while that switch is off). Debian's point releases (fixes that are not security fixes) are listed by name on the Updates card and installed on a click, with a copy of the system kept first. Where a restart finishes an update, Restart now stands beside the notice, there and in Security; it asks first."
         },
         {
           "id": "network",

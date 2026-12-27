@@ -34,6 +34,12 @@ vi.mock('../components/dock.js', () => ({
   makeDraggable,
   restoreWindowSnap,
 }));
+const askRestart = vi.fn();
+let restartHere = async () => null;
+vi.mock('../components/management/power-switch.js', () => ({
+  askRestart: (...a) => askRestart(...a),
+  restartHere: () => restartHere(),
+}));
 vi.mock('../route-access.js', async (importOriginal) => {
   const actual = await importOriginal();
   return {
@@ -1591,5 +1597,31 @@ describe('security-app', () => {
     expect(win.textContent).toContain('Upload link');
     expect(win.textContent).toContain('by guest-link');
     expect((await axe.run(win)).violations).toEqual([]);
+  });
+
+  it('puts the restart beside its notice where it works from here, and else only the page', async () => {
+    const s = sampleSummary();
+    s.updates = { ...s.updates, restart_needed: true, restart_packages: ['linux-image-amd64'] };
+    apiGet.mockResolvedValue(s);
+    mockUser = { role_id: 'admin', scopes: ['system:config', 'system:power'] };
+    try {
+      await openSecurityApp(); // nothing here can restart this machine
+      await vi.waitFor(() =>
+        expect(document.querySelector(`#${WIN_ID} [data-sh-action-url="#action:open-restart"]`)).not.toBeNull()
+      );
+      expect(document.querySelector('[data-sh-action-url="#action:restart-now"]')).toBeNull();
+      restartHere = async () => ({ machines: 0 });
+      document.querySelector(`#${WIN_ID} [data-sh-act="refresh"]`).click();
+      const win = document.getElementById(WIN_ID);
+      const beside = () => win.querySelector('.sechub-banner [data-sh-action-url="#action:restart-now"]');
+      await vi.waitFor(() => expect(beside()).not.toBeNull());
+      expect(beside().textContent).toContain('Restart now');
+      expect(win.querySelector('[data-sh-action-url="#action:open-restart"]')).toBeNull();
+      beside().click();
+      await vi.waitFor(() => expect(askRestart).toHaveBeenCalledTimes(1));
+    } finally {
+      restartHere = async () => null;
+      mockUser = { role_id: 'admin', scopes: ['system:config'] };
+    }
   });
 });

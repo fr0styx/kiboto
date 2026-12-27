@@ -30,9 +30,13 @@ A plain restart no longer says "Kiboto was updated". A page shows how the restar
 
 Restart and Shut down wait while Kiboto OS installs updates or system software, and ask first when a backup or other work is still running.
 
+Updates on Kiboto OS lists the waiting Debian updates by name and says in plain words what happens during an update.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
+
+"Restart now" stands beside every notice that needs a restart, in Settings › Updates and in Security.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
