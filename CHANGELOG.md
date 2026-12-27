@@ -24,6 +24,12 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+#### Fixed
+
+Settings › System › About and name fits phones and small tablets: the name, what to open next, the facts one to a line and the file for support.
+
+Settings › System › Date and time has its layout back. It shows this Kiboto's clock, whether it is in step with the internet, and the whole name of its time zone.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

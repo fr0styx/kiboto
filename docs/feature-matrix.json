@@ -1637,7 +1637,7 @@
           "beside": "host",
           "linux": "host",
           "os": "yes",
-          "note": "Shows live systemd-timesyncd server, stratum, offset, and jitter, and configures custom NTP time servers (or system defaults) via /etc/systemd/timesyncd.conf.d/kiboto.conf through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+          "note": "Shows live systemd-timesyncd server, stratum, offset, and jitter, and configures custom NTP time servers (or system defaults) via /etc/systemd/timesyncd.conf.d/kiboto.conf through the host door on Kiboto OS. Settings › System › Date and time shows the machine's clock in its own zone and how far it is from the internet's, each only when the machine reports it. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "host_services",
