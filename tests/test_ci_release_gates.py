@@ -87,15 +87,15 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
 
 
 def test_frontend_tests_run_in_parts_and_are_checked_whole():
-    """The frontend tests run in three parts side by side; one job merges their results and coverage
+    """The frontend tests run in four parts side by side; one job merges their results and coverage
     and checks the same coverage floors and changed-lines check the single job did (7 Dec 2026)."""
     jobs = _jobs()
     parts, merge = jobs["frontend-tests"], jobs["frontend"]
     shards = parts["strategy"]["matrix"]["shard"]
-    assert shards == list(range(1, len(shards) + 1)) and len(shards) == 3
+    assert shards == list(range(1, len(shards) + 1)) and len(shards) == 4
     assert parts["name"].endswith(f"/{len(shards)})")
     run = next(s for s in parts["steps"] if "test:shard" in str(s.get("run", "")))
-    assert run["env"]["KIBOTO_TEST_SHARD"] == "${{ matrix.shard }}/3"
+    assert run["env"]["KIBOTO_TEST_SHARD"] == "${{ matrix.shard }}/4"
     assert "blob-${{ matrix.shard }}.json" in run["run"]
     upload = next(s for s in parts["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact"))
     assert upload["with"]["if-no-files-found"] == "error"
@@ -103,7 +103,7 @@ def test_frontend_tests_run_in_parts_and_are_checked_whole():
     assert merge["needs"] == ["frontend-tests"]
     steps = [str(s.get("run", "")) for s in merge["steps"]]
     merged = next(i for i, r in enumerate(steps) if "npm run test:merge" in r)
-    assert "-eq 3" in steps[merged]
+    assert "-eq 4" in steps[merged]
     diff = next(i for i, r in enumerate(steps) if "diff-cover coverage/lcov.info" in r)
     assert merged < diff and "--fail-under=60" in steps[diff]
     # the npm audit gate still runs once per run, in a part that every run has
@@ -195,15 +195,15 @@ def test_the_unit_suite_also_runs_on_the_python_kiboto_os_uses():
 
 
 def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
-    """One Python unit suite (22 Dec 2026): Debian 13's Python, four parts with coverage, combined and
+    """One Python unit suite (22 Dec 2026): Debian 13's Python, six parts with coverage, combined and
     checked by a merge job on the same Python. The floor and the changed-lines rule stay."""
     jobs = _jobs()
     job, merge = jobs["unit-debian13"], jobs["lint-and-test"]
-    assert job["strategy"]["matrix"]["shard"] == [1, 2, 3, 4] and job["name"].endswith("/4)")
+    assert job["strategy"]["matrix"]["shard"] == [1, 2, 3, 4, 5, 6] and job["name"].endswith("/6)")
     run = next(s for s in job["steps"] if "-m pytest" in str(s.get("run", "")))
     assert "--cov=backend --cov=app --cov-report=" in run["run"]
     assert run["env"]["COVERAGE_FILE"] == "cov-shards/shard-${{ matrix.shard }}.coverage"
-    assert run["env"]["KIBOTO_PYTEST_SHARD"] == "${{ matrix.shard }}/4"
+    assert run["env"]["KIBOTO_PYTEST_SHARD"] == "${{ matrix.shard }}/6"
     assert run["env"]["KIBOTO_OWN_RCLONE_IN_CI"] == "1"  # restic and Kiboto's own rclone are there
     setup = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert " restic " in setup and "packaging/rclone/fetch.sh amd64" in setup and "gpgv libjxl0.11" in setup
@@ -222,7 +222,7 @@ def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
     assert merge["needs"] == ["unit-debian13"] and merge["container"] == job["container"]
     assert "setup-python" not in str(merge["steps"])
     steps = "\n".join(str(s.get("run", "")) for s in merge["steps"])
-    assert "-eq 4" in steps and "--fail-under=81" in steps and "--fail-under=80" in steps
+    assert "-eq 6" in steps and "--fail-under=81" in steps and "--fail-under=80" in steps
     assert 'safe.directory "$GITHUB_WORKSPACE"' in steps  # git refuses a checkout another user owns
     root = os.path.dirname(os.path.dirname(__file__))
     import tomllib
