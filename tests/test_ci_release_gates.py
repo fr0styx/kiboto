@@ -87,15 +87,15 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
 
 
 def test_frontend_tests_run_in_parts_and_are_checked_whole():
-    """The frontend tests run in four parts side by side; one job merges their results and coverage
+    """The frontend tests run in three parts side by side; one job merges their results and coverage
     and checks the same coverage floors and changed-lines check the single job did (7 Dec 2026)."""
     jobs = _jobs()
     parts, merge = jobs["frontend-tests"], jobs["frontend"]
     shards = parts["strategy"]["matrix"]["shard"]
-    assert shards == list(range(1, len(shards) + 1)) and len(shards) == 4
+    assert shards == list(range(1, len(shards) + 1)) and len(shards) == 3
     assert parts["name"].endswith(f"/{len(shards)})")
     run = next(s for s in parts["steps"] if "test:shard" in str(s.get("run", "")))
-    assert run["env"]["KIBOTO_TEST_SHARD"] == "${{ matrix.shard }}/4"
+    assert run["env"]["KIBOTO_TEST_SHARD"] == "${{ matrix.shard }}/3"
     assert "blob-${{ matrix.shard }}.json" in run["run"]
     upload = next(s for s in parts["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact"))
     assert upload["with"]["if-no-files-found"] == "error"
@@ -103,7 +103,7 @@ def test_frontend_tests_run_in_parts_and_are_checked_whole():
     assert merge["needs"] == ["plan", "frontend-tests"]
     steps = [str(s.get("run", "")) for s in merge["steps"]]
     merged = next(i for i, r in enumerate(steps) if "npm run test:merge" in r)
-    assert "-eq 4" in steps[merged]
+    assert "-eq 3" in steps[merged]
     diff = next(i for i, r in enumerate(steps) if "diff-cover coverage/lcov.info" in r)
     assert merged < diff and "--fail-under=60" in steps[diff]
     # the npm audit gate still runs once per run, in a part that every run has

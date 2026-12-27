@@ -13,7 +13,7 @@ import {
   TIMINGS,
 } from '../../scripts/test-shards.mjs';
 
-const CI_PARTS = 4; // .github/workflows/ci.yml, job frontend-tests
+const CI_PARTS = 3; // .github/workflows/ci.yml, job frontend-tests
 
 describe('frontend test parts', () => {
   const files = listTestFiles();
@@ -26,7 +26,7 @@ describe('frontend test parts', () => {
   });
 
   it('puts every test file in exactly one part', () => {
-    for (const count of [1, 2, 3, CI_PARTS]) {
+    for (const count of [1, 2, CI_PARTS, 4]) {
       const seen = planShards(files, timings, count).flatMap((s) => s.files);
       expect(seen.length).toBe(files.length);
       expect([...seen].sort()).toEqual(files);
