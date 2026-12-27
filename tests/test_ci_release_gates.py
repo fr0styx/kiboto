@@ -378,6 +378,11 @@ def test_a_squashed_pull_request_is_not_tested_twice(tmp_path):
         return _plan(tmp_path, main, runs="0", compare=["README.md"], pr={**same, **change})["tested"]
 
     assert tested() == "true"
+    # which pull request it asks about: the one merged into main as this very commit (the stand-in for
+    # gh does not run the filter, so its terms are checked here)
+    asks = next(ln for ln in str(_jobs()["plan"]["steps"][0]["run"]).splitlines() if "/pulls" in ln)
+    for term in ('.merge_commit_sha == \\"$SHA\\"', '.base.ref == \\"main\\"', ".merged_at != null"):
+        assert term in asks, term
     assert tested(tree="tree2") == "false"  # other files than the pull request had
     assert tested(stands="diverged") == "false"  # main had moved on: the mix was never tested
     assert tested(stands="") == "false"  # the API gave no answer
