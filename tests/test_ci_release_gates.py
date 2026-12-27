@@ -306,7 +306,7 @@ def test_browser_tests_get_ready_while_the_frontend_is_built():
     assert shared["with"]["name"] == "frontend-static" == job["steps"][download]["with"]["name"]
 
 
-def _wait(tmp_path, artifacts, jobs):
+def _wait(tmp_path, artifacts, jobs, minutes="1"):
     """Runs scripts/ci_wait_artifact.sh with a stand-in for gh: artifacts answers one call after the
     other (the last one stays), jobs is the list of jobs."""
     import subprocess
@@ -317,6 +317,7 @@ def _wait(tmp_path, artifacts, jobs):
     gh.write_text(
         "#!/bin/sh\n"
         f"cd {tmp_path}\n"
+        "grep -q refused counts && { echo 'HTTP 403: rate limit' >&2; exit 1; }\n"
         'case "$*" in\n'
         "  *artifacts?name=frontend-static*) head -1 counts;"
         " [ $(wc -l < counts) -gt 1 ] && { sed 1d counts > c2; mv c2 counts; }; exit 0 ;;\n"
@@ -333,6 +334,7 @@ def _wait(tmp_path, artifacts, jobs):
             "GITHUB_REPOSITORY": "o/r",
             "GITHUB_RUN_ID": "1",
             "KB_WAIT_STEP": "0",
+            "KB_WAIT_MINUTES": minutes,
         },
         capture_output=True,
         text=True,
@@ -351,6 +353,9 @@ def test_waiting_for_the_built_frontend(tmp_path):
     # the build failed: the browser tests fail with it, at once
     code, said = _wait(tmp_path, ["0"], "Other\tcompleted\tsuccess\nBuild\tcompleted\tfailure\n")
     assert code == 1 and "ended (completed failure) without sharing frontend-static" in said
+    # out of time: it fails, and says why GitHub gave no answer
+    code, said = _wait(tmp_path, ["refused"], "", minutes="0")
+    assert code == 1 and "did not share frontend-static in 0 minutes. HTTP 403: rate limit" in said
 
 
 def _plan(tmp_path, env, runs="0", compare=None):
