@@ -24,6 +24,16 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+#### Fixed
+
+In Settings, Graphics, CPU power mode, Night and schedules, Firewall and Remote shell (SSH) each open on their own page, on phones too.
+
+Start from before an update and CPU power mode show their content on the page instead of behind a button.
+
+On Kiboto OS the Settings menu lists CPU power mode, Remote shell, Start from before an update and Diagnostics as soon as it opens.
+
+Buttons in Dynamic DNS, Security and Drive health that lead to a Settings page open the page that holds what they name.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

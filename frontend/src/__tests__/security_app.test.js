@@ -1566,6 +1566,11 @@ describe('security-app', () => {
     // Direct routing for updates.failed & updates.restart_needed + inline Turn on guard on ransomware_guard_off
     expect(win.querySelector('[data-sh-action-url="#action:open-updates"]')).not.toBeNull();
     expect(win.querySelector('[data-sh-action-url="#action:open-restart"]')).not.toBeNull();
+    // each opens the page that does it: Updates is a page of its own, no longer a part of About
+    win.querySelector('[data-sh-action-url="#action:open-updates"]').click();
+    expect(window.openManagementSection).toHaveBeenLastCalledWith('settings/system/updates', undefined);
+    win.querySelector('[data-sh-action-url="#action:open-restart"]').click();
+    expect(window.openManagementSection).toHaveBeenLastCalledWith('settings/system/restart', undefined);
     expect(win.querySelector('[data-sh-act="rg-enable"]')).not.toBeNull();
 
     // Collapsed Scheduled Checks header shows On + Next run pill

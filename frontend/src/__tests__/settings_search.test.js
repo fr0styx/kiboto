@@ -83,8 +83,8 @@ describe('the field', () => {
     const ss = attachSettingsSearch(input, host);
     type('firewall');
     /** @type {HTMLElement} */ (host.querySelector('[role="option"]')).click();
-    // the Firewall has its own entry in the sidebar (setcv-b): Settings opens Security there
-    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-system-group', 'firewall-card');
+    // the Firewall has its own entry in the sidebar (setcv-b): Settings opens its page
+    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-system-group', 'sec-firewall');
     type('zzqqxx');
     expect(ss.results()).toEqual([]);
     expect(host.querySelector('.sset-empty').hidden).toBe(false);

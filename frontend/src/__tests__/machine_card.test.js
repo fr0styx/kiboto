@@ -41,9 +41,7 @@ const PARTS = [
   'machine-ssh-mount',
   'machine-bridge-mount',
   'machine-services-mount',
-  'machine-power-mount',
   'machine-diag-mount',
-  'machine-boot-mount',
 ];
 
 beforeEach(() => {
@@ -127,8 +125,6 @@ describe('This machine', () => {
     expect(el('machine-clock-mount').querySelector('#machine-called')?.textContent).toBe('Time zone: Europe/Berlin.');
     expect(el('machine-ssh-mount').querySelector('#machine-ssh-toggle')).not.toBeNull();
     expect(el('machine-bridge-mount').querySelector('#machine-bridge-toggle')).not.toBeNull();
-    expect(el('machine-power-mount').querySelector('#machine-power-btn')).not.toBeNull();
-    expect(el('machine-boot-mount').querySelector('#machine-boot-envs-btn')).not.toBeNull();
     expect(el('machine-clock-toggle').getAttribute('aria-pressed')).toBe('true');
     expect(el('machine-clock-toggle').textContent).toBe('On');
     expect(el('machine-ssh-toggle').classList.contains('active')).toBe(true);
@@ -188,6 +184,19 @@ describe('This machine', () => {
     expect(errIn('machine-clock-mount').textContent).toBe('The machine did not take the change.');
   });
 
+  it('a page that only such a machine has is left for the Overview where Kiboto is a guest', async () => {
+    const hub = vi.fn();
+    document.body.innerHTML = `<button class="mgmt-sidebar-item" data-mgmt-target="management-hub-view"></button>
+      <button class="mgmt-sidebar-item active" data-machine-only data-not-here hidden></button>`;
+    document.querySelector('[data-mgmt-target]')?.addEventListener('click', hub);
+    state = new Error('no answer'); // not known: the page stays
+    await renderMachineCard();
+    expect(hub).not.toHaveBeenCalled();
+    state = { managed: false };
+    await renderMachineCard();
+    expect(hub).toHaveBeenCalledTimes(1);
+  });
+
   it('says how the bridge for virtual machines stands', () => {
     expect(bridgeStatus(null)).toContain('set up outside Kiboto');
     expect(bridgeStatus({ can: false })).toContain('set up outside Kiboto');
@@ -217,14 +226,12 @@ describe('This machine', () => {
     expect(errIn('machine-bridge-mount').textContent).toBe('The machine did not take the change.');
   });
 
-  it('puts the tools on Diagnostics as one list, and the boot copies on a page of their own', async () => {
+  it('puts the tools on Diagnostics as one list', async () => {
     await renderMachineCard();
     const details = /** @type {HTMLElement} */ (document.querySelector('#machine-diag-mount #machine-diag-details'));
     expect(details.tagName).toBe('DIV'); // the page is the diagnostics: the groups are open
     expect(details.querySelectorAll('[data-diag-tool]').length).toBe(24); // 23 tools + the space analyzer
     expect(details.querySelectorAll('details [data-diag-tool]').length).toBe(12); // For experts, folded
-    expect(document.querySelector('#machine-boot-envs-btn')?.closest('#machine-boot-mount')).not.toBeNull();
     expect(document.querySelector('#machine-services-btn')?.closest('#machine-diag-details')).toBeNull();
-    expect(document.querySelector('#machine-power-btn')?.closest('#machine-diag-details')).toBeNull();
   });
 });

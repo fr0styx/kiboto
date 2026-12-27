@@ -51,6 +51,9 @@ describe('firewall card (audit A13)', () => {
     const box = /** @type {HTMLElement} */ (document.getElementById('firewall-card'));
     expect(box.hidden).toBe(false);
     expect(box.querySelector('#fw-status')?.textContent).toContain('Off: anything that can reach this Kiboto');
+    // the page's head says Firewall already: seen once, still read out with the switch
+    expect(box.querySelector('#fw-title')?.classList.contains('sr-only')).toBe(true);
+    expect(box.querySelector('#fw-toggle')?.getAttribute('aria-labelledby')).toBe('fw-title fw-toggle');
     expect(box.querySelector('#fw-why')?.textContent).toContain('Kiboto runs in a container');
     expect(/** @type {HTMLButtonElement} */ (box.querySelector('#fw-toggle')).disabled).toBe(true);
     expect(box.querySelectorAll('fieldset[disabled]').length).toBe(1);

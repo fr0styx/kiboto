@@ -26,7 +26,10 @@ export const PAGE_LOADERS = {
     renderMachineCard();
     import('./server-zone.js').then((m) => m.renderServerZone()).catch(() => {});
   },
-  'mgmt-pane-sys-boot': () => renderMachineCard(),
+  'mgmt-pane-sys-boot': () => {
+    renderMachineCard();
+    import('./boot-copies.js').then((m) => m.renderBootCopies()).catch(() => {});
+  },
   // the four cheap verdict lines are read only when Diagnostics itself opens (setcv-d)
   'mgmt-pane-sys-diag': () =>
     renderMachineCard()
