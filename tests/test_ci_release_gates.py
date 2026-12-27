@@ -172,6 +172,7 @@ def test_changed_backend_lines_must_be_tested():
     assert "diff-cover coverage.xml" in run and "--fail-under=80" in run
     checkout = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout"))
     assert checkout["with"]["fetch-depth"] == 0
+    assert checkout["with"]["filter"] == "blob:none"  # all the history the check needs, without its files
     with open(os.path.join(root, "requirements-dev.txt"), encoding="utf-8") as f:
         assert "diff-cover==" in f.read()
 
@@ -188,10 +189,13 @@ def test_the_unit_suite_also_runs_on_the_python_kiboto_os_uses():
     assert "pip install --require-hashes -r requirements.lock" in steps
     assert "-m pytest" in steps and "continue-on-error" not in str(job)
     assert "unit-debian13" in jobs["publish"]["needs"] and "unit-debian13" in jobs["still-latest"]["needs"]
-    # a timing test among parallel workers fails by chance: it is timed alone, in the other job
+    # a timing test among parallel workers fails by chance: it is timed alone, once, after them
     assert "--deselect tests/test_rag_eval_baseline.py::test_search_stays_fast" in steps
-    other = "\n".join(str(step.get("run", "")) for step in jobs["lint-and-test"]["steps"])
-    assert "tests/test_rag_eval_baseline.py::test_search_stays_fast" in other
+    names = [step.get("name") for step in job["steps"]]
+    assert names.index("Search speed") > names.index("Run Pytest Shard with Coverage")
+    speed = job["steps"][names.index("Search speed")]
+    assert speed["if"] == "matrix.shard == 1" and "-p no:cov" in speed["run"]
+    assert speed["run"].endswith("tests/test_rag_eval_baseline.py::test_search_stays_fast")
 
 
 def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
