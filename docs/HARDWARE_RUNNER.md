@@ -5,14 +5,15 @@ Kiboto install runs five every night (`.github/workflows/hardware.yml`), in this
 
 1. **Budgets** (PERF-10, `scripts/hardware_budgets.py`): idle CPU, wakeups and processes started,
    for the whole app container (every process in its cgroup, sampled each second), the backend's
-   memory and what the AI servers hold when nobody chats, over a 5-minute soak. Connections from
-   the machine itself (the healthcheck) don't count as someone using the app. Pull requests get
+   memory and what the AI servers the app uses hold when nobody chats, over a 5-minute soak.
+   Connections from the machine itself (the healthcheck, a probe or a front-panel display that
+   comes through Docker's port proxy) don't count as someone using the app. Pull requests get
    a shorter version in CI: one idle minute of a freshly started backend, where starting more
    than 10 processes a minute fails the run.
 2. **Spin-down** (PERF-2, `scripts/hardware_spindown.py`): for 30 minutes, whether a spinning disk
    that has been idle long enough to sleep sees I/O while the Kiboto backend does storage I/O.
    It only reads kernel counters (`/proc/diskstats`, `/sys/block/*/queue/rotational`, the
-   backend's `/proc/<pid>/io`); it never sends a command to a drive, so it can't wake one or put
+   `io.stat` of the app container's cgroup); it never sends a command to a drive, so it can't wake one or put
    one to sleep. "No I/O" stands in for "asleep", since the spin state can't be read without
    asking the drive.
 3. **Vector index** (AI-18, `scripts/vector_bench.py`): search time (p95) and recall of the vector
@@ -96,7 +97,7 @@ needs to verify that each issue exists and supports the recorded results.
 - The runner joins the app's private Docker network (`kiboto_default`) so the AI eval
   can reach the model servers, which have no published ports and no sign-in; that is also why
   only code from `main` may run there.
-- The runner container sees the host's `/proc` read-only, a results folder and the graphics
+- The runner container sees the host's `/proc` and cgroup folder read-only, a results folder and the graphics
   chip's render node (`/dev/dri/renderD128`, with that node's group added). It has no Docker socket, no
   host network, no access to your files, no sudo and no capabilities. The chip check downloads
   Kiboto's public image anonymously; it sends nothing about the machine.
@@ -114,7 +115,7 @@ needs to verify that each issue exists and supports the recorded results.
 ```bash
 docker run -d --name kiboto-hw-runner --restart unless-stopped --hostname kiboto-hw \
   -e RUNNER_TOKEN=<token> -e HOST_PROC=/host/proc -e HW_RESULTS_DIR=/results \
-  -v /proc:/host/proc:ro \
+  -v /proc:/host/proc:ro -v /sys/fs/cgroup:/host/cgroup:ro \
   -v /mnt/user/appdata/kiboto-hw-runner/state:/home/runner/state \
   -v /mnt/user/appdata/kiboto-hw-runner/results:/results \
   --device /dev/dri/renderD128 --group-add <the render node's group id> \
@@ -140,6 +141,19 @@ app's `/api/metrics` as the runner reaches it) and `HW_METRICS_TOKEN` (an API to
 monitoring rights) in the runner's environment. Without them the runner lists processes four
 times a second, which misses the shortest ones; the results file says which was used
 (`spawns_counted`). A budget is skipped while someone has the app open from another machine.
+
+The model servers' memory counts the servers the app uses, found by the host names it reaches
+them by (`HW_AI_SERVERS`, default `kiboto-ovms,kiboto-ollama`); other programs' model servers on
+the same machine are left out. When none of the names resolves, every model server on the
+machine counts and the results file says `"ai_scope": "machine"`. A client that Docker's port
+proxy relays is counted on the published port in the host's namespace (`HW_PUBLISHED_PORT`,
+default the app's port, `HW_APP_PORT`).
+
+The spin-down watch reads the app container's storage I/O from the host's cgroup folder,
+mounted read-only at `/host/cgroup` (`HW_HOST_CGROUP`). The backend's own `/proc/<pid>/io`
+can't stand in for it: the kernel lets only the process's own user, with at least its
+capabilities, read that file, and the runner has neither. Without the mount the watch reports
+`SKIP spindown (Kiboto's I/O counters are unreadable ...)`.
 
 ## When the runner falls behind
 

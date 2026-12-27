@@ -6,6 +6,13 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import hardware_budgets as hb  # noqa: E402
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_name_lookups(monkeypatch):
+    """measure() looks up the model servers' names; these tests stay off the network."""
+    monkeypatch.setattr(hb, "AI_SERVERS", ())
 
 
 def _proc(root, pid, cmd, ticks, switches, rss_kb):
@@ -50,6 +57,7 @@ def test_measures_and_judges(tmp_path, monkeypatch, capsys):
         "spawns_counted": False,
         "backend-memory": 180.0,
         "ai-memory": 3072.0,
+        "ai_scope": "machine",
     }
     ok = hb.verdicts(values)
     assert ok == {"idle-cpu": True, "wakeups": True, "spawns": True, "backend-memory": True, "ai-memory": False}

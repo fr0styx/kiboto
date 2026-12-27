@@ -26,7 +26,7 @@ def test_runner_requires_idle_samples(tmp_path, monkeypatch, viewers):
 )
 def test_missing_spin_data_is_not_a_pass(tmp_path, monkeypatch, disks, pid, end, counter, capsys):
     samples = [(0, {"d": 1}, 0), (30, end, counter)]
-    monkeypatch.setattr(spin, "measure", lambda *args: (disks, pid, samples))
+    monkeypatch.setattr(spin, "measure", lambda *args: (disks, pid, samples, {"source": "cgroup", "restarted": False}))
     args = ["--results", str(tmp_path)]
     assert spin.main(args) == 0
     assert spin.main([*args, "--require-sample"]) == 2
@@ -42,7 +42,7 @@ def test_unreadable_backend_rss_is_not_a_zero_memory_pass(tmp_path, monkeypatch,
 
 def test_complete_samples_save_results(tmp_path, monkeypatch):
     sample = [(0, {"d": 1}, 10), (30, {"d": 1}, 10)]
-    monkeypatch.setattr(spin, "measure", lambda *args: (["d"], "5", sample))
+    monkeypatch.setattr(spin, "measure", lambda *args: (["d"], "5", sample, {"source": "cgroup", "restarted": False}))
     assert spin.main(["--require-sample", "--results", str(tmp_path)]) == 0
     assert list((tmp_path / "spindown").glob("*.json"))
 
@@ -64,7 +64,7 @@ def test_no_pass_without_continuous_backend_samples(tmp_path, monkeypatch, missi
         if missing == "interrupted":
             stat.write_text("" if elapsed == 1 else contents)
 
-    values = budgets.measure(2, str(tmp_path), tick, lambda: elapsed, interval=1, spawn_count=lambda: 0)
+    values = budgets.measure(2, str(tmp_path), tick, lambda: elapsed, interval=1, spawn_count=lambda: 0, ai_servers=())
     assert not values["backend_sampled"]
     assert all(budgets.verdicts(values)[name] is None for name in budgets.BACKEND_BUDGETS)
     monkeypatch.setattr(budgets, "measure", lambda *a, **kw: values)

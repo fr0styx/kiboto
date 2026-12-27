@@ -20,7 +20,16 @@ alone, so they stay a warning.
 
 With --pid and --scope tree it measures one process and its children instead (the PR-time idle
 minute in CI, where the job's cgroup holds the runner too). Connections from the machine itself
-(127.0.0.1, ::1: the healthcheck, a local probe) don't count as someone using the app.
+don't count as someone using the app: loopback (the healthcheck, a local probe) and the machine's
+own addresses, which is where a program on the machine comes from through Docker's port proxy or
+a bridge (read from the host's network namespace, pid 1). A client from another machine that
+Docker's proxy relays is counted where it arrived, on the published port (HW_PUBLISHED_PORT,
+default the app's port) in the host's namespace.
+
+ai-memory counts the model servers the app uses (HW_AI_SERVERS, the host names the app reaches
+them by: a server process counts when one of its own addresses is what such a name resolves to),
+not other programs' model servers on the same machine. When no name resolves, every chat-model
+server on the machine counts and the results say so ("ai_scope": "machine").
 
 The public log says only PASS or FAIL per budget (the repository's Actions logs are public and
 must not carry numbers from a private server). The numbers go to --results/<date>.json on the
@@ -29,8 +38,10 @@ Failed budgets are reported as warnings; with --strict the exit code is 1 (a har
 """
 
 import argparse
+import ipaddress
 import json
 import os
+import socket
 import sys
 import time
 
@@ -45,9 +56,12 @@ BUDGETS = {
 }
 CHAT_SERVERS = ("ovms", "ollama", "llama-server", "vllm")
 APP_PORT = int(os.environ.get("HW_APP_PORT", "8082"))
+PUBLISHED_PORT = int(os.environ.get("HW_PUBLISHED_PORT", str(APP_PORT)))
+AI_SERVERS = tuple(
+    n.strip() for n in os.environ.get("HW_AI_SERVERS", "kiboto-ovms,kiboto-ollama").split(",") if n.strip()
+)
 IDLE_BUDGETS = ("idle-cpu", "wakeups", "spawns")  # only meaningful with nobody using the app
 BACKEND_BUDGETS = ("idle-cpu", "wakeups", "spawns", "backend-memory")  # meaningless if the backend restarted
-LOOPBACK = ("0100007F", "0000000000000000FFFF00000100007F", "00000000000000000000000001000000")
 
 
 def _read(path):
@@ -159,25 +173,98 @@ def rss_mb(pid, proc=HOST_PROC):
     return 0.0
 
 
-def chat_server_mb(procs, proc=HOST_PROC):
+def _address(hexaddr):
+    """An address as /proc/net/tcp writes it (32-bit words in host order); an IPv4 address
+    mapped into IPv6 comes back as IPv4. None when it can't be read."""
+    try:
+        raw = bytes.fromhex(hexaddr)
+        if len(raw) == 4:
+            return ipaddress.IPv4Address(raw[::-1])
+        if len(raw) == 16:
+            ip = ipaddress.IPv6Address(b"".join(raw[i : i + 4][::-1] for i in range(0, 16, 4)))
+            return ip.ipv4_mapped or ip
+    except ValueError:
+        pass
+    return None
+
+
+def own_addresses(pid, proc=HOST_PROC):
+    """The addresses of a process's network namespace (its interfaces), from fib_trie and
+    if_inet6. For pid 1 of the host's /proc: the machine's own addresses."""
+    out = set()
+    net = os.path.join(proc, str(pid), "net")
+    addr = None
+    for line in _read(os.path.join(net, "fib_trie")).splitlines():
+        text = line.strip()
+        if text.startswith(("|--", "+--")):
+            addr = text[3:].split()[0] if text.startswith("|--") else None
+        elif addr and text.endswith("host LOCAL"):
+            try:
+                out.add(ipaddress.ip_address(addr))
+            except ValueError:
+                pass
+    for line in _read(os.path.join(net, "if_inet6")).splitlines():
+        parts = line.split()
+        try:
+            out.add(ipaddress.IPv6Address(int(parts[0], 16)))
+        except (IndexError, ValueError):
+            continue
+    return out
+
+
+def resolved(names, resolve=None):
+    """The addresses these host names resolve to (names that don't resolve are left out)."""
+    resolve = resolve or (lambda name: {info[4][0] for info in socket.getaddrinfo(name, None)})
+    out = set()
+    for name in names:
+        try:
+            out |= {ipaddress.ip_address(a.split("%", 1)[0]) for a in resolve(name)}
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def chat_server_mb(procs, proc=HOST_PROC, servers=None):
+    """Memory of the chat-model servers: those at `servers` (addresses) when given, else all."""
     total = 0.0
     for pid, cmd in procs:
         exe = cmd.split()[0].rsplit("/", 1)[-1]
         if any(name in exe for name in CHAT_SERVERS):
+            if servers is not None and not servers & own_addresses(pid, proc):
+                continue  # another program's model server on the same machine
             total += rss_mb(pid, proc)
     return round(total, 1)
 
 
-def viewers(pid, proc=HOST_PROC, port=APP_PORT):
-    """Open connections to the app's web port from another machine, seen from its own network
-    namespace. Loopback ones (the healthcheck, a local probe) are not someone using the app."""
-    n = 0
+def _established(net, port):
+    """(remote address, socket inode) of the established connections to `port` in /proc/.../net."""
     for name in ("tcp", "tcp6"):
-        for line in _read(os.path.join(proc, pid, "net", name)).splitlines()[1:]:
+        for line in _read(os.path.join(net, name)).splitlines()[1:]:
             parts = line.split()
             if len(parts) > 3 and parts[3] == "01" and int(parts[1].rsplit(":", 1)[1], 16) == port:
-                if parts[2].rsplit(":", 1)[0].upper() not in LOOPBACK:
-                    n += 1
+                remote = _address(parts[2].rsplit(":", 1)[0])
+                if remote is not None:
+                    yield remote, parts[9] if len(parts) > 9 else None
+
+
+def viewers(pid, proc=HOST_PROC, port=APP_PORT, published=PUBLISHED_PORT):
+    """Open connections to the app's web port from another machine. Seen from the app's own
+    network namespace, a connection from loopback or from one of the machine's own addresses
+    (Docker's port proxy, a bridge gateway: a program on the machine itself, like a probe or a
+    front-panel display) is not someone using the app; a client from another machine that the
+    proxy relays is counted where it arrived, in the host's namespace."""
+    own = own_addresses(1, proc)
+    sockets = set()  # inodes: the app may share the host's namespace, so the same socket shows twice
+    n = 0
+    for net, listen in ((os.path.join(proc, str(pid), "net"), port), (os.path.join(proc, "1", "net"), published)):
+        for remote, inode in _established(net, listen):
+            if remote.is_loopback or remote in own or (inode is not None and inode in sockets):
+                continue
+            if inode is not None:
+                sockets.add(inode)
+            n += 1
+        if str(pid) == "1":
+            break
     return n
 
 
@@ -229,8 +316,10 @@ def measure(
     scope="cgroup",
     interval=0.25,
     spawn_count=None,
+    ai_servers=None,
 ):
     procs = processes(proc)
+    servers = resolved(AI_SERVERS if ai_servers is None else ai_servers) or None
     pid = pid or backend_pid(procs, proc)
     if not pid:
         raise SystemExit("the Kiboto backend is not running on this machine")
@@ -295,7 +384,8 @@ def measure(
         "spawns": round(spawned / elapsed * 60, 1),
         "spawns_counted": counted,
         "backend-memory": round(rss_mb(pid, proc), 1),
-        "ai-memory": chat_server_mb(processes(proc), proc),
+        "ai-memory": chat_server_mb(processes(proc), proc, servers),
+        "ai_scope": "machine" if servers is None else "named",
     }
 
 
