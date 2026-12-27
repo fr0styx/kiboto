@@ -1272,7 +1272,7 @@
     display: none !important;
   }
 
-  #top-toast-container {
+  body:not(.phone-shell) #top-toast-container {
     top: auto !important;
     bottom: 66px !important;
     left: 50% !important;
@@ -1282,8 +1282,8 @@
     z-index: var(--z-toast, 200000) !important;
   }
 
-  #top-toast-container .top-toast-item,
-  #top-toast-container #top-notification-toast {
+  body:not(.phone-shell) #top-toast-container .top-toast-item,
+  body:not(.phone-shell) #top-toast-container #top-notification-toast {
     min-width: 0 !important;
     width: 100% !important;
     max-width: 100% !important;

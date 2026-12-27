@@ -376,6 +376,13 @@ function openNotebooksSheet() {
 function openNoteMoreSheet() {
   if (!_draft) return;
   const canEdit = Boolean(_draft.can_edit);
+  const canCreate = Boolean(targetCreateNotebook());
+  const lockedNote = Boolean(_draft.locked);
+  /** @param {string} act */
+  const clickToolbarAct = (act) => {
+    const win = document.getElementById(WIN_ID);
+    /** @type {HTMLElement | null} */ (win?.querySelector(`[data-nt-act="${act}"]`))?.click();
+  };
   const items = [
     {
       id: 'nt-outline',
@@ -386,35 +393,71 @@ function openNoteMoreSheet() {
         renderDetail();
       },
     },
-    {
-      id: 'nt-links',
-      label: t('nt.links_title', 'Links & Backlinks'),
-      iconHref: '#i-globe',
-      onClick: () => {
-        const win = document.getElementById(WIN_ID);
-        /** @type {HTMLElement | null} */ (win?.querySelector('[data-nt-act="toggle-links"]'))?.click();
-      },
-    },
-    {
-      id: 'nt-history',
-      label: t('nt.history', 'Revision history'),
-      iconHref: '#i-clock',
-      onClick: () => {
-        const win = document.getElementById(WIN_ID);
-        /** @type {HTMLElement | null} */ (win?.querySelector('[data-nt-act="toggle-history"]'))?.click();
-      },
-    },
-    {
-      id: 'nt-focus',
-      label: _focusMode ? t('nt.focus_exit', 'Exit focus (Esc)') : t('nt.focus_mode', 'Focus'),
-      iconHref: '#i-screen',
-      onClick: () => {
-        _focusMode = !_focusMode;
-        syncChromeFromState();
-        syncPhoneHeader();
-      },
-    },
   ];
+  if (!lockedNote) {
+    items.push(
+      {
+        id: 'nt-links',
+        label: t('nt.links_title', 'Links & Backlinks'),
+        iconHref: '#i-globe',
+        onClick: () => clickToolbarAct('toggle-links'),
+      },
+      {
+        id: 'nt-history',
+        label: t('nt.history', 'Revision history'),
+        iconHref: '#i-clock',
+        onClick: () => clickToolbarAct('toggle-history'),
+      }
+    );
+  }
+  items.push({
+    id: 'nt-focus',
+    label: _focusMode ? t('nt.focus_exit', 'Exit focus (Esc)') : t('nt.focus_mode', 'Focus'),
+    iconHref: '#i-screen',
+    onClick: () => {
+      _focusMode = !_focusMode;
+      syncChromeFromState();
+      syncPhoneHeader();
+    },
+  });
+  if (!lockedNote && canCreate) {
+    items.push({
+      id: 'nt-duplicate',
+      label: t('nt.duplicate', 'Duplicate'),
+      iconHref: '#i-notes',
+      onClick: () => clickToolbarAct('duplicate-note'),
+    });
+  }
+  items.push({
+    id: 'nt-export-md',
+    label: t('nt.export_md', 'Export as .md'),
+    iconHref: '/zi-sprite.svg#zi-download',
+    onClick: () => clickToolbarAct('export-md'),
+  });
+  if (!lockedNote) {
+    items.push({
+      id: 'nt-save-tpl',
+      label: t('nt.tpl_save', 'Save as template'),
+      iconHref: '#i-notes',
+      onClick: () => clickToolbarAct('open-save-tpl'),
+    });
+    if (canEdit) {
+      items.push({
+        id: 'nt-mirror',
+        label: t('nt.mirror_settings', 'Markdown folder mirror'),
+        iconHref: '/zi-sprite.svg#zi-folder',
+        onClick: () => clickToolbarAct('open-note-mirror'),
+      });
+      if (canOpen('docs', currentUser())) {
+        items.push({
+          id: 'nt-export-docs',
+          label: t('nt.export_to_docs', 'Export to Docs'),
+          iconHref: '#i-notes',
+          onClick: () => clickToolbarAct('export-to-docs'),
+        });
+      }
+    }
+  }
   if (canEdit) {
     items.push({
       id: 'nt-pin',
@@ -453,6 +496,11 @@ function openNoteMoreSheet() {
   });
 }
 
+const MORE_ICON_HTML =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+const CHECK_SQUARE_ICON_HTML =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m9 12 2 2 4-4"/></svg>';
+
 function syncPhoneHeader() {
   const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
   const win = document.getElementById(WIN_ID);
@@ -479,7 +527,7 @@ function syncPhoneHeader() {
       actions: [
         {
           id: 'nt-more',
-          iconHref: '#i-sliders',
+          iconHtml: MORE_ICON_HTML,
           ariaLabel: t('nt.more_actions', 'More actions'),
           onClick: () => openNoteMoreSheet(),
         },
@@ -3879,11 +3927,15 @@ function renderDetail() {
           showEditor && canEdit
             ? html`<div class="nt-kbd-bar" role="toolbar" aria-label="${t('nt.fmt_bar', 'Formatting')}">
                 <button type="button" class="nt-kbd-key" data-nt-fmt="heading" title="${t('nt.fmt_heading', 'Heading')}" aria-label="${t('nt.fmt_heading', 'Heading')}">#</button>
-                <button type="button" class="nt-kbd-key" data-nt-act="add-check" title="${t('nt.insert_checklist', 'Insert checklist item')}" aria-label="${t('nt.insert_checklist', 'Insert checklist item')}">☑</button>
-                <button type="button" class="nt-kbd-key" data-nt-fmt="bullet" title="${t('nt.fmt_bar', 'Formatting')}" aria-label="${t('nt.fmt_bar', 'Formatting')}">• —</button>
+                <button type="button" class="nt-kbd-key" data-nt-fmt="bold" title="${t('nt.fmt_bold', 'Bold')}" aria-label="${t('nt.fmt_bold', 'Bold')}">B</button>
+                <button type="button" class="nt-kbd-key" data-nt-fmt="italic" title="${t('nt.fmt_italic', 'Italic')}" aria-label="${t('nt.fmt_italic', 'Italic')}">I</button>
+                <button type="button" class="nt-kbd-key" data-nt-act="add-check" title="${t('nt.insert_checklist', 'Insert checklist item')}" aria-label="${t('nt.insert_checklist', 'Insert checklist item')}">${raw(CHECK_SQUARE_ICON_HTML)}</button>
+                <button type="button" class="nt-kbd-key" data-nt-fmt="bullet" title="${t('nt.kbd_list', 'List')}" aria-label="${t('nt.kbd_list', 'List')}">${t('nt.kbd_list', 'List')}</button>
+                <button type="button" class="nt-kbd-key" data-nt-fmt="link" title="${t('nt.fmt_link', 'Link')}" aria-label="${t('nt.fmt_link', 'Link')}">${t('nt.fmt_link', 'Link')}</button>
                 <button type="button" class="nt-kbd-key" data-nt-fmt="wikilink" title="${t('nt.links_title', 'Links & Backlinks')}" aria-label="${t('nt.links_title', 'Links & Backlinks')}">[[ ]]</button>
                 <button type="button" class="nt-kbd-key" data-nt-fmt="code" title="${t('nt.fmt_code', 'Code')}" aria-label="${t('nt.fmt_code', 'Code')}">&lt;/&gt;</button>
-                <button type="button" class="nt-kbd-key" data-nt-kbd="undo" title="${t('nt.restore_rev', 'Restore this revision')}" aria-label="${t('nt.restore_rev', 'Restore this revision')}">↩</button>
+                <button type="button" class="nt-kbd-key" data-nt-fmt="table" title="${t('nt.fmt_table', 'Table')}" aria-label="${t('nt.fmt_table', 'Table')}">${t('nt.fmt_table', 'Table')}</button>
+                <button type="button" class="nt-kbd-key" data-nt-kbd="undo" title="${t('nt.kbd_undo', 'Undo')}" aria-label="${t('nt.kbd_undo', 'Undo')}">${t('nt.kbd_undo', 'Undo')}</button>
                 <button type="button" class="nt-kbd-key${_focusMode ? ' is-active' : ''}" data-nt-act="toggle-focus" aria-pressed="${_focusMode ? 'true' : 'false'}" title="${t('nt.focus_mode', 'Focus')}">${t('nt.focus_mode', 'Focus')}</button>
               </div>`
             : ''

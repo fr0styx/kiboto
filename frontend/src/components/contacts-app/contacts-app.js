@@ -779,6 +779,9 @@ function openContactDetailSheet(c) {
   });
 }
 
+const MORE_ICON_HTML =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+
 function syncPhoneHeader() {
   const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
   const win = document.getElementById(WIN_ID);
@@ -811,7 +814,7 @@ function syncPhoneHeader() {
           ? [
               {
                 id: 'ct-detail-more',
-                iconHref: '#i-sliders',
+                iconHtml: MORE_ICON_HTML,
                 ariaLabel: t('ct.more', 'More'),
                 onClick: () => openContactDetailSheet(sel),
               },
@@ -832,7 +835,7 @@ function syncPhoneHeader() {
   }
   actions.push({
     id: 'ct-more',
-    iconHref: '#i-sliders',
+    iconHtml: MORE_ICON_HTML,
     ariaLabel: t('ct.more', 'More'),
     onClick: () => openContactsMoreSheet(),
   });

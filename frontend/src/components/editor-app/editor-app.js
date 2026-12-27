@@ -554,6 +554,9 @@ function openEditorTabsSheet() {
   });
 }
 
+const MORE_ICON_HTML =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+
 function openEditorMoreSheet() {
   const tab = activeTab();
   const win = document.getElementById(WIN_ID);
@@ -659,7 +662,7 @@ function syncPhoneHeader() {
       },
       {
         id: 'ed-more',
-        iconHref: '#i-sliders',
+        iconHtml: MORE_ICON_HTML,
         ariaLabel: t('ed.inspector', 'Inspector'),
         onClick: () => openEditorMoreSheet(),
       },
@@ -833,7 +836,7 @@ function ensureWindow() {
             <div class="ed-kbd-bar" id="ed-kbd-bar" role="toolbar" aria-label="${t('ed.title', 'Editor')}">
               <button type="button" class="ed-kbd-key" data-ed-kbd="left" aria-label="${t('ed.prev', 'Previous')}">←</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd="right" aria-label="${t('ed.next', 'Next')}">→</button>
-              <button type="button" class="ed-kbd-key" data-ed-kbd="tab" aria-label="${t('ed.sc_indent', 'Indent')}">⇥</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="tab" title="${t('ed.kbd_tab', 'Tab')}" aria-label="${t('ed.kbd_tab', 'Tab')}">${t('ed.kbd_tab', 'Tab')}</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd=":">:</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd='"'>&quot;</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd="{}">{ }</button>
@@ -841,7 +844,7 @@ function ensureWindow() {
               <button type="button" class="ed-kbd-key" data-ed-kbd="/">/</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd="-">-</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd="=">=</button>
-              <button type="button" class="ed-kbd-key" data-ed-kbd="undo" aria-label="${t('ed.revert', 'Revert')}">↩</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="undo" title="${t('ed.kbd_undo', 'Undo')}" aria-label="${t('ed.kbd_undo', 'Undo')}">${t('ed.kbd_undo', 'Undo')}</button>
             </div>
           </div>
           <aside class="ed-inspector" id="ed-inspector" aria-label="${t('ed.file_details', 'File details')}"></aside>
