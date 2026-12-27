@@ -35,7 +35,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
-from backend.services import lcd_looks
+from backend.services import collector_pace, lcd_looks
 from backend.services.front_screen import PAGES as PAGE_IDS
 from backend.services.lcd_looks import Item, Scene, font
 from backend.services.lcd_looks import ink as _ink
@@ -1268,23 +1268,47 @@ def _note_parts(state: Any, stats: dict, page: int) -> int:
         return int(lcd.part) % n
 
 
-def run_loop(fb: Any, max_wait_s: float, screen_off, state) -> None:
+# An idle box (hwidle-1): numbers that only moved (a CPU percent, a network rate) are drawn at most this
+# often; everything else (a page or part that turns, the minute, a warning, a status, a setting) at once
+VALUES_IDLE_S = 10.0
+
+
+def _without_numbers(v: Any) -> Any:
+    """The readings with every number blanked: what is left changes when the screen says something else."""
+    if isinstance(v, dict):
+        return {str(k): _without_numbers(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_without_numbers(x) for x in v]
+    return 0 if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+
+
+def _at_once_key(stats: dict, page: int, part: int) -> tuple:
+    """What the screen must show as soon as it changes."""
+    settings = [repr(stats.get(k)) for k in ("layout", "client_preferences")]  # their numbers are choices
+    said = repr(sorted(_without_numbers(stats).items()))
+    return (page, part, time.strftime("%Y%m%d%H%M"), *settings, said)
+
+
+def run_loop(fb: Any, max_wait_s: float, screen_off, state, clock=time.monotonic) -> None:
     """
     Draws frames until shutdown. The loop sleeps on the LCD's own wake-up event
     (state.lcd_wake), set by each new stats sample, a page change, a button press, an
     alert or a theme change, and otherwise wakes when the clock's minute turns (at most
-    max_wait_s apart). A frame is written only when it differs from the last one.
+    max_wait_s apart). A frame is written only when it differs from the last one. On an
+    idle box, readings that only moved are drawn at most every VALUES_IDLE_S (hwidle-1).
     """
     wake = getattr(state, "lcd_wake", None) or state.ui_wake
     prev = None
     prev_key = None
+    prev_at_once = None
+    drawn_at = 0.0
     blanked = False
     while not state.shutting_down:
         blanked = screen_off(fb, blanked)
         state.lcd_blanked = blanked  # the stats loop then stops waking it every sample (PERF-20)
         if blanked:
             prev = None
-            prev_key = None
+            prev_key = prev_at_once = None  # lit again: drawn at once
             # a button press, a page change or an alert sets the wake event; the blanking schedule
             # changes on the minute (PERF-16, not a poll every second)
             if wake.wait(min(max_wait_s, seconds_to_next_minute())):
@@ -1296,13 +1320,20 @@ def run_loop(fb: Any, max_wait_s: float, screen_off, state) -> None:
         part = _note_parts(state, stats, page)
         # the same values on the same page in the same minute draw the same frame: skip the render
         # (PERF-16); the minute is part of it for the clock
-        key = (page, part, time.strftime("%Y%m%d%H%M"), repr(sorted(stats.items(), key=lambda kv: str(kv[0]))))
-        if key != prev_key:
+        at_once = _at_once_key(stats, page, part)
+        key = (at_once, repr(sorted(stats.items(), key=lambda kv: str(kv[0]))))
+        now = clock()
+        if key != prev_key and (
+            at_once != prev_at_once or collector_pace.busy(stats) or now - drawn_at >= VALUES_IDLE_S
+        ):
             frame = to_framebuffer(render_frame(stats, page, part=part))
             raw = frame.tobytes()
             if raw != prev:
                 fb.write_image(frame)
                 prev = raw
-            prev_key = key
-        if wake.wait(min(max_wait_s, seconds_to_next_minute())):
+            prev_key, prev_at_once, drawn_at = key, at_once, now
+        timeout = min(max_wait_s, seconds_to_next_minute())
+        if key != prev_key:  # moved readings wait for their turn
+            timeout = min(timeout, max(0.05, VALUES_IDLE_S - (now - drawn_at)))
+        if wake.wait(timeout):
             wake.clear()

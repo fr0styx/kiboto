@@ -47,6 +47,7 @@ from backend.hardware.network import read_ip
 from backend.hardware.storage import detect_chassis_model
 from backend.ignored_errors import ignored
 from backend.logging_config import correlation_id_ctx, correlation_id_from, setup_structured_logging
+from backend.quiet_server import QuietServer
 from backend.services.backup_engine import stop_backup_scheduler
 from backend.services.broadcaster import broadcaster
 from backend.services.button_listener import button_listener_daemon
@@ -1632,7 +1633,7 @@ def machines_on_exit() -> None:
     _MACHINES_ON_EXIT.start()
 
 
-class ZettServer(uvicorn.Server):
+class ZettServer(QuietServer):
     """Engage the fan failsafe as soon as a stop signal arrives.
 
     uvicorn runs the lifespan shutdown only after open connections drain; the

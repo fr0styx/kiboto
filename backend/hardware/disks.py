@@ -683,20 +683,24 @@ def _handle_smart_failure(dev_name: str, now: float):
     Z_STATE.smart.set_reading(dev_name, temp, health)
 
 
+def _no_smart(dev_name: str) -> bool:
+    """A removable disk (a USB stick, a card) or a virtual machine's: no SMART, never asleep."""
+    try:
+        with open(os.path.join(HOST_SYS, "block", dev_name, "removable")) as f:
+            if f.read().strip() == "1":
+                return True
+    except (OSError, ValueError):
+        ignored("backend.hardware.disks._no_smart")
+    return virtual_disk(dev_name, HOST_SYS)
+
+
 def poll_disk_smart(dev_name: str, is_nvme: bool):
     """Executes smartctl for a single disk in background and updates cached SMART data."""
     now = time.time()
     dev = _resolve_dev_path(dev_name)
     dtype = _get_smart_device_type(dev_name, is_nvme)
 
-    is_removable = False
-    try:
-        with open(os.path.join(HOST_SYS, "block", dev_name, "removable")) as f:
-            is_removable = f.read().strip() == "1"
-    except Exception:
-        ignored("backend.hardware.disks.poll_disk_smart")
-
-    if is_removable or virtual_disk(dev_name, HOST_SYS):  # a virtual machine's disk: no SMART, never asleep
+    if _no_smart(dev_name):
         Z_STATE.smart.set_reading(dev_name, None, "ok")
         return
 
@@ -849,6 +853,10 @@ def poll_all_disks_smart(force: bool = False):
         if role == "os" and not show_os:
             continue
         is_nvme = dev_name.startswith("nvme")
+        # Known to have nothing to read, and still so: not queued on the pool every 10 s (hwidle-1). Asked
+        # again each time, so a real disk that takes over the name is read on this very tick.
+        if not force and Z_STATE.cached_smart_data.get(dev_name) == (None, "ok") and _no_smart(dev_name):
+            continue
         poll_interval = SMART_POLL_INTERVAL_NVME if is_nvme else _hdd_interval(dev_name, now)
         last_scan = Z_STATE.last_smart_scan.get(dev_name, 0.0)
         if force or (now - last_scan) >= poll_interval or dev_name not in Z_STATE.cached_smart_data:
@@ -872,6 +880,33 @@ def _verdict_words(v: dict | None) -> dict[str, Any]:
     v = v or {}
     key = v.get("label_key") or drive_health.label_key_for(str(v.get("verdict") or ""), str(v.get("kind") or ""))
     return {"health_label": key, "health_score": v.get("score")}
+
+
+READING_GRACE_SECS = 180.0
+
+
+def reading_overdue(dev_name: str, now: float) -> bool:
+    """Whether the drive's last temperature no longer counts. It counts until the drive's next read is
+    overdue by 3 minutes: an idle spinning disk is read every 30 minutes, and dropping its reading
+    after 3 left it without one."""
+    from backend import config as _cfg
+
+    age = now - Z_STATE.cached_smart_time.get(dev_name, 0.0)
+    if age <= min(SMART_POLL_INTERVAL_NVME, SMART_POLL_INTERVAL_HDD, _cfg.SMART_IDLE_POLL) + READING_GRACE_SECS:
+        return False  # young for any drive: no need to work out how often this one is read
+    read_every = SMART_POLL_INTERVAL_NVME if dev_name.startswith("nvme") else _hdd_interval(dev_name, now)
+    return age > read_every + READING_GRACE_SECS
+
+
+def kept_readings(now: float | None = None) -> dict[str, tuple[Any, str]]:
+    """{drive: (temperature or None, health or "standby")} from what the drive poller keeps; no drive is
+    asked. None: an awake drive without a reading, or with one too old to count."""
+    now = time.time() if now is None else now
+    out: dict[str, tuple[Any, str]] = {}
+    for dev, (temp, health) in list(Z_STATE.cached_smart_data.items()):
+        gone = health != "standby" and temp is not None and reading_overdue(dev, now)
+        out[dev] = (None if gone else temp, health)
+    return out
 
 
 def read_disk_temps_and_io(allow_sync_poll: bool = False):
@@ -935,11 +970,7 @@ def read_disk_temps_and_io(allow_sync_poll: bool = False):
             poll_disk_smart(dev_name, is_nvme)
 
         prev_t, prev_h = Z_STATE.cached_smart_data.get(dev_name, (None, "ok"))
-        last_ok = Z_STATE.cached_smart_time.get(dev_name, 0.0)
-        # a reading counts until the disk's next read is overdue by 3 minutes: an idle spinning
-        # disk is read every 30 minutes, and dropping its reading after 3 left it without one
-        read_every = SMART_POLL_INTERVAL_NVME if is_nvme else _hdd_interval(dev_name, now)
-        if prev_t is not None and (now - last_ok) > read_every + 180.0 and prev_h != "standby":
+        if prev_t is not None and prev_h != "standby" and reading_overdue(dev_name, now):
             temp = None
             health = "unknown"
         else:

@@ -305,6 +305,8 @@ class Front:
         """Binds the port first, so a port in use is an error here, not in the thread."""
         import uvicorn
 
+        from backend.quiet_server import QuietServer
+
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
@@ -316,7 +318,7 @@ class Front:
         config = uvicorn.Config(
             front_app(internal, gate), log_level="warning", access_log=False, lifespan="off", proxy_headers=False
         )
-        self._server = uvicorn.Server(config)
+        self._server = QuietServer(config)  # wakes once a second when idle (hwidle-1)
         self._thread = threading.Thread(
             target=self._server.run, kwargs={"sockets": [sock]}, daemon=True, name="webdav-front"
         )

@@ -27,6 +27,7 @@ def start(app: Any = None, *, enabled: bool = False, cert: str = "", key: str = 
     import uvicorn
 
     from backend.config import SETTINGS
+    from backend.quiet_server import QuietServer
 
     global _server, _thread, _app
     with _lock:
@@ -46,7 +47,7 @@ def start(app: Any = None, *, enabled: bool = False, cert: str = "", key: str = 
             server_header=False,
             proxy_headers=False,
         )
-        _server = uvicorn.Server(cfg)
+        _server = QuietServer(cfg)  # wakes once a second when idle (hwidle-1)
         _thread = threading.Thread(target=_server.run, name="HTTPS", daemon=True)
         _thread.start()
         logger.info("HTTPS listener on :%s for %s", SETTINGS.https_port, label)

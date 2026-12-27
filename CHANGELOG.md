@@ -12,6 +12,14 @@ Kiboto - Release Changelog
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
+#### Changes
+
+Kiboto wakes up less while nobody uses it: its web servers look once a second instead of ten times, the hardware readings do a full round every 10 seconds while temperatures hold steady (still within 2 seconds when one rises, a sensor stops answering or a setting changes), and the front screen redraws numbers that only moved at most every 10 seconds on a quiet box.
+
+#### Fixes
+
+Virtual and removable disks were queued for a drive check every 10 seconds although they have none; they are now skipped until a real disk takes their place.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

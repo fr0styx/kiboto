@@ -89,8 +89,10 @@ class WakeEvent(threading.Event):
     def __init__(self, *followers: threading.Event) -> None:
         super().__init__()
         self._followers = followers
+        self.count = 0  # how often it was set: tells the stats loop of a wake-up another loop took
 
     def set(self) -> None:
+        self.count += 1
         super().set()
         for follower in self._followers:
             follower.set()

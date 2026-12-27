@@ -922,6 +922,8 @@ class Server:
         """Binds first, so a port in use is an error here, not in the thread."""
         import uvicorn
 
+        from backend.quiet_server import QuietServer
+
         sock = _listen(self.host, self.port)
         config = uvicorn.Config(
             self.gate.starlette(),
@@ -931,7 +933,7 @@ class Server:
             proxy_headers=False,
             ws_max_size=64 * 1024 * 1024,
         )
-        self._server = uvicorn.Server(config)
+        self._server = QuietServer(config)  # wakes once a second when idle (hwidle-1)
         self._thread = threading.Thread(
             target=self._server.run, kwargs={"sockets": [sock]}, daemon=True, name=f"app-gate-{self.port}"
         )

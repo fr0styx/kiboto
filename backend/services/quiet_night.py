@@ -15,7 +15,7 @@ import re
 from typing import Any
 
 from backend.config import DATA_DIR
-from backend.fsutil import atomic_write_json, read_json, read_json_cached
+from backend.fsutil import SETTINGS_RECHECK_SECS, atomic_write_json, read_json, read_json_cached
 
 SETTINGS_FILE = os.path.join(DATA_DIR, "quiet_night.json")
 SHIFT_C = 4.0
@@ -24,13 +24,16 @@ NO_SHIFT_FROM_C = 50.0
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
-def state() -> dict[str, Any]:
-    saved = read_json(SETTINGS_FILE, {}) or {}
+def _checked(saved: dict[str, Any]) -> dict[str, Any]:
     return {
         "enabled": bool(saved.get("enabled", False)),
         "start": saved.get("start") if _TIME.match(str(saved.get("start", ""))) else "23:00",
         "end": saved.get("end") if _TIME.match(str(saved.get("end", ""))) else "07:00",
     }
+
+
+def state() -> dict[str, Any]:
+    return _checked(read_json(SETTINGS_FILE, {}) or {})
 
 
 def public_state(now: dt.datetime | None = None) -> dict[str, Any]:
@@ -62,10 +65,8 @@ def in_window(now: dt.datetime, start: str, end: str) -> bool:
 
 def active(now: dt.datetime | None = None, st: dict[str, Any] | None = None) -> bool:
     if st is None:
-        saved = read_json_cached(SETTINGS_FILE, {}) or {}  # the fan loop asks every two seconds
-        if not saved.get("enabled"):
-            return False
-        st = {**state(), **{k: saved[k] for k in ("start", "end") if _TIME.match(str(saved.get(k, "")))}}
+        # the fan loop asks every two seconds: no look at the file each time (save() refreshes the copy)
+        st = _checked(read_json_cached(SETTINGS_FILE, {}, max_age=SETTINGS_RECHECK_SECS) or {})
     if not st.get("enabled"):
         return False
     return in_window(now or dt.datetime.now(), st["start"], st["end"])

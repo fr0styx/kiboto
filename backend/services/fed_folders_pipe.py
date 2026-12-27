@@ -64,6 +64,8 @@ def serve(name: str, app: Any, ssl_context: Any = None, mark_: Any = None, timeo
     certificate); returns the socket's path once it answers."""
     import uvicorn
 
+    from backend.quiet_server import QuietServer
+
     with _lock:
         if running(name) and mark(name) == mark_:
             return socket_path(name)
@@ -87,7 +89,7 @@ def serve(name: str, app: Any, ssl_context: Any = None, mark_: Any = None, timeo
             http=_protocol(),  # with a deadline for each request's headers
             **extra,
         )
-        server = uvicorn.Server(config)
+        server = QuietServer(config)  # wakes once a second when idle (hwidle-1)
         thread = threading.Thread(target=server.run, daemon=True, name=f"fedfold-{name}")
         thread.start()
         _servers[name] = {"server": server, "thread": thread, "path": path, "mark": mark_}

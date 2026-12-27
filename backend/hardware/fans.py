@@ -1090,6 +1090,7 @@ def stop_acoustic_sweep() -> dict[str, Any]:
             set_fan_pwm("auto")
         except Exception:
             ignored("backend.hardware.fans.stop_acoustic_sweep")
+        Z_STATE.ui_wake.set()  # the fan loop sets the right speed now, not on its next steady round
     return {"success": True, "message": "Acoustic sweep stopped"}
 
 
@@ -1181,6 +1182,7 @@ def _run_acoustic_sweep_worker(step_duration: float, pwm_step: int, pwms: list[i
             set_fan_pwm("auto")
         except Exception:
             ignored("backend.hardware.fans._run_acoustic_sweep_worker")
+        Z_STATE.ui_wake.set()  # the fan loop sets the right speed now, not on its next steady round
         with _calibration_lock:
             _calibration_state["running"] = False
             if not _calibration_stop_event.is_set():

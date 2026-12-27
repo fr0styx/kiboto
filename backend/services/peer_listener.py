@@ -179,6 +179,7 @@ def start(port: int = peer_link.PORT) -> bool:
     """Starts the listener (the port is bound here, so a port in use is said at once). True when it runs."""
     import uvicorn
 
+    from backend.quiet_server import QuietServer
     from backend.services import fed_folders_dav, fed_folders_pipe
 
     with _lock:
@@ -202,7 +203,7 @@ def start(port: int = peer_link.PORT) -> bool:
             ws_max_size=fed_folders_dav.WS_MAX,  # a shared folder's connection (F6): its frames stay small
             ws_per_message_deflate=False,
         )
-        server = uvicorn.Server(config)
+        server = QuietServer(config)  # wakes once a second when idle (hwidle-1)
         thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True, name="federation")
         thread.start()
         _running.update(server=server, thread=thread, sock=sock, error="")

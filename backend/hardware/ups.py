@@ -1575,6 +1575,11 @@ def _format_ups_reading(
     }
 
 
+def last_reading() -> dict[str, Any]:
+    """What the last read of the UPS said ({} before the first); nothing is asked."""
+    return _CACHED_UPS
+
+
 def read_ups_status(force: bool = False, reprobe: bool = False) -> dict[str, Any]:
     """Reads enriched real-time UPS telemetry across configured protocols. With no UPS set up and
     none found, it looks again only on the back-off schedule (PERF-19); `reprobe` (the Power pane)

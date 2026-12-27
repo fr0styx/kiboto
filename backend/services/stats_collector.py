@@ -33,12 +33,13 @@ from backend.db import log_metrics
 from backend.fsutil import SETTINGS_RECHECK_SECS, read_json, read_json_cached
 from backend.hardware.chassis import ChassisEngine
 from backend.hardware.cpu import read_cpu_temp, read_cpu_util
-from backend.hardware.disks import poll_all_disks_smart, read_disk_temps_and_io
+from backend.hardware.disks import kept_readings, poll_all_disks_smart, read_disk_temps_and_io
 from backend.hardware.docker_stats import docker_state, read_docker_containers
 from backend.hardware.fans import (
     apply_zone_pwm,
     calc_curve_pwm,
     curve_of,
+    get_acoustic_sweep_status,
     get_hold_remaining,
     read_fans,
     set_fan_pwm,
@@ -66,14 +67,17 @@ from backend.hardware.storage import (
     read_uptime,
 )
 from backend.hardware.unraid import read_unraid_status
+from backend.hardware.ups import last_reading as last_ups_reading
 from backend.hardware.ups import read_ups_status
+from backend.hardware.ups_state import power_state
 from backend.ignored_errors import ignored
-from backend.services import app_logos, front_screen, listing_cache, memory_watch, monitor_levels
+from backend.services import app_logos, collector_pace, front_screen, listing_cache, memory_watch, monitor_levels
 from backend.services.alert_rules import evaluate_system_alerts
 from backend.services.broadcaster import broadcaster
 from backend.services.copy_engine import check_media_slot_transitions, read_media_slots
 from backend.services.fan_control import fan_settings as _fan_settings  # moved out (ARC-5)
 from backend.services.fan_control import run_fan_control as _run_fan_control
+from backend.services.fan_control import steering
 from backend.services.notifications import NOTIFICATIONS_FILE, send_notification
 from backend.services.rag_reindex_status import get_reindex_status as get_ai_reindex_status
 from backend.services.stats_delta import StatsDeltaEncoder
@@ -705,30 +709,43 @@ def fans_ours() -> bool:
     return True
 
 
+def _drives_said(disks: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool, str]:
+    """The drives with a warning, whether one is critical, and the front screen's words for it."""
+    bad = [d for d in disks if d.get("health") in ("warn", "crit")]
+    has_crit = any(d.get("health") == "crit" for d in disks)
+    if has_crit:
+        return bad, has_crit, f"{len(bad)} ALERT"
+    return bad, has_crit, f"{len(bad)} WARN" if bad else f"{len(disks)} OK"
+
+
 def stats_collector_daemon():
     from backend.services.fan_heartbeat import beat
     from backend.services.supervisor import beat as supervisor_beat
 
     write_fans = fans_ours()
+    pace = collector_pace.Pace()
+    woke, wakes = False, Z_STATE.ui_wake.count
+    look_failed = False
     while not Z_STATE.shutting_down:
         Z_STATE.collector_heartbeat = time.time()
         supervisor_beat("StatsCollector")
         beat(released=bool(getattr(Z_STATE, "fans_released", False)))  # for the host fan watchdog
+        look = collector_pace.Look(woke=True) if look_failed else None
         try:
+            # a wake-up counts also when another loop that waits on the same event cleared it first
+            look = look or _take_look(woke or Z_STATE.ui_wake.count != wakes, write_fans)
+            if not pace.why_full(look):  # steady and nobody watching: this look was enough (hwidle-1)
+                front_screen.tick()  # its pages keep turning on time
+                woke = _wait_a_look()
+                continue
+            wakes = Z_STATE.ui_wake.count
             disks = read_disk_temps_and_io()
             net = read_network_rates()
 
             # the front screen's page: held for a warning or the night, else turned when due (front_screen.py)
             front_screen.tick()
 
-            bad = [d for d in disks if d.get("health") in ("warn", "crit")]
-            has_crit = any(d.get("health") == "crit" for d in disks)
-            if has_crit:
-                status = f"{len(bad)} ALERT"
-            elif bad:
-                status = f"{len(bad)} WARN"
-            else:
-                status = f"{len(disks)} OK"
+            bad, has_crit, status = _drives_said(disks)
 
             cpu_temp = read_cpu_temp()
             fans = read_fans()
@@ -835,13 +852,63 @@ def stats_collector_daemon():
 
             _publish(data, disks, fans, net, now)
             _check_alert_levels(data)
+            pace.full_done(look, cpu_temp, disks, hurry=_hurry(data.get("ups")))
 
         except Exception as e:
+            if look is None:  # the look itself failed: a full round now, whatever it was, never "steady"
+                ignored("stats_collector.look")
+                look_failed = True
+                continue
             logger.error(f"CRASH in stats collector: {e}")
             traceback.print_exc()
 
-        if Z_STATE.ui_wake.wait(2.0):
-            Z_STATE.ui_wake.clear()
+        look_failed = False
+        woke = _wait_a_look()
+
+
+def _wait_a_look() -> bool:
+    """Sleeps until the next look, or until something asks for a round (ui_wake)."""
+    if Z_STATE.ui_wake.wait(collector_pace.LOOK_S):
+        Z_STATE.ui_wake.clear()
+        return True
+    return False
+
+
+def _hurry(ups: Any = None) -> bool:
+    return collector_pace.urgent(Z_STATE, ups, calibrating=bool(get_acoustic_sweep_status().get("running")))
+
+
+def _cards() -> tuple | None:
+    """What is in the card slots, on a box with a card reader: a card put in is offered as soon as before."""
+    known = (Z_STATE.cached_stats or {}).get("media_slots") or {}
+    if not any((s or {}).get("dev") for s in known.values()):
+        return None
+    return tuple(sorted((name, s.get("size")) for name, s in read_media_slots().items()))
+
+
+def _take_look(woke: bool, write_fans: bool) -> collector_pace.Look:
+    """What a look sees: the processor's temperature, the drive poller's kept readings (no drive is
+    read) and what else a round answers to, all from memory or a small sysfs file."""
+    ups = last_ups_reading()
+    if ups.get("available"):
+        ups = read_ups_status()  # kept for 10 s: a power cut is noticed as soon as before
+    with Z_STATE.lock:
+        newest = Z_STATE.event_log[0] if Z_STATE.event_log else {}
+    return collector_pace.Look(
+        cpu=read_cpu_temp(),
+        drives=kept_readings(),
+        driven=write_fans and Z_STATE.fan_driver_mode in ("hwmon", "mmio"),
+        woke=woke,
+        watched=collector_pace.watched(Z_STATE, broadcaster.get_subscriber_count()),
+        urgent=_hurry(ups),
+        signals=(
+            steering(),
+            get_effective_brightness(),  # the front screen goes dark, dims and comes back on time
+            (newest.get("id"), newest.get("last_ts")),  # a warning shows on the front screen
+            (bool(ups.get("available")), power_state(ups.get("status"))),
+            _cards(),
+        ),
+    )
 
 
 BAYS_SECS = 60.0
@@ -869,6 +936,7 @@ def drive_bays(now: float | None = None) -> dict[str, Any] | None:
 
 
 def collect():
+    collector_pace.note_asked()  # a reader keeps the numbers moving every 2 s (hwidle-1)
     with Z_STATE.lock:
         data = (
             dict(Z_STATE.cached_stats)

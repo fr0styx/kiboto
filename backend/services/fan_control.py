@@ -234,6 +234,37 @@ def _no_write(*_a, **_kw) -> bool:
     return False
 
 
+def storage_at_work() -> bool:
+    """A parity check, a mover run or a pool check is going on: the disk fans may not stop."""
+    unraid_status = read_unraid_status()
+    mover_active = bool(unraid_status.get("mover", {}).get("active", False))
+    parity_active = bool(unraid_status.get("parity_check", {}).get("active", False))
+    pal_busy = False
+    try:
+        from backend.hardware.pal_storage import get_storage_platform
+
+        pal_adapter = get_storage_platform()
+        if hasattr(pal_adapter, "is_storage_busy"):
+            pal_busy = bool(pal_adapter.is_storage_busy())
+    except Exception:
+        ignored("backend.services.fan_control.storage_at_work")
+    return mover_active or parity_active or pal_busy
+
+
+def steering() -> tuple:
+    """How the fans are told to run besides the temperatures: the fan settings, "Quieter at night",
+    whether another part of Kiboto holds the fans, and, while a disk fan stands still, whether the
+    storage started work. The collector does a round when any of it changes (hwidle-1)."""
+    cfg = fan_settings()
+    stopped = any((Z_STATE.fan_state_tracker.get(zone) or {}).get("current") == 0 for zone in ("pwm1", "pwm2"))
+    return (
+        cfg,
+        _drive_curve_temp(40.0, cfg["profile"]),
+        bool(Z_STATE.fans_locked),
+        storage_at_work() if stopped else None,
+    )
+
+
 def _tracker(key: str, now: float) -> dict:
     """A drive zone's speed tracker, made on its first step."""
     return Z_STATE.fan_state_tracker.setdefault(
@@ -303,19 +334,7 @@ def run_fan_control(
     nvme_over_ceiling = nvme_too_warm(t_nvme, bool(nvme_disks), zero_rpm_nvme_ceiling)
 
     # Universal Storage Subsystem Interlocks (Unraid Parity/Mover, Btrfs Scrub, ZFS Scrub)
-    unraid_status = read_unraid_status()
-    mover_active = bool(unraid_status.get("mover", {}).get("active", False))
-    parity_active = bool(unraid_status.get("parity_check", {}).get("active", False))
-    pal_busy = False
-    try:
-        from backend.hardware.pal_storage import get_storage_platform
-
-        pal_adapter = get_storage_platform()
-        if hasattr(pal_adapter, "is_storage_busy"):
-            pal_busy = bool(pal_adapter.is_storage_busy())
-    except Exception:
-        ignored("backend.services.fan_control.run_fan_control")
-    storage_busy = mover_active or parity_active or pal_busy
+    storage_busy = storage_at_work()
 
     # a preset mode's curve is the same for every zone; Custom may give a zone its own points
     preset = PRESET_CURVES.get(profile)
