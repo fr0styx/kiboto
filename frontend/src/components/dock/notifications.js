@@ -186,6 +186,7 @@ export function markEventChecked(e, persist = true) {
 }
 
 export function showDockToast(msg, targetId = null) {
+  if (typeof document !== 'undefined' && document.body?.classList?.contains('phone-shell')) return;
   let container = document.getElementById('global-toast-container');
   if (!container) {
     container = document.createElement('div');

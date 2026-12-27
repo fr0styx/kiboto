@@ -1777,7 +1777,8 @@ body.phone-shell .ct-detail-back { display: none; }
 /* Mobile 2.0 Wave 5: Contacts single header, zero blur, clean A-Z scrub gutter, OLED & Light 2.0 parity */
 body.phone-shell .ct-ph-bar,
 body.phone-shell #ct-io-menu,
-body.phone-shell .ct-detail-actions .ct-edit-btn {
+body.phone-shell .ct-detail-actions .ct-edit-btn,
+body.phone-shell .ct-detail-actions .ct-more-menu {
   display: none;
 }
 body.phone-shell .ct-sidebar,
@@ -1813,7 +1814,7 @@ body.phone-shell .ct-az-rail .mp-scrub-letter[data-disabled="1"] {
   opacity: 0.32;
 }
 body.phone-shell .ct-detail-actions {
-  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
 }
 body.phone-shell .ct-detail-actions :is(.ct-btn, .ct-more-menu > summary) {
   flex-direction: column;

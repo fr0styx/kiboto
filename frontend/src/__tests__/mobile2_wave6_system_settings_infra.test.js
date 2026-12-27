@@ -497,7 +497,8 @@ describe('Wave 6 — 5, 6, 7, 8. Terminal, Monitor, Security, App Network PAGE_S
     expect(hdr.secondaryActions).toBeUndefined();
     expect(hdr.actions).toHaveLength(2);
     for (const act of hdr.actions) assertValidZiHref(act.iconHref);
-    expect(hdr.title).toContain('▾');
+    expect(hdr.title).not.toContain('▾');
+    expect(hdr.onTitleClick).toEqual(expect.any(Function));
     hdr.onTitleClick();
     const items = openMobileSheetMock.mock.calls.at(-1)[0].items;
     expect(items.length).toBe(3);

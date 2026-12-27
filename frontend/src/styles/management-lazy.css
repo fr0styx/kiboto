@@ -1955,6 +1955,22 @@ body.phone-shell #friends-tunnel > #fedtun-way { flex: 1 1 100%; }
   .about-side { grid-column: 1; grid-row: auto; }
   .about-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* phones and tablets have no mgmtpane container (60-mgmt-window.css): stack About and name cleanly */
+@media (max-width: 1024px) {
+  #management-window[data-settings-at="system/about"] #mgmt-pane-about > .mgmt-detail-body { grid-template-columns: minmax(0, 1fr); }
+  #mgmt-pane-about .about-side { grid-column: 1; grid-row: auto; }
+  #mgmt-pane-about .about-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+body.phone-shell #management-window[data-settings-at="system/about"] #mgmt-pane-about > .mgmt-detail-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+body.phone-shell #mgmt-pane-about .about-side {
+  grid-column: 1;
+  grid-row: auto;
+}
+body.phone-shell #mgmt-pane-about .about-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 
 /* Rename… (rename-nas.js), on the sheets' look */
 .nr-dialog { width: calc(100% - 32px); max-width: 520px; border: 1px solid var(--kb-line-10); background: var(--card); color: var(--kb-text-strong); }

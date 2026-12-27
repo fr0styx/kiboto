@@ -637,7 +637,7 @@ function syncPhoneHeader() {
   const tab = activeTab();
   const hasOverlay = Boolean(_pathPrompt || _findOpen || _inspectorOpen);
   const titleText = tab
-    ? `${tab.dirty ? '● ' : ''}${tab.name}${_tabs.length > 1 ? ` · ${_tabs.length}` : ''} ▾`
+    ? `${tab.dirty ? '● ' : ''}${tab.name}${_tabs.length > 1 ? ` · ${_tabs.length}` : ''}`
     : appTitle();
   ps.setHeader({
     pageId: WIN_ID,

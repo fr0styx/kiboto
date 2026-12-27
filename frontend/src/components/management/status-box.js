@@ -52,12 +52,14 @@ let shown = /** @type {boolean | null} */ (null);
 
 /** The list's state after a click on the heading: open or closed. */
 export function setListShown(open) {
-  shown = Boolean(open);
+  shown = open === null ? null : Boolean(open);
 }
 
 /** Whether the list is shown now, for this box. */
 export function listShown(level) {
-  return shown === null ? level === 'problem' : shown;
+  if (shown !== null) return shown;
+  if (typeof document !== 'undefined' && document.body?.classList?.contains('phone-shell')) return false;
+  return level === 'problem';
 }
 
 /** Whether this person can set up a copy outside the NAS: "Protect this NAS" is shown only then. */

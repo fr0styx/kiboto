@@ -436,7 +436,8 @@ function render() {
   _closed = closedAliasItems(_ctx.aliases, _ctx.views, _ctx.apps, new Set(_items.map((i) => i.key)), (text) =>
     _ctx.toast?.(text, 'info')
   );
-  const items = listed();
+  const showDiscover = canOpenDiscover(user);
+  const items = showDiscover ? listed().filter((i) => i.key !== 'containers') : listed();
   const compact = compactFor(user.role_id);
   _page.classList.toggle('phone-all-compact', compact);
   if (
