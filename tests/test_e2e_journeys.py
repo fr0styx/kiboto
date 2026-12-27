@@ -501,9 +501,11 @@ def test_an_upload_onto_a_taken_name_asks(journey_folder, tmp_path):
         page.click("#fm-collision-overwrite")
         deadline = time.time() + 8
         while time.time() < deadline:
-            with open(here("restore-me.txt")) as f:
-                if f.read() == "the one from my computer\n":
-                    break
+            # the old file goes to the Recycle Bin first: for a moment the name is free
+            if os.path.exists(here("restore-me.txt")):
+                with open(here("restore-me.txt")) as f:
+                    if f.read() == "the one from my computer\n":
+                        break
             time.sleep(0.3)
         with open(here("restore-me.txt")) as f:
             assert f.read() == "the one from my computer\n", "Replace did not put the new file in place"

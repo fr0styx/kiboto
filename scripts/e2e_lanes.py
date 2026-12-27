@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run one part of the browser tests in lanes: several test servers side by side on one CI runner.
 
-    python scripts/e2e_lanes.py 3/6 --lanes 3      # part 3 of 6, in three lanes
+    python scripts/e2e_lanes.py 3/6 --lanes 2      # part 3 of 6, in two lanes
 
 A browser test mostly waits (for a page, an animation, a poll), so one at a time left a four-core
 runner nearly idle. Each lane has a test server of its own, with its own port, data folder and
@@ -13,7 +13,10 @@ Which lane runs which test follows from the tests pytest finds and their recorde
 out the same plan, so every test runs in exactly one lane of one part, a new test included (it counts
 as a middling one until its time is recorded). Each lane's log ends with its tests' times, to record.
 
-The lane's pytest loads this file as a plugin (``-p scripts.e2e_lanes``) with KIBOTO_E2E_LANE=8/18.
+The lane's pytest loads this file as a plugin (``-p scripts.e2e_lanes``) with KIBOTO_E2E_LANE=9/12.
+
+Two lanes, not more: with three on a four-core runner the pages slowed each other until waits ran
+out, and the part took no less time (27 Dec 2026).
 """
 
 from __future__ import annotations
@@ -149,7 +152,7 @@ class Lane:
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("part", type=parse_part, help="which part of how many, e.g. 3/6")
-    ap.add_argument("--lanes", type=int, default=3, help="test servers side by side (default 3)")
+    ap.add_argument("--lanes", type=int, default=2, help="test servers side by side (default 2)")
     args = ap.parse_args()
     (part, parts), total = args.part, args.part[1] * args.lanes
     work = Path(tempfile.mkdtemp(prefix="kb-e2e-", dir=os.environ.get("RUNNER_TEMP")))

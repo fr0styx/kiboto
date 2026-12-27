@@ -22,6 +22,7 @@ import os
 
 import pytest
 
+from tests.e2e_admin import fill_sign_in
 from tests.test_e2e_a11y import BASE
 from tests.test_e2e_integration import is_server_reachable
 from tests.test_e2e_journeys import _close_wizard
@@ -126,9 +127,7 @@ def _sign_in(page):
     page.wait_for_selector("#login-password", state="visible", timeout=12000)
     if page.is_visible("#login-toggle-manual"):  # the list of accounts: the name field instead
         page.eval_on_selector("#login-toggle-manual", "(a) => a.click()")
-    if page.is_visible("#login-username"):
-        page.fill("#login-username", "admin")
-    page.fill("#login-password", PASSWORD)
+    fill_sign_in(page, PASSWORD)
     page.click("#login-btn")
     page.wait_for_function("() => localStorage.getItem('kiboto_signed_in') === '1'", timeout=15000)
 

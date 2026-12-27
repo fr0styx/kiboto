@@ -18,6 +18,7 @@ import tempfile
 
 import pytest
 
+from tests.e2e_admin import fill_sign_in
 from tests.test_e2e_a11y import BASE
 from tests.test_e2e_integration import is_server_reachable
 from tests.test_e2e_journeys import POOL, _close_wizard, _delete_user, _post
@@ -458,9 +459,7 @@ def _sign_in_as(page, username, password):
     page.wait_for_selector("#login-password", state="visible", timeout=15000)
     if page.is_visible("#login-toggle-manual"):
         page.eval_on_selector("#login-toggle-manual", "(a) => a.click()")
-    if page.is_visible("#login-username"):
-        page.fill("#login-username", username)
-    page.fill("#login-password", password)
+    fill_sign_in(page, password, username)
     page.click("#login-btn")
     page.wait_for_function("() => localStorage.getItem('kiboto_signed_in') === '1'", timeout=15000)
     page.reload(wait_until="domcontentloaded")
@@ -741,7 +740,7 @@ def test_router_vs_session_arbitration():
             # 2. Explicit deep-link (#/apps, not in mirroredHashes) opens additively on reload
             page.evaluate("() => history.replaceState(null, '', '#/apps')")
             _cold_hard_reload(page, context)
-            assert _is_window_visible(page, "containers"), "explicit #/apps deep-link did not open Apps"
+            _wait_window_visible(page, "containers")  # the explicit #/apps link opens Apps, a lazy window
             assert _is_window_visible(page, "fm"), "explicit deep-link closed existing Files window"
             assert _is_window_visible(page, "management"), "explicit deep-link closed existing Settings window"
             assert _active_window_id(page) == "containers"

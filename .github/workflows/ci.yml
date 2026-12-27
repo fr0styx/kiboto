@@ -666,8 +666,8 @@ jobs:
           exit "$rc"
 
   # Starts right after frontend-build, in six parts plus the idle minute, each on its own runner.
-  # A part runs its tests in three lanes side by side, each with a test server of its own;
-  # scripts/e2e_lanes.py shares every browser test out over the 18 lanes by its recorded time, so
+  # A part runs its tests in two lanes side by side, each with a test server of its own;
+  # scripts/e2e_lanes.py shares every browser test out over the 12 lanes by its recorded time, so
   # each runs exactly once. More runners would not help: the account runs 20 jobs at a time.
   # Nothing is published until every test job has passed.
   e2e-integration:
@@ -828,7 +828,7 @@ jobs:
           # each lane's data folder and browsable folder are made in the runner's temporary folder,
           # outside the checkout: the folder that holds the data folder and a compose file is the
           # install folder, which Kiboto hides from every file feature
-        run: python scripts/e2e_lanes.py "${{ matrix.part }}" --lanes 3
+        run: python scripts/e2e_lanes.py "${{ matrix.part }}" --lanes 2
 
       # PERF-10: one idle minute with nobody using the app. Starting more than 10 processes a
       # minute fails the run; wakeups and CPU are warnings (a shared runner is noisy).
