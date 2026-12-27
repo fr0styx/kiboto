@@ -43395,6 +43395,17 @@
       "title": "Lcd Renderer Active",
       "type": "boolean"
      },
+     "run": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Run"
+     },
      "stalled": {
       "items": {
        "type": "string"
@@ -72750,6 +72761,18 @@
      }
     },
     "title": "PostUpsTestConnectionResponse",
+    "type": "object"
+   },
+   "PowerIn": {
+    "properties": {
+     "anyway": {
+      "default": false,
+      "description": "Go on although work is still running (409 busy_jobs)",
+      "title": "Anyway",
+      "type": "boolean"
+     }
+    },
+    "title": "PowerIn",
     "type": "object"
    },
    "PowerProfileUpdate": {
@@ -165426,7 +165449,7 @@
   },
   "/api/v1/system/power-actions": {
    "get": {
-    "description": "Whether Restart and Shut down can work here, and why not (SET-31, Power stage 4).",
+    "description": "Whether Restart and Shut down can work here, and why not (SET-31, Power stage 4); how many\nvirtual machines run, which are closed first; and whether Kiboto alone can be restarted (Kiboto OS).",
     "operationId": "get_power_actions_api_v1_system_power_actions_get",
     "responses": {
      "200": {
@@ -165716,8 +165739,25 @@
   },
   "/api/v1/system/reboot": {
    "post": {
-    "description": "Trigger system reboot (requires system:power scope).",
+    "description": "Restart the machine (requires system:power scope). Refused while packages are being changed (409\npackage_work), and while work is running (409 busy_jobs) unless `anyway`.",
     "operationId": "system_reboot_api_v1_system_reboot_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PowerIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -165734,6 +165774,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "System Reboot",
@@ -165818,6 +165861,59 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/restart-kiboto": {
+   "post": {
+    "description": "Kiboto OS: restarts Kiboto and not the machine. Apps, shared folders (except WebDAV, which Kiboto\nserves itself) and machines in their own units run on. Refused while Kiboto is being updated (409\npackage_work) or while work is running (409 busy_jobs), the latter unless `anyway`; confirmed first (428), by name when a virtual machine would be closed and started again.",
+    "operationId": "restart_only_kiboto_api_v1_system_restart_kiboto_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PowerIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Restart Only Kiboto Api V1 System Restart Kiboto Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restart Only Kiboto",
+    "tags": [
+     "System & Storage"
+    ],
+    "x-required-scopes": [
+     "system:power"
     ]
    }
   },
@@ -166222,8 +166318,25 @@
   },
   "/api/v1/system/shutdown": {
    "post": {
-    "description": "Trigger system poweroff (requires system:power scope).",
+    "description": "Turn the machine off (requires system:power scope). Refused as for a restart.",
     "operationId": "system_shutdown_api_v1_system_shutdown_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PowerIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -166240,6 +166353,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "System Shutdown",

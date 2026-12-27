@@ -24,6 +24,16 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+#### Fixed
+
+A plain restart no longer says "Kiboto was updated". A page shows how the restart goes and opens Kiboto again by itself, or says when it takes long or did not start.
+
+Restart and Shut down wait while Kiboto OS installs updates or system software, and ask first when a backup or other work is still running.
+
+#### New
+
+Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

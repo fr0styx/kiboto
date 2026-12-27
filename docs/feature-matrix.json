@@ -1570,10 +1570,12 @@
           "note": "On after an install from Kiboto's USB image; on other installs off until you turn it on. Your home network reaches everything (after a USB-image install, also the private or shared-address networks the machine was on at its first start; a public network is never taken as home by itself: an administrator is asked at sign-in which network is home, only this page answers from it until then, and a machine that recorded one before shows a warning on the Security page until the owner chooses), unsolicited Docker bridge input is dropped, and the outside reaches only what you tick (including iSCSI, configured WebDAV port, and published app ports). Turning it on from the page is a trial: it turns off again by itself unless kept on from the page within a minute. On Kiboto OS the rules load before the network at each start."
         },
         {
+          "id": "restart_page",
           "name": "Restart and shut down",
           "beside": "yes",
           "linux": "yes",
-          "os": "yes"
+          "os": "yes",
+          "note": "Settings, System, Restart. After the question a full page shows where the restart is, waits until Kiboto answers and opens the desktop again by itself (it loads fresh only when another version answers); it says so when the restart takes long or does not start, with Try again, and after a shutdown that the machine is off. Beside another system it needs that system's own restart command. Restart only Kiboto is on Kiboto OS: apps, shared folders (except WebDAV) and machines in a service of their own keep running, and a machine that would be closed is named first. Running work such as a backup holds a restart or shutdown until you say so; on Kiboto OS updates and system software being installed hold it until they are done. A power cut on the UPS, overheating and the power schedule are never held."
         },
         {
           "id": "power_schedule",
