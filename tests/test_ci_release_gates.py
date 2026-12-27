@@ -170,9 +170,11 @@ def test_changed_backend_lines_must_be_tested():
         job = yaml.safe_load(f)["jobs"]["lint-and-test"]
     run = "\n".join(s.get("run", "") for s in job["steps"])
     assert "diff-cover coverage.xml" in run and "--fail-under=80" in run
-    checkout = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout"))
-    assert checkout["with"]["fetch-depth"] == 0
-    assert checkout["with"]["filter"] == "blob:none"  # all the history the check needs, without its files
+    # it compares with an earlier commit, so the whole history is there first (without its files)
+    names = [s.get("name") for s in job["steps"]]
+    history = job["steps"][names.index("Fetch the history")]["run"]
+    assert "--unshallow --filter=blob:none" in history and '"$GITHUB_SHA"' in history
+    assert names.index("Fetch the history") < names.index("Changed lines are tested (diff coverage)")
     with open(os.path.join(root, "requirements-dev.txt"), encoding="utf-8") as f:
         assert "diff-cover==" in f.read()
 
