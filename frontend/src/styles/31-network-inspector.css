@@ -335,8 +335,7 @@
 /* =========================================================================
    MOBILE 2.0 WAVE 6: NETWORK INSPECTOR CARD TABLES, 44PX CONTROLS, LIGHT/OLED
    ========================================================================= */
-body.phone-shell .network-table.kb-datatable--mobile-cards thead,
-body.phone-shell .net-inspector-table.kb-datatable--mobile-cards thead {
+body.phone-shell .network-table.kb-datatable--mobile-cards thead {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -344,8 +343,7 @@ body.phone-shell .net-inspector-table.kb-datatable--mobile-cards thead {
   clip-path: inset(50%);
 }
 
-body.phone-shell .network-table.kb-datatable--mobile-cards tbody tr,
-body.phone-shell .net-inspector-table.kb-datatable--mobile-cards tbody tr {
+body.phone-shell .network-table.kb-datatable--mobile-cards tbody tr {
   display: block;
   margin-bottom: 10px;
   padding: 10px 12px;
@@ -360,14 +358,18 @@ body.phone-shell .network-chip {
 }
 
 body.theme-light .network-chip,
-body.theme-light .net-inspector-card {
+body.theme-light .network-card,
+body.theme-light .network-bridge-card,
+body.theme-light .network-docker-card {
   background: var(--role-n0);
   color: var(--kb-text-strong);
   border-color: var(--kb-line-15);
 }
 
 body.theme-oled:not(.theme-light) .network-chip,
-body.theme-oled:not(.theme-light) .net-inspector-card {
+body.theme-oled:not(.theme-light) .network-card,
+body.theme-oled:not(.theme-light) .network-bridge-card,
+body.theme-oled:not(.theme-light) .network-docker-card {
   background: var(--card);
   border-color: var(--kb-line-12);
 }

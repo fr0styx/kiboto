@@ -211,7 +211,7 @@
 .dh-trend.is-better { color: var(--ok2); }
 .dh-trend.is-same { color: var(--muted); }
 
-body:not(.phone-shell) .dh-busy {
+body:not(.phone-shell) .dh-dialog-wrap {
   backdrop-filter: blur(3px);
 }
 

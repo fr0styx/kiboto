@@ -203,6 +203,19 @@ export function showView(win, asked) {
   return view;
 }
 
+const MORE_ICON_HTML =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+
+function isWindowVisible(win) {
+  return Boolean(
+    win &&
+    !win.hidden &&
+    win.classList.contains('open') &&
+    !win.classList.contains('window-minimized') &&
+    win.style.display !== 'none'
+  );
+}
+
 function openActivityMoreSheet(win) {
   const view = win.dataset.view || 'mine';
   const tools = win.querySelector(`[data-actapp-tools="${view}"]`);
@@ -211,29 +224,37 @@ function openActivityMoreSheet(win) {
     const csvBtn = /** @type {HTMLElement | null} */ (tools?.querySelector('[data-dl="csv"]'));
     const jsonBtn = /** @type {HTMLElement | null} */ (tools?.querySelector('[data-dl="json"]'));
     if (csvBtn)
-      items.push({ label: csvBtn.textContent?.trim() || 'CSV', icon: '#i-download', onClick: () => csvBtn.click() });
+      items.push({
+        label: csvBtn.textContent?.trim() || 'CSV',
+        iconHref: '/zi-sprite.svg#zi-download',
+        onClick: () => csvBtn.click(),
+      });
     if (jsonBtn)
-      items.push({ label: jsonBtn.textContent?.trim() || 'JSON', icon: '#i-download', onClick: () => jsonBtn.click() });
+      items.push({
+        label: jsonBtn.textContent?.trim() || 'JSON',
+        iconHref: '/zi-sprite.svg#zi-download',
+        onClick: () => jsonBtn.click(),
+      });
   } else {
     const dlMine = /** @type {HTMLElement | null} */ (tools?.querySelector('[data-download-mine]'));
     if (dlMine) {
       items.push({
         label: dlMine.textContent?.trim() || t('actv.download_mine', 'Download mine'),
-        icon: '#i-download',
+        iconHref: '/zi-sprite.svg#zi-download',
         onClick: () => dlMine.click(),
       });
     }
   }
   items.push({
     label: t('actv.settings_of', 'History settings'),
-    icon: '#i-sliders',
+    iconHref: '/zi-sprite.svg#zi-sliders-horizontal',
     onClick: () => showView(win, 'settings'),
   });
   openMobileSheet({ title: title(), items });
 }
 
 function syncPhoneHeader(win) {
-  if (!onPhone()) return;
+  if (!onPhone() || !isWindowVisible(win)) return;
   const shell = /** @type {any} */ (window).kibotoPhoneShell;
   if (!shell?.setHeader) return;
   const view = win.dataset.view || 'mine';
@@ -243,28 +264,28 @@ function syncPhoneHeader(win) {
       title: t('actv.settings', 'Settings'),
       backLabel: title(),
       onBack: () => showView(win, win.dataset.last || ''),
-      primaryAction: null,
+      actions: [],
     });
     return;
   }
   shell.setHeader({
     pageId: WIN_ID,
     title: title(),
-    primaryAction: {
-      icon: '#i-search',
-      label: t('actv.search', 'Search'),
-      ariaLabel: t('actv.search', 'Search'),
-      onClick: () => {
-        const tools = win.querySelector(`[data-actapp-tools="${view}"]`);
-        if (!tools) return;
-        const open = tools.classList.toggle('is-searching');
-        if (open) /** @type {HTMLElement | null} */ (tools.querySelector('.actlog-q'))?.focus();
-      },
-    },
-    secondaryActions: [
+    actions: [
       {
-        icon: '#i-more-horizontal',
-        label: t('dhh.more', 'More'),
+        id: 'act-search',
+        iconHref: '/zi-sprite.svg#zi-search',
+        ariaLabel: t('actv.search', 'Search'),
+        onClick: () => {
+          const tools = win.querySelector(`[data-actapp-tools="${view}"]`);
+          if (!tools) return;
+          const open = tools.classList.toggle('is-searching');
+          if (open) /** @type {HTMLElement | null} */ (tools.querySelector('.actlog-q'))?.focus();
+        },
+      },
+      {
+        id: 'act-more',
+        iconHtml: MORE_ICON_HTML,
         ariaLabel: t('dhh.more', 'More'),
         onClick: () => openActivityMoreSheet(win),
       },

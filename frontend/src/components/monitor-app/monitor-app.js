@@ -3690,11 +3690,14 @@ function buildWindow() {
   return win;
 }
 
+const MORE_ICON_HTML =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+
 function openMonitorMoreSheet() {
   const items = [
     {
       label: _paused ? t('mon.resume', 'Resume') : t('mon.pause', 'Pause'),
-      icon: '#i-refresh',
+      iconHref: _paused ? '/zi-sprite.svg#zi-play' : '/zi-sprite.svg#zi-pause',
       onClick: () => {
         const btn = /** @type {HTMLElement | null} */ (
           document.querySelector('#mon-top-actions [data-mon-action="toggle-pause"]')
@@ -3704,7 +3707,7 @@ function openMonitorMoreSheet() {
     },
     {
       label: t('mon.export', 'Export'),
-      icon: '#i-download',
+      iconHref: '/zi-sprite.svg#zi-download',
       onClick: () => {
         const btn = /** @type {HTMLElement | null} */ (
           document.querySelector('#mon-top-actions [data-mon-action="export-snapshot"]')
@@ -3714,7 +3717,7 @@ function openMonitorMoreSheet() {
     },
     {
       label: t('mon.refresh', 'Refresh'),
-      icon: '#i-refresh',
+      iconHref: '/zi-sprite.svg#zi-refresh-cw',
       onClick: () => {
         const btn = /** @type {HTMLElement | null} */ (
           document.querySelector('#mon-top-actions [data-mon-action="refresh-all"]')
@@ -3726,8 +3729,10 @@ function openMonitorMoreSheet() {
   if (getCaps().is_admin) {
     items.unshift({
       label: t('mon.alert_levels', 'Alert levels'),
-      icon: '#i-sliders',
-      onClick: () => openAlertLevels(),
+      iconHref: '/zi-sprite.svg#zi-sliders-horizontal',
+      onClick: () => {
+        void openAlertLevels();
+      },
     });
   }
   openMobileSheet({ title: appTitle(), items });
@@ -3735,6 +3740,8 @@ function openMonitorMoreSheet() {
 
 function syncPhoneHeader() {
   if (!document.body?.classList.contains('phone-shell')) return;
+  const win = document.getElementById(WIN_ID);
+  if (!win || win.hidden || !win.classList.contains('open') || win.classList.contains('window-minimized')) return;
   const shell = /** @type {any} */ (window).kibotoPhoneShell;
   if (!shell?.setHeader) return;
   shell.setHeader({
@@ -3742,21 +3749,21 @@ function syncPhoneHeader() {
     title: appTitle(),
     backLabel: _alertsOpen ? appTitle() : '',
     onBack: _alertsOpen ? () => closeAlertLevels(false) : null,
-    primaryAction: {
-      icon: '#i-refresh',
-      label: t('mon.refresh', 'Refresh'),
-      ariaLabel: t('mon.refresh', 'Refresh'),
-      onClick: () => {
-        const btn = /** @type {HTMLElement | null} */ (
-          document.querySelector('#mon-top-actions [data-mon-action="refresh-all"]')
-        );
-        btn?.click();
-      },
-    },
-    secondaryActions: [
+    actions: [
       {
-        icon: '#i-more-horizontal',
-        label: t('dhh.more', 'More'),
+        id: 'mon-refresh',
+        iconHref: '/zi-sprite.svg#zi-refresh-cw',
+        ariaLabel: t('mon.refresh', 'Refresh'),
+        onClick: () => {
+          const btn = /** @type {HTMLElement | null} */ (
+            document.querySelector('#mon-top-actions [data-mon-action="refresh-all"]')
+          );
+          btn?.click();
+        },
+      },
+      {
+        id: 'mon-more',
+        iconHtml: MORE_ICON_HTML,
         ariaLabel: t('dhh.more', 'More'),
         onClick: () => openMonitorMoreSheet(),
       },

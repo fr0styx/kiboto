@@ -328,9 +328,18 @@ export function closePhoneGroupList(root = document) {
   const list = /** @type {HTMLElement | null} */ (
     root.getElementById ? root.getElementById('mgmt-phone-grouplist') : null
   );
+  const wasOpen = Boolean(list && !list.hidden);
   if (list) list.hidden = true;
   const winEl = root.getElementById ? root.getElementById('management-window') : null;
   if (winEl) delete winEl.dataset.phoneGrouplist;
+  if (wasOpen && !document.body?.classList.contains('phone-shell')) {
+    const hubView = root.getElementById ? root.getElementById('management-hub-view') : null;
+    const detail = root.getElementById ? root.getElementById('management-detail-container') : null;
+    if (hubView && detail && hubView.style.display === 'none' && detail.style.display === 'none') {
+      hubView.style.display = '';
+      if (winEl) winEl.classList.add('is-hub');
+    }
+  }
 }
 
 /**
@@ -419,7 +428,6 @@ export function openPhoneGroupList(groupKey, root = document) {
       : null,
   };
   KibotoEventBus.emit('phone:header', headerPayload);
-  /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.(headerPayload);
   return true;
 }
 
@@ -558,7 +566,6 @@ export function syncSettingsNav(entry, root = document, win = window) {
           : null,
     };
     KibotoEventBus.emit('phone:header', headerPayload);
-    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.(headerPayload);
   }
   return group;
 }
@@ -612,6 +619,11 @@ export function wireSettingsNav(root = document) {
     new MutationObserver((records) => {
       if (records.some((r) => /** @type {Element} */ (r.target).matches?.('[data-settings-page]'))) syncGroups(root);
     }).observe(nav, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    if (document.body) {
+      new MutationObserver(() => {
+        if (!document.body.classList.contains('phone-shell')) closePhoneGroupList(root);
+      }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
   }
   return true;
 }

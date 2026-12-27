@@ -3169,6 +3169,7 @@ function selectTab(tab) {
   if (!win) return;
   syncTabStrip(win);
   renderPanel(win);
+  syncPhoneHeader(win);
 }
 
 function handleAction(action, win) {
@@ -3808,6 +3809,9 @@ function ensureWindow() {
   return win;
 }
 
+const MORE_ICON_HTML =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+
 function openSecurityMoreSheet(win) {
   const items = [];
   win.querySelectorAll('#sechub-top [data-sh-act]').forEach((btn) => {
@@ -3815,14 +3819,18 @@ function openSecurityMoreSheet(win) {
     if (!act || act === 'close' || act === 'min' || act === 'max') return;
     items.push({
       label: btn.textContent?.trim() || act,
-      icon: act.includes('export') ? '#i-download' : '#i-refresh',
+      iconHref: act.includes('export')
+        ? '/zi-sprite.svg#zi-download'
+        : act.includes('scan')
+          ? '/zi-sprite.svg#zi-shield'
+          : '/zi-sprite.svg#zi-refresh-cw',
       onClick: () => handleAction(act, win),
     });
   });
   if (!items.length) {
     items.push({
       label: t('sechub.refresh', 'Refresh'),
-      icon: '#i-refresh',
+      iconHref: '/zi-sprite.svg#zi-refresh-cw',
       onClick: () => handleAction('refresh', win),
     });
   }
@@ -3830,7 +3838,14 @@ function openSecurityMoreSheet(win) {
 }
 
 function syncPhoneHeader(win) {
-  if (!document.body?.classList.contains('phone-shell')) return;
+  if (
+    !document.body?.classList.contains('phone-shell') ||
+    !win ||
+    win.hidden ||
+    !win.classList.contains('open') ||
+    win.classList.contains('window-minimized')
+  )
+    return;
   const shell = /** @type {any} */ (window).kibotoPhoneShell;
   if (!shell?.setHeader) return;
   const sub = _activeTab !== 'overview';
@@ -3839,22 +3854,22 @@ function syncPhoneHeader(win) {
     title: appTitle(),
     backLabel: sub ? appTitle() : '',
     onBack: sub ? () => selectTab('overview') : null,
-    primaryAction: {
-      icon: '#i-refresh',
-      label: t('sechub.refresh', 'Refresh'),
-      ariaLabel: t('sechub.refresh', 'Refresh'),
-      onClick: () => {
-        const scanBtn = /** @type {HTMLElement | null} */ (
-          win.querySelector('#sechub-top [data-sh-act="scan"], #sechub-top [data-sh-act="refresh"]')
-        );
-        if (scanBtn) scanBtn.click();
-        else handleAction('refresh', win);
-      },
-    },
-    secondaryActions: [
+    actions: [
       {
-        icon: '#i-more-horizontal',
-        label: t('dhh.more', 'More'),
+        id: 'sec-refresh',
+        iconHref: '/zi-sprite.svg#zi-refresh-cw',
+        ariaLabel: t('sechub.refresh', 'Refresh'),
+        onClick: () => {
+          const scanBtn = /** @type {HTMLElement | null} */ (
+            win.querySelector('#sechub-top [data-sh-act="run-scan"], #sechub-top [data-sh-act="refresh"]')
+          );
+          if (scanBtn) scanBtn.click();
+          else handleAction('refresh', win);
+        },
+      },
+      {
+        id: 'sec-more',
+        iconHtml: MORE_ICON_HTML,
         ariaLabel: t('dhh.more', 'More'),
         onClick: () => openSecurityMoreSheet(win),
       },

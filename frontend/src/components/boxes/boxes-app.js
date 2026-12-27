@@ -660,7 +660,6 @@ function openPair() {
 }
 
 function close() {
-  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('boxes-dialog');
   clearTimeout(_timer);
   stopPair();
   if (_dlg && typeof _dlg.close === 'function' && _dlg.open) _dlg.close();
@@ -681,7 +680,7 @@ export async function openBoxes({ link: request = '', box = '' } = {}) {
   dlg.addEventListener('click', onClick);
   dlg.addEventListener('cancel', (ev) => {
     ev.preventDefault();
-    close();
+    /** @type {any} */ (dlg).pageBack?.();
   });
   _dlg = dlg;
   _lastDrawn = null;
@@ -704,13 +703,7 @@ export async function openBoxes({ link: request = '', box = '' } = {}) {
   };
   document.body.append(dlg);
   draw();
-  if (document.body?.classList.contains('phone-shell')) {
-    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
-      pageId: 'boxes-dialog',
-      title: t('boxes.title', 'Boxes'),
-      onBack: () => /** @type {any} */ (dlg).pageBack?.(),
-    });
-  }
+
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
   if (request) {

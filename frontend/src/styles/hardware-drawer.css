@@ -207,8 +207,9 @@ body.phone-shell .hardware-drawer {
   backdrop-filter: none;
 }
 
-body.phone-shell .hardware-drawer .fan-mode-btn,
-body.phone-shell .hardware-drawer .fan-preset-card,
+body.phone-shell .hardware-drawer .fan-profile-btn,
+body.phone-shell .hardware-drawer .btn-fan-action,
+body.phone-shell .hardware-drawer .fan-preset-select,
 body.phone-shell .hardware-drawer .drawer-tab-btn,
 body.phone-shell .hardware-drawer .drawer-fan-unified-col {
   min-height: 44px;

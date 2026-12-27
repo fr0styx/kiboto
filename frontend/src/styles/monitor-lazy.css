@@ -1796,8 +1796,8 @@ body.phone-shell .monitor-window .mon-chart-svg {
   touch-action: pan-y;
 }
 
-body.phone-shell .monitor-window .fan-preset-btn,
-body.phone-shell .monitor-window .fan-mode-btn,
+body.phone-shell .monitor-window .fan-profile-btn,
+body.phone-shell .monitor-window .btn-fan-action,
 body.phone-shell .monitor-window .mon-tab {
   min-height: 44px;
 }

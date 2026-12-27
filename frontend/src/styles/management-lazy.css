@@ -2171,6 +2171,7 @@ body.phone-shell .mgmt-phone-subpill:focus-visible {
   outline-offset: 2px;
 }
 
+body:not(.phone-shell) .mgmt-phone-grouplist,
 .mgmt-phone-grouplist[hidden] {
   display: none;
 }

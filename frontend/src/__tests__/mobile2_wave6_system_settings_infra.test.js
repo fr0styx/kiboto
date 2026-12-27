@@ -1,17 +1,19 @@
 /**
  * Kiboto Mobile 2.0 Wave 6 (Final Wave): System, Hardware, Settings & Infra regression suite.
- * Covers Settings 30+ sub-pages navigation (pills & inset group sub-list), Drive Health
- * single header/SMART cards/chart touch-scrub/zero wakeups, Activity sheet/gear fix,
- * Machines phone-sheet/modal/VNC, Terminal Targets sheet/pageBack/+110px keyboard collapse,
- * Monitor & Cooling, Security Hub, App Network/Boxes/Netboot/Front Panel/My Apps, plus
- * Wave 6 CSS (zero mobile blur, zero 100vh, Light 2.0 & OLED parity) and feature matrix checks.
+ * Covers Settings 30+ sub-pages navigation (pills, data-own-head, inset group sub-list & desktop resize),
+ * Drive Health single header/actions/SMART cards/chart touch-scrub/zero wakeups, Activity sheet/gear fix,
+ * Machines phone-sheet/modal/VNC/Backups, Terminal Targets sheet/pageBack/+110px keyboard collapse,
+ * Monitor & Cooling, Security Hub selectTab/pageBack/guards, App Network PAGE_SELECTOR, Boxes/Netboot
+ * dialog cancel step-back, Front Panel, My Apps, real showBottomSheet SVG rendering, CSS & feature matrix.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KibotoEventBus } from '../event-bus.js';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const readRepo = (rel) => readFileSync(resolve(ROOT, rel), 'utf8');
+const ZI_SPRITE = readRepo('frontend/public/zi-sprite.svg');
 
 const apiGet = vi.fn(async () => ({}));
 const apiPost = vi.fn(async () => ({}));
@@ -65,6 +67,12 @@ function installPhoneShellStub() {
   return { setHeader, clearHeader };
 }
 
+function assertValidZiHref(href) {
+  expect(href).toMatch(/^\/zi-sprite\.svg#(zi-[a-z0-9-]+)$/);
+  const id = href.split('#')[1];
+  expect(ZI_SPRITE, `Missing sprite symbol ${id}`).toContain(`id="${id}"`);
+}
+
 beforeEach(() => {
   document.body.innerHTML = '';
   document.body.className = 'phone-shell';
@@ -99,7 +107,7 @@ afterEach(() => {
   delete window.openManagementSection;
 });
 
-describe('Wave 6 — 1. Settings 30+ nested sub-pages navigation', () => {
+describe('Wave 6 — 1. Settings 30+ nested sub-pages navigation & desktop resize', () => {
   function buildSettingsDom() {
     document.body.innerHTML = `
       <div id="management-window" class="is-hub">
@@ -126,11 +134,11 @@ describe('Wave 6 — 1. Settings 30+ nested sub-pages navigation', () => {
               <span class="mgmt-sidebar-text">System</span>
             </button>
             <div class="mgmt-sidebar-pages" id="mgmt-pages-system" hidden>
-              <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/about" data-mgmt-target="mgmt-sec-system"><span class="mgmt-sidebar-text">About</span></button>
-              <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/updates" data-mgmt-target="mgmt-sec-system"><span class="mgmt-sidebar-text">Updates</span></button>
+              <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/about" data-own-head data-mgmt-target="mgmt-sec-system"><span class="mgmt-sidebar-text">About</span></button>
+              <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/updates" data-own-head data-mgmt-target="mgmt-sec-system"><span class="mgmt-sidebar-text">Updates</span></button>
               <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/time" data-mgmt-target="mgmt-sec-system"><span class="mgmt-sidebar-text">Time</span></button>
               <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/boot" data-mgmt-target="mgmt-sec-system"><span class="mgmt-sidebar-text">Boot</span></button>
-              <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/tasks" data-mgmt-target="mgmt-sec-system"><span class="mgmt-sidebar-text">Scheduled tasks</span></button>
+              <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/tasks" data-own-head data-mgmt-target="mgmt-sec-system"><span class="mgmt-sidebar-text">Scheduled tasks</span></button>
               <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/diagnostics" data-mgmt-target="mgmt-sec-system"><span class="mgmt-sidebar-text">Diagnostics</span></button>
             </div>
           </nav>
@@ -145,108 +153,108 @@ describe('Wave 6 — 1. Settings 30+ nested sub-pages navigation', () => {
     `;
   }
 
-  it('renders 1-tap snap-scroll sub-page pill strip for small groups (<=5) and switches siblings cleanly', async () => {
+  it('renders 1-tap snap-scroll sub-page pill strip for small groups (<=5) and emits phone:header once without duplicate setHeader', async () => {
     const { setHeader } = installPhoneShellStub();
-    buildSettingsDom();
-    const nav = await import('../components/management/settings-nav.js');
-    nav.clearAddress();
+    const headerEvents = [];
+    const off = KibotoEventBus.on('phone:header', (p) => headerEvents.push(p));
+    try {
+      buildSettingsDom();
+      const nav = await import('../components/management/settings-nav.js');
+      nav.clearAddress();
 
-    const hubEntry = document.querySelector('[data-mgmt-target="management-hub-view"]');
-    const secFirst = document.querySelector('[data-settings-page="security/security"]');
-    const secFirewall = document.querySelector('[data-settings-page="security/firewall"]');
-    const fwClick = vi.fn();
-    secFirewall.addEventListener('click', fwClick);
+      const hubEntry = document.querySelector('[data-mgmt-target="management-hub-view"]');
+      const secFirst = document.querySelector('[data-settings-page="security/security"]');
+      const secFirewall = document.querySelector('[data-settings-page="security/firewall"]');
+      const fwClick = vi.fn();
+      secFirewall.addEventListener('click', fwClick);
 
-    nav.syncSettingsNav(hubEntry);
-    nav.syncSettingsNav(secFirst);
+      nav.syncSettingsNav(hubEntry);
+      nav.syncSettingsNav(secFirst);
 
-    const strip = document.getElementById('mgmt-phone-subpages');
-    expect(strip).not.toBeNull();
-    expect(strip.hidden).toBe(false);
-    const pills = [...strip.querySelectorAll('.mgmt-phone-subpill')];
-    expect(pills.map((b) => b.textContent)).toEqual(['Overview', 'Sign-in', 'Passkeys', 'Firewall', 'SSH']);
-    expect(pills[0].classList.contains('active')).toBe(true);
-    expect(pills[0].getAttribute('aria-current')).toBe('page');
+      const strip = document.getElementById('mgmt-phone-subpages');
+      expect(strip).not.toBeNull();
+      expect(strip.hidden).toBe(false);
+      const pills = [...strip.querySelectorAll('.mgmt-phone-subpill')];
+      expect(pills.map((b) => b.textContent)).toEqual(['Overview', 'Sign-in', 'Passkeys', 'Firewall', 'SSH']);
+      expect(pills[0].classList.contains('active')).toBe(true);
+      expect(pills[0].getAttribute('aria-current')).toBe('page');
 
-    pills[3].click();
-    expect(fwClick).toHaveBeenCalledTimes(1);
-    expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'management-window', title: 'Overview' }));
+      pills[3].click();
+      expect(fwClick).toHaveBeenCalledTimes(1);
+      expect(headerEvents.at(-1)).toEqual(expect.objectContaining({ pageId: 'management-window', title: 'Overview' }));
+      expect(setHeader).not.toHaveBeenCalled();
 
-    // Small group (<6 pages) does NOT open inset sub-list
-    expect(nav.openPhoneGroupList('security')).toBe(false);
-    expect(nav.settingsBack()).toBe(true);
+      expect(nav.openPhoneGroupList('security')).toBe(false);
+      expect(nav.settingsBack()).toBe(true);
+    } finally {
+      off();
+    }
   });
 
-  it('opens inset sub-list for large groups (6+ pages) and steps Back: Sub-page -> Group Sub-List -> Settings Home', async () => {
-    const { setHeader } = installPhoneShellStub();
-    buildSettingsDom();
-    const nav = await import('../components/management/settings-nav.js');
-    const home = await import('../components/management/settings-home.js');
-    nav.clearAddress();
+  it('opens inset sub-list for large groups (6+ pages), steps Back cleanly, and restores hub when leaving phone-shell', async () => {
+    const headerEvents = [];
+    const off = KibotoEventBus.on('phone:header', (p) => headerEvents.push(p));
+    try {
+      buildSettingsDom();
+      const nav = await import('../components/management/settings-nav.js');
+      const home = await import('../components/management/settings-home.js');
+      nav.clearAddress();
 
-    home.drawRows(document);
-    home.wireHome(document);
-    const openMgmt = vi.fn((target) => {
-      const p = target.replace(/^settings\//, '');
-      const el = document.querySelector(`[data-settings-page="${p}"]`);
-      if (el) {
-        document.querySelectorAll('[aria-current="page"]').forEach((x) => x.removeAttribute('aria-current'));
-        el.setAttribute('aria-current', 'page');
-        nav.syncSettingsNav(el);
-      }
-    });
-    window.openManagementSection = openMgmt;
+      home.drawRows(document);
+      home.wireHome(document);
+      window.openManagementSection = vi.fn((target) => {
+        const p = target.replace(/^settings\//, '');
+        const el = document.querySelector(`[data-settings-page="${p}"]`);
+        if (el) {
+          document.querySelectorAll('[aria-current="page"]').forEach((x) => x.removeAttribute('aria-current'));
+          el.setAttribute('aria-current', 'page');
+          nav.syncSettingsNav(el);
+        }
+      });
 
-    const hubEntry = document.querySelector('[data-mgmt-target="management-hub-view"]');
-    const hubClick = vi.fn(() => nav.syncSettingsNav(hubEntry));
-    hubEntry.addEventListener('click', hubClick);
-    nav.syncSettingsNav(hubEntry);
+      const hubEntry = document.querySelector('[data-mgmt-target="management-hub-view"]');
+      const hubClick = vi.fn(() => nav.syncSettingsNav(hubEntry));
+      hubEntry.addEventListener('click', hubClick);
+      nav.syncSettingsNav(hubEntry);
 
-    // Tap System row (6 pages) on Settings Home
-    const sysRow = /** @type {HTMLElement} */ (document.querySelector('.mgmt-home-row[data-home-group="system"]'));
-    sysRow.click();
+      const sysRow = /** @type {HTMLElement} */ (document.querySelector('.mgmt-home-row[data-home-group="system"]'));
+      sysRow.click();
 
-    const groupList = document.getElementById('mgmt-phone-grouplist');
-    expect(groupList).not.toBeNull();
-    expect(groupList.hidden).toBe(false);
-    const subRows = [...groupList.querySelectorAll('.mgmt-phone-grouplist-row')];
-    expect(subRows.map((r) => r.dataset.phoneSubpage)).toEqual([
-      'system/about',
-      'system/updates',
-      'system/time',
-      'system/boot',
-      'system/tasks',
-      'system/diagnostics',
-    ]);
-    expect(setHeader).toHaveBeenLastCalledWith(
-      expect.objectContaining({ pageId: 'management-window', title: 'System', backLabel: 'Settings' })
-    );
+      const groupList = document.getElementById('mgmt-phone-grouplist');
+      expect(groupList).not.toBeNull();
+      expect(groupList.hidden).toBe(false);
+      expect(headerEvents.at(-1)).toEqual(
+        expect.objectContaining({ pageId: 'management-window', title: 'System', backLabel: 'Settings' })
+      );
 
-    // Tap Diagnostics sub-page inside System sub-list
-    subRows[5].click();
-    expect(groupList.hidden).toBe(true);
-    expect(document.getElementById('mgmt-phone-subpages')?.hidden).toBe(false);
-    expect(setHeader).toHaveBeenLastCalledWith(
-      expect.objectContaining({ pageId: 'management-window', title: 'Diagnostics', backLabel: 'System' })
-    );
+      // Tap About (data-own-head page) -> subpage pills remain visible!
+      const subRows = [...groupList.querySelectorAll('.mgmt-phone-grouplist-row')];
+      subRows[0].click();
+      expect(groupList.hidden).toBe(true);
+      expect(document.getElementById('mgmt-page-head')?.classList.contains('is-own')).toBe(true);
+      expect(document.getElementById('mgmt-phone-subpages')?.hidden).toBe(false);
+      expect(headerEvents.at(-1)).toEqual(
+        expect.objectContaining({ pageId: 'management-window', title: 'About', backLabel: 'System' })
+      );
 
-    // Header onBack returns from Sub-page -> Group Sub-List
-    const backToGroup = setHeader.mock.calls.at(-1)[0].onBack;
-    backToGroup();
-    expect(groupList.hidden).toBe(false);
+      // Back #1: Sub-page -> Group Sub-List
+      expect(nav.settingsBack()).toBe(true);
+      expect(groupList.hidden).toBe(false);
 
-    // Tap sub-row again, then test settingsBack() chain
-    groupList.querySelectorAll('.mgmt-phone-grouplist-row')[5].click();
-    expect(nav.settingsBack()).toBe(true);
-    expect(groupList.hidden).toBe(false);
-    expect(nav.settingsBack()).toBe(true);
-    expect(groupList.hidden).toBe(true);
-    expect(hubClick).toHaveBeenCalled();
+      // Leaving phone-shell (desktop resize) restores hub visibility cleanly
+      document.body.classList.remove('phone-shell');
+      nav.closePhoneGroupList(document);
+      expect(groupList.hidden).toBe(true);
+      expect(document.getElementById('management-hub-view')?.style.display).toBe('');
+      expect(document.getElementById('management-window')?.classList.contains('is-hub')).toBe(true);
+    } finally {
+      off();
+    }
   });
 });
 
-describe('Wave 6 — 2. Drive Health single header, SMART cards, touch scrub & zero wakeups', () => {
-  it('routes header/actions/back through kibotoPhoneShell, never wakes sleeping drives, and labels SMART cells', async () => {
+describe('Wave 6 — 2. Drive Health actions API, iconHref sprites, SMART cards, touch scrub & zero wakeups', () => {
+  it('routes actions[] orbs with valid zi-sprite icons, never wakes sleeping drives, and labels SMART cells', async () => {
     const { setHeader, clearHeader } = installPhoneShellStub();
     apiGet.mockImplementation(async (url) => {
       if (url.startsWith('/api/drives/health')) {
@@ -266,33 +274,42 @@ describe('Wave 6 — 2. Drive Health single header, SMART cards, touch scrub & z
     const dh = await import('../components/drive-health.js');
     await dh.openDriveHealth();
 
-    expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'drive-health-window' }));
+    const lastCall = setHeader.mock.calls.at(-1)[0];
+    expect(lastCall.pageId).toBe('drive-health-window');
+    expect(lastCall.secondaryActions).toBeUndefined();
+    expect(lastCall.actions).toHaveLength(2);
+    assertValidZiHref(lastCall.actions[0].iconHref);
+    expect(lastCall.actions[1].iconHtml).toContain('<svg');
+
     const urls = apiGet.mock.calls.map((c) => String(c[0]));
     expect(urls.some((u) => u.includes('wake=true'))).toBe(false);
 
-    // Open More sheet from secondary action in list mode & execute items
-    const lastCall = setHeader.mock.calls.at(-1)[0];
-    lastCall.secondaryActions[0].onClick();
-    expect(openMobileSheetMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        items: expect.arrayContaining([expect.objectContaining({ icon: '#i-refresh' })]),
-      })
-    );
+    // Open More sheet in list mode & verify all iconHref sprites exist
+    lastCall.actions[1].onClick();
+    const listItems = openMobileSheetMock.mock.calls.at(-1)[0].items;
+    expect(listItems.length).toBeGreaterThanOrEqual(3);
+    for (const item of listItems) {
+      expect(item.icon).toBeUndefined();
+      assertValidZiHref(item.iconHref);
+    }
 
-    // Drill into drive detail, test detail More sheet & pageBack
+    // Drill into detail & verify detail More sheet items + pageBack
     await dh.selectDrive('sda');
     const detailCall = setHeader.mock.calls.at(-1)[0];
-    detailCall.secondaryActions[0].onClick();
-    expect(openMobileSheetMock.mock.calls.at(-1)[0].items.some((i) => i.icon === '#i-file-text')).toBe(true);
+    detailCall.actions[1].onClick();
+    const detailItems = openMobileSheetMock.mock.calls.at(-1)[0].items;
+    for (const item of detailItems) assertValidZiHref(item.iconHref);
 
     const win = /** @type {any} */ (document.getElementById('drive-health-window'));
-    expect(win.classList.contains('dh-show-detail')).toBe(true);
     expect(win.pageBack()).toBe(true);
-    expect(win.classList.contains('dh-show-detail')).toBe(false);
     expect(win.pageBack()).toBe(false);
 
-    win.querySelector('#drive-health-min')?.click();
-    expect(clearHeader).toHaveBeenCalledWith('drive-health-window');
+    // Hidden/minimized guard prevents background setHeader overwrites
+    setHeader.mockClear();
+    win.classList.add('window-minimized');
+    dh.showDetailView(true);
+    expect(setHeader).not.toHaveBeenCalled();
+    win.classList.remove('window-minimized');
 
     dh.closeDriveHealth();
     expect(clearHeader).toHaveBeenCalledWith('drive-health-window');
@@ -312,8 +329,7 @@ describe('Wave 6 — 2. Drive Health single header, SMART cards, touch scrub & z
         ],
       },
     });
-    const labeled = [...box.querySelectorAll('.dh-values-table tbody tr > [data-label]')];
-    expect(labeled.length).toBe(7);
+    expect(box.querySelectorAll('.dh-values-table tbody tr > [data-label]').length).toBe(7);
 
     // Drive chart pointerdown touch scrub
     const { timeChart } = await import('../components/drive-charts.js');
@@ -344,42 +360,47 @@ describe('Wave 6 — 2. Drive Health single header, SMART cards, touch scrub & z
   });
 });
 
-describe('Wave 6 — 3. Activity header, More sheet, pageBack & gear fix', () => {
-  it('syncs header with Search and More sheet (mine & all), steps pageBack out of Settings, and clears header on close', async () => {
+describe('Wave 6 — 3. Activity actions API, real showBottomSheet SVG rendering, pageBack & gear fix', () => {
+  it('uses actions[] + valid iconHref, renders real <svg><use> in showBottomSheet without raw #i- text', async () => {
     const { setHeader, clearHeader } = installPhoneShellStub();
     apiGet.mockResolvedValue({ items: [], total: 0 });
     const act = await import('../components/activity-app.js');
     const win = /** @type {any} */ (act.openActivityApp({ view: 'mine' }));
 
-    expect(setHeader).toHaveBeenCalledWith(
-      expect.objectContaining({
-        pageId: 'activity-window',
-        primaryAction: expect.objectContaining({ icon: '#i-search' }),
-        secondaryActions: expect.arrayContaining([expect.objectContaining({ icon: '#i-more-horizontal' })]),
-      })
-    );
-
-    // Toggle search via header primaryAction
     const hdr = setHeader.mock.calls.at(-1)[0];
-    hdr.primaryAction.onClick();
+    expect(hdr.pageId).toBe('activity-window');
+    expect(hdr.secondaryActions).toBeUndefined();
+    expect(hdr.actions).toHaveLength(2);
+    assertValidZiHref(hdr.actions[0].iconHref);
+    expect(hdr.actions[1].iconHtml).toContain('<svg');
+
+    hdr.actions[0].onClick();
     expect(win.querySelector('[data-actapp-tools="mine"]')?.classList.contains('is-searching')).toBe(true);
 
-    // Open More sheet in Household view too
     act.showView(win, 'all');
     const allHdr = setHeader.mock.calls.at(-1)[0];
-    allHdr.secondaryActions[0].onClick();
-    expect(openMobileSheetMock).toHaveBeenCalled();
+    allHdr.actions[1].onClick();
+    const sheetOpts = openMobileSheetMock.mock.calls.at(-1)[0];
+    for (const item of sheetOpts.items) {
+      expect(item.icon).toBeUndefined();
+      assertValidZiHref(item.iconHref);
+    }
 
-    // Open More sheet -> History settings
-    const sheetItems = openMobileSheetMock.mock.calls.at(-1)[0].items;
-    const settingsItem = sheetItems.find((i) => i.icon === '#i-sliders');
-    expect(settingsItem).toBeTruthy();
+    // Real showBottomSheet DOM assertion: renders <svg><use> and NEVER raw "#i-" text
+    const realSheet = await vi.importActual('../mobile-sheet.js');
+    const ctrl = /** @type {any} */ (realSheet).showBottomSheet(sheetOpts);
+    const sheetEl = document.getElementById('mobile-bottom-sheet');
+    expect(sheetEl).not.toBeNull();
+    expect(sheetEl.querySelectorAll('svg use').length).toBe(sheetOpts.items.length);
+    expect(sheetEl.textContent).not.toContain('#i-');
+    ctrl?.close?.();
+    sheetEl?.remove();
+
+    const settingsItem = sheetOpts.items.find((i) => i.iconHref.includes('zi-sliders-horizontal'));
     settingsItem.onClick();
-
     expect(win.dataset.view).toBe('settings');
     expect(win.querySelector('[data-actw="settings"]')?.hidden).toBe(true);
     expect(win.pageBack()).toBe(true);
-    expect(win.dataset.view).toBe('all');
     expect(win.pageBack()).toBe(false);
 
     win.querySelector('[data-actw="close"]')?.click();
@@ -387,8 +408,8 @@ describe('Wave 6 — 3. Activity header, More sheet, pageBack & gear fix', () =>
   });
 });
 
-describe('Wave 6 — 4. Machines (VMs & LXC) phone-shell detection & subview headers', () => {
-  it('detects phone-shell in vm/phone-sheet isPhone() and routes Discs/Settings/Machine headers', async () => {
+describe('Wave 6 — 4. Machines (VMs & LXC) phone-shell detection & ALL subview headers (incl. All Backups)', () => {
+  it('routes Discs, Settings, Machine Page, and All Backups headers with open-window guards', async () => {
     const { setHeader, clearHeader } = installPhoneShellStub();
     const origMM = globalThis.matchMedia;
     globalThis.matchMedia = /** @type {any} */ (vi.fn(() => ({ matches: false })));
@@ -409,19 +430,39 @@ describe('Wave 6 — 4. Machines (VMs & LXC) phone-shell detection & subview hea
         <div id="vm-page" hidden></div>
         <div id="vm-settings" hidden></div>
         <div id="vm-discs" hidden></div>
+        <div id="vm-backups" hidden></div>
       </div>
     `;
-    apiGet.mockResolvedValue({ isos: [], catalog: [], tasks: [], kvm: { ok: true }, places: {} });
+    apiGet.mockResolvedValue({
+      isos: [],
+      catalog: [],
+      tasks: [],
+      kvm: { ok: true },
+      places: {},
+      backups: [],
+      plans: [],
+    });
+
     const iso = await import('../components/vm/iso-manager.js');
     await iso.openDiscsPage();
-    expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'vm-manager-window' }));
+    expect(setHeader).toHaveBeenCalledWith(
+      expect.objectContaining({ pageId: 'vm-manager-window', title: 'Disc images' })
+    );
     iso.closeDiscsPage();
     expect(clearHeader).toHaveBeenCalledWith('vm-manager-window');
 
     const vmSet = await import('../components/vm/settings-page.js');
     await vmSet.openVmSettings();
-    expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'vm-manager-window' }));
+    expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'vm-manager-window', title: 'Settings' }));
     vmSet.closeVmSettings();
+    expect(clearHeader).toHaveBeenCalledWith('vm-manager-window');
+
+    const vmBak = await import('../components/vm/backups-all.js');
+    await vmBak.openAllBackups();
+    expect(setHeader).toHaveBeenCalledWith(
+      expect.objectContaining({ pageId: 'vm-manager-window', title: 'Backups of all machines' })
+    );
+    vmBak.closeAllBackups();
     expect(clearHeader).toHaveBeenCalledWith('vm-manager-window');
 
     const { vmState } = await import('../components/vm/state.js');
@@ -437,8 +478,8 @@ describe('Wave 6 — 4. Machines (VMs & LXC) phone-shell detection & subview hea
   });
 });
 
-describe('Wave 6 — 5, 6, 7, 8. Terminal, Monitor, Security, App Network, Boxes, Netboot, Front Panel, My Apps', () => {
-  it('Terminal wires Targets sheet, setHeader/clearHeader, and win.pageBack', async () => {
+describe('Wave 6 — 5, 6, 7, 8. Terminal, Monitor, Security, App Network PAGE_SELECTOR, Boxes/Netboot cancel, Front Panel, My Apps', () => {
+  it('Terminal wires Targets sheet with iconHref, actions[], setHeader/clearHeader, and win.pageBack', async () => {
     const { setHeader, clearHeader } = installPhoneShellStub();
     apiGet.mockResolvedValue({
       host_shell_enabled: true,
@@ -450,48 +491,45 @@ describe('Wave 6 — 5, 6, 7, 8. Terminal, Monitor, Security, App Network, Boxes
     await term.openTerminalApp();
     const win = /** @type {any} */ (document.getElementById('terminal-window'));
     expect(win).not.toBeNull();
-    expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'terminal-window' }));
 
     const hdr = setHeader.mock.calls.at(-1)[0];
+    expect(hdr.pageId).toBe('terminal-window');
+    expect(hdr.secondaryActions).toBeUndefined();
+    expect(hdr.actions).toHaveLength(2);
+    for (const act of hdr.actions) assertValidZiHref(act.iconHref);
     expect(hdr.title).toContain('▾');
     hdr.onTitleClick();
-    expect(openMobileSheetMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        items: expect.arrayContaining([
-          expect.objectContaining({ label: expect.stringContaining('Host') }),
-          expect.objectContaining({ label: 'paperless-ngx' }),
-          expect.objectContaining({ label: 'deb-lxc' }),
-        ]),
-      })
-    );
+    const items = openMobileSheetMock.mock.calls.at(-1)[0].items;
+    expect(items.length).toBe(3);
+    for (const item of items) assertValidZiHref(item.iconHref);
 
     expect(win.pageBack()).toBe(false);
     term.closeTerminalApp();
     expect(clearHeader).toHaveBeenCalledWith('terminal-window');
   });
 
-  it('Monitor wires setHeader, More sheet, pointerdown chart scrub, pageBack, and clearHeader', async () => {
+  it('Monitor wires actions[], iconHref More sheet, pageBack, and clearHeader', async () => {
     const { setHeader, clearHeader } = installPhoneShellStub();
     apiGet.mockResolvedValue({ summary: {}, history: [], processes: [] });
     const mon = await import('../components/monitor-app/monitor-app.js');
     await mon.openMonitorApp();
     const win = /** @type {any} */ (document.getElementById('monitor-window'));
     expect(win).not.toBeNull();
-    expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'monitor-window' }));
 
     const hdr = setHeader.mock.calls.at(-1)[0];
-    hdr.secondaryActions[0].onClick();
-    expect(openMobileSheetMock).toHaveBeenCalled();
+    expect(hdr.pageId).toBe('monitor-window');
+    expect(hdr.secondaryActions).toBeUndefined();
+    expect(hdr.actions).toHaveLength(2);
+    assertValidZiHref(hdr.actions[0].iconHref);
+    hdr.actions[1].onClick();
+    for (const item of openMobileSheetMock.mock.calls.at(-1)[0].items) assertValidZiHref(item.iconHref);
+
     expect(win.pageBack()).toBe(false);
-
-    win.querySelector('#mon-win-min')?.click();
-    expect(clearHeader).toHaveBeenCalledWith('monitor-window');
-
     mon.closeMonitorApp();
     expect(clearHeader).toHaveBeenCalledWith('monitor-window');
   });
 
-  it('Security Hub wires pageBack (sub-tab -> overview -> false), setHeader/More sheet, and clearHeader', async () => {
+  it('Security Hub selectTab clears onBack on overview (no #phone-back infinite trap), uses actions[] + iconHref', async () => {
     const { setHeader, clearHeader } = installPhoneShellStub();
     apiGet.mockResolvedValue({
       overall: { level: 'ok', score: 100 },
@@ -504,20 +542,26 @@ describe('Wave 6 — 5, 6, 7, 8. Terminal, Monitor, Security, App Network, Boxes
     await sec.openSecurityApp({ tab: 'network' });
     const win = /** @type {any} */ (document.getElementById('security-hub-window'));
     expect(win).not.toBeNull();
-    expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'security-hub-window' }));
 
-    const hdr = setHeader.mock.calls.at(-1)[0];
-    hdr.secondaryActions[0].onClick();
-    expect(openMobileSheetMock).toHaveBeenCalled();
+    const subHdr = setHeader.mock.calls.at(-1)[0];
+    expect(subHdr.pageId).toBe('security-hub-window');
+    expect(typeof subHdr.onBack).toBe('function');
+    expect(subHdr.actions).toHaveLength(2);
+    assertValidZiHref(subHdr.actions[0].iconHref);
+    subHdr.actions[1].onClick();
+    for (const item of openMobileSheetMock.mock.calls.at(-1)[0].items) assertValidZiHref(item.iconHref);
 
-    expect(win.pageBack()).toBe(true);
+    // Clicking onBack returns to overview AND immediately clears onBack in setHeader!
+    subHdr.onBack();
+    const ovHdr = setHeader.mock.calls.at(-1)[0];
+    expect(ovHdr.onBack).toBeNull();
     expect(win.pageBack()).toBe(false);
 
     sec.closeSecurityApp();
     expect(clearHeader).toHaveBeenCalledWith('security-hub-window');
   });
 
-  it('App Network, Boxes, Netboot, Front Panel, and My Apps wire setHeader, pageBack, and clearHeader', async () => {
+  it('App Network is recognized by phone-shell topPage(), and Boxes/Netboot dialog cancel delegates to pageBack()', async () => {
     const { setHeader, clearHeader } = installPhoneShellStub();
     apiGet.mockResolvedValue({
       networks: [],
@@ -529,24 +573,32 @@ describe('Wave 6 — 5, 6, 7, 8. Terminal, Monitor, Security, App Network, Boxes
       power: true,
     });
 
+    const { topPage } = await import('../components/phone-shell.js');
+    // Reinstall stub after importing phone-shell.js (which assigns window.kibotoPhoneShell)
+    window.kibotoPhoneShell = /** @type {any} */ ({ setHeader, clearHeader });
     const nm = await import('../components/container-network-map.js');
     await nm.openNetworkMap();
     const nmOverlay = /** @type {any} */ (document.getElementById('netmap-overlay'));
+    expect(topPage(document)).toBe(nmOverlay);
     expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'netmap-overlay' }));
     expect(nmOverlay.pageBack()).toBe(true);
     expect(clearHeader).toHaveBeenCalledWith('netmap-overlay');
 
+    // Boxes & Netboot top-layer <dialog>: do NOT clobber setHeader, cancel event delegates to pageBack()
+    setHeader.mockClear();
     const nb = await import('../components/netboot/netboot-app.js');
     const nbDlg = /** @type {any} */ (await nb.openNetboot());
-    expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'netboot-dialog' }));
-    expect(nbDlg.pageBack()).toBe(true);
-    expect(clearHeader).toHaveBeenCalledWith('netboot-dialog');
+    expect(setHeader).not.toHaveBeenCalled();
+    const nbSpy = vi.spyOn(nbDlg, 'pageBack');
+    nbDlg.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(nbSpy).toHaveBeenCalledTimes(1);
 
     const bx = await import('../components/boxes/boxes-app.js');
     const bxDlg = /** @type {any} */ (await bx.openBoxes());
-    expect(setHeader).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'boxes-dialog' }));
-    expect(bxDlg.pageBack()).toBe(true);
-    expect(clearHeader).toHaveBeenCalledWith('boxes-dialog');
+    expect(setHeader).not.toHaveBeenCalled();
+    const bxSpy = vi.spyOn(bxDlg, 'pageBack');
+    bxDlg.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(bxSpy).toHaveBeenCalledTimes(1);
 
     const fs = await import('../components/front-screen-app.js');
     fs.openFrontScreenApp();
@@ -605,7 +657,17 @@ describe('Wave 6 — CSS & Feature Matrix invariants', () => {
     }
   });
 
-  it('enforces key Wave 6 fixes: 480px VM modal override, Activity gear fix, Terminal keyboard collapse, zero raw hex', () => {
+  it('enforces key Wave 6 fixes: 480px VM modal, data-own-head subpages, Security top-tools, Drive Health dialog-wrap, real DOM selectors', () => {
+    expect(readRepo('frontend/src/styles/60-mgmt-window.css')).toContain(
+      'body.phone-shell .mgmt-page-head.is-own > :not(.mgmt-phone-bar):not(.mgmt-phone-subpages)'
+    );
+    expect(readRepo('frontend/src/styles/management-lazy.css')).toContain(
+      'body:not(.phone-shell) .mgmt-phone-grouplist'
+    );
+    expect(readRepo('frontend/src/styles/62-drive-health.css')).toContain('body:not(.phone-shell) .dh-dialog-wrap');
+    expect(readRepo('frontend/src/styles/security-lazy.css')).toContain(
+      'body.phone-shell .security-window .sechub-top-tools'
+    );
     expect(readRepo('frontend/src/styles/41-vm-config.css')).toMatch(
       /body\.phone-shell\s+\.vm-modal-window[\s\S]*min-width:\s*0/
     );

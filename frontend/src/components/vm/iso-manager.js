@@ -462,7 +462,14 @@ export async function openDiscsPage(tab = 'local') {
   await load();
   draw();
   focusTop(el);
-  if (document.body?.classList.contains('phone-shell')) {
+  if (
+    document.body?.classList.contains('phone-shell') &&
+    !el.hidden &&
+    win &&
+    !win.hidden &&
+    !win.classList.contains('window-minimized') &&
+    win.style.display !== 'none'
+  ) {
     /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
       pageId: 'vm-manager-window',
       title: t('vmcv.discs', 'Disc images'),

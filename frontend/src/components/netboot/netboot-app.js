@@ -325,7 +325,6 @@ async function onSubmit(e) {
 }
 
 function close() {
-  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('netboot-dialog');
   clearTimeout(_timer);
   if (_dlg && typeof _dlg.close === 'function' && _dlg.open) _dlg.close();
   _dlg?.remove();
@@ -344,7 +343,7 @@ export async function openNetboot() {
   dlg.addEventListener('submit', onSubmit);
   dlg.addEventListener('cancel', (ev) => {
     ev.preventDefault();
-    close();
+    /** @type {any} */ (dlg).pageBack?.();
   });
   _dlg = dlg;
   _lastDrawn = null;
@@ -360,13 +359,7 @@ export async function openNetboot() {
   };
   document.body.append(dlg);
   draw();
-  if (document.body?.classList.contains('phone-shell')) {
-    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
-      pageId: 'netboot-dialog',
-      title: t('nbt.title', 'Install on a PC'),
-      onBack: () => /** @type {any} */ (dlg).pageBack?.(),
-    });
-  }
+
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
   await load();

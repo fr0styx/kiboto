@@ -400,7 +400,16 @@ export async function openMachinePage(vmId, section = 'overview') {
     await readExtra(vmId, full);
   }
   await drawn;
-  if (document.body?.classList.contains('phone-shell')) {
+  const vmWin = document.getElementById('vm-manager-window');
+  if (
+    document.body?.classList.contains('phone-shell') &&
+    pageState.id === vmId &&
+    !root.hidden &&
+    vmWin &&
+    !vmWin.hidden &&
+    !vmWin.classList.contains('window-minimized') &&
+    vmWin.style.display !== 'none'
+  ) {
     /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
       pageId: 'vm-manager-window',
       title: vm.name || t('vmcv.title', 'Machines'),

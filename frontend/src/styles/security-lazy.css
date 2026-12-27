@@ -1419,7 +1419,7 @@ body.theme-light .sechub-btn.is-primary:hover:not(:disabled) {
 /* =========================================================================
    MOBILE 2.0 WAVE 6: SECURITY HUB SINGLE HEADER, CARD TABLES, LIGHT 2.0 & OLED
    ========================================================================= */
-body.phone-shell .security-window .sechub-top-actions {
+body.phone-shell .security-window .sechub-top-tools {
   display: none;
 }
 

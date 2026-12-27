@@ -806,7 +806,15 @@ export async function openVmSettings() {
   draw(el, { kvm: vmState.telemetry?.kvm, tel: vmState.telemetry });
   /** @type {HTMLElement | null} */ (el.querySelector('[data-set-back]'))?.focus();
   draw(el, await readAll());
-  if (document.body?.classList.contains('phone-shell')) {
+  const vmWin = document.getElementById('vm-manager-window');
+  if (
+    document.body?.classList.contains('phone-shell') &&
+    !el.hidden &&
+    vmWin &&
+    !vmWin.hidden &&
+    !vmWin.classList.contains('window-minimized') &&
+    vmWin.style.display !== 'none'
+  ) {
     /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
       pageId: 'vm-manager-window',
       title: t('vmx.m_edit', 'Settings'),

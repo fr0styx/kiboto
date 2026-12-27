@@ -828,7 +828,7 @@ function openTargetsSheet() {
     items.push({
       label: t('term.host_shell', 'Host · bash'),
       subtitle: t('term.palette_host', 'Host'),
-      icon: '#i-terminal',
+      iconHref: '/zi-sprite.svg#zi-terminal',
       onClick: () => openSessionTab({ kind: 'host' }),
     });
   }
@@ -837,7 +837,7 @@ function openTargetsSheet() {
     items.push({
       label: String(c.name || c.id || ''),
       subtitle: c.image ? String(c.image) : t('term.container_shell', 'Container'),
-      icon: '#i-terminal',
+      iconHref: '/zi-sprite.svg#zi-terminal',
       onClick: () => openSessionTab({ kind: 'container', containerId: c.id, name: c.name || c.id }),
     });
   }
@@ -845,14 +845,14 @@ function openTargetsSheet() {
     items.push({
       label: String(m.name || ''),
       subtitle: String(m.distro || 'LXC'),
-      icon: '#i-terminal',
+      iconHref: '/zi-sprite.svg#zi-terminal',
       onClick: () => openSessionTab({ kind: 'light', containerId: m.name, name: m.name }),
     });
   }
   if (!items.length) {
     items.push({
       label: t('term.host_shell', 'Host · bash'),
-      icon: '#i-terminal',
+      iconHref: '/zi-sprite.svg#zi-terminal',
       onClick: () => openSessionTab({ kind: 'host' }),
     });
   }
@@ -864,6 +864,8 @@ function openTargetsSheet() {
 
 function syncPhoneHeader() {
   if (!document.body?.classList.contains('phone-shell')) return;
+  const win = document.getElementById(WIN_ID);
+  if (!win || win.hidden || !win.classList.contains('open') || win.classList.contains('window-minimized')) return;
   const shell = /** @type {any} */ (window).kibotoPhoneShell;
   if (!shell?.setHeader) return;
   const tab = activeTab();
@@ -876,16 +878,16 @@ function syncPhoneHeader() {
     pageId: WIN_ID,
     title: `${baseTitle} ▾`,
     onTitleClick: () => openTargetsSheet(),
-    primaryAction: {
-      icon: '#i-plus',
-      label: t('term.targets_nav', 'Shell targets'),
-      ariaLabel: t('term.targets_nav', 'Shell targets'),
-      onClick: () => openTargetsSheet(),
-    },
-    secondaryActions: [
+    actions: [
       {
-        icon: '#i-search',
-        label: t('term.search_label', 'Search terminal output'),
+        id: 'term-targets',
+        iconHref: '/zi-sprite.svg#zi-plus',
+        ariaLabel: t('term.targets_nav', 'Shell targets'),
+        onClick: () => openTargetsSheet(),
+      },
+      {
+        id: 'term-search',
+        iconHref: '/zi-sprite.svg#zi-search',
         ariaLabel: t('term.search_label', 'Search terminal output'),
         onClick: () => (_searchOpen ? closeSearchBar() : openSearchBar()),
       },
