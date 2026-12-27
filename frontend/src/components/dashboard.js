@@ -25,6 +25,7 @@ import {
 } from './desktop-theme.js';
 import { formatFixed } from '../format.js';
 import { addLateIcons } from '../icons/late-icons.js';
+import { upsReading } from '../ups-reading.js';
 
 addLateIcons(); // the cache and system drives' icon is not in the first load (budgetmv)
 
@@ -1122,27 +1123,34 @@ export function updateHardwareTelemetry(s) {
   const upsText = $('topbar-ups-text');
   const upsDot = $('topbar-ups-dot');
   const ups = s?.ups || {};
-  const hasUps = Boolean(
-    ups.available || ups.connected || ups.charge != null || ups.battery_charge != null || ups.battery_charge_pct != null
-  );
+  const upsState = upsReading(ups);
+  const hasUps = upsState !== 'none'; // one that cannot be read or reached needs a look: it is not hidden
 
   if (upsPill) {
     if (hasUps) {
       upsPill.classList.remove('hidden');
-      const charge = ups.battery_charge_pct ?? ups.battery_charge ?? ups.charge ?? null; // unknown is not 100 % (SET-15)
-      const cut = Boolean(ups.on_battery || (ups.status && (ups.status.includes('OB') || ups.status.includes('BATT'))));
+      const cut = upsState === 'battery';
+      const unread = !cut && upsState !== 'mains';
+      // unknown is not 100 % (SET-15), and a UPS that cannot be read has no charge to show beside that
+      const charge = unread ? null : (ups.battery_charge_pct ?? null);
       // an icon and words, not a dot's colour alone (SET-15, Power B10)
-      if (upsText) upsText.textContent = charge != null ? `${cut ? '⚡ ' : ''}${charge}%` : t('upx.short', 'UPS');
-      const said = cut
-        ? t('upx.say_cut', 'Power cut: this Kiboto runs on its battery.')
-        : t('upx.pill_mains', 'On mains power');
+      const short = unread
+        ? t('upx.no_reading', 'No reading')
+        : cut
+          ? t('wid.ups_on_batt', 'ON BATT')
+          : t('wid.ups_online', 'ONLINE');
+      if (upsText) upsText.textContent = charge != null ? `${cut ? '⚡ ' : ''}${charge}%` : short;
+      const said = {
+        battery: t('upx.say_cut', 'Power cut: this Kiboto runs on its battery.'),
+        mains: t('upx.pill_mains', 'On mains power'),
+        unreachable: t('upx.say_unreachable', 'Kiboto cannot reach your UPS. Check its cable or connection.'),
+        unreadable: t('upx.say_unreadable', 'A UPS was found, but Kiboto cannot read it.'),
+      }[upsState];
+      upsPill.removeAttribute('data-i18n-title'); // a later language pass must not write "Open Power" back
       upsPill.title = charge != null ? `${said} (${charge}%)` : said;
       upsPill.setAttribute('aria-label', upsPill.title);
       if (upsDot) {
-        const onBatt = Boolean(
-          ups.on_battery || (ups.status && (ups.status.includes('OB') || ups.status.includes('BATT')))
-        );
-        if (onBatt) {
+        if (cut || unread) {
           upsDot.style.background = 'var(--warn, #f5a623)';
           upsDot.style.boxShadow = '0 0 6px var(--warn, #f5a623)';
         } else if (charge != null && charge <= 20) {

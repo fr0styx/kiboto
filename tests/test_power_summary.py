@@ -36,6 +36,8 @@ def ups(**kw):
     [
         ({"available": False}, OK_PATH, QUIET, "none", ""),
         ({"available": False, "unreadable": True}, OK_PATH, QUIET, "unreadable", ""),
+        ({"available": False, "unreachable": True}, OK_PATH, QUIET, "unreadable", "unreachable"),
+        (ups(status="COMMLOST", power_state="unknown"), OK_PATH, QUIET, "unreadable", ""),
         ({"available": True, "permission_error": True}, OK_PATH, QUIET, "unreadable", "permission"),
         (ups(), OK_PATH, QUIET, "protected", ""),
         (ups(), NO_PATH, QUIET, "look", "switch_off"),

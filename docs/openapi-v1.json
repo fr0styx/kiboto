@@ -40008,6 +40008,28 @@
        }
       ],
       "title": "Time Left Min"
+     },
+     "unreachable": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unreachable"
+     },
+     "unreadable": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unreadable"
      }
     },
     "title": "GetUpsTelemetryResponse",

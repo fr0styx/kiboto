@@ -31,6 +31,7 @@ import { resolveZone, savePersonZone } from '../time-zone-prefs.js';
 
 import { currentLocale, formatDate, formatNumber, setClockPrefs } from '../format.js';
 import { zoneCatalog } from '../time-zones.js';
+import { drawUpsWidget } from './ups-widget.js';
 import {
   WIDGET_NAMES,
   getWidgetKeyFromElement,
@@ -2636,50 +2637,8 @@ export function initWidgets() {
     }
 
     // UPS Power Gauge
-    const upsBattery = document.getElementById('w-ups-battery');
-    const upsBar = document.getElementById('w-ups-bar');
-    const upsLoad = document.getElementById('w-ups-load');
-    const upsRuntime = document.getElementById('w-ups-runtime');
-    const upsBadge = document.getElementById('w-ups-badge');
     if (stats.ups) {
-      const charge = stats.ups.battery_charge_pct ?? stats.ups.battery_charge ?? stats.ups.charge ?? null; // unknown is not 100 % (SET-15)
-      const loadW =
-        stats.ups.power_watts ??
-        stats.ups.load_wattage ??
-        (stats.ups.load_pct != null
-          ? `${stats.ups.load_pct}%`
-          : stats.ups.load_percent
-            ? `${stats.ups.load_percent}%`
-            : '-- W');
-      const runtimeMin =
-        stats.ups.time_left_min != null
-          ? Math.round(stats.ups.time_left_min)
-          : stats.ups.runtime_seconds
-            ? Math.round(stats.ups.runtime_seconds / 60)
-            : '--';
-      const status = stats.ups.status || '';
-
-      if (upsBattery) upsBattery.textContent = charge != null ? `${charge}%` : '--%';
-      if (upsBar) {
-        upsBar.style.width = `${charge != null ? Math.min(100, Math.max(0, charge)) : 0}%`;
-        upsBar.style.background =
-          charge == null
-            ? 'var(--muted, #8a9a9c)'
-            : charge < 20
-              ? 'var(--err, #eb5757)'
-              : charge < 50
-                ? 'var(--warn, #f5a623)'
-                : 'var(--ok2, #33cdb8)';
-      }
-      if (upsLoad) upsLoad.textContent = typeof loadW === 'number' ? `${loadW} W` : String(loadW);
-      if (upsRuntime) upsRuntime.textContent = `${runtimeMin} min`;
-      if (upsBadge) {
-        upsBadge.textContent =
-          status.includes('OB') || status.includes('BATT')
-            ? t('wid.ups_on_batt', 'ON BATT')
-            : t('wid.ups_online', 'ONLINE');
-        upsBadge.style.color = status.includes('OB') ? 'var(--warn, #f5a623)' : 'var(--ok2, #33cdb8)';
-      }
+      drawUpsWidget(stats.ups);
 
       const wUpsGauge = document.getElementById('widget-ups-gauge');
       if (wUpsGauge && !wUpsGauge.dataset.boundClick) {

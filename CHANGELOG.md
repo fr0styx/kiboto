@@ -24,6 +24,12 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+#### Fixed
+
+The desktop's UPS widget says "No UPS" when there is none, with the way to set one up, instead of ONLINE.
+
+A UPS that is set up and does not answer is said to be out of reach, on the desktop, in the top bar, in the first setup and on Power, instead of "No UPS" or online.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 
