@@ -297,7 +297,11 @@ def test_a_failed_part_never_leaves_its_required_check_skipped():
             "${{ !cancelled() && !(needs.plan.result == 'success' && needs.plan.outputs.tested == 'true') }}"
         ), name
         first = job["steps"][0]
-        assert first["if"] == f"needs.{parts}.result != 'success'" and "exit 1" in first["run"], name
+        assert first["if"] == f"needs.{parts}.result != 'success'", name
+        assert first["run"].strip().splitlines()[-1] == "exit 1", name
+        assert "continue-on-error" not in first and "continue-on-error" not in job, name
+    # the names main's rules require: under another name they would block nothing
+    assert [jobs[n]["name"] for n in MERGES_PARTS] == ["Pytest Unit Suite", "Frontend Build & Test"]
 
 
 def _plan(tmp_path, env, runs="0", compare=None):
