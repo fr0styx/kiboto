@@ -17,6 +17,7 @@ import os
 
 import pytest
 
+from tests.e2e_admin import fill_sign_in
 from tests.test_e2e_integration import _skip_or_fail, is_server_reachable
 
 BASE = os.environ.get("KIBOTO_E2E_BASE", "http://127.0.0.1:8082")
@@ -208,9 +209,7 @@ def _login(page):
     login = _axe(page, "#login-overlay")
     if page.is_visible("#login-toggle-manual"):
         page.click("#login-toggle-manual")
-    if page.is_visible("#login-username"):
-        page.fill("#login-username", "admin")
-    page.fill("#login-password", os.environ.get("KIBOTO_E2E_PASSWORD") or os.environ.get("WEB_PASSWORD", "admin"))
+    fill_sign_in(page, os.environ.get("KIBOTO_E2E_PASSWORD") or os.environ.get("WEB_PASSWORD", "admin"))
     page.click("#login-btn")
     page.wait_for_function("() => localStorage.getItem('kiboto_signed_in') === '1'", timeout=8000)
     page.reload(wait_until="domcontentloaded")
