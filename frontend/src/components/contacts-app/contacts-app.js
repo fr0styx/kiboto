@@ -65,6 +65,7 @@ const ICONS = {
   phone:
     '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/>',
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   chevLeft: '<polyline points="15 18 9 12 15 6"/>',
@@ -1635,7 +1636,7 @@ function renderContactView(c) {
         <div class="ct-detail-actions">
           <button type="button" class="ct-btn is-quiet ct-edit-btn" data-ct-act="edit" title="${canEdit ? t('ct.edit', 'Edit') : t('ct.readonly_tip', 'Read-only address book')}" ${canEdit ? raw('') : raw('disabled')}>${svgIcon('edit', 'is-sm')}<span>${t('ct.edit', 'Edit')}</span></button>
           ${firstTel ? html`<a class="ct-btn is-quiet" href="${firstTel}">${svgIcon('phone', 'is-sm')}<span>${t('ct.call', 'Call')}</span></a>` : raw('')}
-          ${firstTel ? html`<a class="ct-btn is-quiet ct-phone-only" href="${firstTel.replace(/^tel:/i, 'sms:')}">${svgIcon('mail', 'is-sm')}<span>${t('ct.phones', 'Phone')}</span></a>` : raw('')}
+          ${firstTel ? html`<a class="ct-btn is-quiet ct-phone-only" href="${firstTel.replace(/^tel:/i, 'sms:')}">${svgIcon('message', 'is-sm')}<span>${t('ct.phones', 'Phone')}</span></a>` : raw('')}
           ${firstMail ? html`<a class="ct-btn is-quiet" href="${firstMail}">${svgIcon('mail', 'is-sm')}<span>${t('ct.emails', 'Email')}</span></a>` : raw('')}
           <button type="button" class="ct-btn is-quiet ct-phone-only" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
           <button type="button" class="ct-btn is-quiet ct-wide-only${fav ? ' is-fav' : ''}" data-ct-act="favorite" aria-pressed="${fav ? 'true' : 'false'}" title="${fav ? t('ct.unfavorite', 'Remove favorite') : t('ct.favorite', 'Favorite')}">${svgIcon('star', fav ? 'is-sm is-filled' : 'is-sm')}<span>${t('ct.favorite', 'Favorite')}</span></button>

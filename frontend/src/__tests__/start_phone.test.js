@@ -292,7 +292,8 @@ describe('entries per person', () => {
       'management',
     ]);
     $('[data-phone-apps-filter="all"]').click();
-    expect(row('containers')).not.toBeNull();
+    expect($('[data-phone-apps-seg="discover"]')).not.toBeNull();
+    expect(row('containers')).toBeNull();
     const letters = $$('.phone-all-lbtn').map((b) => b.dataset.letter);
     expect(letters).toEqual([...letters].sort());
     expect(letters).toContain('A');

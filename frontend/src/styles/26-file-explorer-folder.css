@@ -85,6 +85,9 @@ body.phone-shell .file-manager-window:not(.fm-at-home-win):not(.fm-bin-win) .fm-
   width: 22px;
   height: 22px;
   display: block;
+  color: var(--accent-contrast-fg, var(--kb-text-strong));
+  stroke: currentColor;
+  flex: none;
 }
 
 /* the details panel: over the list on its right (the names keep their room), glass like the window */

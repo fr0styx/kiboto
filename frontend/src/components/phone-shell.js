@@ -64,13 +64,13 @@ export const TILES = () => [
 ];
 
 const TABS = () => [
-  ['home', t('phone.home', 'Home'), '#i-grid', 'phone.home'],
-  ['files', t('mgmt.sidebar_files', 'Files'), '#i-storage', 'mgmt.sidebar_files'],
+  ['home', t('phone.home', 'Home'), '/zi-sprite.svg#zi-house', 'phone.home'],
+  ['files', t('mgmt.sidebar_files', 'Files'), '/zi-sprite.svg#zi-folder', 'mgmt.sidebar_files'],
   // Keep data-phone-tab="all" for E2E & start-phone compatibility; concise "Apps" label fits 5 tabs
-  ['all', t('apv.title', 'Apps'), '#i-chip', 'apv.title'],
+  ['all', t('apv.title', 'Apps'), '#i-grid', 'apv.title'],
   ['kib', t('kibw.title', 'Kib'), '#i-kib', 'kibw.title'],
   // Settings' shortTitle: "System" in German fits cleanly in a fifth of a 360 px screen
-  ['settings', t('phone.tab_settings', 'Settings'), '#i-shield', 'phone.tab_settings'],
+  ['settings', t('phone.tab_settings', 'Settings'), '/zi-sprite.svg#zi-settings', 'phone.tab_settings'],
 ];
 
 // What each non-launcher tab opens: Files, Kib (Ask Kib), and Settings (Overview directly)
@@ -192,7 +192,10 @@ function syncBarTitle(tabId = launcherView) {
     el.textContent = isHome ? homeTitleText() : tabLabelFor(tabId);
     el.classList.toggle('is-editorial', tabId === 'all');
   }
-  if (mascot) mascot.hidden = !isHome;
+  if (mascot) {
+    mascot.toggleAttribute('hidden', !isHome);
+    mascot.style.display = isHome ? '' : 'none';
+  }
   syncBarStatus(tabId);
 }
 
@@ -663,9 +666,19 @@ function renderPhoneHeader(page = topPage()) {
 
   if (titleEl) {
     if (titleEl.hidden !== !hasPage) titleEl.hidden = !hasPage;
-    const nextTitle = hasPage ? (override && override.title) || pageTitleFor(page) : '';
-    if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
+    const rawTitle = hasPage ? (override && override.title) || pageTitleFor(page) : '';
+    const nextTitle = rawTitle.replace(/\s*\u25be\s*$/u, '').trim();
     const tappable = Boolean(hasPage && override?.onTitleClick);
+    const hasChev = Boolean(titleEl.querySelector('.phone-title-chev'));
+    if (tappable) {
+      if (!hasChev || titleEl.textContent !== nextTitle) {
+        titleEl.innerHTML = String(
+          html`<span class="phone-title-text">${nextTitle}</span><svg class="phone-title-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`
+        );
+      }
+    } else if (hasChev || titleEl.textContent !== nextTitle) {
+      titleEl.textContent = nextTitle;
+    }
     titleEl.classList.toggle('is-tappable', tappable);
     if (tappable) {
       titleEl.setAttribute('role', 'button');
@@ -957,6 +970,7 @@ function showAllApps(gen = navGen) {
   if (!launcher) return;
   const was = launcherView;
   launcherView = 'all';
+  syncBarTitle('all');
   openPhoneApps(launcher)
     .then((ok) => {
       if (gen !== navGen || launcherView !== 'all') return;

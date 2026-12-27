@@ -876,7 +876,7 @@ function syncPhoneHeader() {
     : appTitle();
   shell.setHeader({
     pageId: WIN_ID,
-    title: `${baseTitle} ▾`,
+    title: baseTitle,
     onTitleClick: () => openTargetsSheet(),
     actions: [
       {

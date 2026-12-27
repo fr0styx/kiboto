@@ -290,6 +290,33 @@ function openPapersViewsSheet() {
       onClick: () => selectTab('mail'),
     });
   }
+  if (!toolTab()) {
+    const nextView = _viewMode === 'grid' ? 'list' : 'grid';
+    items.push(
+      {
+        id: 'ppr-toggle-view',
+        label: nextView === 'grid' ? t('ppr.view_grid', 'Grid') : t('ppr.view_list', 'List'),
+        iconHref: '#i-grid',
+        onClick: () => {
+          _viewMode = nextView;
+          renderHeader();
+          renderList();
+        },
+      },
+      {
+        id: 'ppr-export-csv',
+        label: t('ppr.export_csv', 'Export CSV'),
+        iconHref: '/zi-sprite.svg#zi-download',
+        onClick: () => document.getElementById('ppr-export-csv')?.click(),
+      }
+    );
+  }
+  items.push({
+    id: 'ppr-ask-kib',
+    label: t('ppr.ask_kib', 'Ask Kib'),
+    iconHref: '#i-kib',
+    onClick: () => /** @type {HTMLElement | null} */ (document.querySelector('[data-ppr-act="ask-kib"]'))?.click(),
+  });
   void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
     openMobileSheet({ title: t('ppr.nav_label', 'Papers views'), items });
   });

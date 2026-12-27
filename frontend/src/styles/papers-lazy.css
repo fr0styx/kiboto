@@ -2220,8 +2220,13 @@ body.theme-light .papers-window .ppr-head .ppr-search-wrap {
 
 /* Mobile 2.0 Wave 5: Papers single header, zero mobile blur, OLED & Light 2.0 parity */
 body.phone-shell .papers-window .ppr-sheet-back,
-body.phone-shell .papers-window .ppr-head-title-wrap {
+body.phone-shell .papers-window .ppr-head-title-wrap,
+body.phone-shell .papers-window .ppr-menu-btn,
+body.phone-shell .papers-window .ppr-head-tools {
   display: none;
+}
+body.phone-shell .papers-window .ppr-head {
+  padding: 8px 12px 6px;
 }
 body.phone-shell .papers-window .ppr-sidebar,
 body.phone-shell .papers-window .ppr-inspector {
