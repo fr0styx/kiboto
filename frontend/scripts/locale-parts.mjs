@@ -186,7 +186,7 @@ export const PARTS = {
   // what each place in Add a desktop shortcut is for (later-shortcuts): loaded when the dialog first opens
   dskdesc: ['src/components/desktop-shortcut-words.js'],
   // first-run setup wizard (loaded on demand from setup-wizard-gate.js)
-  setup: ['src/components/setup-wizard.js', 'src/windows/setup-wizard.html'],
+  setup: ['src/components/setup-wizard.js', 'src/components/setup-network-name.js', 'src/windows/setup-wizard.html'],
   // management / settings cards and dialogs shared across windows or loaded lazily
   mgmtha: ['src/components/management/ha-card.js'],
   bootenv: ['src/components/management/boot-envs-dialog.js'],

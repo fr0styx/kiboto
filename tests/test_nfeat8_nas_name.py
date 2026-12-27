@@ -163,6 +163,8 @@ def test_off_until_turned_on_then_with_the_products_name(docker):
         "name": "kiboto",
         "held": False,
         "also_answers": [],
+        "taken": [],
+        "checked": False,  # the responder has not said yet which names it got
         "windows": False,
         "running": True,
         "address": "kiboto.local",
@@ -654,7 +656,7 @@ def test_the_responder_starts_the_windows_answerer_when_asked_and_stops_it(monke
     )
     monkeypatch.setattr(m, "windows_answerer", lambda: fake)
     monkeypatch.setattr(m, "open_socket", lambda ip: Sock())
-    monkeypatch.setattr(m, "probe", lambda sock, r: True)
+    monkeypatch.setattr(m, "probe", lambda sock, r, name="", older=False: True)
     monkeypatch.setattr(m, "serve", lambda sock, r, ip, follow, ports=None: 0)
     monkeypatch.setattr(m.time, "sleep", lambda s: None)
     monkeypatch.setattr(m.signal, "signal", lambda sig, fn: handlers.__setitem__(sig, fn))
@@ -674,6 +676,7 @@ def test_the_responder_starts_the_windows_answerer_when_asked_and_stops_it(monke
     assert stopped == [1]
 
 
+@pytest.mark.real_windows_listing
 def test_the_windows_answerer_is_found_beside_the_responder():
     from backend.services import mdns_responder as m
 

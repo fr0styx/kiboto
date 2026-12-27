@@ -13,6 +13,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
+from backend import runtime
 from backend.config import HOST_DEV, HOST_SYS, OS_NVME, logger
 from backend.ignored_errors import ignored
 
@@ -180,6 +181,19 @@ class DiskDiscoveryHAL:
             return "sat,auto"
         return "sat"
 
+    @classmethod
+    def _mounted_at(cls, item: dict[str, Any]) -> list[str]:
+        """Every folder a drive is mounted at: its own, its partitions' and what lies in them (an
+        encrypted or LVM system disk's / is two or three levels down). MOUNTPOINT names one folder per
+        partition: on Kiboto OS's system disk that is one of its btrfs folders, not always /, and the
+        disk looked like a free one. In a container only MOUNTPOINT is read: there / is a folder of
+        the drive Docker keeps its data on, not the host's system."""
+        at = item.get("mountpoints") if not runtime.in_container() else None
+        found = [m for m in (at if isinstance(at, list) else [item.get("mountpoint")]) if m]
+        for child in item.get("children") or []:
+            found += cls._mounted_at(child)
+        return found
+
     @staticmethod
     def _query_lsblk_disks() -> list[dict[str, Any]]:
         """Run lsblk -J and return top-level physical disk entries."""
@@ -188,7 +202,7 @@ class DiskDiscoveryHAL:
             "-J",
             "-b",
             "-o",
-            "NAME,KNAME,PATH,TYPE,TRAN,SUBSYSTEMS,ROTA,SIZE,MODEL,SERIAL,WWN,VENDOR,REV,MOUNTPOINT,HOTPLUG",
+            "NAME,KNAME,PATH,TYPE,TRAN,SUBSYSTEMS,ROTA,SIZE,MODEL,SERIAL,WWN,VENDOR,REV,MOUNTPOINT,MOUNTPOINTS,HOTPLUG",
         ]
         lsblk_disks: list[dict[str, Any]] = []
         try:
@@ -292,13 +306,7 @@ class DiskDiscoveryHAL:
             if sz == 0 and not bool(d.get("hotplug")):
                 continue
 
-            # Discover all mountpoints recursively
-            mountpoints: list[str] = []
-            if d.get("mountpoint"):
-                mountpoints.append(d["mountpoint"])
-            for child in d.get("children", []):
-                if child.get("mountpoint"):
-                    mountpoints.append(child["mountpoint"])
+            mountpoints = cls._mounted_at(d)
 
             # Role classification
             is_root = any(m in ("/", "/boot", "/boot/efi") for m in mountpoints)

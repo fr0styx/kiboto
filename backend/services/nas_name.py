@@ -19,6 +19,7 @@ import re
 import socket
 import sys
 import threading
+import time
 from typing import Any
 
 from backend import legacy_names, product, runtime
@@ -65,6 +66,13 @@ def config() -> dict[str, Any]:
     }
 
 
+def never_named(cfg: dict[str, Any] | None = None) -> bool:
+    """Kiboto OS still has the network name it was installed with, so the first setup may give it one:
+    no name was chosen (here or with KIBOTO_NAS_NAME) and none was left behind."""
+    cfg = cfg or config()
+    return runtime.managed_host() and cfg["name"] == DEFAULT_NAME and not cfg["previous"] and not cfg["held"]
+
+
 def answering_names(cfg: dict[str, Any]) -> list[str]:
     """The name first, then the names it had before (the family's and the product's)."""
     out: list[str] = []
@@ -74,27 +82,72 @@ def answering_names(cfg: dict[str, Any]) -> list[str]:
     return out
 
 
+_ANSWERS = re.compile(r"answers=(\S*) taken=(\S*) asking=(\S*)")
+
+
+def answers() -> dict[str, list[str]] | None:
+    """What the responder really answers to: {answers, taken, asking}, its own name first. A name another
+    device has is "taken"; one it still asks about, "asking". None while it has not said (it is starting)."""
+    if runtime.managed_host():
+        said = _unit("show", UNIT, "--property", "StatusText", "--value")[1]
+    else:
+        from backend import docker_client
+
+        try:
+            code, raw = docker_client.raw_request("GET", f"/containers/{CONTAINER}/logs?stdout=1&tail=50")
+        except (OSError, RuntimeError, docker_client.DockerError):
+            return None  # no Docker, or no such container
+        said = raw.decode("utf-8", "replace") if code == 200 and isinstance(raw, bytes) else ""
+    found = _ANSWERS.findall(said)
+    if not found:
+        return None
+    lists = [[n for n in part.split(",") if valid(n)] for part in found[-1]]
+    return dict(zip(("answers", "taken", "asking"), lists, strict=True)) if lists[0] else None
+
+
+SETTLE_SECS = 8.0
+
+
+def _settled(st: dict[str, Any]) -> dict[str, Any]:
+    """After a change: how it stands once the responder has asked the network about each of its names, a
+    few seconds after it started."""
+    end = time.monotonic() + SETTLE_SECS
+    while st.get("running") and not st.get("checked") and time.monotonic() < end:
+        time.sleep(0.3)
+        st = status(running=True, port=_port_of(st["url"]))
+    return st
+
+
+def _port_of(url: str) -> int:
+    port = url.rsplit(":", 1)[-1]
+    return int(port) if port.isdigit() else 80
+
+
 def label(name: str) -> str:
     return DEFAULT_LABEL if name == DEFAULT_NAME else name
 
 
-def save(enabled: bool | None = None, name: str | None = None) -> dict[str, Any]:
-    """Changes the setting; a new name keeps the old one answering. Raises ValueError for a bad name."""
+def save(enabled: bool | None = None, name: str | None = None, first: bool = False) -> dict[str, Any]:
+    """Changes the setting; a new name keeps the old one answering. Raises ValueError for a bad name.
+    first: the name comes from the first setup, which never changes one that was chosen already."""
     with _lock:
         cfg = config()
+        if first and not never_named(cfg):
+            name = None
         if name is not None:
             name = name.strip().lower().removesuffix(".local")
             if not valid(name):
                 raise ValueError("Use letters, digits and dashes (up to 63), not starting or ending with a dash.")
             if name != cfg["name"]:
-                cfg["previous"] = [cfg["name"], *[p for p in cfg["previous"] if p not in (cfg["name"], name)]][
-                    :KEEP_OLD
-                ]
+                # where another device had its name it answered to name-2: that is what bookmarks hold
+                real = (answers() or {}).get("answers", [])[:1] if cfg["enabled"] else []
+                before = dict.fromkeys([*real, cfg["name"], *cfg["previous"]])
+                cfg["previous"] = [p for p in before if p != name][:KEEP_OLD]
                 cfg["name"] = name
         if enabled is not None:
             cfg["enabled"] = bool(enabled)
         atomic_write_json(STATE_FILE, cfg)
-    return ensure()
+    return _settled(ensure())
 
 
 def hold(on: bool) -> dict[str, Any]:
@@ -283,6 +336,8 @@ SERVICE_LIMITS = (
     "RestartSec=5",
     # the responder ends with ADDRESS_CHANGED (3) to start again on a new address: not a failure
     "SuccessExitStatus=3",
+    # it says here which names are its own (answers()): "systemctl show -p StatusText"
+    "NotifyAccess=main",
     "DynamicUser=yes",
     "ProtectSystem=strict",
     "ProtectHome=yes",
@@ -380,14 +435,20 @@ def status(
             error = error or NO_DOCKER
     if port is None:
         port = web_port(_self())
-    host = f"{cfg['name']}.local"
+    said = answers() if running else None
+    names = said["answers"] if said else answering_names(cfg)
+    older = answering_names(cfg)[1:]
+    host = f"{names[0]}.local"
     from backend.tls_names import scheme
 
     return {
         "enabled": cfg["enabled"],
         "name": cfg["name"],
         "held": cfg["held"],
-        "also_answers": answering_names(cfg)[1:],
+        # what it really answers to: an older name another device has by now is that device's
+        "also_answers": [n for n in older if n in names[1:]],
+        "taken": [n for n in [cfg["name"], *older] if said and n not in names and n not in said["asking"]],
+        "checked": bool(said) and not [n for n in older if n in said["asking"]],
         "windows": serves_windows(),  # Windows PCs list it under Network too
         "running": running,
         "address": host,

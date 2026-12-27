@@ -24,6 +24,20 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+#### Fixed
+
+The first setup on Kiboto OS offers to make a storage pool from the empty drives, and asks for a shared folder only once there is a pool. Equal drives show the end of their serial number.
+
+On Kiboto OS the machine's own system disk is no longer offered as a free drive for a pool.
+
+A second Kiboto at home no longer takes kiboto.local from the first one: every name is asked for on the network before it is used, and one that another device has is given up.
+
+The first setup stays open after the new password is set; at times the sign-in page came up in front of it.
+
+#### New
+
+On Kiboto OS the name you give in the first setup is also the address: "Beach House" opens at beach-house.local. The page says so when another device already has that name.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

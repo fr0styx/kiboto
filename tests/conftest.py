@@ -442,6 +442,25 @@ def _no_real_dpkg_lock(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _no_wait_for_the_name_service(monkeypatch):
+    """No name service runs here, so no test waits for it to say which names it answers to."""
+    from backend.services import nas_name
+
+    monkeypatch.setattr(nas_name, "SETTLE_SECS", 0)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_windows_listing(request, monkeypatch):
+    """mdns_responder starts the listing for Windows on a thread: no test puts this machine on the network."""
+    from types import SimpleNamespace
+
+    from backend.services import mdns_responder
+
+    if not request.node.get_closest_marker("real_windows_listing"):
+        monkeypatch.setattr(mdns_responder, "windows_answerer", lambda: SimpleNamespace(start=lambda *_a: None))
+
+
+@pytest.fixture(autouse=True)
 def _no_real_machine_accounts_record(monkeypatch, tmp_path):
     """The root service's record of the machine accounts Kiboto made is never this machine's /etc."""
     from backend.services import machine_accounts

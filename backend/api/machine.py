@@ -34,8 +34,18 @@ class MachineUpdate(BaseModel):
 async def get_machine() -> dict[str, Any]:
     """On a machine set up for Kiboto: its name and time zone, whether its clock is set from the
     internet and whether SSH takes sign-ins. Elsewhere only `managed: false`: these belong to the host.
-    An administrator's set-up, so only an administrator reads it."""
-    return await asyncio.to_thread(host_basics.status)
+    An administrator's set-up, so only an administrator reads it. `network_name`: the address it answers
+    at, and whether the first setup may still give it one (`free`)."""
+    now = await asyncio.to_thread(host_basics.status)
+    if not now["managed"]:
+        return now
+    from backend.services import nas_name
+
+    cfg = await asyncio.to_thread(nas_name.config)
+    said = await asyncio.to_thread(nas_name.answers) if cfg["enabled"] else None
+    real = said["answers"][0] if said else cfg["name"]  # name-2 where another device has the name
+    name = {"address": f"{real}.local", "name": cfg["name"], "free": nas_name.never_named(cfg)}
+    return {**now, "network_name": name}
 
 
 @router.put("/system/machine", dependencies=[Depends(require_scope("system:config"))])

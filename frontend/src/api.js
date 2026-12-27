@@ -85,6 +85,7 @@ export function keepPageKeyForWorker(key, store = typeof caches !== 'undefined' 
 let _memoryToken = null;
 // Bumped at every sign-in: a 401 for a request sent before it is stale and must not sign the user out.
 let _authEpoch = 0;
+let _signingInAgain = 0; // see auth.whileSigningInAgain
 
 // The GET + ETag caches. Declared before `auth`: setToken clears them, and the LCD token below is
 // adopted while this module is still loading.
@@ -392,6 +393,19 @@ export function forgetNumbers(store = globalThis.sessionStorage) {
 }
 
 export const auth = {
+  /**
+   * A password change signs this browser out, and the page signs in again at once. What the page asks
+   * in between fails quietly, instead of putting the sign-in page over the work.
+   * @param {() => Promise<any>} work
+   */
+  whileSigningInAgain: async (work) => {
+    _signingInAgain += 1;
+    try {
+      return await work();
+    } finally {
+      _signingInAgain -= 1;
+    }
+  },
   getToken: () => _memoryToken,
   setToken: (token, { memory = false, pageKey = '' } = {}) => {
     _authEpoch += 1;
@@ -642,8 +656,8 @@ async function request(endpoint, options = {}) {
   noteServerDate(res.headers?.get?.('date'));
   noteServerBuild(res.headers?.get?.('x-kiboto-build'));
 
-  if (res.status === 401 && sentInEpoch !== _authEpoch) {
-    // Sent before the latest sign-in: the new session is fine.
+  if (res.status === 401 && (sentInEpoch !== _authEpoch || (_signingInAgain && !url.includes('/auth/login')))) {
+    // Sent before the latest sign-in: the new session is fine. Or that sign-in is under way.
     throw new ApiError('Unauthorized', { status: 401, error: 'unauthorized' });
   }
   if (res.status === 401 || (res.status === 403 && (await _pageKeyRefused(res)))) {

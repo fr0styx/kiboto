@@ -6,7 +6,8 @@
  */
 import '../styles/setup-wizard-lazy.css';
 import { grantShares } from './share-access.js';
-import { onManagementDom } from '../management-dom.js';
+import { giveNetworkName, sayAddress, setNetworkName, wireAddressLine } from './setup-network-name.js';
+import { ensureManagementDom, onManagementDom } from '../management-dom.js';
 import { api, auth } from '../api.js';
 import { state } from '../state.js';
 import { showToast } from '../toast.js';
@@ -20,6 +21,8 @@ await loadTexts('setup');
 
 let _wizardInitialized = false;
 let _wizardShown = false;
+// this opening is the first setup: the account still has its first password (the statistics can come later)
+let _firstSetup = false;
 
 function setWizardError(msg, step = 2) {
   const errEl = document.getElementById('setup-wizard-err');
@@ -51,7 +54,10 @@ async function loadIdentity() {
     const id = await api.get('/api/system/identity');
     applyServerName(id?.server_name);
     const nameInput = /** @type {HTMLInputElement} */ (document.getElementById('setup-server-name'));
-    if (nameInput && id?.server_name && !nameInput.value) nameInput.value = id.server_name;
+    if (nameInput && id?.server_name && !nameInput.value) {
+      nameInput.value = id.server_name;
+      nameInput.dispatchEvent(new Event('input'));
+    }
     fillTimezones(document.getElementById('setup-timezone'), id?.timezone || '');
     return id;
   } catch {
@@ -109,8 +115,22 @@ function showMakePool(needed) {
   const btn = document.getElementById('setup-make-pool');
   if (!btn) return;
   btn.hidden = !needed;
-  btn.onclick = () =>
-    import('./chassis-visualizer.js').then((m) => m.openCreateStoragePoolModal(() => loadStorageStep()));
+  // the dialog is part of Settings: its markup and its styles, which nothing has loaded yet in a first setup
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      const [m] = await Promise.all([
+        import('./chassis-visualizer.js'),
+        ensureManagementDom(),
+        import('../styles/management-lazy.css'),
+      ]);
+      await m.openCreateStoragePoolModal(() => loadStorageStep());
+    } catch (e) {
+      showToast(e?.message || t('err.internal_error', 'Something went wrong on the server.'), 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  };
 }
 
 /** Step 3 and 4: what the storage is, and whether Kiboto or the host makes shares. */
@@ -124,7 +144,9 @@ export async function loadStorageStep() {
       api.get('/api/storage/pools').catch(() => ({})),
     ]);
     const host = String(platform?.platform || '').replace(/^\w/, (c) => c.toUpperCase());
-    const list = Array.isArray(pools?.pools) ? pools.pools : [];
+    const all = Array.isArray(pools?.pools) ? pools.pools : [];
+    // where the system disk is kept free it is listed too (Storage shows it), but it is no place for shares
+    const list = pools?.system_disk_kept_free ? all.filter((p) => p.pool_type !== 'os_boot') : all;
     const observer = Boolean(platform?.capabilities?.is_observer_mode);
     // a machine set up for Kiboto keeps no shared folders on its system disk (system_disk.py)
     const needPool = Boolean(pools?.system_disk_kept_free) && !list.length;
@@ -234,7 +256,7 @@ export function initWizardStepper(modal, { onStep2Advance = null } = {}) {
   }
   function show(step, moveFocus = true) {
     current = Math.max(1, Math.min(last, step));
-    if (current === 3 && last > 3) loadStorageStep();
+    if ((current === 3 || current === 4) && last > 3) loadStorageStep(); // a pool may be new since
     for (const [n, els] of Object.entries(groups)) {
       els.forEach((el) => {
         if (el) el.hidden = Number(n) !== current;
@@ -468,11 +490,12 @@ export function initSetupWizard() {
     }
   });
 
-  // Guard Escape key when password is required
+  // Guard Escape key when password is required. A dialog on top of setup (the pool, a question) keeps it.
   document.addEventListener(
     'keydown',
     (e) => {
       if (e.key === 'Escape' && modal.classList.contains('open')) {
+        if (dialogOver(modal)) return;
         if (isPasswordDefault()) {
           e.preventDefault();
           e.stopPropagation();
@@ -495,8 +518,13 @@ export function initSetupWizard() {
   let drivesAfter = false;
   let passwordCommitted = false;
   let committedFromDefault = false;
+  // "Run the first setup again" is not one: it never changes the address of a machine in use
+  const isFirstRun = () => _firstSetup || committedFromDefault || isPasswordDefault();
+  wireAddressLine(isFirstRun);
 
-  async function commitWizardPassword() {
+  const commitWizardPassword = () => auth.whileSigningInAgain(changeWizardPassword);
+
+  async function changeWizardPassword() {
     const currentPwd = /** @type {HTMLInputElement} */ (document.getElementById('setup-current-pwd'))?.value || '';
     const newPwd = /** @type {HTMLInputElement} */ (document.getElementById('setup-new-pwd'))?.value || '';
     if (isPasswordDefault()) committedFromDefault = true;
@@ -595,7 +623,6 @@ export function initSetupWizard() {
   });
   const drives = document.getElementById('setup-restore-drives');
   if (drives) {
-    offerDrives(drives);
     drives.addEventListener('click', () => {
       drivesAfter = true;
       restoreAfter = false;
@@ -618,7 +645,7 @@ export function initSetupWizard() {
       }
 
       setErr('');
-      const firstRun = committedFromDefault || isPasswordDefault();
+      const firstRun = isFirstRun();
       btnSubmit.textContent = t('setup.saving', 'Saving…');
       btnSubmit.disabled = true;
 
@@ -638,6 +665,11 @@ export function initSetupWizard() {
         const alertWarning = notifUrl ? await saveSetupAlert(notifUrl) : '';
 
         localStorage.setItem('kiboto_wizard_completed', '1');
+        // last, with everything saved: for a moment the machine answers to no name at all
+        await giveNetworkName(
+          /** @type {HTMLInputElement} */ (document.getElementById('setup-server-name'))?.value?.trim() || '',
+          firstRun
+        );
         if (state.stats?.security) {
           state.stats.security.is_default_password = false;
         }
@@ -655,6 +687,7 @@ export function initSetupWizard() {
           'success'
         );
         if (alertWarning) showToast(alertWarning, 'warning');
+        committedFromDefault = _firstSetup = false; // setup is done: opened again, it is not the first one
         if (restoreAfter) openRestoreAfterSetup();
         else if (drivesAfter) lookOnDrivesAfterSetup();
         else askHomeThenGettingStarted();
@@ -728,9 +761,10 @@ export async function askHomeThenGettingStarted() {
 export async function offerDrives(button) {
   try {
     const machine = await api.get('/api/system/machine');
-    button.hidden = !machine?.managed;
+    setNetworkName(machine?.network_name);
+    if (button) button.hidden = !machine?.managed;
   } catch {
-    button.hidden = true; // the button stays away: the recovery kit is still offered
+    if (button) button.hidden = true; // the button stays away: the recovery kit is still offered
   }
 }
 
@@ -751,6 +785,21 @@ export function showRestoreNote() {
 /** RES-7: once setup has saved the password, the restore opens. */
 export function openRestoreAfterSetup() {
   return import('./restore-box.js').then((m) => m.openRestoreBox());
+}
+
+/** Whether another dialog is open over setup: the pool dialog, or a question that it asks. */
+export function dialogOver(modal) {
+  const card = document.getElementById('confirm-toast-modal');
+  return (
+    Boolean(card && card.style.display !== 'none' && card.style.opacity !== '0') ||
+    [...document.querySelectorAll('.smart-modal-backdrop.open, dialog[open]')].some((el) => el !== modal)
+  );
+}
+
+/** Whether this is the first setup, from the account itself. */
+async function askFirstSetup() {
+  const me = await api.get('/api/auth/me').catch(() => null);
+  if (me) _firstSetup = me.is_default_password === true;
 }
 
 /** Saves the optional steps; each one that fails says so and the rest still happen. */
@@ -957,6 +1006,7 @@ export function openSetupWizard(stats = null, forced = false) {
   }
 
   fillTimezones(document.getElementById('setup-timezone'));
+  void Promise.all([offerDrives(document.getElementById('setup-restore-drives')), askFirstSetup()]).then(sayAddress);
   modal.classList.add('open');
   modal.style.zIndex = 'var(--z-modal, 9100)';
   const win = modal.querySelector('.smart-modal-window');

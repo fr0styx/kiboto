@@ -3881,7 +3881,7 @@ async function zfsFirst(form, submitBtn, errorBox) {
   const reset = () => {
     if (!submitBtn) return;
     submitBtn.disabled = false;
-    setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Provision storage pool'));
+    setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Make the pool'));
   };
   try {
     const zfs = await import('./zfs-add.js');
@@ -3898,6 +3898,15 @@ async function zfsFirst(form, submitBtn, errorBox) {
   }
 }
 
+/** The end of a drive's serial number, as on its label: two drives of one model differ only there. */
+function serialEnd(serial) {
+  const s = String(serial || '').trim();
+  if (!s || /^(unknown|n\/a)$/i.test(s)) return '';
+  const end = s.length > 8 ? `…\u2060${s.slice(-6)}` : s; // the joiner keeps both on one line
+  return ` · ${escapeHtml(t('chassis.drive_serial', 'Serial {serial}', { serial: end }))}`;
+}
+
+let _poolKeysOff = null;
 export async function openCreateStoragePoolModal(onSuccess) {
   const modal = document.getElementById('modal-create-storage-pool');
   if (!modal) return;
@@ -3909,10 +3918,22 @@ export async function openCreateStoragePoolModal(onSuccess) {
   const disksContainer = document.getElementById('create-pool-disks-container');
   const submitBtn = /** @type {HTMLButtonElement} */ (document.getElementById('create-pool-submit-btn'));
 
+  const onKey = (e) => {
+    if (e.key !== 'Escape') return;
+    const ask = document.getElementById('confirm-toast-modal');
+    if (ask && ask.style.display !== 'none' && ask.style.opacity !== '0') return; // the question on top closes itself
+    e.preventDefault();
+    e.stopImmediatePropagation(); // not what is under it too: Settings, or the first setup
+    close();
+  };
   const close = () => {
     modal.classList.remove('open');
     modal.style.display = 'none';
+    document.removeEventListener('keydown', onKey, true);
   };
+  _poolKeysOff?.();
+  document.addEventListener('keydown', onKey, true);
+  _poolKeysOff = () => document.removeEventListener('keydown', onKey, true);
 
   if (closeBtn) closeBtn.onclick = close;
   if (cancelBtn) cancelBtn.onclick = close;
@@ -3993,7 +4014,8 @@ export async function openCreateStoragePoolModal(onSuccess) {
     try {
       const overview = await api.get('/api/storage/overview').catch(() => null);
       let disksList = overview?.unassigned_disks;
-      if (!disksList || disksList.length === 0) {
+      // "none are free" is an answer: only without one are all drives listed, less the system's own
+      if (!Array.isArray(disksList)) {
         const disksRes = await api.get('/api/storage/disks').catch(() => null);
         disksList = Array.isArray(disksRes) ? disksRes : disksRes?.disks || null;
       }
@@ -4003,7 +4025,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
       }
       const filtered = (disksList || []).filter((d) => {
         const n = String(d.dev || d.name || '').toLowerCase();
-        return !n.includes('loop') && !n.includes('zram') && !n.includes('boot') && !d.assigned;
+        return !n.includes('loop') && !n.includes('zram') && !n.includes('boot') && !d.assigned && d.role !== 'os';
       });
 
       if (filtered.length === 0) {
@@ -4018,7 +4040,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
             (d) => `
           <label class="cv-row-xs-strong">
             <input class="cv-x-9" type="checkbox" name="pool-disk" value="${escapeHtml(d.dev || d.name)}" data-size="${Number(d.size_bytes) || 0}" />
-            <span><strong>/dev/${escapeHtml(d.dev || d.name)}</strong> (${d.size || formatBytes(d.size_bytes)}) · ${escapeHtml(d.model || '')}</span>
+            <span><strong>/dev/${escapeHtml(d.dev || d.name)}</strong> (${d.size || formatBytes(d.size_bytes)}) · ${escapeHtml(d.model || '')}${serialEnd(d.serial)}</span>
           </label>
         `
           )
@@ -4148,7 +4170,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Provision storage pool'));
+          setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Make the pool'));
         }
       }
     };

@@ -1629,7 +1629,7 @@
           "beside": "host",
           "linux": "host",
           "os": "check",
-          "note": "On Kiboto OS, until the first sign-in to Kiboto's page, the install's root password signs in over SSH only from the home network: private, CGNAT, link-local and ULA addresses, and global IPv6 addresses inside a prefix the machine's own network card is on (followed every five minutes). Other addresses need a key. Tried in tests, not yet on a virtual machine."
+          "note": "The name given in the first setup also becomes the machine's address at home (Beach House answers at beach-house.local); the old address keeps answering unless another machine at home has it, and a name chosen before is never changed. Every name is asked for on the network first: with one that is taken Kiboto answers at the name with -2, and the page shows that address. On Kiboto OS, until the first sign-in to Kiboto's page, the install's root password signs in over SSH only from the home network: private, CGNAT, link-local and ULA addresses, and global IPv6 addresses inside a prefix the machine's own network card is on (followed every five minutes). Other addresses need a key. Tried in tests, not yet on a virtual machine."
         },
         {
           "id": "ntp_sync",
