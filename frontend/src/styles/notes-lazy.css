@@ -2772,7 +2772,9 @@ body.phone-shell .notes-window .nt-phone-top { display: none; }
 body.phone-shell .notes-window .nt-list-pane .nt-back-btn,
 body.phone-shell .notes-window .nt-detail-pane .nt-back-btn,
 body.phone-shell .notes-window .nt-trash-head .nt-back-btn,
-body.phone-shell .notes-window .nt-phone-list-head {
+body.phone-shell .notes-window .nt-phone-list-head,
+body.phone-shell .notes-window .nt-fmt-bar,
+body.phone-shell .notes-window .nt-toolbar .mp-overflow-trigger {
   display: none;
 }
 .notes-window .nt-kbd-bar {
@@ -2810,10 +2812,32 @@ body.phone-shell .notes-window .nt-kbd-key {
   white-space: nowrap;
   cursor: pointer;
 }
+body.phone-shell .notes-window .nt-kbd-key svg {
+  display: block;
+  flex-shrink: 0;
+}
 body.phone-shell .notes-window .nt-kbd-key.is-active {
   background: var(--brand);
   border-color: var(--brand);
   color: var(--accent-contrast-fg);
+}
+body.phone-shell .notes-window .nt-check-row {
+  min-height: 44px;
+}
+body.phone-shell .notes-window .nt-check-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 4px;
+  border-radius: 10px;
+}
+body.phone-shell .notes-window .nt-check-box {
+  width: 22px;
+  height: 22px;
+  margin-top: 0;
+  border-radius: 6px;
 }
 body.phone-shell .notes-window .nt-card {
   border-radius: 14px;

@@ -130,7 +130,7 @@ describe('the sheet', () => {
     await app.openPhotos();
     document.querySelector('[data-pa-gear]').click();
     await vi.waitFor(() => expect(sheet()).not.toBeNull()); // the sheet's module loads lazily
-    await flush();
+    await vi.waitFor(() => expect(panel().querySelector('[data-pref="group"]')).not.toBeNull());
     // For me | Household: a switch of two buttons (a desktop shows both parts and goes to one; a phone shows one)
     const tabs = [...sheet().querySelectorAll('[data-set-tab]')].map((b) => b.dataset.setTab);
     expect(tabs).toEqual(['me', 'household']);

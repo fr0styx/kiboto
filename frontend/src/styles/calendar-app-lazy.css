@@ -407,6 +407,10 @@ body.phone-shell .calx-phcals {
 body.phone-shell .calx-phcals::-webkit-scrollbar {
   display: none;
 }
+body.phone-shell .calx-ph .calx-phcal {
+  min-height: 40px;
+  padding: 6px 12px;
+}
 body.phone-shell .calx-phtask {
   padding: 4px 12px;
 }
@@ -446,22 +450,36 @@ body.phone-shell .calx-fab {
   z-index: 6;
 }
 body.phone-shell .calx-ph:has(.calx-phbanner) .calx-fab {
-  bottom: 76px;
+  bottom: 92px;
 }
 body.phone-shell .calx-drawer {
-  position: fixed;
+  position: absolute;
   inset: auto 0 0 0;
   width: 100%;
-  max-height: calc(var(--kb-vvh, 100dvh) - 64px);
+  max-height: calc(100% - 8px);
   border-left: 0;
   border-top: 1px solid var(--kb-line-12);
   border-radius: 20px 20px 0 0;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: 0;
   z-index: 40;
 }
+body.phone-shell .calx-dfoot {
+  flex-shrink: 0;
+  padding: 10px 16px 14px;
+}
+body.phone-shell .calx-title-in {
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+body.phone-shell .calx-title-in:focus,
+body.phone-shell .calx-title-in:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
 body.phone-shell.kb-keyboard-open .calx-drawer {
-  bottom: var(--kb-kb-h, 0px);
-  max-height: calc(var(--kb-vvh, 100dvh) - var(--sat, 0px) - 16px);
+  bottom: 0;
+  max-height: calc(100% - 8px);
   padding-bottom: 8px;
 }
 body.phone-shell.kb-keyboard-open .calx-fab {

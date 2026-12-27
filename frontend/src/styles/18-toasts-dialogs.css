@@ -130,10 +130,38 @@ body.theme-light { --kb-toast-err: var(--role-danger-text); --kb-toast-warn: var
 /* a phone: the text takes the toast's width beside the icon and the close button, and an action
    (Make the folder, Undo) gets the row under it, instead of squeezing the text into a column */
 @media (max-width: 600px) {
-  #top-toast-container .top-toast-item { flex-wrap: wrap; align-items: flex-start; row-gap: 8px; column-gap: 10px; }
+  #top-toast-container .top-toast-item,
+  #top-toast-container #top-notification-toast { flex-wrap: wrap; align-items: flex-start; row-gap: 8px; column-gap: 10px; }
   #top-toast-container .tst-body { flex: 1 1 0; min-width: 0; }
   #top-toast-container .tst-close { flex: 0 0 auto; align-self: flex-start; margin-inline-start: auto; }
   #top-toast-container .tst-act { order: 3; flex: 1 0 100%; margin-right: 0; padding: 8px 10px; }
+}
+body.phone-shell #top-toast-container .top-toast-item,
+body.phone-shell #top-toast-container #top-notification-toast {
+  z-index: 10040;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--card);
+  border-color: var(--kb-line-12);
+  box-shadow: var(--kb-elev-2, 0 8px 24px var(--kb-shade-40));
+}
+body.theme-light.phone-shell #top-toast-container .top-toast-item,
+body.theme-light.phone-shell #top-toast-container #top-notification-toast {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-light.phone-shell #top-toast-container .tst-msg {
+  color: var(--role-n11);
+}
+body.theme-oled:not(.theme-light).phone-shell #top-toast-container .top-toast-item,
+body.theme-oled:not(.theme-light).phone-shell #top-toast-container #top-notification-toast {
+  background: var(--card);
+  border-color: var(--kb-line-16);
+  box-shadow: none;
 }
 #top-toast-container .tst-msg { font-size: var(--kb-fs-xs); color: var(--kb-text-bright); line-height: 1.4; word-break: break-word; }
 #top-toast-container .tst-act { background: rgba(var(--c-primary-text-rgb), 0.2); border: 1px solid var(--c-primary-text); color: var(--kb-text-accent); font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; padding: 4px 10px; border-radius: 4px; margin-right: 6px; }

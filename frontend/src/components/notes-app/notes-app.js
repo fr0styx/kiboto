@@ -453,6 +453,11 @@ function openNoteMoreSheet() {
   });
 }
 
+const MORE_ICON_HTML =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+const CHECK_SQUARE_ICON_HTML =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m9 12 2 2 4-4"/></svg>';
+
 function syncPhoneHeader() {
   const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
   const win = document.getElementById(WIN_ID);
@@ -479,7 +484,7 @@ function syncPhoneHeader() {
       actions: [
         {
           id: 'nt-more',
-          iconHref: '#i-sliders',
+          iconHtml: MORE_ICON_HTML,
           ariaLabel: t('nt.more_actions', 'More actions'),
           onClick: () => openNoteMoreSheet(),
         },
@@ -3879,11 +3884,11 @@ function renderDetail() {
           showEditor && canEdit
             ? html`<div class="nt-kbd-bar" role="toolbar" aria-label="${t('nt.fmt_bar', 'Formatting')}">
                 <button type="button" class="nt-kbd-key" data-nt-fmt="heading" title="${t('nt.fmt_heading', 'Heading')}" aria-label="${t('nt.fmt_heading', 'Heading')}">#</button>
-                <button type="button" class="nt-kbd-key" data-nt-act="add-check" title="${t('nt.insert_checklist', 'Insert checklist item')}" aria-label="${t('nt.insert_checklist', 'Insert checklist item')}">☑</button>
-                <button type="button" class="nt-kbd-key" data-nt-fmt="bullet" title="${t('nt.fmt_bar', 'Formatting')}" aria-label="${t('nt.fmt_bar', 'Formatting')}">• —</button>
+                <button type="button" class="nt-kbd-key" data-nt-act="add-check" title="${t('nt.insert_checklist', 'Insert checklist item')}" aria-label="${t('nt.insert_checklist', 'Insert checklist item')}">${raw(CHECK_SQUARE_ICON_HTML)}</button>
+                <button type="button" class="nt-kbd-key" data-nt-fmt="bullet" title="${t('nt.fmt_bar', 'Formatting')}" aria-label="${t('nt.fmt_bar', 'Formatting')}">${t('nt.kbd_list', 'List')}</button>
                 <button type="button" class="nt-kbd-key" data-nt-fmt="wikilink" title="${t('nt.links_title', 'Links & Backlinks')}" aria-label="${t('nt.links_title', 'Links & Backlinks')}">[[ ]]</button>
                 <button type="button" class="nt-kbd-key" data-nt-fmt="code" title="${t('nt.fmt_code', 'Code')}" aria-label="${t('nt.fmt_code', 'Code')}">&lt;/&gt;</button>
-                <button type="button" class="nt-kbd-key" data-nt-kbd="undo" title="${t('nt.restore_rev', 'Restore this revision')}" aria-label="${t('nt.restore_rev', 'Restore this revision')}">↩</button>
+                <button type="button" class="nt-kbd-key" data-nt-kbd="undo" title="${t('nt.restore_rev', 'Restore this revision')}" aria-label="${t('nt.restore_rev', 'Restore this revision')}">${t('nt.kbd_undo', 'Undo')}</button>
                 <button type="button" class="nt-kbd-key${_focusMode ? ' is-active' : ''}" data-nt-act="toggle-focus" aria-pressed="${_focusMode ? 'true' : 'false'}" title="${t('nt.focus_mode', 'Focus')}">${t('nt.focus_mode', 'Focus')}</button>
               </div>`
             : ''

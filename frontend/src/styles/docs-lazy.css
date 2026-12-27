@@ -3067,6 +3067,27 @@ body.phone-shell .docs-window [data-docapp-docmode="split"] {
     display: none;
   }
 }
+body.phone-shell .docs-window .docapp-panel {
+  padding: 14px;
+  gap: 14px;
+}
+body.phone-shell .docs-window .docapp-panel :is(.docapp-btn, .docapp-input, .docapp-select) {
+  height: auto;
+  min-height: 44px;
+}
+body.phone-shell .docs-window #docapp-create-form {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+body.phone-shell .docs-window #docapp-create-form .docapp-field {
+  flex: 1 1 auto;
+  width: 100%;
+}
+body.phone-shell .docs-window #docapp-create-form .docapp-btn.is-primary {
+  width: 100%;
+  margin-top: 4px;
+}
 body.phone-shell .docs-window .docapp-studio-bar {
   flex-wrap: nowrap;
   gap: 6px;
@@ -3118,11 +3139,11 @@ body.theme-oled:not(.theme-light) .docs-window,
 body.theme-oled:not(.theme-light) .docs-window :is(.docapp-shell, .docapp-frame, .docapp-main, .docapp-sidebar, .docapp-presenter) {
   background: var(--c-bg);
 }
-body.theme-oled:not(.theme-light) .docs-window :is(.docapp-tile-card, .docapp-quick-card, .docapp-studio-bar, .docapp-subtoolbar, .docapp-fx-bar, .docapp-inspector, .docapp-slide-thumb, .docapp-presenter-notes, .docapp-presenter-bar, .docapp-card) {
+body.theme-oled:not(.theme-light) .docs-window :is(.docapp-tile-card, .docapp-quick-card, .docapp-studio-bar, .docapp-subtoolbar, .docapp-fx-bar, .docapp-inspector, .docapp-slide-thumb, .docapp-presenter-notes, .docapp-presenter-bar, .docapp-card, .docapp-panel) {
   background: var(--card);
   border-color: var(--kb-line-14);
 }
-body.theme-oled:not(.theme-light) .docs-window :is(.docapp-input, .docapp-search-wrap, .docapp-cell-input) {
+body.theme-oled:not(.theme-light) .docs-window :is(.docapp-input, .docapp-select, .docapp-search-wrap, .docapp-cell-input) {
   background: var(--c-bg);
   border-color: var(--kb-line-14);
 }
