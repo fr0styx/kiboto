@@ -637,3 +637,90 @@ th[aria-sort] .dh-sort { color: var(--kb-text-strong, var(--kb-text)); backgroun
     contain: layout style paint;
   }
 }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: DRIVE HEALTH SINGLE HEADER, SMART CARD ROWS, TOUCH SCRUB, LIGHT/OLED
+   ========================================================================= */
+:root body.phone-shell .drive-health-window .dh-phonebar,
+:root body.phone-shell .drive-health-window .dh-back {
+  display: none;
+}
+
+body.phone-shell .drive-health-window .dh-tc,
+body.phone-shell .drive-health-window .dh-chart {
+  touch-action: pan-y;
+}
+
+:root body.phone-shell .drive-health-window .dh-values-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+:root body.phone-shell .drive-health-window .dh-values-table,
+:root body.phone-shell .drive-health-window .dh-values-table tbody {
+  display: block;
+  width: 100%;
+}
+
+:root body.phone-shell .drive-health-window .dh-values-table > tbody > tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--card);
+}
+
+:root body.phone-shell .drive-health-window .dh-values-table > tbody > tr > :is(td, th) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+  border: 0;
+  text-align: right;
+}
+
+:root body.phone-shell .drive-health-window .dh-values-table > tbody > tr > :is(td, th)::before {
+  content: attr(data-label);
+  color: var(--muted);
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  text-align: left;
+}
+
+body.theme-light .drive-health-window,
+body.theme-light .drive-health-window .dh-body,
+body.theme-light .drive-health-window .dh-side,
+body.theme-light .drive-health-window .dh-detail {
+  background: var(--role-n1);
+  color: var(--kb-text-strong);
+}
+
+body.theme-light .drive-health-window .dh-values-table > tbody > tr,
+body.theme-light .drive-health-window .dh-compare-table > tbody > tr,
+body.theme-light .drive-health-window .dh-card,
+body.theme-light .drive-health-window .dh-overall {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .drive-health-window,
+body.theme-oled:not(.theme-light) .drive-health-window .dh-body,
+body.theme-oled:not(.theme-light) .drive-health-window .dh-side,
+body.theme-oled:not(.theme-light) .drive-health-window .dh-detail {
+  background: var(--bg);
+}
+
+body.theme-oled:not(.theme-light) .drive-health-window .dh-values-table > tbody > tr,
+body.theme-oled:not(.theme-light) .drive-health-window .dh-compare-table > tbody > tr,
+body.theme-oled:not(.theme-light) .drive-health-window .dh-card,
+body.theme-oled:not(.theme-light) .drive-health-window .dh-overall {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

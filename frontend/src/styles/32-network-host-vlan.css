@@ -108,3 +108,27 @@
   transform: scale(1.05);
 }
 
+
+body.phone-shell .vlan-form-row,
+body.phone-shell .host-net-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+body.phone-shell .vlan-form-row :is(input, select, button),
+body.phone-shell .host-net-row :is(input, select, button) {
+  min-height: 44px;
+}
+
+body.theme-light .vlan-card,
+body.theme-light .host-net-card {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .vlan-card,
+body.theme-oled:not(.theme-light) .host-net-card {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

@@ -107,6 +107,7 @@ import {
   runAiVisualSearch,
 } from './management/ai.js';
 import { watchSideScrollIn, watchTableCardsIn } from '../side-scroll.js';
+import { attachMobileCardTables } from '../ui/mobile-primitives.js';
 import { FIXED_PCT, askFixedSpeed, modeName } from './fan-modes.js';
 import { renderCoolingStatus } from './hw-status.js';
 import { addLateIcons } from '../icons/late-icons.js';
@@ -839,6 +840,7 @@ export function initManagement() {
   // on a phone the tab strip and a few wide tables scroll sideways: they say so at the edge
   watchSideScrollIn(win);
   watchTableCardsIn(win); // and on a phone the wide tables are cards (U7)
+  attachMobileCardTables(win, 'table.kb-datatable, .dgs-body table, .diag-table, .users-table-wrap > table');
   // on a phone, Back from a page opened from the Overview's list goes back to the list (setui-c)
   if (win) /** @type {any} */ (win).pageBack = () => settingsBack();
   const hubView = document.getElementById('management-hub-view');

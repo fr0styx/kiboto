@@ -19,6 +19,10 @@ import { showDangerConfirm, showToast } from '../../toast.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import '../../styles/security-lazy.css';
 import { attachFilterChipBar, attachMobileCardTables, attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
+import { openMobileSheet } from '../../mobile-sheet.js';
+import { addLateIcons } from '../../icons/late-icons.js';
+
+addLateIcons();
 
 await loadTexts('security');
 
@@ -326,6 +330,7 @@ function renderActionUrlControl(url) {
 }
 
 function hideWindow(win, how) {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -336,6 +341,7 @@ function hideWindow(win, how) {
 }
 
 export function closeSecurityApp() {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   const win = document.getElementById(WIN_ID);
   _loadSeq += 1;
   _data = null;
@@ -731,6 +737,7 @@ function renderTopBar(win) {
   `);
   _overflowBar?.destroy();
   _overflowBar = attachMobileOverflowBar(/** @type {HTMLElement | null} */ (top.querySelector('.sechub-top-tools')));
+  syncPhoneHeader(win);
 }
 
 function renderVerdictBanner(needs) {
@@ -3753,7 +3760,7 @@ function ensureWindow() {
     _stopSideScroll = () => chipBar.destroy();
   }
   const panelRoot = /** @type {HTMLElement | null} */ (win.querySelector('#sechub-panel-root'));
-  if (panelRoot) _stopTableCards = attachMobileCardTables(panelRoot);
+  if (panelRoot) _stopTableCards = attachMobileCardTables(panelRoot, 'table.kb-datatable, .sechub-table');
   const handleActiveStateChange = () => {
     if (!isOpen()) return;
     if (!isSecurityActive()) {
@@ -3784,8 +3791,75 @@ function ensureWindow() {
       attributeFilter: ['class', 'style', 'hidden', 'inert'],
     });
   }
+  /** @type {any} */ (win).pageBack = () => {
+    if (_snoozeOpenId) {
+      _snoozeOpenId = '';
+      _snoozeReason = '';
+      renderAll();
+      return true;
+    }
+    if (_activeTab !== 'overview') {
+      selectTab('overview');
+      return true;
+    }
+    return false;
+  };
   wireEvents(win);
   return win;
+}
+
+function openSecurityMoreSheet(win) {
+  const items = [];
+  win.querySelectorAll('#sechub-top [data-sh-act]').forEach((btn) => {
+    const act = btn.getAttribute('data-sh-act') || '';
+    if (!act || act === 'close' || act === 'min' || act === 'max') return;
+    items.push({
+      label: btn.textContent?.trim() || act,
+      icon: act.includes('export') ? '#i-download' : '#i-refresh',
+      onClick: () => handleAction(act, win),
+    });
+  });
+  if (!items.length) {
+    items.push({
+      label: t('sechub.refresh', 'Refresh'),
+      icon: '#i-refresh',
+      onClick: () => handleAction('refresh', win),
+    });
+  }
+  openMobileSheet({ title: appTitle(), items });
+}
+
+function syncPhoneHeader(win) {
+  if (!document.body?.classList.contains('phone-shell')) return;
+  const shell = /** @type {any} */ (window).kibotoPhoneShell;
+  if (!shell?.setHeader) return;
+  const sub = _activeTab !== 'overview';
+  shell.setHeader({
+    pageId: WIN_ID,
+    title: appTitle(),
+    backLabel: sub ? appTitle() : '',
+    onBack: sub ? () => selectTab('overview') : null,
+    primaryAction: {
+      icon: '#i-refresh',
+      label: t('sechub.refresh', 'Refresh'),
+      ariaLabel: t('sechub.refresh', 'Refresh'),
+      onClick: () => {
+        const scanBtn = /** @type {HTMLElement | null} */ (
+          win.querySelector('#sechub-top [data-sh-act="scan"], #sechub-top [data-sh-act="refresh"]')
+        );
+        if (scanBtn) scanBtn.click();
+        else handleAction('refresh', win);
+      },
+    },
+    secondaryActions: [
+      {
+        icon: '#i-more-horizontal',
+        label: t('dhh.more', 'More'),
+        ariaLabel: t('dhh.more', 'More'),
+        onClick: () => openSecurityMoreSheet(win),
+      },
+    ],
+  });
 }
 
 function showWindow() {
@@ -3800,6 +3874,7 @@ function showWindow() {
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
+  syncPhoneHeader(win);
   return win;
 }
 

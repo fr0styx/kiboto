@@ -928,6 +928,7 @@ export function showTab(tab, win = _win) {
 }
 
 function hide(win, how) {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -1022,6 +1023,12 @@ function ensureWindow() {
  */
 export function openFrontScreenApp(opts = {}) {
   const win = ensureWindow();
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
+      pageId: WIN_ID,
+      title: t('front.title', 'Front Panel'),
+    });
+  }
   const d = /** @type {any} */ (window).DockManager;
   if (d) {
     if (d.windows?.[DOCK_ID]?.el !== win) d.register(DOCK_ID, win, ICON, t('front.title', 'Front Panel'));

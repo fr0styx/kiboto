@@ -265,6 +265,7 @@ export default {
   "sec.passed_n": "{n, plural, one {# check passed} other {# checks passed}}",
   "sec.verdict_look": "{n, plural, one {# thing needs a look} other {# things need a look}}",
   "sec.verdict_ok_tips": "Everything is fine · {n, plural, one {# suggestion} other {# suggestions}}",
+  "setcv.rename_what": "Its network name and the links with it change: {old} becomes {new}. The old name keeps answering too, so bookmarks still work.",
   "settings.backlight_desc": "Control the physical front LCD display brightness and scheduled nighttime dimming.",
   "settings.cpu_hold_label": "Anti-flutter hold delay",
   "settings.language_desc": "Select your preferred language for the Web Studio desktop and hardware management controls.",

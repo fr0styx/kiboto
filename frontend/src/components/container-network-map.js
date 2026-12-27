@@ -232,8 +232,14 @@ function ensureOverlay() {
   document.body.appendChild(overlay);
 
   const close = () => {
+    /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('netmap-overlay');
     overlay.hidden = true;
     overlay.classList.remove('open');
+  };
+  /** @type {any} */ (overlay).pageBack = () => {
+    if (overlay.hidden) return false;
+    close();
+    return true;
   };
   overlay.querySelector('#netmap-close-btn').addEventListener('click', close);
   overlay.querySelector('#netmap-back-btn').addEventListener('click', close);
@@ -298,6 +304,15 @@ export async function openNetworkMap() {
   const seq = ++_openSeq;
   overlay.hidden = false;
   overlay.classList.add('open');
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
+      pageId: 'netmap-overlay',
+      title: t('cw.netmap_title', 'App Network'),
+      onBack: () => {
+        /** @type {HTMLElement | null} */ (overlay.querySelector('#netmap-close-btn'))?.click();
+      },
+    });
+  }
   _highlight = null;
   const cached = readSwr('apps:netmap')?.data;
   if (cached) {

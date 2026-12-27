@@ -6,8 +6,6 @@
 #modal-vm-create.smart-modal-backdrop,
 #modal-vm-snapshots.smart-modal-backdrop {
   background: var(--lt-b-00000099, rgba(0, 0, 0, 0.6)) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
-  backdrop-filter: blur(8px) !important;
   z-index: var(--z-modal-backdrop, 9000);
 }
 
@@ -42,7 +40,7 @@
   resize: both;
   min-width: 480px;
   min-height: 400px;
-  background: var(--lt-b-0e1a1cff, #0e1a1c) !important;
+  background: var(--card) !important;
   border: 1px solid var(--kb-line-12) !important;
   box-shadow: var(--kb-elev-3, 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08)) !important;
   transition: width 0.18s ease, height 0.18s ease, border-radius 0.18s ease, box-shadow 0.18s ease;
@@ -74,7 +72,7 @@
 .vm-modal-window .smart-modal-body {
   overflow-x: hidden !important;
   overflow-y: auto !important;
-  background: var(--lt-b-0e1a1cff, #0e1a1c) !important;
+  background: var(--card) !important;
 }
 
 .vm-modal-window .smart-modal-body > * {
@@ -259,3 +257,38 @@
   scrollbar-width: thin;
 }
 
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: VM MODAL 0-OVERFLOW, ZERO MOBILE BLUR, LIGHT 2.0 & OLED
+   ========================================================================= */
+body:not(.phone-shell) #modal-vm-edit.smart-modal-backdrop,
+body:not(.phone-shell) #modal-vm-create.smart-modal-backdrop,
+body:not(.phone-shell) #modal-vm-snapshots.smart-modal-backdrop {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+body.phone-shell #modal-vm-edit.smart-modal-backdrop,
+body.phone-shell #modal-vm-create.smart-modal-backdrop,
+body.phone-shell #modal-vm-snapshots.smart-modal-backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.phone-shell .vm-modal-window {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(var(--kb-vvh, 100dvh) - 16px);
+}
+
+body.theme-light .vm-modal-window {
+  background: var(--role-n0);
+  color: var(--kb-text-strong);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .vm-modal-window {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

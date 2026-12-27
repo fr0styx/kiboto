@@ -265,6 +265,11 @@ function attachReadout(svg, points, map, fmt, readout) {
   svg.addEventListener('pointerenter', () => {
     cachedBox = svg.getBoundingClientRect();
   });
+  svg.addEventListener('pointerdown', (e) => {
+    cachedBox = svg.getBoundingClientRect();
+    pendingX = e.clientX;
+    applyHover();
+  });
   svg.addEventListener('pointerleave', () => {
     cachedBox = null;
     if (moveRaf && typeof cancelAnimationFrame === 'function') {

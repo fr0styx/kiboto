@@ -462,6 +462,14 @@ export async function openDiscsPage(tab = 'local') {
   await load();
   draw();
   focusTop(el);
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
+      pageId: 'vm-manager-window',
+      title: t('vmcv.discs', 'Disc images'),
+      backLabel: t('vmcv.title', 'Machines'),
+      onBack: () => closeDiscsPage(),
+    });
+  }
   if (st.tasks.some((x) => x.status === 'downloading')) follow();
   return el;
 }
@@ -473,6 +481,9 @@ export const openIsoManagerModal = openDiscsPage;
 export function closeDiscsPage() {
   clearDiscsSearchTimers();
   stopFollowing();
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('vm-manager-window');
+  }
   const el = root();
   if (el) {
     el.hidden = true;

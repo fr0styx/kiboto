@@ -62,7 +62,7 @@
 /* Saving a report into a NAS folder, and a drive's purchase and warranty (drive-health-report.js) */
 .dh-dialog-wrap {
   position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 16px;
-  background: color-mix(in srgb, var(--card) 70%, transparent); backdrop-filter: blur(3px); border-radius: inherit;
+  background: color-mix(in srgb, var(--card) 70%, transparent); border-radius: inherit;
 }
 .dh-dialog {
   width: min(480px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
@@ -210,3 +210,19 @@
 .dh-trend.is-worse { color: var(--kb-text-warn, var(--warn)); }
 .dh-trend.is-better { color: var(--ok2); }
 .dh-trend.is-same { color: var(--muted); }
+
+body:not(.phone-shell) .dh-busy {
+  backdrop-filter: blur(3px);
+}
+
+body.theme-light .dh-section,
+body.theme-light .dh-box {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .dh-section,
+body.theme-oled:not(.theme-light) .dh-box {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

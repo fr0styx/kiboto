@@ -124,3 +124,30 @@ body.phone-shell .vm-rdp-window, body.mobile-mode .vm-rdp-window { min-width: 0;
     contain: layout style paint;
   }
 }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: HIDE DUPLICATE INLINE BACK PILLS + LIGHT 2.0 & OLED PARITY
+   ========================================================================= */
+body.phone-shell #vm-manager-window [data-page-back],
+body.phone-shell #vm-manager-window [data-set-back],
+body.phone-shell #vm-manager-window [data-di="back"],
+body.phone-shell #vm-manager-window [data-ba="back"] {
+  display: none;
+}
+
+body.theme-light #vm-manager-window,
+body.theme-light .vmsh {
+  background: var(--role-n0);
+  color: var(--kb-text-strong);
+}
+
+body.theme-oled:not(.theme-light) #vm-manager-window,
+body.theme-oled:not(.theme-light) .vmsh {
+  background: var(--bg);
+}
+
+body.theme-oled:not(.theme-light) #vm-manager-window .vmx-card,
+body.theme-oled:not(.theme-light) .vmsh-tile {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

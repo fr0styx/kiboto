@@ -17,6 +17,10 @@ import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from 
 import { maySeeActivity, renderActivityLog } from './activity-log.js';
 import { myPrefs, renderMyActivity, roleName } from './my-activity.js';
 import { svgIcon } from './activity-rows.js';
+import { openMobileSheet } from '../mobile-sheet.js';
+import { addLateIcons } from '../icons/late-icons.js';
+
+addLateIcons();
 import '../styles/activity-lazy.css';
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
 await loadTexts('activity');
@@ -43,6 +47,7 @@ export function pickView(asked, views, user = /** @type {any} */ (globalThis).ki
 }
 
 function hide(win, how) {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -194,7 +199,77 @@ export function showView(win, asked) {
       import('./activity-settings.js').then((m) => m.renderActivitySettingsPage(mount, { tools })).catch(() => {});
     else renderMyActivity(mount, { before: openAccount, tools, openSettings });
   }
+  syncPhoneHeader(win);
   return view;
+}
+
+function openActivityMoreSheet(win) {
+  const view = win.dataset.view || 'mine';
+  const tools = win.querySelector(`[data-actapp-tools="${view}"]`);
+  const items = [];
+  if (view === 'all') {
+    const csvBtn = /** @type {HTMLElement | null} */ (tools?.querySelector('[data-dl="csv"]'));
+    const jsonBtn = /** @type {HTMLElement | null} */ (tools?.querySelector('[data-dl="json"]'));
+    if (csvBtn)
+      items.push({ label: csvBtn.textContent?.trim() || 'CSV', icon: '#i-download', onClick: () => csvBtn.click() });
+    if (jsonBtn)
+      items.push({ label: jsonBtn.textContent?.trim() || 'JSON', icon: '#i-download', onClick: () => jsonBtn.click() });
+  } else {
+    const dlMine = /** @type {HTMLElement | null} */ (tools?.querySelector('[data-download-mine]'));
+    if (dlMine) {
+      items.push({
+        label: dlMine.textContent?.trim() || t('actv.download_mine', 'Download mine'),
+        icon: '#i-download',
+        onClick: () => dlMine.click(),
+      });
+    }
+  }
+  items.push({
+    label: t('actv.settings_of', 'History settings'),
+    icon: '#i-sliders',
+    onClick: () => showView(win, 'settings'),
+  });
+  openMobileSheet({ title: title(), items });
+}
+
+function syncPhoneHeader(win) {
+  if (!onPhone()) return;
+  const shell = /** @type {any} */ (window).kibotoPhoneShell;
+  if (!shell?.setHeader) return;
+  const view = win.dataset.view || 'mine';
+  if (view === 'settings') {
+    shell.setHeader({
+      pageId: WIN_ID,
+      title: t('actv.settings', 'Settings'),
+      backLabel: title(),
+      onBack: () => showView(win, win.dataset.last || ''),
+      primaryAction: null,
+    });
+    return;
+  }
+  shell.setHeader({
+    pageId: WIN_ID,
+    title: title(),
+    primaryAction: {
+      icon: '#i-search',
+      label: t('actv.search', 'Search'),
+      ariaLabel: t('actv.search', 'Search'),
+      onClick: () => {
+        const tools = win.querySelector(`[data-actapp-tools="${view}"]`);
+        if (!tools) return;
+        const open = tools.classList.toggle('is-searching');
+        if (open) /** @type {HTMLElement | null} */ (tools.querySelector('.actlog-q'))?.focus();
+      },
+    },
+    secondaryActions: [
+      {
+        icon: '#i-more-horizontal',
+        label: t('dhh.more', 'More'),
+        ariaLabel: t('dhh.more', 'More'),
+        onClick: () => openActivityMoreSheet(win),
+      },
+    ],
+  });
 }
 
 /**

@@ -806,6 +806,14 @@ export async function openVmSettings() {
   draw(el, { kvm: vmState.telemetry?.kvm, tel: vmState.telemetry });
   /** @type {HTMLElement | null} */ (el.querySelector('[data-set-back]'))?.focus();
   draw(el, await readAll());
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
+      pageId: 'vm-manager-window',
+      title: t('vmx.m_edit', 'Settings'),
+      backLabel: t('vmcv.title', 'Machines'),
+      onBack: () => closeVmSettings(),
+    });
+  }
   /** @type {HTMLElement | null} */ (el.querySelector('[data-set-back]'))?.focus();
 }
 
@@ -815,6 +823,9 @@ export function closeVmSettings() {
   if (el) {
     el.hidden = true;
     el.innerHTML = '';
+  }
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('vm-manager-window');
   }
   setLibraryHidden(false);
   /** @type {HTMLElement | null} */ (document.getElementById('btn-vm-settings'))?.focus();

@@ -14,7 +14,8 @@ import { isShuttingDown, shutdownNote } from './power.js';
 import { isPaused, isRunning, isWindows, liveStats, shownIp, stateBadge, uptimeWords } from './words.js';
 
 /** True at the phone width, where a tap on a machine raises its sheet instead of its page. */
-export const isPhone = () => !!globalThis.matchMedia?.('(max-width: 600px)').matches;
+export const isPhone = () =>
+  Boolean(document.body?.classList.contains('phone-shell') || globalThis.matchMedia?.('(max-width: 600px)').matches);
 
 const ICON = {
   stop: 'M12 3v8 M6.3 7.3a8 8 0 1 0 11.4 0',

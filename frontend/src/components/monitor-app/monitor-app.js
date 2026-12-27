@@ -22,6 +22,10 @@ import { uiButton } from '../../ui/primitives.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import '../../styles/monitor-lazy.css';
 import { attachFilterChipBar, attachMobileCardTables, attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
+import { openMobileSheet } from '../../mobile-sheet.js';
+import { addLateIcons } from '../../icons/late-icons.js';
+
+addLateIcons();
 
 await loadTexts('monitor');
 
@@ -895,6 +899,7 @@ function renderTopActions() {
       nextFocus.focus({ preventScroll: true });
     }
   }
+  syncPhoneHeader();
 }
 
 function csvEscape(val) {
@@ -3450,6 +3455,19 @@ function bindEvents(win) {
     true
   );
 
+  win.addEventListener('pointerdown', (e) => {
+    const target = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target : null);
+    const wrap = target?.closest('.mon-chart-wrap[data-mon-chart]');
+    if (!wrap) return;
+    const svg = wrap.querySelector('.mon-chart-svg');
+    if (svg) _chartRects.set(wrap, svg.getBoundingClientRect());
+    _scrubWrap = wrap;
+    _scrubClientX = e.clientX;
+    if (!_scrubRaf) {
+      _scrubRaf = requestAnimationFrame(flushChartScrub);
+    }
+  });
+
   win.addEventListener('pointermove', (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target : null);
     const wrap = target?.closest('.mon-chart-wrap[data-mon-chart]');
@@ -3595,6 +3613,7 @@ function buildWindow() {
   if (header) makeDraggable(win, /** @type {HTMLElement} */ (header), DOCK_ID);
   win.querySelector('#mon-win-close')?.addEventListener('click', () => closeMonitorApp());
   win.querySelector('#mon-win-min')?.addEventListener('click', () => {
+    /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.(WIN_ID);
     const d = dm();
     if (d?.minimize) d.minimize(DOCK_ID);
     else win.classList.add('window-minimized');
@@ -3660,11 +3679,93 @@ function buildWindow() {
   }
   _unwatchScroll = watchSideScrollIn(win);
 
+  /** @type {any} */ (win).pageBack = () => {
+    if (_alertsOpen) {
+      closeAlertLevels(false);
+      return true;
+    }
+    return false;
+  };
   bindEvents(win);
   return win;
 }
 
+function openMonitorMoreSheet() {
+  const items = [
+    {
+      label: _paused ? t('mon.resume', 'Resume') : t('mon.pause', 'Pause'),
+      icon: '#i-refresh',
+      onClick: () => {
+        const btn = /** @type {HTMLElement | null} */ (
+          document.querySelector('#mon-top-actions [data-mon-action="toggle-pause"]')
+        );
+        btn?.click();
+      },
+    },
+    {
+      label: t('mon.export', 'Export'),
+      icon: '#i-download',
+      onClick: () => {
+        const btn = /** @type {HTMLElement | null} */ (
+          document.querySelector('#mon-top-actions [data-mon-action="export-snapshot"]')
+        );
+        btn?.click();
+      },
+    },
+    {
+      label: t('mon.refresh', 'Refresh'),
+      icon: '#i-refresh',
+      onClick: () => {
+        const btn = /** @type {HTMLElement | null} */ (
+          document.querySelector('#mon-top-actions [data-mon-action="refresh-all"]')
+        );
+        btn?.click();
+      },
+    },
+  ];
+  if (getCaps().is_admin) {
+    items.unshift({
+      label: t('mon.alert_levels', 'Alert levels'),
+      icon: '#i-sliders',
+      onClick: () => openAlertLevels(),
+    });
+  }
+  openMobileSheet({ title: appTitle(), items });
+}
+
+function syncPhoneHeader() {
+  if (!document.body?.classList.contains('phone-shell')) return;
+  const shell = /** @type {any} */ (window).kibotoPhoneShell;
+  if (!shell?.setHeader) return;
+  shell.setHeader({
+    pageId: WIN_ID,
+    title: appTitle(),
+    backLabel: _alertsOpen ? appTitle() : '',
+    onBack: _alertsOpen ? () => closeAlertLevels(false) : null,
+    primaryAction: {
+      icon: '#i-refresh',
+      label: t('mon.refresh', 'Refresh'),
+      ariaLabel: t('mon.refresh', 'Refresh'),
+      onClick: () => {
+        const btn = /** @type {HTMLElement | null} */ (
+          document.querySelector('#mon-top-actions [data-mon-action="refresh-all"]')
+        );
+        btn?.click();
+      },
+    },
+    secondaryActions: [
+      {
+        icon: '#i-more-horizontal',
+        label: t('dhh.more', 'More'),
+        ariaLabel: t('dhh.more', 'More'),
+        onClick: () => openMonitorMoreSheet(),
+      },
+    ],
+  });
+}
+
 export function closeMonitorApp() {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   stopProcTimer();
   if (_procSearchTimer !== null) {
     clearTimeout(_procSearchTimer);

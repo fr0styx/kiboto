@@ -323,7 +323,7 @@ body.theme-light :is(.actlog-face, .actlog-av) { color: var(--kb-text-bright); }
   /* the switch says "Mine" as the phone board does; "My activity" stays its name for screen readers */
   .actapp-tabs:not(.is-single) .actapp-tab-short { display: inline; }
   .actapp-tabs:not(.is-single) .actapp-tab-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  [data-view="settings"] .actapp-gear { display: inline-flex; }
+  [data-view="settings"] .actapp-gear { display: none; }
   .actlog--mine .actlog-fphone { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; }
   .actlog--mine .actlog-fphone .actlog-btn { border-radius: 999px; }
   .actlog-fsum { display: contents; }
@@ -382,4 +382,48 @@ body.phone-shell .actapp-ptitle { display: none; }
 :is(body.phone-shell, body.mobile-mode) .actlog-filters[data-more='both'] {
   -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
   mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
+}
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: ACTIVITY SINGLE HEADER SHEET, GEAR FIX, LIGHT 2.0 & OLED
+   ========================================================================= */
+.actapp-gear[hidden] {
+  display: none;
+}
+
+body.phone-shell .activity-window .actapp-gear,
+body.phone-shell .activity-window .actapp-tools [data-download-mine],
+body.phone-shell .activity-window .actapp-tools .actlog-dl {
+  display: none;
+}
+
+body.phone-shell .activity-window .actapp-tools [data-search-open] {
+  display: none;
+}
+
+body.theme-light .activity-window,
+body.theme-light .activity-window .actapp-body {
+  background: var(--role-n1);
+  color: var(--kb-text-strong);
+}
+
+body.theme-light .activity-window .actapp-bar,
+body.theme-light .activity-window .actlog-row,
+body.theme-light .activity-window .actlog-card,
+body.theme-light .activity-window .actset-card {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .activity-window,
+body.theme-oled:not(.theme-light) .activity-window .actapp-body {
+  background: var(--bg);
+}
+
+body.theme-oled:not(.theme-light) .activity-window .actapp-bar,
+body.theme-oled:not(.theme-light) .activity-window .actlog-row,
+body.theme-oled:not(.theme-light) .activity-window .actlog-card,
+body.theme-oled:not(.theme-light) .activity-window .actset-card {
+  background: var(--card);
+  border-color: var(--kb-line-12);
 }

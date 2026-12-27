@@ -400,6 +400,14 @@ export async function openMachinePage(vmId, section = 'overview') {
     await readExtra(vmId, full);
   }
   await drawn;
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
+      pageId: 'vm-manager-window',
+      title: vm.name || t('vmcv.title', 'Machines'),
+      backLabel: t('vmcv.title', 'Machines'),
+      onBack: () => closeMachinePage(),
+    });
+  }
   /** @type {HTMLElement | null} */ (root.querySelector('[data-page-back]'))?.focus();
 }
 
@@ -420,6 +428,9 @@ export function closeMachinePage() {
     delete root.dataset.vmPage;
   }
   setLibraryHidden(false);
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('vm-manager-window');
+  }
 }
 
 /** After each refresh of the list: the open page follows its machine (closed when it is gone). The

@@ -25,6 +25,7 @@ import * as sess from './term-sessions.js';
 import * as panes from './term-panes.js';
 import '../../styles/terminal-lazy.css';
 import { attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
+import { openMobileSheet } from '../../mobile-sheet.js';
 import { uiField } from '../../ui/primitives.js';
 
 await loadTexts('terminal');
@@ -617,6 +618,7 @@ function detachSocket(tab) {
 }
 
 function hideWindow(win, how) {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -638,6 +640,7 @@ function disposeTab(tab) {
 }
 
 export function closeTerminalApp() {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   const win = document.getElementById(WIN_ID);
   for (const tab of _tabs) disposeTab(tab);
   _tabs = [];
@@ -792,8 +795,102 @@ function ensureWindow() {
     });
     _themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
+  /** @type {any} */ (win).pageBack = () => {
+    if (_paletteOpen) {
+      closeJumpPalette(false);
+      return true;
+    }
+    if (_searchOpen) {
+      closeSearchBar();
+      return true;
+    }
+    if (_sessionsOpen) {
+      _sessionsOpen = false;
+      renderSessions();
+      renderToolbar();
+      return true;
+    }
+    if (_quickOpen) {
+      _quickOpen = false;
+      renderQuickDrawer();
+      renderToolbar();
+      return true;
+    }
+    return false;
+  };
   wireEvents(win);
   return win;
+}
+
+function openTargetsSheet() {
+  const items = [];
+  if (_targets?.host_shell_enabled) {
+    items.push({
+      label: t('term.host_shell', 'Host · bash'),
+      subtitle: t('term.palette_host', 'Host'),
+      icon: '#i-terminal',
+      onClick: () => openSessionTab({ kind: 'host' }),
+    });
+  }
+  const containers = Array.isArray(_targets?.containers) ? _targets.containers : [];
+  for (const c of containers) {
+    items.push({
+      label: String(c.name || c.id || ''),
+      subtitle: c.image ? String(c.image) : t('term.container_shell', 'Container'),
+      icon: '#i-terminal',
+      onClick: () => openSessionTab({ kind: 'container', containerId: c.id, name: c.name || c.id }),
+    });
+  }
+  for (const m of lightMachines()) {
+    items.push({
+      label: String(m.name || ''),
+      subtitle: String(m.distro || 'LXC'),
+      icon: '#i-terminal',
+      onClick: () => openSessionTab({ kind: 'light', containerId: m.name, name: m.name }),
+    });
+  }
+  if (!items.length) {
+    items.push({
+      label: t('term.host_shell', 'Host · bash'),
+      icon: '#i-terminal',
+      onClick: () => openSessionTab({ kind: 'host' }),
+    });
+  }
+  openMobileSheet({
+    title: t('term.targets_nav', 'Shell targets'),
+    items,
+  });
+}
+
+function syncPhoneHeader() {
+  if (!document.body?.classList.contains('phone-shell')) return;
+  const shell = /** @type {any} */ (window).kibotoPhoneShell;
+  if (!shell?.setHeader) return;
+  const tab = activeTab();
+  const baseTitle = tab
+    ? tab.kind === 'host'
+      ? t('term.host_shell', 'Host · bash')
+      : String(tab.label || tab.containerId || appTitle())
+    : appTitle();
+  shell.setHeader({
+    pageId: WIN_ID,
+    title: `${baseTitle} ▾`,
+    onTitleClick: () => openTargetsSheet(),
+    primaryAction: {
+      icon: '#i-plus',
+      label: t('term.targets_nav', 'Shell targets'),
+      ariaLabel: t('term.targets_nav', 'Shell targets'),
+      onClick: () => openTargetsSheet(),
+    },
+    secondaryActions: [
+      {
+        icon: '#i-search',
+        label: t('term.search_label', 'Search terminal output'),
+        ariaLabel: t('term.search_label', 'Search terminal output'),
+        onClick: () => (_searchOpen ? closeSearchBar() : openSearchBar()),
+      },
+    ],
+  });
 }
 
 function showWindow() {
@@ -808,6 +905,7 @@ function showWindow() {
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
+  syncPhoneHeader();
   return win;
 }
 
@@ -840,6 +938,7 @@ function setActiveTab(tabId) {
   }
   sendTabFocus(activeTab());
   renderChrome();
+  syncPhoneHeader();
   if (_searchOpen) {
     if (_searchQuery) runSearch(0);
     else {

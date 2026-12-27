@@ -660,6 +660,7 @@ function openPair() {
 }
 
 function close() {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('boxes-dialog');
   clearTimeout(_timer);
   stopPair();
   if (_dlg && typeof _dlg.close === 'function' && _dlg.open) _dlg.close();
@@ -686,8 +687,30 @@ export async function openBoxes({ link: request = '', box = '' } = {}) {
   _lastDrawn = null;
   _data = request ? null : readSwr('boxes:list')?.data || null;
   const hadCached = Boolean(_data);
+  /** @type {any} */ (dlg).pageBack = () => {
+    if (_ui.pair) {
+      _ui.pair = false;
+      stopPair();
+      draw();
+      return true;
+    }
+    if (_ui.box) {
+      _ui.box = '';
+      draw();
+      return true;
+    }
+    close();
+    return true;
+  };
   document.body.append(dlg);
   draw();
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
+      pageId: 'boxes-dialog',
+      title: t('boxes.title', 'Boxes'),
+      onBack: () => /** @type {any} */ (dlg).pageBack?.(),
+    });
+  }
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
   if (request) {

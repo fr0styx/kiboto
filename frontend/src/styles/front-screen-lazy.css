@@ -138,3 +138,57 @@ body.phone-shell .fsapp-splash-slot .lcs-choose select, body.phone-shell .fsapp-
 :is(body.phone-shell, body.mobile-mode) :is(.fsapp-tab, .fsapp-icon-btn, .fsapp-pg-show, .fsapp-link) { min-height: 44px; }
 :is(body.phone-shell, body.mobile-mode) .fsapp-icon-btn { width: 44px; }
 :is(body.phone-shell, body.mobile-mode) .fsapp-grip { width: 44px; height: 44px; }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: FRONT PANEL SCALED LIVE PREVIEW + 44PX NATIVE TOUCH CONTROLS, LIGHT/OLED
+   ========================================================================= */
+body.phone-shell .fsapp .fsapp-preview,
+body.phone-shell .fsapp .fsapp-frame {
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 712 / 270;
+  height: auto;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--kb-line-12);
+}
+
+body.phone-shell .fsapp .fsapp-preview img,
+body.phone-shell .fsapp .fsapp-preview canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+body.phone-shell .fsapp button,
+body.phone-shell .fsapp select,
+body.phone-shell .fsapp input[type="range"],
+body.phone-shell .fsapp .front-panel-row,
+body.phone-shell .front-panel-row {
+  min-height: 44px;
+}
+
+body.phone-shell .fsapp .fsapp-grid,
+body.phone-shell .fsapp .fsapp-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+body.theme-light .fsapp,
+body.theme-light .fsapp .fsapp-card,
+body.theme-light .front-panel-row {
+  background: var(--role-n0);
+  color: var(--kb-text-strong);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .fsapp {
+  background: var(--bg);
+}
+
+body.theme-oled:not(.theme-light) .fsapp .fsapp-card,
+body.theme-oled:not(.theme-light) .front-panel-row {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

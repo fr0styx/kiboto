@@ -570,7 +570,10 @@ body.phone-shell.kb-keyboard-open #containers-manager-window {
 }
 body.phone-shell.kb-keyboard-open dialog.hs-dialog,
 body.phone-shell.kb-keyboard-open dialog.bxv-dialog,
-body.phone-shell.kb-keyboard-open dialog.dt-dialog {
+body.phone-shell.kb-keyboard-open dialog.dt-dialog,
+body.phone-shell.kb-keyboard-open dialog.nr-dialog,
+body.phone-shell.kb-keyboard-open dialog.scx-sheet,
+body.phone-shell.kb-keyboard-open .ap-dialog {
   max-height: calc(var(--kb-vvh, 100dvh) - var(--sat) - 16px);
 }
 

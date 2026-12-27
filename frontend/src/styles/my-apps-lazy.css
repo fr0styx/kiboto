@@ -41,3 +41,51 @@
 .ma-ask-row[data-ask-status="approved"] .ma-ask-said::before { background: var(--kb-text-ok); }
 .ma-ask-row[data-ask-status="declined"] .ma-ask-said::before { background: var(--muted); }
 @media (pointer: coarse) { .ma-actions .btn-pill-toggle, .ma-ask > .btn-pill-toggle { min-height: 44px; } }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: MY APPS SINGLE-COLUMN 44PX PHONE LAYOUT, LIGHT 2.0 & OLED
+   ========================================================================= */
+body.phone-shell .my-apps-window {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: none;
+  min-width: 0;
+}
+
+body.phone-shell .my-apps-window .ma-body {
+  padding: 12px 14px 20px;
+}
+
+body.phone-shell .my-apps-window .ma-actions .btn-pill-toggle,
+body.phone-shell .my-apps-window .ma-ask .btn-pill-toggle,
+body.phone-shell .my-apps-window .ma-ask-field :is(input, select, textarea) {
+  min-height: 44px;
+}
+
+body.phone-shell .my-apps-window .ma-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+body.theme-light .my-apps-window,
+body.theme-light .my-apps-window .ma-body {
+  background: var(--role-n1);
+  color: var(--kb-text-strong);
+}
+
+body.theme-light .my-apps-window .ma-card {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .my-apps-window,
+body.theme-oled:not(.theme-light) .my-apps-window .ma-body {
+  background: var(--bg);
+}
+
+body.theme-oled:not(.theme-light) .my-apps-window .ma-card {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

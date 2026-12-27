@@ -44,3 +44,54 @@
   .nm-summary { font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
   .nm-body { padding: 10px 16px 24px; }
 }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: APP NETWORK INSIDE PHONE-SHELL (NO OVERLAPPING .nm-phonebar), LIGHT/OLED
+   ========================================================================= */
+body.phone-shell #netmap-overlay {
+  top: calc(var(--phone-top-h, 52px) + var(--sat, 0px));
+  bottom: calc(var(--phone-tabs-h, 60px) + var(--sab, 0px));
+  z-index: 10005;
+  padding: 0;
+  background: var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.phone-shell #netmap-overlay .nm-phonebar {
+  display: none;
+}
+
+body.phone-shell #netmap-overlay .nm-window {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  border: 0;
+  background: var(--bg);
+  box-shadow: none;
+}
+
+body.theme-light #netmap-overlay,
+body.theme-light #netmap-overlay .nm-window {
+  background: var(--role-n1);
+  color: var(--kb-text-strong);
+}
+
+body.theme-light #netmap-overlay .nm-group {
+  background: var(--role-n0);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+body.theme-oled:not(.theme-light) #netmap-overlay,
+body.theme-oled:not(.theme-light) #netmap-overlay .nm-window {
+  background: var(--bg);
+}
+
+body.theme-oled:not(.theme-light) #netmap-overlay .nm-group {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
