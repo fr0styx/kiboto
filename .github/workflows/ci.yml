@@ -31,9 +31,12 @@ env:
 jobs:
   # What this run must test (22 Dec 2026). A pull request's run is the one full test run:
   # - tested: a push to main of a commit whose pull request run of this workflow already passed
-  #   (ships fast-forward main to the pull request's own commit, so the sha is the same). The test
-  #   jobs then skip; the image is still built, checked and published. Tags, direct pushes and pull
-  #   requests always run every test, and any doubt (an API error) runs them too.
+  #   (ships fast-forward main to the pull request's own commit, so the sha is the same). Merging
+  #   with GitHub's button makes a new commit instead: it counts as the same when its files are
+  #   exactly the pull request's (the same git tree) and the pull request already held everything
+  #   main had, so what was tested is what main now is. The test jobs then skip; the image is still
+  #   built, checked and published. Tags, direct pushes and pull requests always run every test, and
+  #   any doubt (an API error, a pull request behind main) runs them too.
   # - os: run the Kiboto OS checks (os-install, os-upgrade, os-secure-boot), which install Kiboto OS
   #   in a virtual machine. Always on a version tag or stable; on main only when the push changes a
   #   file in OS_PATHS below (or the change cannot be read). .github/workflows/os-nightly.yml runs
@@ -46,6 +49,7 @@ jobs:
     permissions:
       contents: read # the files this push changes
       actions: read # the pull request runs of this workflow
+      pull-requests: read # the pull request a commit on main came from
     outputs:
       tested: ${{ steps.plan.outputs.tested }}
       os: ${{ steps.plan.outputs.os }}
@@ -123,11 +127,29 @@ jobs:
             case "$REF" in
               refs/tags/v*|refs/tags/stable) os=true ;;
               refs/heads/main)
-                n=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=pull_request&status=success&per_page=1" --jq '.total_count' 2>/dev/null) || n=0
-                case "$n" in ''|*[!0-9]*) n=0 ;; esac
-                if [ "$n" -gt 0 ]; then
+                passed() {  # did a pull request run of this workflow on commit $1 pass?
+                  n=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$1&event=pull_request&status=success&per_page=1" --jq '.total_count' 2>/dev/null) || n=0
+                  case "$n" in ''|*[!0-9]*) n=0 ;; esac
+                  [ "$n" -gt 0 ]
+                }
+                same_as_its_pull_request() {  # prints the pull request's commit when its files are exactly this one's
+                  head=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq "[.[] | select(.merge_commit_sha == \"$SHA\" and .base.ref == \"main\" and .merged_at != null) | .head.sha][0] // empty" 2>/dev/null) || return 1
+                  [ -n "$head" ] || return 1
+                  # its files, and the commit main was at before it
+                  now=$(gh api "repos/$REPO/git/commits/$SHA" --jq '.tree.sha, .parents[0].sha' 2>/dev/null) || return 1
+                  was=$(gh api "repos/$REPO/git/commits/$head" --jq '.tree.sha' 2>/dev/null) || return 1
+                  tree=$(printf '%s\n' "$now" | sed -n 1p); before=$(printf '%s\n' "$now" | sed -n 2p)
+                  [ -n "$tree" ] && [ -n "$before" ] && [ "$tree" = "$was" ] || return 1
+                  # the pull request held that commit already: its run tested these very files
+                  [ "$(gh api "repos/$REPO/compare/$before...$head" --jq .status 2>/dev/null)" = ahead ] || return 1
+                  echo "$head"
+                }
+                if passed "$SHA"; then
                   tested=true
                   echo "The pull request run of $SHA passed every test: the test jobs skip." >> "$GITHUB_STEP_SUMMARY"
+                elif head=$(same_as_its_pull_request) && passed "$head"; then
+                  tested=true
+                  echo "The pull request run of $head passed every test on exactly these files: the test jobs skip." >> "$GITHUB_STEP_SUMMARY"
                 fi
                 os=true
                 case "${BEFORE:-}" in
