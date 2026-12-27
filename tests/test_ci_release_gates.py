@@ -723,3 +723,17 @@ def test_preview_moves_nothing_when_a_variant_was_not_published(tmp_path):
     code, log, _ = _move(tmp_path, core=False)
     assert code != 0
     assert not any("imagetools create" in line or line.startswith("gh api -X") for line in log)
+
+
+def test_a_browser_test_lane_that_hangs_is_stopped_and_one_that_ends_gives_its_code():
+    import subprocess
+    import sys
+    import time
+
+    from scripts import e2e_lanes
+
+    hung = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # noqa: S603
+    assert e2e_lanes.ended(hung, time.monotonic() + 0.2) is None
+    assert hung.poll() is not None
+    done = subprocess.Popen([sys.executable, "-c", "raise SystemExit(3)"])  # noqa: S603
+    assert e2e_lanes.ended(done, time.monotonic() + 30) == 3

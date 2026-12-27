@@ -36,6 +36,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TIMINGS = ROOT / "tests" / "e2e_timings.json"
 FIRST_PORT = 8082
+TESTS_MIN = 8  # they take 2 to 3; a lane that hangs still shows its log, well inside the job's own limit
 
 
 def parse_part(spec: str) -> tuple[int, int]:
@@ -91,6 +92,24 @@ def _healthy(base: str, server: subprocess.Popen) -> bool:
     return False
 
 
+def ended(proc: subprocess.Popen, deadline: float) -> int | None:
+    """The process's exit code; None when it still ran at the deadline, and it is stopped then."""
+    try:
+        return proc.wait(max(0.0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        stop(proc)
+        return None
+
+
+def stop(proc: subprocess.Popen | None) -> None:
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
 def _annotate(title: str, text: str) -> None:
     """A GitHub error annotation (the run's page shows it)."""
     print(f"::error title={title}::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
@@ -140,13 +159,8 @@ class Lane:
         )
 
     def stop(self) -> None:
-        for p in (self.tests, self.server):
-            if p and p.poll() is None:
-                p.terminate()
-                try:
-                    p.wait(20)
-                except subprocess.TimeoutExpired:
-                    p.kill()
+        stop(self.tests)
+        stop(self.server)
 
 
 def main() -> int:
@@ -165,14 +179,18 @@ def main() -> int:
                 return 1
         for lane in lanes:
             lane.run_tests()
+        deadline = time.monotonic() + TESTS_MIN * 60
         for lane in lanes:
-            rc = lane.tests.wait() if lane.tests else 1
-            print(f"::group::Lane {lane.name} ({'passed' if rc == 0 else f'failed, exit {rc}'})", flush=True)
+            rc = ended(lane.tests, deadline) if lane.tests else 1
+            how = "passed" if rc == 0 else "did not end" if rc is None else f"failed, exit {rc}"
+            print(f"::group::Lane {lane.name} ({how})", flush=True)
             print(lane.log.read_text(encoding="utf-8", errors="replace"))
             print("::endgroup::", flush=True)
             if rc != 0:
                 failed = True
-                lane.problem("Browser tests failed")
+                lane.problem(
+                    f"Browser tests did not end in {TESTS_MIN} minutes" if rc is None else "Browser tests failed"
+                )
     finally:
         for lane in lanes:
             lane.stop()

@@ -103,7 +103,7 @@ def get_live_server_auth_token(base_url=BASE):
 
 
 @pytest.mark.skipif(
-    not is_server_reachable(),
+    not E2E_REQUIRED and not is_server_reachable(),
     reason="Live Kiboto test server not reachable at http://127.0.0.1:8082",
 )
 def test_e2e_live_ui_and_lcd_geometry():
