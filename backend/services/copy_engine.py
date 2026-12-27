@@ -12,7 +12,6 @@ import threading
 import time
 
 import aiofiles
-import exifread
 
 from backend.config import ALLOWED_BROWSE_ROOTS, HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, logger
 from backend.db import log_copy_event
@@ -338,6 +337,8 @@ def _get_exif_date(filepath):
             ".raf",
         )
         if filepath.lower().endswith(supported_exts):
+            import exifread  # only when a copy sorts photos by date
+
             with open(filepath, "rb") as f:
                 tags = exifread.process_file(f, stop_tag="DateTimeOriginal", details=False, strict=False)
                 date_str = str(tags.get("EXIF DateTimeOriginal") or tags.get("Image DateTime") or "")

@@ -6,7 +6,6 @@ import time
 import urllib.parse
 from typing import Any
 
-import apprise
 import httpx
 
 from backend.ignored_errors import ignored
@@ -467,6 +466,8 @@ def _dispatch_apprise(cfg: dict[str, Any], title: str, message: str, level: str)
     urls = build_apprise_urls(cfg)
     if not urls:
         return False
+
+    import apprise  # loaded by the first message it sends, not by Kiboto's start (backend memory at rest)
 
     apobj = apprise.Apprise()
     for u in urls:

@@ -41,7 +41,9 @@ def test_every_documented_route_exists():
 def test_documentation_does_not_validate_responses():
     """Schemas are attached for the docs only: a route returning something new still works."""
     from backend.api_docs import iter_routes
+    from backend.main import app
 
+    app.openapi()  # the schemas are attached when the document is first built
     documented = [r for _, r in iter_routes() if r.response_model is None and r.responses]
     assert documented
     assert all(r.response_field is None for r in documented)
@@ -51,7 +53,8 @@ def test_document_responses_is_idempotent():
     from backend.api_docs import document_responses
     from backend.main import app
 
-    assert document_responses(app) == 0  # already done at import
+    app.openapi()
+    assert document_responses(app) == 0  # already done when the document was built
 
 
 def test_routes_with_a_response_model_keep_it():

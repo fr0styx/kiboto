@@ -1455,11 +1455,16 @@ app.include_router(redfish_router, prefix="/redfish")
 app.include_router(api_router, prefix="/api", include_in_schema=False)
 app.include_router(api_router, prefix="/api/v1")
 
-# Response schemas in the OpenAPI document for the routes without a response_model (ARCH-11)
-from backend.api_docs import document_responses, install_openapi  # noqa: E402
+# Paths outside a prefix don't ask its routers (each keeps the state of all its routes once asked)
+from backend.route_prefix import ask_only_under_prefix  # noqa: E402
 
-document_responses(app)
-# Error schema, security schemes and the 401/403/404/429 answers in /openapi.json (ARC-25)
+ask_only_under_prefix(app.router)
+
+# Error schema, security schemes and the 401/403/404/429 answers in /openapi.json (ARC-25), and
+# the response schemas of the routes without a response_model (ARCH-11), attached when the
+# document is first built
+from backend.api_docs import install_openapi  # noqa: E402
+
 install_openapi(app)
 
 _OPENAPI_WIRE_CACHE: dict[str, Any] = {"schema": None, "raw": b"", "gz": b"", "etag": ""}

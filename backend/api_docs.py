@@ -13,6 +13,7 @@ an operation needs, and the 401/403/404/422/429 answers.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from typing import Any
 
@@ -272,17 +273,39 @@ def finish_schema(schema: dict[str, Any], app: Any) -> dict[str, Any]:
     return schema
 
 
+def _fresh_branches(routes: list[Any]) -> list[Any]:
+    """The app's routes with each included router as a new branch of its own. FastAPI builds a
+    branch's per-request route state on its first request and keeps it: the document is built
+    from branches of its own, so it sees the schemas attached just before, and its copy of every
+    route's state (both prefixes, every response model) is let go once the document is made."""
+    out = []
+    for r in routes:
+        if hasattr(r, "original_router") and hasattr(r, "include_context"):
+            r = type(r)(original_router=r.original_router, include_context=r.include_context)
+        out.append(r)
+    return out
+
+
 def install_openapi(app: Any) -> None:
-    """Builds /openapi.json once, finished by finish_schema()."""
+    """Builds /openapi.json once, finished by finish_schema(). The documented response schemas
+    (about 1,000 models, some 15 MB) are loaded and attached only then: the web UI never reads
+    them."""
     set_default_router(app.router)
     from fastapi.openapi.utils import get_openapi
 
+    building = threading.Lock()  # two first readers at once: the second waits for the first's document
+
     def openapi() -> dict[str, Any]:
-        if app.openapi_schema is None:
-            base = get_openapi(
-                title=app.title, version=app.version, openapi_version=app.openapi_version, routes=app.routes
-            )
-            app.openapi_schema = finish_schema(base, app)
-        return app.openapi_schema
+        with building:
+            if app.openapi_schema is None:
+                document_responses(app)
+                base = get_openapi(
+                    title=app.title,
+                    version=app.version,
+                    openapi_version=app.openapi_version,
+                    routes=_fresh_branches(app.routes),
+                )
+                app.openapi_schema = finish_schema(base, app)
+            return app.openapi_schema
 
     app.openapi = openapi

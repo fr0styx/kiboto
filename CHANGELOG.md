@@ -20,6 +20,10 @@ Kiboto wakes up less while nobody uses it: its web servers look once a second in
 
 Virtual and removable disks were queued for a drive check every 10 seconds although they have none; they are now skipped until a real disk takes their place.
 
+#### Changed
+
+Kiboto uses less memory, and the first page after a start opens faster.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

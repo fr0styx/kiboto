@@ -18,20 +18,16 @@ import secrets
 import threading
 import time
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
-
-from fido2.server import Fido2Server, reject_cross_origin
-from fido2.webauthn import (
-    AttestedCredentialData,
-    PublicKeyCredentialRpEntity,
-    PublicKeyCredentialUserEntity,
-    ResidentKeyRequirement,
-    UserVerificationRequirement,
-)
 
 from backend.config import logger
 from backend.services import mfa_policy
+
+if TYPE_CHECKING:
+    from fido2.server import Fido2Server
+
+# fido2 is loaded by the first passkey step, not by Kiboto's start (backend memory at rest)
 
 RP_NAME = "Kiboto"
 TICKET_SECONDS = 300
@@ -67,6 +63,9 @@ def rp_id_for(host: str) -> str:
 
 
 def _server(rp_id: str) -> Fido2Server:
+    from fido2.server import Fido2Server, reject_cross_origin
+    from fido2.webauthn import PublicKeyCredentialRpEntity
+
     def origin_ok(origin: str) -> bool:
         parts = urlsplit(origin)
         secure = parts.scheme == "https" or (parts.scheme == "http" and parts.hostname == "localhost")
@@ -145,6 +144,13 @@ def count_for(user_id: str) -> int:
 
 
 def register_options(user: dict[str, Any], host: str) -> dict[str, Any]:
+    from fido2.webauthn import (
+        AttestedCredentialData,
+        PublicKeyCredentialUserEntity,
+        ResidentKeyRequirement,
+        UserVerificationRequirement,
+    )
+
     rp_id = rp_id_for(host)
     existing = [AttestedCredentialData(r["credential"]) for r in _rows(user["id"], rp_id)]
     if len(_rows(user["id"])) >= MAX_PER_USER:
@@ -204,6 +210,11 @@ def register_finish(
 def login_options(host: str, user_id: str = "", extra: dict[str, Any] | None = None) -> dict[str, Any]:
     """Options for signing in: the person's own passkeys when user_id is given (the second step after
     the password), else any passkey on this address (sign-in with the passkey alone)."""
+    from fido2.webauthn import (
+        AttestedCredentialData,
+        UserVerificationRequirement,
+    )
+
     rp_id = rp_id_for(host)
     creds = [AttestedCredentialData(r["credential"]) for r in _rows(user_id, rp_id)] if user_id else None
     if user_id and not creds:
@@ -219,6 +230,8 @@ def _b64(value: str) -> bytes:
 def login_finish(ticket: str, response: dict[str, Any], portal: bool = False) -> tuple[str, dict[str, Any]]:
     """Checks a signed challenge; returns the person's id and what the ticket carried. A passkey
     made for the family portal signs in there only (portal=True)."""
+    from fido2.webauthn import AttestedCredentialData
+
     entry = _take(ticket, "login")
     try:
         raw_id = _b64(str(response.get("rawId") or response.get("id") or ""))
