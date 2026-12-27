@@ -303,8 +303,8 @@ jobs:
 
       - name: Run Pytest Shard with Coverage
         # The end-to-end tests need a browser and run in their own job. The search speed test is
-        # left out: it must run alone to be timed fairly, which the merge job does in a step of its
-        # own (coverage would keep it out of the parallel run anyway).
+        # left out: it must run alone to be timed fairly, which a step of its own does below
+        # (coverage would keep it out of the parallel run anyway).
         shell: bash
         env:
           TESTING: "1"
@@ -324,6 +324,16 @@ jobs:
             echo "::error title=Unit tests on Debian 13's Python (${{ matrix.shard }}/4)::$body"
             exit 1
           fi
+
+      # Coverage slows the search code far more than the yardstick it is measured against, so the
+      # search speed gate (AI-16) runs on its own, without coverage, when nothing else is running. In
+      # the first part, the one that ends soonest: everything after the tests waits for the last part.
+      - name: Search speed
+        if: matrix.shard == 1
+        env:
+          TESTING: "1"
+          PYTHONPATH: .
+        run: '"$HOME/.cache/kb-deb13-venv/bin/python" -m pytest -p no:cov -p no:cacheprovider -q -s -rfE tests/test_rag_eval_baseline.py::test_search_stays_fast'
 
       - name: Upload shard coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -354,6 +364,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # the changed-lines check compares with the previous commit
+          filter: blob:none # every commit, but only this one's files: git fetches the few old ones it compares
 
       - name: Restore Debian 13 virtualenv
         id: venv
@@ -400,11 +411,6 @@ jobs:
             echo "::error title=Unit tests::Coverage fell below 81% floor"
             exit 1
           fi
-
-      # Coverage slows the search code far more than the yardstick it is measured against, so the
-      # search speed gate (AI-16) runs on its own, without coverage
-      - name: Search speed
-        run: pytest -p no:cov -q -s -rfE tests/test_rag_eval_baseline.py::test_search_stays_fast
 
       # The overall coverage can hide new untested code: the backend lines a push or pull request
       # changes must themselves be covered by tests (80 %). Pushes that add tests only pass trivially.
@@ -528,6 +534,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # the changed-lines check compares with the previous commit
+          filter: blob:none # every commit, but only this one's files: git fetches the few old ones it compares
 
       - name: Set up Node.js (version from .nvmrc)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
