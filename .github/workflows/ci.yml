@@ -369,11 +369,22 @@ jobs:
   # checkout: pyproject [tool.coverage.run] relative_files)
   lint-and-test:
     name: Pytest Unit Suite
-    needs: [unit-debian13]
+    needs: [plan, unit-debian13]
+    # Required by main's rules, and GitHub takes a skipped required check as passed. So this job runs,
+    # and fails, when a part failed or never ran; it is skipped only when no test was to run.
+    if: ${{ !cancelled() && !(needs.plan.result == 'success' && needs.plan.outputs.tested == 'true') }}
     runs-on: ubuntu-latest
     container: mirror.gcr.io/library/debian:13
     timeout-minutes: 15  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     steps:
+      - name: Every part passed
+        if: needs.unit-debian13.result != 'success'
+        env:
+          RESULT: ${{ needs.unit-debian13.result }}
+        run: |
+          echo "::error title=Python tests::A part of these tests did not pass ($RESULT): see that part."
+          exit 1
+
       - name: Install Python and git from Debian
         id: debpy
         run: |
@@ -551,10 +562,21 @@ jobs:
 
   frontend:
     name: Frontend Build & Test
-    needs: [frontend-tests]
+    needs: [plan, frontend-tests]
+    # Required by main's rules, and GitHub takes a skipped required check as passed. So this job runs,
+    # and fails, when a part failed or never ran; it is skipped only when no test was to run.
+    if: ${{ !cancelled() && !(needs.plan.result == 'success' && needs.plan.outputs.tested == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     steps:
+      - name: Every part passed
+        if: needs.frontend-tests.result != 'success'
+        env:
+          RESULT: ${{ needs.frontend-tests.result }}
+        run: |
+          echo "::error title=Frontend tests::A part of these tests did not pass ($RESULT): see that part."
+          exit 1
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
