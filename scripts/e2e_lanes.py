@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Run one part of the browser tests in lanes: several test servers side by side on one CI runner.
+
+    python scripts/e2e_lanes.py 3/6 --lanes 3      # part 3 of 6, in three lanes
+
+A browser test mostly waits (for a page, an animation, a poll), so one at a time left a four-core
+runner nearly idle. Each lane has a test server of its own, with its own port, data folder and
+browsable folder, because the tests sign in, change the account's look and add people: two lanes
+never see each other's changes.
+
+Which lane runs which test follows from the tests pytest finds and their recorded times
+(tests/e2e_timings.json): the longest first, each to the lane with the least so far. Every lane works
+out the same plan, so every test runs in exactly one lane of one part, a new test included (it counts
+as a middling one until its time is recorded). Each lane's log ends with its tests' times, to record.
+
+The lane's pytest loads this file as a plugin (``-p scripts.e2e_lanes``) with KIBOTO_E2E_LANE=8/18.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TIMINGS = ROOT / "tests" / "e2e_timings.json"
+FIRST_PORT = 8082
+
+
+def parse_part(spec: str) -> tuple[int, int]:
+    """``"3/6"`` -> ``(3, 6)``."""
+    m = re.fullmatch(r"\s*(\d+)\s*/\s*(\d+)\s*", spec or "")
+    part, parts = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    if not 1 <= part <= parts:
+        raise ValueError(f"must look like 3/6 (part/parts), got {spec!r}")
+    return part, parts
+
+
+def plan(tests: list[str], lanes: int, times: dict[str, float]) -> list[list[str]]:
+    """Shares the tests out over the lanes: longest first, each to the lane with the least so far."""
+    usual = statistics.median(times.values()) if times else 1.0
+    todo = sorted(tests, key=lambda t: (-times.get(t, usual), t))
+    out: list[list[str]] = [[] for _ in range(lanes)]
+    load = [0.0] * lanes
+    for t in todo:
+        i = min(range(lanes), key=lambda n: (load[n], n))
+        out[i].append(t)
+        load[i] += times.get(t, usual)
+    return out
+
+
+def lanes_of(part: int, parts: int, lanes: int) -> list[int]:
+    """The lanes (from 1, of parts * lanes) this part's runner takes: one from each round, so the
+    runners are as evenly loaded as the lanes."""
+    return [part + n * parts for n in range(lanes)]
+
+
+def pytest_collection_modifyitems(config, items):
+    spec = os.environ.get("KIBOTO_E2E_LANE")
+    if not spec:
+        return
+    lane, lanes = parse_part(spec)
+    times = json.loads(TIMINGS.read_text(encoding="utf-8"))
+    mine = set(plan([i.nodeid for i in items], lanes, times)[lane - 1])
+    config.hook.pytest_deselected(items=[i for i in items if i.nodeid not in mine])
+    items[:] = [i for i in items if i.nodeid in mine]
+
+
+def _healthy(base: str, server: subprocess.Popen) -> bool:
+    """Waits for the server: a minute, as a shared runner can be slow to start it."""
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and server.poll() is None:
+        try:
+            with urllib.request.urlopen(base + "/api/health", timeout=2) as r:  # noqa: S310
+                if r.status == 200:
+                    return True
+        except OSError:
+            pass
+        time.sleep(0.25)
+    return False
+
+
+def _annotate(title: str, text: str) -> None:
+    """A GitHub error annotation (the run's page shows it)."""
+    print(f"::error title={title}::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+
+
+def _tail(path: Path, pattern: str, n: int) -> str:
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.exists() else []
+    return "\n".join([ln for ln in lines if re.search(pattern, ln)][-n:])
+
+
+class Lane:
+    def __init__(self, number: int, of: int, port: int, work: Path):
+        self.name, self.dir = f"{number}/{of}", work / f"lane-{number}"
+        pool = self.dir / "pool"
+        pool.mkdir(parents=True)
+        self.base = f"http://127.0.0.1:{port}"
+        self.env = {
+            **os.environ,
+            "PORT": str(port),
+            "DATA_DIR": str(self.dir / "data"),
+            "POOL_PATH": str(pool),
+            "BROWSE_ROOTS": str(pool),
+            "KIBOTO_E2E_MEDIA_DIR": str(pool),
+            "KIBOTO_E2E_BASE": self.base,
+            "KIBOTO_E2E_REQUIRED": "1",  # a skip counts as a failure
+            "KIBOTO_E2E_LANE": self.name,
+        }
+        self.server_log, self.log = self.dir / "server.log", self.dir / "tests.log"
+        self.server = self._start([sys.executable, "-m", "backend.main"], self.server_log)
+        self.tests: subprocess.Popen | None = None
+
+    def _start(self, cmd: list[str], log: Path) -> subprocess.Popen:
+        with open(log, "wb") as f:
+            return subprocess.Popen(cmd, cwd=ROOT, env=self.env, stdout=f, stderr=subprocess.STDOUT)  # noqa: S603
+
+    def run_tests(self) -> None:
+        files = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").glob("test_e2e_*.py"))
+        cmd = [sys.executable, "-m", "pytest", "-p", "scripts.e2e_lanes", *files, "-v", "-rfE", "--durations=0"]
+        self.tests = self._start([*cmd, "--durations-min=0", "-p", "no:cacheprovider"], self.log)
+
+    def problem(self, what: str) -> None:
+        said = _tail(self.log, r"^(FAILED|ERROR|E  )|Error|assert", 25)
+        warned = _tail(self.server_log, r"WARNING|ERROR|CRITICAL|Traceback|Error", 25)
+        last = _tail(self.server_log, "", 15)
+        _annotate(
+            f"E2E lane {self.name}", f"{what}\n{said}\n--- server warnings ---\n{warned}\n--- server log ---\n{last}"
+        )
+
+    def stop(self) -> None:
+        for p in (self.tests, self.server):
+            if p and p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(20)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    ap.add_argument("part", type=parse_part, help="which part of how many, e.g. 3/6")
+    ap.add_argument("--lanes", type=int, default=3, help="test servers side by side (default 3)")
+    args = ap.parse_args()
+    (part, parts), total = args.part, args.part[1] * args.lanes
+    work = Path(tempfile.mkdtemp(prefix="kb-e2e-", dir=os.environ.get("RUNNER_TEMP")))
+    lanes = [Lane(n, total, FIRST_PORT + i, work) for i, n in enumerate(lanes_of(part, parts, args.lanes))]
+    failed = False
+    try:
+        for lane in lanes:
+            if not _healthy(lane.base, lane.server):
+                lane.problem("The test server did not become healthy")
+                return 1
+        for lane in lanes:
+            lane.run_tests()
+        for lane in lanes:
+            rc = lane.tests.wait() if lane.tests else 1
+            print(f"::group::Lane {lane.name} ({'passed' if rc == 0 else f'failed, exit {rc}'})", flush=True)
+            print(lane.log.read_text(encoding="utf-8", errors="replace"))
+            print("::endgroup::", flush=True)
+            if rc != 0:
+                failed = True
+                lane.problem("Browser tests failed")
+    finally:
+        for lane in lanes:
+            lane.stop()
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -149,8 +149,18 @@ PART_OF = {
 }
 
 
-def _panes(page, results, prefix):
-    for pane in PANES:
+# The pages are checked in parts, each a test of its own, so CI can run the parts at the same time
+SETTINGS_PARTS = (1, 2, 3, 4)
+
+
+def _part(items, part, parts):
+    """The part'th (from 1) of `parts` runs of items, in order; together they are every item, once."""
+    n = len(items)
+    return items[n * (part - 1) // parts : n * part // parts]
+
+
+def _panes(page, results, prefix, panes):
+    for pane in panes:
         page.evaluate(f"() => (window.openManagementSection || window.openManagementWindow)({json.dumps(pane)})")
         try:
             page.wait_for_selector(f"#{PART_OF.get(pane, pane)}", state="visible", timeout=6000)
@@ -359,9 +369,9 @@ def test_main_views_have_no_serious_accessibility_issues():
     _check(results)
 
 
-def test_settings_in_the_dark_theme_have_no_serious_accessibility_issues():
-    """Every Settings page in the dark theme. Its own test so CI can run it beside the main views
-    and the light theme."""
+@pytest.mark.parametrize("part", SETTINGS_PARTS)
+def test_settings_in_the_dark_theme_have_no_serious_accessibility_issues(part):
+    """Every Settings page in the dark theme, a quarter of them per part."""
     if not os.path.exists(AXE):
         _skip_or_fail("axe-core is not installed (npm ci)")
     from playwright.sync_api import sync_playwright
@@ -371,7 +381,7 @@ def test_settings_in_the_dark_theme_have_no_serious_accessibility_issues():
         browser = _browser(p)
         context, page = _desktop(browser)
         _login(page)  # the sign-in page is checked by the main views
-        _panes(page, results, "")
+        _panes(page, results, "", _part(PANES, part, len(SETTINGS_PARTS)))
         floored, solid = _glass_alphas(page)
         context.close()
         browser.close()
@@ -400,10 +410,10 @@ def _glass_alphas(page):
     return floored, solid
 
 
-def test_settings_in_the_light_theme_have_no_serious_accessibility_issues():
-    """Every Settings page again in the light theme. Its own test so CI can run it beside the idle
-    minute while the other half runs elsewhere; it starts where the other half's dark pages end
-    (Settings open on its last page), so the desktop is measured as before."""
+@pytest.mark.parametrize("part", SETTINGS_PARTS)
+def test_settings_in_the_light_theme_have_no_serious_accessibility_issues(part):
+    """Every Settings page again in the light theme, a quarter of them per part. Each part starts where
+    the dark pages end (Settings open on its last page); the first also measures the desktop."""
     if not os.path.exists(AXE):
         _skip_or_fail("axe-core is not installed (npm ci)")
     from playwright.sync_api import sync_playwright
@@ -418,8 +428,9 @@ def test_settings_in_the_light_theme_have_no_serious_accessibility_issues():
         page.wait_for_timeout(900)
         page.evaluate("() => document.body.classList.add('theme-light')")
         page.wait_for_timeout(400)
-        results["light-desktop"] = _axe(page, "body")
-        _panes(page, results, "light-")
+        if part == 1:
+            results["light-desktop"] = _axe(page, "body")
+        _panes(page, results, "light-", _part(PANES, part, len(SETTINGS_PARTS)))
         context.close()
         browser.close()
     _check(results)
@@ -451,7 +462,8 @@ def _choose_look(page, theme, mode):
     )
 
 
-def test_the_other_light_themes_have_no_serious_accessibility_issues():
+@pytest.mark.parametrize("part", (1, 2))
+def test_the_other_light_themes_have_no_serious_accessibility_issues(part):
     """Fjord, Moss, Heather and Canyon in light mode (Lagoon's light pages are the test above): the
     desktop and a page of each kind, with the theme's own stylesheet loaded, as a person picks it."""
     if not os.path.exists(AXE):
@@ -464,7 +476,7 @@ def test_the_other_light_themes_have_no_serious_accessibility_issues():
         context, page = _desktop(browser)
         _login(page)
         try:
-            for theme in OTHER_LIGHT_THEMES:
+            for theme in _part(OTHER_LIGHT_THEMES, part, 2):
                 _choose_look(page, theme, "light")
                 assert page.evaluate("() => document.body.classList.contains('theme-light')"), theme
                 assert page.evaluate(f"() => document.body.classList.contains('kb-theme-{theme}')"), theme

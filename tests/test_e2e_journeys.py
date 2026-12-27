@@ -946,7 +946,9 @@ HIDDEN_BUT_SHOWN = """() => {
 }"""
 
 
-def test_hidden_controls_stay_hidden_on_a_phone():
+@pytest.mark.parametrize("half", (1, 2))
+def test_hidden_controls_stay_hidden_on_a_phone(half):
+    """The launcher and every Settings page at 390 px; each half opens half of the pages."""
     from playwright.sync_api import sync_playwright
 
     found = {}
@@ -962,7 +964,7 @@ def test_hidden_controls_stay_hidden_on_a_phone():
         page.wait_for_selector("#management-window", state="attached", timeout=8000)
         count = page.evaluate("() => document.querySelectorAll('#management-window .mgmt-sidebar-item').length")
         assert count >= 8, "the Settings sidebar did not load"
-        for i in range(count):
+        for i in range(count // 2) if half == 1 else range(count // 2, count):
             label = page.evaluate(
                 """(i) => { const el = document.querySelectorAll('#management-window .mgmt-sidebar-item')[i];
                   el.click(); return el.dataset.route || el.dataset.mgmtPane || el.dataset.mgmtTarget || el.dataset.mgmtAction || String(i); }""",
