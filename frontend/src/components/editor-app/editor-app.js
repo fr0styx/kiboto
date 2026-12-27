@@ -836,7 +836,7 @@ function ensureWindow() {
             <div class="ed-kbd-bar" id="ed-kbd-bar" role="toolbar" aria-label="${t('ed.title', 'Editor')}">
               <button type="button" class="ed-kbd-key" data-ed-kbd="left" aria-label="${t('ed.prev', 'Previous')}">←</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd="right" aria-label="${t('ed.next', 'Next')}">→</button>
-              <button type="button" class="ed-kbd-key" data-ed-kbd="tab" aria-label="${t('ed.sc_indent', 'Indent')}">${t('ed.kbd_tab', 'Tab')}</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="tab" title="${t('ed.kbd_tab', 'Tab')}" aria-label="${t('ed.kbd_tab', 'Tab')}">${t('ed.kbd_tab', 'Tab')}</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd=":">:</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd='"'>&quot;</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd="{}">{ }</button>
@@ -844,7 +844,7 @@ function ensureWindow() {
               <button type="button" class="ed-kbd-key" data-ed-kbd="/">/</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd="-">-</button>
               <button type="button" class="ed-kbd-key" data-ed-kbd="=">=</button>
-              <button type="button" class="ed-kbd-key" data-ed-kbd="undo" aria-label="${t('ed.revert', 'Revert')}">${t('ed.kbd_undo', 'Undo')}</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="undo" title="${t('ed.kbd_undo', 'Undo')}" aria-label="${t('ed.kbd_undo', 'Undo')}">${t('ed.kbd_undo', 'Undo')}</button>
             </div>
           </div>
           <aside class="ed-inspector" id="ed-inspector" aria-label="${t('ed.file_details', 'File details')}"></aside>

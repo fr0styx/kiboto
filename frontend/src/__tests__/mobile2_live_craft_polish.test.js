@@ -161,6 +161,8 @@ describe('Mobile 2.0 Live Craft Polish (PR #453)', () => {
     const edLabels = [...(edBar?.querySelectorAll('.ed-kbd-key') || [])].map((b) => b.textContent?.trim());
     expect(edLabels).toEqual(['←', '→', 'Tab', ':', '"', '{ }', '[ ]', '/', '-', '=', 'Undo']);
     expect(edBar?.textContent || '').not.toMatch(/[\u21e5\u21a9\u2611]/);
+    expect(edBar?.querySelector('[data-ed-kbd="tab"]')?.getAttribute('aria-label')).toBe('Tab');
+    expect(edBar?.querySelector('[data-ed-kbd="undo"]')?.getAttribute('aria-label')).toBe('Undo');
 
     // Editor Top App Bar More orb uses crisp 3-dots inline SVG
     const edHdr = setHeader.mock.calls.at(-1)?.[0];
@@ -205,8 +207,63 @@ describe('Mobile 2.0 Live Craft Polish (PR #453)', () => {
     const checkBtn = ntBar?.querySelector('[data-nt-act="add-check"]');
     expect(checkBtn?.querySelector('svg rect')).not.toBeNull();
     expect(checkBtn?.querySelector('svg path')).not.toBeNull();
-    expect(ntBar?.querySelector('[data-nt-fmt="bullet"]')?.textContent?.trim()).toBe('List');
-    expect(ntBar?.querySelector('[data-nt-kbd="undo"]')?.textContent?.trim()).toBe('Undo');
+    const listBtn = ntBar?.querySelector('[data-nt-fmt="bullet"]');
+    const undoBtn = ntBar?.querySelector('[data-nt-kbd="undo"]');
+    const boldBtn = /** @type {HTMLButtonElement | null} */ (ntBar?.querySelector('[data-nt-fmt="bold"]'));
+    const italicBtn = /** @type {HTMLButtonElement | null} */ (ntBar?.querySelector('[data-nt-fmt="italic"]'));
+    const linkBtn = /** @type {HTMLButtonElement | null} */ (ntBar?.querySelector('[data-nt-fmt="link"]'));
+    const tableBtn = /** @type {HTMLButtonElement | null} */ (ntBar?.querySelector('[data-nt-fmt="table"]'));
+    expect(listBtn?.textContent?.trim()).toBe('List');
+    expect(listBtn?.getAttribute('aria-label')).toBe('List');
+    expect(undoBtn?.textContent?.trim()).toBe('Undo');
+    expect(undoBtn?.getAttribute('aria-label')).toBe('Undo');
+    expect(boldBtn?.textContent?.trim()).toBe('B');
+    expect(italicBtn?.textContent?.trim()).toBe('I');
+    expect(linkBtn?.textContent?.trim()).toBe('Link');
+    expect(linkBtn?.getAttribute('aria-label')).toBe('Link');
+    expect(tableBtn?.textContent?.trim()).toBe('Table');
+    expect(tableBtn?.getAttribute('aria-label')).toBe('Table');
+
+    // Exercise bold, italic, link, and table formatting insertions on the mobile accessory bar
+    const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+    expect(ta).not.toBeNull();
+    boldBtn?.click();
+    italicBtn?.click();
+    linkBtn?.click();
+    tableBtn?.click();
+    expect(ta?.value).toContain('**');
+    expect(ta?.value).toContain('*');
+    expect(ta?.value).toContain('](');
+    expect(ta?.value).toContain('|');
+
+    // Notes More sheet exposes all 5 mobile-overflow toolbar actions (Duplicate, Export .md, Template, Mirror, Export to Docs)
+    const ntMoreOrb = setHeader.mock.calls.at(-1)?.[0]?.actions?.find((a) => a.id === 'nt-more');
+    ntMoreOrb?.onClick?.();
+    await flush();
+    const moreItems = sheetCalls.at(-1)?.items || [];
+    const moreIds = moreItems.map((i) => i.id);
+    expect(moreIds).toEqual(
+      expect.arrayContaining(['nt-duplicate', 'nt-export-md', 'nt-save-tpl', 'nt-mirror', 'nt-export-docs'])
+    );
+    const actHits = [];
+    for (const [id, act] of [
+      ['nt-duplicate', 'duplicate-note'],
+      ['nt-export-md', 'export-md'],
+      ['nt-save-tpl', 'open-save-tpl'],
+      ['nt-mirror', 'open-note-mirror'],
+      ['nt-export-docs', 'export-to-docs'],
+    ]) {
+      ntWin?.querySelector(`[data-nt-act="${act}"]`)?.addEventListener(
+        'click',
+        (e) => {
+          e.stopImmediatePropagation();
+          actHits.push(act);
+        },
+        { once: true }
+      );
+      moreItems.find((i) => i.id === id)?.onClick?.();
+    }
+    expect(actHits).toEqual(['duplicate-note', 'export-md', 'open-save-tpl', 'open-note-mirror', 'export-to-docs']);
   });
 
   it('3. Notes hides redundant desktop fmt bar & duplicate in-body More trigger on phone-shell and styles 44px checklist rows with 22px checkboxes', async () => {
@@ -379,8 +436,15 @@ describe('Mobile 2.0 Live Craft Polish (PR #453)', () => {
       /:root body\.phone-shell #top-toast-container\s*\{[^}]*z-index:\s*10040 !important;[^}]*width:\s*min\(calc\(100vw - 24px\),\s*420px\);/s
     );
     expect(phoneCss).toMatch(
+      /:root body\.phone-shell #top-toast-container \.top-toast-item,[\s\S]*?width:\s*100%;[\s\S]*?max-width:\s*100%;[\s\S]*?box-sizing:\s*border-box;[\s\S]*?padding:\s*8px 12px;/
+    );
+    expect(phoneCss).toMatch(
       /:root body\.phone-shell #top-toast-container \.tst-close\s*\{[^}]*margin-inline-start:\s*auto;[^}]*min-width:\s*32px;[^}]*min-height:\s*32px;/s
     );
+    const stackedCss = readCss('23-mobile-stacked.css');
+    expect(stackedCss).toContain('body:not(.phone-shell) #top-toast-container {');
+    expect(stackedCss).toContain('body:not(.phone-shell) #top-toast-container .top-toast-item,');
+    expect(stackedCss).toContain('body:not(.phone-shell) #top-toast-container #top-notification-toast {');
   });
 
   it('7. photos_settings.test.js waits deterministically for [data-pref="group"] instead of single-tick flush()', () => {
