@@ -142,7 +142,6 @@ body.phone-shell .fsapp-splash-slot .lcs-choose select, body.phone-shell .fsapp-
 /* =========================================================================
    MOBILE 2.0 WAVE 6: FRONT PANEL SCALED LIVE PREVIEW + 44PX NATIVE TOUCH CONTROLS, LIGHT/OLED
    ========================================================================= */
-body.phone-shell .fsapp .fsapp-screen,
 body.phone-shell .fsapp .fsapp-frame {
   width: 100%;
   max-width: 100%;
@@ -153,7 +152,7 @@ body.phone-shell .fsapp .fsapp-frame {
   border: 1px solid var(--kb-line-12);
 }
 
-body.phone-shell .fsapp .fsapp-screen img,
+body.phone-shell .fsapp .fsapp-frame img,
 body.phone-shell .fsapp .fsapp-frame canvas {
   width: 100%;
   height: 100%;
@@ -168,7 +167,6 @@ body.phone-shell .front-panel-row {
   min-height: 44px;
 }
 
-body.phone-shell .fsapp .fsapp-body,
 body.phone-shell .fsapp .fsapp-looks {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
