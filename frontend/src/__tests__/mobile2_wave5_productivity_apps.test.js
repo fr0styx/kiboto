@@ -519,4 +519,444 @@ describe('Mobile 2.0 Wave 5 — Productivity & Personal Apps', () => {
     expect(readCss('61-touch.css')).toContain('body.phone-shell.kb-keyboard-open .calendar-window');
     expect(readCss('calendar-app-lazy.css')).toContain('body.phone-shell .calx-ph:has(.calx-phbanner) .calx-fab');
   });
+
+  it('Notes deep branches: exercises all notebook switcher items, More sheet tools, kbd accessory keys, and drawer/outline/focus pageBack', async () => {
+    const ov = {
+      notebooks: [
+        { id: 'nb1', name: 'Recipes', scope: 'personal', can_edit: true, note_count: 1, locked: false },
+        { id: 'nb2', name: 'Vault', scope: 'personal', can_edit: true, note_count: 0, locked: true },
+        { id: 'nb3', name: 'Home', scope: 'household', can_edit: true, note_count: 0, locked: false },
+      ],
+      notes: [
+        {
+          id: 'n1',
+          notebook_id: 'nb1',
+          notebook_name: 'Recipes',
+          scope: 'personal',
+          title: 'Lasagne',
+          body: '# Heading\nLine 1',
+          tags: ['cooking'],
+          pinned: false,
+          can_edit: true,
+          etag: 'e1',
+          updated_at: 1700000000,
+        },
+      ],
+      tags: [{ name: 'cooking', count: 1 }],
+      counts: { all: 1, pinned: 0, deleted: 0 },
+      can_edit_household: true,
+    };
+    api.get.mockImplementation(async (url) => {
+      if (String(url).includes('/deleted')) return { items: [] };
+      if (String(url).includes('/revisions')) return { revisions: [] };
+      if (String(url).includes('/links')) return { outgoing: [], backlinks: [] };
+      return ov;
+    });
+    api.post.mockResolvedValue({
+      note: {
+        id: 'n2',
+        notebook_id: 'nb1',
+        notebook_name: 'Recipes',
+        scope: 'personal',
+        title: '',
+        body: '',
+        tags: [],
+        pinned: false,
+        can_edit: true,
+        etag: 'e2',
+        updated_at: 1700000100,
+      },
+    });
+    api.put.mockResolvedValue({ note: { ...ov.notes[0], pinned: true, etag: 'e2' } });
+    api.delete.mockResolvedValue({ ok: true });
+
+    await openNotesApp();
+    const win = /** @type {any} */ (document.getElementById(NOTES_WIN));
+
+    // Exercise Notebooks sheet items (all, pinned, specific notebook, deleted) via header orb
+    const listHdr = setHeader.mock.calls.at(-1)?.[0];
+    listHdr.actions.find((a) => a.id === 'nt-notebooks')?.onClick();
+    await flush();
+    const nbSheet = sheetCalls.at(-1);
+    for (const id of ['nt-all', 'nt-pinned', 'nt-nb-nb1', 'nt-deleted']) {
+      nbSheet.items.find((i) => i.id === id)?.onClick();
+      await flush();
+    }
+    nbSheet.items.find((i) => i.id === 'nt-nb-nb1')?.onClick();
+    await flush();
+
+    // Open note detail & switch to edit mode
+    win.querySelector('[data-nt-select="n1"]').click();
+    win.querySelector('[data-nt-view="edit"]').click();
+
+    // Exercise all Markdown kbd accessory bar buttons + mousedown preventDefault
+    const execCmd = vi.fn(() => true);
+    /** @type {any} */ (document).execCommand = execCmd;
+    const ta = /** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input'));
+    const mdEv = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    win.querySelector('.nt-kbd-key')?.dispatchEvent(mdEv);
+    expect(mdEv.defaultPrevented).toBe(true);
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    win.querySelector('[data-nt-fmt="heading"]')?.click();
+    win.querySelector('[data-nt-fmt="bullet"]')?.click();
+    expect(ta.value).toContain('- ');
+    win.querySelector('[data-nt-fmt="code"]')?.click();
+    win.querySelector('[data-nt-act="add-check"]')?.click();
+    win.querySelector('[data-nt-kbd="undo"]')?.click();
+    expect(execCmd).toHaveBeenCalledWith('undo');
+
+    // Exercise openNoteMoreSheet() items: Outline, Links, History, Focus, Lock, Delete
+    const openMore = async () => {
+      const h = setHeader.mock.calls.at(-1)?.[0];
+      h?.actions?.find((a) => a.id === 'nt-more')?.onClick();
+      await flush();
+      return sheetCalls.at(-1);
+    };
+    const ms1 = await openMore();
+    ms1.items.find((i) => i.id === 'nt-outline')?.onClick();
+    expect(win.pageBack()).toBe(true); // closes outline
+
+    const ms2 = await openMore();
+    ms2.items.find((i) => i.id === 'nt-links')?.onClick();
+    await flush();
+    expect(win.pageBack()).toBe(true); // closes links drawer
+
+    const ms3 = await openMore();
+    ms3.items.find((i) => i.id === 'nt-history')?.onClick();
+    await flush();
+    expect(win.pageBack()).toBe(true); // closes history drawer
+
+    const ms4 = await openMore();
+    ms4.items.find((i) => i.id === 'nt-focus')?.onClick();
+    expect(win.pageBack()).toBe(true); // exits focus mode
+
+    const ms5 = await openMore();
+    ms5.items.find((i) => i.id === 'nt-lock')?.onClick();
+    await flush();
+
+    const ms6 = await openMore();
+    ms6.items.find((i) => i.id === 'nt-delete')?.onClick();
+    await flush();
+
+    // Header + New note orb and minimize clearHeader
+    win.querySelector('[data-ntw="min"]')?.click();
+    expect(clearHeader).toHaveBeenCalledWith(NOTES_WIN);
+  });
+
+  it('Contacts deep branches: exercises all More sheet modes, Detail sheet actions, <details> interception, editing pageBack, and minimize', async () => {
+    const contacts = Array.from({ length: 16 }, (_, i) => ({
+      uid: `u${i}`,
+      book: 'personal',
+      fn: `${String.fromCharCode(65 + i)}na Silva`,
+      phones: [{ value: '+15550148821', type: 'cell' }],
+      emails: [{ value: `ana${i}@example.com`, type: 'home' }],
+      groups: ['Family'],
+    }));
+    api.get.mockImplementation(async (url) => {
+      if (String(url).includes('duplicates')) return { pairs: [] };
+      if (String(url).includes('deleted')) return { items: [] };
+      if (String(url).includes('phone')) return { on: false, url: 'https://nas.local/dav', passwords: [] };
+      return {
+        books: [{ id: 'personal', label: 'Mine', can_edit: true, count: contacts.length }],
+        contacts,
+        groups: ['Family'],
+        favorites: [],
+      };
+    });
+    api.put.mockResolvedValue({ ok: true });
+    api.delete.mockResolvedValue({ ok: true });
+
+    await openContactsApp();
+    const win = /** @type {any} */ (document.getElementById(CONTACTS_WIN));
+
+    // Space keydown on A-Z span
+    const activeA = win.querySelector('#ct-az-rail span.mp-scrub-letter[data-ct-az="A"]');
+    activeA?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+
+    // Intercept #ct-io-menu > summary to open openContactsMoreSheet
+    win.querySelector('#ct-io-menu > summary')?.click();
+    await flush();
+    const moreSheet = sheetCalls.at(-1);
+    for (const id of ['ct-sync', 'ct-birthdays', 'ct-duplicates', 'ct-deleted']) {
+      moreSheet.items.find((i) => i.id === id)?.onClick();
+      await flush();
+      expect(win.pageBack()).toBe(true);
+    }
+    moreSheet.items.find((i) => i.id === 'ct-books')?.onClick();
+    expect(win.pageBack()).toBe(true); // closes _navOpen
+    moreSheet.items.find((i) => i.id === 'ct-import')?.onClick();
+    moreSheet.items.find((i) => i.id === 'ct-export')?.onClick();
+
+    // Header + New contact -> pageBack cancels editing
+    const listHdr = setHeader.mock.calls.at(-1)?.[0];
+    listHdr.actions.find((a) => a.id === 'ct-new')?.onClick();
+    expect(win.pageBack()).toBe(true);
+
+    // Select contact -> detail header Edit + More sheet + #ct-more-menu interception
+    win.querySelector('[data-ct-select]').click();
+    win.querySelector('#ct-more-menu > summary')?.click();
+    await flush();
+    const detSheet = sheetCalls.at(-1);
+    detSheet.items.find((i) => i.id === 'ct-fav')?.onClick();
+    await flush();
+    detSheet.items.find((i) => i.id === 'ct-export-one')?.onClick();
+    detSheet.items.find((i) => i.id === 'ct-delete')?.onClick();
+    await flush();
+
+    // Detail header primaryAction Edit
+    win.querySelector('[data-ct-select]')?.click();
+    const detHdr = setHeader.mock.calls.at(-1)?.[0];
+    detHdr?.primaryAction?.onClick?.();
+    detHdr?.actions?.find((a) => a.id === 'ct-detail-more')?.onClick?.();
+    await flush();
+
+    win.querySelector('[data-ctw="min"]')?.click();
+    expect(clearHeader).toHaveBeenCalledWith(CONTACTS_WIN);
+  });
+
+  it('Papers deep branches: exercises all Views & Mailboxes sheet tabs, sidebar pageBack, inspector Preview action, and minimize', async () => {
+    api.get.mockImplementation(async (url) => {
+      if (String(url).startsWith('/api/papers/rules')) return { rules: [] };
+      if (String(url).startsWith('/api/papers/summary')) return { total_docs: 1, by_category: [], years: [2026] };
+      if (String(url).startsWith('/api/papers/mail')) return { accounts: [] };
+      if (String(url).startsWith('/api/papers?')) {
+        return {
+          items: [
+            {
+              id: 'p1',
+              title: 'Car Insurance 2026',
+              original_filename: 'insurance.pdf',
+              category: 'insurance',
+              scope: 'personal',
+              sender: 'SafeDrive',
+              updated_at: 1700000000,
+              status: 'inbox',
+            },
+          ],
+          total: 1,
+          counts: { all: 1, inbox: 1, filed: 2, expiring: 1, duplicates: 0 },
+          facets: { years: [2026], tags: [], senders: ['SafeDrive'] },
+          categories: ['insurance', 'bills'],
+          saved_views: [],
+          settings: { auto_file_enabled: false, can_write_household: true },
+        };
+      }
+      return {
+        paper: {
+          id: 'p1',
+          title: 'Car Insurance 2026',
+          original_filename: 'insurance.pdf',
+          category: 'insurance',
+          scope: 'personal',
+          sender: 'SafeDrive',
+          can_edit: true,
+        },
+      };
+    });
+
+    await openPapersApp();
+    const win = /** @type {any} */ (document.getElementById(PAPERS_WIN));
+
+    // Open Views sheet via header orb and select every view
+    const listHdr = setHeader.mock.calls.at(-1)?.[0];
+    listHdr.actions.find((a) => a.id === 'ppr-views')?.onClick();
+    listHdr.actions.find((a) => a.id === 'ppr-upload')?.onClick();
+    await flush();
+    const viewsSheet = sheetCalls.at(-1);
+    for (const id of ['ppr-filed', 'ppr-expiring', 'ppr-summary', 'ppr-rules', 'ppr-mail', 'ppr-inbox']) {
+      viewsSheet.items.find((i) => i.id === id)?.onClick();
+      await flush();
+    }
+
+    // Sidebar toggle -> pageBack closes sidebar
+    win.querySelector('[data-ppr-act="toggle-sidebar"]')?.click();
+    expect(win.classList.contains('is-sidebar-open')).toBe(true);
+    expect(win.pageBack()).toBe(true);
+    expect(win.classList.contains('is-sidebar-open')).toBe(false);
+
+    // Inspector -> header Preview primaryAction + minimize clearHeader
+    win.querySelector('[data-ppr-select="p1"]')?.click();
+    const inspHdr = setHeader.mock.calls.at(-1)?.[0];
+    inspHdr?.primaryAction?.onClick?.();
+    win.querySelector('[data-pprw="min"]')?.click();
+    expect(clearHeader).toHaveBeenCalledWith(PAPERS_WIN);
+  });
+
+  it('Editor deep branches: exercises Tabs sheet switch/new/close, More sheet Save/Format/Wrap/Inspector/Reveal/Revert, all kbd keys, and minimize', async () => {
+    api.get.mockImplementation(async (url) => {
+      if (String(url).includes('/api/fs/editor/read')) {
+        return {
+          path: '/share/compose.yml',
+          name: 'compose.yml',
+          content: 'services:\n  app:\n',
+          size: 18,
+          encoding: 'utf-8',
+          eol: 'lf',
+          writable: true,
+          etag: 'et1',
+        };
+      }
+      if (String(url).includes('/api/editor/validate')) return { valid: true };
+      return {};
+    });
+    api.post.mockResolvedValue({ valid: true, formatted: 'services:\n  app:\n' });
+    api.put.mockResolvedValue({ ok: true, etag: 'et2', size: 24 });
+
+    await openEditorApp({ path: '/share/compose.yml' });
+    await vi.waitFor(() => expect(document.getElementById('ed-textarea')).not.toBeNull());
+    const win = /** @type {any} */ (document.getElementById(EDITOR_WIN));
+
+    // Exercise all Code Accessory Bar keys (left, right, tab, :, ", {}, [], /, -, =, undo) + mousedown preventDefault
+    const execCmd = vi.fn(() => true);
+    /** @type {any} */ (document).execCommand = execCmd;
+    const mdEv = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    win.querySelector('.ed-kbd-key')?.dispatchEvent(mdEv);
+    expect(mdEv.defaultPrevented).toBe(true);
+    for (const k of ['tab', ':', '"', '[]', '/', '-', '=', 'left', 'right', 'undo']) {
+      win.querySelector(`[data-ed-kbd="${CSS.escape(k)}"]`)?.click();
+    }
+    expect(execCmd).toHaveBeenCalledWith('undo');
+
+    // Open Tabs sheet -> create new tab, switch back to first tab, close current tab
+    const hdr1 = setHeader.mock.calls.at(-1)?.[0];
+    hdr1.onTitleClick();
+    await flush();
+    sheetCalls
+      .at(-1)
+      .items.find((i) => i.id === 'ed-new-tab')
+      ?.onClick();
+    const hdr2 = setHeader.mock.calls.at(-1)?.[0];
+    hdr2.onTitleClick();
+    await flush();
+    const tabsSheet = sheetCalls.at(-1);
+    const firstTabItem = tabsSheet.items.find((i) => i.id.startsWith('ed-tab-'));
+    firstTabItem?.onClick();
+
+    // Open More sheet -> Save, Format, Wrap, Inspector (+ pageBack), Reveal, Revert
+    const hdr3 = setHeader.mock.calls.at(-1)?.[0];
+    hdr3.actions.find((a) => a.id === 'ed-more')?.onClick();
+    await flush();
+    const moreSheet = sheetCalls.at(-1);
+    moreSheet.items.find((i) => i.id === 'ed-wrap')?.onClick();
+    moreSheet.items.find((i) => i.id === 'ed-inspector')?.onClick();
+    expect(win.pageBack()).toBe(true); // closes inspector
+    moreSheet.items.find((i) => i.id === 'ed-reveal')?.onClick();
+    moreSheet.items.find((i) => i.id === 'ed-revert')?.onClick();
+    moreSheet.items.find((i) => i.id === 'ed-format')?.onClick();
+    moreSheet.items.find((i) => i.id === 'ed-save')?.onClick();
+    await flush();
+
+    // Close tab from Tabs sheet & minimize clearHeader
+    tabsSheet.items.find((i) => i.id === 'ed-close-cur')?.onClick();
+    win.querySelector('[data-edw="min"]')?.click();
+    expect(clearHeader).toHaveBeenCalledWith(EDITOR_WIN);
+  });
+
+  it('Sync & Docs deep branches: exercises Sync More/Pair sheet actions + row tap + minimize, and Docs overlays/Escape/minimize cleanup', async () => {
+    api.get.mockResolvedValue({
+      cloud_pairs: [
+        {
+          id: 'p1',
+          name: 'Family Photos',
+          provider: 'Google Drive',
+          remote_type: 'drive',
+          direction: 'two_way',
+          local_path: '/mnt/user/Photos',
+          remote_path: 'drive:Photos',
+          status: 'idle',
+          state: 'active',
+          can_run: true,
+          paused: false,
+          running: false,
+          every_hours: 6,
+          ignore_filters: [],
+        },
+      ],
+      configured_remotes: [
+        { name: 'drive', type: 'drive', provider: 'Google Drive', state: 'connected', is_mounted: true },
+      ],
+      bandwidth: { enabled: false },
+      devices: {
+        syncthing: { installed: false, running: false, connected: false, computers: [], folders: [] },
+        webdav: { url: 'https://nas.local/dav' },
+      },
+      conflicts: [],
+      capabilities: { can_manage_cloud: true, can_manage_devices: true, is_admin: true },
+    });
+    api.post.mockResolvedValue({ ok: true });
+    api.put.mockResolvedValue({ ok: true });
+
+    await openSyncApp();
+    const syWin = /** @type {any} */ (document.getElementById(SYNC_WIN));
+
+    // Sync More sheet from Top App Bar orb (bandwidth -> pageBack, pause-all, refresh)
+    const syHdr = setHeader.mock.calls.at(-1)?.[0];
+    syHdr.actions.find((a) => a.id === 'sync-more')?.onClick();
+    await flush();
+    const syMore = sheetCalls.at(-1);
+    syMore.items.find((i) => i.id === 'sync-bw')?.onClick();
+    expect(syWin.pageBack()).toBe(true); // closes bandwidth sheet
+    syMore.items.find((i) => i.id === 'sync-pause-all')?.onClick();
+    syMore.items.find((i) => i.id === 'sync-refresh')?.onClick();
+    await flush();
+
+    // Tapping a pair row body on phone-shell opens Pair quick sheet; exercise Sync now, Pause, Preview, History, Edit
+    syWin.querySelector('.sy-pair-row[data-pair-id="p1"] .sy-pair-main')?.click();
+    await flush();
+    const pairSheet = sheetCalls.at(-1);
+    for (const id of ['pair-run', 'pair-pause', 'pair-preview', 'pair-history', 'pair-edit']) {
+      pairSheet.items.find((i) => i.id === id)?.onClick();
+      await flush();
+    }
+    expect(syWin.pageBack()).toBe(true); // closes Edit sheet
+    syWin.querySelector('[data-syw="min"]')?.click();
+    expect(clearHeader).toHaveBeenCalledWith(SYNC_WIN);
+
+    // Docs overlays + Escape fullscreen presenter cleanup + minimize
+    api.get.mockImplementation(async (url) => {
+      if (url === '/api/docs/recent') {
+        return {
+          items: [{ path: '/share/Q4.kdeck.md', name: 'Q4.kdeck.md', kind: 'deck', size: 220, updated_at: 1700000000 }],
+        };
+      }
+      if (url === '/api/docs/engine') return { installed: false, running: false, engine: null };
+      if (String(url).startsWith('/api/docs/open')) {
+        return {
+          path: '/share/Q4.kdeck.md',
+          name: 'Q4.kdeck.md',
+          kind: 'deck',
+          content: '# Cover\n\n---\n\n## Slide 2',
+          writable: true,
+          etag: 'd1',
+        };
+      }
+      return { templates: [] };
+    });
+
+    await openDocsApp();
+    const docWin = /** @type {any} */ (document.getElementById(DOCS_WIN));
+    docWin.querySelector('[data-docapp-act="toggle-drawer"]')?.click();
+    expect(docWin.pageBack()).toBe(true); // closes drawer
+    const docHomeHdr = setHeader.mock.calls.at(-1)?.[0];
+    docHomeHdr.primaryAction.onClick();
+    await flush();
+    sheetCalls
+      .at(-1)
+      .items.find((i) => i.id === 'doc-new-doc')
+      ?.onClick();
+    await flush();
+    expect(docWin.pageBack()).toBe(true); // closes create form
+
+    docWin.querySelector('[data-docapp-open="/share/Q4.kdeck.md"]')?.click();
+    await vi.waitFor(() => expect(docWin.querySelector('[data-docapp-deck="present"]')).not.toBeNull());
+    const docEdHdr = setHeader.mock.calls.at(-1)?.[0];
+    docEdHdr.actions.find((a) => a.id === 'doc-inspector')?.onClick();
+    expect(docWin.pageBack()).toBe(true); // closes inspector
+    docEdHdr.primaryAction.onClick(); // Present via Top Bar primaryAction
+    expect(document.body.classList.contains('kb-phone-fs-open')).toBe(true);
+    docWin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.body.classList.contains('kb-phone-fs-open')).toBe(false);
+    docWin.querySelector('[data-docapp-win="min"]')?.click();
+    expect(clearHeader).toHaveBeenCalledWith(DOCS_WIN);
+  });
 });
