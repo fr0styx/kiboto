@@ -93,6 +93,69 @@ const title = () => t('mgmt.sidebar_calendar', 'Calendar');
 const win = () => document.getElementById(WIN_ID);
 const $ = (/** @type {string} */ sel) => /** @type {any} */ (win()?.querySelector(sel));
 export const onPhone = () => document.body.classList.contains('phone-shell');
+
+const PH_BANNER_DISMISS_KEY = 'kb_cal_phbanner_dismissed';
+let _phBannerDismissed = null;
+function isPhBannerDismissed() {
+  if (_phBannerDismissed !== null) return _phBannerDismissed;
+  try {
+    _phBannerDismissed = window.localStorage?.getItem(PH_BANNER_DISMISS_KEY) === '1';
+  } catch {
+    _phBannerDismissed = false;
+  }
+  return _phBannerDismissed;
+}
+function dismissPhBanner() {
+  _phBannerDismissed = true;
+  try {
+    window.localStorage?.setItem(PH_BANNER_DISMISS_KEY, '1');
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function clearPhoneHeader() {
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(WIN_ID);
+}
+
+function syncPhoneHeader() {
+  const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
+  const w = win();
+  if (!ps?.setHeader || !onPhone() || !w || !w.classList.contains('open')) return;
+  if (state.page === 'settings') {
+    ps.setHeader({
+      pageId: WIN_ID,
+      title: t('calx.cals_settings', 'Calendars and settings'),
+      onBack: () => closeSettings(),
+      actions: [],
+    });
+    return;
+  }
+  const hasSubLayer = Boolean(F.pick.open || state.layer || state.menu);
+  ps.setHeader({
+    pageId: WIN_ID,
+    title: state.day ? monthName(state.day) : title(),
+    onBack: hasSubLayer ? () => /** @type {any} */ (w).pageBack?.() : null,
+    actions: [
+      {
+        id: 'cal-search',
+        iconHref: '#i-search',
+        ariaLabel: t('calx.search', 'Search events and tasks'),
+        onClick: () => {
+          state.layer = state.layer === 'search' ? '' : 'search';
+          render();
+          $('[data-calx-q]')?.focus();
+        },
+      },
+      {
+        id: 'cal-settings',
+        iconHref: '#i-sliders',
+        ariaLabel: t('calx.cals_settings', 'Calendars and settings'),
+        onClick: () => openSettings(),
+      },
+    ],
+  });
+}
 const today = () => keyOf(new Date());
 
 /* ---------- reading ---------- */
@@ -308,7 +371,11 @@ function phoneHtml() {
       <button type="submit" class="calx-btn is-sm">${t('calx.add', 'Add')}</button>
     </form>
     <div class="calx-agenda" data-calx-main>${agendaHtml(state, state.day, 7, k)}</div>
-    <div class="calx-phbanner">${icon('phone')}<span>${t('calx.ph_banner', 'Want these in this phone’s own calendar app, with its alerts?')}</span><button type="button" class="calx-link" data-calx="phones">${t('calx.set_up', 'Set up')}</button></div>
+    ${
+      isPhBannerDismissed()
+        ? ''
+        : html`<div class="calx-phbanner">${icon('phone')}<span>${t('calx.ph_banner', 'Want these in this phone’s own calendar app, with its alerts?')}</span><button type="button" class="calx-link" data-calx="phones">${t('calx.set_up', 'Set up')}</button><button type="button" class="calx-ib calx-phbanner-close" data-calx="dismiss-phbanner" aria-label="${t('common.close', 'Close')}" title="${t('common.close', 'Close')}">${icon('x')}</button></div>`
+    }
     <button type="button" class="calx-fab" data-calx="new" aria-label="${t('calx.new_event', 'New event')}" data-i18n-aria-label="calx.new_event">${icon('plus')}</button>
     <div class="calx-layer" data-calx-layer></div>
   </div>`;
@@ -364,6 +431,7 @@ export function render({ keepEditorLayer = false } = {}) {
   } else {
     renderLayer();
   }
+  syncPhoneHeader();
   if (focusSel) {
     const refocus = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (app.querySelector(focusSel));
     if (refocus) {
@@ -438,6 +506,7 @@ export function renderLayer() {
     menu.style.setProperty('--top', `${menu.dataset.top}px`);
     menu.style.setProperty('--left', `${menu.dataset.left}px`);
   }
+  syncPhoneHeader();
   if (focusSel) /** @type {HTMLElement | null} */ (layer.querySelector(focusSel))?.focus();
 }
 
@@ -799,6 +868,10 @@ async function onClick(ev) {
   }
   if (act === 'deleted') return showDeleted();
   if (act === 'settings') return openSettings();
+  if (act === 'dismiss-phbanner') {
+    dismissPhBanner();
+    return render();
+  }
   if (act === 'phones') {
     await openSettings();
     return $('[data-calx-card~="phones"]')?.scrollIntoView({ block: 'start' });
@@ -975,6 +1048,7 @@ function onContext(ev) {
 /* ---------- opening and closing ---------- */
 
 function hide(how) {
+  clearPhoneHeader();
   const w = win();
   if (!w) return;
   w.classList.add('window-minimized');
@@ -1007,6 +1081,7 @@ export function closeCalendarApp() {
   S.ui.find = '';
   E.draft.form = null;
   F.closePick();
+  _phBannerDismissed = null;
 }
 
 export function windowHtml() {
@@ -1050,7 +1125,7 @@ function ensureWindow() {
       renderLayer();
       return true;
     }
-    if (state.layer) {
+    if (state.layer || state.menu) {
       closeLayer();
       return true;
     }
@@ -1114,6 +1189,7 @@ export function openCalendarApp(opts = {}) {
   w.style.removeProperty('display');
   w.style.display = 'flex';
   bringToFront(w);
+  syncPhoneHeader();
   const day = opts?.day && DAY_RE.test(opts.day) ? opts.day : fresh || !state.day ? today() : state.day;
   if (fresh) {
     state.view = 'week';

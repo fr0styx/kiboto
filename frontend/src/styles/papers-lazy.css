@@ -1548,8 +1548,8 @@ body.theme-light .ppr-expiring-banner {
     z-index: 30;
     width: min(268px, 84%);
     background: var(--lt-b-132023e0, var(--kb-menu-surface));
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     transform: translateX(-105%);
     transition: transform 0.18s ease;
     box-shadow: var(--kb-elev-4, 0 12px 32px var(--kb-shade-40));
@@ -2216,4 +2216,33 @@ body.theme-light .papers-window .ppr-head .ppr-search-wrap {
   .ppr-saved-row {
     contain: layout style;
   }
+}
+
+/* Mobile 2.0 Wave 5: Papers single header, zero mobile blur, OLED & Light 2.0 parity */
+body.phone-shell .papers-window .ppr-sheet-back,
+body.phone-shell .papers-window .ppr-head-title-wrap {
+  display: none;
+}
+body.phone-shell .papers-window .ppr-sidebar,
+body.phone-shell .papers-window .ppr-inspector {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--kb-menu-surface, var(--bg));
+}
+body.theme-light.phone-shell .papers-window .ppr-sidebar,
+body.theme-light.phone-shell .papers-window .ppr-inspector {
+  background: var(--role-n0);
+}
+
+/* OLED pure-black parity */
+body.theme-oled:not(.theme-light) .papers-window,
+body.theme-oled:not(.theme-light) .papers-window :is(.ppr-body, .ppr-main, .ppr-sidebar, .ppr-inspector) {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) .papers-window :is(.ppr-card, .ppr-card-tile, .ppr-search-wrap, .ppr-chip, .ppr-btn, .ppr-input, .ppr-select, .ppr-view-seg, .ppr-ocr-box) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) .papers-window :is(.ppr-head, .ppr-row, .ppr-sidebar-foot) {
+  border-color: var(--kb-line-14);
 }

@@ -508,7 +508,7 @@ describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & 
     expect(dhCss).toContain(':root body.phone-shell .drive-health-window .dh-phonebar .dh-ptitle { display: none; }');
     expect(kibCss).toContain('body.phone-shell .kibw-phone-kib { display: none; }');
     expect(vidCss).toContain('body.phone-shell .vapp-back[hidden] + .vapp-heading { display: none; }');
-    expect(calCss).toContain('body.phone-shell .calx-phtop h2 { display: none; }');
+    expect(calCss).toContain('body.phone-shell .calx-phtop { display: none; }');
     expect(notifCss).toContain('body.phone-shell .ncx.is-phone .ncx-h { display: none; }');
     expect(actCss).toContain('body.phone-shell .actapp-ptitle { display: none; }');
     expect(jobsAppCss).toContain('body.phone-shell .jobsapp-h1 { display: none; }');

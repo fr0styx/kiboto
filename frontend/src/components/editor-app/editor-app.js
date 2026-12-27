@@ -7,6 +7,7 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { formatBytes, formatDateTime } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { addLateIcons } from '../../icons/late-icons.js';
 import { currentUser } from '../../route-access.js';
 import { watchSideScroll } from '../../side-scroll.js';
 import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
@@ -39,6 +40,7 @@ import '../../styles/editor-lazy.css';
 import { attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
 await loadTexts('editor');
+addLateIcons();
 
 export const WIN_ID = 'editor-window';
 export const DOCK_ID = 'editor';
@@ -367,6 +369,7 @@ function refreshChrome(tab) {
   renderBanners(tab);
   renderInspector(tab);
   updateStatusbar(tab);
+  syncPhoneHeader();
 }
 
 function toggleTogether(tab) {
@@ -493,6 +496,223 @@ function dismissInspectorIfOverlay(win = document.getElementById(WIN_ID)) {
   return false;
 }
 
+function isPhoneShell() {
+  return Boolean(document.body?.classList?.contains('phone-shell'));
+}
+
+function clearPhoneHeader() {
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(WIN_ID);
+}
+
+function openEditorTabsSheet() {
+  const cur = activeTab();
+  /** @type {any[]} */
+  const items = _tabs.map((tb) => ({
+    id: `ed-tab-${tb.id}`,
+    label: `${tb.dirty ? '● ' : ''}${tb.name}`,
+    subtitle: tb.path || (tb.dirty ? t('ed.unsaved', 'Unsaved') : t('ed.saved', 'Saved')),
+    iconHref: '#i-editor',
+    onClick: () => {
+      if (_activeId !== tb.id) {
+        saveActiveTabViewport();
+        _activeId = tb.id;
+        renderAll();
+        if (tb.lazy && tb.path) void fetchTabContent(tb);
+      }
+    },
+  }));
+  items.push({
+    id: 'ed-new-tab',
+    label: t('ed.new_file', 'New file'),
+    iconHref: '#i-plus',
+    onClick: () => {
+      saveActiveTabViewport();
+      const nt = makeUntitledTab();
+      _tabs.push(nt);
+      _activeId = nt.id;
+      renderAll();
+    },
+  });
+  if (cur) {
+    items.push({
+      id: 'ed-close-cur',
+      label: t('common.close', 'Close'),
+      subtitle: cur.name,
+      iconHref: '#i-trash',
+      destructive: Boolean(cur.dirty),
+      onClick: () => {
+        const win = document.getElementById(WIN_ID);
+        /** @type {HTMLElement | null} */ (win?.querySelector(`[data-ed-close="${CSS.escape(cur.id)}"]`))?.click();
+      },
+    });
+  }
+  void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
+    openMobileSheet({
+      title: `${t('ed.open_files', 'Open files')} (${_tabs.length})`,
+      items,
+    });
+  });
+}
+
+function openEditorMoreSheet() {
+  const tab = activeTab();
+  const win = document.getElementById(WIN_ID);
+  if (!tab || !win) return;
+  const items = [];
+  if (tab.writable && !tab.loading && !tab.saving) {
+    items.push({
+      id: 'ed-save',
+      label: t('ed.save', 'Save'),
+      iconHref: '#i-save',
+      onClick: () => void saveTab(tab),
+    });
+    if (tab.validation?.state !== 'invalid') {
+      items.push({
+        id: 'ed-format',
+        label: t('ed.format', 'Format'),
+        iconHref: '#i-editor',
+        onClick: () => void formatActiveTab(tab),
+      });
+    }
+  }
+  items.push(
+    {
+      id: 'ed-goto',
+      label: t('ed.goto_line', 'Go to line…'),
+      iconHref: '#i-search',
+      onClick: () => openGotoPrompt(tab, win),
+    },
+    {
+      id: 'ed-wrap',
+      label: t('ed.wrap', 'Wrap'),
+      subtitle: _prefs.wordWrap ? '✓' : '—',
+      iconHref: '#i-sliders',
+      onClick: () => {
+        const wrapBtn = /** @type {HTMLElement | null} */ (win.querySelector('[data-ed-act="toggle-wrap"]'));
+        if (wrapBtn) wrapBtn.click();
+      },
+    },
+    {
+      id: 'ed-inspector',
+      label: t('ed.inspector', 'Inspector'),
+      iconHref: '#i-sliders',
+      onClick: () => {
+        _inspectorOpen = !_inspectorOpen;
+        renderAll();
+      },
+    }
+  );
+  if (tab.path) {
+    items.push({
+      id: 'ed-reveal',
+      label: t('ed.open_in_files', 'Show in Files'),
+      iconHref: '#i-storage',
+      onClick: () => {
+        const revBtn = /** @type {HTMLElement | null} */ (win.querySelector('[data-ed-act="reveal-path"]'));
+        if (revBtn) revBtn.click();
+      },
+    });
+  }
+  if (tab.path && tab.dirty) {
+    items.push({
+      id: 'ed-revert',
+      label: t('ed.revert', 'Revert'),
+      iconHref: '#i-trash',
+      destructive: true,
+      onClick: () => {
+        tab.pendingRevert = true;
+        renderBanners(tab);
+      },
+    });
+  }
+  void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
+    openMobileSheet({ title: tab.name || appTitle(), items });
+  });
+}
+
+function syncPhoneHeader() {
+  const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
+  const win = document.getElementById(WIN_ID);
+  if (!ps?.setHeader || !isPhoneShell() || !win || !win.classList.contains('open')) return;
+  const tab = activeTab();
+  const hasOverlay = Boolean(_pathPrompt || _findOpen || _inspectorOpen);
+  const titleText = tab
+    ? `${tab.dirty ? '● ' : ''}${tab.name}${_tabs.length > 1 ? ` · ${_tabs.length}` : ''} ▾`
+    : appTitle();
+  ps.setHeader({
+    pageId: WIN_ID,
+    title: titleText,
+    onTitleClick: () => openEditorTabsSheet(),
+    titleAriaLabel: t('ed.open_files', 'Open files'),
+    onBack: hasOverlay ? () => /** @type {any} */ (win).pageBack?.() : null,
+    actions: [
+      {
+        id: 'ed-find',
+        iconHref: '#i-search',
+        ariaLabel: t('ed.find', 'Find'),
+        onClick: () => {
+          _findOpen = !_findOpen;
+          renderFindbar(activeTab());
+          syncPhoneHeader();
+          if (_findOpen) document.getElementById('ed-find-input')?.focus();
+        },
+      },
+      {
+        id: 'ed-more',
+        iconHref: '#i-sliders',
+        ariaLabel: t('ed.inspector', 'Inspector'),
+        onClick: () => openEditorMoreSheet(),
+      },
+    ],
+  });
+}
+
+function applyEditorKbdKey(key) {
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+  const tab = activeTab();
+  if (!ta || !tab) return;
+  ta.focus();
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? start;
+  if (key === 'left') {
+    const next = Math.max(0, start - 1);
+    ta.setSelectionRange(next, next);
+    updateStatusbar(tab, ta);
+    return;
+  }
+  if (key === 'right') {
+    const next = Math.min(ta.value.length, end + 1);
+    ta.setSelectionRange(next, next);
+    updateStatusbar(tab, ta);
+    return;
+  }
+  if (!tab.writable) return;
+  if (key === 'undo') {
+    try {
+      document.execCommand?.('undo');
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
+  let ins = key;
+  let caretOffset = ins.length;
+  if (key === 'tab') {
+    ins = indentUnit();
+    caretOffset = ins.length;
+  } else if (key === '{}') {
+    ins = '{}';
+    caretOffset = 1;
+  } else if (key === '[]') {
+    ins = '[]';
+    caretOffset = 1;
+  }
+  const nextVal = ta.value.slice(0, start) + ins + ta.value.slice(end);
+  ta.value = nextVal;
+  ta.setSelectionRange(start + caretOffset, start + caretOffset);
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 function activeTab() {
   return _tabs.find((x) => x.id === _activeId) || _tabs[0] || null;
 }
@@ -538,6 +758,7 @@ function makeUntitledTab(name = '') {
 }
 
 function hideWindow(win, how) {
+  clearPhoneHeader();
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -609,6 +830,19 @@ function ensureWindow() {
               <div class="ed-workspace" id="ed-workspace"></div>
             </div>
             <div class="ed-statusbar" id="ed-statusbar"></div>
+            <div class="ed-kbd-bar" id="ed-kbd-bar" role="toolbar" aria-label="${t('ed.title', 'Editor')}">
+              <button type="button" class="ed-kbd-key" data-ed-kbd="left" aria-label="${t('ed.prev', 'Previous')}">←</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="right" aria-label="${t('ed.next', 'Next')}">→</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="tab" aria-label="${t('ed.sc_indent', 'Indent')}">⇥</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd=":">:</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd='"'>&quot;</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="{}">{ }</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="[]">[ ]</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="/">/</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="-">-</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="=">=</button>
+              <button type="button" class="ed-kbd-key" data-ed-kbd="undo" aria-label="${t('ed.revert', 'Revert')}">↩</button>
+            </div>
           </div>
           <aside class="ed-inspector" id="ed-inspector" aria-label="${t('ed.file_details', 'File details')}"></aside>
         </div>
@@ -624,6 +858,38 @@ function ensureWindow() {
   _stopSideScroll = tabsEl ? watchSideScroll(tabsEl) : null;
   const actionsEl = /** @type {HTMLElement | null} */ (win.querySelector('#ed-header-actions'));
   _overflowBar = actionsEl ? attachMobileOverflowBar(actionsEl) : null;
+  /** @type {any} */ (win).pageBack = () => {
+    if (_pathPrompt) {
+      _pathPrompt = null;
+      renderPrompt();
+      syncPhoneHeader();
+      return true;
+    }
+    if (_findOpen) {
+      _findOpen = false;
+      renderFindbar(activeTab());
+      syncPhoneHeader();
+      return true;
+    }
+    if (_inspectorOpen) {
+      _inspectorOpen = false;
+      renderHeaderActions(activeTab());
+      renderInspector(activeTab());
+      syncPhoneHeader();
+      return true;
+    }
+    return false;
+  };
+  win.addEventListener('mousedown', (ev) => {
+    const tEl = ev.target instanceof Element ? ev.target : null;
+    if (tEl?.closest('.ed-kbd-key')) ev.preventDefault();
+  });
+  win.addEventListener('click', (ev) => {
+    const tEl = ev.target instanceof Element ? ev.target : null;
+    const keyBtn = tEl?.closest('[data-ed-kbd]');
+    if (!keyBtn) return;
+    applyEditorKbdKey(keyBtn.getAttribute('data-ed-kbd') || '');
+  });
   wireEvents(win);
   return win;
 }
@@ -640,6 +906,7 @@ function showWindow() {
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
+  syncPhoneHeader();
   return win;
 }
 
@@ -713,6 +980,7 @@ function updateValidationViews(tab) {
       valEl.innerHTML = html`<button type="button" class="ed-syntax-err-btn" data-ed-act="jump-validation-error" title="${detail}">${detail}</button>`;
     }
   }
+  renderBanners(tab);
   const fmtBtn = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-ed-act="format-doc"]'));
   if (fmtBtn) {
     const disabled = !tab.writable || tab.loading || tab.saving || tab.validation?.state === 'invalid';
@@ -893,6 +1161,13 @@ function updateInspectorMetrics(tab) {
 }
 
 function updateStatusbar(tab, ta = null) {
+  const kbdBar = document.getElementById('ed-kbd-bar');
+  if (kbdBar) {
+    const showKbd = Boolean(
+      tab && tab.writable && !tab.loading && !tab.diffMode && tab.previewMode !== 'preview' && !tab.asleep && !tab.error
+    );
+    kbdBar.hidden = !showKbd;
+  }
   const bar = document.getElementById('ed-statusbar');
   if (!bar) return;
   if (!tab) {
@@ -1101,6 +1376,7 @@ function renderPrompt() {
   if (!slot) return;
   if (!_pathPrompt) {
     slot.innerHTML = '';
+    syncPhoneHeader();
     return;
   }
   const isGoto = _pathPrompt.mode === 'goto';
@@ -1125,6 +1401,7 @@ function renderPrompt() {
     input.focus();
     input.select();
   }
+  syncPhoneHeader();
 }
 
 function renderBanners(tab) {
@@ -1189,6 +1466,12 @@ function renderBanners(tab) {
       <span class="ed-banner-actions">
         ${raw(uiButton({ label: t('ed.dismiss', 'Dismiss'), extra: { 'data-ed-act': 'dismiss-error' } }))}
       </span>
+    </div>`);
+  }
+  if (tab?.validation?.state === 'invalid') {
+    parts.push(html`<div class="ed-banner is-warn ed-diag-banner" role="status">
+      <span class="ed-banner-msg">${validationDetailText(tab.validation)}</span>
+      <button type="button" class="ed-syntax-err-btn ed-diag-jump" data-ed-act="jump-validation-error">${t('ed.go', 'Go')} ›</button>
     </div>`);
   }
   slot.innerHTML = parts.join('');
@@ -1758,6 +2041,7 @@ function renderAll() {
   renderWorkspace(tab);
   renderInspector(tab);
   updateStatusbar(tab);
+  syncPhoneHeader();
 }
 
 function jumpToLineCol(tab, line, col = 1) {
@@ -2870,6 +3154,7 @@ export async function openEditorApp(opts = null) {
 }
 
 export function _resetEditorForTesting() {
+  clearPhoneHeader();
   unbindPagehideFlush();
   clearAllValidationTimers();
   _live?.stopAll();

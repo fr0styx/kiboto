@@ -46,4 +46,38 @@ describe('Back up my phone', () => {
   it('uses a detected address and escapes it', () => {
     expect(String(phoneBackupHtml({ detected: 'http://<b>' }))).not.toContain('<b>');
   });
+
+  it('supports 1-tap Copy server URL and collapsible QR toggle on phone-shell', async () => {
+    document.body.classList.add('phone-shell');
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    api.get.mockResolvedValue({ url: 'http://nas.local:2283', sso: false, phone_done: false });
+    try {
+      await installPhoneBackup(document.getElementById('immich-settings-mount'));
+      const card = document.getElementById('phone-backup-card');
+      const copyBtn = card.querySelector('[data-phone-copy]');
+      expect(copyBtn).not.toBeNull();
+      expect(copyBtn.dataset.phoneCopy).toBe('http://nas.local:2283');
+      copyBtn.click();
+      await flush();
+      expect(writeText).toHaveBeenCalledWith('http://nas.local:2283');
+
+      const wrap = card.querySelector('.phone-backup');
+      const toggle = card.querySelector('[data-phone-qr-toggle]');
+      expect(toggle).not.toBeNull();
+      expect(wrap.classList.contains('is-qr-open')).toBe(false);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      toggle.click();
+      expect(wrap.classList.contains('is-qr-open')).toBe(true);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      toggle.click();
+      expect(wrap.classList.contains('is-qr-open')).toBe(false);
+    } finally {
+      document.body.classList.remove('phone-shell');
+    }
+  });
 });

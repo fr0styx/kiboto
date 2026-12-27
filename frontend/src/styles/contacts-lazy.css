@@ -1773,3 +1773,69 @@ body.phone-shell .ct-detail-back { display: none; }
     contain: layout style paint;
   }
 }
+
+/* Mobile 2.0 Wave 5: Contacts single header, zero blur, clean A-Z scrub gutter, OLED & Light 2.0 parity */
+body.phone-shell .ct-ph-bar,
+body.phone-shell #ct-io-menu,
+body.phone-shell .ct-detail-actions .ct-edit-btn {
+  display: none;
+}
+body.phone-shell .ct-sidebar,
+body.phone-shell .ct-scrim {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.phone-shell .ct-list-body:has(#ct-az-rail:not([hidden])) .ct-list {
+  padding-inline-end: 28px;
+}
+body.phone-shell .ct-az-rail {
+  width: 24px;
+  min-width: 24px;
+  padding-inline: 2px;
+  gap: 0;
+  touch-action: none;
+}
+body.phone-shell .ct-az-rail .mp-scrub-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 18px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: var(--kb-fs-xs, 11px);
+  font-weight: 700;
+  color: var(--kb-text-muted);
+  user-select: none;
+}
+body.phone-shell .ct-az-rail .mp-scrub-letter[data-disabled="1"] {
+  opacity: 0.32;
+}
+body.phone-shell .ct-detail-actions {
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+}
+body.phone-shell .ct-detail-actions :is(.ct-btn, .ct-more-menu > summary) {
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 6px;
+  min-height: 52px;
+  border-radius: 12px;
+  font-size: var(--kb-fs-xs, 12px);
+}
+
+/* OLED pure-black parity */
+body.theme-oled:not(.theme-light) .contacts-window,
+body.theme-oled:not(.theme-light) .ct-shell,
+body.theme-oled:not(.theme-light) .ct-list-pane,
+body.theme-oled:not(.theme-light) .ct-detail-pane,
+body.theme-oled:not(.theme-light) .ct-sidebar {
+  background: var(--c-bg);
+}
+body.theme-oled:not(.theme-light) :is(.ct-card, .ct-search-wrap, .ct-chip, .ct-btn.is-quiet, .ct-io-pop, .ct-bulk-bar) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}
+body.theme-oled:not(.theme-light) :is(.ct-row, .ct-field-row, .ct-list-head) {
+  border-color: var(--kb-line-14);
+}

@@ -436,6 +436,7 @@ export function attachMobileOverflowBar(toolbarEl, opts = {}) {
  * @param {{
  *   initialPane?: 'list' | 'detail',
  *   pageId?: string,
+ *   manageHeader?: boolean,
  *   backLabel?: string | (() => string),
  *   onBack?: () => void,
  *   onListHeader?: () => void,
@@ -473,7 +474,10 @@ export function attachMasterDetail(rootEl, opts = {}) {
 
   const phoneShell = () => /** @type {any} */ (globalThis).kibotoPhoneShell || null;
 
+  const manageHeader = opts.manageHeader !== false;
+
   const syncHeader = () => {
+    if (!manageHeader) return;
     const shell = phoneShell();
     const phone = isPhoneLayout();
     if (!phone) {

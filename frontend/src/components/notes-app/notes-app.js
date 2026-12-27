@@ -13,6 +13,7 @@ import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.
 import { formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { addLateIcons } from '../../icons/late-icons.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
@@ -22,6 +23,7 @@ import { attachMasterDetail, attachMobileOverflowBar, isPhoneLayout } from '../.
 import * as lk from './notes-lock.js';
 
 await loadTexts('notes');
+addLateIcons();
 
 export const WIN_ID = 'notes-window';
 export const DOCK_ID = 'notes';
@@ -102,7 +104,7 @@ let _viewMode = 'split';
 /** @type {'none' | 'history' | 'mirror' | 'links'} */
 let _drawer = 'none';
 /** @type {'nav' | 'list' | 'detail'} */
-let _phoneStep = 'nav';
+let _phoneStep = 'list';
 /** @type {any} */
 let _draft = null;
 let _dirty = false;
@@ -290,6 +292,228 @@ function clearTimers() {
   }
 }
 
+function isPhoneShell() {
+  return Boolean(document.body?.classList?.contains('phone-shell'));
+}
+
+function clearPhoneHeader() {
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(WIN_ID);
+}
+
+function openNotebooksSheet() {
+  const nbs = notebooksList();
+  const items = [
+    {
+      id: 'nt-all',
+      label: t('nt.all_notes', 'All notes'),
+      iconHref: '#i-notes',
+      onClick: () => {
+        _navMode = 'all';
+        _activeNotebookId = '';
+        _activeTag = '';
+        setPhoneStep('list');
+        void loadOverview();
+      },
+    },
+    {
+      id: 'nt-pinned',
+      label: t('nt.pinned', 'Pinned'),
+      iconHref: '#i-notes',
+      onClick: () => {
+        _navMode = 'pinned';
+        _activeNotebookId = '';
+        _activeTag = '';
+        setPhoneStep('list');
+        void loadOverview();
+      },
+    },
+  ];
+  for (const nb of nbs) {
+    items.push({
+      id: `nt-nb-${nb.id}`,
+      label: nb.name,
+      subtitle: nb.locked
+        ? t('ntl.state_locked', 'Locked')
+        : nb.scope === 'household'
+          ? t('nt.household', 'Household')
+          : t('nt.my_notes', 'Mine'),
+      iconHref: nb.locked ? '#i-key' : '#i-notes',
+      onClick: () => {
+        _navMode = 'notebook';
+        _activeNotebookId = String(nb.id);
+        _activeTag = '';
+        setPhoneStep('list');
+        void loadOverview();
+      },
+    });
+  }
+  items.push(
+    {
+      id: 'nt-manage-nav',
+      label: t('nt.notebooks_nav', 'Notebooks'),
+      subtitle: t('nt.tags', 'Tags'),
+      iconHref: '#i-sliders',
+      onClick: () => setPhoneStep('nav'),
+    },
+    {
+      id: 'nt-deleted',
+      label: t('nt.recently_deleted', 'Recently deleted'),
+      iconHref: '#i-trash',
+      onClick: () => {
+        _navMode = 'deleted';
+        _activeNotebookId = '';
+        _activeTag = '';
+        setPhoneStep('list');
+        void loadDeleted();
+      },
+    }
+  );
+  void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
+    openMobileSheet({ title: t('nt.notebooks_nav', 'Notebooks'), items });
+  });
+}
+
+function openNoteMoreSheet() {
+  if (!_draft) return;
+  const canEdit = Boolean(_draft.can_edit);
+  const items = [
+    {
+      id: 'nt-outline',
+      label: t('nt.outline', 'Outline'),
+      iconHref: '#i-notes',
+      onClick: () => {
+        _outlineOpen = !_outlineOpen;
+        renderDetail();
+      },
+    },
+    {
+      id: 'nt-links',
+      label: t('nt.links_title', 'Links & Backlinks'),
+      iconHref: '#i-globe',
+      onClick: () => {
+        const win = document.getElementById(WIN_ID);
+        /** @type {HTMLElement | null} */ (win?.querySelector('[data-nt-act="toggle-links"]'))?.click();
+      },
+    },
+    {
+      id: 'nt-history',
+      label: t('nt.history', 'Revision history'),
+      iconHref: '#i-clock',
+      onClick: () => {
+        const win = document.getElementById(WIN_ID);
+        /** @type {HTMLElement | null} */ (win?.querySelector('[data-nt-act="toggle-history"]'))?.click();
+      },
+    },
+    {
+      id: 'nt-focus',
+      label: _focusMode ? t('nt.focus_exit', 'Exit focus (Esc)') : t('nt.focus_mode', 'Focus'),
+      iconHref: '#i-screen',
+      onClick: () => {
+        _focusMode = !_focusMode;
+        syncChromeFromState();
+        syncPhoneHeader();
+      },
+    },
+  ];
+  if (canEdit) {
+    items.push({
+      id: 'nt-pin',
+      label: _draft.pinned ? t('nt.unpin', 'Unpin') : t('nt.pin', 'Pin'),
+      iconHref: '#i-notes',
+      onClick: () => void togglePinCurrent(),
+    });
+    const nb = activeNotebook();
+    if (nb && nb.scope === 'personal') {
+      items.push({
+        id: 'nt-lock',
+        label: nb.locked ? t('ntl.lock_now', 'Lock now') : t('ntl.lock_go', 'Lock notebook'),
+        iconHref: '#i-key',
+        onClick: () => {
+          if (nb.locked) {
+            void lk.handleAction('ntl-lock-now', lockCtx());
+          } else {
+            _drawer = 'none';
+            _phoneDrawerFromList = false;
+            setPhoneStep('detail');
+            void lk.handleAction('ntl-start-lock', lockCtx());
+          }
+        },
+      });
+    }
+    items.push({
+      id: 'nt-delete',
+      label: t('nt.delete', 'Delete'),
+      iconHref: '#i-trash',
+      destructive: true,
+      onClick: () => void deleteCurrentNote(),
+    });
+  }
+  void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
+    openMobileSheet({ title: _draft?.title || t('nt.untitled', 'Untitled note'), items });
+  });
+}
+
+function syncPhoneHeader() {
+  const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
+  const win = document.getElementById(WIN_ID);
+  if (!ps?.setHeader || !isPhoneShell() || !win || !win.classList.contains('open')) return;
+  if (_drawer !== 'none' || _focusMode) {
+    ps.setHeader({
+      pageId: WIN_ID,
+      title:
+        _drawer === 'history'
+          ? t('nt.history', 'Revision history')
+          : _drawer === 'links'
+            ? t('nt.links_title', 'Links & Backlinks')
+            : _draft?.title || appTitle(),
+      onBack: () => /** @type {any} */ (win).pageBack?.(),
+      actions: [],
+    });
+    return;
+  }
+  if (_phoneStep === 'detail' && _draft) {
+    ps.setHeader({
+      pageId: WIN_ID,
+      title: _draft.title || t('nt.untitled', 'Untitled note'),
+      onBack: () => /** @type {any} */ (win).pageBack?.(),
+      actions: [
+        {
+          id: 'nt-more',
+          iconHref: '#i-sliders',
+          ariaLabel: t('nt.more_actions', 'More actions'),
+          onClick: () => openNoteMoreSheet(),
+        },
+      ],
+    });
+    return;
+  }
+  const canCreate = Boolean(targetCreateNotebook());
+  const actions = [
+    {
+      id: 'nt-notebooks',
+      iconHref: '#i-notes',
+      ariaLabel: t('nt.notebooks_nav', 'Notebooks'),
+      onClick: () => openNotebooksSheet(),
+    },
+  ];
+  if (canCreate && _navMode !== 'deleted') {
+    actions.push({
+      id: 'nt-new',
+      iconHref: '#i-plus',
+      ariaLabel: t('nt.new_note', 'New note'),
+      onClick: () => void createNewNote(),
+    });
+  }
+  ps.setHeader({
+    pageId: WIN_ID,
+    title: currentSectionLabel(),
+    onTitleClick: () => openNotebooksSheet(),
+    titleAriaLabel: t('nt.notebooks_nav', 'Notebooks'),
+    onBack: _phoneStep === 'nav' ? () => setPhoneStep('list') : null,
+    actions,
+  });
+}
+
 /** @param {'nav' | 'list' | 'detail'} step */
 function setPhoneStep(step) {
   _phoneStep = step;
@@ -300,6 +524,7 @@ function setPhoneStep(step) {
       title: step === 'detail' ? _draft?.title || t('nt.untitled', 'Untitled note') : '',
     });
   }
+  syncPhoneHeader();
 }
 
 function escText(value) {
@@ -1673,7 +1898,7 @@ async function handleToggleChecklist(lineIndex, checked) {
 
 /**
  * Inserts or wraps Markdown formatting cleanly at the cursor without replacing `#nt-body-input`.
- * @param {'heading' | 'bold' | 'italic' | 'code' | 'link' | 'checklist' | 'table'} kind
+ * @param {'heading' | 'bold' | 'italic' | 'bullet' | 'wikilink' | 'code' | 'link' | 'checklist' | 'table'} kind
  */
 function applyMarkdownFormat(kind) {
   if (!_draft || !_draft.can_edit) return;
@@ -1732,6 +1957,18 @@ function applyMarkdownFormat(kind) {
     const inner = sel || t('nt.fmt_italic', 'Italic');
     inserted = `*${inner}*`;
     selStart = start + 1;
+    selEnd = selStart + inner.length;
+  } else if (kind === 'bullet') {
+    const lineStart = before.lastIndexOf('\n') + 1;
+    const prefix = src.slice(lineStart, start);
+    before = `${src.slice(0, lineStart)}- ${prefix}`;
+    inserted = sel;
+    selStart = start + 2;
+    selEnd = end + 2;
+  } else if (kind === 'wikilink') {
+    const inner = sel || '';
+    inserted = `[[${inner}]]`;
+    selStart = start + 2;
     selEnd = selStart + inner.length;
   } else if (kind === 'code') {
     const inner = sel || t('nt.fmt_code', 'Code');
@@ -2138,9 +2375,11 @@ function renderDrawerOnly() {
   const slot = document.getElementById('nt-drawer-slot');
   if (!slot) {
     renderDetail();
+    syncPhoneHeader();
     return;
   }
   slot.innerHTML = renderDrawer();
+  syncPhoneHeader();
 }
 
 function updateDrawerToggleStates() {
@@ -3636,6 +3875,19 @@ function renderDetail() {
               : ''
           }
         </div>
+        ${
+          showEditor && canEdit
+            ? html`<div class="nt-kbd-bar" role="toolbar" aria-label="${t('nt.fmt_bar', 'Formatting')}">
+                <button type="button" class="nt-kbd-key" data-nt-fmt="heading" title="${t('nt.fmt_heading', 'Heading')}" aria-label="${t('nt.fmt_heading', 'Heading')}">#</button>
+                <button type="button" class="nt-kbd-key" data-nt-act="add-check" title="${t('nt.insert_checklist', 'Insert checklist item')}" aria-label="${t('nt.insert_checklist', 'Insert checklist item')}">☑</button>
+                <button type="button" class="nt-kbd-key" data-nt-fmt="bullet" title="${t('nt.fmt_bar', 'Formatting')}" aria-label="${t('nt.fmt_bar', 'Formatting')}">• —</button>
+                <button type="button" class="nt-kbd-key" data-nt-fmt="wikilink" title="${t('nt.links_title', 'Links & Backlinks')}" aria-label="${t('nt.links_title', 'Links & Backlinks')}">[[ ]]</button>
+                <button type="button" class="nt-kbd-key" data-nt-fmt="code" title="${t('nt.fmt_code', 'Code')}" aria-label="${t('nt.fmt_code', 'Code')}">&lt;/&gt;</button>
+                <button type="button" class="nt-kbd-key" data-nt-kbd="undo" title="${t('nt.restore_rev', 'Restore this revision')}" aria-label="${t('nt.restore_rev', 'Restore this revision')}">↩</button>
+                <button type="button" class="nt-kbd-key${_focusMode ? ' is-active' : ''}" data-nt-act="toggle-focus" aria-pressed="${_focusMode ? 'true' : 'false'}" title="${t('nt.focus_mode', 'Focus')}">${t('nt.focus_mode', 'Focus')}</button>
+              </div>`
+            : ''
+        }
         <div id="nt-footer-bar" class="nt-footer-bar">${renderFooterMarkup()}</div>
       </div>
       <div id="nt-drawer-slot" class="nt-drawer-slot">${renderDrawer()}</div>
@@ -3653,6 +3905,7 @@ function renderAll() {
   renderSidebar();
   renderList();
   renderDetail();
+  syncPhoneHeader();
 }
 
 /* --- Window lifecycle & events ---------------------------------------------------------------- */
@@ -3737,6 +3990,34 @@ function ensureWindow() {
   if (!win) return null;
   const header = win.querySelector('.os-window-header');
   if (header) makeDraggable?.(win, header, DOCK_ID);
+  /** @type {any} */ (win).pageBack = () => {
+    if (_focusMode) {
+      _focusMode = false;
+      syncChromeFromState();
+      syncPhoneHeader();
+      return true;
+    }
+    if (_drawer !== 'none') {
+      _drawer = 'none';
+      renderDrawerOnly();
+      syncPhoneHeader();
+      return true;
+    }
+    if (_outlineOpen) {
+      _outlineOpen = false;
+      renderDetail();
+      return true;
+    }
+    if (_phoneStep === 'detail' || _phoneStep === 'nav') {
+      setPhoneStep('list');
+      return true;
+    }
+    return false;
+  };
+  win.addEventListener('mousedown', (ev) => {
+    const tEl = ev.target instanceof Element ? ev.target : null;
+    if (tEl?.closest('.nt-kbd-key')) ev.preventDefault();
+  });
   bindWindowEvents(win);
   return win;
 }
@@ -3959,6 +4240,7 @@ function bindWindowEvents(win) {
       return;
     }
     if (wbtn === 'min') {
+      clearPhoneHeader();
       win.classList.add('window-minimized');
       win.classList.remove('open');
       dm()?.minimize?.(DOCK_ID);
@@ -4099,11 +4381,26 @@ function bindWindowEvents(win) {
       return;
     }
 
+    const kbdAct = target.closest('[data-nt-kbd]')?.getAttribute('data-nt-kbd');
+    if (kbdAct === 'undo') {
+      const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+      if (ta) {
+        ta.focus();
+        try {
+          document.execCommand?.('undo');
+        } catch {
+          /* ignore */
+        }
+      }
+      return;
+    }
     const fmtBtn = target.closest('[data-nt-fmt]')?.getAttribute('data-nt-fmt');
     if (
       fmtBtn === 'heading' ||
       fmtBtn === 'bold' ||
       fmtBtn === 'italic' ||
+      fmtBtn === 'bullet' ||
+      fmtBtn === 'wikilink' ||
       fmtBtn === 'code' ||
       fmtBtn === 'link' ||
       fmtBtn === 'table'
@@ -4530,11 +4827,13 @@ function showWindow() {
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
+  syncPhoneHeader();
   return win;
 }
 
 /** @param {{ skipFlush?: boolean }} [opts] */
 export function closeNotesApp(opts = {}) {
+  clearPhoneHeader();
   const skipFlush = Boolean(opts && typeof opts === 'object' && opts.skipFlush);
   if (!skipFlush && _dirty && _draft && _draft.can_edit) {
     const snap = {
@@ -4579,7 +4878,7 @@ export function closeNotesApp(opts = {}) {
   _selectedId = '';
   _viewMode = 'split';
   _drawer = 'none';
-  _phoneStep = 'nav';
+  _phoneStep = 'list';
   _draft = null;
   _dirty = false;
   _saving = false;
@@ -4630,7 +4929,7 @@ export async function openNotesApp(opts = null) {
   if (!user || !canOpen('notes', user)) return;
   const alreadyOpen = isOpen();
   if (!alreadyOpen) {
-    _phoneStep = isPhoneMode() ? 'nav' : 'list';
+    _phoneStep = 'list';
     _viewMode = isPhoneMode() ? 'preview' : 'split';
   }
   showWindow();
@@ -4640,6 +4939,7 @@ export async function openNotesApp(opts = null) {
     _masterDetail = attachMasterDetail(shell, {
       initialPane: 'list',
       pageId: WIN_ID,
+      manageHeader: false,
       backLabel: () => t('nt.back_notes', 'Notes'),
       onBack: () => setPhoneStep('list'),
     });

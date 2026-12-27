@@ -12,6 +12,7 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { formatBytes, formatDateTime, formatNumber, formatPercent, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { addLateIcons } from '../../icons/late-icons.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { uiField } from '../../ui/primitives.js';
@@ -23,6 +24,7 @@ import { attachFilterChipBar, attachMobileCardTables } from '../../ui/mobile-pri
 import * as syspeed from './sync-speed.js';
 
 await loadTexts('sync');
+addLateIcons();
 
 export const WIN_ID = 'sync-window';
 export const DOCK_ID = 'sync';
@@ -189,6 +191,153 @@ let _sheetEscHandler = null;
 
 function isOpen() {
   return Boolean(document.getElementById(WIN_ID));
+}
+
+function isPhoneShell() {
+  return Boolean(document.body?.classList?.contains('phone-shell'));
+}
+
+function clearPhoneHeader() {
+  /** @type {any} */ (globalThis).kibotoPhoneShell?.clearHeader?.(WIN_ID);
+}
+
+function sheetTitleText() {
+  if (!_sheet) return appTitle();
+  if (_sheet.kind === 'bandwidth') return t('sy.bw_title', 'Speed limit & quiet hours');
+  if (_sheet.kind === 'device') return t('sy.pair_device_title', 'Pair a computer or device');
+  return _sheet.id ? t('sy.edit_pair', 'Edit') : t('sy.add_cloud_sync', '+ Add cloud sync');
+}
+
+function openSyncMoreSheet() {
+  const canManage = canManageCloud();
+  const pairs = Array.isArray(_overview?.cloud_pairs) ? _overview.cloud_pairs : [];
+  const allPaused = pairs.length > 0 && pairs.every((p) => p.paused);
+  const bw = _overview?.bandwidth || null;
+  const items = [];
+  if (canManage) {
+    items.push({
+      id: 'sync-bw',
+      label: bandwidthButtonLabel(bw),
+      iconHref: '#i-sliders',
+      onClick: () => openBandwidthSheet(null),
+    });
+    if (pairs.length > 0) {
+      items.push({
+        id: 'sync-pause-all',
+        label: allPaused ? t('sy.resume_all', 'Resume all') : t('sy.pause_all', 'Pause all'),
+        iconHref: '#i-clock',
+        onClick: () => void triggerPauseAllToggle(),
+      });
+    }
+  }
+  items.push({
+    id: 'sync-refresh',
+    label: t('sy.refresh', 'Refresh'),
+    iconHref: '#i-refresh',
+    onClick: () => void loadOverview(),
+  });
+  void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
+    openMobileSheet({ title: appTitle(), items });
+  });
+}
+
+function openPairActionSheet(pair) {
+  if (!pair) return;
+  const id = String(pair.id || '');
+  const canManage = canManageCloud();
+  const isRunning = Boolean(pair.running) || pair.status === 'syncing';
+  const items = [];
+  if (canManage && pair.can_run && !isRunning) {
+    items.push({
+      id: 'pair-run',
+      label: t('sy.sync_now', 'Sync now'),
+      iconHref: '#i-sync',
+      onClick: () => void triggerRun(id),
+    });
+  }
+  if (canManage) {
+    items.push({
+      id: 'pair-pause',
+      label: pair.paused ? t('sy.resume', 'Resume') : t('sy.pause', 'Pause'),
+      iconHref: '#i-clock',
+      onClick: () => void togglePause(id, !pair.paused),
+    });
+    if (!isRunning) {
+      items.push({
+        id: 'pair-preview',
+        label: t('sy.preview', 'Preview'),
+        iconHref: '#i-search',
+        onClick: () => void triggerPreview(id),
+      });
+    }
+  }
+  items.push({
+    id: 'pair-history',
+    label: t('sy.history_btn', 'History'),
+    iconHref: '#i-activity',
+    onClick: () => {
+      _historyPairFilter = id;
+      setTab('cloud');
+      void loadHistory(id);
+    },
+  });
+  if (canManage) {
+    items.push({
+      id: 'pair-edit',
+      label: t('sy.edit_pair', 'Edit'),
+      iconHref: '#i-sliders',
+      onClick: () => openPairSheet(pair, null),
+    });
+    items.push({
+      id: 'pair-forget',
+      label: t('sy.forget_pair', 'Remove'),
+      iconHref: '#i-trash',
+      destructive: true,
+      onClick: () => confirmForgetPair(pair),
+    });
+  }
+  void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {
+    openMobileSheet({
+      title: String(pair.name || appTitle()),
+      subtitle: `${directionLabel(pair.direction)} · ${pairStatusLabel(pair.status)}`,
+      items,
+    });
+  });
+}
+
+function syncPhoneHeader() {
+  const ps = /** @type {any} */ (globalThis).kibotoPhoneShell;
+  const win = document.getElementById(WIN_ID);
+  if (!ps?.setHeader || !isPhoneShell() || !win || !win.classList.contains('open')) return;
+  if (_sheet) {
+    ps.setHeader({
+      pageId: WIN_ID,
+      title: sheetTitleText(),
+      onBack: () => closeSheet(),
+      actions: [],
+    });
+    return;
+  }
+  const canManage = canManageCloud();
+  ps.setHeader({
+    pageId: WIN_ID,
+    title: appTitle(),
+    onBack: null,
+    primaryAction: canManage
+      ? {
+          label: t('sy.add_cloud_sync', '+ Add cloud sync'),
+          onClick: () => openPairSheet(null, null),
+        }
+      : null,
+    actions: [
+      {
+        id: 'sync-more',
+        iconHref: '#i-sliders',
+        ariaLabel: t('sy.more', 'More'),
+        onClick: () => openSyncMoreSheet(),
+      },
+    ],
+  });
 }
 
 /** @param {string} name @param {string} [cls] */
@@ -2120,6 +2269,7 @@ function renderSheet() {
   if (!_sheet) {
     host.hidden = true;
     host.innerHTML = '';
+    syncPhoneHeader();
     return;
   }
 
@@ -2131,6 +2281,7 @@ function renderSheet() {
   } else {
     host.innerHTML = renderDeviceSheetContent(_sheet);
   }
+  syncPhoneHeader();
 }
 
 function renderPanels() {
@@ -2188,6 +2339,7 @@ function renderAll(opts = {}) {
     syncOpenSheetFromDom();
     renderSheet();
   }
+  syncPhoneHeader();
 }
 
 /** @param {SyncTab} tab @param {boolean} [focusTab] */
@@ -2624,10 +2776,15 @@ async function triggerTestRemote() {
   }
 }
 
-function confirmForgetPair() {
-  if (!_sheet || _sheet.kind !== 'pair' || _sheet.mode !== 'edit' || !_sheet.id) return;
-  const pid = _sheet.id;
-  const name = _sheet.name || pid;
+/** @param {any} [targetPair] */
+function confirmForgetPair(targetPair = null) {
+  const pid = targetPair?.id
+    ? String(targetPair.id)
+    : _sheet && _sheet.kind === 'pair' && _sheet.mode === 'edit' && _sheet.id
+      ? String(_sheet.id)
+      : '';
+  if (!pid) return;
+  const name = targetPair?.name || (_sheet && _sheet.kind === 'pair' ? _sheet.name : '') || pid;
   showDangerConfirm(
     t('sy.forget_title', 'Forget sync pair?'),
     t('sy.forget_msg', 'Remove “{name}” from Sync? Your files on both this Kiboto and the cloud will not be deleted.', {
@@ -3080,6 +3237,7 @@ function confirmAndResolve(conflictId, resolution) {
 
 /** @param {HTMLElement} win @param {'min' | 'close'} how */
 function hideWindow(win, how) {
+  clearPhoneHeader();
   win.classList.add('window-minimized');
   win.classList.remove('open');
   const d = dm();
@@ -3089,6 +3247,7 @@ function hideWindow(win, how) {
 }
 
 export function closeSyncApp() {
+  clearPhoneHeader();
   const win = document.getElementById(WIN_ID);
   _overviewSeq += 1;
   _historySeq += 1;
@@ -3210,6 +3369,16 @@ function wireEvents(win) {
     win.querySelectorAll('.sy-more-menu[open]').forEach((menu) => {
       if (menu !== ownMenu) /** @type {HTMLDetailsElement} */ (menu).open = false;
     });
+    if (ownMenu && isPhoneShell()) {
+      e.preventDefault();
+      /** @type {HTMLDetailsElement} */ (ownMenu).open = false;
+      const row = ownMenu.closest('[data-pair-id]');
+      const pid = row?.getAttribute('data-pair-id') || '';
+      const pair = pid ? (_overview?.cloud_pairs || []).find((p) => String(p.id) === pid) : null;
+      if (pair) openPairActionSheet(pair);
+      else openSyncMoreSheet();
+      return;
+    }
 
     if (target.id === 'sy-sheet-host' && _sheet) {
       closeSheet();
@@ -3475,6 +3644,11 @@ function wireEvents(win) {
       } else if (canOpen('account', u)) {
         /** @type {any} */ (window).openManagementSection?.('mgmt-pane-account');
       }
+    } else if (isPhoneShell() && !target.closest('button, a, input, select, summary, details')) {
+      const row = target.closest('.sy-pair-row[data-pair-id]');
+      const pid = row?.getAttribute('data-pair-id') || '';
+      const pair = pid ? (_overview?.cloud_pairs || []).find((p) => String(p.id) === pid) : null;
+      if (pair) openPairActionSheet(pair);
     }
   });
 }
@@ -3529,6 +3703,13 @@ function ensureWindow() {
   }
   const bodyEl = /** @type {HTMLElement | null} */ (win.querySelector('#sy-body'));
   if (bodyEl) _stopCardTables = attachMobileCardTables(bodyEl, 'table.kb-datatable');
+  /** @type {any} */ (win).pageBack = () => {
+    if (_sheet) {
+      closeSheet();
+      return true;
+    }
+    return false;
+  };
   wireEvents(win);
   return win;
 }
@@ -3544,6 +3725,7 @@ function showWindow() {
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
+  syncPhoneHeader();
   return win;
 }
 

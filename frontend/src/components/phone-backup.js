@@ -1,11 +1,14 @@
 // "Back up my phone" (B8): the Immich app backs up a phone's photos to this server. The card
-// shows Immich's address as a QR code to scan in the app, and the four steps; with sign-in passed
-// through (Immich connected to Kiboto's sign-in, M3) the app's "Sign in with Kiboto" button
-// does the rest. Without Immich it points to the app catalog.
+// shows Immich's address as a 1-tap copy button on phones (with a collapsible QR for another phone)
+// and a QR code + four steps on desktop; with sign-in passed through (Immich connected to Kiboto's
+// sign-in, M3) the app's "Sign in with Kiboto" button does the rest. Without Immich it points to the
+// app catalog.
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
 import { uiCard } from '../ui/primitives.js';
+import { copyText } from '../utils.js';
+import '../styles/phone-backup-lazy.css';
 
 const CARD_ID = 'phone-backup-card';
 
@@ -20,7 +23,23 @@ export function phoneBackupHtml(s, qrSvg = '', personal = false) {
   const signIn = s.sso
     ? t('phone.step3_sso', 'Tap "Sign in with Kiboto" and use your Kiboto account.')
     : t('phone.step3', 'Sign in with your Immich account.');
-  return html`<div class="kb-row phone-backup">
+  return html`<div class="phone-backup-connect">
+      <div class="phone-backup-actions">
+        <button type="button" class="btn-pill-toggle is-primary phone-copy-btn" data-phone-copy="${url}">
+          ${t('mph.copy_url', 'Copy server URL')}
+        </button>
+        ${
+          qrSvg
+            ? html`<button type="button" class="btn-pill-toggle phone-qr-toggle" data-phone-qr-toggle aria-expanded="false">
+                ${t('fmshare.show_qr', 'Show the QR code')}
+              </button>`
+            : raw('')
+        }
+      </div>
+      <code class="phone-backup-url" translate="no">${url}</code>
+      <span class="phone-copy-status" data-phone-copy-status role="status" aria-live="polite" hidden></span>
+    </div>
+    <div class="kb-row phone-backup">
       <div class="phone-qr" aria-hidden="true">${raw(qrSvg)}</div>
       <ol class="kb-list phone-steps">
         <li>${t('phone.step1', 'Install the Immich app on your phone (App Store or Google Play).')}</li>
@@ -67,6 +86,35 @@ export async function renderPhoneBackup(card, personal = false) {
     title: t('phone.title', 'Back up my phone'),
     body: String(phoneBackupHtml(s, qr, personal)),
     variant: 'boxed',
+  });
+  card.querySelector('[data-phone-copy]')?.addEventListener('click', async (e) => {
+    const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
+    const val = btn.dataset.phoneCopy || '';
+    if (!val) return;
+    try {
+      await copyText(val);
+      const statusEl = /** @type {HTMLElement | null} */ (card.querySelector('[data-phone-copy-status]'));
+      const copied = t('mph.copied_url', 'Server URL copied');
+      if (statusEl) {
+        statusEl.textContent = copied;
+        statusEl.hidden = false;
+      }
+      btn.textContent = copied;
+      window.setTimeout(() => {
+        if (btn.isConnected) btn.textContent = t('mph.copy_url', 'Copy server URL');
+      }, 2200);
+    } catch {
+      /* clipboard blocked */
+    }
+  });
+  card.querySelector('[data-phone-qr-toggle]')?.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
+    const wrap = card.querySelector('.phone-backup');
+    if (!wrap) return;
+    const open = !wrap.classList.contains('is-qr-open');
+    wrap.classList.toggle('is-qr-open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.textContent = open ? t('common.close', 'Close') : t('fmshare.show_qr', 'Show the QR code');
   });
   card.querySelector('[data-phone-done]')?.addEventListener('click', async () => {
     try {
