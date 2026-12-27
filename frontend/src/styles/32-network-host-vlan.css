@@ -108,3 +108,23 @@
   transform: scale(1.05);
 }
 
+
+body.phone-shell .network-member-checkbox-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+body.phone-shell :is(.net-cidr-preset, .net-dns-preset, .net-proto-btn, .net-stp-toggle-btn, .btn-delete-vlan) {
+  min-height: 44px;
+}
+
+body.theme-light .network-member-checkbox-list {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .network-member-checkbox-list {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

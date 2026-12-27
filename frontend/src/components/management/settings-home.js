@@ -16,6 +16,7 @@ import { state } from '../../state.js';
 import { formatRole, paintAvatar } from '../session.js';
 import { awaitingFirstCopy, driveCounts, drivesLook, drivesUnread, noConfirmedCopy } from './status-box.js';
 import { addLateIcons } from '../../icons/late-icons.js';
+import { openPhoneGroupList } from './settings-nav.js';
 
 addLateIcons(); // the Updates tile's icon is not in the first load (budgetmv)
 
@@ -628,7 +629,15 @@ export function wireHome(root = document) {
   hub.dataset.homeWired = '1';
   hub.addEventListener('click', (e) => {
     const btn = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-settings-open]'));
-    if (btn && !(/** @type {HTMLButtonElement} */ (btn).disabled)) openPage(btn.dataset.settingsOpen || '');
+    if (!btn || /** @type {HTMLButtonElement} */ (btn).disabled) return;
+    if (
+      document.body?.classList.contains('phone-shell') &&
+      btn.dataset.homeGroup &&
+      openPhoneGroupList(btn.dataset.homeGroup, root)
+    ) {
+      return;
+    }
+    openPage(btn.dataset.settingsOpen || '');
   });
   if (!_wired) {
     _wired = true;

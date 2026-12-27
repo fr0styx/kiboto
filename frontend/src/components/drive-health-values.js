@@ -74,7 +74,7 @@ export function valuesTable(attrs) {
   const table = document.createElement('table');
   table.className = 'dh-readings dh-values-table';
   const head = document.createElement('tr');
-  for (const h of [
+  const labels = [
     t('dh.v_id', 'ID'),
     t('dh.v_name', 'Name'),
     t('dh.v_norm', 'Normalized'),
@@ -82,7 +82,8 @@ export function valuesTable(attrs) {
     t('dh.v_thresh', 'Threshold'),
     t('dh.v_raw', 'Raw'),
     t('dh.v_trend', '30 days'),
-  ]) {
+  ];
+  for (const h of labels) {
     const th = cell('th', h);
     th.scope = 'col';
     head.append(th);
@@ -116,6 +117,9 @@ export function valuesTable(attrs) {
       trend.className = 'dh-hint';
     }
     tr.append(trend);
+    [...tr.children].forEach((c, i) => {
+      if (labels[i]) c.setAttribute('data-label', labels[i]);
+    });
     body.append(tr);
   }
   table.append(thead, body);

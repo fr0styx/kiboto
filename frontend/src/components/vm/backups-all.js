@@ -418,6 +418,21 @@ export async function openAllBackups() {
   /** @type {HTMLElement | null} */ (el.querySelector('[data-ba="back"]'))?.focus();
   await load();
   draw();
+  if (
+    document.body?.classList.contains('phone-shell') &&
+    !el.hidden &&
+    win &&
+    !win.hidden &&
+    !win.classList.contains('window-minimized') &&
+    win.style.display !== 'none'
+  ) {
+    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
+      pageId: 'vm-manager-window',
+      title: t('vmx.bk_all_title', 'Backups of all machines'),
+      backLabel: t('vmcv.title', 'Machines'),
+      onBack: () => closeAllBackups(),
+    });
+  }
   /** @type {HTMLElement | null} */ (el.querySelector('[data-ba="back"]'))?.focus();
   return el;
 }
@@ -430,6 +445,9 @@ export function closeAllBackups() {
     el.innerHTML = '';
   }
   setLibraryHidden(false);
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('vm-manager-window');
+  }
   /** @type {HTMLElement | null} */ (document.getElementById('btn-vm-backups'))?.focus();
 }
 

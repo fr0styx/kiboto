@@ -806,6 +806,22 @@ export async function openVmSettings() {
   draw(el, { kvm: vmState.telemetry?.kvm, tel: vmState.telemetry });
   /** @type {HTMLElement | null} */ (el.querySelector('[data-set-back]'))?.focus();
   draw(el, await readAll());
+  const vmWin = document.getElementById('vm-manager-window');
+  if (
+    document.body?.classList.contains('phone-shell') &&
+    !el.hidden &&
+    vmWin &&
+    !vmWin.hidden &&
+    !vmWin.classList.contains('window-minimized') &&
+    vmWin.style.display !== 'none'
+  ) {
+    /** @type {any} */ (window).kibotoPhoneShell?.setHeader?.({
+      pageId: 'vm-manager-window',
+      title: t('vmx.m_edit', 'Settings'),
+      backLabel: t('vmcv.title', 'Machines'),
+      onBack: () => closeVmSettings(),
+    });
+  }
   /** @type {HTMLElement | null} */ (el.querySelector('[data-set-back]'))?.focus();
 }
 
@@ -815,6 +831,9 @@ export function closeVmSettings() {
   if (el) {
     el.hidden = true;
     el.innerHTML = '';
+  }
+  if (document.body?.classList.contains('phone-shell')) {
+    /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('vm-manager-window');
   }
   setLibraryHidden(false);
   /** @type {HTMLElement | null} */ (document.getElementById('btn-vm-settings'))?.focus();

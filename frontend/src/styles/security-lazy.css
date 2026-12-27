@@ -1415,3 +1415,76 @@ body.theme-light .sechub-btn.is-primary:hover:not(:disabled) {
   font-size: var(--kb-fs-xs);
   line-height: 1.45;
 }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: SECURITY HUB SINGLE HEADER, CARD TABLES, LIGHT 2.0 & OLED
+   ========================================================================= */
+body.phone-shell .security-window .sechub-top-tools {
+  display: none;
+}
+
+body.phone-shell .security-window table.kb-datatable--mobile-cards thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+body.phone-shell .security-window table.kb-datatable--mobile-cards,
+body.phone-shell .security-window table.kb-datatable--mobile-cards tbody {
+  display: block;
+  width: 100%;
+}
+
+body.phone-shell .security-window table.kb-datatable--mobile-cards tbody tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--card);
+}
+
+body.phone-shell .security-window table.kb-datatable--mobile-cards tbody td {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+  border: 0;
+}
+
+body.phone-shell .security-window table.kb-datatable--mobile-cards tbody td::before {
+  content: attr(data-label);
+  color: var(--muted);
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+}
+
+body.theme-light .security-window,
+body.theme-light .security-window .sechub-shell {
+  background: var(--role-n1);
+  color: var(--kb-text-strong);
+}
+
+body.theme-light .security-window .sechub-card,
+body.theme-light .security-window .sechub-top,
+body.theme-light .security-window table.kb-datatable--mobile-cards tbody tr {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .security-window,
+body.theme-oled:not(.theme-light) .security-window .sechub-shell {
+  background: var(--bg);
+}
+
+body.theme-oled:not(.theme-light) .security-window .sechub-card,
+body.theme-oled:not(.theme-light) .security-window .sechub-top,
+body.theme-oled:not(.theme-light) .security-window table.kb-datatable--mobile-cards tbody tr {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

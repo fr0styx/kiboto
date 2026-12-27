@@ -4,8 +4,6 @@
   position: fixed;
   inset: 0;
   background: var(--lt-b-000000b2, var(--kb-shade-30));
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
   opacity: 0;
   transition: opacity 200ms ease-out;
   z-index: var(--z-drawer-backdrop, 7000);
@@ -29,8 +27,6 @@
   /* the windows' glass: their tint at the opacity and blur chosen in Appearance -> Effects (the light
      token had no dark value, so dark themes drew no panel at all) */
   background: rgba(var(--win-tint, 14, 27, 29), var(--win-glass, 0.88));
-  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
-  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   box-shadow: var(--kb-elev-4, -10px 0 40px rgba(0, 0, 0, 0.88));
   transform: translateX(100%);
   transition: transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
@@ -193,4 +189,39 @@ body.hwd-is-open #os-dock-container {
   .hwd-tab {
     transition: none;
   }
+}
+
+body:not(.phone-shell) .hardware-drawer-overlay {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+body:not(.phone-shell) .hardware-drawer {
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
+}
+
+body.phone-shell .hardware-drawer-overlay,
+body.phone-shell .hardware-drawer {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.phone-shell .hardware-drawer .fan-profile-btn,
+body.phone-shell .hardware-drawer .btn-fan-action,
+body.phone-shell .hardware-drawer .fan-preset-select,
+body.phone-shell .hardware-drawer .drawer-tab-btn,
+body.phone-shell .hardware-drawer .drawer-fan-unified-col {
+  min-height: 44px;
+}
+
+body.theme-light .hardware-drawer {
+  background: var(--role-n0);
+  color: var(--kb-text-strong);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .hardware-drawer {
+  background: var(--bg);
+  border-color: var(--kb-line-12);
 }

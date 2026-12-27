@@ -1783,3 +1783,46 @@ body.theme-light .mon-status.is-crit {
   align-items: center;
   gap: 4px;
 }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: MONITOR SINGLE HEADER, TOUCH SCRUB, 44PX FAN PRESETS, LIGHT/OLED
+   ========================================================================= */
+body.phone-shell .monitor-window .mon-top-row {
+  display: none;
+}
+
+body.phone-shell .monitor-window .mon-chart-wrap,
+body.phone-shell .monitor-window .mon-chart-svg {
+  touch-action: pan-y;
+}
+
+body.phone-shell .monitor-window .fan-profile-btn,
+body.phone-shell .monitor-window .btn-fan-action,
+body.phone-shell .monitor-window .mon-tab {
+  min-height: 44px;
+}
+
+body.theme-light .monitor-window,
+body.theme-light .monitor-window .mon-body {
+  background: var(--role-n1);
+  color: var(--kb-text-strong);
+}
+
+body.theme-light .monitor-window .mon-panel,
+body.theme-light .monitor-window .mon-card,
+body.theme-light .monitor-window .mon-top {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .monitor-window,
+body.theme-oled:not(.theme-light) .monitor-window .mon-body {
+  background: var(--bg);
+}
+
+body.theme-oled:not(.theme-light) .monitor-window .mon-panel,
+body.theme-oled:not(.theme-light) .monitor-window .mon-card,
+body.theme-oled:not(.theme-light) .monitor-window .mon-top {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

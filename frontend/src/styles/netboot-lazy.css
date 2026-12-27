@@ -23,3 +23,29 @@
 /* pxe-2: the systems a PC can install, opened under that PC (netboot-systems.js) */
 .nbt-choose { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 6px; border-top: 1px solid var(--kb-line-10); }
 .nbt-choose .nbt-list { align-self: stretch; }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: NETBOOT KEYBOARD-SAFE SHEET HEIGHT, 44PX TOUCH, LIGHT/OLED
+   ========================================================================= */
+body.phone-shell dialog.nbt-dialog {
+  max-height: calc(var(--kb-vvh, 100dvh) - 16px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.phone-shell .nbt-acts .btn-pill-toggle {
+  min-height: 44px;
+}
+
+body.theme-light dialog.nbt-dialog,
+body.theme-light .nbt-pc {
+  background: var(--role-n0);
+  color: var(--kb-text-strong);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) dialog.nbt-dialog,
+body.theme-oled:not(.theme-light) .nbt-pc {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

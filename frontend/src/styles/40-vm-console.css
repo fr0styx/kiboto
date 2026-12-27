@@ -5,9 +5,7 @@
 #vm-console-window.vm-console-window {
   display: flex;
   flex-direction: column;
-  background: #090e17 !important;
-  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
-  backdrop-filter: blur(28px) saturate(140%) !important;
+  background: var(--bg) !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.95), 0 0 30px rgba(14, 165, 233, 0.15) !important;
   border-radius: 10px;
@@ -191,8 +189,6 @@
   border-radius: 8px;
   font-size: var(--kb-fs-xs);
   font-weight: 600;
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
   box-shadow: 0 12px 35px rgba(0, 0, 0, 0.85);
   transition: 0.25s ease;
   transition-property: background-color, border-color, color, box-shadow, opacity, transform;
@@ -526,4 +522,62 @@
   .vm-console-toolbar { position: relative; }
   .vmcon-more-wrap { position: static; }
   .vmcon-more { left: 8px; right: 8px; min-width: 0; max-width: none; }
+}
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: VM CONSOLE KEYBOARD-SAFE, 44PX KEYBAR, ZERO MOBILE BLUR, LIGHT/OLED
+   ========================================================================= */
+body:not(.phone-shell) #vm-console-window.vm-console-window {
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(28px) saturate(140%);
+}
+
+body:not(.phone-shell) .console-status-pill {
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+body.phone-shell #vm-console-window.vm-console-window,
+body.phone-shell .console-status-pill {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.phone-shell .vmx-keybar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  padding: 6px 8px;
+}
+
+body.phone-shell .vmx-keybar::-webkit-scrollbar {
+  display: none;
+}
+
+body.phone-shell .vmx-keybar .vmx-key {
+  flex: 0 0 auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  scroll-snap-align: start;
+}
+
+body.theme-light #vm-console-window .os-window-header,
+body.theme-light .vm-console-toolbar,
+body.theme-light .vmx-keybar {
+  background: var(--role-n0);
+  color: var(--kb-text-strong);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) #vm-console-window.vm-console-window,
+body.theme-oled:not(.theme-light) .vm-console-toolbar,
+body.theme-oled:not(.theme-light) .vmx-keybar {
+  background: var(--bg);
+  border-color: var(--kb-line-12);
 }

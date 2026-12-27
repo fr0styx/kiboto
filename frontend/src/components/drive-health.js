@@ -23,6 +23,10 @@ import { isSwrSame, readSwr, writeSwr } from '../app-swr.js';
 import { escapeHtml } from '../utils.js';
 import { formatBytes, formatDate, formatDateTime, formatTime } from '../format.js';
 import { loadTexts, t } from '../i18n.js';
+import { openMobileSheet } from '../mobile-sheet.js';
+import { addLateIcons } from '../icons/late-icons.js';
+
+addLateIcons();
 
 const ROLES = {
   data: ['dh.role_data', 'data'],
@@ -665,11 +669,107 @@ export async function showHome() {
 
 const onPhone = () => typeof document !== 'undefined' && document.body.classList.contains('phone-shell');
 
+const MORE_ICON_HTML =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+
+function isWindowVisible() {
+  return Boolean(_win && !_win.hidden && !_win.classList.contains('window-minimized') && _win.style.display !== 'none');
+}
+
+function openPhoneMoreSheet() {
+  const inDetail = Boolean(_win?.classList.contains('dh-show-detail') && _view === 'drive' && _selected);
+  const items = [
+    {
+      label: t('dhh.refresh', 'Check awake drives'),
+      iconHref: '/zi-sprite.svg#zi-refresh-cw',
+      onClick: () => {
+        void checkAwake();
+      },
+    },
+  ];
+  if (inDetail) {
+    items.push(
+      {
+        label: t('dh.export', 'Save a report'),
+        iconHref: '/zi-sprite.svg#zi-download',
+        onClick: () => openReport('drive'),
+      },
+      {
+        label: t('dhp.print', 'Print or save as PDF'),
+        iconHref: '/zi-sprite.svg#zi-printer',
+        onClick: () => printCurrent(),
+      }
+    );
+  } else {
+    items.push(
+      {
+        label: t('dh.compare_open', 'Compare all drives'),
+        iconHref: '/zi-sprite.svg#zi-files',
+        onClick: () => showCompare(),
+      },
+      {
+        label: t('dh.export', 'Save a report'),
+        iconHref: '/zi-sprite.svg#zi-download',
+        onClick: () => openReport('all'),
+      }
+    );
+  }
+  if (may(RIGHTS.admin) || may(RIGHTS.alerts)) {
+    items.push({
+      label: t('dhh.settings', 'Settings'),
+      iconHref: '/zi-sprite.svg#zi-sliders-horizontal',
+      onClick: () => showSettings(),
+    });
+  }
+  openMobileSheet({ title: t('dh.drives', 'Drives'), items });
+}
+
+function syncPhoneHeader() {
+  if (!onPhone() || !isWindowVisible()) return;
+  const shell = /** @type {any} */ (window).kibotoPhoneShell;
+  if (!shell?.setHeader) return;
+  const inDetail = _win.classList.contains('dh-show-detail');
+  let titleText = t('dh.drives', 'Drives');
+  if (inDetail) {
+    if (_view === 'drive' && _selected) {
+      const drive = _drives.find((d) => d.dev === _selected) || { dev: _selected };
+      titleText = driveName(drive, _bays) || titleText;
+    } else if (_view === 'settings') {
+      titleText = t('dhh.settings', 'Settings');
+    } else if (_view === 'compare') {
+      titleText = t('dh.compare_open', 'Compare all drives');
+    }
+  }
+  shell.setHeader({
+    pageId: 'drive-health-window',
+    title: titleText,
+    backLabel: inDetail ? t('dh.drives', 'Drives') : '',
+    onBack: inDetail ? () => showDetailView(false) : null,
+    actions: [
+      {
+        id: 'dh-refresh',
+        iconHref: '/zi-sprite.svg#zi-refresh-cw',
+        ariaLabel: t('dhh.refresh_hint', 'Reads the drives that are awake; a sleeping drive is left asleep'),
+        onClick: () => {
+          void checkAwake();
+        },
+      },
+      {
+        id: 'dh-more',
+        iconHtml: MORE_ICON_HTML,
+        ariaLabel: t('dhh.more', 'More'),
+        onClick: () => openPhoneMoreSheet(),
+      },
+    ],
+  });
+}
+
 /** On a phone: the drive's page (true) or the list (false); a desktop shows both side by side. */
 export function showDetailView(on) {
   if (!_win) return;
   _win.classList.toggle('dh-show-detail', Boolean(on));
   if (!onPhone()) return;
+  syncPhoneHeader();
   if (on) /** @type {HTMLElement | null} */ (_win.querySelector('#dh-detail-title, #dh-detail .dh-title'))?.focus();
   else
     /** @type {HTMLElement[]} */ (Array.from(_win.querySelectorAll('[data-dh-dev]')))
@@ -928,7 +1028,10 @@ function ensureWindow() {
       fn();
     });
   on('#drive-health-close', closeDriveHealth);
-  on('#drive-health-min', () => window.DockManager?.minimize?.(DOCK_ID));
+  on('#drive-health-min', () => {
+    /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('drive-health-window');
+    window.DockManager?.minimize?.(DOCK_ID);
+  });
   on('#drive-health-max', toggleMaximize);
   el.addEventListener('click', onWindowClick);
   try {
@@ -999,6 +1102,7 @@ export async function openDriveHealth(dev = null, view = '') {
     await showHome();
     win.classList.remove('dh-show-detail'); // a phone shows the list first
   }
+  syncPhoneHeader();
   clearInterval(_listTimer);
   _listTimer = setInterval(() => {
     if (shouldPoll(_win, document)) loadDrives();
@@ -1048,6 +1152,7 @@ export function shouldPoll(win, doc) {
 }
 
 export function closeDriveHealth() {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.('drive-health-window');
   if (_win) {
     _win.hidden = true;
     _win.style.setProperty('display', 'none', 'important');

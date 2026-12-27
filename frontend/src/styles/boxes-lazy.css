@@ -18,3 +18,30 @@
 .bxa-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .bxa-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; overflow-wrap: anywhere; }
 :root body.phone-shell .bxa-list .btn-pill-toggle { min-height: 44px; }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: BOXES KEYBOARD-SAFE SHEET HEIGHT, 44PX TOUCH, LIGHT/OLED
+   ========================================================================= */
+body.phone-shell dialog.bxv-dialog {
+  max-height: calc(var(--kb-vvh, 100dvh) - 16px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.phone-shell .boxm-check,
+body.phone-shell .boxm-more summary {
+  min-height: 44px;
+}
+
+body.theme-light dialog.bxv-dialog,
+body.theme-light .boxm-box {
+  background: var(--role-n0);
+  color: var(--kb-text-strong);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) dialog.bxv-dialog,
+body.theme-oled:not(.theme-light) .boxm-box {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

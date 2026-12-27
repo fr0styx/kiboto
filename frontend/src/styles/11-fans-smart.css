@@ -9,7 +9,7 @@
   margin-top: 4px;
 }
 .drawer-fan-unified-col {
-  background: var(--lt-b-0e1b1dff, #0e1b1d);
+  background: var(--card);
   border: 1px solid var(--kb-line-6);
   border-radius: 10px;
   padding: 10px 8px;
@@ -126,8 +126,6 @@
 .mgmt-hardware-tab-slot .fan-curve-box {
   padding: 16px 20px;
   background: var(--lt-b-080e10d9, rgba(8, 14, 16, 0.85));
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
   border: 1px solid var(--lt-r-ffffff17, rgba(255, 255, 255, 0.09));
   gap: 12px;
 }
@@ -224,7 +222,7 @@
 }
 
 .thermal-inspector-box {
-  background: var(--lt-b-0e1b1dff, #0e1b1d);
+  background: var(--card);
   border: 1px solid var(--kb-line-6);
   border-radius: 8px;
   padding: 10px 12px;
@@ -243,8 +241,6 @@
   z-index: var(--z-modal-backdrop, 9000);
   display: flex; align-items: center; justify-content: center; padding: 20px;
   background: var(--lt-b-00000073, rgba(0, 0, 0, 0.45));
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
 }
 .smart-modal-backdrop:where(:not(#console-modal-overlay):not(#management-modal-overlay)) {
   transition:
@@ -345,8 +341,6 @@
 #modal-create-snapshot {
   z-index: 10030 !important;
   background: var(--lt-b-000000a6, rgba(0, 0, 0, 0.65)) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
-  backdrop-filter: blur(8px) !important;
 }
 #container-delete-modal-overlay.open,
 #docker-prune-modal-overlay.open,
@@ -478,3 +472,32 @@ body.theme-oled:not(.theme-light).phone-shell #stack-inspector-overlay .stack-in
   pointer-events: auto !important;
 }
 
+
+body:not(.phone-shell) .mgmt-hardware-tab-slot .fan-curve-box {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+body:not(.phone-shell) .smart-modal-backdrop {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+body.phone-shell .smart-modal-backdrop,
+body.phone-shell .mgmt-hardware-tab-slot .fan-curve-box {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.theme-light .drawer-fan-unified-col,
+body.theme-light .thermal-inspector-box {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .drawer-fan-unified-col,
+body.theme-oled:not(.theme-light) .thermal-inspector-box,
+body.theme-oled:not(.theme-light) .smart-modal-window {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

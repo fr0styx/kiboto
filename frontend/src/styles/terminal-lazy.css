@@ -2414,8 +2414,6 @@ body.theme-light .terminal-window .tm-switch[aria-checked='true'] .tm-switch-kno
   border: 1px solid var(--kb-line-14);
   border-radius: 12px;
   background: var(--kb-menu-surface, var(--bg));
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
   box-shadow: var(--kb-shadow-pop, 0 12px 32px color-mix(in srgb, var(--bg) 60%, transparent));
 }
 
@@ -2561,7 +2559,6 @@ body.theme-light .tm-split-menu {
   justify-content: center;
   padding: 48px 16px 16px;
   background: color-mix(in srgb, var(--kb-surface) 60%, transparent);
-  backdrop-filter: blur(4px);
 }
 
 .tm-palette {
@@ -2669,4 +2666,75 @@ body.theme-light .tm-split-menu {
   border-top: 1px solid var(--kb-line-10);
   font-size: var(--kb-fs-xs);
   color: var(--kb-text-muted);
+}
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: TERMINAL TARGETS SHEET, +110PX TYPING SPACE, 44PX KEYS, ZERO BLUR, OLED
+   ========================================================================= */
+body:not(.phone-shell) .tm-split-menu {
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+body:not(.phone-shell) .tm-palette-backdrop {
+  backdrop-filter: blur(4px);
+}
+
+body.phone-shell .tm-split-menu,
+body.phone-shell .tm-palette-backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.phone-shell .terminal-window .tm-phone-back {
+  display: none;
+}
+
+body.phone-shell .terminal-window .tm-touch-keys {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  min-height: 44px;
+}
+
+body.phone-shell .terminal-window .tm-touch-keys::-webkit-scrollbar {
+  display: none;
+}
+
+body.phone-shell .terminal-window .tm-touch-key {
+  flex: 0 0 auto;
+  min-height: 44px;
+  min-width: 44px;
+  scroll-snap-align: start;
+}
+
+body.phone-shell.kb-keyboard-open .terminal-window .tm-statusbar {
+  display: none;
+}
+
+body.phone-shell.kb-keyboard-open .terminal-window .tm-top-strip {
+  min-height: 36px;
+  padding-block: 2px;
+}
+
+body.theme-oled:not(.theme-light) .terminal-window,
+body.theme-oled:not(.theme-light) .terminal-window .tm-shell,
+body.theme-oled:not(.theme-light) .terminal-window .tm-stage,
+body.theme-oled:not(.theme-light) .terminal-window .tm-viewport {
+  background: var(--bg);
+}
+
+body.theme-oled:not(.theme-light) .terminal-window .tm-top-strip,
+body.theme-oled:not(.theme-light) .terminal-window .tm-touch-keys,
+body.theme-oled:not(.theme-light) .terminal-window .tm-statusbar,
+body.theme-oled:not(.theme-light) .terminal-window .tm-sidebar,
+body.theme-oled:not(.theme-light) .tm-palette,
+body.theme-oled:not(.theme-light) .tm-split-menu {
+  background: var(--card);
+  border-color: var(--kb-line-12);
 }

@@ -374,7 +374,6 @@
   display: flex;
   flex-direction: column;
   background: var(--lt-b-0e1516f2, rgba(14, 21, 22, 0.95));
-  backdrop-filter: blur(20px);
   border: 1px solid var(--kb-line-12);
   box-shadow: var(--kb-elev-3, 0 25px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(var(--c-primary-rgb), 0.08));
   resize: both;
@@ -752,3 +751,45 @@
 .cw-docker-status-chip.is-ok { color: var(--ok2); }
 .cw-docker-status-chip.is-warn { color: var(--warn); border-color: var(--warn); }
 .cw-docker-status-chip.is-crit { color: var(--crit); border-color: var(--crit); }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: OFFSITE BACKUP 44PX TOUCH FORMS, CARD SNAPSHOTS, ZERO BLUR, LIGHT/OLED
+   ========================================================================= */
+body:not(.phone-shell) .container-inspector-window {
+  backdrop-filter: blur(20px);
+}
+
+body.phone-shell .container-inspector-window {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(var(--kb-vvh, 100dvh) - 24px);
+}
+
+body.phone-shell .offsite-form,
+body.phone-shell .offsite-connect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+body.phone-shell :is(.offsite-form, .offsite-connect, .offsite-actions) :is(input, select, button, label) {
+  min-height: 44px;
+}
+
+body.theme-light .container-inspector-window,
+body.theme-light .offsite-repo,
+body.theme-light .offsite-usb-card {
+  background: var(--role-n0);
+  color: var(--kb-text-strong);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .container-inspector-window,
+body.theme-oled:not(.theme-light) .offsite-repo,
+body.theme-oled:not(.theme-light) .offsite-usb-card {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

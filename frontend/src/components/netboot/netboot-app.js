@@ -343,13 +343,23 @@ export async function openNetboot() {
   dlg.addEventListener('submit', onSubmit);
   dlg.addEventListener('cancel', (ev) => {
     ev.preventDefault();
-    close();
+    /** @type {any} */ (dlg).pageBack?.();
   });
   _dlg = dlg;
   _lastDrawn = null;
   _data = readSwr('netboot:status')?.data || null;
+  /** @type {any} */ (dlg).pageBack = () => {
+    if (_state.choose) {
+      _state.choose = '';
+      draw();
+      return true;
+    }
+    close();
+    return true;
+  };
   document.body.append(dlg);
   draw();
+
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
   await load();

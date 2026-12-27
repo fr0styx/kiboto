@@ -49,3 +49,36 @@
 .pcb-state { margin: 0 0 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
 .pcb-state::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--kb-text-muted); vertical-align: 1px; }
 .pcb-state[data-tone="warn"]::before { background: var(--kb-text-warn); }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: PC & OFFSITE BACKUP 44PX SINGLE-COLUMN FORMS & CARD SNAPSHOTS, LIGHT/OLED
+   ========================================================================= */
+body.phone-shell .pcb-list {
+  display: flex;
+  flex-direction: column;
+}
+
+body.phone-shell .pcb-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+body.phone-shell .pcb-field :is(input, select),
+body.phone-shell .pcb-late select,
+body.phone-shell .pcb-connect .btn-pill-toggle,
+body.phone-shell .pcb-setup .btn-pill-toggle,
+body.phone-shell .pcb-bar .btn-pill-toggle,
+body.phone-shell .pcb-restore {
+  min-height: 44px;
+}
+
+body.theme-light .pcb-row,
+body.theme-light .pcb-steps-box {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .pcb-row,
+body.theme-oled:not(.theme-light) .pcb-steps-box {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

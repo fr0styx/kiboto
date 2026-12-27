@@ -280,7 +280,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #3bf58b;
+  background: var(--ok);
 }
 
 .network-chip-name {
@@ -331,3 +331,45 @@
 .remote-app-grid a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .remote-app-port { color: var(--kb-text-muted); flex: none; }
 .remote-actions { gap: var(--kb-space-2); margin-top: var(--kb-space-2); }
+
+/* =========================================================================
+   MOBILE 2.0 WAVE 6: NETWORK INSPECTOR CARD TABLES, 44PX CONTROLS, LIGHT/OLED
+   ========================================================================= */
+body.phone-shell .network-table.kb-datatable--mobile-cards thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+body.phone-shell .network-table.kb-datatable--mobile-cards tbody tr {
+  display: block;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--card);
+}
+
+body.phone-shell .switch-speed-pill,
+body.phone-shell .network-chip {
+  min-height: 36px;
+}
+
+body.theme-light .network-chip,
+body.theme-light .network-card,
+body.theme-light .network-bridge-card,
+body.theme-light .network-docker-card {
+  background: var(--role-n0);
+  color: var(--kb-text-strong);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .network-chip,
+body.theme-oled:not(.theme-light) .network-card,
+body.theme-oled:not(.theme-light) .network-bridge-card,
+body.theme-oled:not(.theme-light) .network-docker-card {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

@@ -436,7 +436,7 @@ body.phone-shell .mgmt-phone-bar,
 body.phone-shell .mgmt-phone-back,
 body.phone-shell .mgmt-phone-name { display: none; }
 body.phone-shell .mgmt-page-head.is-own { margin: 0; }
-body.phone-shell .mgmt-page-head.is-own > :not(.mgmt-phone-bar), body.phone-shell .sth-crumb { display: none; }
+body.phone-shell .mgmt-page-head.is-own > :not(.mgmt-phone-bar):not(.mgmt-phone-subpages), body.phone-shell .sth-crumb { display: none; }
 /* the phone's top bar names the page (the SettingsPhonePage board): a page's own head keeps its line
    and drops its big name, and a pane's first intro drops its title */
 body.phone-shell #management-window .sth-head .sth-title,

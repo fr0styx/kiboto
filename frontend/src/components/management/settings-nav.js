@@ -10,6 +10,7 @@ import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { EMPTY_GROUP, NOT_HERE, mark, tidyHeadings } from '../../hide-marks.js';
 import { clearWindowRouteHash, mirrorRouteHash } from '../../route-hash.js';
+import { attachFilterChipBar } from '../../ui/mobile-primitives.js';
 
 const ITEM = '.mgmt-sidebar-item';
 const PATH = /^[a-z]+(?:\/[a-z]+)?$/;
@@ -40,6 +41,9 @@ const LEFT = {
 // a page reached from the Overview's list: on a phone, Back returns to the list (setui-c)
 let fromHome = false;
 let lastWasHub = false;
+let activeGroupList = '';
+/** Groups with this many or more visible sub-pages open an inset sub-list on phones first. */
+export const PHONE_GROUP_LIST_THRESHOLD = 6;
 
 /** The group button that holds an entry: the entry itself for a group of one page. */
 export function groupOf(entry, root = document) {
@@ -61,10 +65,14 @@ export function pagesOf(group, root = document) {
   return box ? /** @type {HTMLElement[]} */ (Array.from(box.querySelectorAll(`${ITEM}[data-settings-page]`))) : [];
 }
 
+/** The visible pages of a group, in sidebar order. */
+export function visiblePagesOf(group, root = document) {
+  return pagesOf(group, root).filter((p) => !p.hidden);
+}
+
 /** The first page of a group this person may open (a page their rights or the machine hide is passed). */
 export function firstPage(group, root = document) {
-  const pages = pagesOf(group, root);
-  return pages.find((p) => !p.hidden) || null;
+  return visiblePagesOf(group, root)[0] || null;
 }
 
 /**
@@ -133,12 +141,15 @@ export function writeOpenAddress(root = document, win = window) {
 export function clearAddress(win = window) {
   fromHome = false; // the next opening starts afresh: Back closes until the Overview was shown
   lastWasHub = false;
+  activeGroupList = '';
   return clearWindowRouteHash('management', undefined, win);
 }
 
 /** Goes to the Overview (a phone's "‹ Settings"), and puts the focus in its Find a setting field when
  *  asked (the search icon beside it). */
 export function toOverview(find = false, root = document) {
+  activeGroupList = '';
+  closePhoneGroupList(root);
   const home = /** @type {HTMLElement | null} */ (root.querySelector(`${ITEM}[data-mgmt-target="${HUB}"]`));
   if (!home || home.hidden) return false;
   home.click();
@@ -312,7 +323,171 @@ export function drawPageOf(page, root = document) {
  * list goes back to the list; anything else lets the phone close Settings.
  * @returns {boolean} true when Back was handled here
  */
+/** Hides the phone inset sub-list for large Settings groups when moving to a page or Overview. */
+export function closePhoneGroupList(root = document) {
+  const list = /** @type {HTMLElement | null} */ (
+    root.getElementById ? root.getElementById('mgmt-phone-grouplist') : null
+  );
+  const wasOpen = Boolean(list && !list.hidden);
+  if (list) list.hidden = true;
+  const winEl = root.getElementById ? root.getElementById('management-window') : null;
+  if (winEl) delete winEl.dataset.phoneGrouplist;
+  if (wasOpen && !document.body?.classList.contains('phone-shell')) {
+    const hubView = root.getElementById ? root.getElementById('management-hub-view') : null;
+    const detail = root.getElementById ? root.getElementById('management-detail-container') : null;
+    if (hubView && detail && hubView.style.display === 'none' && detail.style.display === 'none') {
+      hubView.style.display = '';
+      if (winEl) winEl.classList.add('is-hub');
+    }
+  }
+}
+
+/**
+ * Opens an iOS/Canvas inset sub-list on phones for Settings groups with 6+ visible sub-pages
+ * so every nested page is reachable without the desktop sidebar.
+ * @returns {boolean} true when the inset sub-list was opened
+ */
+export function openPhoneGroupList(groupKey, root = document) {
+  if (!document.body?.classList.contains('phone-shell')) return false;
+  const group = /** @type {HTMLElement | null} */ (root.querySelector(`${ITEM}[data-settings-group="${groupKey}"]`));
+  if (!group || group.hidden) return false;
+  const pages = visiblePagesOf(group, root);
+  if (pages.length < PHONE_GROUP_LIST_THRESHOLD) return false;
+  const content = root.getElementById ? root.getElementById('mgmt-content-pane') : null;
+  if (!content) return false;
+  let list = /** @type {HTMLElement | null} */ (root.getElementById('mgmt-phone-grouplist'));
+  if (!list) {
+    list = document.createElement('section');
+    list.id = 'mgmt-phone-grouplist';
+    list.className = 'mgmt-phone-grouplist';
+    content.prepend(list);
+  }
+  const groupName = group.querySelector('.mgmt-sidebar-text')?.textContent?.trim() || groupKey;
+  list.setAttribute('aria-label', groupName);
+  const set = document.createElement('div');
+  set.className = 'mgmt-home-set mgmt-phone-grouplist-set';
+  for (const p of pages) {
+    const pagePath = p.getAttribute('data-settings-page') || '';
+    const labelEl = p.querySelector('.mgmt-sidebar-text');
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'mgmt-home-row mgmt-phone-grouplist-row';
+    row.dataset.phoneSubpage = pagePath;
+    const text = document.createElement('span');
+    text.className = 'mgmt-home-row-text';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'mgmt-home-row-name';
+    nameEl.textContent = labelEl?.textContent?.trim() || pagePath;
+    const key = labelEl?.getAttribute('data-i18n');
+    if (key) nameEl.setAttribute('data-i18n', key);
+    text.append(nameEl);
+    const chev = document.createElement('span');
+    chev.className = 'mgmt-home-chev';
+    chev.setAttribute('aria-hidden', 'true');
+    row.append(text, chev);
+    row.addEventListener('click', () => {
+      activeGroupList = groupKey;
+      closePhoneGroupList(root);
+      const detail = root.getElementById ? root.getElementById('management-detail-container') : null;
+      if (detail) detail.style.display = 'block';
+      if (typeof p.click === 'function') p.click();
+      if (pagePath && !p.classList.contains('active')) {
+        /** @type {any} */ (window).openManagementSection?.(`settings/${pagePath}`);
+      }
+    });
+    set.append(row);
+  }
+  list.replaceChildren(set);
+  list.hidden = false;
+  const hubView = root.getElementById ? root.getElementById('management-hub-view') : null;
+  if (hubView) hubView.style.display = 'none';
+  const detail = root.getElementById ? root.getElementById('management-detail-container') : null;
+  if (detail) detail.style.display = 'none';
+  const head = root.getElementById ? root.getElementById('mgmt-page-head') : null;
+  if (head) head.hidden = true;
+  const winEl = root.getElementById ? root.getElementById('management-window') : null;
+  if (winEl) {
+    winEl.classList.remove('is-hub');
+    winEl.dataset.phoneGrouplist = groupKey;
+  }
+  activeGroupList = groupKey;
+  fromHome = true;
+  lastWasHub = false;
+  const canHub = Boolean(root.querySelector(`${ITEM}[data-mgmt-target="${HUB}"]:not([hidden])`));
+  const headerPayload = {
+    pageId: 'management-window',
+    title: groupName,
+    backLabel: canHub ? t('mgmt.title', 'Settings') : '',
+    onBack: canHub ? () => toOverview(false, root) : null,
+    primaryAction: canHub
+      ? {
+          label: t('icon.search', 'Search'),
+          ariaLabel: t('mgmt.sidebar_search', 'Find a setting'),
+          onClick: () => toOverview(true, root),
+        }
+      : null,
+  };
+  KibotoEventBus.emit('phone:header', headerPayload);
+  return true;
+}
+
+/**
+ * Renders a 1-tap horizontal snap-scroll sub-page pill strip on phones for any multi-page
+ * Settings group so sibling sub-pages are reachable without the hidden desktop sidebar.
+ */
+export function syncPhoneSubpagePills(entry, group, hub, root = document) {
+  const head = root.getElementById ? root.getElementById('mgmt-page-head') : null;
+  if (!head) return null;
+  let strip = /** @type {HTMLElement | null} */ (head.querySelector('#mgmt-phone-subpages'));
+  const phone = Boolean(document.body?.classList.contains('phone-shell'));
+  const pages = !hub && phone && group ? visiblePagesOf(group, root) : [];
+  if (pages.length < 2) {
+    if (strip) strip.hidden = true;
+    return strip;
+  }
+  if (!strip) {
+    strip = document.createElement('nav');
+    strip.id = 'mgmt-phone-subpages';
+    strip.className = 'mgmt-phone-subpages';
+    strip.setAttribute('aria-label', t('mgmt.title', 'Settings'));
+    head.append(strip);
+  }
+  const pills = pages.map((p) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const isCur = p === entry;
+    btn.className = `mgmt-phone-subpill${isCur ? ' active' : ''}`;
+    btn.dataset.phoneSubpill = p.getAttribute('data-settings-page') || '';
+    const labelEl = p.querySelector('.mgmt-sidebar-text');
+    btn.textContent = labelEl?.textContent?.trim() || btn.dataset.phoneSubpill;
+    if (isCur) btn.setAttribute('aria-current', 'page');
+    btn.addEventListener('click', () => {
+      if (p !== entry) p.click();
+    });
+    return btn;
+  });
+  strip.replaceChildren(...pills);
+  strip.hidden = false;
+  attachFilterChipBar(strip);
+  return strip;
+}
+
 export function settingsBack(root = document) {
+  const list = /** @type {HTMLElement | null} */ (
+    root.getElementById ? root.getElementById('mgmt-phone-grouplist') : null
+  );
+  if (list && !list.hidden) {
+    activeGroupList = '';
+    closePhoneGroupList(root);
+    return toOverview(false, root);
+  }
+  if (activeGroupList && fromHome && !lastWasHub && document.body?.classList.contains('phone-shell')) {
+    const cur = root.querySelector(`${ITEM}[aria-current="page"][data-settings-page]`);
+    const grp = /** @type {HTMLElement | null} */ (groupOf(cur, root));
+    if (grp?.dataset?.settingsGroup === activeGroupList && openPhoneGroupList(activeGroupList, root)) {
+      return true;
+    }
+  }
   if (!fromHome || lastWasHub) return false;
   return toOverview(false, root);
 }
@@ -361,17 +536,26 @@ export function syncSettingsNav(entry, root = document, win = window) {
   fromHome = !hub && (lastWasHub || fromHome);
   lastWasHub = hub;
   if (!hub) showPart(entry, root); // before the page's cards load: a hidden part loads when it is shown
+  closePhoneGroupList(root);
+  const groupKey = /** @type {HTMLElement | null} */ (group)?.dataset?.settingsGroup || '';
+  if (hub || (activeGroupList && groupKey !== activeGroupList)) activeGroupList = '';
   syncPageHead(entry, group, hub, root);
+  syncPhoneSubpagePills(entry, group, hub, root);
   const page = entry.getAttribute('data-settings-page');
   if (page) writeAddress(page, win);
   drawPageOf(page, root);
   if (document.body?.classList.contains('phone-shell')) {
     const canHub = Boolean(root.querySelector(`${ITEM}[data-mgmt-target="${HUB}"]:not([hidden])`));
-    KibotoEventBus.emit('phone:header', {
+    const backToList = !hub && Boolean(activeGroupList) && groupKey === activeGroupList;
+    const groupTitle = group?.querySelector('.mgmt-sidebar-text')?.textContent?.trim() || t('mgmt.title', 'Settings');
+    const headerPayload = {
       pageId: 'management-window',
       title: name || t('mgmt.title', 'Settings'),
-      backLabel: !hub && canHub ? t('mgmt.title', 'Settings') : '',
-      onBack: !hub && canHub ? () => toOverview(false, root) : null,
+      backLabel: !hub && canHub ? (backToList ? groupTitle : t('mgmt.title', 'Settings')) : '',
+      onBack:
+        !hub && canHub
+          ? () => (backToList ? openPhoneGroupList(activeGroupList, root) : toOverview(false, root))
+          : null,
       primaryAction:
         !hub && canHub
           ? {
@@ -380,7 +564,8 @@ export function syncSettingsNav(entry, root = document, win = window) {
               onClick: () => toOverview(true, root),
             }
           : null,
-    });
+    };
+    KibotoEventBus.emit('phone:header', headerPayload);
   }
   return group;
 }
@@ -434,6 +619,11 @@ export function wireSettingsNav(root = document) {
     new MutationObserver((records) => {
       if (records.some((r) => /** @type {Element} */ (r.target).matches?.('[data-settings-page]'))) syncGroups(root);
     }).observe(nav, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    if (document.body) {
+      new MutationObserver(() => {
+        if (!document.body.classList.contains('phone-shell')) closePhoneGroupList(root);
+      }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
   }
   return true;
 }

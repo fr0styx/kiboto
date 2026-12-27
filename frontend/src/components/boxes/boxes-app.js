@@ -680,14 +680,30 @@ export async function openBoxes({ link: request = '', box = '' } = {}) {
   dlg.addEventListener('click', onClick);
   dlg.addEventListener('cancel', (ev) => {
     ev.preventDefault();
-    close();
+    /** @type {any} */ (dlg).pageBack?.();
   });
   _dlg = dlg;
   _lastDrawn = null;
   _data = request ? null : readSwr('boxes:list')?.data || null;
   const hadCached = Boolean(_data);
+  /** @type {any} */ (dlg).pageBack = () => {
+    if (_ui.pair) {
+      _ui.pair = false;
+      stopPair();
+      draw();
+      return true;
+    }
+    if (_ui.box) {
+      _ui.box = '';
+      draw();
+      return true;
+    }
+    close();
+    return true;
+  };
   document.body.append(dlg);
   draw();
+
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
   if (request) {

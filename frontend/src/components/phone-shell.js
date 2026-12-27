@@ -34,7 +34,7 @@ import { prefetchWindow } from '../lazy-windows.js';
 import { prefetchManagementSection } from '../management-dom.js';
 
 const PAGE_SELECTOR =
-  '.os-window, .file-manager-window, #management-window, #notif-center-panel, #containers-manager-window, #phone-alerts-page';
+  '.os-window, .file-manager-window, #management-window, #notif-center-panel, #containers-manager-window, #phone-alerts-page, #netmap-overlay';
 // A page on its way out (or hidden by a utility class) is not open any more
 const CLOSING =
   /(?:^|\s)(window-closing|closing|window-minimized|is-closing|minimized|hidden|d-none|is-hidden)(?:\s|$)/;

@@ -19,6 +19,10 @@ import { showDangerConfirm, showToast } from '../../toast.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import '../../styles/security-lazy.css';
 import { attachFilterChipBar, attachMobileCardTables, attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
+import { openMobileSheet } from '../../mobile-sheet.js';
+import { addLateIcons } from '../../icons/late-icons.js';
+
+addLateIcons();
 
 await loadTexts('security');
 
@@ -326,6 +330,7 @@ function renderActionUrlControl(url) {
 }
 
 function hideWindow(win, how) {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   win.classList.add('window-minimized');
   win.classList.remove('open');
   win.style.setProperty('display', 'none', 'important');
@@ -336,6 +341,7 @@ function hideWindow(win, how) {
 }
 
 export function closeSecurityApp() {
+  /** @type {any} */ (window).kibotoPhoneShell?.clearHeader?.(WIN_ID);
   const win = document.getElementById(WIN_ID);
   _loadSeq += 1;
   _data = null;
@@ -731,6 +737,7 @@ function renderTopBar(win) {
   `);
   _overflowBar?.destroy();
   _overflowBar = attachMobileOverflowBar(/** @type {HTMLElement | null} */ (top.querySelector('.sechub-top-tools')));
+  syncPhoneHeader(win);
 }
 
 function renderVerdictBanner(needs) {
@@ -3162,6 +3169,7 @@ function selectTab(tab) {
   if (!win) return;
   syncTabStrip(win);
   renderPanel(win);
+  syncPhoneHeader(win);
 }
 
 function handleAction(action, win) {
@@ -3753,7 +3761,7 @@ function ensureWindow() {
     _stopSideScroll = () => chipBar.destroy();
   }
   const panelRoot = /** @type {HTMLElement | null} */ (win.querySelector('#sechub-panel-root'));
-  if (panelRoot) _stopTableCards = attachMobileCardTables(panelRoot);
+  if (panelRoot) _stopTableCards = attachMobileCardTables(panelRoot, 'table.kb-datatable, .sechub-table');
   const handleActiveStateChange = () => {
     if (!isOpen()) return;
     if (!isSecurityActive()) {
@@ -3784,8 +3792,89 @@ function ensureWindow() {
       attributeFilter: ['class', 'style', 'hidden', 'inert'],
     });
   }
+  /** @type {any} */ (win).pageBack = () => {
+    if (_snoozeOpenId) {
+      _snoozeOpenId = '';
+      _snoozeReason = '';
+      renderAll();
+      return true;
+    }
+    if (_activeTab !== 'overview') {
+      selectTab('overview');
+      return true;
+    }
+    return false;
+  };
   wireEvents(win);
   return win;
+}
+
+const MORE_ICON_HTML =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+
+function openSecurityMoreSheet(win) {
+  const items = [];
+  win.querySelectorAll('#sechub-top [data-sh-act]').forEach((btn) => {
+    const act = btn.getAttribute('data-sh-act') || '';
+    if (!act || act === 'close' || act === 'min' || act === 'max') return;
+    items.push({
+      label: btn.textContent?.trim() || act,
+      iconHref: act.includes('export')
+        ? '/zi-sprite.svg#zi-download'
+        : act.includes('scan')
+          ? '/zi-sprite.svg#zi-shield'
+          : '/zi-sprite.svg#zi-refresh-cw',
+      onClick: () => handleAction(act, win),
+    });
+  });
+  if (!items.length) {
+    items.push({
+      label: t('sechub.refresh', 'Refresh'),
+      iconHref: '/zi-sprite.svg#zi-refresh-cw',
+      onClick: () => handleAction('refresh', win),
+    });
+  }
+  openMobileSheet({ title: appTitle(), items });
+}
+
+function syncPhoneHeader(win) {
+  if (
+    !document.body?.classList.contains('phone-shell') ||
+    !win ||
+    win.hidden ||
+    !win.classList.contains('open') ||
+    win.classList.contains('window-minimized')
+  )
+    return;
+  const shell = /** @type {any} */ (window).kibotoPhoneShell;
+  if (!shell?.setHeader) return;
+  const sub = _activeTab !== 'overview';
+  shell.setHeader({
+    pageId: WIN_ID,
+    title: appTitle(),
+    backLabel: sub ? appTitle() : '',
+    onBack: sub ? () => selectTab('overview') : null,
+    actions: [
+      {
+        id: 'sec-refresh',
+        iconHref: '/zi-sprite.svg#zi-refresh-cw',
+        ariaLabel: t('sechub.refresh', 'Refresh'),
+        onClick: () => {
+          const scanBtn = /** @type {HTMLElement | null} */ (
+            win.querySelector('#sechub-top [data-sh-act="run-scan"], #sechub-top [data-sh-act="refresh"]')
+          );
+          if (scanBtn) scanBtn.click();
+          else handleAction('refresh', win);
+        },
+      },
+      {
+        id: 'sec-more',
+        iconHtml: MORE_ICON_HTML,
+        ariaLabel: t('dhh.more', 'More'),
+        onClick: () => openSecurityMoreSheet(win),
+      },
+    ],
+  });
 }
 
 function showWindow() {
@@ -3800,6 +3889,7 @@ function showWindow() {
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);
+  syncPhoneHeader(win);
   return win;
 }
 

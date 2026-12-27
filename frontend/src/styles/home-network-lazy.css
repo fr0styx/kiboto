@@ -11,3 +11,27 @@
 #fwhome-other-net { flex: 1 1 10em; min-width: 0; min-height: 36px; font-size: var(--kb-fs-sm); }
 .fw-home-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); }
 .fw-home-warn p { flex: 1 1 100%; margin: 0; font-size: var(--kb-fs-sm); }
+
+body.phone-shell #fwhome-other-net,
+body.phone-shell .fw-home-buttons button,
+body.phone-shell .fw-home-warn button {
+  min-height: 44px;
+}
+
+body.phone-shell .fw-home-dialog {
+  max-height: calc(var(--kb-vvh, 100dvh) - 24px);
+  overflow-y: auto;
+}
+
+body.theme-light .fw-home-dialog,
+body.theme-light .fw-home-warn {
+  background: var(--role-n0);
+  color: var(--kb-text-strong);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .fw-home-dialog,
+body.theme-oled:not(.theme-light) .fw-home-warn {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}
