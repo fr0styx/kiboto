@@ -174,6 +174,7 @@ def test_changed_backend_lines_must_be_tested():
     names = [s.get("name") for s in job["steps"]]
     history = job["steps"][names.index("Fetch the history")]["run"]
     assert "--unshallow --filter=blob:none" in history and '"$GITHUB_SHA"' in history
+    assert "for try in 1 2 3" in history and '[ "$try" -lt 3 ] || exit 1' in history
     assert names.index("Fetch the history") < names.index("Changed lines are tested (diff coverage)")
     with open(os.path.join(root, "requirements-dev.txt"), encoding="utf-8") as f:
         assert "diff-cover==" in f.read()

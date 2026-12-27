@@ -238,7 +238,7 @@ jobs:
   # run the image's Python: it makes its own environment from Debian 13's python3 (3.13) on the
   # machine, and the image is Debian 13 too. So the suite runs in a Debian 13 container, in four
   # balanced shards side by side (scripts/pytest_shard.py), with coverage; the merge job below
-  # combines the coverage, enforces the floor, times search speed and checks diff coverage.
+  # combines the coverage, enforces the floor and checks diff coverage. One part times search speed.
   unit-debian13:
     name: Pytest Unit Suite on Debian 13's Python (${{ matrix.shard }}/4)
     needs: [plan]
@@ -370,7 +370,11 @@ jobs:
         run: |
           # the checkout belongs to the runner's user, not this container's root: git refuses it otherwise
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git fetch --quiet --no-tags --unshallow --filter=blob:none origin "$GITHUB_SHA"
+          for try in 1 2 3; do  # one lost connection must not fail a required check
+            git fetch --quiet --no-tags --unshallow --filter=blob:none origin "$GITHUB_SHA" && break
+            [ "$try" -lt 3 ] || exit 1
+            sleep 5
+          done
 
       - name: Restore Debian 13 virtualenv
         id: venv
@@ -542,7 +546,11 @@ jobs:
       # then fetches the few it compares). A checkout with the whole history took three times as long.
       - name: Fetch the history
         run: |
-          git fetch --quiet --no-tags --unshallow --filter=blob:none origin "$GITHUB_SHA"
+          for try in 1 2 3; do  # one lost connection must not fail a required check
+            git fetch --quiet --no-tags --unshallow --filter=blob:none origin "$GITHUB_SHA" && break
+            [ "$try" -lt 3 ] || exit 1
+            sleep 5
+          done
 
       - name: Set up Node.js (version from .nvmrc)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
