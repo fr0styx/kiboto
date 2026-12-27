@@ -431,7 +431,7 @@ function openNoteMoreSheet() {
   items.push({
     id: 'nt-export-md',
     label: t('nt.export_md', 'Export as .md'),
-    iconHref: '#i-download',
+    iconHref: '/zi-sprite.svg#zi-download',
     onClick: () => clickToolbarAct('export-md'),
   });
   if (!lockedNote) {
@@ -445,7 +445,7 @@ function openNoteMoreSheet() {
       items.push({
         id: 'nt-mirror',
         label: t('nt.mirror_settings', 'Markdown folder mirror'),
-        iconHref: '#i-folder',
+        iconHref: '/zi-sprite.svg#zi-folder',
         onClick: () => clickToolbarAct('open-note-mirror'),
       });
       if (canOpen('docs', currentUser())) {
