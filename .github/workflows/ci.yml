@@ -589,8 +589,8 @@ jobs:
             exit 1
           fi
 
-  # Build the frontend distribution first in its own short job so Playwright E2E shards start
-  # immediately instead of waiting behind ESLint, TypeScript and translation lints.
+  # Build the frontend distribution in its own short job: the browser tests wait for what it shares
+  # (scripts/ci_wait_artifact.sh), not for ESLint, TypeScript and translation lints.
   frontend-build:
     name: Frontend build & size budget
     needs: [plan]
@@ -665,11 +665,16 @@ jobs:
           done
           exit "$rc"
 
-  # Starts right after frontend-build (~30 s), in six balanced browser parts (~60-70 s each) plus
+  # Starts with the run and gets its browser ready while frontend-build works (~40 s), in six
+  # balanced browser parts (~60-70 s each) plus
   # the idle minute, each on its own runner. Nothing is published until every test job has passed.
   e2e-integration:
     name: Headless Playwright E2E Integration (${{ matrix.shard }})
-    needs: [frontend-build]
+    needs: [plan]
+    if: needs.plan.outputs.tested != 'true'
+    permissions:
+      contents: read
+      actions: read # wait for this run's frontend build
     strategy:
       fail-fast: false
       matrix:
@@ -747,13 +752,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: ".nvmrc"
-
-      - name: Download built frontend static distribution and axe-core
-        if: ${{ !matrix.idle }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: frontend-static
-          path: .
 
       - name: Set up Python 3.12
         id: py
@@ -867,6 +865,20 @@ jobs:
             ~/.cache/ms-playwright
             ~/.cache/kb-playwright-debs
           key: ${{ steps.pwinstall.outputs.save }}
+
+      # The browser and its packages took their time above while the frontend was being built
+      - name: Wait for the built frontend
+        if: ${{ !matrix.idle }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci_wait_artifact.sh frontend-static "Frontend build & size budget"
+
+      - name: Download built frontend static distribution and axe-core
+        if: ${{ !matrix.idle }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-static
+          path: .
 
       - name: Launch Test Server & Run Playwright E2E Suite
         env:
