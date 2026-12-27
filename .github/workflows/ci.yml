@@ -262,7 +262,7 @@ jobs:
   # balanced shards side by side (scripts/pytest_shard.py), with coverage; the merge job below
   # combines the coverage, enforces the floor, times search speed and checks diff coverage.
   unit-debian13:
-    name: Pytest Unit Suite on Debian 13's Python (${{ matrix.shard }}/4)
+    name: Pytest Unit Suite on Debian 13's Python (${{ matrix.shard }}/6)
     needs: [plan]
     if: needs.plan.outputs.tested != 'true'
     runs-on: ubuntu-latest
@@ -271,7 +271,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Install Python and git from Debian
         id: debpy
@@ -335,7 +335,7 @@ jobs:
           KIBOTO_OWN_RCLONE_IN_CI: "1"  # nor the tests of Kiboto's own rclone
           COVERAGE_CORE: sysmon
           COVERAGE_FILE: cov-shards/shard-${{ matrix.shard }}.coverage
-          KIBOTO_PYTEST_SHARD: ${{ matrix.shard }}/4
+          KIBOTO_PYTEST_SHARD: ${{ matrix.shard }}/6
           PYTHONPATH: .
         run: |
           set -o pipefail
@@ -343,7 +343,7 @@ jobs:
           VENV="$HOME/.cache/kb-deb13-venv"
           if ! "$VENV/bin/python" -m pytest -p scripts.pytest_shard -n 4 --dist loadgroup -p no:cacheprovider -q -rfEs -o addopts= -o faulthandler_timeout=300 --cov=backend --cov=app --cov-report= --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast 2>&1 | tee /tmp/kb-unit-debian.log; then
             body=$( (grep -E '^(FAILED|ERROR)|^E  ' /tmp/kb-unit-debian.log | tail -n 40) | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-            echo "::error title=Unit tests on Debian 13's Python (${{ matrix.shard }}/4)::$body"
+            echo "::error title=Unit tests on Debian 13's Python (${{ matrix.shard }}/6)::$body"
             exit 1
           fi
 
@@ -411,7 +411,7 @@ jobs:
         # OPS-16: coverage may not drop below the floor (raise it as coverage grows); the generated
         # response models are left out (pyproject [tool.coverage.run], NARC-4)
         run: |
-          test "$(ls cov-shards/shard-*.coverage | wc -l)" -eq 4
+          test "$(ls cov-shards/shard-*.coverage | wc -l)" -eq 6
           coverage combine cov-shards/shard-*.coverage
           coverage xml &
           p_xml=$!
@@ -489,13 +489,13 @@ jobs:
           sudo env "PATH=$HOME/.cache/kb-venv/bin:$PATH" KIBOTO_REAL_DISKS=1 TESTING=1 DATA_DIR=/tmp/kb-real-data \
             "$HOME/.cache/kb-venv/bin/python" -m pytest -p no:cacheprovider -rs tests/test_real_disks.py tests/test_fzfs1_real_zfs.py
 
-  # The frontend tests in three parts side by side (CI speed-up, 7 Dec 2026), balanced by each test
+  # The frontend tests in four parts side by side (CI speed-up, 7 and 27 Dec 2026), balanced by each test
   # file's recorded time (frontend/test-timings.json, `npm run test:timings` refreshes it; a new file
   # without a time counts as the median). Each part keeps its tests' results and coverage in a blob
   # report; the job below merges them and checks the coverage floors once, on the whole.
   # (tests/test_ci_release_gates.py and frontend/src/__tests__/ci_test_shards.test.js check the split)
   frontend-tests:
-    name: Frontend tests (${{ matrix.shard }}/3)
+    name: Frontend tests (${{ matrix.shard }}/4)
     needs: [plan]
     if: needs.plan.outputs.tested != 'true'
     runs-on: ubuntu-latest
@@ -503,7 +503,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -528,7 +528,7 @@ jobs:
 
       - name: Run this part of the frontend tests (Vitest, coverage into a blob report)
         env:
-          KIBOTO_TEST_SHARD: ${{ matrix.shard }}/3
+          KIBOTO_TEST_SHARD: ${{ matrix.shard }}/4
         run: npm run test:shard -- --outputFile.blob=vitest-reports/blob-${{ matrix.shard }}.json
 
       - name: Keep this part's results and coverage for the merge
@@ -568,10 +568,10 @@ jobs:
           merge-multiple: true
 
       # The same floors as `npm run test:coverage` (vitest.config.mjs, read unchanged), on the
-      # coverage of all three parts together; writes coverage/lcov.info for the check below
+      # coverage of all four parts together; writes coverage/lcov.info for the check below
       - name: Run Frontend Tests (Vitest with Coverage, merged from the parts)
         run: |
-          test "$(ls vitest-reports/blob-*.json | wc -l)" -eq 3
+          test "$(ls vitest-reports/blob-*.json | wc -l)" -eq 4
           npm run test:merge
 
       # The frontend lines a push or pull request changes are covered by tests too (NARC-10), like
