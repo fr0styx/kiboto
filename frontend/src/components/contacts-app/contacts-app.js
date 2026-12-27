@@ -710,6 +710,22 @@ function openContactsMoreSheet() {
 function openContactDetailSheet(c) {
   if (!c) return;
   const canEdit = bookMeta(c.book).can_edit;
+  const otherBook = c.book === 'household' ? 'contacts' : 'household';
+  const canCopyOther = bookMeta(otherBook).can_edit;
+  const canMoveOther = canEdit && canCopyOther;
+  const copyOtherLabel =
+    otherBook === 'household'
+      ? t('ct.copy_to_household', 'Copy to Household')
+      : t('ct.copy_to_mine', 'Copy to My contacts');
+  const moveOtherLabel =
+    otherBook === 'household'
+      ? t('ct.move_to_household', 'Move to Household')
+      : t('ct.move_to_mine', 'Move to My contacts');
+  const seePhotos = Boolean(c.photos_person && _overview?.photo_people);
+  const clickAct = (act) =>
+    /** @type {HTMLElement | null} */ (
+      document.getElementById(WIN_ID)?.querySelector(`.ct-detail-actions [data-ct-act="${act}"]`)
+    )?.click();
   const fav = isFavorite(c);
   const items = [
     {
@@ -718,23 +734,44 @@ function openContactDetailSheet(c) {
       iconHref: '#i-contacts',
       onClick: () => void toggleFavorite(c),
     },
-    {
-      id: 'ct-export-one',
-      label: t('ct.export_vcard', 'Export vCard'),
-      iconHref: '#i-save',
-      onClick: () => void downloadSingleVcard(c),
-    },
   ];
+  if (seePhotos) {
+    items.push({
+      id: 'ct-photos',
+      label: t('ctf.see_photos', 'Photos'),
+      iconHref: '#i-camera',
+      onClick: () => clickAct('open-photos-person'),
+    });
+  }
+  items.push({
+    id: 'ct-export-one',
+    label: t('ct.export_vcard', 'Export vCard'),
+    iconHref: '#i-save',
+    onClick: () => void downloadSingleVcard(c),
+  });
+  if (canCopyOther && !_busy) {
+    items.push({
+      id: 'ct-copy-other',
+      label: copyOtherLabel,
+      iconHref: '/zi-sprite.svg#zi-files',
+      onClick: () => clickAct('copy-other-book'),
+    });
+  }
+  if (canMoveOther && !_busy) {
+    items.push({
+      id: 'ct-move-other',
+      label: moveOtherLabel,
+      iconHref: '/zi-sprite.svg#zi-arrow-right',
+      onClick: () => clickAct('move-other-book'),
+    });
+  }
   if (canEdit && !_busy) {
     items.push({
       id: 'ct-delete',
       label: t('ct.delete', 'Delete'),
       iconHref: '#i-trash',
       destructive: true,
-      onClick: () => {
-        const win = document.getElementById(WIN_ID);
-        /** @type {HTMLElement | null} */ (win?.querySelector('.ct-detail-actions [data-ct-act="delete"]'))?.click();
-      },
+      onClick: () => clickAct('delete'),
     });
   }
   void import('../../mobile-sheet.js').then(({ openMobileSheet }) => {

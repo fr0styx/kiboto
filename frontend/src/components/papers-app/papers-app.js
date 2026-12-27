@@ -270,6 +270,23 @@ function openPapersViewsSheet() {
       onClick: () => selectTab('expiring'),
     },
     {
+      id: 'ppr-all',
+      label: t('ppr.tab_all', 'All papers'),
+      subtitle: _counts.all ? String(_counts.all) : '',
+      iconHref: '#i-papers',
+      onClick: () => selectTab('search'),
+    },
+    {
+      id: 'ppr-sidebar-open',
+      label: t('ppr.menu_toggle', 'Folders and views'),
+      iconHref: '/zi-sprite.svg#zi-folder',
+      onClick: () => {
+        _sidebarOpen = true;
+        syncWindowClasses();
+        syncPhoneHeader();
+      },
+    },
+    {
       id: 'ppr-summary',
       label: t('ppr.tab_summary', 'Summary'),
       iconHref: '#i-activity',

@@ -335,33 +335,84 @@ describe('Mobile 2.0 Live Visual Polish (PR #452)', () => {
       clearHeader: vi.fn(),
     };
 
-    // 8a: Sync CSS hides redundant in-body Add cloud sync & Pause all buttons
+    // 8a: Sync CSS hides redundant in-body Add cloud sync & Pause all buttons via .sy-top-row (never hiding #sy-tablist)
     const syncCss = readCss('sync-lazy.css');
     expect(syncCss).toContain('body.phone-shell .sync-window .sy-top-actions [data-sy-act="open-pair-sheet"]');
     expect(syncCss).toContain('body.phone-shell .sync-window .sy-top-actions [data-sy-act="toggle-pause-all"]');
+    expect(syncCss).toContain('body.phone-shell .sync-window .sy-top-row:not(:has(');
+    expect(syncCss).not.toContain('body.phone-shell .sync-window .sy-top:not(:has(');
 
-    // 8b: Contacts Detail uses chat/message icon on sms: button and hides 5th orphan .ct-more-menu on phone
+    // 8b: Contacts Detail uses chat/message icon on sms: button, hides 5th orphan .ct-more-menu, and exposes Photos/Copy/Move/Delete in Detail sheet
     api.get.mockResolvedValue({
-      books: [{ id: 'personal', label: 'Mine', can_edit: true, count: 1 }],
+      photo_people: true,
+      books: [
+        { id: 'contacts', label: 'My contacts', can_edit: true, count: 1 },
+        { id: 'household', label: 'Household', can_edit: true, count: 1 },
+      ],
       contacts: [
         {
           uid: 'c1',
-          book: 'personal',
+          book: 'contacts',
           fn: 'Elena Cruz',
+          photos_person: 'elena',
           phones: [{ value: '+15550199', type: 'cell' }],
           emails: [{ value: 'elena@example.com', type: 'home' }],
+          groups: [],
+        },
+        {
+          uid: 'c2',
+          book: 'household',
+          fn: 'Marco Cruz',
+          phones: [{ value: '+15550188', type: 'cell' }],
+          emails: [],
           groups: [],
         },
       ],
     });
     await openContactsApp();
     const ctWin = document.getElementById(CONTACTS_WIN);
-    /** @type {HTMLElement | null} */ (ctWin?.querySelector('[data-ct-uid="c1"]'))?.click();
+    const ctRows = /** @type {NodeListOf<HTMLElement>} */ (ctWin?.querySelectorAll('[data-ct-select]'));
+    ctRows?.[0]?.click();
     const smsBtn = ctWin?.querySelector('.ct-detail-actions a[href^="sms:"]');
     expect(smsBtn).not.toBeNull();
     // Message bubble path, NOT the mail envelope polyline
     expect(smsBtn?.innerHTML).toContain('M21 15a2 2 0 0 1-2 2H7l-4 4V5');
     expect(smsBtn?.innerHTML).not.toContain('22 6 12 13 2 6');
+    const ctDetailHdr = hdrCalls.at(-1);
+    ctDetailHdr.actions.find((a) => a.id === 'ct-detail-more')?.onClick();
+    await flush();
+    const ctItems = sheetCalls.at(-1)?.items || [];
+    expect(ctItems.map((i) => i.id)).toEqual(
+      expect.arrayContaining(['ct-fav', 'ct-photos', 'ct-export-one', 'ct-copy-other', 'ct-move-other', 'ct-delete'])
+    );
+    const actHits = [];
+    for (const [id, act] of [
+      ['ct-photos', 'open-photos-person'],
+      ['ct-copy-other', 'copy-other-book'],
+      ['ct-move-other', 'move-other-book'],
+      ['ct-delete', 'delete'],
+    ]) {
+      ctWin?.querySelector(`.ct-detail-actions [data-ct-act="${act}"]`)?.addEventListener(
+        'click',
+        (e) => {
+          e.stopImmediatePropagation();
+          actHits.push(act);
+        },
+        { once: true }
+      );
+      ctItems.find((i) => i.id === id)?.onClick();
+    }
+    expect(actHits).toEqual(['open-photos-person', 'copy-other-book', 'move-other-book', 'delete']);
+    // Also exercise household -> My contacts labels branch
+    ctWin?.querySelectorAll('[data-ct-select]')?.[1]?.click();
+    hdrCalls
+      .at(-1)
+      .actions.find((a) => a.id === 'ct-detail-more')
+      ?.onClick();
+    await flush();
+    const hhItems = sheetCalls.at(-1)?.items || [];
+    expect(hhItems.find((i) => i.id === 'ct-copy-other')?.label).toContain('My contacts');
+    expect(hhItems.find((i) => i.id === 'ct-move-other')?.label).toContain('My contacts');
     const ctCss = readCss('contacts-lazy.css');
     expect(ctCss).toContain('body.phone-shell .ct-detail-actions .ct-more-menu');
     closeContactsApp();
@@ -393,12 +444,25 @@ describe('Mobile 2.0 Live Visual Polish (PR #452)', () => {
     pprHdr.onTitleClick();
     await flush();
     const items = sheetCalls.at(-1)?.items || [];
+    const allPapers = items.find((i) => i.id === 'ppr-all');
+    const sidebarOpen = items.find((i) => i.id === 'ppr-sidebar-open');
     const toggleView = items.find((i) => i.id === 'ppr-toggle-view');
     const exportCsv = items.find((i) => i.id === 'ppr-export-csv');
     const askKib = items.find((i) => i.id === 'ppr-ask-kib');
+    expect(allPapers).toBeTruthy();
+    expect(sidebarOpen).toBeTruthy();
     expect(toggleView).toBeTruthy();
     expect(exportCsv).toBeTruthy();
     expect(askKib).toBeTruthy();
+
+    // Exercise All papers and Folders & views sidebar (scopes + saved views)
+    allPapers.onClick();
+    await flush();
+    expect(hdrCalls.at(-1)?.title).toBe('All papers');
+    sidebarOpen.onClick();
+    expect(pprWin?.classList.contains('is-sidebar-open')).toBe(true);
+    expect(/** @type {any} */ (pprWin)?.pageBack()).toBe(true);
+    expect(pprWin?.classList.contains('is-sidebar-open')).toBe(false);
 
     // Exercise view toggle -> switches to grid, then back to list
     toggleView.onClick();

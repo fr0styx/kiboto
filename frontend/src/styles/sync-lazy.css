@@ -1702,7 +1702,7 @@ body.phone-shell .sync-window .sy-top-actions [data-sy-act="open-pair-sheet"],
 body.phone-shell .sync-window .sy-top-actions [data-sy-act="toggle-pause-all"] {
   display: none;
 }
-body.phone-shell .sync-window .sy-top:not(:has(.sy-top-actions > button:not([data-sy-act="open-pair-sheet"]):not([data-sy-act="toggle-pause-all"]):not(.sy-wide-only))) {
+body.phone-shell .sync-window .sy-top-row:not(:has(.sy-top-actions > button:not([data-sy-act="open-pair-sheet"]):not([data-sy-act="toggle-pause-all"]):not(.sy-wide-only))) {
   display: none;
 }
 body.phone-shell .sync-window .sy-top {
