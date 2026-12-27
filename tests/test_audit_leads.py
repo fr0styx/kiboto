@@ -146,13 +146,14 @@ def test_ci_jobs_get_least_privilege():
         "frontend-tests",
         "frontend",
         "frontend-checks",
-        "e2e-integration",
         "still-latest",
     ):
         assert "permissions" not in jobs[name], name
     for name in ("lint", "lint-and-test", "frontend-tests", "frontend", "frontend-checks", "e2e-integration"):
         checkouts = [s for s in jobs[name]["steps"] if str(s.get("uses", "")).startswith("actions/checkout")]
         assert checkouts and all(s.get("with", {}).get("persist-credentials") is False for s in checkouts), name
+    # the browser jobs start with the run and read when its own frontend build is ready
+    assert jobs["e2e-integration"]["permissions"] == {"contents": "read", "actions": "read"}
     # only the build pushes (by digest) and only publish signs; the checks only read the image
     assert jobs["build-image"]["permissions"] == {"contents": "read", "packages": "write"}
     for name in ("check-image", "smoke-arm64"):
