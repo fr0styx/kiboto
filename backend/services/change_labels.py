@@ -191,6 +191,7 @@ LABELS: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", "/api/backup/app-restore/{app}"): ("app_restore", "Restored an app from a backup"),
     ("POST", "/api/system/reboot"): ("reboot", "Restarted this Kiboto"),
     ("POST", "/api/system/shutdown"): ("shutdown", "Shut down this Kiboto"),
+    ("POST", "/api/system/restart-kiboto"): ("restart_kiboto", "Restarted Kiboto, not the machine"),
     ("POST", "/api/system/updates/apply"): ("update", "Updated Kiboto"),
     ("POST", "/api/system/updates/revert"): ("update_revert", "Went back to the previous Kiboto"),
     ("POST", "/api/system/restore/apply"): ("restore_settings", "Restored settings from a backup"),

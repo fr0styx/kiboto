@@ -6,11 +6,12 @@ with persistent user bay slot mapping and Motherboard NVMe twin layout.
 
 import json
 import os
+from collections.abc import Callable
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
-from backend.config import DATA_DIR, HOST_DEV, HOST_SYS, logger
+from backend.config import DATA_DIR, HOST_SYS, logger
 from backend.fsutil import atomic_write_json
 from backend.hardware.hal import DiskDiscoveryHAL, PhysicalDiskRecord
 from backend.ignored_errors import ignored
@@ -29,6 +30,95 @@ class ChassisBayMapRequest(BaseModel):
     profile: str = Field(default="auto", pattern=r"^(auto|compact_dual|tower_desktop|rackmount_backplane|custom)$")
     total_bays: int | None = Field(default=None, ge=1, le=48)
     mappings: list[BaySlotMapping] = Field(default_factory=list)
+
+
+def _model_names(board: str) -> Callable[[str, str], bool]:
+    """Whether a field of the board names a Zettlab model. A bare "d4" is also how board makers write
+    DDR4 ("B660M-A D4"): without the brand it counts only when it is the whole field. A "d8u" counts as
+    a word of its own ("ROMED8U-2T" is a mainboard)."""
+    from backend.hardware.storage import says_model
+
+    branded = any(k in board for k in ("zettlab", "zettos", "zettbox"))
+    return lambda field, model: (
+        says_model(field, branded, model)
+        if model.endswith("u")
+        else field.strip() == model or (branded and model in field)
+    )
+
+
+def _is_zettlab(product: str, board: str, sku: str, family: str, vendor: str, dt_text: str) -> bool:
+    """Whether the board's own fields (in lower case) or its device tree say this is a Zettlab."""
+    dmi = f"{product} {board} {sku} {family} {vendor}"
+    names = _model_names(dmi)
+    return (
+        any(k in f"{dmi} {dt_text}" for k in ("zettlab", "zettos", "zettbox", "wy110", "wy120", "wy140"))
+        or any(k in dmi for k in ("d4 ultra", "d4 pro", "d6 ultra", "d6 pro", "d8 ultra"))
+        or any(names(field, model) for field in (product, board, sku) for model in ("d4", "d6", "d4u", "d6u", "d8u"))
+        or (any(k in dt_text for k in ("rk3588", "rockchip")) and any(k in dt_text for k in ("d4", "d6", "d8")))
+    )
+
+
+_PROFILES = ("compact_dual", "tower_desktop", "rackmount_backplane", "custom")
+_CASES = {
+    "compact_dual": "COMPACT DUAL",
+    "tower_desktop": "DESKTOP TOWER",
+    "rackmount_backplane": "ENTERPRISE RACK",
+}
+_KNOWN_BAYS = {"ZETTLAB D4": 4, "ZETTLAB D6": 6, "ZETTLAB D6U": 6, "ZETTLAB D8U": 8}
+
+
+def _layout(configured: str, chassis_model: str | None, drives: int) -> tuple[str, int]:
+    """(profile, number of bays) where nobody set the number: a known machine's own, else by its drives.
+    A PC without a known name has room for four at least."""
+    known = _KNOWN_BAYS.get(chassis_model or "")
+    if configured in _PROFILES:
+        profile = configured
+    elif known or (drives <= 2 and not chassis_model) or 2 < drives <= 6:
+        profile = "tower_desktop"
+    else:
+        profile = "compact_dual" if drives <= 2 else "rackmount_backplane"
+    if known:
+        return profile, known
+    sizes = {"compact_dual": (2,), "tower_desktop": (4, 6)}.get(profile, (8, 12, 24))
+    return profile, next((n for n in sizes if drives <= n), drives)
+
+
+def _highest_slot_in_use(mappings: list[dict[str, Any]], drives: list[PhysicalDiskRecord]) -> int:
+    """The highest bay someone put a drive in that is there now: never fewer bays than that are shown,
+    or the drive would be missing from the picture."""
+    there = {i for r in drives for i in (r.canonical_id, r.dev_name, r.serial) if i and i != "Unknown"}
+    return max((m.get("slot_index") or 0 for m in mappings if m.get("canonical_id") in there), default=0)
+
+
+def _other_maker(product: str, board: str, vendor: str) -> str | None:
+    """The name of a machine of the other makers Kiboto knows, from what its board says."""
+    prod, text, maker = product.lower(), f"{product} {board}".lower(), vendor.lower()
+    if "wtr" in prod or "aoostar" in maker:
+        return f"AOOSTAR WTR ({product})" if product else "AOOSTAR WTR"
+    if "ugreen" in maker or any(k in text for k in ("dxp", "ugreen")):
+        return f"UGREEN DXP ({product.upper()})" if product else "UGREEN DXP"
+    if "minisforum" in maker or any(k in text for k in ("ms-01", "ms-a1", "minisforum")):
+        return f"MINISFORUM ({product.upper()})" if product else "MINISFORUM NAS"
+    return None
+
+
+def machine_names() -> dict[str, Any]:
+    """What the pages and reports call this machine: its slug, its name, and whether that name is a
+    known model. The slug alone does not say so: it has no word for another maker's machine, and an
+    Aoostar shares the D4's."""
+    from backend.hardware.storage import detect_chassis_model, get_chassis_friendly_name
+
+    slug = detect_chassis_model()
+    maker = _other_maker(
+        ChassisEngine._read_dmi_product_name(),
+        ChassisEngine._read_dmi_field("board_name"),
+        ChassisEngine._read_dmi_sys_vendor(),
+    )
+    return {
+        "chassis": slug,
+        "chassis_label": maker or get_chassis_friendly_name(slug),
+        "chassis_known": bool(maker) or slug != "generic",
+    }
 
 
 class ChassisEngine:
@@ -89,27 +179,7 @@ class ChassisEngine:
         dmi_combined = f"{product} {board} {sku} {family} {vendor} {dt_text}"
 
         # Check for known custom hardware brands / models
-        is_zettlabs = bool(
-            "zettlab" in vendor
-            or "zettos" in family
-            or "zettlab" in dt_text
-            or "zettos" in dt_text
-            or any(
-                k in dmi_combined
-                for k in (
-                    "wy110",
-                    "wy120",
-                    "wy140",
-                    "d4",
-                    "d6",
-                    "d6u",
-                    "d6 ultra",
-                    "d8u",
-                    "d8 ultra",
-                    "zettbox",
-                )
-            )
-        )
+        is_zettlabs = _is_zettlab(product, board, sku, family, vendor, dt_text)
         if not is_zettlabs:
             try:
                 from backend.hardware.unraid import read_unraid_status
@@ -144,15 +214,8 @@ class ChassisEngine:
         led_port = find_led_port()
         has_mcu = bool(led_port is not None)
 
-        # Physical COPY button
-        # On Zettlab appliances it's mapped to MMIO /dev/mem
-        has_copy_button = bool(
-            is_custom_appliance
-            or (
-                (os.path.exists("/dev/mem") or os.path.exists(os.path.join(HOST_DEV, "mem")) or _hw_helper_up())
-                and ("zettlab" in vendor or any(k in product for k in ("d4", "d6", "d6u", "d8u")))
-            )
-        )
+        # Physical COPY button: on Zettlab appliances it's mapped to MMIO /dev/mem
+        has_copy_button = is_custom_appliance
 
         has_sd_slot = cls._detect_sd_slot(is_custom_appliance)
 
@@ -281,12 +344,11 @@ class ChassisEngine:
         user_mappings: list[dict[str, Any]] = cfg.get("mappings", [])
 
         # 1. Determine Friendly Chassis Model Label & Hardware Brand
-        dmi_prod = cls._read_dmi_product_name().lower()
+        raw_prod = cls._read_dmi_product_name()
+        dmi_prod = raw_prod.lower()
         dmi_board = cls._read_dmi_field("board_name").lower()
         dmi_sku = cls._read_dmi_field("product_sku").lower()
         vendor_lower = cls._read_dmi_sys_vendor().lower()
-
-        raw_prod = cls._read_dmi_product_name()
 
         dt_model = ""
         try:
@@ -296,18 +358,20 @@ class ChassisEngine:
         except Exception:
             ignored("backend.hardware.chassis.ChassisEngine.get_chassis_status")
 
+        names = _model_names(f"{vendor_lower} {dmi_prod} {dmi_board}")
         # Check explicit product name first, then fallback to board/sku/dt
         if (
-            "d4" in dmi_prod
+            names(dmi_prod, "d4")
             or "wy110" in dmi_prod
             or "wy110" in dt_model
             or ("d4" in dt_model and any(k in dt_model for k in ("zettlab", "rk3588", "rockchip", "zettos")))
-            or any(k in dmi_prod for k in ("d4u", "d4 ultra", "d4 pro"))
+            or names(dmi_prod, "d4u")
+            or any(k in dmi_prod for k in ("d4 ultra", "d4 pro"))
         ):
             chassis_model = "ZETTLAB D4"
             friendly_label = "Zettlab D4 (4-Bay)"
         elif (
-            "d8u" in dmi_prod
+            names(dmi_prod, "d8u")
             or "d8 ultra" in dmi_prod
             or "wy140" in dmi_prod
             or "wy140" in dt_model
@@ -319,11 +383,12 @@ class ChassisEngine:
             chassis_model = "ZETTLAB D8U"
             friendly_label = "Zettlab D8 Ultra (8-Bay)"
         elif (
-            "d6" in dmi_prod
+            names(dmi_prod, "d6")
             or "wy120" in dmi_prod
             or "wy120" in dt_model
             or ("d6" in dt_model and any(k in dt_model for k in ("zettlab", "rk3588", "rockchip", "zettos")))
-            or any(k in dmi_prod for k in ("d6u", "d6 ultra", "d6 pro"))
+            or names(dmi_prod, "d6u")
+            or any(k in dmi_prod for k in ("d6 ultra", "d6 pro"))
         ):
             is_d8u = len(hdds) > 6
             if not is_d8u:
@@ -343,13 +408,13 @@ class ChassisEngine:
             else:
                 chassis_model = "ZETTLAB D6"
                 friendly_label = "Zettlab D6 Ultra (6-Bay)"
-        elif "wy110" in dmi_board or "wy110" in dmi_sku or "d4" in dmi_board or "d4" in dmi_sku:
+        elif "wy110" in dmi_board or "wy110" in dmi_sku or names(dmi_board, "d4") or names(dmi_sku, "d4"):
             chassis_model = "ZETTLAB D4"
             friendly_label = "Zettlab D4 (4-Bay)"
-        elif "wy140" in dmi_board or "wy140" in dmi_sku or "d8u" in dmi_board or "d8u" in dmi_sku:
+        elif "wy140" in dmi_board or "wy140" in dmi_sku or names(dmi_board, "d8u") or names(dmi_sku, "d8u"):
             chassis_model = "ZETTLAB D8U"
             friendly_label = "Zettlab D8 Ultra (8-Bay)"
-        elif "wy120" in dmi_board or "wy120" in dmi_sku or "d6" in dmi_board or "d6" in dmi_sku:
+        elif "wy120" in dmi_board or "wy120" in dmi_sku or names(dmi_board, "d6") or names(dmi_sku, "d6"):
             is_d8u = len(hdds) > 6
             if not is_d8u:
                 try:
@@ -368,20 +433,8 @@ class ChassisEngine:
             else:
                 chassis_model = "ZETTLAB D6"
                 friendly_label = "Zettlab D6 Ultra (6-Bay)"
-        elif "wtr" in dmi_prod or "aoostar" in vendor_lower:
-            chassis_model = f"AOOSTAR WTR ({raw_prod})" if raw_prod else "AOOSTAR WTR"
-            friendly_label = chassis_model
-        elif "ugreen" in vendor_lower or any(k in f"{dmi_prod} {dmi_board}" for k in ("dxp", "ugreen")):
-            chassis_model = f"UGREEN DXP ({raw_prod.upper()})" if raw_prod else "UGREEN DXP"
-            friendly_label = chassis_model
-        elif "minisforum" in vendor_lower or any(
-            k in f"{dmi_prod} {dmi_board}" for k in ("ms-01", "ms-a1", "minisforum")
-        ):
-            chassis_model = f"MINISFORUM ({raw_prod.upper()})" if raw_prod else "MINISFORUM NAS"
-            friendly_label = chassis_model
         else:
-            chassis_model = None
-            friendly_label = None
+            chassis_model = friendly_label = _other_maker(raw_prod, dmi_board, vendor_lower)
 
         if not chassis_model:
             try:
@@ -401,58 +454,14 @@ class ChassisEngine:
                 ignored("backend.hardware.chassis.ChassisEngine.get_chassis_status")
 
         # 2. Determine Profile & Total Bays
-        hdd_count = len(hdds)
-        if configured_profile != "auto" and configured_profile in (
-            "compact_dual",
-            "tower_desktop",
-            "rackmount_backplane",
-            "custom",
-        ):
-            profile = configured_profile
-        else:
-            if chassis_model in (
-                "ZETTLAB D4",
-                "ZETTLAB D6",
-                "ZETTLAB D6U",
-                "ZETTLAB D8U",
-            ):
-                profile = "tower_desktop"
-            elif hdd_count <= 2:
-                profile = "compact_dual"
-            elif hdd_count <= 6:
-                profile = "tower_desktop"
-            else:
-                profile = "rackmount_backplane"
-
+        profile, total_bays = _layout(configured_profile, chassis_model, len(hdds))
         if configured_total_bays and configured_total_bays >= 1:
             total_bays = configured_total_bays
-        else:
-            if chassis_model in ("ZETTLAB D4", "d4"):
-                total_bays = 4
-            elif chassis_model in ("ZETTLAB D6", "ZETTLAB D6U", "d6", "d6u"):
-                total_bays = 6
-            elif chassis_model in ("ZETTLAB D8U", "d8u"):
-                total_bays = 8
-            elif profile == "compact_dual":
-                total_bays = max(2, hdd_count)
-            elif profile == "tower_desktop":
-                total_bays = 4 if hdd_count <= 4 else 6
-            else:
-                total_bays = 8 if hdd_count <= 8 else (12 if hdd_count <= 12 else 24)
+        total_bays = max(total_bays, _highest_slot_in_use(user_mappings, hdds))
 
-        if not chassis_model:
-            if profile == "compact_dual":
-                chassis_model = f"COMPACT DUAL ({total_bays}-BAY)"
-                friendly_label = chassis_model
-            elif profile == "tower_desktop":
-                chassis_model = f"DESKTOP TOWER ({total_bays}-BAY)"
-                friendly_label = chassis_model
-            elif profile == "rackmount_backplane":
-                chassis_model = f"ENTERPRISE RACK ({total_bays}-BAY)"
-                friendly_label = chassis_model
-            else:
-                chassis_model = f"STORAGE ENCLOSURE ({total_bays}-BAY)"
-                friendly_label = chassis_model
+        known = bool(chassis_model)  # else only general words for its kind of case, in English
+        if not known:
+            chassis_model = friendly_label = f"{_CASES.get(profile, 'STORAGE ENCLOSURE')} ({total_bays}-BAY)"
 
         # 3. Build Drive Lookup Tables
         disk_by_canonical: dict[str, PhysicalDiskRecord] = {r.canonical_id: r for r in hdds}
@@ -548,6 +557,7 @@ class ChassisEngine:
             "total_bays": total_bays,
             "chassis_model": chassis_model,
             "chassis_label": friendly_label,
+            "chassis_known": known,
             "bays": bays,
             "nvme_slots": nvme_slots,
             "available_drives": [
@@ -630,10 +640,3 @@ class ChassisEngine:
                 except Exception:
                     ignored("backend.hardware.chassis.ChassisEngine.set_ugreen_bay_led")
         return False
-
-
-def _hw_helper_up() -> bool:
-    """The hardware helper answers (SEC-24): the app may have no /dev/mem of its own then."""
-    from backend.hardware import hw_client
-
-    return hw_client.available()

@@ -52,7 +52,7 @@ export function handleSecurityAdvisorClick(checkId) {
     case 'default_password':
     case 'sec_default_password': {
       if (typeof window.openManagementWindow === 'function') {
-        window.openManagementWindow('mgmt-sec-system-group', 'mgmt-pane-security');
+        window.openManagementWindow('mgmt-sec-system-group', 'mgmt-pane-account'); // the form is on My account
       }
       setTimeout(() => {
         const pwdForm = document.getElementById('acc-pwd-form'); // opens in place (My account)

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1834 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1835 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1848,7 +1848,7 @@ request and response schemas.
 | `GET` | `/api/v1/system/machine/logins` | any of `system:view`, `system:config` | Returns active host login sessions (`who`) and recent accepted/failed SSH auth events |
 | `GET` | `/api/v1/system/machine/modules` | any of `system:view`, `system:config` | Returns loaded Linux kernel modules and hardware drivers from `/proc/modules` |
 | `GET` | `/api/v1/system/machine/mounts` | any of `system:view`, `system:config` | Returns mounted local filesystems with byte usage, inode utilization, and read-only mount alerts |
-| `GET` | `/api/v1/system/machine/ntp` | `system:config` | Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS |
+| `GET` | `/api/v1/system/machine/ntp` | `system:config` | Returns this machine's time and, on Kiboto OS, live NTP synchronization telemetry and the configured servers |
 | `PUT` | `/api/v1/system/machine/ntp` | `system:config` | Configures custom NTP time servers (or clears to system defaults) on Kiboto OS |
 | `GET` | `/api/v1/system/machine/nvidia` | `system:config` | Settings › Hardware & power › Graphics: the NVIDIA cards found, whether NVIDIA's own driver is installed and in use, whether it is being… |
 | `PUT` | `/api/v1/system/machine/nvidia` | `system:config` | Installs (on) or removes (off) NVIDIA's own driver on Kiboto OS, in a unit of its own through the host door's `packages.nvidia` (only on/… |
@@ -1927,18 +1927,19 @@ request and response schemas.
 | `PUT` | `/api/v1/system/identity` | `system:config` | Put Server Identity |
 | `POST` | `/api/v1/system/identity/detected-timezone` | `system:config` | An administrator's browser zone, used only while the server has none |
 | `GET` | `/api/v1/system/network-topology` | any of `system:view`, `system:config` | Expose complete host networking topology, physical NIC carrier states, link negotiation speeds (10GbE / 2.5GbE / 1GbE / 100M), duplex, MT… |
-| `GET` | `/api/v1/system/power-actions` | `system:view` | Whether Restart and Shut down can work here, and why not (SET-31, Power stage 4) |
+| `GET` | `/api/v1/system/power-actions` | `system:view` | Whether Restart and Shut down can work here, and why not (SET-31, Power stage 4); how many virtual machines run, which are closed first;… |
 | `POST` | `/api/v1/system/profile` | `system:config` | The Host tab's cooling mode |
 | `GET` | `/api/v1/system/protection` | `system:view` | The copies outside this NAS, for the Overview (FEAT-01) |
 | `GET` | `/api/v1/system/protection/folders` | any of `backup:read`, `backup:manage` | Backup 5: each shared folder, the copies outside this NAS that hold it, and the folders left out on purpose |
 | `PUT` | `/api/v1/system/protection/folders/left-out` | `backup:manage` | Backup 5: marks a folder as left out of backups on purpose, or takes the mark away |
 | `GET` | `/api/v1/system/protection/verdict` | `system:view` | Are your files safe? One answer for the top of Backup, with what needs a look (SET-21) |
-| `POST` | `/api/v1/system/reboot` | `system:power` | Trigger system reboot (requires system:power scope) |
+| `POST` | `/api/v1/system/reboot` | `system:power` | Restart the machine (requires system:power scope) |
 | `GET` | `/api/v1/system/redfish` | `system:config` | Whether the Redfish interface for monitoring tools answers (off by default, SET-01) |
 | `PUT` | `/api/v1/system/redfish` | `system:config` | Put Redfish Switch |
+| `POST` | `/api/v1/system/restart-kiboto` | `system:power` | Kiboto OS: restarts Kiboto and not the machine |
 | `GET` | `/api/v1/system/security-posture` | any of `system:view`, `system:config`, `users:read` | Evaluates real-time security posture across authentication, MFA, HTTPS, guest network shares, and API credential hygiene |
 | `POST` | `/api/v1/system/security-posture/fix/{fix_id}` | `system:config` | Applies one Security Advisor fix (B11): tightens a setting an upgraded install kept |
-| `POST` | `/api/v1/system/shutdown` | `system:power` | Trigger system poweroff (requires system:power scope) |
+| `POST` | `/api/v1/system/shutdown` | `system:power` | Turn the machine off (requires system:power scope) |
 | `GET` | `/api/v1/system/status-summary` | `system:view` | What needs attention, for the Overview (UX-1), as this person can act on it (NUX-5) |
 | `GET` | `/api/v1/system/sun` | signed in | Today's and tomorrow's sunrise and sunset where the NAS is, from its time zone: the look's "By sunset" mode (APP-D) |
 | `GET` | `/api/v1/system/updates` | `system:view` | Release/commit check, then a registry digest check (OPS-18) |

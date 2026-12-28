@@ -235,6 +235,8 @@ function actionUrlLabel(url) {
       return t('sechub.open_updates', 'Open Updates');
     case '#action:open-restart':
       return t('sechub.open_restart', 'Open Restart');
+    case '#action:restart-now':
+      return t('sechub.restart_now', 'Restart now');
     case '#action:open-https-guide':
       return t('sechub.open_https_guide', 'HTTPS setup guide');
     case '#tab:ransomware':
@@ -244,7 +246,22 @@ function actionUrlLabel(url) {
   }
 }
 
-function openMgmtPane(section, pane) {
+/** The restart itself for who may do it, where it works from here (asked first, as on System > Restart);
+ * else only the page, which says why not. */
+let _restartHere = false;
+const restartUrl = () => (_restartHere ? '#action:restart-now' : '#action:open-restart');
+
+async function lookAtRestart() {
+  if (!_data?.overview?.updates?.restart_needed) return;
+  const m = await import('../management/power-switch.js');
+  const can = Boolean(await m.restartHere().catch(() => null));
+  if (can === _restartHere || !isOpen()) return;
+  _restartHere = can;
+  _summaryStamp += 1;
+  renderAll();
+}
+
+function openMgmtPane(section, pane = undefined) {
   const w = /** @type {any} */ (window);
   if (typeof w.openManagementSection === 'function') {
     w.openManagementSection(section, pane);
@@ -285,18 +302,15 @@ function openActionUrl(url) {
       else openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-apps');
       return;
     }
-    case '#action:open-updates': {
-      const w = /** @type {any} */ (window);
-      if (typeof w.openSettingsPage === 'function') w.openSettingsPage('system/updates');
-      else openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-about');
+    case '#action:open-updates':
+      openMgmtPane('settings/system/updates'); // a page of its own (it was a part of About)
       return;
-    }
-    case '#action:open-restart': {
-      const w = /** @type {any} */ (window);
-      if (typeof w.openSettingsPage === 'function') w.openSettingsPage('system/restart');
-      else openMgmtPane('mgmt-sec-system', 'mgmt-pane-sys-power');
+    case '#action:open-restart':
+      openMgmtPane('settings/system/restart');
       return;
-    }
+    case '#action:restart-now':
+      void import('../management/power-switch.js').then((m) => m.askRestart());
+      return;
     case '#action:open-https-guide': {
       const w = /** @type {any} */ (window);
       if (typeof w.openHttpsGuideModal === 'function') {
@@ -595,10 +609,10 @@ function buildNeedsList() {
       icon: 'alert',
       title: t('sechub.updates_restart_title', 'Restart to finish security updates'),
       why: pkgs || t('sechub.updates_title', 'OS Security Updates'),
-      todo: t('sechub.todo_updates_restart', 'Restart Kiboto at a convenient time to activate the updated packages.'),
-      actionUrl: '#action:open-restart',
+      todo: t('sechub.todo_updates_restart', 'Restart this machine at a convenient time, so it uses the new versions.'),
+      actionUrl: restartUrl(),
       jump: '',
-      actionLabel: t('sechub.open_restart', 'Open Restart'),
+      actionLabel: actionUrlLabel(restartUrl()),
     });
   }
 
@@ -1501,6 +1515,9 @@ function renderOverviewTab() {
                     </p>
                     <p class="sechub-banner-desc">${(updates.restart_packages || []).join(', ')}</p>
                   </div>
+                  <button type="button" class="sechub-btn" data-sh-action-url="${restartUrl()}">
+                    ${actionUrlLabel(restartUrl())}
+                  </button>
                 </div>`
               : ''
           }
@@ -3051,6 +3068,7 @@ async function loadSummary(opts = null) {
     _errorMsg = '';
     if (changed) _summaryStamp += 1;
     KibotoEventBus.emit('security:badge-refresh');
+    void lookAtRestart();
   } catch (err) {
     if (seq !== _loadSeq || !isOpen()) return;
     const status = Number(/** @type {any} */ (err)?.status || 0);

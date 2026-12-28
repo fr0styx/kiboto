@@ -205,19 +205,21 @@ export function phoneBar(head, entry, root = document) {
 }
 
 /**
- * Pages that are parts of one pane (setcv-e: Backup's six pages, Security's check and Sign-in rules;
- * setcv-f: People's, Shared folders' and Network's five each):
+ * Pages that are parts of one pane (setcv-e: Backup's six pages, Security's; setcv-f: People's, Shared
+ * folders' and Network's five each) or of one section (Power: the UPS, nights, CPU mode, Graphics):
  * only the open page's part shows. The part is the one the page's entry names, or holds what it names;
- * an entry that names the whole pane opens its first part. Nothing changes for any other page.
+ * an entry that names the whole pane, or only its section, opens its first part. Nothing changes for
+ * any other page.
  * @param {Element | null} entry the open page's sidebar entry
  * @returns {HTMLElement | null} the part shown
  */
 export function showPart(entry, root = document) {
-  const id = entry?.getAttribute('data-mgmt-pane');
+  const id = entry?.getAttribute('data-mgmt-pane') || entry?.getAttribute('data-mgmt-target');
   const named = id && root.getElementById ? root.getElementById(id) : null;
   if (!named) return null;
+  const whole = named.classList.contains('mgmt-tab-pane') || named.classList.contains('mgmt-detail-card');
   const part = /** @type {HTMLElement | null} */ (
-    named.classList.contains('mgmt-tab-pane') ? named.querySelector(':scope > .set-part') : named.closest('.set-part')
+    whole ? named.querySelector(':scope > .set-part') : named.closest('.set-part')
   );
   if (!part?.parentElement) return null;
   for (const p of part.parentElement.querySelectorAll(':scope > .set-part'))
@@ -617,7 +619,11 @@ export function wireSettingsNav(root = document) {
   if (typeof MutationObserver === 'function') {
     // a page shown or hidden later (the session's rights, This machine on Kiboto OS) shows or hides its group
     new MutationObserver((records) => {
-      if (records.some((r) => /** @type {Element} */ (r.target).matches?.('[data-settings-page]'))) syncGroups(root);
+      if (!records.some((r) => /** @type {Element} */ (r.target).matches?.('[data-settings-page]'))) return;
+      syncGroups(root);
+      const cur = root.querySelector(`${ITEM}[aria-current="page"][data-settings-page]`);
+      const hub = cur?.getAttribute('data-mgmt-target') === HUB;
+      if (cur) syncPhoneSubpagePills(cur, groupOf(cur, root), hub, root); // the phone's row of pages too
     }).observe(nav, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
     if (document.body) {
       new MutationObserver(() => {

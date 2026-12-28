@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fetchAndRenderSystemAbout, setUpdateChannel, applySystemUpdate } from '../components/management.js';
+import { updateSteps } from '../components/management/system.js';
 import { api } from '../api.js';
 
 describe('System About & Software Updates Frontend Component', () => {
@@ -314,6 +315,26 @@ describe('System About & Software Updates Frontend Component', () => {
       { confirmed: true }
     );
     expect(document.getElementById('update-progress-overlay').style.display).toBe('block');
+  });
+
+  it('talks about containers only where Kiboto runs in one', async () => {
+    expect(Object.values(updateSteps(true)).join(' ')).not.toMatch(/container|image|docker|unraid/i);
+    expect(updateSteps(false).getting).toContain('container image');
+    document.getElementById('mgmt-pane-about').insertAdjacentHTML('beforeend', '<div id="update-on-host"></div>');
+    const box = document.getElementById('update-on-host');
+    let edition = 'os';
+    vi.spyOn(api, 'get').mockImplementation(async (url) => (url === '/api/system/about' ? { edition } : null));
+    vi.spyOn(api, 'post').mockReturnValue(new Promise(() => {}));
+    await fetchAndRenderSystemAbout();
+    expect(box.hidden).toBe(true);
+    await applySystemUpdate();
+    document.getElementById('confirm-toast-ok').click();
+    await vi.waitFor(() =>
+      expect(document.getElementById('update-progress-desc').textContent).toBe(updateSteps(true).getting)
+    );
+    edition = 'companion';
+    await fetchAndRenderSystemAbout();
+    expect(box.hidden).toBe(false);
   });
 
   it('handles network failure gracefully', async () => {

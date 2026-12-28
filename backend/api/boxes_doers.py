@@ -55,13 +55,17 @@ def _power(action: str) -> boxes_act.Doer:
     after the answer: refused at once when nothing here can do it."""
 
     def do(_target: str, person: dict[str, Any]) -> dict[str, Any]:
-        from backend.api.system import system_reboot, system_shutdown
+        from backend.api.system import nothing_in_the_way, system_reboot, system_shutdown
         from backend.services import host_power
 
         boxes_power.on_kiboto_os()
         able = host_power.can(action)
         if not able.get("ok"):
             raise boxes_act.Refused("on_the_box", str(able.get("why") or "")[:200])
+        try:  # what would hold the route back is said now: its own refusal comes after this answer
+            nothing_in_the_way()
+        except ApiError as e:
+            raise boxes_act.Refused("busy", str(e.detail)[:200]) from None
         boxes_power.tell("boxes_restart" if action == "reboot" else "boxes_shutdown", person)
         route = system_reboot if action == "reboot" else system_shutdown
         boxes_power.later(lambda: asyncio.run(route()))

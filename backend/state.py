@@ -253,6 +253,7 @@ class KibotoState:
         self.cached_disk_list: Any = None
         self.cached_disk_list_time = 0.0
         self.cached_chassis_model: str | None = None
+        self.chassis_generic_at: float = 0.0  # when "generic" was found (monotonic): asked again later
         self.client_preferences: Any = None
         self.event_log: list[dict[str, Any]] = []
         self.alert_active = False

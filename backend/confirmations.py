@@ -65,6 +65,8 @@ ACTIONS: dict[str, str] = {
     "offsite.restore_all": "Put every folder of backup {target} back where it was. Files that are already there stay as they are",
     "system.reboot": "Reboot the server",
     "system.shutdown": "Shut down the server",
+    "system.restart_kiboto": "Restart Kiboto, not the machine. Apps, virtual machines and shared folders keep running, except WebDAV",
+    "system.restart_kiboto_vms": "Restart Kiboto, not the machine. These virtual machines are shut down first and started again: {target}",
     "updates.apply": "Update Kiboto and restart it",
     "updates.revert": "Revert Kiboto to the previous version and its data",
     "ai.index.forget": "Delete what the AI index learned from a folder",

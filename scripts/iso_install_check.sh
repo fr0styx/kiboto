@@ -34,6 +34,13 @@
 #                 default route.) Its first start must install everything from the stick,
 #                 the native bundle (KB_ISO_BUNDLE, needed) and the image's signature (put on the stick
 #                 for this, scripts/offline_signature.sh), and every check must still pass.
+#   KB_ISO_DISK   the system disk: plain (the default, the first menu entry) or luks (the encrypted entry's
+#                 answers, on the first entry so that it starts by itself; its passphrase is typed at
+#                 each start, through the virtual keyboard)
+#   KB_ISO_UEFI=1 the machine starts with UEFI firmware (OVMF, of the Kiboto image) instead of a BIOS
+#   KB_ISO_COPIES=1 last, a copy of the system is kept as before an update, started once from its entry in
+#                 the boot menu, and left again with the next start (the choice for one start is kept on
+#                 the EFI partition, so this takes KB_ISO_UEFI=1 along)
 set -eu
 IMAGE=${1:-}
 case "$IMAGE" in *@sha256:*) ;; *) echo "usage: iso_install_check.sh <image>@sha256:<digest>" >&2; exit 2 ;; esac
@@ -75,9 +82,21 @@ if [ "${KB_ISO_OFFLINE:-0}" = 1 ]; then
   SSH="ssh -F $WORK/ssh_config ${SSH#ssh }"
 fi
 failed=0
+DISK=${KB_ISO_DISK:-plain}
+case $DISK in plain | luks) ;; *) echo "KB_ISO_DISK is plain or luks" >&2; exit 2 ;; esac
+COPIES=${KB_ISO_COPIES:-0}
+UEFI=${KB_ISO_UEFI:-$COPIES}
+if [ "$COPIES" = 1 ] && { [ "$DISK" = luks ] || [ "$UEFI" != 1 ]; }; then
+  echo "KB_ISO_COPIES needs UEFI and a disk whose boot menu starts copies (not the encrypted one: its /boot is apart)" >&2
+  exit 2
+fi
 
 say() { printf '%s\n' "$*"; }
 stage() { printf '\n== %s (%s s)\n' "$*" "$(( $(date +%s) - T0 ))"; }
+# The times for the table at the end (ADR 0027): each part's seconds, measured here
+PHASES=$WORK/phases.md
+since() { echo "$(( $(date +%s) - $1 ))"; }
+took() { printf '| %s | %s s |\n' "$1" "$2" >> "$PHASES"; }
 # a first-sign-in code may be in what the machine prints: it is never shown
 hide() { sed 's/[A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}/(code not shown)/g'; }
 end() {
@@ -93,6 +112,7 @@ end() {
 }
 trap end EXIT
 T0=$(date +%s)
+rm -f "$PHASES"
 [ -e /dev/kvm ] || { say "This machine has no /dev/kvm: a virtual machine cannot be started here."; exit 1; }
 
 stage "The install image, built as a release builds it, with this run's answers"
@@ -110,6 +130,20 @@ d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 d-i passwd/root-password-crypted password $crypted
 ANSWERS
+# the encrypted entry: a passphrase for this run, typed at each start (small letters, the same on every
+# keyboard layout, and without c and e: a round typed while the boot menu shows would open GRUB's
+# command line or its editor with them), and yes to the questions that entry leaves to the person
+PASSPHRASE=""
+if [ "$DISK" = luks ]; then
+  PASSPHRASE=$(head -c 400 /dev/urandom | LC_ALL=C tr -dc 'bdf-hj-lnopr-v' | cut -c1-16)
+  cat >> "$WORK/answers.cfg" <<ANSWERS
+d-i partman-crypto/passphrase password $PASSPHRASE
+d-i partman-crypto/passphrase-again password $PASSPHRASE
+d-i partman-auto-crypto/erase_disks boolean false
+d-i partman-lvm/confirm boolean true
+d-i partman-lvm/confirm_nooverwrite boolean true
+ANSWERS
+fi
 # a build of the main branch (not a release): the installed machine is a test machine that takes those
 if [ "${KB_ISO_MAIN:-0}" = 1 ]; then
   printf '%s\n' "d-i preseed/late_command string sh /cdrom/kiboto/late.sh; mkdir -p /target/etc/kiboto; echo KIBOTO_ACCEPT_MAIN_BUILDS=1 >> /target/etc/kiboto/kiboto.env" >> "$WORK/answers.cfg"
@@ -159,6 +193,15 @@ if [ -n "${KB_ISO_FROM:-}" ]; then
   cp -r "$from/packaging/brand" "$SRC/packaging/"
   say "  the install script and the installer's files of $KB_ISO_FROM"
 fi
+# the encrypted entry's own answer file, in the place of the one this run's answers go with
+if [ "$DISK" = luks ]; then
+  if [ "$SRC" = "$HERE" ]; then
+    SRC=$WORK/src
+    rm -rf "$SRC" && mkdir -p "$SRC"
+    cp -r "$HERE/scripts" "$HERE/packaging" "$SRC/"
+  fi
+  cp "$SRC/packaging/image/preseed-mirror-luks.cfg" "$SRC/packaging/image/preseed.cfg"
+fi
 # Debian's installer's own log goes to a second serial port (syslog.log), beside its screen: a check
 # that stops in the installer shows why, not only the last screen. The image's own first step stays;
 # the reader holds none of the installer's own channels (debconf's are 3 and up).
@@ -184,12 +227,12 @@ install_said() {
 grep -q '^FIRST_START="' "$SRC/packaging/install.sh" || POOL=0
 # the build's own lines shown: what Debian's packages on the image come to, the sizes, the image built
 SHOWN="^(Debian's packages on the install image|size: |built )"
-if command -v xorriso >/dev/null && command -v gpg >/dev/null; then
+if command -v xorriso >/dev/null && command -v gpg >/dev/null && command -v cpio >/dev/null; then
   build "$WORK" "$SRC" | grep -E "$SHOWN" || true
 else
   docker run --rm -v "$SRC":/src:ro -v "$WORK":/work -e IMAGE="$IMAGE" -e KIBOTO_OFFLINE_DIR=/work/offline -e KIBOTO_OFFLINE_POOL="$POOL" \
     -e KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" -e KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" debian:13 sh -c "
-    apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends xorriso gnupg curl ca-certificates dirmngr >/dev/null
+    apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends xorriso cpio gnupg curl ca-certificates dirmngr >/dev/null
     KIBOTO_ROOT_KEYS=/work/id_ed25519.pub KIBOTO_EXTRA_PRESEED=/work/answers.cfg KIBOTO_EXTRA_ARGS='console=ttyS0,115200' \
       sh /src/scripts/build_release_image.sh \"\$IMAGE\" /work/kiboto.iso" | grep -E "$SHOWN" || true
 fi
@@ -197,15 +240,51 @@ fi
 
 docker pull -q "$IMAGE" >/dev/null
 VM_NET="--network host"
+# the encrypted disk's virtual keyboard (QEMU's monitor, in the work folder); the UEFI firmware
+MORE=""
+[ "$DISK" != luks ] || MORE="-monitor unix:/vm/monitor.sock,server,nowait"
+if [ "$UEFI" = 1 ]; then
+  MORE="$MORE -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/vm/vars.fd"
+fi
 vm() {  # vm <qemu args...>: the machine, with the QEMU of the Kiboto image (in the container's network: VM_NET)
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   # shellcheck disable=SC2086
   docker run -d --name "$NAME" --no-healthcheck $VM_NET --device /dev/kvm -v "$WORK":/vm --entrypoint sh "$IMAGE" -c "
     exec qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 4096 -display none \
-      -drive file=/vm/disk.qcow2,if=virtio,format=qcow2,cache=unsafe $*" >/dev/null
+      -drive file=/vm/disk.qcow2,if=virtio,format=qcow2,cache=unsafe $MORE $*" >/dev/null
+}
+# The passphrase, typed until the machine answers over SSH: the start-up screen that asks for it says
+# nothing on the serial line, so it is typed again every fifteen seconds (what is typed before the
+# question is there is wiped first: Ctrl+U). Runs beside the wait for SSH, and ends with it.
+# $1: before a restart, the running system's boot id: while that one still answers nothing is typed
+unlock() {
+  [ "$DISK" = luks ] || return 0
+  cat > "$WORK/type.py" <<'TYPE'
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX)
+s.connect("/vm/monitor.sock")
+for k in ["ctrl-u", *sys.stdin.read().strip(), "ret"]:
+    s.sendall(f"sendkey {k}\n".encode())
+    time.sleep(0.12)
+TYPE
+  (
+    n=0
+    while [ "$n" -lt 24 ]; do
+      n=$((n + 1))
+      sleep 15
+      if now=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null) && [ -n "$now" ]; then
+        if [ "$now" = "${1:-}" ]; then continue; fi
+        exit 0
+      fi
+      printf '%s' "$PASSPHRASE" | docker exec -i "$NAME" python3 /vm/type.py 2>/dev/null || true
+    done
+  ) </dev/null >/dev/null 2>&1 &
 }
 
+took "The install image, built" "$(since "$T0")"
+if [ "$UEFI" = 1 ]; then docker run --rm -v "$WORK":/vm --entrypoint cp "$IMAGE" /usr/share/OVMF/OVMF_VARS_4M.fd /vm/vars.fd; fi
 stage "Debian's installer, with no questions"
+T1=$(date +%s)
 docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" create -q -f qcow2 /vm/disk.qcow2 24G
 vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
 i=0
@@ -221,12 +300,15 @@ done
 grep -q "Installation complete\|Requesting system reboot\|reboot: Restarting system" "$WORK/install.log" \
   || { say "FAILED: the installer stopped before it finished. Its screen said last:"; installer_log; exit 1; }
 say "  installed in $(( $(date +%s) - T0 )) s"
+took "**Debian's installer, to its restart**" "$(since "$T1")"
 
 # without the network from here on (KB_ISO_OFFLINE): the container has none, so nothing the machine
 # sends gets beyond QEMU's own router and name server; SSH comes in through the relay
 if [ "$OFFLINE_RUN" = 1 ]; then VM_NET="--network none"; fi
 stage "The machine starts from its disk and installs Kiboto$( [ "$OFFLINE_RUN" = 1 ] && echo ", without the network" )"
+T1=$(date +%s)
 vm "-serial file:/vm/console.log -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:22 -device virtio-net-pci,netdev=n0"
+unlock
 i=0
 until $SSH true 2>/dev/null; do
   i=$((i + 1))
@@ -237,23 +319,25 @@ done
 i=0
 until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -q '"status": *"ok"'; do
   i=$((i + 1))
-  if [ "$i" -gt 480 ]; then  # forty minutes
+  if [ "$i" -gt 2400 ]; then  # forty minutes
     say "FAILED: Kiboto did not answer within forty minutes of the first start. What the machine logged:"
     $SSH "journalctl -u kiboto-firstboot -u kiboto -u kiboto-door -n 40 --no-pager | cut -c1-220" | hide || true
     install_said
     exit 1
   fi
-  sleep 5
+  sleep 1  # often: the moment the page first answers is one of the times below
 done
+took "**First start, to the page's first answer**" "$(since "$T1")"
 
 # /api/health answers before the first start has finished: the network still moves to networkd
 # after it. What is checked below is the machine once that setup is over.
 i=0
 until [ "$($SSH 'systemctl show -p ActiveState --value kiboto-firstboot' 2>/dev/null)" = inactive ]; do
   i=$((i + 1))
-  [ "$i" -gt 120 ] && { say "FAILED: the first start's setup was still running ten minutes after Kiboto answered."; exit 1; }
-  sleep 5
+  [ "$i" -gt 300 ] && { say "FAILED: the first start's setup was still running ten minutes after Kiboto answered."; exit 1; }
+  sleep 2
 done
+took "**First start, to setup finished**" "$(since "$T1")"
 
 check() {
   what=$1; shift
@@ -309,14 +393,28 @@ if [ "$POOL" = 1 ]; then
     check "Debian's packages for Kiboto came from the stick (path: stick)" "grep -q 'packages: [1-9][0-9]* from the install medium' /var/log/kiboto-install.log"
   fi
 fi
+# Kiboto's code is prepared when it is put in place, so no start does it again (prepared_code.py); a
+# release from before that has no such file
+if $SSH "test -f /opt/kiboto/current/backend/services/prepared_code.py" 2>/dev/null; then
+  check "Kiboto's code was prepared when it was put in place" "cd /opt/kiboto/current && test -f backend/__pycache__/.prepared && test -f venv/.prepared && test \$(find backend -name '*.pyc' | wc -l) -ge \$(find backend -name '*.py' | wc -l)"
+fi
 check "update-initramfs is Debian's again and builds on its own" "grep -qx update_initramfs=yes /etc/initramfs-tools/update-initramfs.conf && test ! -e /etc/kiboto/initramfs-later && test ! -e /usr/sbin/update-initramfs.kiboto-real && ! grep -q kiboto /usr/sbin/update-initramfs"
+
+if [ "$DISK" = luks ]; then
+  check "the system disk is encrypted: / is on LUKS" "lsblk -nrso TYPE \"\$(findmnt -nvo SOURCE / | sed 's/\[.*//')\" | grep -qx crypt"
+fi
 
 # The network moved from ifupdown to networkd at the first start; the next start is the first one
 # on networkd alone. A broken .network or .link file cut every install-image machine off there.
 stage "The same after a restart"
 boot_before=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null || true)
+# where the time went, from the machine's own logs, read before it restarts
+$SSH "cat /var/log/installer/syslog" 2>/dev/null | grep -v passw > "$WORK/installer-syslog.log" || true
+$SSH "journalctl -u kiboto-firstboot -b -o short-unix --no-pager" 2>/dev/null | hide > "$WORK/firstboot.log" || true
+T1=$(date +%s)
 $SSH "systemctl reboot" >/dev/null 2>&1 || true
 ssh_close
+unlock "$boot_before"
 if [ -n "$boot_before" ]; then
   _w=0
   until boot_now=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null) && [ -n "$boot_now" ] && [ "$boot_now" != "$boot_before" ]; do
@@ -336,9 +434,44 @@ until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -
   fi
   sleep 2
 done
+took "**A restart, to the page's first answer**" "$(since "$T1")"
 check "after a restart: Kiboto and its root service are running" "systemctl is-active -q kiboto kiboto-door"
 check "after a restart: systemd-networkd manages the network port" "iface=\$(ip -4 route show default | sed -n \"s/.* dev \\([^ ]*\\).*/\\1/p\" | head -1); networkctl list --no-legend \"\$iface\" | grep -q configured"
 check "after a restart: no service of the machine has failed" "test -z \"\$(systemctl --failed --no-legend --plain)\" || { systemctl --failed --no-legend --plain; false; }"
+
+if [ "${KB_ISO_COPIES:-0}" = 1 ]; then
+  stage "A copy of the system, started once from the boot menu"
+  # as root's update step keeps one (backend/services/boot_environments.py), then the page's "Start from
+  # this copy once"; a file written after the copy tells the two systems apart
+  envs() { $SSH "cd /opt/kiboto/current && DATA_DIR=/var/lib/kiboto ./venv/bin/python -c 'from backend.services import boot_environments as b; $1'" 2>&1; }
+  again() {  # a restart, until the machine is up again with Kiboto healthy
+    was=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null || true)
+    $SSH "systemctl reboot" >/dev/null 2>&1 || true
+    ssh_close
+    n=0
+    until now=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null) && [ -n "$now" ] && [ "$now" != "$was" ] \
+      && $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -q '"status": *"ok"'; do
+      n=$((n + 1))
+      [ "$n" -gt 180 ] && return 1
+      sleep 2
+    done
+  }
+  copy=$(envs 'r = b.before_update("check", "/var/lib/kiboto"); print(r.get("name") or r)' | tail -1)
+  say "  the copy: $copy"
+  $SSH "touch /root/after-the-copy" || true
+  check "a copy of the system was kept, and the boot menu lists it" "btrfs subvolume list / | grep -q ' path $copy\$' && grep -q 'kiboto-be-$copy' /boot/grub/grub.cfg"
+  check "the next start can be from that copy" "cd /opt/kiboto/current && DATA_DIR=/var/lib/kiboto ./venv/bin/python -c 'from backend.services.boot_environments import start_once; start_once(\"$copy\", data_dir=\"/var/lib/kiboto\")'"
+  again || true
+  check "the machine started from the copy, as the system was then, with Kiboto healthy" "test \"\$(findmnt -no FSROOT /)\" = '/$copy' && test ! -e /root/after-the-copy && curl -fs -m 10 http://127.0.0.1:8082/api/health | grep -q '\"status\": *\"ok\"'"
+  again || true
+  check "the start after that is the usual system again, with Kiboto healthy" "test \"\$(findmnt -no FSROOT /)\" = /@rootfs && test -e /root/after-the-copy && curl -fs -m 10 http://127.0.0.1:8082/api/health | grep -q '\"status\": *\"ok\"'"
+fi
+
+stage "Where the time went"
+printf '\n| Part | Time |\n|---|---|\n'
+cat "$PHASES"
+sh "$HERE/scripts/install_phases.sh" "$WORK/installer-syslog.log" "$WORK/firstboot.log" \
+  || say "(the machine's own logs could not be read for the parts)"
 
 stage "Result"
 if [ "$failed" != 0 ]; then

@@ -185,11 +185,13 @@ export const PARTS = {
   phrules: ['src/components/photos-app/rules.js'],
   // what each place in Add a desktop shortcut is for (later-shortcuts): loaded when the dialog first opens
   dskdesc: ['src/components/desktop-shortcut-words.js'],
+  // the full-screen page while Kiboto restarts or turns off: its words must be here before Kiboto goes away
+  restartpage: ['src/components/restart-page.js'],
   // first-run setup wizard (loaded on demand from setup-wizard-gate.js)
   setup: ['src/components/setup-wizard.js', 'src/windows/setup-wizard.html'],
   // management / settings cards and dialogs shared across windows or loaded lazily
   mgmtha: ['src/components/management/ha-card.js'],
-  bootenv: ['src/components/management/boot-envs-dialog.js'],
+  bootenv: ['src/components/management/boot-copies.js'],
   kibset: ['src/components/kib-settings.js'],
   desksync: ['src/components/desktop-sync.js'],
   mediapool: ['src/components/media-pools.js'],

@@ -25,6 +25,7 @@ import {
 } from './desktop-theme.js';
 import { formatFixed } from '../format.js';
 import { addLateIcons } from '../icons/late-icons.js';
+import { upsReading } from '../ups-reading.js';
 
 addLateIcons(); // the cache and system drives' icon is not in the first load (budgetmv)
 
@@ -418,25 +419,23 @@ export function updateRowTelemetryBadges(s) {
     });
 }
 
+const CASES = ['d4', 'd6u', 'd8u']; // the pictures there are, img/chassis-<name>.webp
+
 export function updateChassisImageForTheme() {
   const chassisImg = /** @type {HTMLImageElement} */ ($('chassis-hero-img'));
   if (!chassisImg) return;
 
-  const modelMap = {
-    'd4': 'img/chassis-d4.webp',
-    'd8u': 'img/chassis-d8u.webp',
-    'd6u': 'img/chassis-d6u.webp',
-  };
-  const chassis = state.latestStats && state.latestStats.chassis ? state.latestStats.chassis : 'd6u';
-  chassisImg.src = modelMap[chassis] || 'img/chassis-d6u.webp';
-  const label =
-    state.latestStats && state.latestStats.chassis_label
-      ? state.latestStats.chassis_label
-      : chassis === 'd4'
-        ? 'Zettlab D4 (4-Bay)'
-        : chassis === 'd8u'
-          ? 'Zettlab D8 Ultra (8-Bay)'
-          : 'Zettlab D6 Ultra (6-Bay)';
+  const { chassis, chassis_label: name, chassis_known: known, drive_bays: plan } = state.latestStats || {};
+  if (!chassis) return; // the first numbers are not here yet: no name and no other picture
+  // a machine without a picture of its own gets the case with as many bays as it has, once they are known
+  const bays = plan?.bays?.length;
+  const picture = CASES.includes(chassis) ? chassis : bays && (bays <= 4 ? 'd4' : bays <= 6 ? 'd6u' : 'd8u');
+  if (picture) {
+    const src = `img/chassis-${picture}.webp`;
+    if (chassisImg.getAttribute('src') !== src) chassisImg.src = src;
+    KibotoEventBus.emit('boot:case', picture); // the next refresh starts with it (boot-hints.js)
+  }
+  const label = (known !== false && name) || t('sysu.chassis_diy', 'Your own PC (no known model)');
   chassisImg.alt = label;
   chassisImg.title = label;
 }
@@ -872,6 +871,7 @@ export function applyStats(raw, { force = false } = {}) {
 
     if (!state.isLcdDirect) {
       updateCopyToast(s.copy_state);
+      updateChassisImageForTheme(); // the desktop's icon: also while the front screen's window is closed
     }
 
     updateUnraidTelemetry(s.unraid);
@@ -907,8 +907,6 @@ export function applyStats(raw, { force = false } = {}) {
 
     setText($('clock'), getLocalClock(state.currentTimezone, state.clockFormat));
     setText($('ip'), s.ip);
-
-    updateChassisImageForTheme();
 
     let stLvl = 'ok';
     if (s.storage) {
@@ -1122,27 +1120,34 @@ export function updateHardwareTelemetry(s) {
   const upsText = $('topbar-ups-text');
   const upsDot = $('topbar-ups-dot');
   const ups = s?.ups || {};
-  const hasUps = Boolean(
-    ups.available || ups.connected || ups.charge != null || ups.battery_charge != null || ups.battery_charge_pct != null
-  );
+  const upsState = upsReading(ups);
+  const hasUps = upsState !== 'none'; // one that cannot be read or reached needs a look: it is not hidden
 
   if (upsPill) {
     if (hasUps) {
       upsPill.classList.remove('hidden');
-      const charge = ups.battery_charge_pct ?? ups.battery_charge ?? ups.charge ?? null; // unknown is not 100 % (SET-15)
-      const cut = Boolean(ups.on_battery || (ups.status && (ups.status.includes('OB') || ups.status.includes('BATT'))));
+      const cut = upsState === 'battery';
+      const unread = !cut && upsState !== 'mains';
+      // unknown is not 100 % (SET-15), and a UPS that cannot be read has no charge to show beside that
+      const charge = unread ? null : (ups.battery_charge_pct ?? null);
       // an icon and words, not a dot's colour alone (SET-15, Power B10)
-      if (upsText) upsText.textContent = charge != null ? `${cut ? '⚡ ' : ''}${charge}%` : t('upx.short', 'UPS');
-      const said = cut
-        ? t('upx.say_cut', 'Power cut: this Kiboto runs on its battery.')
-        : t('upx.pill_mains', 'On mains power');
+      const short = unread
+        ? t('upx.no_reading', 'No reading')
+        : cut
+          ? t('wid.ups_on_batt', 'ON BATT')
+          : t('wid.ups_online', 'ONLINE');
+      if (upsText) upsText.textContent = charge != null ? `${cut ? '⚡ ' : ''}${charge}%` : short;
+      const said = {
+        battery: t('upx.say_cut', 'Power cut: this Kiboto runs on its battery.'),
+        mains: t('upx.pill_mains', 'On mains power'),
+        unreachable: t('upx.say_unreachable', 'Kiboto cannot reach your UPS. Check its cable or connection.'),
+        unreadable: t('upx.say_unreadable', 'A UPS was found, but Kiboto cannot read it.'),
+      }[upsState];
+      upsPill.removeAttribute('data-i18n-title'); // a later language pass must not write "Open Power" back
       upsPill.title = charge != null ? `${said} (${charge}%)` : said;
       upsPill.setAttribute('aria-label', upsPill.title);
       if (upsDot) {
-        const onBatt = Boolean(
-          ups.on_battery || (ups.status && (ups.status.includes('OB') || ups.status.includes('BATT')))
-        );
-        if (onBatt) {
+        if (cut || unread) {
           upsDot.style.background = 'var(--warn, #f5a623)';
           upsDot.style.boxShadow = '0 0 6px var(--warn, #f5a623)';
         } else if (charge != null && charge <= 20) {

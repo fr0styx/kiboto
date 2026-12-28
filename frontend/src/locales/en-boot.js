@@ -2,6 +2,7 @@
 export default {
   "a11y.jobs_running": "{n, plural, one {# task running} other {# tasks running}}",
   "a11y.status_items": "{n, plural, one {# thing needs attention} other {# things need attention}}",
+  "aboutph.jobs": "{n, plural, one {# background job runs} other {# background jobs run}}",
   "actlog.changed": "Changed {area} settings",
   "actlog.days": "{n, plural, one {# day} other {# days}}",
   "actlog.export_truncated": "Saved the newest {count, plural, one {# entry} other {# entries}} only. Choose fewer days to save the older ones.",
@@ -116,7 +117,6 @@ export default {
   "frigate.test_ok": "Frigate {version} answers, {n, plural, one {# camera} other {# cameras}}: {names}",
   "fs.people": "{count, plural, one {# person} other {# people}}",
   "hacp.summary_counts": "{armed, plural, one {# armed} other {# armed}} / {total, plural, one {# device} other {# devices}}",
-  "hbe.btn_label": "Copies before updates",
   "hcr.summary_counts": "{total, plural, one {# total job} other {# total jobs}} · {cron, plural, one {# crontab} other {# crontabs}} · {per, plural, one {# periodic script} other {# periodic scripts}}",
   "hdsleep.n_min": "{n, plural, one {# minute} other {# minutes}}",
   "hfd.fd_count": "{n, plural, one {# open FD} other {# open FDs}}",

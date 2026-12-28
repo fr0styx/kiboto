@@ -24,9 +24,39 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+Kiboto OS starts Kiboto sooner after a restart, an update or going back: its code is prepared once per version.
+
 Kiboto OS: the first start after an install no longer waits at the boot menu (F4 or Esc still opens it).
 
 #### Fixed
+
+A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
+
+The drive picture never leaves out a drive that was put in a higher bay.
+
+Some server mainboards with D4U, D6U or D8U in their name were taken for a Zettlab and had their fans driven; Kiboto now only reads them until fan control is turned on.
+
+The desktop's UPS widget says "No UPS" when there is none, with the way to set one up, instead of ONLINE.
+
+A UPS that is set up and does not answer is said to be out of reach, on the desktop, in the top bar, in the first setup and on Power, instead of "No UPS" or online.
+
+A plain restart no longer says "Kiboto was updated". A page shows how the restart goes and opens Kiboto again by itself, or says when it takes long or did not start.
+
+Restart and Shut down wait while Kiboto OS installs updates or system software, and ask first when a backup or other work is still running.
+
+Updates on Kiboto OS lists the waiting Debian updates by name and says in plain words what happens during an update.
+
+Settings › System › About and name fits phones and small tablets: the name, what to open next, the facts one to a line and the file for support.
+
+Settings › System › Date and time has its layout back. It shows this Kiboto's clock, whether it is in step with the internet, and the whole name of its time zone.
+
+In Settings, Graphics, CPU power mode, Night and schedules, Firewall and Remote shell (SSH) each open on their own page, on phones too.
+
+Start from before an update and CPU power mode show their content on the page instead of behind a button.
+
+On Kiboto OS the Settings menu lists CPU power mode, Remote shell, Start from before an update and Diagnostics as soon as it opens.
+
+Buttons in Dynamic DNS, Security and Drive health that lead to a Settings page open the page that holds what they name.
 
 Kiboto OS: no black box over the boot menu on the way to the start screen, and fewer stripes on a virtual machine.
 
@@ -35,6 +65,12 @@ Kiboto OS: a copy under "start from before an update" starts at once, without a 
 Kiboto OS: the machine's own screen names the right pages in Settings, and the first start says how long it takes.
 
 Kiboto OS: a start from a copy kept before an update shows the start screen and Kiboto's colours like every other start, and the notice about it fits its box.
+
+#### New
+
+Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
+
+"Restart now" stands beside every notice that needs a restart, in Settings › Updates and in Security.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
