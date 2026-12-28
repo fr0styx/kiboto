@@ -34,9 +34,17 @@
 #                 default route.) Its first start must install everything from the stick,
 #                 the native bundle (KB_ISO_BUNDLE, needed) and the image's signature (put on the stick
 #                 for this, scripts/offline_signature.sh), and every check must still pass.
+#   KB_ISO_ROOT   the folder scripts/os_image_root.sh made: the image-based install image is built from it
+#                 (scripts/build_os_image.sh, a prototype: ADR 0027 option 7) and checked in place of the
+#                 release's, with every check the same and five more: dpkg --audit with apt-get check, the
+#                 machine's own ids, the copy on the disk checked file by file, Kiboto's unpacked bundle
+#                 gone once Kiboto runs, and no file or folder open for everyone to write to
 #   KB_ISO_DISK   the system disk: plain (the default, the first menu entry) or luks (the encrypted entry's
 #                 answers, on the first entry so that it starts by itself; its passphrase is typed at
 #                 each start, through the virtual keyboard)
+#   KB_ISO_TAMPER=1 one byte of the finished system on the install image (KB_ISO_ROOT) is changed, and the
+#                 disk holds data already: the installer must refuse before it writes to the disk, which
+#                 must be the same afterwards, byte for byte. Nothing else is checked then.
 #   KB_ISO_UEFI=1 the machine starts with UEFI firmware (OVMF, of the Kiboto image) instead of a BIOS
 #   KB_ISO_COPIES=1 last, a copy of the system is kept as before an update, started once from its entry in
 #                 the boot menu, and left again with the next start (the choice for one start is kept on
@@ -84,12 +92,15 @@ fi
 failed=0
 DISK=${KB_ISO_DISK:-plain}
 case $DISK in plain | luks) ;; *) echo "KB_ISO_DISK is plain or luks" >&2; exit 2 ;; esac
+if [ "${KB_ISO_TAMPER:-0}" = 1 ] && [ -z "${KB_ISO_ROOT:-}" ]; then echo "KB_ISO_TAMPER is for the image-based install image (KB_ISO_ROOT)" >&2; exit 2; fi
 COPIES=${KB_ISO_COPIES:-0}
 UEFI=${KB_ISO_UEFI:-$COPIES}
 if [ "$COPIES" = 1 ] && { [ "$DISK" = luks ] || [ "$UEFI" != 1 ]; }; then
   echo "KB_ISO_COPIES needs UEFI and a disk whose boot menu starts copies (not the encrypted one: its /boot is apart)" >&2
   exit 2
 fi
+BUILDER=build_release_image.sh
+if [ -n "${KB_ISO_ROOT:-}" ]; then BUILDER=build_os_image.sh; fi
 
 say() { printf '%s\n' "$*"; }
 stage() { printf '\n== %s (%s s)\n' "$*" "$(( $(date +%s) - T0 ))"; }
@@ -173,7 +184,7 @@ fi
 build() {
   KIBOTO_ROOT_KEYS="$1/id_ed25519.pub" KIBOTO_EXTRA_PRESEED="$1/answers.cfg" KIBOTO_EXTRA_ARGS="console=ttyS0,115200" \
     KIBOTO_OFFLINE_DIR="$OFFLINE" KIBOTO_OFFLINE_POOL="$POOL" KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" \
-    sh "$2/scripts/build_release_image.sh" "$IMAGE" "$1/kiboto.iso"
+    KIBOTO_OS_ROOT="${KB_ISO_ROOT:-}" sh "$2/scripts/$BUILDER" "$IMAGE" "$1/kiboto.iso"
 }
 # the release's own files on the image, with this checkout's tools to build and answer it
 SRC=$HERE
@@ -226,15 +237,17 @@ install_said() {
 # Debian's packages go on the image only with an install script that takes them (an older release's does not)
 grep -q '^FIRST_START="' "$SRC/packaging/install.sh" || POOL=0
 # the build's own lines shown: what Debian's packages on the image come to, the sizes, the image built
-SHOWN="^(Debian's packages on the install image|size: |built )"
+SHOWN="^(Debian's packages |size: |built )"
 if command -v xorriso >/dev/null && command -v gpg >/dev/null && command -v cpio >/dev/null; then
   build "$WORK" "$SRC" | grep -E "$SHOWN" || true
 else
-  docker run --rm -v "$SRC":/src:ro -v "$WORK":/work -e IMAGE="$IMAGE" -e KIBOTO_OFFLINE_DIR=/work/offline -e KIBOTO_OFFLINE_POOL="$POOL" \
+  # shellcheck disable=SC2086
+  docker run --rm -v "$SRC":/src:ro -v "$WORK":/work ${KB_ISO_ROOT:+-v "$KB_ISO_ROOT:/osroot:ro" -e KIBOTO_OS_ROOT=/osroot} -e BUILDER="$BUILDER" \
+    -e IMAGE="$IMAGE" -e KIBOTO_OFFLINE_DIR=/work/offline -e KIBOTO_OFFLINE_POOL="$POOL" \
     -e KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" -e KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" debian:13 sh -c "
     apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends xorriso cpio gnupg curl ca-certificates dirmngr >/dev/null
     KIBOTO_ROOT_KEYS=/work/id_ed25519.pub KIBOTO_EXTRA_PRESEED=/work/answers.cfg KIBOTO_EXTRA_ARGS='console=ttyS0,115200' \
-      sh /src/scripts/build_release_image.sh \"\$IMAGE\" /work/kiboto.iso" | grep -E "$SHOWN" || true
+      sh /src/scripts/\$BUILDER \"\$IMAGE\" /work/kiboto.iso" | grep -E "$SHOWN" || true
 fi
 [ -s "$WORK/kiboto.iso" ] || { say "FAILED: the install image was not built"; exit 1; }
 
@@ -283,6 +296,45 @@ TYPE
 
 took "The install image, built" "$(since "$T0")"
 if [ "$UEFI" = 1 ]; then docker run --rm -v "$WORK":/vm --entrypoint cp "$IMAGE" /usr/share/OVMF/OVMF_VARS_4M.fd /vm/vars.fd; fi
+if [ "${KB_ISO_TAMPER:-0}" = 1 ]; then
+  stage "One byte of the system on the install image changed: the installer must refuse it"
+  cat > "$WORK/tamper.py" <<'TAMPER'
+import mmap, os
+size = os.path.getsize("/root.squashfs")
+with open("/root.squashfs", "rb") as f:
+    head = f.read(4096)
+    f.seek(size // 2)
+    was = f.read(1)
+with open("/vm/kiboto.iso", "r+b") as f, mmap.mmap(f.fileno(), 0) as iso:
+    at = iso.find(head)
+    assert at > 0 and iso[at + size // 2 : at + size // 2 + 1] == was, "the system is not on the install image"
+    iso[at + size // 2] ^= 1
+# a disk with something on it: a pattern at its start, in its middle and at its end
+with open("/vm/before.raw", "wb") as f:
+    f.truncate(24 << 30)
+    for place in (0, 1 << 30, 12 << 30, (24 << 30) - (1 << 20)):
+        f.seek(place)
+        f.write(b"what a person kept on this disk " * 32768)
+TAMPER
+  docker run --rm -v "$WORK":/vm -v "$KB_ISO_ROOT/filesystem.squashfs:/root.squashfs:ro" --entrypoint python3 "$IMAGE" /vm/tamper.py
+  docker run --rm -v "$WORK":/vm --entrypoint sh "$IMAGE" -c "qemu-img convert -O qcow2 /vm/before.raw /vm/before.qcow2 && cp /vm/before.qcow2 /vm/disk.qcow2 && rm /vm/before.raw"
+  vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
+  i=0
+  until grep -q "Kiboto: refused\|kiboto: refused" "$WORK/syslog.log" 2>/dev/null; do
+    i=$((i + 1))
+    [ "$i" -gt 150 ] && { say "  FAILED  the installer did not refuse in 5 minutes"; installer_log; exit 1; }
+    sleep 2
+  done
+  sleep 60  # it must stay there, with every answer given
+  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  say "  ok      the installer $(grep -o 'refused: .*' "$WORK/syslog.log" | head -1)"
+  if grep -q "iboto: no disk was changed" "$WORK/syslog.log"; then say "  ok      it says that no disk was changed"; else say "  FAILED  it does not say that no disk was changed"; failed=1; fi
+  if grep -q "main-menu.*'live-installer' selected" "$WORK/syslog.log"; then say "  FAILED  the installer went on to the copy"; failed=1; else say "  ok      it went no further"; fi
+  if docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" compare /vm/before.qcow2 /vm/disk.qcow2 | grep -q "Images are identical"; then
+    say "  ok      the disk is as it was, byte for byte"
+  else say "  FAILED  the disk was changed"; failed=1; fi
+  exit "$failed"
+fi
 stage "Debian's installer, with no questions"
 T1=$(date +%s)
 docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" create -q -f qcow2 /vm/disk.qcow2 24G
@@ -400,6 +452,13 @@ if $SSH "test -f /opt/kiboto/current/backend/services/prepared_code.py" 2>/dev/n
 fi
 check "update-initramfs is Debian's again and builds on its own" "grep -qx update_initramfs=yes /etc/initramfs-tools/update-initramfs.conf && test ! -e /etc/kiboto/initramfs-later && test ! -e /usr/sbin/update-initramfs.kiboto-real && ! grep -q kiboto /usr/sbin/update-initramfs"
 
+if [ -n "${KB_ISO_ROOT:-}" ]; then
+  check "dpkg finds nothing half installed, and apt nothing missing" "test -z \"\$(dpkg --audit)\" && apt-get check"
+  check "the machine's own ids were made, and none is blank" "grep -Eqx '[0-9a-f]{32}' /etc/machine-id && test -s /etc/ssh/ssh_host_ed25519_key && grep -Eq ':uuid:[0-9a-f-]{36}\$' /etc/nvme/hostnqn && ! grep -q '00000000-0000' /etc/nvme/hostnqn /etc/nvme/hostid"
+  check "the installer checked the copy on the disk, file by file" "grep -q 'every file of the system is on the disk as it was built' /var/log/installer/syslog && ! grep -q 'iboto: refused' /var/log/installer/syslog"
+  check "Kiboto's unpacked bundle was removed once Kiboto ran" "test ! -e /var/cache/kiboto/image-bundle && test ! -e /var/cache/kiboto/image-bundle.copy"
+  check "nothing of the system may be written by everyone" "test -z \"\$(find /etc /boot /usr /opt /root /srv /var -xdev ! -type l -perm -0002 ! \\( -type d -perm -1000 \\) -print -quit)\""
+fi
 if [ "$DISK" = luks ]; then
   check "the system disk is encrypted: / is on LUKS" "lsblk -nrso TYPE \"\$(findmnt -nvo SOURCE / | sed 's/\[.*//')\" | grep -qx crypt"
 fi

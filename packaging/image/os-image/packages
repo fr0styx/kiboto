@@ -1,0 +1,12 @@
+# What Debian's own installer puts on a machine beside its standard system, SSH and the splash, and the
+# image-based install image (scripts/os_image_root.sh) therefore carries. What depends on the machine is
+# not here: the boot loader (grub-pc, or grub-efi-amd64 with Debian's signed shim: the installer takes
+# the other kind off a machine, and cannot with the shim there), the encrypted entry's packages
+# (cryptsetup-initramfs, lvm2), the processor's microcode, a virtual machine's guest agent. The
+# installer adds those from the stick, as today.
+linux-image-amd64 apparmor initramfs-tools busybox zstd
+btrfs-progs
+grub-common grub2-common os-prober
+locales console-setup keyboard-configuration util-linux-locales eject installation-report task-english
+# what the packages above recommend, and Debian's installer brings along
+libglib2.0-data shared-mime-info xdg-user-dirs
