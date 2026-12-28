@@ -4436,13 +4436,14 @@
     <div class="smart-modal-header cpool-x">
       <span class="smart-modal-title cpool-row" id="modal-create-pool-title">
         <svg class="ic ic-15"><use href="#i-storage"/></svg>
-        <span data-i18n="mw.provision_storage_pool_and_raid">Provision storage pool & RAID</span>
+        <span data-i18n="mw.provision_storage_pool_and_raid">Make a storage pool</span>
       </span>
       <div class="os-window-controls">
         <button class="win-btn close-btn" id="modal-create-pool-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
       </div>
     </div>
-    <form id="create-pool-form" class="smart-modal-body cpool-col">
+    <form id="create-pool-form" class="cpool-form">
+      <div class="smart-modal-body cpool-col">
       <div class="cpool-grid">
         <div>
           <label class="cpool-xs-bold-muted" for="create-pool-name" data-i18n="mw.pool_name">Pool name</label>
@@ -4493,11 +4494,15 @@
         </label>
       </div>
 
-      <div class="kb-note--crit kb-box mw-err" id="create-pool-error-box" style="display: none;"></div>
+      </div>
+      <!-- always in sight, and what went wrong beside it: the rest scrolls above -->
+      <div class="cpool-foot">
+      <div class="kb-note--crit kb-box mw-err cpool-say" id="create-pool-error-box" style="display: none;"></div>
 
       <div class="cpool-row-box">
         <button type="button" id="modal-create-pool-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
-        <button type="submit" id="create-pool-submit-btn" class="btn-pill-toggle is-primary is-small"><span aria-hidden="true">🚀</span> <span data-i18n="ui.provision_storage_pool">Provision storage pool</span></button>
+        <button type="submit" id="create-pool-submit-btn" class="btn-pill-toggle is-primary is-small"><span aria-hidden="true">🚀</span> <span data-i18n="ui.provision_storage_pool">Make the pool</span></button>
+      </div>
       </div>
     </form>
   </div>
