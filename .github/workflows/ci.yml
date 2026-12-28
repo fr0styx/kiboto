@@ -258,11 +258,11 @@ jobs:
 
   # The Python unit suite runs once, on the Python Kiboto ships (22 Dec 2026). Kiboto OS does not
   # run the image's Python: it makes its own environment from Debian 13's python3 (3.13) on the
-  # machine, and the image is Debian 13 too. So the suite runs in a Debian 13 container, in four
+  # machine, and the image is Debian 13 too. So the suite runs in a Debian 13 container, in six
   # balanced shards side by side (scripts/pytest_shard.py), with coverage; the merge job below
   # combines the coverage, enforces the floor, times search speed and checks diff coverage.
   unit-debian13:
-    name: Pytest Unit Suite on Debian 13's Python (${{ matrix.shard }}/4)
+    name: Pytest Unit Suite on Debian 13's Python (${{ matrix.shard }}/6)
     needs: [plan]
     if: needs.plan.outputs.tested != 'true'
     runs-on: ubuntu-latest
@@ -271,7 +271,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Install Python and git from Debian
         id: debpy
@@ -335,7 +335,7 @@ jobs:
           KIBOTO_OWN_RCLONE_IN_CI: "1"  # nor the tests of Kiboto's own rclone
           COVERAGE_CORE: sysmon
           COVERAGE_FILE: cov-shards/shard-${{ matrix.shard }}.coverage
-          KIBOTO_PYTEST_SHARD: ${{ matrix.shard }}/4
+          KIBOTO_PYTEST_SHARD: ${{ matrix.shard }}/6
           PYTHONPATH: .
         run: |
           set -o pipefail
@@ -343,7 +343,7 @@ jobs:
           VENV="$HOME/.cache/kb-deb13-venv"
           if ! "$VENV/bin/python" -m pytest -p scripts.pytest_shard -n 4 --dist loadgroup -p no:cacheprovider -q -rfEs -o addopts= -o faulthandler_timeout=300 --cov=backend --cov=app --cov-report= --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast 2>&1 | tee /tmp/kb-unit-debian.log; then
             body=$( (grep -E '^(FAILED|ERROR)|^E  ' /tmp/kb-unit-debian.log | tail -n 40) | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-            echo "::error title=Unit tests on Debian 13's Python (${{ matrix.shard }}/4)::$body"
+            echo "::error title=Unit tests on Debian 13's Python (${{ matrix.shard }}/6)::$body"
             exit 1
           fi
 
@@ -422,7 +422,7 @@ jobs:
         # OPS-16: coverage may not drop below the floor (raise it as coverage grows); the generated
         # response models are left out (pyproject [tool.coverage.run], NARC-4)
         run: |
-          test "$(ls cov-shards/shard-*.coverage | wc -l)" -eq 4
+          test "$(ls cov-shards/shard-*.coverage | wc -l)" -eq 6
           coverage combine cov-shards/shard-*.coverage
           coverage xml &
           p_xml=$!

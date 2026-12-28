@@ -15,7 +15,7 @@ def test_parse_shard_validates_format_and_bounds():
             pytest_shard.parse_shard(bad)
 
 
-@pytest.mark.parametrize("count", [2, 3, 4])
+@pytest.mark.parametrize("count", [2, 4, 6])
 def test_every_unit_test_file_runs_in_exactly_one_shard(count):
     files = pytest_shard.list_unit_test_files()
     assert len(files) > 100
@@ -32,7 +32,7 @@ def test_every_unit_test_file_runs_in_exactly_one_shard(count):
 
 def test_xdist_source_scan_group_stays_in_one_shard():
     files = pytest_shard.list_unit_test_files()
-    shards = pytest_shard.plan_shards(files, 4)
+    shards = pytest_shard.plan_shards(files, 6)
     source_scan = [
         "tests/test_arc22_arch_ratchets.py",
         "tests/test_arc_ratchets.py",

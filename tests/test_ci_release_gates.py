@@ -195,15 +195,15 @@ def test_the_unit_suite_also_runs_on_the_python_kiboto_os_uses():
 
 
 def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
-    """One Python unit suite (22 Dec 2026): Debian 13's Python, four parts with coverage, combined and
+    """One Python unit suite (22 Dec 2026): Debian 13's Python, six parts with coverage, combined and
     checked by a merge job on the same Python. The floor and the changed-lines rule stay."""
     jobs = _jobs()
     job, merge = jobs["unit-debian13"], jobs["lint-and-test"]
-    assert job["strategy"]["matrix"]["shard"] == [1, 2, 3, 4] and job["name"].endswith("/4)")
+    assert job["strategy"]["matrix"]["shard"] == [1, 2, 3, 4, 5, 6] and job["name"].endswith("/6)")
     run = next(s for s in job["steps"] if "-m pytest" in str(s.get("run", "")))
     assert "--cov=backend --cov=app --cov-report=" in run["run"]
     assert run["env"]["COVERAGE_FILE"] == "cov-shards/shard-${{ matrix.shard }}.coverage"
-    assert run["env"]["KIBOTO_PYTEST_SHARD"] == "${{ matrix.shard }}/4"
+    assert run["env"]["KIBOTO_PYTEST_SHARD"] == "${{ matrix.shard }}/6"
     assert run["env"]["KIBOTO_OWN_RCLONE_IN_CI"] == "1"  # restic and Kiboto's own rclone are there
     setup = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert " restic " in setup and "packaging/rclone/fetch.sh amd64" in setup and "gpgv libjxl0.11" in setup
@@ -222,7 +222,7 @@ def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
     assert merge["needs"] == ["plan", "unit-debian13"] and merge["container"] == job["container"]
     assert "setup-python" not in str(merge["steps"])
     steps = "\n".join(str(s.get("run", "")) for s in merge["steps"])
-    assert "-eq 4" in steps and "--fail-under=81" in steps and "--fail-under=80" in steps
+    assert "-eq 6" in steps and "--fail-under=81" in steps and "--fail-under=80" in steps
     assert 'safe.directory "$GITHUB_WORKSPACE"' in steps  # git refuses a checkout another user owns
     root = os.path.dirname(os.path.dirname(__file__))
     import tomllib
