@@ -569,16 +569,14 @@ export function attachFilterChipBar(barEl, opts = {}) {
 
   const scrollActiveIntoView = () => {
     const active = /** @type {HTMLElement | null} */ (barEl.querySelector(activeSelector));
-    if (!active || typeof active.scrollIntoView !== 'function') return;
-    try {
-      active.scrollIntoView({
-        block: 'nearest',
-        inline: 'center',
-        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-      });
-    } catch {
-      active.scrollIntoView();
-    }
+    if (!active) return;
+    // sideways only: scrollIntoView would also scroll the page the bar is on back up to the bar, away
+    // from the card a Settings entry has just opened on
+    const [bar, pill] = [barEl.getBoundingClientRect(), active.getBoundingClientRect()];
+    const left = barEl.scrollLeft + pill.left + pill.width / 2 - (bar.left + bar.width / 2);
+    if (typeof barEl.scrollTo === 'function')
+      barEl.scrollTo({ left, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    else barEl.scrollLeft = left;
   };
 
   const onClick = (e) => {

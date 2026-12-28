@@ -40,7 +40,7 @@ export function ipv6Html(st) {
 /** Opens Settings at the firewall (Security). */
 export function openFirewall() {
   const open = /** @type {any} */ (window).openManagementWindow;
-  if (typeof open === 'function') open('mgmt-sec-system-group', 'mgmt-pane-security');
+  if (typeof open === 'function') open('settings/security/firewall'); // the firewall's own page (it left Security check)
 }
 
 function html(st) {

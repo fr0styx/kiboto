@@ -1296,7 +1296,8 @@ export function initManagement() {
         fetchAndRenderUpsTelemetry();
         if (typeof loadUpsConfigToDrawer === 'function') loadUpsConfigToDrawer();
         import('./power-schedule-card.js').then((m) => m.renderPowerScheduleCard()).catch(() => {}); // audit A10
-        import('./management/machine-card.js').then((m) => m.renderMachineCard()).catch(() => {}); // CPU power mode
+        import('./management/machine-card.js').then((m) => m.renderMachineCard()).catch(() => {}); // its menu entry
+        import('./management/power-profile.js').then((m) => m.drawPowerModePage()).catch(() => {}); // CPU power mode
         import('./heat-shutdown-card.js').then((m) => m.renderHeatShutdownCard()).catch(() => {}); // hardware extra
         import('./management/nvidia-driver.js').then((m) => m.renderGraphics()).catch(() => {}); // Graphics (mkt-m)
       } else if (targetId === 'mgmt-sec-system-group') {
@@ -1344,10 +1345,14 @@ export function initManagement() {
         const contentPane = parentCard.closest('.mgmt-content-pane') || document.querySelector('.mgmt-content-pane');
         if (contentPane) contentPane.scrollTop = 0;
         // a page that is a part of its pane (setcv-e) starts at the top, under its head
-        const scrollAt = scrollTo?.classList.contains('set-part') ? null : scrollTo;
-        (scrollAt || (panes[0] !== desiredSubPane ? document.getElementById(desiredSubPane) : null))?.scrollIntoView?.({
-          block: 'start',
-        });
+        const ownPart = scrollTo && currentEntry?.dataset.mgmtPane === askedPart && scrollTo.closest('.set-part');
+        const scrollAt = scrollTo?.classList.contains('set-part') || ownPart ? null : scrollTo;
+        const card = scrollAt || (panes[0] !== desiredSubPane ? document.getElementById(desiredSubPane) : null);
+        card?.scrollIntoView?.({ block: 'start' });
+        // the cards above it are still being drawn: it stays in view until they are, or another page opens
+        import('./management/land-on.js')
+          .then((m) => (card ? m.landOn(card, contentPane) : m.leaveCard()))
+          .catch(() => {});
       } else {
         let activeTabBtn = parentCard.querySelector('.mgmt-inner-tab.active');
         if (!activeTabBtn) {
@@ -1489,6 +1494,7 @@ export function initManagement() {
   });
 
   wireSettingsNav(); // the groups of several pages open their first; a group with no page left hides
+  import('./management/machine-card.js').then((m) => m.showMachinePages()).catch(() => {}); // the pages only Kiboto OS has
   wireSettingsSearch(win); // "Search settings" (SET-20): its code loads when the field is first used
   installHealthSignal(); // the anonymous weekly report (on by default, opt-out), last on General (SET-23)
 

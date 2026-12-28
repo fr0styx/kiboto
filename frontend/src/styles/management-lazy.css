@@ -1058,7 +1058,7 @@ body:not(.phone-shell) dialog.drive-guide::backdrop {
 .drive-guide .cpool-box p + p {
   margin-top: 4px;
 }
-.drive-guide .cpool-xs-bold-muted {
+:is(.drive-guide, .hbe-page) .cpool-xs-bold-muted {
   display: block;
   font-size: var(--kb-fs-xs);
   font-weight: 600;
@@ -1080,7 +1080,7 @@ body:not(.phone-shell) dialog.drive-guide::backdrop {
   outline-offset: 2px;
 }
 /* U14: "this start is from a copy" is news, not an error */
-.drive-guide .hbe-notice {
+:is(.drive-guide, .hbe-page) .hbe-notice {
   margin: 10px 0;
   padding: 10px 12px;
   border-left: 3px solid rgb(var(--accent-rgb));
@@ -1471,7 +1471,7 @@ body:not(.phone-shell) dialog.drive-guide::backdrop {
 .pw-row2 { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 16px; }
 .pw-row2 > * { flex: 1 1 340px; min-width: 0; margin: 0; }
 .pw-auto { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
-.pw-auto .pw-row2 { margin: 0; }
+.pw-auto > .fw-card { margin: 0; }
 .pw-connection { margin: 12px 0 0; }
 /* the Settings window can be narrow on a wide screen: the flow stacks by the page's own width */
 #mgmt-sec-ups { container-type: inline-size; }
@@ -1587,6 +1587,24 @@ body:not(.phone-shell) dialog.drive-guide::backdrop {
 .hwo-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--kb-line-8); background: var(--kb-glaze-8); font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
 .hwo-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .hwo-none { font-size: var(--kb-fs-xs); color: var(--muted); }
+/* Start from before an update and CPU power mode, on their pages */
+.hbe-copy { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.hbe-copy p { margin: 0; line-height: 1.45; }
+.hbe-copy-name { display: flex; flex-direction: column; gap: 2px; }
+.hbe-copy-name > strong { color: var(--kb-text-strong); }
+.hbe-page #hbe-body { gap: 10px; }
+#hbe-refresh { align-self: flex-start; }
+.hbe-page .hbe-notice { margin: 0; }
+.hbe-page .kb-bundle-pills { margin-top: 0; }
+.hbe-stays { color: var(--kb-text-ok); }
+.hbe-goes { color: var(--kb-text-warn); }
+#machine-power-mount { display: flex; flex-direction: column; gap: 14px; }
+.pp-mode .sth-pool-text { gap: 2px; }
+.pp-mode > button { flex: none; }
+.pp-now > button { align-self: flex-start; }
+body.phone-shell .hbe-copy > .kb-bundle-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+body.phone-shell .hbe-copy > .kb-bundle-pills > :is([data-hbe-once], [data-hbe-bring]) { grid-column: 1 / -1; }
+body.phone-shell :is(.pp-mode, .pp-now, #hbe-body, .hbe-page .kb-bundle-pills) > button { min-height: 44px; }
 /* Graphics: NVIDIA's own driver (mkt-m) */
 .hwo-gpu { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-shade-25); }
 .hwo-gpu > .pw-sec-title, .hwo-gpu p { margin: 0; }

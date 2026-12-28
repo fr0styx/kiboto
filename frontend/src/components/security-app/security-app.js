@@ -261,7 +261,7 @@ async function lookAtRestart() {
   renderAll();
 }
 
-function openMgmtPane(section, pane) {
+function openMgmtPane(section, pane = undefined) {
   const w = /** @type {any} */ (window);
   if (typeof w.openManagementSection === 'function') {
     w.openManagementSection(section, pane);
@@ -302,18 +302,12 @@ function openActionUrl(url) {
       else openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-apps');
       return;
     }
-    case '#action:open-updates': {
-      const w = /** @type {any} */ (window);
-      if (typeof w.openSettingsPage === 'function') w.openSettingsPage('system/updates');
-      else openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-about');
+    case '#action:open-updates':
+      openMgmtPane('settings/system/updates'); // a page of its own (it was a part of About)
       return;
-    }
-    case '#action:open-restart': {
-      const w = /** @type {any} */ (window);
-      if (typeof w.openSettingsPage === 'function') w.openSettingsPage('system/restart');
-      else openMgmtPane('mgmt-sec-system', 'mgmt-pane-sys-power');
+    case '#action:open-restart':
+      openMgmtPane('settings/system/restart');
       return;
-    }
     case '#action:restart-now':
       void import('../management/power-switch.js').then((m) => m.askRestart());
       return;

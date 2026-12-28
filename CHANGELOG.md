@@ -48,6 +48,14 @@ Settings › System › About and name fits phones and small tablets: the name, 
 
 Settings › System › Date and time has its layout back. It shows this Kiboto's clock, whether it is in step with the internet, and the whole name of its time zone.
 
+In Settings, Graphics, CPU power mode, Night and schedules, Firewall and Remote shell (SSH) each open on their own page, on phones too.
+
+Start from before an update and CPU power mode show their content on the page instead of behind a button.
+
+On Kiboto OS the Settings menu lists CPU power mode, Remote shell, Start from before an update and Diagnostics as soon as it opens.
+
+Buttons in Dynamic DNS, Security and Drive health that lead to a Settings page open the page that holds what they name.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

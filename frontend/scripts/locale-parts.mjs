@@ -191,7 +191,7 @@ export const PARTS = {
   setup: ['src/components/setup-wizard.js', 'src/windows/setup-wizard.html'],
   // management / settings cards and dialogs shared across windows or loaded lazily
   mgmtha: ['src/components/management/ha-card.js'],
-  bootenv: ['src/components/management/boot-envs-dialog.js'],
+  bootenv: ['src/components/management/boot-copies.js'],
   kibset: ['src/components/kib-settings.js'],
   desksync: ['src/components/desktop-sync.js'],
   mediapool: ['src/components/media-pools.js'],

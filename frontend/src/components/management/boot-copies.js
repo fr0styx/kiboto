@@ -1,6 +1,7 @@
 /**
- * Copies of the system kept before updates (boot environments), from This machine.
- * Backed by GET /api/system/machine/boot-environments; loaded on demand.
+ * System › Start from before an update: the copies of the system kept before updates (boot
+ * environments), on the page itself (they were a dialog behind the page's only button).
+ * Backed by GET /api/system/machine/boot-environments; loaded when the page opens.
  */
 import { api } from '../../api.js';
 import { postWithOwnPassword } from '../admin-password.js';
@@ -9,10 +10,9 @@ import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { serverSaid } from '../../server-text.js';
 import { showConfirmToast, showToast } from '../../toast.js';
+import { stateBlock } from '../state-block.js';
 
 await loadTexts('bootenv');
-
-const DLG_ID = 'machine-boot-envs-dialog';
 
 /**
  * What "Make permanent" puts back and keeps (OSIMAGE-2), from the server's look at the copy: the
@@ -187,18 +187,25 @@ function copyTitle(s) {
   return t('hbe.copy_other', 'A copy of the system'); // its snapshot path says nothing to a person
 }
 
-/** The dialog's body: the system disk, whether this start is from a copy, and the copies kept. */
+/** What the system disk is, as badges. */
+function diskBadges(env) {
+  const fs = fsName(String(env.root_fs).toLowerCase());
+  return html`<div class="kb-bundle-pills" id="hbe-disk">
+    <span class="kb-bundle-pill">${t('hbe.root_fs', 'System disk: {fs}', { fs })}</span>
+    ${env.mirrored ? html`<span class="kb-bundle-pill kb-bundle-pill--ok">${t('hbe.mirrored', 'Mirrored')}</span>` : ''}
+    ${
+      env.encrypted_root
+        ? html`<span class="kb-bundle-pill kb-bundle-pill--ok">${t('hbe.encrypted', 'Encrypted system disk')}</span>`
+        : ''
+    }
+  </div>`;
+}
+
+/** The list: whether this start is from a copy, and the copies kept. */
 export function renderBootEnvironmentsBox(env) {
   if (!env || typeof env !== 'object' || !env.root_fs) return '';
   const raw = String(env.root_fs).toLowerCase();
   const fs = fsName(raw);
-  const badges = [
-    html`<span class="kb-bundle-pill">${t('hbe.root_fs', 'System disk: {fs}', { fs })}</span>`,
-    env.mirrored ? html`<span class="kb-bundle-pill kb-bundle-pill--ok">${t('hbe.mirrored', 'Mirrored')}</span>` : null,
-    env.encrypted_root
-      ? html`<span class="kb-bundle-pill kb-bundle-pill--ok">${t('hbe.encrypted', 'Encrypted system disk')}</span>`
-      : null,
-  ];
   const from = env.started_from
     ? html`<p class="hbe-notice" role="status" id="hbe-started-from">
         ${t('hbe.started_from', 'This start is from the copy made {when}. Restart to return to the current system.', {
@@ -290,7 +297,7 @@ export function renderBootEnvironmentsBox(env) {
         buttons.push(
           html`<button
             type="button"
-            class="btn-pill-toggle is-small"
+            class="btn-pill-toggle is-small is-danger"
             data-hbe-delete="${s.name}"
             title="${why}"
             ${why ? html`aria-describedby="${whyId}"` : ''}
@@ -300,8 +307,10 @@ export function renderBootEnvironmentsBox(env) {
           </button>`
         );
       }
-      return html`<div class="cpool-box hbe-copy">
-        <p><strong>${copyTitle(s)}</strong> · ${when(s.made_at, s.created)}</p>
+      return html`<li class="hbe-copy">
+        <p class="hbe-copy-name">
+          <strong>${copyTitle(s)}</strong><span class="sth-muted">${when(s.made_at, s.created)}</span>
+        </p>
         ${
           s.nested?.length
             ? html`<p class="cpool-xs-bold-muted" data-hbe-nested>
@@ -335,8 +344,9 @@ export function renderBootEnvironmentsBox(env) {
             : null
         }
         ${buttons.length ? html`<div class="kb-bundle-pills">${buttons}</div>` : null} ${refusal}
-      </div>`;
+      </li>`;
     });
+    list = html`<ul class="sth-box sth-pools">${list}</ul>`; // one card, a line between two copies
   }
   const once = snaps.find((s) => env.start_once && s.name === env.start_once);
   const onceNote = once
@@ -358,76 +368,87 @@ export function renderBootEnvironmentsBox(env) {
         )}
       </p>`
     : '';
-  return html`<div class="cpool-box" id="hbt-boot-envs-box">
-      <div class="kb-bundle-pills">${badges}</div>
-    </div>
-    ${from}${onceNote}${promoteNote}${note}${list}`;
+  // with no copies to explain there is no card beside the list: the disk is named here
+  return html`${env.supports_boot_envs ? '' : diskBadges(env)}${from}${onceNote}${promoteNote}${note}${list}`;
 }
 
-/** Opens the dialog of copies kept before updates. */
-export async function openBootEnvironmentsDialog() {
-  document.getElementById(DLG_ID)?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = DLG_ID;
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hbe-dlg-title');
+/** What a copy brings back and what stays, and the way in when nothing starts: only where it is so. */
+function sideHtml(env) {
+  if (!env?.supports_boot_envs) return '';
+  const listed = String(env.root_fs).toLowerCase() === 'btrfs' && env.menu_entries !== false;
+  return html`<section class="sth-card">
+      <h3 class="sth-card-title">${t('hbe.changes', 'What changes, what stays')}</h3>
+      <p class="sth-muted">
+        <strong class="hbe-stays">${t('hbe.stays_word', 'Stays:')}</strong>
+        ${t('hbe.stays', 'the shared folders on your pools, and your apps with their current data.')}
+      </p>
+      <p class="sth-muted">
+        <strong class="hbe-goes">${t('hbe.goes_word', 'Goes back:')}</strong>
+        ${t('hbe.goes', 'the system, Kiboto and its settings, as they were when the copy was made.')}
+      </p>
+      <p class="sth-muted">
+        ${t('hbe.kept', 'A copy is made before each Kiboto update and before Debian’s packages change; the newest {n} are kept.', { n: 5 })}
+      </p>
+      ${diskBadges(env)}
+    </section>
+    ${
+      listed
+        ? html`<section class="sth-card" id="hbe-nostart">
+            <h3 class="sth-card-title">${t('hbe.nostart', 'It does not start at all?')}</h3>
+            <p class="sth-muted">
+              ${t(
+                'hbe.nostart_how',
+                'On the machine’s own screen, choose “Kiboto: start from before an update” in the boot menu, then a copy. The next ordinary start is the current system again.'
+              )}
+            </p>
+          </section>`
+        : ''
+    }`;
+}
 
-  const close = () => {
-    try {
-      dlg.close();
-    } catch {
-      /* already closed */
-    }
-    dlg.remove();
+/**
+ * Draws the page into its mount.
+ * @param {HTMLElement | null} [mount]
+ */
+export async function renderBootCopies(mount = document.getElementById('machine-boot-mount')) {
+  if (!mount) return null;
+  // reads the copies again (a copy may have been made since, or the machine did not answer)
+  const again = async () => {
+    await renderBootCopies(mount);
+    /** @type {HTMLElement | null} */ (mount.querySelector('#hbe-refresh, [data-try-again]'))?.focus();
   };
-
-  dlg.innerHTML = html`<h2 id="hbe-dlg-title" class="drive-guide-title">
-      ${t('hbe.heading', 'Starting from before an update')}
-    </h2>
-    <p class="dr-intro" id="hbe-intro">
-      ${t(
-        'hbe.intro',
-        'Before each Kiboto update and before Debian’s packages change, this machine keeps a copy of its system; the newest {n} are kept. If an update leaves it unable to start, choose “Kiboto: start from before an update” in the boot menu, then a copy. It runs the system, Kiboto and its settings as they were then; apps keep their current data. The next ordinary start is the current system again.',
-        { n: 5 }
-      )}
-    </p>
-    <div id="hbe-body"><p class="dr-intro">${t('hbe.loading', 'Reading the copies…')}</p></div>
-    <div class="drive-guide-actions">
-      <button type="button" class="btn-pill-toggle is-small" id="hbe-refresh">${t('hbt.refresh', 'Refresh')}</button>
-      <button type="button" class="btn-pill-toggle is-primary" id="hbe-close">${t('dg.close', 'Close')}</button>
-    </div>`;
-
-  document.body.append(dlg);
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.querySelector('#hbe-close')?.addEventListener('click', close);
-
-  const load = async () => {
-    const body = dlg.querySelector('#hbe-body');
-    if (!body) return;
-    try {
-      const env = await api.get('/api/system/machine/boot-environments');
-      body.innerHTML = renderBootEnvironmentsBox(env);
-    } catch (err) {
-      // what went wrong, in the reader's language when the server said how; never a bare code
-      const why = serverSaid(err?.body, err instanceof Error ? err.message : String(err));
-      body.innerHTML = html`<p class="fw-error" role="alert">
-        ${t('hbe.read_failed', "Couldn't read the copies: {why}", { why })}
-      </p>`;
-    }
-  };
-
-  dlg.querySelector('#hbe-refresh')?.addEventListener('click', () => {
-    load();
-  });
-
   const show = (env) => {
-    const body = dlg.querySelector('#hbe-body');
-    if (body) body.innerHTML = renderBootEnvironmentsBox(env);
+    const page = document.createElement('div');
+    page.className = 'sth-grid hbe-page';
+    page.innerHTML = String(
+      html`<div class="sth-col" id="hbe-body">${renderBootEnvironmentsBox(env)}
+          <button type="button" class="btn-pill-toggle is-small" id="hbe-refresh">${t('common.refresh', 'Refresh')}</button>
+        </div>
+        <div class="sth-col">${sideHtml(env)}</div>`
+    );
+    wire(page, show);
+    page.querySelector('#hbe-refresh')?.addEventListener('click', (e) => {
+      /** @type {HTMLButtonElement} */ (e.currentTarget).disabled = true;
+      again();
+    });
+    mount.replaceChildren(page);
+    mount.hidden = false;
   };
-  dlg.addEventListener('click', (e) => {
+  try {
+    show(await api.get('/api/system/machine/boot-environments'));
+  } catch (err) {
+    // what went wrong, in the reader's language when the server said how; never a bare code
+    const why = serverSaid(err?.body, err instanceof Error ? err.message : String(err));
+    const text = t('hbe.read_failed', "Couldn't read the copies: {why}", { why });
+    mount.replaceChildren(stateBlock('failed', { text, retry: again }));
+    mount.hidden = false;
+  }
+  return mount;
+}
+
+/** The list's buttons; every answer brings the copies as they are now, drawn by `show`. */
+function wire(page, show) {
+  page.addEventListener('click', (e) => {
     const target = e.target instanceof Element ? e.target : null;
     const start = target?.closest('[data-hbe-once]');
     if (start) {
@@ -527,8 +548,4 @@ export async function openBootEnvironmentsDialog() {
         );
     }
   });
-
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  await load();
-  return dlg;
 }
