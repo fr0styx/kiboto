@@ -159,6 +159,7 @@ def test_stats_collector_reuses_heavy_ui_fields_when_idle(monkeypatch) -> None:
     first = stats_collector._build_payload(*args)
     stats_collector.Z_STATE.cached_stats = first["data"]
     assert calls["docker"] == 1 and calls["storage"] == 1
+    assert {"chassis", "chassis_label", "chassis_known"} <= first["data"].keys()  # the desktop and the setup read them
 
     # Second tick immediately while idle reuses cached docker/storage
     second = stats_collector._build_payload(*args)

@@ -24,6 +24,14 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+#### Fixed
+
+A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
+
+The drive picture never leaves out a drive that was put in a higher bay.
+
+Some server mainboards with D4U, D6U or D8U in their name were taken for a Zettlab and had their fans driven; Kiboto now only reads them until fan control is turned on.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 
