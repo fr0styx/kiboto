@@ -240,11 +240,17 @@ def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
 
 
 # the jobs that only test, and skip on main when the pull request run of the same commit passed them
-TEST_JOBS = {"lint", "unit-debian13", "storage-real", "frontend-tests", "frontend-build", "frontend-checks"}
-# and the ones that wait for those (skipped with them)
-AFTER_TESTS = {"lint-and-test": "unit-debian13", "frontend": "frontend-tests", "e2e-integration": "frontend-build"}
-# those that merge the parts of a test suite: main's rules require them, not the parts
-MERGES_PARTS = ("lint-and-test", "frontend")
+TEST_JOBS = {
+    "lint",
+    "unit-debian13",
+    "storage-real",
+    "frontend-tests",
+    "frontend-build",
+    "frontend-checks",
+    "e2e-integration",
+}
+# and the ones that merge the parts of a test suite: main's rules require them, not the parts
+AFTER_TESTS = {"lint-and-test": "unit-debian13", "frontend": "frontend-tests"}
 
 
 def test_main_does_not_repeat_the_tests_its_pull_request_passed():
@@ -256,9 +262,6 @@ def test_main_does_not_repeat_the_tests_its_pull_request_passed():
     for name in TEST_JOBS:
         assert jobs[name]["needs"] == ["plan"], name
         assert jobs[name]["if"] == "needs.plan.outputs.tested != 'true'", name
-    for name, first in AFTER_TESTS.items():
-        if name not in MERGES_PARTS:  # the build it waits for is a required check itself
-            assert jobs[name]["needs"] == [first] and "if" not in jobs[name], name
     # building, checking and publishing the image never depend on it
     for name in ("build-arch", "build-image", "native-bundle", "check-image", "update-test", "smoke-arm64"):
         assert "plan" not in jobs[name].get("needs", []) and "tested" not in str(jobs[name].get("if")), name
@@ -293,13 +296,81 @@ def test_main_does_not_repeat_the_tests_its_pull_request_passed():
     )
 
 
+def test_browser_tests_get_ready_while_the_frontend_is_built():
+    """They start with the run, and wait for the build only when their own setup is done."""
+    jobs = _jobs()
+    job, build = jobs["e2e-integration"], jobs["frontend-build"]
+    assert job["permissions"] == {"contents": "read", "actions": "read"}
+    names = [s.get("name") for s in job["steps"]]
+    wait = job["steps"][names.index("Wait for the built frontend")]
+    assert wait["run"] == f'sh scripts/ci_wait_artifact.sh frontend-static "{build["name"]}"'
+    assert wait["if"] == "${{ !matrix.idle }}"  # the idle minute measures the server alone
+    ready = names.index("Install Python dependencies & Playwright")
+    download = names.index("Download built frontend static distribution and axe-core")
+    assert ready < names.index("Wait for the built frontend") < download
+    shared = next(s for s in build["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact"))
+    assert shared["with"]["name"] == "frontend-static" == job["steps"][download]["with"]["name"]
+
+
+def _wait(tmp_path, artifacts, jobs, minutes="1"):
+    """Runs scripts/ci_wait_artifact.sh with a stand-in for gh: artifacts answers one call after the
+    other (the last one stays), jobs is the list of jobs."""
+    import subprocess
+
+    (tmp_path / "counts").write_text("\n".join(artifacts) + "\n")
+    (tmp_path / "jobs").write_text(jobs)
+    gh = tmp_path / "gh"
+    gh.write_text(
+        "#!/bin/sh\n"
+        f"cd {tmp_path}\n"
+        "grep -q refused counts && { echo 'HTTP 403: rate limit' >&2; exit 1; }\n"
+        'case "$*" in\n'
+        "  *artifacts?name=frontend-static*) head -1 counts;"
+        " [ $(wc -l < counts) -gt 1 ] && { sed 1d counts > c2; mv c2 counts; }; exit 0 ;;\n"
+        "  *jobs?per_page*) cat jobs ;;\n"
+        "  *) exit 1 ;;\n"
+        "esac\n"
+    )
+    gh.chmod(0o755)
+    root = os.path.dirname(os.path.dirname(__file__))
+    done = subprocess.run(  # noqa: S603
+        ["/bin/sh", os.path.join(root, "scripts", "ci_wait_artifact.sh"), "frontend-static", "Build"],
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "GITHUB_REPOSITORY": "o/r",
+            "GITHUB_RUN_ID": "1",
+            "KB_WAIT_STEP": "0",
+            "KB_WAIT_MINUTES": minutes,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    return done.returncode, done.stdout
+
+
+def test_waiting_for_the_built_frontend(tmp_path):
+    assert _wait(tmp_path, ["1"], "")[0] == 0
+    # not there yet, the API failing once in between
+    assert _wait(tmp_path, ["0", "", "0", "0", "1"], "Build\tin_progress\t\n")[0] == 0
+    # shared just before the build job ended
+    assert _wait(tmp_path, ["0", "0", "0", "1"], "Build\tcompleted\tsuccess\n")[0] == 0
+    # the build failed: the browser tests fail with it, at once
+    code, said = _wait(tmp_path, ["0"], "Other\tcompleted\tsuccess\nBuild\tcompleted\tfailure\n")
+    assert code == 1 and "ended (completed failure) without sharing frontend-static" in said
+    # out of time: it fails, and says why GitHub gave no answer
+    code, said = _wait(tmp_path, ["refused"], "", minutes="0")
+    assert code == 1 and "did not share frontend-static in 0 minutes. HTTP 403: rate limit" in said
+
+
 def test_a_failed_part_never_leaves_its_required_check_skipped():
     """GitHub counts a skipped required check as passed (27 Dec 2026: a pull request with a failed
     frontend test could be merged). The job that merges the parts runs and fails instead; it is skipped
     only on main, when the pull request run passed every test."""
     jobs = _jobs()
-    for name in MERGES_PARTS:
-        job, parts = jobs[name], AFTER_TESTS[name]
+    for name, parts in AFTER_TESTS.items():
+        job = jobs[name]
         assert job["needs"] == ["plan", parts], name
         assert job["if"] == (
             "${{ !cancelled() && !(needs.plan.result == 'success' && needs.plan.outputs.tested == 'true') }}"
@@ -309,7 +380,7 @@ def test_a_failed_part_never_leaves_its_required_check_skipped():
         assert first["run"].strip().splitlines()[-1] == "exit 1", name
         assert "continue-on-error" not in first and "continue-on-error" not in job, name
     # the names main's rules require: under another name they would block nothing
-    assert [jobs[n]["name"] for n in MERGES_PARTS] == ["Pytest Unit Suite", "Frontend Build & Test"]
+    assert [jobs[n]["name"] for n in AFTER_TESTS] == ["Pytest Unit Suite", "Frontend Build & Test"]
 
 
 def _plan(tmp_path, env, runs="0", compare=None, pr=None):
