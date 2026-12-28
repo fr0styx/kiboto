@@ -181,6 +181,9 @@ def installer(page) -> None:
 
 
 def grub(page) -> None:
+    Image.new("RGB", (8, 8), LAGOON).save(
+        f"{OUT}/grub/kiboto-ground.png"
+    )  # the ground as a picture (theme.txt says why)
     shoot(page, box(236, 56, "transparent", lockup(56)), 236, 56, f"{OUT}/grub/kiboto-lockup.png", transparent=True)
     highlight(page, f"{OUT}/grub", 38)
 

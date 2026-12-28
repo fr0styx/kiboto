@@ -15,16 +15,22 @@ put() {  # put <source> <destination> <mode>: true when the destination was writ
 
 # The boot menu: theme, five seconds, splash and console colours on the kernel line
 # (the highlight bar is GRUB's nine-piece styled box: kbhl_nw.png ... kbhl_se.png, GRUB needs all nine)
-for f in theme.txt kiboto-lockup.png kbhl_nw.png kbhl_n.png kbhl_ne.png kbhl_w.png kbhl_c.png kbhl_e.png \
-  kbhl_sw.png kbhl_s.png kbhl_se.png; do
+for f in theme.txt kiboto-ground.png kiboto-lockup.png kbhl_nw.png kbhl_n.png kbhl_ne.png kbhl_w.png \
+  kbhl_c.png kbhl_e.png kbhl_sw.png kbhl_s.png kbhl_se.png; do
   put "$B/grub/$f" "/boot/grub/themes/kiboto/$f" 644 && grub=1
 done
 put "$B/grub/kiboto-look.cfg" /etc/default/grub.d/91-kiboto-look.cfg 644 && grub=1
+# an empty text screen on BIOS machines; the ground from the menu to the splash, and no menu at the
+# very first start
+put "$B/grub/00_a_kiboto" /etc/grub.d/00_a_kiboto 755 && grub=1
+put "$B/grub/06_kiboto" /etc/grub.d/06_kiboto 755 && grub=1
 
 # The entry's name: Debian's /etc/grub.d/10_linux, moved aside with dpkg-divert (a grub update then
 # writes Debian's new copy there, never over Kiboto's), with "Debian GNU/Linux" named "Kiboto OS" in
 # each branch that sets it (Debian 13 takes the whole name from os-release: "Debian GNU/Linux").
 # GRUB_DISTRIBUTOR is left alone: grub-install names the EFI folder after it.
+# Its first entry starts without a word (quiet_boot, Debian's own switch for that) on a cleared
+# screen; the entries under "Advanced options" still say what they load.
 debian=/usr/lib/kiboto/grub/10_linux.debian
 if [ -e /etc/grub.d/10_linux ] || [ -e "$debian" ]; then
   if [ "$(dpkg-divert --truename /etc/grub.d/10_linux)" != "$debian" ]; then
@@ -32,7 +38,8 @@ if [ -e /etc/grub.d/10_linux ] || [ -e "$debian" ]; then
     dpkg-divert --local --rename --divert "$debian" --add /etc/grub.d/10_linux >/dev/null
   fi
   tmp=$(mktemp)
-  sed -e 's|OS="${GRUB_DISTRIBUTOR}[^"]*"|OS="Kiboto OS"|' -e 's|^\([[:space:]]*\)OS=GNU/Linux$|\1OS="Kiboto OS"|' "$debian" > "$tmp"
+  sed -e 's|OS="${GRUB_DISTRIBUTOR}[^"]*"|OS="Kiboto OS"|' -e 's|^\([[:space:]]*\)OS=GNU/Linux$|\1OS="Kiboto OS"|' \
+    -e 's|^quiet_boot="0"$|quiet_boot="1"|' -e "s|^[[:space:]]*echo \"menuentry .*'gnulinux-simple-.*|&; echo '	clear'|" "$debian" > "$tmp"
   put "$tmp" /etc/grub.d/10_linux 755 && grub=1
   rm -f "$tmp"
 fi
@@ -50,6 +57,10 @@ if [ -f "$unit" ]; then
       printf '# Written by Kiboto (packaging/brand/apply.sh): only Kiboto'"'"'s banner above the login prompt\n[Service]\nExecStart=\nExecStart=%s\n' \
         "$(printf '%s' "$start" | sed 's|agetty |agetty --issue-file=/etc/issue.d |')" > "$tmp"
       put "$tmp" /etc/systemd/system/getty@.service.d/kiboto-issue.conf 644 && systemctl daemon-reload 2>/dev/null || true
+      # each time the banner is drawn it starts on an empty screen (this file is read first): drawn
+      # again for a new state, it stood a second time under the old one
+      printf '\033[H\033[2J' > "$tmp"
+      put "$tmp" /etc/issue.d/00-kiboto.issue 644 || true
       rm -f "$tmp"
       ;;
   esac

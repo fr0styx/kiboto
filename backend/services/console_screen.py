@@ -163,7 +163,7 @@ def updates_line(data_dir: str, now: float | None = None) -> str:
         return _paint(MUTED, f"last checked {when}")
     if note.get("update_available"):
         latest = plain(note.get("latest") or "a new version", 20)
-        return _paint(AMBER, f"Kiboto {latest} is ready") + _paint(MUTED, "   Settings, Updates")
+        return _paint(AMBER, f"Kiboto {latest} is ready") + _paint(MUTED, "   Settings, System, Updates")
     return f"up to date{_paint(MUTED, f', checked {when}')}"
 
 
@@ -185,7 +185,7 @@ def ssh_line(run: Run) -> str:
     code, out, _ = run(["systemctl", "is-active", "ssh"])
     if code == 0 and out.strip() == "active":
         return "on"
-    return "off" + _paint(MUTED, "   turn it on in Kiboto: Network, This machine")
+    return "off" + _paint(MUTED, "   turn it on in Settings, Security, Remote shell (SSH)")
 
 
 def system_line() -> str:
@@ -263,7 +263,7 @@ def render(
         label("System") + system_line(),
     ]
     plines = pool_lines(run, pools)
-    for i, p in enumerate(plines or [_paint(MUTED, "no pool yet: make one in Kiboto, Storage")]):
+    for i, p in enumerate(plines or [_paint(MUTED, "no pool yet: make one in Settings, Storage")]):
         lines.append((label("Storage") if i == 0 else " " * 15) + p)
     lines += [
         label("Updates") + updates_line(data_dir or config.DATA_DIR),

@@ -24,6 +24,16 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+Kiboto OS: the first start after an install no longer waits at the boot menu (F4 or Esc still opens it).
+
+#### Fixed
+
+Kiboto OS: no black box over the boot menu on the way to the start screen, and fewer stripes on a virtual machine.
+
+Kiboto OS: a copy under "start from before an update" starts at once, without a ten-second stop on an error line.
+
+Kiboto OS: the machine's own screen names the right pages in Settings, and the first start says how long it takes.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 
