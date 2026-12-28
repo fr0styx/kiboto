@@ -114,7 +114,8 @@ describe('the index (built from the markup)', () => {
     expect(pool.flags & 2).toBe(0); // no Advanced mark any more (setui-a)
     expect(all.find((i) => i.anchor === '#firewall-card')).toMatchObject({
       name: 'Firewall',
-      pane: 'mgmt-pane-security',
+      pane: 'sec-firewall', // its own page (osfix-3), not the end of the Security check
+      path: 'Security › Firewall',
     });
     expect(all.find((i) => i.anchor === '#sec-new-pwd').path).toBe('You › My account');
   });
@@ -238,7 +239,7 @@ describe('opening a result in a lazy page', () => {
   });
 
   it('waits for a card code draws later (hidden and empty at first), then scrolls to it', async () => {
-    document.body.innerHTML = `<div id="mgmt-pane-security" class="mgmt-tab-pane"><section id="firewall-card" hidden></section></div>`;
+    document.body.innerHTML = `<div id="mgmt-pane-security" class="mgmt-tab-pane"><div class="set-part" id="sec-firewall"><section id="firewall-card" hidden></section></div></div>`;
     window.openManagementWindow = vi.fn();
     window.matchMedia = vi.fn(() => ({ matches: true }));
     const card = document.getElementById('firewall-card');
@@ -261,7 +262,7 @@ describe('opening a result in a lazy page', () => {
 
   it('gives a card that is there but never drawn after the wait, without highlighting it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    document.body.innerHTML = `<div id="mgmt-pane-security" class="mgmt-tab-pane"><section id="firewall-card" hidden></section></div>`;
+    document.body.innerHTML = `<div id="mgmt-pane-security" class="mgmt-tab-pane"><div class="set-part" id="sec-firewall"><section id="firewall-card" hidden></section></div></div>`;
     const item = settingsEntries().find((i) => i.anchor === '#firewall-card');
     const pending = waitForAnchor(item);
     vi.advanceTimersByTime(7000);

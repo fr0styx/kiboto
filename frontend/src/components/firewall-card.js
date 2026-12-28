@@ -1,8 +1,8 @@
 /**
- * Firewall on the Security page (audit A13): off by default. When it is on, the home network
+ * Firewall, on its own page of Settings (audit A13): off by default. When it is on, the home network
  * reaches everything on this NAS and the outside reaches only what is ticked here. Where Kiboto
  * can't manage the NAS's firewall (in a container on Unraid or TrueNAS) it says why and the
- * switch stays off.
+ * switch stays off. The page's head says Firewall; the card's own title is there for a screen reader.
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
@@ -131,7 +131,7 @@ function html(st) {
   return `
     <div class="fw-head">
       <div>
-        <h3 class="account-h" id="fw-title">${escapeHtml(t('fw.title', 'Firewall'))}</h3>
+        <h3 class="sr-only" id="fw-title">${escapeHtml(t('fw.title', 'Firewall'))}</h3>
         <p class="fw-status" id="fw-status">${escapeHtml(firewallStatus(st))}</p>
       </div>
       <button type="button" class="btn-pill-toggle${st.enabled ? ' active' : ''}" id="fw-toggle" aria-pressed="${st.enabled ? 'true' : 'false'}" aria-labelledby="fw-title fw-toggle"${lock ? ' disabled' : ''}>${escapeHtml(st.enabled ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off'))}</button>
