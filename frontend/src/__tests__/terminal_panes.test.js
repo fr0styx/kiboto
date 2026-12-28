@@ -527,4 +527,73 @@ describe('a split Terminal tab', () => {
     expect(stage.querySelectorAll('[data-tm-box]')).toHaveLength(1);
     expect(stage.querySelector('[data-tm-box] .tm-pane')).toBe(host);
   });
+
+  it('a window made narrow shows one of two panes side by side with the switcher, and both when wide again', async () => {
+    let sized = () => {};
+    const Real = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = /** @type {any} */ (
+      class {
+        constructor(cb) {
+          sized = cb;
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    try {
+      const win = await openWithHost();
+      let width = 1280;
+      Object.defineProperty(win, 'clientWidth', { configurable: true, get: () => width });
+      const resize = (to) => {
+        width = to;
+        sized();
+      };
+      const stage = /** @type {HTMLElement} */ (win.querySelector('#tm-stage'));
+      const sw = /** @type {HTMLElement} */ (win.querySelector('#tm-pane-switch'));
+      const shown = () => stage.querySelectorAll('[data-tm-box]:not([hidden])').length;
+      keys(win, 'd', { ctrlKey: true, shiftKey: true });
+      apiPost.mockResolvedValueOnce({ permit: 'c-1' }).mockResolvedValueOnce({ ticket: 'w-2' });
+      click(win.querySelector('[data-tm-pick-key="app:abc123456789"]'));
+      await vi.waitFor(() => expect(sockets.length).toBe(2));
+      sockets[1].emitOpen();
+      expect([shown(), sw.hidden]).toEqual([2, true]);
+
+      resize(720);
+      expect([shown(), sw.hidden]).toEqual([1, false]);
+      expect(stage.classList.contains('is-split')).toBe(false);
+      expect(sw.querySelector('[aria-selected="true"]')?.textContent).toContain('jellyfin');
+      click(sw.querySelector('[data-tm-pane-go]'));
+      expect(stage.querySelector('[data-tm-box]:not([hidden]) .tm-pane')).toBe(views[0].host);
+      // the Split menu stays, with "Close this pane"
+      click(win.querySelector('.tm-split-btn'));
+      expect(win.querySelector('[data-tm-act="close-pane"]')).toBeTruthy();
+      click(win.querySelector('.tm-split-btn'));
+
+      // minimized (no width) changes nothing; wide again: both panes, no buttons
+      resize(0);
+      expect(shown()).toBe(1);
+      views[1].refit.mockClear();
+      resize(721);
+      expect([shown(), sw.hidden]).toEqual([2, true]);
+      expect(views[1].refit).toHaveBeenCalled();
+
+      // a page that turns into a phone's by itself: the same, and no Split button
+      document.body.classList.add('phone-shell');
+      await vi.waitFor(() => expect([shown(), sw.hidden]).toEqual([1, false]));
+      expect(win.querySelector('.tm-split-btn')).toBeNull();
+      document.body.classList.remove('phone-shell');
+      await vi.waitFor(() => expect([shown(), sw.hidden]).toEqual([2, true]));
+
+      // panes only above each other keep the window's whole width: they stay
+      click(stage.querySelectorAll('[data-tm-pane-close]')[1]);
+      keys(win, 'e', { ctrlKey: true, shiftKey: true });
+      resize(500);
+      expect([shown(), sw.hidden]).toEqual([2, true]);
+      // one of them split to the right: side by side again
+      keys(win, 'd', { ctrlKey: true, shiftKey: true });
+      expect([shown(), sw.hidden, sw.querySelectorAll('[data-tm-pane-go]').length]).toEqual([1, false, 3]);
+    } finally {
+      globalThis.ResizeObserver = Real;
+    }
+  });
 });

@@ -127,3 +127,37 @@ def test_the_first_press_on_a_panes_close_button_closes_it():
         assert page.locator(f"[data-tm-box='{ids[1]}']").count() == 0
         assert page.locator(f"[data-tm-box='{ids[0]}'].is-focused").count() == 1, "the pane in use lost the focus"
         browser.close()
+
+
+def test_a_split_tab_in_a_narrow_window_shows_one_pane_and_buttons_for_the_others():
+    from playwright.sync_api import sync_playwright
+
+    shown = f"() => [...document.querySelectorAll('{BOXES}')].filter((b) => b.getClientRects().length).length"
+    choose = "#tm-pane-switch [data-tm-pane-go]"
+    with sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        _terminal(page)
+        _split(page, "right", "container", 2)
+        assert page.evaluate(shown) == 2
+        assert not page.is_visible(choose)
+
+        # an open window made narrow, then the page as narrow as a phone
+        page.evaluate("() => { document.querySelector('.terminal-window').style.width = '640px'; }")
+        for wide in (1440, 390):
+            page.set_viewport_size({"width": wide, "height": 844})
+            page.wait_for_function(f"() => ({shown})() === 1", timeout=5000)
+            assert page.locator(choose).count() == 2
+            stage = page.locator("#tm-stage").bounding_box()
+            pane = page.locator(f"{BOXES} >> visible=true").bounding_box()
+            assert pane["width"] > stage["width"] - 24, "the pane does not have the window's width"
+            before = page.locator(f"{BOXES} >> visible=true").get_attribute("data-tm-box")
+            page.click(f"{choose}[aria-selected='false']")
+            assert page.locator(f"{BOXES} >> visible=true").get_attribute("data-tm-box") != before
+            assert page.locator(choose).first.bounding_box()["height"] >= 44
+
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.evaluate("() => { document.querySelector('.terminal-window').style.width = '1280px'; }")
+        page.wait_for_function(f"() => ({shown})() === 2", timeout=5000)
+        assert not page.is_visible(choose)
+        browser.close()

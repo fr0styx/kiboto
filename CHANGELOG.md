@@ -98,6 +98,8 @@ Kiboto also settles down when nobody uses it on processors that rest at 60 °C o
 
 Terminal: in a split tab, the first press on a pane's × closes it, and pressing into another pane no longer moves the panes under the pointer.
 
+Terminal: in a narrow window, a tab split side by side shows one pane at a time with a button for each pane, and all panes again when the window is wider.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
