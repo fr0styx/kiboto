@@ -156,7 +156,7 @@ describe('the Security card', () => {
 
   it('says what it downloads before it is on, and refuses without a recorded Trivy', () => {
     const off = appScanHtml(OFF);
-    expect(off).toContain('tens of MB');
+    expect(off).toContain('160 MB, 2 GB on disk');
     expect(off).toContain('data-ascan="on"');
     expect(off).not.toContain('disabled');
     const unpinned = appScanHtml({ ...OFF, pinned: false });
@@ -175,6 +175,12 @@ describe('the Security card', () => {
     expect(appScanHtml({ ...ON, java: true })).toContain('data-ascan-java checked');
     expect(appScanHtml({ ...ON, apps: [] })).toContain('No app has a serious weakness with a fix.');
     expect(appScanHtml({ ...ON, last_error: 'no network' })).toContain('The last database download failed: no network');
+    const full = {
+      last_error: 'server words',
+      last_error_id: 'ascan.no_room',
+      last_error_params: { need: 5, free: 3 },
+    };
+    expect(appScanHtml({ ...ON, ...full })).toContain('the download needs 5 GB and 3 GB is free');
     expect(appScanHtml({ ...ON, waiting: true })).toContain('Waiting for the drive');
     expect(appScanHtml({ ...ON, job: 'job:1' })).toContain('data-ascan="now" disabled');
   });
