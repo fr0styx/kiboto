@@ -69,6 +69,9 @@ def test_a_start_from_a_copy_says_so(tmp_path):
     copy = {"name": "@kiboto-pre-2.1.1-x", "before": "2.1.1 (93e69b8)", "made_at": 1764471600.0}
     plain = cs._ESCAPES.sub("", cs.render(run=run, pools=[], copy=copy, data_dir=str(tmp_path)))
     assert "This start is from the copy made before Kiboto 2.1.1 (93e69b8)" in plain
+    box = [line for line in plain.split("\n") if line.startswith(("┌", "│", "└"))]
+    assert len(box) == 5 and {len(line) for line in box} == {cs.WIDTH}  # the date once pushed the border out
+    assert " 2025, " in box[2] and "The system and settings are as they were then." in box[2]
     assert "Restart to return to the current system." in plain
 
 

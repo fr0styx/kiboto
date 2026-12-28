@@ -34,6 +34,8 @@ Kiboto OS: a copy under "start from before an update" starts at once, without a 
 
 Kiboto OS: the machine's own screen names the right pages in Settings, and the first start says how long it takes.
 
+Kiboto OS: a start from a copy kept before an update shows the start screen and Kiboto's colours like every other start, and the notice about it fits its box.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

@@ -245,9 +245,7 @@ def render(
         lines += boxed(
             [
                 _paint(AMBER + BOLD, f"This start is from the copy made before Kiboto {before}"[: WIDTH - 4]),
-                f"({when}). The system, Kiboto and its settings are as they were then."
-                if when
-                else "The system, Kiboto and its settings are as they were then.",
+                (f"({when}). " if when else "") + "The system and settings are as they were then.",
                 "Restart to return to the current system.",
             ],
             AMBER,
