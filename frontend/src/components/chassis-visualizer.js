@@ -18,6 +18,7 @@ import { emptyStateHtml } from './empty-state.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { installSftpSettings, portLine } from './sftp-settings.js';
 import { addLateIcons } from '../icons/late-icons.js';
+import { wireLayout } from './pool-layout.js';
 import { wireMixedPath } from './pool-mixed.js';
 import { savingsHtml } from './pool-savings.js';
 import {
@@ -3873,7 +3874,7 @@ async function zfsFirst(form, submitBtn, errorBox) {
   if (!host) {
     // above the buttons, where the person looks while it runs
     host = document.createElement('div');
-    host.className = 'cpool-zfs-steps';
+    host.className = 'cpool-zfs-steps cpool-say';
     const row = submitBtn?.parentElement;
     if (row && row !== form && form.contains(row)) row.before(host);
     else form.appendChild(host);
@@ -3960,6 +3961,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
     if (autoCheck) autoCheck.disabled = !(can && encCheck?.checked);
   };
   if (encCheck) encCheck.onchange = syncEncControls;
+  const layout = wireLayout(fsSelect, profileSelect);
   const updateProfiles = () => {
     syncEncControls();
     if (!profileSelect) return;
@@ -3984,6 +3986,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
         <option value="single" selected>${t('chassis.p_single', 'Single volume (one drive)')}</option>
       `;
     }
+    layout.choose();
   };
   // ZFS is added when first needed (ADR 0027): picking it says so, its part loaded only then
   const zfsNote = zfsNoteUnder(fsSelect);
@@ -3991,16 +3994,16 @@ export async function openCreateStoragePoolModal(onSuccess) {
     if (zfsNote && fsSelect?.value !== 'zfs') zfsNote.hidden = true;
     else import('./zfs-add.js').then((m) => m.noteForChoice(fsSelect, zfsNote)).catch(() => {});
   };
-  if (fsSelect) {
-    fsSelect.onchange = () => {
-      updateProfiles();
-      noteZfs();
-    };
+  const followFs = () => {
     updateProfiles();
     noteZfs();
+  };
+  if (fsSelect) {
+    fsSelect.onchange = followFs;
+    followFs();
   }
   // drives of different sizes: btrfs with two copies of every file, its space said first (mkt-t)
-  const mixedPath = wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles });
+  const mixedPath = wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles: followFs });
   // a media pool: drives of any size, one keeps a SnapRAID safety copy (mkt-v2), its part loaded on demand
   const mediaPath = import('./media-pools.js').then((m) => m.wireMediaPath(modal, mixedPath)).catch(() => null);
 
@@ -4045,6 +4048,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
         `
           )
           .join('');
+        layout.drives(filtered.length);
       }
     } catch (dErr) {
       noteIn(

@@ -38,6 +38,8 @@ The first setup stays open after the new password is set; at times the sign-in p
 
 Kiboto's own HTTPS certificate also covers the address it has while another device uses its name, such as kiboto-2.local.
 
+Making a storage pool starts on a layout the free drives can make: single for one drive, said to have no second copy, and with ZFS a mirror for two or three. Cancel and Make the pool stay in sight while the rest of the dialog scrolls.
+
 #### New
 
 On Kiboto OS the name you give in the first setup is also the address: "Beach House" opens at beach-house.local. The page says so when another device already has that name.

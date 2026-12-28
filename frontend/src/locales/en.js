@@ -5940,6 +5940,7 @@ export default {
   "chassis.p_raid0": "RAID 0 (striping: fast, no redundancy)",
   "chassis.p_jbod": "Single (JBOD drive)",
   "chassis.p_single": "Single volume (one drive)",
+  "chassis.p_one_drive": "A single drive has no second copy: if it fails, its files are lost.",
   "chassis.scanning_disks": "Looking for free drives…",
   "chassis.no_free_disks": "No free drives.",
   "chassis.drive_serial": "Serial {serial}",

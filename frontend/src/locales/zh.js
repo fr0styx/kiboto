@@ -5940,6 +5940,7 @@ export default {
   "chassis.p_raid0": "RAID 0（条带：速度快，无冗余）",
   "chassis.p_jbod": "单盘（JBOD）",
   "chassis.p_single": "单卷（一块硬盘）",
+  "chassis.p_one_drive": "单块硬盘没有第二份副本：一旦损坏，上面的文件就会丢失。",
   "chassis.scanning_disks": "正在查找空闲硬盘…",
   "chassis.no_free_disks": "没有空闲硬盘。",
   "chassis.drive_serial": "序列号 {serial}",

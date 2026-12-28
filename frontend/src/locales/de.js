@@ -5940,6 +5940,7 @@ export default {
   "chassis.p_raid0": "RAID 0 (Striping: schnell, keine Redundanz)",
   "chassis.p_jbod": "Einzeln (JBOD)",
   "chassis.p_single": "Einzelnes Volume (ein Laufwerk)",
+  "chassis.p_one_drive": "Bei einem einzelnen Laufwerk gibt es keine zweite Kopie: Fällt es aus, sind seine Dateien verloren.",
   "chassis.scanning_disks": "Freie Laufwerke werden gesucht…",
   "chassis.no_free_disks": "Keine freien Laufwerke.",
   "chassis.drive_serial": "Seriennummer {serial}",
