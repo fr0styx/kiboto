@@ -12,6 +12,7 @@ from collections.abc import Callable
 
 from backend import runtime
 from backend.config import logger
+from backend.fsutil import atomic_write_text
 from backend.services import boot_look, udev_rules
 
 UNIT_DIR = "/etc/systemd/system"
@@ -57,7 +58,7 @@ def keep_current(rel: str, run: Run | None = None) -> str:
     new = not os.path.lexists(_places()[TIMER])
     changed = [name for name, path in _places().items() if _text(path) != want[name]]
     for name in changed:
-        _put(_places()[name], want[name])
+        atomic_write_text(_places()[name], want[name], mode=0o644)
     if changed:
         run(["systemctl", "daemon-reload"])
         run(["udevadm", "control", "--reload"])
@@ -67,16 +68,6 @@ def keep_current(rel: str, run: Run | None = None) -> str:
         logger.info("[Door] the machine's own screen is in place: %s", ", ".join(changed))
     run(["/bin/sh", os.path.join(rel, "packaging", START), "door"])
     return "written" if changed else "kept"
-
-
-def _put(path: str, text: str) -> None:
-    part = path + ".new"
-    with open(part, "w", encoding="utf-8") as f:
-        f.write(text)
-        f.flush()
-        os.fsync(f.fileno())
-    os.chmod(part, 0o644)
-    os.replace(part, path)
 
 
 def remove(run: Run | None = None) -> bool:
