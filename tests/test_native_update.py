@@ -146,6 +146,9 @@ def test_the_new_version_is_made_ready_or_leaves_nothing(tmp_path, monkeypatch):
     rel = nu.prepare("img", "9.9.9", str(tmp_path), run)
     assert os.path.basename(rel).startswith("9.9.9-") and os.path.islink(os.path.join(rel, "venv"))
     assert run.did("import backend.runtime")  # it loads on this machine before anything is switched
+    assert run.did("prepared_code.py")[0][-1] == rel  # and its code is prepared while the old one serves
+    run.fail = "prepared_code.py"
+    assert os.path.isdir(nu.prepare("img", "9.9.9", str(tmp_path / "again"), run))  # never a reason to fail
     run.fail = "import backend.runtime"
     with pytest.raises(nu.UpdateFailed, match="does not load here"):
         nu.prepare("img", "9.9.10", str(tmp_path), run)
@@ -458,6 +461,8 @@ def test_going_back_is_handed_to_a_helper(machine, tmp_path, monkeypatch):
         lambda cmd, timeout=60: seen.append(cmd) or (0, ""),
     )
     handed = [c for c in seen if c[0] == "systemd-run"]
+    ready = [c for c in seen if "prepared_code.py" in " ".join(c)]
+    assert ready[0][-1] == os.path.realpath(machine["a"]) and seen.index(ready[0]) < seen.index(handed[0])
     assert handed[0][-4:] == ["back", snap, machine["data"], "8082"]
     with pytest.raises(nu.UpdateFailed, match="not available"):
         nu.start_back("nope", machine["data"], 8082, machine["prefix"], lambda cmd, timeout=60: (0, ""))

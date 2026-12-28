@@ -101,6 +101,25 @@ def test_a_known_board_is_driven_as_before(pc, monkeypatch):
     assert not os.path.exists(fan_board.modes_file())
 
 
+@pytest.mark.parametrize("product", ["X570D4U-2L2T", "ROMED6U-2L2T", "ROMED8U-2T"])
+def test_a_server_board_that_only_sounds_like_a_known_machine_is_only_read(pc, monkeypatch, product):
+    """The board's name holds a Zettlab's (D4U, D6U, D8U): its fans were driven without being asked."""
+    from backend.hardware import storage
+    from backend.hardware.chassis import ChassisEngine
+
+    dmi = {"sys_vendor": "Some Maker", "product_name": product, "board_name": product}
+    monkeypatch.setattr(storage, "_read_dmi_text", lambda f: dmi.get(f, ""))
+    monkeypatch.setattr(storage, "_read_dt_text", lambda f="model": "")
+    monkeypatch.setattr(ChassisEngine, "_read_dmi_field", staticmethod(lambda f: dmi.get(f, "")))
+    monkeypatch.setattr("backend.hardware.unraid.read_unraid_status", lambda: None)
+    monkeypatch.setattr(fans, "is_zettlab_appliance", fans._detect_zettlab_appliance)
+    assert fans.set_fan_pwm("full") is False and Z_STATE.fan_driver_mode == "bios"
+    assert [(_get(pc, f"pwm{n}"), _get(pc, f"pwm{n}_enable")) for n in (1, 2)] == [("80", "5"), ("120", "5")]
+    fan_board.save(True, {"pwm2": "drives"})  # an administrator turned control on for one fan
+    assert fans.set_fan_pwm("full") is True
+    assert _get(pc, "pwm1") == "80" and _get(pc, "pwm2") == str(fans.FAN_MAX_PWM)
+
+
 def test_a_zettlab_driver_is_known_by_its_name(pc):
     assert not fans.known_board(pc)
     _put(pc, "name", "zettlab_d8_fans")
