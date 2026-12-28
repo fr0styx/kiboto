@@ -173,6 +173,46 @@ describe('the new-pool sheet', () => {
   };
   const submit = () => $('#create-pool-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
+  it('tells equal drives apart, and never lists the system disk', async () => {
+    const drives = [
+      { dev: 'sda', size_bytes: 4 * TB, model: 'Twin', serial: 'WD-000000AAAA11' },
+      { dev: 'sdb', size_bytes: 4 * TB, model: 'Twin', serial: 'WD-000000BBBB22' },
+      { dev: 'nvme0n1', size_bytes: TB, model: 'System', role: 'os' },
+    ];
+    let overview = null; // it did not answer: every drive is asked for
+    api.get.mockImplementation(async (url) =>
+      url === '/api/storage/overview' ? overview : url === '/api/storage/disks' ? { disks: drives } : {}
+    );
+    await openCreateStoragePoolModal();
+    const listed = () => [...document.querySelectorAll('input[name="pool-disk"]')].map((b) => b.value);
+    expect(listed()).toEqual(['sda', 'sdb']);
+    expect($('#create-pool-disks-container').textContent).toContain('Serial …\u2060AAAA11');
+    expect($('#create-pool-disks-container').textContent).toContain('Serial …\u2060BBBB22');
+    overview = { unassigned_disks: [] }; // none free is an answer
+    await openCreateStoragePoolModal();
+    expect(listed()).toEqual([]);
+    expect($('#create-pool-disks-container').textContent).toContain('No free drives');
+  });
+
+  it('closes on Escape by itself: neither its own question nor what is under it takes that key', async () => {
+    const under = vi.fn();
+    document.addEventListener('keydown', under);
+    const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await openCreateStoragePoolModal();
+    const sheet = $('#modal-create-storage-pool');
+    document.body.insertAdjacentHTML('beforeend', '<div id="confirm-toast-modal" style="display: flex"></div>');
+    escape(); // the question's own
+    expect(sheet.classList.contains('open')).toBe(true);
+    expect(under).toHaveBeenCalledTimes(1);
+    $('#confirm-toast-modal').style.display = 'none';
+    escape();
+    expect(sheet.classList.contains('open')).toBe(false);
+    expect(under).toHaveBeenCalledTimes(1);
+    escape(); // closed: the key is everyone's again
+    expect(under).toHaveBeenCalledTimes(2);
+    document.removeEventListener('keydown', under);
+  });
+
   it('opens on the same-size path, as before', async () => {
     await openCreateStoragePoolModal();
     expect($('input[name="create-pool-path"][value="same"]').checked).toBe(true);

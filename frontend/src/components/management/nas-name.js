@@ -34,12 +34,17 @@ export function renderNasName(st) {
   link.href = st.url || '#';
   link.textContent = st.url || '';
   const old = $('nas-name-old');
-  old.hidden = !(st.also_answers && st.also_answers.length);
-  old.textContent = old.hidden
-    ? ''
-    : t('nas_name.old', 'Also still answers to {names}, so older bookmarks keep working.', {
-        names: st.also_answers.map((n) => `${n}.local`).join(', '),
-      });
+  const list = (names) => names.map((n) => `${n}.local`).join(', ');
+  const still = st.running && st.checked === false ? [] : st.also_answers || []; // it is still asking the network
+  const lines = [];
+  if (still.length)
+    lines.push(
+      t('nas_name.old', 'Also still answers to {names}, so older bookmarks keep working.', { names: list(still) })
+    );
+  if (st.taken?.length)
+    lines.push(t('nas_name.taken', 'Another device on this network has {names}.', { names: list(st.taken) }));
+  old.hidden = !lines.length;
+  old.textContent = lines.join(' ');
 }
 
 async function put(body) {

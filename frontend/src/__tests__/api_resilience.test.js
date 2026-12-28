@@ -43,6 +43,76 @@ describe('API client resilience (FE-16)', () => {
     expect(isOffline()).toBe(false);
   });
 
+  describe('while the page signs in again after a password change', () => {
+    const refused = () => new Response('{}', { status: 401 });
+    const server = () => {
+      const seen = { sent: [], signedIn: false };
+      vi.spyOn(window, 'fetch').mockImplementation(async (url, opts) => {
+        if (opts.method !== 'GET') seen.sent.push([String(url), opts.body]);
+        if (String(url).includes('/auth/login')) return seen.signedIn ? ok({ token: 't' }) : refused();
+        return seen.signedIn ? ok({ saved: true }) : refused();
+      });
+      return seen;
+    };
+
+    it('sends a change made meanwhile once more with the new session', async () => {
+      setSessionUserProvider(() => 'alice');
+      const seen = server();
+      const done = [];
+      let early, late;
+      await auth.whileSigningInAgain(async () => {
+        early = api.put('/api/notes/1', { text: 'a' }).then((r) => done.push(r));
+        await vi.waitFor(() => expect(seen.sent).toHaveLength(1));
+        await new Promise((r) => setTimeout(r));
+        expect(done).toEqual([]);
+        seen.signedIn = true;
+        auth.setToken((await api.post('/api/auth/login', {}, {})).token);
+        late = api.put('/api/notes/2', { text: 'b' });
+      });
+      await early;
+      await expect(late).resolves.toEqual({ saved: true });
+      expect(done).toEqual([{ saved: true }]);
+      expect(seen.sent.filter(([url]) => url.includes('/notes/1'))).toEqual([
+        ['/api/notes/1', '{"text":"a"}'],
+        ['/api/notes/1', '{"text":"a"}'],
+      ]);
+      expect(seen.sent.filter(([url]) => url.includes('/notes/2'))).toHaveLength(1);
+    });
+
+    it('keeps the change for the sign-in page when that sign-in fails', async () => {
+      setSessionUserProvider(() => 'alice');
+      const seen = server();
+      let change;
+      const asked = vi.fn();
+      const off = KibotoEventBus.on('auth:required', asked);
+      await auth.whileSigningInAgain(async () => {
+        change = api.put('/api/notes/1', { text: 'a' });
+        await vi.waitFor(() => expect(seen.sent).toHaveLength(1));
+        expect(asked).not.toHaveBeenCalled();
+      });
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      seen.signedIn = true;
+      auth.setToken('y');
+      KibotoEventBus.emit('auth:login');
+      await expect(change).resolves.toEqual({ saved: true });
+      if (typeof off === 'function') off();
+    });
+
+    it('does not wait for itself when its own call is refused', async () => {
+      server();
+      const asked = vi.fn();
+      const off = KibotoEventBus.on('auth:required', asked);
+      const work = auth.whileSigningInAgain(() => api.post('/api/security', {}, { signsIn: true }));
+      await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1)); // the sign-in page, as for any other call
+      auth.setToken('z');
+      setSessionUserProvider(null);
+      window.fetch.mockImplementation(async () => ok({ saved: true }));
+      KibotoEventBus.emit('auth:login');
+      await expect(work).resolves.toEqual({ saved: true });
+      if (typeof off === 'function') off();
+    });
+  });
+
   it('retries a write after the same user signs in again', async () => {
     auth.setToken('x');
     setSessionUserProvider(() => 'alice');
