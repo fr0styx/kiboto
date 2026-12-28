@@ -574,7 +574,8 @@ Secure Boot key) is checked by the Kiboto OS jobs of CI on main, which use an im
 1. **Measure in CI.**
    - `install.sh` prints the elapsed seconds with each step it already names.
    - `iso_install_check.sh` writes a per-phase table to the step summary, from the installed
-     machine's `/var/log/installer/syslog`, the journal and `dpkg.log`.
+     machine's `/var/log/installer/syslog` and the journal (`scripts/install_phases.sh`). The
+     moment the page first answers has a row of its own, apart from the setup's end. Built.
    - The ISO check also runs in `ci.yml` when `packaging/image/**` or `packaging/install.sh`
      change. Today it runs only in `promote.yml`.
    - No behaviour changes. This is the baseline every later batch is compared with.
