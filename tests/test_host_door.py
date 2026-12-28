@@ -3,6 +3,7 @@
 import json
 import os
 import socket
+import subprocess
 import threading
 
 import pytest
@@ -1314,6 +1315,51 @@ def test_restart_and_shut_down_go_through_the_door(audit, monkeypatch):
     monkeypatch.setattr(host_power, "run", lambda action, cmds=None: ran.append(action) or {"started": True})
     assert host_door.handle({"op": "power.run", "args": {"action": "shutdown"}}, 0)["ok"] and ran == ["shutdown"]
     assert host_door.handle({"op": "power.run", "args": {"action": "halt -f"}}, 0)["ok"] is False
+
+
+def test_a_power_off_past_updates_is_an_operation_of_its_own(audit, monkeypatch):
+    from backend.services import host_power
+
+    monkeypatch.setattr(host_power, "test_mode", lambda: False)
+    monkeypatch.setattr(host_power, "_own_systemd", lambda: True)
+    monkeypatch.setattr(host_power, "updates_hold_it", lambda: True)
+    monkeypatch.setattr(door, "available", lambda sock=door.SOCK: True)
+    refused = {"started": False, "how": "", "error": "/usr/sbin/poweroff failed (exit 1)"}
+    calls = []
+
+    def answers(past):
+        def call(op, **a):
+            calls.append((op, a))
+            if op == "power.run":  # as the version before knew it: only the action
+                assert a == {"action": "shutdown"}
+                return dict(refused)
+            if isinstance(past, Exception):
+                raise past
+            return past
+
+        calls.clear()
+        monkeypatch.setattr(door, "call", call)
+
+    gone = {"started": True, "how": "systemctl", "error": "", "cut_updates": True}
+    answers(gone)
+    assert host_power.switch_off_now("ups") == gone
+    assert calls == [("power.run", {"action": "shutdown"}), ("power.off_past_updates", {"why": "ups"})]
+    host_door._checked({"op": "power.off_past_updates", "args": {"why": "heat"}})
+
+    answers(door.DoorLost("the door did not finish answering (ConnectionResetError)"))
+    assert host_power.switch_off_now("ups")["started"] is True
+    answers(door.DoorError("no such operation: power.off_past_updates"))  # a door of the version before
+    assert host_power.switch_off_now("ups")["started"] is False
+
+    ran = []
+    monkeypatch.setattr(
+        host_power, "_command", lambda argv: ran.append(argv) or subprocess.CompletedProcess(argv, 0, "", "")
+    )
+    assert host_door.handle({"op": "power.off_past_updates", "args": {"why": "ups"}}, 0)["ok"]
+    assert ran == [host_power.OFF_TARGET]
+    for args in ({"why": "schedule"}, {"why": "ups; reboot"}, {}, {"why": "ups", "cmd": "reboot"}):
+        assert host_door.handle({"op": "power.off_past_updates", "args": args}, 0)["ok"] is False
+    assert ran == [host_power.OFF_TARGET]
 
 
 def test_usb_disks_are_opened_and_ejected_by_the_door(audit, monkeypatch):

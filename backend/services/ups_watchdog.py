@@ -7,7 +7,8 @@ The one UPS engine (REL-10, D10). When the battery runs low Kiboto pauses copies
 apps it installed (in parallel, within the timeout) and flushes the disks. On Unraid and TrueNAS
 the host's own UPS service then shuts the server down: Kiboto never powers those hosts off and
 never cuts the UPS outlets there. Elsewhere Kiboto shuts the host down itself, and tells the UPS
-to cut its outlets only after that shutdown command succeeded. The drill reports which path will
+to cut its outlets only after that shutdown command succeeded; it does not wait for updates that are
+being installed then (host_power.switch_off_now). The drill reports which path will
 shut the server down, or that there is none.
 
 Grace time on power loss (App Center → Settings, appcv-d; app_center_prefs.power_grace): off
@@ -402,10 +403,21 @@ def host_shutdown_paths() -> list[str]:
 
 
 def signal_host_powerdown() -> bool:
-    """Shuts the host down; True only when a host shutdown command ran and reported success."""
+    """Shuts the host down; True only when a host shutdown command ran and reported success. The
+    battery cannot wait for updates that are being installed (host_power.switch_off_now)."""
     from backend.services import host_power
 
-    return bool(host_power.run("shutdown", host_shutdown_paths())["started"])
+    return bool(host_power.switch_off_now("ups", host_shutdown_paths(), told=_say_updates_cut)["started"])
+
+
+def _say_updates_cut() -> None:
+    add_event(
+        "warning",
+        "Switching off while updates are being installed",
+        "The UPS battery is nearly empty, so Kiboto cannot wait for the updates to finish."
+        " If later updates stop with an error, run dpkg --configure -a as root on this machine.",
+        event_text("ups_updates_cut"),
+    )
 
 
 def execute_atomic_failsafe_shutdown(charge: float | None, runtime: float | None, reason: str):

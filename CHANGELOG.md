@@ -92,6 +92,8 @@ Kiboto OS: setup and Storage offer the empty drives on machines with a SATA, NVM
 
 Short bursts of work on the processor no longer send all fans to full speed or raise a red alert. Heat that stays near the processor's own limit still does, and at once when it comes within 5 °C of it.
 
+Kiboto OS: with a nearly empty UPS battery, or drives that stay too hot, the machine now switches off also while Debian's updates are being installed. Debian refused the power-off then, and the machine ran on. All services stop in order and Activity says why the update was cut off. The Restart and Shut down buttons still wait for updates.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
