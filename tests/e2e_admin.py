@@ -27,6 +27,26 @@ def _call(path, body, token=None, key=""):
         return json.loads(r.read() or b"{}")
 
 
+def fill_sign_in(page, password, username="admin"):
+    """Types the name and password into the sign-in form until both fields hold them. The form can still
+    swap (quick sign-in -> full form) while it is filled, and the text then lands in the wrong field:
+    the name read "admin" followed by the password (CI, 30 Nov and 27 Dec 2026)."""
+    for _ in range(5):
+        if page.is_visible("#login-username"):
+            page.fill("#login-username", username)
+        page.fill("#login-password", password)
+        page.wait_for_timeout(150)
+        if page.evaluate(
+            """([user, pw]) => {
+                const name = document.querySelector('#login-username');
+                const named = !name || !name.offsetParent || name.value === user;
+                return named && document.querySelector('#login-password')?.value === pw;
+            }""",
+            [username, password],
+        ):
+            return
+
+
 def admin_chooses_same_password():
     """Clears the admin's "choose a new password" step by setting the same password. Does nothing when
     no test server answers (the module's own skip says so)."""

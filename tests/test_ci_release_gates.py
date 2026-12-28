@@ -61,7 +61,7 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
     assert "lint" in jobs["still-latest"]["needs"]
     # the idle minute (PERF-10) is still one of the browser-test jobs
     e2e = jobs["e2e-integration"]["strategy"]["matrix"]["include"]
-    assert any(e["idle"] is True for e in e2e) and all(e["tests"] for e in e2e if not e["idle"])
+    assert any(e["idle"] is True for e in e2e) and all(e["part"] for e in e2e if not e["idle"])
     for prefix, job in GATES.items():
         assert job in needs, prefix
         _index(jobs[job]["steps"], prefix)  # the gate is really in that job
@@ -100,7 +100,7 @@ def test_frontend_tests_run_in_parts_and_are_checked_whole():
     upload = next(s for s in parts["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact"))
     assert upload["with"]["if-no-files-found"] == "error"
     # the merge waits for every part, needs all of their reports, and runs the coverage floors
-    assert merge["needs"] == ["frontend-tests"]
+    assert merge["needs"] == ["plan", "frontend-tests"]
     steps = [str(s.get("run", "")) for s in merge["steps"]]
     merged = next(i for i, r in enumerate(steps) if "npm run test:merge" in r)
     assert "-eq 3" in steps[merged]
@@ -170,8 +170,12 @@ def test_changed_backend_lines_must_be_tested():
         job = yaml.safe_load(f)["jobs"]["lint-and-test"]
     run = "\n".join(s.get("run", "") for s in job["steps"])
     assert "diff-cover coverage.xml" in run and "--fail-under=80" in run
-    checkout = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout"))
-    assert checkout["with"]["fetch-depth"] == 0
+    # it compares with an earlier commit, so the whole history is there first (without its files)
+    names = [s.get("name") for s in job["steps"]]
+    history = job["steps"][names.index("Fetch the history")]["run"]
+    assert "--unshallow --filter=blob:none" in history and '"$GITHUB_SHA"' in history
+    assert "for try in 1 2 3" in history and '[ "$try" -lt 3 ] || exit 1' in history
+    assert names.index("Fetch the history") < names.index("Changed lines are tested (diff coverage)")
     with open(os.path.join(root, "requirements-dev.txt"), encoding="utf-8") as f:
         assert "diff-cover==" in f.read()
 
@@ -188,22 +192,26 @@ def test_the_unit_suite_also_runs_on_the_python_kiboto_os_uses():
     assert "pip install --require-hashes -r requirements.lock" in steps
     assert "-m pytest" in steps and "continue-on-error" not in str(job)
     assert "unit-debian13" in jobs["publish"]["needs"] and "unit-debian13" in jobs["still-latest"]["needs"]
-    # a timing test among parallel workers fails by chance: it is timed alone, in the other job
+    # a timing test among parallel workers fails by chance: it is timed alone, once, after them
     assert "--deselect tests/test_rag_eval_baseline.py::test_search_stays_fast" in steps
-    other = "\n".join(str(step.get("run", "")) for step in jobs["lint-and-test"]["steps"])
-    assert "tests/test_rag_eval_baseline.py::test_search_stays_fast" in other
+    names = [step.get("name") for step in job["steps"]]
+    assert names.index("Search speed") > names.index("Run Pytest Shard with Coverage")
+    speed = job["steps"][names.index("Search speed")]
+    assert speed["if"] == "matrix.shard == 5" and "-p no:cov" in speed["run"]
+    assert 5 in job["strategy"]["matrix"]["shard"]  # there is such a part
+    assert speed["run"].endswith("tests/test_rag_eval_baseline.py::test_search_stays_fast")
 
 
 def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
-    """One Python unit suite (22 Dec 2026): Debian 13's Python, four parts with coverage, combined and
+    """One Python unit suite (22 Dec 2026): Debian 13's Python, six parts with coverage, combined and
     checked by a merge job on the same Python. The floor and the changed-lines rule stay."""
     jobs = _jobs()
     job, merge = jobs["unit-debian13"], jobs["lint-and-test"]
-    assert job["strategy"]["matrix"]["shard"] == [1, 2, 3, 4] and job["name"].endswith("/4)")
+    assert job["strategy"]["matrix"]["shard"] == [1, 2, 3, 4, 5, 6] and job["name"].endswith("/6)")
     run = next(s for s in job["steps"] if "-m pytest" in str(s.get("run", "")))
     assert "--cov=backend --cov=app --cov-report=" in run["run"]
     assert run["env"]["COVERAGE_FILE"] == "cov-shards/shard-${{ matrix.shard }}.coverage"
-    assert run["env"]["KIBOTO_PYTEST_SHARD"] == "${{ matrix.shard }}/4"
+    assert run["env"]["KIBOTO_PYTEST_SHARD"] == "${{ matrix.shard }}/6"
     assert run["env"]["KIBOTO_OWN_RCLONE_IN_CI"] == "1"  # restic and Kiboto's own rclone are there
     setup = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert " restic " in setup and "packaging/rclone/fetch.sh amd64" in setup and "gpgv libjxl0.11" in setup
@@ -219,10 +227,10 @@ def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
             assert "--cov=backend" not in str(s.get("run", "")), name
     # the merge job reads the coverage on the Python that measured it, with paths relative to the
     # checkout (the shards ran in other containers)
-    assert merge["needs"] == ["unit-debian13"] and merge["container"] == job["container"]
+    assert merge["needs"] == ["plan", "unit-debian13"] and merge["container"] == job["container"]
     assert "setup-python" not in str(merge["steps"])
     steps = "\n".join(str(s.get("run", "")) for s in merge["steps"])
-    assert "-eq 4" in steps and "--fail-under=81" in steps and "--fail-under=80" in steps
+    assert "-eq 6" in steps and "--fail-under=81" in steps and "--fail-under=80" in steps
     assert 'safe.directory "$GITHUB_WORKSPACE"' in steps  # git refuses a checkout another user owns
     root = os.path.dirname(os.path.dirname(__file__))
     import tomllib
@@ -241,7 +249,7 @@ TEST_JOBS = {
     "frontend-checks",
     "e2e-integration",
 }
-# and the ones that wait for those (skipped with them)
+# and the ones that merge the parts of a test suite: main's rules require them, not the parts
 AFTER_TESTS = {"lint-and-test": "unit-debian13", "frontend": "frontend-tests"}
 
 
@@ -249,13 +257,11 @@ def test_main_does_not_repeat_the_tests_its_pull_request_passed():
     jobs = _jobs()
     plan = jobs["plan"]
     assert "needs" not in plan and "if" not in plan
-    assert plan["permissions"] == {"contents": "read", "actions": "read"}
+    assert plan["permissions"] == {"contents": "read", "actions": "read", "pull-requests": "read"}
     assert set(plan["outputs"]) == {"tested", "os"}
     for name in TEST_JOBS:
         assert jobs[name]["needs"] == ["plan"], name
         assert jobs[name]["if"] == "needs.plan.outputs.tested != 'true'", name
-    for name, first in AFTER_TESTS.items():
-        assert jobs[name]["needs"] == [first] and "if" not in jobs[name], name
     # building, checking and publishing the image never depend on it
     for name in ("build-arch", "build-image", "native-bundle", "check-image", "update-test", "smoke-arm64"):
         assert "plan" not in jobs[name].get("needs", []) and "tested" not in str(jobs[name].get("if")), name
@@ -358,9 +364,29 @@ def test_waiting_for_the_built_frontend(tmp_path):
     assert code == 1 and "did not share frontend-static in 0 minutes. HTTP 403: rate limit" in said
 
 
-def _plan(tmp_path, env, runs="0", compare=None):
+def test_a_failed_part_never_leaves_its_required_check_skipped():
+    """GitHub counts a skipped required check as passed (27 Dec 2026: a pull request with a failed
+    frontend test could be merged). The job that merges the parts runs and fails instead; it is skipped
+    only on main, when the pull request run passed every test."""
+    jobs = _jobs()
+    for name, parts in AFTER_TESTS.items():
+        job = jobs[name]
+        assert job["needs"] == ["plan", parts], name
+        assert job["if"] == (
+            "${{ !cancelled() && !(needs.plan.result == 'success' && needs.plan.outputs.tested == 'true') }}"
+        ), name
+        first = job["steps"][0]
+        assert first["if"] == f"needs.{parts}.result != 'success'", name
+        assert first["run"].strip().splitlines()[-1] == "exit 1", name
+        assert "continue-on-error" not in first and "continue-on-error" not in job, name
+    # the names main's rules require: under another name they would block nothing
+    assert [jobs[n]["name"] for n in AFTER_TESTS] == ["Pytest Unit Suite", "Frontend Build & Test"]
+
+
+def _plan(tmp_path, env, runs="0", compare=None, pr=None):
     """Runs the plan job's script with a stand-in for gh: runs answers the pull request query,
-    compare the list of changed files (None: the API fails)."""
+    compare the list of changed files (None: the API fails), pr the pull request the commit came
+    from (its tree, main's tree, how it stands to main before it, its passed runs)."""
     import shutil
     import subprocess
 
@@ -378,7 +404,16 @@ def _plan(tmp_path, env, runs="0", compare=None):
         "#!/bin/sh\n"
         'case "$*" in\n'
         f"  *actions/workflows/ci.yml/runs*head_sha=abc*event=pull_request*status=success*) echo {runs} ;;\n"
-        f"  *compare/before...abc*) [ -s {tmp_path}/compare.txt ] || exit 1; cat {tmp_path}/compare.txt ;;\n"
+        + (
+            ""
+            if pr is None
+            else "  *commits/abc/pulls*) echo head1 ;;\n"
+            f"  *git/commits/abc*) printf 'tree1\\nmain0\\n' ;;\n"
+            f"  *git/commits/head1*) echo {pr['tree']} ;;\n"
+            f"  *compare/main0...head1*) echo {pr['stands']} ;;\n"
+            f"  *actions/workflows/ci.yml/runs*head_sha=head1*event=pull_request*status=success*) echo {pr['runs']} ;;\n"
+        )
+        + f"  *compare/before...abc*) [ -s {tmp_path}/compare.txt ] || exit 1; cat {tmp_path}/compare.txt ;;\n"
         "  *) exit 1 ;;\n"
         "esac\n"
     )
@@ -432,6 +467,30 @@ def test_the_plan_tests_and_installs_whenever_in_doubt(tmp_path):
     assert _plan(tmp_path, main, runs="1", compare=[f"docs/{i}.md" for i in range(300)])["os"] == "true"
     # another branch (nothing pushes one; it would only test)
     assert _plan(tmp_path, {"EVENT": "push", "REF": "refs/heads/x"}, runs="1") == {"tested": "false", "os": "false"}
+
+
+def test_a_squashed_pull_request_is_not_tested_twice(tmp_path):
+    """GitHub's merge button makes a new commit: its tests are skipped only when its files are exactly
+    those the pull request's passed run tested."""
+    main = {"EVENT": "push", "REF": "refs/heads/main"}
+    same = {"tree": "tree1", "stands": "ahead", "runs": "1"}
+
+    def tested(**change):
+        return _plan(tmp_path, main, runs="0", compare=["README.md"], pr={**same, **change})["tested"]
+
+    assert tested() == "true"
+    # which pull request it asks about: the one merged into main as this very commit (the stand-in for
+    # gh does not run the filter, so its terms are checked here)
+    asks = next(ln for ln in str(_jobs()["plan"]["steps"][0]["run"]).splitlines() if "/pulls" in ln)
+    for term in ('.merge_commit_sha == \\"$SHA\\"', '.base.ref == \\"main\\"', ".merged_at != null"):
+        assert term in asks, term
+    assert tested(tree="tree2") == "false"  # other files than the pull request had
+    assert tested(stands="diverged") == "false"  # main had moved on: the mix was never tested
+    assert tested(stands="") == "false"  # the API gave no answer
+    assert tested(runs="0") == "false"  # its run failed, or never finished
+    # a tag never skips a test, whatever pull request it came from
+    tag = {"EVENT": "push", "REF": "refs/tags/v2.1.6"}
+    assert _plan(tmp_path, tag, runs="0", pr=same)["tested"] == "false"
 
 
 def _os_paths():
@@ -543,32 +602,58 @@ def test_the_nightly_installs_the_newest_main_build_once(tmp_path):
     assert _pick(tmp_path, ci="completed failure", head="def")[0] != 0
 
 
-def test_every_browser_test_runs_in_exactly_one_part():
-    """The browser tests are split across runners by name; one left out would never run."""
-    import ast
-    import glob
+def test_every_browser_test_runs_in_exactly_one_lane():
+    """The browser tests are shared out over the runners' lanes (scripts/e2e_lanes.py); one left out
+    would never run."""
+    from scripts import e2e_lanes
 
-    root = os.path.dirname(os.path.dirname(__file__))
-    every = set()
-    for path in glob.glob(os.path.join(root, "tests", "test_e2e_*.py")):
-        with open(path, encoding="utf-8") as f:
-            tree = ast.parse(f.read())
-        rel = "tests/" + os.path.basename(path)
-        every |= {
-            f"{rel}::{n.name}" for n in tree.body if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")
-        }
+    job = _jobs()["e2e-integration"]
+    parts = [e for e in job["strategy"]["matrix"]["include"] if not e["idle"]]
+    run = next(s for s in job["steps"] if "e2e_lanes.py" in str(s.get("run")))
+    assert run["if"] == "${{ !matrix.idle }}" and "matrix.part" in run["run"] and "continue-on-error" not in run
+    lanes = int(run["run"].split("--lanes ")[1].split()[0])
+    # every part of the plan has a runner, under the name main's rules require
+    assert [e["part"] for e in parts] == [f"{n}/6" for n in range(1, 7)]
+    assert [e["shard"] for e in parts] == [f"{n} of 6" for n in range(1, 7)]
+    taken = [n for e in parts for n in e2e_lanes.lanes_of(*e2e_lanes.parse_part(e["part"]), lanes)]
+    assert sorted(taken) == list(range(1, 6 * lanes + 1))
+    # and every test, one without a recorded time too, is in exactly one lane
+    times = {"a": 9.0, "b": 5.0, "c": 1.0}
+    tests = ["a", "b", "c", *(f"new-{n}" for n in range(40))]
+    shared = e2e_lanes.plan(tests, 6 * lanes, times)
+    assert sorted(t for lane in shared for t in lane) == sorted(tests)
+    assert shared == e2e_lanes.plan(list(reversed(tests)), 6 * lanes, times)  # the same in every lane
+
+
+def test_a_lane_runs_only_its_own_browser_tests(monkeypatch):
+    from types import SimpleNamespace as N
+
+    from scripts import e2e_lanes
+
+    dropped = []
+    config = N(hook=N(pytest_deselected=lambda items: dropped.extend(items)))
+    every = [N(nodeid=f"tests/test_e2e_x.py::test_{n}") for n in range(20)]
     seen = []
-    for part in _jobs()["e2e-integration"]["strategy"]["matrix"]["include"]:
-        words = str(part["tests"]).split()
-        dropped = {words[i + 1] for i, w in enumerate(words) if w == "--deselect"}
-        for w in words:
-            if w == "--deselect" or w in dropped:
-                continue
-            if "::" in w:
-                seen.append(w)
-            else:
-                seen += [t for t in every if t.startswith(w + "::") and t not in dropped]
-    assert sorted(seen) == sorted(every), "a browser test runs twice or never"
+    for lane in range(1, 7):
+        monkeypatch.setenv("KIBOTO_E2E_LANE", f"{lane}/6")
+        items = list(every)
+        e2e_lanes.pytest_collection_modifyitems(config, items)
+        seen += [i.nodeid for i in items]
+    assert sorted(seen) == sorted(i.nodeid for i in every) and len(dropped) == 20 * 5
+    monkeypatch.delenv("KIBOTO_E2E_LANE")  # without a lane every test runs
+    items = list(every)
+    e2e_lanes.pytest_collection_modifyitems(config, items)
+    assert items == every
+
+
+def test_the_split_accessibility_tests_still_open_every_page():
+    from tests import test_e2e_a11y as a11y
+
+    n = len(a11y.SETTINGS_PARTS)
+    assert [p for part in a11y.SETTINGS_PARTS for p in a11y._part(a11y.PANES, part, n)] == a11y.PANES
+    assert a11y._part(a11y.OTHER_LIGHT_THEMES, 1, 2) + a11y._part(a11y.OTHER_LIGHT_THEMES, 2, 2) == (
+        a11y.OTHER_LIGHT_THEMES
+    )
 
 
 # --- Preview, the update channel moved by the nightly (22 Dec 2026) ------------------------------------
@@ -773,3 +858,17 @@ def test_preview_moves_nothing_when_a_variant_was_not_published(tmp_path):
     code, log, _ = _move(tmp_path, core=False)
     assert code != 0
     assert not any("imagetools create" in line or line.startswith("gh api -X") for line in log)
+
+
+def test_a_browser_test_lane_that_hangs_is_stopped_and_one_that_ends_gives_its_code():
+    import subprocess
+    import sys
+    import time
+
+    from scripts import e2e_lanes
+
+    hung = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # noqa: S603
+    assert e2e_lanes.ended(hung, time.monotonic() + 0.2) is None
+    assert hung.poll() is not None
+    done = subprocess.Popen([sys.executable, "-c", "raise SystemExit(3)"])  # noqa: S603
+    assert e2e_lanes.ended(done, time.monotonic() + 30) == 3
