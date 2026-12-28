@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from PIL import Image
 
 FOLDER = "/boot/grub/themes/kiboto/icons"
+MENU_SCRIPT = "/etc/grub.d/42_kiboto_boot_envs"  # lists the copies; boot_environments.py writes it
 COPY = "kiboto-copy"  # GRUB's class of the newest copy; its general picture is icons/kiboto-copy.png
 NOW = "kiboto-now"  # the running version, for the first entry (its general picture: kiboto-main)
 SIZE = (640, 60)  # pictures.txt: icon_width, icon_height
@@ -95,12 +96,10 @@ def _save(picture: Image.Image, path: str) -> None:
 
     data = io.BytesIO()
     picture.save(data, "PNG")
-    try:
+    if os.path.exists(path):
         with open(path, "rb") as f:
             if f.read() == data.getvalue():
                 return
-    except FileNotFoundError:
-        pass
     with open(path + ".part", "wb") as f:
         f.write(data.getvalue())
         f.flush()
@@ -148,11 +147,11 @@ def refresh_apart() -> None:
 
 
 def main() -> int:
-    from backend.services import boot_environments, release_floor
+    from backend.services import release_floor
 
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     font = os.path.join(root, "packaging", "brand", "fonts", "AtkinsonHyperlegibleNext.ttf")
-    refresh(release_floor.shown(release_floor.running()), font, boot_environments.GRUB_SCRIPT)
+    refresh(release_floor.shown(release_floor.running()), font, MENU_SCRIPT)
     return 0
 
 

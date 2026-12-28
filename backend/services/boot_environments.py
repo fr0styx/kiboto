@@ -105,7 +105,7 @@ def _acquire_top_lock(lock_path: str | None = None):
     return _cm()
 
 
-GRUB_SCRIPT = "/etc/grub.d/42_kiboto_boot_envs"
+GRUB_SCRIPT = boot_pictures.MENU_SCRIPT
 MENU_TITLE = "Kiboto: start from before an update"  # the submenu that lists the copies
 NEWEST_ID = "kiboto-newest-copy"  # the newest copy's second entry, on the menu's first page
 GRUB_SCRIPT_IN_COPY = "etc/grub.d/42_kiboto_boot_envs"  # the same file inside a copy
