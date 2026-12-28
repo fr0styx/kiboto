@@ -17,7 +17,8 @@ someone's own private Music folder.
 
 Answers are kept on disk (data/cache/music-extras, shared by everyone: they say nothing about who asked),
 a found answer for 90 days, "nothing there" for 14, so each item is asked about once (an album's cover
-uses the album's kept answer, never the same MusicBrainz question again). When MusicBrainz answers 503 or
+uses the album's kept answer, never the same MusicBrainz question again; nor for a while after that
+question failed, whichever of the two asked it). When MusicBrainz answers 503 or
 429 (its rate limit) nothing more is sent to it for the time it asks (Retry-After, at most an hour).
 The journal names the service and a short id of each request, never the names asked about. One worker thread
 asks, one item at a time; a player waits a few seconds for an answer and gets one at its next look when
@@ -80,6 +81,7 @@ _JOBS: dict[str, _Job] = {}
 _FAILED: dict[str, float] = {}
 _QUEUE: queue.Queue[str] = queue.Queue()
 _WORKER: dict[str, threading.Thread | None] = {"thread": None}
+NOT_ANSWERED = (httpx.HTTPError, OSError, ValueError, LookupError)  # not kept: asked again later
 _LUCENE = re.compile(r'([+\-!(){}\[\]^"~*?:\\/&|])')
 _LRC_LINE = re.compile(r"^\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\](.*)$")
 
@@ -184,6 +186,11 @@ def trim(cap: int | None = None) -> int:
 # --- asking, one at a time ------------------------------------------------------------------------
 
 
+def _failed_lately(key: str) -> bool:
+    failed = _FAILED.get(key)
+    return failed is not None and time.monotonic() - failed < FAILED_S
+
+
 def _work() -> None:
     while True:
         try:
@@ -201,7 +208,7 @@ def _work() -> None:
         try:
             job.result = job.ask()
             _keep(key, job.result)
-        except (httpx.HTTPError, OSError, ValueError, LookupError) as e:  # not kept: asked again later
+        except NOT_ANSWERED as e:
             logger.info("[Music] an online extra could not be fetched: %s", type(e).__name__)
             with _LOCK:
                 _FAILED[key] = time.monotonic()
@@ -218,8 +225,7 @@ def ask(key: str, fetch: Callable[[], Any], wait: float = WAIT_S) -> Any:
     if rec is not None:
         return rec.get("data") if rec.get("found") else None
     with _LOCK:
-        failed = _FAILED.get(key)
-        if failed is not None and time.monotonic() - failed < FAILED_S:
+        if _failed_lately(key):
             return None
         job = _JOBS.get(key)
         if job is None:
@@ -409,12 +415,20 @@ def _album_key(artist: str, album: str, mbid: str) -> str:
 
 def _album_kept(artist: str, album: str, mbid: str) -> dict[str, Any] | None:
     """The album's answer as album_info keeps it (asked and kept now when it is not kept yet): the cover never asks
-    MusicBrainz the same question again, "nothing there" included."""
+    MusicBrainz the same question again, "nothing there" included. Raises when the album's question failed just now
+    or lately, and remembers a failure under the album's own key: album_info doesn't ask it again either."""
     key = _album_key(artist, album, mbid)
     rec = _kept(key)
     if rec is not None:
         return rec.get("data") if rec.get("found") else None
-    found = _fetch_album(artist, album, mbid)
+    if _failed_lately(key):
+        raise ValueError("the album's question failed a short while ago")
+    try:
+        found = _fetch_album(artist, album, mbid)
+    except NOT_ANSWERED:
+        with _LOCK:
+            _FAILED[key] = time.monotonic()
+        raise
     _keep(key, found)
     return found
 
