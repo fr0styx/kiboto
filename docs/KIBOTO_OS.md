@@ -350,9 +350,12 @@ running the install script again puts Kiboto back on the new Python.
 A machine installed from the USB image has a btrfs system disk. Before each Kiboto update, and
 before Debian's packages change (at most one copy every 12 hours), Kiboto keeps a copy of the system.
 The five newest copies stay, and the newest one made before a Kiboto update is always among them.
-To use one, choose **Kiboto: start from before an update** in the menu shown when the machine starts,
-then a copy: that start uses the copy, and the next ordinary start is the current system again. The
-menu waits five seconds. The very first start after an install shows none: to open it there, press
+To use one, choose **Kiboto as it was before the last update** in the menu shown when the machine
+starts; the older copies are under **More**, then **Kiboto: start from before an update**. That start
+uses the copy, and the next ordinary start is the current system again. After a copy was made permanent
+the first entry is left out until the next update: a copy may then be of a newer system than the one that
+runs. All copies stay under **More**, which also has the machine's other kernels and recovery mode. On a small screen a bar beside the list says that there is more below.
+The menu waits five seconds. The very first start after an install shows none: to open it there, press
 **F4** repeatedly from the moment the machine starts. **Esc** works too, but only once, right after the
 maker's own logo is gone: before that, many machines open their own settings with it, and a second
 press can leave the menu for a command line (`grub>`; switch the machine off and on again).
@@ -377,7 +380,9 @@ system disk: it is not storage.
 The USB stick's second entry installs onto an encrypted system disk (LUKS under LVM). It builds no
 mirror of the system disk, and the passphrase is asked at every start, at the machine's own screen.
 Its system disk is btrfs, so copies are kept, but its kernels are on a separate unencrypted /boot
-partition, so the boot menu cannot start them. It chooses Debian's guided encrypted LVM by itself
+partition, so the boot menu cannot start them. The screen that asks for the passphrase names
+the keyboard layout it is typed with. **Esc** there changes to a plain text screen that asks the same.
+Should a file of that screen be damaged, the machine asks in plain text by itself. It chooses Debian's guided encrypted LVM by itself
 (the method menu is not shown) and asks before it writes to the disk, as the first entry does; No
 there goes back to the overview of the disk. On a disk that still carries parts of a RAID array or a
 volume group (drives from an old NAS), both entries ask before taking them apart: they may span other

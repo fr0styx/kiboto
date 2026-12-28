@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from backend.services import boot_look
+from backend.services import boot_look, boot_pictures
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -35,24 +35,50 @@ def test_every_picture_is_there_at_the_size_its_place_needs():
     assert _png_size(os.path.join(BRAND, "iso", "splash.png")) == (640, 480)  # BIOS menu and Debian's menus
     for name in ("logo_debian.png", "logo_debian_dark.png"):
         assert _png_size(os.path.join(BRAND, "installer", name)) == (800, 75)  # Debian's banner size
-    for folder, h in (("iso", 30), ("grub", 38)):  # the bar is the item height: boot_menu's item_height
-        size = {p: _png_size(os.path.join(BRAND, folder, f"kbhl_{p}.png")) for p in grub_box.PIECES}
-        for top, middle, bottom in (("nw", "w", "sw"), ("n", "c", "s"), ("ne", "e", "se")):
-            assert size[top][0] == size[middle][0] == size[bottom][0]  # one column, one width
-            assert size[top][1] + size[middle][1] + size[bottom][1] == h
-        assert size["nw"][1] == size["n"][1] == size["ne"][1] == 1  # GRUB's top and bottom rows: one pixel
-        assert size["sw"][1] == size["s"][1] == size["se"][1] == 1
-    frames = sorted(f for f in os.listdir(os.path.join(BRAND, "plymouth", "kiboto")) if f.startswith("throbber-"))
-    assert len(frames) == 150 and frames[0] == "throbber-0000.png"  # five seconds at 30 frames, one blink
-    # without an animation- frame two-step uses the throbber frames as its end animation and shows no throbber
-    for name in ("animation-0001.png", "watermark.png", "entry.png", "bullet.png", "lock.png", "kiboto.plymouth"):
-        assert os.path.isfile(os.path.join(BRAND, "plymouth", "kiboto", name))
+    size = {p: _png_size(os.path.join(BRAND, "iso", f"kbhl_{p}.png")) for p in grub_box.PIECES}
+    for top, middle, bottom in (("nw", "w", "sw"), ("n", "c", "s"), ("ne", "e", "se")):
+        assert size[top][0] == size[middle][0] == size[bottom][0]  # one column, one width
+        assert size[top][1] + size[middle][1] + size[bottom][1] == 30  # the bar is boot_menu's item_height
+    assert size["nw"][1] == size["n"][1] == size["ne"][1] == 1  # GRUB's top and bottom rows: one pixel
+    assert size["sw"][1] == size["s"][1] == size["se"][1] == 1
+    for name in boot_pictures.WORDS:
+        assert _png_size(os.path.join(BRAND, "grub", "icons", name + ".png")) == boot_pictures.SIZE
+
+
+def test_the_splash_has_every_picture_it_names_and_its_words_stand_in_one_place():
+    folder = os.path.join(BRAND, "plymouth", "kiboto")
+    script = _read("packaging", "brand", "plymouth", "kiboto", "kiboto.script")
+    named = {"machine-" + m for m in re.findall(r'face\("(\w+)"', script)} | set(
+        re.findall(r'picture\("(\w+)"', script)
+    )
+    assert {"machine-happy", "machine-asleep", "machine-down", "machine-off", "lockup", "field"} <= named
+    assert named | {"kiboto"} == {os.path.splitext(f)[0] for f in os.listdir(folder)}  # none missing, none left over
+    # a later language changes the lines at the top, nothing below them
+    top, rest = script.split("// --- The screen")
+    assert 'STARTING = "Starting";' in top and len(re.findall(r'^[A-Z_]+ = "', top, re.M)) == 14
+    assert not re.findall(r'"[A-Z][^"]*[a-z] [^"]*"', re.sub(r"//.*|.*(Atkinson|ExtraBold).*", "", rest))
+    # a script that does not parse leaves an empty screen in front of a locked disk: every bracket closes
+    bare = re.sub(r'//.*|"[^"\n]*"', "", script)
+    assert '"' not in bare
+    pairs, still_open = {")": "(", "]": "[", "}": "{"}, []
+    for sign in re.findall(r"[()\[\]{}]", bare):
+        if sign in pairs:
+            assert still_open and still_open.pop() == pairs[sign]
+        else:
+            still_open.append(sign)
+    assert not still_open
+    for line in filter(None, (x.strip() for x in bare.splitlines())):
+        assert line[-1] in ";{}" or line.startswith("if ") or line.endswith(")"), line
+    # Plymouth's language keeps a function's name as its only value: "face.now = 1" takes the function away
+    functions = re.findall(r"^fun (\w+)", script, re.M)
+    assert not re.findall(rf"\b({'|'.join(functions)})\.\w+ *=", script)
 
 
 THEMES = {  # theme file: (folder its pictures come from, where they go)
     ("iso", "kiboto"): ("iso", "build-image.sh"),
     ("iso", "kiboto-more"): ("iso", "build-image.sh"),
     ("grub", "theme.txt"): ("grub", "apply.sh"),
+    ("grub", "pictures.txt"): ("grub", "apply.sh"),
 }
 
 
@@ -63,18 +89,16 @@ def test_every_styled_box_has_all_nine_pieces_where_grub_reads_them(theme):
     text = _read("packaging", "brand", *theme)
     folder, step = THEMES[theme]
     build = _read("packaging", "image", "build-image.sh")
-    copied = re.search(r"^for f in (.*?); do", _read("packaging", "brand", "apply.sh"), re.M | re.S).group(1).split()
     styles = re.findall(r'_pixmap_style = "([^"*]+)\*([^"]+)"', text)
-    assert ("kbhl_", ".png") in styles
+    assert ({"kbhl_"} if folder == "iso" else {"kbox_", "kbno_"}) <= {prefix for prefix, _ in styles}
     for prefix, suffix in styles:
         for piece in grub_box.PIECES:
             name = f"{prefix}{piece}{suffix}"
             assert os.path.isfile(os.path.join(BRAND, folder, name)), name
             if step == "build-image.sh":  # the install image: each picture beside the theme file
                 assert f'-map "$brand/{folder}/{name}" /boot/grub/theme/{name}' in build, name
-            else:  # the installed system: apply.sh copies each into /boot/grub/themes/kiboto
-                assert name in copied, name
     assert '-map "$brand/grub" /kiboto/brand/grub' in build  # where apply.sh reads them on the new system
+    assert 'for f in "$B"/grub/*.png "$B"/grub/icons/*.png' in _read("packaging", "brand", "apply.sh")  # all of them
 
 
 def test_the_bar_is_cut_into_nine_pieces_that_put_together_give_the_same_bar(tmp_path):
@@ -122,7 +146,7 @@ def test_the_fonts_come_with_their_licence_and_no_grub_font_file_is_used():
     assert {"AtkinsonHyperlegibleNext.ttf", "AtkinsonHyperlegibleNext-OFL.txt"} <= set(fonts)
     assert {"AtkinsonHyperlegibleMono.ttf", "AtkinsonHyperlegibleMono-OFL.txt"} <= set(fonts)
     # Secure Boot: GRUB refuses font files from disk, so the menus name only its built-in Unifont
-    for theme in (("iso", "kiboto"), ("iso", "kiboto-more"), ("grub", "theme.txt")):
+    for theme in THEMES:
         text = _read("packaging", "brand", *theme)
         assert set(re.findall(r'font = "([^"]+)"', text)) == {"Unifont Regular 16"}
     assert not [f for top, _, files in os.walk(BRAND) for f in files if f.endswith(".pf2")]
@@ -154,7 +178,7 @@ def test_the_installer_asks_nothing_more_and_brings_the_splash():
         preseed = _read("packaging", "image", name)
         assert "d-i grub-installer/force-efi-extra-removable boolean true" in preseed
         assert "d-i grub-installer/update-nvram boolean true" in preseed
-        assert "d-i pkgsel/include string plymouth plymouth-label plymouth-themes" in preseed  # two-step
+        assert "d-i pkgsel/include string plymouth plymouth-label plymouth-themes" in preseed  # the splash's words
     apply = _read("packaging", "brand", "apply.sh")
     assert "--issue-file=/etc/issue.d" in apply and "getty@.service.d/kiboto-issue.conf" in apply
 
@@ -171,7 +195,7 @@ def test_the_new_system_gets_the_look_and_the_first_start_shows_its_progress_on_
 
 def test_the_menu_entry_is_named_kiboto_os_without_renaming_the_efi_folder():
     apply = _read("packaging", "brand", "apply.sh")
-    assert "dpkg-divert --local --rename --divert" in apply and "GRUB_DISTRIBUTOR=" not in apply  # EFI folder kept
+    assert "dpkg-divert --local --no-rename --divert" in apply and "GRUB_DISTRIBUTOR=" not in apply  # EFI folder kept
     seds = re.search(r'^  sed (-e .*?) "\$debian" > "\$tmp"$', apply, re.S | re.M).group(1)
     debian = (
         "  OS=GNU/Linux\nelse\n  case ${GRUB_DISTRIBUTOR} in\n    Ubuntu|Kubuntu|*GNU/Linux)\n"
@@ -213,18 +237,12 @@ def test_the_first_entry_starts_on_a_cleared_screen_without_a_word():
 def test_an_entry_of_a_second_menu_starts_without_a_ten_second_stop():
     """Without a ground picture GRUB stopped at each copy under "start from before an update" on "null src
     bitmap in grub_video_bitmap_create_scaled", for ten seconds or until a key was pressed."""
-    from PIL import Image
-
-    theme = _read("packaging", "brand", "grub", "theme.txt")
-    picture = re.search(r'^desktop-image: "(.+)"', theme, re.M).group(1)
-    with Image.open(os.path.join(BRAND, "grub", picture)) as im:
-        ground = {"#" + bytes(p).hex() for p in im.convert("RGB").getdata()}
-    assert ground == {re.search(r'^desktop-color: "(#\w+)"', theme, re.M).group(1)}  # nothing else to see
-    copied = re.search(r"^for f in (.*?); do", _read("packaging", "brand", "apply.sh"), re.M | re.S).group(1).split()
-    assert picture in copied
+    for name in ("theme.txt", "pictures.txt"):
+        theme = _read("packaging", "brand", "grub", name)
+        assert os.path.isfile(os.path.join(BRAND, "grub", re.search(r'^desktop-image: "(.+)"', theme, re.M).group(1)))
 
 
-@pytest.mark.parametrize("theme", [("grub", "theme.txt"), ("iso", "kiboto"), ("iso", "kiboto-more")])
+@pytest.mark.parametrize("theme", list(THEMES))
 def test_grubs_text_window_is_the_whole_screen_on_the_menus_ground(theme):
     theme = _read("packaging", "brand", *theme)
     ground = re.search(r'^desktop-color: "(#\w+)"', theme, re.M).group(1)
@@ -252,7 +270,9 @@ def test_a_bios_machine_goes_on_from_an_empty_text_screen(platform, cleared):
     names = [
         x.rsplit("/", 1)[1].split()[0] for x in re.findall(r"/etc/grub.d/\w+", _read("packaging", "brand", "apply.sh"))
     ]
+    names = ["00_a_kiboto", *names]
     assert sorted([*names, "00_header"])[:2] == ["00_a_kiboto", "00_header"]
+    assert "for f in 00_a_kiboto 06_kiboto 99_kiboto; do" in _read("packaging", "brand", "apply.sh")
 
 
 def _menu_part():
@@ -341,9 +361,9 @@ def test_the_banner_starts_on_an_empty_screen_and_goes_with_kiboto():
 def test_the_first_start_promises_what_it_takes():
     for text in (
         _read("packaging", "image", "late.sh"),
-        _read("packaging", "brand", "plymouth", "kiboto", "kiboto.plymouth"),
+        _read("packaging", "brand", "plymouth", "kiboto", "kiboto.script"),
     ):
-        assert "a few minutes" in text and "ten minutes" not in text
+        assert "a few minutes" in text.lower() and "ten minutes" not in text
 
 
 def test_the_console_colours_start_from_kibotos_lagoon():
@@ -358,7 +378,9 @@ def test_the_console_colours_start_from_kibotos_lagoon():
 
 
 @pytest.mark.parametrize(
-    "name", ["apply.sh", "plymouth/kiboto-font.hook", "grub/00_a_kiboto", "grub/06_kiboto", "grub/kiboto-look.cfg"]
+    "name",
+    ["apply.sh", "plymouth/kiboto-splash.hook", "grub/kiboto-look.cfg"]
+    + [f"grub/{n}" for n in ("00_a_kiboto", "06_kiboto", "99_kiboto", "more")],
 )
 def test_the_scripts_are_valid_shell(name):
     done = subprocess.run(["sh", "-n", os.path.join(BRAND, name)], capture_output=True, text=True, check=False)  # noqa: S603,S607

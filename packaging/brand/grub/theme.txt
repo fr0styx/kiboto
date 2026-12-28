@@ -1,9 +1,15 @@
-# Kiboto's boot menu on an installed machine (packaging/brand/apply.sh puts it in /boot/grub/themes/kiboto).
-# Text uses the font GRUB has built in: with Secure Boot on, GRUB loads no other font file.
+# Kiboto's boot menu on an installed machine, with GRUB drawing the entries' own titles
+# (packaging/brand/apply.sh puts it in /boot/grub/themes/kiboto). It is used wherever pictures.txt is not:
+# under "More", and whenever a picture of an entry is missing (99_kiboto decides at every start).
+# Text uses the font GRUB has built in: with Secure Boot on, GRUB loads no other font file. The
+# heading and the line at the foot are pictures (scripts/brand_images.py), which Secure Boot allows.
+# The entries' pictures are one clear pixel here: at size 0 GRUB keeps an error, and the bar beside a long
+# list is not drawn.
 desktop-color: "#0d2e2b"
-# the same colour as a picture: without one, GRUB stops at every entry of a second menu ("start from
-# before an update", "Advanced options") for ten seconds with "null src bitmap"
 desktop-image: "kiboto-ground.png"
+desktop-image-scale-method: "crop"
+desktop-image-h-align: "right"
+desktop-image-v-align: "center"
 title-text: ""
 message-font: "Unifont Regular 16"
 message-color: "#e6efef"
@@ -19,46 +25,49 @@ terminal-border: "0"
 
 + image {
   left = 7%
-  top = 10%
-  file = "kiboto-lockup.png"
+  top = 9%
+  file = "kiboto-head.png"
 }
 
 + boot_menu {
-  left = 7%-24
-  top = 10%+96
-  width = 64%
-  height = 60%
+  left = 7%-20
+  top = 9%+212
+  width = 56%
+  height = 77%-178
   item_font = "Unifont Regular 16"
   item_color = "#e6efef"
-  selected_item_color = "#04201c"
-  selected_item_pixmap_style = "kbhl_*.png"
-  item_height = 38
-  item_padding = 40
-  item_spacing = 6
-  icon_width = 0
-  icon_height = 0
+  selected_item_color = "#e6efef"
+  item_pixmap_style = "kbno_*.png"
+  selected_item_pixmap_style = "kbox_*.png"
+  item_height = 16
+  item_padding = 8
+  item_spacing = 32
+  icon_width = 1
+  icon_height = 1
   item_icon_space = 0
-  scrollbar = false
+  scrollbar = true
+  scrollbar_width = 8
+  scrollbar_slice = "center"
+  scrollbar_left_pad = 6
+  scrollbar_thumb_overlay = true
+  scrollbar_frame = "kbtr_*.png"
+  scrollbar_thumb = "kbth_*.png"
 }
 
-+ label {
++ image {
   left = 7%
-  top = 100%-56
-  width = 50%
-  height = 20
-  text = "Up/Down choose   Enter start   e edit   c command line"
-  font = "Unifont Regular 16"
-  color = "#9fbdb8"
+  top = 86%+36
+  file = "kiboto-foot.png"
 }
 
 + label {
   id = "__timeout__"
   left = 50%
-  top = 100%-56
+  top = 86%+38
   width = 43%
   height = 20
   align = "right"
-  text = "Kiboto OS starts in %d s"
+  text = "Starts in %d s"
   font = "Unifont Regular 16"
   color = "#e6efef"
 }

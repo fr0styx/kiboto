@@ -393,6 +393,87 @@ def test_the_list_follows_the_disk_at_the_start(disk):
     assert be.refresh_list(str(disk.data), layout=lay, run_fn=fails, top=str(disk.top)) is False
 
 
+@pytest.fixture
+def older_menu(disk, tmp_path, monkeypatch):
+    """A machine whose list of copies in the boot menu is of a release from before "More"."""
+    from backend.services import boot_look
+
+    todo = tmp_path / "todo"
+    monkeypatch.setattr(boot_look, "TODO", str(todo))
+    monkeypatch.setattr(boot_look, "FROM_IMAGE", str(tmp_path / "from-install-image"))
+    disk.grub.write_text("submenu 'Kiboto: start from before an update' {\n  menuentry 'x' {\n  }\n}\n")
+    disk.trouble = set()
+
+    def run(cmd):
+        if cmd[0] in disk.trouble:
+            disk.calls.append(list(cmd))
+            raise subprocess.CalledProcessError(1, cmd, stderr="no space left")
+        return disk.run(cmd)
+
+    def refresh():
+        disk.calls.clear()
+        be.refresh_list(
+            str(disk.data), layout=dict(LAYOUT), run_fn=run, top=str(disk.top), grub_script_path=str(disk.grub)
+        )
+        return [c[0] for c in disk.calls].count("update-grub")
+
+    disk.refresh, disk.note, disk.from_image = refresh, todo / "grub", tmp_path / "from-install-image"
+    return disk
+
+
+def test_an_older_menu_is_written_again_in_todays_form(older_menu):
+    assert older_menu.refresh() == 1
+    text = older_menu.grub.read_text()
+    assert "KIBOTO_MENU" in text and COPY in text and not older_menu.note.exists()
+    assert older_menu.refresh() == 0 and older_menu.grub.read_text() == text
+
+
+def test_an_older_menu_waits_while_a_copy_is_to_become_the_main_system(older_menu):
+    """The entry that starts the staged copy is only in that script."""
+    waiting = older_menu.grub.read_text() + f"menuentry 'y' --id {be.PROMOTE_ID} {{\n}}\n"
+    older_menu.grub.write_text(waiting)
+    assert older_menu.refresh() == 0 and older_menu.grub.read_text() == waiting
+
+
+def test_a_menu_that_could_not_be_written_is_tried_again_at_the_next_start(older_menu):
+    older_menu.trouble = {"update-grub"}
+    assert older_menu.refresh() == 1 and older_menu.note.exists()
+    assert older_menu.refresh() == 1 and older_menu.note.exists()  # the script is today's; the menu is not
+    older_menu.trouble = set()
+    assert older_menu.refresh() == 1 and not older_menu.note.exists()
+    assert older_menu.refresh() == 0
+
+
+def test_on_the_install_image_the_start_up_look_writes_the_menu_that_waits(older_menu, tmp_path):
+    """boot_look runs first at each start and takes the note up, though the look is the one applied last."""
+    from backend.services import boot_look
+
+    older_menu.from_image.write_text("")
+    older_menu.trouble = {"update-grub"}
+    assert older_menu.refresh() == 1 and older_menu.note.exists()
+    assert older_menu.refresh() == 0  # left to apply.sh
+    brand = tmp_path / "release" / "packaging" / "brand"
+    brand.mkdir(parents=True)
+    (brand / "apply.sh").write_text("")
+    mark = tmp_path / "applied"
+    mark.write_text(boot_look.fingerprint(str(brand)) + "\n")
+    ran = []
+
+    def apply(cmd, timeout):
+        ran.append(cmd)
+        older_menu.note.unlink()
+        return 0, "", ""
+
+    look = {"from_image": str(older_menu.from_image), "mark": str(mark), "run": apply}
+    assert boot_look.keep_current(str(tmp_path / "release"), **look) is True and len(ran) == 1
+    assert boot_look.keep_current(str(tmp_path / "release"), **look) is False and len(ran) == 1
+
+
+def test_the_copy_made_main_knows_since_when_it_is(disk):
+    _promote(disk)
+    assert float((disk.top / be.STAGED / be.MAIN_SINCE.lstrip("/")).read_text()) == 1796169600
+
+
 def test_the_promote_route_says_what_was_carried(monkeypatch):
     import asyncio
 

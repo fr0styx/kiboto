@@ -28,6 +28,12 @@ Kiboto OS starts Kiboto sooner after a restart, an update or going back: its cod
 
 Kiboto OS: the first start after an install no longer waits at the boot menu (F4 or Esc still opens it).
 
+Kiboto OS: the boot menu names its entries in plain words, with version and day, and keeps older copies and recovery mode under "More".
+
+Kiboto OS: new pictures while the machine starts, sets itself up, restarts and turns off.
+
+Kiboto OS: the screen that unlocks an encrypted system disk names the keyboard layout, says when Caps Lock is on, and when a passphrase did not fit.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -65,6 +71,8 @@ Kiboto OS: a copy under "start from before an update" starts at once, without a 
 Kiboto OS: the machine's own screen names the right pages in Settings, and the first start says how long it takes.
 
 Kiboto OS: a start from a copy kept before an update shows the start screen and Kiboto's colours like every other start, and the notice about it fits its box.
+
+Kiboto OS: a start-up look whose update failed or was cut off is finished at the next start.
 
 #### New
 

@@ -142,7 +142,7 @@ xorriso -indev "$iso" -outdev "$out" $keys $offline \
   -map "$brand/iso/kiboto" /boot/grub/theme/kiboto \
   -map "$brand/iso/kiboto-more" /boot/grub/theme/kiboto-more \
   -map "$brand/iso/kiboto-head.png" /boot/grub/theme/kiboto-head.png \
-  -map "$brand/grub/kiboto-lockup.png" /boot/grub/theme/kiboto-lockup.png \
+  -map "$brand/iso/kiboto-lockup.png" /boot/grub/theme/kiboto-lockup.png \
   -map "$brand/iso/kbhl_nw.png" /boot/grub/theme/kbhl_nw.png \
   -map "$brand/iso/kbhl_n.png" /boot/grub/theme/kbhl_n.png \
   -map "$brand/iso/kbhl_ne.png" /boot/grub/theme/kbhl_ne.png \
