@@ -919,6 +919,7 @@ export default {
   "jobs.d.thumbs_waiting": "Waiting: {left}",
   "jobs.dup_files": "Looking for duplicate files",
   "jobs.dup_files_detail": "{files} files, {read} read",
+  "jobs.e.app_install_cut": "The installation was cut off: Kiboto stopped before it was done. If {name} is not in Apps, install it again. If it is there and does not work, remove it and install it again.",
   "jobs.e.app_update_back": "{name} could not be updated: {reason}. The parts already updated went back to their old versions.",
   "jobs.e.app_update_failed": "{name} could not be updated: {reason}.",
   "jobs.e.app_update_stuck": "{name} could not be updated: {reason}. Could not put back: {stuck}.",

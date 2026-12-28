@@ -106,6 +106,8 @@ The app weakness scan no longer lists the old copy an update keeps as an app wit
 
 Music: when MusicBrainz can't answer about an album, its cover no longer asks the same question again right away.
 
+Apps: an install cut off by a power cut or a restart is shown as failed in Jobs, with what to do next. It used to vanish without a word.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

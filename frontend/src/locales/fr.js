@@ -5369,6 +5369,7 @@ export default {
   "jobs.e.app_update_failed": "{name} n'a pas pu être mis à jour : {reason}.",
   "jobs.e.app_update_back": "{name} n'a pas pu être mis à jour : {reason}. Les parties déjà mises à jour sont revenues à leurs anciennes versions.",
   "jobs.e.app_update_stuck": "{name} n'a pas pu être mis à jour : {reason}. Pas remis en place : {stuck}.",
+  "jobs.e.app_install_cut": "L’installation a été interrompue : Kiboto s’est arrêté avant la fin. Si {name} n’est pas dans Apps, réinstallez-le. S’il y est mais ne fonctionne pas, supprimez-le puis réinstallez-le.",
   "ev.app_updated.title": "App mise à jour",
   "ev.app_updated.msg": "{app} : {parts}.",
   "ev.app_update_failed.title": "App non mise à jour",
