@@ -7041,7 +7041,7 @@ export default {
   "upx.self_test": "Selbsttest starten",
   "upx.drill_title": "Probelauf starten?",
   "upx.drill_msg": "Kiboto tut 15 Sekunden lang so, als wäre der Strom ausgefallen, und prüft, wer dieses Kiboto ausschalten würde. Nichts wird ausgeschaltet und keine App geschlossen.",
-  "sysu.chassis_diy": "Standard / Eigenbau",
+  "sysu.chassis_diy": "Eigener PC (kein bekanntes Modell)",
   "sysu.runtime": "{where} (Python {version})",
   "sysu.companion": "Kiboto Companion (Container)",
   "sysu.old_image": "Dieses Kiboto wurde mit dem alten Namen des Images gestartet. Ab Kiboto 2.2 wird er nicht mehr veröffentlicht: Ändern Sie {old} in der Unraid-Vorlage oder in Ihrer Compose-Datei zu {new}.",
