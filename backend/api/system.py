@@ -44,7 +44,7 @@ from backend.hardware.docker_stats import container_action, read_docker_containe
 from backend.hardware.memory import read_mem
 from backend.hardware.pal_storage import get_storage_platform
 from backend.hardware.screen import get_screen_state, idle_after, note_activity, save_screen_state
-from backend.hardware.storage import detect_chassis_model, get_chassis_friendly_name, get_current_layout
+from backend.hardware.storage import get_current_layout
 from backend.hardware.unraid import read_unraid_status
 from backend.hardware.ups import read_ups_status
 from backend.ignored_errors import ignored
@@ -1434,9 +1434,9 @@ def get_system_about():
     import platform
     import sys
 
-    from backend.hardware.storage import detect_chassis_model, get_chassis_friendly_name
+    from backend.hardware.chassis import machine_names
 
-    chassis = detect_chassis_model()
+    machine = machine_names()
     boot_time = getattr(Z_STATE, "boot_time", None) or time.time()
     uptime_secs = round(time.time() - boot_time, 1)
     binfo = _get_current_build_info()
@@ -1448,8 +1448,9 @@ def get_system_about():
         "commit": binfo["commit"],
         "build_date": binfo["build_date"],
         "release_channel": "stable",
-        "chassis_model": get_chassis_friendly_name(chassis),
-        "chassis_slug": chassis,
+        "chassis_model": machine["chassis_label"],
+        "chassis_slug": machine["chassis"],
+        "chassis_known": machine["chassis_known"],
         "hostname": socket.gethostname(),
         "platform": platform.platform(),
         "python_version": sys.version.split()[0],
