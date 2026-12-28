@@ -43,6 +43,8 @@ USER = "kiboto"
 VM_USER = "kiboto-vm"
 SCRIPT_USER = "kiboto-script"
 VM_RUN_DIR = "/run/kiboto-vms"
+SCREEN_USER = "kiboto-screen"  # the machine's own screen (screen_unit.py): in no group of anyone's
+SCREEN_RUN_DIR = "/run/kiboto-screen"  # the web process answers the screen there (machine_screen.py)
 VM_TMPFILES = "/etc/tmpfiles.d/kiboto-vms.conf"
 ELEVATION_TICKET_MARK = "/etc/kiboto/require-elevation-ticket"
 # shared folders, the front screen, virtual machines, the graphics chip (/dev/dri/renderD*: Videos'
@@ -353,8 +355,9 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 # OS10-DOOR-14: what ADR 0006 promises the web process beside the user (docs/adr/0006-web-without-root.md):
 # - ProtectSystem=strict: the whole file system is read-only to it, but for the folders it keeps
 #   (ReadWritePaths): its data folder (also its home), the storage root and what Kiboto mounts in
-#   /mnt and /media (pools, cloud folders, USB disks), and /run/kiboto-vms (the virtual machines'
-#   sockets, shared with QEMU's own account). /dev, /proc and /sys stay as the lines above leave them;
+#   /mnt and /media (pools, cloud folders, USB disks), /run/kiboto-vms (the virtual machines'
+#   sockets, shared with QEMU's own account) and /run/kiboto-screen (its answers to the machine's
+#   own screen). /dev, /proc and /sys stay as the lines above leave them;
 #   the root service's sockets in /run are still reached (connecting is not writing).
 # - PrivateTmp=yes: a /tmp and /var/tmp of its own, gone when it stops; nothing it puts there is
 #   meant for another process (the machines' sockets fall back to /tmp only without /run/kiboto-vms).
@@ -375,7 +378,7 @@ def unit_text(data_dir: str = "", pool_path: str = "") -> str:
     pool = pool_path or os.environ.get("POOL_PATH") or "/mnt/storage"
     if not _plain(data_dir):  # a folder a unit file can't name as it is: no read-only system, never no start
         return UNIT
-    paths = [os.path.normpath(data_dir), "-/mnt", "-/media", "-" + VM_RUN_DIR]
+    paths = [os.path.normpath(data_dir), "-/mnt", "-/media", "-" + VM_RUN_DIR, "-" + SCREEN_RUN_DIR]
     if _plain(pool) and not os.path.normpath(pool).startswith(("/mnt/", "/media/")):
         paths.append("-" + os.path.normpath(pool))  # a storage root kept elsewhere
     return UNIT + PROTECTIONS.format(paths=" ".join(paths))
@@ -681,6 +684,60 @@ def _sandbox_account(do: Run, acct: str, groups: tuple[str, ...]) -> list[str]:
     ]
 
 
+def ensure_screen_user(do: Run | None = None, managed: str = "", from_image: str = "", run_dir: str = "") -> str:
+    """The user of the machine's own screen, and the folder in /run where the web process answers it. At
+    every start of the root service, before Kiboto starts (its unit may write in that folder only when
+    it is there), and again before the screen is put in place. "" when both are there, else why not:
+    then there is no such screen, and the first console keeps its login prompt.
+
+    The user has a group of its own, no sign-in and no home, and is in no other group: its unit adds
+    `video` for the picture. An account of that name which is not such a user is left alone and not used.
+    The folder is made by root in /run, so neither side can put another in its place: the web process
+    alone writes in it, the screen's group goes in, and nobody else."""
+    from backend.services.boot_look import FROM_IMAGE
+
+    if not os.path.exists(managed or MANAGED) or not os.path.exists(from_image or FROM_IMAGE):
+        return "not a machine with a screen of Kiboto's"
+    do = do or run
+    problems = _sandbox_account(do, SCREEN_USER, ())
+    if problems:
+        return problems[0]
+    gid, why = _screen_account(do)
+    if gid is None:
+        return why
+    owner = _web_uid() if is_on() else 0
+    run_dir = run_dir or SCREEN_RUN_DIR
+    try:
+        os.makedirs(run_dir, mode=0o750, exist_ok=True)
+        fd = os.open(run_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            os.fchown(fd, owner or 0, gid)
+            os.fchmod(fd, 0o2750)  # what is made in it gets the screen's group
+        finally:
+            os.close(fd)
+    except OSError as e:
+        return f"{run_dir} could not be set up: {e.strerror or e}"
+    return ""
+
+
+def _screen_account(do: Run) -> tuple[int | None, str]:
+    """(its group, "") when the account is the system user it has to be; (None, why) when it is not."""
+    import grp
+    import pwd
+
+    try:
+        who, group = pwd.getpwnam(SCREEN_USER), grp.getgrnam(SCREEN_USER)
+    except KeyError:
+        return None, f"the user {SCREEN_USER} is not there"
+    if not 0 < who.pw_uid < 1000 or who.pw_gid != group.gr_gid or not who.pw_shell.endswith("/nologin"):
+        return None, f"the account {SCREEN_USER} is not the one Kiboto makes, so it is not used"
+    if any(SCREEN_USER in g.gr_mem for g in grp.getgrall()):  # in someone's group: the unit would bring it along
+        if do(["usermod", "-G", "", SCREEN_USER])[0] != 0:
+            return None, f"{SCREEN_USER} could not be taken out of the other groups"
+        logger.warning("[WebUser] %s was taken out of every group but its own", SCREEN_USER)
+    return who.pw_gid, ""
+
+
 def _write_mark(path: str, text: str) -> None:
     try:
         os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
@@ -804,11 +861,13 @@ def main(argv: list[str]) -> int:
     if what == "default":  # before the door starts, Kiboto stopped: nothing to stop or start here
         print("[WebUser] " + default())
         print("[WebUser] " + ensure_sandbox_users())  # machines updated in place from before 2.1.2
+        print("[WebUser] the machine's own screen: " + (ensure_screen_user() or "its user and folder are there"))
         return 0
     # Kiboto stopped first: running as root it would write files into the data folder after it
     # was handed over, and the new user could not open them
     run(["systemctl", "stop", "kiboto.service"], timeout=180)
     problems = turn_on() if what == "on" else turn_off()
+    ensure_screen_user()  # the folder it answers the machine's own screen in goes to the user it runs as now
     run(["systemctl", "start", "kiboto.service"], timeout=120)
     for p in problems:
         print(p)

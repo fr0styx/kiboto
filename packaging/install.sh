@@ -1159,12 +1159,14 @@ uninstall() {
   systemctl disable -q --now kiboto-screen.timer 2>/dev/null || true
   systemctl stop kiboto-screen.service 2>/dev/null || true
   rm -f /etc/systemd/system/kiboto-screen.service /etc/systemd/system/kiboto-screen.timer /etc/udev/rules.d/70-kiboto-screen.rules
+  # its user owns no file; an account someone made with that name stays
+  case $(getent passwd kiboto-screen) in *:/nonexistent:/usr/sbin/nologin) userdel kiboto-screen 2>/dev/null || true ;; esac
   systemctl disable -q --now kiboto.service kiboto-pools.service kiboto-door.service kiboto-firewall.service 2>/dev/null || true
   rm -f /etc/systemd/system/kiboto.service /etc/systemd/system/kiboto-pools.service /etc/systemd/system/kiboto-door.service \
     /etc/systemd/system/kiboto-firewall.service
   rm -f /usr/local/sbin/kiboto
   systemctl daemon-reload
-  rm -rf "$PREFIX" "$ETC/managed"
+  rm -rf "$PREFIX" "$ETC/managed" /run/kiboto-screen
   # shellcheck disable=SC2086
   apt-mark unhold $HELD $KERNEL $FOLLOWS >/dev/null 2>&1 || true
   # what Kiboto wrote into the system itself: the Debian 13 pin (apt never moved on after it), its apt

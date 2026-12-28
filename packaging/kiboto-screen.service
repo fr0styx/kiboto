@@ -32,10 +32,12 @@ TimeoutStartSec=60
 WatchdogSec=150
 TimeoutStopSec=5
 
-# Its rights, and nothing more. The user of Kiboto's web process: it may ask Kiboto and, when Kiboto
-# does not answer, the host door for a restart
-User=kiboto
-Group=kiboto
+# Its rights, and nothing more. A user of its own (backend/services/web_user.py makes it), in no group of
+# Kiboto's: systemd gives the console to this user, and whoever has the console can read what is typed
+# there and write on it. So it is never the web process's user. Where the user is missing, this unit
+# fails and the login prompt comes back
+User=kiboto-screen
+Group=kiboto-screen
 # the first console, handed over by systemd (no group for it)
 StandardInput=tty
 StandardOutput=tty
@@ -52,14 +54,16 @@ DeviceAllow=/dev/tty1 rw
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
-# reads the system; writes nothing on any disk; of Kiboto's settings it sees only its own folder
+# reads the system; writes nothing on any disk; sees none of Kiboto's settings and no other program
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
+ProtectProc=invisible
 TemporaryFileSystem=/var/lib/kiboto:ro
-BindReadOnlyPaths=-/var/lib/kiboto/screen
 InaccessiblePaths=-/mnt -/media -/srv -/etc/kiboto -/var/log
-# no network: it speaks to Kiboto over a local socket and reads its own address from /proc
+# nor the sockets of the root service, of Docker and of the virtual machines, which are closed to its user too
+InaccessiblePaths=-/run/kiboto-door -/run/kiboto-vms -/run/docker.sock -/run/dbus
+# no network: it speaks to Kiboto over a local socket (/run/kiboto-screen) and reads its own address from /proc
 RestrictAddressFamilies=AF_UNIX
 IPAddressDeny=any
 ProtectKernelModules=yes

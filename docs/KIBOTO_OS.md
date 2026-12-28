@@ -219,7 +219,8 @@ sessions and API tokens end, and the security log records the reset.
   that uses them, and `kiboto-door`, the only part that runs as root: it changes the machine for
   Kiboto from a fixed list of operations. Kiboto itself runs as the user `kiboto`
   (`python -m backend.services.web_user off` in `/opt/kiboto/current` runs it as root again), and
-  virtual machines and scripts run as users of their own, `kiboto-vm` and `kiboto-script`.
+  virtual machines, scripts and the machine's own screen run as users of their own, `kiboto-vm`,
+  `kiboto-script` and `kiboto-screen`.
 - Pools are mounted under `/mnt/storage`.
 - ZFS is Debian 13's own (2.3), and Kiboto makes ZFS pools limited to its features
   (`compatibility=openzfs-2.3-linux`), so a pool opens on any Debian 13 and on every later ZFS. A
@@ -379,11 +380,13 @@ first sign-in waits, its code is there too, as on the login prompt, and the scre
   **Alt+F1** comes back.
 - **R**, and **R** again, restarts the machine the same way as Restart in Kiboto: virtual machines are closed
   first, and it says why when it has to wait (updates being installed, a copy or a backup running).
+  While Kiboto itself does not answer, it says so: **Ctrl+Alt+Del** then restarts the machine in order.
 - After ten minutes without a key the screen goes dark. The key that lights it does nothing else.
 
-The picture is drawn by a small service, `kiboto-screen`, that runs as the user `kiboto` and not as
-root. Of the machine's devices it can open the first console and the picture device; it has no network, and asks
-Kiboto over a socket that only that user can reach. Without a screen it does not run. When it
+The picture is drawn by a small service, `kiboto-screen`, that runs as a user of its own, also called
+`kiboto-screen`, and not as root. Of the machine's devices it can open the first console and the picture device; it
+has no network, may change nothing, and asks Kiboto over a socket that only the two of them can use. Kiboto's web
+process can neither read what is typed on that console nor write on it. Without a screen it does not run. When it
 fails or hangs it is started again (a hung one after two and a half minutes), and after five times the
 login prompt comes back to the first console by itself (`journalctl -u kiboto-screen` says why). Alt+F2
 works all the while. Recovery mode and a serial console never have the picture. To keep the login
