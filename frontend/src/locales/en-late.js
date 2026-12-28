@@ -1302,6 +1302,8 @@ export default {
   "srv.cloudf_not_started": "This Kiboto couldn't start the mount for {name}. The problem is on this Kiboto, not with the cloud; Details say why.",
   "srv.cloudf_unreachable": "Can't reach {name} right now. Try again in a moment.",
   "srv.convert_refused": "This could not be turned into a Compose file: {reason}",
+  "srv.data_key_locked": "This machine could not open its data key: its security chip or its system disk is not the one the key was sealed to. Type the recovery key under Settings, Storage, Drive care.",
+  "srv.data_key_waits": "This machine's security chip does not open its keys just now. After a few power cuts it locks itself for a while, from minutes to a few hours, and then opens them again by itself. Leave the machine on; the recovery key is not needed for this.",
   "srv.database_upgrade_waiting": "Updating {app} moves its database to another major version ({moves}). Back it up first, then confirm.",
   "srv.ddns_fill_in": "Fill in the name and the token before turning it on.",
   "srv.ddns_name": "That name can't be used. Use letters, digits and hyphens, like home.duckdns.org or nas.example.com.",

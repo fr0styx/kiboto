@@ -2,7 +2,8 @@
  * Recovery key (Security), on a machine set up for Kiboto. That machine keeps the key that
  * encrypts the AI chats and the search index sealed to itself. The recovery key is the way back
  * after a repair or when the machine is set up again: shown until the person says they have
- * written it down, typed here when the machine could not open its data key, and replaceable.
+ * written it down, typed here when the machine could not open its data key, and replaceable. While
+ * the security chip is in its own lock-out (after a few power cuts) the card only says to wait.
  * Where Kiboto is a guest the card stays hidden.
  */
 import { api } from '../api.js';
@@ -13,6 +14,11 @@ import { postWithOwnPassword } from './admin-password.js';
 
 /** The line under the title. */
 export function recoveryKeyStatus(st) {
+  if (st.waiting)
+    return t(
+      'rkey.st_waits',
+      "This machine's security chip has locked itself for a while, as it does after a few power cuts, so your AI chats and the search index are closed. They open again by themselves, after minutes or a few hours. Leave the machine on; you don't need the recovery key for this."
+    );
   if (st.locked)
     return t(
       'rkey.st_locked',
@@ -36,6 +42,7 @@ function why(st) {
 }
 
 function controls(st) {
+  if (st.waiting && !st.to_write_down) return ''; // nothing to type, and no new key can be made just now
   if (st.locked)
     return html`<form class="ddns-form" id="rkey-form">
       <label class="ddns-field"

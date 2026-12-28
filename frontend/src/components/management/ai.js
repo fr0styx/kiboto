@@ -2358,6 +2358,9 @@ export async function fetchAndRenderAiConversations(searchQuery = '') {
     } else KibotoEventBus.emit('kib:chat', { id: _activeConversationId });
   } catch (err) {
     console.debug('[Kib] Failed loading conversations:', err);
+    // this machine can't open its data key now: why, in place of an empty list
+    if (/** @type {any} */ (err)?.error === 'data_key')
+      listContainer.innerHTML = html`<div class="ai-empty-threads">${/** @type {Error} */ (err).message}</div>`;
   }
 }
 

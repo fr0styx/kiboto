@@ -190,6 +190,23 @@ async def root_service_down_handler(request: Request, exc: Exception) -> JSONRes
     return error_response(503, str(exc), error="root_service_down", shown=True, text=getattr(exc, "text", None))
 
 
+def data_key_text(sentence: str) -> dict[str, Any] | None:
+    """How to say in the reader's language why this machine can't open its data key; None for other words."""
+    from backend import machine_key
+
+    key = {machine_key.CHIP_WAITS: "data_key_waits", machine_key.LOCKED: "data_key_locked"}.get(sentence)
+    return said(key) if key else None
+
+
+async def data_key_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Kib's chats and the search index while this machine can't open its data key: why, 503. Any other
+    fault with a data key (a container's own setting) names files and stays an unhandled error."""
+    text = data_key_text(str(exc))
+    if text is None:
+        return await unhandled_exception_handler(request, exc)
+    return error_response(503, str(exc), error="data_key", shown=True, text=text)
+
+
 def register_error_handlers(app) -> None:
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
@@ -197,6 +214,9 @@ def register_error_handlers(app) -> None:
     from backend.door import RootServiceDown
 
     app.add_exception_handler(RootServiceDown, root_service_down_handler)
+    from backend.db_crypto import DataKeyError
+
+    app.add_exception_handler(DataKeyError, data_key_handler)
     from backend.confirmations import ConfirmationRequired, confirmation_required_handler
 
     app.add_exception_handler(ConfirmationRequired, confirmation_required_handler)

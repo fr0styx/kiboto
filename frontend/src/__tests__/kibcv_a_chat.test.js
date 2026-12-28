@@ -158,6 +158,16 @@ describe('My chats', () => {
     expect(ai.chatDrew(null)).toBe('');
   });
 
+  it('says why in place of the chats while this machine cannot open its data key', async () => {
+    document.body.innerHTML = windowPane('mgmt-pane-ai-chat');
+    const why = "This machine's security chip does not open its keys just now.";
+    /** @type {any} */ (api.get).mockRejectedValueOnce(
+      Object.assign(new Error(why), { status: 503, error: 'data_key' })
+    );
+    await ai.fetchAndRenderAiConversations();
+    expect(document.getElementById('ai-chat-threads-list')?.textContent).toBe(why);
+  });
+
   it('lists them with their second line and opens one with the keyboard', async () => {
     document.body.innerHTML = windowPane('mgmt-pane-ai-chat');
     calls.get['/api/ai/conversations'] = {

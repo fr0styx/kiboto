@@ -8,7 +8,7 @@ import os
 
 import pytest
 
-from backend import config
+from backend import config, machine_key
 from backend.services import (
     encrypted_share_state,
     encrypted_shares,
@@ -180,6 +180,15 @@ def test_turning_it_off_needs_no_secret_and_takes_slot_and_sealed_secret_away(zf
     assert not folder_seal.is_sealed("fz-0001")
     assert [s["kind"] for s in folder_keyslots.slots(box_of(zfs))] == ["password", "recovery"]
     assert folder_zfs.seal_here("tank", "Vault", "", False) == {"open_at_start": False}  # again: nothing to do
+
+
+def test_a_chip_in_its_own_lock_out_is_not_called_a_new_one(monkeypatch):
+    lock_out = "ErrorCode (0x00000921)\nFailed to unseal secret using TPM2: No locks available"
+    with pytest.raises(RuntimeError) as said:
+        folder_seal.unseal_secret("den", lambda cmd, feed=None: (1, "", lock_out))
+    assert str(said.value) == machine_key.CHIP_WAITS
+    with pytest.raises(RuntimeError, match="a new security chip"):
+        folder_seal.unseal_secret("den", lambda cmd, feed=None: (1, "", "Object is remote"))
 
 
 def test_a_folder_opens_at_start_and_one_that_cannot_says_why(zfs, creds):
