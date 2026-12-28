@@ -111,6 +111,19 @@ def test_a_failed_switch_off_asks_for_a_hand(guard, quiet_steps, monkeypatch):
     assert guard["sent"][0][0] == "heat_manual"
 
 
+def test_too_hot_does_not_wait_for_updates(guard, quiet_steps, monkeypatch):
+    from backend import state
+    from backend.services import host_power
+
+    asked, said = [], []
+    monkeypatch.setattr(state, "add_event", lambda level, title, msg, details=None: said.append(details["title_key"]))
+    monkeypatch.setattr(
+        host_power, "switch_off_now", lambda why, cmds=None, told=None: asked.append(why) or told() or {"started": True}
+    )
+    assert heat_guard.switch_off([("sdb", 61, 60)]) == "off"
+    assert asked == ["heat"] and said[-1] == "ev.heat_updates_cut.title"
+
+
 def test_a_failing_step_does_not_stop_the_rest(guard, quiet_steps, monkeypatch):
     def boom():
         raise RuntimeError("docker gone")

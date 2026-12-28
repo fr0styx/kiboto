@@ -78,6 +78,8 @@ entry() {  # entry <hotkey> <label> <kernel args>
 }
 {
   cat "$work/grub.head"
+  # the menu's own ground behind GRUB's text window, so an entry starts on a plain screen
+  printf 'insmod gfxterm_background\nif background_color "#0d2e2b"; then\n    clear\nfi\n'
   printf 'set theme=/boot/grub/theme/kiboto\nset default=0\nset timeout=10\n'
   entry k "Install Kiboto" "$args"
   # not e or c: GRUB keeps those for its entry editor and command line, so the hotkey never fired
@@ -140,7 +142,7 @@ xorriso -indev "$iso" -outdev "$out" $keys $offline \
   -map "$brand/iso/kiboto" /boot/grub/theme/kiboto \
   -map "$brand/iso/kiboto-more" /boot/grub/theme/kiboto-more \
   -map "$brand/iso/kiboto-head.png" /boot/grub/theme/kiboto-head.png \
-  -map "$brand/grub/kiboto-lockup.png" /boot/grub/theme/kiboto-lockup.png \
+  -map "$brand/iso/kiboto-lockup.png" /boot/grub/theme/kiboto-lockup.png \
   -map "$brand/iso/kbhl_nw.png" /boot/grub/theme/kbhl_nw.png \
   -map "$brand/iso/kbhl_n.png" /boot/grub/theme/kbhl_n.png \
   -map "$brand/iso/kbhl_ne.png" /boot/grub/theme/kbhl_ne.png \

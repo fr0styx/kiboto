@@ -1,0 +1,26 @@
+#!/bin/sh
+# more <GRUB's id of the system disk>: the boot menu's "More" (packaging/brand/apply.sh puts this in
+# /usr/lib/kiboto/grub, and Kiboto's 10_linux runs it where Debian's opens "Advanced options"). It is
+# Debian's submenu under its own id, so an entry saved for a start ("gnulinux-advanced-...>...") is
+# still found; Debian's entries (each kernel, and its recovery mode) follow what is printed here.
+# Before it stands the newest copy of the system from before an update, and in it all the copies
+# (boot_environments.py writes that script, which prints nothing when run on its own after this).
+set -eu
+copies=${KIBOTO_COPIES:-/etc/grub.d/42_kiboto_boot_envs}
+newest='' all=''
+if [ -x "$copies" ] && grep -q KIBOTO_MENU "$copies"; then
+  newest=$(KIBOTO_MENU=newest "$copies") || newest=''
+  all=$(KIBOTO_MENU=all "$copies") || all=''
+fi
+[ -z "$newest" ] || printf '%s\n' "$newest"
+# where the copies are, for a copy chosen for one start (boot_environments.once_block)
+[ -z "$all" ] || printf '%s\n' '# kiboto: copies listed' "set kiboto_more='gnulinux-advanced-$1>'"
+picture=kiboto-more
+[ -n "$all" ] || picture=kiboto-rescue
+cat <<EOF
+submenu 'More' --class $picture \$menuentry_id_option 'gnulinux-advanced-$1' {
+	if [ "\$theme" = \$prefix/themes/kiboto/pictures.txt ]; then
+		set theme=\$prefix/themes/kiboto/theme.txt
+	fi
+EOF
+[ -z "$all" ] || printf '%s\n' "$all"

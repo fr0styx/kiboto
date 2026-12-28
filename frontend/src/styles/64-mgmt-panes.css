@@ -349,15 +349,21 @@
 /* The modal-create-storage-pool dialog: classes instead of inline styles (NUX-15), same look */
 #modal-create-storage-pool .cpool-x { cursor: move; }
 #modal-create-storage-pool .cpool-row { display: flex; align-items: center; gap: 8px; }
-#modal-create-storage-pool .cpool-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; max-height: 80vh; overflow-y: auto; }
+#modal-create-storage-pool .smart-modal-window { height: 680px; }
+#modal-create-storage-pool .cpool-form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#modal-create-storage-pool .cpool-col { gap: 14px; padding: 20px; }
+#modal-create-storage-pool .cpool-foot { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--kb-line-8); }
+#modal-create-storage-pool .cpool-say { max-height: 30vh; overflow-y: auto; }
+#modal-create-storage-pool .mw-err { padding: 8px 12px; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-crit); }
+#modal-create-storage-pool .cpool-one-drive { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-warn); }
 #modal-create-storage-pool .cpool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 #modal-create-storage-pool .cpool-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
 #modal-create-storage-pool .cpool-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
-#modal-create-storage-pool .cpool-grid-box { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
+#modal-create-storage-pool .cpool-grid-box { display: grid; gap: 8px; border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
 #modal-create-storage-pool .cpool-box { border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
 #modal-create-storage-pool .cpool-xs-bold-muted-2 { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 6px; }
 #modal-create-storage-pool .cpool-col-box { display: flex; flex-direction: column; gap: 6px; max-height: 160px; overflow-y: auto; background: var(--kb-shade-25); border: 1px solid var(--kb-line-8); border-radius: 6px; padding: 10px; }
-#modal-create-storage-pool .cpool-row-box { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--kb-line-8); }
+#modal-create-storage-pool .cpool-row-box { display: flex; justify-content: flex-end; gap: 10px; }
 
 /* The modal-rename-storage-pool dialog: classes instead of inline styles (NUX-15), same look */
 #modal-rename-storage-pool .rpool-x { cursor: move; }

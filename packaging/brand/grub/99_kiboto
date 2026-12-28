@@ -1,0 +1,38 @@
+#!/bin/sh
+# Kiboto's last word in the boot menu (packaging/brand/apply.sh puts it in /etc/grub.d, after every
+# other script): the entries may be shown as pictures (pictures.txt), or with the titles GRUB writes
+# itself (theme.txt). The titles in grub.cfg are always the readable ones, so a menu in plain text (no
+# graphics, a serial line, a theme that cannot be read) shows them as they are; pictures.txt moves them
+# out of sight and is chosen only when
+#   - every entry of the first menu is one Kiboto has a picture for (looked up now, in the grub.cfg
+#     being written: an entry added by hand has none), and
+#   - GRUB could open each of those pictures (looked up at every start).
+set -eu
+cfg=${KIBOTO_CFG:-/proc/$$/fd/1}
+[ -f "$cfg" ] || exit 0
+# the first menu's entries: "?" for one without a picture; what is inside { } belongs to an entry
+pictures=$(awk '
+  { line = $0; sub(/[ \t]+$/, "", line) }
+  depth > 0 { if (line ~ /\{$/) depth++; else if (line ~ /^[ \t]*\}$/) depth--; next }
+  line ~ /^[ \t]*(menuentry|submenu)[ \t]/ {
+    if (match(line, /--class kiboto-(main|copy|more|rescue|bios)[ \t]/)) {
+      name = substr(line, RSTART + 8, RLENGTH - 8); sub(/[ \t]+$/, "", name); print name
+    } else print "?"
+  }
+  line ~ /\{$/ { depth++ }' "$cfg" | sort -u) || exit 0
+case $pictures in "" | *\?*) exit 0 ;; esac
+
+echo 'if [ "x$theme" != x -a ! -f $prefix/custom.cfg -a -s $prefix/themes/kiboto/pictures.txt ]; then'
+echo '  insmod png'
+echo '  set kiboto_pictures=1'
+for p in $pictures; do
+  echo "  if background_image \$prefix/themes/kiboto/icons/$p.png; then true; else set kiboto_pictures=0; fi"
+done
+cat <<'EOF'
+  if [ "$kiboto_pictures" = 1 ]; then
+    set theme=$prefix/themes/kiboto/pictures.txt
+  fi
+  background_color "#0d2e2b"
+  clear
+fi
+EOF

@@ -1,6 +1,7 @@
 # ADR 0027: A faster Kiboto OS install
 
-- **Status:** Accepted (decisions of 16 Dec 2026 below; options 1, 2, 3, 4 and 5 built)
+- **Status:** Accepted (decisions of 16 and 27 Dec 2026 below; options 1, 2, 3, 4 and 5 built, option 7
+  as a prototype beside the release's install image)
 - **Date:** 2026-12-15
 - **Decides:** where the install time of Kiboto OS goes, what to change first, and which choices
   (ZFS packaging, an image-based install) the owner has to make
@@ -375,6 +376,57 @@ other.
    install only if `iso_install_check.sh` passes with LUKS, the mirror and the boot snapshots.
 4. **Standard task:** kept.
 
+## Decisions (27 Dec 2026)
+
+1. **Mirror:** a mirrored system disk is no longer a condition for option 7 to replace the package
+   install. No entry of the start menu builds one today, so there was nothing to compare with. It
+   becomes a feature of its own later. Encryption and the start-up snapshots must still pass, with
+   the checks unchanged.
+2. **Network firmware:** goes on every install, for wired and Wi-Fi cards, from Debian's
+   `non-free-firmware` section. A card added or swapped later then works without the network it
+   would need to fetch its firmware. `firmware-netronome` stays out: 141 MB, for cards used only in data
+   centres.
+3. **Trust:** Kiboto's build checks Debian's signature on every package once and packs the finished
+   system. The machine then checks that finished copy, and no longer each package. Updates after the
+   install are checked against Debian as before. Before this becomes the normal install, the machine
+   must check Kiboto's signature on the finished system, not only a checksum on the same stick.
+
+### Who checks what
+
+| What | The release's install image today | The image-based one |
+|---|---|---|
+| Debian's base system | Kiboto's build, as part of Debian's netinst image, whose signature it checks; Debian's installer trusts the packages on its own medium | Kiboto's build, each package, against lists Debian signed; what went in is written down with its checksum |
+| The packages Kiboto adds | the machine being installed, each one, against lists Debian signed | Kiboto's build, as the base system |
+| The finished system | does not exist | the machine being installed: as a whole before it touches a disk, and each file once it is on the disk |
+| The few packages one machine needs and another does not (boot loader, encryption, microcode) | from Debian's medium: as its base system; from Kiboto's offline folder or the network: the machine, against the signed lists | the same |
+| Kiboto's own files | the machine, against the checksum its install script names | Kiboto's build, against the same checksum, then as part of the finished system |
+| The install image itself | the person, as the install guide says | the same |
+| Updates after the install | the machine, against Debian's and Kiboto's signatures | the same |
+
+Debian's installer never checked a signature on each package of its own medium (it sets
+`APT::Authentication::TrustCDROM`, which counts for a `cdrom:` source only; the installed machine has
+none): there the signature on the whole netinst image counts, which Kiboto's build checks. What moves
+from the machine to the build is the check of the packages Kiboto adds. The build has no way round it:
+it stops when a list is not signed by Debian, when a package is not the one the list names, and when a
+package in the system is in none of the lists.
+
+The machine's check is a checksum built into the installer on the same stick. It finds a damaged stick,
+and a system changed or swapped by itself. It cannot find a stick rewritten as a whole, installer
+included; as today, that is what the signed checksum of the install image is for, which the person checks
+after the download. A signature of its own on the finished system belongs to the release workflow and is
+not part of the prototype; it must be there before this can be the normal install (below).
+
+The stick is read twice, for that checksum and for the copy, and a failing stick can read differently
+the second time. The files on the disk are therefore checked against a list of their checksums made when
+the system was built, by the new system's own `sha256sum`, before the install goes on.
+
+For the install guide (`docs/KIBOTO_OS.md`), once a release installs this way and not before:
+
+> Kiboto OS comes as a finished system. When we build it, every Debian package in it is checked against
+> Debian's signature. Before the installer changes a disk, your machine checks that the copy on the stick
+> is not damaged. That the download comes from us is what the signed checksum shows: check it before you
+> write the stick. Updates later on are checked against Debian's and Kiboto's signatures, as always.
+
 ### Built: options 1 and 2
 
 Counted from the logs of earlier installs (see "Where the time goes") and of check runs of this
@@ -569,6 +621,114 @@ and the install image from 1402 MB to 1324 MB. The first start installed 158 of 
 from the stick instead of 205. Adding ZFS on demand (the door operation, the DKMS build and the
 Secure Boot key) is checked by the Kiboto OS jobs of CI on main, which use an image with this code.
 
+### Built: option 7, as a prototype
+
+Beside the release's install image, which is built, checked and published as before. Nothing of it is
+released, and no required check depends on it.
+
+- **How the installer gets `live-installer`** (the first question of this option): live-build is not
+  needed. Debian's netinst image carries everything `live-installer` needs except that one installer
+  package. It is fetched with apt from Debian's archive when the system is built, checked with Debian's
+  keys, and travels in Kiboto's own part of the installer's initrd, which only Kiboto's menu entries
+  load. Debian's lists on the medium stay as Debian made them, and no check of the installer is off.
+  `live-installer` comes before `bootstrap-base` in the installer's menu and provides the same thing, so
+  the installer takes it by itself.
+- **The finished system** (`scripts/os_image_root.sh`): Debian 13 of one moment of snapshot.debian.org
+  (`packaging/image/os-image/snapshot`), built with mmdebstrap in a plain container without extra
+  rights: Debian's standard system, one kernel, `install.sh`'s `TOOLS`, network firmware, the start-up
+  look, and Kiboto's native bundle, unpacked. It has no ZFS. `filesystem.record` names Debian's signed
+  lists and each package with its checksum, and goes on the stick.
+- **The install image** (`scripts/build_os_image.sh`): the release's own, with the finished system beside
+  it. The start menu, the questions, the disk layouts and `late.sh` are the release's files, unchanged.
+  The offline folder keeps only what one machine needs and another does not.
+- **Nothing of one machine is in the image:** the build stops when it finds a machine id, SSH host keys,
+  a random seed, a password or a private key, and when everyone may write to a file. The machine makes its
+  own. Checked by comparing every file of two installs from the same image, and of two of the release's:
+  what differs between machines there differs here too, and so do the ids of the disk and its partitions.
+  The name NVMe storage on the network knows a machine by (`/etc/nvme/hostnqn`) is random, as Debian's
+  package makes it during an install: `nvme gen-hostnqn` on a running system takes the mainboard's id,
+  which some boards leave empty or share.
+- **Kiboto's compiled Python files** are made on the machine at its first start, as on every Kiboto OS
+  (`prepared_code.py`), not in the image: that step replaces any it finds.
+- **Kiboto's own files** lie in the finished system as the unpacked bundle. The first start checks each
+  of them against a list made at the build and works on a copy. The bundle goes once Kiboto runs, so a
+  first start that was cut short finds it at the next, without the network too.
+- **A failed step stops the install.** `live-installer` and `base-installer` only log what fails in their
+  hook folders. The check of the copy and the machine's own ids are therefore part of the copy step
+  itself, and the installer says what is wrong and goes no further.
+- **Debian's lists are fetched over https** and must have been the current ones at the pinned moment: an
+  older list, which Debian signed once too, stops the build.
+- **The network move stays in the first start.** `systemd-resolved` could be in the image, but the move
+  keeps its way back to ifupdown only when it installs it itself, and the move is a small part of the
+  first start.
+- **The mirror** was left out (decision 1 of 27 Dec).
+
+Checked in virtual machines with `iso_install_check.sh`, every check as for a release: plain (BIOS),
+encrypted (BIOS and UEFI), start-up copies (UEFI: a copy is kept, started once from the boot menu and left
+again), without the outside network, and encrypted without it. Also checked: `dpkg --audit` and `apt-get check` are clean, and no file or
+folder is open for everyone to write to. With one byte of the system on the stick changed
+(`KB_ISO_TAMPER=1`), the installer refuses before partitioning, and a disk that held data is the same
+afterwards, byte for byte. The build was tried with a key that is not Debian's and with one byte of one
+package changed on the way: it stopped both times.
+
+Tried by hand on such machines: a first start without the network, cut off once while Kiboto's files were
+put in place and once more after Kiboto had started, finished at the third; a German keyboard with y and
+z in the passphrase; one file changed on the disk after the copy, at which the installer stopped; and a
+newer kernel, a restart, and the way back to the copy kept before it, with nothing for
+`apt autoremove` to remove at any point.
+
+**The two installs compared** (both encrypted, UEFI, the same answers; a second install of the release's
+kind shows what differs from machine to machine anyway):
+
+| | The release's | The image-based one | |
+|---|---|---|---|
+| Packages | 528 | 537 | 16 firmware packages more; without the spelling dictionaries (`ispell` and what belongs to it, 6) and `laptop-detect` |
+| Marked manual / auto | 252 / 276 | 228 / 309 | 49 libraries and tools are auto here and manual there, 10 packages the other way round |
+| `apt autoremove` would remove | nothing | nothing | |
+| Units and whether they are enabled, users, groups, file capabilities | 364, 33, 60, 1 | the same | |
+| Files on both, content compared | 32572 | 32572 | 65 differ |
+| Rights, owners, link targets | 40958 | 40958 | 3 links differ: two timers' (`/lib` and `/usr/lib`, the same file) and the word list's |
+
+Of the 65 files, 43 also differ between two installs of the release's kind (ids, keys, logs, times). The
+other 22 are dpkg's, apt's and ucf's own records and package lists, the group and locale files (the same
+entries), the certificates (the same 148 in another order), the swap partition's id and Kiboto's install
+script. Debian's compiled Python files are the same, byte for byte.
+
+Time against the release's install image, in the same virtual machine, each pair run close together
+(plain: three pairs; encrypted, UEFI: two pairs; the sums compared). The machine under it was busy for
+some of them, and single pairs were between 20% and 28% shorter:
+
+| | Plain disk | Encrypted disk |
+|---|---|---|
+| Debian's installer | about 19% shorter | about 24% shorter |
+| The first start | about 36% shorter | about 19% shorter |
+| Both together | about 24% shorter | about 22% shorter |
+
+The install image is about 18% larger (1585 MB, was 1342 MB); half of that is network firmware.
+
+What is left of the installer's time is mostly the installer itself (hardware, network, questions, the
+boot loader). The copy of the system is about a sixth of it, and the check of each file a few seconds.
+
+**Network firmware.** From Debian's `non-free-firmware`, about 360 MB by Debian's own package sizes
+(the built system grew by 324 MB) and about 130 MB on the stick. The packages are listed in
+`packaging/image/os-image/firmware`, with those left out and why. Their licences allow passing the files
+on unchanged with the licence beside them, and the build stops if a licence is missing. Left out for their licence: `firmware-ipw2x00`, which Intel allows to be passed on
+only under an agreement each person accepts, and `firmware-zd1211`, which is under the GPL while its
+source does not exist. Both are for Wi-Fi cards of about 2005. Left out for its size:
+`firmware-netronome` (decision 2).
+
+**Before it can replace the release's install image:**
+
+- The finished system is built and signed in the release workflow, and the machine checks Kiboto's
+  signature on it before it touches a disk (decision 3).
+- `install.sh` takes the unpacked bundle itself. Today `scripts/os_image_installer.sh` adds that block to
+  the image's copy of the script, so that the release's stays as it is.
+- The refusal of a changed stick is shown in all five languages. Now it is in English.
+- An install on real machines: network cards that need firmware, NVMe disks, Secure Boot, and a stick at
+  the speed of a real one.
+- The pinned day moves with each release, and Kiboto's build runs on a container named by its digest.
+- It passes on a few releases next to the current install image (delivery plan, item 7).
+
 ## Delivery plan (small batches, each shippable alone)
 
 1. **Measure in CI.**
@@ -588,7 +748,8 @@ Secure Boot key) is checked by the Kiboto OS jobs of CI on main, which use an im
 6. **Lazy ZFS** (option 5), after decision 1. Storage set-up flow, door operation, restore path,
    tests, and the Secure Boot step moved to pool creation. Built (fi-4).
 7. **Image-based install prototype** (option 7), after decision 2. First a CI job that builds the
-   root filesystem and an ISO with `live-installer`, checked by `iso_install_check.sh`. It then
+   root filesystem and an ISO with `live-installer`, checked by `iso_install_check.sh`. Built
+   (osimg-1): `.github/workflows/os-image-prototype.yml`, started by hand. It then
    becomes the release ISO once it has passed on a few releases next to the current one.
 8. **Prebuilt ZFS** (option 8), only if decision 1 is (c).
 
@@ -641,6 +802,9 @@ Debian installer, dpkg and APT:
 - man-db triggers and auto-update: https://sources.debian.org/src/man-db/2.13.1-1/debian/
 - apt.conf(5), Queue-Mode: https://manpages.debian.org/trixie/apt/apt.conf.5.en.html
 - live-installer udeb: https://sources.debian.org/src/live-installer/58/
+- partman-base, the order of its steps: https://sources.debian.org/src/partman-base/237/
+- Debian's snapshot archive: https://snapshot.debian.org/
+- Licences of Debian's firmware packages: https://sources.debian.org/src/firmware-nonfree/20250410-2/debian/copyright/
 - Debian live images: https://www.debian.org/CD/live/
 - mmdebstrap: https://manpages.debian.org/trixie/mmdebstrap/mmdebstrap.1.en.html
 

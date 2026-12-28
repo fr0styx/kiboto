@@ -8,6 +8,12 @@ message-font: "Unifont Regular 16"
 message-color: "#e6efef"
 message-bg-color: "#0d2e2b"
 terminal-font: "Unifont Regular 16"
+# GRUB's text window (it opens when an entry starts) is the whole screen: no box over the menu
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
 
 + image {
   left = 56

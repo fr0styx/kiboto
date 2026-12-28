@@ -1,11 +1,17 @@
 """SET-31, Power stage 4: one checked way to restart or switch off the host (Power finding A11)."""
 
+import json
 import os
+import re
 import subprocess
+import threading
+from pathlib import Path
 
 import pytest
 
 from backend.services import host_power as hp
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
@@ -88,6 +94,147 @@ def test_the_ups_shutdown_uses_the_same_list(host):
     _script(host / "powerdown", "exit 0")
     assert ups_watchdog.host_shutdown_paths() == [str(host / "powerdown")]
     assert ups_watchdog.signal_host_powerdown() is True
+
+
+APT_LOCK = ["shutdown", "APT", "APT is installing or removing packages", "block", 0, 2781]
+UPDATER_WAITS = ["shutdown", "Unattended Upgrades Shutdown", "Stop ongoing upgrades", "delay", 0, 1210]
+
+
+@pytest.fixture
+def own(host, monkeypatch, tmp_path):
+    """A machine Kiboto runs itself, with systemd: poweroff answers as `off` says, and what holds a
+    power-off is `locks`. Nothing real runs; the commands asked for are in `ran`."""
+
+    class Machine:
+        off = 1  # refused, as while a lock is held
+        locks = [UPDATER_WAITS, APT_LOCK]
+        list_code = 0
+        target = 0
+        ran: list = []
+
+    m = Machine()
+    m.ran = []
+
+    def command(argv):
+        m.ran.append(tuple(argv))
+        if argv == hp.LOCKS:
+            said = json.dumps({"type": "a(ssssuu)", "data": [m.locks]})
+            return subprocess.CompletedProcess(argv, m.list_code, said, "")
+        return subprocess.CompletedProcess(argv, m.target if argv == hp.OFF_TARGET else m.off, "", "Zugriff verweigert")
+
+    os.remove(host / ".dockerenv")
+    monkeypatch.setattr(hp.shutil, "which", lambda name: f"/sbin/{name}")
+    monkeypatch.setattr(hp, "SYSTEMD_RUNS", str(tmp_path))
+    monkeypatch.setattr(hp, "_command", command)
+    return m
+
+
+OFF, PAST = ("/sbin/poweroff",), hp.OFF_TARGET
+
+
+def test_what_cannot_wait_goes_past_updates_and_says_so_first(own):
+    said = []
+    done = hp.switch_off_now("ups", told=lambda: said.append(list(own.ran)))
+    assert done == {"started": True, "how": " ".join(PAST), "error": "", "cut_updates": True}
+    assert own.ran[0] == OFF and own.ran[-1] == PAST and own.ran.count(PAST) == 1
+    assert len(said) == 1 and PAST not in said[0]  # written before the machine goes
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+@pytest.mark.parametrize("trouble", ["full disk", "hangs"])
+def test_the_machine_goes_off_though_the_reason_could_not_be_written(own, monkeypatch, trouble):
+    monkeypatch.setattr(hp, "NOTE_SECS", 0.05)
+    held = threading.Event()
+
+    def note():
+        if trouble == "hangs":
+            held.wait(20)
+        else:
+            raise OSError(28, "No space left on device")
+
+    try:
+        assert hp.switch_off_now("ups", told=note)["cut_updates"] and own.ran[-1] == PAST
+    finally:
+        held.set()
+
+
+def test_the_normal_way_is_all_when_it_works(own):
+    own.off = 0
+    assert hp.switch_off_now("heat", told=lambda: pytest.fail("nothing was cut")) == hp.run("shutdown")
+    assert own.ran == [OFF, OFF]
+
+
+@pytest.mark.parametrize(
+    "locks",
+    [
+        [],
+        [UPDATER_WAITS],
+        [["shutdown", "Backup", "APT is installing or removing packages", "block", 0, 5]],
+        [["shutdown", "APT", "APT is installing or removing packages", "block", 1000, 5]],
+        [["sleep:idle", "APT", "APT is installing or removing packages", "block", 0, 5]],
+        [["odd"]],
+    ],
+)
+def test_any_other_refusal_stays_one(own, locks):
+    own.locks = locks
+    done = hp.switch_off_now("ups", told=lambda: pytest.fail("nothing was cut"))
+    assert done["started"] is False and PAST not in own.ran
+    assert hp.off_past_updates("ups")["started"] is False and PAST not in own.ran
+
+
+def test_an_unreadable_list_is_not_apt(own):
+    own.list_code = 1
+    assert hp.switch_off_now("ups")["started"] is False and PAST not in own.ran
+
+
+def test_a_refused_target_is_a_failure(own):
+    own.target = 4
+    done = hp.switch_off_now("ups")
+    assert done["started"] is False and "exit 4" in done["error"]
+
+
+def test_only_the_two_reasons(own):
+    for ask in (hp.switch_off_now, hp.off_past_updates):
+        with pytest.raises(ValueError):
+            ask("schedule")
+    assert own.ran == []
+
+
+@pytest.mark.parametrize("where", ["container", "host_command", "no_systemd"])
+def test_only_where_kiboto_runs_the_machine_itself(own, host, monkeypatch, where):
+    if where == "container":
+        (host / ".dockerenv").write_text("")
+    elif where == "host_command":
+        _script(host / "powerdown", "exit 0")
+    else:
+        monkeypatch.setattr(hp, "SYSTEMD_RUNS", str(host / "none"))
+    hp.switch_off_now("ups")
+    hp.off_past_updates("ups")
+    assert PAST not in own.ran and hp.LOCKS not in own.ran
+
+
+def test_the_ups_goes_past_updates_and_leaves_a_note(own, monkeypatch):
+    from backend.services import ups_watchdog
+
+    notes = []
+    monkeypatch.setattr(ups_watchdog, "add_event", lambda *a: notes.append(a[3]["title_key"]))
+    assert ups_watchdog.signal_host_powerdown() is True
+    assert own.ran[-1] == PAST and notes == ["ev.ups_updates_cut.title"]
+
+
+def test_everything_else_waits_for_updates(own):
+    """The buttons, the schedule and another box: refused while apt works, and nothing goes past it."""
+    from backend.api.system import trigger_power_action
+
+    assert trigger_power_action("shutdown") is False and trigger_power_action("reboot") is False
+    assert PAST not in own.ran
+    users = {
+        str(p.relative_to(ROOT))
+        for p in (ROOT / "backend").rglob("*.py")
+        if re.search(r"switch_off_now|off_past_updates", p.read_text(encoding="utf-8"))
+    }
+    services = "backend/services/"
+    assert users == {services + f for f in ("host_power.py", "host_door.py", "ups_watchdog.py", "heat_guard.py")}
 
 
 def test_routes_refuse_before_anything_is_stopped(client, auth_headers, monkeypatch):

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Kiboto's part of the boot menu's settings (packaging/brand/apply.sh puts it in /etc/grub.d).
+# update-grub copies what is below into grub.cfg, after Debian's own settings and the theme.
+exec tail -n +5 "$0"
+# From the menu to the splash: the same plain lagoon ground, not GRUB's text box on black. As a
+# condition, because a menu in plain text (a serial line) has no ground and would show an error
+insmod gfxterm_background
+if background_color "#0d2e2b"; then
+  # GRUB's own colours, named again: only then is the black behind its text see-through, and the
+  # empty screen drawn at once (without a menu nothing else draws it)
+  set color_normal=light-gray/black
+  clear
+  echo -n ""
+fi
+# The very first start after an install sets Kiboto up: nothing to choose yet, so no menu. F4 or Esc within
+# three seconds still opens it: a USB keyboard needs a moment, and a start that hangs before the setup
+# runs hides the menu the next time too. The setup takes the mark away (packaging/image/late.sh), and every
+# later start shows the menu for five seconds.
+if [ "${kiboto_first_start}" = "1" ]; then
+  set timeout_style=hidden
+  set timeout=3
+fi
