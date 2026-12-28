@@ -590,7 +590,9 @@ def test_urgent_and_watched(monkeypatch):
     assert cp.watched(lit, 0) and cp.watched(calm, 2) and not cp.watched(calm, 0)
     cp.note_asked(now=100.0)  # GET /api/stats: fresh numbers for the next ten seconds
     assert cp.watched(calm, 0, now=105.0) and not cp.watched(calm, 0, now=111.0)
-    assert not cp.watched(SimpleNamespace(lcd_renderer_active=True, lcd_blanked=True, cached_stats={}), 0)
+    # the same clock as above: the real one is the machine's uptime, which on a new CI runner is about 100 s
+    dark = SimpleNamespace(lcd_renderer_active=True, lcd_blanked=True, cached_stats={})
+    assert not cp.watched(dark, 0, now=111.0)
     assert cp.busy({"copy_state": {"active": True}}) and cp.busy({"net": {"rx_bytes_sec": 2e6}})
     assert cp.busy({"cpu": {"temp": 70}}) and not cp.busy({"cpu": {"util": "n/a"}})
 
