@@ -10942,6 +10942,7 @@ export default {
   "srv.vmci_role_bad": "Choose one of the roles and languages offered.",
   "srv.vmci_url_bad": "The k3s server's address looks like https://192.0.2.10:6443.",
   "srv.vm_no_boot_media": "The virtual disks are empty. Attach an installer ISO or a disk with an operating system before starting.",
+  "srv.vm_setup_disc_missing": "Its setup disc is missing at {path}, so it would start without the user and settings chosen for it. It has never run. If the storage it is on is away, bring that back; otherwise delete the machine and create it again.",
   "srv.vmx_still_copying": "Its disks are still being copied. It can start when the job is done.",
   "srv.vmx_still_stopping": "The machine is still stopping from its last run. Start it again in a few seconds.",
   "srv.vmx_must_be_off": "Shut the machine down first: its disks must hold still while they are copied.",
