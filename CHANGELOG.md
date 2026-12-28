@@ -24,6 +24,20 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+Kiboto OS starts Kiboto sooner after a restart, an update or going back: its code is prepared once per version.
+
+#### Fixed
+
+A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
+
+The drive picture never leaves out a drive that was put in a higher bay.
+
+Some server mainboards with D4U, D6U or D8U in their name were taken for a Zettlab and had their fans driven; Kiboto now only reads them until fan control is turned on.
+
+The desktop's UPS widget says "No UPS" when there is none, with the way to set one up, instead of ONLINE.
+
+A UPS that is set up and does not answer is said to be out of reach, on the desktop, in the top bar, in the first setup and on Power, instead of "No UPS" or online.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

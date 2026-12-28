@@ -320,6 +320,11 @@ if [ "$POOL" = 1 ]; then
     check "Debian's packages for Kiboto came from the stick (path: stick)" "grep -q 'packages: [1-9][0-9]* from the install medium' /var/log/kiboto-install.log"
   fi
 fi
+# Kiboto's code is prepared when it is put in place, so no start does it again (prepared_code.py); a
+# release from before that has no such file
+if $SSH "test -f /opt/kiboto/current/backend/services/prepared_code.py" 2>/dev/null; then
+  check "Kiboto's code was prepared when it was put in place" "cd /opt/kiboto/current && test -f backend/__pycache__/.prepared && test -f venv/.prepared && test \$(find backend -name '*.pyc' | wc -l) -ge \$(find backend -name '*.py' | wc -l)"
+fi
 check "update-initramfs is Debian's again and builds on its own" "grep -qx update_initramfs=yes /etc/initramfs-tools/update-initramfs.conf && test ! -e /etc/kiboto/initramfs-later && test ! -e /usr/sbin/update-initramfs.kiboto-real && ! grep -q kiboto /usr/sbin/update-initramfs"
 
 # The network moved from ifupdown to networkd at the first start; the next start is the first one
