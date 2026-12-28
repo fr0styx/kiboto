@@ -88,6 +88,8 @@ Kiboto OS: a start from a copy kept before an update shows the start screen and 
 
 Kiboto OS: a start-up look whose update failed or was cut off is finished at the next start.
 
+Kiboto OS: setup and Storage offer the empty drives on machines with a SATA, NVMe or encrypted system disk too. The system disk was listed as a storage pool there and no drive was free. A drive with something mounted from it is never offered.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
