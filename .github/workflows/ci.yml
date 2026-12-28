@@ -732,75 +732,26 @@ jobs:
           done
           exit "$rc"
 
-  # Starts right after frontend-build (~30 s), in six balanced browser parts (~60-70 s each) plus
-  # the idle minute, each on its own runner. Nothing is published until every test job has passed.
+  # Starts right after frontend-build, in six parts plus the idle minute, each on its own runner.
+  # A part runs its tests in two lanes side by side, each with a test server of its own;
+  # scripts/e2e_lanes.py shares every browser test out over the 12 lanes by its recorded time, so
+  # each runs exactly once. More runners would not help: the account runs 20 jobs at a time.
+  # Nothing is published until every test job has passed.
   e2e-integration:
     name: Headless Playwright E2E Integration (${{ matrix.shard }})
     needs: [frontend-build]
     strategy:
       fail-fast: false
       matrix:
-        # Six balanced browser shards (~60-70 s each) plus the idle minute (90 s)
-        # (tests/test_ci_release_gates.py checks that every browser test runs in exactly one part)
         include:
-          - shard: "1 of 6"
-            tests: >-
-              tests/test_e2e_journeys.py
-              --deselect tests/test_e2e_journeys.py::test_hidden_controls_stay_hidden_on_a_phone
-              --deselect tests/test_e2e_journeys.py::test_settings_navigation_at_every_width
-              --deselect tests/test_e2e_journeys.py::test_the_first_seconds_stay_within_their_byte_budget
-              --deselect tests/test_e2e_journeys.py::test_german_shows_no_english
-              --deselect tests/test_e2e_journeys.py::test_shut_down_asks_and_the_card_follows_the_machine
-              --deselect tests/test_e2e_journeys.py::test_add_a_person_by_keyboard
-            idle: false
-          - shard: "2 of 6"
-            tests: >-
-              tests/test_e2e_integration.py
-              tests/test_e2e_keyboard_german.py::test_a_keyboard_only_journey
-              tests/test_e2e_keyboard_german.py::test_start_menu_by_keyboard
-              tests/test_e2e_a11y.py::test_main_views_have_no_serious_accessibility_issues
-              tests/test_e2e_reload.py::test_a_refresh_with_a_wallpaper_shows_it_from_the_first_frame
-              tests/test_e2e_window_session.py::test_two_tabs_isolated_on_hard_reload
-              tests/test_e2e_window_session.py::test_router_vs_session_arbitration
-            idle: false
-          - shard: "3 of 6"
-            tests: >-
-              tests/test_e2e_a11y.py::test_settings_in_the_light_theme_have_no_serious_accessibility_issues
-              tests/test_e2e_reload.py::test_a_hard_refresh_with_open_windows_keeps_them_in_place
-              tests/test_e2e_window_controls.py
-              tests/test_e2e_folder_tree.py
-              tests/test_e2e_files_keys.py
-              tests/test_e2e_fmside_sidebar.py
-              tests/test_e2e_sched_tasks.py
-            idle: false
-          - shard: "4 of 6"
-            tests: >-
-              tests/test_e2e_journeys.py::test_hidden_controls_stay_hidden_on_a_phone
-              tests/test_e2e_journeys.py::test_the_first_seconds_stay_within_their_byte_budget
-              tests/test_e2e_start_phone.py
-              tests/test_e2e_journeys.py::test_add_a_person_by_keyboard
-              tests/test_e2e_reload.py::test_a_refresh_changes_only_the_numbers
-            idle: false
-          - shard: "5 of 6"
-            tests: >-
-              tests/test_e2e_a11y.py::test_settings_in_the_dark_theme_have_no_serious_accessibility_issues
-              tests/test_e2e_journeys.py::test_german_shows_no_english
-              tests/test_e2e_window_session.py::test_hard_reload_preserves_multi_window_geometry_snap_minimize_zorder_and_state
-              tests/test_e2e_window_session.py::test_server_prefs_do_not_clobber_live_window_geometry
-              tests/test_e2e_window_session.py::test_logout_and_user_switch_clears_shells_and_session
-            idle: false
-          - shard: "6 of 6"
-            tests: >-
-              tests/test_e2e_journeys.py::test_settings_navigation_at_every_width
-              tests/test_e2e_keyboard_german.py::test_german_text_fits
-              tests/test_e2e_journeys.py::test_shut_down_asks_and_the_card_follows_the_machine
-              tests/test_e2e_a11y.py::test_the_other_light_themes_have_no_serious_accessibility_issues
-              tests/test_e2e_reload.py::test_a_refresh_in_german_or_the_light_look_changes_only_the_numbers
-            idle: false
-          # the idle minute (PERF-10, 90 s) on a server no test has touched, and nothing after it
-          - shard: "idle minute"
-            tests: ""
-            idle: true
+          - { shard: "1 of 6", part: "1/6", idle: false }
+          - { shard: "2 of 6", part: "2/6", idle: false }
+          - { shard: "3 of 6", part: "3/6", idle: false }
+          - { shard: "4 of 6", part: "4/6", idle: false }
+          - { shard: "5 of 6", part: "5/6", idle: false }
+          - { shard: "6 of 6", part: "6/6", idle: false }
+          # the idle minute (PERF-10, 90 s) on a server no test has touched, and nothing beside it
+          - { shard: "idle minute", part: "", idle: true }
     runs-on: ubuntu-latest
     timeout-minutes: 25  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     steps:
@@ -935,20 +886,30 @@ jobs:
             ~/.cache/kb-playwright-debs
           key: ${{ steps.pwinstall.outputs.save }}
 
-      - name: Launch Test Server & Run Playwright E2E Suite
+      - name: Launch Test Servers & Run Playwright E2E Suite
+        if: ${{ !matrix.idle }}
         env:
-          PORT: "8082"
+          PYTHONPATH: .
           WEB_PASSWORD: "e2e-Test-Pass-1"  # not the shared default: that one now gets a generated password
           KIBOTO_E2E_PASSWORD: "e2e-Test-Pass-1"  # the tests read this (tests/conftest.py resets WEB_PASSWORD)
-          DATA_DIR: "${{ github.workspace }}/data"
-          # A browsable folder for the explorer and viewer accessibility checks (sample photos go here)
+          # each lane's data folder and browsable folder are made in the runner's temporary folder,
           # outside the checkout: the folder that holds the data folder and a compose file is the
           # install folder, which Kiboto hides from every file feature
+        run: python scripts/e2e_lanes.py "${{ matrix.part }}" --lanes 2
+
+      # PERF-10: one idle minute with nobody using the app. Starting more than 10 processes a
+      # minute fails the run; wakeups and CPU are warnings (a shared runner is noisy).
+      # Its own matrix entry (matrix.idle), on a server no test has touched.
+      - name: The idle minute
+        if: matrix.idle
+        env:
+          PORT: "8082"
+          WEB_PASSWORD: "e2e-Test-Pass-1"
+          DATA_DIR: "${{ github.workspace }}/data"
           POOL_PATH: "${{ runner.temp }}/e2e-pool"
           BROWSE_ROOTS: "${{ runner.temp }}/e2e-pool"
-          KIBOTO_E2E_MEDIA_DIR: "${{ runner.temp }}/e2e-pool"
         run: |
-          mkdir -p "$KIBOTO_E2E_MEDIA_DIR"
+          mkdir -p "$POOL_PATH"
           annotate() {
             body=$( (echo "$2"; echo '--- server warnings ---'; grep -v 'Auth failed' /tmp/kb-server.log | grep -E 'WARNING|ERROR|CRITICAL|Traceback|Error' | tail -n 25; echo '--- server log ---'; tail -n 15 /tmp/kb-server.log) | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=$1::$body"
@@ -974,25 +935,9 @@ jobs:
               raise SystemExit('Timed out waiting for the test server.')
           " || { annotate 'E2E server' 'Test server did not become healthy'; exit 1; }
 
-          # PERF-10: one idle minute with nobody using the app. Starting more than 10 processes a
-          # minute fails the run; wakeups and CPU are warnings (a shared runner is noisy).
-          # Its own matrix entry (matrix.idle), on a server no test has touched.
-          if [ "${{ matrix.idle }}" = "true" ]; then
-            HOST_PROC=/proc python3 scripts/hardware_budgets.py --pid "$SERVER_PID" --scope tree --warmup 30 \
-              --seconds 60 --only spawns,wakeups,idle-cpu --strict spawns --show --results /tmp/kb-idle ||
-              { annotate 'Idle minute' 'The idle backend started more than 10 processes a minute'; exit 1; }
-          fi
-
-          # This shard of the Playwright E2E suite; skips count as failures here
-          set -o pipefail
-          if [ -z "${{ matrix.tests }}" ]; then kill $SERVER_PID || true; exit 0; fi
-          # shellcheck disable=SC2086  # matrix.tests is a list of files
-          if ! KIBOTO_E2E_REQUIRED=1 pytest ${{ matrix.tests }} -v -rfE 2>&1 | tee /tmp/kb-e2e.log; then
-            annotate 'E2E tests' "$(grep -E '^(FAILED|ERROR|E  )|Error|assert' /tmp/kb-e2e.log | tail -n 25)"
-            exit 1
-          fi
-
-          # Shutdown background server cleanly
+          HOST_PROC=/proc python3 scripts/hardware_budgets.py --pid "$SERVER_PID" --scope tree --warmup 30 \
+            --seconds 60 --only spawns,wakeups,idle-cpu --strict spawns --show --results /tmp/kb-idle ||
+            { annotate 'Idle minute' 'The idle backend started more than 10 processes a minute'; exit 1; }
           kill $SERVER_PID || true
 
   # After the tests pass: is this commit still the tip of main? If not, a newer commit will

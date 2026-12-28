@@ -61,7 +61,7 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
     assert "lint" in jobs["still-latest"]["needs"]
     # the idle minute (PERF-10) is still one of the browser-test jobs
     e2e = jobs["e2e-integration"]["strategy"]["matrix"]["include"]
-    assert any(e["idle"] is True for e in e2e) and all(e["tests"] for e in e2e if not e["idle"])
+    assert any(e["idle"] is True for e in e2e) and all(e["part"] for e in e2e if not e["idle"])
     for prefix, job in GATES.items():
         assert job in needs, prefix
         _index(jobs[job]["steps"], prefix)  # the gate is really in that job
@@ -531,32 +531,58 @@ def test_the_nightly_installs_the_newest_main_build_once(tmp_path):
     assert _pick(tmp_path, ci="completed failure", head="def")[0] != 0
 
 
-def test_every_browser_test_runs_in_exactly_one_part():
-    """The browser tests are split across runners by name; one left out would never run."""
-    import ast
-    import glob
+def test_every_browser_test_runs_in_exactly_one_lane():
+    """The browser tests are shared out over the runners' lanes (scripts/e2e_lanes.py); one left out
+    would never run."""
+    from scripts import e2e_lanes
 
-    root = os.path.dirname(os.path.dirname(__file__))
-    every = set()
-    for path in glob.glob(os.path.join(root, "tests", "test_e2e_*.py")):
-        with open(path, encoding="utf-8") as f:
-            tree = ast.parse(f.read())
-        rel = "tests/" + os.path.basename(path)
-        every |= {
-            f"{rel}::{n.name}" for n in tree.body if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")
-        }
+    job = _jobs()["e2e-integration"]
+    parts = [e for e in job["strategy"]["matrix"]["include"] if not e["idle"]]
+    run = next(s for s in job["steps"] if "e2e_lanes.py" in str(s.get("run")))
+    assert run["if"] == "${{ !matrix.idle }}" and "matrix.part" in run["run"] and "continue-on-error" not in run
+    lanes = int(run["run"].split("--lanes ")[1].split()[0])
+    # every part of the plan has a runner, under the name main's rules require
+    assert [e["part"] for e in parts] == [f"{n}/6" for n in range(1, 7)]
+    assert [e["shard"] for e in parts] == [f"{n} of 6" for n in range(1, 7)]
+    taken = [n for e in parts for n in e2e_lanes.lanes_of(*e2e_lanes.parse_part(e["part"]), lanes)]
+    assert sorted(taken) == list(range(1, 6 * lanes + 1))
+    # and every test, one without a recorded time too, is in exactly one lane
+    times = {"a": 9.0, "b": 5.0, "c": 1.0}
+    tests = ["a", "b", "c", *(f"new-{n}" for n in range(40))]
+    shared = e2e_lanes.plan(tests, 6 * lanes, times)
+    assert sorted(t for lane in shared for t in lane) == sorted(tests)
+    assert shared == e2e_lanes.plan(list(reversed(tests)), 6 * lanes, times)  # the same in every lane
+
+
+def test_a_lane_runs_only_its_own_browser_tests(monkeypatch):
+    from types import SimpleNamespace as N
+
+    from scripts import e2e_lanes
+
+    dropped = []
+    config = N(hook=N(pytest_deselected=lambda items: dropped.extend(items)))
+    every = [N(nodeid=f"tests/test_e2e_x.py::test_{n}") for n in range(20)]
     seen = []
-    for part in _jobs()["e2e-integration"]["strategy"]["matrix"]["include"]:
-        words = str(part["tests"]).split()
-        dropped = {words[i + 1] for i, w in enumerate(words) if w == "--deselect"}
-        for w in words:
-            if w == "--deselect" or w in dropped:
-                continue
-            if "::" in w:
-                seen.append(w)
-            else:
-                seen += [t for t in every if t.startswith(w + "::") and t not in dropped]
-    assert sorted(seen) == sorted(every), "a browser test runs twice or never"
+    for lane in range(1, 7):
+        monkeypatch.setenv("KIBOTO_E2E_LANE", f"{lane}/6")
+        items = list(every)
+        e2e_lanes.pytest_collection_modifyitems(config, items)
+        seen += [i.nodeid for i in items]
+    assert sorted(seen) == sorted(i.nodeid for i in every) and len(dropped) == 20 * 5
+    monkeypatch.delenv("KIBOTO_E2E_LANE")  # without a lane every test runs
+    items = list(every)
+    e2e_lanes.pytest_collection_modifyitems(config, items)
+    assert items == every
+
+
+def test_the_split_accessibility_tests_still_open_every_page():
+    from tests import test_e2e_a11y as a11y
+
+    n = len(a11y.SETTINGS_PARTS)
+    assert [p for part in a11y.SETTINGS_PARTS for p in a11y._part(a11y.PANES, part, n)] == a11y.PANES
+    assert a11y._part(a11y.OTHER_LIGHT_THEMES, 1, 2) + a11y._part(a11y.OTHER_LIGHT_THEMES, 2, 2) == (
+        a11y.OTHER_LIGHT_THEMES
+    )
 
 
 # --- Preview, the update channel moved by the nightly (22 Dec 2026) ------------------------------------
@@ -761,3 +787,17 @@ def test_preview_moves_nothing_when_a_variant_was_not_published(tmp_path):
     code, log, _ = _move(tmp_path, core=False)
     assert code != 0
     assert not any("imagetools create" in line or line.startswith("gh api -X") for line in log)
+
+
+def test_a_browser_test_lane_that_hangs_is_stopped_and_one_that_ends_gives_its_code():
+    import subprocess
+    import sys
+    import time
+
+    from scripts import e2e_lanes
+
+    hung = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # noqa: S603
+    assert e2e_lanes.ended(hung, time.monotonic() + 0.2) is None
+    assert hung.poll() is not None
+    done = subprocess.Popen([sys.executable, "-c", "raise SystemExit(3)"])  # noqa: S603
+    assert e2e_lanes.ended(done, time.monotonic() + 30) == 3
