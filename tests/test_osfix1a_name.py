@@ -113,3 +113,89 @@ def test_in_a_container_the_log_says_it(monkeypatch):
 def test_the_service_may_say_what_it_answers_to():
     # without it systemd gives the service no socket to say it on, and the page would wait for ever
     assert "NotifyAccess=main" in nas_name.SERVICE_LIMITS
+
+
+@pytest.fixture
+def machine(managed, tmp_path, monkeypatch):
+    """The name service of a machine Kiboto runs, with the commands it is given; `log` is its journal."""
+    state = tmp_path / "nas_name.json"
+    monkeypatch.setattr(nas_name, "STATE_FILE", str(state))
+    monkeypatch.setattr("backend.settings.current", lambda key, *a: "")
+    monkeypatch.setattr(nas_name, "serves_windows", lambda: False)
+    monkeypatch.setattr(nas_name, "timemachine_shares", lambda: [])
+    monkeypatch.setattr(host_basics, "set_host_name", lambda name: None)
+    now = {"on": True, "line": "", "log": "", "names": [], "state": state}
+
+    def run(cmd, *_a, **_k):
+        if cmd[0] == "journalctl":
+            return 0, now["log"]
+        if cmd[0] == "systemd-run":
+            now["on"], now["names"] = True, cmd[cmd.index("--names") + 1].split(",")
+        if "is-active" in cmd:
+            return 0, "active" if now["on"] else "inactive"
+        return 0, now["line"] if "StatusText" in cmd else ""
+
+    monkeypatch.setattr(host_basics, "run", run)
+    return now
+
+
+# two boxes at home named kiboto: this one had to be kiboto-2, and that is what the family's bookmarks say
+OLD_LOG = """[mdns] kiboto.local is taken by another device; answering as kiboto-2.local
+[mdns] kiboto-2.local -> 192.0.2.10, web on port 80, smb=True
+[wsd] kiboto-2 is listed for Windows PCs"""
+
+
+@pytest.mark.parametrize("line, log", [("", OLD_LOG), ("answers=kiboto-2 taken= asking=", "")], ids=["2.1.6", "now"])
+def test_the_numbered_name_it_had_goes_on_answering_after_an_update(machine, line, log):
+    machine.update(line=line, log=log)
+    nas_name.ensure()
+    assert machine["names"] == ["kiboto", "kiboto-2"]
+    assert json.loads(machine["state"].read_text())["numbered"] == "kiboto-2"
+    machine.update(line="answers=kiboto,kiboto-2 taken= asking=", names=[])
+    st = nas_name.status()
+    assert st["address"] == "kiboto.local" and st["also_answers"] == ["kiboto-2"] and st["taken"] == []
+    assert nas_name.never_named() is True  # nobody chose that name: the first setup may still give one
+    machine["line"] = "answers=kiboto taken=kiboto-2 asking="
+    assert nas_name.status()["taken"] == []  # the family never had that name: nothing to tell them
+
+
+def test_a_name_that_only_looks_numbered_is_not_kept(machine):
+    machine["line"] = "answers=attic-2 taken= asking="
+    nas_name.ensure()
+    assert machine["names"] == ["kiboto"] and not machine["state"].exists()
+    machine["state"].write_text(json.dumps({"name": "attic", "numbered": "kiboto-2"}))
+    assert nas_name.config()["numbered"] == ""
+
+
+def test_a_name_given_up_takes_its_numbered_one_along(machine):
+    machine["state"].write_text(json.dumps({"enabled": True, "name": "attic", "numbered": "attic-2"}))
+    machine["on"] = False
+    nas_name.give_up("attic", "loft", True)
+    assert machine["names"] == ["loft"] and nas_name.config()["numbered"] == ""
+
+
+def test_the_certificate_covers_the_numbered_name_and_is_not_made_again_when_names_change_back(machine, tmp_path):
+    from backend.services import local_tls
+
+    base = str(tmp_path / "tls")
+    machine["line"] = "answers=kiboto taken= asking="
+    assert local_tls.ensure(base)["changed"] is True
+    machine["line"] = "answers=kiboto-2 taken= asking="
+    assert local_tls.ensure(base)["changed"] is True
+    assert "kiboto-2.local" in local_tls.wanted_names()[0]
+    for line in ("kiboto,kiboto-2", "kiboto-2", "kiboto", "kiboto-2"):
+        machine["line"] = f"answers={line} taken= asking="
+        assert local_tls.ensure(base)["changed"] is False
+    machine["line"] = ""  # it says nothing while it starts
+    assert "kiboto-2.local" in local_tls.wanted_names()[0]
+
+
+def test_in_a_container_the_numbered_name_is_read_before_it_is_replaced(tmp_path, monkeypatch):
+    from backend import docker_client
+
+    monkeypatch.setattr(nas_name, "STATE_FILE", str(tmp_path / "nas_name.json"))
+    monkeypatch.setattr("backend.settings.current", lambda key, *a: "")
+    monkeypatch.setattr(docker_client, "raw_request", lambda method, path: (200, OLD_LOG.encode()))
+    monkeypatch.setattr(nas_name, "_docker", lambda *a, **k: (0, None))
+    nas_name.save(enabled=True)
+    assert nas_name.answering_names(nas_name.config()) == ["kiboto", "kiboto-2"]

@@ -197,16 +197,15 @@ class DiskDiscoveryHAL:
     @staticmethod
     def _query_lsblk_disks() -> list[dict[str, Any]]:
         """Run lsblk -J and return top-level physical disk entries."""
-        lsblk_cmd = [
-            "lsblk",
-            "-J",
-            "-b",
-            "-o",
-            "NAME,KNAME,PATH,TYPE,TRAN,SUBSYSTEMS,ROTA,SIZE,MODEL,SERIAL,WWN,VENDOR,REV,MOUNTPOINT,MOUNTPOINTS,HOTPLUG",
-        ]
+        columns = "NAME,KNAME,PATH,TYPE,TRAN,SUBSYSTEMS,ROTA,SIZE,MODEL,SERIAL,WWN,VENDOR,REV,MOUNTPOINT,HOTPLUG"
+        lsblk_cmd = ["lsblk", "-J", "-b", "-o"]
         lsblk_disks: list[dict[str, Any]] = []
         try:
-            res = subprocess.run(lsblk_cmd, capture_output=True, text=True, timeout=8)
+            # before util-linux 2.37 there is no MOUNTPOINTS, and lsblk then lists nothing: once more without it
+            for wanted in (f"{columns},MOUNTPOINTS", columns):
+                res = subprocess.run([*lsblk_cmd, wanted], capture_output=True, text=True, timeout=8)
+                if res.returncode == 0:
+                    break
             if res.returncode == 0 and res.stdout.strip():
                 data = json.loads(res.stdout)
                 for item in data.get("blockdevices", []):

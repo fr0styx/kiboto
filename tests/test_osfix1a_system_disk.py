@@ -80,3 +80,20 @@ def test_the_pool_dialog_is_offered_only_the_empty_drive(drives, client, auth_he
     said = client.get("/api/storage/overview", headers=auth_headers).json()
     assert [d["dev"] for d in said["unassigned_disks"]] == ["vdb"]
     assert {d["dev"]: d["assigned"] for d in said["disks"]} == {"vda": True, "vdb": False}
+
+
+def test_an_older_lsblk_without_the_column_still_lists_the_drives(monkeypatch):
+    """util-linux before 2.37 refuses the whole command for one column it does not know."""
+    said = json.dumps({"blockdevices": [_disk("sda", 500 * GB, _at("sda1", "/"), serial="S1"), EMPTY]})
+    asked = []
+
+    def run(cmd, **_kw):
+        asked.append(cmd[-1].split(","))
+        if "MOUNTPOINTS" in asked[-1]:
+            return subprocess.CompletedProcess(cmd, 1, "", "lsblk: unknown column: MOUNTPOINTS")
+        return subprocess.CompletedProcess(cmd, 0, said, "")
+
+    monkeypatch.setattr(hal.subprocess, "run", run)
+    listed = hal.DiskDiscoveryHAL._query_lsblk_disks()
+    assert [d["name"] for d in listed] == ["sda", "vdb"] and len(asked) == 2
+    assert [c for c in asked[0] if c != "MOUNTPOINTS"] == asked[1]

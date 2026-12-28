@@ -504,6 +504,7 @@ def probe(sock: Any, r: Responder, name: str = "", older: bool = False) -> bool:
 
 def _probe_once(sock: Any, r: Responder, name: str, older: bool) -> bool | None:
     """True free, False taken, None when another device asks for it too and goes first."""
+    _catch_up(sock, r)
     for n in range(PROBES):
         sock.sendto(_question(r, name, older, first=n == 0), (GROUP, PORT))
         deadline = time.time() + PROBE_SECS
@@ -523,6 +524,20 @@ def _probe_once(sock: Any, r: Responder, name: str, older: bool) -> bool | None:
     return True
 
 
+def _catch_up(sock: Any, r: Responder) -> None:
+    """What waited in the socket is from before our question, so it says nothing about who has the name now:
+    a box may have answered somebody just before it gave the name up. Questions still get their answer."""
+    sock.settimeout(0)
+    for _ in range(500):
+        try:
+            data, (addr, port) = sock.recvfrom(MAX_PACKET)
+        except OSError:
+            return
+        out = r.reply(data, port)
+        if out:
+            sock.sendto(out, (addr, port) if port != PORT else (GROUP, PORT))
+
+
 def _question(r: Responder, name: str, older: bool, first: bool) -> bytes:
     host = f"{name}.local"
     if older:
@@ -536,7 +551,8 @@ def _question(r: Responder, name: str, older: bool, first: bool) -> bytes:
 
 OLDER_AFTER = 1.5  # a name of one's own goes first: a box that starts in the same moment claims it by then
 GIVEN_WAY = 5.0  # a device that asked for one of our older names has it by then, or never took it
-LOOK_AGAIN = 600.0  # an older name another device has: free again one day, when that device is gone
+LOOK_AGAIN = 600.0  # a name another device has: free again one day, when that device is gone
+LOOK_MOST = 3 * 3600.0  # ... for a name it took back and lost again, twice as long each time up to this
 CONFLICT_WAIT = 1.0  # one to three of these, so two boxes do not ask in the same moment for ever
 CONFLICT_PAUSE = 10.0
 SUFFIXES = 9
@@ -545,7 +561,10 @@ SUFFIXES = 9
 class Keeper:
     """Which of its names this box really answers to (RFC 6762 8 and 9). The name itself is claimed first,
     and becomes name-2 when another device has it. The older ones are taken only when nobody answers for
-    them, and given up as soon as another device wants or uses them."""
+    them, and given up as soon as another device wants or uses them.
+
+    A box that had to become name-2 asks for its own name again from time to time, and has it back once
+    nobody else answers for it. name-2 then goes on as an older name: somebody may have kept that address."""
 
     def __init__(self, sock: Any, r: Responder, tell: Any = None, clock: Any = time.monotonic):
         self.sock, self.r, self.tell, self.clock = sock, r, tell, clock
@@ -556,6 +575,9 @@ class Keeper:
         self.again: dict[str, float] = {}  # a second announcement, a second after the first
         self.calm_at = 0.0
         self.claim_at: float | None = None  # when to ask for the name itself once more
+        self.back_at: float | None = None  # while it is name-2: when to look whether its own name is free
+        self.look = LOOK_AGAIN
+        self.got_back = False
         r.names = r.names[:1]
 
     def claim_name(self) -> None:
@@ -564,7 +586,11 @@ class Keeper:
         self._claim()
         now = self.clock()
         self.due = {n: now + OLDER_AFTER for n in self.older if n != self.r.names[0]}
+        self._look_later()
         self._say()
+
+    def _look_later(self) -> None:
+        self.back_at = None if self.r.names[0] == self.name else self.clock() + self.look
 
     def _claim(self) -> None:
         for n in range(1, SUFFIXES + 1):
@@ -580,8 +606,8 @@ class Keeper:
             print(f"[mdns] {name}.local is taken by another device", flush=True)
 
     def wait(self, longest: float) -> float:
-        claim = [] if self.claim_at is None else [self.claim_at]
-        soonest = min([*self.due.values(), *self.again.values(), *claim], default=None)
+        own = [at for at in (self.claim_at, self.back_at) if at is not None]
+        soonest = min([*self.due.values(), *self.again.values(), *own], default=None)
         return longest if soonest is None else min(longest, max(0.01, soonest - self.clock()))
 
     def heard(self, packet: bytes, sender: str) -> None:
@@ -601,8 +627,33 @@ class Keeper:
     def _claim_again(self) -> None:
         r, before = self.r, self.r.names[0]
         self._claim()
+        r.names = list(dict.fromkeys(r.names))  # name-2 may have been one of the older ones
+        self.due.pop(r.names[0], None)
+        self.taken = [n for n in self.taken if n != r.names[0]]
         if before != r.names[0]:
             self.sock.sendto(r.address_of(before, 0), (GROUP, PORT))
+            if before in self.older:
+                self.taken.append(before)
+                self.due[before] = self.clock() + LOOK_AGAIN
+            if before == self.name and self.got_back:
+                self.look = min(self.look * 2, LOOK_MOST)  # a device that comes and goes: less and less often
+        self._look_later()
+        self.announce()
+        self._say()
+
+    def _take_back(self) -> None:
+        """Its own name, if it is free by now. It asks as for a new claim: whoever has it as its own name
+        answers and keeps it, and a box that only had it before gives it up."""
+        r, had = self.r, self.r.names[0]
+        if not probe(self.sock, r, self.name):
+            self._look_later()
+            return
+        print(f"[mdns] {self.name}.local is free again", flush=True)
+        self.got_back, self.back_at = True, None
+        if had not in self.older:
+            self.older.append(had)
+        r.names = [self.name, *[n for n in self.older if n in r.names]]
+        r.rename(self.name)
         self.announce()
         self._say()
 
@@ -623,6 +674,8 @@ class Keeper:
         if self.claim_at is not None and self.claim_at <= now:
             self.claim_at = None
             self._claim_again()
+        elif self.back_at is not None and self.back_at <= now:
+            self._take_back()
         for name in [n for n, at in self.again.items() if at <= now]:
             del self.again[name]
             if not name:

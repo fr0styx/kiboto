@@ -1,17 +1,22 @@
 """Two Kibotos in one home: which of them answers to kiboto.local. Each runs the whole responder on a
-network of its own that only this test has (every packet reaches every box, the sender included)."""
+network of its own that only this test has (every packet reaches every box, the sender included), and on
+a clock of its own: one box runs at a time, and time moves on only when all of them wait. So minutes pass
+at once, and a busy machine changes nothing."""
 
-import queue
+import random
 import socket
 import struct
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
 from backend.services import mdns_responder as m
 
 LOW, HIGH = "192.0.2.10", "192.0.2.20"
+ASKER = "192.0.2.99"
+STUCK = 60  # real seconds a box may compute without waiting for anything
 
 
 class Gone(Exception):
@@ -19,98 +24,170 @@ class Gone(Exception):
 
 
 class Sock:
+    """A box's socket and, for the clock, the box itself."""
+
     def __init__(self, lan, ip):
-        self.lan, self.ip, self.box, self.timeout, self.off = lan, ip, queue.Queue(), None, False
+        self.lan, self.ip, self.timeout, self.off = lan, ip, None, False
+        self.inbox = []  # (when it arrives, data, sender)
+        self.wake = lan.now
+        self.listening = False
+        self.turn, self.waits = threading.Semaphore(0), threading.Semaphore(0)
 
     def settimeout(self, value):
         self.timeout = value
 
     def sendto(self, data, addr):
-        if self.off:
-            raise Gone
         self.lan.carry(self, data, addr)
 
     def recvfrom(self, size):
-        end = time.monotonic() + (self.timeout or 3600)
-        while time.monotonic() < end:
-            if self.off:
-                raise Gone
-            try:
-                return self.box.get(timeout=min(0.02, max(0.001, end - time.monotonic())))
-            except queue.Empty:
-                continue
-        raise TimeoutError
+        end = self.lan.now + (3600 if self.timeout is None else self.timeout)
+        while not (self.inbox and self.inbox[0][0] <= self.lan.now):
+            if self.lan.now >= end:
+                raise TimeoutError
+            self.pause(end, listening=True)
+        return self.inbox.pop(0)[1:]
+
+    def pause(self, until, listening=False):
+        self.wake, self.listening = until, listening
+        self.waits.release()
+        assert self.turn.acquire(timeout=STUCK * 10)
+        if self.off:
+            raise Gone
+
+    def due(self):
+        return min(self.wake, self.inbox[0][0]) if self.listening and self.inbox else self.wake
 
 
 class Lan:
     def __init__(self):
-        self.socks, self.cut = {}, set()
+        self.now = 1000.0
+        self.socks, self.cut, self.threads, self.mine = {}, set(), [], threading.local()
 
     def carry(self, sender, data, addr):
         for s in list(self.socks.values()):
             if (s.ip in self.cut) == (sender.ip in self.cut) and addr[0] in (m.GROUP, s.ip):
-                s.box.put((data, (sender.ip, m.PORT)))
+                s.inbox.append((self.now + 0.001, data, (sender.ip, m.PORT)))
 
     def open(self, ip):
-        self.socks[ip] = Sock(self, ip)
-        return self.socks[ip]
+        return self.mine.box
+
+    def sleep(self, secs):
+        self.mine.box.pause(self.now + secs)
 
     def start(self, ip, *names):
+        box = self.socks[ip] = Sock(self, ip)
+
         def run():
+            self.mine.box = box
             try:
+                box.pause(self.now)
                 m.main(["--names", ",".join(names), "--ip", ip])
             except Gone:
                 pass
+            finally:
+                box.wake = float("inf")
+                box.waits.release()
 
-        threading.Thread(target=run, daemon=True).start()
+        t = threading.Thread(target=run, daemon=True)
+        self.threads.append((t, box))
+        t.start()
+        assert box.waits.acquire(timeout=STUCK)
+
+    def stop(self, ip):
+        """Its plug is pulled: no goodbye."""
+        self.socks.pop(ip).off = True
+
+    def run(self, secs):
+        end = self.now + secs
+        while True:
+            boxes = [b for b in self.socks.values() if b.ip != ASKER]
+            box = min(boxes, key=lambda b: b.due(), default=None)
+            if box is None or box.due() > end:
+                self.now = end
+                return
+            self.now = max(self.now, box.due())
+            box.turn.release()
+            assert box.waits.acquire(timeout=STUCK), "a box neither waits nor ends"
 
     def who(self, name):
         """The addresses given for name.local, asked as any computer asks."""
-        me = Sock(self, "192.0.2.99")
-        me.settimeout(0.15)
-        self.socks[me.ip] = me
+        me = self.socks[ASKER] = Sock(self, ASKER)
         ask = struct.pack("!HHHHHH", 0, 0, 1, 0, 0, 0) + m.encode_name(f"{name}.local") + struct.pack("!HH", m.A, m.IN)
         me.sendto(ask, (m.GROUP, m.PORT))
-        found = set()
-        while True:
-            try:
-                data, _ = me.recvfrom(9000)
-            except TimeoutError:
-                del self.socks[me.ip]
-                return found
-            found |= {socket.inet_ntoa(d) for n, t, d in m.answer_names(data) if n == f"{name}.local" and t == m.A}
+        self.run(0.2)
+        del self.socks[ASKER]
+        return {
+            socket.inet_ntoa(d)
+            for _, data, _ in me.inbox
+            for n, t, d in m.answer_names(data)
+            if n == f"{name}.local" and t == m.A
+        }
 
-    def until(self, name, ips, held=0.4):
+    def until(self, name, ips, held=1.0, within=30):
         """Waits until exactly these answer for the name, and go on doing so."""
-        end, since = time.monotonic() + 20, None
-        while time.monotonic() < end:
+        end, since = self.now + within, None
+        while self.now < end:
             if self.who(name) != ips:
                 since = None
             elif since is None:
-                since = time.monotonic()
-            elif time.monotonic() - since > held:
+                since = self.now
+            elif self.now - since > held:
                 return True
         return self.who(name)
 
+    def end(self):
+        for t, box in self.threads:
+            box.off = True
+            box.turn.release()
+            t.join(STUCK)
 
-@pytest.fixture
-def lan(monkeypatch):
+
+class Stranger:
+    """Another device that says it has the name, whenever somebody asks."""
+
+    def __init__(self, lan, name, ip="192.0.2.66"):
+        self.lan, self.ip, self.name = lan, ip, f"{name}.local"
+        self.here = True
+        lan.socks[ip] = self
+        self.answer()
+
+    def answer(self):
+        said = struct.pack("!HHHHHH", 0, 0x8400, 0, 1, 0, 0)
+        self.lan.carry(self, said + m.record(self.name, m.A, 120, socket.inet_aton(self.ip)), (m.GROUP, m.PORT))
+
+    @property
+    def inbox(self):
+        return self
+
+    def append(self, packet):
+        q = m.parse_query(packet[1])
+        if q and any(n == self.name for n, _t, _c in q[1]):
+            self.answer()
+
+    def due(self):
+        return float("inf")
+
+    def leave(self):
+        del self.lan.socks[self.ip]
+
+    def back(self):
+        self.lan.socks[self.ip] = self
+        self.answer()
+
+
+@pytest.fixture(params=[1, 2, 3])
+def lan(request, monkeypatch):
     home = Lan()
-    for part, secs in {
-        "PROBE_SECS": 0.08,
-        "OLDER_AFTER": 0.4,
-        "GIVEN_WAY": 1.0,
-        "TIE_SECS": 0.3,
-        "CONFLICT_WAIT": 0.3,
-    }.items():
-        monkeypatch.setattr(m, part, secs, raising=False)
+    monkeypatch.setattr(m, "random", random.Random(request.param))
+    monkeypatch.setattr(m, "time", SimpleNamespace(time=lambda: home.now, monotonic=lambda: home.now, sleep=home.sleep))
+    monkeypatch.setattr(m.Keeper.__init__, "__defaults__", (None, lambda: home.now))
+    monkeypatch.setattr(m.serve, "__defaults__", (lambda: home.now, None))
     monkeypatch.setattr(m, "open_socket", home.open)
     monkeypatch.setattr(m, "lan_ips", lambda *a: [])
     monkeypatch.setattr(m, "smb_open", lambda ip: False)
     monkeypatch.setattr(m.signal, "signal", lambda *a: None)
     yield home
-    for s in home.socks.values():
-        s.off = True
+    home.end()
 
 
 def test_a_named_box_does_not_take_the_first_ones_name(lan, capsys):
@@ -151,6 +228,14 @@ def test_two_new_boxes_with_the_same_name_start_at_once(lan):
     assert lan.until("kiboto-2", {LOW}) is True
 
 
+def test_an_answer_from_before_the_question_says_nothing_about_now(lan):
+    """Somebody is just opening kiboto.local, again and again, while the box that is named so starts."""
+    lan.start(HIGH, "attic", "kiboto")
+    assert lan.until("kiboto", {HIGH}) is True
+    lan.start(LOW, "kiboto")
+    assert lan.until("kiboto", {LOW}, within=10) is True and lan.who("kiboto-2") == set()
+
+
 def test_two_networks_become_one(lan):
     lan.cut = {HIGH, "192.0.2.99"}
     lan.start(LOW, "kiboto")
@@ -158,6 +243,83 @@ def test_two_networks_become_one(lan):
     assert lan.until("kiboto", {HIGH}) is True
     lan.cut = set()
     assert lan.until("kiboto", {LOW}, held=1.0) is True and lan.who("attic") == {HIGH}
+
+
+def test_a_name_lost_to_another_device_comes_back_once_that_one_is_gone(lan):
+    lan.start(HIGH, "kiboto", "old")
+    assert lan.until("kiboto", {HIGH}) is True
+    other = Stranger(lan, "kiboto")
+    assert lan.until("kiboto-2", {HIGH}) is True and lan.who("kiboto") == {other.ip}
+    lan.run(60)
+    other.leave()
+    assert lan.until("kiboto", {HIGH}, within=m.LOOK_AGAIN + 10) is True
+    lan.run(3600)
+    # somebody may have kept the address it had meanwhile
+    assert lan.who("kiboto") == lan.who("kiboto-2") == lan.who("old") == {HIGH}
+
+
+def test_a_name_taken_at_the_start_comes_too(lan):
+    lan.start(LOW, "kiboto")
+    lan.run(20)
+    lan.start(HIGH, "kiboto")
+    assert lan.until("kiboto-2", {HIGH}) is True
+    lan.stop(LOW)
+    assert lan.until("kiboto", {HIGH}, within=m.LOOK_AGAIN + 10) is True
+
+
+def test_two_that_both_want_the_name_do_not_take_it_from_each_other(lan):
+    lan.start(LOW, "kiboto")
+    lan.run(20)
+    lan.start(HIGH, "kiboto")
+    assert lan.until("kiboto-2", {HIGH}) is True
+    for _ in range(40):  # nearly seven hours: each look finds it in use
+        lan.run(m.LOOK_AGAIN)
+        assert lan.who("kiboto") == {LOW} and lan.who("kiboto-2") == {HIGH}
+    lan.stop(LOW)
+    assert lan.until("kiboto", {HIGH}, within=m.LOOK_AGAIN + 10) is True
+    lan.start(LOW, "kiboto")  # back again: it asks before it uses the name, and leaves it to the one that has it
+    assert lan.until("kiboto-2", {LOW}) is True
+    for _ in range(12):
+        lan.run(m.LOOK_AGAIN)
+        assert lan.who("kiboto") == {HIGH} and lan.who("kiboto-2") == {LOW}
+
+
+def test_a_device_that_comes_and_goes_is_given_way_to_less_and_less_often(lan, capsys):
+    lan.start(HIGH, "kiboto")
+    lan.run(20)
+    other = Stranger(lan, "kiboto")
+    for _ in range(48):  # a day: there for a moment every half hour
+        lan.run(5)
+        other.leave()
+        lan.run(1795)
+        other.back()
+    assert 2 <= capsys.readouterr().out.count("is free again") <= 12
+
+
+def test_the_box_that_is_named_so_gets_it_from_one_that_only_was(lan):
+    """Both on 2.1.6, the renamed one kept kiboto.local and the other had to be kiboto-2. After the update."""
+    lan.start(LOW, "attic", "kiboto")
+    lan.run(20)
+    lan.start(HIGH, "kiboto", "kiboto-2")
+    assert lan.until("kiboto", {HIGH}) is True
+    assert lan.until("kiboto-2", {HIGH}) is True and lan.who("attic") == {LOW}
+
+
+def test_an_older_name_that_has_to_be_used_is_not_there_twice(lan, capsys):
+    lan.start(HIGH, "kiboto", "kiboto-2", "old")
+    lan.run(20)
+    other = Stranger(lan, "kiboto")
+    assert lan.until("kiboto-2", {HIGH}) is True
+    lan.run(30)
+    assert "answers=kiboto-2,old taken= asking=\n" in capsys.readouterr().out
+    second = Stranger(lan, "kiboto-2", ip="192.0.2.67")
+    assert lan.until("kiboto-3", {HIGH}) is True
+    assert "answers=kiboto-3,old taken=kiboto-2 asking=\n" in capsys.readouterr().out
+    other.leave()
+    second.leave()
+    lan.run(2 * m.LOOK_AGAIN)
+    assert capsys.readouterr().out.rstrip().endswith("asking=")
+    assert lan.who("kiboto") == lan.who("kiboto-2") == lan.who("kiboto-3") == lan.who("old") == {HIGH}
 
 
 def _keeper(names):

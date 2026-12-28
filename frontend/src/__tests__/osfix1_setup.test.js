@@ -349,5 +349,6 @@ describe('the new password', () => {
   it('is changed and signed in with as one piece', () => {
     const src = readFileSync(resolve(__dirname, '../components/setup-wizard.js'), 'utf8');
     expect(src).toContain('auth.whileSigningInAgain(changeWizardPassword)');
+    expect(src.match(/\{ signsIn: true \}/g)).toHaveLength(2); // its own calls do not wait for themselves
   });
 });

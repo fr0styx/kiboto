@@ -538,15 +538,13 @@ export function initSetupWizard() {
     }
     // for a second administrator the server now changes their own password as well (SET-10)
     if (me && me.role && me.role !== 'superadmin') {
-      await api.post(`/api/users/${encodeURIComponent(me.id)}/password`, {
-        current_password: currentPwd,
-        new_password: newPwd,
-      });
+      await api.post(
+        `/api/users/${encodeURIComponent(me.id)}/password`,
+        { current_password: currentPwd, new_password: newPwd },
+        { signsIn: true }
+      );
     } else {
-      await api.post('/api/security', {
-        current_password: currentPwd,
-        new_password: newPwd,
-      });
+      await api.post('/api/security', { current_password: currentPwd, new_password: newPwd }, { signsIn: true });
     }
 
     // The password is changed now: its fields are locked, so going Back and typing another one

@@ -1249,12 +1249,32 @@ def test_the_name_service_is_started_by_the_door(audit, monkeypatch):
     monkeypatch.setattr(door, "call", lambda op, **a: calls.append((op, a)) or {"running": True})
     assert nas_name.ensure() == {"running": True} and calls == [("names.ensure", {})]
     monkeypatch.setattr(door, "available", lambda sock=door.SOCK: False)
-    monkeypatch.setattr(nas_name, "config", lambda: {"enabled": False, "held": False})
+    monkeypatch.setattr(nas_name, "config", lambda: {"enabled": False, "held": False, "name": "kiboto", "numbered": ""})
     monkeypatch.setattr(nas_name, "_ensure_service", lambda cfg: {"here": cfg["enabled"]})
     assert nas_name.ensure() == {"here": False}
     ensured = []
-    monkeypatch.setattr(nas_name, "ensure", lambda: ensured.append(1) or {"running": False})
+    monkeypatch.setattr(nas_name, "ensure_here", lambda: ensured.append(1) or {"running": False})
     assert host_door.handle({"op": "names.ensure", "args": {}}, 0)["result"] == {"running": False} and ensured == [1]
+
+
+def test_a_name_the_door_found_is_saved_by_kiboto_and_not_by_the_door(audit, monkeypatch, tmp_path):
+    from backend import runtime
+    from backend.services import nas_name
+
+    state = tmp_path / "nas_name.json"
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    monkeypatch.setattr(nas_name, "STATE_FILE", str(state))
+    monkeypatch.setattr("backend.settings.current", lambda key, *a: "")
+    monkeypatch.setattr(nas_name, "_numbered", lambda name: "kiboto-2")
+    monkeypatch.setattr(nas_name, "_unit_running", lambda: True)
+    monkeypatch.setattr(nas_name, "service_command", lambda cfg: ["x", "--description", "same"])
+    monkeypatch.setattr(nas_name, "_unit", lambda *a: (0, "same"))
+    monkeypatch.setattr("backend.services.host_basics.set_host_name", lambda name: None)
+    said = host_door.handle({"op": "names.ensure", "args": {}}, 0)["result"]
+    assert said["numbered"] == "kiboto-2" and not state.exists()
+    monkeypatch.setattr(door, "available", lambda sock=door.SOCK: True)
+    monkeypatch.setattr(door, "call", lambda op, **a: dict(said))
+    assert "numbered" not in nas_name.ensure() and nas_name.config()["numbered"] == "kiboto-2"
 
 
 def test_restart_and_shut_down_go_through_the_door(audit, monkeypatch):

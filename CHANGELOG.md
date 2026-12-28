@@ -24,6 +24,8 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+With two Kibotos at home, kiboto.local now belongs to the one that is named so. One that had to answer at kiboto-2.local because of the other gets its own name back once it is free, and still answers at kiboto-2.local.
+
 #### Fixed
 
 The first setup on Kiboto OS offers to make a storage pool from the empty drives, and asks for a shared folder only once there is a pool. Equal drives show the end of their serial number.
@@ -33,6 +35,8 @@ On Kiboto OS the machine's own system disk is no longer offered as a free drive 
 A second Kiboto at home no longer takes kiboto.local from the first one: every name is asked for on the network before it is used, and one that another device has is given up.
 
 The first setup stays open after the new password is set; at times the sign-in page came up in front of it.
+
+Kiboto's own HTTPS certificate also covers the address it has while another device uses its name, such as kiboto-2.local.
 
 #### New
 
