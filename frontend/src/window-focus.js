@@ -268,8 +268,9 @@ export function installWindowFocus(dock) {
     if (typeof orig !== 'function') return;
     dock[name] = function (id, ...rest) {
       const before = winOf(this.windows?.[id]);
+      const wasTop = this.activeId === id;
       const result = orig.call(this, id, ...rest);
-      after(this, id, before, rest);
+      after(this, id, before, rest, wasTop);
       return result;
     };
   };
@@ -300,8 +301,21 @@ export function installWindowFocus(dock) {
     if (!rest[3]) scheduleFocus(d, id);
   });
   document.addEventListener('pointerover', tipLongTitle, { passive: true });
-  wrap('minimize', (d, id, before) => returnFocus(before, d));
-  wrap('unregister', (d, id, before) => returnFocus(before, d));
+  // The window on top went away: the next one is on top now, and the Dock marks it
+  const left = (d, id, before, rest, wasTop) => {
+    returnFocus(before, d);
+    if (!wasTop) return;
+    later(() => {
+      const now = d.windows?.[d.activeId];
+      if (now && !now.minimized && !now.closed) return; // another one came forward meanwhile
+      if (d.windowSession?.phase === 'HYDRATING') return;
+      const next = topWindowId(d);
+      if (next) d.focusWindow?.(next);
+      else d.setActiveId?.(null);
+    });
+  };
+  wrap('minimize', left);
+  wrap('unregister', left);
 
   // When Esc goes down: remember the top window and start watching the page. About 40 places
   // handle Escape themselves (menus, dialogs, pickers) and few mark the key as handled, so the

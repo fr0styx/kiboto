@@ -128,10 +128,24 @@ const HIDE_WIN_IDS = {
 let _hoverTimer = null;
 let _hoverSeq = 0;
 const cancelHide = () => clearTimeout(_hoverTimer);
-function hideDockTooltip() {
+function hideDockTooltip(delay = 220) {
   _hoverSeq += 1;
   cancelHide();
-  _hoverTimer = setTimeout(() => document.getElementById('dock-hover-tooltip')?.classList.remove('visible'), 120);
+  _hoverTimer = setTimeout(() => document.getElementById('dock-hover-tooltip')?.classList.remove('visible'), delay);
+}
+let _left = { clientX: 0, clientY: 0 };
+/** Leaving an icon for the Dock's own gap beside it: a slow pointer may be on its way to the card. */
+function leaveDockItem(e) {
+  _left = e;
+  hideDockTooltip(e.relatedTarget?.id === 'os-dock' ? 900 : 220);
+}
+/** Whether the pointer, entering a neighbour's icon, is on its way to the card that is open. */
+function headsForCard(e) {
+  if (!document.getElementById('dock-hover-tooltip')?.classList.contains('visible')) return false;
+  const dx = e.clientX - _left.clientX;
+  const dy = e.clientY - _left.clientY;
+  if (_dockPosition === 'left') return dx > Math.abs(dy) / 3;
+  return (_dockPosition === 'top' ? dy : -dy) > Math.abs(dx) / 3;
 }
 function showDockTooltip(dockItem, id, title, icon, isMinimized, isClosed = false) {
   cancelHide();
@@ -183,10 +197,29 @@ function wireTip(el, id, title, icon, isMin, isClosed = false) {
     const tip = el._dockTip || { title, icon, isMin, isClosed };
     showDockTooltip(el, id, tip.title, tip.icon, tip.isMin, tip.isClosed);
   };
-  el.addEventListener('mouseenter', open);
+  el.addEventListener('mouseenter', (e) => {
+    if (!headsForCard(e)) return void open();
+    cancelHide();
+    _hoverTimer = setTimeout(open, 160);
+  });
   el.addEventListener('focus', () => keyboardFocused(el) && open());
-  el.addEventListener('mouseleave', hideDockTooltip);
-  el.addEventListener('blur', hideDockTooltip);
+  el.addEventListener('mouseleave', leaveDockItem);
+  el.addEventListener('blur', () => hideDockTooltip());
+}
+
+/** Says in the button's name what its mark shows: on top, open behind, or minimised. */
+function nameDockItem(item) {
+  const title = item._dockTip?.title;
+  if (!title || !item.dataset.windowId) return;
+  const is = (cls) => item.classList.contains(cls);
+  const state = is('pinned-closed')
+    ? ''
+    : is('active-window')
+      ? t('dock.state_top', 'On top now')
+      : is('minimized')
+        ? t('dock.state_min', 'Minimized')
+        : t('dock.state_open', 'Open behind');
+  item.setAttribute('aria-label', state ? `${title}, ${state}` : title);
 }
 
 export const DockManager = {
@@ -498,6 +531,7 @@ export const DockManager = {
         : winId === id && Boolean(rec && !rec.closed && !rec.minimized);
       item.classList.toggle('active-window', isActive);
       item.querySelector('.dock-indicator-dot')?.classList.toggle('active-dot', isActive);
+      nameDockItem(item);
     });
   },
 
@@ -574,10 +608,11 @@ export const DockManager = {
     item.setAttribute('aria-label', title);
     if (/** @type {any} */ (item)._dockTip) {
       /** @type {any} */ (item)._dockTip.title = title;
+      nameDockItem(item);
     }
     const tooltip = document.getElementById('dock-hover-tooltip');
     if (tooltip && tooltip.classList.contains('visible') && tooltip.dataset.currentWindowId === dockId) {
-      const textEl = document.getElementById('dock-tooltip-text');
+      const textEl = tooltip.querySelector('.dkw-name');
       if (textEl) textEl.textContent = title;
     }
   },
@@ -695,6 +730,7 @@ export const DockManager = {
         item.addEventListener('focus', triggerPrefetch);
       }
       wireTip(item, id, win.title, win.icon, !isRunning || allMin, !isRunning);
+      nameDockItem(item);
       item.addEventListener('click', () => {
         hideDockTooltip();
         if (!isRealRunning) {

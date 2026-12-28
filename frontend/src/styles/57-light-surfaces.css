@@ -185,6 +185,10 @@ body.theme-light .dock-item.active-window {
   background: var(--role-primary-soft);
   border-color: rgba(var(--role-primary-rgb), 0.28);
 }
+body.theme-light .os-dock { --dock-tile-fill: 26%; --dock-tile-line: 55%; }
+/* no solid icon in front of it, a more see-through Dock, or a lighter accent */
+body.theme-light:is(:not(.kb-collection), .kb-theme-tide, .kb-theme-terracotta) .os-dock { --dock-tile-fill: 32%; }
+body.theme-light:is(.kb-theme-iris, .kb-theme-snow) .os-dock { --dock-tile-fill: 38%; }
 body.theme-light .dock-item.active-window svg { color: var(--role-primary-strong); }
 body.theme-light .dock-item.active-window::after { background: var(--role-primary); }
 /* the unread count: white on the danger red (text1 on it read 2.4:1) */

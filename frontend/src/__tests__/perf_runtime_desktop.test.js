@@ -312,7 +312,7 @@ describe('Perf Batch 2 — Runtime Compositor, Frame Pacing & Desktop Responsive
 
     DockManager.updateTitle('monitor', 'Monitor Live');
     expect(document.querySelector('#os-dock .dock-item[data-window-id="monitor"]')).toBe(btnBefore);
-    expect(btnBefore.getAttribute('aria-label')).toBe('Monitor Live');
+    expect(btnBefore.getAttribute('aria-label')).toBe('Monitor Live, On top now');
 
     const notifSrc = readFileSync(resolve(process.cwd(), 'frontend/src/components/dock/notifications.js'), 'utf8');
     expect(notifSrc).not.toContain('initWindowKeyboardShortcuts');

@@ -55,7 +55,6 @@ export default {
   "dk.remove_stopped_title": "{count, plural, one {Remove # stopped app?} other {Remove # stopped apps?}}",
   "dock.active_windows": "{count, plural, one {# active window} other {# active windows}}",
   "dock.alerts_total": "{count, plural, one {# in all} other {# in all}}",
-  "dock.click_to_restore": "Click to Restore",
   "dsc.ups": "Power",
   "ev.ai_sync_done.msg": "{disk}: {indexed, plural, one {# file} other {# files}} indexed, {unchanged} unchanged, {deferred} deferred.",
   "ev.ai_sync_started.msg": "{disk} spun up; reading {count, plural, one {# watched folder} other {# watched folders}}.",
