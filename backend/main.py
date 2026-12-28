@@ -883,6 +883,13 @@ def _start_app_names() -> None:
         from backend.services import smb_signins
 
         supervise("SmbSignIns", smb_signins.keep_watching)  # failed SMB sign-ins count like the web ones
+        from backend.services import machine_screen
+
+        if machine_screen.wanted():
+            from backend.api.system import screen_power
+
+            # what the machine's own screen shows, and R there
+            supervise("MachineScreen", lambda: machine_screen.serve(screen_power()))
         from backend.services import apps_back, moved_in, pool_copy, pool_places
 
         try:

@@ -697,6 +697,8 @@ export default {
   "ev.prune_stopped.title": "App cleanup stopped",
   "ev.reboot.msg": "The server is restarting as requested.",
   "ev.reboot.title": "Restart requested",
+  "ev.reboot_screen.msg": "Restart was pressed and confirmed on the machine's own keyboard.",
+  "ev.reboot_screen.title": "Restart asked for at the machine",
   "ev.restart_kiboto.msg": "Kiboto restarts as requested. The machine keeps running.",
   "ev.restart_kiboto.title": "Kiboto restart requested",
   "ev.sched_long.title": "Scheduled task",

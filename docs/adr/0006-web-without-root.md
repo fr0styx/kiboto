@@ -360,6 +360,11 @@ where root acts (December 2026):
 - NFS (December 2026): the door serves every export with root squashed and an anonymous user and
   group from 1000 or the file server's own (nobody:users), whatever the web process's rules file
   says; the page refuses `no_root_squash` and system numbers, and older rules are switched.
+- The machine's own screen (December 2026): `kiboto-screen.service` runs as the user `kiboto` too, in a
+  sandbox of its own (the first console, `/dev/fb0` through the group `video` with every other device
+  closed, no network, nothing it may write). The web process does not get that group. The two speak
+  over a socket in the data folder that checks its caller. Being that user, the screen may also ask
+  the door; it does so for one thing, the existing `power.run`, when Kiboto itself does not answer.
 - Some features read root-only files (`/dev/mem`, kernel logs, other processes in `/proc`); each
   needs a door operation or loses that detail on a machine Kiboto runs.
 - Nine steps of about a week each, at our pace: the largest item left before strangers.

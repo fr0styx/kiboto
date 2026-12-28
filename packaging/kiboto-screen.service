@@ -1,0 +1,88 @@
+# The machine's own screen (Kiboto OS): where to open Kiboto and how the machine is, drawn on the first
+# console instead of a login prompt. The prompt is behind T and Alt+F2, and comes back to this console
+# by itself when this program stops, or has failed or hung five times. Written, started and taken away by the host door
+# (backend/services/screen_unit.py); kiboto-screen.timer starts it at the machine's start.
+[Unit]
+Description=Kiboto: the machine's own screen
+Documentation=https://github.com/fr0styx/kiboto/blob/main/docs/KIBOTO_OS.md
+# not two on one console; the start-up picture ends first
+Conflicts=getty@tty1.service rescue.service emergency.service
+Before=rescue.service emergency.service
+After=getty@tty1.service plymouth-quit-wait.service systemd-user-sessions.service
+OnFailure=getty@tty1.service
+OnSuccess=getty@tty1.service
+# never against a start already under way: turning off, or the recovery console
+OnSuccessJobMode=fail
+OnFailureJobMode=fail
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+Type=notify
+ExecStart=/opt/kiboto/current/venv/bin/python -s -m backend.services.screen_program
+WorkingDirectory=/opt/kiboto/current
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartMode=direct
+RestartSec=1
+# 75: another version of Kiboto runs now, so its own screen program takes over
+RestartForceExitStatus=75
+TimeoutStartSec=60
+# it says once a minute that it is well; a hung one is ended and started again
+WatchdogSec=150
+TimeoutStopSec=5
+
+# Its rights, and nothing more. The user of Kiboto's web process: it may ask Kiboto and, when Kiboto
+# does not answer, the host door for a restart
+User=kiboto
+Group=kiboto
+# the first console, handed over by systemd (no group for it)
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+# the picture: /dev/fb0 belongs to the group video; no other device of that group can be opened
+SupplementaryGroups=video
+DevicePolicy=closed
+DeviceAllow=/dev/fb0 rw
+DeviceAllow=/dev/tty1 rw
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# reads the system; writes nothing on any disk; of Kiboto's settings it sees only its own folder
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/var/lib/kiboto:ro
+BindReadOnlyPaths=-/var/lib/kiboto/screen
+InaccessiblePaths=-/mnt -/media -/srv -/etc/kiboto -/var/log
+# no network: it speaks to Kiboto over a local socket and reads its own address from /proc
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
+KeyringMode=private
+TasksMax=8
+# the first sign-in code may be in its memory: never in a file
+LimitCORE=0
+MemoryMax=300M
+MemorySwapMax=0
+CPUQuota=100%
+CPUWeight=idle
+Nice=5

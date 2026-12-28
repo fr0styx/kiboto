@@ -5310,6 +5310,8 @@ export default {
   "ev.prune_stopped.title": "App-Bereinigung angehalten",
   "ev.reboot.msg": "Der Server startet auf Anforderung neu.",
   "ev.reboot.title": "Neustart angefordert",
+  "ev.reboot_screen.msg": "Neustart wurde an der Tastatur des Geräts gewählt und bestätigt.",
+  "ev.reboot_screen.title": "Neustart am Gerät angefordert",
   "ev.shutdown.msg": "Der Server fährt auf Anforderung herunter.",
   "ev.shutdown.title": "Herunterfahren angefordert",
   "ev.restart_kiboto.msg": "Kiboto startet auf Anforderung neu. Der Rechner läuft weiter.",

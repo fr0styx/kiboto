@@ -5310,6 +5310,8 @@ export default {
   "ev.prune_stopped.title": "Nettoyage des apps arrêté",
   "ev.reboot.msg": "Le serveur redémarre à la demande.",
   "ev.reboot.title": "Redémarrage demandé",
+  "ev.reboot_screen.msg": "Redémarrer a été choisi et confirmé au clavier de la machine.",
+  "ev.reboot_screen.title": "Redémarrage demandé sur la machine",
   "ev.shutdown.msg": "Le serveur s’arrête à la demande.",
   "ev.shutdown.title": "Arrêt demandé",
   "ev.restart_kiboto.msg": "Kiboto redémarre à la demande. La machine continue de tourner.",
