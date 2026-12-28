@@ -10022,7 +10022,7 @@ export default {
   "hbe.goes": "系统、Kiboto 和它的设置，回到制作副本时的样子。",
   "hbe.kept": "每次 Kiboto 更新前以及 Debian 软件包变更前都会制作一份副本，保留最新的 {n} 份。",
   "hbe.nostart": "完全无法启动？",
-  "hbe.nostart_how": "在机器自己的屏幕上，在启动菜单中选择“Kiboto: start from before an update”，再选择一份副本。下次正常启动时就回到当前系统。",
+  "hbe.nostart_how": "在机器自己的屏幕上，在启动菜单中选择“Kiboto as it was before the last update”。更早的副本在其中的“More”里。下次正常启动时就回到当前系统。",
   "hbe.once_start": "从此副本启动一次",
   "hbe.once_cancel": "取消",
   "hbe.once_chosen": "已选定用于下次启动",

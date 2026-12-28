@@ -88,7 +88,7 @@ def test_the_choice_is_written_where_grub_can_clear_it(machine):
     assert machine["env"] == {be.ONCE_VAR: f"kiboto-be-{NAME}"}
     script = machine["grub"].read_text()
     assert be.ONCE_MARK in script and "search --no-floppy --fs-uuid --set=kbesp ABCD-1234" in script
-    assert 'set default="kiboto-boot-envs>${kiboto_once}"' in script and "save_env -f" in script
+    assert 'set default="${kiboto_more}kiboto-boot-envs>${kiboto_once}"' in script and "save_env -f" in script
     assert ["update-grub"] in machine["calls"]  # a menu written before this existed is written again
     assert be.once_choice(machine["run"], esp=str(machine["esp"])) == NAME
     # the web side reads root's note, and a note from before this start was used then

@@ -10022,7 +10022,7 @@ export default {
   "hbe.goes": "el sistema, Kiboto y sus ajustes, tal como estaban al hacer la copia.",
   "hbe.kept": "Se hace una copia antes de cada actualización de Kiboto y antes de que cambien los paquetes de Debian; se conservan las {n} más recientes.",
   "hbe.nostart": "¿No arranca en absoluto?",
-  "hbe.nostart_how": "En la pantalla del propio equipo, elige «Kiboto: start from before an update» en el menú de arranque y luego una copia. El siguiente arranque normal vuelve al sistema actual.",
+  "hbe.nostart_how": "En la pantalla del propio equipo, elige «Kiboto as it was before the last update» en el menú de arranque. Las copias más antiguas están allí, en «More». El siguiente arranque normal vuelve al sistema actual.",
   "hbe.once_start": "Arrancar una vez desde esta copia",
   "hbe.once_cancel": "Cancelar",
   "hbe.once_chosen": "Elegida para el próximo arranque",

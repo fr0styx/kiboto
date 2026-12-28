@@ -1,0 +1,231 @@
+// Kiboto's splash, in Plymouth's own script language (packaging/brand/apply.sh puts it in place).
+// What asks for the passphrase is Plymouth itself; this only draws. The start-up file's hook
+// (kiboto-splash.hook) checks these files first and takes Plymouth's plain text prompt when one is
+// missing or damaged, so that no picture stands between a person and their encrypted disk.
+
+// --- Every word on these screens ------------------------------------------------------------------
+STARTING = "Starting";
+FIRST_TITLE = "Making it yours";
+FIRST_LINE = "A few minutes. This happens only once.";
+LOCKED_TITLE = "This disk is locked";
+LOCKED_LINE = "Kiboto's system disk is encrypted. Type its passphrase to start.";
+KEYBOARD = "Keyboard: ";
+PRESS_ENTER = "Press Enter when done.";
+CHECKING = "Checking the passphrase";
+WRONG = "That passphrase did not fit. Please try again.";
+CAPS_LOCK = "Caps Lock is on.";
+OFF_TITLE = "Turning off";
+OFF_LINE = "The machine switches itself off.";
+RESTART_TITLE = "Restarting";
+RESTART_LINE = "Kiboto starts again by itself.";
+// the layout the passphrase is typed with; kiboto-splash.hook writes its name here
+keyboard = "";
+
+// --- The screen: everything is placed on 1280 x 800, in its middle, and grows with the screen -----
+W = Window.GetWidth();
+H = Window.GetHeight();
+u = W / 1280;
+if (H / 800 < u) u = H / 800;
+if (u > 2) u = 2;
+left = Window.GetX() + Math.Int((W - 1280 * u) / 2);
+top = Window.GetY() + Math.Int((H - 800 * u) / 2);
+Window.SetBackgroundTopColor(0.0510, 0.1804, 0.1686);
+Window.SetBackgroundBottomColor(0.0510, 0.1804, 0.1686);
+
+fun px(n) { return Math.Int(n * u + 0.5); }
+
+fun picture(name, w, h) { return Image(name + ".png").Scale(px(w), px(h)); }
+
+fun place(sprite, image, x, y, z) {
+  sprite.SetImage(image);
+  sprite.SetX(left + px(x));
+  sprite.SetY(top + px(y));
+  sprite.SetZ(z);
+  sprite.SetOpacity(1);
+}
+
+fun middle(sprite, image, y, z) {
+  place(sprite, image, 0, y, z);
+  sprite.SetX(Window.GetX() + Math.Int((W - image.GetWidth()) / 2));
+}
+
+fun words(sprite, text, size, heavy, tone, y) {
+  font = "Atkinson Hyperlegible Next ";
+  if (heavy) font += "ExtraBold ";
+  font += px(size) + "px";
+  if (tone == "ink") image = Image.Text(text, 0.902, 0.937, 0.937, 1, font, "center");
+  else if (tone == "amber") image = Image.Text(text, 0.965, 0.706, 0.298, 1, font, "center");
+  else image = Image.Text(text, 0.663, 0.780, 0.761, 1, font, "center");
+  middle(sprite, image, y, 2);
+}
+
+fun has(text, part) {
+  n = String(text).Length();
+  m = String(part).Length();
+  for (i = 0; i + m <= n; i++) if (String(text).SubString(i, i + m) == part) return 1;
+  return 0;
+}
+
+machine = Sprite();
+logo = Sprite();
+head = Sprite();
+line = Sprite();
+step = Sprite();
+note = Sprite();
+field = Sprite();
+track = Sprite();
+fill = Sprite();
+dots = [];
+MOST_DOTS = 36;
+
+fun empty() {
+  logo.SetOpacity(0);
+  head.SetOpacity(0);
+  line.SetOpacity(0);
+  step.SetOpacity(0);
+  note.SetOpacity(0);
+  field.SetOpacity(0);
+  track.SetOpacity(0);
+  fill.SetOpacity(0);
+}
+
+fun face(mood, w, y) { middle(machine, picture("machine-" + mood, w, w * 318 / 340), y, 1); }
+
+// --- Starting: happy eyes that close now and then ------------------------------------------------
+state = "";
+ticks = 0;
+
+fun starting(text) {
+  if (state != "starting") {
+    empty();
+    global.state = "starting";
+    global.ticks = 0;
+    face("happy", 420, 140);
+    middle(logo, picture("lockup", 210, 50), 567, 1);
+  }
+  words(line, text, 20, 0, "muted", 631);
+}
+
+fun blink() {  // about fifty times a second: closed for a fifth of a second, every six
+  global.ticks++;
+  k = ticks % 300;
+  if (k == 284) face("closing", 420, 140);
+  if (k == 286) face("closed", 420, 140);
+  if (k == 294) face("closing", 420, 140);
+  if (k == 296) face("happy", 420, 140);
+}
+
+// --- The first start: what is done now, and how far it is ----------------------------------------
+fun first_start() {
+  empty();
+  global.state = "first";
+  face("down", 400, 126);
+  words(head, FIRST_TITLE, 40, 1, "ink", 536);
+  words(line, FIRST_LINE, 20, 0, "muted", 591);
+  place(track, picture("track", 245, 7), 518, 274, 3);  // at the foot of the machine's display
+}
+
+fun progress(percent) {
+  if (state != "first") return;
+  if (percent < 2) percent = 2;
+  if (percent > 100) percent = 100;
+  place(fill, picture("fill", 245 * percent / 100, 7), 518, 274, 4);
+}
+
+// --- A locked disk -------------------------------------------------------------------------------
+wrong = 0;
+caps = 0;
+
+fun show_dots(count) {
+  if (count > MOST_DOTS) count = MOST_DOTS;
+  for (i = 0; i < MOST_DOTS; i++) {
+    if (i < count) {
+      if (!dots[i]) {
+        dots[i] = Sprite();
+        place(dots[i], picture("dot", 9, 9), 428 + i * 12, 592, 4);
+      }
+      dots[i].SetOpacity(1);
+    }
+    else if (dots[i]) dots[i].SetOpacity(0);
+  }
+}
+
+fun locked_note() {
+  if (wrong) words(note, WRONG, 18, 0, "amber", 635);
+  else if (keyboard == "") words(note, PRESS_ENTER, 17, 0, "muted", 635);
+  else words(note, KEYBOARD + keyboard + ". " + PRESS_ENTER, 17, 0, "muted", 635);
+}
+
+fun locked(count) {
+  if (state != "locked") {
+    empty();
+    global.state = "locked";
+    words(head, LOCKED_TITLE, 36, 1, "ink", 467);
+    words(line, LOCKED_LINE, 19, 0, "muted", 515);
+    face("asleep", 330, 126);
+    middle(field, picture("field", 460, 54), 569, 3);
+  }
+  locked_note();
+  show_dots(count);
+}
+
+fun caps_lock() {  // looked up all the time: the key itself says nothing to a splash
+  now = Plymouth.GetCapslockState();
+  if (now == caps) return;
+  global.caps = now;
+  if (now) words(step, CAPS_LOCK, 17, 0, "amber", 665);
+  else step.SetOpacity(0);
+}
+
+fun on_password(prompt, bullets) { locked(bullets); }
+
+fun on_normal() {
+  if (state != "locked") return;
+  show_dots(0);
+  step.SetOpacity(0);
+  global.caps = 0;
+  global.wrong = 0;
+  words(note, CHECKING, 17, 0, "muted", 635);
+}
+
+// --- Messages: the first start's steps, and what the unlocking says --------------------------------
+fun on_message(text) {
+  if (has(text, "bad password")) {
+    global.wrong = 1;
+    if (state == "locked") locked_note();
+    return;
+  }
+  if (has(text, "set up successfully")) {
+    show_dots(0);
+    starting(STARTING);
+    return;
+  }
+  if (has(text, "cryptsetup")) return;
+  if (state == "first") words(step, text, 19, 0, "ink", 644);
+  if (state == "starting") starting(text);
+}
+
+fun refresh() {
+  if (state == "starting") blink();
+  if (state == "locked") caps_lock();
+}
+
+fun ending(title, text) {
+  empty();
+  global.state = "ending";
+  words(head, title, 38, 1, "ink", 545);
+  words(line, text, 20, 0, "muted", 596);
+  face("off", 360, 174);
+}
+
+mode = Plymouth.GetMode();
+if (mode == "shutdown") ending(OFF_TITLE, OFF_LINE);
+else if (mode == "reboot") ending(RESTART_TITLE, RESTART_LINE);
+else if (mode == "system-upgrade") first_start();
+else starting(STARTING);
+
+Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetDisplayPasswordFunction(on_password);
+Plymouth.SetDisplayNormalFunction(on_normal);
+Plymouth.SetDisplayMessageFunction(on_message);
+Plymouth.SetSystemUpdateFunction(progress);

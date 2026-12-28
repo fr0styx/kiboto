@@ -30,7 +30,7 @@ from typing import Any
 
 from backend.config import HOST_PROC, logger
 from backend.errors import SaidError
-from backend.services import boot_carry, boot_nested, release_floor
+from backend.services import boot_carry, boot_look, boot_nested, boot_pictures, release_floor
 
 BOOT_ENV_PREFIX = "kiboto-pre-"
 _COPY_NAME = re.compile(r"^@" + re.escape(BOOT_ENV_PREFIX) + r"[A-Za-z0-9._+-]{1,80}$")
@@ -105,9 +105,12 @@ def _acquire_top_lock(lock_path: str | None = None):
     return _cm()
 
 
-GRUB_SCRIPT = "/etc/grub.d/42_kiboto_boot_envs"
+GRUB_SCRIPT = boot_pictures.MENU_SCRIPT
+MENU_TITLE = "Kiboto: start from before an update"  # the submenu that lists the copies
+NEWEST_ID = "kiboto-newest-copy"  # the newest copy's second entry, on the menu's first page
 GRUB_SCRIPT_IN_COPY = "etc/grub.d/42_kiboto_boot_envs"  # the same file inside a copy
 APT_HOOK = "/etc/apt/apt.conf.d/51kiboto-boot-env"
+MAIN_SINCE = "/etc/kiboto/main-since"  # in a copy that became the main system: when (seconds)
 MARK = "etc/kiboto/boot-env.json"  # inside each copy: what it is, for the copy once started
 STATUS_NAME = "boot-environments.json"
 OFFLINE_CACHE_DIR = "/var/cache/kiboto/offline"
@@ -435,13 +438,27 @@ def once_block(esp_uuid: str) -> str:
         f"  if [ -f {env} ]; then\n"
         f"    load_env -f {env} {ONCE_VAR}\n"
         f'    if [ -n "${{{ONCE_VAR}}}" ]; then\n'
-        f'      set default="kiboto-boot-envs>${{{ONCE_VAR}}}"\n'
+        f'      set default="${{kiboto_more}}kiboto-boot-envs>${{{ONCE_VAR}}}"\n'
         f"      set {ONCE_VAR}=\n"
         f"      save_env -f {env} {ONCE_VAR}\n"
         "    fi\n"
         "  fi\n"
         "fi\n"
     )
+
+
+def _main_since() -> float:
+    """When a copy became the system that is main now ("Make permanent"); 0 when none did."""
+    return _when_made(_read_first(MAIN_SINCE).strip())
+
+
+def _newest_before_update(copies: list[dict[str, Any]], since: float = 0.0) -> dict[str, Any] | None:
+    """The copy the boot menu's first page offers: the newest one from before an update, its date known.
+    None when a copy became the main system after that one was made: it may be newer than the system
+    that runs now, and was not made before this system's last update. All of them stay under "More"."""
+    newest = next((c for c in copies if c.get("kver") and c["kind"] in ("kiboto", "apt") and c.get("made_at")), None)
+    since = max([since, *(c["made_at"] for c in copies if c["kind"] == "rollback" and c.get("made_at"))])
+    return newest if newest and newest["made_at"] > since else None
 
 
 def grub_script(
@@ -454,12 +471,15 @@ def grub_script(
 ) -> str:
     """The /etc/grub.d script that lists the copies (a fixed menu, written again with every change).
     A copy may name its kernel ("kver": the system made a copy only at the next start); `staged` is
-    the copy that becomes the main system at the next start (its entry is chosen for that start)."""
+    the copy that becomes the main system at the next start (its entry is chosen for that start).
+    With Kiboto's boot menu the copies are under "More" and the newest one also on the first page:
+    packaging/brand/grub/more asks this script for those two parts (KIBOTO_MENU) and says in grub.cfg
+    that they are listed. Without it (an older copy's own menu) the script lists the copies itself."""
     kargs = with_iommu_flags(_kernel_cmdline()) if cmdline is None else cmdline
 
-    def entry(title: str, entry_id: str, sub: str, kver: str) -> str:
+    def entry(title: str, options: str, sub: str, kver: str) -> str:
         return (
-            f"  menuentry '{title}' --id '{entry_id}' {{\n"
+            f"  menuentry '{title}' {options} {{\n"
             "    insmod part_gpt\n    insmod part_msdos\n    insmod btrfs\n"
             f"    search --no-floppy --fs-uuid --set=root {uuid}\n"
             f"    linux /{sub}/boot/vmlinuz-{kver} root=UUID={uuid} ro rootflags=subvol={sub} {kargs}\n"
@@ -468,19 +488,42 @@ def grub_script(
 
     entries = []
     if staged and staged.get("kver"):
-        entries.append(entry("Make the chosen copy the main system", PROMOTE_ID, STAGED, str(staged["kver"])))
+        entries.append(
+            entry("Make the chosen copy the main system", f"--id '{PROMOTE_ID}'", STAGED, str(staged["kver"]))
+        )
+    startable = []
     for c in copies:
-        kver = str(c.get("kver") or "") or _kernel(os.path.join(top, c["name"], "boot"), os.path.join(top, c["name"]))
+        root = os.path.join(top, c["name"])
+        kver = str(c.get("kver") or "") or _kernel(os.path.join(root, "boot"), root)
         if not kver:
             continue
-        entries.append(entry(_label(c), f"kiboto-be-{c['name']}", c["name"], kver))
-    body = ""
-    if entries:
-        body = "submenu 'Kiboto: start from before an update' --id kiboto-boot-envs {\n" + "".join(entries) + "}\n"
-        if esp_uuid and re.fullmatch(r"[0-9A-Fa-f-]{4,36}", esp_uuid):
-            body += once_block(esp_uuid)
+        startable.append({**c, "kver": kver})
+        entries.append(entry(_label(c), f"--id 'kiboto-be-{c['name']}'", c["name"], kver))
+    if not entries:
+        return "#!/bin/sh\n# Written by Kiboto: the copies of the system kept before updates (none now).\n"
+    first = ""
+    newest = _newest_before_update(startable, _main_since())
+    if newest:
+        has, version = release_floor.kiboto_in_copy(os.path.join(top, newest["name"]))
+        said = boot_pictures.copy_words(newest["made_at"], release_floor.shown(version) if has and version else "")
+        picture = boot_pictures.copy_picture(newest["name"])
+        classes = f"--class {picture} --class {boot_pictures.COPY}"
+        first = f"{boot_pictures.note(picture, said)}\n" + entry(
+            boot_pictures.plain(said), f"{classes} --id '{NEWEST_ID}'", newest["name"], str(newest["kver"])
+        )
+    once = once_block(esp_uuid) if esp_uuid and re.fullmatch(r"[0-9A-Fa-f-]{4,36}", esp_uuid) else ""
+    body = "".join(entries)
     return (
-        "#!/bin/sh\n# Written by Kiboto: the copies of the system kept before updates.\ncat <<'EOF'\n" + body + "EOF\n"
+        "#!/bin/sh\n# Written by Kiboto: the copies of the system kept before updates.\n"
+        "case ${KIBOTO_MENU:-} in\n"
+        f"newest)\n  cat <<'EOF'\n{first}EOF\n  exit ;;\n"
+        "esac\n"
+        # listed already, in the grub.cfg being written
+        'if [ -n "${KIBOTO_MENU:-}" ] || ! grep -q \'^# kiboto: copies listed\' "${KIBOTO_CFG:-/proc/$$/fd/1}" 2>/dev/null; then\n'
+        f"  cat <<'EOF'\nsubmenu '{MENU_TITLE}' --id kiboto-boot-envs {{\n{body}}}\nEOF\n"
+        "fi\n"
+        '[ -z "${KIBOTO_MENU:-}" ] || exit 0\n'
+        f"cat <<'EOF'\n{once}EOF\n"
     )
 
 
@@ -776,26 +819,53 @@ def _list_into(staged: str, data_dir: str, copies: list[dict[str, Any]]) -> None
 
 
 def refresh_list(
-    data_dir: str = "", *, layout: dict[str, Any] | None = None, run_fn: Run | None = None, top: str = TOP
+    data_dir: str = "",
+    *,
+    layout: dict[str, Any] | None = None,
+    run_fn: Run | None = None,
+    top: str = TOP,
+    grub_script_path: str = GRUB_SCRIPT,
 ) -> bool:
     """Root, at every start of the root service: the list the page shows follows the copies on the
     system disk (after "Make permanent" the list is the copy's own, from the day it was made).
-    Returns whether it changed. The system disk only: nothing here wakes a drive."""
+    Returns whether it changed. The system disk only: nothing here wakes a drive.
+    A menu script from before "More" (packaging/brand/grub/more) is written again in today's form,
+    once the start-up look itself is in place; the menu is noted as waiting until update-grub is done."""
     info = detect_root_layout() if layout is None else layout
     if info.get("root_fs") != "btrfs" or not info.get("root_source"):
         return False
     runner = run_fn or _default_run
+    menu = _read_first(grub_script_path)
+    here = bool(info.get("menu_entries") and not info.get("started_from_copy"))
+    waits = boot_look.waiting()
+    # a machine from the install image has it written by apply.sh (boot_look.keep_current)
+    again = here and waits and not os.path.exists(boot_look.FROM_IMAGE)
+    # never while a copy is to become the main system: its entry is in there
+    older_menu = here and not waits and "menuentry" in menu and "KIBOTO_MENU" not in menu and PROMOTE_ID not in menu
     try:
         with _acquire_top_lock():
             os.makedirs(top, mode=0o700, exist_ok=True)
             runner(["mount", "-o", "subvolid=5", str(info["root_source"]), top])
             try:
                 copies = _copies_seen(top, runner)
+                if older_menu:
+                    disk = (
+                        runner(["blkid", "-s", "UUID", "-o", "value", str(info["root_source"])]).stdout or ""
+                    ).strip()
+                    script = grub_script(top, disk, copies, esp_uuid(runner))
+                    boot_look.note_menu()
+                    _write(grub_script_path, script, 0o755)
             finally:
                 runner(["umount", top])
-    except subprocess.SubprocessError as e:
+    except (OSError, subprocess.SubprocessError) as e:
         logger.warning("[Boot envs] the system disk could not be read for the list of copies: %s", e)
         return False
+    if older_menu or again:
+        try:
+            runner(["update-grub"])
+            os.remove(boot_look.note_menu())
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.warning("[Boot envs] update-grub failed; the menu is written again at the next start: %s", e)
     saved = _read_status(data_dir).get("copies")
     now = [(c["name"], _row(c).get("holds") or []) for c in copies]
     if now == [(r.get("name"), r.get("holds") or []) for r in saved or [] if isinstance(r, dict)]:
@@ -903,6 +973,7 @@ def promote_copy(
                 os.symlink("/" + FINISH_UNIT, wants)
                 os.makedirs(os.path.join(staged, "etc", "kiboto"), exist_ok=True)
                 _write(os.path.join(staged, PENDING), json.dumps({"from": name, "backup": backup, "at": made}))
+                _write(os.path.join(staged, MAIN_SINCE.lstrip("/")), f"{made}\n")
                 # this system's menu: an entry that starts the staged copy, chosen for the next start
                 _write(
                     grub_script_path,
@@ -1089,6 +1160,7 @@ def create_pre_upgrade_snapshot(
                 runner(["update-grub"])
             except (OSError, subprocess.SubprocessError):
                 logger.warning("[Boot envs] update-grub failed; the menu lists the copies at its next run")
+            boot_pictures.refresh_apart()
         if data_dir:
             save_list(data_dir, res["kept"])
     return res
@@ -1265,6 +1337,7 @@ def delete_copy(
             runner(["update-grub"])
         except (OSError, subprocess.SubprocessError):
             logger.warning("[Boot envs] update-grub failed; the menu lists the copies at its next run")
+        boot_pictures.refresh_apart()
     save_list(data_dir, kept)
     logger.warning("[Boot envs] deleted the copy %s", name)
     return {"ok": True, "deleted": name}
