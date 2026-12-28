@@ -22,10 +22,12 @@ tries: a machine where this never comes to its end stops trying, and does not wa
 import compileall
 import contextlib
 import ctypes
+import fcntl
 import importlib.util
 import marshal
 import os
 import sys
+from collections.abc import Iterator
 
 MARK = ".prepared"  # beside the copies it speaks for, so it goes when they go
 WORKERS = 0  # as many as the processor has cores
@@ -153,8 +155,37 @@ def _prepare_part(folder: str, mark: str, own: bool, tries: int) -> str:
     return ""
 
 
+@contextlib.contextmanager
+def _one_run(rel: str) -> Iterator[None]:
+    """One run on a release at a time: a second one could mark as done what the first has not yet
+    brought to the disk. It waits, and then finds the mark. The lock ends with this process: the
+    workers forked from it close their copy of it, or one left behind would hold it."""
+    fd = os.open(rel, os.O_RDONLY)
+    inside = True
+
+    def not_the_workers() -> None:
+        if inside:
+            os.close(fd)
+
+    os.register_at_fork(after_in_child=not_the_workers)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        inside = False
+        os.close(fd)
+
+
 def prepare(rel: str) -> list[str]:
     """Prepares what is not marked as prepared; returns what went wrong, one line each."""
+    try:
+        with _one_run(rel):
+            return _prepare(rel)
+    except OSError as e:
+        return [f"{rel}: {e}"]
+
+
+def _prepare(rel: str) -> list[str]:
     wrong = []
     for own, (folder, mark) in zip((True, False), _parts(rel), strict=True):
         done, tries = _marked(mark)

@@ -1,9 +1,14 @@
 """Kiboto's code is prepared once, when a version is put in place, and not at every start: the web
 process may not write beside its own code, so nothing ever kept what Python had prepared."""
 
+import fcntl
 import importlib.util
+import multiprocessing
 import os
+import signal
 import sys
+import threading
+import time
 
 import pytest
 
@@ -166,6 +171,55 @@ def test_without_a_mark_to_write_nothing_is_begun_and_a_run_cut_off_three_times_
     assert "not tried again" in prepared_code.prepare(str(rel))[0] and len(began) == 3
 
 
+def test_a_second_run_waits_and_then_has_nothing_to_do(release, monkeypatch):
+    """Going back a minute after an update: the root service prepares that version at the same time. The
+    second run must not say "done" over copies the first one has not brought to the disk yet."""
+    rel, _, _ = release
+    reached, go_on, synced = threading.Event(), threading.Event(), []
+
+    def slow_disk(folder):
+        synced.append(folder)
+        reached.set()
+        assert go_on.wait(20)
+
+    monkeypatch.setattr(prepared_code, "_on_disk", slow_disk)
+    said = []
+    runs = [threading.Thread(target=lambda: said.append(prepared_code.prepare(str(rel)))) for _ in range(2)]
+    runs[0].start()
+    assert reached.wait(20)
+    runs[1].start()
+    runs[1].join(0.3)
+    assert runs[1].is_alive() and len(synced) == 1  # it began nothing of its own
+    assert not prepared_code._marked(str(_mark_of(rel)))[0]
+    go_on.set()
+    for r in runs:
+        r.join(20)
+    assert said == [[], []] and len(synced) == 2  # the code and its packages, once each
+
+
+def test_the_lock_ends_with_the_run_and_not_with_a_worker_left_behind(release):
+    rel, _, _ = release
+    with prepared_code._one_run(str(rel)):
+        worker = multiprocessing.get_context("fork").Process(target=signal.pause, daemon=True)
+        worker.start()
+    fd = os.open(rel, os.O_RDONLY)
+    try:
+        deadline = time.monotonic() + 10  # the worker closes its copy as soon as it runs
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                assert time.monotonic() < deadline, "a worker still holds the lock"
+                time.sleep(0.02)
+        assert worker.is_alive()
+    finally:
+        os.close(fd)
+        worker.kill()
+        worker.join(5)
+    assert prepared_code.prepare(str(rel) + "-gone")[0].startswith(f"{rel}-gone: ")
+
+
 def test_without_a_whole_disk_write_nothing_is_marked(release, monkeypatch):
     rel, _, _ = release
 
@@ -215,7 +269,7 @@ def test_the_script_needs_nothing_of_kiboto(tmp_path):
 
     tree = ast.parse(_read(SCRIPT))
     names = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-    names |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    names |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     assert names <= set(sys.stdlib_module_names)
     assert nu._run([sys.executable, "-I", os.path.abspath(SCRIPT)])[0] == 2
 
@@ -241,6 +295,9 @@ def test_the_updater_prepares_a_version_and_a_failure_is_only_logged(tmp_path, c
         raise PermissionError("not allowed")
 
     assert nu.prepare_code(rel, no_python) is False
+    limits = []
+    nu.prepare_code(rel, lambda cmd, timeout, **k: limits.append(timeout) or (0, ""), limit=60)
+    assert limits == [60]
 
 
 def test_the_version_to_go_back_to_is_prepared_too(tmp_path, monkeypatch):

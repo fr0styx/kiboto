@@ -343,14 +343,14 @@ def venv_for(rel: str, prefix: str = PREFIX, run: Any = None) -> str:
     return venv
 
 
-def prepare_code(rel: str, run: Any = None) -> bool:
+def prepare_code(rel: str, run: Any = None, limit: int = 600) -> bool:
     """This version's Python code prepared once, by its own Python, so its starts need not do it
     (prepared_code.py). Never a reason to fail: without it Kiboto only starts a little slower."""
     from backend.services import prepared_code
 
     script = os.path.abspath(prepared_code.__file__)
     try:
-        code, said = (run or _run)([os.path.join(rel, "venv", "bin", "python"), "-I", script, rel], timeout=600)
+        code, said = (run or _run)([os.path.join(rel, "venv", "bin", "python"), "-I", script, rel], timeout=limit)
     except OSError as e:
         code, said = 126, str(e)
     if code != 0:
@@ -1485,7 +1485,9 @@ def _start_back_here(
     with _update_lock(prefix) as lock:
         _one_at_a_time(run)
         if kept_rel:
-            prepare_code(kept_rel, run)  # a version from before this was done has nothing prepared
+            # a version from before this was done has nothing prepared. The page waits for this answer:
+            # what takes longer is prepared at that version's own start
+            prepare_code(kept_rel, run, limit=60)
         code, said = run(
             [
                 "systemd-run",
