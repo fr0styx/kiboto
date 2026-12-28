@@ -217,7 +217,7 @@ function nameDockItem(item) {
     : is('active-window')
       ? t('dock.state_top', 'On top now')
       : is('minimized')
-        ? t('dock.state_min', 'Minimised')
+        ? t('dock.state_min', 'Minimized')
         : t('dock.state_open', 'Open behind');
   item.setAttribute('aria-label', state ? `${title}, ${state}` : title);
 }

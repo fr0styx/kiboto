@@ -71,7 +71,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     expect(tooltip.querySelector('button.dkw-main')).toBeNull();
     expect(tooltip.textContent).not.toContain('Bring to Front');
     expect([...row().querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Minimise',
+      'Minimize',
       'Close Window',
     ]);
 
@@ -104,7 +104,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
   it('minimised: no Minimise button, and the row opens the window again', async () => {
     await show('containers', true);
     expect(row().dataset.state).toBe('min');
-    expect(row().querySelector('.dkw-state').textContent).toBe('Minimised');
+    expect(row().querySelector('.dkw-state').textContent).toBe('Minimized');
     expect(row().querySelector('.dkw-min')).toBeNull();
     expect(row().querySelector('.dkw-close')).not.toBeNull();
     const restore = vi.spyOn(DockManager, 'restore').mockImplementation(() => {});
@@ -176,7 +176,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     DockManager.setActiveId(null);
     DockManager.render();
     expect(label('management')).toBe('Mission Control, Open behind');
-    expect(label('containers')).toBe('Containers, Minimised');
+    expect(label('containers')).toBe('Containers, Minimized');
     expect(label('vm')).not.toContain(',');
     DockManager.setActiveId('management');
     expect(label('management')).toBe('Mission Control, On top now');

@@ -29,7 +29,7 @@ export function windowState(id, { isRunning = true, isMinimized = false, DockMan
 const STATE_WORDS = {
   top: () => t('dock.state_top', 'On top now'),
   open: () => t('dock.state_open', 'Open behind'),
-  min: () => t('dock.state_min', 'Minimised'),
+  min: () => t('dock.state_min', 'Minimized'),
   closed: () => t('dock.state_closed', 'Not open'),
 };
 
@@ -124,7 +124,7 @@ export function buildAppRow(opts) {
     DockManager[method](winId);
   };
   if (state === 'top' || state === 'open') {
-    row.append(rowButton('dkw-min', t('dock.minimise', 'Minimise'), LINES.min, act('minimize')));
+    row.append(rowButton('dkw-min', t('dock.minimise', 'Minimize'), LINES.min, act('minimize')));
   }
   if (state !== 'closed') {
     row.append(rowButton('dkw-close', t('dock.close_window', 'Close Window'), LINES.close, act('closeWindow')));
