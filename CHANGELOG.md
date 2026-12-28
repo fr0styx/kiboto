@@ -116,6 +116,14 @@ Apps: an install cut off by a power cut or a restart is shown as failed in Jobs,
 
 After a few power cuts a security chip locks itself for a while: Kiboto now says so and waits, instead of saying the key belongs to another machine and asking for the recovery key. Your AI chats and search open again by themselves.
 
+Security hardening from code review: on Kiboto OS the machine's own screen runs as a user of its own, apart from Kiboto's web process. While Kiboto does not answer, R on that screen says that Ctrl+Alt+Del restarts the machine.
+
+`kiboto reset-admin --clear-2fa` also removes the administrator's passkeys, so a lost phone or security key no longer keeps them locked out, and the command says what it removed.
+
+Security hardening: going back to an earlier version of Kiboto puts the settings back and keeps today's people, passwords, second steps, passkeys and API tokens.
+
+Minimising or closing the window on top makes the next window the one on top, and the Dock shows it.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
@@ -127,6 +135,10 @@ On Kiboto OS the name you give in the first setup is also the address: "Beach Ho
 Kiboto OS: the machine's own screen shows where to open Kiboto, with a code to scan, and how the machine is: storage, network, last backup, drives, and how many things need a look. It names no person, folder or app.
 
 Kiboto OS: at the machine's own screen, R pressed twice restarts it, and T or Alt+F2 opens the login prompt. After ten minutes without a key the screen goes dark.
+
+The Dock shows at a glance which window is on top: its icon stands on a lit tile with a bar in your accent colour. A window open behind has a dot, a minimised one a ring and a dimmed icon, and an app that isn't open has no mark. Nothing in the Dock shifts any more, and screen readers hear the same.
+
+The little window above the Dock is one short row: the app's icon as in the Dock, its name, whether it is on top, open behind or minimised, and buttons to minimise and close it.
 
 #### Security
 

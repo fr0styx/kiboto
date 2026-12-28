@@ -112,11 +112,12 @@ def test_the_command_line(monkeypatch, capsys):
     monkeypatch.setattr(web_user, "run", lambda cmd, timeout=600: ran.append(cmd[1]) or (0, ""))
     monkeypatch.setattr(web_user, "turn_on", lambda: ran.append("on") or [])
     monkeypatch.setattr(web_user, "turn_off", lambda: ["x"])
+    monkeypatch.setattr(web_user, "ensure_screen_user", lambda: ran.append("screen") or "")
     monkeypatch.setattr(web_user, "status", lambda: {"on": False})
     assert web_user.main(["", "on"]) == 0 and web_user.main(["", "off"]) == 1
     assert web_user.main(["", "status"]) == 0 and web_user.main(["", "what"]) == 2
     assert "started again as" in capsys.readouterr().out
-    assert ran[:3] == ["stop", "on", "start"]  # handed over while Kiboto is stopped
+    assert ran[:4] == ["stop", "on", "screen", "start"]  # handed over while Kiboto is stopped
 
 
 def test_no_door_operation_can_give_root_back():

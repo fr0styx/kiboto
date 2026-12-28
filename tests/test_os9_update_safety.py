@@ -438,7 +438,7 @@ def _release(
     name,
     code='def _root_for_older():\n    pass\n# "back-latest" "recovery_pending"\n',
     venv=True,
-    snap="take_snapshot(a, protect=protect)\n",
+    snap="take_snapshot(a, protect=protect)\nsignin_carry.make()\n",
 ):
     rel = prefix / "releases" / name
     (rel / "backend" / "services").mkdir(parents=True)

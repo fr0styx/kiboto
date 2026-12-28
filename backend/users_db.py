@@ -931,6 +931,23 @@ def passkey_second_step(user_id: str, db_path: str | None = None) -> bool:
     return row is not None
 
 
+def passkeys_of(user_id: str, db_path: str | None = None) -> list[dict[str, Any]]:
+    """The person's passkeys, oldest first: name and whether it works only in the family portal
+    (here for the console's reset command, which runs below the services)."""
+    with users_db_session(db_path, readonly=True) as conn:
+        rows = conn.execute(
+            "SELECT name, portal_only FROM passkeys WHERE user_id = ? ORDER BY created_at", (user_id,)
+        ).fetchall()
+    return [{"name": r["name"], "portal_only": bool(r["portal_only"])} for r in rows]
+
+
+def remove_passkeys(user_id: str, db_path: str | None = None) -> int:
+    """Removes all the person's passkeys; returns how many portal sessions ended with them."""
+    with users_db_session(db_path) as conn:
+        conn.execute("DELETE FROM passkeys WHERE user_id = ?", (user_id,))
+    return sessions_ended(user_id)
+
+
 def smb_has_own_password(user: dict[str, Any], db_path: str | None = None) -> bool:
     """A person whose account password must not open the shared folders: SMB can't ask for the second
     step, so with a code (SEC-28) or a passkey (OS10-SEC-5) they reach them with a password of their own."""

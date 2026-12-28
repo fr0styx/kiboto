@@ -259,14 +259,14 @@
   ) { --clear-row: 35; --clear-original: none; --clear-size: 100%; }
 
   /* Keep the original control, hit target, focus outline, active dot and count badges. */
-  body.kb-collection:not(.lcd-direct) :is(.dock-item, .phone-pin-ic, .kb-start-ico, .console-hero-box) > svg {
+  body.kb-collection:not(.lcd-direct) :is(.dock-item, .dkw-ico, .phone-pin-ic, .kb-start-ico, .console-hero-box) > svg {
     min-width: var(--clear-size, 0px);
     min-height: var(--clear-size, 0px);
     /* Position is measured against the difference in heights. Row -2 leaves
        an unmapped original fully visible outside the strip. */
     background: url("../icons/clear-tiles.svg") 0 calc(100% * var(--clear-row, -2) / 35) / 100% 3600% no-repeat;
   }
-  body.kb-collection:not(.lcd-direct) :is(.dock-item, .phone-pin-ic, .kb-start-ico, .console-hero-box) > svg > use {
+  body.kb-collection:not(.lcd-direct) :is(.dock-item, .dkw-ico, .phone-pin-ic, .kb-start-ico, .console-hero-box) > svg > use {
     display: var(--clear-original, inline);
   }
   body.kb-collection:not(.lcd-direct) .dock-item {
@@ -280,8 +280,15 @@
   body.kb-collection:not(.lcd-direct) .dock-item.active-window::after {
     background: var(--kb-text-bright);
   }
-  body.kb-collection:not(.lcd-direct) .dock-item > svg {
+  /* The collections' Dock is nearly solid: the bar of the window on top is the plain accent colour. The rule
+     above clears the tiles' own box, never the marks (16-dock.css draws them beside it). */
+  body.kb-collection:not(.lcd-direct) .dock-item { --dock-mark-top: rgb(var(--accent-rgb)); }
+  body.kb-collection:not(.lcd-direct) :is(.dock-item, .dkw-ico) > svg {
     filter: none;
+  }
+  body.kb-collection:not(.lcd-direct) .dkw-ico {
+    border-color: transparent;
+    background: transparent;
   }
   body.kb-collection:not(.lcd-direct) .phone-pin-ic:has(> svg.ic),
   body.kb-collection:not(.lcd-direct) :is(.kb-start-tile, .phone-all-open):not([data-key*=":"]):not([data-key^="_"]) > .kb-start-ico:has(> svg.ic) {

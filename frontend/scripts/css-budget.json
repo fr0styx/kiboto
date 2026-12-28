@@ -3,7 +3,7 @@
   "buttonClasses": 58,
   "inlineStyles": 606,
   "emojiIcons": 2,
-  "colours": 1836,
+  "colours": 1834,
   "primitiveUses": 77,
   "importantPerFile": {
     "frontend/index.html": 29,
@@ -101,7 +101,7 @@
     "frontend/src/styles/11-fans-smart.css": 13,
     "frontend/src/styles/12-cloud-remote.css": 68,
     "frontend/src/styles/16-dock.css": 18,
-    "frontend/src/styles/17-dock-preview.css": 29,
+    "frontend/src/styles/17-dock-preview.css": 27,
     "frontend/src/styles/18-toasts-dialogs.css": 17,
     "frontend/src/styles/19-management-window.css": 41,
     "frontend/src/styles/20-backup-buttons.css": 77,

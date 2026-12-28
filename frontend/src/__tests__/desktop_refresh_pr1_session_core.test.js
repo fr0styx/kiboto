@@ -271,8 +271,9 @@ describe('PR 1: Dock exports snapshot, hover preview lazy-split & lazy controls/
       isEventChecked: () => false,
     });
     const preview = document.getElementById('dock-tooltip-preview-content');
-    expect(preview.querySelector('.dock-preview-app-splash')).not.toBeNull();
-    preview.querySelector('.dock-preview-app-splash').click();
+    const row = document.querySelector('#dock-tooltip-app .dkw');
+    expect(row.dataset.state).toBe('min');
+    row.querySelector('button.dkw-main').click();
     expect(restoreSpy).toHaveBeenCalledWith('notes');
 
     hydrateDockTooltipPreview(document.getElementById('dock-hover-tooltip'), {

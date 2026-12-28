@@ -71,10 +71,17 @@ def is_old(value: str) -> bool:
 
 
 def seal(plain: str) -> str:
-    if not plain:
-        return ""
+    return _sealed(plain, _key()) if plain else ""
+
+
+def seal_with(plain: str, secret: str) -> str:
+    """Seals with another key than this install's own: the one of an earlier day (services/signin_carry)."""
+    return _sealed(plain, _key(secret)) if plain else ""
+
+
+def _sealed(plain: str, key: bytes) -> str:
     nonce = os.urandom(12)
-    ct = AESGCM(_key()).encrypt(nonce, plain.encode("utf-8"), _AAD)
+    ct = AESGCM(key).encrypt(nonce, plain.encode("utf-8"), _AAD)
     return PREFIX + base64.urlsafe_b64encode(nonce + ct).decode("ascii")
 
 
