@@ -150,7 +150,7 @@ ACTIONS: dict[str, str] = {
     "vm.desktop": "Start {target}, Apache Guacamole's remote desktop service, in a container that only Kiboto can reach. Machines with a remote desktop server (RDP) can then be opened with sound",
     "apps.access_public": "Give {target} a public link. Anyone on the internet who has it sees Kiboto's sign-in first; only the people you allow get in",
     "apps.weakness_scan": "Download Trivy ({target}) and its weakness database, then read every app's image once to list its software. The database is downloaded again once a day",
-    "apps.weakness_java": "Also download Trivy's Java database, several hundred MB more, once a day",
+    "apps.weakness_java": "Also download Trivy's Java database, about 1 GB more, 1.6 GB on disk, again when there is a newer one",
     "watch.outside": "Let people outside join watch together for {target}. Anyone on the internet with the session's link can watch this film and chat until the session ends, 24 hours at most",
 }
 

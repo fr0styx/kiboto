@@ -17,7 +17,7 @@ const badgeWord = (count) =>
 
 function offHtml(st) {
   return html`<p class="nsv-xs-muted">${t('ascan.intro', "Lists the software in each app's image with Trivy and compares it with a public list of known weaknesses. An app gets a badge only when a Critical or High weakness has a fix in a newer image.")}</p>
-    <div class="nsv-xs-muted">${t('ascan.cost', "Downloads Trivy and its weakness database (tens of MB, a few hundred MB on disk), then reads every app's image once, which can take a while. The database is downloaded again once a day; your apps are compared on this Kiboto, with no network.")}</div>
+    <div class="nsv-xs-muted">${t('ascan.cost', "Downloads Trivy and its weakness database (about 160 MB, 2 GB on disk), then reads every app's image once, which can take a while. The database is downloaded again once a day; your apps are compared on this Kiboto, with no network.")}</div>
     ${st.pinned ? '' : html`<div class="pa-warn">${t('ascan.no_pin', 'This Kiboto version has no tested Trivy image recorded, so the scan cannot be turned on.')}</div>`}
     <button type="button" class="btn-pill-toggle is-primary is-small" data-ascan="on"${st.pinned ? '' : ' disabled'}>${t('ascan.turn_on', 'Turn on the scan')}</button>`;
 }
@@ -30,8 +30,10 @@ function stateHtml(st) {
   const db = st.db_updated_at
     ? html`<div class="nsv-xs-muted">${t('ascan.db', 'Database from {built}, downloaded {updated}', { built: when(st.db_built_at) || '?', updated: when(st.db_updated_at) })}</div>`
     : '';
+  // in the reader's language where the server has words for it
+  const why = st.last_error_id ? t(st.last_error_id, st.last_error, st.last_error_params || {}) : st.last_error;
   const err = st.last_error
-    ? html`<div class="pa-warn">${t('ascan.db_failed', 'The last database download failed: {error}', { error: st.last_error })}</div>`
+    ? html`<div class="pa-warn">${t('ascan.db_failed', 'The last database download failed: {error}', { error: why })}</div>`
     : '';
   return html`${db}${err}`;
 }
@@ -60,7 +62,7 @@ export function appScanHtml(st) {
     <label class="nsv-xs-muted ascan-row">${t('ascan.hour', 'Download the database daily at')}
       <select data-ascan-hour>${hours}</select></label>
     <label class="nsv-xs-muted ascan-row"><input type="checkbox" data-ascan-java${st.java ? ' checked' : ''}>
-      ${t('ascan.java', 'Also download the Java database (several hundred MB more, for apps written in Java)')}</label>
+      ${t('ascan.java', 'Also download the Java database (about 1 GB more, 1.6 GB on disk, for apps written in Java)')}</label>
     <div class="ascan-row">
       <button type="button" class="btn-pill-toggle is-small" data-ascan="now"${st.job ? ' disabled' : ''}>${t('ascan.now', 'Scan now')}</button>
       <button type="button" class="btn-pill-toggle is-small is-danger" data-ascan="off">${t('ascan.turn_off', 'Turn off')}</button>

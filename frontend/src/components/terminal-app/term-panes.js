@@ -2,7 +2,7 @@
  * Split panes in a Terminal tab (later-terminal): a tab holds up to four panes, each its own session (a host shell,
  * an app or a light machine) opened with the same checks as a new tab. This module keeps the layout of a tab (a small
  * tree of splits), where each pane and divider sits, the remembered form of a layout, and the markup and words of the
- * split menu, a new pane's "Open in this pane" list, a pane's head and the phone's pane switcher. Every word here is
+ * split menu, a new pane's "Open in this pane" list, a pane's head and the pane switcher. Every word here is
  * written out in this module only, so they load as a part of their own (tpanes) and nothing is added to the first
  * load or the Terminal's own part.
  */
@@ -34,6 +34,12 @@ export function leafIds(node) {
   if (!node) return [];
   if (node.t === 'pane') return [node.id];
   return [...leafIds(node.a), ...leafIds(node.b)];
+}
+
+/** Whether any panes of a layout sit side by side. @param {Layout | null | undefined} node @returns {boolean} */
+export function hasSideBySide(node) {
+  if (!node || node.t === 'pane') return false;
+  return node.dir === 'row' || hasSideBySide(node.a) || hasSideBySide(node.b);
 }
 
 /**
@@ -300,7 +306,7 @@ export function pickerHtml({ pick, hostOn, apps, lights, prefer, lightLine }) {
   </div>`;
 }
 
-/** The phone's pane switcher: a split tab shows one pane at a time.
+/** The pane switcher of a phone or a narrow window: a split tab shows one pane at a time.
  *  @param {{id: string, label: string, status: string, picker?: boolean}[]} panes @param {string} current */
 export function switcherHtml(panes, current) {
   return html`${panes.map((p, i) => {
@@ -340,7 +346,7 @@ export function dividerLabel() {
   return t('tpanes.resize', 'Resize panes');
 }
 
-/** The phone switcher's name. */
+/** The pane switcher's name. */
 export function switcherLabel() {
   return t('tpanes.switcher', 'Panes in this tab');
 }

@@ -629,6 +629,22 @@ describe('security-app', () => {
     expect(win.querySelector('.kb-datatable-wrap .kb-datatable')).not.toBeNull();
   });
 
+  it("says in the reader's language why the scan's database could not be downloaded", async () => {
+    await setLanguage('de');
+    const summary = sampleSummary();
+    const error = 'Not enough room in the data folder.';
+    const words = { last_error: error, last_error_id: 'ascan.no_room', last_error_params: { need: 5, free: 2 } };
+    summary.hardware.app_scan = { on: true, pinned: true, job: null, apps: [], ...words };
+    apiGet.mockResolvedValue(summary);
+    await openSecurityApp();
+    const win = document.getElementById(WIN_ID);
+    await waitIdle(win);
+    win.querySelector('#sechub-tab-hardware').click();
+    const said = win.querySelector('.sechub-error').textContent;
+    expect(said).toContain('Der Download braucht 5 GB, frei sind 2 GB.');
+    expect(said).not.toContain(error);
+  });
+
   it('shows suggested fixes under the container scan only while it is on, read again after each summary (later-security)', async () => {
     const summary = sampleSummary();
     summary.hardware.app_scan = { on: true, pinned: true, job: null, apps: [], last_error: '' };

@@ -96,6 +96,12 @@ Kiboto OS: with a nearly empty UPS battery, or drives that stay too hot, the mac
 
 Kiboto also settles down when nobody uses it on processors that rest at 60 °C or more: what counts as hot now follows the processor's own limit. A rise in temperature is still noticed within two seconds.
 
+Terminal: in a split tab, the first press on a pane's × closes it, and pressing into another pane no longer moves the panes under the pointer.
+
+Terminal: in a narrow window, a tab split side by side shows one pane at a time with a button for each pane, and all panes again when the window is wider.
+
+The app weakness scan can download its database again: turning it on ended in "no space left on device". It now says when Kiboto's disk has too little room, and gives the real download sizes.
+
 The app weakness scan no longer lists the old copy an update keeps as an app with weaknesses of its own.
 
 #### New
