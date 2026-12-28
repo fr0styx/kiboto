@@ -4,6 +4,7 @@
  * version, which the server no longer has, and the click did nothing. This notices those
  * failures and offers a reload instead.
  */
+import { reportOffline } from './connection.js';
 import { KibotoEventBus } from './event-bus.js';
 import { t } from './i18n.js';
 
@@ -12,11 +13,13 @@ const CHUNK_ERROR =
   /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|Loading (CSS )?chunk [\w-]+ failed/i;
 const QUIET_MS = 60000;
 let _shownAt = 0;
+let _partShownAt = 0;
 let _loadedBuild = null;
 let _offeredBuild = null;
 let _pendingBuild = null;
 let _deferredOffer = false;
 let _unsubAuth = null;
+let _held = false;
 export const BUILD_CHECK_MS = 5 * 60 * 1000;
 
 function _resolveDoc(win, doc) {
@@ -39,7 +42,16 @@ export function isStaleBuildError(reason) {
   return Boolean(msg && CHUNK_ERROR.test(msg));
 }
 
+/** The build this page came with, once known. */
+export const loadedBuild = () => _loadedBuild || '';
+
+/** While the restart page shows, it reloads by itself when Kiboto comes back as another version. */
+export function holdReloadOffer(on) {
+  _held = on;
+}
+
 export function offerReload(win = window) {
+  if (_held) return false;
   if (_isAuthOrLockScreen(win)) {
     _deferredOffer = true;
     return false;
@@ -53,11 +65,31 @@ export function offerReload(win = window) {
   for (const item of win.document?.querySelectorAll?.('.top-toast-item') || []) {
     if (item.textContent?.includes(back)) item.remove();
   }
-  const title = t('update.reload_title', 'Kiboto was updated');
-  const body = t(
-    'update.reload_body',
-    'This page is from the previous version, so some parts cannot open. Reload to use the new version.'
+  askReload(
+    win,
+    t('update.reload_title', 'Kiboto was updated'),
+    t(
+      'update.reload_body',
+      'This page is from the previous version, so some parts cannot open. Reload to use the new version.'
+    )
   );
+  return true;
+}
+
+/** A part did not load although nothing was updated: a short break in the network, and some browsers
+ * remember that a download failed until the page is loaded again. */
+function offerFreshPage(win) {
+  const now = Date.now();
+  if (_isAuthOrLockScreen(win) || now - Math.max(_shownAt, _partShownAt) < QUIET_MS) return;
+  _partShownAt = now; // its own clock: the offer after an update says more and may still follow
+  askReload(
+    win,
+    t('update.part_title', 'This part did not load'),
+    t('update.part_body', 'Reload the page to open it.')
+  );
+}
+
+function askReload(win, title, body) {
   const okText = t('update.reload_now', 'Reload');
   const cancelText = t('update.reload_later', 'Later');
   import('./toast.js')
@@ -91,19 +123,43 @@ export function offerReload(win = window) {
       doc.body.appendChild(dlg);
       dlg.showModal?.();
     });
-  return true;
+}
+
+/**
+ * A part did not load. That is an update only when Kiboto answers with another build, or no longer has
+ * this page's own script (a build without an id); a Kiboto that is away for a moment, as in a restart,
+ * gets the "Can't reach Kiboto" line instead, and the same Kiboto answering offers a fresh page.
+ */
+export async function partDidNotLoad(win = window) {
+  if (_held) return false;
+  let gone;
+  try {
+    const res = await win.fetch('/api/health', { cache: 'no-store' });
+    const { build = '', version = '' } = await res.json();
+    if (!version) throw new Error('not Kiboto'); // a proxy's own answer
+    gone = Boolean(_loadedBuild && build && build !== _loadedBuild);
+    if (gone) _offeredBuild = build;
+    const own = win.document?.querySelector('script[type="module"][src]')?.getAttribute('src');
+    if (!gone && own) gone = (await win.fetch(own, { method: 'HEAD', cache: 'no-store' })).status === 404;
+  } catch {
+    reportOffline();
+    return false;
+  }
+  if (gone) return offerReload(win);
+  offerFreshPage(win);
+  return false;
 }
 
 export function installStaleBuildGuard(win = window) {
   // Vite reports a failed on-demand load here before the import rejects
   win.addEventListener('vite:preloadError', (e) => {
     e.preventDefault?.();
-    offerReload(win);
+    partDidNotLoad(win);
   });
   win.addEventListener('unhandledrejection', (e) => {
     if (isStaleBuildError(e.reason)) {
       e.preventDefault?.();
-      offerReload(win);
+      partDidNotLoad(win);
     }
   });
 }
@@ -128,7 +184,7 @@ export function noteServerBuild(build, win = window) {
     _loadedBuild = next;
     return false;
   }
-  if (next === _loadedBuild || next === _offeredBuild) return false;
+  if (_held || next === _loadedBuild || next === _offeredBuild) return false;
   if (_isAuthOrLockScreen(win)) {
     _pendingBuild = next;
     return false;
@@ -207,10 +263,12 @@ export function watchServerBuild(win = window, doc = document) {
 
 export function _resetStaleBuildForTesting() {
   _shownAt = 0;
+  _partShownAt = 0;
   _loadedBuild = null;
   _offeredBuild = null;
   _pendingBuild = null;
   _deferredOffer = false;
+  _held = false;
   _unsubAuth?.();
   _unsubAuth = null;
 }

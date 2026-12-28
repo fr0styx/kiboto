@@ -687,6 +687,8 @@
  "ev.prune_stopped.title": "App-Bereinigung angehalten",
  "ev.reboot.msg": "Der Server startet auf Anforderung neu.",
  "ev.reboot.title": "Neustart angefordert",
+ "ev.restart_kiboto.msg": "Kiboto startet auf Anforderung neu. Der Rechner läuft weiter.",
+ "ev.restart_kiboto.title": "Neustart von Kiboto angefordert",
  "ev.sched_long.msg": "Vollständige Laufwerksprüfungen auf {n, plural, one {# Laufwerk} other {# Laufwerke}} gestartet.",
  "ev.sched_long.title": "Geplante Aufgabe",
  "ev.sched_long_asleep.msg": "Vollständige Laufwerksprüfungen auf {n, plural, one {# Laufwerk} other {# Laufwerke}} gestartet; schlafende Laufwerke schlafen weiter.",

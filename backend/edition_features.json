@@ -701,6 +701,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "restart_page": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "root_admin_passwords": {
    "beside": "no",
    "linux": "no",
