@@ -193,7 +193,22 @@ def _ups_set_up() -> bool:
     return isinstance(stored, dict) and bool(stored.get("host") or stored.get("mode"))
 
 
+# A UPS answered since Kiboto started, with the settings it has now: when it stops, it is missing.
+_ANSWERED = {"ever": False}
+
+
+def _ups_expected(cfg: dict[str, Any]) -> bool:
+    """Whether no answer means a UPS is out of reach, not that there is none: the settings name one,
+    or one answered before. The settings file alone says nothing: saving any limit writes the
+    defaults into it too, "look for one" on this machine."""
+    if _ANSWERED["ever"]:
+        return True
+    host = str(cfg.get("host") or "").strip().lower()
+    return str(cfg.get("mode") or "auto").lower() != "auto" or host not in ("", "localhost", "127.0.0.1")
+
+
 def _forget_nothing_found() -> None:
+    _ANSWERED["ever"] = False
     _NOTHING_FOUND.update(until=0.0, step=0, usb=None)
     _DEFAULT_CFG_MEMO.update(until=0.0, cfg=None, env=None)
 
@@ -1364,10 +1379,12 @@ def run_ups_self_test() -> dict[str, Any]:
 
 
 def _no_reading(cfg: dict[str, Any], ups_mode: str, unreadable: bool) -> dict[str, Any]:
-    """The status when no UPS gave a reading: none found, or one that answered without a status."""
+    """The status when no UPS gave a reading: none found, one that answered without a status, or
+    one that is set up and does not answer (its cable is out, its server is down)."""
     return {
         "available": False,
         "unreadable": unreadable,
+        "unreachable": not unreadable and _ups_expected(cfg),
         "status": "Not readable" if unreadable else "Not Configured / Offline",
         "model": "N/A",
         "battery_charge_pct": None,
@@ -1637,6 +1654,7 @@ def read_ups_status(force: bool = False, reprobe: bool = False) -> dict[str, Any
         return status_obj
 
     _NOTHING_FOUND.update(until=0.0, step=0, usb=None)
+    _ANSWERED["ever"] = True
     status_obj = (
         _permission_ups_status(raw, protocol, cfg, ups_mode)
         if raw.get("PERMISSION_ERROR")

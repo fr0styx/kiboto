@@ -687,6 +687,8 @@
  "ev.prune_stopped.title": "App cleanup stopped",
  "ev.reboot.msg": "The server is restarting as requested.",
  "ev.reboot.title": "Restart requested",
+ "ev.restart_kiboto.msg": "Kiboto restarts as requested. The machine keeps running.",
+ "ev.restart_kiboto.title": "Kiboto restart requested",
  "ev.sched_long.msg": "Full drive checks started on {n, plural, one {# drive} other {# drives}}.",
  "ev.sched_long.title": "Scheduled task",
  "ev.sched_long_asleep.msg": "Full drive checks started on {n, plural, one {# drive} other {# drives}}; sleeping drives are left asleep.",

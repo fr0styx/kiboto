@@ -343,6 +343,28 @@ def venv_for(rel: str, prefix: str = PREFIX, run: Any = None) -> str:
     return venv
 
 
+def prepare_code(rel: str, run: Any = None, limit: int = 600) -> bool:
+    """This version's Python code prepared once, by its own Python, so its starts need not do it
+    (prepared_code.py). Never a reason to fail: without it Kiboto only starts a little slower."""
+    from backend.services import prepared_code
+
+    script = os.path.abspath(prepared_code.__file__)
+    try:
+        code, said = (run or _run)([os.path.join(rel, "venv", "bin", "python"), "-I", script, rel], timeout=limit)
+    except OSError as e:
+        code, said = 126, str(e)
+    if code != 0:
+        logger.warning("[Update] %s: its code was not prepared ahead: %s", os.path.basename(rel), said)
+    return code == 0
+
+
+def prepare_kept(prefix: str = PREFIX, run: Any = None) -> bool:
+    """The version before this one prepared too, while nobody waits for it: `kiboto revert` runs that
+    version's own code, and one from before prepared_code.py cannot do it for itself."""
+    rel = _release_named(os.path.basename(_previous(prefix)), prefix)
+    return bool(rel) and prepare_code(rel, run)
+
+
 _SHELL_LIST = r'^{name}="((?:[^"\\]|\\\n)*)"'
 _PACKAGE = re.compile(r"^[a-z0-9][a-z0-9.+-]+$")
 
@@ -607,6 +629,7 @@ def prepare(
         if code != 0:
             raise UpdateFailed(f"the new version does not load here: {said}")
         rel = _named_by_its_build(rel)
+        prepare_code(rel, run)
     except release_floor.WrongPassword:  # said as it is: the page asks again
         shutil.rmtree(rel, ignore_errors=True)
         raise
@@ -1461,6 +1484,10 @@ def _start_back_here(
     code_dir = _code_for_going_back(snap, prefix)
     with _update_lock(prefix) as lock:
         _one_at_a_time(run)
+        if kept_rel:
+            # a version from before this was done has nothing prepared. The page waits for this answer:
+            # what takes longer is prepared at that version's own start
+            prepare_code(kept_rel, run, limit=60)
         code, said = run(
             [
                 "systemd-run",

@@ -6,7 +6,7 @@ up to three numbers, the four checks behind "Protected", who switches the NAS of
 starts again by itself, the last battery test and practice run, the last power events, and what
 the page may offer. The page turns the words into sentences in the reader's language.
 
-States: none (no UPS found), unreadable (found, cannot be read), protected (on mains, every check
+States: none (no UPS found), unreadable (found, cannot be read; or set up and out of reach), protected (on mains, every check
 passes), look (on mains, a check fails: the reason names which), cut (on battery), shutting (the
 battery is nearly empty and Kiboto is shutting the NAS down), by_hand (nearly empty and nothing
 can switch the NAS off), silent (the UPS stopped answering during a power cut).
@@ -57,7 +57,10 @@ def state_of(ups: dict[str, Any], path: dict[str, Any], outage: dict[str, Any], 
     if ups.get("permission_error") or ups.get("unreadable"):
         return "unreadable", "permission" if ups.get("permission_error") else ""
     if not ups.get("available"):
-        return "none", ""
+        # set up and not answering is not the same as none: "set one up" is no help there
+        return ("unreadable", "unreachable") if ups.get("unreachable") else ("none", "")
+    if ups.get("power_state") == ups_state.UNKNOWN:
+        return "unreadable", ""  # its status names neither mains nor battery: never "protected"
     if ups.get("on_battery"):
         elapsed = time.time() - outage["since"] if outage.get("since") else 0.0
         low = outage.get("failsafe") or (

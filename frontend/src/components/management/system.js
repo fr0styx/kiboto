@@ -40,6 +40,25 @@ try {
 } catch (e) {}
 
 let _lastUpdateData = null;
+let _onKibotoOs = false; // from /api/system/about: no container there, so the update's words are others
+
+/** What an update is doing now: a container is swapped for a new one; Kiboto OS has none. */
+export function updateSteps(onOs) {
+  if (onOs)
+    return {
+      getting: t('updates.os_getting', 'Downloading the new version and making it ready beside the one that runs now…'),
+      restarting: t(
+        'updates.os_restarting',
+        'Kiboto is starting with the new version. Shared folders and apps keep running.'
+      ),
+      slow: t('ui.please_refresh_the_page_once', 'Please refresh the page once Kiboto has restarted.'),
+    };
+  return {
+    getting: t('ui.pulling_container_image_layers_from', 'Pulling container image layers from GHCR…'),
+    restarting: t('ui.container_restarting_with_updated_image', 'Container restarting with updated image…'),
+    slow: t('ui.please_refresh_the_page_once_2', 'Please refresh the page once the container has restarted.'),
+  };
+}
 
 /** What an update would cut off, in the reader's language (OS9-UI-18); the server's sentence when it
  *  sent no items (an older server). */
@@ -221,6 +240,9 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
     const about = await api.get('/api/system/about');
     if (about) {
       const releasesOnly = about.releases_only === true;
+      _onKibotoOs = about.edition === 'os';
+      const onHost = document.getElementById('update-on-host'); // updating from the host's own Docker page
+      if (onHost) onHost.hidden = _onKibotoOs;
       for (const ch of MAIN_BUILDS) {
         const btn = document.getElementById(`btn-channel-${ch}`);
         if (btn) btn.hidden = releasesOnly;
@@ -240,7 +262,10 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
             ? t('updates.channel_preview', 'Preview')
             : t('updates.channel_stable', 'Stable');
       if (versionBadge) versionBadge.textContent = `${about.tag || 'v' + about.version}${commitTag} • ${channelLabel}`;
-      if (chassisEl) chassisEl.textContent = about.chassis_model || t('sysu.chassis_diy', 'Standard / DIY');
+      if (chassisEl)
+        chassisEl.textContent =
+          (about.chassis_known !== false && about.chassis_model) ||
+          t('sysu.chassis_diy', 'Your own PC (no known model)');
       if (hostEl) hostEl.textContent = `${about.hostname || 'NAS'} (${about.platform || 'Linux'})`;
       if (runtimeEl)
         runtimeEl.textContent = t('sysu.runtime', '{where} (Python {version})', {
@@ -596,11 +621,7 @@ export async function applySystemUpdate(_event = null, extra = {}, question = ''
       if (applyBtn) applyBtn.disabled = true;
       if (progressOverlay) progressOverlay.style.display = 'block';
       if (progressTitle) progressTitle.textContent = t('updates.installing', 'Downloading & applying update…');
-      if (progressDesc)
-        progressDesc.textContent = t(
-          'ui.pulling_container_image_layers_from',
-          'Pulling container image layers from GHCR…'
-        );
+      if (progressDesc) progressDesc.textContent = updateSteps(_onKibotoOs).getting;
 
       try {
         const res = await postUpdate(channel, confirmed);
@@ -630,7 +651,9 @@ export async function applySystemUpdate(_event = null, extra = {}, question = ''
                 'sysu.still_preparing',
                 'Kiboto is still getting the update ready. This page keeps watching and reconnects when Kiboto restarts.'
               )
-            : t('sysu.restarting', 'Restarting container and reconnecting…');
+            : _onKibotoOs
+              ? updateSteps(true).restarting
+              : t('sysu.restarting', 'Restarting container and reconnecting…');
 
         // Poll health endpoint until back online
         let attempts = 0;
@@ -660,18 +683,10 @@ export async function applySystemUpdate(_event = null, extra = {}, question = ''
             }
           } catch (e) {
             hasGoneDown = true;
-            if (progressDesc)
-              progressDesc.textContent = t(
-                'ui.container_restarting_with_updated_image',
-                'Container restarting with updated image…'
-              );
+            if (progressDesc) progressDesc.textContent = updateSteps(_onKibotoOs).restarting;
             if (attempts >= maxAttempts) {
               clearInterval(interval);
-              if (progressDesc)
-                progressDesc.textContent = t(
-                  'ui.please_refresh_the_page_once_2',
-                  'Please refresh the page once the container has restarted.'
-                );
+              if (progressDesc) progressDesc.textContent = updateSteps(_onKibotoOs).slow;
               if (applyBtn) applyBtn.disabled = false;
             }
           }

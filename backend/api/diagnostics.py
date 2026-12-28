@@ -17,13 +17,13 @@ from backend import __version__
 from backend.auth import require_scope
 from backend.config import EVENTS_FILE, FAN_STATE_FILE, LED_STATE_FILE, logger
 from backend.fsutil import read_json
+from backend.hardware.chassis import machine_names
 from backend.hardware.docker_stats import read_docker_containers
 from backend.hardware.fans import set_fan_pwm
 from backend.hardware.led import apply_led_state
 from backend.hardware.memory import read_mem
 from backend.hardware.pal_storage import get_storage_platform
 from backend.hardware.screen import get_screen_state
-from backend.hardware.storage import detect_chassis_model, get_chassis_friendly_name
 from backend.hardware.ups import read_ups_status
 from backend.ignored_errors import ignored
 from backend.ignored_errors import snapshot as ignored_snapshot
@@ -60,6 +60,7 @@ def _bundle_system_summary() -> Any:
     except Exception:
         pal_caps = {"platform": "unknown"}
 
+    machine = machine_names()
     system_summary = {
         "toolkit_version": __version__,
         "generated_at": datetime.now(UTC).isoformat(),
@@ -71,8 +72,8 @@ def _bundle_system_summary() -> Any:
             "processor": platform.processor(),
             "python_version": sys.version,
         },
-        "chassis_model": get_chassis_friendly_name(detect_chassis_model()),
-        "chassis_slug": detect_chassis_model(),
+        "chassis_model": machine["chassis_label"],
+        "chassis_slug": machine["chassis"],
         "pal_capabilities": pal_caps,
         "cpu_count": os.cpu_count(),
         "memory": ram_stats,
@@ -196,7 +197,7 @@ def _bundle_executive_summary(
         "status": exec_status,
         "toolkit_version": __version__,
         "generated_at": datetime.now(UTC).isoformat(),
-        "chassis": get_chassis_friendly_name(detect_chassis_model()),
+        "chassis": machine_names()["chassis_label"],
         "platform": f"{platform.system()} {platform.release()}",
         "uptime_hours": round(uptime_sec / 3600, 1),
         "alerts": alerts,
@@ -488,7 +489,7 @@ def _read_summary_uptime_and_ram() -> tuple[float, Any, Any, Any]:
 def _build_summary_sync() -> dict[str, Any]:
     uptime_sec, used_gb, total_gb, pct = _read_summary_uptime_and_ram()
 
-    chassis = get_chassis_friendly_name(detect_chassis_model())
+    chassis = machine_names()["chassis_label"]
 
     # Storage summary
     st = {}

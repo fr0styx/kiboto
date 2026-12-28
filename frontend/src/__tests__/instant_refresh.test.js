@@ -3,6 +3,7 @@
 // top-bar buttons, Kib's face, the drive grid's height, the name, the desktop's words); the widgets
 // draw the numbers that came before they listened, or the ones this tab kept for a refresh; nothing
 // animates until the first numbers are drawn.
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { KibotoEventBus } from '../event-bus.js';
 import { drawKept, noteHidden, noteMe, noteShown, noteTall, noteWords, readHints } from '../boot-hints.js';
@@ -82,6 +83,37 @@ describe('start-up (drawKept)', () => {
     expect(document.getElementById('hw-drawer-btn').hidden).toBe(false);
     expect(document.getElementById('topbar-ups-pill').classList.contains('hidden')).toBe(false);
     expect(document.getElementById('kib-buddy').hidden).toBe(true);
+  });
+
+  it("starts with the machine's case shown last time, and only with one of the page's own three", () => {
+    // by the script right behind the picture in index.html, so before the page's own one has loaded
+    const html = readFileSync('frontend/index.html', 'utf8');
+    const [, tag, script] = html.match(/(<img id="chassis-hero-img"[^>]*>)\s*<script>([\s\S]*?)<\/script>/) || [];
+    const shown = () => {
+      document.body.innerHTML = tag;
+      const own = document.body.appendChild(document.createElement('script'));
+      new Function('document', script)(
+        Object.create(document, {
+          getElementById: { value: (id) => document.querySelector(`#${id}`) },
+          currentScript: { value: own },
+        })
+      );
+      expect(document.querySelector('script')).toBeNull();
+      return document.querySelector('img').getAttribute('src');
+    };
+    for (const pic of ['d4', 'd6u', 'd8u']) {
+      KibotoEventBus.emit('boot:case', pic);
+      expect(shown()).toBe(`img/chassis-${pic}.webp`);
+    }
+    for (const pic of [undefined, 'generic', '../../api/x', 'd4.webp?x=', ['d4'], 4, { d4: 1 }]) {
+      hints({ pic });
+      expect(shown()).toBe('img/chassis-d6u.webp');
+    }
+    hints({ pic: 'd4' });
+    localStorage.setItem('kiboto_desktop_owner', 'u-alex'); // kept for someone else
+    expect(shown()).toBe('img/chassis-d6u.webp');
+    localStorage.setItem('kiboto_boot_hints', '{broken');
+    expect(shown()).toBe('img/chassis-d6u.webp');
   });
 
   it('draws the name and initial kept, and the desktop words in the language kept', () => {

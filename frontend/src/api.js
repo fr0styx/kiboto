@@ -559,7 +559,7 @@ async function _pageKeyRefused(res) {
 /**
  * @param {string} endpoint
  * @param {{ method?: string, headers?: Record<string, string>, body?: any, signal?: AbortSignal, timeout?: number,
- *   confirmed?: boolean, _confirmRetry?: boolean, _reauthRetry?: boolean, _privateRetry?: boolean,
+ *   confirmed?: boolean, onConfirmed?: () => void, _confirmRetry?: boolean, _reauthRetry?: boolean, _privateRetry?: boolean,
  *   [key: string]: any }} [options]
  */
 async function request(endpoint, options = {}) {
@@ -699,6 +699,7 @@ async function request(endpoint, options = {}) {
     if (info && info.error === 'confirmation_required') {
       const ok = options.confirmed === true || (await _askToConfirm(info));
       if (!ok) throw new ApiError('Cancelled', { status: 428, error: 'cancelled' });
+      options.onConfirmed?.();
       const tokenRes = await window.fetch('/api/confirmations', {
         method: 'POST',
         headers: {
