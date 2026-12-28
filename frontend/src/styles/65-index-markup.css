@@ -38,7 +38,7 @@
 #widget-net-dial .ixwnd-span1 { color: var(--lt-ink-brand, var(--brand)); font-weight: 600; }
 #widget-net-dial .ixwnd-span2 { color: var(--warn); font-weight: 600; }
 #w-ups-battery { font-size: 14px; font-weight: 800; font-family: var(--font-mono); color: var(--ok2); }
-#w-ups-bar { height: 100%; width: 100%; background: var(--ok2); transition: width 0.3s ease; }
+#w-ups-bar { height: 100%; width: 0%; background: var(--ok2); transition: width 0.3s ease; }
 #smart-standby-banner { margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; font-size: var(--kb-fs-xs); line-height: 1.4; border: 1px solid rgba(234, 179, 8, 0.35); background: rgba(234, 179, 8, 0.12); align-items: center; justify-content: space-between; gap: 12px; }
 #smart-standby-banner .ixssb-div1 { color: var(--lt-t-eab308ff, #eab308); font-weight: 700; font-size: var(--kb-fs-xs); display: flex; align-items: center; gap: 6px; }
 #smart-btn-wake-modal { background: #eab308; color: #000; font-weight: 700; font-size: var(--kb-fs-xs); padding: 6px 14px; border-radius: 6px; cursor: pointer; border: none; white-space: nowrap; align-items: center; gap: 4px; }

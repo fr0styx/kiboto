@@ -120,6 +120,16 @@ const ACTIONS = {
   ],
   'system.reboot': ['Restart the server', 'Restart the server now?', false],
   'system.shutdown': ['Shut down', 'Shut down the server now?', false],
+  'system.restart_kiboto': [
+    'Restart Kiboto',
+    'Restart Kiboto, not the machine? Apps, virtual machines and shared folders keep running, except WebDAV. Everyone using Kiboto is cut off until it is back.',
+    false,
+  ],
+  'system.restart_kiboto_vms': [
+    'Restart Kiboto',
+    'Restart Kiboto, not the machine? These virtual machines are shut down first and started again: {target}. Apps and shared folders keep running, except WebDAV.',
+    false,
+  ],
   'updates.apply': ['Update now', 'Update Kiboto and restart it?', false],
   'updates.revert': ['Go back', 'Go back to the previous version of Kiboto and its data?', true],
   'ai.index.forget': ['Forget the folder', 'Delete what the AI index learned from this folder?', true],

@@ -3210,7 +3210,7 @@
                     </div>
                   </div>
 
-                  <div class="kb-box" style="margin-top: 10px; padding: 8px 12px; font-size: var(--kb-fs-xs);">
+                  <div class="kb-box" id="update-on-host" style="margin-top: 10px; padding: 8px 12px; font-size: var(--kb-fs-xs);">
                     💡 <strong data-i18n="mw.alternative_host_update">Alternative Host Update:</strong> <span data-i18n="mw.unraid_force_update_a">In Unraid's Docker tab, click the container →</span> <em data-i18n="mw.force_update">Force update</em><span data-i18n="mw.or_run">, or run:</span>
                     <code class="ab-accent-box">docker compose pull && docker compose up -d</code>
                   </div>
@@ -3383,8 +3383,25 @@
                 <div class="mgmt-card-intro-desc" data-i18n="setb.time_desc">This Kiboto’s own time zone and clock: setting it from the internet and the time servers it asks. Your own clock is under You.</div>
               </div>
               <div class="mgmt-detail-body">
-                <div class="nsv-col-box" id="server-zone-mount" hidden></div>
-                <div class="nsv-col-box" id="machine-clock-mount" hidden></div>
+                <!-- drawn by management/date-time.js: the clock, the zone, the internet's time -->
+                <div class="sth-grid">
+                  <div class="sth-col">
+                    <section class="sth-card dt-clock" id="dt-clock" hidden></section>
+                    <section class="sth-card dt-set">
+                      <div id="server-zone-mount" hidden></div>
+                      <div id="machine-clock-mount" hidden></div>
+                    </section>
+                  </div>
+                  <section class="sth-card dt-own">
+                    <div class="dt-row">
+                      <div class="dt-text">
+                        <h3 class="sth-card-title" data-i18n="dt.own">Your own clock</h3>
+                        <p class="sth-muted" data-i18n="dt.own_desc">Your time zone, and 24 hours or 12, are yours to choose under You.</p>
+                      </div>
+                      <button type="button" class="btn-pill-toggle" id="dt-open-you" data-search-skip data-i18n="dt.open_you">Open You</button>
+                    </div>
+                  </section>
+                </div>
               </div>
             </div>
             <div id="mgmt-pane-sys-boot" class="mgmt-tab-pane" style="display: none;">

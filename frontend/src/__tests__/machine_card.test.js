@@ -1,4 +1,4 @@
-// This machine: the clock and the SSH switch of a machine set up for Kiboto, each part drawn on the page
+// This machine: the SSH switch and the bridge of a machine set up for Kiboto, each part drawn on the page
 // that holds it now (setui-b); hidden where Kiboto is a guest.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -27,7 +27,7 @@ vi.mock('../api.js', () => ({
   },
 }));
 
-const { renderMachineCard, clockStatus, sshStatus, sshPasswordsStatus, bridgeStatus, systemDiskStatus } =
+const { renderMachineCard, sshStatus, sshPasswordsStatus, bridgeStatus, systemDiskStatus } =
   await import('../components/management/machine-card.js');
 const trial = vi.hoisted(() => ({ showNetTrial: vi.fn() }));
 vi.mock('../components/management/net-trial.js', () => trial);
@@ -36,13 +36,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const mount = () => /** @type {HTMLElement} */ (document.getElementById('machine-card'));
 const el = (id) => /** @type {HTMLButtonElement} */ (document.getElementById(id));
 const errIn = (part) => /** @type {HTMLElement} */ (document.querySelector(`#${part} [data-machine-error]`));
-const PARTS = [
-  'machine-clock-mount',
-  'machine-ssh-mount',
-  'machine-bridge-mount',
-  'machine-services-mount',
-  'machine-diag-mount',
-];
+const PARTS = ['machine-ssh-mount', 'machine-bridge-mount', 'machine-services-mount', 'machine-diag-mount'];
 
 beforeEach(() => {
   puts.length = 0;
@@ -77,14 +71,6 @@ describe('This machine', () => {
     expect(sshPasswordsStatus(true)).toBe("On: a password signs in over SSH, root's too.");
   });
 
-  it('says how the clock stands', () => {
-    expect(clockStatus(null)).toBe('This machine has nothing that sets its clock.');
-    expect(clockStatus({ can: false })).toBe('This machine has nothing that sets its clock.');
-    expect(clockStatus({ can: true, automatic: false })).toBe('Off: the clock is not checked and can drift.');
-    expect(clockStatus({ can: true, automatic: true, in_step: false })).toBe('On: waiting for the first answer.');
-    expect(clockStatus({ can: true, automatic: true, in_step: true })).toBe('On: the clock is in step.');
-  });
-
   it('says how full the system disk is and what lives elsewhere', async () => {
     expect(systemDiskStatus(null)).toBe('');
     expect(systemDiskStatus({ total_bytes: 0 })).toBe('');
@@ -117,16 +103,13 @@ describe('This machine', () => {
     expect(await renderMachineCard()).toBe(null);
   });
 
-  it('draws each part on its own page: the zone and the clock, SSH, the system disk on About', async () => {
+  it('draws each part on its own page: SSH, the bridge, the system disk on About', async () => {
     await renderMachineCard();
     expect(mount().hidden).toBe(true); // no system disk read: nothing for About
     for (const id of PARTS) expect(el(id).hidden, id).toBe(false);
     expect(/** @type {HTMLElement} */ (document.querySelector('[data-machine-only]')).hidden).toBe(false);
-    expect(el('machine-clock-mount').querySelector('#machine-called')?.textContent).toBe('Time zone: Europe/Berlin.');
     expect(el('machine-ssh-mount').querySelector('#machine-ssh-toggle')).not.toBeNull();
     expect(el('machine-bridge-mount').querySelector('#machine-bridge-toggle')).not.toBeNull();
-    expect(el('machine-clock-toggle').getAttribute('aria-pressed')).toBe('true');
-    expect(el('machine-clock-toggle').textContent).toBe('On');
     expect(el('machine-ssh-toggle').classList.contains('active')).toBe(true);
     expect(el('machine-ssh-toggle').disabled).toBe(false);
     state = { ...state, system_disk: { total_bytes: 32 * 1024 ** 3, free_bytes: 20 * 1024 ** 3 } };
@@ -139,11 +122,9 @@ describe('This machine', () => {
     expect(/** @type {HTMLElement} */ (document.querySelector('[data-machine-only]')).hidden).toBe(true);
   });
 
-  it('leaves the zone out when the machine has none, and greys what the machine lacks', async () => {
+  it('greys what the machine lacks', async () => {
     state = { managed: true, host_name: 'attic', time_zone: '', clock: { can: false }, ssh: { installed: false } };
     await renderMachineCard();
-    expect(document.querySelector('#machine-called')).toBeNull();
-    expect(el('machine-clock-toggle').disabled).toBe(true);
     expect(el('machine-ssh-toggle').disabled).toBe(true);
     expect(el('machine-ssh-toggle').textContent).toBe('Off');
     state = { managed: true, host_name: 'attic', time_zone: '' };
@@ -151,18 +132,12 @@ describe('This machine', () => {
     expect(el('machine-ssh-toggle').disabled).toBe(true);
   });
 
-  it('turns SSH off and the clock off, and draws what the machine then says', async () => {
+  it('turns SSH off, and draws what the machine then says', async () => {
     await renderMachineCard();
     el('machine-ssh-toggle').click();
     await flush();
     expect(puts).toEqual([['/api/system/machine', { ssh: false }]]);
     expect(el('machine-ssh-toggle').getAttribute('aria-pressed')).toBe('false');
-    el('machine-clock-toggle').click();
-    await flush();
-    expect(puts[1]).toEqual(['/api/system/machine', { clock_automatic: false }]);
-    expect(document.querySelector('#machine-clock-status')?.textContent).toBe(
-      'Off: the clock is not checked and can drift.'
-    );
   });
 
   it('says why a change was not taken, and stays quiet when the person says no', async () => {
@@ -179,9 +154,9 @@ describe('This machine', () => {
     await flush();
     expect(errIn('machine-ssh-mount').hidden).toBe(true);
     putFails = { error: 'other' };
-    el('machine-clock-toggle').click();
+    el('machine-ssh-toggle').click();
     await flush();
-    expect(errIn('machine-clock-mount').textContent).toBe('The machine did not take the change.');
+    expect(errIn('machine-ssh-mount').textContent).toBe('The machine did not take the change.');
   });
 
   it('a page that only such a machine has is left for the Overview where Kiboto is a guest', async () => {

@@ -2,6 +2,7 @@
 export default {
   "a11y.jobs_running": "{n, plural, one {# task running} other {# tasks running}}",
   "a11y.status_items": "{n, plural, one {# thing needs attention} other {# things need attention}}",
+  "aboutph.jobs": "{n, plural, one {# background job runs} other {# background jobs run}}",
   "actlog.changed": "Changed {area} settings",
   "actlog.days": "{n, plural, one {# day} other {# days}}",
   "actlog.export_truncated": "Saved the newest {count, plural, one {# entry} other {# entries}} only. Choose fewer days to save the older ones.",
