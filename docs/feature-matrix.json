@@ -1439,7 +1439,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "A one-time password from the machine itself, never from the network: `sudo kiboto reset-admin` on Kiboto OS, `docker exec -it kiboto python -m backend.reset_admin` beside a NAS system or on plain Linux. Two-factor sign-in can be turned off with it (a lost phone); the security log records each reset."
+          "note": "A one-time password from the machine itself, never from the network: `sudo kiboto reset-admin` on Kiboto OS, `docker exec -it kiboto python -m backend.reset_admin` beside a NAS system or on plain Linux. With `--clear-2fa` it also removes the account's authenticator code, recovery codes and passkeys (a lost phone) and says which; the security log records each reset."
         },
         {
           "id": "ransomware_canaries",
