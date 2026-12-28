@@ -44,6 +44,7 @@ from typing import Any
 import yaml
 
 from backend.config import logger
+from backend.fsutil import new_file
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 _OFFSITE = re.compile(r"^offsite:([a-z0-9][a-z0-9-]{0,40}):([0-9a-f]{6,64})$")
@@ -1011,7 +1012,7 @@ def _make_copy(
         moved = [*moved, (os.path.normpath(old_base), dest)]
     new_text, changed = reshape(text, name, dest, moved, _keeps_shared, _host_ports())
     path = compose_path or os.path.join(dest, "compose.yaml")
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "w", encoding="utf-8", opener=new_file) as f:
         f.write(new_text)
     try:
         built = compose_apply.build(new_text, env_text or None, name, dest)

@@ -3,6 +3,7 @@ Filesystem helpers: crash-safe JSON persistence and path containment checks.
 """
 
 import contextlib
+import errno
 import functools
 import glob
 import json
@@ -10,6 +11,7 @@ import logging
 import os
 import secrets
 import stat
+import struct
 import tempfile
 import threading
 import time
@@ -126,8 +128,68 @@ def _hand_over(tmp_path: str, path: str) -> None:
         logger.warning("fsutil: %r stays its writer's: %s", safe_path, e)
 
 
+def _umask() -> int:
+    """This process's umask, read without changing it (other threads make files meanwhile). 0 where it
+    can't be read: the kernel takes it off in any case."""
+    try:
+        with open("/proc/self/status", encoding="ascii", errors="replace") as f:
+            return next((int(line.split()[1], 8) for line in f if line.startswith("Umask:")), 0)
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def _default_acl(folder: str) -> bytes | None:
+    """The access list `folder` hands to what is made in it; b"" without one, None when unknown."""
+    if not hasattr(os, "getxattr"):
+        return b""
+    try:
+        return os.getxattr(folder, "system.posix_acl_default")
+    except OSError as e:
+        return b"" if e.errno in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP) else None
+
+
+def settled_mode(folder: str, mode: int) -> int:
+    """The mode something made in `folder` with `mode` ends up with: the umask, or the folder's
+    default access list, already taken off. Asked for from the start, because ZFS notes a new file or
+    folder with the mode it was asked for, and makes it again with that one after a power cut
+    (OpenZFS issue 19958, in every release up to 2.4.5). A mode set afterwards is kept only when the
+    same file is synced or renamed after it. Never more than `mode`, and the kernel still takes off
+    what it takes off: nothing gets wider by it."""
+    raw = _default_acl(folder)
+    if raw is None:
+        return mode
+    if not raw:
+        return mode & ~_umask()
+    perms = {}
+    for tag, perm, _who in struct.iter_unpack("<HHI", raw[4 : 4 + (len(raw) - 4) // 8 * 8]):
+        perms.setdefault(tag, perm & 7)  # 1 the owner, 4 the group, 0x10 the mask, 0x20 everyone else
+    if not {1, 4, 0x20} <= perms.keys():
+        return mode
+    return mode & (0o7000 | perms[1] << 6 | perms.get(0x10, perms[4]) << 3 | perms[0x20])
+
+
+def new_file(path: str, flags: int) -> int:
+    """For open(..., opener=new_file): a file that takes its mode from the umask or its folder's
+    access list, as open() alone makes it, with the mode settled from the start (settled_mode)."""
+    return os.open(path, flags, settled_mode(os.path.dirname(path) or ".", 0o666))
+
+
+def new_folders(path: str, mode: int = 0o777) -> None:
+    """os.makedirs(path, mode, exist_ok=True), each folder's mode settled from the start (settled_mode)."""
+    above, name = os.path.split(path.rstrip("/") or "/")
+    if above and not os.path.exists(above):
+        new_folders(above)
+    if name == os.curdir:
+        return
+    try:
+        os.mkdir(path, settled_mode(above or ".", mode))
+    except OSError:
+        if not os.path.isdir(path):
+            raise
+
+
 def make_dirs(path: str, mode: int = 0o777) -> None:
-    """os.makedirs(path, exist_ok=True), each folder it made given to the owner NEW_FILE_OWNER names
+    """new_folders(path), each folder it made given to the owner NEW_FILE_OWNER names
     (the host door: the web user's, in its data folder). Samba's folder made by the door at a fresh
     install's first start was root's, and the restore applied at the next start could not write it."""
     made, top = [], os.path.abspath(path)
@@ -137,7 +199,7 @@ def make_dirs(path: str, mode: int = 0o777) -> None:
         if parent == top:
             break
         top = parent
-    os.makedirs(path, mode=mode, exist_ok=True)
+    new_folders(path, mode)
     for folder in reversed(made):
         _hand_over(folder, folder)
 

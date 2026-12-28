@@ -19,7 +19,7 @@ import yaml
 
 from backend.config import docker_sock, logger
 from backend.errors import SaidError
-from backend.fsutil import atomic_write_text
+from backend.fsutil import atomic_write_text, new_file, new_folders
 from backend.hardware import docker_condition
 from backend.hardware.docker_stats import (
     UnixHTTPConnection,
@@ -592,7 +592,7 @@ def save_stack_config(stack_name: str, compose_yaml: str, env_content: str | Non
                 with open(config_file, encoding="utf-8") as orig:
                     atomic_write_text(bak_path, orig.read(), mode=0o600)  # may carry secrets
 
-            with open(config_file, "w", encoding="utf-8") as f:
+            with open(config_file, "w", encoding="utf-8", opener=new_file) as f:
                 f.write(compose_yaml)
 
             if env_content is not None and working_dir:
@@ -618,9 +618,9 @@ def save_stack_config(stack_name: str, compose_yaml: str, env_content: str | Non
     # C. Synthesized / new stack on host
     default_dir = _stack_dir(stack_name)
     try:
-        os.makedirs(default_dir, exist_ok=True)
+        new_folders(default_dir)
         target_file = os.path.join(default_dir, "docker-compose.yml")
-        with open(target_file, "w", encoding="utf-8") as f:
+        with open(target_file, "w", encoding="utf-8", opener=new_file) as f:
             f.write(compose_yaml)
         if env_content is not None:
             atomic_write_text(os.path.join(default_dir, ".env"), env_content, mode=0o600)

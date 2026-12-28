@@ -32,6 +32,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Any
 
 from backend.config import logger
+from backend.fsutil import new_file
 from backend.services import disc_image_reader as reader_rules
 
 READER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "disc_image_reader.py")
@@ -352,7 +353,7 @@ class Budget:
 def _copy_one(path: str, row: dict[str, Any], dest: str, progress: Any, budget: Budget | None = None) -> None:
     part = f"{dest}.kiboto-part"
     try:
-        with open(part, "wb") as out:
+        with open(part, "wb", opener=new_file) as out:
             for data in read_span(path, row["extents"], 0, int(row["size"])):
                 progress.checkpoint()
                 if budget is not None:

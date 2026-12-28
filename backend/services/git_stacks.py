@@ -35,7 +35,7 @@ import yaml
 
 from backend import config
 from backend.errors import SaidError
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, new_folders, read_json
 from backend.services import git_source
 
 logger = config.logger
@@ -345,7 +345,7 @@ def _write_also(base: str, files: dict[str, bytes]) -> dict[str, bytes | None]:
             raise SaidError(
                 f"{rel} in the app's folder is a link; Kiboto does not write through it.", "git_also_link", rel=rel
             )
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        new_folders(os.path.dirname(dest))
         try:
             with open(dest, "rb") as f:
                 before[rel] = f.read()

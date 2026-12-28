@@ -21,7 +21,7 @@ from collections.abc import Callable
 from typing import Any, Optional
 
 from backend.config import DATA_DIR, POOL_PATH, logger
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, new_file, new_folders, read_json
 from backend.ignored_errors import ignored
 from backend.services import backup_mounts, pool_places
 from backend.services.compose_synthesizer import format_compose_yaml, synthesize_compose_spec
@@ -1429,9 +1429,9 @@ def restore_app_backup(backup_id: str, recreate_container: bool = True) -> dict[
         from backend.config import DATA_DIR
 
         stack_dir = os.path.join(DATA_DIR, "stacks", app_name)
-        os.makedirs(stack_dir, exist_ok=True)
+        new_folders(stack_dir)
         compose_path = os.path.join(stack_dir, "docker-compose.yml")
-        with open(compose_path, "w", encoding="utf-8") as f:
+        with open(compose_path, "w", encoding="utf-8", opener=new_file) as f:
             f.write(compose_yaml)
     outcome = _combined(released)
     detail = ""

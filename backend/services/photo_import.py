@@ -29,6 +29,7 @@ from datetime import UTC, datetime
 from typing import IO, Any
 
 from backend import owned
+from backend.fsutil import new_file
 from backend.services import thumbs
 
 logger = logging.getLogger("kiboto.photo_import")
@@ -274,7 +275,7 @@ def _copy_in(e: Entry, folder: str) -> tuple[str, str, bytes]:
     owned.make_dirs(folder)
     part = os.path.join(folder, f".kb-import-{secrets.token_hex(6)}.part")
     h, head = hashlib.sha256(), b""
-    with e.open() as src, open(part, "wb") as dst:
+    with e.open() as src, open(part, "wb", opener=new_file) as dst:
         for chunk in iter(lambda: src.read(_CHUNK), b""):
             if len(head) < 256 * 1024:
                 head += chunk[: 256 * 1024 - len(head)]
