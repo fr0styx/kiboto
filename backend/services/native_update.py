@@ -162,14 +162,22 @@ def _mark(prefix: str, m: dict[str, Any]) -> None:
     atomic_write_json(os.path.join(prefix, SWITCHING), m)  # whole or not at all, root's only (0600)
 
 
-def _restore_data(prefix: str, snapshot: str, data_dir: str) -> None:
-    """Block automatic web starts before the first file changes, including across a power cut."""
+def _restore_data(prefix: str, snapshot: str, data_dir: str) -> str:
+    """Block automatic web starts before the first file changes, including across a power cut. Returns
+    why today's sign-ins could not be kept (data_snapshot, signin_carry), "" when they were."""
     from backend.fsutil import atomic_write_json
+    from backend.services import data_snapshot
 
     guard = os.path.join(prefix, RESTORING)
     if not os.path.exists(guard):
         atomic_write_json(guard, True)
-    _in_the_owners_name(data_dir, ["restore", snapshot, data_dir])
+    said = _in_the_owners_name(data_dir, ["restore", snapshot, data_dir])
+    return said.removeprefix(data_snapshot.SIGN_INS_MARK) if said.startswith(data_snapshot.SIGN_INS_MARK) else ""
+
+
+def _with_note(why: str, m: dict[str, Any]) -> str:
+    """How it ended, and that day's sign-ins being back when today's could not be kept."""
+    return "; ".join(p for p in (why, str(m.get("sign_ins") or "")) if p)
 
 
 def _allow_start(prefix: str) -> None:
@@ -843,8 +851,9 @@ def _in_the_owners_name(data_dir: str, what: list[str]) -> str:
         if what[0] == "take":
             keep = what[4] if len(what) > 4 else None
             return data_snapshot.take_snapshot(what[1], label=what[2], extra=json.loads(what[3]), protect=keep)
+        data_snapshot.SIGN_INS_SAID.clear()
         data_snapshot.restore_snapshot(what[1], what[2])
-        return ""
+        return "".join(data_snapshot.SIGN_INS_MARK + why for why in data_snapshot.SIGN_INS_SAID[:1])
     _hand_back(data_dir)  # what root left there earlier is the owner's to replace
     code_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     res = subprocess.run(
@@ -1139,7 +1148,7 @@ def _switch(m: dict[str, Any], prefix: str, run: Any) -> str:
 
 def _kept(m: dict[str, Any], why: str, prefix: str) -> str:
     if m["kind"] == "back":
-        _record(m["data_dir"], "reverted", why)
+        _record(m["data_dir"], "reverted", _with_note(why, m))
         _unmark(prefix)
         return "reverted"
     _record(m["data_dir"], "updated", why, to_image=m["image"])
@@ -1168,6 +1177,7 @@ def _undo(m: dict[str, Any], why: str, prefix: str, run: Any) -> str:
     # pointer without replaying the snapshot over any writes since that restart.
     returned = undoing and not switched and bool(m["from"]) and current == os.path.realpath(m["from"])
     restore = m["restore"] if switched or (m.get("data_changed") and not returned) else ""
+    note = ""
     if switched or restore:
         code, said = run(["systemctl", "stop", SERVICE], timeout=180)
         if code:
@@ -1175,7 +1185,7 @@ def _undo(m: dict[str, Any], why: str, prefix: str, run: Any) -> str:
             return "recovery_pending"
     if restore:
         try:
-            _restore_data(prefix, restore, data_dir)
+            note = _restore_data(prefix, restore, data_dir)
         except (OSError, ValueError) as e:
             logger.error("[Update] %s. Restore failed, leaving recovery pending: %s", why, e)
             return "recovery_pending"
@@ -1194,7 +1204,7 @@ def _undo(m: dict[str, Any], why: str, prefix: str, run: Any) -> str:
         return "recovery_pending"
     if update:
         result = "rolled_back" if switched or returned else "not_applied"
-        _record(data_dir, result, why, to_image=m["image"])
+        _record(data_dir, result, _with_note(why, {"sign_ins": note}), to_image=m["image"])
         _drop_never_used(m, prefix)
     else:
         result = "not_reverted"
@@ -1387,7 +1397,9 @@ def _go_back(m: dict[str, Any], prefix: str, run: Any) -> str:
         )
         m["data_changed"] = True  # from here on the data of now is what a way back puts in
         _mark(prefix, m)
-        _restore_data(prefix, m["snapshot"], data_dir)
+        m["sign_ins"] = _restore_data(prefix, m["snapshot"], data_dir)
+        if m["sign_ins"]:
+            _mark(prefix, m)  # said also when a power cut comes before the end
     except (OSError, ValueError) as e:
         if m.get("data_changed"):
             # A snapshot is copied file by file. Put today's copy back before the service starts.
@@ -1516,8 +1528,8 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
     """Whose code runs the way back: the release gone back to, which ran here before, not the one
     being left, which may be the broken one (an error in its `back`, a damaged venv). The release
     being left only where the one gone back to has no venv, or is too old to go back the way this
-    one does (before Kiboto without root and the console's revert, or before its before-revert
-    snapshot kept the one being put back)."""
+    one does (before Kiboto without root and the console's revert, before its before-revert
+    snapshot kept the one being put back, or before today's sign-ins were kept)."""
     current = os.path.realpath(os.path.join(prefix, "current"))
     rel = _release_named(str(snap.get("from_release") or ""), prefix)
     if not rel or not os.access(os.path.join(rel, "venv", "bin", "python"), os.X_OK):
@@ -1536,6 +1548,7 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
         and '"back-latest"' in code
         and "protect=protect" in snap_code
         and '"recovery_pending"' in code
+        and "signin_carry" in snap_code  # keeps today's passwords and people, not that day's
     )
     return os.path.realpath(rel) if able else current
 

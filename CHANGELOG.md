@@ -120,6 +120,8 @@ Security hardening from code review: on Kiboto OS the machine's own screen runs 
 
 `kiboto reset-admin --clear-2fa` also removes the administrator's passkeys, so a lost phone or security key no longer keeps them locked out, and the command says what it removed.
 
+Security hardening: going back to an earlier version of Kiboto puts the settings back and keeps today's people, passwords, second steps, passkeys and API tokens.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

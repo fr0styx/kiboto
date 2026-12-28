@@ -4773,7 +4773,7 @@ export default {
   "ups.start_drill": "Lancer l’exercice",
   "sys.revert_prev": "la version précédente",
   "sys.revert_title": "Revenir à la version précédente",
-  "sys.revert_msg": "Revenir à {name} ? Les réglages, les utilisateurs et les autres données reviennent à leur état d’avant la dernière mise à jour ; les changements faits depuis sont perdus (un instantané des données actuelles est conservé). Entrez votre mot de passe pour confirmer.",
+  "sys.revert_msg": "Revenir à {name} ? Les réglages et les autres données reviennent à leur état d’avant la dernière mise à jour ; les changements faits depuis sont perdus (un instantané des données actuelles est conservé). Les utilisateurs et leurs mots de passe restent tels qu’ils sont aujourd’hui. Entrez votre mot de passe pour confirmer.",
   "settings.appearance_reset": "Votre apparence est revenue aux valeurs par défaut.",
   "settings.undo_10s": "Annuler (10 s)",
   "chassis.eject_pool": "Éjecter le pool en toute sécurité",

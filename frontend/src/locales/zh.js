@@ -4773,7 +4773,7 @@ export default {
   "ups.start_drill": "开始演练",
   "sys.revert_prev": "上一个版本",
   "sys.revert_title": "回退到上一个版本",
-  "sys.revert_msg": "回到 {name}？设置、用户和其他数据会恢复到上次更新之前的状态，此后的更改将丢失（会保留当前数据的快照）。请输入你的密码以确认。",
+  "sys.revert_msg": "回到 {name}？设置和其他数据会恢复到上次更新之前的状态，此后的更改将丢失（会保留当前数据的快照）。用户及其密码保持今天的样子。请输入你的密码以确认。",
   "settings.appearance_reset": "外观已恢复为默认设置。",
   "settings.undo_10s": "撤销（10 秒）",
   "chassis.eject_pool": "安全弹出存储池",
