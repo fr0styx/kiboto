@@ -24,7 +24,7 @@ RUN npm run build
 # package: SFTP's sign-ins then reach Kiboto's lockout on every wrong password. fetch.sh checks the
 # release's signed checksums with gpgv against rclone's release key before the program is kept. It
 # runs on the build machine for both processors (nothing of the download runs but its version check).
-FROM --platform=$BUILDPLATFORM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS rclone-fetch
+FROM --platform=$BUILDPLATFORM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS rclone-fetch
 ARG TARGETARCH
 ARG APT_DAY=""
 RUN echo "Debian packages of ${APT_DAY:-the cached day}" && apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gpgv unzip \
@@ -40,7 +40,7 @@ RUN sh /fetch/fetch.sh "$TARGETARCH" /out
 # must match the SHA-256 pinned in packaging/media/pin.env before anything of it is used. Built on
 # the image's own processor (each architecture builds on a runner of its own), so both programs run
 # here once to say their version. No APT_DAY: the build tools never reach the image.
-FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS media-tools
+FROM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS media-tools
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl cmake make g++ libjpeg62-turbo-dev \
     && rm -rf /var/lib/apt/lists/*
 COPY packaging/media/ /media/
@@ -55,7 +55,7 @@ RUN sh /media/fetch-fpcalc.sh /out && sh /media/build-ultrahdr.sh /out
 # result in place of the wheel's. It copies only packaging/pyav, so the build cache keeps it until a
 # version or the build itself changes. arm64 builds nothing and keeps the wheel. No APT_DAY: the
 # build tools never reach the image.
-FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS pyav-build
+FROM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS pyav-build
 ARG TARGETARCH
 COPY packaging/pyav/ /pyav/
 RUN mkdir -p /out/licences && if [ "$TARGETARCH" = "amd64" ]; then \
@@ -73,7 +73,7 @@ RUN mkdir -p /out/licences && if [ "$TARGETARCH" = "amd64" ]; then \
 # Debian 13, the system Kiboto OS runs on, with Debian's own Python (3.13): the Python environment in
 # this image is the one a machine of its own takes as it is (native_update.extract), so an update
 # downloads nothing from the Python package index and builds nothing on the machine.
-FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
