@@ -79,6 +79,68 @@ def test_clear_2fa_turns_two_factor_off_and_says_so(own_db):
     assert not own_db.get_user_by_id(admin["id"])["mfa_enabled"]
 
 
+def _passkey(db, user_id, name, portal_only=0):
+    with db.users_db_session() as conn:
+        conn.execute(
+            "INSERT INTO passkeys (id, user_id, credential_id, credential, rp_id, name, created_at, portal_only) "
+            "VALUES (?, ?, ?, ?, 'nas.example.org', ?, 1.0, ?)",
+            (f"pk-{name}", user_id, name.encode(), b"x", name, portal_only),
+        )
+
+
+def test_without_clear_2fa_it_names_the_passkeys_kiboto_will_still_ask_for(own_db):
+    from backend.services import passkeys
+
+    (admin,) = _admins(own_db)
+    _passkey(own_db, admin["id"], "Phone\x1b[2J")
+    code, out, _ = _run()
+    assert code == 0 and "still has two-factor sign-in" in out and "--clear-2fa" in out
+    assert "1 passkey (Phone[2J)" in out  # the name reaches root's terminal without its control characters
+    assert "without the password" in out  # a passkey is a way in by itself too
+    assert passkeys.has_passkeys(admin["id"])
+
+
+def test_clear_2fa_removes_the_passkeys_and_says_which(own_db):
+    from backend.services import passkeys
+
+    (admin,) = _admins(own_db)
+    own_db.create_user("bea", "Bea", "Bea-Secret-123", role_id="share_user")
+    bea = own_db.get_user_by_username("bea")["id"]
+    for who, name, portal in ((admin["id"], "Phone", 0), (admin["id"], "Laptop", 0), (admin["id"], "TV", 1)):
+        _passkey(own_db, who, name, portal)
+    _passkey(own_db, bea, "Bea's phone")
+    code, out, err = _run("--clear-2fa")
+    assert code == 0, err
+    assert "2 passkeys (Phone, Laptop)" in out and "1 family portal passkey (TV)" in out
+    assert "authenticator" not in out  # there was none: not said to be removed
+    assert "Two-factor sign-in is off" in out
+    # what sign-in asks (api/auth.py): neither a code nor a passkey any more
+    assert not passkeys.has_passkeys(admin["id"]) and passkeys.count_for(admin["id"]) == 0
+    assert passkeys.count_for(bea) == 1  # nobody else's
+    with own_db.users_db_session(readonly=True) as conn:
+        row = conn.execute(
+            "SELECT details_json FROM security_audit_log WHERE event_type = 'auth.console_reset'"
+        ).fetchone()
+    assert '"passkeys_removed": 3' in row[0]
+
+
+def test_clear_2fa_removes_everything_and_with_nothing_there_it_says_that(own_db):
+    (admin,) = _admins(own_db)
+    own_db.enable_user_mfa(admin["id"], "JBSWY3DPEHPK3PXP", ["code-1"])
+    _passkey(own_db, admin["id"], "Phone")
+    code, out, _ = _run("--clear-2fa")
+    assert code == 0 and "the authenticator code and its recovery codes, 1 passkey (Phone)" in out
+    with own_db.users_db_session(readonly=True) as conn:
+        row = conn.execute(
+            "SELECT mfa_enabled, mfa_secret, mfa_recovery_codes_json FROM users WHERE id = ?", (admin["id"],)
+        ).fetchone()
+    assert tuple(row) == (0, "", "[]")
+    code, out, _ = _run("--clear-2fa")
+    assert code == 0 and "had no second sign-in step" in out and "Two-factor sign-in is off" not in out
+    code, out, _ = _run()
+    assert code == 0 and "two-factor" not in out.lower()
+
+
 def test_only_root_or_kiboto_s_own_account_may_run_it():
     assert reset_admin.allowed(0, 0) is None  # the container, as root
     assert reset_admin.allowed(990, 990) is None  # Kiboto's own account (what `kiboto` runs it as)

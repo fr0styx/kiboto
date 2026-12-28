@@ -79,6 +79,22 @@ def test_clear_2fa_takes_that_accounts_second_step_out(copy, db, monkeypatch, tm
     assert console_reset.main(["sync", str(note), "--other"]) == 2 and console_reset.main([]) == 2
 
 
+def test_it_says_whether_roots_own_copy_lost_the_authenticator(copy, db, monkeypatch, tmp_path, capsys):  # noqa: F811
+    note = tmp_path / "note"
+    note.write_text("u1")
+    monkeypatch.setattr(admin_second_steps, "console_clear_here", lambda uid: False)  # it held none
+    assert _sync(monkeypatch, note, NEWER, "--clear-2fa") == 0 and capsys.readouterr().out == ""
+    monkeypatch.setattr(admin_second_steps, "console_clear_here", lambda uid: True)
+    assert _sync(monkeypatch, note, NEWER, "--clear-2fa") == 0 and "removed too" in capsys.readouterr().out
+
+    def broken(uid):
+        raise RuntimeError("unreadable")
+
+    monkeypatch.setattr(admin_second_steps, "console_clear_here", broken)
+    assert _sync(monkeypatch, note, NEWER, "--clear-2fa") == 0
+    assert "still has the account's authenticator" in capsys.readouterr().err
+
+
 def test_root_makes_the_password_and_the_reset_sets_that_one(own_db, monkeypatch, capsys):  # noqa: F811
     assert console_reset.main(["new-password"]) == 0
     made = capsys.readouterr().out.strip()

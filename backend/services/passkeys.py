@@ -278,9 +278,9 @@ def delete(user_id: str, pk_id: str) -> bool:
 
 def forget_user(user_id: str) -> int:
     """Removes all the person's passkeys; returns how many portal sessions ended with them."""
-    with _db() as conn:
-        conn.execute("DELETE FROM passkeys WHERE user_id = ?", (user_id,))
-    return _end_portal_sessions(user_id)
+    from backend import users_db
+
+    return users_db.remove_passkeys(user_id)
 
 
 def _end_portal_sessions(user_id: str) -> int:

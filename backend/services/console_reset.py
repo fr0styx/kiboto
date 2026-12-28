@@ -10,7 +10,6 @@ copied, and the note is read once, never through a link or from a FIFO."""
 
 from __future__ import annotations
 
-import contextlib
 import sys
 
 from backend.fsutil import read_small_file
@@ -29,8 +28,14 @@ def sync(note: str, password: str, clear_2fa: bool) -> bool:
     if not user_id or not admin_verifiers.console_sync_here(user_id, password):
         return False
     if clear_2fa:
-        with contextlib.suppress(OSError, RuntimeError, ValueError):
-            admin_second_steps.console_clear_here(user_id)
+        try:
+            if admin_second_steps.console_clear_here(user_id):
+                print("The root service's own copy of the authenticator is removed too.")
+        except (OSError, RuntimeError, ValueError) as e:  # said: root work would go on asking for the old code
+            sys.stderr.write(
+                f"The root service's own copy still has the account's authenticator ({type(e).__name__}): "
+                "run the command again.\n"
+            )
     return True
 
 
