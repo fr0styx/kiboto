@@ -4,6 +4,7 @@ import os
 import tempfile
 
 POWER_COMMANDS = {"poweroff", "reboot", "halt", "shutdown", "powerdown", "kexec"}
+SLEEPS = {"suspend", "hibernate"}
 
 
 def powers_off(argv) -> bool:
@@ -23,5 +24,6 @@ def powers_off(argv) -> bool:
             return True
         return not os.path.realpath(parts[0]).startswith(os.path.realpath(tempfile.gettempdir()) + os.sep)
     if name in ("systemctl", "loginctl", "busctl"):
-        return any(p in POWER_COMMANDS or p in ("kexec", "suspend", "hibernate") for p in parts[1:])
+        # the units that do the same: systemctl start poweroff.target, reboot.target…
+        return any(p.removesuffix(".target").removesuffix(".service") in POWER_COMMANDS | SLEEPS for p in parts[1:])
     return False

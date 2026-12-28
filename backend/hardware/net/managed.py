@@ -820,7 +820,7 @@ def start_bridge_trial(
         mac = _mac(port)
         netdev = "\n".join(
             [
-                "# Written by Kiboto: the bridge virtual machines join (Network, This machine).",
+                "# Written by Kiboto: the bridge virtual machines join (Settings, Network).",
                 "[NetDev]",
                 f"Name={BRIDGE}",
                 "Kind=bridge",
@@ -953,7 +953,7 @@ def start_vlan_trial(
         raise ValueError(f"{parent} belongs to a bridge or bond; add the VLAN to that instead.")
     netdev = "\n".join(
         [
-            f"# Written by Kiboto: VLAN {vlan_id} on {parent} (Network, This machine).",
+            f"# Written by Kiboto: VLAN {vlan_id} on {parent} (Settings, Network).",
             "[NetDev]",
             f"Name={name}",
             "Kind=vlan",
@@ -1077,7 +1077,7 @@ def start_bond_trial(
     mac = _mac(first)
     netdev = "\n".join(
         [
-            "# Written by Kiboto: ports as one (Network, This machine).",
+            "# Written by Kiboto: ports as one (Settings, Network).",
             f"# first: {first}",
             "[NetDev]",
             f"Name={BOND}",

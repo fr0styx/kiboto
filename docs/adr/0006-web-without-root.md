@@ -285,6 +285,13 @@ where root acts (December 2026):
   options and the sessions itself through the socket. `keep_stop` stops the service and every
   shell in it: when keeping or the host shell is turned off, or when Kiboto can no longer reach
   the server. Both are in the door's audit log like every operation.
+- **A power-off past updates.** `power.off_past_updates` (December 2026) takes only `ups` or `heat`.
+  `power.run` stays as it was: while apt changes packages, systemd refuses its power-off, for root too.
+  This one operation then starts systemd's own `poweroff.target`, one fixed command, which stops every
+  service in order. The door looks itself whether apt's lock is what refuses; otherwise it does no more
+  than `power.run`. It cannot check the reason: a web process that was taken over could use it to
+  switch the machine off during an update, which can leave packages half installed. Only the UPS and
+  the heat guard ask for it, after the normal way was refused.
 - **Packages.** No operation installs a package the web process names. `packages.nvidia` (NVIDIA's
   own graphics driver, Settings → Hardware & power → Graphics, December 2026) takes only on or off:
   the package list, the package source file and its contents are `nvidia_driver`'s own, and the

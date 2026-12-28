@@ -11,7 +11,7 @@ alerts, the front screen) runs on a look when one of these holds, else at least 
 - something asked for it (a button, a setting, a page turn: ui_wake);
 - a temperature rose since the last round: the processor by RISE_CPU_C (by any degree from
   WARM_CPU_C), a drive by any degree; a drive appeared, or its health changed;
-- it is warm: the processor at HOT_CPU_C or more, a drive at HOT_DRIVE_C (NVMe HOT_NVME_C) or more;
+- it is warm: the processor at hot_cpu_c() or more, a drive at HOT_DRIVE_C (NVMe HOT_NVME_C) or more;
 - the fans are in a hurry: a critical temperature, the thermal watchdog, a spin-up pulse, a fan
   calibration, or fans handed back to the board; and once more when that ends;
 - the UPS runs on battery;
@@ -37,12 +37,22 @@ STEADY_MAX_S = 10.0  # the hard maximum between two fan-control rounds
 RISE_CPU_C = 2.0
 WARM_CPU_C = 50.0  # the CPU fan's own curve starts here, with a step at 55 °C: from here any degree counts
 RISE_DRIVE_C = 1.0
-HOT_CPU_C = 60.0  # under every critical level (70 °C at the lowest): what waits for a held reading gets it
+HOT_CPU_C = 60.0  # hot from here at the lowest, and where the processor reports no limit of its own
+HOT_UNDER_CRITICAL_C = 20.0
 HOT_DRIVE_C = 45.0
 HOT_NVME_C = 60.0
 FROZEN_S = 60.0
 BUSY_CPU_PCT = 15.0
 BUSY_NET_BYTES_S = 1024 * 1024
+
+
+def hot_cpu_c() -> float:
+    """Where the processor counts as hot: 20 °C under its critical level (fan_control), which follows the
+    limit it reports itself. At a fixed 60 °C, a processor made for 105 or 110 °C that rests at 60 °C
+    was hot for good: a full round every 2 s and a front screen that never settled, day and night."""
+    from backend.services.fan_control import cpu_critical_c
+
+    return max(HOT_CPU_C, cpu_critical_c() - HOT_UNDER_CRITICAL_C)
 
 
 def _num(v: Any) -> float | None:
@@ -117,7 +127,7 @@ class Pace:
         if cpu is None or self.cpu is None:
             return cpu is not self.cpu  # lost, or back
         rise = cpu - self.cpu
-        return cpu >= HOT_CPU_C or rise >= RISE_CPU_C or (rise > 0 and cpu >= WARM_CPU_C)
+        return cpu >= hot_cpu_c() or rise >= RISE_CPU_C or (rise > 0 and cpu >= WARM_CPU_C)
 
     def _drive_moved(self, dev: str, temp: Any, health: str) -> bool:
         if dev not in self.drives or health != self.drives[dev][1]:  # new, asleep, awake, or judged anew
@@ -165,7 +175,7 @@ def busy(stats: dict | None) -> bool:
     return (
         bool((stats.get("copy_state") or {}).get("active"))
         or (_num(cpu.get("util")) or 0.0) >= BUSY_CPU_PCT
-        or (_num(cpu.get("temp")) or 0.0) >= HOT_CPU_C
+        or (_num(cpu.get("temp")) or 0.0) >= hot_cpu_c()
         or (_num(net.get("rx_bytes_sec")) or 0.0) + (_num(net.get("tx_bytes_sec")) or 0.0) >= BUSY_NET_BYTES_S
     )
 

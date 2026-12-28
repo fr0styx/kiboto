@@ -652,6 +652,15 @@ def _power(action: str) -> dict[str, Any]:
     return host_power.run(action)  # the door's own list of commands, never one it was sent
 
 
+def _off_past_updates(why: str) -> dict[str, Any]:
+    """A power-off that does not wait for updates, for a UPS battery nearly empty or drives too hot.
+    Only the reason comes in, one of the two; the command is host_power's own, and it is used only
+    while apt is what refuses the normal way."""
+    from backend.services import host_power
+
+    return host_power.off_past_updates(why)
+
+
 def _wake(epoch: int) -> bool:
     from backend.services import power_schedule
 
@@ -661,7 +670,7 @@ def _wake(epoch: int) -> bool:
 def _names() -> dict[str, Any]:
     from backend.services import nas_name
 
-    return nas_name.ensure()  # from the saved setting; nothing the caller sent
+    return nas_name.ensure_here()  # from the saved setting; nothing the caller sent
 
 
 def _apps_hosts() -> bool:
@@ -717,7 +726,7 @@ def _packages(name: str) -> Callable[[], Any]:
                 boot_look.keep_current(current)
             except OSError as e:
                 logger.warning("[Door] Kiboto's start-up look could not be put in place: %s", e)
-            from backend.services import boot_environments
+            from backend.services import boot_environments, boot_pictures
 
             try:
                 boot_environments.keep_hooks(native_update.PREFIX, DATA_DIR)
@@ -727,6 +736,7 @@ def _packages(name: str) -> Callable[[], Any]:
                 boot_environments.refresh_list(DATA_DIR)  # after "Make permanent" the list is the copy's own
             except (OSError, ValueError) as e:
                 logger.warning("[Door] the list of copies of the system could not be read again: %s", e)
+            boot_pictures.refresh_apart()  # this version and the newest copy, on the boot menu
             return native_update.add_missing_tools(current)
         if name == "security":
             from backend.services import security_updates
@@ -2172,6 +2182,7 @@ OPERATIONS: dict[str, Operation] = {
     "hosts.apps": Operation(_apps_hosts, {}),
     "names.ensure": Operation(_names, {}),
     "power.run": Operation(_power, {"action": TEXT}, max_len=16),
+    "power.off_past_updates": Operation(_off_past_updates, {"why": TEXT}, max_len=16),
     "power.wake": Operation(_wake, {"epoch": NUMBER}),
     "cloud.mount": Operation(
         _cloud_mount, {"name": TEXT, "remote_path": TEXT, "vfs_cache": TEXT, "read_only": ON}, max_len=1024

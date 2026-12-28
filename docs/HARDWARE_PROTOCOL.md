@@ -81,7 +81,7 @@ cools by itself is left alone. CPU temperatures come from `coretemp` / `k10temp`
 | `fan3_input` | Integer | RO | RPM | Fan 3 Tachometer speed |
 
 #### Hardware Safety Guarantees:
-1. **Critical Temperature Floor**: Any HDD reading >= 55 °C or CPU >= 80 °C triggers a hard hardware override setting PWM to 100% duty cycle.
+1. **Critical Temperature Floor**: Any HDD reading >= 55 °C, or a CPU within 15 °C of its own limit for six seconds (at once within 5 °C; 80 and 90 °C when it reports no limit), triggers a hard hardware override setting PWM to 100% duty cycle.
 2. **Watchdog Failsafe**: If the control daemon crashes or stalls for > 15 seconds, firmware control (`pwmN_enable = 2`) is automatically restored.
 3. **Shutdown Failsafe**: On `SIGTERM` or `SIGINT`, fans are locked to full speed / firmware auto before process termination.
 4. **State Pruning & Non-Blocking Sysfs Reads**: Fan state trackers are purged via `cleanup_stale_fan_trackers()` each cycle to prevent memory leaks from detached or renumbered hardware, and sysfs reads are executed non-blocking.

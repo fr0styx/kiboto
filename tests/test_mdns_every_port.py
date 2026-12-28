@@ -42,9 +42,10 @@ def test_each_other_port_gets_its_own_answerer(monkeypatch):
     class Thread:
         def __init__(self, target, args, daemon, name):
             started.append((name, args[2], args[3]))
+            self.target, self.args = target, args
 
         def start(self):
-            pass
+            self.target(*self.args)
 
     import threading
 
@@ -58,10 +59,15 @@ def test_each_other_port_gets_its_own_answerer(monkeypatch):
         return Sock(ip)
 
     monkeypatch.setattr(m, "open_socket", opened)
+    asked = []
+    monkeypatch.setattr(m, "probe", lambda sock, r, name="", older=False: asked.append((sock.ip, name)) or True)
+    monkeypatch.setattr(m.random, "uniform", lambda a, b: 0)
+    monkeypatch.setattr(m, "serve", lambda sock, r, ip, follow: 0)
     args = types.SimpleNamespace(timemachine=[])
     assert m.other_ports("192.168.1.5", args, ["kbtest"], "Kiboto", 8082) == ["10.0.5.2"]
     assert started == [("mdns-10.0.5.2", "10.0.5.2", False)]  # its own address, not followed
     assert sent == [("10.0.5.2", (m.GROUP, m.PORT))]  # announced on that port
+    assert asked == [("10.0.5.2", "kbtest")]  # and asked for there first: it is another network
 
 
 def test_the_responder_starts_again_when_the_ports_change(monkeypatch):

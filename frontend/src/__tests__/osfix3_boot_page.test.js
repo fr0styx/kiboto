@@ -23,7 +23,7 @@ describe('Start from before an update, on its page', () => {
     expect(document.querySelector('dialog')).toBeNull();
     expect(page.textContent).toContain('Before Kiboto 2.1.6');
     expect(page.textContent).toContain('What changes, what stays');
-    expect($('hbe-nostart').textContent).toContain('boot menu');
+    expect($('hbe-nostart').textContent).toContain('before the last update” in the boot menu');
     // the two promises of the design that are not built
     expect(page.textContent).not.toMatch(/by itself|Save one now/i);
   });

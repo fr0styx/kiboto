@@ -85,6 +85,8 @@ export function keepPageKeyForWorker(key, store = typeof caches !== 'undefined' 
 let _memoryToken = null;
 // Bumped at every sign-in: a 401 for a request sent before it is stale and must not sign the user out.
 let _authEpoch = 0;
+/** @type {Promise<void> | null} */
+let _signInAgain = null; // see auth.whileSigningInAgain
 
 // The GET + ETag caches. Declared before `auth`: setToken clears them, and the LCD token below is
 // adopted while this module is still loading.
@@ -392,6 +394,24 @@ export function forgetNumbers(store = globalThis.sessionStorage) {
 }
 
 export const auth = {
+  /**
+   * A password change signs this browser out, and the page signs in again at once. What the page asks
+   * in between fails quietly, instead of putting the sign-in page over the work; a change is sent once
+   * more afterwards. The work's own calls that change the session say `signsIn: true`.
+   * @param {() => Promise<any>} work
+   */
+  whileSigningInAgain: async (work) => {
+    /** @type {() => void} */
+    let done = () => {};
+    const mine = new Promise((resolve) => (done = () => resolve(undefined)));
+    _signInAgain = mine;
+    try {
+      return await work();
+    } finally {
+      if (_signInAgain === mine) _signInAgain = null;
+      done();
+    }
+  },
   getToken: () => _memoryToken,
   setToken: (token, { memory = false, pageKey = '' } = {}) => {
     _authEpoch += 1;
@@ -571,12 +591,14 @@ async function request(endpoint, options = {}) {
   delete config.confirmed;
   delete config._confirmRetry;
   delete config._reauthRetry;
+  delete config.signsIn;
   delete config.timeout;
   config.headers = { ...options.headers };
   const method = String(options.method || 'GET').toUpperCase();
   const userAtSend = _sessionUser();
 
   const sentInEpoch = _authEpoch;
+  const signInAtSend = _signInAgain;
   const token = auth.getToken();
   if (token && !config.headers['Authorization']) {
     config.headers['Authorization'] = `Bearer ${token}`;
@@ -642,9 +664,20 @@ async function request(endpoint, options = {}) {
   noteServerDate(res.headers?.get?.('date'));
   noteServerBuild(res.headers?.get?.('x-kiboto-build'));
 
-  if (res.status === 401 && sentInEpoch !== _authEpoch) {
-    // Sent before the latest sign-in: the new session is fine.
-    throw new ApiError('Unauthorized', { status: 401, error: 'unauthorized' });
+  if (res.status === 401) {
+    const own = options.signsIn || url.includes('/auth/login'); // part of that sign-in: it can't wait for it
+    const signIn = own ? null : _signInAgain || signInAtSend;
+    if (signIn && isMutation && !options._reauthRetry) {
+      await signIn; // the change goes again with the new session
+      const who = _sessionUser();
+      if (sentInEpoch !== _authEpoch && (!userAtSend || !who || who === userAtSend)) {
+        return request(endpoint, { ...options, _reauthRetry: true });
+      }
+    }
+    if ((_signInAgain && !own) || sentInEpoch !== _authEpoch) {
+      // Sent before the latest sign-in: the new session is fine. Or that sign-in is under way.
+      throw new ApiError('Unauthorized', { status: 401, error: 'unauthorized' });
+    }
   }
   if (res.status === 401 || (res.status === 403 && (await _pageKeyRefused(res)))) {
     const isLcd =

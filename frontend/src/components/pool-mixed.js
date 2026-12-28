@@ -154,7 +154,7 @@ export function addParts(modal) {
   const form = modal.querySelector('#create-pool-form');
   if (!form) return;
   if (!form.querySelector('#create-pool-path'))
-    form.insertAdjacentHTML(
+    (form.querySelector('.cpool-col') || form).insertAdjacentHTML(
       'afterbegin',
       html`<fieldset class="pmx-path" id="create-pool-path">
         <legend class="cpool-xs-bold-muted" data-i18n="pmx.path_legend">${t('pmx.path_legend', 'Your drives')}</legend>
@@ -221,11 +221,18 @@ export function wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles }
     [...modal.querySelectorAll('input[name="pool-disk"]:checked')].map(
       (el) => Number(/** @type {HTMLElement} */ (el).dataset.size) || 0
     );
+  let fsBefore = ''; // the file system chosen on the same-size path, back when that path is
   const follow = () => {
     const on = mixed();
     form?.classList.toggle('is-mixed', on);
     form?.classList.toggle('is-media', media());
+    if (!on && fsBefore) {
+      fsSelect.value = fsBefore;
+      fsBefore = '';
+      updateProfiles(); // and the layout that goes with it
+    }
     if (on && fsSelect && profileSelect) {
+      fsBefore = fsBefore || fsSelect.value;
       fsSelect.value = 'btrfs';
       updateProfiles();
       profileSelect.value = 'raid1';

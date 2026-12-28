@@ -1,0 +1,96 @@
+name: Image-based install prototype
+
+# Builds the image-based install image of Kiboto OS (ADR 0027 option 7: Debian's installer copies a
+# finished system to the disk instead of installing packages one by one) and installs from it in fresh
+# virtual machines, with the same check as the release's install image (scripts/iso_install_check.sh).
+# A prototype: started by hand only, required by nothing, and it publishes nothing. The system and
+# the install image are made on the runner and go with it; no artifact is kept, and nothing is
+# signed, tagged or released. Releases build their install image as before (build_release_image.sh).
+
+on:
+  workflow_dispatch:
+    inputs:
+      installs:
+        description: "Which installs to check: all (each in a job of its own), or one"
+        type: choice
+        options: [all, plain, luks, luks-uefi, copies, offline, luks-offline, tamper]
+        default: all
+      compare:
+        description: "plain, luks: install from the release's kind of image first, on the same runner, to compare the time"
+        type: boolean
+        default: true
+      snapshot:
+        description: "Another moment of snapshot.debian.org (YYYYMMDDTHHMMSSZ); empty: the pinned one"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: os-image-prototype-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/fr0styx/kiboto
+
+jobs:
+  # each job builds the system itself: nothing goes from one to another, so no artifact is needed
+  prototype:
+    name: Build the image and install from it (${{ matrix.install }})
+    strategy:
+      fail-fast: false
+      matrix:
+        install: ${{ fromJSON(inputs.installs == 'all' && '["plain","luks","luks-uefi","copies","offline","luks-offline","tamper"]' || format('["{0}"]', inputs.installs)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Pack the main build's native bundle
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq xorriso zstd cpio
+          digest=$(docker buildx imagetools inspect "$IMAGE:main" --format '{{json .Manifest}}' | jq -r .digest)
+          sh scripts/native_bundle.sh "$IMAGE@$digest" "$RUNNER_TEMP/kiboto-native-amd64.tar.zst"
+          echo "REF=$IMAGE@$digest" >> "$GITHUB_ENV"
+
+      - name: Build the finished system
+        env:
+          KIBOTO_SNAPSHOT: ${{ inputs.snapshot }}
+        run: |
+          set -euo pipefail
+          bundle=$RUNNER_TEMP/kiboto-native-amd64.tar.zst
+          sh scripts/os_image_root.sh "$bundle" "$(sha256sum "$bundle" | cut -d' ' -f1)" "$REF" "$RUNNER_TEMP/os-root" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Install, and check what is installed
+        env:
+          INSTALL: ${{ matrix.install }}
+          COMPARE: ${{ inputs.compare }}
+        run: |
+          set -euo pipefail
+          case $INSTALL in
+            plain) set -- ;;
+            luks) set -- KB_ISO_DISK=luks ;;
+            luks-uefi) set -- KB_ISO_DISK=luks KB_ISO_UEFI=1 ;;
+            copies) set -- KB_ISO_COPIES=1 ;;
+            offline) set -- KB_ISO_OFFLINE=1 ;;
+            luks-offline) set -- KB_ISO_DISK=luks KB_ISO_UEFI=1 KB_ISO_OFFLINE=1 ;;
+            tamper) set -- KB_ISO_TAMPER=1 ;;
+            *) echo "no such install: $INSTALL"; exit 1 ;;
+          esac
+          check() { env KB_ISO_MAIN=1 KB_ISO_BUNDLE="$RUNNER_TEMP/kiboto-native-amd64.tar.zst" "$@" sh scripts/iso_install_check.sh "$REF" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          case $COMPARE-$INSTALL in
+            true-plain | true-luks)
+              printf '\n### %s, from the kind of image a release has\n' "$INSTALL" | tee -a "$GITHUB_STEP_SUMMARY"
+              check "$@" ;;
+          esac
+          printf '\n### %s, image-based\n' "$INSTALL" | tee -a "$GITHUB_STEP_SUMMARY"
+          check KB_ISO_ROOT="$RUNNER_TEMP/os-root" "$@"
