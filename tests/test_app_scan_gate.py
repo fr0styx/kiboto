@@ -70,9 +70,13 @@ def docker(monkeypatch):
             return 204, {}
         if path.endswith("/wait"):
             return 200, {"StatusCode": 0}
+        if path.startswith("/containers/json"):
+            return 200, []
         return 204, {}
 
     monkeypatch.setattr(tv.docker_client, "request", request)
+    monkeypatch.setattr(tv, "DB_ROOM", {"db": 0, "java-db": 0})
+    monkeypatch.setattr(tv, "SPARE", 0)
     monkeypatch.setattr(tv, "export", lambda image_id, dest, **_kw: open(dest, "wb").close())
     return creates
 

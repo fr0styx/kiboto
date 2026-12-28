@@ -96,6 +96,8 @@ Kiboto OS: with a nearly empty UPS battery, or drives that stay too hot, the mac
 
 Kiboto also settles down when nobody uses it on processors that rest at 60 °C or more: what counts as hot now follows the processor's own limit. A rise in temperature is still noticed within two seconds.
 
+The app weakness scan can download its database again: turning it on ended in "no space left on device". It now says when Kiboto's disk has too little room, and gives the real download sizes.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

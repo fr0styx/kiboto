@@ -205,7 +205,10 @@ def test_a_job_runs_once_at_a_time_and_finishes_in_the_jobs_centre(scan, monkeyp
     from backend.services.jobs import job_manager
 
     finished = []
-    monkeypatch.setattr(job_manager, "finish", lambda job_id, status="done", **kw: finished.append(status))
+    said = []
+    monkeypatch.setattr(
+        job_manager, "finish", lambda job_id, status="done", **kw: finished.append(status) or said.append(kw)
+    )
     monkeypatch.setattr(sc, "work", lambda images, progress: progress(50.0, "x"))
     job = sc.start("none")
     for _ in range(100):
@@ -215,7 +218,7 @@ def test_a_job_runs_once_at_a_time_and_finishes_in_the_jobs_centre(scan, monkeyp
     assert job and finished == ["done"] and sc._STATE["job"] is None
 
     def boom(images, progress):
-        raise tv.TrivyError("no network")
+        raise tv.NoRoomForDb(4 * 10**9, 10**9)
 
     monkeypatch.setattr(sc, "work", boom)
     sc.start("none")
@@ -224,6 +227,7 @@ def test_a_job_runs_once_at_a_time_and_finishes_in_the_jobs_centre(scan, monkeyp
             break
         time.sleep(0.02)
     assert finished == ["done", "error"]
+    assert said[1]["error_id"] == "ascan.no_room" and said[1]["error_params"] == {"need": 4, "free": 1}
     with sc._RUN:
         assert sc.start("none") is None
 
@@ -457,7 +461,13 @@ def test_the_database_update_is_the_only_run_with_network(monkeypatch, tmp_path)
     monkeypatch.setattr(tv, "DIR", str(tmp_path / "trivy"))
     monkeypatch.setattr(tv, "host_dir", lambda: "/host/data/trivy")
     runs = []
-    monkeypatch.setattr(tv, "run", lambda args, binds, network=False, timeout=0: runs.append((args, binds, network)))
+
+    def run(args, binds, network=False, timeout=0, env=()):
+        runs.append((args, binds, network))
+
+    monkeypatch.setattr(tv, "run", run)
+    monkeypatch.setattr(tv, "clear_leftovers", lambda: None)
+    monkeypatch.setattr(tv, "_room_for_db", lambda name: None)
     tv.update_db(java=False)
     assert len(runs) == 1 and runs[0][2] is True and "--download-db-only" in runs[0][0]
     assert runs[0][0].count("--db-repository") == 2
@@ -496,6 +506,105 @@ def test_the_database_update_is_the_only_run_with_network(monkeypatch, tmp_path)
     with pytest.raises(tv.TrivyError, match="did not hand over"):
         tv.make_sbom(A)
     assert not list((tmp_path / "trivy" / "work").iterdir())
+
+
+def on_disk(body):
+    """The folders a run's container has on disk: {where it sees them: the host's folder}."""
+    return {b.split(":")[1]: b.split(":")[0] for b in body["HostConfig"]["Binds"]}
+
+
+def test_the_downloads_temporary_files_go_to_disk_and_never_stay(monkeypatch, tmp_path):
+    folder = tmp_path / "trivy"
+    monkeypatch.setattr(tv, "DIR", str(folder))
+    monkeypatch.setattr(tv, "host_dir", lambda: str(folder))
+    monkeypatch.setattr(tv, "image_ref", lambda: PINNED)
+    monkeypatch.setattr(tv, "_room_for_db", lambda name: None, raising=False)
+    monkeypatch.setattr(tv, "_last_words", lambda cid: "no network")
+    made, code = [], [0]
+
+    def request(method, path, body=None, timeout=15.0, headers=None):
+        if path.startswith("/containers/create"):
+            made.append(body)
+            return 201, {"Id": "f" * 64}
+        if path.endswith("/wait"):
+            (folder / "download" / "trivy-1").mkdir(parents=True, exist_ok=True)  # as a run that broke off leaves it
+            (folder / "download" / "trivy-1" / "db.tar.gz").write_bytes(b"half")
+            return 200, {"StatusCode": code[0]}
+        return (200, []) if path.startswith("/containers/json") else (204, {})
+
+    monkeypatch.setattr(tv.docker_client, "request", request)
+    tv.update_db(java=True)
+    assert len(made) == 2
+    for body in made:
+        # the packed database (0.16 GB, 1 GB for Java) is there twice: more than /tmp holds, and /tmp is memory
+        tmp = dict(e.split("=", 1) for e in body["Env"]).get("TMPDIR", "/tmp")
+        assert on_disk(body).get(tmp) == f"{folder}/download"
+        assert tmp not in body["HostConfig"]["Tmpfs"]
+    assert not list((folder / "download").iterdir())
+    code[0] = 1
+    with pytest.raises(tv.TrivyError, match="no network"):
+        tv.update_db(java=False)
+    assert not list((folder / "download").iterdir())
+    # the runs without network keep to the small /tmp
+    assert not any(e.startswith("TMPDIR=") for e in tv.spec(["sbom"], [], False)["Env"])
+
+
+def test_a_run_that_was_cut_off_is_cleared_once_after_the_start(scan, monkeypatch):
+    folder = scan / "trivy"
+    monkeypatch.setattr(tv, "host_dir", lambda: "/host/data/trivy")
+    rows = [
+        {"Id": "mine", "Labels": {"app": tv.NAME}, "Mounts": [{"Source": "/host/data/trivy/download"}]},
+        {"Id": "other-kiboto", "Labels": {"app": tv.NAME}, "Mounts": [{"Source": "/host/data2/trivy/cache"}]},
+        {"Id": "an-app", "Labels": {}, "Mounts": [{"Source": "/host/data/trivy/cache"}]},
+    ]
+    calls, answer = [], [500]
+
+    def request(method, path, body=None, timeout=15.0, headers=None):
+        calls.append((method, path))
+        return (answer[0], rows) if method == "GET" else (204, {})
+
+    monkeypatch.setattr(sc.docker_client, "request", request)
+    sc.tick(1.0)
+    assert not sc._STATE.get("swept")  # the scan was never on: nothing to clear yet
+    for name in ("download/trivy-1/db.tar.gz", "work/image.tar", "cache/db/trivy.db", "sbom/x.cdx.json"):
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(b"x")
+    sc.tick(2.0)
+    assert (folder / "work" / "image.tar").exists()  # Docker gave no list: a run may still be writing
+    answer[0] = 200
+    with sc._RUN:
+        sc.tick(3.0)
+    assert (folder / "work" / "image.tar").exists()  # nor while a run is under way
+    sc.tick(4.0)  # also with the scan off
+    assert [p for m, p in calls if m == "DELETE"] == ["/containers/mine?force=true"]
+    assert not list((folder / "download").iterdir()) and not list((folder / "work").iterdir())
+    assert (folder / "cache/db/trivy.db").exists() and (folder / "sbom/x.cdx.json").exists()
+    (folder / "work" / "image.tar").write_bytes(b"x")
+    sc.tick(5.0)
+    assert (folder / "work" / "image.tar").exists()  # once: later files belong to the runs of this Kiboto
+
+
+def test_a_database_without_room_is_not_downloaded_and_the_card_says_it(scan, monkeypatch):
+    monkeypatch.setattr(tv, "ensure_image", lambda: PINNED)
+    monkeypatch.setattr(tv, "clear_leftovers", lambda: None)
+    monkeypatch.setattr(tv, "run", lambda *a, **k: pytest.fail("nothing is downloaded"))
+    free = [int(3.9 * 10**9)]
+    monkeypatch.setattr(tv.shutil, "disk_usage", lambda path: type("U", (), {"free": free[0]})())
+    with pytest.raises(tv.TrivyError, match="needs 5 GB and 3 GB is free"):
+        sc._update_db()
+    cfg = sc.config()
+    assert cfg["last_error_id"] == "ascan.no_room" and cfg["last_error_params"] == {"need": 5, "free": 3}
+    # the database it replaces makes room for the new one
+    old = scan / "trivy" / "cache" / "db" / "trivy.db"
+    old.parent.mkdir(parents=True)
+    with open(old, "wb") as fh:
+        fh.truncate(2 * 10**9)
+    ran = []
+    monkeypatch.setattr(tv, "run", lambda *a, **k: ran.append(a))
+    monkeypatch.setattr(tv, "host_dir", lambda: "/host/data/trivy")
+    sc._update_db()
+    cfg = sc.config()
+    assert len(ran) == 1 and cfg["last_error"] == cfg["last_error_id"] == "" and cfg["last_error_params"] == {}
 
 
 def test_the_proxy_lets_one_image_out_never_several():
