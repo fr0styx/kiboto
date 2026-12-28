@@ -364,6 +364,13 @@ def test_waiting_for_the_built_frontend(tmp_path):
     assert code == 1 and "did not share frontend-static in 0 minutes. HTTP 403: rate limit" in said
 
 
+def test_a_download_that_hangs_is_tried_again():
+    """git reads these two itself; without them one silent connection held a whole run for minutes."""
+    with open(CI, encoding="utf-8") as f:
+        env = yaml.safe_load(f)["env"]
+    assert int(env["GIT_HTTP_LOW_SPEED_LIMIT"]) > 0 and 10 <= int(env["GIT_HTTP_LOW_SPEED_TIME"]) <= 60
+
+
 def test_a_failed_part_never_leaves_its_required_check_skipped():
     """GitHub counts a skipped required check as passed (27 Dec 2026: a pull request with a failed
     frontend test could be merged). The job that merges the parts runs and fails instead; it is skipped

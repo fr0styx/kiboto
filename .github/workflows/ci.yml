@@ -23,6 +23,10 @@ env:
   # The test machines this run starts never send the anonymous weekly report (docs/HEALTH_SIGNAL.md);
   # scripts/smoke_test.sh, upgrade_rollback_test.sh and os_install_check.sh pass it on
   HEALTH_SIGNAL: "off"
+  # git waits for ever on a download that hangs (28 Dec 2026: 2 and 3 minutes in one run). After 20 s
+  # with almost no data it now gives up, and the checkout step tries again, up to three times.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000" # bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: "20" # seconds
   IMAGE: ghcr.io/fr0styx/kiboto
   # Kiboto rebrand: every image also goes out under the old name, signed there too, so installs made
   # before the rename keep finding their updates (until 2.2; backend/legacy_names.py)
