@@ -1,0 +1,33 @@
+/* The colours of Kiboto's own full-screen pages (restarting, turning off) and of the machine drawn on
+   them: the same in every look, as on the machine's own screens. Lives in styles/themes/ (token home),
+   loads lazily with restart-page.js (0 B on first load). */
+.rpage {
+  --rp-bg: #0d2e2b;
+  --rp-ink: #e6efef;
+  --rp-soft: #a9c7c2;
+  --rp-wait: #7fb3ab;
+  --rp-line: #4c7f79;
+  --rp-done: #7ee6d5;
+  --rp-now: #f6b44c;
+  --rp-main: #33cdb8;
+  --rp-main-ink: #04201c;
+  --km-top: #33cdb8;
+  --km-tray: #1fae9b;
+  --km-shine: #7ee6d5;
+  --km-shadow: #061b19;
+  --km-screen: #0a1113;
+  --km-eyes: #4fd8c4;
+  --km-asleep: #2f8f83;
+  --km-bay: #0c4a45;
+  --km-bay-lip: #176c63;
+  --km-bay-ink: #cfeae5;
+  --km-empty: #0b5a52;
+  --km-empty-line: #1c8a7d;
+  --km-empty-ink: #58b5a9;
+  --km-sys: #f6b44c;
+  --km-sys-lip: #b87a18;
+  --km-sys-dot: #5b3a05;
+  --km-sys-ink: #3a2503;
+  --km-light-ok: #46c776;
+  --km-light-off: #33524d;
+}

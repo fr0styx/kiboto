@@ -38,6 +38,14 @@ The desktop's UPS widget says "No UPS" when there is none, with the way to set o
 
 A UPS that is set up and does not answer is said to be out of reach, on the desktop, in the top bar, in the first setup and on Power, instead of "No UPS" or online.
 
+A plain restart no longer says "Kiboto was updated". A page shows how the restart goes and opens Kiboto again by itself, or says when it takes long or did not start.
+
+Restart and Shut down wait while Kiboto OS installs updates or system software, and ask first when a backup or other work is still running.
+
+#### New
+
+Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

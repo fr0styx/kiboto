@@ -3,7 +3,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../toast.js', () => ({ showConfirmToast: vi.fn(), showToast: vi.fn() }));
 
 import { showConfirmToast } from '../toast.js';
-import { isStaleBuildError, offerReload, installStaleBuildGuard, _resetStaleBuildForTesting } from '../stale-build.js';
+import { reportOnline } from '../connection.js';
+import {
+  isStaleBuildError,
+  noteServerBuild,
+  offerReload,
+  installStaleBuildGuard,
+  partDidNotLoad,
+  _resetStaleBuildForTesting,
+} from '../stale-build.js';
 
 describe('page older than an update', () => {
   beforeEach(() => {
@@ -28,28 +36,80 @@ describe('page older than an update', () => {
     expect(win.location.reload).toHaveBeenCalled();
   });
 
-  it('listens for failed loads, not other rejections', async () => {
+  /** A page of build "old1" whose server answers `health` (null: not at all); its own script is there or not. */
+  const guarded = (health, scriptStatus = 200) => {
     const handlers = {};
     const win = {
       addEventListener: (type, fn) => {
         handlers[type] = fn;
       },
       location: { reload: vi.fn() },
+      document: { querySelector: () => ({ getAttribute: () => '/assets/index-1.js' }), querySelectorAll: () => [] },
+      fetch: vi.fn(async (_url, opts) => {
+        if (!health) throw new TypeError('Failed to fetch');
+        return opts?.method === 'HEAD' ? { status: scriptStatus } : { status: 200, json: async () => health };
+      }),
     };
+    noteServerBuild('old1', win);
     installStaleBuildGuard(win);
+    return { handlers, win };
+  };
+  const stale = () => ({
+    reason: new TypeError('Importing a module script failed.'),
+    preventDefault: vi.fn(),
+  });
+
+  it('listens for failed loads, not other rejections, and offers the version that answers now', async () => {
+    const { handlers } = guarded({ build: 'new2', version: '2.2.0' });
     const other = { reason: new Error('boom'), preventDefault: vi.fn() };
     handlers.unhandledrejection(other);
     expect(showConfirmToast).not.toHaveBeenCalled();
     expect(other.preventDefault).not.toHaveBeenCalled();
-    const stale = { reason: new TypeError('Importing a module script failed.'), preventDefault: vi.fn() };
-    handlers.unhandledrejection(stale);
-    expect(stale.preventDefault).toHaveBeenCalled();
+    const e = stale();
+    handlers.unhandledrejection(e);
+    expect(e.preventDefault).toHaveBeenCalled();
     await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(1));
     _resetStaleBuildForTesting();
+    noteServerBuild('old1');
     const pre = { preventDefault: vi.fn() };
     handlers['vite:preloadError'](pre);
     expect(pre.preventDefault).toHaveBeenCalled();
     await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(2));
+  });
+
+  it('a Kiboto that is only away is not an update: the connection line shows instead', async () => {
+    const { handlers, win } = guarded(null);
+    handlers.unhandledrejection(stale());
+    await vi.waitFor(() => expect(document.getElementById('kb-offline-banner')?.hidden).toBe(false));
+    expect(win.fetch).toHaveBeenCalled();
+    expect(showConfirmToast).not.toHaveBeenCalled();
+    reportOnline();
+  });
+
+  it('the same version answering again is not an update, but the click gets an answer', async () => {
+    const { win } = guarded({ build: 'old1', version: '2.2.0' });
+    expect(await partDidNotLoad(win)).toBe(false);
+    await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(1));
+    const [title, body, reload, , opts] = showConfirmToast.mock.calls[0];
+    expect(title).toBe('This part did not load');
+    expect(`${title} ${body}`).not.toMatch(/updated|version/i);
+    expect(opts.okText).toBe('Reload');
+    reload();
+    expect(win.location.reload).toHaveBeenCalled();
+    await partDidNotLoad(win); // once a minute, however many clicks fail
+    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+  });
+
+  it('a proxy that answers for Kiboto is not Kiboto', async () => {
+    expect(await partDidNotLoad(guarded({ status: 502 }, 404).win)).toBe(false);
+    expect(document.getElementById('kb-offline-banner')?.hidden).toBe(false);
+    expect(showConfirmToast).not.toHaveBeenCalled();
+    reportOnline();
+  });
+
+  it('without a build id, this page’s own script being gone says it', async () => {
+    expect(await partDidNotLoad(guarded({ build: '', version: '2.2.0' }, 200).win)).toBe(false);
+    expect(await partDidNotLoad(guarded({ build: '', version: '2.2.0' }, 404).win)).toBe(true);
   });
 });
 

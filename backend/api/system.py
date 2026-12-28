@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -88,6 +89,9 @@ def _daemon_status() -> dict:
     return daemon_status()
 
 
+# a new one at every start: an open page tells a Kiboto that restarted from one still running. It says
+# nothing about the machine (no time, no process number)
+RUN_ID = secrets.token_hex(4)
 HEALTH_STARTUP_GRACE_SECS = 60.0
 # the users database is opened at most every 5 minutes for the health probe while it is fine;
 # a failure is looked at again on every probe (PERF-30)
@@ -144,6 +148,7 @@ def health():
         "version": __version__,
         # the commit the image was built from: open pages compare it to notice an update
         "build": _settings.current("build_commit")[:12],
+        "run": RUN_ID,
         "image_variant": _image_variant(),
         "checks": checks,
         "daemons": {k: {"state": v["state"], "restarts": v["restarts"]} for k, v in _daemon_status().items()},
@@ -1080,19 +1085,85 @@ def _can_or_refuse(action: str) -> None:
 
 @router.get("/system/power-actions", dependencies=[Depends(require_scope("system:view"))])
 def get_power_actions() -> dict[str, Any]:
-    """Whether Restart and Shut down can work here, and why not (SET-31, Power stage 4)."""
-    from backend.services import host_power
+    """Whether Restart and Shut down can work here, and why not (SET-31, Power stage 4); how many
+    virtual machines run, which are closed first; and whether Kiboto alone can be restarted (Kiboto OS)."""
+    from backend.services import host_power, vm_qemu
 
-    return {"reboot": host_power.can("reboot"), "shutdown": host_power.can("shutdown")}
+    return {
+        "reboot": host_power.can("reboot"),
+        "shutdown": host_power.can("shutdown"),
+        "kiboto": {"ok": runtime.managed_host()},
+        "machines": len(vm_qemu.running_now()),
+    }
+
+
+class PowerIn(BaseModel):
+    anyway: bool = Field(default=False, description="Go on although work is still running (409 busy_jobs)")
+
+
+def _package_work_now(whole_machine: bool = True) -> bool:
+    """Kiboto OS: whether the machine is changing its own software now. Only an update of Kiboto itself
+    matters to a restart of Kiboto alone; Debian's package work runs on through that."""
+    from backend.services import host_basics, package_work
+
+    if not runtime.managed_host():
+        return False  # beside another system its packages are not Kiboto's to see
+    return package_work.update_at_work() or (whole_machine and bool(package_work.debian_at_work(host_basics.run)))
+
+
+def nothing_in_the_way(anyway: bool = False, whole_machine: bool = True) -> None:
+    """For a restart or shutdown a person asks for, before anything is stopped. Refused while packages are
+    being changed (409 package_work): turned off in the middle, the machine may come back without its
+    kernel or ZFS, so `anyway` does not help there. Refused while other work runs (409 busy_jobs), unless
+    `anyway`. The power schedule, the UPS and the heat guard never ask here: they must turn it off."""
+    from backend.errors import ApiError, said
+
+    if _package_work_now(whole_machine):
+        raise ApiError(
+            409,
+            "This machine is installing updates or system software. Stopped in the middle, it could come back "
+            "without its storage, so this has to wait. Try again in a few minutes.",
+            "package_work",
+            text=said("power_waits"),
+        )
+    busy = [] if anyway else busy_work()
+    if busy:
+        raise _busy_error(busy)
+
+
+@router.post("/system/restart-kiboto", dependencies=[Depends(require_scope("system:power"))])
+async def restart_only_kiboto(
+    request: Request,
+    req: PowerIn | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Kiboto OS: restarts Kiboto and not the machine. Apps, shared folders (except WebDAV, which Kiboto
+    serves itself) and machines in their own units run on. Refused while Kiboto is being updated (409
+    package_work) or while work is running (409 busy_jobs), the latter unless `anyway`; confirmed first (428), by name when a virtual machine would be closed and started again."""
+    from backend.errors import ApiError
+    from backend.services import host_basics, vm_qemu
+
+    if not runtime.managed_host():
+        raise ApiError(409, "Here the system Kiboto runs on restarts Kiboto, not Kiboto itself.", "power_not_here")
+    await asyncio.to_thread(nothing_in_the_way, bool(req and req.anyway), False)
+    closes = ", ".join(m["name"] for m in await asyncio.to_thread(vm_qemu.running_now) if not m["stays"])
+    confirm_or_raise(request, principal, "system.restart_kiboto_vms" if closes else "system.restart_kiboto", closes)
+    add_event("warning", "System", "Kiboto restart asked for by an authorized user", event_text("restart_kiboto"))
+    await asyncio.to_thread(machines_first, True, True)
+    if not await asyncio.to_thread(host_basics.restart_kiboto):
+        raise HTTPException(status_code=502, detail="Kiboto's restart did not start. The server log says why.")
+    return {"status": "ok", "restarting": True}
 
 
 @router.post(
     "/system/reboot",
     dependencies=[Depends(require_scope("system:power")), Depends(require_confirmation("system.reboot"))],
 )
-async def system_reboot():
-    """Trigger system reboot (requires system:power scope)."""
+async def system_reboot(req: PowerIn | None = None):
+    """Restart the machine (requires system:power scope). Refused while packages are being changed (409
+    package_work), and while work is running (409 busy_jobs) unless `anyway`."""
     await asyncio.to_thread(_can_or_refuse, "reboot")
+    await asyncio.to_thread(nothing_in_the_way, bool(req and req.anyway))
     add_event("warning", "System", "System reboot sequence initiated by authorized user", event_text("reboot"))
     await asyncio.to_thread(machines_first)
     success = await asyncio.to_thread(trigger_power_action, "reboot")
@@ -1105,9 +1176,10 @@ async def system_reboot():
     "/system/shutdown",
     dependencies=[Depends(require_scope("system:power")), Depends(require_confirmation("system.shutdown"))],
 )
-async def system_shutdown():
-    """Trigger system poweroff (requires system:power scope)."""
+async def system_shutdown(req: PowerIn | None = None):
+    """Turn the machine off (requires system:power scope). Refused as for a restart."""
     await asyncio.to_thread(_can_or_refuse, "shutdown")
+    await asyncio.to_thread(nothing_in_the_way, bool(req and req.anyway))
     add_event("warning", "System", "System shutdown sequence initiated by authorized user", event_text("shutdown"))
     # after a shutdown only "Start with this Kiboto" brings one back, and a machine saved as it was
     await asyncio.to_thread(machines_first, False, save=True)
