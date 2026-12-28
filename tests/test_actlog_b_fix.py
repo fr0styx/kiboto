@@ -244,10 +244,12 @@ def test_failed_sign_ins_that_cannot_be_read_are_said_once_and_old_ones_never_co
 
 
 def test_a_new_folder_made_under_a_temporary_name_is_one_mkdir():
-    tmp = f"{ROOT}/.::TMPNAME:D:25469%6591823122370224732:t2d"
-    assert smb_audit.change_of(smb_audit.parse([line("mkdirat", tmp)])[0], ROOT) is None
-    ev = smb_audit.parse([line("renameat", f"{tmp}|{ROOT}/t2d")])[0]
-    assert smb_audit.change_of(ev, ROOT) == {"action": "mkdir", "path": f"{ROOT}/t2d"}
+    # the folder's own name at the end, or a random one (the Samba container from 4.23.15 on)
+    for last in ("t2d", "1ddda4a1-c828-4910-8166-169039d3abf6"):
+        tmp = f"{ROOT}/.::TMPNAME:D:25469%6591823122370224732:{last}"
+        assert smb_audit.change_of(smb_audit.parse([line("mkdirat", tmp)])[0], ROOT) is None
+        ev = smb_audit.parse([line("renameat", f"{tmp}|{ROOT}/t2d")])[0]
+        assert smb_audit.change_of(ev, ROOT) == {"action": "mkdir", "path": f"{ROOT}/t2d"}
     assert recorded(trial("t2_new_folder.txt")) == [
         ("sam", "write", "~/t2.txt", "", ""),
         ("sam", "mkdir", "~/t2d", "", ""),

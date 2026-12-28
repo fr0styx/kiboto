@@ -478,4 +478,122 @@ describe('a split Terminal tab', () => {
     expect(win.querySelectorAll('[data-tm-box]')).toHaveLength(1);
     expect(win.querySelector('#tm-stage')?.classList.contains('is-split')).toBe(false);
   });
+
+  it('a press inside a pane moves nothing above it until it ends; a pane’s × takes no focus', async () => {
+    apiGet.mockImplementation(async (url) =>
+      url === '/api/terminal/sessions' ? { sessions: [] } : { ...TARGETS, keep_sessions: true }
+    );
+    const win = await openWithHost();
+    const stage = /** @type {HTMLElement} */ (win.querySelector('#tm-stage'));
+    const endBtn = () => win.querySelector('#tm-toolbar [data-tm-act="sess-end-tab"]');
+    const focused = () => stage.querySelector('.tm-pane-box.is-focused .tm-pane-name')?.textContent;
+    const press = (el, type, more = {}) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, ...more });
+      el?.dispatchEvent(e);
+      return e;
+    };
+    // the button that ends the session comes with the session, not with the next press
+    expect(endBtn()).toBeNull();
+    sockets[0].onmessage?.({ data: '{"type":"session","id":"abcdefghijkl","name":"Host 1"}' });
+    expect(endBtn()).toBeTruthy();
+
+    // beside it an app whose session has not said its name yet: no "End session" for that pane
+    keys(win, 'd', { ctrlKey: true, shiftKey: true });
+    apiPost.mockResolvedValueOnce({ permit: 'c-1' }).mockResolvedValueOnce({ ticket: 'w-2' });
+    click(win.querySelector('[data-tm-pick-key="app:abc123456789"]'));
+    await vi.waitFor(() => expect(sockets.length).toBe(2));
+    sockets[1].emitOpen();
+    expect(focused()).toBe('jellyfin');
+    expect(endBtn()).toBeNull();
+
+    // the press gives the pane the focus at once, the toolbar follows when the press ends
+    const host = stage.querySelector('[data-tm-box] .tm-pane');
+    press(host, 'pointerdown');
+    expect(focused()).toBe('Host 1');
+    host?.dispatchEvent(new FocusEvent('blur')); // the focus moves inside the page: the press goes on
+    await new Promise((done) => setTimeout(done, 5));
+    expect(endBtn()).toBeNull();
+    press(host, 'pointerup');
+    expect(endBtn()).toBeNull(); // the click of this press has not come yet
+    await vi.waitFor(() => expect(endBtn()).toBeTruthy());
+
+    // the × of the pane without the focus: the browser moves no focus there, and the other pane keeps it
+    const x = stage.querySelectorAll('[data-tm-pane-close]')[1];
+    press(x, 'pointerdown');
+    expect(press(x, 'mousedown').defaultPrevented).toBe(true);
+    expect(press(host, 'mousedown').defaultPrevented).toBe(false);
+    expect(focused()).toBe('Host 1');
+    click(x);
+    expect(stage.querySelectorAll('[data-tm-box]')).toHaveLength(1);
+    expect(stage.querySelector('[data-tm-box] .tm-pane')).toBe(host);
+  });
+
+  it('a window made narrow shows one of two panes side by side with the switcher, and both when wide again', async () => {
+    let sized = () => {};
+    const Real = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = /** @type {any} */ (
+      class {
+        constructor(cb) {
+          sized = cb;
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    try {
+      const win = await openWithHost();
+      let width = 1280;
+      Object.defineProperty(win, 'clientWidth', { configurable: true, get: () => width });
+      const resize = (to) => {
+        width = to;
+        sized();
+      };
+      const stage = /** @type {HTMLElement} */ (win.querySelector('#tm-stage'));
+      const sw = /** @type {HTMLElement} */ (win.querySelector('#tm-pane-switch'));
+      const shown = () => stage.querySelectorAll('[data-tm-box]:not([hidden])').length;
+      keys(win, 'd', { ctrlKey: true, shiftKey: true });
+      apiPost.mockResolvedValueOnce({ permit: 'c-1' }).mockResolvedValueOnce({ ticket: 'w-2' });
+      click(win.querySelector('[data-tm-pick-key="app:abc123456789"]'));
+      await vi.waitFor(() => expect(sockets.length).toBe(2));
+      sockets[1].emitOpen();
+      expect([shown(), sw.hidden]).toEqual([2, true]);
+
+      resize(720);
+      expect([shown(), sw.hidden]).toEqual([1, false]);
+      expect(stage.classList.contains('is-split')).toBe(false);
+      expect(sw.querySelector('[aria-selected="true"]')?.textContent).toContain('jellyfin');
+      click(sw.querySelector('[data-tm-pane-go]'));
+      expect(stage.querySelector('[data-tm-box]:not([hidden]) .tm-pane')).toBe(views[0].host);
+      // the Split menu stays, with "Close this pane"
+      click(win.querySelector('.tm-split-btn'));
+      expect(win.querySelector('[data-tm-act="close-pane"]')).toBeTruthy();
+      click(win.querySelector('.tm-split-btn'));
+
+      // minimized (no width) changes nothing; wide again: both panes, no buttons
+      resize(0);
+      expect(shown()).toBe(1);
+      views[1].refit.mockClear();
+      resize(721);
+      expect([shown(), sw.hidden]).toEqual([2, true]);
+      expect(views[1].refit).toHaveBeenCalled();
+
+      // a page that turns into a phone's by itself: the same, and no Split button
+      document.body.classList.add('phone-shell');
+      await vi.waitFor(() => expect([shown(), sw.hidden]).toEqual([1, false]));
+      expect(win.querySelector('.tm-split-btn')).toBeNull();
+      document.body.classList.remove('phone-shell');
+      await vi.waitFor(() => expect([shown(), sw.hidden]).toEqual([2, true]));
+
+      // panes only above each other keep the window's whole width: they stay
+      click(stage.querySelectorAll('[data-tm-pane-close]')[1]);
+      keys(win, 'e', { ctrlKey: true, shiftKey: true });
+      resize(500);
+      expect([shown(), sw.hidden]).toEqual([2, true]);
+      // one of them split to the right: side by side again
+      keys(win, 'd', { ctrlKey: true, shiftKey: true });
+      expect([shown(), sw.hidden, sw.querySelectorAll('[data-tm-pane-go]').length]).toEqual([1, false, 3]);
+    } finally {
+      globalThis.ResizeObserver = Real;
+    }
+  });
 });
