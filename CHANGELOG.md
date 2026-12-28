@@ -32,6 +32,10 @@ The drive picture never leaves out a drive that was put in a higher bay.
 
 Some server mainboards with D4U, D6U or D8U in their name were taken for a Zettlab and had their fans driven; Kiboto now only reads them until fan control is turned on.
 
+The desktop's UPS widget says "No UPS" when there is none, with the way to set one up, instead of ONLINE.
+
+A UPS that is set up and does not answer is said to be out of reach, on the desktop, in the top bar, in the first setup and on Power, instead of "No UPS" or online.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 
