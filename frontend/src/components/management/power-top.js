@@ -7,6 +7,7 @@ import { t } from '../../i18n.js';
 import { escapeHtml } from '../../utils.js';
 import { formatDateTime, formatTime } from '../../format.js';
 import { serverSaid } from '../../server-text.js';
+import { upsReading } from '../../ups-reading.js';
 
 const ICON = {
   none: '○',
@@ -82,7 +83,9 @@ export function powerSentence(s) {
             'pwr.s_unreadable_usb',
             'A UPS is plugged in by USB, but Kiboto may not open it. The container needs access to the USB device.'
           )
-        : t('pwr.s_unreadable', 'A UPS was found, but Kiboto cannot read it.');
+        : s.reason === 'unreachable'
+          ? t('upx.say_unreachable', 'Kiboto cannot reach your UPS. Check its cable or connection.')
+          : t('pwr.s_unreadable', 'A UPS was found, but Kiboto cannot read it.');
     case 'cut': {
       const since = s.since ? formatTime(new Date(s.since * 1000)) : '';
       const head = s.drill
@@ -237,7 +240,9 @@ export function stateFromReading(ups) {
   if (!ups) return { state: 'none' };
   if (ups.permission_error || ups.unreadable)
     return { state: 'unreadable', reason: ups.permission_error ? 'permission' : '' };
-  if (!ups.available) return { state: 'none' };
+  const read = upsReading(ups);
+  if (read === 'unreachable') return { state: 'unreadable', reason: 'unreachable' };
+  if (read === 'none' || read === 'unreadable') return { state: read };
   if (ups.on_battery) return { state: 'cut', numbers: { minutes: ups.time_left_min } };
   const words = String(ups.status || '')
     .toUpperCase()

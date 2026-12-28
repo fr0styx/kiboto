@@ -1131,13 +1131,14 @@ function renderMemoryComposition(s, memInfo, arc) {
   </div>`;
 }
 
-function renderCoolingHardwareCard(s) {
+export function renderCoolingHardwareCard(s) {
   const gpu = s.gpu && s.gpu.present ? s.gpu : null;
   const npu = s.npu && s.npu.present ? s.npu : null;
   const fans = Array.isArray(s.fans) ? s.fans.filter((f) => f != null && Number.isFinite(num(f, NaN))) : [];
   const fc = s.fan_control && typeof s.fan_control === 'object' ? s.fan_control : null;
   const hasFans = fans.length > 0 || Boolean(fc && fc.driver_mode && fc.driver_mode !== 'none');
-  const ups = s.ups && s.ups.available ? s.ups : null;
+  // found but not readable (no USB access): Settings says so; here it would read "Online"
+  const ups = s.ups?.available && !s.ups.permission_error && !s.ups.unreadable ? s.ups : null;
 
   if (!gpu && !npu && !hasFans && !ups) return '';
 
@@ -1234,7 +1235,9 @@ function renderCoolingHardwareCard(s) {
                 ${
                   ups.on_battery
                     ? statusPill('crit', t('mon.ups_on_battery', 'On battery'))
-                    : statusPill('ok', t('mon.ups_online', 'Online'))
+                    : ups.power_state === 'unknown'
+                      ? statusPill('asleep', t('upx.no_reading', 'No reading'))
+                      : statusPill('ok', t('mon.ups_online', 'Online'))
                 }
                 ${
                   ups.power_watts != null && Number.isFinite(num(ups.power_watts, NaN))

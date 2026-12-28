@@ -31,7 +31,7 @@ from backend.config import (
 )
 from backend.db import log_metrics
 from backend.fsutil import SETTINGS_RECHECK_SECS, read_json, read_json_cached
-from backend.hardware.chassis import ChassisEngine
+from backend.hardware.chassis import ChassisEngine, machine_names
 from backend.hardware.cpu import read_cpu_temp, read_cpu_util
 from backend.hardware.disks import kept_readings, poll_all_disks_smart, read_disk_temps_and_io
 from backend.hardware.docker_stats import docker_state, read_docker_containers
@@ -60,8 +60,6 @@ from backend.hardware.screen import (
     set_screen_brightness,
 )
 from backend.hardware.storage import (
-    detect_chassis_model,
-    get_chassis_friendly_name,
     get_current_layout,
     read_storage,
     read_uptime,
@@ -580,8 +578,7 @@ def _build_payload(
         "uptime": read_uptime(),
         "disks": disks,
         "drive_bays": drive_bays(),
-        "chassis": detect_chassis_model(),
-        "chassis_label": get_chassis_friendly_name(detect_chassis_model()),
+        **machine_names(),  # chassis, chassis_label, chassis_known
         "layout": get_current_layout(),
         "copy_status": Z_STATE.copy_status,
         "events": events_list,
