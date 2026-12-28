@@ -270,6 +270,10 @@ def _check_container_image_update(c: dict) -> dict[str, Any]:
     (update_holds: an admin's password, a database major-version jump)."""
     from backend.services import update_holds
 
+    try:
+        c = _by_its_name(c)
+    except RuntimeError:  # Docker did not answer: checked as it is listed
+        logger.info("[Docker Updates] The image name of %s was not read", (c.get("Names") or ["?"])[0])
     res = _check_image_of(c)
     if res.get("status") != "policy_off":
         update_holds.mark(res, c, str(res.get("tested_image") or c.get("Image") or ""))
@@ -286,6 +290,26 @@ def _update_info(res: dict[str, Any], container_labels: dict[str, Any]) -> dict[
 
     labels = {**container_labels, **(res.get("_labels") or {})}
     return update_info.build(res, labels)
+
+
+def _by_its_name(c: dict) -> dict[str, Any]:
+    """The container with its image's name again. Docker lists a container by the bare image id once
+    its tag points to another image: the new one was downloaded and the app still runs the old one (an
+    update cut off by the power, or another app with the same image updated). It passed for an image
+    made on this machine, and its update was never offered again. An image made here, or a container
+    started from an id, stays as it is."""
+    running = str(c.get("Image") or "")
+    if not running.startswith("sha256:"):
+        return c
+    st, info = _docker_request("GET", f"/containers/{c.get('Id')}/json", timeout=6.0)
+    name = str((info.get("Config") or {}).get("Image") or "") if st == 200 and isinstance(info, dict) else ""
+    if not name or name.startswith("sha256:"):
+        return c
+    for ref in (name, running):  # its tag now, or the old image: one of them came from a registry
+        st, image = _docker_request("GET", f"/images/{ref}/json", timeout=6.0)
+        if st == 200 and isinstance(image, dict) and image.get("RepoDigests"):
+            return {**c, "Image": name, "_runs": running}
+    return c
 
 
 def _check_image_of(c: dict) -> dict[str, Any]:
@@ -373,8 +397,8 @@ def _check_image_of(c: dict) -> dict[str, Any]:
         if remote_digest:
             res["remote_digest"] = remote_digest
 
-            # 2. Query local image details to check RepoDigests
-            st2, img_data = _docker_request("GET", f"/images/{img}/json", timeout=6.0)
+            # 2. Query local image details to check RepoDigests (of the image it runs: _by_its_name)
+            st2, img_data = _docker_request("GET", f"/images/{c.get('_runs') or img}/json", timeout=6.0)
             repo_digests = img_data.get("RepoDigests", []) if st2 == 200 and isinstance(img_data, dict) else []
             if st2 == 200 and isinstance(img_data, dict):  # its labels name its version and source
                 res["_labels"] = (img_data.get("Config") or {}).get("Labels") or {}
