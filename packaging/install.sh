@@ -1174,8 +1174,8 @@ uninstall() {
     rm -f /etc/grub.d/10_linux
     dpkg-divert --local --rename --remove /etc/grub.d/10_linux >/dev/null 2>&1 || true
   fi
-  rm -rf /etc/default/grub.d/91-kiboto-look.cfg /boot/grub/themes/kiboto /var/lib/kiboto-brand
-  rm -f /etc/systemd/system/getty@.service.d/kiboto-issue.conf
+  rm -rf /etc/default/grub.d/91-kiboto-look.cfg /etc/grub.d/00_a_kiboto /etc/grub.d/06_kiboto /boot/grub/themes/kiboto /var/lib/kiboto-brand
+  rm -f /etc/systemd/system/getty@.service.d/kiboto-issue.conf /etc/issue.d/00-kiboto.issue
   systemctl daemon-reload
   # the firewall's rules stay loaded after its unit stops
   nft delete table inet kiboto 2>/dev/null || true

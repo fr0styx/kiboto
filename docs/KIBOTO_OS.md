@@ -39,10 +39,10 @@ and a settings backup.
 | Memory | 4 GB or more | 8 GB or more for apps, virtual machines or local AI. ZFS uses free memory as a read cache and gives it back when apps need it. |
 | System disk | A disk of its own, 64 GB or more; an SSD is best | Only Debian, Kiboto and your apps' Docker images live there: a fresh install uses about 5 GB, and an image is not downloaded while less than 4 GB is free. It never holds your files, and setup never offers it as storage. |
 | Storage drives | SATA or NVMe drives on the board, or on a controller in HBA (IT) mode | ZFS, btrfs and ext4 want to see each drive as it is: a RAID card that hides the drives behind its own volumes is the wrong kind. USB drives are fine for backups; in a pool they are slow and can drop off, so they are not recommended there. |
-| Network | A wired Ethernet port Debian has a driver for | Wi-Fi is not set up by the installer or by Kiboto. VLANs, bonds, packet size, IPv6 and further routes are set under Network. |
+| Network | A wired Ethernet port Debian has a driver for | Wi-Fi is not set up by the installer or by Kiboto. VLANs, bonds, packet size, IPv6 and further routes are set under **Settings → Network**. |
 | Firmware | UEFI or the older BIOS mode, Secure Boot on or off | With Secure Boot on, ZFS is signed with a key of the machine's own, which the firmware learns once: at the restart after ZFS is added, at the machine's screen (see below). |
 | Security chip | Optional: a TPM 2.0 | With one, the key for the AI chats and search index is sealed to the machine; without one, to its system disk. |
-| Fans, front screen, light bar | Driven on the reference box only | Elsewhere Kiboto shows the temperatures and the fans stay with the firmware. |
+| Fans, front screen, light bar | Fans on boards whose fan chip Debian's drivers know; the screen and light bar on Zettlab machines | On any other PC the fans stay with the board, and Kiboto shows their speeds, until you turn fan control on under **Settings → Hardware & power → Cooling** and choose which fans cool the drives. When Kiboto stops, each fan gets the board's own settings back. |
 
 **Before you buy or wipe anything**, check the [hardware matrix](HARDWARE_MATRIX.md) for your
 model and release. For a local inventory draft on a Debian 13 live USB, run the following from
@@ -231,7 +231,8 @@ sessions and API tokens end, and the security log records the reset.
 - While a pool is missing, or an encrypted ZFS pool is locked, its empty folder under `/mnt/storage`
   cannot be written to, so nothing fills the system disk in its place.
 - Debian's own monthly ZFS scrub (`/etc/cron.d/zfsutils-linux`) is turned off on Kiboto's pools
-  (`org.debian:periodic-scrub=disable`): scrubs run when you choose them on the Protection page.
+  (`org.debian:periodic-scrub=disable`): scrubs run as set under **Settings → Storage**, on the
+  **Monthly health check** card.
 - `/etc/samba/smb.conf` is replaced by a line that points at Kiboto's own settings; the file Debian
   shipped is kept beside it as `smb.conf.debian`.
 - The key that encrypts the AI chats and search index is made at the first start and sealed to the
@@ -329,9 +330,9 @@ to Debian's security archive only, in `/etc/apt/apt.conf.d/52kiboto-security`), 
 Kiboto never restarts the machine for them; Updates says when a restart finishes one. A new kernel
 starts only once ZFS is built for it: until then a hook (`/etc/kernel/postinst.d/zzz-kiboto-zfs`)
 keeps GRUB on the kernel that runs now, and Updates says which kernel waits. The switch on the
-Updates card turns the automatic fixes off (the kernel is then held again); `KIBOTO_SECURITY_UPDATES=0`
-does the same where no choice was made on the card. Debian's point releases (fixes to Samba, systemd,
-firmware and the rest that are not security fixes) are counted on the Updates card: **Install them**
+Updates page turns the automatic fixes off (the kernel is then held again); `KIBOTO_SECURITY_UPDATES=0`
+does the same where no choice was made on the page. Debian's point releases (fixes to Samba, systemd,
+firmware and the rest that are not security fixes) are counted on the Updates page: **Install them**
 keeps a copy of the system first, leaves the held packages where they are, keeps configuration files
 you changed, and never restarts the machine. `apt` works as on any Debian too.
 
@@ -350,7 +351,11 @@ A machine installed from the USB image has a btrfs system disk. Before each Kibo
 before Debian's packages change (at most one copy every 12 hours), Kiboto keeps a copy of the system.
 The five newest copies stay, and the newest one made before a Kiboto update is always among them.
 To use one, choose **Kiboto: start from before an update** in the menu shown when the machine starts,
-then a copy: that start uses the copy, and the next ordinary start is the current system again.
+then a copy: that start uses the copy, and the next ordinary start is the current system again. The
+menu waits five seconds. The very first start after an install shows none: to open it there, press
+**F4** repeatedly from the moment the machine starts. **Esc** works too, but only once, right after the
+maker's own logo is gone: before that, many machines open their own settings with it, and a second
+press can leave the menu for a command line (`grub>`; switch the machine off and on again).
 **Settings → System → Start from before an update** lists them, and **Start from this copy once**
 there chooses one for the next start without the menu: restart the machine when you are ready (Kiboto
 never restarts it), and the start after that is the current system again. What you change while the
@@ -400,8 +405,8 @@ the machine's), and a failing one that still reads can be copied to a spare firs
 
 ## Locking encrypted pools to Secure Boot (PCR 7)
 
-Encrypted ZFS pools can unlock by themselves at start with the machine's TPM 2.0 chip. Under
-**Storage → Pool encryption** you can also lock that to Secure Boot (**Strict Secure Boot lock, PCR
+Encrypted ZFS pools can unlock by themselves at start with the machine's TPM 2.0 chip. With the
+**Encryption** button on the pool's card (Settings → Storage → Drives and pools) you can also lock that to Secure Boot (**Strict Secure Boot lock, PCR
 7**) once your 120-bit recovery key is kept somewhere safe. PCR 7 measures the Secure Boot settings
 and keys, so a change to them (Secure Boot turned off, new keys, an updated list of refused
 signatures) stops the automatic unlock: type the recovery key once, and the pool is sealed again.

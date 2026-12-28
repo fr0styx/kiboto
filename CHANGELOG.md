@@ -28,6 +28,8 @@ Kiboto OS starts Kiboto sooner after a restart, an update or going back: its cod
 
 With two Kibotos at home, kiboto.local now belongs to the one that is named so. One that had to answer at kiboto-2.local because of the other gets its own name back once it is free, and still answers at kiboto-2.local.
 
+Kiboto OS: the first start after an install no longer waits at the boot menu (F4 or Esc still opens it).
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -69,6 +71,14 @@ The first setup stays open after the new password is set; at times the sign-in p
 Kiboto's own HTTPS certificate also covers the address it has while another device uses its name, such as kiboto-2.local.
 
 Making a storage pool starts on a layout the free drives can make: single for one drive, said to have no second copy, and with ZFS a mirror for two or three. Cancel and Make the pool stay in sight while the rest of the dialog scrolls.
+
+Kiboto OS: no black box over the boot menu on the way to the start screen, and fewer stripes on a virtual machine.
+
+Kiboto OS: a copy under "start from before an update" starts at once, without a ten-second stop on an error line.
+
+Kiboto OS: the machine's own screen names the right pages in Settings, and the first start says how long it takes.
+
+Kiboto OS: a start from a copy kept before an update shows the start screen and Kiboto's colours like every other start, and the notice about it fits its box.
 
 #### New
 

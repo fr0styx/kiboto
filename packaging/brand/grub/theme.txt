@@ -1,11 +1,21 @@
 # Kiboto's boot menu on an installed machine (packaging/brand/apply.sh puts it in /boot/grub/themes/kiboto).
 # Text uses the font GRUB has built in: with Secure Boot on, GRUB loads no other font file.
 desktop-color: "#0d2e2b"
+# the same colour as a picture: without one, GRUB stops at every entry of a second menu ("start from
+# before an update", "Advanced options") for ten seconds with "null src bitmap"
+desktop-image: "kiboto-ground.png"
 title-text: ""
 message-font: "Unifont Regular 16"
 message-color: "#e6efef"
 message-bg-color: "#0d2e2b"
 terminal-font: "Unifont Regular 16"
+# GRUB's text window (it opens when an entry starts, and for the command line) is the whole screen on
+# the menu's own ground: no box over the menu
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
 
 + image {
   left = 7%

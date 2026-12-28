@@ -61,7 +61,7 @@ def test_the_code_box_while_the_first_sign_in_waits(tmp_path):
     assert len(box) == 7 and len({len(line) for line in box}) == 1  # one width, borders that meet
     assert len(text.split("\n")) <= 31  # with the prompt, 33 rows: a 1280 x 800 screen keeps the mark
     assert not [line for line in box if "\\" in line]  # agetty would put the address in and push the border out
-    assert "no pool yet" in plain and "off   turn it on in Kiboto" in plain
+    assert "no pool yet" in plain and "off   turn it on in Settings" in plain
 
 
 def test_a_start_from_a_copy_says_so(tmp_path):
@@ -69,6 +69,9 @@ def test_a_start_from_a_copy_says_so(tmp_path):
     copy = {"name": "@kiboto-pre-2.1.1-x", "before": "2.1.1 (93e69b8)", "made_at": 1764471600.0}
     plain = cs._ESCAPES.sub("", cs.render(run=run, pools=[], copy=copy, data_dir=str(tmp_path)))
     assert "This start is from the copy made before Kiboto 2.1.1 (93e69b8)" in plain
+    box = [line for line in plain.split("\n") if line.startswith(("┌", "│", "└"))]
+    assert len(box) == 5 and {len(line) for line in box} == {cs.WIDTH}  # the date once pushed the border out
+    assert " 2025, " in box[2] and "The system and settings are as they were then." in box[2]
     assert "Restart to return to the current system." in plain
 
 
@@ -172,3 +175,38 @@ def test_the_scheduler_keeps_it_current_every_quarter_hour(monkeypatch):
 def test_an_unreadable_banner_is_written_anew(tmp_path):
     assert cs._read(str(tmp_path / "none")) is None
     assert cs._read(str(tmp_path)) is None  # a folder where the file should be: read as none
+
+
+def test_the_files_kiboto_writes_name_the_pages_settings_has(tmp_path):
+    """The SSH settings file sent people to "Network, This machine" too, and so did the network files."""
+    from backend.services import host_basics
+
+    shown = _settings_words()
+    place = re.search(r"in Kiboto: Settings, (.+)\.$", host_basics.SIGN_IN_TEXT, re.M)
+    assert place and all(part in shown for part in place.group(1).split(", "))
+    managed = _text(os.path.join(os.path.dirname(__file__), "..", "backend", "hardware", "net", "managed.py"))
+    assert managed.count("(Settings, Network)") == 3 and "Network, This machine" not in managed
+    assert "Network" in shown
+
+
+def _settings_words():
+    """The names of the groups and pages Settings has today."""
+    root = os.path.join(os.path.dirname(__file__), "..", "frontend", "src")
+    words = dict(re.findall(r'^  "([^"]+)": "([^"]*)"', _text(os.path.join(root, "locales", "en.js")), re.M))
+    html = _text(os.path.join(root, "windows", "management-window.html"))
+    return {words.get(key, "") for key in re.findall(r'data-i18n="([^"]+)"', html)}
+
+
+def test_the_pages_the_screen_names_are_the_ones_settings_has(tmp_path):
+    """The screen sent people to pages that had moved ("Network, This machine"): each place it names
+    is the label of a group and a page in Settings today."""
+    shown = _settings_words()
+    note = {"checked_at": time.time(), "update_available": True, "latest": "v9.9.9"}
+    (tmp_path / cs.UPDATES_NOTE).write_text(json.dumps(note))
+    run, _ = _run({"systemctl": (3, "inactive\n", "")})
+    text = cs._ESCAPES.sub("", cs.render(run=run, pools=[], data_dir=str(tmp_path)))
+    named = re.findall(r"  .*\b(Settings, .+)$", text, re.M)
+    assert sorted(named) == ["Settings, Security, Remote shell (SSH)", "Settings, Storage", "Settings, System, Updates"]
+    for place in named:
+        assert all(part in shown for part in place.split(", ")), place
+    assert max(len(line) for line in text.splitlines()) <= 80

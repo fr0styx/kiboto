@@ -10,7 +10,7 @@ ImageDir=/usr/share/plymouth/themes/kiboto
 HorizontalAlignment=.5
 VerticalAlignment=.38
 WatermarkHorizontalAlignment=.5
-WatermarkVerticalAlignment=.56
+WatermarkVerticalAlignment=.575
 TitleHorizontalAlignment=.5
 TitleVerticalAlignment=.70
 DialogHorizontalAlignment=.5
@@ -45,6 +45,6 @@ SubTitle=Do not turn off the machine
 
 [system-upgrade]
 Title=Setting up Kiboto
-SubTitle=About ten minutes. The sign-in address appears on this screen when it is done.
+SubTitle=This takes a few minutes. The sign-in address appears on this screen when it is done.
 UseProgressBar=true
 ProgressBarShowPercentComplete=false

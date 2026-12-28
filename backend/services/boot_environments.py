@@ -43,20 +43,31 @@ GRUB_DEFAULT_FILE = "/etc/default/grub"
 
 
 def _kernel_cmdline(default_grub: str | None = None) -> str:
+    """The usual start's own words for the kernel (falling back to "quiet"), so a copy starts like the
+    main system: GRUB_CMDLINE_LINUX_DEFAULT from /etc/default/grub, then from the files in grub.d,
+    where the splash and the console's colours are (91-kiboto-look.cfg). Each may add to the one before."""
     default_grub = default_grub or GRUB_DEFAULT_FILE
-    """Reads GRUB_CMDLINE_LINUX_DEFAULT (falling back to 'quiet') so boot env entries preserve IOMMU/console flags."""
-    try:
-        with open(default_grub, encoding="utf-8") as f:
-            for line in f:
-                s = line.strip()
-                if s.startswith("GRUB_CMDLINE_LINUX_DEFAULT="):
-                    val = s.split("=", 1)[1].strip().strip('"').strip("'")
-                    cleaned = " ".join(val.split())
-                    if cleaned and not any(c in cleaned for c in ("\n", "\r", ";", "`", "$")):
-                        return cleaned
-    except OSError:
-        logger.debug("boot_environments: could not read %s", default_grub, exc_info=True)
-    return "quiet"
+    words = ""
+    for path in [default_grub, *sorted(glob.glob(glob.escape(default_grub) + ".d/*.cfg"))]:
+        try:
+            with open(path, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        except (OSError, UnicodeDecodeError):
+            logger.debug("boot_environments: could not read %s", path, exc_info=True)
+            continue
+        for line in lines:
+            s = line.strip()
+            if not s.startswith("GRUB_CMDLINE_LINUX_DEFAULT="):
+                continue
+            val = re.sub(
+                r"\$(GRUB_CMDLINE_LINUX_DEFAULT\b|\{GRUB_CMDLINE_LINUX_DEFAULT\})",
+                lambda _: words,  # noqa: B023  used at once
+                s.split("=", 1)[1].strip().strip('"').strip("'"),
+            )
+            cleaned = " ".join(val.split())
+            if cleaned and not any(c in cleaned for c in (";", "`", "$")):
+                words = cleaned
+    return words or "quiet"
 
 
 def with_iommu_flags(kargs: str) -> str:
