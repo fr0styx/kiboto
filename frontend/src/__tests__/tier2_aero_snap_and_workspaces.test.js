@@ -327,9 +327,11 @@ describe('Tier 2: Aero Snap 2.0, Single Desktop Invariant, Spotlight Actions & M
           link_speed_mbps: 10000, // 10 Gbps
         },
         ups: {
-          battery_charge: 98,
-          load_wattage: 54,
-          runtime_seconds: 3600,
+          available: true,
+          battery_charge_pct: 98,
+          power_watts: 54,
+          time_left_min: 60,
+          on_battery: false,
           status: 'OL',
         },
       };

@@ -4223,6 +4223,8 @@ class GetUpsTelemetryResponse(_Doc):
     protocol: str | None = None
     status: str | None = None
     time_left_min: float | None = None
+    unreachable: bool | None = None
+    unreadable: bool | None = None
 
 
 class GetUpsConfigurationResponse(_Doc):
