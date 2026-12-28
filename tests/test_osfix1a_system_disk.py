@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from backend.hardware import hal
+from backend.hardware import hal, pal_storage
 
 GB = 1_000_000_000
 
@@ -57,6 +57,7 @@ def drives(monkeypatch):
 
     yield set_
     hal.DiskDiscoveryHAL.clear_cache()
+    pal_storage.invalidate_storage_cache()  # the pools listed with these made-up drives
 
 
 @pytest.mark.parametrize("disk", [BTRFS, CRYPT, NO_BOOT_PART], ids=["btrfs folders", "encrypted LVM", "encrypted"])
@@ -76,6 +77,10 @@ def test_the_drive_under_a_container_is_not_its_system_disk(drives):
 
 
 def test_the_pool_dialog_is_offered_only_the_empty_drive(drives, client, auth_headers, monkeypatch):
+    # Kiboto OS's own storage, not one an earlier test in this process left behind: those for other
+    # systems count every drive to their one pool
+    monkeypatch.setattr(pal_storage, "_CACHED_ADAPTER", pal_storage.GenericLinuxStorageAdapter())
+    pal_storage.invalidate_storage_cache()
     drives(BTRFS, EMPTY)
     said = client.get("/api/storage/overview", headers=auth_headers).json()
     assert [d["dev"] for d in said["unassigned_disks"]] == ["vdb"]
