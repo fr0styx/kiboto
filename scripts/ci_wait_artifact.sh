@@ -5,7 +5,8 @@
 #
 # Lets a job do its own setup while another one still builds what it needs, instead of starting only
 # after it. Fails as soon as that job ends without the artifact (failed, cancelled or skipped), and
-# after KB_WAIT_MINUTES (default 15). Needs gh, GH_TOKEN with actions: read, GITHUB_REPOSITORY and
+# after KB_WAIT_MINUTES (default 15). While that job still waits for a free runner the time does not
+# count: with many pull requests at once that alone took 15 minutes. The step's job has a limit of its own. Needs gh, GH_TOKEN with actions: read, GITHUB_REPOSITORY and
 # GITHUB_RUN_ID (set in Actions). It asks every KB_WAIT_STEP seconds (default 10): a repository's
 # workflows share 1,000 API calls an hour. When time runs out it says what GitHub last answered.
 set -eu
@@ -32,6 +33,7 @@ while ! shared; do
         echo "::error title=$JOB::ended ($state) without sharing $NAME"
         exit 1
         ;;
+      queued* | waiting* | pending*) END=$(($(date +%s) + ${KB_WAIT_MINUTES:-15} * 60)) ;;
     esac
   fi
   if [ "$(date +%s)" -ge "$END" ]; then
