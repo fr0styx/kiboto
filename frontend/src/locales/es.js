@@ -10942,6 +10942,7 @@ export default {
   "srv.vmci_role_bad": "Elige uno de los roles y lenguajes ofrecidos.",
   "srv.vmci_url_bad": "La dirección del servidor k3s es como https://192.0.2.10:6443.",
   "srv.vm_no_boot_media": "Los discos virtuales están vacíos. Antes de iniciar, conecta una ISO de instalación o un disco con un sistema operativo.",
+  "srv.vm_setup_disc_missing": "Falta su disco de configuración en {path}, así que se iniciaría sin el usuario ni los ajustes elegidos para ella. Nunca se ha ejecutado. Si el almacenamiento donde está no está disponible, vuelve a conectarlo; si no, elimina la máquina y créala de nuevo.",
   "srv.vmx_still_copying": "Sus discos aún se están copiando. Podrá iniciarse cuando termine la tarea.",
   "srv.vmx_still_stopping": "La máquina aún se está deteniendo de su última ejecución. Iníciala de nuevo en unos segundos.",
   "srv.vmx_must_be_off": "Apaga primero la máquina: sus discos no deben cambiar mientras se copian.",
