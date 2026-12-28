@@ -199,6 +199,10 @@ Every agent (Claude, Codex, Gemini/Antigravity, people) works the same way:
   test jobs, and administrators bypass it only by merging a pull request. So every agent ships through a pull
   request, never a direct push. Renaming a CI job that is a required check means updating the ruleset in the same
   change.
+- **One pull request per topic, and the owner reviews it before it is merged.** Never mix topics in one pull
+  request. When its checks are green it waits: do not merge it, and do not turn on auto-merge, until the owner
+  has said yes to that pull request. A yes covers the version that was reviewed: if anything but an update from
+  `main` changes after it, ask again. Every commit on `main` installs itself on machines that follow Edge.
 - **Channels follow `main`, not branches** (no long-lived development branch): every commit on `main` is Edge,
   `main` once the nightly Kiboto OS checks passed is Preview (the git tag `preview` and `:preview`, moved only by
   `.github/workflows/os-nightly.yml`), and version tags are Stable.
