@@ -478,4 +478,53 @@ describe('a split Terminal tab', () => {
     expect(win.querySelectorAll('[data-tm-box]')).toHaveLength(1);
     expect(win.querySelector('#tm-stage')?.classList.contains('is-split')).toBe(false);
   });
+
+  it('a press inside a pane moves nothing above it until it ends; a pane’s × takes no focus', async () => {
+    apiGet.mockImplementation(async (url) =>
+      url === '/api/terminal/sessions' ? { sessions: [] } : { ...TARGETS, keep_sessions: true }
+    );
+    const win = await openWithHost();
+    const stage = /** @type {HTMLElement} */ (win.querySelector('#tm-stage'));
+    const endBtn = () => win.querySelector('#tm-toolbar [data-tm-act="sess-end-tab"]');
+    const focused = () => stage.querySelector('.tm-pane-box.is-focused .tm-pane-name')?.textContent;
+    const press = (el, type, more = {}) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, ...more });
+      el?.dispatchEvent(e);
+      return e;
+    };
+    // the button that ends the session comes with the session, not with the next press
+    expect(endBtn()).toBeNull();
+    sockets[0].onmessage?.({ data: '{"type":"session","id":"abcdefghijkl","name":"Host 1"}' });
+    expect(endBtn()).toBeTruthy();
+
+    // beside it an app whose session has not said its name yet: no "End session" for that pane
+    keys(win, 'd', { ctrlKey: true, shiftKey: true });
+    apiPost.mockResolvedValueOnce({ permit: 'c-1' }).mockResolvedValueOnce({ ticket: 'w-2' });
+    click(win.querySelector('[data-tm-pick-key="app:abc123456789"]'));
+    await vi.waitFor(() => expect(sockets.length).toBe(2));
+    sockets[1].emitOpen();
+    expect(focused()).toBe('jellyfin');
+    expect(endBtn()).toBeNull();
+
+    // the press gives the pane the focus at once, the toolbar follows when the press ends
+    const host = stage.querySelector('[data-tm-box] .tm-pane');
+    press(host, 'pointerdown');
+    expect(focused()).toBe('Host 1');
+    host?.dispatchEvent(new FocusEvent('blur')); // the focus moves inside the page: the press goes on
+    await new Promise((done) => setTimeout(done, 5));
+    expect(endBtn()).toBeNull();
+    press(host, 'pointerup');
+    expect(endBtn()).toBeNull(); // the click of this press has not come yet
+    await vi.waitFor(() => expect(endBtn()).toBeTruthy());
+
+    // the × of the pane without the focus: the browser moves no focus there, and the other pane keeps it
+    const x = stage.querySelectorAll('[data-tm-pane-close]')[1];
+    press(x, 'pointerdown');
+    expect(press(x, 'mousedown').defaultPrevented).toBe(true);
+    expect(press(host, 'mousedown').defaultPrevented).toBe(false);
+    expect(focused()).toBe('Host 1');
+    click(x);
+    expect(stage.querySelectorAll('[data-tm-box]')).toHaveLength(1);
+    expect(stage.querySelector('[data-tm-box] .tm-pane')).toBe(host);
+  });
 });
