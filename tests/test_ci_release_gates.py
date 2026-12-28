@@ -364,6 +364,16 @@ def test_waiting_for_the_built_frontend(tmp_path):
     assert code == 1 and "did not share frontend-static in 0 minutes. HTTP 403: rate limit" in said
 
 
+def test_the_wait_does_not_count_while_the_build_is_queued():
+    """28 Dec 2026: with eleven pull requests at once the build waited 15 minutes for a free runner,
+    and the browser tests that waited for it failed."""
+    root = os.path.dirname(os.path.dirname(__file__))
+    with open(os.path.join(root, "scripts", "ci_wait_artifact.sh"), encoding="utf-8") as f:
+        script = f.read()
+    moved = "queued* | waiting* | pending*) END=$(($(date +%s) + ${KB_WAIT_MINUTES:-15} * 60)) ;;"
+    assert moved in script and script.index('case "$state" in') < script.index(moved) < script.index('-ge "$END"')
+
+
 def test_a_download_that_hangs_is_tried_again():
     """git reads these two itself; without them one silent connection held a whole run for minutes."""
     with open(CI, encoding="utf-8") as f:
@@ -879,3 +889,45 @@ def test_a_browser_test_lane_that_hangs_is_stopped_and_one_that_ends_gives_its_c
     assert hung.poll() is not None
     done = subprocess.Popen([sys.executable, "-c", "raise SystemExit(3)"])  # noqa: S603
     assert e2e_lanes.ended(done, time.monotonic() + 30) == 3
+
+
+def test_only_a_wait_that_ran_out_is_tried_again_by_itself():
+    from scripts import e2e_lanes
+
+    wait = "playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 6000ms exceeded."
+    slow = f"FAILED tests/test_e2e_a.py::test_x[dark] - {wait}\n"
+    wrong = "FAILED tests/test_e2e_b.py::test_y - AssertionError: light: frames differ after a TimeoutError\n"
+    assert e2e_lanes.out_of_time(f"noise\n{slow}= 1 failed, 4 passed =\n") == ["tests/test_e2e_a.py::test_x[dark]"]
+    assert e2e_lanes.out_of_time(wrong) == e2e_lanes.out_of_time(slow + wrong) == []  # it found something
+    assert e2e_lanes.out_of_time(slow + f"ERROR tests/test_e2e_c.py::test_z - {wait}\n") == []  # its set-up broke
+    assert e2e_lanes.out_of_time("FAILED tests/test_e2e_b.py::test_y\n") == []  # no reason given
+    assert e2e_lanes.out_of_time(slow * 3) == [] and e2e_lanes.out_of_time("5 passed") == []
+
+
+def test_a_lane_passes_only_when_its_slow_test_passes_by_itself(tmp_path, monkeypatch, capsys):
+    import subprocess
+    import sys
+
+    from scripts import e2e_lanes
+
+    ran, exits = [], [0, 1]
+
+    def start(self, cmd, log):
+        ran.append(cmd)
+        log.write_text("the second log")
+        return subprocess.Popen([sys.executable, "-c", f"raise SystemExit({exits.pop(0)})"])
+
+    for passed in (True, False):
+        lane = object.__new__(e2e_lanes.Lane)
+        lane.name, lane.dir, lane.log, lane.env = "1/12", tmp_path, tmp_path / "tests.log", {"KIBOTO_E2E_LANE": "1/12"}
+        lane.log.write_text("FAILED tests/test_e2e_a.py::test_x - playwright._impl._errors.TimeoutError: Timeout\n")
+        lane.server = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        monkeypatch.setattr(e2e_lanes.Lane, "_start", start)
+        try:
+            assert lane.alone() is passed
+        finally:
+            lane.server.kill()
+            lane.server.wait(10)
+        assert "tests/test_e2e_a.py::test_x" in ran[-1] and "KIBOTO_E2E_LANE" not in lane.env
+        assert ("::warning title=Slow browser test::" in capsys.readouterr().out) is passed
+        assert lane.alone() is False  # its server is gone

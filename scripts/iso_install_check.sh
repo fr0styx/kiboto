@@ -93,6 +93,10 @@ fi
 
 say() { printf '%s\n' "$*"; }
 stage() { printf '\n== %s (%s s)\n' "$*" "$(( $(date +%s) - T0 ))"; }
+# The times for the table at the end (ADR 0027): each part's seconds, measured here
+PHASES=$WORK/phases.md
+since() { echo "$(( $(date +%s) - $1 ))"; }
+took() { printf '| %s | %s s |\n' "$1" "$2" >> "$PHASES"; }
 # a first-sign-in code may be in what the machine prints: it is never shown
 hide() { sed 's/[A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}/(code not shown)/g'; }
 end() {
@@ -108,6 +112,7 @@ end() {
 }
 trap end EXIT
 T0=$(date +%s)
+rm -f "$PHASES"
 [ -e /dev/kvm ] || { say "This machine has no /dev/kvm: a virtual machine cannot be started here."; exit 1; }
 
 stage "The install image, built as a release builds it, with this run's answers"
@@ -276,8 +281,10 @@ TYPE
   ) </dev/null >/dev/null 2>&1 &
 }
 
+took "The install image, built" "$(since "$T0")"
 if [ "$UEFI" = 1 ]; then docker run --rm -v "$WORK":/vm --entrypoint cp "$IMAGE" /usr/share/OVMF/OVMF_VARS_4M.fd /vm/vars.fd; fi
 stage "Debian's installer, with no questions"
+T1=$(date +%s)
 docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" create -q -f qcow2 /vm/disk.qcow2 24G
 vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
 i=0
@@ -293,11 +300,13 @@ done
 grep -q "Installation complete\|Requesting system reboot\|reboot: Restarting system" "$WORK/install.log" \
   || { say "FAILED: the installer stopped before it finished. Its screen said last:"; installer_log; exit 1; }
 say "  installed in $(( $(date +%s) - T0 )) s"
+took "**Debian's installer, to its restart**" "$(since "$T1")"
 
 # without the network from here on (KB_ISO_OFFLINE): the container has none, so nothing the machine
 # sends gets beyond QEMU's own router and name server; SSH comes in through the relay
 if [ "$OFFLINE_RUN" = 1 ]; then VM_NET="--network none"; fi
 stage "The machine starts from its disk and installs Kiboto$( [ "$OFFLINE_RUN" = 1 ] && echo ", without the network" )"
+T1=$(date +%s)
 vm "-serial file:/vm/console.log -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:22 -device virtio-net-pci,netdev=n0"
 unlock
 i=0
@@ -310,23 +319,25 @@ done
 i=0
 until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -q '"status": *"ok"'; do
   i=$((i + 1))
-  if [ "$i" -gt 480 ]; then  # forty minutes
+  if [ "$i" -gt 2400 ]; then  # forty minutes
     say "FAILED: Kiboto did not answer within forty minutes of the first start. What the machine logged:"
     $SSH "journalctl -u kiboto-firstboot -u kiboto -u kiboto-door -n 40 --no-pager | cut -c1-220" | hide || true
     install_said
     exit 1
   fi
-  sleep 5
+  sleep 1  # often: the moment the page first answers is one of the times below
 done
+took "**First start, to the page's first answer**" "$(since "$T1")"
 
 # /api/health answers before the first start has finished: the network still moves to networkd
 # after it. What is checked below is the machine once that setup is over.
 i=0
 until [ "$($SSH 'systemctl show -p ActiveState --value kiboto-firstboot' 2>/dev/null)" = inactive ]; do
   i=$((i + 1))
-  [ "$i" -gt 120 ] && { say "FAILED: the first start's setup was still running ten minutes after Kiboto answered."; exit 1; }
-  sleep 5
+  [ "$i" -gt 300 ] && { say "FAILED: the first start's setup was still running ten minutes after Kiboto answered."; exit 1; }
+  sleep 2
 done
+took "**First start, to setup finished**" "$(since "$T1")"
 
 check() {
   what=$1; shift
@@ -382,6 +393,11 @@ if [ "$POOL" = 1 ]; then
     check "Debian's packages for Kiboto came from the stick (path: stick)" "grep -q 'packages: [1-9][0-9]* from the install medium' /var/log/kiboto-install.log"
   fi
 fi
+# Kiboto's code is prepared when it is put in place, so no start does it again (prepared_code.py); a
+# release from before that has no such file
+if $SSH "test -f /opt/kiboto/current/backend/services/prepared_code.py" 2>/dev/null; then
+  check "Kiboto's code was prepared when it was put in place" "cd /opt/kiboto/current && test -f backend/__pycache__/.prepared && test -f venv/.prepared && test \$(find backend -name '*.pyc' | wc -l) -ge \$(find backend -name '*.py' | wc -l)"
+fi
 check "update-initramfs is Debian's again and builds on its own" "grep -qx update_initramfs=yes /etc/initramfs-tools/update-initramfs.conf && test ! -e /etc/kiboto/initramfs-later && test ! -e /usr/sbin/update-initramfs.kiboto-real && ! grep -q kiboto /usr/sbin/update-initramfs"
 
 if [ "$DISK" = luks ]; then
@@ -392,6 +408,10 @@ fi
 # on networkd alone. A broken .network or .link file cut every install-image machine off there.
 stage "The same after a restart"
 boot_before=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null || true)
+# where the time went, from the machine's own logs, read before it restarts
+$SSH "cat /var/log/installer/syslog" 2>/dev/null | grep -v passw > "$WORK/installer-syslog.log" || true
+$SSH "journalctl -u kiboto-firstboot -b -o short-unix --no-pager" 2>/dev/null | hide > "$WORK/firstboot.log" || true
+T1=$(date +%s)
 $SSH "systemctl reboot" >/dev/null 2>&1 || true
 ssh_close
 unlock "$boot_before"
@@ -414,6 +434,7 @@ until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -
   fi
   sleep 2
 done
+took "**A restart, to the page's first answer**" "$(since "$T1")"
 check "after a restart: Kiboto and its root service are running" "systemctl is-active -q kiboto kiboto-door"
 check "after a restart: systemd-networkd manages the network port" "iface=\$(ip -4 route show default | sed -n \"s/.* dev \\([^ ]*\\).*/\\1/p\" | head -1); networkctl list --no-legend \"\$iface\" | grep -q configured"
 check "after a restart: no service of the machine has failed" "test -z \"\$(systemctl --failed --no-legend --plain)\" || { systemctl --failed --no-legend --plain; false; }"
@@ -445,6 +466,12 @@ if [ "${KB_ISO_COPIES:-0}" = 1 ]; then
   again || true
   check "the start after that is the usual system again, with Kiboto healthy" "test \"\$(findmnt -no FSROOT /)\" = /@rootfs && test -e /root/after-the-copy && curl -fs -m 10 http://127.0.0.1:8082/api/health | grep -q '\"status\": *\"ok\"'"
 fi
+
+stage "Where the time went"
+printf '\n| Part | Time |\n|---|---|\n'
+cat "$PHASES"
+sh "$HERE/scripts/install_phases.sh" "$WORK/installer-syslog.log" "$WORK/firstboot.log" \
+  || say "(the machine's own logs could not be read for the parts)"
 
 stage "Result"
 if [ "$failed" != 0 ]; then

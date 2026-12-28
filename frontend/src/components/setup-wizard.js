@@ -15,6 +15,7 @@ import { zoneCatalog } from '../time-zones.js';
 import { currentLocale } from '../format.js';
 import { getLanguage, loadTexts, t } from '../i18n.js';
 import { announceA11y } from '../a11y.js';
+import { upsReading } from '../ups-reading.js';
 
 await loadTexts('setup');
 
@@ -880,6 +881,7 @@ export function openSetupWizard(stats = null, forced = false) {
     const hwLeds = document.getElementById('setup-hw-leds');
     if (hwModel) {
       const friendlyName =
+        (currentStats.chassis_known === false && t('sysu.chassis_diy', 'Your own PC (no known model)')) ||
         currentStats.chassis_label ||
         (currentStats.chassis === 'd4'
           ? 'Zettlab D4 (4-Bay)'
@@ -942,17 +944,28 @@ export function openSetupWizard(stats = null, forced = false) {
     const upsText = document.getElementById('setup-ups-text');
     if (upsBadge && upsText) {
       const ups = currentStats?.ups;
-      const isOnline =
-        ups && (ups.status === 'OL' || ups.status === 'online' || (ups.battery_charge && ups.battery_charge > 0));
-      if (isOnline) {
-        upsBadge.style.background = 'var(--ok2, #4ade80)';
-        upsText.textContent = `${t('setup.ups_detected', 'UPS online & monitored')} (${ups.model || ups.ups_name || 'NUT'}) - ${ups.battery_charge || 100}%`;
-        upsText.style.color = 'var(--ok2, #4ade80)';
-      } else {
-        upsBadge.style.background = 'var(--muted, #6c8084)';
-        upsText.textContent = t('setup.ups_none', 'No UPS detected. You can configure a NUT host later in Settings.');
-        upsText.style.color = 'var(--muted, #95a8ab)';
-      }
+      const state = upsReading(ups);
+      const charge = ups?.battery_charge_pct != null ? ` - ${ups.battery_charge_pct}%` : '';
+      const [said, color] = {
+        mains: [
+          `${t('setup.ups_detected', 'UPS online & monitored')} (${ups?.model || ups?.ups_name || 'NUT'})${charge}`,
+          'var(--ok2, #4ade80)',
+        ],
+        battery: [t('upx.say_cut', 'Power cut: this Kiboto runs on its battery.'), 'var(--warn)'],
+        unreachable: [
+          t('upx.say_unreachable', 'Kiboto cannot reach your UPS. Check its cable or connection.'),
+          'var(--warn)',
+        ],
+        unreadable: [t('upx.say_unreadable', 'A UPS was found, but Kiboto cannot read it.'), 'var(--warn)'],
+        none: [
+          t('setup.ups_none', 'No UPS detected. You can configure a NUT host later in Settings.'),
+          'var(--muted, #95a8ab)',
+        ],
+      }[state];
+      upsBadge.style.background = color;
+      upsText.removeAttribute('data-i18n'); // a later language pass must not write "No UPS detected" back
+      upsText.textContent = said;
+      upsText.style.color = color;
     }
   }
 

@@ -182,9 +182,41 @@ jobs:
           path: release
           persist-credentials: false
 
+      # What people install carries Kiboto as the release's native bundle (ADR 0027), not its container
+      # image, so that is what is installed here, and it must hold the very image that becomes Stable
+      # (native.env inside names it). A release without a bundle is not promoted. The way out of the
+      # container image, for a machine that cannot use its bundle, is tried for every main build
+      # (os-install.yml).
+      - name: The release's native bundle
+        id: bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.pick.outputs.tag }}
+          DIGEST: ${{ needs.pick.outputs.digest }}
+        run: |
+          set -euo pipefail
+          name="kiboto-$TAG-native-amd64.tar.zst"
+          assets=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
+          if ! grep -qx "$name" <<< "$assets"; then
+            echo "::error::$TAG has no native bundle ($name): what its install image installs cannot be checked"
+            exit 1
+          fi
+          dir=$RUNNER_TEMP/native-bundle
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p "$name" -p SHA256SUMS
+          (cd "$dir" && grep -E "^[0-9a-f]{64} [ *]$name\$" SHA256SUMS | sha256sum -c -)
+          command -v zstd >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq zstd; }
+          holds=$(zstd -dcq "$dir/$name" | tar -xOf - native.env | sed -n 's/^IMAGE=//p')
+          if [ "$holds" != "$IMAGE@$DIGEST" ]; then
+            echo "::error::$name holds ${holds:-no image it names}, not $IMAGE@$DIGEST"
+            exit 1
+          fi
+          echo "- the native bundle $name, packed from the image that becomes Stable" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "path=$dir/$name" >> "$GITHUB_OUTPUT"
+
       - name: Install Kiboto OS from the release's install image
         env:
           DIGEST: ${{ needs.pick.outputs.digest }}
+          KB_ISO_BUNDLE: ${{ steps.bundle.outputs.path }}
         run: |
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq xorriso

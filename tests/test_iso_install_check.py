@@ -214,3 +214,157 @@ def test_the_install_image_is_built_with_the_look_in_the_debian_container_too():
     sh = _read("scripts", "iso_install_check.sh")
     assert "Needs xorriso, cpio and gzip" in _read("packaging", "image", "build-image.sh")
     assert "command -v cpio" in sh and "--no-install-recommends xorriso cpio " in sh
+
+
+INSTALLER_LOG = """\
+Dec 27 23:58:00 syslogd started: BusyBox v1.37.0
+Dec 27 23:58:30 main-menu[280]: INFO: Menu item 'netcfg' selected
+Dec 27 23:59:00 main-menu[280]: INFO: Menu item 'partman-base' selected
+Dec 27 23:59:20 main-menu[280]: INFO: Menu item 'bootstrap-base' selected
+Dec 28 00:00:20 main-menu[280]: INFO: Menu item 'apt-setup-udeb' selected
+Dec 28 00:00:30 main-menu[280]: INFO: Menu item 'pkgsel' selected
+Dec 28 00:01:30 main-menu[280]: INFO: Menu item 'grub-installer' selected
+Dec 28 00:01:35 main-menu[280]: INFO: Menu item 'finish-install' selected
+Dec 28 00:02:15 finish-install: info: Running /usr/lib/finish-install.d/94save-logs
+"""
+FIRST_START_LOG = """\
+-- Boot 0123456789abcdef --
+1000.100000 kiboto systemd[1]: Starting kiboto-firstboot.service - Install Kiboto (first start)...
+1003.100000 kiboto sh[900]: Installing the tools Kiboto drives (this takes a few minutes)...
+1043.200000 kiboto sh[900]: Fetching Kiboto (its native bundle, from the install medium)...
+1053.200000 kiboto sh[900]: Checking that Kiboto's own build service signed example.org/kiboto@sha256:00...
+1055.200000 kiboto sh[900]: Putting Kiboto 9.9.9 in /opt/kiboto/releases/9.9.9...
+1067.200000 kiboto sh[900]: Kiboto is running. Open https://192.0.2.9:8082 in a browser (it warns once).
+1067.300000 kiboto sh[900]:     (code not shown)
+1069.200000 kiboto sh[900]: Moving this machine's network (ens3) to systemd-networkd, so Kiboto can change it...
+1075.200000 kiboto sh[900]: Building the start-up files (initramfs) once, with everything the install added...
+1095.200000 kiboto systemd[1]: Finished kiboto-firstboot.service - Install Kiboto (first start).
+"""
+
+
+def test_the_time_of_each_part_comes_from_the_machines_own_logs(tmp_path):
+    (tmp_path / "syslog").write_text(INSTALLER_LOG)
+    (tmp_path / "first").write_text(FIRST_START_LOG)
+    script = os.path.join(ROOT, "scripts", "install_phases.sh")
+    done = subprocess.run(
+        ["sh", script, str(tmp_path / "syslog"), str(tmp_path / "first")], capture_output=True, text=True, check=True
+    )
+    rows = [tuple(c.strip() for c in line.strip("|").split("|")) for line in done.stdout.splitlines()]
+    assert rows == [
+        ("Installer: detection, network, answers", "60 s"),
+        ("Installer: the system disk", "20 s"),
+        ("Installer: base system and kernel", "70 s"),  # past midnight
+        ("Installer: updates and packages", "60 s"),
+        ("Installer: boot menu", "5 s"),
+        ("Installer: finishing, Kiboto's own files", "40 s"),
+        ("First start: waiting for the network", "3 s"),
+        ("First start: Debian's packages for Kiboto", "40 s"),
+        ("First start: Kiboto's files", "10 s"),
+        ("First start: signature", "2 s"),
+        ("First start: files in place, Kiboto starts", "12 s"),
+        ("First start: after Kiboto answered", "2 s"),
+        ("First start: network move", "6 s"),
+        ("First start: start-up files (initramfs)", "20 s"),
+    ]
+    assert "192.0.2.9" not in done.stdout  # times and names only
+    (tmp_path / "none").write_text("")
+    done = subprocess.run(
+        ["sh", script, str(tmp_path / "none"), str(tmp_path / "none")], capture_output=True, text=True, check=True
+    )
+    assert done.stdout == ""
+
+
+def test_the_steps_it_times_are_the_ones_the_install_script_says():
+    said = _read("packaging", "install.sh")
+    for step in (
+        "Installing the tools Kiboto drives",
+        "Fetching Kiboto",
+        "Checking that Kiboto's own build service signed",
+        "Putting Kiboto",
+        "Kiboto is running.",
+        "Moving this machine's network",
+        "Building the start-up files",
+    ):
+        assert f'say "{step}' in said, step
+
+
+def test_the_pages_first_answer_has_a_time_of_its_own():
+    sh = _read("scripts", "iso_install_check.sh")
+    answered = sh.index("to the page's first answer**")
+    assert sh.index('until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health"') < answered
+    assert answered < sh.index("First start, to setup finished") < sh.index('scripts/install_phases.sh"')
+
+
+HELD = "ghcr.io/o/r@sha256:" + "a" * 64
+
+
+def _bundle_step(tmp_path, assets, sums="good", holds=HELD):
+    """Runs promote.yml's step for the release's native bundle, with `gh` standing in."""
+    import hashlib
+
+    import yaml
+
+    wf = yaml.safe_load(_read(".github", "workflows", "promote.yml"))
+    steps = wf["jobs"]["verify-iso"]["steps"]
+    step = next(s for s in steps if s.get("id") == "bundle")
+    install = next(s for s in steps if s.get("name") == "Install Kiboto OS from the release's install image")
+    assert install["env"]["KB_ISO_BUNDLE"] == "${{ steps.bundle.outputs.path }}"
+    assert steps.index(step) < steps.index(install)
+    assert step["env"]["DIGEST"] == "${{ needs.pick.outputs.digest }}"  # through env, not into the script
+    digest = hashlib.sha256(b"bundle\n").hexdigest() if sums == "good" else "0" * 64
+    tools = tmp_path / "bin"
+    tools.mkdir(parents=True)
+    (tools / "gh").write_text(
+        "#!/bin/sh\n"
+        f'if [ "$2" = view ]; then printf "%s\\n" {assets}; exit 0; fi\n'
+        'while [ "$1" != -D ]; do shift; done; mkdir -p "$2"; cd "$2"\n'
+        "echo bundle > kiboto-v9.9.9-native-amd64.tar.zst\n"
+        f'printf "%s  %s\\n" {"1" * 64} install.sh {digest} kiboto-v9.9.9-native-amd64.tar.zst > SHA256SUMS\n'
+    )
+    # the bundle here is a word: its native.env is what `tar` stands in with
+    (tools / "zstd").write_text('#!/bin/sh\n[ "$1" = -dcq ] && cat "$2"\n')
+    (tools / "tar").write_text(
+        f'#!/bin/sh\ncat > /dev/null\n[ "$*" = "-xOf - native.env" ] && printf "PYTHON=3.13\\n{holds and "IMAGE=" + holds}\\n"\n'
+    )
+    for tool in ("gh", "zstd", "tar"):
+        (tools / tool).chmod(0o755)
+    env = {
+        "IMAGE": "ghcr.io/o/r",
+        "DIGEST": "sha256:" + "a" * 64,
+        "PATH": f"{tools}:{os.environ['PATH']}",
+        "TAG": "v9.9.9",
+        "GITHUB_REPOSITORY": "o/r",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+        "GITHUB_OUTPUT": str(tmp_path / "output"),
+    }
+    done = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True)
+    out = (tmp_path / "output").read_text() if (tmp_path / "output").exists() else ""
+    return done.returncode, out, done.stdout
+
+
+def test_stable_is_checked_with_the_bundle_people_install(tmp_path):
+    """The promotion installed Kiboto from its container image, while the release's install image
+    carries the native bundle: what people get was not what was checked."""
+    name = "kiboto-v9.9.9-native-amd64.tar.zst"
+    code, out, _ = _bundle_step(tmp_path / "a", f"install.sh {name} SHA256SUMS")
+    assert (code, out) == (0, f"path={tmp_path}/a/native-bundle/{name}\n")
+    code, out, _ = _bundle_step(tmp_path / "c", f"install.sh {name}", sums="wrong")
+    assert code != 0 and out == ""
+
+
+def test_a_release_without_its_bundle_or_with_another_images_is_not_promoted(tmp_path):
+    code, out, said = _bundle_step(tmp_path / "a", "install.sh SHA256SUMS")
+    assert code != 0 and out == "" and "::error::v9.9.9 has no native bundle" in said
+    name = "kiboto-v9.9.9-native-amd64.tar.zst"
+    for i, holds in enumerate(("ghcr.io/o/r@sha256:" + "b" * 64, "ghcr.io/x/r@sha256:" + "a" * 64, "")):
+        code, out, said = _bundle_step(tmp_path / str(i), f"install.sh {name}", holds=holds)
+        assert code != 0 and out == "" and "::error::" in said and "sha256:" + "a" * 64 in said
+
+
+def test_an_install_out_of_the_container_image_is_still_tried():
+    """The way the install script takes when a bundle cannot be used: the Kiboto OS job of every main
+    build installs without one, and says which way it was."""
+    job = _read(".github", "workflows", "os-install.yml")
+    assert 'run: sh scripts/os_install_check.sh "$IMAGE_REF"' in job and "KB_OS_BUNDLE" not in job
+    assert "came out of the image" in _read("scripts", "os_install_check.sh")
