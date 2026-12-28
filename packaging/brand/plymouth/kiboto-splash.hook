@@ -1,0 +1,45 @@
+#!/bin/sh
+# initramfs hook (Kiboto): what the splash needs inside the start-up file, and a check of it.
+# On an encrypted machine the splash asks for the passphrase before anything else runs, so it must
+# never be a broken one: where a file of it is missing or not the one Kiboto shipped, the start-up
+# file gets Plymouth's own text prompt instead.
+PREREQ="plymouth"
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+. /usr/share/initramfs-tools/hook-functions
+
+theme=/usr/share/plymouth/themes/kiboto
+[ "$(sed -n 's/^Theme=//p' /etc/plymouth/plymouthd.conf 2>/dev/null | tail -n 1)" = kiboto ] || exit 0
+[ -e "$DESTDIR/usr/bin/plymouth" ] || exit 0  # no splash at all: the console asks
+# the theme of an earlier Kiboto (after going back to it) is not a script: this check knows nothing of it
+kind=$(sed -n 's/^ModuleName=//p' "$DESTDIR$theme/kiboto.plymouth" 2>/dev/null) || kind=''
+[ "${kind:-script}" = script ] || exit 0
+font=/usr/share/fonts/truetype/kiboto/AtkinsonHyperlegibleNext.ttf
+[ ! -f "$font" ] || copy_file font "$font" || true  # (copy_file: 1 when it is there already)
+
+whole() {
+  [ -s /usr/lib/kiboto/splash.sums ] || return 1
+  (cd "$DESTDIR$theme" && sha256sum --check --status --strict /usr/lib/kiboto/splash.sums) || return 1
+  [ -n "$(find "$DESTDIR/usr/lib" -path '*/plymouth/script.so' 2>/dev/null)" ] || return 1
+  # what writes the words
+  [ -n "$(find "$DESTDIR/usr/lib" -path '*/plymouth/label-pango.so' 2>/dev/null)" ]
+}
+if ! whole; then
+  echo "W: Kiboto's splash is not complete: the plain text one is used" >&2
+  mkdir -p "$DESTDIR/etc/plymouth"
+  printf '[Daemon]\nTheme=text\n' > "$DESTDIR/etc/plymouth/plymouthd.conf"
+  exit 0
+fi
+
+# the keyboard's name, as people know it ("German"), for the line under the passphrase
+# (its first layout; with a variant the variant's own name, "French (Switzerland)", or none at all:
+# the layout's would be another keyboard)
+layout='' variant='' name=''
+[ ! -r /etc/default/keyboard ] || layout=$(sed -n 's/^XKBLAYOUT="\{0,1\}\([a-z]*\).*/\1/p' /etc/default/keyboard | head -n 1)
+[ ! -r /etc/default/keyboard ] || variant=$(sed -n 's/^XKBVARIANT="\{0,1\}\([A-Za-z0-9_-]*\).*/\1/p' /etc/default/keyboard | head -n 1)
+part=layout find=$layout
+[ -z "$variant" ] || part=variant find="$variant  *$layout:"
+[ -z "$layout" ] || [ ! -r /usr/share/X11/xkb/rules/base.lst ] ||
+  name=$(sed -n "/^! $part/,/^\$/p" /usr/share/X11/xkb/rules/base.lst | sed -n "s/^ *$find  *//p" | head -n 1 | tr -cd 'A-Za-z0-9 (),.-')
+[ -z "$name" ] || sed -i "s/^keyboard = \"\";\$/keyboard = \"$name\";/" "$DESTDIR$theme/kiboto.script"
+exit 0

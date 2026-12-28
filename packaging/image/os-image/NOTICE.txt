@@ -1,0 +1,42 @@
+Kiboto install image
+
+This image is Debian's official installer image @DEBIAN_IMAGE@, unchanged, with these added:
+
+  - the finished Kiboto OS in the live folder (live/filesystem.squashfs), which the installer copies to
+    the disk: Debian 13 as of @SNAPSHOT@, with Debian's packages unchanged, firmware for network cards
+    among them, and Kiboto itself
+  - Kiboto's files in the kiboto folder (an answer file for the installer, a first-start script and
+    Kiboto's install script), with one package of Debian's installer, live-installer, unchanged
+  - a "Install Kiboto" entry in the boot menus
+
+Kiboto is free software under the MIT licence: https://github.com/fr0styx/kiboto
+
+Debian and the software in it are free software under their own licences, mostly the GNU General
+Public License. Each package's licence is in /usr/share/doc/<package>/copyright, in the finished system
+on this image and once installed. kiboto/system.record lists every package of the finished system with
+its version and checksum.
+
+The network card firmware is not free software. It comes from Debian's non-free-firmware section
+(atmel-firmware and the packages named firmware-...), for use with the makers' cards, and is passed on
+unchanged as its makers allow; the terms are in each package's copyright file, as above.
+
+The source code of everything free in the Debian image and in the finished system is published by
+Debian:
+
+  - the source images for Debian @DEBIAN_VERSION@: https://cdimage.debian.org/cdimage/release/@DEBIAN_VERSION@/source/
+    (under https://cdimage.debian.org/cdimage/archive/@DEBIAN_VERSION@/source/ once a newer release replaces it)
+  - every source package Debian has published, by date: https://snapshot.debian.org/
+
+Written offer: for three years after a Kiboto release carrying this image was published, the
+Kiboto project gives anyone who asks the complete corresponding source code of the GPL and LGPL
+software in this image, for no more than the cost of making and sending the copy. Ask in an issue
+titled "Source request" at https://github.com/fr0styx/kiboto/issues, naming the Kiboto release.
+Kiboto adds no change to any of that software.
+
+The Debian packages under kiboto/offline on this image are Debian's own, unchanged, with Debian's
+signed package lists of the day the image was built; their sources are found as above. The packages
+installed during the installation come from there or from Debian's own servers, and those installed
+after it from Debian's own servers.
+Kiboto itself was put in the finished system from its release's native bundle; the third-party
+software in it and its licences are listed at /third-party-licences.txt on the installed machine's web
+page.

@@ -36,8 +36,9 @@
 
       <div data-setup-step="1">
         <label for="setup-server-name" class="setup-label" data-i18n="setup.server_name">Name this server</label>
-        <input id="setup-server-name" type="text" maxlength="40" placeholder="Home server" data-i18n-placeholder="setup.server_name_placeholder" class="input-text setup-input">
+        <input id="setup-server-name" type="text" maxlength="40" placeholder="Home server" data-i18n-placeholder="setup.server_name_placeholder" aria-describedby="setup-server-address" class="input-text setup-input">
         <div class="setup-hint" data-i18n="setup.server_name_hint">Shown in the browser tab, so you know which server you are on.</div>
+        <div class="setup-hint setup-address" id="setup-server-address" hidden></div>
       </div>
 
       <div data-setup-step="2">

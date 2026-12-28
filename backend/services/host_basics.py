@@ -159,7 +159,7 @@ IMAGE_SSH = "kiboto.conf"  # written by Kiboto's install image (packaging/image/
 SIGN_IN_FILE = "00-kiboto-sign-in.conf"
 SIGN_IN_TEXT = (
     "# Written by Kiboto at the first sign-in to its page: signing in over SSH takes a key, not a password.\n"
-    "# Turn passwords back on in Kiboto (Network, This machine).\n"
+    "# Turn passwords back on in Kiboto: Settings, Security, Remote shell (SSH).\n"
     "PasswordAuthentication no\n"
     "KbdInteractiveAuthentication no\n"
     "PermitRootLogin prohibit-password\n"
