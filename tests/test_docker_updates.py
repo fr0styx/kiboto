@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from backend import legacy_names
+from backend.services import docker_updates
 from backend.services.docker_updates import (
     _check_container_image_update,
     check_all_container_updates,
@@ -206,3 +207,71 @@ def test_update_clears_the_cached_update_and_counts_it_once(mock_inspect, mock_r
     # updating it again (already up to date) does not lower the count of the others
     update_single_container("dozzle")
     assert docker_updates.get_cached_update_status()["updates_available_count"] == 1
+
+
+OLD_ID, NEW_ID = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+OLD_AT, NEW_AT = "ghcr.io/team/app@sha256:" + "1" * 64, "ghcr.io/team/app@sha256:" + "2" * 64
+
+
+def _docker_after_a_download(monkeypatch, tagged, running, newest=NEW_AT, config_image="ghcr.io/team/app:latest"):
+    """An app still on its old image after its tag's new one was downloaded (an update cut off by the
+    power, or another app with the same image updated): Docker lists it by the bare image id."""
+
+    def docker(method, path, **_kw):
+        answers = {
+            "/containers/c1/json": (200, {"Id": "c1", "Config": {"Image": config_image}}),
+            f"/images/{config_image}/json": tagged,
+            f"/images/{OLD_ID}/json": running,
+            f"/distribution/{config_image}/json": (200, {"Descriptor": {"digest": newest.split("@")[1]}})
+            if newest
+            else (404, {}),
+        }
+        return answers.get(path, (404, {}))
+
+    monkeypatch.setattr(docker_updates, "_docker_request", docker)
+    monkeypatch.setattr(docker_updates, "get_registry_auth_header", lambda img: {})
+    monkeypatch.setattr(docker_updates, "query_remote_registry_v2_manifest", lambda img: None)
+    return {"Id": "c1", "Names": ["/app"], "Image": OLD_ID, "ImageID": OLD_ID, "Labels": {}}
+
+
+def _image(digests, image_id=OLD_ID):
+    return 200, {"Id": image_id, "RepoDigests": digests, "Config": {"Labels": {}}}
+
+
+@pytest.mark.parametrize("running", [_image([OLD_AT]), _image([]), (404, {})])
+def test_an_update_cut_off_after_its_download_is_offered_again(monkeypatch, running):
+    c = _docker_after_a_download(monkeypatch, _image([NEW_AT], NEW_ID), running)
+    res = docker_updates._check_container_image_update(c)
+    assert res["has_update"] is True and res["status"] == "update_available"
+    assert res["image"] == "ghcr.io/team/app:latest"  # its name, never the bare id
+
+
+def test_an_app_on_the_newest_image_is_up_to_date_whatever_its_tag_points_to(monkeypatch):
+    c = _docker_after_a_download(monkeypatch, _image([NEW_AT], NEW_ID), _image([OLD_AT]), newest=OLD_AT)
+    assert docker_updates._check_container_image_update(c)["status"] == "up_to_date"
+
+
+def test_a_database_cut_off_in_its_update_still_waits_for_the_person(monkeypatch):
+    c = _docker_after_a_download(
+        monkeypatch, _image([NEW_AT], NEW_ID), _image([OLD_AT]), config_image="docker.io/library/postgres:latest"
+    )
+    assert docker_updates._check_container_image_update(c)["database_upgrade"]["to"].endswith("postgres:latest")
+
+
+def test_an_image_built_here_or_started_by_its_id_stays_local(monkeypatch):
+    # built again under the same name: the registry has an image of that name, which is not this one
+    built = _docker_after_a_download(monkeypatch, _image([], NEW_ID), _image([]), config_image="app:latest")
+    for c in (built, _docker_after_a_download(monkeypatch, _image([]), _image([]), newest="", config_image=OLD_ID)):
+        res = docker_updates._check_container_image_update(c)
+        assert res["status"] == "local" and res["has_update"] is False
+
+
+def test_a_docker_that_does_not_answer_for_the_name_stops_no_check(monkeypatch):
+    c = _docker_after_a_download(monkeypatch, _image([NEW_AT], NEW_ID), _image([OLD_AT]))
+
+    def silent(method, path, **_kw):
+        raise RuntimeError("Docker socket not reachable")
+
+    monkeypatch.setattr(docker_updates, "_docker_request", silent)
+    res = docker_updates._check_container_image_update(c)
+    assert res["name"] == "app" and res["has_update"] is False
