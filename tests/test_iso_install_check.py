@@ -1,6 +1,7 @@
 """The install image (the USB image) is installed for real in a virtual machine before Stable."""
 
 import os
+import re
 import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -146,6 +147,73 @@ def test_it_waits_for_the_first_start_and_checks_the_network_after_a_restart():
     restart = sh.index('$SSH "systemctl reboot"')
     assert restart < sh.index('check "after a restart: systemd-networkd manages the network port"')
     assert sh.index('stage "Result"') > restart
+
+
+def test_the_encrypted_disk_and_the_start_from_a_copy_are_asked_for_by_name():
+    """The plain first menu entry stays what is checked by default; the encrypted entry's answers and a
+    start from a copy kept before an update are options, refused where they cannot work."""
+    path = os.path.join(ROOT, "scripts", "iso_install_check.sh")
+    image = "ghcr.io/fr0styx/kiboto@sha256:" + "a" * 64
+
+    def run(**env):
+        return subprocess.run(["sh", path, image], env={**os.environ, **env}, capture_output=True, text=True)
+
+    out = run(KB_ISO_DISK="raid5")
+    assert out.returncode == 2 and "plain or luks" in out.stderr
+    out = run(KB_ISO_DISK="luks", KB_ISO_COPIES="1")
+    assert out.returncode == 2 and "its /boot is apart" in out.stderr
+    sh = _read("scripts", "iso_install_check.sh")
+    assert (
+        "DISK=${KB_ISO_DISK:-plain}" in sh
+        and "COPIES=${KB_ISO_COPIES:-0}" in sh
+        and "UEFI=${KB_ISO_UEFI:-$COPIES}" in sh
+    )
+    # the passphrase goes to the machine on standard input, never as an argument
+    assert "printf '%s' \"$PASSPHRASE\" | docker exec -i" in sh
+    # nor any letter GRUB's menu takes as a command (c, e), or that moves on a German or French keyboard
+    letters = re.search(r"LC_ALL=C tr -dc '([^']+)' \| cut -c1-16", sh).group(1)
+    kept = subprocess.run(
+        ["tr", "-dc", letters],
+        input="abcdefghijklmnopqrstuvwxyz",
+        capture_output=True,
+        text=True,
+        env={**os.environ, "LC_ALL": "C"},
+    ).stdout
+    assert kept == "bdfghjklnoprstuv"
+
+
+def test_the_passphrase_waits_for_the_system_that_was_told_to_restart(tmp_path):
+    """A system on its way down may still answer SSH: the typing must not take it for the new one."""
+    sh = _read("scripts", "iso_install_check.sh")
+    unlock = sh[sh.index("\nunlock() {") : sh.index("\n}\n", sh.index("\nunlock() {")) + 3]
+    answers = tmp_path / "answers"
+    answers.mkdir()
+    # the old system twice, then nothing (the prompt), then the new one
+    (answers / "ssh").write_text(
+        f"""#!/bin/sh
+n=$(($(cat {tmp_path}/n 2>/dev/null || echo 0) + 1)); echo $n > {tmp_path}/n
+case $n in 1 | 2) echo old ;; 3 | 4) exit 255 ;; *) echo new ;; esac
+"""
+    )
+    (answers / "docker").write_text(
+        f"#!/bin/sh\ncat >/dev/null; echo typed after $(cat {tmp_path}/n) >> {tmp_path}/typed\n"
+    )
+    for f in ("ssh", "docker"):
+        (answers / f).chmod(0o755)
+    run = f'sleep() {{ :; }}\nDISK=luks WORK={tmp_path} NAME=x PASSPHRASE=b SSH=ssh\n{unlock}unlock "$1"\nwait\n'
+    env = {"PATH": f"{answers}:/usr/bin:/bin"}
+    subprocess.run(["sh", "-c", run, "sh", "old"], env=env, check=True, timeout=60)
+    assert (tmp_path / "typed").read_text().splitlines() == ["typed after 3", "typed after 4"]
+    assert (tmp_path / "n").read_text().strip() == "5"
+    assert 'unlock "$boot_before"' in sh
+
+
+def test_the_install_image_is_built_with_the_look_in_the_debian_container_too():
+    """build-image.sh needs cpio for Kiboto's part of the installer's initrd. The Debian container the
+    check falls back to had none: the image was built with that part empty, and the check went on."""
+    sh = _read("scripts", "iso_install_check.sh")
+    assert "Needs xorriso, cpio and gzip" in _read("packaging", "image", "build-image.sh")
+    assert "command -v cpio" in sh and "--no-install-recommends xorriso cpio " in sh
 
 
 INSTALLER_LOG = """\
