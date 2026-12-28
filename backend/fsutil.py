@@ -88,6 +88,25 @@ def _fsync_dir(directory: str) -> None:
         os.close(dfd)
 
 
+def sync_new(path: str) -> None:
+    """A new file on the drive before anything saved names it: its bytes, its name in its folder and
+    the names of the two folders above, which may be new too. Raises when its bytes can't be written.
+    ZFS makes what was synced just before a power cut again without the umask, open to everyone: the
+    modes of the file and its folder are set once more, which it keeps."""
+    folder = os.path.dirname(os.path.abspath(path))
+    with contextlib.suppress(PermissionError):  # a folder of someone else's was there before
+        os.chmod(folder, stat.S_IMODE(os.stat(folder).st_mode))
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        os.fchmod(fd, stat.S_IMODE(os.fstat(fd).st_mode))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    for _ in range(3):
+        _fsync_dir(folder)
+        folder = os.path.dirname(folder)
+
+
 # Who a file this process writes belongs to: (uid, gid), or None to keep it the writer's. The host door
 # sets it at its start (web_user.data_file_owner): a file root writes in Kiboto's data folder is the
 # web process's, which could otherwise no longer read it (ADR 0006). None everywhere else.

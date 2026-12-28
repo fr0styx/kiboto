@@ -1566,6 +1566,7 @@ export default {
   "srv.vm_pci_pool_disk": "{slot} is the controller of a storage pool's drives.",
   "srv.vm_pci_system_disk": "{slot} is the controller of the system disk.",
   "srv.vm_restore_no_room": "Not enough free space on {pool} to restore this machine: {missing} GB more is needed (it needs {need} and {free} is free). Make room there, then try again.",
+  "srv.vm_setup_disc_missing": "Its setup disc is missing at {path}, so it would start without the user and settings chosen for it. It has never run. If the storage it is on is away, bring that back; otherwise delete the machine and create it again.",
   "srv.vm_usb_pool_disk": "{device} holds drives of a storage pool.",
   "srv.vm_usb_uplink": "{device} carries this Kiboto's own network connection: given to a machine, this Kiboto would drop off the network.",
   "srv.vmci_devbox_key": "A dev box needs your SSH key (it is reached over SSH only).",

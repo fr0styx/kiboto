@@ -10943,6 +10943,7 @@ export default {
   "srv.vmci_role_bad": "Wählen Sie eine der angebotenen Rollen und Sprachen.",
   "srv.vmci_url_bad": "Die Adresse des k3s-Servers sieht so aus wie https://192.0.2.10:6443.",
   "srv.vm_no_boot_media": "Die virtuellen Laufwerke sind leer. Legen Sie vor dem Start eine Installations-ISO ein oder binden Sie ein Laufwerk mit Betriebssystem ein.",
+  "srv.vm_setup_disc_missing": "Die Setup-CD dieser Maschine fehlt unter {path}. Ohne sie hätte die Maschine weder den Benutzer noch die Einstellungen, die für sie gewählt wurden. Die Maschine ist noch nie gelaufen. Ist ihr Speicher gerade nicht da, schließen Sie ihn wieder an; sonst löschen Sie die Maschine und erstellen Sie sie neu.",
   "srv.vmx_still_copying": "Ihre Festplatten werden noch kopiert. Sie kann starten, wenn der Auftrag fertig ist.",
   "srv.vmx_still_stopping": "Die Maschine fährt noch von ihrem letzten Lauf herunter. Starten Sie sie in ein paar Sekunden erneut.",
   "srv.vmx_must_be_off": "Fahren Sie die Maschine zuerst herunter: Ihre Festplatten dürfen sich beim Kopieren nicht ändern.",

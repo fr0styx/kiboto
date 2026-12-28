@@ -5,11 +5,12 @@ import io
 import lzma
 import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from backend.api import vms
-from backend.services import vm_host, vm_store
+from backend.services import vm_host, vm_qemu, vm_store
 
 
 def test_unpack_streams_and_removes_the_archive(tmp_path):
@@ -40,25 +41,71 @@ def test_the_first_disk_is_a_grown_copy_of_the_ready_made_disk(tmp_path, monkeyp
     def run(cmd, **kw):
         calls.append(cmd)
         described = '{"format": "qcow2"}' if cmd[1] == "info" and cmd[-1] == str(image) else ""
+        if cmd[1] in ("convert", "create"):
+            Path(cmd[-1] if cmd[1] == "convert" else cmd[-2]).write_bytes(b"QFI")
         return subprocess.CompletedProcess(cmd, 0, stdout=described, stderr="")
 
-    vm_store.make_primary_disk(
-        {"disk_image_path": str(image), "disk_size_gb": 40}, str(tmp_path / "disk.qcow2"), "qemu-img", run
-    )
+    disk, part = str(tmp_path / "disk.qcow2"), str(tmp_path / "disk.qcow2.part")  # its name only once complete
+    vm_store.make_primary_disk({"disk_image_path": str(image), "disk_size_gb": 40}, disk, "qemu-img", run)
     assert calls == [
         ["qemu-img", "info", "-U", "--output=json", str(image)],  # nothing it names is read (AV-4)
-        ["qemu-img", "convert", "-f", "qcow2", "-O", "qcow2", str(image), str(tmp_path / "disk.qcow2")],
-        ["qemu-img", "info", "--output=json", str(tmp_path / "disk.qcow2")],  # never shrink (re-audit R8)
-        ["qemu-img", "resize", "-f", "qcow2", str(tmp_path / "disk.qcow2"), "40G"],
+        ["qemu-img", "convert", "-f", "qcow2", "-O", "qcow2", str(image), part],
+        ["qemu-img", "info", "--output=json", part],  # never shrink (re-audit R8)
+        ["qemu-img", "resize", "-f", "qcow2", part, "40G"],
     ]
+    assert os.path.exists(disk) and not os.path.exists(part)
     calls.clear()
-    vm_store.make_primary_disk({}, "d.qcow2", "qemu-img", run)
-    assert calls == [["qemu-img", "create", "-f", "qcow2", "d.qcow2", "32G"]]
+    empty = str(tmp_path / "d.qcow2")
+    vm_store.make_primary_disk({}, empty, "qemu-img", run)
+    assert calls == [["qemu-img", "create", "-f", "qcow2", empty + ".part", "32G"]] and os.path.exists(empty)
     with pytest.raises(ValueError):
         vm_store.make_primary_disk({"disk_image_path": str(tmp_path / "gone.qcow2")}, "d.qcow2", "qemu-img", run)
     monkeypatch.setattr(vm_store, "_confined", lambda p, roots, kind: None)
     with pytest.raises(ValueError):
         vm_store.make_primary_disk({"disk_image_path": str(image)}, "d.qcow2", "qemu-img", run)
+
+
+class PowerCut(BaseException):
+    """The machine is gone at once: nothing of Kiboto's runs after it."""
+
+
+def test_a_copy_cut_short_is_made_again_never_started_from(tmp_path, monkeypatch):
+    image, vm_dir = tmp_path / "haos.qcow2", tmp_path / "vm-h"
+    image.write_bytes(b"QFI\xfb" + bytes(996))
+    vm_dir.mkdir()
+    monkeypatch.setattr(vm_store, "_confined", lambda p, roots, kind: p)
+    monkeypatch.setattr(vm_qemu.shutil, "which", lambda name: name)
+    ends: list = [PowerCut(), subprocess.TimeoutExpired("qemu-img", 1800), None]
+    synced, modes = [], []
+    fsync, fchmod = os.fsync, os.fchmod
+    monkeypatch.setattr(vm_store.os, "fchmod", lambda fd, m: (modes.append(os.fstat(fd).st_ino), fchmod(fd, m))[1])
+    monkeypatch.setattr(vm_store.os, "fsync", lambda fd: (synced.append(os.fstat(fd).st_ino), fsync(fd))[1])
+
+    def run(cmd, **kw):
+        if cmd[1] == "convert":
+            Path(cmd[-1]).write_bytes(image.read_bytes()[:500])
+            end = ends.pop(0)
+            if end is not None:
+                raise end
+            Path(cmd[-1]).write_bytes(image.read_bytes())
+        return subprocess.CompletedProcess(cmd, 0, stdout='{"format": "qcow2"}', stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    disk = vm_dir / "disk.qcow2"
+    vm = {"id": "vm-h", "disk_image_path": str(image), "disk_path": str(disk), "disk_size_gb": 1}
+
+    def start():
+        return vm_qemu._prepare_qemu_primary_disk("vm-h", str(vm_dir), dict(vm), str(vm_dir / "err.log"))[1]
+
+    with pytest.raises(PowerCut):
+        start()
+    assert not disk.exists()  # nothing under its own name before it is whole
+    Path(f"{disk}.part").write_bytes(b"half")  # what the cut left
+    assert "Failed to initialize primary disk" in str(start())  # a copy that failed is no disk either
+    assert not disk.exists() and not Path(f"{disk}.part").exists()
+    assert start() is None and disk.read_bytes() == image.read_bytes()
+    assert os.stat(disk).st_ino in synced and os.stat(vm_dir).st_ino in synced  # and it is there after a cut
+    assert set(modes) == set(synced)  # with the modes it had: ZFS makes it again without the umask
 
 
 def test_ready_made_disks_are_listed_apart_from_installers(tmp_path, monkeypatch):

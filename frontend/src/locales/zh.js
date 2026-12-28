@@ -10943,6 +10943,7 @@ export default {
   "srv.vmci_role_bad": "请选择提供的角色和语言之一。",
   "srv.vmci_url_bad": "k3s 服务器地址的格式如 https://192.0.2.10:6443。",
   "srv.vm_no_boot_media": "虚拟磁盘为空。请先挂载安装 ISO 镜像或连接已安装操作系统的磁盘，再启动虚拟机。",
+  "srv.vm_setup_disc_missing": "它的设置光盘不在 {path}，启动后将没有为它选定的用户和设置。它从未运行过。如果它所在的存储暂时不可用，请先恢复该存储；否则请删除这台虚拟机并重新创建。",
   "srv.vmx_still_copying": "它的磁盘仍在复制中。任务完成后才能启动。",
   "srv.vmx_still_stopping": "这台虚拟机仍在结束上一次运行。请过几秒钟再启动它。",
   "srv.vmx_must_be_off": "请先关闭虚拟机：复制期间磁盘不能变化。",

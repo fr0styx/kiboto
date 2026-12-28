@@ -177,3 +177,50 @@ def test_real_blank_pair_then_installer_or_installed_disk(empty_machine, tmp_pat
         ["qemu-img", "convert", "-f", "raw", "-O", "qcow2", str(raw), str(tmp_path / "extra.qcow2")], check=True
     )
     assert not vm_start_checks.empty_boot_disks(vm)
+
+
+def _never_ran(vm, folder, **more):
+    """A machine made from a disk image, cut off before its first start: in the list, no files."""
+    return {
+        **vm,
+        "ever_started": False,
+        "disk_path": str(folder / "disk.qcow2"),
+        "disk_image_path": "debian.qcow2",
+        "secondary_disks": [],
+        **more,
+    }
+
+
+def test_a_new_machine_without_its_setup_disc_is_not_started_without_the_user_it_was_to_have(
+    empty_machine, tmp_path, monkeypatch, client, auth_headers
+):
+    folder = tmp_path / "vm-new"  # the list survived the power cut, the folder did not
+    monkeypatch.setattr(vm_store, "vm_file", lambda vm_id, name: str(folder / name))
+    cloud = _never_ran(empty_machine, folder, iso_path=str(folder / "seed.iso"), cloud_init_user="sam")
+    windows = _never_ran(empty_machine, folder, iso_path=str(tmp_path / "windows.iso"), unattend=True)
+    for vm, disc in ((cloud, "seed.iso"), (windows, "unattend.iso")):
+        problem = vm_start_checks.start_problem(vm, [vm], lambda _id: False)
+        assert problem["slug"] == "vm_setup_disc_missing" and problem["params"] == {"path": str(folder / disc)}
+        assert str(folder / disc) in problem["text"]
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda: [cloud])
+    monkeypatch.setattr(vms_api, "_start_qemu", lambda *a, **k: pytest.fail("started without its setup disc"))
+    res = client.post("/api/vms/vm-empty/action", headers=auth_headers, json={"action": "start"})
+    assert res.status_code == 409 and res.json()["text_key"] == "srv.vm_setup_disc_missing"
+
+
+def test_a_setup_disc_that_is_there_or_no_longer_needed_stops_no_start(empty_machine, tmp_path, monkeypatch):
+    folder = tmp_path / "vm-new"
+    folder.mkdir()
+    monkeypatch.setattr(vm_store, "vm_file", lambda vm_id, name: str(folder / name))
+    cloud = _never_ran(empty_machine, folder, iso_path=str(folder / "seed.iso"), cloud_init_user="sam")
+    windows = _never_ran(empty_machine, folder, unattend=True)
+    lost = vm_start_checks.setup_disc_lost
+    assert lost(cloud) and lost(windows)
+    assert not lost({**cloud, "iso_path": None}) and not lost({**cloud, "iso_path": str(tmp_path / "own.iso")})
+    assert not lost({**cloud, "ever_started": True}) and not lost({**windows, "ever_started": True})
+    (folder / "disk.qcow2").touch()  # started once, copied or restored: Windows' disc goes when Setup is done
+    assert not lost(cloud) and not lost(windows)
+    (folder / "disk.qcow2").unlink()
+    (folder / "seed.iso").touch()
+    (folder / "unattend.iso").touch()
+    assert not lost(cloud) and not lost(windows)

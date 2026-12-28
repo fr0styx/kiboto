@@ -362,7 +362,9 @@ def iso_image(files: dict[str, bytes], label: str = "cidata", now: float | None 
 def write_seed(path: str, files: dict[str, bytes], run=None, label: str = "cidata") -> str:
     """Writes the seed disc: with the machine's ISO maker when it has one, else iso_image(). The
     file is for Kiboto's user only (it may hold a password hash). Windows' setup disc has its own
-    label (vm_unattend)."""
+    label (vm_unattend). It is on the drive when this returns: the machine is listed after it, and a
+    power cut left the machine in the list without its disc."""
+    from backend.fsutil import sync_new
     from backend.services import vm_tools
 
     maker = vm_tools.iso_maker()
@@ -378,4 +380,5 @@ def write_seed(path: str, files: dict[str, bytes], run=None, label: str = "cidat
             f.write(iso_image(files, label))
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
+    sync_new(path)
     return path
