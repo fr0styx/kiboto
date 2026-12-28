@@ -145,12 +145,13 @@ def _say_steps(out: TextIO, name: str, code: bool, keys: list[dict[str, Any]], c
 def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, euid: int | None = None) -> int:
     args = _parser().parse_args(argv)
     from backend import config
-    from backend.services import passkeys
     from backend.users_db import (
         disable_user_mfa,
         list_users,
         log_security_event,
         note_sessions_ended,
+        passkeys_of,
+        remove_passkeys,
         update_user_password,
         users_db_session,
     )
@@ -175,10 +176,10 @@ def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, eui
         )
     note_sessions_ended()  # the running service still held their sessions in memory
     _note_for_root(args.note_for_root, user["id"])
-    code, keys = bool(user.get("mfa_enabled")), passkeys.list_for(user["id"])
+    code, keys = bool(user.get("mfa_enabled")), passkeys_of(user["id"])
     if args.clear_2fa:
         disable_user_mfa(user["id"])
-        passkeys.forget_user(user["id"])
+        remove_passkeys(user["id"])
     was_off = user.get("status", "active") != "active"
     log_security_event(
         "auth.console_reset",
