@@ -116,6 +116,8 @@ Apps: an install cut off by a power cut or a restart is shown as failed in Jobs,
 
 After a few power cuts a security chip locks itself for a while: Kiboto now says so and waits, instead of saying the key belongs to another machine and asking for the recovery key. Your AI chats and search open again by themselves.
 
+`kiboto reset-admin --clear-2fa` also removes the administrator's passkeys, so a lost phone or security key no longer keeps them locked out, and the command says what it removed.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

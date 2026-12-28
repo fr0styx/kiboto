@@ -7,8 +7,10 @@ Only someone at the machine itself can run it: root, or Kiboto's own account (th
 checks for root and then runs this as the account that owns the data folder, so no file of the
 service ends up root's). The administrator gets a new one-time password, printed here, which Kiboto
 asks them to change at the next sign-in; their sessions and API tokens end. A disabled account is
-switched on again, and with --clear-2fa two-factor sign-in is turned off (a lost phone). The
-security log records it.
+switched on again, and with --clear-2fa every second sign-in step goes: the authenticator with its
+recovery codes, and the passkeys (a lost phone). A passkey is asked for after the password like a
+code, and also signs in on its own, without the password: without --clear-2fa the command names the
+ones that stay. The security log records it.
 """
 
 import argparse
@@ -37,7 +39,11 @@ def _parser() -> argparse.ArgumentParser:
         description="Gives an administrator a new one-time password, from the console.",
     )
     p.add_argument("--user", default="", help="the administrator's sign-in name (needed when there are several)")
-    p.add_argument("--clear-2fa", action="store_true", help="also turn off their two-factor sign-in")
+    p.add_argument(
+        "--clear-2fa",
+        action="store_true",
+        help="also remove every second sign-in step they have: authenticator, recovery codes, passkeys",
+    )
     p.add_argument("--note-for-root", default="", help=argparse.SUPPRESS)  # set by packaging/kiboto-cli.sh
     p.add_argument("--password-stdin", action="store_true", help=argparse.SUPPRESS)  # root made it (kiboto-cli.sh)
     return p
@@ -97,9 +103,49 @@ def _given_password(err: TextIO) -> str:
     return given
 
 
+def _plain(name: object) -> str:
+    """A passkey's name as its owner typed it, for root's terminal: no control characters."""
+    return "".join(c for c in str(name or "") if c.isprintable()) or "Passkey"
+
+
+def _count(keys: list[dict[str, Any]], what: str = "passkey") -> str:
+    names = ", ".join(_plain(k.get("name")) for k in keys)
+    return f"{len(keys)} {what}{'' if len(keys) == 1 else 's'} ({names})"
+
+
+def _steps(code: bool, keys: list[dict[str, Any]]) -> list[str]:
+    """The account's second sign-in steps in words; a family portal passkey works only there."""
+    own = [k for k in keys if not k.get("portal_only")]
+    portal = [k for k in keys if k.get("portal_only")]
+    return [
+        *(["the authenticator code and its recovery codes"] if code else []),
+        *([_count(own)] if own else []),
+        *([_count(portal, "family portal passkey")] if portal else []),
+    ]
+
+
+def _say_steps(out: TextIO, name: str, code: bool, keys: list[dict[str, Any]], cleared: bool) -> None:
+    """What --clear-2fa removed, or what Kiboto will still ask for without it."""
+    steps = ", ".join(_steps(code, keys))
+    if cleared:
+        out.write(f"Removed from {name}: {steps}.\n" if steps else f"{name} had no second sign-in step to remove.\n")
+        if steps:
+            out.write(f"Two-factor sign-in is off for {name}; turn it on again in Security.\n")
+        return
+    if not steps:
+        return
+    own = [k for k in keys if not k.get("portal_only")]
+    if code or own:
+        out.write(f"{name} still has two-factor sign-in: Kiboto asks for it after the password.\n")
+    out.write(f"{name} keeps: {steps} (add --clear-2fa to remove them, if the phone is lost).\n")
+    if own:
+        out.write("A passkey also signs in on its own, without the password.\n")
+
+
 def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, euid: int | None = None) -> int:
     args = _parser().parse_args(argv)
     from backend import config
+    from backend.services import passkeys
     from backend.users_db import (
         disable_user_mfa,
         list_users,
@@ -129,23 +175,28 @@ def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, eui
         )
     note_sessions_ended()  # the running service still held their sessions in memory
     _note_for_root(args.note_for_root, user["id"])
-    cleared = bool(args.clear_2fa and user.get("mfa_enabled") and disable_user_mfa(user["id"]))
+    code, keys = bool(user.get("mfa_enabled")), passkeys.list_for(user["id"])
+    if args.clear_2fa:
+        disable_user_mfa(user["id"])
+        passkeys.forget_user(user["id"])
     was_off = user.get("status", "active") != "active"
     log_security_event(
         "auth.console_reset",
         "warning",
         actor_username="console",
-        details={"user": user["username"], "two_factor_cleared": cleared, "switched_on": was_off},
+        details={
+            "user": user["username"],
+            "two_factor_cleared": code and args.clear_2fa,
+            "passkeys_removed": len(keys) if args.clear_2fa else 0,
+            "switched_on": was_off,
+        },
     )
     name = user["username"]
     out.write(f"The password of {name} is now: {password}\n")
     out.write("Sign in with it; Kiboto then asks for a new one. Their sessions and API tokens have ended.\n")
     if was_off:
         out.write(f"{name} was switched off and is on again.\n")
-    if cleared:
-        out.write(f"Two-factor sign-in is off for {name}; turn it on again in Security.\n")
-    elif user.get("mfa_enabled"):
-        out.write(f"{name} still has two-factor sign-in (add --clear-2fa if the phone is lost).\n")
+    _say_steps(out, name, code, keys, args.clear_2fa)
     return 0
 
 

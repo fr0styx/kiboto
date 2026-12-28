@@ -194,10 +194,11 @@ or as `kibadmin` with a key:
 
     sudo kiboto reset-admin                 # the only administrator
     sudo kiboto reset-admin --user anna     # one of several
-    sudo kiboto reset-admin --clear-2fa     # also turn off two-factor sign-in
+    sudo kiboto reset-admin --clear-2fa     # also remove the authenticator, recovery codes and passkeys
 
 It prints a one-time password; sign in with it and Kiboto asks for a new one. The account's
-sessions and API tokens end, and the security log records the reset.
+sessions and API tokens end, and the security log records the reset. Without `--clear-2fa` it names
+the second sign-in steps that stay; a passkey is asked for like a code, and also signs in alone.
 
 ## What it changes on the machine
 
