@@ -140,9 +140,9 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/keys" data-own-head data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-connections" data-route="connections">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_keys">Keys for apps and scripts</span>
             </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/firewall" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="firewall-card" data-route="security"><span class="mgmt-sidebar-text" data-i18n="fw.title">Firewall</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/firewall" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="sec-firewall" data-route="security"><span class="mgmt-sidebar-text" data-i18n="fw.title">Firewall</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/company" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="sec-sso-card" data-route="connections"><span class="mgmt-sidebar-text" data-i18n="setcv.page_company">Company sign-in</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/ssh" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="machine-ssh-mount" data-route="security" data-machine-only data-not-here hidden><span class="mgmt-sidebar-text" data-i18n="setcv.page_ssh">Remote shell (SSH)</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/ssh" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="sec-ssh" data-route="security" data-machine-only data-not-here hidden><span class="mgmt-sidebar-text" data-i18n="setcv.page_ssh">Remote shell (SSH)</span></button>
           </div>
           <!-- setcv-a: opens the Notification Center's Settings -->
           <button class="mgmt-sidebar-item" data-settings-group="notifications" data-mgmt-action="notif-settings" data-route="notifications" title="Notifications" data-i18n-title="mgmt.sidebar_notifications">
@@ -164,9 +164,9 @@
               <span class="mgmt-sidebar-badge" id="mgmt-sidebar-ups-badge" data-sample style="display: none;">Power</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/cooling" data-mgmt-target="mgmt-sec-hardware" data-mgmt-pane="mgmt-pane-unraid" data-route="hardware"><span class="mgmt-sidebar-text" data-i18n="hw.sec_cooling">Cooling</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/nights" data-mgmt-target="mgmt-sec-ups" data-mgmt-pane="pw-auto-title" data-route="power"><span class="mgmt-sidebar-text" data-i18n="setcv.page_nights">Night and schedules</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/graphics" data-mgmt-target="mgmt-sec-ups" data-mgmt-pane="hwo-gpu" data-route="power" data-admin-only><span class="mgmt-sidebar-text" data-i18n="hw.f_graphics">Graphics</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/cpu" data-mgmt-target="mgmt-sec-ups" data-mgmt-pane="machine-power-mount" data-route="power" data-machine-only data-not-here hidden><span class="mgmt-sidebar-text" data-i18n="pp.title">CPU power mode</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/nights" data-mgmt-target="mgmt-sec-ups" data-mgmt-pane="pw-p-nights" data-route="power"><span class="mgmt-sidebar-text" data-i18n="setcv.page_nights">Night and schedules</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/graphics" data-mgmt-target="mgmt-sec-ups" data-mgmt-pane="pw-p-gpu" data-route="power" data-admin-only><span class="mgmt-sidebar-text" data-i18n="hw.f_graphics">Graphics</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/cpu" data-mgmt-target="mgmt-sec-ups" data-mgmt-pane="pw-p-cpu" data-route="power" data-machine-only data-not-here hidden><span class="mgmt-sidebar-text" data-i18n="pp.title">CPU power mode</span></button>
           </div>
           <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="system" aria-expanded="false" aria-controls="mgmt-pages-system" title="System" data-i18n-title="setx.system">
             <svg class="mgmt-sidebar-svg"><use href="#i-management"/></svg>
@@ -1792,6 +1792,8 @@
           </div>
 
           <div id="mgmt-sec-ups" class="mgmt-detail-card" style="display: none;">
+            <!-- one page per sidebar entry (settings-nav.js shows one): UPS and power use, Night and schedules, CPU power mode, Graphics -->
+            <div class="set-part" id="pw-p-ups">
             <div class="mgmt-card-intro ups-row">
               <div>
                 <div class="mgmt-card-intro-title">
@@ -2114,25 +2116,38 @@
             <!-- Electricity used, from the UPS's readings (re-audit R9): drawn by management/power-energy.js -->
             <section id="power-energy" class="ups-events-section ups-x-4" aria-labelledby="power-energy-title" hidden></section>
             </div>
-            <section class="pw-auto" aria-labelledby="pw-auto-title">
-              <h3 class="pw-sec-title" id="pw-auto-title" data-i18n="pwa.auto">Switch off by itself</h3>
-              <div class="pw-row2">
-            <!-- Switch off at night, off by default (audit A10): drawn by power-schedule-card.js -->
-            <section id="power-schedule-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
-            <!-- Switch off when too hot, off by default (hardware extra): drawn by heat-shutdown-card.js -->
-            <section id="heat-shutdown-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+            </div>
+            <div class="set-part" id="pw-p-nights" hidden>
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-clock"/></svg> <span data-i18n="setcv.page_nights">Night and schedules</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.nights_desc">Times when this Kiboto switches itself off: at night, or when it gets too hot. Both stay off until you turn them on.</div>
               </div>
-            </section>
-            <!-- CPU power mode, on Kiboto OS (setui-b: from This machine): drawn by management/machine-card.js -->
-            <div class="nsv-col-box" id="machine-power-mount" data-admin-only hidden></div>
+              <section class="pw-auto" aria-labelledby="pw-auto-title">
+                <h3 class="pw-sec-title" id="pw-auto-title" data-i18n="pwa.auto">Switch off by itself</h3>
+                <!-- Switch off at night, off by default (audit A10): drawn by power-schedule-card.js -->
+                <section id="power-schedule-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+                <!-- Switch off when too hot, off by default (hardware extra): drawn by heat-shutdown-card.js -->
+                <section id="heat-shutdown-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+              </section>
+            </div>
+            <!-- CPU power mode, on Kiboto OS: drawn by management/power-profile.js when its page opens -->
+            <div class="set-part" id="pw-p-cpu" hidden>
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-chip"/></svg> <span data-i18n="pp.title">CPU power mode</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="pp.intro">How fast the processor may run: slower is quieter and saves power, faster gets more done.</div>
+              </div>
+              <div id="machine-power-mount" data-admin-only></div>
+            </div>
             <!-- Graphics: NVIDIA's own driver on Kiboto OS (mkt-m): drawn by management/nvidia-driver.js -->
-            <section id="hwo-gpu" class="hwo-gpu" aria-labelledby="hwo-gpu-title" data-admin-only>
-              <h3 class="pw-sec-title" id="hwo-gpu-title" data-i18n="hw.f_graphics">Graphics</h3>
-              <div id="hw-gpu-mount"></div>
-            </section>
-
-
-
+            <div class="set-part" id="pw-p-gpu" hidden>
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-cpu"/></svg> <span id="hwo-gpu-title" data-i18n="hw.f_graphics">Graphics</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.gpu_desc">The driver this Kiboto's graphics chip runs on. Cinema and Kib use the chip to convert videos and to run AI.</div>
+              </div>
+              <section id="hwo-gpu" class="hwo-gpu" aria-labelledby="hwo-gpu-title" data-admin-only>
+                <div id="hw-gpu-mount"></div>
+              </section>
+            </div>
           </div>
 
 
@@ -2459,11 +2474,11 @@
             </div>
 
             <div id="mgmt-pane-security" class="mgmt-tab-pane sec-x">
-          <!-- setcv-e: Security check + Sign-in rules (settings-nav.js shows one) -->
+          <!-- setcv-e: Security check, Sign-in rules, Firewall, Remote shell (settings-nav.js shows one) -->
           <div class="set-part" id="sec-check">
           <div class="mgmt-card-intro">
             <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-shield"/></svg> <span data-i18n="mgmt.sec_title">Security</span></div>
-            <div class="mgmt-card-intro-desc" data-i18n="mgmt.sec_desc">What keeps this Kiboto safe: what needs a look, who must use two-step sign-in, the firewall and what is watched.</div>
+            <div class="mgmt-card-intro-desc" data-i18n="mgmt.sec_desc">How safe this Kiboto is: what needs a look, what was blocked and what is watched.</div>
           </div>
           <div class="kb-note--crit kb-box sec-pwd-warn" id="sec-default-pwd-warning" style="display: none;"><span aria-hidden="true">⚠️</span> <span data-i18n="mgmt.sec_default_warning">DEFAULT PASSWORD ACTIVE: Your server still uses its default or first-time password. Please set a custom password below immediately.</span></div>
           <div id="sec-advisor-card" class="sec-advisor-card" data-admin-only>
@@ -2485,9 +2500,6 @@
               </div>
             </div>
           </div>
-          <!-- Firewall, off by default (audit A13): drawn by firewall-card.js -->
-          <section id="firewall-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
-          <div class="nsv-col-box" id="machine-ssh-mount" data-admin-only hidden></div>
           <div class="mgmt-detail-body">
             <div class="sec-col">
 
@@ -2501,6 +2513,22 @@
           </div>
           </div>
           <div class="set-part" id="sec-signin" hidden></div>
+          <!-- Firewall, off by default (audit A13): drawn by firewall-card.js -->
+          <div class="set-part" id="sec-firewall" hidden>
+            <div class="mgmt-card-intro">
+              <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-shield"/></svg> <span data-i18n="fw.title">Firewall</span></div>
+              <div class="mgmt-card-intro-desc" data-i18n="setb.fw_desc">What can be reached on this Kiboto from outside your home.</div>
+            </div>
+            <section id="firewall-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+          </div>
+          <!-- Remote shell (SSH), on Kiboto OS: drawn by management/machine-card.js -->
+          <div class="set-part" id="sec-ssh" hidden>
+            <div class="mgmt-card-intro">
+              <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-terminal"/></svg> <span data-i18n="setcv.page_ssh">Remote shell (SSH)</span></div>
+              <div class="mgmt-card-intro-desc" data-i18n="setb.ssh_desc">This Kiboto's command line, reached from another computer. Leave it off if nobody uses it.</div>
+            </div>
+            <div class="nsv-col-box" id="machine-ssh-mount" data-admin-only hidden></div>
+          </div>
         </div>
 
         <!-- Users & Roles Pane -->
@@ -3182,7 +3210,7 @@
                     </div>
                   </div>
 
-                  <div class="kb-box" style="margin-top: 10px; padding: 8px 12px; font-size: var(--kb-fs-xs);">
+                  <div class="kb-box" id="update-on-host" style="margin-top: 10px; padding: 8px 12px; font-size: var(--kb-fs-xs);">
                     💡 <strong data-i18n="mw.alternative_host_update">Alternative Host Update:</strong> <span data-i18n="mw.unraid_force_update_a">In Unraid's Docker tab, click the container →</span> <em data-i18n="mw.force_update">Force update</em><span data-i18n="mw.or_run">, or run:</span>
                     <code class="ab-accent-box">docker compose pull && docker compose up -d</code>
                   </div>
@@ -3355,8 +3383,25 @@
                 <div class="mgmt-card-intro-desc" data-i18n="setb.time_desc">This Kiboto’s own time zone and clock: setting it from the internet and the time servers it asks. Your own clock is under You.</div>
               </div>
               <div class="mgmt-detail-body">
-                <div class="nsv-col-box" id="server-zone-mount" hidden></div>
-                <div class="nsv-col-box" id="machine-clock-mount" hidden></div>
+                <!-- drawn by management/date-time.js: the clock, the zone, the internet's time -->
+                <div class="sth-grid">
+                  <div class="sth-col">
+                    <section class="sth-card dt-clock" id="dt-clock" hidden></section>
+                    <section class="sth-card dt-set">
+                      <div id="server-zone-mount" hidden></div>
+                      <div id="machine-clock-mount" hidden></div>
+                    </section>
+                  </div>
+                  <section class="sth-card dt-own">
+                    <div class="dt-row">
+                      <div class="dt-text">
+                        <h3 class="sth-card-title" data-i18n="dt.own">Your own clock</h3>
+                        <p class="sth-muted" data-i18n="dt.own_desc">Your time zone, and 24 hours or 12, are yours to choose under You.</p>
+                      </div>
+                      <button type="button" class="btn-pill-toggle" id="dt-open-you" data-search-skip data-i18n="dt.open_you">Open You</button>
+                    </div>
+                  </section>
+                </div>
               </div>
             </div>
             <div id="mgmt-pane-sys-boot" class="mgmt-tab-pane" style="display: none;">
@@ -3365,7 +3410,7 @@
                 <div class="mgmt-card-intro-desc" data-i18n="setb.boot_desc">Kiboto OS keeps a copy of the system before each update. If an update goes wrong, start from the copy before it.</div>
               </div>
               <div class="mgmt-detail-body">
-                <div class="nsv-col-box" id="machine-boot-mount" hidden></div>
+                <div id="machine-boot-mount" hidden></div>
               </div>
             </div>
             <div id="mgmt-pane-sys-services" class="mgmt-tab-pane" style="display: none;">

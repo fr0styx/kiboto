@@ -26,6 +26,8 @@ UPDATE_LOCK = "update.lock"  # native_update.LOCK: held by the door, then by the
 SWITCHING = "switching.json"  # native_update.SWITCHING
 HANDOVER_SECS = 120  # native_update.HANDOVER_SECS
 DPKG_FRONTEND = "/var/lib/dpkg/lock-frontend"  # what apt and dpkg hold while they change packages
+LOCKS = "/proc/locks"
+MOUNTS = "/proc/self/mountinfo"
 LATER = "; try again when that has finished"
 UNITS = (
     ("kiboto-debian-updates", "Debian's updates are being installed"),
@@ -52,8 +54,10 @@ def _held(path: str) -> bool:
     """Whether someone holds dpkg's lock now (an fcntl lock, as dpkg and apt take it)."""
     try:
         fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except PermissionError:
+        return _listed(path)
     except OSError:
-        return False  # no dpkg here, or not root: nothing to tell
+        return False  # no dpkg here: nothing to tell
     try:
         try:
             fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -63,6 +67,40 @@ def _held(path: str) -> bool:
         return False
     finally:
         os.close(fd)
+
+
+def _listed(path: str) -> bool:
+    """The same for a process that may not open the file (Kiboto's web service is not root): the kernel's
+    list of locks, which anyone may read. It names a file by its file system's device number, as the list
+    of mounts does; on btrfs stat() gives another one."""
+    try:
+        path = os.path.realpath(path)
+        inode = os.stat(path).st_ino
+        device, best = "", ""
+        with open(MOUNTS, encoding="utf-8") as f:
+            for line in f:
+                part = line.split()
+                at = part[4] if len(part) > 4 else ""
+                if at and len(at) >= len(best) and (path + "/").startswith(at.rstrip("/") + "/"):
+                    device, best = part[2], at
+        major, minor = (int(n) for n in device.split(":"))
+        name = f"{major:02x}:{minor:02x}:{inode}"
+        with open(LOCKS, encoding="utf-8") as f:
+            return any(name in line.split() and "WRITE" in line for line in f)
+    except (OSError, ValueError):
+        return False
+
+
+def update_at_work(prefix: str = "") -> bool:
+    """Whether a Kiboto update or going back is working now, asked without root: its lock held, or handed
+    to its helper a moment ago. Unlike update_running, a switch left unfinished by a helper that died
+    does not count: a restart is what lets the root service finish it."""
+    path = os.path.join(prefix or PREFIX, UPDATE_LOCK)
+    try:
+        note = os.stat(path)
+    except OSError:
+        return False
+    return _listed(path) or (note.st_size > 0 and 0 <= time.time() - note.st_mtime < HANDOVER_SECS)
 
 
 def update_running(prefix: str = "", now: float | None = None) -> bool:

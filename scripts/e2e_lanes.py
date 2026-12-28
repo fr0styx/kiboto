@@ -15,6 +15,10 @@ as a middling one until its time is recorded). Each lane's log ends with its tes
 
 The lane's pytest loads this file as a plugin (``-p scripts.e2e_lanes``) with KIBOTO_E2E_LANE=9/12.
 
+Two lanes side by side make a page slower now and then, and a wait in a test runs out. Such a test runs
+once more by itself when both lanes have ended, and the run's page says so. Only a wait that ran out is
+tried again: a test that found something wrong fails the run at once, also when it happens rarely.
+
 Two lanes, not more: with three on a four-core runner the pages slowed each other until waits ran
 out, and the part took no less time (27 Dec 2026).
 """
@@ -37,6 +41,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TIMINGS = ROOT / "tests" / "e2e_timings.json"
 FIRST_PORT = 8082
 TESTS_MIN = 8  # they take 2 to 3; a lane that hangs still shows its log, well inside the job's own limit
+ALONE_MIN = 3
+ALONE_MOST = 2  # more tests of one lane out of time are no accident
 
 
 def parse_part(spec: str) -> tuple[int, int]:
@@ -115,6 +121,14 @@ def _annotate(title: str, text: str) -> None:
     print(f"::error title={title}::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
 
 
+def out_of_time(log: str) -> list[str]:
+    """The failed tests of a lane's log when a wait ran out in every one of them and they are few;
+    [] when any found something wrong, or one broke in its set-up."""
+    failed = re.findall(r"^(FAILED|ERROR) (tests/\S+)(?: - (.*))?$", log, flags=re.M)
+    waits = [t for kind, t, why in failed if kind == "FAILED" and re.match(r"(\w+\.)*TimeoutError\b", why)]
+    return waits if len(waits) == len(failed) <= ALONE_MOST else []
+
+
 def _tail(path: Path, pattern: str, n: int) -> str:
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.exists() else []
     return "\n".join([ln for ln in lines if re.search(pattern, ln)][-n:])
@@ -150,6 +164,24 @@ class Lane:
         cmd = [sys.executable, "-m", "pytest", "-p", "scripts.e2e_lanes", *files, "-v", "-rfE", "--durations=0"]
         self.tests = self._start([*cmd, "--durations-min=0", "-p", "no:cacheprovider"], self.log)
 
+    def alone(self) -> bool:
+        """The tests that only ran out of time once more, with nothing beside them; True when they pass."""
+        tests = out_of_time(self.log.read_text(encoding="utf-8", errors="replace"))
+        if not tests or self.server.poll() is not None:
+            return False
+        self.env.pop("KIBOTO_E2E_LANE")  # these tests, not the lane's
+        self.log = self.dir / "alone.log"
+        cmd = [sys.executable, "-m", "pytest", *tests, "-v", "-rfE", "-p", "no:cacheprovider"]
+        self.tests = self._start(cmd, self.log)
+        passed = ended(self.tests, time.monotonic() + ALONE_MIN * 60) == 0
+        print(f"::group::Lane {self.name}, by themselves ({'passed' if passed else 'failed'})", flush=True)
+        print(self.log.read_text(encoding="utf-8", errors="replace"))
+        print("::endgroup::", flush=True)
+        if passed:
+            names = " ".join(tests)
+            print(f"::warning title=Slow browser test::ran out of time beside the other lane, passed alone: {names}")
+        return passed
+
     def problem(self, what: str) -> None:
         said = _tail(self.log, r"^(FAILED|ERROR|E  )|Error|assert", 25)
         warned = _tail(self.server_log, r"WARNING|ERROR|CRITICAL|Traceback|Error", 25)
@@ -172,6 +204,7 @@ def main() -> int:
     work = Path(tempfile.mkdtemp(prefix="kb-e2e-", dir=os.environ.get("RUNNER_TEMP")))
     lanes = [Lane(n, total, FIRST_PORT + i, work) for i, n in enumerate(lanes_of(part, parts, args.lanes))]
     failed = False
+    bad: list[tuple[Lane, int | None]] = []
     try:
         for lane in lanes:
             if not _healthy(lane.base, lane.server):
@@ -187,6 +220,9 @@ def main() -> int:
             print(lane.log.read_text(encoding="utf-8", errors="replace"))
             print("::endgroup::", flush=True)
             if rc != 0:
+                bad.append((lane, rc))
+        for lane, rc in bad:  # both lanes have ended: the runner is quiet
+            if rc != 1 or not lane.alone():
                 failed = True
                 lane.problem(
                     f"Browser tests did not end in {TESTS_MIN} minutes" if rc is None else "Browser tests failed"

@@ -24,9 +24,12 @@ export const PAGE_LOADERS = {
   'mgmt-pane-apps': () => import('./apps-page.js').then((m) => m.renderAppsPage()).catch(() => {}),
   'mgmt-pane-sys-time': () => {
     renderMachineCard();
-    import('./server-zone.js').then((m) => m.renderServerZone()).catch(() => {});
+    import('./date-time.js').then((m) => m.renderDateTime()).catch(() => {});
   },
-  'mgmt-pane-sys-boot': () => renderMachineCard(),
+  'mgmt-pane-sys-boot': () => {
+    renderMachineCard();
+    import('./boot-copies.js').then((m) => m.renderBootCopies()).catch(() => {});
+  },
   // the four cheap verdict lines are read only when Diagnostics itself opens (setcv-d)
   'mgmt-pane-sys-diag': () =>
     renderMachineCard()

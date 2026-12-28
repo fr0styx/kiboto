@@ -687,6 +687,8 @@
  "ev.prune_stopped.title": "Limpieza de apps detenida",
  "ev.reboot.msg": "El servidor se reinicia a petición.",
  "ev.reboot.title": "Reinicio solicitado",
+ "ev.restart_kiboto.msg": "Kiboto se reinicia a petición. La máquina sigue en marcha.",
+ "ev.restart_kiboto.title": "Reinicio de Kiboto solicitado",
  "ev.sched_long.msg": "Comprobaciones completas iniciadas en {n, plural, one {# disco} other {# discos}}.",
  "ev.sched_long.title": "Tarea programada",
  "ev.sched_long_asleep.msg": "Comprobaciones completas iniciadas en {n, plural, one {# disco} other {# discos}}; los discos dormidos siguen dormidos.",

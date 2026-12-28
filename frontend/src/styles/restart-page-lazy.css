@@ -1,0 +1,53 @@
+/* Restarting, turning off and "taking long" (restart-page.js, design c13): the whole page, in the
+   colours of themes/full-page.css. */
+.rpage { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; box-sizing: border-box; padding: calc(24px + env(safe-area-inset-top, 0px)) 20px calc(24px + env(safe-area-inset-bottom, 0px)); overflow: auto; background: var(--rp-bg); color: var(--rp-ink); }
+.rpage[open] { display: flex; flex-direction: column; align-items: center; justify-content: safe center; text-align: center; }
+.rpage [hidden] { display: none; }
+.rpage-pic { flex-shrink: 0; width: min(330px, 66vw); }
+.rpage-title { margin: 32px 0 0; font-size: 38px; line-height: 1.15; font-weight: 800; letter-spacing: -0.2px; color: inherit; --focus-ring: transparent; --focus-shadow: none; /* spoken first, no control */ }
+.rpage-sub { margin: 8px 0 0; max-width: 680px; font-size: 20px; line-height: 1.45; color: var(--rp-soft); overflow-wrap: anywhere; }
+.rpage-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; margin: 30px 0 0; padding: 0; list-style: none; font-size: 17px; }
+.rpage-steps li { display: flex; align-items: center; gap: 9px; }
+.rpage-steps .zi { width: 20px; height: 20px; }
+.rpage-steps .is-wait { color: var(--rp-wait); }
+.rpage-steps .is-done .zi { color: var(--rp-done); }
+.rpage-steps .is-now .zi { color: var(--rp-now); animation: rpage-turn 2s linear infinite; }
+.rpage-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; }
+.rpage-acts:empty { display: none; }
+.rpage .rpage-acts .btn-pill-toggle { min-height: 52px; min-width: 9rem; justify-content: center; padding: 0 26px; border: 2px solid var(--rp-line); border-radius: 14px; background: transparent; color: var(--rp-ink); font-size: 18px; font-weight: 700; }
+.rpage .rpage-acts .btn-pill-toggle.is-primary { border-color: var(--rp-main); background: var(--rp-main); color: var(--rp-main-ink); }
+.rpage .rpage-acts .btn-pill-toggle:focus-visible { outline: 3px solid var(--rp-now); outline-offset: 3px; }
+@keyframes rpage-turn { to { transform: rotate(360deg); } }
+
+.km { display: block; width: 100%; height: auto; }
+.km-shadow { fill: var(--km-shadow); opacity: 0.55; }
+.km-top { fill: var(--km-top); }
+.km-tray { fill: var(--km-tray); }
+.km-shine { fill: var(--km-shine); opacity: 0.7; }
+.km-screen { fill: var(--km-screen); }
+.km-eyes { fill: var(--km-eyes); }
+.km-smile { fill: none; stroke: var(--km-eyes); stroke-width: 13; stroke-linecap: round; }
+.km-asleep { fill: none; stroke: var(--km-asleep); stroke-width: 10; stroke-linecap: round; }
+.km-bay rect { fill: var(--km-bay); }
+.km-bay .km-lip { fill: var(--km-bay-lip); }
+.km-bay circle { fill: var(--km-eyes); }
+.km-bay text { fill: var(--km-bay-ink); font-weight: 700; text-anchor: middle; }
+.km-bay.is-empty rect { fill: var(--km-empty); stroke: var(--km-empty-line); stroke-width: 1.5; stroke-dasharray: 4 5; }
+.km-bay.is-empty text { fill: var(--km-empty-ink); }
+.km-bay.is-system rect { fill: var(--km-sys); }
+.km-bay.is-system .km-lip { fill: var(--km-sys-lip); }
+.km-bay.is-system circle { fill: var(--km-sys-dot); }
+.km-bay.is-system text { fill: var(--km-sys-ink); }
+.km-light { fill: var(--rp-now); }
+.km-light.is-ok { fill: var(--km-light-ok); }
+.km-light.is-off { fill: var(--km-light-off); }
+
+@media (max-width: 600px) {
+  .rpage-title { font-size: 29px; }
+  .rpage-sub { font-size: 17px; }
+  .rpage-steps { flex-direction: column; align-items: flex-start; }
+  .rpage-acts { align-self: stretch; flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rpage-steps .is-now .zi { animation: none; }
+}

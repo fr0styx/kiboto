@@ -24,9 +24,39 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+Kiboto OS starts Kiboto sooner after a restart, an update or going back: its code is prepared once per version.
+
 With two Kibotos at home, kiboto.local now belongs to the one that is named so. One that had to answer at kiboto-2.local because of the other gets its own name back once it is free, and still answers at kiboto-2.local.
 
 #### Fixed
+
+A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
+
+The drive picture never leaves out a drive that was put in a higher bay.
+
+Some server mainboards with D4U, D6U or D8U in their name were taken for a Zettlab and had their fans driven; Kiboto now only reads them until fan control is turned on.
+
+The desktop's UPS widget says "No UPS" when there is none, with the way to set one up, instead of ONLINE.
+
+A UPS that is set up and does not answer is said to be out of reach, on the desktop, in the top bar, in the first setup and on Power, instead of "No UPS" or online.
+
+A plain restart no longer says "Kiboto was updated". A page shows how the restart goes and opens Kiboto again by itself, or says when it takes long or did not start.
+
+Restart and Shut down wait while Kiboto OS installs updates or system software, and ask first when a backup or other work is still running.
+
+Updates on Kiboto OS lists the waiting Debian updates by name and says in plain words what happens during an update.
+
+Settings › System › About and name fits phones and small tablets: the name, what to open next, the facts one to a line and the file for support.
+
+Settings › System › Date and time has its layout back. It shows this Kiboto's clock, whether it is in step with the internet, and the whole name of its time zone.
+
+In Settings, Graphics, CPU power mode, Night and schedules, Firewall and Remote shell (SSH) each open on their own page, on phones too.
+
+Start from before an update and CPU power mode show their content on the page instead of behind a button.
+
+On Kiboto OS the Settings menu lists CPU power mode, Remote shell, Start from before an update and Diagnostics as soon as it opens.
+
+Buttons in Dynamic DNS, Security and Drive health that lead to a Settings page open the page that holds what they name.
 
 The first setup on Kiboto OS offers to make a storage pool from the empty drives, and asks for a shared folder only once there is a pool. Equal drives show the end of their serial number.
 
@@ -41,6 +71,10 @@ Kiboto's own HTTPS certificate also covers the address it has while another devi
 Making a storage pool starts on a layout the free drives can make: single for one drive, said to have no second copy, and with ZFS a mirror for two or three. Cancel and Make the pool stay in sight while the rest of the dialog scrolls.
 
 #### New
+
+Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
+
+"Restart now" stands beside every notice that needs a restart, in Settings › Updates and in Security.
 
 On Kiboto OS the name you give in the first setup is also the address: "Beach House" opens at beach-house.local. The page says so when another device already has that name.
 

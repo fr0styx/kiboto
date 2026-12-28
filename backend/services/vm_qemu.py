@@ -1600,6 +1600,19 @@ async def async_stop_qemu(vm_id: str, force: bool = False) -> bool:
     return await asyncio.to_thread(_sync_cleanup_qemu_process, vm_id, force=force)
 
 
+def running_now() -> list[dict[str, Any]]:
+    """The machines running now: {"name", "stays"}. `stays`: it runs in its own unit (A15), so a
+    restart of Kiboto alone leaves it running; the others are shut down first and started again."""
+    out = []
+    for vm in _load_vms():
+        vm_id = vm.get("id")
+        if not vm_id or vm.get("state") not in ALIVE_STATES or not _is_qemu_process_alive(vm_id):
+            continue
+        pid = (vm_store._RUNNING_QEMU_PROCS.get(vm_id) or {}).get("pid") or _pid_file(vm_id)
+        out.append({"name": str(vm.get("name") or vm_id), "stays": bool(pid and in_own_unit(int(pid)))})
+    return out
+
+
 def shut_down_all(
     wait_secs: float | None = None,
     come_back: bool = True,

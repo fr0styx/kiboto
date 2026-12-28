@@ -266,3 +266,34 @@ def test_overview_reports_a_power_cut_on_every_connection_type(monkeypatch):
         monkeypatch.setattr(ups, "read_ups_status", lambda status=status: {"available": True, "status": status})
         kinds = [item["kind"] for item in status_summary._power()]
         assert ("on_battery" in kinds) is cut, status
+
+
+@pytest.mark.parametrize(
+    "cfg,answered,unreachable",
+    [
+        ({"mode": "nut_client", "host": "192.0.2.9", "port": 3493}, False, True),  # its server is down
+        ({"mode": "usb_hid", "host": "127.0.0.1"}, False, True),  # its cable is out
+        ({"mode": "auto", "host": "192.0.2.9"}, False, True),
+        # saving any limit writes these defaults into the settings: that alone names no UPS
+        ({"mode": "auto", "host": "127.0.0.1"}, False, False),
+        ({"mode": "auto", "host": "127.0.0.1"}, True, True),  # found by itself, and then gone
+    ],
+)
+def test_a_ups_that_is_set_up_and_does_not_answer_is_not_none(monkeypatch, cfg, answered, unreachable):
+    said = {"raw": {"STATUS": "OL"} if answered else {}}
+    monkeypatch.setattr(ups, "load_ups_config", lambda: {"enabled": True, **cfg})
+    monkeypatch.setattr(ups, "_probe_ups_source", lambda *a, **k: ("nut", said["raw"]))
+    monkeypatch.setattr(ups, "_CACHED_UPS", {})
+    monkeypatch.setattr(ups, "_ANSWERED", {"ever": False})
+    if answered:
+        assert ups.read_ups_status(force=True)["available"] is True
+        said["raw"] = {}
+    got = ups.read_ups_status(force=True)
+    assert got["available"] is False and got["unreachable"] is unreachable
+    # one that answers without a status is unreadable, which is the nearer word
+    said["raw"] = {"UPSNAME": "ups"}
+    got = ups.read_ups_status(force=True)
+    assert got["unreadable"] is True and got["unreachable"] is False
+    ups._forget_nothing_found()  # new settings: what answered before says nothing about them
+    said["raw"] = {}
+    assert ups.read_ups_status(force=True)["unreachable"] is (unreachable and not answered)

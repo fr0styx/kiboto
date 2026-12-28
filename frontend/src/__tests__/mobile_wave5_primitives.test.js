@@ -239,21 +239,29 @@ describe('Wave 5 Shared Mobile Primitives', () => {
         <button type="button" id="c2" aria-selected="true">Two</button>
       `;
       document.body.appendChild(bar);
-      const scrollSpy = vi.fn();
-      bar.querySelector('#c2').scrollIntoView = scrollSpy;
+      // the bar is 200 wide; One sits at 0-100, Two at 300-400
+      const box = (left, width) => () => /** @type {any} */ ({ left, width, right: left + width });
+      bar.getBoundingClientRect = box(0, 200);
+      bar.querySelector('#c1').getBoundingClientRect = box(0, 100);
+      bar.querySelector('#c2').getBoundingClientRect = box(300, 100);
+      const pageScroll = vi.fn(); // scrollIntoView moves the page as well as the bar
+      for (const c of bar.children) c.scrollIntoView = pageScroll;
+      const along = vi.fn();
+      bar.scrollTo = along;
 
       const ctrl = attachFilterChipBar(bar);
       expect(bar.classList.contains('mobile-filter-chip-bar')).toBe(true);
       expect(bar.hasAttribute('data-side-scroll')).toBe(true);
-      expect(scrollSpy).toHaveBeenCalled();
+      ctrl.scrollActiveIntoView();
+      expect(along.mock.lastCall[0].left).toBe(250); // the middle of Two in the middle of the bar
 
       bar.querySelector('#c1').setAttribute('aria-selected', 'true');
       bar.querySelector('#c2').setAttribute('aria-selected', 'false');
-      const scroll1 = vi.fn();
-      bar.querySelector('#c1').scrollIntoView = scroll1;
       bar.querySelector('#c1').click();
       await Promise.resolve();
-      expect(scroll1).toHaveBeenCalled();
+      expect(along.mock.lastCall[0].left).toBe(-50);
+      expect(along.mock.lastCall[0]).not.toHaveProperty('top');
+      expect(pageScroll).not.toHaveBeenCalled();
 
       ctrl.destroy();
       expect(bar.classList.contains('mobile-filter-chip-bar')).toBe(false);

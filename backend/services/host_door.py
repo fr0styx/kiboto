@@ -2795,7 +2795,8 @@ def watch_unfinished_updates(every: float = 60.0, rounds: int = 0) -> None:
     """A switch whose helper was killed (SIGKILL, the OOM killer) left Kiboto stopped until the
     door's next start: the lock free and switching.json still there. after_cut_off refuses while a
     helper holds the lock or is on its way, so asking it every minute is safe; it reads one file on
-    the system disk when there is nothing to do. `rounds` ends it (tests); 0 watches for ever."""
+    the system disk when there is nothing to do. The first round also prepares the version kept to go
+    back to, by then out of the way of the start. `rounds` ends it (tests); 0 watches for ever."""
     from backend.services import native_update
 
     done = 0
@@ -2804,6 +2805,8 @@ def watch_unfinished_updates(every: float = 60.0, rounds: int = 0) -> None:
         done += 1
         try:
             native_update.after_cut_off()
+            if done == 1:
+                native_update.prepare_kept()
         except (OSError, RuntimeError, ValueError) as e:
             logger.warning("[Door] An unfinished update could not be handed to a helper: %s", e)
 

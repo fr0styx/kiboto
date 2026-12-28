@@ -19,6 +19,10 @@ EnvironmentFile=-/etc/kiboto/kiboto.env
 WorkingDirectory=/opt/kiboto/current
 RuntimeDirectory=kiboto-door
 RuntimeDirectoryMode=0755
+# Kiboto's code prepared once per version, before any of it runs (backend/services/prepared_code.py):
+# the web process may not write it, and would prepare it again at every start. Done already: a glance.
+# With a limit of its own: the door and Kiboto wait for it. Cut off three times, it is not begun again
+ExecStartPre=-/usr/bin/timeout -k 10 180 /opt/kiboto/current/venv/bin/python -I /opt/kiboto/current/backend/services/prepared_code.py /opt/kiboto/current
 # Kiboto's web process as the user kiboto (ADR 0006 step 9), on by default: done here, before the
 # door and Kiboto start, while nothing writes the data folder; never stops the door ("-")
 ExecStartPre=-/opt/kiboto/current/venv/bin/python -m backend.services.web_user default

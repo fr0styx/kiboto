@@ -687,6 +687,8 @@
  "ev.prune_stopped.title": "Nettoyage des apps arrêté",
  "ev.reboot.msg": "Le serveur redémarre à la demande.",
  "ev.reboot.title": "Redémarrage demandé",
+ "ev.restart_kiboto.msg": "Kiboto redémarre à la demande. La machine continue de tourner.",
+ "ev.restart_kiboto.title": "Redémarrage de Kiboto demandé",
  "ev.sched_long.msg": "Vérifications complètes lancées sur {n, plural, one {# disque} other {# disques}}.",
  "ev.sched_long.title": "Tâche planifiée",
  "ev.sched_long_asleep.msg": "Vérifications complètes lancées sur {n, plural, one {# disque} other {# disques}} ; les disques en veille y restent.",

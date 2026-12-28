@@ -11,7 +11,7 @@ const showToast = vi.fn();
 vi.mock('../api.js', () => ({ api: { get, post, delete: vi.fn() } }));
 vi.mock('../toast.js', () => ({ showConfirmToast, showDangerConfirm, showToast }));
 
-const dlg = await import('../components/management/boot-envs-dialog.js');
+const dlg = await import('../components/management/boot-copies.js');
 
 const sam = { path: '/mnt/storage/homes/sam', person: 'sam' };
 const env = (holds) => ({
@@ -52,11 +52,12 @@ describe('Delete on a copy that holds private folders', () => {
 
   it('a click on it asks nothing and sends nothing', async () => {
     get.mockResolvedValue(env([{ ...sam, back: true }]));
-    const box = await dlg.openBootEnvironmentsDialog();
+    document.body.innerHTML = '<div id="machine-boot-mount" hidden></div>';
+    const box = /** @type {HTMLElement} */ (await dlg.renderBootCopies());
+    expect(box.hidden).toBe(false);
     const del = box.querySelector('[data-hbe-delete]');
     del?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(post).not.toHaveBeenCalled();
-    box.remove();
   });
 });
 
