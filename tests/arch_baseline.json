@@ -299,7 +299,7 @@
   "backend.users_db": 6
  },
  "long_functions": {
-  "backend.hardware.chassis.ChassisEngine.get_chassis_status": 270,
+  "backend.hardware.chassis.ChassisEngine.get_chassis_status": 249,
   "backend.services.app_catalog._deploy_steps": 380,
   "backend.services.chat_llm_runtime._try_local_llm_completion": 337,
   "backend.services.chat_synthesis._generate_local_code_response": 331,

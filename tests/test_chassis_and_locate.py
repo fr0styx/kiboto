@@ -288,6 +288,36 @@ def test_a_real_machine_keeps_its_name_however_many_drives_it_has(monkeypatch, d
     assert (status["chassis_label"], status["total_bays"]) == (label, total)
 
 
+@pytest.mark.parametrize(
+    "dmi, name, slug",
+    [
+        ({"sys_vendor": "AOOSTAR", "product_name": "WTR PRO"}, "AOOSTAR WTR (WTR PRO)", "d4"),
+        ({"sys_vendor": "AOOSTAR"}, "AOOSTAR WTR", "d4"),
+        ({"sys_vendor": "UGREEN", "product_name": "dxp4800 Plus"}, "UGREEN DXP (DXP4800 PLUS)", "generic"),
+        ({"sys_vendor": "UGREEN"}, "UGREEN DXP", "generic"),
+        ({"sys_vendor": "Micro Computer", "product_name": "MS-01"}, "MINISFORUM (MS-01)", "generic"),
+        ({"board_name": "MINISFORUM N5"}, "MINISFORUM NAS", "generic"),
+        ({"board_name": "WY110"}, "Zettlab D4 (4-Bay)", "d4"),
+        ({"product_name": "Standard PC (Q35)"}, None, "generic"),
+    ],
+)
+def test_every_page_and_report_says_the_same_known_model(monkeypatch, client, auth_headers, dmi, name, slug):
+    """The drive picture, About, the first setup and the desktop (both read the live values), and the
+    support report. A maker's machine without a Zettlab model of its own is known too."""
+    from backend.api import diagnostics
+    from backend.hardware.chassis import machine_names
+
+    _plain_pc(monkeypatch, 4, dmi)
+    drives = ChassisEngine.get_chassis_status()
+    about = client.get("/api/v1/system/about", headers=auth_headers).json()
+    live = machine_names()
+    assert [x["chassis_known"] for x in (drives, about, live)] == [name is not None] * 3
+    assert live["chassis"] == about["chassis_slug"] == slug
+    said = name or "Standard / DIY Enclosure"
+    assert live["chassis_label"] == about["chassis_model"] == diagnostics._build_summary_sync()["chassis"] == said
+    assert drives["chassis_label"] == (name or "DESKTOP TOWER (4-BAY)")
+
+
 def test_set_bays_and_drive_count_still_choose_the_model_of_a_known_machine(monkeypatch):
     # the board says D6 Ultra, someone set eight bays: as before
     assert _plain_pc(monkeypatch, 3, {"board_name": "WY120"}, 8).detect_chassis_model() == "d8u"

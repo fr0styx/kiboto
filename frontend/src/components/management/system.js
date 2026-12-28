@@ -242,7 +242,7 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
       if (versionBadge) versionBadge.textContent = `${about.tag || 'v' + about.version}${commitTag} • ${channelLabel}`;
       if (chassisEl)
         chassisEl.textContent =
-          (about.chassis_slug !== 'generic' && about.chassis_model) ||
+          (about.chassis_known !== false && about.chassis_model) ||
           t('sysu.chassis_diy', 'Your own PC (no known model)');
       if (hostEl) hostEl.textContent = `${about.hostname || 'NAS'} (${about.platform || 'Linux'})`;
       if (runtimeEl)

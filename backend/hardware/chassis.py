@@ -59,6 +59,11 @@ def _is_zettlab(product: str, board: str, sku: str, family: str, vendor: str, dt
 
 
 _PROFILES = ("compact_dual", "tower_desktop", "rackmount_backplane", "custom")
+_CASES = {
+    "compact_dual": "COMPACT DUAL",
+    "tower_desktop": "DESKTOP TOWER",
+    "rackmount_backplane": "ENTERPRISE RACK",
+}
 _KNOWN_BAYS = {"ZETTLAB D4": 4, "ZETTLAB D6": 6, "ZETTLAB D6U": 6, "ZETTLAB D8U": 8}
 
 
@@ -83,6 +88,37 @@ def _highest_slot_in_use(mappings: list[dict[str, Any]], drives: list[PhysicalDi
     or the drive would be missing from the picture."""
     there = {i for r in drives for i in (r.canonical_id, r.dev_name, r.serial) if i and i != "Unknown"}
     return max((m.get("slot_index") or 0 for m in mappings if m.get("canonical_id") in there), default=0)
+
+
+def _other_maker(product: str, board: str, vendor: str) -> str | None:
+    """The name of a machine of the other makers Kiboto knows, from what its board says."""
+    prod, text, maker = product.lower(), f"{product} {board}".lower(), vendor.lower()
+    if "wtr" in prod or "aoostar" in maker:
+        return f"AOOSTAR WTR ({product})" if product else "AOOSTAR WTR"
+    if "ugreen" in maker or any(k in text for k in ("dxp", "ugreen")):
+        return f"UGREEN DXP ({product.upper()})" if product else "UGREEN DXP"
+    if "minisforum" in maker or any(k in text for k in ("ms-01", "ms-a1", "minisforum")):
+        return f"MINISFORUM ({product.upper()})" if product else "MINISFORUM NAS"
+    return None
+
+
+def machine_names() -> dict[str, Any]:
+    """What the pages and reports call this machine: its slug, its name, and whether that name is a
+    known model. The slug alone does not say so: it has no word for another maker's machine, and an
+    Aoostar shares the D4's."""
+    from backend.hardware.storage import detect_chassis_model, get_chassis_friendly_name
+
+    slug = detect_chassis_model()
+    maker = _other_maker(
+        ChassisEngine._read_dmi_product_name(),
+        ChassisEngine._read_dmi_field("board_name"),
+        ChassisEngine._read_dmi_sys_vendor(),
+    )
+    return {
+        "chassis": slug,
+        "chassis_label": maker or get_chassis_friendly_name(slug),
+        "chassis_known": bool(maker) or slug != "generic",
+    }
 
 
 class ChassisEngine:
@@ -397,20 +433,8 @@ class ChassisEngine:
             else:
                 chassis_model = "ZETTLAB D6"
                 friendly_label = "Zettlab D6 Ultra (6-Bay)"
-        elif "wtr" in dmi_prod or "aoostar" in vendor_lower:
-            chassis_model = f"AOOSTAR WTR ({raw_prod})" if raw_prod else "AOOSTAR WTR"
-            friendly_label = chassis_model
-        elif "ugreen" in vendor_lower or any(k in f"{dmi_prod} {dmi_board}" for k in ("dxp", "ugreen")):
-            chassis_model = f"UGREEN DXP ({raw_prod.upper()})" if raw_prod else "UGREEN DXP"
-            friendly_label = chassis_model
-        elif "minisforum" in vendor_lower or any(
-            k in f"{dmi_prod} {dmi_board}" for k in ("ms-01", "ms-a1", "minisforum")
-        ):
-            chassis_model = f"MINISFORUM ({raw_prod.upper()})" if raw_prod else "MINISFORUM NAS"
-            friendly_label = chassis_model
         else:
-            chassis_model = None
-            friendly_label = None
+            chassis_model = friendly_label = _other_maker(raw_prod, dmi_board, vendor_lower)
 
         if not chassis_model:
             try:
@@ -435,19 +459,9 @@ class ChassisEngine:
             total_bays = configured_total_bays
         total_bays = max(total_bays, _highest_slot_in_use(user_mappings, hdds))
 
-        if not chassis_model:
-            if profile == "compact_dual":
-                chassis_model = f"COMPACT DUAL ({total_bays}-BAY)"
-                friendly_label = chassis_model
-            elif profile == "tower_desktop":
-                chassis_model = f"DESKTOP TOWER ({total_bays}-BAY)"
-                friendly_label = chassis_model
-            elif profile == "rackmount_backplane":
-                chassis_model = f"ENTERPRISE RACK ({total_bays}-BAY)"
-                friendly_label = chassis_model
-            else:
-                chassis_model = f"STORAGE ENCLOSURE ({total_bays}-BAY)"
-                friendly_label = chassis_model
+        known = bool(chassis_model)  # else only general words for its kind of case, in English
+        if not known:
+            chassis_model = friendly_label = f"{_CASES.get(profile, 'STORAGE ENCLOSURE')} ({total_bays}-BAY)"
 
         # 3. Build Drive Lookup Tables
         disk_by_canonical: dict[str, PhysicalDiskRecord] = {r.canonical_id: r for r in hdds}
@@ -543,6 +557,7 @@ class ChassisEngine:
             "total_bays": total_bays,
             "chassis_model": chassis_model,
             "chassis_label": friendly_label,
+            "chassis_known": known,
             "bays": bays,
             "nvme_slots": nvme_slots,
             "available_drives": [

@@ -290,9 +290,9 @@ export function renderChassisTwin(container, disks = [], options = {}) {
   if (isBayConfig) {
     profile = cfg.profile || 'auto';
     totalBays = cfg.total_bays || (cfg.bays ? cfg.bays.length : 4);
-    // the server gives a machine it does not know the same general words in both fields, in English
-    const known = cfg.chassis_model && cfg.chassis_model !== cfg.chassis_label;
-    chassisModel = known ? cfg.chassis_model : t('sysu.chassis_diy', 'Your own PC (no known model)');
+    // for a machine it does not know the server sends general words, in English
+    chassisModel =
+      (cfg.chassis_known !== false && cfg.chassis_model) || t('sysu.chassis_diy', 'Your own PC (no known model)');
     bays = cfg.bays || [];
     nvmes = (cfg.nvme_slots || []).map((s) => s.disk).filter(Boolean);
     availableDrives = cfg.available_drives || [];
