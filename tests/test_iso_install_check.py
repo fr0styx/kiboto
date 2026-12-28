@@ -368,3 +368,16 @@ def test_an_install_out_of_the_container_image_is_still_tried():
     job = _read(".github", "workflows", "os-install.yml")
     assert 'run: sh scripts/os_install_check.sh "$IMAGE_REF"' in job and "KB_OS_BUNDLE" not in job
     assert "came out of the image" in _read("scripts", "os_install_check.sh")
+
+
+def test_the_copys_name_is_found_wherever_the_log_line_lands():
+    """SSH keeps the order within what is printed and within what is logged, not between the two"""
+    sh = _read("scripts", "iso_install_check.sh")
+    step = sh[sh.index("  said=$(envs ") : sh.index('  $SSH "touch /root/after-the-copy"')]
+    name = "@kiboto-pre-check-20260102-030405"
+    log = f"2026-01-02 03:04:05,678 - Kiboto - INFO - [Boot envs] kept {name} before the update"
+    for lines, found in (([name, log], name), ([log, name], name), ([log, "{'ok': False}"], "")):
+        said = "\n".join(lines)
+        script = f"envs() {{ cat <<'X'\n{said}\nX\n}}\nsay() {{ :; }}\n{step}printf %s \"$copy\""
+        done = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=True)
+        assert done.stdout == found

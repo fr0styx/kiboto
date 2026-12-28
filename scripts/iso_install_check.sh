@@ -456,8 +456,10 @@ if [ "${KB_ISO_COPIES:-0}" = 1 ]; then
       sleep 2
     done
   }
-  copy=$(envs 'r = b.before_update("check", "/var/lib/kiboto"); print(r.get("name") or r)' | tail -1)
-  say "  the copy: $copy"
+  said=$(envs 'r = b.before_update("check", "/var/lib/kiboto"); print(r.get("name") or r)')
+  # the name alone, on a line of its own: SSH brings what is printed and what is logged in either order
+  copy=$(printf '%s\n' "$said" | sed -n '/^@kiboto-[A-Za-z0-9._-]*$/p' | tail -1)
+  say "  the copy: ${copy:-none. $said}"
   $SSH "touch /root/after-the-copy" || true
   check "a copy of the system was kept, and the boot menu lists it" "btrfs subvolume list / | grep -q ' path $copy\$' && grep -q 'kiboto-be-$copy' /boot/grub/grub.cfg"
   check "the next start can be from that copy" "cd /opt/kiboto/current && DATA_DIR=/var/lib/kiboto ./venv/bin/python -c 'from backend.services.boot_environments import start_once; start_once(\"$copy\", data_dir=\"/var/lib/kiboto\")'"
