@@ -36,9 +36,13 @@
 #                 for this, scripts/offline_signature.sh), and every check must still pass.
 #   KB_ISO_ROOT   the folder scripts/os_image_root.sh made: the image-based install image is built from it
 #                 (scripts/build_os_image.sh, a prototype: ADR 0027 option 7) and checked in place of the
-#                 release's, with every check the same and five more: dpkg --audit with apt-get check, the
+#                 release's, with every check the same and six more: dpkg --audit with apt-get check, the
 #                 machine's own ids, the copy on the disk checked file by file, Kiboto's unpacked bundle
-#                 gone once Kiboto runs, and no file or folder open for everyone to write to
+#                 gone once Kiboto runs, no file or folder open for everyone to write to, and the
+#                 start-up look written whole, with nothing of it still waiting
+#   KB_ISO_FACTS  a file to write what this machine is made of and starts from to (names and checksums:
+#                 scripts/os_image_compare.py)
+#   KB_ISO_SAME_AS such a file of another machine: this one must be the same, but for what that script names
 #   KB_ISO_DISK   the system disk: plain (the default, the first menu entry) or luks (the encrypted entry's
 #                 answers, on the first entry so that it starts by itself; its passphrase is typed at
 #                 each start, through the virtual keyboard)
@@ -458,6 +462,9 @@ if [ -n "${KB_ISO_ROOT:-}" ]; then
   check "the installer checked the copy on the disk, file by file" "grep -q 'every file of the system is on the disk as it was built' /var/log/installer/syslog && ! grep -q 'iboto: refused' /var/log/installer/syslog"
   check "Kiboto's unpacked bundle was removed once Kiboto ran" "test ! -e /var/cache/kiboto/image-bundle && test ! -e /var/cache/kiboto/image-bundle.copy"
   check "nothing of the system may be written by everyone" "test -z \"\$(find /etc /boot /usr /opt /root /srv /var -xdev ! -type l -perm -0002 ! \\( -type d -perm -1000 \\) -print -quit)\""
+  # the build could put only the look's files in place; the installer's end writes the menu and the
+  # start-up file from them, and nothing may be left for a later start (packaging/brand/apply.sh)
+  check "the start-up look is whole: the new boot menu, the splash in the start-up file, nothing left to write" "test -d /var/lib/kiboto-brand/todo && test -z \"\$(ls /var/lib/kiboto-brand/todo)\" && grep -q \"^menuentry 'Kiboto OS'\" /boot/grub/grub.cfg && grep -q \"submenu 'More'\" /boot/grub/grub.cfg && grep -q themes/kiboto /boot/grub/grub.cfg && dpkg-divert --list /etc/grub.d/10_linux | grep -q /usr/lib/kiboto/grub/10_linux.debian && lsinitramfs /boot/initrd.img-\$(uname -r) | grep -q plymouth/themes/kiboto/kiboto.script"
 fi
 if [ "$DISK" = luks ]; then
   check "the system disk is encrypted: / is on LUKS" "lsblk -nrso TYPE \"\$(findmnt -nvo SOURCE / | sed 's/\[.*//')\" | grep -qx crypt"
@@ -498,11 +505,39 @@ check "after a restart: Kiboto and its root service are running" "systemctl is-a
 check "after a restart: systemd-networkd manages the network port" "iface=\$(ip -4 route show default | sed -n \"s/.* dev \\([^ ]*\\).*/\\1/p\" | head -1); networkctl list --no-legend \"\$iface\" | grep -q configured"
 check "after a restart: no service of the machine has failed" "test -z \"\$(systemctl --failed --no-legend --plain)\" || { systemctl --failed --no-legend --plain; false; }"
 
+# Kiboto's own code for copies of the system, as root on the machine
+envs() { $SSH "cd /opt/kiboto/current && DATA_DIR=/var/lib/kiboto ./venv/bin/python -c 'from backend.services import boot_environments as b; $1'" 2>&1; }
+if [ -n "${KB_ISO_FACTS:-}${KB_ISO_SAME_AS:-}" ]; then
+  stage "What the machine is made of and starts from"
+  # Kiboto, just started, puts in its hook that keeps a copy of the system before packages change, while
+  # the first start installs its last package (the network move). Which is first is chance, on either kind
+  # of image: a copy kept then goes, as Kiboto's page deletes one, and with it the script that listed it
+  # on the boot menu. Both machines are compared without one
+  say "  $($SSH 'h=$(stat -c %Y /etc/apt/apt.conf.d/51kiboto-boot-env) p=$(stat -c %Y /var/lib/dpkg/info/systemd-resolved.list) && echo "the hook that keeps copies came $((h - p)) s after the first start'"'"'s last package"' 2>&1)"
+  if $SSH "test -e /etc/grub.d/42_kiboto_boot_envs"; then
+    envs '[b.delete_copy(c["name"], data_dir="/var/lib/kiboto") for c in b.list_boot_environments(data_dir="/var/lib/kiboto")]' >/dev/null || true
+    $SSH "rm -f /etc/grub.d/42_kiboto_boot_envs && update-grub" >/dev/null 2>&1 || true
+    say "  the first start had kept a copy of the system: deleted, to compare without it"
+  fi
+  facts=${KB_ISO_FACTS:-$WORK/facts}
+  if $SSH "python3 - facts" < "$HERE/scripts/os_image_compare.py" > "$facts"; then
+    say "  $(wc -l < "$facts" | tr -d ' ') files, services and settings listed"
+    if [ -n "${KB_ISO_SAME_AS:-}" ]; then
+      if out=$(python3 "$HERE/scripts/os_image_compare.py" compare "$KB_ISO_SAME_AS" "$facts"); then
+        say "  ok      the same as a machine from the release's kind of image: $(printf '%s\n' "$out" | tail -1)"
+        printf '%s\n' "$out" | sed '$d; s/^/            /'
+      else
+        failed=$((failed + 1)); say "  FAILED  not the same as a machine from the release's kind of image:"
+        printf '%s\n' "$out" | tail -80 | sed 's/^/            /'
+      fi
+    fi
+  else failed=$((failed + 1)); say "  FAILED  the machine's files could not be listed"; fi
+fi
+
 if [ "${KB_ISO_COPIES:-0}" = 1 ]; then
   stage "A copy of the system, started once from the boot menu"
   # as root's update step keeps one (backend/services/boot_environments.py), then the page's "Start from
   # this copy once"; a file written after the copy tells the two systems apart
-  envs() { $SSH "cd /opt/kiboto/current && DATA_DIR=/var/lib/kiboto ./venv/bin/python -c 'from backend.services import boot_environments as b; $1'" 2>&1; }
   again() {  # a restart, until the machine is up again with Kiboto healthy
     was=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null || true)
     $SSH "systemctl reboot" >/dev/null 2>&1 || true

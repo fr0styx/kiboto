@@ -1,13 +1,18 @@
 #!/bin/sh
-# apply.sh <brand folder>: puts Kiboto's start-up look in place on a machine installed from Kiboto's
+# apply.sh <brand folder> [files]: puts Kiboto's start-up look in place on a machine installed from Kiboto's
 # install image: the boot menu's theme and the name "Kiboto OS" on its entry, the splash (where
 # Plymouth is installed), and the console's font. Run as root by the install image (late.sh, inside
 # the new system) and by Kiboto at its starts (boot_look.py) with the running release's folder; only
 # what differs is written, and update-grub / update-initramfs run only when something changed.
 # Ends with an error when one of those two failed or a file could not be written; the machine then
 # starts as it did before.
+# "files" is for a system that is being built and has no disk of its own (scripts/os_image_root.sh, the
+# image-based install image): the files are put in place, and the boot menu and the start-up file are
+# left noted as still to be written. The same script without "files" writes both on the machine, at the
+# installer's end. A file that cannot be written is an error with "files" too.
 set -eu
 B=$1
+case ${2:-} in '' | files) ;; *) echo "usage: apply.sh <brand folder> [files]" >&2; exit 2 ;; esac
 grub=0 initramfs=0 console=0 failed=0
 # What is still to be written again, kept on the disk until it is: after a power cut or a failure
 # (a full /boot) the files here are the new ones already, and only this says that the start-up file
@@ -179,6 +184,16 @@ fi
 if [ "$failed" = 1 ]; then
   echo "the boot menu and the start-up file stay the ones they were" >&2
   exit 1
+fi
+if [ "${2:-}" = files ]; then
+  later grub
+  later initramfs
+  if command -v plymouth-set-default-theme >/dev/null 2>&1 && [ "$(plymouth-set-default-theme 2>/dev/null)" != kiboto ]; then
+    echo "the splash could not be set" >&2
+    exit 1
+  fi
+  echo "the files are in place; the boot menu and the start-up file are still to be written"
+  exit 0
 fi
 flush() { sync -f / /boot 2>/dev/null || true; }  # the system's own disks: a plain sync wakes every drive
 flush  # what the two files below are made of, first
