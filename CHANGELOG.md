@@ -112,6 +112,8 @@ Virtual machines: a power cut right after making a machine no longer loses the d
 
 Apps: an update that a power cut stopped after its download is offered again. The app used to stay on its old version and say it was up to date.
 
+Apps: an install cut off by a power cut or a restart is shown as failed in Jobs, with what to do next. It used to vanish without a word.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

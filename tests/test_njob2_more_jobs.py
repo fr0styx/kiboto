@@ -12,7 +12,8 @@ NEW = ("prune", "model", "iso", "smart", "storage")
 
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch, tmp_path):
-    monkeypatch.setattr(jobs, "HISTORY_FILE", str(tmp_path / "jobs_history.json"))
+    for name in ("HISTORY_FILE", "CLEARED_FILE", "UNDER_WAY_FILE"):
+        monkeypatch.setattr(jobs, name, str(tmp_path / name), raising=False)
     monkeypatch.setattr(job_manager, "_history", [])
     monkeypatch.setattr(job_manager, "_history_loaded", True)
     monkeypatch.setattr(job_manager, "_jobs", {})
@@ -202,6 +203,37 @@ def test_follow_mirrors_an_install(monkeypatch):
     assert seen == [[(30, "Pulling")], [(30, "Pulling")]]
     (h,) = job_manager.list(everyone=True)["history"]
     assert h["status"] == "done" and h["title_params"] == {"name": "Immich"}
+
+
+def test_an_install_cut_off_by_the_power_is_told_after_the_restart(monkeypatch):
+    steps = follow(
+        iter([{"step": "pull", "percent": 40, "message": "Pulling", "done": False}] * 3),
+        "app_install",
+        "Installing Immich",
+        "jobs.t.app_install",
+        {"name": "Immich"},
+        owner="sam",
+    )
+    next(steps)  # downloading
+    assert job_manager.list(everyone=True)["history"] == []  # under way in this run: not cut off
+
+    monkeypatch.setattr(jobs, "RUN", "the next start", raising=False)
+    after = jobs.JobManager()
+    told = after.list(everyone=True)
+    assert told["active"] == [] and len(told["history"]) == 1
+    job = told["history"][0]
+    assert job["status"] == "error" and job["title_params"] == {"name": "Immich"} and job["owner"] == "sam"
+    assert job["error_id"] == "jobs.e.app_install_cut" and job["error_params"] == {"name": "Immich"}
+    assert "Immich" in job["error"] and job["finished_at"] >= job["started_at"]
+    assert after.dismiss(job["id"], everyone=True)
+    assert jobs.JobManager().list(everyone=True)["history"] == []  # told once
+
+
+@pytest.mark.parametrize("last", ["success", "error"])
+def test_an_install_that_ended_is_not_told_as_cut_off(monkeypatch, last):
+    list(follow(iter([{"step": last, "message": "x", "done": True}]), "app_install", "Installing X"))
+    monkeypatch.setattr(jobs, "RUN", "the next start", raising=False)
+    assert not [j for j in jobs.JobManager().list(everyone=True)["history"] if j["error_id"]]
 
 
 def test_follow_marks_a_failed_or_abandoned_install():

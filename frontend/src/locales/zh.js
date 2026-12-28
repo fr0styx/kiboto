@@ -5369,6 +5369,7 @@ export default {
   "jobs.e.app_update_failed": "{name} 无法更新：{reason}。",
   "jobs.e.app_update_back": "{name} 无法更新：{reason}。已更新的部分已恢复到旧版本。",
   "jobs.e.app_update_stuck": "{name} 无法更新：{reason}。未能恢复：{stuck}。",
+  "jobs.e.app_install_cut": "安装被中断：Kiboto 在完成之前停止了。如果“应用”中没有 {name}，请重新安装。如果它在那里但无法使用，请先移除再重新安装。",
   "ev.app_updated.title": "应用已更新",
   "ev.app_updated.msg": "{app}：{parts}。",
   "ev.app_update_failed.title": "应用未更新",
