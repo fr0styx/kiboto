@@ -100,6 +100,8 @@ Terminal: in a split tab, the first press on a pane's × closes it, and pressing
 
 Terminal: in a narrow window, a tab split side by side shows one pane at a time with a button for each pane, and all panes again when the window is wider.
 
+The app weakness scan can download its database again: turning it on ended in "no space left on device". It now says when Kiboto's disk has too little room, and gives the real download sizes.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

@@ -351,7 +351,7 @@ const ACTIONS = {
   ],
   'apps.weakness_java': [
     'Add the Java database',
-    "Also download Trivy's Java database? It adds several hundred MB, downloaded again once a day.",
+    "Also download Trivy's Java database? It adds about 1 GB, 1.6 GB on disk, downloaded again when there is a newer one.",
     false,
   ],
   'security.malware_scan': [

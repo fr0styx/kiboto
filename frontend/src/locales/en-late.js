@@ -329,6 +329,7 @@ export default {
   "aro.j_start_failed": "{name} is back, but it did not start again: start it under Installed",
   "aro.j_stopped_kept": "{name} is back; it was stopped and stays stopped",
   "aro.j_unpacking": "Putting its files in the copy's folder",
+  "ascan.no_room": "Not enough room in Kiboto's data folder: the download needs {need} GB and {free} GB is free.",
   "bi.timeline_ready": "New-drive check: ready to use",
   "bi.timeline_return": "New-drive check: return it",
   "calx.contacts_full": "At most 20,000 contacts and 100 MB of them each. Delete some you no longer need first.",
