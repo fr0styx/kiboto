@@ -247,7 +247,7 @@ def test_where_the_screen_is_drawn(machine, monkeypatch, size, plugs, there):
 class Rig:
     def __init__(self, monkeypatch):
         self.now, self.answer, self.drawn, self.written = 1000.0, dict(KIBOTO), [], []
-        self.asked, self.logins, self.doors, self.restart = [], 0, 0, {"ok": True, "why": ""}
+        self.asked, self.logins, self.restart = [], 0, {"ok": True, "why": ""}
         self.update = False
         monkeypatch.setattr(main, "updating", lambda: self.update)
         monkeypatch.setattr(here, "network", lambda: ("enp1s0", "192.0.2.20"))
@@ -259,7 +259,7 @@ class Rig:
             draw=lambda st: self.drawn.append(st) or True,
             write=self.written.append,
             login=self.login,
-            at_door=self.door,
+            alone=lambda: main.WITHOUT_KIBOTO,
         )
 
     def tell(self, question, _timeout):
@@ -268,10 +268,6 @@ class Rig:
 
     def login(self):
         self.logins += 1
-
-    def door(self):
-        self.doors += 1
-        return ""
 
     def go(self, seconds=0.0, look=True):
         self.now += seconds
@@ -350,14 +346,28 @@ def test_why_it_cannot_restart_is_said(rig):
     rig.restart = {"ok": False, "why": "Not now: updates are being installed."}
     rig.press(b"r")
     assert rig.press(b"r")["note"] == "Not now: updates are being installed."
-    assert rig.go(21)["note"] == "" and rig.doors == 0
+    assert rig.go(21)["note"] == ""
 
 
-def test_the_door_restarts_when_kiboto_does_not_answer(rig):
+def test_without_kiboto_r_says_what_the_person_can_do(rig):
     rig.go()
-    rig.restart = None
-    rig.press(b"r")
-    assert rig.press(b"r")["note"] == main.GOING and rig.doors == 1
+    rig.restart = rig.answer = None  # it stopped a moment ago
+    assert rig.press(b"r")["note"] == main.SURE
+    assert rig.press(b"r")["note"] == main.WITHOUT_KIBOTO
+    rig.go(200)
+    assert rig.screen.state is None and rig.asked.count("restart") == 1
+    assert rig.press(b"r")["note"] == main.WITHOUT_KIBOTO  # at once: there is nothing to confirm
+    assert rig.press(b"r")["note"] == main.WITHOUT_KIBOTO and rig.asked.count("restart") == 1
+    assert "Ctrl+Alt+Del" in main.WITHOUT_KIBOTO and "T signs in" in main.WITHOUT_KIBOTO
+
+
+def test_with_only_its_page_away_kiboto_still_restarts_the_machine(rig):
+    rig.go()
+    rig.answer = {"away": True}
+    rig.go(200)
+    assert rig.screen.phase == "away"
+    assert rig.press(b"r")["note"] == main.SURE
+    assert rig.press(b"r")["note"] == main.GOING and rig.asked.count("restart") == 1
 
 
 def test_the_command_line(rig):
@@ -434,6 +444,7 @@ def short():
 def test_asking_kiboto(short, monkeypatch):
     path = short / "s"
     monkeypatch.setattr(main, "ASK", str(path))
+    monkeypatch.setattr(main, "_answerer", lambda s: os.geteuid())
     assert main.ask("state", 1) is None  # nobody there
     for reply, want in ((b'{"title": "a"}\n', {"title": "a"}), (b"", None), (b"nonsense\n", None), (b"[1]\n", None)):
         path.unlink(missing_ok=True)
@@ -453,6 +464,27 @@ def test_asking_kiboto(short, monkeypatch):
             t.join()
 
 
+def test_only_kiboto_is_asked(short, monkeypatch, capsys):
+    """Root gives the folder to the user Kiboto runs as; another's program that answers there is not asked."""
+    monkeypatch.setattr(main, "ASK", str(short / "s"))
+    monkeypatch.setattr(main, "_answerer", lambda s: os.geteuid() + 1)
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(short / "s"))
+        server.listen(1)
+        assert main.ask("restart", 5) is None
+        conn, _ = server.accept()
+        with conn:
+            assert conn.recv(100) == b""  # not even the question
+    assert "not Kiboto" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(not hasattr(socket, "SO_PEERCRED"), reason="Linux tells who is at the other end")
+def test_who_answers():
+    a, b = socket.socketpair(socket.AF_UNIX)
+    with a, b:
+        assert main._answerer(a) == os.geteuid()
+
+
 def test_telling_systemd(short, monkeypatch):
     monkeypatch.delenv("NOTIFY_SOCKET", raising=False)
     main.notify("READY=1")  # not started by systemd: nothing to tell
@@ -463,34 +495,18 @@ def test_telling_systemd(short, monkeypatch):
         assert s.recv(100) == b"WATCHDOG=1"
 
 
-def test_a_restart_without_kiboto_waits_for_updates_too(monkeypatch, tmp_path):
-    from backend import door
+def test_no_restart_is_suggested_while_software_is_changed(monkeypatch, tmp_path):
     from backend.services import package_work
 
-    calls = []
-    monkeypatch.setattr(door, "call", lambda op, **kw: calls.append((op, kw["action"])) or {"started": True})
     monkeypatch.setattr(package_work, "update_at_work", lambda: False)
     monkeypatch.setattr(package_work, "_held", lambda path: False)
     monkeypatch.setattr(main, "SERVICES", str(tmp_path))
-    assert main.restart_without_kiboto() == "" and calls == [("power.run", "reboot")]
-    monkeypatch.setattr(door, "call", lambda op, **kw: {"started": False})
-    assert main.restart_without_kiboto() == "The restart did not start."
-
-    def fails(error):
-        def call(op, **kw):
-            raise error
-
-        monkeypatch.setattr(door, "call", call)
-        return main.restart_without_kiboto()
-
-    assert fails(door.DoorLost("x")) == ""  # it took the request: the machine is going down
-    assert "power button" in fails(OSError()) and "power button" in fails(door.DoorError("no"))
+    assert main.without_kiboto() == main.WITHOUT_KIBOTO
     (tmp_path / "apt-daily-upgrade.service").mkdir()  # Debian's daily fixes are at work
-    assert fails(AssertionError()) == main.UPDATING
+    assert main.without_kiboto() == main.UPDATING
     (tmp_path / "apt-daily-upgrade.service").rmdir()
-    assert "power button" in fails(OSError())
     monkeypatch.setattr(package_work, "update_at_work", lambda: True)
-    assert fails(AssertionError()) == main.UPDATING
+    assert main.without_kiboto() == main.UPDATING
 
 
 def test_what_is_logged_names_no_code(rig, capsys):
@@ -513,6 +529,7 @@ def program(monkeypatch, short):
     (short / "active").write_text("tty1\n")
     monkeypatch.setattr(main, "CURRENT", str(short / "current"))
     monkeypatch.setattr(main, "IN_FRONT", str(short / "active"))
+    monkeypatch.setattr(main.Leaving, "WAIT", 0.0)
     monkeypatch.setattr(main, "ASK", str(short / "nobody"))
     monkeypatch.setattr(main, "updating", lambda: False)
     here_now = [True]
@@ -564,7 +581,29 @@ def test_the_program_draws_and_makes_way_for_another_version(program, has_one, e
 
     assert program.run(turn) == end
     assert program.said[:2] == ["READY=1\nWATCHDOG=1", "WATCHDOG=1"]
-    assert [p["note"] for p in program.pictures] == ["", main.SURE]
+    assert [p["note"] for p in program.pictures] == ["", main.WITHOUT_KIBOTO]
+
+
+def test_it_stays_until_the_other_versions_unit_is_in_place(monkeypatch, tmp_path):
+    """The unit says which user the screen is: started again with this version's, the other could not ask."""
+    monkeypatch.setattr(main, "CURRENT", str(tmp_path / "new"))
+    monkeypatch.setattr(main, "UNIT_DIR", str(tmp_path))
+    there = tmp_path / "new/backend/services/screen_program.py"
+    there.parent.mkdir(parents=True)
+    leaving = main.Leaving()
+    assert leaving.now(10.0) == 0  # a version without such a screen: the login prompt, at once
+    there.touch()
+    unit = tmp_path / "new/packaging" / main.UNIT
+    unit.parent.mkdir()
+    unit.write_text("theirs")
+    (tmp_path / main.UNIT).write_text("ours")
+    assert leaving.now(20.0) is None and leaving.now(300.0) is None
+    (tmp_path / main.UNIT).write_text("theirs")
+    assert leaving.now(310.0) is None  # systemd has yet to read it
+    assert leaving.now(315.0) == main.OTHER_VERSION
+    (tmp_path / main.UNIT).write_text("ours")
+    late = main.Leaving()
+    assert late.now(20.0) is None and late.now(320.0) == main.OTHER_VERSION  # never for good
 
 
 def test_the_program_ends_when_its_screen_goes(program, capsys):
@@ -603,9 +642,9 @@ def test_the_picture_is_drawn_by_a_child(machine, short, monkeypatch, capfd):
 
 def test_what_it_needs_reads_none_of_kibotos_settings(tmp_path):
     """The service may not read Kiboto's data: a module that loads the settings would end it."""
-    look = "import backend.machine_screen.draw, backend.services.screen_program as m, backend.door, sys; "
-    look += "from backend.services import package_work; print('backend.config' in sys.modules)"
+    look = "import backend.machine_screen.draw, backend.services.screen_program as m, sys; "
+    look += "from backend.services import package_work; print({'backend.config', 'backend.door'} & set(sys.modules))"
     root = Path(main.__file__).parents[2]
     env = {"PATH": os.environ["PATH"], "DATA_DIR": str(tmp_path), "PYTHONPATH": os.pathsep.join([str(root), *sys.path])}
     done = subprocess.run([sys.executable, "-c", look], env=env, capture_output=True, text=True, check=True)
-    assert done.stdout.strip() == "False"
+    assert done.stdout.strip() == "set()"  # nor the way to the root service, which would not let it in

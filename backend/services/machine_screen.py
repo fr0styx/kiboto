@@ -1,8 +1,9 @@
 """What the machine's own screen shows (Kiboto OS), told to the small program that draws it
 (backend/machine_screen, kiboto-screen.service).
 
-A Unix socket in the data folder that only Kiboto's own user can reach and whose caller is checked
-(SO_PEERCRED): nothing here answers on the network. Two questions: "state", and "restart" after R was
+A Unix socket in a folder of its own in /run (web_user.ensure_screen_user makes it) that only the
+screen's user can reach, and whose caller is checked (SO_PEERCRED): nothing here answers on the
+network. Two questions: "state", and "restart" after R was
 pressed twice on the machine's keyboard. The screen is there for anyone who stands before it, so the
 answer names no person, shared folder, app, device or backup: the pool's name, sizes, a time and a
 number of things to look at in Kiboto. The first sign-in code is in it while it waits, as on the text
@@ -10,11 +11,13 @@ screen, and is never logged."""
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import os
 import re
 import socket
+import stat
 import struct
 import threading
 import time
@@ -24,8 +27,10 @@ from typing import Any, NamedTuple
 from backend import config, runtime
 from backend.config import logger
 from backend.machine_screen import here, words
+from backend.services import web_user
 
-FOLDER = "screen"  # in DATA_DIR; kiboto-screen.service sees this folder and nothing else there
+FOLDER = web_user.SCREEN_RUN_DIR
+BEFORE = "screen"  # in DATA_DIR: where the first version of this screen asked
 SOCKET = "ask.sock"
 MAX_ASK = 256
 ANSWER_SECS = 5
@@ -277,14 +282,17 @@ def _peer(conn: socket.socket) -> int:
 
 
 def _screen_uid() -> int | None:
-    from backend.services import web_user
+    import pwd
 
-    return web_user._web_uid()
+    try:
+        return pwd.getpwnam(web_user.SCREEN_USER).pw_uid
+    except KeyError:
+        return None
 
 
 def serve_one(conn: socket.socket, power: Power) -> None:
     with conn:
-        if _peer(conn) not in (os.geteuid(), _screen_uid()):
+        if _peer(conn) != _screen_uid():
             logger.warning("[Screen] a caller that is not Kiboto's own screen was turned away")
             return
         conn.settimeout(ANSWER_SECS)
@@ -297,20 +305,20 @@ def serve_one(conn: socket.socket, power: Power) -> None:
         conn.sendall(json.dumps(answer(asked, power)).encode() + b"\n")
 
 
-def listen(folder: str | None = None) -> socket.socket:
-    folder = folder or os.path.join(config.DATA_DIR, FOLDER)
-    os.makedirs(folder, mode=0o700, exist_ok=True)
+def listen(folder: str = "") -> socket.socket:
+    """The socket in the folder root made for it: this process's own, so nobody else can put anything
+    there, and in the screen's group, which its files get."""
+    folder = folder or FOLDER
+    whose = os.lstat(folder)
+    if not stat.S_ISDIR(whose.st_mode) or whose.st_uid != os.geteuid():
+        raise PermissionError(f"{folder} is not this process's own folder")
     path = os.path.join(folder, SOCKET)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         if os.path.lexists(path):
             os.unlink(path)
-        server.bind(path)  # nobody else can enter the folder, and the caller is checked as well
-        os.chmod(path, 0o600)
-        uid = _screen_uid()
-        if os.geteuid() == 0 and uid is not None:  # Kiboto kept as root on this machine: the screen is not
-            os.chown(folder, uid, -1)
-            os.chown(path, uid, -1)
+        server.bind(path)
+        os.chmod(path, 0o660)  # nobody else can enter the folder, and the caller is checked as well
         server.listen(2)
     except OSError:
         server.close()
@@ -320,6 +328,10 @@ def listen(folder: str | None = None) -> socket.socket:
 
 def serve(power: Power) -> None:
     """Answers the screen, one question at a time (a supervised thread; it only waits in between)."""
+    before = os.path.join(config.DATA_DIR, BEFORE)
+    with contextlib.suppress(OSError):  # an earlier version's, no longer used
+        os.unlink(os.path.join(before, SOCKET))
+        os.rmdir(before)
     with listen() as server:
         while True:
             conn, _ = server.accept()

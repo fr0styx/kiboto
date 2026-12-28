@@ -245,17 +245,24 @@ def test_a_restart_that_does_not_start_is_said_for_a_while(power, parts, monkeyp
 @pytest.fixture
 def served(monkeypatch):
     with tempfile.TemporaryDirectory(dir="/tmp") as data:
+        old, folder = os.path.join(data, "screen"), os.path.join(data, "run")
+        os.mkdir(old)  # where an earlier version answered
+        open(os.path.join(old, "ask.sock"), "w").close()
+        os.mkdir(folder, 0o750)  # root makes it (web_user.ensure_screen_user)
         monkeypatch.setattr(config, "DATA_DIR", data)
-        monkeypatch.setattr(machine_screen, "_peer", lambda conn: os.geteuid())
+        monkeypatch.setattr(machine_screen, "FOLDER", folder)
+        monkeypatch.setattr(machine_screen, "_screen_uid", lambda: 4242)
+        monkeypatch.setattr(machine_screen, "_peer", lambda conn: 4242)
         monkeypatch.setattr(machine_screen, "answer", lambda asked, power: {"asked": asked.decode()})
-        path = os.path.join(data, "screen", "ask.sock")
+        path = os.path.join(folder, "ask.sock")
         threading.Thread(target=machine_screen.serve, args=(None,), daemon=True).start()
         for _ in range(1500):  # the file is there a moment before anyone listens
             with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX) as s:
                 s.connect(path)
                 break
             time.sleep(0.02)
-        assert os.stat(path).st_mode & 0o777 == 0o600
+        assert os.stat(path).st_mode & 0o777 == 0o660
+        assert not os.path.exists(old)
         yield path
 
 
@@ -270,16 +277,30 @@ def talk(path, *parts):
         return s.recv(4096)
 
 
-def test_only_kibotos_own_user_is_answered(served, monkeypatch):
-    assert os.stat(os.path.dirname(served)).st_mode & 0o777 == 0o700
+def test_only_the_screens_own_user_is_answered(served, monkeypatch):
     assert json.loads(talk(served, b"sta", b"te\n")) == {"asked": "state\n"}
     assert talk(served, b"no line") == b""  # and the next one is answered all the same
-    monkeypatch.setattr(machine_screen, "_screen_uid", lambda: 4242)
-    monkeypatch.setattr(machine_screen, "_peer", lambda conn: 1000)
+    for other in (os.geteuid(), 0, 1000):  # the web process's own user, a shell of its, root
+        monkeypatch.setattr(machine_screen, "_peer", lambda conn, uid=other: uid)
+        assert talk(served) == b""
+    monkeypatch.setattr(machine_screen, "_screen_uid", lambda: None)  # no such user: nobody
     assert talk(served) == b""
-    monkeypatch.setattr(machine_screen, "_peer", lambda conn: 4242)  # Kiboto kept as root
-    assert json.loads(talk(served, b"state\n")) == {"asked": "state\n"}
+    monkeypatch.setattr(machine_screen, "_screen_uid", lambda: 4242)
+    monkeypatch.setattr(machine_screen, "_peer", lambda conn: 4242)
     assert json.loads(talk(served, b"x" * 300)) == {"asked": "x" * 256}  # read no further
+
+
+def test_it_answers_only_in_the_folder_root_made_for_it(tmp_path, monkeypatch):
+    with pytest.raises(FileNotFoundError):
+        machine_screen.listen(str(tmp_path / "none"))  # it makes none itself
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    with pytest.raises(PermissionError):
+        machine_screen.listen(str(tmp_path / "link"))
+    monkeypatch.setattr(os, "geteuid", lambda: os.stat(tmp_path).st_uid + 1)
+    with pytest.raises(PermissionError):
+        machine_screen.listen(str(tmp_path / "real"))  # another user's
+    assert not os.listdir(tmp_path / "real")
 
 
 def test_two_questions_and_no_more(monkeypatch):
