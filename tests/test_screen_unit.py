@@ -10,7 +10,7 @@ import pytest
 
 from backend import runtime
 from backend.hardware import screen
-from backend.services import boot_look, screen_unit
+from backend.services import boot_look, screen_unit, web_user
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGING = os.path.join(ROOT, "packaging")
@@ -29,14 +29,18 @@ def unit(name):
 
 def test_it_never_runs_as_root_and_opens_two_devices():
     u = unit(screen_unit.UNIT)
-    assert u["User"] == u["Group"] == ["kiboto"]
+    assert u["User"] == u["Group"] == [web_user.SCREEN_USER] == ["kiboto-screen"]
+    assert web_user.SCREEN_USER != web_user.USER  # who runs on a console reads what is typed there
     assert not [v for k, vs in u.items() if k.startswith("Exec") for v in vs if v[0] in "+!-@:"]  # no root step
     assert u["SupplementaryGroups"] == ["video"] and u["DevicePolicy"] == ["closed"]
     assert u["DeviceAllow"] == ["/dev/fb0 rw", "/dev/tty1 rw"]
     assert u["CapabilityBoundingSet"] == u["AmbientCapabilities"] == [""]
     assert u["RestrictAddressFamilies"] == ["AF_UNIX"] and u["IPAddressDeny"] == ["any"]
     assert u["NoNewPrivileges"] == ["yes"] and u["ProtectSystem"] == ["strict"] and "ReadWritePaths" not in u
-    assert u["BindReadOnlyPaths"] == ["-/var/lib/kiboto/screen"] and u["TemporaryFileSystem"] == ["/var/lib/kiboto:ro"]
+    assert "BindReadOnlyPaths" not in u and u["TemporaryFileSystem"] == ["/var/lib/kiboto:ro"]
+    assert u["ProtectProc"] == ["invisible"]
+    closed = " ".join(u["InaccessiblePaths"]).split()
+    assert {"-/etc/kiboto", "-/mnt", "-/run/kiboto-door", "-/run/docker.sock"} <= set(closed)
     assert {"MemoryMax", "CPUQuota", "TasksMax", "WatchdogSec"} <= u.keys()
 
 
@@ -63,8 +67,23 @@ def test_the_program_and_its_unit_agree():
     assert u["ExecStart"] == ["/opt/kiboto/current/venv/bin/python -s -m backend.services.screen_program"]
     assert u["RestartForceExitStatus"] == [str(main.OTHER_VERSION)] and main.CURRENT == "/opt/kiboto/current"
     assert u["TTYPath"] == [f"/dev/{main.CONSOLE}"]
-    assert f"/var/lib/kiboto/{machine_screen.FOLDER}/{machine_screen.SOCKET}" == main.ASK
+    assert f"{machine_screen.FOLDER}/{machine_screen.SOCKET}" == main.ASK == "/run/kiboto-screen/ask.sock"
     assert int(u["WatchdogSec"][0]) >= 2 * main.MINUTE
+    assert f"{main.UNIT_DIR}/{main.UNIT}" == f"{screen_unit.UNIT_DIR}/{screen_unit.UNIT}"
+    assert f"-{web_user.SCREEN_RUN_DIR}" in web_user.unit_text("/var/lib/kiboto").split("ReadWritePaths=")[1].split()
+
+
+def test_the_root_service_does_not_let_the_screen_in(monkeypatch):
+    from types import SimpleNamespace
+
+    from backend.services import host_door
+
+    numbers = {"kiboto": 997, "kiboto-screen": 996}
+    monkeypatch.setattr(host_door.pwd, "getpwnam", lambda name: SimpleNamespace(pw_uid=numbers[name]))
+    assert host_door.allowed_uids() == {0, 997}
+    with open(os.path.join(ROOT, "backend/services/screen_program.py"), encoding="utf-8") as f:
+        text = f.read()
+    assert "import door" not in text and "power.run" not in text
 
 
 class Machine:
@@ -76,6 +95,11 @@ class Machine:
         mark = tmp_path / "from-install-image"
         mark.touch()
         self.mark, self.lcd = mark, False
+        self.user = ""  # why there is no user for it
+        self.tty = tmp_path / "tty1"
+        self.tty.touch()
+        monkeypatch.setattr(screen_unit, "TTY", str(self.tty))
+        monkeypatch.setattr(web_user, "_web_uid", lambda: None)
         monkeypatch.setattr(screen_unit, "UNIT_DIR", str(self.units))
         monkeypatch.setattr(screen_unit, "RULES_DIR", str(self.rules))
         monkeypatch.setattr(boot_look, "FROM_IMAGE", str(mark))
@@ -84,7 +108,7 @@ class Machine:
 
     def keep(self, rel=ROOT):
         self.did.clear()
-        return screen_unit.keep_current(rel, lambda cmd: self.did.append(" ".join(cmd)) or 0)
+        return screen_unit.keep_current(rel, lambda cmd: self.did.append(" ".join(cmd)) or 0, lambda: self.user)
 
     def files(self):
         return sorted(os.listdir(self.units) + os.listdir(self.rules))
@@ -108,6 +132,33 @@ def test_an_update_brings_it(machine):
     assert not [x for x in machine.did if "enable" in x]  # turned off by hand, it stays off
 
 
+STOP, START = "systemctl stop kiboto-screen.service", f"/bin/sh {PACKAGING}/kiboto-screen.sh door"
+
+
+def test_the_web_users_console_is_taken_back(machine, monkeypatch):
+    """The first version of this screen ran as the web process's user, and systemd gave it the console."""
+    machine.keep()
+    gave = []
+    monkeypatch.setattr(web_user, "_web_uid", lambda: os.stat(machine.tty).st_uid)
+    monkeypatch.setattr(screen_unit.os, "chown", lambda path, uid, gid: gave.append((path, uid)))
+    (machine.units / screen_unit.UNIT).write_text("[Service]\nUser=kiboto\n")
+    assert machine.keep() == "written" and gave == [(str(machine.tty), 0)]
+    # the new unit is known to systemd before the old screen is stopped and the new one started
+    assert machine.did.index("systemctl daemon-reload") < machine.did.index(STOP) < machine.did.index(START)
+    assert machine.did[-1] == START
+    monkeypatch.setattr(web_user, "_web_uid", lambda: os.stat(machine.tty).st_uid + 1)
+    assert machine.keep() == "kept" and machine.did == [START]  # the screen's own user has it: let be
+
+
+def test_no_user_no_screen_and_the_login_prompt_stays(machine):
+    machine.user = "the user kiboto-screen could not be made"
+    assert machine.keep() == "" and machine.files() == [] and machine.did == []
+    machine.user = ""
+    machine.keep()
+    machine.user = "gone"
+    assert machine.keep() == "removed" and machine.files() == [] and STOP in machine.did and START not in machine.did
+
+
 @pytest.mark.parametrize("why", ["desktop", "panel", "plain debian", "older version"])
 def test_where_it_does_not_belong_it_goes(machine, tmp_path, why):
     machine.keep()
@@ -129,7 +180,7 @@ def test_where_it_does_not_belong_it_goes(machine, tmp_path, why):
 def test_the_uninstall_takes_it_away_first():
     with open(os.path.join(PACKAGING, "install.sh"), encoding="utf-8") as f:
         body = f.read().split("\nuninstall() {", 1)[1].split("\n}\n", 1)[0]
-    for name in OURS:
+    for name in [*OURS, web_user.SCREEN_RUN_DIR, f"userdel {web_user.SCREEN_USER}"]:
         assert name in body
     assert body.index("systemctl stop kiboto-screen.service") < body.index('rm -rf "$PREFIX"')
 
@@ -171,6 +222,11 @@ def start(tmp_path):
 
 
 GO = "reset-failed kiboto-screen.service\n--no-block start kiboto-screen.service"
+
+
+@pytest.mark.parametrize("name", ["agetty", "(agetty)", "systemd-executo"])
+def test_the_prompt_on_its_way_is_nobody(start, name):
+    assert start(ON_IT=name) == GO  # systemd is about to become agetty, after the screen was stopped
 
 
 def test_it_starts_the_screen(start):

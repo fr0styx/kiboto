@@ -601,6 +601,11 @@
    "linux": "check",
    "os": "check"
   },
+  "own_screen": {
+   "beside": "no",
+   "linux": "no",
+   "os": "check"
+  },
   "papers_app": {
    "beside": "yes",
    "linux": "yes",

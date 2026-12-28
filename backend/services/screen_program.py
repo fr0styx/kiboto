@@ -1,4 +1,5 @@
-"""The machine's own screen: kiboto-screen.service, as the user kiboto on the first console (Kiboto OS).
+"""The machine's own screen: kiboto-screen.service, on the first console (Kiboto OS), as a user of its
+own: the console is that user's, and the web process's user has no part in it.
 
 Once a minute it asks Kiboto how things are (a socket on this machine) and draws the picture again when
 something changed; in between it sleeps. R asks for a restart and a second R confirms it, T goes to the
@@ -29,8 +30,10 @@ from typing import Any
 
 from backend.machine_screen import here, qr
 
-ASK = "/var/lib/kiboto/screen/ask.sock"  # backend/services/machine_screen.py answers there
+ASK = "/run/kiboto-screen/ask.sock"  # backend/services/machine_screen.py answers there
 CURRENT = "/opt/kiboto/current"
+UNIT = "kiboto-screen.service"
+UNIT_DIR = "/etc/systemd/system"
 CONSOLE, LOGIN = "tty1", 2
 IN_FRONT = "/sys/class/tty/tty0/active"  # the console in front; it can be waited on
 SERVICES = "/sys/fs/cgroup/system.slice"
@@ -46,7 +49,14 @@ AGAIN_SECS = 300.0  # drawn again this often while lit: a message of the kernel'
 AT_HOME = "On a phone or computer at home, open"
 SURE = "Restart now? Press R again. Any other key keeps it running."
 GOING = "Restarting. Virtual machines are closed first."
+# the machine's own way, which needs nothing of Kiboto's: the kernel tells systemd, and systemd restarts in order
+WITHOUT_KIBOTO = "Kiboto cannot do this now. Ctrl+Alt+Del restarts the machine, T signs in."
 UPDATING = "Not now: updates are being installed. Try again in a few minutes."
+
+
+def _answerer(s: socket.socket) -> int:
+    """The user of the program that answers on that socket."""
+    return struct.unpack("3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))[1]
 
 
 def ask(question: str, timeout: float) -> dict[str, Any] | None:
@@ -55,6 +65,9 @@ def ask(question: str, timeout: float) -> dict[str, Any] | None:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.settimeout(timeout)
             s.connect(ASK)
+            if _answerer(s) != os.stat(os.path.dirname(ASK)).st_uid:  # root gave that folder to Kiboto
+                print("what answers there is not Kiboto: not asked", file=sys.stderr)
+                return None
             s.sendall(question.encode() + b"\n")
             said = b""
             while not said.endswith(b"\n"):
@@ -83,21 +96,43 @@ def units_at_work(cmd: list[str], timeout: float = 0) -> tuple[int, str]:  # noq
     return 0, "\n".join("active" if os.path.isdir(f"{SERVICES}/{name}.service") else "inactive" for name in cmd[2:])
 
 
-def restart_without_kiboto() -> str:
-    """R while Kiboto does not answer: the host door restarts the machine as systemd does it, unless
-    software is being changed. "" when it goes down now, else why not."""
-    from backend import door
+def without_kiboto() -> str:
+    """What R says while Kiboto does not answer. This program's user may restart nothing; the person at
+    the keyboard may, unless software is being changed."""
     from backend.services import package_work
 
     if package_work.update_at_work() or package_work.debian_at_work(units_at_work):
         return UPDATING
+    return WITHOUT_KIBOTO
+
+
+def _unit_text(path: str) -> str:
     try:
-        done = door.call("power.run", timeout=60, action="reboot")
-    except door.DoorLost:  # it took the request: the machine is going down
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
         return ""
-    except (OSError, door.DoorError):
-        return "The restart did not start. Hold the machine's power button for a moment instead."
-    return "" if done.get("started") else "The restart did not start."
+
+
+class Leaving:
+    """Another version of Kiboto runs now. Its own screen takes over once the root service has put that
+    version's unit in place (the unit says which user it runs as), and in any case after a while."""
+
+    WAIT, SETTLE = 300.0, 5.0
+
+    def __init__(self) -> None:
+        self.since = self.ready = 0.0
+
+    def now(self, clock: float) -> int | None:
+        """The code to end with, or None to stay for now."""
+        if not os.path.exists(f"{CURRENT}/backend/services/screen_program.py"):
+            return 0  # an older version has no such screen: the login prompt comes back
+        self.since = self.since or clock
+        theirs = _unit_text(f"{CURRENT}/packaging/{UNIT}")
+        if theirs and theirs == _unit_text(f"{UNIT_DIR}/{UNIT}"):
+            self.ready = self.ready or clock  # systemd reads it a moment after it was written
+        done = (self.ready and clock - self.ready >= self.SETTLE) or clock - self.since >= self.WAIT
+        return OTHER_VERSION if done else None
 
 
 def updating() -> bool:
@@ -194,10 +229,10 @@ class Screen:
         draw: Callable[[dict[str, Any]], bool] = paint,
         write: Callable[[str], object] = lambda s: os.write(0, s.encode()),
         login: Callable[[], object] = lambda: fcntl.ioctl(0, VT_ACTIVATE, LOGIN),
-        at_door: Callable[[], str] = restart_without_kiboto,
+        alone: Callable[[], str] = without_kiboto,
     ):
         self.clock, self.tell, self.draw, self.write = clock, tell, draw, write
-        self.login, self.at_door = login, at_door
+        self.login, self.alone = login, alone
         self.started = self.pressed_at = clock()
         self.shown: dict[str, Any] | None = None
         self.drawn_at = self.answered_at = float("-inf")
@@ -271,6 +306,8 @@ class Screen:
             self.last_r = now
             if self.sure and not held:
                 self.restart()
+            elif not self.sure and not held and self.state is None and self.tell("state", 6.0) is None:
+                self.say(self.alone(), SAID_SECS)  # with only its page away, Kiboto still restarts the machine
             elif not self.sure and not held:
                 self.sure = True
                 self.say(SURE, CONFIRM_SECS)
@@ -283,7 +320,7 @@ class Screen:
     def restart(self) -> None:
         self.sure = False
         said = self.tell("restart", 90.0)
-        why = self.at_door() if said is None else "" if said.get("ok") else str(said.get("why") or "")
+        why = self.alone() if said is None else "" if said.get("ok") else str(said.get("why") or "")
         self.say(why or GOING, SAID_SECS if why else 300.0)
 
     def console(self, front: str) -> None:
@@ -318,7 +355,7 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     version = os.path.realpath(CURRENT)
     _keyboard()
-    screen = Screen()
+    screen, leaving = Screen(), Leaving()
     os.write(0, b"\033[?25l\033[2J\033[H")
     active = open(IN_FRONT, "rb", buffering=0)  # noqa: SIM115 - watched until the end
     active.read()
@@ -335,7 +372,7 @@ def main() -> int:
                 return 0 if not here.screen_there() else 3
             notify("READY=1\nWATCHDOG=1" if first else "WATCHDOG=1")
             first = False
-            for fd, event in waiting.poll(screen.wait() * 1000):
+            for fd, event in waiting.poll(min(screen.wait(), 5.0 if leaving.since else MINUTE) * 1000):
                 if fd == active.fileno():
                     active.seek(0)
                     front = active.read().decode().strip()
@@ -346,8 +383,9 @@ def main() -> int:
                 else:
                     return 1  # the console was taken away
             if os.path.realpath(CURRENT) != version:
-                # an older version has no such screen: the login prompt comes back
-                return OTHER_VERSION if os.path.exists(f"{CURRENT}/backend/services/screen_program.py") else 0
+                code = leaving.now(screen.clock())
+                if code is not None:
+                    return code
             if not screen.dark() and not here.screen_there():
                 print("the screen is gone: the login prompt comes back", file=sys.stderr)
                 return 0
