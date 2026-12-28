@@ -509,5 +509,9 @@
   "es-poolenc": 1800,
   "es-setup": 2600,
   "es-snapbr": 1200,
-  "es-mgmtha": 2800
+  "es-mgmtha": 2800,
+  "de-restartpage": 1000,
+  "zh-restartpage": 900,
+  "fr-restartpage": 1000,
+  "es-restartpage": 950
 }

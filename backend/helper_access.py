@@ -163,6 +163,7 @@ NEVER = (
     "/api/system/diagnostics-bundle",
     "/api/system/reboot",
     "/api/system/shutdown",
+    "/api/system/restart-kiboto",
     "/api/storage/replication/key",
     "/api/network/https",
     "/api/network/ddns",

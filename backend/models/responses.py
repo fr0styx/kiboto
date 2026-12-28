@@ -2344,6 +2344,7 @@ class HealthResponse(_Doc):
     fans_released: bool
     image_variant: str
     lcd_renderer_active: bool
+    run: str | None = None
     stalled: list[str]
     status: str
     version: str
