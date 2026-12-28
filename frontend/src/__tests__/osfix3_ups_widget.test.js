@@ -96,6 +96,23 @@ describe('UPS widget', () => {
       expect(card().querySelector('[data-ups-setup]')).toBe(btn);
     });
 
+  it('is a button to Power itself only while it holds no other button', async () => {
+    const role = () => [card().getAttribute('role'), card().getAttribute('tabindex')];
+    document.body.innerHTML = `<div id="desktop-widgets-container">${CARD}</div>`;
+    drawUpsWidget(NONE); // as after a refresh: the button is there before the widgets start
+    initWidgets();
+    expect(role()).toEqual([null, null]);
+    card().click(); // the mouse still opens Power anywhere on it
+    expect(/** @type {any} */ (window).openManagementWindow).toHaveBeenCalledTimes(1);
+    await reading(MAINS);
+    expect(role()).toEqual(['button', '0']);
+    await reading(GONE);
+    expect(role()).toEqual([null, null]);
+    user.may = false;
+    await reading(NONE);
+    expect(role()).toEqual(['button', '0']);
+  });
+
   it('offers no button to someone who may not open Power', () => {
     user.may = false;
     drawUpsWidget(NONE);

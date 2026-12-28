@@ -27,6 +27,18 @@ function tell(user, e) {
   KibotoEventBus.emit('boot:ups', e);
 }
 
+/** The whole card is a button to Power, but not around another one: a screen reader finds only the outer.
+ *  With "Set up a UPS" in it, that is the button, and the card only takes the mouse's click. */
+export function upsCardRole(card) {
+  if (card.querySelector('[data-ups-setup]')) {
+    card.removeAttribute('role');
+    card.removeAttribute('tabindex');
+  } else if (card.dataset.boundClick) {
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+  }
+}
+
 /** With nothing to read: one line for why, and the way to Power for whoever may open it.
  *  @returns {{line: string, act: string}} */
 function drawEmpty(card, state) {
@@ -76,6 +88,7 @@ export function drawUpsWidget(ups, doc = document) {
     if (badge) badge.textContent = badgeWord(state);
     const said = empty ? drawEmpty(card, state) : { line: '', act: '' };
     if (!empty) card.querySelector('.ups-w-empty')?.remove();
+    upsCardRole(card);
     if (!languagePartial()) tell(currentUser(), { state, badge: badgeWord(state), ...said });
   }
 

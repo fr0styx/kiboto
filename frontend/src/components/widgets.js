@@ -31,7 +31,7 @@ import { resolveZone, savePersonZone } from '../time-zone-prefs.js';
 
 import { currentLocale, formatDate, formatNumber, setClockPrefs } from '../format.js';
 import { zoneCatalog } from '../time-zones.js';
-import { drawUpsWidget } from './ups-widget.js';
+import { drawUpsWidget, upsCardRole } from './ups-widget.js';
 import {
   WIDGET_NAMES,
   getWidgetKeyFromElement,
@@ -590,8 +590,7 @@ export function applyWidgetConfig() {
       wUpsGauge.style.cursor = 'pointer';
       wUpsGauge.title = t('ui.click_to_open_power_battery', 'Open Power');
       wUpsGauge.setAttribute('data-i18n-title', 'ui.click_to_open_power_battery');
-      wUpsGauge.setAttribute('role', 'button');
-      wUpsGauge.setAttribute('tabindex', '0');
+      upsCardRole(wUpsGauge);
       wUpsGauge.addEventListener('click', (e) => {
         if (
           /** @type {HTMLElement} */ (e.target).closest('.widget-handle') ||
