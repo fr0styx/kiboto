@@ -55,114 +55,133 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders a live scaled miniature window preview for an active open application', async () => {
-    const mgmtItem = dockEl.querySelector('[data-window-id="management"]');
-    expect(mgmtItem).not.toBeNull();
+  const row = () => document.querySelector('#dock-tooltip-app .dkw');
+  const show = (id, minimized = false, closed = false) =>
+    DockManager.showTooltip(dockEl.querySelector(`[data-window-id="${id}"]`), id, '', '#i-chip', minimized, closed);
 
-    // Trigger hover tooltip
-    await DockManager.showTooltip(mgmtItem, 'management', 'Mission Control', '#i-management', false, false);
-
+  it('on top: one row with its name and state, nothing to click but Minimise and Close, and the small picture', async () => {
+    DockManager.setActiveId('management');
+    await show('management');
     const tooltip = document.getElementById('dock-hover-tooltip');
-    expect(tooltip).not.toBeNull();
     expect(tooltip.classList.contains('visible')).toBe(true);
+    expect(tooltip.classList.contains('is-app')).toBe(true);
+    expect(row().dataset.state).toBe('top');
+    expect(row().querySelector('.dkw-name').textContent).toBe('Mission Control');
+    expect(row().querySelector('.dkw-state').textContent).toBe('On top now');
+    expect(tooltip.querySelector('button.dkw-main')).toBeNull();
+    expect(tooltip.textContent).not.toContain('Bring to Front');
+    expect([...row().querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Minimise',
+      'Close Window',
+    ]);
 
-    const badge = document.getElementById('dock-tooltip-badge');
-    expect(badge.textContent).toBe('ACTIVE');
-    expect(badge.classList.contains('active')).toBe(true);
-
-    const previewContent = document.getElementById('dock-tooltip-preview-content');
-    const liveContainer = previewContent.querySelector('.dock-preview-live-container');
-    expect(liveContainer).not.toBeNull();
-
-    const scaler = liveContainer.querySelector('.dock-preview-live-scaler');
-    expect(scaler).not.toBeNull();
+    const live = tooltip.querySelector('.dock-preview-live-container');
+    expect(live.classList.contains('dkw-opens')).toBe(false);
+    const scaler = live.querySelector('.dock-preview-live-scaler');
     expect(scaler.style.transform).toContain('scale(');
+    expect(scaler.querySelector('.dock-cloned-preview-win').getAttribute('id')).toBeNull();
 
-    // Cloned window must have stripped id attributes and removed minimized/hidden classes
-    const clonedWin = scaler.querySelector('.dock-cloned-preview-win');
-    expect(clonedWin).not.toBeNull();
-    expect(clonedWin.getAttribute('id')).toBeNull();
-
-    // Action chip should offer Focus / Bring to Front
-    const actionChip = liveContainer.querySelector('.dock-preview-action-chip');
-    expect(actionChip).not.toBeNull();
-    expect(actionChip.textContent).toContain('Bring to Front');
-
-    // Close button must be present in header for running apps
-    const closeBtn = document.getElementById('dock-tooltip-close-btn');
-    expect(closeBtn).not.toBeNull();
-    expect(closeBtn.style.display).not.toBe('none');
-
-    // Clicking close button closes the window
-    const closeSpy = vi.spyOn(DockManager, 'closeWindow');
-    closeBtn.click();
-    expect(closeSpy).toHaveBeenCalledWith('management');
+    const minimize = vi.spyOn(DockManager, 'minimize').mockImplementation(() => {});
+    const close = vi.spyOn(DockManager, 'closeWindow').mockImplementation(() => {});
+    row().querySelector('.dkw-min').click();
+    expect(minimize).toHaveBeenCalledWith('management');
+    await vi.waitFor(() => expect(tooltip.classList.contains('visible')).toBe(false));
+    row().querySelector('.dkw-close').click();
+    expect(close).toHaveBeenCalledWith('management');
   });
 
-  it('renders a live scaled miniature window preview for a minimized application with restore action', async () => {
-    const containersItem = dockEl.querySelector('[data-window-id="containers"]');
-    expect(containersItem).not.toBeNull();
-
-    // Hover minimized containers item
-    await DockManager.showTooltip(containersItem, 'containers', 'Containers', '#i-chip', true, false);
-
-    const badge = document.getElementById('dock-tooltip-badge');
-    expect(badge.textContent).toBe('MINIMIZED');
-    expect(badge.classList.contains('minimized')).toBe(true);
-
-    const previewContent = document.getElementById('dock-tooltip-preview-content');
-    const actionChip = previewContent.querySelector('.dock-preview-action-chip');
-    expect(actionChip).not.toBeNull();
-    expect(actionChip.textContent).toContain('Restore');
-
-    // Clicking live preview restores the minimized window
-    const restoreSpy = vi.spyOn(DockManager, 'restore');
-    const liveContainer = previewContent.querySelector('.dock-preview-live-container');
-    liveContainer.click();
-    expect(restoreSpy).toHaveBeenCalledWith('containers');
+  it('open behind: the row and the picture bring the window forward', async () => {
+    DockManager.setActiveId(null);
+    await show('management');
+    expect(row().dataset.state).toBe('open');
+    expect(row().querySelector('.dkw-state').textContent).toBe('Open behind');
+    const restore = vi.spyOn(DockManager, 'restore').mockImplementation(() => {});
+    row().querySelector('button.dkw-main').click();
+    document.querySelector('.dock-preview-live-container.dkw-opens').click();
+    expect(restore.mock.calls).toEqual([['management'], ['management']]);
   });
 
-  it('renders a sleek glassmorphic app splash card when an app is pinned but closed', async () => {
-    // Pin VM app but keep it closed
-    DockManager.windows['vm'] = {
-      id: 'vm',
-      title: 'Virtual Machines',
-      icon: '#i-vm',
-      minimized: true,
-      closed: true,
-    };
+  it('minimised: no Minimise button, and the row opens the window again', async () => {
+    await show('containers', true);
+    expect(row().dataset.state).toBe('min');
+    expect(row().querySelector('.dkw-state').textContent).toBe('Minimised');
+    expect(row().querySelector('.dkw-min')).toBeNull();
+    expect(row().querySelector('.dkw-close')).not.toBeNull();
+    const restore = vi.spyOn(DockManager, 'restore').mockImplementation(() => {});
+    row().querySelector('button.dkw-main').click();
+    expect(restore).toHaveBeenCalledWith('containers');
+  });
+
+  it('pinned but not open: the same row without buttons, and a click opens the app', async () => {
+    DockManager.windows['vm'] = { id: 'vm', title: 'Virtual Machines', icon: '#i-vm', minimized: true, closed: true };
     localStorage.setItem(DOCK_PINNED_KEY, JSON.stringify(['vm']));
     DockManager.render();
+    await show('vm', true, true);
+    expect(row().dataset.state).toBe('closed');
+    expect(row().querySelector('.dkw-name').textContent).toBe('Machines');
+    expect(row().querySelector('.dkw-state').textContent).toBe('Not open');
+    expect(row().querySelectorAll('.dkw-btn, .dkw-mark').length).toBe(0);
+    expect(document.getElementById('dock-tooltip-preview-content').style.display).toBe('none');
+    const launch = vi.spyOn(KNOWN_APPS.vm, 'launch').mockImplementation(() => {});
+    row().querySelector('button.dkw-main').click();
+    expect(launch).toHaveBeenCalled();
+  });
 
-    const vmItem = dockEl.querySelector('[data-window-id="vm"]');
-    expect(vmItem).not.toBeNull();
+  it('several Files windows: the card is about the one used last, and so are its buttons', async () => {
+    DockManager.windows = {
+      fm: { id: 'fm', el: document.createElement('div'), title: 'Photos', icon: '#i-storage', lastUsed: 1 },
+      'fm-2': { id: 'fm-2', el: document.createElement('div'), title: 'Music', icon: '#i-storage', lastUsed: 2 },
+    };
+    const minimize = vi.spyOn(DockManager, 'minimize').mockImplementation(() => {});
+    const close = vi.spyOn(DockManager, 'closeWindow').mockImplementation(() => {});
+    const { buildAppRow } = await import('../components/dock/dock-hover-preview.js');
+    const card = buildAppRow({ id: 'fm', title: 'Files', DockManager, KNOWN_APPS, hideDockTooltip: () => {} });
+    expect(card.querySelector('.dkw-name').textContent).toBe('Music');
+    card.querySelector('.dkw-min').click();
+    card.querySelector('.dkw-close').click();
+    expect(minimize).toHaveBeenCalledWith('fm-2');
+    expect(close).toHaveBeenCalledWith('fm-2');
+  });
 
-    // Hover closed pinned app
-    await DockManager.showTooltip(vmItem, 'vm', 'Virtual Machines', '#i-vm', true, true);
+  it("on the way to the card's buttons, a neighbour's icon and the Dock's gap leave the card alone", async () => {
+    DockManager.setActiveId('management');
+    await show('management');
+    const card = document.getElementById('dock-hover-tooltip');
+    const item = (id) => dockEl.querySelector(`[data-window-id="${id}"]`);
+    const go = (id, type, clientX, clientY, relatedTarget = null) =>
+      item(id).dispatchEvent(new MouseEvent(type, { clientX, clientY, relatedTarget }));
+    vi.useFakeTimers();
+    try {
+      go('management', 'mouseleave', 100, 100, dockEl);
+      vi.advanceTimersByTime(600); // slowly through the gap
+      expect(card.classList.contains('visible')).toBe(true);
+      go('containers', 'mouseenter', 116, 91); // up and to the side: toward the card
+      expect(card.dataset.currentWindowId).toBe('management');
+      go('containers', 'mouseleave', 130, 80);
+      vi.advanceTimersByTime(300);
+      expect(card.classList.contains('visible')).toBe(false);
+      card.classList.add('visible');
+      go('management', 'mouseleave', 100, 100, dockEl);
+      go('containers', 'mouseenter', 116, 100); // sideways along the Dock: the next card at once
+      expect(card.dataset.currentWindowId).toBe('containers');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-    const badge = document.getElementById('dock-tooltip-badge');
-    expect(badge.textContent).toBe('PINNED');
-    expect(badge.classList.contains('pinned')).toBe(true);
-
-    // Header close button is hidden for closed apps
-    const closeBtn = document.getElementById('dock-tooltip-close-btn');
-    expect(closeBtn.style.display).toBe('none');
-
-    // Preview body contains splash card
-    const previewContent = document.getElementById('dock-tooltip-preview-content');
-    const splashCard = previewContent.querySelector('.dock-preview-app-splash');
-    expect(splashCard).not.toBeNull();
-    expect(splashCard.querySelector('.dock-splash-title').textContent).toBe('Machines');
-    expect(splashCard.querySelector('.dock-splash-desc').textContent).toContain('KVM');
-
-    // Action chip offers Open / Launch
-    const actionChip = splashCard.querySelector('.dock-preview-action-chip');
-    expect(actionChip.textContent).toContain('Click to open');
-
-    // Clicking splash triggers launch
-    const launchSpy = vi.spyOn(KNOWN_APPS.vm, 'launch');
-    splashCard.click();
-    expect(launchSpy).toHaveBeenCalled();
+  it("the Dock button says what its mark shows, and nothing for an app that isn't open", () => {
+    const label = (id) => dockEl.querySelector(`[data-window-id="${id}"]`).getAttribute('aria-label');
+    DockManager.windows['vm'] = { id: 'vm', title: 'Machines', icon: '#i-vm', minimized: true, closed: true };
+    localStorage.setItem(DOCK_PINNED_KEY, JSON.stringify(['vm']));
+    DockManager.setActiveId(null);
+    DockManager.render();
+    expect(label('management')).toBe('Mission Control, Open behind');
+    expect(label('containers')).toBe('Containers, Minimised');
+    expect(label('vm')).not.toContain(',');
+    DockManager.setActiveId('management');
+    expect(label('management')).toBe('Mission Control, On top now');
+    DockManager.updateTitle('management', 'Settings');
+    expect(label('management')).toBe('Settings, On top now');
   });
 
   it('renders Desktop Home miniature workspace preview with open window counts', async () => {
@@ -244,8 +263,8 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     expect(scaler).not.toBeNull();
 
     // Verify scaler horizontal centering:
-    // origW=1040, origH=660, scale = min(260/1040, 156/660) = 156/660 = 0.23636
-    // scaledW = 1040 * (156/660) = 245.8 -> leftOffset = Math.round((260 - 245.8)/2) = 7px
+    // origW=1040, origH=660, scale = min(251/1040, 150/660) = 150/660 = 0.22727
+    // scaledW = 1040 * (150/660) = 236.4 -> leftOffset = Math.round((251 - 236.4)/2) = 7px
     expect(scaler.style.left).toBe('7px');
     expect(scaler.style.top).toBe('0px');
 

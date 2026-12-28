@@ -496,7 +496,7 @@ describe('UX Wave 1 Pod A — Window Motion, Drag/Resize, Snap, Dock & Desktop I
       formatTime: () => '',
     });
     expect(cloneSpy).not.toHaveBeenCalled();
-    expect(preview?.classList.contains('dock-preview-lightweight')).toBe(true);
+    expect(preview).toBeNull(); // the row alone
 
     const dockItem = /** @type {HTMLElement} */ (document.querySelector('[data-window-id="giant"]'));
     hydrateDockTooltipPreview(null, {

@@ -37,7 +37,6 @@ import {
 } from '../components/dock.js';
 import { clampAllWindowsIntoView, initWindowClamping } from '../components/dock/clamp-windows.js';
 import { closeStubEntry, isLazyStub, updateStubTitlesOnLangChange } from '../components/dock/minimized-stubs.js';
-import { buildStubHoverPreview } from '../components/dock/dock-hover-preview.js';
 import {
   initDockSettingsControls,
   initParabolicDockMagnification,
@@ -702,7 +701,7 @@ describe('PR 2.4: Null-Safe DockManager.registerStub() & Minimized Stubs Lifecyc
     expect(closeStubEntry(DockManager, 'nonexistent')).toBe(false);
   });
 
-  it('renders hover-preview "↩ Click to Restore" card for stubs and preserves customTitle on lang change', async () => {
+  it("shows a stub as a minimised window in the Dock's card and preserves customTitle on lang change", async () => {
     const hydrateSpy = vi.fn(async () => null);
     DockManager.registerStub('fm', {
       title: 'Media Share',
@@ -716,7 +715,7 @@ describe('PR 2.4: Null-Safe DockManager.registerStub() & Minimized Stubs Lifecyc
       icon: '#i-activity',
     });
 
-    // Even if a pre-built hidden #file-manager-window exists in DOM, hover preview shows stub restore card!
+    // Even if a pre-built hidden #file-manager-window exists in DOM, the card says the stub is minimised
     const hiddenFm = document.createElement('div');
     hiddenFm.id = 'file-manager-window';
     hiddenFm.style.display = 'none';
@@ -725,17 +724,12 @@ describe('PR 2.4: Null-Safe DockManager.registerStub() & Minimized Stubs Lifecyc
     const fmBtn = document.querySelector('#os-dock [data-window-id="fm"]');
     expect(fmBtn).not.toBeNull();
     await DockManager.showTooltip(fmBtn, 'fm', 'Media Share', '#i-storage', true, false);
-    const preview = document.getElementById('dock-tooltip-preview-content');
-    const stubCard = preview.querySelector('.dock-preview-stub');
-    expect(stubCard).not.toBeNull();
-    expect(stubCard.textContent).toContain('↩');
-    stubCard.click();
+    const card = document.querySelector('#dock-tooltip-app .dkw');
+    expect(card.dataset.state).toBe('min');
+    expect(card.querySelector('.dkw-name').textContent).toBe('Media Share');
+    expect(document.getElementById('dock-tooltip-preview-content').childElementCount).toBe(0);
+    card.querySelector('button.dkw-main').click();
     expect(hydrateSpy).toHaveBeenCalledTimes(1);
-
-    // Direct buildStubHoverPreview check
-    const direct = buildStubHoverPreview('monitor', DockManager.windows['monitor'], hydrateSpy);
-    direct.click();
-    expect(hydrateSpy).toHaveBeenCalledTimes(2);
 
     // kiboto:lang-changed updates non-custom stub titles and preserves customTitle
     initDockSystem();

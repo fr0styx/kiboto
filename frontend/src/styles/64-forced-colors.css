@@ -9,6 +9,11 @@
   .top-toast-item, .smart-modal-window, .os-window { border: 1px solid CanvasText; }
   .fm-tree-item.active, .phone-tab.is-current { outline: 2px solid Highlight; }
   #desktop-wallpaper, #desktop-wallpaper-dimmer { display: none; }
+  /* the Dock's marks are drawn with backgrounds and shadows, which the system takes away */
+  html body #os-dock#os-dock .dock-item > svg { color: ButtonText; filter: none; }
+  html body #os-dock#os-dock .dock-item[data-window-id]::after { background: ButtonText; }
+  html body #os-dock#os-dock .dock-item.minimized::after { border: 1.75px solid ButtonText; background: Canvas; }
+  html body #os-dock#os-dock .dock-item.active-window::after { background: Highlight; }
   /* A11-UX-8: switches drew their knob and their On only with backgrounds, which the system takes
      away: the track gets an edge, the knob is drawn, On fills with Highlight. "html body" wins over the
      apps' own sheets, which load later. */

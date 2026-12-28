@@ -22,7 +22,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .os-dock .dock-item {
+  .os-dock .dock-item,
+  .os-dock .dock-item::after {
     transform: none !important;
     transition: none !important;
   }
