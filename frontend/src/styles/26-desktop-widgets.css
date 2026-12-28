@@ -209,6 +209,9 @@
 }
 /* no UPS, or one that cannot be read: a line for why and the way to Power, in place of the readings */
 #widget-ups-gauge:is([data-ups="none"], [data-ups="unreadable"], [data-ups="unreachable"]) .dsk-col-4 { display: none; }
+#widget-ups-gauge .widget-badge { color: var(--muted); }
+#widget-ups-gauge:is([data-ups="unreadable"], [data-ups="unreachable"], [data-ups="battery"]) .widget-badge { color: var(--warn); }
+#widget-ups-gauge[data-ups="mains"] .widget-badge { color: var(--ok2); }
 .ups-w-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .ups-w-line { flex: 1 1 auto; min-width: 0; font-size: var(--kb-fs-xs); color: var(--muted); }
 .ai-gauge-sub {

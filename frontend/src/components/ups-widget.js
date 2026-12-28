@@ -2,7 +2,8 @@
  * The desktop's UPS widget: what the UPS says, and only that. With no UPS it says so and leads to
  * where one is set up; it never says "online" or shows a battery nobody reported (ups-reading.js).
  */
-import { t } from '../i18n.js';
+import { KibotoEventBus } from '../event-bus.js';
+import { getLanguage, languagePartial, t } from '../i18n.js';
 import { html } from '../html.js';
 import { canOpen, currentUser } from '../route-access.js';
 import { upsReading } from '../ups-reading.js';
@@ -10,21 +11,24 @@ import { upsReading } from '../ups-reading.js';
 const DASH = '—';
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
-const COLOR = {
-  none: 'var(--muted)',
-  unreachable: 'var(--warn)',
-  unreadable: 'var(--warn)',
-  battery: 'var(--warn)',
-  mains: 'var(--ok2)',
-};
-
 function badgeWord(state) {
   if (state === 'none') return t('upx.no_ups_short', 'No UPS');
   if (state === 'unreadable' || state === 'unreachable') return t('upx.no_reading', 'No reading');
   return state === 'battery' ? t('wid.ups_on_batt', 'ON BATT') : t('wid.ups_online', 'ONLINE');
 }
 
-/** With nothing to read: one line for why, and the way to Power for whoever may open it. */
+let _told = '';
+
+/** The start-up hints keep how the widget stands, so a refresh has it from the first frame (boot-hints.js). */
+function tell(user, e) {
+  const key = JSON.stringify([user?.id, getLanguage(), e]);
+  if (!user || key === _told) return;
+  _told = key;
+  KibotoEventBus.emit('boot:ups', e);
+}
+
+/** With nothing to read: one line for why, and the way to Power for whoever may open it.
+ *  @returns {{line: string, act: string}} */
 function drawEmpty(card, state) {
   let box = /** @type {HTMLElement | null} */ (card.querySelector('.ups-w-empty'));
   if (!box) {
@@ -40,18 +44,22 @@ function drawEmpty(card, state) {
         : t('upx.say_unreadable', 'A UPS was found, but Kiboto cannot read it.');
   const act = state === 'none' ? t('upx.setup_ups', 'Set up a UPS') : t('ui.click_to_open_power_battery', 'Open Power');
   const user = currentUser();
-  const may = Boolean(user) && canOpen('power', user);
-  const key = `${line}|${may ? act : ''}`;
-  if (box.dataset.key === key) return; // the readings come every few seconds: a focused button stays
+  // until the account is known, the button the start-up hints drew for this person stays
+  const may = user ? canOpen('power', user) : Boolean(box.querySelector('[data-ups-setup]'));
+  const said = { line, act: may ? act : '' };
+  const key = `${line}|${said.act}`;
+  box.onclick = (e) => {
+    if (/** @type {HTMLElement} */ (e.target).closest('[data-ups-setup]'))
+      /** @type {any} */ (window).openManagementWindow?.('mgmt-sec-ups');
+  };
+  if (box.dataset.key === key) return said; // the readings come every few seconds: a focused button stays
   box.dataset.key = key;
   box.innerHTML = String(
     html`<span class="ups-w-line">${line}</span>${
       may ? html`<button type="button" class="btn-pill-toggle is-small" data-ups-setup>${act}</button>` : ''
     }`
   );
-  box
-    .querySelector('[data-ups-setup]')
-    ?.addEventListener('click', () => /** @type {any} */ (window).openManagementWindow?.('mgmt-sec-ups'));
+  return said;
 }
 
 /** Draws one reading (stats.ups) into the widget. */
@@ -61,14 +69,15 @@ export function drawUpsWidget(ups, doc = document) {
   const el = (id) => doc.getElementById(id);
   const state = upsReading(ups);
   const empty = state !== 'battery' && state !== 'mains';
-  card.dataset.ups = state;
-  const badge = el('w-ups-badge');
-  if (badge) {
-    badge.textContent = badgeWord(state);
-    badge.style.color = COLOR[state];
+  // the words the start-up hints put in stay until the language is in full (else English for a moment)
+  if (card.dataset.ups !== state || !languagePartial()) {
+    card.dataset.ups = state; // its colour too (26-desktop-widgets.css)
+    const badge = el('w-ups-badge');
+    if (badge) badge.textContent = badgeWord(state);
+    const said = empty ? drawEmpty(card, state) : { line: '', act: '' };
+    if (!empty) card.querySelector('.ups-w-empty')?.remove();
+    if (!languagePartial()) tell(currentUser(), { state, badge: badgeWord(state), ...said });
   }
-  if (empty) drawEmpty(card, state);
-  else card.querySelector('.ups-w-empty')?.remove();
 
   const charge = empty ? null : num(ups.battery_charge_pct); // unknown is not 100 % (SET-15)
   const watts = empty ? null : num(ups.power_watts);

@@ -148,6 +148,60 @@ function placeWidgetsKept(box) {
   }
 }
 
+/** How the UPS widget can stand (ups-reading.js), and whether it then shows a reading. */
+const UPS_STATES = { none: false, unreachable: false, unreadable: false, battery: true, mains: true };
+
+/** @returns {string} the language chosen in this browser ('' while it follows the browser's own) */
+const langKept = () => _get(store(), 'kiboto_language');
+
+/** The UPS widget as drawn: its state, and its words in the language they were drawn in. */
+function noteUps(e) {
+  write({ ups: { s: e.state, b: e.badge, l: e.line, a: e.act, lang: langKept() } });
+}
+
+/** Whether this tab still holds numbers it may show (widgets.js keepNumbers: 10 minutes at most). */
+function numbersFresh() {
+  try {
+    const age = Date.now() - JSON.parse(_get(sessionStore(), `kiboto_last_numbers:${_get(store(), OWNER)}`)).at;
+    return age >= 0 && age <= 600000;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The UPS widget as it last stood (ups-widget.js draws the same parts, and takes these over). "Online"
+ * and "on battery" are readings: only while this tab's numbers may be shown, else a dash until they come.
+ */
+function drawUpsKept(doc, kept) {
+  const card = doc.getElementById('widget-ups-gauge');
+  if (!card || !Object.hasOwn(UPS_STATES, kept?.s) || kept.lang !== langKept()) return;
+  const reads = UPS_STATES[/** @type {keyof typeof UPS_STATES} */ (kept.s)];
+  const badge = doc.getElementById('w-ups-badge');
+  const [b, l, a] = [kept.b, kept.l, kept.a].map((w) => (typeof w === 'string' ? w.slice(0, 200) : ''));
+  if (!reads && !l) return;
+  card.dataset.ups = kept.s;
+  if (badge && b && (!reads || numbersFresh())) badge.textContent = b;
+  if (reads) return;
+  // the top bar's pill says the same words for a UPS that cannot be read: its neighbours stay put
+  const pill = doc.getElementById('topbar-ups-text');
+  const dot = doc.getElementById('topbar-ups-dot');
+  if (pill && b) pill.textContent = b;
+  if (dot) dot.style.background = 'var(--warn)';
+  const box = card.appendChild(doc.createElement('div'));
+  box.className = 'ups-w-empty';
+  box.dataset.key = `${l}|${a}`;
+  const line = box.appendChild(doc.createElement('span'));
+  line.className = 'ups-w-line';
+  line.textContent = l;
+  if (!a) return;
+  const btn = box.appendChild(doc.createElement('button'));
+  btn.type = 'button';
+  btn.className = 'btn-pill-toggle is-small';
+  btn.dataset.upsSetup = '';
+  btn.textContent = a;
+}
+
 /** An app's widget card as app-widgets.js draws it: its title and its frame's room (same markup). */
 function appBox(doc, a) {
   const el = doc.createElement('div');
@@ -193,6 +247,7 @@ export function drawKept(doc = document) {
   const box = $('desktop-widgets-container');
   for (const a of Array.isArray(apps) ? apps : []) if (box && ID.test(a?.k)) box.append(appBox(doc, a));
   if (box) placeWidgetsKept(box);
+  drawUpsKept(doc, readHints().ups);
   const phone = isPhone();
   // the icons hidden last time stay out until the account is read (desktop-icons.js takes this away)
   if (!phone) {
@@ -543,6 +598,7 @@ export function readBootDockHints(doc = document) {
 
 KibotoEventBus.on('boot:shown', (/** @type {{name: string, shown: boolean}} */ e) => noteShown(e.name, e.shown));
 KibotoEventBus.on('boot:tall', (/** @type {{id: string, px: number}} */ e) => noteTall(e.id, e.px));
+KibotoEventBus.on('boot:ups', noteUps);
 KibotoEventBus.on('boot:apps', (/** @type {object[]} */ a) => write({ apps: a.length ? a : undefined }));
 KibotoEventBus.on('boot:me', (/** @type {{n: string, l: string, c: string}} */ e) => noteMe(e));
 KibotoEventBus.on('boot:ai', (/** @type {string} */ label) => write({ ai: label || undefined }));

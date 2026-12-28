@@ -20,9 +20,13 @@ import { upsReading } from '../../ups-reading.js';
 export function upsStateWord(ups, permissionError = false) {
   const u = ups || {};
   if (permissionError) return t('upx.perm', 'Permission required');
-  if (!u.available) return t('upx.offline', 'Offline');
-  return u.on_battery ? t('upx.state_battery', 'On battery') : t('upx.state_mains', 'On mains power');
+  const read = upsReading(u);
+  if (read === 'none') return t('upx.offline', 'Offline');
+  if (read === 'unreadable' || read === 'unreachable') return t('upx.no_reading', 'No reading');
+  return read === 'battery' ? t('upx.state_battery', 'On battery') : t('upx.state_mains', 'On mains power');
 }
+
+const STATE_COLOR = { none: 'var(--muted)', mains: 'var(--ok2)' };
 
 export function renderUpsTelemetry(ups) {
   if (!ups) return;
@@ -82,13 +86,7 @@ export function renderUpsTelemetry(ups) {
   if (statusEl) {
     statusEl.textContent = upsStateWord(ups, isPermErr);
     statusEl.title = ups.status || ''; // the UPS's own word (ONLINE, OB DISCHRG) for whoever knows it
-    statusEl.style.color = isPermErr
-      ? 'var(--err, #eb5757)'
-      : ups.available
-        ? ups.on_battery
-          ? 'var(--warn)'
-          : 'var(--ok2)'
-        : 'var(--muted)';
+    statusEl.style.color = isPermErr ? 'var(--err, #eb5757)' : STATE_COLOR[upsReading(ups)] || 'var(--warn)';
   }
   if (modelEl) modelEl.textContent = ups.model || t('upx.generic', 'Generic UPS');
   if (chargeEl) {
@@ -294,7 +292,7 @@ async function renderPowerSummary(ups) {
   const pane = document.getElementById('mgmt-sec-ups');
   if (pane) {
     pane.dataset.upsState = state;
-    pane.dataset.power = summary.state || 'none'; // "Look again" shows only with no UPS or a silent one
+    pane.dataset.power = summary.state || 'none'; // "Look again" shows with no UPS, a silent one or one out of reach
   }
   const setup = document.getElementById('ups-show-setup');
   if (setup) {
