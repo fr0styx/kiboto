@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -139,13 +140,22 @@ def test_what_cannot_wait_goes_past_updates_and_says_so_first(own):
     assert len(said) == 1 and PAST not in said[0]  # written before the machine goes
 
 
-def test_the_machine_goes_off_though_the_reason_could_not_be_written(own):
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+@pytest.mark.parametrize("trouble", ["full disk", "hangs"])
+def test_the_machine_goes_off_though_the_reason_could_not_be_written(own, monkeypatch, trouble):
+    monkeypatch.setattr(hp, "NOTE_SECS", 0.05)
+    held = threading.Event()
 
-    def full_disk():
-        raise OSError(28, "No space left on device")
+    def note():
+        if trouble == "hangs":
+            held.wait(20)
+        else:
+            raise OSError(28, "No space left on device")
 
-    done = hp.switch_off_now("ups", told=full_disk)
-    assert done["started"] and own.ran[-1] == hp.OFF_TARGET
+    try:
+        assert hp.switch_off_now("ups", told=note)["cut_updates"] and own.ran[-1] == PAST
+    finally:
+        held.set()
 
 
 def test_the_normal_way_is_all_when_it_works(own):

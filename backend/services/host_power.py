@@ -19,10 +19,10 @@ import logging
 import os
 import shutil
 import subprocess
+import threading
 from collections.abc import Callable
 from typing import Any
 
-from backend.ignored_errors import ignored
 from backend.settings import test_mode
 
 logger = logging.getLogger(__name__)
@@ -36,6 +36,7 @@ HOST_COMMANDS = {
 OWN_COMMANDS = {"reboot": ("reboot",), "shutdown": ("poweroff",)}
 CONTAINER_MARK = "/.dockerenv"
 WAIT_SECS = 20  # a command that is still running after this is taken as the host going down
+NOTE_SECS = 2  # as long as the note in Activity may take
 OFF_TARGET = ("systemctl", "start", "--no-block", "poweroff.target")  # systemd stops everything in order
 SYSTEMD_RUNS = "/run/systemd/system"  # there while systemd runs the machine (sd_booted)
 CANNOT_WAIT = ("ups", "heat")  # why a power-off may go past updates that are being installed
@@ -139,10 +140,10 @@ def switch_off_now(why: str, cmds: list[str] | None = None, told: Callable[[], A
         return run("shutdown", cmds)  # they may have ended meanwhile; anything else refuses it again
     logger.critical("[Power] Updates are being installed and cannot be waited for (%s): switching off past them", why)
     if told is not None:
-        try:
-            told()
-        except Exception:  # a full disk, say: the note may be lost, the power-off may not
-            ignored("backend.services.host_power.switch_off_now")
+        # beside this one: an error or a hang there may lose the note, never the power-off
+        note = threading.Thread(target=told, name="power-note", daemon=True)
+        note.start()
+        note.join(NOTE_SECS)
     from backend import door
 
     if door.available():
