@@ -102,6 +102,8 @@ class Machine:
         monkeypatch.setattr(web_user, "_web_uid", lambda: None)
         monkeypatch.setattr(screen_unit, "UNIT_DIR", str(self.units))
         monkeypatch.setattr(screen_unit, "RULES_DIR", str(self.rules))
+        self.lib = tmp_path / "lib"
+        monkeypatch.setattr(screen_unit, "HELP_DIR", str(self.lib))
         monkeypatch.setattr(boot_look, "FROM_IMAGE", str(mark))
         monkeypatch.setattr(runtime, "managed_host", lambda: True)
         monkeypatch.setattr(screen, "is_auxiliary_lcd_present", lambda: self.lcd)
@@ -119,11 +121,14 @@ def machine(tmp_path, monkeypatch):
     return Machine(tmp_path, monkeypatch)
 
 
-OURS = [screen_unit.RULE, screen_unit.UNIT, screen_unit.TIMER]
+OURS = [screen_unit.RULE, screen_unit.HELP, screen_unit.UNIT, screen_unit.TIMER]
 
 
 def test_an_update_brings_it(machine):
     assert machine.keep() == "written" and machine.files() == OURS
+    with open(os.path.join(PACKAGING, "kiboto-help.sh"), encoding="utf-8") as f:
+        assert (machine.lib / "help.sh").read_text() == f.read()
+    assert not [x for x in machine.did if "autovt" in x]  # nothing starts it but a key at the machine
     assert "systemctl enable -q kiboto-screen.timer" in machine.did
     assert machine.did[-1] == f"/bin/sh {PACKAGING}/kiboto-screen.sh door"  # at once, without a restart
     assert machine.keep() == "kept" and len(machine.did) == 1
@@ -172,7 +177,7 @@ def test_where_it_does_not_belong_it_goes(machine, tmp_path, why):
     else:
         rel = str(tmp_path)
     assert machine.keep(rel) == "removed"
-    assert not set(OURS) & set(machine.files())
+    assert not set(OURS) & set(machine.files()) and os.listdir(machine.lib) == []
     assert "systemctl stop kiboto-screen.service" in machine.did  # which brings the prompt back
     assert machine.keep(rel) == "" and machine.did == []
 

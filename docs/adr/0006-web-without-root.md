@@ -368,7 +368,17 @@ where root acts (December 2026):
   the folder `/run/kiboto-screen` (the web process's to write in, the screen's group to enter); the web
   process answers only that user there, and the screen asks only the user the folder belongs to. The
   door does not answer the screen: without Kiboto, the person at the keyboard restarts the machine
-  with Ctrl+Alt+Del, which is systemd's own.
+  with Ctrl+Alt+Del, which is systemd's own, or from Help and repair.
+- Help and repair (December 2026): one program does run as root on a console, `autovt@tty6.service`,
+  because it must work when both the web process and the door are down. Its door is the keyboard: the
+  login manager starts it when somebody goes to the sixth console, nothing else does, and it has no
+  port, no socket and no door operation. Without a password it reads, starts `kiboto-door.service` and
+  `kiboto.service` again (never while software is being changed) and restarts the machine, which
+  Ctrl+Alt+Del allows anyone there already. It keeps two capabilities, reading any file and changing the
+  network, and hands the second to a child that runs one command, the listing of Kiboto's firewall
+  table (the kernel shows rules to nobody without it), before the parent reads its first key. The unit
+  writes on no disk, sees no one's files and neither of Kiboto's keys. Its start script lies outside the
+  releases (`/usr/lib/kiboto/help.sh`), so that a broken release still leaves the one before, and then words.
 - Some features read root-only files (`/dev/mem`, kernel logs, other processes in `/proc`); each
   needs a door operation or loses that detail on a machine Kiboto runs.
 - Nine steps of about a week each, at our pace: the largest item left before strangers.

@@ -1,0 +1,792 @@
+"""Kiboto OS: Help and repair on the sixth console. What it finds, says and does; its narrow rights; and that
+it still says something when the version in use is broken."""
+
+import ast
+import json
+import os
+import pty
+import re
+import subprocess
+import sys
+import time
+
+import pytest
+
+from backend.machine_screen import draw, help_pages, here
+from backend.services import help_checks as checks
+from backend.services import help_program as main
+from backend.services import package_work, screen_unit
+from tests.test_screen_unit import PACKAGING, ROOT, unit
+
+NOW = 1798480920.0
+SIZES = [(640, 480), (800, 600), (1024, 768), (1280, 800), (1920, 1080)]
+
+
+def facts(**more):
+    base = {"free": 38 * 10**9, "card": "enp1s0", "address": "192.0.2.20", "router": "192.0.2.1"}
+    return checks.Facts(**{**base, "network": "192.0.2.0/24", "name": "kiboto.local", "version": "2.2.0", **more})
+
+
+# --- the firewall, read as the kernel applies it -------------------------------------------------
+def match(kind, what, right, op="=="):
+    return {"match": {"op": op, "left": {kind: what}, "right": right}}
+
+
+SRC, PORT = {"protocol": "ip", "field": "saddr"}, {"protocol": "tcp", "field": "dport"}
+
+
+def net_(text):
+    addr, _, size = text.partition("/")
+    return {"prefix": {"addr": addr, "len": int(size)}}
+
+
+HOME = [net_("10.0.0.0/8"), net_("172.16.0.0/12"), net_("192.168.0.0/16")]
+
+
+def rules(*more, policy="drop"):
+    """What nft says of Kiboto's own table, as firewall.ruleset writes it."""
+    first = [
+        [match("ct", {"key": "state"}, ["established", "related"], "in"), {"accept": None}],
+        [match("ct", {"key": "state"}, "invalid", "in"), {"drop": None}],
+        [match("meta", {"key": "iif"}, "lo"), {"accept": None}],
+        [match("payload", {"protocol": "ip", "field": "protocol"}, "icmp"), {"accept": None}],
+        [match("meta", {"key": "l4proto"}, "ipv6-icmp"), {"accept": None}],
+        [match("meta", {"key": "iifname"}, {"set": ["docker0", "br-*"]}), {"drop": None}],
+        [match("payload", SRC, {"set": HOME}), {"accept": None}],
+        [
+            match("meta", {"key": "iifname"}, {"set": ["tailscale*"]}),
+            match("payload", SRC, net_("100.64.0.0/10")),
+            {"accept": None},
+        ],
+        [match("payload", {"protocol": "ip6", "field": "saddr"}, {"set": [net_("fc00::/7")]}), {"accept": None}],
+    ]
+    out = [{"metainfo": {}}, {"table": {"name": "kiboto"}}]
+    out += [{"chain": {"name": "input", "policy": policy}}, {"chain": {"name": "forward", "policy": "accept"}}]
+    out += [{"rule": {"chain": "forward", "expr": [{"accept": None}]}}]
+    return json.dumps({"nftables": out + [{"rule": {"chain": "input", "expr": e}} for e in [*first, *more]]})
+
+
+OUTSIDE = [match("payload", PORT, {"set": [8082, 8443]}), {"accept": None}]
+PENDING = [match("payload", SRC, {"set": [net_("203.0.113.0/24")]}), match("payload", PORT, 8082), {"accept": None}]
+
+
+@pytest.mark.parametrize(
+    ("said", "network", "is_"),
+    [
+        (rules(), "192.168.1.0/24", "open"),
+        (rules(), "203.0.113.0/24", "closed"),
+        (rules(PENDING), "203.0.113.0/24", "open"),  # the page only, until the owner says which network is home
+        (rules(OUTSIDE), "203.0.113.0/24", "open"),
+        (rules([match("payload", PORT, 22), {"accept": None}]), "203.0.113.0/24", "closed"),
+        (rules([match("payload", PORT, {"range": [8000, 8100]}), {"accept": None}]), "203.0.113.0/24", "open"),
+        (rules([match("payload", SRC, net_("203.0.113.0/24"), "!="), {"accept": None}]), "203.0.113.0/24", "closed"),
+        (rules([match("fib", {"flags": ["daddr"]}, "local"), {"accept": None}]), "203.0.113.0/24", "unknown"),
+        (rules(policy="accept"), "203.0.113.0/24", "open"),
+        ("not json", "192.168.1.0/24", "unknown"),
+        ('{"nftables": []}', "192.168.1.0/24", "unknown"),
+    ],
+)
+def test_whether_the_firewall_lets_the_home_in(said, network, is_):
+    assert checks.lets_in(said, "enp1s0", network, 8082) == is_
+
+
+def test_an_apps_network_is_not_the_home():
+    assert checks.lets_in(rules(), "docker0", "172.17.0.0/16", 8082) == "closed"
+
+
+def test_list_is_the_only_thing_asked_of_the_firewall():
+    assert checks.NFT_LIST == ("nft", "-j", "list", "table", "inet", "kiboto")
+    for name in ("help_checks", "help_program"):
+        with open(f"{ROOT}/backend/services/{name}.py", encoding="utf-8") as f:
+            words = [n.value for n in ast.walk(ast.parse(f.read())) if isinstance(n, ast.Constant)]
+        assert words.count("nft") == (1 if name == "help_checks" else 0)
+        assert not [w for w in words if isinstance(w, str) and re.match(r"(add|insert|delete|flush|replace) ", w)]
+
+
+def test_the_firewall_is_read_by_a_process_of_its_own():
+    """The right to change the network leaves the process that reads the keys, and the other one has no keyboard."""
+    kept = []
+    wall = checks.Wall(lambda: (0, f"{os.getppid()} {os.path.realpath('/dev/fd/0')}"), kept.append)
+    try:
+        assert kept == [checks.CAP_DAC_READ_SEARCH]  # the child kept its own to itself
+        parent = wall.read()[1].split()[0]
+        assert parent == str(os.getpid()) and wall.read()[0] == 0  # asked twice, answered twice
+    finally:
+        wall.line.close()
+        assert os.waitstatus_to_exitcode(os.waitpid(wall.pid, 0)[1]) == 0
+    f = facts()
+    checks.look_at_wall(f, wall)  # gone: not known, and no fault made of it
+    assert f.wall == "unknown"
+
+
+def test_no_table_is_a_firewall_that_is_off():
+    f = facts()
+    checks.look_at_wall(f, type("W", (), {"read": lambda self: (1, "Error: No such file or directory")})())
+    assert f.wall == "off" and help_pages.in_order(f)
+
+
+# --- Kiboto and its services ---------------------------------------------------------------------
+class Systemd:
+    def __init__(self, monkeypatch, tmp_path):
+        self.web = {"ActiveState": "active", "NRestarts": "0", "ActiveEnterTimestamp": f"@{int(time.time()) - 9000}"}
+        self.door, self.opens, self.packages, self.did = {"ActiveState": "active"}, True, "inactive", []
+        self.prefix = tmp_path
+        monkeypatch.setattr(checks, "PREFIX", str(tmp_path))
+        monkeypatch.setattr(package_work, "DPKG_FRONTEND", str(tmp_path / "lock-frontend"))
+        monkeypatch.setattr(checks, "page_opens", lambda port: self.opens)
+
+    def run(self, cmd, timeout=0):
+        self.did.append(" ".join(cmd))
+        if cmd[1] == "is-active":
+            return 0, "\n".join([self.packages, *["inactive"] * (len(cmd) - 3)])
+        parts = [{"Id": checks.WEB, **self.web}, {"Id": checks.DOOR, **self.door}]
+        return 0, "\n\n".join("\n".join(f"{k}={v}" for k, v in p.items()) for p in parts) + "\n"
+
+    def look(self):
+        f = facts()
+        checks.look_at_kiboto(f, self.run)
+        return f
+
+
+@pytest.fixture
+def systemd(monkeypatch, tmp_path):
+    return Systemd(monkeypatch, tmp_path)
+
+
+def test_what_kibotos_silence_means(systemd):
+    assert (systemd.look().kiboto, systemd.look().door, systemd.look().busy) == ("answers", True, "")
+    systemd.opens = False
+    assert systemd.look().kiboto == "silent"
+    systemd.web["ActiveEnterTimestamp"] = f"@{int(time.time()) - 20}"
+    assert systemd.look().kiboto == "starting"
+    systemd.web["NRestarts"] = "14"
+    assert (systemd.look().kiboto, systemd.look().stops) == ("stops", 14)
+    systemd.web = {"ActiveState": "failed", "NRestarts": "0", "InactiveEnterTimestamp": "@1798480020"}
+    assert (systemd.look().kiboto, systemd.look().stopped_at) == ("stopped", 1798480020.0)
+    (systemd.prefix / package_work.SWITCHING).touch()
+    assert systemd.look().kiboto == "unfinished"
+    systemd.door = {"ActiveState": "failed"}
+    systemd.opens = True
+    f = systemd.look()
+    assert (f.kiboto, f.door) == ("answers", False) and not help_pages.in_order(f)
+
+
+def test_software_being_changed_is_seen(systemd):
+    systemd.packages = "active"
+    assert systemd.look().busy == "packages"
+    systemd.packages = "inactive"
+    (systemd.prefix / package_work.UPDATE_LOCK).write_text(f"handed {time.time()}")
+    assert systemd.look().busy == "update"
+    # a helper that was killed a moment ago leaves its own note: nothing works on it any more
+    (systemd.prefix / package_work.UPDATE_LOCK).write_text("helper 1970\n")
+    assert systemd.look().busy == ""
+
+
+def test_dpkgs_lock_is_seen_where_the_system_is_read_only(monkeypatch):
+    """A unit with ProtectSystem=strict gets EROFS, not "permission denied": it read as nobody holding the lock."""
+    asked = []
+    monkeypatch.setattr(package_work, "_listed", lambda path: asked.append(path) or True)
+
+    def refuse(error):
+        def open_(*_a, **_k):
+            raise error
+
+        monkeypatch.setattr(package_work.os, "open", open_)
+
+    refuse(OSError(30, "Read-only file system"))
+    assert package_work._held("/var/lib/dpkg/lock-frontend") and asked == ["/var/lib/dpkg/lock-frontend"]
+    refuse(PermissionError(13, "no"))
+    assert package_work._held("/x")
+    refuse(FileNotFoundError(2, "no dpkg"))
+    assert not package_work._held("/x") and len(asked) == 2
+
+
+@pytest.mark.parametrize(
+    ("kiboto", "door", "did"),
+    [
+        ("stopped", True, ["kiboto.service"]),
+        ("stops", False, ["kiboto-door.service", "kiboto.service"]),
+        ("silent", True, ["kiboto.service"]),
+        ("answers", False, ["kiboto-door.service"]),
+        ("unfinished", True, ["kiboto-door.service"]),  # it finishes the switch and starts Kiboto itself
+    ],
+)
+def test_what_is_started_again(kiboto, door, did):
+    said = []
+    main.start_again(facts(kiboto=kiboto, door=door), lambda cmd: said.append(cmd) or (0, ""))
+    assert [c[-1] for c in said if "restart" in c] == did
+    named = {w for c in said for w in c if w.endswith(".service")}
+    assert named <= {"kiboto.service", "kiboto-door.service"}
+
+
+# --- the disk, the network, the way back ---------------------------------------------------------
+def test_the_system_disk(monkeypatch, tmp_path):
+    room = type("S", (), {"f_bavail": 100, "f_frsize": 10**6})()
+    monkeypatch.setattr(checks, "DATA", str(tmp_path))
+    monkeypatch.setattr(checks.os, "statvfs", lambda _p: room)
+    monkeypatch.setattr(here, "PROC", str(tmp_path))
+    (tmp_path / "self").mkdir()
+    f = facts()
+    for options, is_ in (("rw,relatime", "full"), ("ro,relatime", "readonly")):
+        # the unit sees every disk read-only; the last word is the file system's own
+        (tmp_path / "self/mountinfo").write_text(f"22 1 0:20 / / ro,relatime shared:1 - ext4 /dev/sda2 {options}\n")
+        checks.look_at_disk(f)
+        assert f.disk == is_
+    room.f_bavail = 10**4
+    (tmp_path / "self/mountinfo").write_text("22 1 0:20 / / ro - ext4 /dev/sda2 rw\n")
+    (tmp_path / "boot-environments.json").write_text('{"copies": [{"name": "@kiboto-pre-1"}]}')
+    checks.look_at_disk(f)
+    assert (f.disk, f.free, f.copies) == ("ok", 10**10, True)
+    monkeypatch.setattr(checks, "DATA", str(tmp_path / "gone"))
+    checks.look_at_disk(f)
+    assert f.disk == "unreadable"
+
+
+def test_the_network(monkeypatch):
+    plugged, answers = [True], [True]
+    monkeypatch.setattr(here, "plugged", lambda: plugged[0])
+    monkeypatch.setattr(checks, "router_answers", lambda _a: answers[0])
+    monkeypatch.setattr(checks, "fixed_file", lambda _c: "/etc/x")
+    there = here.Net("enp1s0", "192.0.2.20", "192.0.2.0/24", "192.0.2.1")
+
+    def look(net):
+        monkeypatch.setattr(here, "net", lambda: net)
+        f = facts()
+        checks.look_at_network(f)
+        return f.net, f.fixed_file
+
+    assert look(there) == ("ok", "")
+    assert look(there._replace(router="")) == ("no_router", "")
+    answers[0] = False
+    assert look(there) == ("silent", "/etc/x")
+    plugged[0] = False
+    assert look(there) == ("no_cable", "") and look(here.Net()) == ("no_cable", "")
+    plugged[0] = None  # no socket for a cable
+    assert look(here.Net()) == ("no_address", "")
+
+
+def test_a_router_that_answers_no_ping(monkeypatch, tmp_path):
+    monkeypatch.setattr(checks, "ping", lambda _a: False)
+    monkeypatch.setattr(here, "PROC", str(tmp_path))
+    (tmp_path / "net").mkdir()
+    head = "IP address HW type Flags HW address Mask Device\n"
+    there, gone = "192.0.2.1 0x1 0x2 02:00:00:00:00:01 * enp1s0\n", "192.0.2.1 0x1 0x0 00:00:00:00:00:00 * enp1s0\n"
+    (tmp_path / "net/arp").write_text(head + there)
+    slept = []
+    assert checks.router_answers("192.0.2.1", slept.append) and len(slept) == 9
+    # it has just gone: the kernel notices after some seconds
+    assert not checks.router_answers("192.0.2.1", lambda _s: (tmp_path / "net/arp").write_text(head + gone))
+
+
+@pytest.mark.parametrize(
+    ("files", "is_"),
+    [
+        ({"05-kiboto-enp1s0.network": "[Network]\nAddress=192.0.2.8/24\nDHCP=no\n"}, True),
+        ({"05-kiboto-enp1s0.network": "[Network]\nDHCP=ipv4\n"}, False),
+        ({"05-kiboto-enp1s0.network": "[Network]\nAddress=192.0.2.8/24\nVLAN=lan.10\n"}, False),
+        ({"05-kiboto-enp1s0.network": "[Network]\nBond=bond0\nAddress=192.0.2.8/24\n"}, False),
+        ({"05-kiboto-enp1s0.network": "Address=192.0.2.8/24\n", "05-kiboto-br0.netdev": ""}, False),
+        ({"05-kiboto-enp1s0.network": "Address=192.0.2.8/24\n", "05-kiboto-enp2s0.network": ""}, False),
+        ({"05-kiboto-enp9s0.network": "Address=192.0.2.8/24\n"}, False),
+        ({}, False),
+    ],
+)
+def test_the_typed_lines_only_for_one_plain_port(monkeypatch, tmp_path, files, is_):
+    monkeypatch.setattr(checks, "NETWORKS", str(tmp_path))
+    for name, text in files.items():
+        (tmp_path / name).write_text(text)
+    assert checks.fixed_file("enp1s0") == ""  # without the file that asks the router, the machine would have none
+    (tmp_path / checks.FALLBACK).touch()
+    path = f"{tmp_path}/05-kiboto-enp1s0.network"
+    assert checks.fixed_file("enp1s0") == (path if is_ else "")
+    typed = [
+        b["typed"]
+        for b in help_pages.found(facts(net="silent", fixed_file=path if is_ else ""), NOW)["blocks"]
+        if b["is"] == "card"
+    ]
+    assert typed == ([[f"mv {path} /root/", "networkctl reload"]] if is_ else [[]])
+
+
+def test_what_going_back_does_with_people_and_passwords(monkeypatch, tmp_path):
+    """`kiboto revert` is run by the version before: an older one puts that day's passwords back."""
+    prefix, data = tmp_path / "opt", tmp_path / "data"
+    monkeypatch.setattr(checks, "PREFIX", str(prefix))
+    monkeypatch.setattr(checks, "DATA", str(data))
+    for name, text in (("2.1.6-old", ""), ("2.2.0-new", "signin_carry")):
+        rel = prefix / "releases" / name
+        (rel / "venv/bin").mkdir(parents=True)
+        (rel / "venv/bin/python").touch(0o755)
+        (rel / "backend/services").mkdir(parents=True)
+        (rel / "backend/services/data_snapshot.py").write_text(text)
+        (rel / "backend/services/native_update.py").write_text('"back-latest"')
+    (prefix / "current").symlink_to(prefix / "releases/2.2.0-new")
+    f = facts()
+    checks.look_at_way_back(f)
+    assert f.back == "" and help_pages.way_back(f) == []  # nothing to go back to
+    shot = data / "backups/pre-update/1"
+    shot.mkdir(parents=True)
+    (shot / "manifest.json").write_text(json.dumps({"kind": "update", "from_release": "2.1.6-old"}))
+    (prefix / "previous").write_text(f"{prefix}/releases/2.1.6-old\n")
+    checks.look_at_way_back(f)
+    assert f.back == "all" and "people and passwords go back" in help_pages.way_back(f)[0]["lines"][0]
+    (prefix / "releases/2.1.6-old/backend/services/data_snapshot.py").write_text("signin_carry")
+    checks.look_at_way_back(f)
+    assert f.back == "keeps"
+    # one that does not know the command leaves it to the version in use, which keeps them too
+    (prefix / "releases/2.1.6-old/backend/services/native_update.py").write_text("")
+    (prefix / "releases/2.1.6-old/backend/services/data_snapshot.py").write_text("")
+    checks.look_at_way_back(f)
+    assert f.back == "keeps" and "passwords stay" in help_pages.way_back(f)[0]["lines"][0]
+
+
+def test_only_what_the_address_needs_is_read_of_the_settings(monkeypatch, tmp_path):
+    env = tmp_path / "kiboto.env"
+    env.write_text('SECRET_KEY=no\nPORT="8090"\nKIBOTO_BUILTIN_HTTPS=false\nOTHER=no\n')
+    assert checks.settings(str(env)) == {"PORT": "8090", "KIBOTO_BUILTIN_HTTPS": "false"}
+    monkeypatch.setattr(checks, "ENV_FILE", str(env))
+    monkeypatch.setattr(checks, "DATA", str(tmp_path))
+    note = tmp_path / "nas_name.json"
+    for said, name in (
+        ({"name": "attic"}, "attic.local"),
+        ({"name": "x\033[2J"}, ""),
+        ({"name": "a", "numbered": "a-2"}, ""),
+    ):
+        note.write_text(json.dumps(said))
+        f = facts()
+        checks.look_at_names(f)
+        assert (f.port, f.scheme, f.name) == (8090, "http", name)
+    note.unlink()
+    os.mkfifo(note)  # the web process's folder: nothing there may hold this program up
+    assert checks.noted(str(note)) == {}
+
+
+def test_a_fault_in_kibotos_settings_does_not_stop_it():
+    """secret.key cannot be read, which stops Kiboto, its root service and `kiboto revert`: this program needs
+    none of the settings."""
+    said = subprocess.run(
+        [sys.executable, "-c", "import sys, backend.services.help_program; print('backend.config' in sys.modules)"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert said.stdout.strip() == "False"
+
+
+# --- the pages -----------------------------------------------------------------------------------
+FAULTS = {
+    "fine": {},
+    "firewall not known": {"wall": "unknown"},
+    "no router set": {"net": "no_router", "router": ""},
+    "stopped": {"kiboto": "stopped", "stopped_at": NOW},
+    "never ran": {"kiboto": "stopped"},
+    "stops": {"kiboto": "stops", "stops": 14},
+    "silent": {"kiboto": "silent"},
+    "starting": {"kiboto": "starting"},
+    "door": {"door": False},
+    "both": {"kiboto": "stopped", "door": False},
+    "unfinished": {"kiboto": "unfinished"},
+    "update": {"kiboto": "stopped", "busy": "update"},
+    "packages": {"kiboto": "stopped", "busy": "packages"},
+    "full": {"kiboto": "stopped", "stopped_at": NOW, "disk": "full", "free": 10**8},
+    "full with copies": {"disk": "full", "free": 10**8, "copies": True},
+    "readonly": {"disk": "readonly"},
+    "unreadable": {"disk": "unreadable", "kiboto": "stops", "stops": 5},
+    "no cable": {"net": "no_cable", "address": "", "network": "", "wall": "unknown"},
+    "no address": {"net": "no_address", "address": "", "network": "", "wall": "unknown"},
+    "router": {"net": "silent"},
+    "fixed": {"net": "silent", "fixed_file": "/etc/systemd/network/05-kiboto-enp1s0.network"},
+    "firewall": {"wall": "closed", "network": "203.0.113.0/24"},
+    "everything": {"kiboto": "stops", "stops": 99, "door": False, "disk": "full", "net": "silent", "wall": "closed"},
+}
+FAULTS["everything"]["copies"] = True
+
+
+def every_page():
+    f = facts(back="keeps")
+    out = {name: help_pages.found(facts(**what), NOW) for name, what in FAULTS.items()}
+    for name, what in FAULTS.items():
+        out[f"{name}, failed"] = help_pages.failed(facts(back="all", **what), NOW, 240)
+    out |= {"menu": help_pages.menu(), "looking": help_pages.looking([]), "worked": help_pages.worked(f, NOW)}
+    out |= {"looked": help_pages.looking(help_pages.rows(f)[:3]), "waiting": help_pages.restarting(f, 40)}
+    out |= {"ask": help_pages.ask_restart(), "there": help_pages.restart_there(), "going": help_pages.going()}
+    out |= {"door waits": help_pages.restarting(facts(door=False), 5)}
+    out |= {"stays": help_pages.going(False), "not now": help_pages.not_now(facts(busy="packages"))}
+    return out
+
+
+PAGES = every_page()
+
+
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_every_page_fits_every_screen(size, monkeypatch):
+    """Nothing runs over the keys, and no word is cut short."""
+    cut, low = [], []
+    fit, card = draw.Page.fit, draw._BLOCKS["card"]
+
+    def noted_fit(page, text, *args, **more):
+        got = fit(page, text, *args, **more)
+        cut.extend([text] if got != text else [])
+        return got
+
+    def noted_card(*args):
+        low.append(card(*args) - 14)
+        return low[-1] + 14
+
+    monkeypatch.setattr(draw.Page, "fit", noted_fit)
+    monkeypatch.setitem(draw._BLOCKS, "card", noted_card)
+    for name, st in PAGES.items():
+        low.clear()
+        cut.clear()
+        im = draw.help_page({**st, "bays": [["8 TB", "drive"], ["Kiboto", "sys"]]}, *size)
+        room = draw.Page(*size).h - (98 if "button" in st["foot"] else 78)
+        assert im.size == size and not cut, (name, cut)
+        assert not low or low[-1] <= room, (name, low[-1], room)
+
+
+@pytest.mark.parametrize("name", list(PAGES))
+def test_every_page_as_text(name):
+    lines = help_pages.as_text(PAGES[name], NOW).splitlines()
+    assert max(map(len, lines)) <= 80 and len(lines) <= 25
+    assert "".join(lines).isascii()
+    assert PAGES[name]["head"].replace("’", "'") in "\n".join(lines)
+
+
+def test_the_first_thing_that_stands_in_the_way_is_dealt_with():
+    does = {name: (st.get("enter"), st["foot"].get("button")) for name, st in PAGES.items() if name in FAULTS}
+    assert does["stopped"] == does["both"] == ("restart", ["Enter", "Restart Kiboto"])
+    assert does["door"] == ("restart", ["Enter", "Start it"])
+    assert does["unfinished"] == ("restart", ["Enter", "Finish it"])
+    assert does["update"] == does["packages"] == ("look", ["Enter", "Look again"])  # nothing is restarted
+    assert does["full"] == ("look", None)
+    assert does["readonly"] == ("", ["R", "Restart the machine"])
+    assert does["fine"] == does["no router set"] == ("", None)
+
+
+def test_nothing_is_said_that_was_not_found():
+    said = json.dumps(PAGES, ensure_ascii=False)
+    assert "gives out 192" not in said  # nobody here knows which addresses the router gives out
+    assert PAGES["door"]["head"] == help_pages.WRONG != PAGES["router"]["head"]  # the page opens
+    assert PAGES["fine"]["title"] == "All four checks are fine."
+    assert PAGES["firewall not known"]["title"] == "Three checks are fine."
+    assert PAGES["no cable"]["sub"] == ""  # the firewall was not checked: not "the others are fine"
+    assert PAGES["router"]["sub"] == PAGES["full"]["sub"] == "The other checks are fine."
+    assert not [b for b in PAGES["firewall"]["blocks"] if b.get("typed")]  # words only
+    for later in ("password", "Put", "support"):  # what this part does not do is not offered
+        assert later not in json.dumps([PAGES["menu"], PAGES["ask"]])
+
+
+# --- the keys ------------------------------------------------------------------------------------
+class Rig:
+    def __init__(self):
+        self.now, self.facts, self.busy, self.opens = 1000.0, facts(), "", False
+        self.shown, self.went, self.did, self.typed = [], [], [], b""
+        self.menu = main.Help(
+            look=self.look,
+            show=self.shown.append,
+            go=self.went.append,
+            pressed=lambda: self.typed,
+            again=self.again,
+            busy=lambda: self.busy,
+            opens=lambda _port: self.opens,
+            start=lambda f: self.did.append(f"start {f.kiboto}"),
+            reboot=lambda: self.did.append("reboot") or True,
+            first_screen=lambda: True,
+            clock=lambda: self.now,
+            now=lambda: NOW,
+        )
+
+    def again(self, f):
+        f.kiboto, f.door, f.stops, f.busy = self.facts.kiboto, self.facts.door, self.facts.stops, self.busy
+
+    def look(self, f, step):
+        for _ in range(4):
+            if not step():
+                return False
+        vars(f).update(vars(self.facts))
+        return True
+
+    def press(self, *typed, after=1.0):
+        for key in typed:
+            self.now += after
+            self.menu.key(key)
+        return self.shown[-1]["head"]
+
+    def pass_(self, seconds):
+        self.now += seconds
+        self.menu.tick()
+        return self.shown[-1]["head"]
+
+
+@pytest.fixture
+def rig(monkeypatch):
+    monkeypatch.setattr(checks, "look_at_names", lambda _f: None)
+    return Rig()
+
+
+def test_nothing_is_restarted_without_being_asked(rig):
+    rig.facts = facts(kiboto="stopped")
+    assert rig.press(b"1") == help_pages.WHY and rig.did == []
+    assert rig.press(b"r", b"x", b"2", main.UP) == help_pages.WHY and rig.did == []
+    assert rig.press(main.ESC) == "Help and repair" and rig.went == []
+    rig.press(main.ESC)
+    assert rig.menu.ended and rig.went == [main.FIRST] and rig.did == []
+
+
+def test_kiboto_is_started_again_and_answers(rig):
+    rig.facts = facts(kiboto="stopped")
+    assert rig.press(b"1", b"\n") == "Restarting Kiboto" and rig.did == ["start stopped"]
+    assert rig.press(b"\n", b"r", main.ESC) == "Restarting Kiboto" and len(rig.did) == 1  # it is at it
+    assert rig.pass_(5) == "Restarting Kiboto"
+    rig.facts, rig.opens = facts(), True
+    assert rig.pass_(5) == "Kiboto answers again"
+    assert not rig.menu.ended and rig.menu.idle == main.RESULT_SECS
+
+
+def test_only_the_system_service_is_started_again(rig):
+    rig.facts, rig.opens = facts(door=False), True
+    assert rig.press(b"1", b"\n") == "Starting the system service" and rig.did == ["start answers"]
+    rig.facts = facts()
+    assert rig.pass_(5) == "Kiboto answers on this machine"  # it did all the time: not "again"
+
+
+def test_it_answers_again_but_something_else_is_wrong(rig):
+    rig.facts = facts(kiboto="stopped")
+    rig.press(b"1", b"\n")
+    rig.facts, rig.opens = facts(net="no_cable"), True
+    assert rig.pass_(5) == help_pages.WHY  # not "open it on your phone"
+
+
+@pytest.mark.parametrize(("secs", "stops"), [(240, 0), (15, 3)])
+def test_it_did_not_work(rig, secs, stops):
+    rig.facts = facts(kiboto="stopped")
+    rig.press(b"1", b"\n")
+    rig.facts = facts(kiboto="stops" if stops else "silent", stops=stops)
+    assert rig.pass_(secs) == "Kiboto still does not answer"
+    assert rig.press(b"\n") == "Kiboto still does not answer" and len(rig.did) == 1  # not again and again
+    assert rig.press(b"r") == "Restart the machine?" and "reboot" not in rig.did
+
+
+def test_an_update_that_did_not_finish_gets_its_time(rig):
+    rig.facts = facts(kiboto="unfinished")
+    assert rig.press(b"1", b"\n") == "Finishing the update"
+    rig.facts, rig.busy, rig.opens = facts(), "update", True
+    assert rig.pass_(300) == "Finishing the update"  # the page is there, but it is still being judged
+    rig.busy = ""
+    assert rig.pass_(5) == "Kiboto answers again"
+
+
+@pytest.mark.parametrize("busy", ["update", "packages"])
+def test_nothing_restarts_while_software_is_changed(rig, busy):
+    rig.facts = facts(kiboto="stopped")
+    rig.press(b"1")
+    rig.busy = busy  # it began after the checks
+    assert rig.press(b"\n") == "Not now"
+    assert rig.press(main.ESC, b"2") == "Not now"
+    rig.busy = ""
+    assert rig.press(main.ESC, b"2") == "Restart the machine?"
+    rig.busy = busy
+    assert rig.press(b"r") == "Not now" and rig.did == []
+
+
+def test_the_machine_restarts_with_r_alone(rig):
+    assert rig.press(main.DOWN, b"\n") == "Restart the machine?"
+    assert rig.press(b"\n", b" ", b"y") == "Restart the machine?" and rig.did == []
+    assert rig.press(b"r") == "Restarting the machine" and rig.did == ["reboot"]
+    assert rig.press(b"r") == "Restarting the machine" and rig.did == ["reboot"]
+
+
+def test_a_held_key_does_not_confirm(rig):
+    rig.facts = facts(disk="readonly")
+    assert rig.press(b"1", b"r") == "Restart the machine?"
+    for _ in range(50):
+        rig.press(b"r", after=0.03)
+    assert rig.did == [] and rig.press(b"r") == "Restarting the machine"
+
+
+def test_while_kiboto_answers_the_first_screen_restarts(rig):
+    rig.opens = True
+    assert rig.press(b"2") == "Restart the machine" and rig.press(b"r") == "Restart the machine" and rig.did == []
+    rig.press(main.ESC)
+    assert rig.went == [main.FIRST]
+    rig = Rig()
+    rig.opens, rig.menu.first_screen = True, lambda: False  # no such screen: it cannot send anyone there
+    assert rig.press(b"2") == "Restart the machine?"
+
+
+def test_it_closes_by_itself(rig):
+    assert rig.menu.wait() == main.IDLE_SECS == 180
+    rig.pass_(179)
+    assert not rig.menu.ended
+    rig.press(b"1")
+    assert rig.menu.wait() == main.RESULT_SECS == 600
+    rig.pass_(599)
+    assert not rig.menu.ended
+    rig.pass_(2)
+    assert rig.menu.ended
+
+
+def test_back_while_it_looks_and_the_command_line(rig):
+    rig.typed = main.ESC
+    assert rig.press(b"1") == "Help and repair"
+    rig.press(b"t")
+    assert rig.went == [main.LOGIN] and not rig.menu.ended
+
+
+@pytest.mark.parametrize(
+    ("typed", "keys"), [(b"\033", [b"\033"]), (b"\033[A\033[A", [b"\033[A"]), (b"R1", [b"r", b"1"])]
+)
+def test_keys_as_they_arrive(typed, keys):
+    assert main.keys(typed) == keys
+
+
+def test_text_where_no_picture_can_be_drawn(monkeypatch, capfdbinary):
+    monkeypatch.setattr(main.screen_program, "in_front", lambda: main.CONSOLE)
+    monkeypatch.setattr(here, "screen_there", lambda: True)
+    monkeypatch.setattr(main.os.path, "exists", lambda _p: True)
+    tried = []
+    paper = main.Paper([], lambda st, console: tried.append(console) is not None)
+    paper.show(help_pages.menu())
+    paper.show(help_pages.menu())
+    assert tried == [main.CONSOLE]  # not tried again and again
+    assert capfdbinary.readouterr().out.count(b"The page does not open\r\n") == 2
+    monkeypatch.setattr(main.screen_program, "in_front", lambda: "tty2")
+    paper.show(help_pages.menu())
+    assert capfdbinary.readouterr().out == b""  # not over the login prompt
+
+
+# --- the unit and the start script ---------------------------------------------------------------
+def test_only_a_key_at_the_machine_opens_it():
+    u = unit(screen_unit.HELP)
+    with open(os.path.join(PACKAGING, screen_unit.HELP), encoding="utf-8") as f:
+        assert "[Install]" not in f.read()
+    assert u["TTYPath"] == [f"/dev/{main.CONSOLE}"] == ["/dev/tty6"] and u["StandardInput"] == ["tty"]
+    assert u["SocketBindDeny"] == ["any"] and u["RestrictAddressFamilies"] == ["AF_UNIX AF_INET AF_NETLINK"]
+    with open(f"{ROOT}/backend/services/host_door.py", encoding="utf-8") as f:
+        assert "help_" not in f.read()  # no operation of the root service leads there
+    for name in ("help_checks", "help_program"):
+        with open(f"{ROOT}/backend/services/{name}.py", encoding="utf-8") as f:
+            text = f.read()
+        assert ".listen(" not in text and ".bind(" not in text and "import door" not in text
+
+
+def test_its_rights():
+    u = unit(screen_unit.HELP)
+    assert u["CapabilityBoundingSet"] == ["CAP_DAC_READ_SEARCH CAP_NET_ADMIN"] and u["AmbientCapabilities"] == [""]
+    assert u["NoNewPrivileges"] == ["yes"] and u["ProtectSystem"] == ["strict"] and "ReadWritePaths" not in u
+    assert u["DevicePolicy"] == ["closed"] and u["DeviceAllow"] == ["/dev/fb0 rw", "/dev/tty6 rw"]
+    assert u["TemporaryFileSystem"] == ["/etc/kiboto:ro"]
+    assert u["BindReadOnlyPaths"] == ["-/etc/kiboto/kiboto.env"]
+    closed = " ".join(u["InaccessiblePaths"]).split()
+    assert {"-/etc/shadow", "-/var/lib/kiboto/secret.key", "-/run/kiboto-door", "-/mnt"} <= set(closed)
+    assert u["StartLimitIntervalSec"] == ["0"] and u["ExecStart"] == [f"/bin/sh {screen_unit.HELP_DIR}/help.sh"]
+
+
+@pytest.fixture
+def script(tmp_path):
+    """packaging/kiboto-help.sh on a machine in a folder, with a real terminal in front."""
+    tools, opt = tmp_path / "bin", tmp_path / "opt/kiboto"
+    tools.mkdir()
+    (opt / "releases").mkdir(parents=True)
+    with open(os.path.join(PACKAGING, "kiboto-help.sh"), encoding="utf-8") as f:
+        text = f.read().replace("P=/opt/kiboto", f"P={opt}").replace("/sys/class/tty/tty0/active", f"{tmp_path}/front")
+    (tmp_path / "help.sh").write_text(text)
+    (tmp_path / "front").write_text("tty6\n")
+    for name in ("systemd-run", "busctl"):
+        (tools / name).write_text(f'#!/bin/sh\necho "{name} $*" >> {tmp_path}/did\n')
+        (tools / name).chmod(0o755)
+
+    def release(name, code, has=True):
+        rel = opt / "releases" / name
+        (rel / "venv/bin").mkdir(parents=True)
+        (rel / "backend/services").mkdir(parents=True)
+        if has:
+            (rel / screen_unit.HELP_PROGRAM).touch()
+        (rel / "venv/bin/python").write_text(f"#!/bin/sh\necho started {name} in $PWD\nexit {code}\n")
+        (rel / "venv/bin/python").chmod(0o755)
+        return rel
+
+    def run(*words, **env):
+        mine, theirs = pty.openpty()
+        os.write(mine, b"\n")
+        done = subprocess.run(
+            ["sh", str(tmp_path / "help.sh"), *words],
+            stdin=theirs,
+            env={"PATH": f"{tools}:{os.environ['PATH']}", **env},
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        os.close(mine)
+        os.close(theirs)
+        did = tmp_path / "did"
+        return done.returncode, done.stdout + (did.read_text() if did.exists() else "")
+
+    run.release, run.opt = release, opt
+    return run
+
+
+def test_the_version_in_use_then_the_one_before_then_words(script):
+    now, before = script.release("2.2.0-b", 0), script.release("2.1.9-a", 0)
+    (script.opt / "current").symlink_to(now)
+    (script.opt / "previous").write_text(f"{before}\n")
+    code, said = script()
+    assert code == 0 and "started 2.2.0-b" in said and "2.1.9-a" not in said
+    (now / "venv/bin/python").write_text("#!/bin/sh\nexit 1\n")
+    code, said = script()
+    assert code == 0 and "started 2.1.9-a" in said and "cannot start" not in said
+    (before / "venv/bin/python").unlink()
+    code, said = script()
+    assert code == 0 and "Ctrl+Alt+Del" in said and "kiboto revert" in said and "sign in as root" in said
+    assert "passwords" not in said  # what they are after it depends on the version: not promised
+    (script.opt / "previous").unlink()
+    assert "kiboto revert" not in script()[1]
+    assert said.isascii() and max(map(len, said.splitlines())) <= 80
+
+
+def test_a_version_without_it_gives_the_login_prompt_back(script):
+    (script.opt / "current").symlink_to(script.release("2.1.6-old", 0, has=False))
+    (script.opt / "previous").write_text(f"{script.release('2.2.0-b', 0)}\n")
+    assert script() == (3, "")
+    code, said = script("after", EXIT_STATUS="3")
+    assert code == 0 and "rm -f /etc/systemd/system/autovt@tty6.service /usr/lib/kiboto/help.sh" in said
+    assert "systemctl start getty@tty6.service" in said and "busctl" not in said
+
+
+def test_never_an_empty_console(script, tmp_path):
+    assert script("after", EXIT_STATUS="KILL")[1].endswith("SwitchTo u 1\n")
+    (tmp_path / "did").unlink()
+    (tmp_path / "front").write_text("tty2\n")
+    assert script("after") == (0, "")  # someone is at the login prompt meanwhile: let be
+
+
+def test_going_back_to_a_version_without_it_takes_it_away(monkeypatch, tmp_path):
+    from backend.services import native_update
+
+    units, lib, old = tmp_path / "units", tmp_path / "lib", tmp_path / "old"
+    for folder in (units, lib, old):
+        folder.mkdir()
+    monkeypatch.setattr(screen_unit, "UNIT_DIR", str(units))
+    monkeypatch.setattr(screen_unit, "HELP_DIR", str(lib))
+    monkeypatch.setattr(native_update, "UNIT_DIR", str(units))
+    did = []
+
+    def run(cmd, timeout=0):
+        did.append(" ".join(cmd))
+        return 0, ""
+
+    native_update._door_follows(str(old), run)
+    assert not [x for x in did if "autovt" in x]  # it was not there
+    (units / screen_unit.HELP).touch()
+    (lib / "help.sh").touch()
+    native_update._door_follows(ROOT, run)
+    assert (units / screen_unit.HELP).exists()
+    native_update._door_follows(str(old), run)
+    assert not (units / screen_unit.HELP).exists() and os.listdir(lib) == []
+    assert did[-2:] == ["systemctl stop autovt@tty6.service", "systemctl daemon-reload"]
+
+
+def test_the_uninstall_takes_it_away():
+    with open(os.path.join(PACKAGING, "install.sh"), encoding="utf-8") as f:
+        body = f.read().split("\nuninstall() {", 1)[1].split("\n}\n", 1)[0]
+    assert "rm -f /etc/systemd/system/autovt@tty6.service /usr/lib/kiboto/help.sh" in body

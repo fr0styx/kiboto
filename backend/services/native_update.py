@@ -890,6 +890,12 @@ def _door_follows(rel: str, run: Any) -> None:
         ensure_units(rel, run)  # no door_current: the door is started again whatever it runs
     except OSError as e:
         logger.warning("[Update] the service files of %s were not put in place: %s", os.path.basename(rel), e)
+    from backend.services import screen_unit
+
+    try:
+        screen_unit.help_goes(rel, run)
+    except OSError as e:
+        logger.warning("[Update] Help and repair could not be taken away: %s", e)
 
 
 def point_at(rel: str, prefix: str = PREFIX) -> str:

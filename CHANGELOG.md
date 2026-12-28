@@ -36,6 +36,8 @@ Kiboto OS: new pictures while the machine starts, sets itself up, restarts and t
 
 Kiboto OS: the screen that unlocks an encrypted system disk names the keyboard layout, says when Caps Lock is on, and when a passphrase did not fit.
 
+Kiboto OS: R on the machine's own screen opens Help and repair while Kiboto does not answer.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -124,6 +126,8 @@ Security hardening: going back to an earlier version of Kiboto puts the settings
 
 Minimising or closing the window on top makes the next window the one on top, and the Dock shows it.
 
+Kiboto OS: with the network cable out, the machine's own screen showed the address of an app's private network as the one to open. It says that there is no network now.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
@@ -139,6 +143,8 @@ Kiboto OS: at the machine's own screen, R pressed twice restarts it, and T or Al
 The Dock shows at a glance which window is on top: its icon stands on a lit tile with a bar in your accent colour. A window open behind has a dot, a minimised one a ring and a dimmed icon, and an app that isn't open has no mark. Nothing in the Dock shifts any more, and screen readers hear the same.
 
 The little window above the Dock is one short row: the app's icon as in the Dock, its name, whether it is on top, open behind or minimised, and buttons to minimise and close it.
+
+Kiboto OS: Help and repair on the machine's own screen. When Kiboto's page does not open on your phone or computer, press H there (or Alt+F6): it looks for the reason in Kiboto itself, the system disk, the network and the firewall, says it in plain words, and can start Kiboto again or restart the machine. It works while Kiboto does not run, opens only from a key at the machine, and restarts nothing while an update is being installed.
 
 #### Security
 

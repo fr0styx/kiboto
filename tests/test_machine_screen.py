@@ -32,6 +32,7 @@ FIRST = {
     "rows": [["disk", "Storage", "Not set up yet"], ["net", "Network", "By cable, 2.5 Gb/s"]],
     "boxes": [{"edge": "teal", "lines": [["Sign in", "head"], ["XXXX-XXXX-XXXX", "code"], ["Then", "small"]]}],
     "note": "",
+    "keys": [["H", "Help and repair"], ["R", "Restart"]],
 }
 KIBOTO = {k: FIRST[k] for k in ("title", "sub", "mood", "light", "bays", "boxes", "note")} | {
     "rows": [["disk", "Storage", "Not set up yet"], ["shield", "Last backup", "None yet"]],
@@ -192,6 +193,19 @@ def test_no_network(machine):
     assert here.network_row("") == ["net", "Network", "Not connected"]
 
 
+def test_without_the_cable_an_apps_bridge_is_not_the_machines_address(machine):
+    """Pulled out, the port loses its address and the bridges of light machines keep theirs."""
+    rest = [("lxcbr0", "10.0.3.0"), ("kbfbk0", "10.213.0.0")]
+    lines = "Iface\n" + "".join(f"{c}\t{hexed(n)}\t0\t1\t0\t0\t0\t{hexed('255.255.255.0')}\t0\t0\t0\n" for c, n in rest)
+    put(machine / "proc", {"net/route": lines, "net/fib_trie": "|-- 10.213.0.1\n /32 host LOCAL\n"})
+    put(machine / "sys", {"class/net/enp1s0/device/vendor": "", "class/net/enp1s0/carrier": "0\n"})
+    put(machine / "sys", {"class/net/kbfbk0/speed": "10000\n"})
+    assert here.net() == here.Net() and here.plugged() is False
+    put(machine / "sys", {"class/net/enp1s0/carrier": "1\n", "class/net/bond0/lower_enp1s0/x": ""})
+    put(machine / "sys", {"class/net/kbfbk0/lower_bond0/x": ""})  # a bridge over a bond over a port is
+    assert here.net() == here.Net("kbfbk0", "10.213.0.1", "10.213.0.0/24", "") and here.plugged()
+
+
 def test_the_drives_without_names_or_numbers(machine):
     sys_ = machine / "sys"
     put(machine / "proc", {"self/mountinfo": "1 0 0:30 /@ / rw - btrfs /dev/vda3 rw\n"})
@@ -247,7 +261,7 @@ def test_where_the_screen_is_drawn(machine, monkeypatch, size, plugs, there):
 class Rig:
     def __init__(self, monkeypatch):
         self.now, self.answer, self.drawn, self.written = 1000.0, dict(KIBOTO), [], []
-        self.asked, self.logins, self.restart = [], 0, {"ok": True, "why": ""}
+        self.asked, self.went, self.restart = [], [], {"ok": True, "why": ""}
         self.update = False
         monkeypatch.setattr(main, "updating", lambda: self.update)
         monkeypatch.setattr(here, "network", lambda: ("enp1s0", "192.0.2.20"))
@@ -258,16 +272,13 @@ class Rig:
             tell=self.tell,
             draw=lambda st: self.drawn.append(st) or True,
             write=self.written.append,
-            login=self.login,
+            go=self.went.append,
             alone=lambda: main.WITHOUT_KIBOTO,
         )
 
     def tell(self, question, _timeout):
         self.asked.append(question)
         return self.answer if question == "state" else self.restart
-
-    def login(self):
-        self.logins += 1
 
     def go(self, seconds=0.0, look=True):
         self.now += seconds
@@ -354,26 +365,32 @@ def test_without_kiboto_r_says_what_the_person_can_do(rig):
     rig.restart = rig.answer = None  # it stopped a moment ago
     assert rig.press(b"r")["note"] == main.SURE
     assert rig.press(b"r")["note"] == main.WITHOUT_KIBOTO
-    rig.go(200)
-    assert rig.screen.state is None and rig.asked.count("restart") == 1
-    assert rig.press(b"r")["note"] == main.WITHOUT_KIBOTO  # at once: there is nothing to confirm
-    assert rig.press(b"r")["note"] == main.WITHOUT_KIBOTO and rig.asked.count("restart") == 1
     assert "Ctrl+Alt+Del" in main.WITHOUT_KIBOTO and "T signs in" in main.WITHOUT_KIBOTO
 
 
-def test_with_only_its_page_away_kiboto_still_restarts_the_machine(rig):
+@pytest.mark.parametrize("answer", [None, {"away": True}])
+def test_while_kiboto_does_not_answer_r_opens_help_and_repair(rig, answer):
+    keys = [["H", "Help and repair"], ["R", "Restart"]]
+    assert rig.go()["keys"] == keys
+    rig.answer = answer
+    st = rig.go(200)
+    assert rig.screen.phase == "away" and st["keys"] == keys[:1] and st["sub"].endswith("press H.")
+    rig.press(b"r")
+    assert rig.went == [main.HELP] and "restart" not in rig.asked and not rig.screen.sure
+
+
+@pytest.mark.parametrize("answer", [KIBOTO, None])
+def test_h_opens_help_and_repair(rig, answer):
+    rig.answer = answer
     rig.go()
-    rig.answer = {"away": True}
-    rig.go(200)
-    assert rig.screen.phase == "away"
-    assert rig.press(b"r")["note"] == main.SURE
-    assert rig.press(b"r")["note"] == main.GOING and rig.asked.count("restart") == 1
+    rig.press(b"H")
+    assert rig.went == [main.HELP] == [6]
 
 
 def test_the_command_line(rig):
     rig.go()
     rig.press(b"t")
-    assert rig.logins == 1
+    assert rig.went == [main.LOGIN]
 
 
 def test_dark_after_ten_minutes_and_the_key_that_lights_it_does_nothing_else(rig):
@@ -384,7 +401,7 @@ def test_dark_after_ten_minutes_and_the_key_that_lights_it_does_nothing_else(rig
     assert rig.screen.dark() and rig.screen.show() and len(rig.drawn) == drawn and rig.screen.wait() == 60
     for key in (b"t", b"r"):  # t lights it; then r asks
         rig.press(key)
-    assert rig.logins == 0 and rig.drawn[-1]["note"] == main.SURE and "restart" not in rig.asked[asked:]
+    assert rig.went == [] and rig.drawn[-1]["note"] == main.SURE and "restart" not in rig.asked[asked:]
 
 
 def test_the_first_sign_in_code_stays_readable(rig):
@@ -534,15 +551,17 @@ def program(monkeypatch, short):
     monkeypatch.setattr(main, "updating", lambda: False)
     here_now = [True]
     monkeypatch.setattr(here, "screen_there", lambda: here_now[0])
-    drawn = []
+    drawn, went = [], []
     real = main.Screen
     keys = select.poll()  # a plain file in place of the console's name: macOS says it changes all the time
     keys.register(0, select.POLLIN)
     monkeypatch.setattr(main.select, "poll", lambda: SimpleNamespace(register=lambda *_: None, poll=keys.poll))
-    monkeypatch.setattr(main, "Screen", lambda: real(draw=lambda st: drawn.append(st) is None and program.draws))
+    monkeypatch.setattr(
+        main, "Screen", lambda: real(draw=lambda st: drawn.append(st) is None and program.draws, go=went.append)
+    )
 
     class program:  # noqa: N801
-        draws, said, folder, there, pictures = True, [], short, here_now, drawn
+        draws, said, folder, there, pictures, consoles = True, [], short, here_now, drawn, went
 
         @staticmethod
         def press(key):
@@ -581,7 +600,7 @@ def test_the_program_draws_and_makes_way_for_another_version(program, has_one, e
 
     assert program.run(turn) == end
     assert program.said[:2] == ["READY=1\nWATCHDOG=1", "WATCHDOG=1"]
-    assert [p["note"] for p in program.pictures] == ["", main.WITHOUT_KIBOTO]
+    assert program.pictures[0] == program.pictures[1] and program.consoles == [main.HELP]
 
 
 def test_it_stays_until_the_other_versions_unit_is_in_place(monkeypatch, tmp_path):

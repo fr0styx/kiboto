@@ -1,0 +1,73 @@
+# Help and repair (Kiboto OS): the menu on the sixth console for when Kiboto's page does not open. The login
+# manager starts autovt@ttyN when somebody goes to console N; this file, by its name alone, puts the menu there in
+# place of a login prompt. So only a key at the machine opens it (H on the machine's own screen, or Alt+F6):
+# nothing enables or starts it, and it listens nowhere. Written and taken away by the host door
+# (backend/services/screen_unit.py), with the machine's own screen.
+[Unit]
+Description=Kiboto: Help and repair on the sixth console
+Documentation=https://github.com/fr0styx/kiboto/blob/main/docs/KIBOTO_OS.md
+Conflicts=getty@tty6.service rescue.service emergency.service
+Before=rescue.service emergency.service
+After=getty@tty6.service systemd-user-sessions.service
+# opened and left many times in a row is normal use
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/bin/sh /usr/lib/kiboto/help.sh
+# back to the first console, also after a crash: never an empty one. Outside the limits below, for the
+# case that this version of Kiboto has no such menu and the login prompt comes back instead
+ExecStopPost=-+/bin/sh /usr/lib/kiboto/help.sh after
+# 3: that case
+SuccessExitStatus=3
+Restart=no
+TimeoutStopSec=5
+Environment=PYTHONDONTWRITEBYTECODE=1
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty6
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+
+# Root, because it starts Kiboto's services again, but with two of root's rights: to read any file, and to change the
+# network, without which the kernel does not show the firewall's rules. The program hands that second one to
+# a process that can only list them, before it reads a key (help_checks.Wall)
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_NET_ADMIN
+AmbientCapabilities=
+NoNewPrivileges=yes
+# writes nothing on any disk; sees no one's files, of Kiboto's settings only the page's port, not its key, and not
+# the sockets of the root service, of Docker and of the virtual machines
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/etc/kiboto:ro
+BindReadOnlyPaths=-/etc/kiboto/kiboto.env
+InaccessiblePaths=-/mnt -/media -/srv -/etc/shadow -/etc/gshadow -/etc/ssh -/var/lib/kiboto/secret.key
+InaccessiblePaths=-/run/kiboto-door -/run/docker.sock -/run/kiboto-vms
+DevicePolicy=closed
+DeviceAllow=/dev/fb0 rw
+DeviceAllow=/dev/tty6 rw
+# asks Kiboto's page on this machine and the router; no port can be opened
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+SocketBindDeny=any
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
+KeyringMode=private
+TasksMax=32
+LimitCORE=0
+MemoryMax=400M
+MemorySwapMax=0

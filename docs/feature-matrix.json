@@ -2023,7 +2023,15 @@
           "beside": "no",
           "linux": "no",
           "os": "check",
-          "note": "On a machine installed from the USB image, a connected screen shows a picture instead of a login prompt: the address with a code to scan, how full the storage is, the network, when the last backup was, the drives' sizes, how many things need a look, and the first sign-in code while it waits, with no names of people, folders or apps. R pressed twice restarts the machine through Kiboto; while Kiboto does not answer, the screen says that Ctrl+Alt+Del does. T or Alt+F2 opens the login prompt, and after ten minutes without a key it goes dark. It is drawn by a user of its own, which the web process has no access to. A machine with a desktop or with Kiboto's front panel does not get it. Tried on virtual machines, not yet on real hardware."
+          "note": "On a machine installed from the USB image, a connected screen shows a picture instead of a login prompt: the address with a code to scan, how full the storage is, the network, when the last backup was, the drives' sizes, how many things need a look, and the first sign-in code while it waits, with no names of people, folders or apps. R pressed twice restarts the machine through Kiboto; while Kiboto does not answer, R opens Help and repair. T or Alt+F2 opens the login prompt, and after ten minutes without a key it goes dark. It is drawn by a user of its own, which the web process has no access to. A machine with a desktop or with Kiboto's front panel does not get it. Tried on virtual machines, not yet on real hardware."
+        },
+        {
+          "id": "help_repair",
+          "name": "Help and repair on the machine's own screen",
+          "beside": "no",
+          "linux": "no",
+          "os": "check",
+          "note": "H on the machine's own screen, or Alt+F6, opens a menu that works while Kiboto does not run and asks for no password. It looks for the reason why the page does not open (Kiboto and its root service, the system disk, the cable and the router, the firewall), says it in plain words, and can start Kiboto again or restart the machine, never while an update or Debian's packages are being installed. For other faults it says what the person can do. It opens only from a key at the machine, not over the network, and shows no names of people, folders or apps. It cannot yet change the network, reset a password, go back a version or free disk space. Tried on a virtual machine installed from the USB image, not yet on real hardware."
         },
         {
           "id": "offline_mirror_iso",

@@ -4,6 +4,9 @@ it at the machine's start and its udev rule when a screen is plugged in.
 
 The console it reads keys from is that user's while it runs, never the web process's.
 
+With it comes Help and repair (help_program.py) on the sixth console: a unit the login manager starts by its
+name, and its start script, which lies outside the versions so that it works where the one in use is broken.
+
 Only on a machine installed from Kiboto's own image, and not where something else has the screen: a
 desktop, or Kiboto's front panel (one picture device, one owner)."""
 
@@ -21,6 +24,9 @@ UNIT_DIR = "/etc/systemd/system"
 RULES_DIR = "/etc/udev/rules.d"
 UNIT, TIMER = "kiboto-screen.service", "kiboto-screen.timer"
 RULE = "70-kiboto-screen.rules"
+HELP, HELP_START = "autovt@tty6.service", "kiboto-help.sh"
+HELP_DIR = "/usr/lib/kiboto"  # the script is help.sh there: the unit names it
+HELP_PROGRAM = "backend/services/help_program.py"
 START = "kiboto-screen.sh"
 DESKTOP = "display-manager.service"  # the link Debian makes for whichever sign-in screen a desktop brings
 TTY = "/dev/tty1"
@@ -40,6 +46,8 @@ def _places() -> dict[str, str]:
         UNIT: os.path.join(UNIT_DIR, UNIT),
         TIMER: os.path.join(UNIT_DIR, TIMER),
         RULE: os.path.join(RULES_DIR, RULE),
+        HELP_START: os.path.join(HELP_DIR, "help.sh"),
+        HELP: os.path.join(UNIT_DIR, HELP),
     }
 
 
@@ -82,6 +90,7 @@ def keep_current(rel: str, run: Run | None = None, user: Callable[[], str] | Non
         return "removed" if remove(run) else ""
     new = not os.path.lexists(_places()[TIMER])
     changed = [name for name, path in _places().items() if _text(path) != want[name]]
+    os.makedirs(HELP_DIR, mode=0o755, exist_ok=True)
     for name in changed:
         atomic_write_text(_places()[name], want[name], mode=0o644)
     if changed:
@@ -103,6 +112,7 @@ def remove(run: Run | None = None) -> bool:
     if not there:
         return False
     run(["systemctl", "disable", "-q", "--now", TIMER])
+    run(["systemctl", "stop", HELP])
     run(["systemctl", "stop", UNIT])  # its unit brings the prompt back
     _take_console_back(run)
     for path in there:
@@ -110,4 +120,19 @@ def remove(run: Run | None = None) -> bool:
     run(["systemctl", "daemon-reload"])
     run(["udevadm", "control", "--reload"])
     logger.info("[Door] the machine's own screen was taken away; the login prompt is on the first console")
+    return True
+
+
+def help_goes(rel: str, run: Callable[..., object]) -> bool:
+    """The switch to a version (native_update, root): one without Help and repair does not know its files, so
+    they go here, and the sixth console has its login prompt again. True when they were there."""
+    ours = [_places()[HELP], _places()[HELP_START]]
+    there = [p for p in ours if os.path.lexists(p)]
+    if not there or os.path.exists(os.path.join(rel, HELP_PROGRAM)):
+        return False
+    run(["systemctl", "stop", HELP])
+    for path in there:
+        os.unlink(path)
+    run(["systemctl", "daemon-reload"])
+    logger.info("[Update] Help and repair was taken away: %s does not have it", os.path.basename(rel))
     return True
