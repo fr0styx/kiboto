@@ -234,6 +234,14 @@ def _no_system_disk_lookup(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_restore_note(monkeypatch):
+    """Why an earlier test's restore could not keep the sign-ins is never told in this one's result."""
+    from backend.services import data_snapshot
+
+    monkeypatch.setattr(data_snapshot, "SIGN_INS_SAID", [])
+
+
+@pytest.fixture(autouse=True)
 def _restore_permit(monkeypatch):
     """The root service's permit for a restore to replace its copies of the administrators
     (restore_permit) is never the machine's /etc: each test starts with none."""

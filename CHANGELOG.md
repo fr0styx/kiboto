@@ -116,6 +116,8 @@ Apps: an install cut off by a power cut or a restart is shown as failed in Jobs,
 
 After a few power cuts a security chip locks itself for a while: Kiboto now says so and waits, instead of saying the key belongs to another machine and asking for the recovery key. Your AI chats and search open again by themselves.
 
+Security hardening: going back to an earlier version of Kiboto puts the settings back and keeps today's people, passwords, second steps, passkeys and API tokens.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

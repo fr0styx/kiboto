@@ -4773,7 +4773,7 @@ export default {
   "ups.start_drill": "Probelauf starten",
   "sys.revert_prev": "die vorherige Version",
   "sys.revert_title": "Auf vorherige Version zurücksetzen",
-  "sys.revert_msg": "Zu {name} zurückkehren? Einstellungen, Benutzer und andere Daten werden auf den Stand vor dem letzten Update zurückgesetzt; Änderungen seitdem gehen verloren (ein Snapshot der aktuellen Daten bleibt erhalten). Geben Sie zur Bestätigung Ihr Passwort ein.",
+  "sys.revert_msg": "Zu {name} zurückkehren? Einstellungen und andere Daten werden auf den Stand vor dem letzten Update zurückgesetzt; Änderungen seitdem gehen verloren (ein Snapshot der aktuellen Daten bleibt erhalten). Benutzer und ihre Passwörter bleiben, wie sie heute sind. Geben Sie zur Bestätigung Ihr Passwort ein.",
   "settings.appearance_reset": "Ihr Aussehen ist wieder auf den Standardwerten.",
   "settings.undo_10s": "Rückgängig (10 s)",
   "chassis.eject_pool": "Pool sicher auswerfen",

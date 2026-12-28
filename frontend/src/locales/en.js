@@ -4773,7 +4773,7 @@ export default {
   "ups.start_drill": "Start practice run",
   "sys.revert_prev": "the previous version",
   "sys.revert_title": "Revert to previous version",
-  "sys.revert_msg": "Go back to {name}? Settings, users and other data return to how they were before the last update, so changes made since then are lost (a snapshot of the current data is kept). Enter your password to confirm.",
+  "sys.revert_msg": "Go back to {name}? Settings and other data return to how they were before the last update, so changes made since then are lost (a snapshot of the current data is kept). People and their passwords stay as they are today. Enter your password to confirm.",
   "settings.appearance_reset": "Your look is back to its defaults.",
   "settings.undo_10s": "Undo (10 s)",
   "chassis.eject_pool": "Safely eject pool",

@@ -288,7 +288,10 @@ running one and switched to; if it does not start, the machine goes back to the 
 says so. Running `install.sh` again on a machine Kiboto already runs does the same: it hands the
 version to Kiboto's updater and says how it ended. `--force` reinstalls instead, without the copy
 of Kiboto's data first (for a machine whose root service no longer runs). "Revert" goes back to the version before the last update, with the settings as they were
-then. ZFS (and the kernel and Docker while the automatic security fixes are off) moves only when a
+then. Who may sign in stays as it is today: passwords, second steps, passkeys and API tokens, the
+people added or removed since and the accounts switched off since; the same goes for an update that
+did not hold. If today's accounts cannot be read, that day's come back, and `sudo kiboto
+update-status` says so: change again any password you changed since. ZFS (and the kernel and Docker while the automatic security fixes are off) moves only when a
 Kiboto release was tested with a newer version: Updates then offers it. A version's Python packages come out of its own image, the one whose signature was checked, so
 an update downloads nothing from the Python package index; only a version whose image has none for
 the machine's Python installs them with `pip`, from the hashes the version names.
@@ -323,7 +326,8 @@ Older releases may lack this safeguard.
 
 If the page does not come back after an update, use the machine's console (its own screen, or SSH
 as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and
-`sudo kiboto revert` goes back to the version before the last update, with its data as it was then.
+`sudo kiboto revert` goes back to the version before the last update, with its settings as they were then and today's
+people and passwords.
 
 Debian's security fixes are installed by themselves every day (Debian's `unattended-upgrades`, set
 to Debian's security archive only, in `/etc/apt/apt.conf.d/52kiboto-security`), the kernel included.

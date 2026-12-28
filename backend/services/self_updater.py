@@ -161,6 +161,13 @@ def spawn_self_updater(
         return False
 
 
+def _with_sign_ins(why: str) -> str:
+    """How it ended, and why today's sign-ins could not be kept when the data went back (data_snapshot)."""
+    from backend.services.data_snapshot import SIGN_INS_SAID
+
+    return "; ".join([why, *SIGN_INS_SAID])
+
+
 def _rollback_container(
     target: str,
     rollback_name: str,
@@ -837,7 +844,7 @@ def _replace(
     if not healthy:
         logger.error("[SelfUpdater Helper] Updated container is not healthy (%s). Rolling back...", why)
         _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir, box=box)
-        write_update_result(data_dir, "rolled_back", why, to_image=image)
+        write_update_result(data_dir, "rolled_back", _with_sign_ins(why), to_image=image)
         sys.exit(1)
 
     logger.info("[SelfUpdater Helper] '%s' is %s. Removing the rollback container...", target, why)
@@ -848,7 +855,7 @@ def _replace(
         _docker_request("DELETE", f"/containers/{box_name}-rollback?v=false")
     if snapshot and old_image_ref and data_dir:
         _protect_rollback_image(old_image_ref, _container_build(inspect_data, ""), data_dir)
-    write_update_result(data_dir, "reverted" if restore_from else "updated", why, to_image=image)
+    write_update_result(data_dir, "reverted" if restore_from else "updated", _with_sign_ins(why), to_image=image)
     logger.info("[SelfUpdater Helper] OTA update complete for '%s'.", target)
 
 

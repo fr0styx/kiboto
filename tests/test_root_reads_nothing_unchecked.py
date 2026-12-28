@@ -166,7 +166,7 @@ def test_snapshots_are_taken_and_put_back_in_the_owners_name(tmp_path, monkeypat
 def test_in_a_folder_of_roots_own_the_snapshot_is_made_here(tmp_path, monkeypatch):
     data = tmp_path / "data"
     data.mkdir()
-    (data / "users.db").write_text("x")
+    (data / "settings.json").write_text("x")
     monkeypatch.setattr(native_update.subprocess, "run", lambda *a, **k: pytest.fail("no other process"))
     made = native_update._in_the_owners_name(str(data), ["take", str(data), "t", json.dumps({"kind": "update"})])
     assert os.path.isfile(os.path.join(made, "manifest.json"))

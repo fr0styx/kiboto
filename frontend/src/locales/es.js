@@ -4773,7 +4773,7 @@ export default {
   "ups.start_drill": "Iniciar simulacro",
   "sys.revert_prev": "la versión anterior",
   "sys.revert_title": "Volver a la versión anterior",
-  "sys.revert_msg": "¿Volver a {name}? Los ajustes, los usuarios y los demás datos vuelven a como estaban antes de la última actualización, así que se pierden los cambios hechos desde entonces (se guarda una instantánea de los datos actuales). Escribe tu contraseña para confirmar.",
+  "sys.revert_msg": "¿Volver a {name}? Los ajustes y los demás datos vuelven a como estaban antes de la última actualización, así que se pierden los cambios hechos desde entonces (se guarda una instantánea de los datos actuales). Los usuarios y sus contraseñas se quedan como están hoy. Escribe tu contraseña para confirmar.",
   "settings.appearance_reset": "Tu aspecto ha vuelto a los valores predeterminados.",
   "settings.undo_10s": "Deshacer (10 s)",
   "chassis.eject_pool": "Expulsar el pool con seguridad",

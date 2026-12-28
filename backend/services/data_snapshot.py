@@ -6,6 +6,9 @@ when it rolls back, so the previous version never runs against databases the
 new version already migrated. Snapshots live in data/backups/pre-update/; the
 newest KEEP are kept.
 
+Going back keeps today's sign-ins (services/signin_carry): that day's passwords, and people and
+passkeys removed since, do not come back with the settings.
+
 Not included: the AI search index (rag_index.db, rebuildable and large),
 caches, and the backups folder itself.
 """
@@ -36,6 +39,8 @@ INCLUDE_DIRS = ("rclone", "samba", "sftp", "nfs", "stacks")
 SKIP_PREFIXES = ("rag_index.db", "calendar_sync.mark", "contacts_sync.mark")
 SKIP_SUFFIXES = (".png", ".bmp", ".jpg", ".py", ".tmp", "-wal", "-shm", ".lock")
 MANIFEST = "manifest.json"
+SIGN_INS_SAID: list[str] = []  # why the last restore could not keep today's sign-ins; empty when it did
+SIGN_INS_MARK = "sign-ins: "  # before that reason in what `restore` prints, for the updater
 
 
 def _wanted_file(name: str) -> bool:
@@ -273,36 +278,68 @@ def _not_ours(path: str) -> bool:
     return os.path.lexists(path) and not os.path.islink(path) and _unreadable(path)
 
 
-def _clear_but_roots(folder: str) -> None:
+def _clear_but_roots(folder: str, keep: set[str]) -> None:
     """Empties a folder a snapshot puts back, but for what isn't Kiboto's (Samba's private folder,
-    root's): it was left out of the snapshot, and the web user could not remove it anyway."""
+    root's): it was left out of the snapshot, and the web user could not remove it anyway; and but
+    for the files that stay as they are today (`keep`)."""
     for name in os.listdir(folder):
         path = os.path.join(folder, name)
-        if _not_ours(path):
+        if path in keep or _not_ours(path):
             continue
         if os.path.isdir(path) and not os.path.islink(path):
-            _clear_but_roots(path)
+            _clear_but_roots(path, keep)
             if not os.listdir(path):
                 os.rmdir(path)
         else:
             os.remove(path)
 
 
-def _roots_at(src_top: str, dst_top: str) -> Any:
+def _roots_at(src_top: str, dst_top: str, keep: set[str]) -> Any:
     """copytree's ignore: nothing is copied onto, or out of, what isn't Kiboto's (an older snapshot
-    taken as root holds Samba's private folder, which stays root's)."""
+    taken as root holds Samba's private folder, which stays root's), nor onto a file in `keep`."""
+
+    def stays(path: str) -> bool:
+        return os.path.normpath(path) in keep or _not_ours(path)
 
     def ignore(src_dir: str, names: list[str]) -> list[str]:
         dst_dir = os.path.join(dst_top, os.path.relpath(src_dir, src_top))
-        return [n for n in names if _not_ours(os.path.join(src_dir, n)) or _not_ours(os.path.join(dst_dir, n))]
+        return [n for n in names if _not_ours(os.path.join(src_dir, n)) or stays(os.path.join(dst_dir, n))]
 
     return ignore
 
 
+def _put_file(src: str, dst: str) -> None:
+    """`src` (a file beside `dst`, or one to copy there first) takes the place of `dst` in one step."""
+    for suffix in ("-wal", "-shm"):
+        if os.path.exists(dst + suffix):
+            os.remove(dst + suffix)
+    os.replace(src, dst)
+
+
+def _sign_ins_first(snapshot_dir: str, data_dir: str) -> bool:
+    """The accounts database with today's sign-ins in it goes in before anything else (a power cut
+    after it finds them there, and one before it finds today's untouched). False: it could not be
+    made, SIGN_INS_SAID says why, and that day's goes in with the rest."""
+    from backend.services import signin_carry
+
+    made, why = signin_carry.make(snapshot_dir, data_dir)
+    if not made:
+        SIGN_INS_SAID.append(why)
+        return False
+    _put_file(made, os.path.join(data_dir, signin_carry.USERS_DB))
+    return True
+
+
 def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
-    """Copies a snapshot back over data_dir. Run only while Kiboto is stopped."""
+    """Copies a snapshot back over data_dir. Run only while Kiboto is stopped. Today's sign-ins stay
+    (signin_carry; SIGN_INS_SAID says why when they could not), but for a snapshot of a moment ago that
+    undoes going back ("revert"): that one is today's data as it was, put back whole."""
+    from backend.services import signin_carry
+
+    SIGN_INS_SAID.clear()
     with open(os.path.join(snapshot_dir, MANIFEST), encoding="utf-8") as f:
-        files = json.load(f).get("files") or []
+        manifest = json.load(f)
+    files = manifest.get("files") or []
     for item in files:
         # the list is a file in the data folder: a name that leaves the folder is never followed
         name = item.rstrip("/") if isinstance(item, str) else ""
@@ -310,23 +347,26 @@ def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
         # cleared or replaced when Kiboto's settings return to an earlier version.
         if name in ("", ".", "..", "lxc") or "/" in name:
             raise ValueError(f"the snapshot lists {item!r}, which is not a file of the data folder")
+    earlier = manifest.get("kind") != "revert"
+    kept = signin_carry.kept_files(data_dir) if earlier else set()
+    accounts_in = earlier and signin_carry.USERS_DB in files and _sign_ins_first(snapshot_dir, data_dir)
     restored = []
     for item in files:
+        if item == signin_carry.USERS_DB and accounts_in:
+            restored.append(item)
+            continue
         src = os.path.join(snapshot_dir, item.rstrip("/"))
         dst = os.path.join(data_dir, item.rstrip("/"))
         if item.endswith("/"):
             if os.path.islink(dst):
                 os.remove(dst)
             elif os.path.isdir(dst):
-                _clear_but_roots(dst)
-            shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True, ignore=_roots_at(src, dst))
-        else:
-            for suffix in ("-wal", "-shm"):
-                if os.path.exists(dst + suffix):
-                    os.remove(dst + suffix)
+                _clear_but_roots(dst, kept)
+            shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True, ignore=_roots_at(src, dst, kept))
+        elif dst not in kept:
             tmp = dst + ".restore-tmp"
             shutil.copy2(src, tmp)
-            os.replace(tmp, dst)
+            _put_file(tmp, dst)
         restored.append(item)
     logger.warning("[Snapshot] Restored %s item(s) from %s", len(restored), snapshot_dir)
     return restored
@@ -334,7 +374,8 @@ def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
 
 def main(argv: list[str]) -> int:
     """`take <data folder> <label> <extra as JSON> [<snapshot to keep>]` prints the snapshot's folder;
-    `restore <snapshot> <data folder>` puts one back. For the updater, which runs this as the data
+    `restore <snapshot> <data folder>` puts one back (and prints why today's sign-ins could not be kept,
+    where they could not). For the updater, which runs this as the data
     folder's owner. The snapshot to keep is one a revert is about to put back: pruning must not take it."""
     import sys
 
@@ -345,6 +386,8 @@ def main(argv: list[str]) -> int:
             return 0
         if argv[1:2] == ["restore"] and len(argv) == 4:
             restore_snapshot(argv[2], argv[3])
+            for why in SIGN_INS_SAID:
+                print(SIGN_INS_MARK + why)
             return 0
     except (OSError, ValueError) as e:
         print(str(e), file=sys.stderr)

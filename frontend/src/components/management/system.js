@@ -539,7 +539,7 @@ export async function revertSystemUpdate() {
     t('sys.revert_title', 'Revert to previous version'),
     t(
       'sys.revert_msg',
-      'Go back to {name}? Settings, users and other data return to how they were before the last update, so changes made since then are lost (a snapshot of the current data is kept). Enter your password to confirm.',
+      'Go back to {name}? Settings and other data return to how they were before the last update, so changes made since then are lost (a snapshot of the current data is kept). People and their passwords stay as they are today. Enter your password to confirm.',
       { name }
     ),
     '',
