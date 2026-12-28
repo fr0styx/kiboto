@@ -158,16 +158,16 @@ describe('showBottomSheet - Mobile Bottom Sheet Component', () => {
     const sheet = document.getElementById('mobile-bottom-sheet');
     const handleBar = sheet.querySelector('.sheet-handle-bar');
 
-    vi.useFakeTimers();
-    try {
-      handleBar.dispatchEvent(new MouseEvent('pointerdown', { clientY: 100, bubbles: true }));
-      vi.advanceTimersByTime(250);
-      handleBar.dispatchEvent(new MouseEvent('pointermove', { clientY: 140, bubbles: true }));
-      vi.advanceTimersByTime(250);
-      handleBar.dispatchEvent(new MouseEvent('pointerup', { clientY: 140, bubbles: true }));
-    } finally {
-      vi.useRealTimers();
-    }
+    // The sheet reads the speed of the swipe from the events' own times, which fake timers do not set:
+    // on a busy machine the three events were some real milliseconds apart, a fast flick that closes it.
+    const at = (type, clientY, ms) => {
+      const e = new MouseEvent(type, { clientY, bubbles: true });
+      Object.defineProperty(e, 'timeStamp', { value: ms });
+      handleBar.dispatchEvent(e);
+    };
+    at('pointerdown', 100, 1000);
+    at('pointermove', 140, 1250);
+    at('pointerup', 140, 1500);
 
     expect(onCancel).not.toHaveBeenCalled();
     expect(sheet.style.display).toBe('flex');

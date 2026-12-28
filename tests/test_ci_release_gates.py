@@ -100,7 +100,7 @@ def test_frontend_tests_run_in_parts_and_are_checked_whole():
     upload = next(s for s in parts["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact"))
     assert upload["with"]["if-no-files-found"] == "error"
     # the merge waits for every part, needs all of their reports, and runs the coverage floors
-    assert merge["needs"] == ["frontend-tests"]
+    assert merge["needs"] == ["plan", "frontend-tests"]
     steps = [str(s.get("run", "")) for s in merge["steps"]]
     merged = next(i for i, r in enumerate(steps) if "npm run test:merge" in r)
     assert "-eq 3" in steps[merged]
@@ -219,7 +219,7 @@ def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
             assert "--cov=backend" not in str(s.get("run", "")), name
     # the merge job reads the coverage on the Python that measured it, with paths relative to the
     # checkout (the shards ran in other containers)
-    assert merge["needs"] == ["unit-debian13"] and merge["container"] == job["container"]
+    assert merge["needs"] == ["plan", "unit-debian13"] and merge["container"] == job["container"]
     assert "setup-python" not in str(merge["steps"])
     steps = "\n".join(str(s.get("run", "")) for s in merge["steps"])
     assert "-eq 4" in steps and "--fail-under=81" in steps and "--fail-under=80" in steps
@@ -235,6 +235,8 @@ def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
 TEST_JOBS = {"lint", "unit-debian13", "storage-real", "frontend-tests", "frontend-build", "frontend-checks"}
 # and the ones that wait for those (skipped with them)
 AFTER_TESTS = {"lint-and-test": "unit-debian13", "frontend": "frontend-tests", "e2e-integration": "frontend-build"}
+# those that merge the parts of a test suite: main's rules require them, not the parts
+MERGES_PARTS = ("lint-and-test", "frontend")
 
 
 def test_main_does_not_repeat_the_tests_its_pull_request_passed():
@@ -247,7 +249,8 @@ def test_main_does_not_repeat_the_tests_its_pull_request_passed():
         assert jobs[name]["needs"] == ["plan"], name
         assert jobs[name]["if"] == "needs.plan.outputs.tested != 'true'", name
     for name, first in AFTER_TESTS.items():
-        assert jobs[name]["needs"] == [first] and "if" not in jobs[name], name
+        if name not in MERGES_PARTS:  # the build it waits for is a required check itself
+            assert jobs[name]["needs"] == [first] and "if" not in jobs[name], name
     # building, checking and publishing the image never depend on it
     for name in ("build-arch", "build-image", "native-bundle", "check-image", "update-test", "smoke-arm64"):
         assert "plan" not in jobs[name].get("needs", []) and "tested" not in str(jobs[name].get("if")), name
@@ -280,6 +283,25 @@ def test_main_does_not_repeat_the_tests_its_pull_request_passed():
         "(needs.os-install.result == 'success' || (needs.os-install.result == 'skipped' && needs.plan.outputs.os != 'true'))"
         in publish["if"]
     )
+
+
+def test_a_failed_part_never_leaves_its_required_check_skipped():
+    """GitHub counts a skipped required check as passed (27 Dec 2026: a pull request with a failed
+    frontend test could be merged). The job that merges the parts runs and fails instead; it is skipped
+    only on main, when the pull request run passed every test."""
+    jobs = _jobs()
+    for name in MERGES_PARTS:
+        job, parts = jobs[name], AFTER_TESTS[name]
+        assert job["needs"] == ["plan", parts], name
+        assert job["if"] == (
+            "${{ !cancelled() && !(needs.plan.result == 'success' && needs.plan.outputs.tested == 'true') }}"
+        ), name
+        first = job["steps"][0]
+        assert first["if"] == f"needs.{parts}.result != 'success'", name
+        assert first["run"].strip().splitlines()[-1] == "exit 1", name
+        assert "continue-on-error" not in first and "continue-on-error" not in job, name
+    # the names main's rules require: under another name they would block nothing
+    assert [jobs[n]["name"] for n in MERGES_PARTS] == ["Pytest Unit Suite", "Frontend Build & Test"]
 
 
 def _plan(tmp_path, env, runs="0", compare=None, pr=None):
