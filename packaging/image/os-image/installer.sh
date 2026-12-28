@@ -10,6 +10,8 @@
 #   installer.sh checked    before the copy: that check was made and passed (made now if it was not)
 #   installer.sh copied     after the copy: every file on the disk is as it was built, and what must
 #                           differ between machines is made; the installer stops when either fails
+#   installer.sh settled    at the installer's end, before late.sh builds the start-up file: what
+#                           Debian's packages and base-installer make from the machine's own disks
 #
 # It comes in Kiboto's own part of the installer's initrd (kiboto/brand.cpio.gz), which only Kiboto's
 # entries of the start menu load; Debian's own entries under "More options" install as Debian does.
@@ -92,10 +94,29 @@ identity() {
   say "this machine's own ids were made"
 }
 
+settled() {
+  # The swap a machine wakes from: live-installer names it by its id, base-installer names one on LVM or
+  # on an encrypted disk by its place under /dev/mapper (a snapshot has the same id). As base-installer
+  conf=$T/etc/initramfs-tools/conf.d/resume
+  id=$(sed -n 's/^RESUME=UUID=//p' "$conf" 2>/dev/null) || id=""
+  if [ -n "$id" ]; then
+    for dev in $(awk '$2 == "partition" { print $1 }' "$I/proc/swaps"); do
+      [ "$(block-attr --uuid "$dev")" = "$id" ] || continue
+      name=$(mapdevfs "$dev")
+      case $name in /dev/mapper/*) printf 'RESUME=%s\n' "$name" > "$conf"; say "the swap is named $name" ;; esac
+      break
+    done
+  fi
+  # LVM's note of how the disk is divided (/etc/lvm/backup): its package writes it when it is set up,
+  # which was at the build, on no such disk. The same command, and as there no reason to stop
+  if [ -x "$T/usr/sbin/vgcfgbackup" ]; then in-target vgcfgbackup || say "LVM's note of the disk was not written"; fi
+}
+
 case "${1:-}" in
   start) start ;;
   before) before ;;
   checked) checked ;;
   copied) copied ;;
-  *) echo "usage: installer.sh start|before|checked|copied" >&2; exit 2 ;;
+  settled) settled ;;
+  *) echo "usage: installer.sh start|before|checked|copied|settled" >&2; exit 2 ;;
 esac

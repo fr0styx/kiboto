@@ -298,6 +298,44 @@ def test_the_machines_own_ids_are_made_on_the_machine(tmp_path):
     assert (target / "etc/nvme/hostid").read_text() == random and "gen-hostnqn" not in calls
 
 
+SWAP = "0f1e2d3c-1111-2222-3333-444455556666"
+
+
+def test_what_debian_makes_from_the_machines_own_disks_is_made_there(tmp_path):
+    """The swap's name as base-installer writes it, and LVM's note of the disk, which the build could not make."""
+    env, target = _copied(tmp_path)
+    for name, says in (
+        ("block-attr", f"case $2 in /dev/dm-1 | /dev/sda5) echo {SWAP} ;; *) echo other ;; esac"),
+        ("mapdevfs", 'case $1 in /dev/dm-1) echo /dev/mapper/kiboto--vg-swap_1 ;; *) echo "$1" ;; esac'),
+        (
+            "in-target",
+            f'echo "in-target $*" >> "{tmp_path}/calls"; exit 5',
+        ),  # as in lvm2's own set-up: no reason to stop
+    ):
+        (tmp_path / "bin" / name).write_text(f"#!/bin/sh\n{says}\n")
+        (tmp_path / "bin" / name).chmod(0o755)
+    swaps = tmp_path / "di/proc/swaps"
+    (tmp_path / "calls").touch()
+    resume = target / "etc/initramfs-tools/conf.d/resume"
+    table = "Filename Type Size Used Priority\n/dev/zram0 partition 9 0 1\n{} partition 9 0 -2\n"
+    swaps.write_text(table.format("/dev/dm-1"))
+    assert _sh(STEPS, "settled", env=env).returncode == 0  # a machine without swap has no such file
+    assert not resume.exists() and "vgcfgbackup" not in (tmp_path / "calls").read_text()  # nor LVM
+    resume.parent.mkdir(parents=True)
+    (target / "usr/sbin/vgcfgbackup").write_text("")
+    (target / "usr/sbin/vgcfgbackup").chmod(0o755)
+    for dev, want in (("/dev/dm-1", "/dev/mapper/kiboto--vg-swap_1"), ("/dev/sda5", f"UUID={SWAP}")):
+        swaps.write_text(table.format(dev))
+        resume.write_text(f"RESUME=UUID={SWAP}\n")
+        out = _sh(STEPS, "settled", env=env)
+        assert out.returncode == 0 and resume.read_text() == f"RESUME={want}\n", out.stdout + out.stderr
+    assert "in-target vgcfgbackup" in (tmp_path / "calls").read_text()
+    # before late.sh (07preseed), which builds the start-up file with both in it
+    build = (ROOT / "scripts" / "build_os_image.sh").read_text(encoding="utf-8")
+    hook = '"$rd/usr/lib/finish-install.d/06kiboto-os-image"'
+    assert f"os-image.sh settled\\n' > {hook}" in build and build.count(hook) == 2  # written, and may be run
+
+
 def test_the_copy_of_the_system_has_its_row_in_the_table_of_times(tmp_path):
     """live-installer stands where bootstrap-base does in the release's install"""
     menu = "Jan  5 10:%s main-menu[391]: INFO: Menu item '%s' selected\n"
@@ -463,3 +501,103 @@ def test_the_changed_stick_is_tried_on_the_image_based_one_only():
     env = {**os.environ, "KB_ISO_TAMPER": "1"}
     out = _sh(ROOT / "scripts/iso_install_check.sh", IMAGE, env=env)
     assert out.returncode == 2 and "image-based" in out.stderr  # a release's image holds no finished system
+
+
+# --- the same machine as one installed today --------------------------------------------------------
+
+COMPARE = ROOT / "scripts" / "os_image_compare.py"
+FACTS = {
+    "file /boot/grub/grub.cfg": "a 644 0:0",
+    "file /etc/grub.d/10_linux": "b 755 0:0",
+    "file /etc/machine-id": "c 444 0:0",
+    "unit ssh.service": "enabled",
+    "package systemd": "257.13-1~deb13u1 ii ",
+    "boot main/usr/share/plymouth/themes/kiboto/kiboto.script": "d",
+}
+
+
+def _compare(tmp_path, ours, theirs=None):
+    for name, facts in (("theirs", theirs or FACTS), ("ours", ours)):
+        (tmp_path / name).write_text("".join(f"{k}\t{v}\n" for k, v in facts.items()))
+    return subprocess.run(
+        [sys.executable, COMPARE, "compare", tmp_path / "theirs", tmp_path / "ours"], capture_output=True, text=True
+    )
+
+
+def test_a_machine_that_differs_from_one_installed_today_is_named(tmp_path):
+    out = _compare(tmp_path, {**FACTS, "file /etc/machine-id": "e 444 0:0"})  # each machine's own
+    assert (
+        out.returncode == 0
+        and "expected, 1: the machine's own ids" in out.stdout
+        and "1 differ as expected, 0 not" in out.stdout
+    )
+    left = "file /var/lib/kiboto-brand/todo/grub"
+    for key, value, said in (
+        ("file /boot/grub/grub.cfg", "x 644 0:0", "differs"),
+        ("file /etc/grub.d/10_linux", "b 644 0:0", "differs"),  # only its rights
+        (left, "f 644 0:0", "only on the image-based one"),
+        ("unit kiboto-screen.timer", "enabled", "only on the image-based one"),
+    ):
+        out = _compare(tmp_path, {**FACTS, key: value})
+        assert out.returncode == 1 and f"{said}: {key}" in out.stdout
+    out = _compare(tmp_path, FACTS, {**FACTS, "diversion local diversion of /etc/grub.d/10_linux": "yes"})
+    assert out.returncode == 1 and "only on the release's: diversion" in out.stdout
+
+
+def test_what_each_machine_has_of_its_own_must_be_on_both(tmp_path):
+    note = "file /etc/lvm/backup/kiboto-vg"
+    assert _compare(tmp_path, {**FACTS, note: "a"}, {**FACTS, note: "b"}).returncode == 0
+    out = _compare(tmp_path, FACTS, {**FACTS, note: "b"})
+    assert out.returncode == 1 and f"only on the release's: {note}" in out.stdout
+
+
+def test_packages_of_another_version_are_named_first(tmp_path):
+    """The image is Debian of a pinned moment: later the release's kind of image installs newer packages."""
+    ours = {**FACTS, "package systemd": "257.12-1 ii ", "file /etc/grub.d/10_linux": "z 755 0:0"}
+    out = _compare(tmp_path, ours)
+    assert out.returncode == 1 and "os-image/snapshot" in out.stdout and "package systemd: 257.13" in out.stdout
+    assert "10_linux" not in out.stdout  # what follows from the newer packages is not listed as a fault
+    # more or fewer packages than the known ones is a fault
+    assert (
+        _compare(tmp_path, {**FACTS, "package firmware-realtek": "1 ii ", "package atmel-firmware": "1 ii "}).returncode
+        == 0
+    )
+    assert _compare(tmp_path, {**FACTS, "package gcc": "14 ii "}).returncode == 1
+
+
+def test_a_list_with_a_part_missing_is_no_proof(tmp_path):
+    for gone in FACTS:
+        if gone != "file /etc/machine-id":
+            short = {k: v for k, v in FACTS.items() if k != gone}
+            assert _compare(tmp_path, short, short).returncode == 1, gone
+
+
+def test_the_list_holds_names_and_checksums_with_the_disks_ids_taken_out(tmp_path, capsys):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import os_image_compare as c
+
+    for name, disk in (("a", "0f1e2d3c-1111-2222-3333-444455556666"), ("b", "9f1e2d3c-1111-2222-3333-444455556667")):
+        (tmp_path / name / "etc").mkdir(parents=True)
+        (tmp_path / name / "etc/fstab").write_text(
+            f"UUID={disk} / btrfs\nUUID={name.upper() * 4}-12EF /boot/efi vfat\n"
+        )
+        (tmp_path / name / "etc/link").symlink_to("fstab")
+    a, b = (c.tree("file", str(tmp_path / n), str(tmp_path / n)) for n in "ab")
+    unit = r"dev-disk-by\x2duuid-59411457\x2dfc15\x2d4af9\x2d975f\x2df4c2adfa928b.swap"
+    assert c.UNIT_ID.sub("an-id", unit) == r"dev-disk-by\x2duuid-an-id.swap"
+    assert a == b and len(a) == 2 and a[1] == "link etc/link\tfstab" and "btrfs" not in a[0]
+
+
+def test_the_two_machines_are_compared_in_the_run_that_compares_their_times():
+    text = (ROOT / ".github/workflows/os-image-prototype.yml").read_text(encoding="utf-8")
+    first, second = text.index('KB_ISO_FACTS="$RUNNER_TEMP/release.facts"'), text.index("set -- KB_ISO_SAME_AS=")
+    assert first < second < text.index('check KB_ISO_ROOT="$RUNNER_TEMP/os-root" "$@"')
+    assert "true-tamper) ;;" in text and "true-*)" in text  # every install that ends in a machine
+    check = (ROOT / "scripts" / "iso_install_check.sh").read_text(encoding="utf-8")
+    # a copy of the system that the first start may have kept goes before the list is made, on both
+    assert (
+        check.index("b.delete_copy(") < check.index('"python3 - facts"')
+        and "KB_ISO_ROOT" not in (check[check.index("b.delete_copy(") : check.index('"python3 - facts"')])
+    )
+    own = check[check.index('if [ -n "${KB_ISO_ROOT:-}" ]; then\n  check') :]
+    assert "ls /var/lib/kiboto-brand/todo" in own[: own.index("\nfi\n")]

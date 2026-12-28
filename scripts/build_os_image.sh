@@ -9,7 +9,7 @@
 # Kiboto's menu, answers and scripts: the same files), plus:
 #   live/filesystem.squashfs   the finished system, which Debian's live-installer copies to the disk
 #   kiboto/brand.cpio.gz       Kiboto's part of the installer's initrd, with live-installer's package
-#                              from Debian's archive and the three steps of os-image/installer.sh
+#                              from Debian's archive and the steps of os-image/installer.sh
 #   live/filesystem.sums       the checksum of each of its files, to check the copy on the disk
 #   kiboto/install.sh          the release's, which finds Kiboto's files in the system already
 #   kiboto/NOTICE.txt          what is on this image, its licences and where the sources are
@@ -88,7 +88,11 @@ cp "$here/packaging/image/os-image/refused.templates" "$rd/usr/lib/kiboto/os-ima
 # live-installer reads every file of this folder, in the order of their names, before it copies: this one
 # is the last. An exit in it stops the installer
 cp "$here/packaging/image/os-image/copy.sh" "$rd/usr/lib/live-installer/zz-kiboto"
-chmod 755 "$rd/usr/lib/debian-installer-startup.d/S95kiboto-os-image" "$rd/usr/lib/partman/init.d/00kiboto-copy"
+# finish-install runs these in order: this one, then 07preseed (late.sh, which builds the start-up file)
+mkdir -p "$rd/usr/lib/finish-install.d"
+printf '#!/bin/sh\nexec sh /usr/lib/kiboto/os-image.sh settled\n' > "$rd/usr/lib/finish-install.d/06kiboto-os-image"
+chmod 755 "$rd/usr/lib/debian-installer-startup.d/S95kiboto-os-image" "$rd/usr/lib/partman/init.d/00kiboto-copy" \
+  "$rd/usr/lib/finish-install.d/06kiboto-os-image"
 # partman passes over a step it cannot run: without this one a changed system would only be found later
 [ -x "$rd/usr/lib/partman/init.d/00kiboto-copy" ] || die "the check before partitioning cannot run"
 [ "$(ls -A "$rd")" = usr ] || die "the installer steps must lie under usr/"

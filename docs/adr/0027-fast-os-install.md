@@ -648,6 +648,14 @@ released, and no required check depends on it.
   The name NVMe storage on the network knows a machine by (`/etc/nvme/hostnqn`) is random, as Debian's
   package makes it during an install: `nvme gen-hostnqn` on a running system takes the mainboard's id,
   which some boards leave empty or share.
+- **The start-up look** (`packaging/brand/apply.sh`) runs twice. The build puts its files in place and no
+  more (`apply.sh <folder> files`): a system without a disk of its own can have no boot menu yet. What is
+  still to be written is noted in the system, and `late.sh`'s usual run at the installer's end writes the
+  menu and clears the notes. The start-up file is built once, at that end, as on every install.
+- **What Debian makes from the machine's own disks** is made at the installer's end (`installer.sh
+  settled`, before `late.sh` builds the start-up file). On an encrypted disk live-installer names the swap
+  by its id where base-installer writes its place under `/dev/mapper`, and LVM's note of how the disk is
+  divided (`/etc/lvm/backup`) comes from the set-up of its package, which the build ran on no such disk.
 - **Kiboto's compiled Python files** are made on the machine at its first start, as on every Kiboto OS
   (`prepared_code.py`), not in the image: that step replaces any it finds.
 - **Kiboto's own files** lie in the finished system as the unpacked bundle. The first start checks each
@@ -693,6 +701,13 @@ Of the 65 files, 43 also differ between two installs of the release's kind (ids,
 other 22 are dpkg's, apt's and ucf's own records and package lists, the group and locale files (the same
 entries), the certificates (the same 148 in another order), the swap partition's id and Kiboto's install
 script. Debian's compiled Python files are the same, byte for byte.
+
+The workflow makes this comparison itself where it installs both kinds (`scripts/os_image_compare.py`):
+`/etc`, `/boot`, the start-up look, dpkg's diversions, the packages, the services, and each file inside
+the start-up file. Anything that differs and is not on its list of known differences fails the run. The
+swap's name, among the 22 above, is the same since. A copy of the system that the first start may have
+kept is deleted first, on both: Kiboto puts in its hook for copies in the same second in which the first
+start installs its last package, so whether there is one is chance, with either kind of image.
 
 Time against the release's install image, in the same virtual machine, each pair run close together
 (plain: three pairs; encrypted, UEFI: two pairs; the sums compared). The machine under it was busy for

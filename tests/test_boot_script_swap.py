@@ -3,6 +3,7 @@ Kiboto goes (packaging/install.sh --uninstall). A menu written while /etc/grub.d
 Linux in it, and the machine does not start: whatever fails or is cut off, one of the two is there."""
 
 import os
+import re
 import shutil
 import subprocess
 
@@ -100,9 +101,17 @@ class Machine:
         )
         return done.returncode, self.log.read_text().splitlines(), done.stderr
 
-    def apply(self, **env):
+    def apply(self, *more, **env):
         with open(os.path.join(BRAND, "apply.sh"), encoding="utf-8") as f:
-            return self._run(f.read(), str(self.brand), **env)
+            return self._run(f.read(), str(self.brand), *more, **env)
+
+    def files(self):
+        """Every file of the system with its rights and content, but what is still noted as to be written."""
+        return {
+            str(p.relative_to(self.root)): (p.stat().st_mode, p.read_bytes().replace(str(self.root).encode(), b""))
+            for p in self.root.rglob("*")
+            if p.is_file() and self.todo not in p.parents
+        }
 
     def uninstall(self, **env):
         """The part of `install.sh --uninstall` that takes the start-up look away, and its update-grub."""
@@ -325,3 +334,78 @@ def test_uninstalling_leaves_the_plain_text_splash(tmp_path):
     machine.theme.write_text("another\n")
     code, log, _ = machine.uninstall()
     assert code == 0 and "initramfs" not in log and machine.theme.read_text() == "another\n"
+
+
+# --- the image-based install image: apply.sh in a system that is being built, then on the machine -----
+
+
+def _asked(path):
+    """What a script gives apply.sh after the brand folder, from its own line."""
+    with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+        calls = re.findall(r"sh /tmp/kiboto-brand/apply\.sh /tmp/kiboto-brand((?: +[a-z]\S*)*) *(?:>>|\|\|)", f.read())
+    assert len(calls) == 1, path
+    return calls[0].split()
+
+
+def _no_disk(machine):
+    """As in the build's chroot: no menu can be made in a system without a disk (grub-probe finds none for /),
+    and a start-up file made there would be thrown away."""
+    for name in ("update-grub", "update-initramfs"):
+        shutil.copy(machine.tools / name, machine.tools / f"{name}.real")
+        machine.write(machine.tools / name, f'#!/bin/sh\necho "{name} in the build" >> "$LOG"\nexit 1\n')
+
+
+def _on_the_machine(machine):
+    for name in ("update-grub", "update-initramfs"):
+        shutil.move(machine.tools / f"{name}.real", machine.tools / name)
+
+
+def test_the_look_goes_into_a_system_without_a_disk_and_is_finished_on_the_machine(tmp_path):
+    """The image-based install image's build (scripts/os_image_root.sh), then late.sh, each with its own
+    line: the machine is the one an install package by package makes, and nothing is written twice."""
+    for name in ("built", "today"):
+        (tmp_path / name).mkdir()
+    built, today = Machine(tmp_path / "built"), Machine(tmp_path / "today")
+    _no_disk(built)
+    code, log, said = built.apply(*_asked("scripts/os_image_root.sh"))
+    assert (code, log) == (0, []), said  # neither was even tried
+    assert sorted(p.name for p in built.todo.iterdir()) == ["grub", "initramfs"]
+    _on_the_machine(built)
+    late = _asked("packaging/image/late.sh")
+    assert late == []
+    assert built.apply(*late)[:2] == (0, ["grub", "initramfs"])  # each once
+    assert today.apply(*late)[:2] == (0, ["grub", "initramfs"])
+    assert built.files() == today.files() and "etc/grub.d/10_linux" in built.files()
+    assert built.theme.read_text() == today.theme.read_text() == "kiboto\n"
+    assert built.diverts.read_text().replace("built", "today") == today.diverts.read_text()
+    assert not list(built.todo.iterdir())
+    assert built.apply()[:2] == (0, [])  # Kiboto's own first start finds nothing to do (boot_look.py)
+
+
+@pytest.mark.parametrize("trouble", ["kiboto-main.png", "kiboto.script", "diversion", "splash"])
+def test_a_file_that_cannot_be_written_stops_the_build(tmp_path, trouble):
+    machine = Machine(tmp_path)
+    if trouble == "splash":
+        machine.write(machine.tools / "plymouth-set-default-theme", "#!/bin/sh\necho text\n")
+    env = {"diversion": {"DIVERT_FAILS": "1"}, "splash": {}}.get(trouble, {"FULL": trouble})
+    code, log, said = machine.apply(*_asked("scripts/os_image_root.sh"), **env)
+    assert code != 0 and log == [] and said
+
+
+def test_without_the_word_for_it_a_menu_that_cannot_be_written_is_still_an_error(tmp_path):
+    machine = Machine(tmp_path)
+    _no_disk(machine)
+    code, log, said = machine.apply()
+    assert code != 0 and log == ["update-grub in the build", "update-initramfs in the build"]
+    assert "update-grub failed" in said and sorted(p.name for p in machine.todo.iterdir()) == ["grub", "initramfs"]
+    code, log, _ = machine.apply("file")  # a word it does not know changes nothing
+    assert code == 2 and log == []
+
+
+def test_the_build_shows_why_the_look_could_not_be_put_in_place():
+    with open(os.path.join(ROOT, "scripts", "os_image_root.sh"), encoding="utf-8") as f:
+        sh = f.read()
+    step = sh[sh.index('chroot "$root" sh /tmp/kiboto-brand/apply.sh') :]
+    assert step.index('tail -20 "$work/log" >&2') < step.index("could not be put in place")
+    # and stops when a later apply.sh no longer notes what the machine still has to write
+    assert "var/lib/kiboto-brand/todo/$f" in step[: step.index("done")]

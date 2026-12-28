@@ -16,7 +16,7 @@ on:
         options: [all, plain, luks, luks-uefi, copies, offline, luks-offline, tamper]
         default: all
       compare:
-        description: "plain, luks: install from the release's kind of image first, on the same runner, to compare the time"
+        description: "All but tamper: install from the release's kind of image first, on the same runner, to compare the time and the machine"
         type: boolean
         default: true
       snapshot:
@@ -88,9 +88,11 @@ jobs:
           esac
           check() { env KB_ISO_MAIN=1 KB_ISO_BUNDLE="$RUNNER_TEMP/kiboto-native-amd64.tar.zst" "$@" sh scripts/iso_install_check.sh "$REF" | tee -a "$GITHUB_STEP_SUMMARY"; }
           case $COMPARE-$INSTALL in
-            true-plain | true-luks)
+            true-tamper) ;;  # nothing is installed
+            true-*)
               printf '\n### %s, from the kind of image a release has\n' "$INSTALL" | tee -a "$GITHUB_STEP_SUMMARY"
-              check "$@" ;;
+              check KB_ISO_FACTS="$RUNNER_TEMP/release.facts" "$@"
+              set -- KB_ISO_SAME_AS="$RUNNER_TEMP/release.facts" "$@" ;;
           esac
           printf '\n### %s, image-based\n' "$INSTALL" | tee -a "$GITHUB_STEP_SUMMARY"
           check KB_ISO_ROOT="$RUNNER_TEMP/os-root" "$@"

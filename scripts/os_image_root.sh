@@ -160,7 +160,15 @@ cat "$work/debs" >> "$record"
 
 say "Kiboto's start-up look, and Kiboto itself from its native bundle..."
 cp -r "$here/packaging/brand" "$root/tmp/kiboto-brand"
-chroot "$root" sh /tmp/kiboto-brand/apply.sh /tmp/kiboto-brand >>"$work/log" 2>&1 || die "the start-up look could not be put in place"
+# only its files: this system has no disk of its own, so the boot menu cannot be made here (grub-probe finds
+# no device for /), and a start-up file made here would be taken out again below. What is still to be
+# written stays noted in the system, and late.sh's run of the same script writes it on the machine, as on
+# one installed package by package
+chroot "$root" sh /tmp/kiboto-brand/apply.sh /tmp/kiboto-brand files >>"$work/log" 2>&1 \
+  || { tail -20 "$work/log" >&2; die "the start-up look could not be put in place"; }
+for f in grub initramfs; do
+  [ -e "$root/var/lib/kiboto-brand/todo/$f" ] || die "the system does not say that its start-up files ($f) are still to be written"
+done
 # the image's install script (scripts/os_image_installer.sh) takes Kiboto from here, once it sees
 # that this is the bundle and the image it names
 kb=$root/var/cache/kiboto/image-bundle
