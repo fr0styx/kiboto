@@ -110,6 +110,8 @@ Virtual machines: if the power goes while a machine's first start is still copyi
 
 Virtual machines: a power cut right after making a machine no longer loses the disc that sets up its user and sign-in. If that disc is missing, the machine says so instead of starting without it.
 
+Apps: an update that a power cut stopped after its download is offered again. The app used to stay on its old version and say it was up to date.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
