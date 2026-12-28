@@ -222,6 +222,67 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xorriso
           KB_ISO_FROM="$GITHUB_WORKSPACE/release" sh scripts/iso_install_check.sh "$IMAGE@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # The very files people download, installed as they were published. verify-iso, above, builds an image of
+  # the release's parts, so the files themselves, and Kiboto's signature on the image-based one, would be
+  # tried first at a person's home. This run's answers come from outside the image (KB_ISO_FILE). The
+  # promotion does not wait for it yet: a failure is a red job beside it. Once it has passed for releases
+  # with both images, it takes verify-iso's place.
+  verify-published:
+    name: Install from the published file (${{ matrix.file }})
+    needs: [pick]
+    if: needs.pick.outputs.go == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [install, install-fast]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Checkout the tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download the install image
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.pick.outputs.tag }}
+          FILE: ${{ matrix.file }}
+        run: |
+          set -euo pipefail
+          name="kiboto-$TAG-$FILE.iso"
+          assets=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
+          if ! grep -qxF "$name" <<< "$assets"; then
+            if [ "$FILE" = install ]; then echo "::error::$TAG has no install image ($name)"; exit 1; fi
+            echo "- $TAG has no image-based install image ($name): nothing to try" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          dir=$RUNNER_TEMP/published
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p "$name" -p SHA256SUMS
+          (cd "$dir" && grep -E "^[0-9a-f]{64} [ *]$name\$" SHA256SUMS | sha256sum -c -)
+          echo "path=$dir/$name" >> "$GITHUB_OUTPUT"
+
+      - name: Install Kiboto OS from it
+        if: steps.image.outputs.path != ''
+        env:
+          DIGEST: ${{ needs.pick.outputs.digest }}
+          KB_ISO_FILE: ${{ steps.image.outputs.path }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq xorriso cpio
+          sh scripts/iso_install_check.sh "$IMAGE@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+
   # The update every machine on the previous release takes, with that machine's own settings:
   # the earlier release must accept this one's tag signature and switch to it through the root
   # service, keeping a pool, a shared folder and a file (KB_OS_FROM + KB_OS_SIGNED=1).

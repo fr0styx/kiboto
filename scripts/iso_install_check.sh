@@ -44,6 +44,11 @@
 #   KB_ISO_FACTS  a file to write what this machine is made of and starts from to (names and checksums:
 #                 scripts/os_image_compare.py)
 #   KB_ISO_SAME_AS such a file of another machine: this one must be the same, but for what that script names
+#   KB_ISO_FILE   an install image as it was published, of either kind: it is installed from as it is, and
+#                 nothing is built. This run's answers come from outside it, in one more archive the virtual
+#                 machine gives to the installer (scripts/iso_start_files.sh); the image must install the
+#                 Kiboto image named above. A release's image-based one must have passed the check of
+#                 Kiboto's signature. (The image's own start menu is not used: it takes no more archives.)
 #   KB_ISO_DISK   the system disk: plain (the default, the first menu entry) or luks (the encrypted entry's
 #                 answers, on the first entry so that it starts by itself; its passphrase is typed at
 #                 each start, through the virtual keyboard)
@@ -106,6 +111,14 @@ case $TAMPER in
   1) TAMPER=system ;;
   all) TAMPER="system late added missing ask unsigned list signature version other-list" ;;
 esac
+FILE=${KB_ISO_FILE:-}
+if [ -n "$FILE" ]; then
+  [ -s "$FILE" ] || { echo "KB_ISO_FILE: there is no install image at $FILE" >&2; exit 2; }
+  if [ -n "${KB_ISO_ROOT:-}${KB_ISO_FROM:-}${KB_ISO_BUNDLE:-}$TAMPER" ]; then
+    echo "KB_ISO_FILE is installed as it is: KB_ISO_ROOT, KB_ISO_FROM, KB_ISO_BUNDLE and KB_ISO_TAMPER are for an image built here" >&2
+    exit 2
+  fi
+fi
 if [ -n "$TAMPER" ] && [ -z "${KB_ISO_ROOT:-}" ]; then echo "KB_ISO_TAMPER is for the image-based install image (KB_ISO_ROOT)" >&2; exit 2; fi
 COPIES=${KB_ISO_COPIES:-0}
 UEFI=${KB_ISO_UEFI:-$COPIES}
@@ -119,6 +132,9 @@ if [ -n "${KB_ISO_ROOT:-}" ]; then
   BUILDER=build_os_image.sh
   KERNEL_ARGS="$KERNEL_ARGS kiboto/own-build=go"
 fi
+# the image-based install image has checks of its own; what its installer must have said of the stick
+FAST=${KB_ISO_ROOT:+1}
+STICK="kiboto: whole: every file of Kiboto on the install stick is as it was made"
 
 say() { printf '%s\n' "$*"; }
 stage() { printf '\n== %s (%s s)\n' "$*" "$(( $(date +%s) - T0 ))"; }
@@ -144,7 +160,8 @@ T0=$(date +%s)
 rm -f "$PHASES"
 [ -e /dev/kvm ] || { say "This machine has no /dev/kvm: a virtual machine cannot be started here."; exit 1; }
 
-stage "The install image, built as a release builds it, with this run's answers"
+if [ -n "$FILE" ]; then stage "The install image as it was published, with this run's answers beside it"
+else stage "The install image, built as a release builds it, with this run's answers"; fi
 rm -f "$KEY" "$KEY.pub"
 ssh-keygen -q -t ed25519 -N "" -C kb-iso-check -f "$KEY"
 # root's password: random, made for this run and never shown (Debian's installer wants one; a key signs in)
@@ -173,10 +190,12 @@ d-i partman-lvm/confirm boolean true
 d-i partman-lvm/confirm_nooverwrite boolean true
 ANSWERS
 fi
-# a build of the main branch (not a release): the installed machine is a test machine that takes those
-if [ "${KB_ISO_MAIN:-0}" = 1 ]; then
-  printf '%s\n' "d-i preseed/late_command string sh /cdrom/kiboto/late.sh; mkdir -p /target/etc/kiboto; echo KIBOTO_ACCEPT_MAIN_BUILDS=1 >> /target/etc/kiboto/kiboto.env" >> "$WORK/answers.cfg"
-fi
+# the installer's last step: this run's key, which a published image does not carry; and for a build of the
+# main branch (not a release) the installed machine is a test machine that takes those
+late="sh /cdrom/kiboto/late.sh"
+if [ -n "$FILE" ]; then late="$late; mkdir -p /target/root/.ssh; chmod 700 /target/root/.ssh; cp /kiboto-answers/authorized_keys /target/root/.ssh/; chmod 600 /target/root/.ssh/authorized_keys"; fi
+if [ "${KB_ISO_MAIN:-0}" = 1 ]; then late="$late; mkdir -p /target/etc/kiboto; echo KIBOTO_ACCEPT_MAIN_BUILDS=1 >> /target/etc/kiboto/kiboto.env"; fi
+if [ "$late" != "sh /cdrom/kiboto/late.sh" ]; then printf '%s\n' "d-i preseed/late_command string $late" >> "$WORK/answers.cfg"; fi
 # the image's offline folder: Debian's packages (build_release_image.sh puts them there), the native
 # bundle named by the install script with its checksum (as a release's is), and for a machine without
 # the network the image's signature
@@ -193,7 +212,7 @@ if [ -n "${KB_ISO_BUNDLE:-}" ]; then
   cp "$KB_ISO_BUNDLE" "$OFFLINE/$BUNDLE_NAME"
   say "  the native bundle $BUNDLE_NAME ($BUNDLE_SUM) on the image"
 fi
-if [ "$OFFLINE_RUN" = 1 ]; then
+if [ "$OFFLINE_RUN" = 1 ] && [ -z "$FILE" ]; then
   [ "$POOL" != 0 ] && [ -n "$BUNDLE_NAME" ] \
     || { say "FAILED: a machine without the network needs Debian's packages and the native bundle on the stick (KB_ISO_BUNDLE)"; exit 1; }
   sh "$HERE/scripts/offline_signature.sh" "$IMAGE" "$OFFLINE/kiboto-image.sigstore.json" $( [ "${KB_ISO_MAIN:-0}" = 1 ] && echo --main ) \
@@ -222,8 +241,40 @@ if [ -n "${KB_ISO_FROM:-}" ]; then
   cp -r "$from/packaging/brand" "$SRC/packaging/"
   say "  the install script and the installer's files of $KB_ISO_FROM"
 fi
+# Debian's installer's own log goes to a second serial port (syslog.log), beside its screen: a check
+# that stops in the installer shows why, not only the last screen. The image's own first step stays;
+# the reader holds none of the installer's own channels (debconf's are 3 and up).
+LOG_OUT='(tail -n +1 -f /var/log/syslog </dev/null >/dev/ttyS1 2>/dev/null 3>&- 4>&- 5>&- 6>&- &)'
+# a published image's own install script and answers, and what the machine starts it with
+START=""
+if [ -n "$FILE" ]; then
+  SRC=$WORK/start
+  rm -f "$WORK/kiboto.iso"
+  ln "$FILE" "$WORK/kiboto.iso" 2>/dev/null || cp "$FILE" "$WORK/kiboto.iso"
+  mkdir -p "$WORK/answers"
+  cp "$KEY.pub" "$WORK/answers/authorized_keys"
+  { cat "$WORK/answers.cfg"; printf 'd-i preseed/early_command string @FIRST@; %s\n' "$LOG_OUT"; } > "$WORK/answers/answers.cfg"
+  if command -v xorriso >/dev/null && command -v cpio >/dev/null; then
+    sh "$HERE/scripts/iso_start_files.sh" "$WORK/kiboto.iso" "$DISK" "$WORK/answers" "$SRC"
+  else
+    docker run --rm -v "$HERE":/src:ro -v "$WORK":/work debian:13 sh -c "
+      apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends xorriso cpio >/dev/null 2>&1
+      sh /src/scripts/iso_start_files.sh /work/kiboto.iso $DISK /work/answers /work/start"
+  fi || { say "FAILED: the install image could not be read"; exit 1; }
+  named() { sed -n "s/^$1=\"\(.*\)\"\$/\1/p" "$SRC/packaging/install.sh" | head -1; }
+  if [ "$(named KIBOTO_IMAGE)" != "$IMAGE" ]; then
+    say "FAILED: this install image installs $(named KIBOTO_IMAGE), not $IMAGE"; exit 1
+  fi
+  BUNDLE_NAME=$(basename "$(named KIBOTO_BUNDLE)")
+  if [ "$(cat "$SRC/kind")" = image ]; then
+    FAST=1
+    STICK="kiboto: signed for v[0-9.]*: every file of Kiboto on the install stick is as it was made"
+  fi
+  say "  $(basename "$FILE"), sha256 $(sha256sum "$FILE" | cut -d' ' -f1), which installs $BUNDLE_NAME"
+  # shellcheck disable=SC2016  # read by the shell in the machine's container
+  START='-kernel /vm/start/vmlinuz -initrd /vm/start/initrd -append "$(cat /vm/start/args)"'
 # the encrypted entry's own answer file, in the place of the one this run's answers go with
-if [ "$DISK" = luks ]; then
+elif [ "$DISK" = luks ]; then
   if [ "$SRC" = "$HERE" ]; then
     SRC=$WORK/src
     rm -rf "$SRC" && mkdir -p "$SRC"
@@ -231,12 +282,8 @@ if [ "$DISK" = luks ]; then
   fi
   cp "$SRC/packaging/image/preseed-mirror-luks.cfg" "$SRC/packaging/image/preseed.cfg"
 fi
-# Debian's installer's own log goes to a second serial port (syslog.log), beside its screen: a check
-# that stops in the installer shows why, not only the last screen. The image's own first step stays;
-# the reader holds none of the installer's own channels (debconf's are 3 and up).
 early=$(sed -n 's/^d-i preseed\/early_command string //p' "$SRC/packaging/image/preseed.cfg" | tail -1)
-printf 'd-i preseed/early_command string %s%s(tail -n +1 -f /var/log/syslog </dev/null >/dev/ttyS1 2>/dev/null 3>&- 4>&- 5>&- 6>&- &)\n' \
-  "$early" "${early:+; }" >> "$WORK/answers.cfg"
+printf 'd-i preseed/early_command string %s%s%s\n' "$early" "${early:+; }" "$LOG_OUT" >> "$WORK/answers.cfg"
 installer_log() {  # the installer's screen and its log, last lines (no passwords, no sign-in codes)
   tail -c 3000 "$WORK/install.log" | tr -d '\033' | tail -25
   if [ -s "$WORK/syslog.log" ]; then
@@ -256,7 +303,8 @@ install_said() {
 grep -q '^FIRST_START="' "$SRC/packaging/install.sh" || POOL=0
 # the build's own lines shown: what Debian's packages on the image come to, the sizes, the image built
 SHOWN="^(Debian's packages |size: |built )"
-if command -v xorriso >/dev/null && command -v gpg >/dev/null && command -v cpio >/dev/null; then
+if [ -n "$FILE" ]; then :
+elif command -v xorriso >/dev/null && command -v gpg >/dev/null && command -v cpio >/dev/null; then
   build "$WORK" "$SRC" | grep -E "$SHOWN" || true
 else
   # shellcheck disable=SC2086
@@ -393,7 +441,7 @@ fi
 stage "Debian's installer, with no questions"
 T1=$(date +%s)
 docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" create -q -f qcow2 /vm/disk.qcow2 24G
-vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
+vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d $START -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
 i=0
 while docker inspect "$NAME" --format '{{.State.Running}}' 2>/dev/null | grep -q true; do
   i=$((i + 1))
@@ -507,10 +555,13 @@ if $SSH "test -f /opt/kiboto/current/backend/services/prepared_code.py" 2>/dev/n
 fi
 check "update-initramfs is Debian's again and builds on its own" "grep -qx update_initramfs=yes /etc/initramfs-tools/update-initramfs.conf && test ! -e /etc/kiboto/initramfs-later && test ! -e /usr/sbin/update-initramfs.kiboto-real && ! grep -q kiboto /usr/sbin/update-initramfs"
 
-if [ -n "${KB_ISO_ROOT:-}" ]; then
+if [ -n "$FAST" ]; then
   check "dpkg finds nothing half installed, and apt nothing missing" "test -z \"\$(dpkg --audit)\" && apt-get check"
   check "the machine's own ids were made, and none is blank" "grep -Eqx '[0-9a-f]{32}' /etc/machine-id && test -s /etc/ssh/ssh_host_ed25519_key && grep -Eq ':uuid:[0-9a-f-]{36}\$' /etc/nvme/hostnqn && ! grep -q '00000000-0000' /etc/nvme/hostnqn /etc/nvme/hostid"
-  check "the installer checked every file of Kiboto on the install stick, once" "test \"\$(grep -c 'kiboto: whole: every file of Kiboto on the install stick is as it was made' /var/log/installer/syslog)\" = 1 && grep -q 'kiboto: going on with an install image that Kiboto did not make, as chosen' /var/log/installer/syslog"
+  check "the installer checked every file of Kiboto on the install stick, once" "test \"\$(grep -c '$STICK' /var/log/installer/syslog)\" = 1"
+  if [ -z "$FILE" ]; then
+    check "the installer asked about an image Kiboto did not make, and went on as answered" "grep -q 'kiboto: going on with an install image that Kiboto did not make, as chosen' /var/log/installer/syslog"
+  fi
   check "the installer checked the copy on the disk, file by file" "grep -q 'every file of the system is on the disk as it was built' /var/log/installer/syslog && ! grep -q 'iboto: refused' /var/log/installer/syslog"
   check "Kiboto's unpacked bundle was removed once Kiboto ran" "test ! -e /var/cache/kiboto/image-bundle && test ! -e /var/cache/kiboto/image-bundle.copy"
   check "nothing of the system may be written by everyone" "test -z \"\$(find /etc /boot /usr /opt /root /srv /var -xdev ! -type l -perm -0002 ! \\( -type d -perm -1000 \\) -print -quit)\""
