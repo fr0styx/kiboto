@@ -164627,7 +164627,7 @@
   },
   "/api/v1/system/machine/ntp": {
    "get": {
-    "description": "Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS.",
+    "description": "Returns this machine's time and, on Kiboto OS, live NTP synchronization telemetry and the configured servers.",
     "operationId": "get_machine_ntp_api_v1_system_machine_ntp_get",
     "responses": {
      "200": {

@@ -44,6 +44,10 @@ Restart and Shut down wait while Kiboto OS installs updates or system software, 
 
 Updates on Kiboto OS lists the waiting Debian updates by name and says in plain words what happens during an update.
 
+Settings › System › About and name fits phones and small tablets: the name, what to open next, the facts one to a line and the file for support.
+
+Settings › System › Date and time has its layout back. It shows this Kiboto's clock, whether it is in step with the internet, and the whole name of its time zone.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
