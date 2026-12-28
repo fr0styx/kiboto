@@ -363,7 +363,8 @@ def get_storage_overview() -> dict[str, Any]:
     all_disks = []
     unassigned = []
     for r in records:
-        is_assigned = r.dev_name in assigned_devs or r.role == "os"
+        # a drive with something mounted from it is in use, whether or not a pool here lists it
+        is_assigned = r.dev_name in assigned_devs or r.role == "os" or bool(r.mountpoints)
         d_dict = {
             "dev": r.dev_name,
             "name": r.dev_name,

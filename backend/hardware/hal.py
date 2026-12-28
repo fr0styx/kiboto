@@ -309,7 +309,10 @@ class DiskDiscoveryHAL:
 
             # Role classification
             is_root = any(m in ("/", "/boot", "/boot/efi") for m in mountpoints)
-            if is_root or kname == OS_NVME or kname.startswith("mmcblk") or tran == "mmc":
+            # OS_NVME names the system's drive where / can't be seen (a container). On Kiboto OS it can, and
+            # the setting's default took an empty second NVMe drive for the system's
+            named = kname == OS_NVME and not runtime.managed_host()
+            if is_root or named or kname.startswith("mmcblk") or tran == "mmc":
                 role = "os"
             elif is_rot:
                 role = "data"

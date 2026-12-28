@@ -1945,7 +1945,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "When the processor reaches 80 °C, Kiboto immediately asks every fan it controls for full speed in every mode. A heat alarm also calls for full speed from the first moment a stopped fan starts. If the alarm arrives while the fan is starting, full speed lasts through the cooling delay. A brief temperature drop during startup also respects the delay at lower speeds. On the D4 the kernel keeps the fans, and Kiboto shows them. On a PC that isn't a Zettlab board Kiboto only reads the fans until you turn fan control on and choose which fans cool the drives; when it stops, each fan gets the board's own settings back."
+          "note": "When the processor stays within 15 °C of its own limit for six seconds, or comes within 5 °C of it, Kiboto asks every fan it controls for full speed in every mode; a short burst of work does not. A heat alarm also calls for full speed from the first moment a stopped fan starts. If the alarm arrives while the fan is starting, full speed lasts through the cooling delay. A brief temperature drop during startup also respects the delay at lower speeds. On the D4 the kernel keeps the fans, and Kiboto shows them. On a PC that isn't a Zettlab board Kiboto only reads the fans until you turn fan control on and choose which fans cool the drives; when it stops, each fan gets the board's own settings back."
         },
         {
           "id": "light_bar",

@@ -83,23 +83,25 @@ def fan_settings():
     }
 
 
-CPU_CRITICAL_C = 80  # hard ceiling, including on processors rated for higher temperatures
-CPU_LIMIT_MARGIN_C = 15  # otherwise critical this far under the hardware thermal limit
+CPU_CRITICAL_C = 80  # when the processor reports no limit of its own
+CPU_LIMIT_MARGIN_C = 15  # otherwise critical this far under the limit it reports
 
 
 def cpu_critical_c() -> float:
-    """A lower hardware limit can trigger cooling earlier, never later than 80 °C."""
+    """Where the processor counts as critical: 15 °C under the limit it reports, else 80 °C. A chip made
+    for 105 or 110 °C passes 80 °C in every short burst of work: a fixed 80 °C sent all fans to full
+    speed, with an alert, again and again on a machine that was merely busy."""
     from backend.hardware.cpu import read_cpu_limit
 
     limit = read_cpu_limit()
-    return min(CPU_CRITICAL_C, limit - CPU_LIMIT_MARGIN_C) if limit else CPU_CRITICAL_C
+    return limit - CPU_LIMIT_MARGIN_C if limit else CPU_CRITICAL_C
 
 
-# Only the earlier, chip-specific threshold waits for a sustained reading.
-CPU_SUSTAIN_SECS = 6
+CPU_SUSTAIN_SECS = 6  # critical only once it stays there this long: a burst of a second or two is no emergency
+CPU_AT_ONCE_C = 10  # but this far above it (5 °C under the chip's own limit), at the first reading
 # Hysteresis margin below the NVMe ceiling before fans may stop again, avoiding short start/stop cycling.
 NVME_RELEASE_C = 8
-# once forced to 100%, fans stay there until the CPU is this far under 80 °C and every disk this far
+# once forced to 100%, fans stay there until the CPU is this far under its critical temperature and every disk this far
 # under its limit: a CPU hovering at 80 had flipped the override (and raised an alert) every few seconds
 CPU_RELEASE_C = 5
 DISK_RELEASE_C = 3
@@ -118,19 +120,22 @@ def _drive_curve_temp(temp, profile):
 
 
 def _cpu_critical(cpu_temp, active) -> bool:
-    """Clamp immediately at 80 °C. A lost reading cannot confirm that a hot CPU cooled."""
+    """The processor at its critical temperature for CPU_SUSTAIN_SECS, or CPU_AT_ONCE_C above it (while
+    the override already runs: until it is CPU_RELEASE_C under it). A lost reading cannot confirm that
+    a hot processor cooled."""
     if cpu_temp is None:
         if active and Z_STATE.cpu_hot_since:
             return True
         Z_STATE.cpu_hot_since = 0.0
         return False
-    if cpu_temp < cpu_critical_c() - (CPU_RELEASE_C if active else 0):
+    critical = cpu_critical_c()
+    if cpu_temp < critical - (CPU_RELEASE_C if active else 0):
         Z_STATE.cpu_hot_since = 0.0
         return False
     now = time.time()
     if not Z_STATE.cpu_hot_since:
         Z_STATE.cpu_hot_since = now
-    return cpu_temp >= CPU_CRITICAL_C or active or now - Z_STATE.cpu_hot_since >= CPU_SUSTAIN_SECS
+    return active or cpu_temp >= critical + CPU_AT_ONCE_C or now - Z_STATE.cpu_hot_since >= CPU_SUSTAIN_SECS
 
 
 def nvme_too_warm(t_nvme, has_nvme: bool, ceiling) -> bool:
