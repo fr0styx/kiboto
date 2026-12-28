@@ -15,7 +15,7 @@ import aiofiles
 
 from backend.config import ALLOWED_BROWSE_ROOTS, HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, logger
 from backend.db import log_copy_event
-from backend.fsutil import no_link_below, prune_protected, resolve_within
+from backend.fsutil import new_folders, no_link_below, prune_protected, resolve_within
 from backend.hardware.led import send_led_packet
 from backend.hardware.media_slots import EJECTED_SLOTS as _EJECTED_SLOTS
 from backend.hardware.media_slots import is_card_reader, probe_media_slot_capacity, read_media_slots  # noqa: F401
@@ -856,7 +856,7 @@ async def _do_copy(cfg):
                 break
             if not no_link_below(real_dst, dst_f):
                 raise OSError(errno.ELOOP, "A destination folder is a link; Kiboto does not follow it", dst_f)
-            os.makedirs(os.path.dirname(dst_f), exist_ok=True)
+            new_folders(os.path.dirname(dst_f))
             Z_STATE.copy.update(file=os.path.basename(src_f))
             try:
                 if not await copy_one_file(src_f, dst_f, verify_checksum):

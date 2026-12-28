@@ -34,7 +34,7 @@ from fastapi.responses import Response
 from backend import owned
 from backend.config import logger
 from backend.errors import ApiError, said
-from backend.fsutil import move_to_free_name
+from backend.fsutil import move_to_free_name, new_file
 from backend.services import malware_scan, outside_page
 
 DEFAULT_LIMIT_MB = 5 * 1024
@@ -245,7 +245,7 @@ async def receive(item: dict[str, Any], folder: str, request: Request) -> tuple[
     written = 0
     try:
         try:
-            async with aiofiles.open(part, "wb") as f:
+            async with aiofiles.open(part, "wb", opener=new_file) as f:
                 async for chunk in request.stream():
                     written += len(chunk)
                     if written > size:

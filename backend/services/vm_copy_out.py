@@ -38,7 +38,7 @@ from typing import Any
 
 from backend import owned
 from backend.config import logger
-from backend.fsutil import move_dir_to_free_name, move_to_free_name
+from backend.fsutil import move_dir_to_free_name, move_to_free_name, new_file
 from backend.services import vm_guest
 from backend.services.job_words import Words, detail_fields
 
@@ -419,7 +419,7 @@ def copy_file(
     handle = _open(vm_id, entry.guest)
     done = 0
     try:
-        with open(target, "wb") as out:
+        with open(target, "wb", opener=new_file) as out:
             while done < entry.size:
                 if stopped():
                     raise _Cancelled

@@ -28,6 +28,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlencode, urlparse
 
+from backend.fsutil import new_file, new_folders
 from backend.logging_config import one_line
 
 logger = logging.getLogger("kiboto.opensubtitles")
@@ -215,10 +216,10 @@ def save_own(username: str, video: str, data: bytes, language: str) -> str:
 
 
 def _keep(folder: str, video: str, data: bytes, language: str) -> str:
-    os.makedirs(folder, exist_ok=True)
+    new_folders(folder)
     name = target_name(video, language, lambda n: os.path.exists(os.path.join(folder, n)))
     tmp = os.path.join(folder, f".{name}.part")
-    with open(tmp, "wb") as f:
+    with open(tmp, "wb", opener=new_file) as f:
         f.write(data)
     os.replace(tmp, os.path.join(folder, name))
     return name

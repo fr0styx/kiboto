@@ -23,7 +23,7 @@ from backend import settings as _settings
 from backend.config import DATA_DIR, POOL_PATH, docker_sock, logger
 from backend.config import docker_sock as _docker_sock_path
 from backend.errors import SaidError
-from backend.fsutil import atomic_write_json, atomic_write_text, json_locked, make_dirs, read_json
+from backend.fsutil import atomic_write_json, atomic_write_text, json_locked, make_dirs, new_folders, read_json
 from backend.ignored_errors import ignored
 from backend.services import samba_host, smb_after_move
 from backend.services.samba_trusted import RECYCLE_EXCLUDE, RECYCLE_EXCLUDE_DIR
@@ -698,7 +698,7 @@ class SambaEngine:
         # Ensure directory exists if possible
         try:
             if not os.path.exists(share.path):
-                os.makedirs(share.path, exist_ok=True)
+                new_folders(share.path)
         except Exception as e:
             logger.warning(f"[SambaEngine] Could not create share directory {share.path}: {e}")
 

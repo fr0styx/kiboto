@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from backend import legacy_names, product
 from backend.config import DATA_DIR, docker_sock, logger
-from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.fsutil import atomic_write_json, json_locked, new_file, new_folders, read_json
 from backend.hardware.docker_stats import UnixHTTPConnection
 from backend.ignored_errors import ignored
 from backend.services import catalog_picks
@@ -1368,7 +1368,7 @@ def app_dir_for(storage_root: str, slug: str) -> tuple[str, str]:
     if encrypted_places.refused_for_programs(app_dir):
         return "", encrypted_places.refused_for_programs(app_dir, raw)
     try:
-        os.makedirs(app_dir, exist_ok=True)
+        new_folders(app_dir)
     except OSError as e:
         return "", f"The folder {app_dir} couldn't be made: {e.strerror or e}"
     return app_dir, ""
@@ -1386,7 +1386,7 @@ def app_binds(app: dict[str, Any], app_dir: str, on_shares: dict[str, str]) -> l
             binds.append(library)  # the existing media share, read-only
         else:
             path = os.path.join(app_dir, vol_key)
-            os.makedirs(path, exist_ok=True)
+            new_folders(path)
             binds.append(f"{path}:{vol_target}:rw")
     return binds
 
@@ -1404,8 +1404,8 @@ def _write_seed_files(app: dict[str, Any], app_dir: str) -> None:
             target = os.path.realpath(os.path.join(base, rel))
             if not target.startswith(base + os.sep) or os.path.exists(target):
                 continue
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            with open(target, "w", encoding="utf-8") as fh:
+            new_folders(os.path.dirname(target))
+            with open(target, "w", encoding="utf-8", opener=new_file) as fh:
                 fh.write(str(content))
 
 
@@ -1640,7 +1640,7 @@ def _deploy_companions(
         binds = []
         for vk, vt in (s_def.get("volumes") or {}).items():
             host = os.path.join(app_dir, f"{clean}_{vk}")
-            os.makedirs(host, exist_ok=True)
+            new_folders(host)
             binds.append(f"{host}:{vt}:rw")
         binds += _shared_app_binds(app, s_def, app_dir)
         host_cfg: dict[str, Any] = {"Binds": binds, "RestartPolicy": {"Name": "unless-stopped"}, "NetworkMode": network}
@@ -1730,7 +1730,7 @@ def _shared_app_binds(app: dict[str, Any], s_def: dict[str, Any], app_dir: str) 
         if vk not in (app.get("volumes") or {}):
             continue
         host = os.path.join(app_dir, vk)
-        os.makedirs(host, exist_ok=True)
+        new_folders(host)
         binds.append(f"{host}:{vt}:rw")
     return binds
 
@@ -2058,7 +2058,7 @@ def _deploy_steps(
         return
     binds = []
     try:
-        os.makedirs(app_dir, exist_ok=True)
+        new_folders(app_dir)
         binds = app_binds(app, app_dir, on_shares) + list(extra_binds or [])
         _write_seed_files(app, app_dir)
         _own_volumes(app, app_dir)
@@ -2067,7 +2067,7 @@ def _deploy_steps(
         comp_info = generate_compose_for_app(app_id, port, os.path.dirname(app_dir), service_name, **vols)
         if "compose_yaml" in comp_info:
             compose_file = os.path.join(app_dir, "docker-compose.yml")
-            with open(compose_file, "w", encoding="utf-8") as f:
+            with open(compose_file, "w", encoding="utf-8", opener=new_file) as f:
                 f.write(comp_info["compose_yaml"])
             if not image_name:
                 m_img = re.search(r"image:\s*([^\s#]+)", comp_info["compose_yaml"])

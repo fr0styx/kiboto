@@ -120,6 +120,10 @@ Kiboto OS: the machine's own screen shows where to open Kiboto, with a code to s
 
 Kiboto OS: at the machine's own screen, R pressed twice restarts it, and T or Alt+F2 opens the login prompt. After ten minutes without a key the screen goes dark.
 
+#### Security
+
+Files and folders made in Kiboto on a ZFS pool keep their access rights when the power fails right afterwards: uploads, new folders, imported photos, files copied out of discs and virtual machines, and the folders of apps.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

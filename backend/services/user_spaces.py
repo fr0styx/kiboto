@@ -19,7 +19,7 @@ from typing import Any
 
 from backend import config, owned
 from backend.config import logger
-from backend.fsutil import UNFINISHED_UPLOADS, atomic_write_json, json_locked, read_json
+from backend.fsutil import UNFINISHED_UPLOADS, atomic_write_json, json_locked, new_folders, read_json
 from backend.hardware import fs_quota
 
 _USAGE_TTL = 60.0
@@ -403,12 +403,12 @@ def make_home(username: str) -> tuple[str, bool]:
             # a dataset of its own on a ZFS pool: each home under it can then be one, with its own limit
             if fs_quota.zfs_child_dataset(os.path.dirname(homes), os.path.basename(homes)):
                 _kiboto_into(homes)  # a new dataset takes no access list from the pool's folder
-        os.makedirs(homes, exist_ok=True)
+        new_folders(homes)
         created = _btrfs(["subvolume", "create", home]) or False
         if not created:  # a ZFS dataset of its own when the homes folder is one (FEAT-10)
             created = bool(fs_quota.zfs_child_dataset(os.path.dirname(home), os.path.basename(home)))
         if not created:
-            os.makedirs(home, exist_ok=True)
+            new_folders(home, 0o700)  # the person's alone from the start
         else:
             _kiboto_into(home)  # a dataset or subvolume of its own: nothing inherited from homes
         try:

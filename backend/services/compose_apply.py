@@ -33,6 +33,7 @@ import yaml
 
 from backend import legacy_names
 from backend.config import logger
+from backend.fsutil import new_folders
 
 HASH_LABEL = "kiboto.compose.hash"
 ASIDE_SUFFIX = "-kiboto-previous"
@@ -555,7 +556,7 @@ def _volume_body(built: dict[str, Any], v: str) -> dict[str, Any]:
     body: dict[str, Any] = {"Name": f"{built['project']}_{v}", "Labels": labels}
     if built.get("volume_dir"):
         folder = os.path.join(built["volume_dir"], re.sub(r"[^A-Za-z0-9_.-]", "_", v))
-        os.makedirs(folder, exist_ok=True)
+        new_folders(folder)
         body["Driver"] = "local"
         body["DriverOpts"] = {"type": "none", "o": "bind", "device": folder}
         labels[VOLUME_LABEL] = folder

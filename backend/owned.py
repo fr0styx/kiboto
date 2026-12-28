@@ -581,11 +581,13 @@ def below(top: str, path: str, done: set[str] | None = None) -> None:
 
 
 def make_dirs(path: str) -> None:
-    """os.makedirs(path, exist_ok=True); each folder that had to be made is like the one it is in."""
+    """fsutil.new_folders(path); each folder that had to be made is like the one it is in."""
+    from backend.fsutil import new_folders
+
     path = os.path.abspath(path)
     there = path
     while not os.path.isdir(there) and os.path.dirname(there) != there:
         there = os.path.dirname(there)
-    os.makedirs(path, exist_ok=True)
+    new_folders(path)
     if there != path:
         below(there, path)

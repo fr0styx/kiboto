@@ -22,7 +22,7 @@ from backend.api.files.common import _contained, _observe, _safe_fs_target, _use
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 from backend.errors import ApiError
-from backend.fsutil import move_to_free_name, resolve_within
+from backend.fsutil import move_to_free_name, new_file, new_folders, resolve_within
 from backend.ignored_errors import ignored
 from backend.services import malware_scan, photo_folders, photo_settings, recycle_bin, remote_guard, upload_sessions
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access
@@ -94,7 +94,7 @@ async def fs_inbox_upload(
     staging = os.path.join(inbox, f".kiboto_tmp_{hold}")
     try:
         written = 0
-        async with aiofiles.open(staging, "wb") as f_out:
+        async with aiofiles.open(staging, "wb", opener=new_file) as f_out:
             async for chunk in request.stream():
                 if chunk:
                     written += len(chunk)
@@ -277,7 +277,7 @@ async def fs_upload(
     staging_file = os.path.join(target_canonical, f".kiboto_tmp_{hold}_{filename}")
     try:
         written = 0
-        async with aiofiles.open(staging_file, "wb") as f_out:
+        async with aiofiles.open(staging_file, "wb", opener=new_file) as f_out:
             async for chunk in request.stream():
                 if chunk:
                     written += len(chunk)
@@ -331,7 +331,7 @@ def _assemble(chunks: list[str], out_path: str, want: dict[int, str] | None = No
     """Joins the chunk files into out_path in order and returns the SHA-256 of the whole. With
     `want` (piece number -> SHA-256 recorded when it arrived) each piece is checked on the way."""
     sha256 = hashlib.sha256()
-    with open(out_path, "wb") as f_out:
+    with open(out_path, "wb", opener=new_file) as f_out:
         for idx, chunk_file in enumerate(chunks):
             if not os.path.exists(chunk_file):
                 raise HTTPException(status_code=400, detail=f"Chunk file {idx} missing on disk")
@@ -535,7 +535,7 @@ def _open_session(req: UploadInitRequest, principal: AuthenticatedPrincipal, fol
     stem = upload_id if hidden else f"{upload_id}_{filename}"
     staging_dir = os.path.join(folder, f".kiboto_staging_{stem}")
     temp_name = os.path.join(folder, f".kiboto_tmp_{stem}")
-    os.makedirs(staging_dir, exist_ok=True)
+    new_folders(staging_dir)
     # noted in the data folder, so what a cancelled or expired upload leaves is swept (NARC-9)
     upload_staging.note(upload_id, [staging_dir, temp_name])
     on_conflict = req.on_conflict
@@ -690,7 +690,7 @@ async def _receive_piece(request: Request, chunk_path: str, allowed: int) -> tup
     part = f"{chunk_path}.{secrets.token_hex(6)}.part"
     digest = hashlib.sha256()
     written = 0
-    async with aiofiles.open(part, "wb") as f_out:
+    async with aiofiles.open(part, "wb", opener=new_file) as f_out:
         async for content in request.stream():
             if content:
                 written += len(content)
