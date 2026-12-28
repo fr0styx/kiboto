@@ -661,7 +661,7 @@ def _wake(epoch: int) -> bool:
 def _names() -> dict[str, Any]:
     from backend.services import nas_name
 
-    return nas_name.ensure()  # from the saved setting; nothing the caller sent
+    return nas_name.ensure_here()  # from the saved setting; nothing the caller sent
 
 
 def _apps_hosts() -> bool:
@@ -717,7 +717,7 @@ def _packages(name: str) -> Callable[[], Any]:
                 boot_look.keep_current(current)
             except OSError as e:
                 logger.warning("[Door] Kiboto's start-up look could not be put in place: %s", e)
-            from backend.services import boot_environments
+            from backend.services import boot_environments, boot_pictures
 
             try:
                 boot_environments.keep_hooks(native_update.PREFIX, DATA_DIR)
@@ -727,6 +727,7 @@ def _packages(name: str) -> Callable[[], Any]:
                 boot_environments.refresh_list(DATA_DIR)  # after "Make permanent" the list is the copy's own
             except (OSError, ValueError) as e:
                 logger.warning("[Door] the list of copies of the system could not be read again: %s", e)
+            boot_pictures.refresh_apart()  # this version and the newest copy, on the boot menu
             return native_update.add_missing_tools(current)
         if name == "security":
             from backend.services import security_updates

@@ -1168,18 +1168,39 @@ uninstall() {
   rm -f /etc/apt/preferences.d/kiboto-debian13.pref /etc/apt/apt.conf.d/51kiboto-boot-env /etc/apt/apt.conf.d/52kiboto-security
   rm -f /etc/kernel/postinst.d/zzz-kiboto-zfs /etc/kernel/header_postinst.d/zzz-kiboto-zfs
   rm -f /etc/default/grub.d/90-kiboto.cfg /etc/grub.d/42_kiboto_boot_envs
-  # Kiboto's start-up look (packaging/brand/apply.sh): Debian's own boot menu script back where
-  # dpkg-divert moved it from (grub updates go there again), the theme and the console banner's drop-in
-  if [ "$(dpkg-divert --truename /etc/grub.d/10_linux 2>/dev/null)" = /usr/lib/kiboto/grub/10_linux.debian ]; then
-    rm -f /etc/grub.d/10_linux
-    dpkg-divert --local --rename --remove /etc/grub.d/10_linux >/dev/null 2>&1 || true
+  # Kiboto's start-up look (packaging/brand/apply.sh): Debian's own boot menu scripts back in their place
+  # in one step (without 10_linux the next menu has no Linux in it), and only then the diversion goes
+  # (grub updates go there again). Where it stays, dpkg still writes into the folder: so does that
+  diverted=''
+  for script in 10_linux 30_uefi-firmware; do
+    there=/etc/grub.d/$script kept=/usr/lib/kiboto/grub/$script.debian
+    to=$(dpkg-divert --truename "$there" 2>/dev/null) || to=$there
+    if [ -s "$kept" ] && { [ "$to" = "$kept" ] || [ ! -s "$there" ] || grep -q kiboto "$there"; }; then
+      mv -f "$kept" "$there" || true
+    fi
+    if [ "$to" = "$kept" ]; then
+      dpkg-divert --local --no-rename --remove "$there" >/dev/null 2>&1 || diverted=1
+    elif [ -s "$there" ]; then
+      rm -f "$kept"
+    fi
+  done
+  rm -f /usr/lib/kiboto/grub/more /etc/grub.d/99_kiboto
+  [ -n "$diverted" ] || rmdir /usr/lib/kiboto/grub 2>/dev/null || true
+  # the splash: Plymouth's own plain text one, which asks for an encrypted disk's passphrase too. Kiboto's
+  # files and their check go together, once it is no longer the one in use
+  splash=$(plymouth-set-default-theme 2>/dev/null) || splash=''
+  if [ "$splash" != kiboto ] || plymouth-set-default-theme text >/dev/null 2>&1; then
+    rm -rf /usr/share/plymouth/themes/kiboto /usr/share/fonts/truetype/kiboto
+    rm -f /etc/initramfs-tools/hooks/kiboto-plymouth /etc/initramfs-tools/hooks/kiboto-plymouth-font /usr/lib/kiboto/splash.sums
+    if [ "$splash" = kiboto ]; then update-initramfs -u >/dev/null 2>&1 || true; fi
   fi
-  rm -rf /etc/default/grub.d/91-kiboto-look.cfg /boot/grub/themes/kiboto /var/lib/kiboto-brand
-  rm -f /etc/systemd/system/getty@.service.d/kiboto-issue.conf
+  rmdir /usr/lib/kiboto 2>/dev/null || true
+  rm -rf /etc/default/grub.d/91-kiboto-look.cfg /etc/grub.d/00_a_kiboto /etc/grub.d/06_kiboto /boot/grub/themes/kiboto /var/lib/kiboto-brand
+  rm -f /etc/systemd/system/getty@.service.d/kiboto-issue.conf /etc/issue.d/00-kiboto.issue
   systemctl daemon-reload
   # the firewall's rules stay loaded after its unit stops
   nft delete table inet kiboto 2>/dev/null || true
-  if command -v update-grub >/dev/null 2>&1; then update-grub >/dev/null 2>&1 || true; fi
+  if [ -s /etc/grub.d/10_linux ] && command -v update-grub >/dev/null 2>&1; then update-grub >/dev/null 2>&1 || true; fi
   systemctl disable --now kiboto-ssh-lan.timer 2>/dev/null || true
   rm -f /etc/systemd/system/kiboto-ssh-lan.timer /etc/systemd/system/kiboto-ssh-lan.service /usr/local/sbin/kiboto-ssh-lan
   rm -f /etc/sudoers.d/kiboto-admin /etc/ssh/sshd_config.d/kiboto.conf /etc/issue.d/kiboto-secure-boot.issue

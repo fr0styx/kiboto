@@ -93,7 +93,7 @@ def wanted_names() -> tuple[list[str], list[str]]:
     with contextlib.suppress(Exception):  # the name service's names (kiboto.local and earlier ones)
         from backend.services import nas_name
 
-        names |= {f"{n}.local" for n in nas_name.answering_names(nas_name.config())}
+        names |= {f"{n}.local" for n in nas_name.real_names()}
     with contextlib.suppress(Exception):  # the apps' own names (app_names.py), when turned on
         from backend.services import app_names_store, nas_name
 
