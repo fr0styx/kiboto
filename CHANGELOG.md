@@ -24,6 +24,8 @@ Virtual and removable disks were queued for a drive check every 10 seconds altho
 
 Kiboto uses less memory, and the first page after a start opens faster.
 
+Kiboto OS starts Kiboto sooner after a restart, an update or going back: its code is prepared once per version.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
