@@ -6,6 +6,7 @@ import io
 import os
 import re
 import socket
+import stat
 import struct
 import threading
 import types
@@ -192,6 +193,27 @@ def test_write_seed_uses_an_iso_maker_when_there_is_one(tmp_path, monkeypatch):
 
     vm_cloudinit.write_seed(str(tmp_path / "seed2.iso"), {"meta-data": b"x"}, run=run)
     assert ran[0][:2] == ["/usr/bin/genisoimage", "-output"] and "cidata" in ran[0]
+
+
+@pytest.mark.parametrize("maker", [[], ["/usr/bin/genisoimage"]])
+def test_the_seed_and_its_new_folder_are_on_the_drive_before_the_machine_is_listed(tmp_path, monkeypatch, maker):
+    from backend.services import vm_tools
+
+    folder = tmp_path / "vms" / "vm-new"
+    folder.mkdir(parents=True)
+    synced, fsync, modes, chmod = [], os.fsync, [], os.chmod
+    monkeypatch.setattr(os, "chmod", lambda p, mode, **kw: (modes.append((str(p), mode)), chmod(p, mode, **kw))[1])
+    monkeypatch.setattr(os, "fsync", lambda fd: (synced.append(os.fstat(fd).st_ino), fsync(fd))[1])
+    monkeypatch.setattr(vm_tools, "iso_maker", lambda: maker)
+
+    def run(argv, timeout):
+        open(argv[argv.index("-output") + 1], "wb").close()
+
+    seed = vm_cloudinit.write_seed(str(folder / "seed.iso"), {"meta-data": b"x"}, run=run)
+    # the disc itself, its name in the machine's folder, and that folder's name in the one above
+    assert [os.stat(p).st_ino for p in (seed, folder, folder.parent)] == synced[:3]
+    # said once more: ZFS makes a folder synced just before a cut again without its umask
+    assert (str(folder), stat.S_IMODE(folder.stat().st_mode)) in modes
 
 
 def test_cloud_create_makes_the_seed(client, auth_headers, monkeypatch, tmp_path):

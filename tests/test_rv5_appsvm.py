@@ -188,6 +188,9 @@ def _fake_qemu_img(info):
         calls.append(cmd)
         if cmd[1] == "info":
             return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(info), stderr="")
+        if cmd[1] == "convert":
+            with open(cmd[-1], "wb") as f:
+                f.write(b"QFI")
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
     return calls, run
@@ -199,7 +202,7 @@ def test_the_ready_made_disk_is_converted_with_its_format_named(tmp_path, monkey
     calls, run = _fake_qemu_img({"format": "qcow2", "virtual-size": 64 * 1024**3, "filename": src})
     vm_store.make_primary_disk({"disk_image_path": src, "disk_size_gb": 32}, str(tmp_path / "d.qcow2"), "qemu-img", run)
     assert calls[0] == ["qemu-img", "info", "-U", "--output=json", src]
-    assert calls[1] == ["qemu-img", "convert", "-f", "qcow2", "-O", "qcow2", src, str(tmp_path / "d.qcow2")]
+    assert calls[1] == ["qemu-img", "convert", "-f", "qcow2", "-O", "qcow2", src, str(tmp_path / "d.qcow2.part")]
 
 
 @pytest.mark.parametrize(
