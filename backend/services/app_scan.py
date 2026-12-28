@@ -30,6 +30,7 @@ from backend import docker_client
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, locked_json, read_json, read_json_cached
 from backend.services import app_scan_trivy as trivy
+from backend.services.way_back_names import is_kept_copy
 
 CONFIG_FILE = os.path.join(DATA_DIR, "app_scan.json")
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
@@ -230,7 +231,8 @@ def verdict(
 
 
 def apps_by_image(force: bool = False) -> dict[str, dict[str, Any]]:
-    """{image_id: {"names": [...], "image": ref}} for every container but the scanner's own (cached)."""
+    """{image_id: {"names": [...], "image": ref}} for every container (cached), but the scanner's own and
+    the old copies updates kept as the way back: those don't run and are never an app of their own."""
     now = time.time()
     if not force and now - _APPS["at"] < APPS_TTL:
         return _APPS["apps"]
@@ -243,8 +245,11 @@ def apps_by_image(force: bool = False) -> dict[str, dict[str, Any]]:
         image_id = str(c.get("ImageID") or "")
         if (c.get("Labels") or {}).get("app") == trivy.NAME or not image_id.startswith("sha256:"):
             continue
+        name = ((c.get("Names") or [""])[0]).lstrip("/")
+        if is_kept_copy(name):
+            continue
         entry = out.setdefault(image_id, {"names": [], "image": str(c.get("Image") or "")})
-        entry["names"].append(((c.get("Names") or [""])[0]).lstrip("/"))
+        entry["names"].append(name)
     _APPS.update(at=now, apps=out)
     return out
 

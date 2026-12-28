@@ -191,6 +191,26 @@ def test_the_apps_images_come_from_docker_without_the_scanner(scan, monkeypatch)
     assert sc.apps_by_image(force=True) == {A: {"names": ["web", "web2"], "image": "nginx:1"}}  # the last list
 
 
+def test_the_old_copy_an_update_kept_is_no_app_of_its_own(scan, monkeypatch):
+    rows = [
+        {"ImageID": B, "Image": "web:2", "Names": ["/web"], "Labels": {}},
+        {"ImageID": A, "Image": A, "Names": ["/web.backup.1798473695"], "Labels": {}},
+        {"ImageID": C, "Image": "backup:1", "Names": ["/my.backup.app"], "Labels": {}},
+    ]
+    monkeypatch.setattr(sc.docker_client, "request", lambda *a, **k: (200, rows))
+    sc._store(on=True)
+    for image_id in (A, B, C):
+        sc._write(image_id, image="x", sbom_at=1.0, matched_at=1.0, **sc.parse_report(REPORT))
+    assert sorted(r["name"] for r in sc.apps()) == ["my.backup.app", "web"]
+    assert sc.serious_apps() == ["my.backup.app", "web"]
+    sc.prune(sc.apps_by_image())
+    assert sc.record(A) is None and sc.record(B)
+    # the way back: the old version runs under the app's name again and is read as a new image
+    rows[:] = [{"ImageID": A, "Image": A, "Names": ["/web"], "Labels": {}}]
+    apps = sc.apps_by_image(force=True)
+    assert apps[A]["names"] == ["web"] and sc.missing(apps) == [A]
+
+
 def test_scan_new_reads_each_image_and_waits_for_a_running_job(scan, monkeypatch):
     read = []
     monkeypatch.setattr(sc, "scan_image", lambda image_id, ref: read.append(ref))
