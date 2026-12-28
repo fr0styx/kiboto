@@ -243,7 +243,7 @@ def test_main_does_not_repeat_the_tests_its_pull_request_passed():
     jobs = _jobs()
     plan = jobs["plan"]
     assert "needs" not in plan and "if" not in plan
-    assert plan["permissions"] == {"contents": "read", "actions": "read"}
+    assert plan["permissions"] == {"contents": "read", "actions": "read", "pull-requests": "read"}
     assert set(plan["outputs"]) == {"tested", "os"}
     for name in TEST_JOBS:
         assert jobs[name]["needs"] == ["plan"], name
@@ -304,9 +304,10 @@ def test_a_failed_part_never_leaves_its_required_check_skipped():
     assert [jobs[n]["name"] for n in MERGES_PARTS] == ["Pytest Unit Suite", "Frontend Build & Test"]
 
 
-def _plan(tmp_path, env, runs="0", compare=None):
+def _plan(tmp_path, env, runs="0", compare=None, pr=None):
     """Runs the plan job's script with a stand-in for gh: runs answers the pull request query,
-    compare the list of changed files (None: the API fails)."""
+    compare the list of changed files (None: the API fails), pr the pull request the commit came
+    from (its tree, main's tree, how it stands to main before it, its passed runs)."""
     import shutil
     import subprocess
 
@@ -324,7 +325,16 @@ def _plan(tmp_path, env, runs="0", compare=None):
         "#!/bin/sh\n"
         'case "$*" in\n'
         f"  *actions/workflows/ci.yml/runs*head_sha=abc*event=pull_request*status=success*) echo {runs} ;;\n"
-        f"  *compare/before...abc*) [ -s {tmp_path}/compare.txt ] || exit 1; cat {tmp_path}/compare.txt ;;\n"
+        + (
+            ""
+            if pr is None
+            else "  *commits/abc/pulls*) echo head1 ;;\n"
+            f"  *git/commits/abc*) printf 'tree1\\nmain0\\n' ;;\n"
+            f"  *git/commits/head1*) echo {pr['tree']} ;;\n"
+            f"  *compare/main0...head1*) echo {pr['stands']} ;;\n"
+            f"  *actions/workflows/ci.yml/runs*head_sha=head1*event=pull_request*status=success*) echo {pr['runs']} ;;\n"
+        )
+        + f"  *compare/before...abc*) [ -s {tmp_path}/compare.txt ] || exit 1; cat {tmp_path}/compare.txt ;;\n"
         "  *) exit 1 ;;\n"
         "esac\n"
     )
@@ -378,6 +388,30 @@ def test_the_plan_tests_and_installs_whenever_in_doubt(tmp_path):
     assert _plan(tmp_path, main, runs="1", compare=[f"docs/{i}.md" for i in range(300)])["os"] == "true"
     # another branch (nothing pushes one; it would only test)
     assert _plan(tmp_path, {"EVENT": "push", "REF": "refs/heads/x"}, runs="1") == {"tested": "false", "os": "false"}
+
+
+def test_a_squashed_pull_request_is_not_tested_twice(tmp_path):
+    """GitHub's merge button makes a new commit: its tests are skipped only when its files are exactly
+    those the pull request's passed run tested."""
+    main = {"EVENT": "push", "REF": "refs/heads/main"}
+    same = {"tree": "tree1", "stands": "ahead", "runs": "1"}
+
+    def tested(**change):
+        return _plan(tmp_path, main, runs="0", compare=["README.md"], pr={**same, **change})["tested"]
+
+    assert tested() == "true"
+    # which pull request it asks about: the one merged into main as this very commit (the stand-in for
+    # gh does not run the filter, so its terms are checked here)
+    asks = next(ln for ln in str(_jobs()["plan"]["steps"][0]["run"]).splitlines() if "/pulls" in ln)
+    for term in ('.merge_commit_sha == \\"$SHA\\"', '.base.ref == \\"main\\"', ".merged_at != null"):
+        assert term in asks, term
+    assert tested(tree="tree2") == "false"  # other files than the pull request had
+    assert tested(stands="diverged") == "false"  # main had moved on: the mix was never tested
+    assert tested(stands="") == "false"  # the API gave no answer
+    assert tested(runs="0") == "false"  # its run failed, or never finished
+    # a tag never skips a test, whatever pull request it came from
+    tag = {"EVENT": "push", "REF": "refs/tags/v2.1.6"}
+    assert _plan(tmp_path, tag, runs="0", pr=same)["tested"] == "false"
 
 
 def _os_paths():
