@@ -6,12 +6,14 @@ Split out of backend/api/vms.py (ARC-01); the API re-exports these names.
 """
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import threading
 import time
@@ -478,12 +480,46 @@ def _at_a_place(folder: str) -> bool:
     return os.path.commonpath([root, os.path.realpath(folder)]) != root
 
 
+PART = ".part"  # a disk being made, beside its name (as vm_move's copies)
+
+
 def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, run: Any = None) -> None:
     """Makes a machine's own disk at its first start: a copy of its ready-made disk (Home Assistant OS,
-    VMs decision 5) grown to the size chosen, or an empty disk of that size. Raises on failure."""
+    VMs decision 5) grown to the size chosen, or an empty disk of that size. Raises on failure. The
+    disk has its name only once it is complete and on the drive: a copy cut short (the power, a full
+    drive, too slow) was taken for the machine's disk at the next start."""
     import subprocess
 
     run = run or subprocess.run
+    part = disk_path + PART
+    _remove_part(part)  # one left by a cut; removed, never written through (it may be a link by now)
+    try:
+        _fill_primary_disk(target_vm, part, qemu_img, run)
+        _sync(part)
+        os.replace(part, disk_path)
+    finally:
+        _remove_part(part)  # there only when it failed
+    _sync(os.path.dirname(disk_path) or ".")
+
+
+def _remove_part(part: str) -> None:
+    if os.path.lexists(part):
+        os.remove(part)
+
+
+def _sync(path: str) -> None:
+    """A file's bytes, or a folder's names, on the drive. ZFS makes what was synced just before a power
+    cut again without the umask, open to everyone: its mode is set once more, which it keeps."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        with contextlib.suppress(PermissionError):  # a folder of someone else's was there before
+            os.fchmod(fd, stat.S_IMODE(os.fstat(fd).st_mode))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _fill_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, run: Any) -> None:
     folder = os.path.dirname(disk_path)
     if folder:
         os.makedirs(folder, exist_ok=True)

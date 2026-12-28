@@ -396,6 +396,8 @@ def drop_after_delete(vm: dict[str, Any], vms: list[dict[str, Any]]) -> list[str
     kept = list(mf.get("paths") or []) if isinstance(mf, dict) else []
     kept += list(ck.get("paths") or []) if isinstance(ck, dict) else []  # the disk as it was before Free N GB
     paths = [p for _, _, p in disks(vm)] + [str(p) for p in kept]
+    if vm.get("disk_path"):  # a first start cut short while it made the disk
+        paths.append(str(vm["disk_path"]) + vm_store.PART)
     return remove_owned(vm_id, [p for p in paths if os.path.dirname(os.path.realpath(p)) != own], vms)
 
 
