@@ -96,6 +96,8 @@ Kiboto OS: with a nearly empty UPS battery, or drives that stay too hot, the mac
 
 Kiboto also settles down when nobody uses it on processors that rest at 60 °C or more: what counts as hot now follows the processor's own limit. A rise in temperature is still noticed within two seconds.
 
+Music: when MusicBrainz can't answer about an album, its cover no longer asks the same question again right away.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
