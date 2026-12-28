@@ -6,14 +6,20 @@ nothing worked it fell back to the kernel's emergency keys, which cut the power 
 anything. Now there is one list of commands that really act on the host, used by the Restart and
 Shut down buttons and by the UPS shutdown alike; each is run and its answer read; and when there is
 none the page says so before anything is stopped, instead of pretending.
+
+While apt changes packages it holds a lock with systemd (an inhibitor), and `poweroff` is refused, for
+root too. That is right for the buttons and the schedule: they wait. Two things cannot wait, a UPS
+battery that is nearly empty and drives that stay too hot (switch_off_now).
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
 import subprocess
+from collections.abc import Callable
 from typing import Any
 
 from backend.settings import test_mode
@@ -29,6 +35,14 @@ HOST_COMMANDS = {
 OWN_COMMANDS = {"reboot": ("reboot",), "shutdown": ("poweroff",)}
 CONTAINER_MARK = "/.dockerenv"
 WAIT_SECS = 20  # a command that is still running after this is taken as the host going down
+OFF_TARGET = ("systemctl", "start", "--no-block", "poweroff.target")  # systemd stops everything in order
+SYSTEMD_RUNS = "/run/systemd/system"  # there while systemd runs the machine (sd_booted)
+CANNOT_WAIT = ("ups", "heat")  # why a power-off may go past updates that are being installed
+LOCKS = (
+    *("busctl", "--json=short", "call", "org.freedesktop.login1", "/org/freedesktop/login1"),
+    *("org.freedesktop.login1.Manager", "ListInhibitors"),
+)
+APT = "APT"  # the name apt gives with its lock (apt-get, unattended-upgrades and Kiboto's own installs)
 
 
 def in_container() -> bool:
@@ -87,11 +101,94 @@ def run(action: str, cmds: list[str] | None = None) -> dict[str, Any]:
     return _run_here(action, cmds)
 
 
+def _own_systemd() -> bool:
+    """Kiboto runs the machine itself, with systemd, and its power-off is systemd's own."""
+    host = [p for p in HOST_COMMANDS["shutdown"] if os.path.exists(p)]
+    return not in_container() and not host and os.path.isdir(SYSTEMD_RUNS)
+
+
+def updates_hold_it() -> bool:
+    """Whether apt is what refuses a power-off now: it changes packages and holds systemd's lock for it.
+    Read from the list systemd-logind keeps (anyone may read it), not from a refusal's sentence."""
+    if not _own_systemd():
+        return False
+    try:
+        res = _command(LOCKS)
+        held = json.loads(res.stdout)["data"][0] if res.returncode == 0 else []
+        return any(
+            who == APT and uid == 0 and mode == "block" and "shutdown" in what.split(":")
+            for what, who, _why, mode, uid, _pid in held
+        )
+    except (OSError, subprocess.TimeoutExpired, ValueError, LookupError, TypeError, AttributeError) as e:
+        logger.warning("[Power] What holds the power-off could not be read: %s", e)
+        return False
+
+
+def switch_off_now(why: str, cmds: list[str] | None = None, told: Callable[[], Any] | None = None) -> dict[str, Any]:
+    """The power-off for what cannot wait: a UPS battery nearly empty ("ups"), drives too hot ("heat").
+    First the normal way, as run("shutdown"). Only when that is refused because updates are being
+    installed, systemd's own power-off is started past them; `told` runs just before, so the reason is
+    kept. {started, how, error}, and `cut_updates` when it came to that."""
+    if why not in CANNOT_WAIT:
+        raise ValueError("why is ups or heat")
+    done = run("shutdown", cmds)
+    if done["started"] or test_mode() or not _own_systemd():
+        return done
+    if not updates_hold_it():
+        return run("shutdown", cmds)  # they may have ended meanwhile; anything else refuses it again
+    logger.critical("[Power] Updates are being installed and cannot be waited for (%s): switching off past them", why)
+    if told is not None:
+        try:
+            told()
+        except Exception:  # a full disk, say: the note may be lost, the power-off may not
+            logger.exception("[Power] The reason could not be written to Activity")
+    from backend import door
+
+    if door.available():
+        try:
+            return dict(door.call("power.off_past_updates", why=why))
+        except door.DoorLost:  # it took the request: the machine is going down
+            return {"started": True, "how": "door", "error": "", "cut_updates": True}
+        except door.DoorError as e:  # refused, or a door of the version before, which has no such operation
+            logger.error("[Power] Not switched off past the updates: %s", e)
+            return {"started": False, "how": "", "error": str(e)}
+        except OSError:
+            logger.debug("[Power] no door to ask; done here")
+    return off_past_updates(why)
+
+
+def off_past_updates(why: str) -> dict[str, Any]:
+    """The root side of switch_off_now: one fixed command, and only while updates are what refuses the
+    normal way (tried once more first, they may have just ended)."""
+    if why not in CANNOT_WAIT:
+        raise ValueError("why is ups or heat")
+    if test_mode():
+        return {"started": True, "how": "test", "error": ""}
+    if not updates_hold_it():
+        return _run_here("shutdown")
+    how = " ".join(OFF_TARGET)
+    logger.critical("[Power] Switching off while updates are being installed (%s): %s", why, how)
+    try:
+        res = _command(OFF_TARGET)
+    except subprocess.TimeoutExpired:
+        return {"started": True, "how": how, "error": "", "cut_updates": True}
+    except OSError as e:
+        return {"started": False, "how": "", "error": f"{how} could not be run ({e.strerror or e})"}
+    if res.returncode == 0:
+        return {"started": True, "how": how, "error": "", "cut_updates": True}
+    logger.error("[Power] %s failed (exit %s): %s", how, res.returncode, (res.stderr or "").strip()[:200])
+    return {"started": False, "how": "", "error": f"{how} failed (exit {res.returncode})"}
+
+
+def _command(argv: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(argv, capture_output=True, text=True, timeout=WAIT_SECS)
+
+
 def _run_here(action: str, cmds: list[str] | None = None) -> dict[str, Any]:
     error = ""
     for cmd in commands(action) if cmds is None else cmds:
         try:
-            res = subprocess.run([cmd], capture_output=True, text=True, timeout=WAIT_SECS)
+            res = _command((cmd,))
         except subprocess.TimeoutExpired:
             logger.warning("[Power] %s is still running: the host is going down", cmd)
             return {"started": True, "how": cmd, "error": ""}

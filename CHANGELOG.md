@@ -88,6 +88,8 @@ Kiboto OS: a start from a copy kept before an update shows the start screen and 
 
 Kiboto OS: a start-up look whose update failed or was cut off is finished at the next start.
 
+Kiboto OS: with a nearly empty UPS battery, or drives that stay too hot, the machine now switches off also while Debian's updates are being installed. Debian refused the power-off then, and the machine ran on. All services stop in order and Activity says why the update was cut off. The Restart and Shut down buttons still wait for updates.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

@@ -11,6 +11,12 @@ when: when the UPS estimates this many minutes are left or the charge drops this
 you like also after a fixed time on battery. **Check that it works** walks through what Kiboto can see of your UPS without
 switching anything off.
 
+On Kiboto OS the battery does not wait for updates: when it is nearly empty while Debian's updates
+are being installed, the machine is switched off anyway, with every service stopped in order. An
+update cut off like that is noted in Activity, with the reason. The packages it was working on may be
+half installed, and then neither the Updates page nor Debian's nightly security updates install
+anything more until they are finished. Run `dpkg --configure -a` as root on the machine once.
+
 The **history** says in sentences what happened at each outage: when the power went, when
 the NAS shut down, when it came back.
 
@@ -42,6 +48,9 @@ not otherwise:
   available at `/host/reboot` and `/host/powerdown`, or Unraid's `/usr/local/sbin` commands.
   Until then, use the host's own menu; the page says so.
 
+While updates are being installed on Kiboto OS both wait, and the page says why. Only an empty UPS
+battery and drives that stay too hot go past updates.
+
 ## Wake-on-LAN
 
 The **Wake-on-LAN** card lists each wired port, whether it wakes the NAS, and its address with
@@ -63,7 +72,8 @@ example when a fan has failed or a vent is blocked. The fans already run at full
 
 - An awake hard drive at 60 °C, or an NVMe drive at 80 °C, sends a warning at once.
 - If one stays that hot for 3 minutes, Kiboto stops the virtual machines and the apps, saves
-  what is in memory and switches the NAS off.
+  what is in memory and switches the NAS off. On Kiboto OS it does so also while updates are being
+  installed, as with an empty UPS battery ([above](#when-the-power-goes-out)).
 - Where Kiboto cannot switch the host off itself (Kiboto in a container on Unraid), it stops
   what it can and asks you to switch the NAS off by hand.
 - Sleeping drives are never woken or counted. A drive that cools down in time starts the count

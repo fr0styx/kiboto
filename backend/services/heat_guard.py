@@ -3,9 +3,10 @@
 A last line of defence for when the fans cannot keep up, say a fan failed or a vent is blocked. The
 fans already run at full speed from 55 °C (NVMe 75 °C); this acts a step later. An awake hard drive at
 60 °C, or an NVMe drive at 80 °C, warns at once. If one stays that hot for three minutes, Kiboto stops
-the virtual machines and the apps, saves what is in memory and switches the NAS off. Where Kiboto has no
-way to switch the host off (Kiboto in a container on Unraid), it stops what it can and asks for the NAS
-to be switched off by hand. Sleeping drives are never woken or counted. Nothing here touches the fans.
+the virtual machines and the apps, saves what is in memory and switches the NAS off, also while updates
+are being installed (host_power.switch_off_now). Where Kiboto has no way to switch the host off (Kiboto in
+a container on Unraid), it stops what it can and asks for the NAS to be switched off by hand. Sleeping
+drives are never woken or counted. Nothing here touches the fans.
 """
 
 from __future__ import annotations
@@ -190,6 +191,18 @@ def _apps() -> None:
     graceful_docker_teardown(30)
 
 
+def _say_updates_cut() -> None:
+    from backend.state import add_event, event_text
+
+    add_event(
+        "warning",
+        "Switching off while updates are being installed",
+        "The drives stay too hot, so Kiboto cannot wait for the updates to finish."
+        " If later updates stop with an error, run dpkg --configure -a as root on this machine.",
+        event_text("heat_updates_cut"),
+    )
+
+
 def switch_off(hot: list[tuple[str, int, int]]) -> str:
     """Stops the virtual machines and the apps, saves what is in memory, then switches the NAS off;
     "off", "failed" or "by_hand" (no way to switch this host off)."""
@@ -211,7 +224,9 @@ def switch_off(hot: list[tuple[str, int, int]]) -> str:
     if able:
         from backend.services import host_power
 
-        started = _step("switch the NAS off", lambda: host_power.run("shutdown")["started"])
+        started = _step(
+            "switch the NAS off", lambda: host_power.switch_off_now("heat", told=_say_updates_cut)["started"]
+        )
         outcome = "off" if started else "failed"
     if outcome != "off":
         _notify(
