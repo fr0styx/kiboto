@@ -1,5 +1,7 @@
 """Tests for NTP clock sync status and custom NTP server configuration."""
 
+import time
+
 import pytest
 
 from backend.services import host_door, host_ntp
@@ -105,7 +107,10 @@ def test_machine_ntp_api_endpoints(client, auth_headers, monkeypatch):
     monkeypatch.setattr(host_ntp.runtime, "managed_host", lambda: False)
     r_unm = client.get("/api/system/machine/ntp", headers=auth_headers)
     assert r_unm.status_code == 200
-    assert r_unm.json() == {"managed": False}
+    answer = r_unm.json()
+    # the machine's own time is in the answer: a proxy in front of Kiboto may replace the Date header
+    assert abs(answer.pop("now_ms") - time.time() * 1000) < 5000
+    assert answer == {"managed": False}
     assert (
         client.put("/api/system/machine/ntp", json={"servers": ["192.168.1.1"]}, headers=auth_headers).status_code
         == 409
@@ -129,6 +134,7 @@ def test_machine_ntp_api_endpoints(client, auth_headers, monkeypatch):
     r_get = client.get("/api/system/machine/ntp", headers=auth_headers)
     assert r_get.status_code == 200
     assert r_get.json()["server"] == "time.cloudflare.com"
+    assert abs(r_get.json()["now_ms"] - time.time() * 1000) < 5000
 
     monkeypatch.setattr(host_ntp, "set_servers", lambda servers: dict(sample))
     r_put = client.put("/api/system/machine/ntp", json={"servers": ["time.cloudflare.com"]}, headers=auth_headers)
