@@ -3265,6 +3265,15 @@ def _discover_md_pools(
     return out
 
 
+def _drives_under(device: str, fstype: str) -> list[str] | None:
+    """The whole drives a mounted file system stands on, through partitions, encryption, LVM and every
+    drive of a btrfs; None when they can't be told. Read from /sys: no root, and no drive wakes."""
+    from backend.hardware import blockdev
+
+    name = os.path.basename(os.path.realpath(device))  # /dev/mapper/vg-root is dm-0 to the kernel
+    return (blockdev.btrfs_disks(name) if fstype == "btrfs" else blockdev.physical_disks(name)) or None
+
+
 def _discover_block_mount_pools(
     adapter: "GenericLinuxStorageAdapter",
     hal_disks: dict[str, PoolMember],
@@ -3275,6 +3284,8 @@ def _discover_block_mount_pools(
 ) -> list[StoragePool]:
     """Discovers bcache and standalone block-device mounts >= 20 GiB not claimed by RAID or registry."""
     out: list[StoragePool] = []
+    root = next((m for m in mounts if m.get("mountpoint") == "/"), None) if system_disk.applies() else None
+    system = set(_drives_under(root["device"], root.get("fstype", "")) or []) if root else set()
     for m in mounts:
         dev = m.get("device", "")
         mp = m.get("mountpoint", "")
@@ -3290,6 +3301,9 @@ def _discover_block_mount_pools(
             continue  # a drive of a media pool (mkt-v): shown with its pool, never as a pool of its own
         if any(p.id == os.path.basename(dev) or p.mountpoint == mp for p in existing + out) or dev in claimed_devices:
             continue
+        drives = _drives_under(dev, fstype)
+        if root and (dev == root["device"] or (drives and system.issuperset(drives))):
+            continue  # Kiboto OS's own disk is no pool: setup said "Storage ready" and offered no drive
         try:
             u = shutil.disk_usage(mp)
             tot, usd, fre = u.total, u.used, u.free
@@ -3297,9 +3311,10 @@ def _discover_block_mount_pools(
             continue
         if tot < 20 * 1024 * 1024 * 1024:
             continue
-        pool_members = [d_rec for d_name, d_rec in hal_disks.items() if d_rec.role == "cache" or "nvme" in d_name]
-        if not pool_members:
-            pool_members = list(hal_disks.values())
+        # only the drives it stands on: every drive used to count, so an empty one was never free. Where
+        # they can't be told, every drive still counts: better none offered than one with files on it
+        known = hal_disks if drives is None else [d for d in drives if d in hal_disks]
+        pool_members = [hal_disks[d] for d in known]
         dev_base = os.path.basename(dev)
         p_name = (
             "Fast Storage & Apps Pool (Btrfs)" if "bcache" in dev or "nvme" in dev else f"{dev_base} ({fstype.upper()})"

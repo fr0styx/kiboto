@@ -26,6 +26,8 @@ def test_no_test_sees_a_host_door():
         "shutdown -h now",
         ["systemctl", "poweroff"],
         ["systemctl", "--no-wall", "reboot"],
+        ["systemctl", "start", "--no-block", "poweroff.target"],
+        ["/usr/bin/systemctl", "isolate", "reboot.target"],
         ["/host/powerdown"],
     ],
 )

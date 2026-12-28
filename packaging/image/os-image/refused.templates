@@ -1,0 +1,16 @@
+Template: kiboto/copy-refused
+Type: error
+Description: The install stick is damaged or was changed
+ The copy of Kiboto OS on this stick is not the one it was made with, so it is not installed.
+ .
+ No disk was changed. Download the install image again, check it as the install guide says, and write
+ the stick again.
+
+Template: kiboto/copy-damaged
+Type: error
+Description: Kiboto OS did not arrive whole on the disk
+ The copy on the disk is not the same as on the install stick, so the install stops here. The stick or
+ the disk may be failing.
+ .
+ Write the install image to another stick, start from it and install again. The disk was changed: this
+ machine does not start from it yet.

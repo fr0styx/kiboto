@@ -74,6 +74,7 @@ def test_the_machine_says_how_it_stands(managed, client, auth_headers, monkeypat
         "ssh_passwords": None,  # not a machine from Kiboto's install image
         "bridge": {"on": False, "port": "", "name": "br0", "can": False},
         "system_disk": {"total_bytes": 100, "free_bytes": 40},
+        "network_name": {"address": "kiboto.local", "name": "kiboto", "free": True},
     }
 
 

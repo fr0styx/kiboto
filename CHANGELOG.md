@@ -26,6 +26,16 @@ Kiboto uses less memory, and the first page after a start opens faster.
 
 Kiboto OS starts Kiboto sooner after a restart, an update or going back: its code is prepared once per version.
 
+With two Kibotos at home, kiboto.local now belongs to the one that is named so. One that had to answer at kiboto-2.local because of the other gets its own name back once it is free, and still answers at kiboto-2.local.
+
+Kiboto OS: the first start after an install no longer waits at the boot menu (F4 or Esc still opens it).
+
+Kiboto OS: the boot menu names its entries in plain words, with version and day, and keeps older copies and recovery mode under "More".
+
+Kiboto OS: new pictures while the machine starts, sets itself up, restarts and turns off.
+
+Kiboto OS: the screen that unlocks an encrypted system disk names the keyboard layout, says when Caps Lock is on, and when a passphrase did not fit.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -56,11 +66,43 @@ On Kiboto OS the Settings menu lists CPU power mode, Remote shell, Start from be
 
 Buttons in Dynamic DNS, Security and Drive health that lead to a Settings page open the page that holds what they name.
 
+The first setup on Kiboto OS offers to make a storage pool from the empty drives, and asks for a shared folder only once there is a pool. Equal drives show the end of their serial number.
+
+On Kiboto OS the machine's own system disk is no longer offered as a free drive for a pool.
+
+A second Kiboto at home no longer takes kiboto.local from the first one: every name is asked for on the network before it is used, and one that another device has is given up.
+
+The first setup stays open after the new password is set; at times the sign-in page came up in front of it.
+
+Kiboto's own HTTPS certificate also covers the address it has while another device uses its name, such as kiboto-2.local.
+
+Making a storage pool starts on a layout the free drives can make: single for one drive, said to have no second copy, and with ZFS a mirror for two or three. Cancel and Make the pool stay in sight while the rest of the dialog scrolls.
+
+Kiboto OS: no black box over the boot menu on the way to the start screen, and fewer stripes on a virtual machine.
+
+Kiboto OS: a copy under "start from before an update" starts at once, without a ten-second stop on an error line.
+
+Kiboto OS: the machine's own screen names the right pages in Settings, and the first start says how long it takes.
+
+Kiboto OS: a start from a copy kept before an update shows the start screen and Kiboto's colours like every other start, and the notice about it fits its box.
+
+Kiboto OS: a start-up look whose update failed or was cut off is finished at the next start.
+
+Kiboto OS: setup and Storage offer the empty drives on machines with a SATA, NVMe or encrypted system disk too. The system disk was listed as a storage pool there and no drive was free. A drive with something mounted from it is never offered.
+
+Short bursts of work on the processor no longer send all fans to full speed or raise a red alert. Heat that stays near the processor's own limit still does, and at once when it comes within 5 °C of it.
+
+Kiboto OS: with a nearly empty UPS battery, or drives that stay too hot, the machine now switches off also while Debian's updates are being installed. Debian refused the power-off then, and the machine ran on. All services stop in order and Activity says why the update was cut off. The Restart and Shut down buttons still wait for updates.
+
+Kiboto also settles down when nobody uses it on processors that rest at 60 °C or more: what counts as hot now follows the processor's own limit. A rise in temperature is still noticed within two seconds.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
 
 "Restart now" stands beside every notice that needs a restart, in Settings › Updates and in Security.
+
+On Kiboto OS the name you give in the first setup is also the address: "Beach House" opens at beach-house.local. The page says so when another device already has that name.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere

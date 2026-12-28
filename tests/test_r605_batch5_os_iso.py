@@ -64,6 +64,29 @@ def test_boot_environments_cmdline_inheritance_and_promote(tmp_path, monkeypatch
     bad_grub.write_text('GRUB_CMDLINE_LINUX_DEFAULT="quiet; rm -rf /"\n', encoding="utf-8")
     assert be._kernel_cmdline(str(bad_grub)) == "quiet"
 
+    # the files in grub.d count too, as for the main system's entry: each adds to the one before
+    parts = tmp_path / "grub.d"
+    parts.mkdir()
+    (parts / "92-kiboto-iommu.cfg").write_text(
+        'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT amd_iommu=on"\n', encoding="utf-8"
+    )
+    (parts / "91-look.cfg").write_text(
+        'GRUB_TIMEOUT=5\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash vt.default_red=13,255"\n', encoding="utf-8"
+    )
+    (parts / "93-bad.cfg").write_text('GRUB_CMDLINE_LINUX_DEFAULT="$(reboot)"\n', encoding="utf-8")
+    (parts / "94-broken.cfg").write_bytes(b"\xff\xfe")
+    (parts / "95-other.txt").write_text('GRUB_CMDLINE_LINUX_DEFAULT="no"\n', encoding="utf-8")
+    assert be._kernel_cmdline(str(grub_default)) == "quiet splash vt.default_red=13,255 amd_iommu=on"
+    # Kiboto's own look: a copy starts with the splash and in the console's colours
+    look = Path(__file__).resolve().parent.parent / "packaging/brand/grub/kiboto-look.cfg"
+    (tmp_path / "own.d").mkdir()
+    (tmp_path / "own.d/91-kiboto-look.cfg").write_text(look.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(be, "GRUB_DEFAULT_FILE", str(tmp_path / "own"))
+    monkeypatch.setattr(be, "_kernel", lambda boot, root="": "6.12.1")
+    copy = {"name": "@kiboto-pre-x", "kind": "kiboto", "before": "2.1.6", "made_at": 1764471600.0}
+    entry = next(s for s in be.grub_script("/t", "u-1", [copy]).splitlines() if s.strip().startswith("linux "))
+    assert " quiet splash vt.default_red=13," in entry and "vt.default_blu=43," in entry
+
     # making a copy the main system is tested in tests/test_boot_promote.py
 
 

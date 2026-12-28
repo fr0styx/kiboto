@@ -1,0 +1,108 @@
+#!/bin/sh
+# Builds the image-based install image of Kiboto OS (prototype, docs/adr/0027-fast-os-install.md,
+# option 7), beside scripts/build_release_image.sh, which builds the release's and is not changed by it:
+#
+#   sh scripts/build_os_image.sh <kiboto image>@sha256:<digest> <out.iso>
+#
+# KIBOTO_OS_ROOT names the folder scripts/os_image_root.sh made for that image and its native bundle.
+# The install image is the release's own (Debian's netinst image, checked with Debian's CD key, with
+# Kiboto's menu, answers and scripts: the same files), plus:
+#   live/filesystem.squashfs   the finished system, which Debian's live-installer copies to the disk
+#   kiboto/brand.cpio.gz       Kiboto's part of the installer's initrd, with live-installer's package
+#                              from Debian's archive and the three steps of os-image/installer.sh
+#   live/filesystem.sums       the checksum of each of its files, to check the copy on the disk
+#   kiboto/install.sh          the release's, which finds Kiboto's files in the system already
+#   kiboto/NOTICE.txt          what is on this image, its licences and where the sources are
+# The offline folder keeps, of Debian's packages, those the finished system does not hold at that very
+# version: what one machine needs and another does not (its boot loader, encryption, RAID, microcode),
+# systemd-resolved, and whatever is newer than the system. It has Debian's own signed lists as before.
+# KIBOTO_NATIVE_BUNDLE and KIBOTO_NATIVE_BUNDLE_SHA256 name the bundle, as for the release's.
+# KIBOTO_OFFLINE_DIR's other files (the image's signature) go along; the bundle itself does not.
+# Needs what build_release_image.sh needs, and cpio.
+set -eu
+umask 022
+image=${1:-} out=${2:-}
+[ -n "$out" ] || { echo "usage: build_os_image.sh <image>@sha256:<digest> <out.iso>" >&2; exit 2; }
+case $out in /*) ;; *) out=$PWD/$out ;; esac
+here=$(cd "$(dirname "$0")/.." && pwd)
+die() { printf 'build_os_image.sh: %s\n' "$*" >&2; exit 1; }
+root=${KIBOTO_OS_ROOT:-}
+for f in filesystem.squashfs filesystem.sums filesystem.packages filesystem.built filesystem.record live-installer.udeb; do
+  [ -s "$root/$f" ] || die "KIBOTO_OS_ROOT ($root) has no $f: make it with scripts/os_image_root.sh"
+done
+for t in xorriso cpio gzip; do command -v "$t" >/dev/null 2>&1 || die "$t is missing"; done
+built() { sed -n "s/^$1=//p" "$root/filesystem.built"; }
+bundle=${KIBOTO_NATIVE_BUNDLE:-} sum=${KIBOTO_NATIVE_BUNDLE_SHA256:-}
+[ -n "$bundle" ] && [ -n "$sum" ] || die "name the native bundle (KIBOTO_NATIVE_BUNDLE, KIBOTO_NATIVE_BUNDLE_SHA256)"
+[ "$(built IMAGE)" = "$image" ] || die "the system in $root was built for $(built IMAGE), not for $image"
+[ "$(built BUNDLE_SHA256)" = "$sum" ] || die "the system in $root was built from another native bundle"
+printf '%s  %s\n' "$(built SHA256)" "$root/filesystem.squashfs" | sha256sum -c --status || die "$root/filesystem.squashfs is not the one that was built"
+printf '%s  %s\n' "$(built SUMS_SHA256)" "$root/filesystem.sums" | sha256sum -c --status || die "$root/filesystem.sums is not the one that was built"
+
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+offline=$work/offline
+mkdir -p "$offline"
+if [ -n "${KIBOTO_OFFLINE_DIR:-}" ] && [ -d "$KIBOTO_OFFLINE_DIR" ]; then
+  for f in "$KIBOTO_OFFLINE_DIR"/*; do
+    if [ -f "$f" ] && [ "${f##*/}" != "${bundle##*/}" ]; then cp "$f" "$offline/"; fi
+  done
+fi
+if [ "${KIBOTO_OFFLINE_POOL:-1}" != 0 ]; then
+  sh "$here/scripts/offline_pool.sh" "$offline"
+  # a package the system holds at this version is not needed on the stick (an epoch is not in a file's name)
+  sed 's/ [0-9]*:/ /; s/ /_/g; s/$/.deb/' "$root/filesystem.packages" | LC_ALL=C sort > "$work/held"
+  find "$offline/debian/pool" "$offline/debian-security/pool" -type f -name '*.deb' 2>/dev/null > "$work/debs"
+  left=0 kept=0
+  while IFS= read -r deb; do
+    if grep -qxF "${deb##*/}" "$work/held"; then rm -f "$deb"; left=$((left + 1)); else kept=$((kept + 1)); fi
+  done < "$work/debs"
+  echo "Debian's packages beside the finished system: $kept files ($left left out: the system holds them)"
+fi
+KIBOTO_OFFLINE_DIR=$offline KIBOTO_OFFLINE_POOL=0 sh "$here/scripts/build_release_image.sh" "$image" "$work/base.iso"
+
+xorriso -osirrox on -indev "$work/base.iso" -extract /kiboto/brand.cpio.gz "$work/brand.cpio.gz" \
+  -extract /kiboto/install.sh "$work/stamped.sh" -extract /kiboto/NOTICE.txt "$work/release-notice.txt" >/dev/null 2>&1
+sh "$here/scripts/os_image_installer.sh" "$work/stamped.sh" "$(built READY_SHA256)" > "$work/install.sh"
+# Debian's image is named as on the release's
+debian=$(sed -n "s/^This image is Debian's official installer image \(.*\), unchanged, with Kiboto's files\$/\1/p" "$work/release-notice.txt")
+version=$(sed -n 's/^  - the source images for Debian \([^:]*\): .*/\1/p' "$work/release-notice.txt")
+[ -n "$debian" ] && [ -n "$version" ] || die "NOTICE.txt changed: it no longer says which Debian image this is"
+sed -e "s|@DEBIAN_IMAGE@|$debian|g" -e "s|@DEBIAN_VERSION@|$version|g" -e "s|@SNAPSHOT@|$(built SNAPSHOT)|g" \
+  "$here/packaging/image/os-image/NOTICE.txt" > "$work/NOTICE.txt"
+gzip -dc "$work/brand.cpio.gz" 2>/dev/null | cpio -t --quiet 2>/dev/null | grep -q logo_debian.png || die "Kiboto's part of the installer's initrd is not on the install image"
+
+# the kernel unpacks one archive after the other: Kiboto's look, then these steps
+# (everything under usr/: /lib is a link to it there, and a folder of that name would take its place)
+rd=$work/rd
+mkdir -p "$rd/usr/lib/kiboto" "$rd/usr/lib/debian-installer-startup.d" "$rd/usr/lib/live-installer"
+cp "$here/packaging/image/os-image/installer.sh" "$rd/usr/lib/kiboto/os-image.sh"
+cp "$root/live-installer.udeb" "$rd/usr/lib/kiboto/live-installer.udeb"
+built SHA256 > "$rd/usr/lib/kiboto/filesystem.sha256"
+built SUMS_SHA256 > "$rd/usr/lib/kiboto/filesystem.sums.sha256"
+printf '#!/bin/sh\nexec sh /usr/lib/kiboto/os-image.sh start\n' > "$rd/usr/lib/debian-installer-startup.d/S95kiboto-os-image"
+# before partitioning, ahead of partman's own steps: the system is checked before a disk is touched
+mkdir -p "$rd/usr/lib/partman/init.d"
+cp "$here/packaging/image/os-image/refused.sh" "$rd/usr/lib/partman/init.d/00kiboto-copy"
+cp "$here/packaging/image/os-image/refused.templates" "$rd/usr/lib/kiboto/os-image.templates"
+# live-installer reads every file of this folder, in the order of their names, before it copies: this one
+# is the last. An exit in it stops the installer
+cp "$here/packaging/image/os-image/copy.sh" "$rd/usr/lib/live-installer/zz-kiboto"
+chmod 755 "$rd/usr/lib/debian-installer-startup.d/S95kiboto-os-image" "$rd/usr/lib/partman/init.d/00kiboto-copy"
+# partman passes over a step it cannot run: without this one a changed system would only be found later
+[ -x "$rd/usr/lib/partman/init.d/00kiboto-copy" ] || die "the check before partitioning cannot run"
+[ "$(ls -A "$rd")" = usr ] || die "the installer steps must lie under usr/"
+(cd "$rd" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet) | gzip -9n >> "$work/brand.cpio.gz"
+
+rm -f "$out"
+xorriso -indev "$work/base.iso" -outdev "$out" \
+  -map "$root/filesystem.squashfs" /live/filesystem.squashfs \
+  -map "$root/filesystem.sums" /live/filesystem.sums \
+  -map "$work/brand.cpio.gz" /kiboto/brand.cpio.gz \
+  -map "$work/NOTICE.txt" /kiboto/NOTICE.txt \
+  -map "$work/install.sh" /kiboto/install.sh \
+  -map "$root/filesystem.record" /kiboto/system.record \
+  -boot_image any replay >/dev/null 2>&1
+mb() { du -sm "$1" | cut -f1; }
+echo "size: install image $(mb "$out") MB, the finished system $(mb "$root/filesystem.squashfs") MB, offline folder $(mb "$offline") MB"
+echo "built $out: Debian as of $(built SNAPSHOT)"

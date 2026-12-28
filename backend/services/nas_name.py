@@ -19,11 +19,12 @@ import re
 import socket
 import sys
 import threading
+import time
 from typing import Any
 
 from backend import legacy_names, product, runtime
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, locked_json, read_json
 
 DEFAULT_NAME = "kiboto"
 DEFAULT_LABEL = "Kiboto"  # how Finder lists the NAS when it has the default name
@@ -55,46 +56,144 @@ def config() -> dict[str, Any]:
     previous = [
         p for p in data.get("previous", []) if isinstance(p, str) and valid(p) and p != legacy_names.OLD_NAS_NAME
     ]
+    numbered = str(data.get("numbered") or "")
     return {
         # a guest stays silent until asked; a machine set up for Kiboto is found by name from the start
         "enabled": bool(data.get("enabled", runtime.managed_host())),
         "name": name if valid(name) else DEFAULT_NAME,
         "previous": previous,
+        "numbered": numbered if _is_numbered(numbered, name) else "",
         # a first NAS whose second one took over keeps its setting, and is silent until taken back
         "held": bool(data.get("held", False)),
     }
 
 
+def _is_numbered(n: str, name: str) -> bool:
+    """name-2 to name-9: what the responder answers to while another device has the name."""
+    return valid(n) and n[-2:-1] == "-" and n[-1] in "23456789" and n[:-2] == name[:61]
+
+
+def never_named(cfg: dict[str, Any] | None = None) -> bool:
+    """Kiboto OS still has the network name it was installed with, so the first setup may give it one:
+    no name was chosen (here or with KIBOTO_NAS_NAME) and none was left behind."""
+    cfg = cfg or config()
+    return runtime.managed_host() and cfg["name"] == DEFAULT_NAME and not cfg["previous"] and not cfg["held"]
+
+
 def answering_names(cfg: dict[str, Any]) -> list[str]:
-    """The name first, then the names it had before (the family's and the product's)."""
+    """The name first, then the names it had before (the family's and the product's), and the name-2 it
+    last had to take: that is the address somebody may have kept."""
     out: list[str] = []
-    for n in [cfg["name"], *cfg.get("previous", []), *PREVIOUS_NAMES]:
+    for n in [cfg["name"], *cfg.get("previous", []), *PREVIOUS_NAMES, cfg.get("numbered") or ""]:
         if valid(n) and n not in out:
             out.append(n)
     return out
+
+
+_ANSWERS = re.compile(r"answers=(\S*) taken=(\S*) asking=(\S*)")
+
+
+def answers() -> dict[str, list[str]] | None:
+    """What the responder really answers to: {answers, taken, asking}, its own name first. A name another
+    device has is "taken"; one it still asks about, "asking". None while it has not said (it is starting)."""
+    if runtime.managed_host():
+        said = _unit("show", UNIT, "--property", "StatusText", "--value")[1]
+    else:
+        said = _log()
+    found = _ANSWERS.findall(said)
+    if not found:
+        return None
+    lists = [[n for n in part.split(",") if valid(n)] for part in found[-1]]
+    return dict(zip(("answers", "taken", "asking"), lists, strict=True)) if lists[0] else None
+
+
+def _log() -> str:
+    """What the responder wrote last."""
+    if runtime.managed_host():
+        return _run(["journalctl", "--unit", UNIT, "--lines", "200", "--output", "cat", "--no-pager"])[1]
+    from backend import docker_client
+
+    try:
+        code, raw = docker_client.raw_request("GET", f"/containers/{CONTAINER}/logs?stdout=1&tail=50")
+    except (OSError, RuntimeError, docker_client.DockerError):
+        return ""  # no Docker, or no such container
+    return raw.decode("utf-8", "replace") if code == 200 and isinstance(raw, bytes) else ""
+
+
+# "[mdns] kiboto-2.local, attic.local -> 192.0.2.10, web on port 80": all that one of up to 2.1.6 says of its name
+_STARTED = re.compile(r"\[mdns\] ([a-z0-9-]+)\.local\b[^\n]* -> [\d.]+, web on port")
+
+
+def _numbered(name: str) -> str:
+    """The name-2 the responder that runs now has, or had before it got its own name back; "" for none."""
+    said = answers()
+    names = said["answers"] if said else _STARTED.findall(_log())[-1:]
+    return next((n for n in names if _is_numbered(n, name)), "")
+
+
+def _remember(cfg: dict[str, Any], numbered: str) -> None:
+    """Keeps a name-2 it really had: it goes on answering when the name itself is free again."""
+    if not numbered or numbered == cfg["numbered"]:
+        return
+    with _lock, locked_json(STATE_FILE):
+        data = read_json(STATE_FILE, {})
+        data = data if isinstance(data, dict) else {}
+        if config()["name"] == cfg["name"]:  # not renamed meanwhile
+            atomic_write_json(STATE_FILE, {**data, "numbered": numbered})
+
+
+def real_names() -> list[str]:
+    """Every name it answers to or may answer to again, a name-2 it has now included (for the certificate:
+    one it had once stays on it, so names that come and go never make a new one)."""
+    cfg = config()
+    if cfg["enabled"] and not cfg["held"]:
+        _remember(cfg, _numbered(cfg["name"]))
+    return answering_names(config())
+
+
+SETTLE_SECS = 8.0
+
+
+def _settled(st: dict[str, Any]) -> dict[str, Any]:
+    """After a change: how it stands once the responder has asked the network about each of its names, a
+    few seconds after it started."""
+    end = time.monotonic() + SETTLE_SECS
+    while st.get("running") and not st.get("checked") and time.monotonic() < end:
+        time.sleep(0.3)
+        st = status(running=True, port=_port_of(st["url"]))
+    return st
+
+
+def _port_of(url: str) -> int:
+    port = url.rsplit(":", 1)[-1]
+    return int(port) if port.isdigit() else 80
 
 
 def label(name: str) -> str:
     return DEFAULT_LABEL if name == DEFAULT_NAME else name
 
 
-def save(enabled: bool | None = None, name: str | None = None) -> dict[str, Any]:
-    """Changes the setting; a new name keeps the old one answering. Raises ValueError for a bad name."""
+def save(enabled: bool | None = None, name: str | None = None, first: bool = False) -> dict[str, Any]:
+    """Changes the setting; a new name keeps the old one answering. Raises ValueError for a bad name.
+    first: the name comes from the first setup, which never changes one that was chosen already."""
     with _lock:
         cfg = config()
+        if first and not never_named(cfg):
+            name = None
         if name is not None:
             name = name.strip().lower().removesuffix(".local")
             if not valid(name):
                 raise ValueError("Use letters, digits and dashes (up to 63), not starting or ending with a dash.")
             if name != cfg["name"]:
-                cfg["previous"] = [cfg["name"], *[p for p in cfg["previous"] if p not in (cfg["name"], name)]][
-                    :KEEP_OLD
-                ]
+                # where another device had its name it answered to name-2: that is what bookmarks hold
+                real = (answers() or {}).get("answers", [])[:1] if cfg["enabled"] else []
+                before = dict.fromkeys([*real, cfg["name"], *cfg["previous"]])
+                cfg["previous"] = [p for p in before if p != name][:KEEP_OLD]
                 cfg["name"] = name
         if enabled is not None:
             cfg["enabled"] = bool(enabled)
         atomic_write_json(STATE_FILE, cfg)
-    return ensure()
+    return _settled(ensure())
 
 
 def hold(on: bool) -> dict[str, Any]:
@@ -113,6 +212,8 @@ def give_up(name: str, back_to: str, enabled: bool) -> dict[str, Any]:
     with _lock:
         cfg = config()
         cfg["previous"] = [p for p in cfg["previous"] if p not in (name, back_to)]
+        if _is_numbered(cfg["numbered"], name):
+            cfg["numbered"] = ""
         if cfg["name"] == name:
             cfg["name"] = back_to if valid(back_to) else DEFAULT_NAME
             cfg["enabled"] = bool(enabled)
@@ -215,7 +316,9 @@ def desired(me: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
         "Healthcheck": {"Test": ["NONE"]},  # the image's own check asks the web app, which isn't here
         "HostConfig": {"NetworkMode": "host", "RestartPolicy": {"Name": "unless-stopped"}, "ReadonlyRootfs": True},
     }
-    fingerprint = hashlib.sha256(json.dumps(want, sort_keys=True).encode()).hexdigest()[:16]
+    # the image itself, not only its tag: "latest" is another image after an update
+    made_of = [want, me.get("Image") or ""]
+    fingerprint = hashlib.sha256(json.dumps(made_of, sort_keys=True).encode()).hexdigest()[:16]
     want["Labels"] = {"app": CONTAINER, "managed-by": product.CONTAINER, "kiboto.config": fingerprint}
     return want
 
@@ -229,6 +332,29 @@ def refresh() -> None:
 def _remove() -> None:
     _docker("POST", f"/containers/{CONTAINER}/stop?t=3")  # it says goodbye, so devices drop the name at once
     _docker("DELETE", f"/containers/{CONTAINER}?force=true")
+
+
+NEXT = CONTAINER + "-next"
+
+
+def _replace(want: dict[str, Any], exists: bool) -> tuple[bool, str]:
+    """(running, error). The new container is made before the old one goes, so the name is away only while
+    the new one starts, and the old one goes on when there can be no new one."""
+    _docker("DELETE", f"/containers/{NEXT}?force=true")  # one left by a start that was cut off
+    # the host's network: the person said yes when turning it on (Docker guard, ELEVATED)
+    created, resp = _docker("POST", f"/containers/create?name={NEXT if exists else CONTAINER}", want, ELEVATED)
+    if created not in (200, 201):
+        logger.warning("[NasName] Could not create %s: %s %s", CONTAINER, created, resp)
+        return False, "The name service could not be started."
+    if exists:
+        _remove()
+        renamed, resp = _docker("POST", f"/containers/{NEXT}/rename?name={CONTAINER}")
+        if renamed not in (200, 204):
+            logger.warning("[NasName] Could not rename %s: %s %s", NEXT, renamed, resp)
+            _docker("DELETE", f"/containers/{NEXT}?force=true")
+            return _replace(want, exists=False)
+    started, _ = _docker("POST", f"/containers/{CONTAINER}/start")
+    return started in (200, 204, 304), ""
 
 
 def _remove_old_container() -> None:
@@ -248,10 +374,14 @@ def _own_port() -> int:
     return int(settings.current("port") or 8082)
 
 
-def _unit(*args: str) -> tuple[int, str]:
+def _run(cmd: list[str]) -> tuple[int, str]:
     from backend.services.host_basics import run
 
-    return run(["systemctl", *args])
+    return run(cmd)
+
+
+def _unit(*args: str) -> tuple[int, str]:
+    return _run(["systemctl", *args])
 
 
 def _unit_running() -> bool:
@@ -283,6 +413,8 @@ SERVICE_LIMITS = (
     "RestartSec=5",
     # the responder ends with ADDRESS_CHANGED (3) to start again on a new address: not a failure
     "SuccessExitStatus=3",
+    # it says here which names are its own (answers()): "systemctl show -p StatusText"
+    "NotifyAccess=main",
     "DynamicUser=yes",
     "ProtectSystem=strict",
     "ProtectHome=yes",
@@ -305,6 +437,8 @@ def _ensure_service(cfg: dict[str, Any]) -> dict[str, Any]:
             _unit("stop", UNIT)
             logger.info("[NasName] %s; %s stopped", "Held back" if cfg["held"] else "Turned off", UNIT)
         return status(cfg, running=False, port=port)
+    if running:  # what it had to answer to goes on answering, also from before an update
+        cfg["numbered"] = _numbered(cfg["name"]) or cfg["numbered"]
     cmd = service_command(cfg)
     described = cmd[cmd.index("--description") + 1]
     if running and _unit("show", UNIT, "-p", "Description", "--value")[1] == described:
@@ -319,11 +453,12 @@ def _ensure_service(cfg: dict[str, Any]) -> dict[str, Any]:
     return status(cfg, running=True, port=port)
 
 
-def _ensure_managed() -> dict[str, Any]:
-    """The service on a machine Kiboto runs, from the setting as saved (in the door, read there)."""
+def ensure_here() -> dict[str, Any]:
+    """The service on a machine Kiboto runs, from the setting as saved (in the door, read there). The door
+    changes no setting: `numbered` goes back with the answer, to be saved by who asked."""
     cfg = config()
     with _lock:
-        return _ensure_service(cfg)
+        return {**_ensure_service(cfg), "numbered": cfg["numbered"]}
 
 
 def ensure() -> dict[str, Any]:
@@ -332,8 +467,13 @@ def ensure() -> dict[str, Any]:
     if runtime.managed_host():  # systemd-run and the host name are root's: the host door (ADR 0006)
         from backend import door
 
-        return door.via("names.ensure", _ensure_managed)
+        st = door.via("names.ensure", ensure_here)
+        _remember(config(), str(st.pop("numbered", "") or ""))
+        return st
     cfg = config()
+    if cfg["enabled"] and not cfg["held"]:
+        _remember(cfg, _numbered(cfg["name"]))
+        cfg = config()
     with _lock:
         _remove_old_container()
         code, info = _docker("GET", f"/containers/{CONTAINER}/json")
@@ -347,6 +487,7 @@ def ensure() -> dict[str, Any]:
         if not me:
             return status(cfg, running=False, error=NO_DOCKER)
         want = desired(me, cfg)
+        running = False
         if exists:
             same = (info.get("Config") or {}).get("Labels", {}).get("kiboto.config") == want["Labels"]["kiboto.config"]
             running = bool((info.get("State") or {}).get("Running"))
@@ -355,15 +496,11 @@ def ensure() -> dict[str, Any]:
             if same:
                 start, _ = _docker("POST", f"/containers/{CONTAINER}/start")
                 return status(cfg, running=start in (200, 204, 304), port=web_port(me))
-            _remove()
-        # the host's network: the person said yes when turning it on (Docker guard, ELEVATED)
-        created, resp = _docker("POST", f"/containers/create?name={CONTAINER}", want, ELEVATED)
-        if created not in (200, 201):
-            logger.warning("[NasName] Could not create %s: %s %s", CONTAINER, created, resp)
-            return status(cfg, running=False, error="The name service could not be started.")
-        started, _ = _docker("POST", f"/containers/{CONTAINER}/start")
+        started, error = _replace(want, exists)
+        if error:  # the one from before still answers, if there was one
+            return status(cfg, running=running, error=error)
         logger.info("[NasName] %s answers for %s", CONTAINER, ", ".join(f"{n}.local" for n in answering_names(cfg)))
-        return status(cfg, running=started in (200, 204, 304), port=web_port(me))
+        return status(cfg, running=started, port=web_port(me))
 
 
 def status(
@@ -380,14 +517,24 @@ def status(
             error = error or NO_DOCKER
     if port is None:
         port = web_port(_self())
-    host = f"{cfg['name']}.local"
+    said = answers() if running else None
+    names = said["answers"] if said else answering_names(cfg)
+    older = answering_names(cfg)[1:]
+    host = f"{names[0]}.local"
     from backend.tls_names import scheme
 
     return {
         "enabled": cfg["enabled"],
         "name": cfg["name"],
         "held": cfg["held"],
-        "also_answers": answering_names(cfg)[1:],
+        # what it really answers to: an older name another device has by now is that device's
+        "also_answers": [n for n in older if n in names[1:]],
+        "taken": [
+            n
+            for n in [cfg["name"], *older]
+            if said and n not in names and n not in said["asking"] and n != cfg.get("numbered")
+        ],
+        "checked": bool(said) and not [n for n in older if n in said["asking"]],
         "windows": serves_windows(),  # Windows PCs list it under Network too
         "running": running,
         "address": host,
