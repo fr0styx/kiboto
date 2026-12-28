@@ -2779,7 +2779,7 @@ function renderHardwareTab() {
         )}
       </div>
 
-      ${ascan.last_error ? html`<div class="sechub-error">${ascan.last_error}</div>` : ''}
+      ${ascan.last_error ? html`<div class="sechub-error">${ascan.last_error_id ? t(ascan.last_error_id, ascan.last_error, ascan.last_error_params) : ascan.last_error}</div>` : ''}
 
       <div class="sechub-kv-grid">
         <div class="sechub-kv">

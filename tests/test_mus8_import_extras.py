@@ -643,6 +643,28 @@ def test_a_cover_never_asks_musicbrainz_the_albums_question_again(monkeypatch):
     assert {c.url.host for c in calls} == {"musicbrainz.org"}
 
 
+@pytest.mark.parametrize("cover_first", [False, True], ids=["notes-first", "cover-first"])
+def test_a_failed_album_question_is_not_asked_again_for_the_other_one(monkeypatch, cover_first):
+    calls, answer = [], [httpx.Response(503, headers={"Retry-After": "0"})]
+
+    def busy(request):
+        calls.append(request)
+        return answer[0]
+
+    monkeypatch.setattr(music_extras, "TRANSPORT", httpx.MockTransport(busy))
+    monkeypatch.setattr(music_extras, "_UNTIL", {"at": 0.0})
+    both = [music_extras.album_info, music_extras.album_art]
+    for look in reversed(both) if cover_first else both:
+        assert look("Ana Moss", "Harbour") is None
+    assert [c.url.host for c in calls] == ["musicbrainz.org"]
+    # later, when it may be asked again, one question serves both
+    monkeypatch.setattr(music_extras, "FAILED_S", 0.0)
+    answer[0] = httpx.Response(200, json={"release-groups": []})
+    for look in both:
+        assert look("Ana Moss", "Harbour") is None
+    assert len(calls) == 2
+
+
 def test_musicbrainz_asking_to_wait_is_respected(monkeypatch):
     calls = []
     answers = [httpx.Response(503, headers={"Retry-After": "120"}), httpx.Response(200, json={"artists": []})]

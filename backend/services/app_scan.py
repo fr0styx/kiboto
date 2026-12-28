@@ -30,6 +30,7 @@ from backend import docker_client
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, locked_json, read_json, read_json_cached
 from backend.services import app_scan_trivy as trivy
+from backend.services.way_back_names import is_kept_copy
 
 CONFIG_FILE = os.path.join(DATA_DIR, "app_scan.json")
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
@@ -62,6 +63,8 @@ def config() -> dict[str, Any]:
         "db_built_at": float(data.get("db_built_at") or 0),
         "db_tried_at": float(data.get("db_tried_at") or 0),
         "last_error": str(data.get("last_error") or ""),
+        "last_error_id": str(data.get("last_error_id") or ""),
+        "last_error_params": dict(data.get("last_error_params") or {}),
     }
 
 
@@ -230,7 +233,8 @@ def verdict(
 
 
 def apps_by_image(force: bool = False) -> dict[str, dict[str, Any]]:
-    """{image_id: {"names": [...], "image": ref}} for every container but the scanner's own (cached)."""
+    """{image_id: {"names": [...], "image": ref}} for every container (cached), but the scanner's own and
+    the old copies updates kept as the way back: those don't run and are never an app of their own."""
     now = time.time()
     if not force and now - _APPS["at"] < APPS_TTL:
         return _APPS["apps"]
@@ -243,8 +247,11 @@ def apps_by_image(force: bool = False) -> dict[str, dict[str, Any]]:
         image_id = str(c.get("ImageID") or "")
         if (c.get("Labels") or {}).get("app") == trivy.NAME or not image_id.startswith("sha256:"):
             continue
+        name = ((c.get("Names") or [""])[0]).lstrip("/")
+        if is_kept_copy(name):
+            continue
         entry = out.setdefault(image_id, {"names": [], "image": str(c.get("Image") or "")})
-        entry["names"].append(((c.get("Names") or [""])[0]).lstrip("/"))
+        entry["names"].append(name)
     _APPS.update(at=now, apps=out)
     return out
 
@@ -337,15 +344,20 @@ def prune(apps: dict[str, dict[str, Any]]) -> None:
     _BADGES["at"] = 0.0
 
 
+def _error_words(e: Exception | None, prefix: str = "last_") -> dict[str, Any]:
+    """How the reader's language says an error, where Kiboto has words for it."""
+    return {f"{prefix}error_id": getattr(e, "error_id", ""), f"{prefix}error_params": getattr(e, "error_params", {})}
+
+
 def _update_db() -> None:
     cfg = _store(db_tried_at=time.time())
     try:
         trivy.ensure_image()
         trivy.update_db(cfg["java"])
     except (trivy.TrivyError, docker_client.DockerError) as e:
-        _store(last_error=str(e)[:300])
+        _store(last_error=str(e)[:300], **_error_words(e))
         raise
-    _store(db_updated_at=time.time(), db_built_at=trivy.db_built_at(), last_error="")
+    _store(db_updated_at=time.time(), db_built_at=trivy.db_built_at(), last_error="", **_error_words(None))
 
 
 def work(images: str, progress: Callable[[float, str], None]) -> None:
@@ -379,7 +391,7 @@ def start(images: str, owner: str | None = None) -> str | None:
             job_manager.finish(job.id, "done")
         except (trivy.TrivyError, OSError, docker_client.DockerError) as e:
             logger.warning("[AppScan] scan job stopped: %s", e)
-            job_manager.finish(job.id, "error", error=str(e)[:300])
+            job_manager.finish(job.id, "error", error=str(e)[:300], **_error_words(e, ""))
         finally:
             _STATE["job"] = None
             _RUN.release()
@@ -418,9 +430,24 @@ def asleep() -> bool:
     return path_asleep(trivy.DIR)
 
 
+def _sweep() -> None:
+    """Once after Kiboto starts, also with the scan off: clears what a run cut off by the restart or a
+    power cut left behind. Tried again each minute until the drive is awake and Docker answers."""
+    if _STATE.get("swept") or not os.path.isdir(trivy.DIR) or asleep() or not _RUN.acquire(blocking=False):
+        return
+    try:
+        trivy.clear_leftovers()
+        _STATE["swept"] = True
+    except (trivy.TrivyError, OSError, docker_client.DockerError) as e:
+        logger.debug("[AppScan] leftovers not cleared yet: %s", e)
+    finally:
+        _RUN.release()
+
+
 def tick(now: float, spawn: Callable[..., Any] | None = None) -> None:
     """The scheduler's minute: new images under apps, and the daily update once it is owed. Nothing
     runs while the drive under the data folder sleeps; what is owed runs when it is awake."""
+    _sweep()
     cfg = config()
     if not cfg["on"] or _RUN.locked():
         return

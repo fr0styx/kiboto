@@ -364,6 +364,9 @@ const _pickers = new Map();
 let _splitMenuOpen = false;
 let _lastDividerKey = '';
 let _lastSwitchKey = '';
+let _lastNarrow = '';
+/** @type {ResizeObserver | null} */
+let _sizeObserver = null;
 let _drag = null;
 
 // Sidebar search & Fuzzy Jump Palette (Ctrl/Cmd+K)
@@ -397,6 +400,30 @@ KibotoEventBus.on?.('session:user', (user) => {
 
 function isPhone() {
   return document.body.classList.contains('mobile-mode') || document.body.classList.contains('phone-shell');
+}
+
+/** The window has its narrow layout, one column without the targets beside it (the widths in terminal-lazy.css). */
+function isNarrow() {
+  const width = document.getElementById(WIN_ID)?.clientWidth || 0;
+  return window.innerWidth <= 768 || (width > 0 && width <= 720);
+}
+
+/** A split tab shows one pane at a time, chosen with the buttons above it: always on a phone, and in a narrow
+ *  window when panes would sit side by side. Panes only above each other still have the window's whole width. */
+function onePaneAtATime(group) {
+  return isPhone() || (isNarrow() && panes.hasSideBySide(group?.tree));
+}
+
+/** The window became narrow or wide again, or the page a phone's: the panes and the toolbar follow. */
+function syncNarrow() {
+  if (!document.getElementById(WIN_ID)?.clientWidth) return; // minimized: nothing to see
+  const now = `${isPhone()}|${isNarrow()}`;
+  if (now === _lastNarrow) return;
+  _lastNarrow = now;
+  renderToolbar();
+  renderSessions();
+  applyPaneLayout();
+  refitActivePanes();
 }
 
 /** The strip tab a pane (a session or a new pane) is in. */
@@ -709,6 +736,9 @@ export function closeTerminalApp() {
   _stopTouchScroll = null;
   _themeObserver?.disconnect();
   _themeObserver = null;
+  _sizeObserver?.disconnect();
+  _sizeObserver = null;
+  _lastNarrow = '';
   if (!win) return;
   hideWindow(win, 'close');
   win.remove();
@@ -792,8 +822,13 @@ function ensureWindow() {
   if (typeof MutationObserver !== 'undefined' && document.body) {
     _themeObserver = new MutationObserver(() => {
       if (_prefs.themeMode === 'match-app') applyThemeToTabs();
+      syncNarrow();
     });
     _themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    _sizeObserver = new ResizeObserver(syncNarrow);
+    _sizeObserver.observe(win);
   }
   /** @type {any} */ (win).pageBack = () => {
     if (_paletteOpen) {
@@ -917,8 +952,21 @@ function setPhoneView(view) {
   if (win) win.dataset.phoneView = _phoneView;
 }
 
-/** A pane (a session, or a new pane choosing what to open) takes the focus; its strip tab shows. */
-function setActiveTab(tabId) {
+/** Draws everything once the press that is held now has ended, and its click has landed. */
+function renderAfterPress() {
+  const ends = ['pointerup', 'pointercancel', 'contextmenu', 'blur'];
+  const end = (e) => {
+    if (e.type === 'blur' && e.target !== window) return; // the focus moving inside the page
+    for (const name of ends) window.removeEventListener(name, end, true);
+    setTimeout(renderChrome, e.pointerType === 'touch' ? 300 : 0); // a finger's click comes a moment after it lifts
+  };
+  for (const name of ends) window.addEventListener(name, end, true);
+}
+
+/** A pane (a session, or a new pane choosing what to open) takes the focus; its strip tab shows. `pressed`: by a
+ *  press inside the pane that is still held. The toolbar can need another row for the pane's own buttons, which
+ *  would move the pane away from under the pointer, so only the pane's frame changes until the press ends. */
+function setActiveTab(tabId, { pressed = false } = {}) {
   if (!tabId) return;
   const prev = activeTab();
   if (prev && prev.id !== tabId) {
@@ -939,7 +987,12 @@ function setActiveTab(tabId) {
     _pendingPaste = null;
   }
   sendTabFocus(activeTab());
-  renderChrome();
+  if (pressed) {
+    applyPaneLayout();
+    renderAfterPress();
+  } else {
+    renderChrome();
+  }
   syncPhoneHeader();
   if (_searchOpen) {
     if (_searchQuery) runSearch(0);
@@ -1492,6 +1545,7 @@ function handleSessionFrame(tab, frame) {
     tab.gotSession = true;
     if (frame.name) tab.label = String(frame.name).slice(0, MAX_TAB_LABEL_LEN);
     renderTabs();
+    renderToolbar(); // "End session" comes with the session, not with the next press
     renderStatusBar();
   } else if (frame.type === 'replay') {
     tab.view?.clear?.(); // what the session printed comes again, whole
@@ -2312,22 +2366,22 @@ function lightOs(m) {
   return [DISTRO_NAMES[m.distro] || m.distro || '', m.release].filter(Boolean).join(' ');
 }
 
-/** Shows the focused tab's panes where its layout puts them (one at a time on a phone), their heads, the
- *  dividers between them, the new panes' lists and the phone's pane switcher. */
+/** Shows the focused tab's panes where its layout puts them (or one at a time), their heads, the dividers between
+ *  them, the new panes' lists and the pane switcher. */
 function applyPaneLayout() {
   const stage = document.getElementById('tm-stage');
   if (!stage) return;
   const gid = activeGroupId();
   const group = _groups.get(gid);
   const leaves = group ? panes.leafIds(group.tree) : [];
-  const phone = isPhone();
-  const split = !phone && leaves.length > 1;
+  const onlyOne = onePaneAtATime(group);
+  const split = !onlyOne && leaves.length > 1;
   stage.classList.toggle('is-split', split);
   const places = split && group ? panes.layoutBoxes(group.tree) : null;
-  const shownOnPhone = leaves.includes(_activeId) ? _activeId : leaves[0] || '';
+  const shownAlone = leaves.includes(_activeId) ? _activeId : leaves[0] || '';
   for (const box of /** @type {NodeListOf<HTMLElement>} */ (stage.querySelectorAll('[data-tm-box]'))) {
     const id = box.dataset.tmBox || '';
-    const shown = leaves.includes(id) && (split || leaves.length === 1 || id === shownOnPhone);
+    const shown = leaves.includes(id) && (split || leaves.length === 1 || id === shownAlone);
     box.hidden = !shown;
     box.classList.toggle('is-focused', split && id === _activeId);
     const place = places?.panes[id];
@@ -2369,7 +2423,7 @@ function applyPaneLayout() {
     }
   }
   renderDividers(stage, split && places ? places.dividers : []);
-  renderPaneSwitch(phone && leaves.length > 1 ? leaves : [], shownOnPhone);
+  renderPaneSwitch(onlyOne && leaves.length > 1 ? leaves : [], shownAlone);
 }
 
 /** The dividers between the focused tab's panes: dragged, or moved with the arrow keys. */
@@ -2402,7 +2456,7 @@ function renderDividers(stage, dividers) {
   }
 }
 
-/** On a phone a split tab shows one pane at a time: these buttons choose which. */
+/** While a split tab shows one pane at a time, these buttons choose which. */
 function renderPaneSwitch(leaves, current) {
   const el = document.getElementById('tm-pane-switch');
   if (!el) return;
@@ -2501,9 +2555,13 @@ function wireDividerDrag(stage) {
     const box = /** @type {HTMLElement | null} */ (target?.closest?.('[data-tm-box]'));
     const leaf = box?.dataset.tmBox || '';
     if (leaf && !target?.closest?.('[data-tm-pane-close]')) {
-      if (leaf !== _activeId) setActiveTab(leaf);
+      if (leaf !== _activeId) setActiveTab(leaf, { pressed: true });
       else sendTabFocus(activeTab());
     }
+  });
+  stage.addEventListener('mousedown', (e) => {
+    // a pane's × closes its pane without giving it the focus first
+    if (/** @type {HTMLElement | null} */ (e.target)?.closest?.('[data-tm-pane-close]')) e.preventDefault();
   });
   stage.addEventListener('pointermove', (e) => {
     if (!_drag) return;

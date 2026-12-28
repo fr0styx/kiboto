@@ -3,6 +3,7 @@
 import json
 import socket
 import struct
+import threading
 
 import pytest
 
@@ -723,7 +724,11 @@ def test_the_responder_starts_the_windows_answerer_when_asked_and_stops_it(monke
     monkeypatch.setattr(m.signal, "signal", lambda sig, fn: handlers.__setitem__(sig, fn))
     monkeypatch.setattr(m, "smb_open", lambda ip: True)
     args = ["--names", "familynas", "--ip", "192.168.1.10", "--windows", "--workgroup", "HOME", "--device", "box-1"]
-    assert m.main(args) == 0 and started == [("familynas", "192.168.1.10", "HOME", "box-1", 80)]
+    assert m.main(args) == 0
+    for t in threading.enumerate():
+        if t.name == "windows-listing":  # it starts beside the answering: wait until it is there
+            t.join(10)
+    assert started == [("familynas", "192.168.1.10", "HOME", "box-1", 80)]
     with pytest.raises(SystemExit):
         handlers[m.signal.SIGTERM]()
     assert stopped == [1]
