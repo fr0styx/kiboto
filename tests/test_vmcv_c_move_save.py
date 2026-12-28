@@ -608,7 +608,7 @@ def test_qemu_reaches_disks_made_at_a_chosen_place(own_files, monkeypatch):
     vm_store.make_primary_disk({"id": "vm-n", "disk_size_gb": 1}, disk, "qemu-img", qemu_img)
     assert os.stat(disk).st_mode & 0o777 == 0o664 and os.stat(place).st_mode & 0o777 == 0o775
     for path, attr, perm in ((disk, owned.ACL_XATTR, 6), (str(place), owned.ACL_DEFAULT_XATTR, 7)):
-        raw = xattrs[(path, attr)]
+        raw = xattrs[(path + vm_store.PART if path == disk else path, attr)]  # made under that name, then renamed
         got = {tag: p for tag, p, _who in (struct.unpack_from("<HHI", raw, 4 + 8 * i) for i in range(5))}
         assert got[0x04] == perm and got[0x10] & perm == perm, (path, attr, got)
     vm_store.let_qemu_in(str(place / "gone"))  # nothing there: nothing to do
@@ -619,6 +619,15 @@ def test_qemu_reaches_disks_made_at_a_chosen_place(own_files, monkeypatch):
     os.chmod(own, 0o755)
     vm_store.make_primary_disk({"id": "vm-o"}, str(own / "disk.qcow2"), "qemu-img", qemu_img)
     assert os.stat(own).st_mode & 0o777 == 0o755  # the machine's own folder: as always
+
+
+def test_a_half_made_disk_goes_with_its_machine(own_files, monkeypatch):
+    monkeypatch.setattr(vm_store, "_vm_disk_roots", lambda: [os.path.realpath(own_files)])
+    place = own_files / "pool-b" / "vms" / "vm-h"
+    place.mkdir(parents=True)
+    (place / "disk.qcow2.part").write_bytes(b"half")
+    vm_move.drop_after_delete({"id": "vm-h", "disk_path": str(place / "disk.qcow2")}, [])
+    assert not place.exists()
 
 
 def _no():

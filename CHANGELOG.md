@@ -106,6 +106,8 @@ The app weakness scan no longer lists the old copy an update keeps as an app wit
 
 Music: when MusicBrainz can't answer about an album, its cover no longer asks the same question again right away.
 
+Virtual machines: if the power goes while a machine's first start is still copying its disk image, the next start makes the disk again instead of starting from half of it.
+
 Virtual machines: a power cut right after making a machine no longer loses the disc that sets up its user and sign-in. If that disc is missing, the machine says so instead of starting without it.
 
 #### New
