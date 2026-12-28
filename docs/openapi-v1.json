@@ -56726,6 +56726,12 @@
       ],
       "title": "Enabled"
      },
+     "first": {
+      "default": false,
+      "description": "From the first setup: a name chosen before stays as it is",
+      "title": "First",
+      "type": "boolean"
+     },
      "name": {
       "anyOf": [
        {
@@ -163346,7 +163352,7 @@
   },
   "/api/v1/system/machine": {
    "get": {
-    "description": "On a machine set up for Kiboto: its name and time zone, whether its clock is set from the\ninternet and whether SSH takes sign-ins. Elsewhere only `managed: false`: these belong to the host.\nAn administrator's set-up, so only an administrator reads it.",
+    "description": "On a machine set up for Kiboto: its name and time zone, whether its clock is set from the\ninternet and whether SSH takes sign-ins. Elsewhere only `managed: false`: these belong to the host.\nAn administrator's set-up, so only an administrator reads it. `network_name`: the address it answers\nat, and whether the first setup may still give it one (`free`).",
     "operationId": "get_machine_api_v1_system_machine_get",
     "responses": {
      "200": {

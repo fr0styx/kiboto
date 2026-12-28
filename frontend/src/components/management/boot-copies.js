@@ -398,7 +398,7 @@ function sideHtml(env) {
             <p class="sth-muted">
               ${t(
                 'hbe.nostart_how',
-                'On the machine’s own screen, choose “Kiboto: start from before an update” in the boot menu, then a copy. The next ordinary start is the current system again.'
+                'On the machine’s own screen, choose “Kiboto as it was before the last update” in the boot menu. Older copies are there under “More”. The next ordinary start is the current system again.'
               )}
             </p>
           </section>`

@@ -16,7 +16,7 @@ fi
 
 # root may sign in over SSH with the password typed during the install, from the home network (below),
 # until the first sign-in to Kiboto's page, which turns password sign-in off (keys keep working;
-# Network, This machine has the switch). This file also tells Kiboto the machine came from its install image.
+# Security, Remote shell (SSH) has the switch). This file also tells Kiboto the machine came from its install image.
 # Kiboto starts with its firewall on when the machine came from this image (home open, nothing
 # open to the outside); a machine set up by hand keeps it off until it is turned on
 mkdir -p /target/etc/kiboto
@@ -94,6 +94,8 @@ cat > /target/root/kiboto-firstboot.sh <<'RUN'
 ISSUE=/etc/issue.d/kiboto.issue
 LOG=/var/log/kiboto-install.log
 E=$(printf '\033')
+# from now on the boot menu is shown at a start again (06_kiboto hid it for this one)
+grub-editenv - unset kiboto_first_start 2>/dev/null || true
 show() { mkdir -p /etc/issue.d; printf '\n%s\n\n' "$1" > "$ISSUE"; agetty --reload 2>/dev/null || true; }
 ply() { plymouth "$@" >/dev/null 2>&1 || true; }
 splash=0
@@ -103,7 +105,7 @@ if plymouth --ping 2>/dev/null; then
   ply system-update --progress=2
   ply display-message --text="Getting ready (step 1 of 6)"
 fi
-show "${E}[36mkiboto${E}[0m  ${E}[90mSetting up Kiboto. This takes about ten minutes; the address and the code for the first sign-in appear here when it is done.${E}[0m"
+show "${E}[36mkiboto${E}[0m  ${E}[90mSetting up Kiboto. This takes a few minutes; the address and the code for the first sign-in appear here when it is done.${E}[0m"
 # a test image may take builds of the main branch (KIBOTO_ACCEPT_MAIN_BUILDS in kiboto.env)
 main=$(sed -n 's/^KIBOTO_ACCEPT_MAIN_BUILDS=//p' /etc/kiboto/kiboto.env 2>/dev/null | tail -1)
 [ -n "$main" ] && export KIBOTO_ACCEPT_MAIN_BUILDS="$main"
@@ -276,3 +278,8 @@ in-target systemctl enable kiboto-ssh-lan.timer
 # one build with everything above in it (the splash, the console font, the encrypted disk's unlock),
 # checked, and the boot menu written again. A failure stops the installer with an error here.
 sh "$K/boot-files.sh" now
+
+# The very first start sets Kiboto up: no boot menu then (packaging/brand/grub/06_kiboto reads this),
+# only three seconds for F4 or Esc.
+# Without the mark the menu is shown for its five seconds.
+in-target grub-editenv - set kiboto_first_start=1 || true

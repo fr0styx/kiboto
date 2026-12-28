@@ -14,6 +14,8 @@ from backend.config import logger
 
 FROM_IMAGE = "/etc/kiboto/from-install-image"  # left by packaging/image/late.sh
 MARK = "/var/lib/kiboto-brand/applied"  # the brand files' fingerprint, once applied
+# apply.sh notes here what is still to be written again ("grub", "initramfs"), until it is
+TODO = "/var/lib/kiboto-brand/todo"
 Run = Callable[..., tuple[int, str, str]]
 
 
@@ -41,14 +43,34 @@ def _applied(mark: str) -> str:
         return ""
 
 
-def keep_current(rel: str, run: Run | None = None, from_image: str = FROM_IMAGE, mark: str = MARK) -> bool:
-    """Applies the release's look when it changed (root). True when apply.sh ran and succeeded."""
+def waiting(todo: str = "") -> bool:
+    """Whether the boot menu or the start-up file is still to be written again."""
+    try:
+        return bool(os.listdir(todo or TODO))
+    except OSError:
+        return False
+
+
+def note_menu(todo: str = "") -> str:
+    """Notes, on the disk, that the boot menu is to be written again; its path, to remove once it is."""
+    path = os.path.join(todo or TODO, "grub")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        os.fsync(f.fileno())
+    return path
+
+
+def keep_current(
+    rel: str, run: Run | None = None, from_image: str = FROM_IMAGE, mark: str = MARK, todo: str = ""
+) -> bool:
+    """Applies the release's look when it changed, or when a part of it still waits (root). True when
+    apply.sh ran and succeeded."""
     brand = os.path.join(rel, "packaging", "brand")
     script = os.path.join(brand, "apply.sh")
     if not os.path.exists(from_image) or not os.path.isfile(script):
         return False
     digest = fingerprint(brand)
-    if _applied(mark) == digest:
+    if _applied(mark) == digest and not waiting(todo):
         return False
     if run is None:
         from backend import machine_key

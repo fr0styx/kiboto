@@ -1,0 +1,69 @@
+# Kiboto's boot menu on an installed machine, each entry a picture with its words (icons/, one for each
+# --class kiboto-...). As theme.txt, but the titles GRUB would write over the pictures stand outside the
+# list, where nothing is drawn. 99_kiboto chooses this file only when every entry has its picture.
+desktop-color: "#0d2e2b"
+desktop-image: "kiboto-ground.png"
+desktop-image-scale-method: "crop"
+desktop-image-h-align: "right"
+desktop-image-v-align: "center"
+title-text: ""
+message-font: "Unifont Regular 16"
+message-color: "#e6efef"
+message-bg-color: "#0d2e2b"
+terminal-font: "Unifont Regular 16"
+# GRUB's text window (it opens when an entry starts, and for the command line) is the whole screen on
+# the menu's own ground: no box over the menu
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
+
++ image {
+  left = 7%
+  top = 9%
+  file = "kiboto-head.png"
+}
+
++ boot_menu {
+  left = 7%-20
+  top = 9%+212
+  width = 56%
+  height = 77%-178
+  item_font = "Unifont Regular 16"
+  item_color = "#e6efef"
+  selected_item_color = "#e6efef"
+  item_pixmap_style = "kbno_*.png"
+  selected_item_pixmap_style = "kbox_*.png"
+  item_height = 28
+  item_padding = 0
+  item_spacing = 36
+  icon_width = 640
+  icon_height = 60
+  item_icon_space = -4000
+  scrollbar = true
+  scrollbar_width = 8
+  scrollbar_slice = "center"
+  scrollbar_left_pad = 6
+  scrollbar_thumb_overlay = true
+  scrollbar_frame = "kbtr_*.png"
+  scrollbar_thumb = "kbth_*.png"
+}
+
++ image {
+  left = 7%
+  top = 86%+36
+  file = "kiboto-foot.png"
+}
+
++ label {
+  id = "__timeout__"
+  left = 50%
+  top = 86%+38
+  width = 43%
+  height = 20
+  align = "right"
+  text = "Starts in %d s"
+  font = "Unifont Regular 16"
+  color = "#e6efef"
+}
