@@ -1,7 +1,7 @@
 /**
  * This machine, on a machine set up for Kiboto: its parts are drawn where each belongs in Settings
- * (setui-b): the system disk on System › About, its clock on System › Date and time, SSH on
- * Security, virtual machines on the home network on Network, CPU power mode on Hardware & power ›
+ * (setui-b): the system disk on System › About, SSH on Security (Date and time draws its own page,
+ * date-time.js), virtual machines on the home network on Network, CPU power mode on Hardware & power ›
  * Power, the services on System › Services, the Diagnostics list (diag-tools.js) and the boot
  * copies on System › Start from before an update. Where Kiboto is a guest (Unraid, a Docker host)
  * every part stays hidden, with the System pages that only hold them: all of that belongs to the host.
@@ -11,15 +11,6 @@ import { t } from '../../i18n.js';
 import { escapeHtml, formatBytes } from '../../utils.js';
 import { NOT_HERE, mark } from '../../hide-marks.js';
 import { diagListHtml, wireDiagList } from './diag-tools.js';
-
-/** The line under "Set the clock from the internet". */
-export function clockStatus(clock) {
-  if (!clock || !clock.can) return t('machine.clock_cannot', 'This machine has nothing that sets its clock.');
-  if (!clock.automatic) return t('machine.clock_off', 'Off: the clock is not checked and can drift.');
-  return clock.in_step
-    ? t('machine.clock_in_step', 'On: the clock is in step.')
-    : t('machine.clock_waiting', 'On: waiting for the first answer.');
-}
 
 /** The line under "Virtual machines on the home network". */
 export function bridgeStatus(bridge) {
@@ -79,10 +70,8 @@ const ERR = '<div class="ddns-error" data-machine-error role="alert" hidden></di
 
 /** The parts of This machine by the mount each is drawn into ("" for a part with nothing to say). */
 export function machineParts(st) {
-  const clock = st.clock || {};
   const ssh = st.ssh || {};
   const disk = systemDiskStatus(st.system_disk);
-  const zone = st.time_zone ? t('machine.zone', 'Time zone: {zone}.', { zone: st.time_zone }) : '';
   return {
     'machine-card': disk
       ? `<div class="nsv-row-4">
@@ -93,13 +82,6 @@ export function machineParts(st) {
       </div>
     </div>`
       : '',
-    'machine-clock-mount': `${zone ? `<div class="nsv-xs-muted-2" id="machine-called">${escapeHtml(zone)}</div>` : ''}
-    ${row('machine-clock', '🕒', t('machine.clock', 'Set the clock from the internet'), clockStatus(clock), Boolean(clock.automatic), Boolean(clock.can))}
-    ${
-      clock.can
-        ? `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('ntp.card_hint', 'See live NTP offset or choose custom time servers.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-ntp-btn">${escapeHtml(t('ntp.btn_label', 'Time servers'))}</button></div>`
-        : ''
-    }${ERR}`,
     'machine-ssh-mount': `${row('machine-ssh', '⌨️', t('machine.ssh', 'Command line over the network (SSH)'), sshStatus(ssh), Boolean(ssh.on), Boolean(ssh.installed))}
     ${typeof st.ssh_passwords === 'boolean' ? row('machine-ssh-passwords', '🔑', t('machine.ssh_passwords', 'Sign in over SSH with a password'), sshPasswordsStatus(st.ssh_passwords), st.ssh_passwords, Boolean(ssh.installed)) : ''}
     ${ssh.installed && typeof st.ssh_passwords === 'boolean' ? `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('ssha.card_hint', 'Sign in over SSH with a key, as an administrator account of its own (kibadmin), never as root.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-ssh-keys-btn">${escapeHtml(t('ssha.btn_label', 'SSH keys'))}</button></div>` : ''}${ERR}`,
@@ -157,9 +139,6 @@ export async function renderMachineCard(mount = document.getElementById('machine
     await renderMachineCard(mount);
   };
   wireDiagList(/** @type {HTMLElement | undefined} */ (shown.find((el) => el.id === 'machine-diag-mount')));
-  $('machine-clock-toggle')?.addEventListener('click', () =>
-    send({ clock_automatic: !st.clock.automatic }, 'machine-clock-toggle')
-  );
   $('machine-boot-envs-btn')?.addEventListener('click', async () => {
     const { openBootEnvironmentsDialog } = await import('./boot-envs-dialog.js');
     openBootEnvironmentsDialog();
@@ -171,10 +150,6 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-services-btn')?.addEventListener('click', async () => {
     const { openServicesDialog } = await import('./services-dialog.js');
     openServicesDialog();
-  });
-  $('machine-ntp-btn')?.addEventListener('click', async () => {
-    const { openNtpDialog } = await import('./ntp-dialog.js');
-    openNtpDialog(() => renderMachineCard(mount));
   });
   $('machine-ssh-keys-btn')?.addEventListener('click', async () => {
     const { openSshKeysDialog } = await import('./ssh-admin-keys.js');

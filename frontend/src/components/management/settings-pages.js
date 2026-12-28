@@ -12,6 +12,7 @@ import { clockPrefs, currentLocale, formatPercent } from '../../format.js';
 import { browserZone } from '../../time-zone-prefs.js';
 import { currentUser, hasScope } from '../../route-access.js';
 import { state } from '../../state.js';
+import { fitAbout } from './about-phone.js';
 
 const $ = (root, id) => /** @type {HTMLElement | null} */ (root.getElementById(id));
 
@@ -137,7 +138,7 @@ function aboutFrame(root, pane) {
   const head = card.querySelector('.ab-row');
   head?.insertAdjacentHTML(
     'beforeend',
-    html`<button type="button" class="btn-pill-toggle" id="about-rename" hidden>${t('setcv.rename', 'Rename…')}</button>`
+    html`<button type="button" class="btn-pill-toggle" id="about-rename" hidden><span class="about-ren-wide">${t('setcv.rename', 'Rename…')}</span><span class="about-ren-narrow">${t('aboutph.rename', 'Change the name…')}</span></button>`
   );
   head?.insertAdjacentHTML(
     'afterend',
@@ -146,6 +147,11 @@ function aboutFrame(root, pane) {
       <div class="about-tiles" id="about-tiles"></div>`
   );
   const tiles = /** @type {HTMLElement} */ ($(root, 'about-tiles'));
+  // a phone's list has the address too (about-phone.js); the desktop has it under the name
+  tiles.insertAdjacentHTML(
+    'beforeend',
+    html`<div class="about-at" hidden><div class="ab-xs-bold-muted">${t('aboutph.at', 'Open it at')}</div><div class="ab-xs-semi-soft" id="about-at"></div></div>`
+  );
   tile(root, tiles, 'mgmt-generic-cpu');
   tiles.insertAdjacentHTML(
     'beforeend',
@@ -183,7 +189,14 @@ async function fillAbout(root) {
     ['/api/network/nas-name', '/api/system/about', '/api/system/update-watch'].map((u) => api.get(u).catch(() => null))
   );
   const line = $(root, 'about-id-line');
-  if (line) line.textContent = idLine(nas, about);
+  if (line) {
+    line.textContent = '';
+    if (nas?.address) line.insertAdjacentHTML('beforeend', html`<span class="about-id-at">${nas.address} · </span>`);
+    line.append(idLine(null, about));
+  }
+  const at = $(root, 'about-at');
+  if (at) at.textContent = nas?.address || '';
+  if (at?.parentElement) at.parentElement.hidden = !nas?.address;
   const mem = $(root, 'about-mem');
   if (mem) mem.textContent = memoryWords(state.latestStats?.mem);
   const upd = $(root, 'about-upd');
@@ -206,6 +219,7 @@ function drawAbout(root) {
   const pane = $(root, 'mgmt-pane-about');
   if (!pane) return null;
   aboutFrame(root, pane);
+  fitAbout(root).catch(() => {});
   return fillAbout(root);
 }
 

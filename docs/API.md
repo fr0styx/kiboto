@@ -1848,7 +1848,7 @@ request and response schemas.
 | `GET` | `/api/v1/system/machine/logins` | any of `system:view`, `system:config` | Returns active host login sessions (`who`) and recent accepted/failed SSH auth events |
 | `GET` | `/api/v1/system/machine/modules` | any of `system:view`, `system:config` | Returns loaded Linux kernel modules and hardware drivers from `/proc/modules` |
 | `GET` | `/api/v1/system/machine/mounts` | any of `system:view`, `system:config` | Returns mounted local filesystems with byte usage, inode utilization, and read-only mount alerts |
-| `GET` | `/api/v1/system/machine/ntp` | `system:config` | Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS |
+| `GET` | `/api/v1/system/machine/ntp` | `system:config` | Returns this machine's time and, on Kiboto OS, live NTP synchronization telemetry and the configured servers |
 | `PUT` | `/api/v1/system/machine/ntp` | `system:config` | Configures custom NTP time servers (or clears to system defaults) on Kiboto OS |
 | `GET` | `/api/v1/system/machine/nvidia` | `system:config` | Settings › Hardware & power › Graphics: the NVIDIA cards found, whether NVIDIA's own driver is installed and in use, whether it is being… |
 | `PUT` | `/api/v1/system/machine/nvidia` | `system:config` | Installs (on) or removes (off) NVIDIA's own driver on Kiboto OS, in a unit of its own through the host door's `packages.nvidia` (only on/… |

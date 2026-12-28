@@ -3,6 +3,7 @@
 import asyncio
 import os
 import subprocess
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -401,10 +402,13 @@ class NtpServersUpdate(BaseModel):
 
 
 def _ntp_payload(raw: dict[str, Any]) -> dict[str, Any]:
+    # the machine's own time, taken as the answer is made: a proxy in front may replace the Date header
+    now_ms = int(time.time() * 1000)
     if not raw.get("managed"):
-        return {"managed": False}
+        return {"managed": False, "now_ms": now_ms}
     return {
         "managed": True,
+        "now_ms": now_ms,
         "can": bool(raw.get("can")),
         "automatic": bool(raw.get("automatic")),
         "in_step": bool(raw.get("in_step")),
@@ -420,7 +424,7 @@ def _ntp_payload(raw: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/system/machine/ntp", dependencies=[Depends(require_scope("system:config"))])
 async def get_machine_ntp() -> dict[str, Any]:
-    """Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS."""
+    """Returns this machine's time and, on Kiboto OS, live NTP synchronization telemetry and the configured servers."""
     from backend.services import host_ntp
 
     return _ntp_payload(await asyncio.to_thread(host_ntp.status))
