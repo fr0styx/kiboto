@@ -48,7 +48,7 @@ The application starts four persistent background daemon threads upon startup vi
   1. Reads `/host/proc/stat` and `/host/proc/net/dev` for CPU utilization and network bandwidth.
   2. Queries drive temperatures and standby status via `smartctl` concurrently using `ThreadPoolExecutor(max_workers=min(8, len(targets)))`, preventing blocking of UPS telemetry during disk sleep.
   3. Reads Unraid telemetry (`var.ini`, `mover.ini`) with atomic retry backoff loops (`max_retries=3`, `retry_delay=0.05s`) to prevent false alerts during uncommitted array status writes.
-  4. Evaluates active thermal fan curves and calculates duty cycles (`calc_curve_pwm`) with floor clamps and a full-speed override when a hard disk reaches `HDD_CRITICAL_TEMP` (55 °C), an NVMe drive `NVME_CRITICAL_TEMP` (75 °C) or the CPU 80 °C.
+  4. Evaluates active thermal fan curves and calculates duty cycles (`calc_curve_pwm`) with floor clamps and a full-speed override when a hard disk reaches `HDD_CRITICAL_TEMP` (55 °C), an NVMe drive `NVME_CRITICAL_TEMP` (75 °C), or the CPU stays within 15 °C of the limit it reports for six seconds (at once within 5 °C; 80 and 90 °C when it reports none).
   5. Writes PWM values to `/host/sys/class/hwmon/hwmon*/pwm*` and prunes stale fan trackers via `cleanup_stale_fan_trackers()`.
   6. Persists telemetry snapshots to SQLite via `backend.db.log_metrics()` utilizing WAL journal mode and a 15000 ms `busy_timeout`.
   7. Updates `Z_STATE.collector_heartbeat` to signal liveness to the watchdog.

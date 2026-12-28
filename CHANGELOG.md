@@ -90,6 +90,8 @@ Kiboto OS: a start-up look whose update failed or was cut off is finished at the
 
 Kiboto OS: setup and Storage offer the empty drives on machines with a SATA, NVMe or encrypted system disk too. The system disk was listed as a storage pool there and no drive was free. A drive with something mounted from it is never offered.
 
+Short bursts of work on the processor no longer send all fans to full speed or raise a red alert. Heat that stays near the processor's own limit still does, and at once when it comes within 5 °C of it.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
