@@ -102,6 +102,8 @@ Terminal: in a narrow window, a tab split side by side shows one pane at a time 
 
 The app weakness scan can download its database again: turning it on ended in "no space left on device". It now says when Kiboto's disk has too little room, and gives the real download sizes.
 
+The app weakness scan no longer lists the old copy an update keeps as an app with weaknesses of its own.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
