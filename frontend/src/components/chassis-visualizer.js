@@ -18,6 +18,7 @@ import { emptyStateHtml } from './empty-state.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { installSftpSettings, portLine } from './sftp-settings.js';
 import { addLateIcons } from '../icons/late-icons.js';
+import { wireLayout } from './pool-layout.js';
 import { wireMixedPath } from './pool-mixed.js';
 import { savingsHtml } from './pool-savings.js';
 import {
@@ -3864,7 +3865,7 @@ async function zfsFirst(form, submitBtn, errorBox) {
   if (!host) {
     // above the buttons, where the person looks while it runs
     host = document.createElement('div');
-    host.className = 'cpool-zfs-steps';
+    host.className = 'cpool-zfs-steps cpool-say';
     const row = submitBtn?.parentElement;
     if (row && row !== form && form.contains(row)) row.before(host);
     else form.appendChild(host);
@@ -3872,7 +3873,7 @@ async function zfsFirst(form, submitBtn, errorBox) {
   const reset = () => {
     if (!submitBtn) return;
     submitBtn.disabled = false;
-    setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Provision storage pool'));
+    setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Make the pool'));
   };
   try {
     const zfs = await import('./zfs-add.js');
@@ -3889,6 +3890,15 @@ async function zfsFirst(form, submitBtn, errorBox) {
   }
 }
 
+/** The end of a drive's serial number, as on its label: two drives of one model differ only there. */
+function serialEnd(serial) {
+  const s = String(serial || '').trim();
+  if (!s || /^(unknown|n\/a)$/i.test(s)) return '';
+  const end = s.length > 8 ? `…\u2060${s.slice(-6)}` : s; // the joiner keeps both on one line
+  return ` · ${escapeHtml(t('chassis.drive_serial', 'Serial {serial}', { serial: end }))}`;
+}
+
+let _poolKeysOff = null;
 export async function openCreateStoragePoolModal(onSuccess) {
   const modal = document.getElementById('modal-create-storage-pool');
   if (!modal) return;
@@ -3900,10 +3910,22 @@ export async function openCreateStoragePoolModal(onSuccess) {
   const disksContainer = document.getElementById('create-pool-disks-container');
   const submitBtn = /** @type {HTMLButtonElement} */ (document.getElementById('create-pool-submit-btn'));
 
+  const onKey = (e) => {
+    if (e.key !== 'Escape') return;
+    const ask = document.getElementById('confirm-toast-modal');
+    if (ask && ask.style.display !== 'none' && ask.style.opacity !== '0') return; // the question on top closes itself
+    e.preventDefault();
+    e.stopImmediatePropagation(); // not what is under it too: Settings, or the first setup
+    close();
+  };
   const close = () => {
     modal.classList.remove('open');
     modal.style.display = 'none';
+    document.removeEventListener('keydown', onKey, true);
   };
+  _poolKeysOff?.();
+  document.addEventListener('keydown', onKey, true);
+  _poolKeysOff = () => document.removeEventListener('keydown', onKey, true);
 
   if (closeBtn) closeBtn.onclick = close;
   if (cancelBtn) cancelBtn.onclick = close;
@@ -3930,6 +3952,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
     if (autoCheck) autoCheck.disabled = !(can && encCheck?.checked);
   };
   if (encCheck) encCheck.onchange = syncEncControls;
+  const layout = wireLayout(fsSelect, profileSelect);
   const updateProfiles = () => {
     syncEncControls();
     if (!profileSelect) return;
@@ -3954,6 +3977,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
         <option value="single" selected>${t('chassis.p_single', 'Single volume (one drive)')}</option>
       `;
     }
+    layout.choose();
   };
   // ZFS is added when first needed (ADR 0027): picking it says so, its part loaded only then
   const zfsNote = zfsNoteUnder(fsSelect);
@@ -3961,16 +3985,16 @@ export async function openCreateStoragePoolModal(onSuccess) {
     if (zfsNote && fsSelect?.value !== 'zfs') zfsNote.hidden = true;
     else import('./zfs-add.js').then((m) => m.noteForChoice(fsSelect, zfsNote)).catch(() => {});
   };
-  if (fsSelect) {
-    fsSelect.onchange = () => {
-      updateProfiles();
-      noteZfs();
-    };
+  const followFs = () => {
     updateProfiles();
     noteZfs();
+  };
+  if (fsSelect) {
+    fsSelect.onchange = followFs;
+    followFs();
   }
   // drives of different sizes: btrfs with two copies of every file, its space said first (mkt-t)
-  const mixedPath = wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles });
+  const mixedPath = wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles: followFs });
   // a media pool: drives of any size, one keeps a SnapRAID safety copy (mkt-v2), its part loaded on demand
   const mediaPath = import('./media-pools.js').then((m) => m.wireMediaPath(modal, mixedPath)).catch(() => null);
 
@@ -3984,7 +4008,8 @@ export async function openCreateStoragePoolModal(onSuccess) {
     try {
       const overview = await api.get('/api/storage/overview').catch(() => null);
       let disksList = overview?.unassigned_disks;
-      if (!disksList || disksList.length === 0) {
+      // "none are free" is an answer: only without one are all drives listed, less the system's own
+      if (!Array.isArray(disksList)) {
         const disksRes = await api.get('/api/storage/disks').catch(() => null);
         disksList = Array.isArray(disksRes) ? disksRes : disksRes?.disks || null;
       }
@@ -3994,7 +4019,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
       }
       const filtered = (disksList || []).filter((d) => {
         const n = String(d.dev || d.name || '').toLowerCase();
-        return !n.includes('loop') && !n.includes('zram') && !n.includes('boot') && !d.assigned;
+        return !n.includes('loop') && !n.includes('zram') && !n.includes('boot') && !d.assigned && d.role !== 'os';
       });
 
       if (filtered.length === 0) {
@@ -4009,11 +4034,12 @@ export async function openCreateStoragePoolModal(onSuccess) {
             (d) => `
           <label class="cv-row-xs-strong">
             <input class="cv-x-9" type="checkbox" name="pool-disk" value="${escapeHtml(d.dev || d.name)}" data-size="${Number(d.size_bytes) || 0}" />
-            <span><strong>/dev/${escapeHtml(d.dev || d.name)}</strong> (${d.size || formatBytes(d.size_bytes)}) · ${escapeHtml(d.model || '')}</span>
+            <span><strong>/dev/${escapeHtml(d.dev || d.name)}</strong> (${d.size || formatBytes(d.size_bytes)}) · ${escapeHtml(d.model || '')}${serialEnd(d.serial)}</span>
           </label>
         `
           )
           .join('');
+        layout.drives(filtered.length);
       }
     } catch (dErr) {
       noteIn(
@@ -4139,7 +4165,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Provision storage pool'));
+          setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Make the pool'));
         }
       }
     };

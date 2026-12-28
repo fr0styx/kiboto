@@ -16,7 +16,7 @@ awk "$row"'
   /main-menu.*Menu item .* selected/ {
     name = ""
     if (/partman-base/) name = "Installer: the system disk"
-    else if (/bootstrap-base/) name = "Installer: base system and kernel"
+    else if (/bootstrap-base|live-installer/) name = "Installer: base system and kernel"
     else if (/pkgsel/) name = "Installer: updates and packages"
     else if (/grub-installer/) name = "Installer: boot menu"
     else if (/finish-install/) name = "Installer: finishing, Kiboto'"'"'s own files"

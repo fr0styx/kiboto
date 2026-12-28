@@ -16,6 +16,7 @@ router = APIRouter(tags=["Network"])
 class NasNameUpdate(BaseModel):
     enabled: bool | None = None
     name: str | None = Field(default=None, max_length=70)
+    first: bool = Field(default=False, description="From the first setup: a name chosen before stays as it is")
 
 
 @router.get("/network/nas-name", dependencies=[Depends(require_scope("system:view"))])
@@ -36,6 +37,6 @@ async def put_nas_name(
         name = (req.name or cfg["name"]).strip().lower().removesuffix(".local")
         confirm_or_raise(request, principal, "network.nas_name", f"{name}.local")
     try:
-        return await asyncio.to_thread(nas_name.save, req.enabled, req.name)
+        return await asyncio.to_thread(nas_name.save, req.enabled, req.name, req.first)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

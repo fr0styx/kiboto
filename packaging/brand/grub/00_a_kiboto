@@ -1,0 +1,9 @@
+#!/bin/sh
+# Kiboto's part of the boot menu's settings that comes before Debian's 00_header (packaging/brand/apply.sh
+# puts it in /etc/grub.d). On a BIOS machine Linux starts on the text screen, where the firmware's and
+# GRUB's own lines still stood between the menu and the splash: emptied while GRUB is still on it.
+cat <<'EOF'
+if [ "$grub_platform" = pc ]; then
+  clear
+fi
+EOF

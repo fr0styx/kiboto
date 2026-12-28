@@ -418,6 +418,22 @@ def test_fan_control_runs_every_look_while_warm(monkeypatch):
     assert _times(_run_collector(monkeypatch, 20, drives_at=lambda t: {"nvme0n1": 61})) == EVERY_LOOK
 
 
+@pytest.mark.parametrize("limit, hot", [(None, 60), (85, 60), (100, 65), (105, 70), (110, 75)])
+def test_warm_follows_the_processors_own_limit(monkeypatch, limit, hot):
+    """A processor made for 110 °C that rests at 60 °C is not hot: it had a full round on every look."""
+    from backend.services import collector_pace as cp
+
+    monkeypatch.setattr("backend.hardware.cpu.read_cpu_limit", lambda: limit)
+    assert cp.hot_cpu_c() == hot
+    assert _times(_run_collector(monkeypatch, 20, cpu_at=lambda t: hot)) == EVERY_LOOK
+    resting = _times(_run_collector(monkeypatch, 60, cpu_at=lambda t: hot - 1 - (t % 4 == 0)))
+    assert len(resting) <= 14  # it wavers by a degree: about two rounds in ten seconds, not five
+    assert not cp.busy({"cpu": {"temp": hot - 1}}) and cp.busy({"cpu": {"temp": hot}})
+    # and a real rise is still heard on the next look, below that level too
+    rounds = _run_collector(monkeypatch, 20, cpu_at=lambda t: hot - 9 if t < 13 else hot - 7)
+    assert _times(rounds)[:3] == [0.0, 10.0, 14.0]
+
+
 def test_a_sensor_that_cannot_be_trusted_is_never_steady(monkeypatch):
     """Missing, unreadable or stuck: the full round on every look, as before."""
     assert _times(_run_collector(monkeypatch, 20, cpu_at=lambda t: None)) == EVERY_LOOK

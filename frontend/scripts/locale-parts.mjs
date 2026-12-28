@@ -188,7 +188,7 @@ export const PARTS = {
   // the full-screen page while Kiboto restarts or turns off: its words must be here before Kiboto goes away
   restartpage: ['src/components/restart-page.js'],
   // first-run setup wizard (loaded on demand from setup-wizard-gate.js)
-  setup: ['src/components/setup-wizard.js', 'src/windows/setup-wizard.html'],
+  setup: ['src/components/setup-wizard.js', 'src/components/setup-network-name.js', 'src/windows/setup-wizard.html'],
   // management / settings cards and dialogs shared across windows or loaded lazily
   mgmtha: ['src/components/management/ha-card.js'],
   bootenv: ['src/components/management/boot-copies.js'],
