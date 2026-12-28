@@ -174,7 +174,7 @@ services:
   kiboto-samba:
     # Maintained Samba on Alpine (github.com/crazy-max/docker-samba); dperson/samba stopped at 2021.
     # Kiboto writes the whole smb.conf; this container only runs it.
-    image: crazymax/samba:4.23.8
+    image: crazymax/samba:4.23.15
     container_name: kiboto-samba
     restart: unless-stopped
     logging:
