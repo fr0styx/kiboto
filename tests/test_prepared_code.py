@@ -105,21 +105,34 @@ def _starts(rel):
     return nu._run([sys.executable, "-B", "-c", code], cwd=str(rel))
 
 
-def test_a_copy_cut_short_in_a_folder_that_takes_no_changes_does_not_stop_kiboto(release):
+def test_a_copy_cut_short_in_a_folder_that_takes_no_changes_does_not_stop_kiboto(release, monkeypatch):
+    """No file can be made or removed there, only emptied. Stood in for: root, who runs this, may write
+    anywhere, and so may the tests on CI."""
     rel, _, _ = release
     prepared_code.prepare(str(rel))
     deep = rel / "backend" / "services" / "deep.py"
     _cut_short(rel, deep)
     assert _starts(rel)[0] != 0  # that is what must not stay
     folder = os.path.dirname(pyc(deep))
-    os.chmod(folder, 0o555)
-    try:
+    real_remove, real_compile = os.remove, prepared_code.compileall.compile_dir
+
+    def remove(path, **k):
+        if os.path.dirname(path) == folder:
+            raise PermissionError(13, "Permission denied", path)
+        real_remove(path, **k)
+
+    def compile_dir(where, **k):
+        real_compile(where, **k)
+        if where == str(rel / "backend"):
+            os.truncate(pyc(deep), 0)  # as it was left: no new copy came in its place
+
+    with monkeypatch.context() as m:
+        m.setattr(prepared_code.os, "remove", remove)
+        m.setattr(prepared_code.compileall, "compile_dir", compile_dir)
         wrong = prepared_code.prepare(str(rel))
         assert len(wrong) == 1 and "deep.py has no whole copy" in wrong[0]
         assert not prepared_code._marked(str(_mark_of(rel)))[0]
         assert _starts(rel) == (0, "one")
-    finally:
-        os.chmod(folder, 0o755)
     assert prepared_code.prepare(str(rel)) == []  # it takes changes again: the next start mends it
     assert prepared_code._is_whole(pyc(deep)) and _starts(rel) == (0, "one")
 
