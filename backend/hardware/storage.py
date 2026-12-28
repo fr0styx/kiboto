@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import time
 
@@ -104,6 +105,8 @@ def get_chassis_friendly_name(slug_or_model: str) -> str:
     if not slug_or_model:
         return "Standard / DIY Enclosure"
     s = str(slug_or_model).strip().lower()
+    if s in ("generic", "diy"):
+        return "Standard / DIY Enclosure"
     if any(k in s for k in ("d8u", "d8 ultra", "wy140", "nas-8", "8-bay", "d8")):
         return "Zettlab D8 Ultra (8-Bay)"
     if any(k in s for k in ("d6u", "d6 ultra", "wy120", "nas-6", "6-bay", "d6")):
@@ -121,6 +124,12 @@ def get_chassis_friendly_name(slug_or_model: str) -> str:
     if "rack" in s:
         return "Enterprise Rackmount NAS"
     return slug_or_model.upper() if len(slug_or_model) <= 4 else slug_or_model
+
+
+def says_model(text: str, branded: bool, *codes: str) -> bool:
+    """Whether a board's text holds one of these model codes. As a word of its own: "X570D4U" and
+    "ROMED8U-2T" are mainboards, not a D4U and a D8U. On a machine that names the maker, anywhere."""
+    return any(branded and c in text or re.search(rf"(?<![a-z0-9]){re.escape(c)}(?![a-z0-9])", text) for c in codes)
 
 
 def _read_dmi_text(field: str) -> str:
@@ -234,16 +243,22 @@ def _match_dmi_chassis_model(
 ) -> tuple[str | None, bool]:
     """Identify appliance chassis from DMI fields; returns (model_or_None, always_cache)."""
     is_appliance_vendor = any(k in combined_dmi for k in ("zettlab", "zettos", "aoostar", "zettbox"))
-    if any(k in combined_dmi for k in ("wy110", "d4 ultra", "d4 pro", "d4u", "nas-4", "wtr pro", "wtr-pro")) or (
-        is_appliance_vendor and any(k in (prod, board, sku) for k in ("d4", "d4u", "wtr", "wtr pro"))
+    if (
+        any(k in combined_dmi for k in ("wy110", "d4 ultra", "d4 pro", "nas-4", "wtr pro", "wtr-pro"))
+        or says_model(combined_dmi, is_appliance_vendor, "d4u")
+        or (is_appliance_vendor and any(k in (prod, board, sku) for k in ("d4", "d4u", "wtr", "wtr pro")))
     ):
         return "d4", False
-    if any(k in combined_dmi for k in ("wy140", "d8 ultra", "d8u", "nas-8")) or (
-        is_appliance_vendor and any(k in (prod, board, sku) for k in ("d8", "d8u", "d8 ultra"))
+    if (
+        any(k in combined_dmi for k in ("wy140", "d8 ultra", "nas-8"))
+        or says_model(combined_dmi, is_appliance_vendor, "d8u")
+        or (is_appliance_vendor and any(k in (prod, board, sku) for k in ("d8", "d8u", "d8 ultra")))
     ):
         return "d8u", False
-    if any(k in combined_dmi for k in ("wy120", "d6 ultra", "d6u", "d6 pro", "nas-6")) or (
-        is_appliance_vendor and any(k in (prod, board, sku) for k in ("d6", "d6u", "d6 ultra"))
+    if (
+        any(k in combined_dmi for k in ("wy120", "d6 ultra", "d6 pro", "nas-6"))
+        or says_model(combined_dmi, is_appliance_vendor, "d6u")
+        or (is_appliance_vendor and any(k in (prod, board, sku) for k in ("d6", "d6u", "d6 ultra")))
     ):
         if bay_count > 6:
             return "d8u", False
@@ -276,11 +291,48 @@ def _detect_zettlab_d4_by_fans() -> bool:
     return pwm1_found and not pwm2_found
 
 
+def _is_known_appliance() -> bool:
+    """Something else on this machine says it is one of the appliances Kiboto knows, though its model
+    could not be read: the vendor's own system, or what fans.is_zettlab_appliance accepts."""
+    try:
+        from backend.hardware.fans import is_zettlab_appliance
+        from backend.hardware.pal.base import PlatformType
+        from backend.hardware.pal.detect import StoragePlatformDetector
+
+        return is_zettlab_appliance() or StoragePlatformDetector.detect() == PlatformType.ZETTOS
+    except (OSError, ValueError, ImportError):
+        ignored("backend.hardware.storage._is_known_appliance")
+        return False
+
+
+GENERIC_RECHECK_SECS = 300.0  # "no known machine" is asked again after this; a name found stays
+
+
+def _kept_model() -> str | None:
+    """The model found before. "generic" only for a while: a source can become readable later (the
+    host's status file is not there yet when a container starts early), and the name comes then."""
+    kept = Z_STATE.cached_chassis_model
+    if kept == "generic" and time.monotonic() - Z_STATE.chassis_generic_at >= GENERIC_RECHECK_SECS:
+        return None
+    return kept
+
+
 def detect_chassis_model(force: bool = False, allow_fallback: bool = True):
-    if not force and allow_fallback and Z_STATE.cached_chassis_model is not None:
-        return Z_STATE.cached_chassis_model
+    """The chassis as a slug: d4, d6u or d8u, else "generic".
+
+    A name needs evidence from the machine itself (its board, device tree, vendor system). The number
+    of drives and the bays someone set only choose between the models of a machine known to be one of
+    them: a home-made PC with four drives is not a Zettlab D4. allow_fallback=False leaves those two
+    out, for what drives lights and fans.
+    """
+    if not force and allow_fallback and (kept := _kept_model()) is not None:
+        return kept
 
     if allow_fallback:
+        if detect_chassis_model(allow_fallback=False) == "generic" and not _is_known_appliance():
+            Z_STATE.chassis_generic_at = time.monotonic()
+            Z_STATE.cached_chassis_model = "generic"
+            return "generic"
         try:
             from backend.hardware.chassis import ChassisEngine
 

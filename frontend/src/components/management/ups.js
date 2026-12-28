@@ -14,14 +14,19 @@ import { renderPowerHistory } from './power-history.js';
 import { renderPowerCheck } from './power-check.js';
 import { renderPowerSwitch } from './power-switch.js';
 import { isAdministrator } from '../../admin-only.js';
+import { upsReading } from '../../ups-reading.js';
 
 /** The UPS's state in words (sweep, 18 Nov: "ONLINE" stayed English in every language). */
 export function upsStateWord(ups, permissionError = false) {
   const u = ups || {};
   if (permissionError) return t('upx.perm', 'Permission required');
-  if (!u.available) return t('upx.offline', 'Offline');
-  return u.on_battery ? t('upx.state_battery', 'On battery') : t('upx.state_mains', 'On mains power');
+  const read = upsReading(u);
+  if (read === 'none') return t('upx.offline', 'Offline');
+  if (read === 'unreadable' || read === 'unreachable') return t('upx.no_reading', 'No reading');
+  return read === 'battery' ? t('upx.state_battery', 'On battery') : t('upx.state_mains', 'On mains power');
 }
+
+const STATE_COLOR = { none: 'var(--muted)', mains: 'var(--ok2)' };
 
 export function renderUpsTelemetry(ups) {
   if (!ups) return;
@@ -34,9 +39,11 @@ export function renderUpsTelemetry(ups) {
     ? t('upx.perm_short', 'Perm req')
     : ups.battery_charge_pct != null
       ? `${icon}${ups.battery_charge_pct}%`
-      : ups.available
-        ? t('upx.active', 'Active')
-        : t('upx.no_ups_short', 'No UPS');
+      : state === 'unreadable'
+        ? t('upx.no_reading', 'No reading')
+        : ups.available
+          ? t('upx.active', 'Active')
+          : t('upx.no_ups_short', 'No UPS');
   const upsWords = upsSentence(ups);
   const upsPill = document.getElementById('mgmt-hub-ups-pill');
   if (upsPill) {
@@ -79,13 +86,7 @@ export function renderUpsTelemetry(ups) {
   if (statusEl) {
     statusEl.textContent = upsStateWord(ups, isPermErr);
     statusEl.title = ups.status || ''; // the UPS's own word (ONLINE, OB DISCHRG) for whoever knows it
-    statusEl.style.color = isPermErr
-      ? 'var(--err, #eb5757)'
-      : ups.available
-        ? ups.on_battery
-          ? 'var(--warn)'
-          : 'var(--ok2)'
-        : 'var(--muted)';
+    statusEl.style.color = isPermErr ? 'var(--err, #eb5757)' : STATE_COLOR[upsReading(ups)] || 'var(--warn)';
   }
   if (modelEl) modelEl.textContent = ups.model || t('upx.generic', 'Generic UPS');
   if (chargeEl) {
@@ -226,9 +227,10 @@ export async function fetchAndRenderUpsEvents() {
 /** The state in one word: none (no UPS), unreadable, cut (on battery), look (low or replace), mains. */
 export function upsState(ups) {
   if (!ups) return 'none';
-  if (ups.permission_error || ups.unreadable) return 'unreadable';
-  if (!ups.available) return 'none';
-  if (ups.on_battery) return 'cut';
+  const read = upsReading(ups);
+  if (read === 'unreachable') return 'unreadable';
+  if (read === 'none' || read === 'unreadable') return read;
+  if (read === 'battery') return 'cut';
   const words = String(ups.status || '')
     .toUpperCase()
     .split(/\s+/);
@@ -242,6 +244,8 @@ export function upsSentence(ups) {
   const state = upsState(ups);
   if (state === 'none')
     return t('upx.say_none', 'No battery backup. If the power goes out, this Kiboto goes off at once.');
+  if (upsReading(ups) === 'unreachable')
+    return t('upx.say_unreachable', 'Kiboto cannot reach your UPS. Check its cable or connection.');
   if (state === 'unreadable') return t('upx.say_unreadable', 'A UPS was found, but Kiboto cannot read it.');
   if (state === 'cut') {
     return ups.time_left_min != null
@@ -288,7 +292,7 @@ async function renderPowerSummary(ups) {
   const pane = document.getElementById('mgmt-sec-ups');
   if (pane) {
     pane.dataset.upsState = state;
-    pane.dataset.power = summary.state || 'none'; // "Look again" shows only with no UPS or a silent one
+    pane.dataset.power = summary.state || 'none'; // "Look again" shows with no UPS, a silent one or one out of reach
   }
   const setup = document.getElementById('ups-show-setup');
   if (setup) {

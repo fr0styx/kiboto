@@ -1019,6 +1019,7 @@ class GetChassisConfigResponse(_Doc):
 
     available_drives: list[GetChassisConfigResponseAvailableDrivesItem] | None = None
     bays: list[GetChassisConfigResponseBaysItem] | None = None
+    chassis_known: bool | None = None
     chassis_label: str | None = None
     chassis_model: str | None = None
     nvme_slots: list[GetChassisConfigResponseNvmeSlotsItem] | None = None
@@ -3698,6 +3699,7 @@ class GetSystemAboutResponse(_Doc):
     """GET /system/about"""
 
     build_date: str
+    chassis_known: bool
     chassis_model: str
     chassis_slug: str
     commit: str
@@ -4222,6 +4224,8 @@ class GetUpsTelemetryResponse(_Doc):
     protocol: str | None = None
     status: str | None = None
     time_left_min: float | None = None
+    unreachable: bool | None = None
+    unreadable: bool | None = None
 
 
 class GetUpsConfigurationResponse(_Doc):

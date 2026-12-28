@@ -1,12 +1,11 @@
 // What the first frame of a refresh needs that the page cannot know yet (instant refresh): the icons
 // this person's rights hid, whether the Hardware button, the UPS pill and Kib's face show, the drive
-// grid's height, the person's name and initial, the desktop's words in their language and the cards of
-// the app widgets (mkt-o). Kept for
-// the person whose desktop this browser holds (kiboto_desktop_owner); drawKept() puts it in at
-// start-up, before the first paint (index.html's main script holds the paint: blocking="render").
-// Layout facts and words only, never a reading; whatever is wrong for a moment is put right by the
-// code that decides it, as before. Lazy modules report through the event bus (boot:*), so they need
-// not import this first-load module.
+// grid's height, the person's name and initial, the desktop's words in their language, the cards of the
+// app widgets (mkt-o) and the machine's case on the Settings icon. Kept for the person whose desktop
+// this browser holds (kiboto_desktop_owner); drawKept() puts it in at start-up, before the first paint
+// (index.html's main script holds the paint: blocking="render"). Layout facts and words only, never a
+// reading; whatever is wrong for a moment is put right by the code that decides it, as before. Lazy
+// modules report through the event bus (boot:*), so they need not import this first-load module.
 import { KibotoEventBus } from './event-bus.js';
 import { isCompact, isPhone } from './device.js';
 import { readDockPrefsFromStorage, resolveEffectiveRect } from './window-geometry.js';
@@ -148,6 +147,60 @@ function placeWidgetsKept(box) {
   }
 }
 
+/** How the UPS widget can stand (ups-reading.js), and whether it then shows a reading. */
+const UPS_STATES = { none: false, unreachable: false, unreadable: false, battery: true, mains: true };
+
+/** @returns {string} the language chosen in this browser ('' while it follows the browser's own) */
+const langKept = () => _get(store(), 'kiboto_language');
+
+/** The UPS widget as drawn: its state, and its words in the language they were drawn in. */
+function noteUps(e) {
+  write({ ups: { s: e.state, b: e.badge, l: e.line, a: e.act, lang: langKept() } });
+}
+
+/** Whether this tab still holds numbers it may show (widgets.js keepNumbers: 10 minutes at most). */
+function numbersFresh() {
+  try {
+    const age = Date.now() - JSON.parse(_get(sessionStore(), `kiboto_last_numbers:${_get(store(), OWNER)}`)).at;
+    return age >= 0 && age <= 600000;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The UPS widget as it last stood (ups-widget.js draws the same parts, and takes these over). "Online"
+ * and "on battery" are readings: only while this tab's numbers may be shown, else a dash until they come.
+ */
+function drawUpsKept(doc, kept) {
+  const card = doc.getElementById('widget-ups-gauge');
+  if (!card || !Object.hasOwn(UPS_STATES, kept?.s) || kept.lang !== langKept()) return;
+  const reads = UPS_STATES[/** @type {keyof typeof UPS_STATES} */ (kept.s)];
+  const badge = doc.getElementById('w-ups-badge');
+  const [b, l, a] = [kept.b, kept.l, kept.a].map((w) => (typeof w === 'string' ? w.slice(0, 200) : ''));
+  if (!reads && !l) return;
+  card.dataset.ups = kept.s;
+  if (badge && b && (!reads || numbersFresh())) badge.textContent = b;
+  if (reads) return;
+  // the top bar's pill says the same words for a UPS that cannot be read: its neighbours stay put
+  const pill = doc.getElementById('topbar-ups-text');
+  const dot = doc.getElementById('topbar-ups-dot');
+  if (pill && b) pill.textContent = b;
+  if (dot) dot.style.background = 'var(--warn)';
+  const box = card.appendChild(doc.createElement('div'));
+  box.className = 'ups-w-empty';
+  box.dataset.key = `${l}|${a}`;
+  const line = box.appendChild(doc.createElement('span'));
+  line.className = 'ups-w-line';
+  line.textContent = l;
+  if (!a) return;
+  const btn = box.appendChild(doc.createElement('button'));
+  btn.type = 'button';
+  btn.className = 'btn-pill-toggle is-small';
+  btn.dataset.upsSetup = '';
+  btn.textContent = a;
+}
+
 /** An app's widget card as app-widgets.js draws it: its title and its frame's room (same markup). */
 function appBox(doc, a) {
   const el = doc.createElement('div');
@@ -193,6 +246,7 @@ export function drawKept(doc = document) {
   const box = $('desktop-widgets-container');
   for (const a of Array.isArray(apps) ? apps : []) if (box && ID.test(a?.k)) box.append(appBox(doc, a));
   if (box) placeWidgetsKept(box);
+  drawUpsKept(doc, readHints().ups);
   const phone = isPhone();
   // the icons hidden last time stay out until the account is read (desktop-icons.js takes this away)
   if (!phone) {
@@ -543,8 +597,12 @@ export function readBootDockHints(doc = document) {
 
 KibotoEventBus.on('boot:shown', (/** @type {{name: string, shown: boolean}} */ e) => noteShown(e.name, e.shown));
 KibotoEventBus.on('boot:tall', (/** @type {{id: string, px: number}} */ e) => noteTall(e.id, e.px));
+KibotoEventBus.on('boot:ups', noteUps);
 KibotoEventBus.on('boot:apps', (/** @type {object[]} */ a) => write({ apps: a.length ? a : undefined }));
 KibotoEventBus.on('boot:me', (/** @type {{n: string, l: string, c: string}} */ e) => noteMe(e));
+// read by the script behind the picture in index.html: here the page's own picture may be in already, and
+// the browser shows that one until the other has loaded
+KibotoEventBus.on('boot:case', (/** @type {string} */ pic) => write({ pic }));
 KibotoEventBus.on('boot:ai', (/** @type {string} */ label) => write({ ai: label || undefined }));
 KibotoEventBus.on('boot:ai-room', (/** @type {number} */ px) => write({ aiRoom: px > 0 ? px : undefined }));
 for (const ev of ['auth:logout', 'auth:required', 'auth:session-locked', 'auth:locked']) {

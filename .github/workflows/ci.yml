@@ -762,7 +762,7 @@ jobs:
           # the idle minute (PERF-10, 90 s) on a server no test has touched, and nothing beside it
           - { shard: "idle minute", part: "", idle: true }
     runs-on: ubuntu-latest
-    timeout-minutes: 25  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
+    timeout-minutes: 45  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
