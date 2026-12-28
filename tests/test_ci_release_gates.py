@@ -61,7 +61,7 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
     assert "lint" in jobs["still-latest"]["needs"]
     # the idle minute (PERF-10) is still one of the browser-test jobs
     e2e = jobs["e2e-integration"]["strategy"]["matrix"]["include"]
-    assert any(e["idle"] is True for e in e2e) and all(e["tests"] for e in e2e if not e["idle"])
+    assert any(e["idle"] is True for e in e2e) and all(e["part"] for e in e2e if not e["idle"])
     for prefix, job in GATES.items():
         assert job in needs, prefix
         _index(jobs[job]["steps"], prefix)  # the gate is really in that job
@@ -240,11 +240,17 @@ def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
 
 
 # the jobs that only test, and skip on main when the pull request run of the same commit passed them
-TEST_JOBS = {"lint", "unit-debian13", "storage-real", "frontend-tests", "frontend-build", "frontend-checks"}
-# and the ones that wait for those (skipped with them)
-AFTER_TESTS = {"lint-and-test": "unit-debian13", "frontend": "frontend-tests", "e2e-integration": "frontend-build"}
-# those that merge the parts of a test suite: main's rules require them, not the parts
-MERGES_PARTS = ("lint-and-test", "frontend")
+TEST_JOBS = {
+    "lint",
+    "unit-debian13",
+    "storage-real",
+    "frontend-tests",
+    "frontend-build",
+    "frontend-checks",
+    "e2e-integration",
+}
+# and the ones that merge the parts of a test suite: main's rules require them, not the parts
+AFTER_TESTS = {"lint-and-test": "unit-debian13", "frontend": "frontend-tests"}
 
 
 def test_main_does_not_repeat_the_tests_its_pull_request_passed():
@@ -256,9 +262,6 @@ def test_main_does_not_repeat_the_tests_its_pull_request_passed():
     for name in TEST_JOBS:
         assert jobs[name]["needs"] == ["plan"], name
         assert jobs[name]["if"] == "needs.plan.outputs.tested != 'true'", name
-    for name, first in AFTER_TESTS.items():
-        if name not in MERGES_PARTS:  # the build it waits for is a required check itself
-            assert jobs[name]["needs"] == [first] and "if" not in jobs[name], name
     # building, checking and publishing the image never depend on it
     for name in ("build-arch", "build-image", "native-bundle", "check-image", "update-test", "smoke-arm64"):
         assert "plan" not in jobs[name].get("needs", []) and "tested" not in str(jobs[name].get("if")), name
@@ -293,13 +296,81 @@ def test_main_does_not_repeat_the_tests_its_pull_request_passed():
     )
 
 
+def test_browser_tests_get_ready_while_the_frontend_is_built():
+    """They start with the run, and wait for the build only when their own setup is done."""
+    jobs = _jobs()
+    job, build = jobs["e2e-integration"], jobs["frontend-build"]
+    assert job["permissions"] == {"contents": "read", "actions": "read"}
+    names = [s.get("name") for s in job["steps"]]
+    wait = job["steps"][names.index("Wait for the built frontend")]
+    assert wait["run"] == f'sh scripts/ci_wait_artifact.sh frontend-static "{build["name"]}"'
+    assert wait["if"] == "${{ !matrix.idle }}"  # the idle minute measures the server alone
+    ready = names.index("Install Python dependencies & Playwright")
+    download = names.index("Download built frontend static distribution and axe-core")
+    assert ready < names.index("Wait for the built frontend") < download
+    shared = next(s for s in build["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact"))
+    assert shared["with"]["name"] == "frontend-static" == job["steps"][download]["with"]["name"]
+
+
+def _wait(tmp_path, artifacts, jobs, minutes="1"):
+    """Runs scripts/ci_wait_artifact.sh with a stand-in for gh: artifacts answers one call after the
+    other (the last one stays), jobs is the list of jobs."""
+    import subprocess
+
+    (tmp_path / "counts").write_text("\n".join(artifacts) + "\n")
+    (tmp_path / "jobs").write_text(jobs)
+    gh = tmp_path / "gh"
+    gh.write_text(
+        "#!/bin/sh\n"
+        f"cd {tmp_path}\n"
+        "grep -q refused counts && { echo 'HTTP 403: rate limit' >&2; exit 1; }\n"
+        'case "$*" in\n'
+        "  *artifacts?name=frontend-static*) head -1 counts;"
+        " [ $(wc -l < counts) -gt 1 ] && { sed 1d counts > c2; mv c2 counts; }; exit 0 ;;\n"
+        "  *jobs?per_page*) cat jobs ;;\n"
+        "  *) exit 1 ;;\n"
+        "esac\n"
+    )
+    gh.chmod(0o755)
+    root = os.path.dirname(os.path.dirname(__file__))
+    done = subprocess.run(  # noqa: S603
+        ["/bin/sh", os.path.join(root, "scripts", "ci_wait_artifact.sh"), "frontend-static", "Build"],
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "GITHUB_REPOSITORY": "o/r",
+            "GITHUB_RUN_ID": "1",
+            "KB_WAIT_STEP": "0",
+            "KB_WAIT_MINUTES": minutes,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    return done.returncode, done.stdout
+
+
+def test_waiting_for_the_built_frontend(tmp_path):
+    assert _wait(tmp_path, ["1"], "")[0] == 0
+    # not there yet, the API failing once in between
+    assert _wait(tmp_path, ["0", "", "0", "0", "1"], "Build\tin_progress\t\n")[0] == 0
+    # shared just before the build job ended
+    assert _wait(tmp_path, ["0", "0", "0", "1"], "Build\tcompleted\tsuccess\n")[0] == 0
+    # the build failed: the browser tests fail with it, at once
+    code, said = _wait(tmp_path, ["0"], "Other\tcompleted\tsuccess\nBuild\tcompleted\tfailure\n")
+    assert code == 1 and "ended (completed failure) without sharing frontend-static" in said
+    # out of time: it fails, and says why GitHub gave no answer
+    code, said = _wait(tmp_path, ["refused"], "", minutes="0")
+    assert code == 1 and "did not share frontend-static in 0 minutes. HTTP 403: rate limit" in said
+
+
 def test_a_failed_part_never_leaves_its_required_check_skipped():
     """GitHub counts a skipped required check as passed (27 Dec 2026: a pull request with a failed
     frontend test could be merged). The job that merges the parts runs and fails instead; it is skipped
     only on main, when the pull request run passed every test."""
     jobs = _jobs()
-    for name in MERGES_PARTS:
-        job, parts = jobs[name], AFTER_TESTS[name]
+    for name, parts in AFTER_TESTS.items():
+        job = jobs[name]
         assert job["needs"] == ["plan", parts], name
         assert job["if"] == (
             "${{ !cancelled() && !(needs.plan.result == 'success' && needs.plan.outputs.tested == 'true') }}"
@@ -309,7 +380,7 @@ def test_a_failed_part_never_leaves_its_required_check_skipped():
         assert first["run"].strip().splitlines()[-1] == "exit 1", name
         assert "continue-on-error" not in first and "continue-on-error" not in job, name
     # the names main's rules require: under another name they would block nothing
-    assert [jobs[n]["name"] for n in MERGES_PARTS] == ["Pytest Unit Suite", "Frontend Build & Test"]
+    assert [jobs[n]["name"] for n in AFTER_TESTS] == ["Pytest Unit Suite", "Frontend Build & Test"]
 
 
 def _plan(tmp_path, env, runs="0", compare=None, pr=None):
@@ -531,32 +602,58 @@ def test_the_nightly_installs_the_newest_main_build_once(tmp_path):
     assert _pick(tmp_path, ci="completed failure", head="def")[0] != 0
 
 
-def test_every_browser_test_runs_in_exactly_one_part():
-    """The browser tests are split across runners by name; one left out would never run."""
-    import ast
-    import glob
+def test_every_browser_test_runs_in_exactly_one_lane():
+    """The browser tests are shared out over the runners' lanes (scripts/e2e_lanes.py); one left out
+    would never run."""
+    from scripts import e2e_lanes
 
-    root = os.path.dirname(os.path.dirname(__file__))
-    every = set()
-    for path in glob.glob(os.path.join(root, "tests", "test_e2e_*.py")):
-        with open(path, encoding="utf-8") as f:
-            tree = ast.parse(f.read())
-        rel = "tests/" + os.path.basename(path)
-        every |= {
-            f"{rel}::{n.name}" for n in tree.body if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")
-        }
+    job = _jobs()["e2e-integration"]
+    parts = [e for e in job["strategy"]["matrix"]["include"] if not e["idle"]]
+    run = next(s for s in job["steps"] if "e2e_lanes.py" in str(s.get("run")))
+    assert run["if"] == "${{ !matrix.idle }}" and "matrix.part" in run["run"] and "continue-on-error" not in run
+    lanes = int(run["run"].split("--lanes ")[1].split()[0])
+    # every part of the plan has a runner, under the name main's rules require
+    assert [e["part"] for e in parts] == [f"{n}/6" for n in range(1, 7)]
+    assert [e["shard"] for e in parts] == [f"{n} of 6" for n in range(1, 7)]
+    taken = [n for e in parts for n in e2e_lanes.lanes_of(*e2e_lanes.parse_part(e["part"]), lanes)]
+    assert sorted(taken) == list(range(1, 6 * lanes + 1))
+    # and every test, one without a recorded time too, is in exactly one lane
+    times = {"a": 9.0, "b": 5.0, "c": 1.0}
+    tests = ["a", "b", "c", *(f"new-{n}" for n in range(40))]
+    shared = e2e_lanes.plan(tests, 6 * lanes, times)
+    assert sorted(t for lane in shared for t in lane) == sorted(tests)
+    assert shared == e2e_lanes.plan(list(reversed(tests)), 6 * lanes, times)  # the same in every lane
+
+
+def test_a_lane_runs_only_its_own_browser_tests(monkeypatch):
+    from types import SimpleNamespace as N
+
+    from scripts import e2e_lanes
+
+    dropped = []
+    config = N(hook=N(pytest_deselected=lambda items: dropped.extend(items)))
+    every = [N(nodeid=f"tests/test_e2e_x.py::test_{n}") for n in range(20)]
     seen = []
-    for part in _jobs()["e2e-integration"]["strategy"]["matrix"]["include"]:
-        words = str(part["tests"]).split()
-        dropped = {words[i + 1] for i, w in enumerate(words) if w == "--deselect"}
-        for w in words:
-            if w == "--deselect" or w in dropped:
-                continue
-            if "::" in w:
-                seen.append(w)
-            else:
-                seen += [t for t in every if t.startswith(w + "::") and t not in dropped]
-    assert sorted(seen) == sorted(every), "a browser test runs twice or never"
+    for lane in range(1, 7):
+        monkeypatch.setenv("KIBOTO_E2E_LANE", f"{lane}/6")
+        items = list(every)
+        e2e_lanes.pytest_collection_modifyitems(config, items)
+        seen += [i.nodeid for i in items]
+    assert sorted(seen) == sorted(i.nodeid for i in every) and len(dropped) == 20 * 5
+    monkeypatch.delenv("KIBOTO_E2E_LANE")  # without a lane every test runs
+    items = list(every)
+    e2e_lanes.pytest_collection_modifyitems(config, items)
+    assert items == every
+
+
+def test_the_split_accessibility_tests_still_open_every_page():
+    from tests import test_e2e_a11y as a11y
+
+    n = len(a11y.SETTINGS_PARTS)
+    assert [p for part in a11y.SETTINGS_PARTS for p in a11y._part(a11y.PANES, part, n)] == a11y.PANES
+    assert a11y._part(a11y.OTHER_LIGHT_THEMES, 1, 2) + a11y._part(a11y.OTHER_LIGHT_THEMES, 2, 2) == (
+        a11y.OTHER_LIGHT_THEMES
+    )
 
 
 # --- Preview, the update channel moved by the nightly (22 Dec 2026) ------------------------------------
@@ -761,3 +858,17 @@ def test_preview_moves_nothing_when_a_variant_was_not_published(tmp_path):
     code, log, _ = _move(tmp_path, core=False)
     assert code != 0
     assert not any("imagetools create" in line or line.startswith("gh api -X") for line in log)
+
+
+def test_a_browser_test_lane_that_hangs_is_stopped_and_one_that_ends_gives_its_code():
+    import subprocess
+    import sys
+    import time
+
+    from scripts import e2e_lanes
+
+    hung = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # noqa: S603
+    assert e2e_lanes.ended(hung, time.monotonic() + 0.2) is None
+    assert hung.poll() is not None
+    done = subprocess.Popen([sys.executable, "-c", "raise SystemExit(3)"])  # noqa: S603
+    assert e2e_lanes.ended(done, time.monotonic() + 30) == 3

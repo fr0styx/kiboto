@@ -15,7 +15,9 @@ from playwright.sync_api import sync_playwright
 import backend.config as config
 from backend.config import STATIC_DIR
 from tests._index_html import with_management_markup
+from tests.e2e_admin import fill_sign_in
 
+BASE = os.environ.get("KIBOTO_E2E_BASE", "http://127.0.0.1:8082")
 E2E_REQUIRED = os.environ.get("KIBOTO_E2E_REQUIRED") == "1"
 
 
@@ -28,10 +30,10 @@ def _skip_or_fail(reason):
 
 def test_e2e_server_reachable_when_required():
     if E2E_REQUIRED and not is_server_reachable():
-        pytest.fail("KIBOTO_E2E_REQUIRED=1 but the test server is not reachable on port 8082")
+        pytest.fail("KIBOTO_E2E_REQUIRED=1 but the test server is not reachable at " + BASE)
 
 
-def is_server_reachable(base_url="http://127.0.0.1:8082"):
+def is_server_reachable(base_url=BASE):
     try:
         with urllib.request.urlopen(f"{base_url}/api/health", timeout=1.5) as resp:
             return resp.status == 200
@@ -39,7 +41,7 @@ def is_server_reachable(base_url="http://127.0.0.1:8082"):
         return False
 
 
-def get_live_server_auth_token(base_url="http://127.0.0.1:8082"):
+def get_live_server_auth_token(base_url=BASE):
     """Obtains a valid session token for the live test server."""
     # 1. Attempt login with environment or default password
     # tests/conftest.py sets WEB_PASSWORD for unit tests; the live server password comes separately
@@ -101,7 +103,7 @@ def get_live_server_auth_token(base_url="http://127.0.0.1:8082"):
 
 
 @pytest.mark.skipif(
-    not is_server_reachable(),
+    not E2E_REQUIRED and not is_server_reachable(),
     reason="Live Kiboto test server not reachable at http://127.0.0.1:8082",
 )
 def test_e2e_live_ui_and_lcd_geometry():
@@ -119,7 +121,7 @@ def test_e2e_live_ui_and_lcd_geometry():
         context = browser.new_context(viewport={"width": 172, "height": 640})
         page = context.new_page()
         page.goto(
-            "http://127.0.0.1:8082/?mode=lcd",
+            BASE + "/?mode=lcd",
             wait_until="domcontentloaded",
             timeout=10000,
         )
@@ -190,7 +192,7 @@ def test_e2e_live_desktop_session_and_badge():
             "e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI + ' ' + e.sourceFile + ':' + e.lineNumber));"
         )
         page = context.new_page()
-        page.goto("http://127.0.0.1:8082/", wait_until="domcontentloaded", timeout=12000)
+        page.goto(BASE + "/", wait_until="domcontentloaded", timeout=12000)
         # the login form settles first (it can swap the quick sign-in for the full form)
         page.wait_for_selector("#login-password", state="visible", timeout=12000)
         # settled: the full form or its toggle shows (a live page never goes network-idle; that wait flaked)
@@ -209,23 +211,7 @@ def test_e2e_live_desktop_session_and_badge():
                     raise
                 page.wait_for_selector("#login-username", state="visible", timeout=5000)
         password = os.environ.get("KIBOTO_E2E_PASSWORD") or os.environ.get("WEB_PASSWORD", "admin")
-        # the form can still swap (quick sign-in -> full form) while it is filled, and the text then lands in
-        # the wrong field (CI, 30 Nov 2026: the name read "admin" followed by the password): fill until both
-        # fields hold what they should
-        for _ in range(3):
-            if page.is_visible("#login-username"):
-                page.fill("#login-username", "admin")
-            page.fill("#login-password", password)
-            page.wait_for_timeout(150)
-            if page.evaluate(
-                """(pw) => {
-                    const name = document.querySelector('#login-username');
-                    const named = !name || !name.offsetParent || name.value === 'admin';
-                    return named && document.querySelector('#login-password')?.value === pw;
-                }""",
-                password,
-            ):
-                break
+        fill_sign_in(page, password)
         page.click("#login-btn")
         try:
             page.wait_for_function("() => localStorage.getItem('kiboto_signed_in') === '1'", timeout=8000)

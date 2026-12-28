@@ -166,10 +166,12 @@ Every agent (Claude, Codex, Gemini/Antigravity, people) works the same way:
   `node ./node_modules/vitest/dist/cli.js related <changed files> --run`, the pytest files of the modules you
   changed, and new tests that fail on the old code. Do not run the whole frontend or backend suite locally.
 - **The pull request's CI is the one full run and the gate**: every unit test with the coverage floors and the
-  changed-lines rules, the frontend tests in parts, and the browser tests in six parts (accessibility
-  included). A push to `main` of a commit whose pull request run passed does not repeat those tests (the `plan`
-  job in `.github/workflows/ci.yml`), nor does a squashed pull request that was up to date with `main`: its
-  files are exactly the ones its run tested. It builds, checks and publishes the image. Version tags and direct pushes
+  changed-lines rules, the frontend tests in parts, and the browser tests in six parts of two lanes
+  (accessibility included; `scripts/e2e_lanes.py` gives each lane a test server of its own, on the address in
+  `KIBOTO_E2E_BASE`, so a browser test never names a port and never counts on another test's changes). A push
+  to `main` of a commit whose pull request run passed does not repeat those tests (the `plan` job in
+  `.github/workflows/ci.yml`), nor does a squashed pull request that was up to date with `main`: its files are
+  exactly the ones its run tested. It builds, checks and publishes the image. Version tags and direct pushes
   run everything.
 - **One Python unit suite**, on Debian 13's Python (the Python Kiboto OS and the image run), in a Debian 13
   container with coverage.
