@@ -511,9 +511,21 @@ def test_releases_build_and_check_their_image_as_before():
         "os-install.yml",
         "public-iso.yml",
     } <= {p.name for p in others}
+    # a release makes the image-based one too, beside its usual one, in steps of its own that cannot stop it
+    # (test_os_image_release.py); no other workflow, and none of a release's other steps, knows of it
+    words = ("os_image", "KB_ISO_ROOT", "os-image", "KIBOTO_OS_ROOT")
     for path in others:
         text = path.read_text(encoding="utf-8")
-        assert not [w for w in ("os_image", "KB_ISO_ROOT", "os-image", "KIBOTO_OS_ROOT") if w in text], path.name
+        if path.name == "ci.yml":
+            jobs = yaml.safe_load(text)["jobs"]
+            assert [n for n, job in jobs.items() if any(w in str(job) for w in words)] == [
+                "finished-system",
+                "create-release",
+            ]
+            for step in jobs["create-release"]["steps"]:
+                assert step.get("continue-on-error") or not any(w in str(step) for w in words), step["name"]
+        else:
+            assert not [w for w in words if w in text], path.name
     for name in ("build_release_image.sh", "offline_pool.sh", "stamp_installer.sh"):
         assert "os-image" not in (ROOT / "scripts" / name).read_text(encoding="utf-8"), name
     check = (ROOT / "scripts" / "iso_install_check.sh").read_text(encoding="utf-8")

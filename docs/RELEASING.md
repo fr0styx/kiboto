@@ -115,6 +115,14 @@ upload failed), the release stays, because the container does not need the image
 red and the promotion does not start: run that job again, and it builds and attaches the image
 and then starts the promotion.
 
+Beside it goes the image-based install image, `kiboto-vX.Y.Z-install-fast.iso` (ADR 0027, not yet the one
+to recommend). Its finished system is built in a job of its own, **Finished system for the install image**,
+which can neither sign nor write. The release job puts the image together, signs the list of its files
+(`kiboto/stick.sums` on it, keyless, as it signs `SHA256SUMS`), and runs the check an installing machine
+runs on the finished image (`scripts/os_image_selfcheck.sh`). Only an image that passes is listed in
+`SHA256SUMS` and published. When any of this fails, the release goes out without that image, with a warning
+on the run; nothing else about the release changes.
+
 ## Check the public installer
 
 Run **Public install image smoke test** in Actions with `latest` for GitHub’s current stable
@@ -157,7 +165,8 @@ variants (no suffix and `-core`).
    way, and make the good release the latest on GitHub again:
    `gh release edit vGOOD --latest` and `gh release edit vBAD --prerelease`.
 3. **Say so.** Begin the bad release's title on GitHub with "Withdrawn:" and say why in its notes;
-   take its install image off the release page (`gh release delete-asset vBAD kiboto-vBAD-install.iso`).
+   take its install images off the release page (`gh release delete-asset vBAD kiboto-vBAD-install.iso`, and
+   the same for `kiboto-vBAD-install-fast.iso`).
 4. **Fix forward** with the next patch version. If the bad release has a bug in the root service,
    raise `LOWEST_VERSION` to the fixed version in that release, so no Kiboto OS machine can be
    asked to install the bad one again (or start a copy holding it without an administrator's

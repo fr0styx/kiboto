@@ -767,8 +767,9 @@ source does not exist. Both are for Wi-Fi cards of about 2005. Left out for its 
 
 **Before it can replace the release's install image:**
 
-- The finished system is built, and the list of the stick's files signed, in the release workflow
-  (decision 3). The machine's check of that signature is built (above).
+- The signature has been through a release: `ci.yml` builds the finished system in a job that cannot sign,
+  signs the list of the stick's files in the release job, runs the machine's own check on the result, and
+  publishes the image beside the usual one (`kiboto-vX.Y.Z-install-fast.iso`). No release has done so yet.
 - `install.sh` takes the unpacked bundle itself. Today `scripts/os_image_installer.sh` adds that block to
   the image's copy of the script, so that the release's stays as it is.
 - The installer's language. Its pages about the stick are there in all five languages, but the start menu's

@@ -83,7 +83,9 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
     # fast as before (machines on Kiboto OS take only version tags)
     assert "os-upgrade" not in jobs["publish"]["needs"] and "os-secure-boot" not in jobs["publish"]["needs"]
     assert "refs/tags/v" not in jobs["publish"]["if"] and "environment" not in jobs["publish"]
-    assert jobs["create-release"]["needs"] == ["publish-release", "os-upgrade", "os-secure-boot", "native-bundle"]
+    # what a release waits for; its condition asks the first four to have passed (test_os_image_release.py)
+    gates = ["publish-release", "os-upgrade", "os-secure-boot", "native-bundle"]
+    assert jobs["create-release"]["needs"] == [*gates, "finished-system"]
 
 
 def test_frontend_tests_run_in_parts_and_are_checked_whole():
@@ -562,7 +564,9 @@ def test_the_kiboto_os_checks_run_each_night_on_the_newest_main_build():
     # version tags still run all three before anything is signed
     release = ci["publish-release"]
     assert {"os-install", "os-upgrade", "os-secure-boot"} <= set(release["needs"])
-    assert ci["create-release"]["needs"] == ["publish-release", "os-upgrade", "os-secure-boot", "native-bundle"]
+    for name in ("publish-release", "os-upgrade", "os-secure-boot", "native-bundle"):
+        assert name in ci["create-release"]["needs"]
+        assert f"needs.{name}.result == 'success'" in ci["create-release"]["if"], name
 
 
 def _pick(tmp_path, event="schedule", last="", tag=False, ci="completed success", head="abc1234567"):
