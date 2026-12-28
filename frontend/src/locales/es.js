@@ -5310,6 +5310,8 @@ export default {
   "ev.prune_stopped.title": "Limpieza de apps detenida",
   "ev.reboot.msg": "El servidor se reinicia a petición.",
   "ev.reboot.title": "Reinicio solicitado",
+  "ev.reboot_screen.msg": "Se pulsó y confirmó Reiniciar en el teclado de la propia máquina.",
+  "ev.reboot_screen.title": "Reinicio pedido en la máquina",
   "ev.shutdown.msg": "El servidor se apaga a petición.",
   "ev.shutdown.title": "Apagado solicitado",
   "ev.restart_kiboto.msg": "Kiboto se reinicia a petición. La máquina sigue en marcha.",

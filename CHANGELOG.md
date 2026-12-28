@@ -104,6 +104,10 @@ Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine,
 
 On Kiboto OS the name you give in the first setup is also the address: "Beach House" opens at beach-house.local. The page says so when another device already has that name.
 
+Kiboto OS: the machine's own screen shows where to open Kiboto, with a code to scan, and how the machine is: storage, network, last backup, drives, and how many things need a look. It names no person, folder or app.
+
+Kiboto OS: at the machine's own screen, R pressed twice restarts it, and T or Alt+F2 opens the login prompt. After ten minutes without a key the screen goes dark.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

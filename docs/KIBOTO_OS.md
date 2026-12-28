@@ -367,6 +367,32 @@ before it starts the copy. A machine installed on a Debian you set up yourself, 
 disk, has no copies; going back to the version before is under Updates, or `sudo kiboto revert` at
 the console when the page does not open.
 
+## The machine's own screen
+
+With a screen connected, a machine installed from the USB image shows where to open Kiboto (with a
+code to scan), whether it runs, how full the storage is, the network, when the last backup was, the
+sizes of the drives, and how many things need a look. Anyone standing there can read it, so it names no
+person, shared folder, app or device; what needs a look is said in Kiboto, after signing in. While the
+first sign-in waits, its code is there too, as on the login prompt, and the screen stays lit until it is used.
+
+- **T** opens the login prompt, on the second console. **Alt+F2** does the same, always, and
+  **Alt+F1** comes back.
+- **R**, and **R** again, restarts the machine the same way as Restart in Kiboto: virtual machines are closed
+  first, and it says why when it has to wait (updates being installed, a copy or a backup running).
+- After ten minutes without a key the screen goes dark. The key that lights it does nothing else.
+
+The picture is drawn by a small service, `kiboto-screen`, that runs as the user `kiboto` and not as
+root. Of the machine's devices it can open the first console and the picture device; it has no network, and asks
+Kiboto over a socket that only that user can reach. Without a screen it does not run. When it
+fails or hangs it is started again (a hung one after two and a half minutes), and after five times the
+login prompt comes back to the first console by itself (`journalctl -u kiboto-screen` says why). Alt+F2
+works all the while. Recovery mode and a serial console never have the picture. To keep the login
+prompt there instead, run `systemctl disable --now kiboto-screen.timer` and `systemctl stop
+kiboto-screen`; updates leave it so.
+
+A machine set up with the install script on your own Debian, one with a desktop, and one with a
+front panel that Kiboto draws on keep the screen they have.
+
 ## When a disk fills up
 
 Kiboto sends an alert when a pool or its own disk is nearly full. On a full pool, new files and

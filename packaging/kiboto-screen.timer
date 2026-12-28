@@ -1,0 +1,15 @@
+# Starts the machine's own screen once at each start of the machine, in a step of its own: were it part
+# of the start itself, it and the login prompt of the first console would be in each other's way, and a
+# start that leaves the screen out would have no prompt there either. Not in recovery mode.
+[Unit]
+Description=Kiboto: the machine's own screen, at the machine's start
+# a version of Kiboto without this screen, or a desktop on this machine: the login prompt stays
+ConditionPathExists=/opt/kiboto/current/backend/services/screen_program.py
+ConditionPathExists=!/etc/systemd/system/display-manager.service
+
+[Timer]
+OnActiveSec=1
+AccuracySec=1s
+
+[Install]
+WantedBy=multi-user.target

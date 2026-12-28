@@ -5310,6 +5310,8 @@ export default {
   "ev.prune_stopped.title": "应用清理已停止",
   "ev.reboot.msg": "服务器正按请求重启。",
   "ev.reboot.title": "已请求重启",
+  "ev.reboot_screen.msg": "有人在本机键盘上按下并确认了重启。",
+  "ev.reboot_screen.title": "在本机上请求重启",
   "ev.shutdown.msg": "服务器正按请求关机。",
   "ev.shutdown.title": "已请求关机",
   "ev.restart_kiboto.msg": "Kiboto 正按请求重启。机器继续运行。",

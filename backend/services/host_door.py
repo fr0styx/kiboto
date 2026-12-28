@@ -726,6 +726,12 @@ def _packages(name: str) -> Callable[[], Any]:
                 boot_look.keep_current(current)
             except OSError as e:
                 logger.warning("[Door] Kiboto's start-up look could not be put in place: %s", e)
+            from backend.services import screen_unit
+
+            try:
+                screen_unit.keep_current(current)
+            except OSError as e:
+                logger.warning("[Door] the machine's own screen could not be put in place: %s", e)
             from backend.services import boot_environments, boot_pictures
 
             try:

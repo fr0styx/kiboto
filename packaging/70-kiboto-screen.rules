@@ -1,0 +1,4 @@
+# Kiboto OS: a screen plugged in later, or a graphics card that comes back, starts the machine's own
+# screen (kiboto-screen.sh looks whether it may). Written by Kiboto (backend/services/screen_unit.py).
+ACTION=="change", SUBSYSTEM=="drm", ENV{HOTPLUG}=="1", RUN+="/bin/sh /opt/kiboto/current/packaging/kiboto-screen.sh"
+ACTION=="add", SUBSYSTEM=="graphics", KERNEL=="fb0", RUN+="/bin/sh /opt/kiboto/current/packaging/kiboto-screen.sh"

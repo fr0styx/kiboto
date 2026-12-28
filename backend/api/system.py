@@ -1189,6 +1189,13 @@ async def system_shutdown(req: PowerIn | None = None):
     return {"status": "ok", "action_dispatched": True, "message": "System shutdown sequence initiated"}
 
 
+def screen_power() -> Any:
+    """R at the machine's own screen: the steps of Restart above. No address leads here."""
+    from backend.services.machine_screen import Power
+
+    return Power(nothing_in_the_way, machines_first, lambda: trigger_power_action("reboot"))
+
+
 @router.get("/system/disks", dependencies=[Depends(require_scope("storage:read", "system:view"))])
 def get_system_disks() -> dict[str, Any]:
     """Compatibility endpoint returning physical disks discovered via HAL."""

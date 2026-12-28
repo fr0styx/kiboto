@@ -1928,3 +1928,14 @@ def _fresh_header_sign_in(monkeypatch):
     import backend.api.sso_provider  # noqa: F401
 
     monkeypatch.setattr(users_db, "_SESSION_ENDED_HOOKS", list(users_db._SESSION_ENDED_HOOKS))
+
+
+@pytest.fixture(autouse=True)
+def _fresh_machine_screen(monkeypatch):
+    """The machine's own screen (Kiboto OS): no test starts the restart thread for real, and none sees when
+    another's restart failed or which copy another's machine was started from."""
+    from backend.services import machine_screen
+
+    monkeypatch.setattr(machine_screen, "_restart_now", lambda power: None)
+    monkeypatch.setattr(machine_screen, "RESTART", {"failed_at": 0.0})
+    monkeypatch.setattr(machine_screen, "_COPY", {})

@@ -1155,6 +1155,10 @@ BACK
 
 uninstall() {
   must_be_this_machine
+  # the machine's own screen first: when it stops, the login prompt is back on the first console
+  systemctl disable -q --now kiboto-screen.timer 2>/dev/null || true
+  systemctl stop kiboto-screen.service 2>/dev/null || true
+  rm -f /etc/systemd/system/kiboto-screen.service /etc/systemd/system/kiboto-screen.timer /etc/udev/rules.d/70-kiboto-screen.rules
   systemctl disable -q --now kiboto.service kiboto-pools.service kiboto-door.service kiboto-firewall.service 2>/dev/null || true
   rm -f /etc/systemd/system/kiboto.service /etc/systemd/system/kiboto-pools.service /etc/systemd/system/kiboto-door.service \
     /etc/systemd/system/kiboto-firewall.service
