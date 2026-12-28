@@ -7041,7 +7041,7 @@ export default {
   "upx.self_test": "运行自检",
   "upx.drill_title": "开始演练？",
   "upx.drill_msg": "Kiboto 会假装断电 15 秒，并检查由谁来关闭 Kiboto。不会关闭任何东西，也不会关闭任何应用。",
-  "sysu.chassis_diy": "标准 / 自组装",
+  "sysu.chassis_diy": "自备电脑（型号未识别）",
   "sysu.runtime": "{where}（Python {version}）",
   "sysu.companion": "Kiboto Companion（容器）",
   "sysu.old_image": "这个 Kiboto 是用镜像的旧名称启动的。从 Kiboto 2.2 起不再发布这个名称：请在 Unraid 模板或你的 Compose 文件中把 {old} 改成 {new}。",

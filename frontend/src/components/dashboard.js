@@ -419,25 +419,23 @@ export function updateRowTelemetryBadges(s) {
     });
 }
 
+const CASES = ['d4', 'd6u', 'd8u']; // the pictures there are, img/chassis-<name>.webp
+
 export function updateChassisImageForTheme() {
   const chassisImg = /** @type {HTMLImageElement} */ ($('chassis-hero-img'));
   if (!chassisImg) return;
 
-  const modelMap = {
-    'd4': 'img/chassis-d4.webp',
-    'd8u': 'img/chassis-d8u.webp',
-    'd6u': 'img/chassis-d6u.webp',
-  };
-  const chassis = state.latestStats && state.latestStats.chassis ? state.latestStats.chassis : 'd6u';
-  chassisImg.src = modelMap[chassis] || 'img/chassis-d6u.webp';
-  const label =
-    state.latestStats && state.latestStats.chassis_label
-      ? state.latestStats.chassis_label
-      : chassis === 'd4'
-        ? 'Zettlab D4 (4-Bay)'
-        : chassis === 'd8u'
-          ? 'Zettlab D8 Ultra (8-Bay)'
-          : 'Zettlab D6 Ultra (6-Bay)';
+  const { chassis, chassis_label: name, chassis_known: known, drive_bays: plan } = state.latestStats || {};
+  if (!chassis) return; // the first numbers are not here yet: no name and no other picture
+  // a machine without a picture of its own gets the case with as many bays as it has, once they are known
+  const bays = plan?.bays?.length;
+  const picture = CASES.includes(chassis) ? chassis : bays && (bays <= 4 ? 'd4' : bays <= 6 ? 'd6u' : 'd8u');
+  if (picture) {
+    const src = `img/chassis-${picture}.webp`;
+    if (chassisImg.getAttribute('src') !== src) chassisImg.src = src;
+    KibotoEventBus.emit('boot:case', picture); // the next refresh starts with it (boot-hints.js)
+  }
+  const label = (known !== false && name) || t('sysu.chassis_diy', 'Your own PC (no known model)');
   chassisImg.alt = label;
   chassisImg.title = label;
 }
@@ -873,6 +871,7 @@ export function applyStats(raw, { force = false } = {}) {
 
     if (!state.isLcdDirect) {
       updateCopyToast(s.copy_state);
+      updateChassisImageForTheme(); // the desktop's icon: also while the front screen's window is closed
     }
 
     updateUnraidTelemetry(s.unraid);
@@ -908,8 +907,6 @@ export function applyStats(raw, { force = false } = {}) {
 
     setText($('clock'), getLocalClock(state.currentTimezone, state.clockFormat));
     setText($('ip'), s.ip);
-
-    updateChassisImageForTheme();
 
     let stLvl = 'ok';
     if (s.storage) {

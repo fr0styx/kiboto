@@ -535,6 +535,7 @@ def _fresh_hardware_state():
     disks._UNREACHABLE.clear()  # a drive one test's smartctl couldn't open is "couldn't read" on every page
     disks._DETAIL_CACHE.clear()  # nor is one test's reading (or its error) the next test's (A11-QA-14)
     Z_STATE.cached_chassis_model = None
+    Z_STATE.chassis_generic_at = 0.0
     Z_STATE.drive_verdicts.clear()
     # a drive's predicted-failure risk one test's SMART poll left ("high" for sda) turned the next
     # test's stale reading into "warn" (random-order nightly, three nights)

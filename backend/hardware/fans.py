@@ -86,12 +86,14 @@ def _detect_zettlab_appliance() -> bool:
         ignored("backend.hardware.fans.is_zettlab_appliance")
     try:
         from backend.hardware.chassis import ChassisEngine
+        from backend.hardware.storage import says_model
 
         vendor = ChassisEngine._read_dmi_sys_vendor().lower()
         product = ChassisEngine._read_dmi_product_name().lower()
         board = ChassisEngine._read_dmi_field("board_name").lower()
         dmi_str = f"{vendor} {product} {board}"
-        return any(
+        # as words of their own: "ROMED8U-2T" and "X570D4U" are mainboards of someone else
+        return says_model(dmi_str, False, "d4u", "d6u", "d8u") or any(
             k in dmi_str
             for k in (
                 "zettlab",
@@ -102,12 +104,9 @@ def _detect_zettlab_appliance() -> bool:
                 "wy140",
                 "d4 ultra",
                 "d4 pro",
-                "d4u",
                 "d6 ultra",
                 "d6 pro",
-                "d6u",
                 "d8 ultra",
-                "d8u",
                 "aoostar",
             )
         )

@@ -1,12 +1,11 @@
 // What the first frame of a refresh needs that the page cannot know yet (instant refresh): the icons
 // this person's rights hid, whether the Hardware button, the UPS pill and Kib's face show, the drive
-// grid's height, the person's name and initial, the desktop's words in their language and the cards of
-// the app widgets (mkt-o). Kept for
-// the person whose desktop this browser holds (kiboto_desktop_owner); drawKept() puts it in at
-// start-up, before the first paint (index.html's main script holds the paint: blocking="render").
-// Layout facts and words only, never a reading; whatever is wrong for a moment is put right by the
-// code that decides it, as before. Lazy modules report through the event bus (boot:*), so they need
-// not import this first-load module.
+// grid's height, the person's name and initial, the desktop's words in their language, the cards of the
+// app widgets (mkt-o) and the machine's case on the Settings icon. Kept for the person whose desktop
+// this browser holds (kiboto_desktop_owner); drawKept() puts it in at start-up, before the first paint
+// (index.html's main script holds the paint: blocking="render"). Layout facts and words only, never a
+// reading; whatever is wrong for a moment is put right by the code that decides it, as before. Lazy
+// modules report through the event bus (boot:*), so they need not import this first-load module.
 import { KibotoEventBus } from './event-bus.js';
 import { isCompact, isPhone } from './device.js';
 import { readDockPrefsFromStorage, resolveEffectiveRect } from './window-geometry.js';
@@ -601,6 +600,9 @@ KibotoEventBus.on('boot:tall', (/** @type {{id: string, px: number}} */ e) => no
 KibotoEventBus.on('boot:ups', noteUps);
 KibotoEventBus.on('boot:apps', (/** @type {object[]} */ a) => write({ apps: a.length ? a : undefined }));
 KibotoEventBus.on('boot:me', (/** @type {{n: string, l: string, c: string}} */ e) => noteMe(e));
+// read by the script behind the picture in index.html: here the page's own picture may be in already, and
+// the browser shows that one until the other has loaded
+KibotoEventBus.on('boot:case', (/** @type {string} */ pic) => write({ pic }));
 KibotoEventBus.on('boot:ai', (/** @type {string} */ label) => write({ ai: label || undefined }));
 KibotoEventBus.on('boot:ai-room', (/** @type {number} */ px) => write({ aiRoom: px > 0 ? px : undefined }));
 for (const ev of ['auth:logout', 'auth:required', 'auth:session-locked', 'auth:locked']) {

@@ -81,8 +81,11 @@ def test_zettlab_d4_drive_count_excludes_emmc():
         with patch("backend.hardware.storage._read_dmi_text", return_value=""):
             with patch("backend.hardware.storage._read_dt_text", return_value=""):
                 with patch("backend.hardware.hal.DiskDiscoveryHAL.discover_physical_disks", return_value=mock_disks):
-                    chassis = detect_chassis_model(force=True)
-                    assert chassis == "d4"
+                    with patch("backend.hardware.storage._is_known_appliance", return_value=True):
+                        assert detect_chassis_model(force=True) == "d4"
+                    # the same drives in a home-made PC name no model
+                    with patch("backend.hardware.storage._is_known_appliance", return_value=False):
+                        assert detect_chassis_model(force=True) == "generic"
 
 
 def test_chassis_engine_status_d4():
@@ -222,8 +225,11 @@ def test_zettlab_d6_and_d6u_detection():
         with patch("backend.hardware.storage._read_dmi_text", return_value=""):
             with patch("backend.hardware.storage._read_dt_text", return_value=""):
                 with patch("backend.hardware.hal.DiskDiscoveryHAL.discover_physical_disks", return_value=mock_disks):
-                    chassis = detect_chassis_model(force=True)
-                    assert chassis == "d6u"
+                    with patch("backend.hardware.storage._is_known_appliance", return_value=True):
+                        assert detect_chassis_model(force=True) == "d6u"
+                    # the same drives in a home-made PC name no model
+                    with patch("backend.hardware.storage._is_known_appliance", return_value=False):
+                        assert detect_chassis_model(force=True) == "generic"
 
     # 3. ChassisEngine status check
     with patch.object(ChassisEngine, "_read_dmi_product_name", return_value="Zettlab D6 Ultra"):
@@ -255,8 +261,11 @@ def test_zettlab_d8u_detection():
         with patch("backend.hardware.storage._read_dmi_text", return_value=""):
             with patch("backend.hardware.storage._read_dt_text", return_value=""):
                 with patch("backend.hardware.hal.DiskDiscoveryHAL.discover_physical_disks", return_value=mock_disks):
-                    chassis = detect_chassis_model(force=True)
-                    assert chassis == "d8u"
+                    with patch("backend.hardware.storage._is_known_appliance", return_value=True):
+                        assert detect_chassis_model(force=True) == "d8u"
+                    # the same drives in a home-made PC name no model
+                    with patch("backend.hardware.storage._is_known_appliance", return_value=False):
+                        assert detect_chassis_model(force=True) == "generic"
 
     # 3. ChassisEngine status check
     with patch.object(ChassisEngine, "_read_dmi_product_name", return_value="Zettlab D8 Ultra"):

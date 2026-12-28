@@ -881,6 +881,7 @@ export function openSetupWizard(stats = null, forced = false) {
     const hwLeds = document.getElementById('setup-hw-leds');
     if (hwModel) {
       const friendlyName =
+        (currentStats.chassis_known === false && t('sysu.chassis_diy', 'Your own PC (no known model)')) ||
         currentStats.chassis_label ||
         (currentStats.chassis === 'd4'
           ? 'Zettlab D4 (4-Bay)'
