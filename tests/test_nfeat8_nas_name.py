@@ -111,10 +111,12 @@ def test_another_device_with_the_name_is_noticed():
 class FakeDocker:
     def __init__(self, me=None):
         self.me = me or {
+            "Image": "sha256:one",
             "Config": {"Image": "ghcr.io/x/kiboto:sha-abc"},
             "HostConfig": {"NetworkMode": "bridge", "PortBindings": {"8082/tcp": [{"HostPort": "8090"}]}},
         }
         self.box = None
+        self.next = None  # the one made to take its place
         self.old = None  # the responder's container from before the rebrand
         self.calls = []
 
@@ -122,6 +124,12 @@ class FakeDocker:
         self.calls.append((method, path.split("?")[0]))
         if path.startswith(f"/containers/{nas_name.CONTAINER}/json"):
             return (200, self.box) if self.box else (404, {})
+        if path.startswith(f"/containers/{nas_name.NEXT}"):
+            if "/rename?name=" in path:
+                assert self.box is None, "the name is still taken"
+                self.box = self.next
+            found, self.next = self.next, None
+            return (204 if found else 404), None
         if path.startswith(f"/containers/{legacy_names.OLD_NAME_CONTAINER}"):
             if path.endswith("/json"):
                 return (200, self.old) if self.old else (404, {})
@@ -132,7 +140,12 @@ class FakeDocker:
             return 200, self.me
         if path.startswith("/containers/create"):
             self.created_with = headers
-            self.box = {"Config": {**body, "Labels": body["Labels"]}, "State": {"Running": False}}
+            made = {"Config": {**body, "Labels": body["Labels"]}, "State": {"Running": False}}
+            if path.endswith(f"?name={nas_name.NEXT}"):
+                self.next = made
+            else:
+                assert self.box is None, "the name is still taken"
+                self.box = made
             return 201, {"Id": "x"}
         if path.endswith("/start"):
             self.box["State"]["Running"] = True
@@ -163,6 +176,8 @@ def test_off_until_turned_on_then_with_the_products_name(docker):
         "name": "kiboto",
         "held": False,
         "also_answers": [],
+        "taken": [],
+        "checked": False,  # the responder has not said yet which names it got
         "windows": False,
         "running": True,
         "address": "kiboto.local",
@@ -192,6 +207,52 @@ def test_a_rename_keeps_the_old_name_answering_and_an_update_recreates(docker):
     )
     with pytest.raises(ValueError):
         nas_name.save(name="-bad name-")
+
+
+def test_a_new_image_under_the_same_tag_makes_it_again_and_the_same_one_does_not(docker):
+    nas_name.save(enabled=True)
+    calls = len(docker.calls)
+    nas_name.ensure()
+    assert not any(c[0] == "POST" for c in docker.calls[calls:])
+    docker.me["Image"] = "sha256:two"  # "latest" was pulled again, and Kiboto runs from it
+    before = docker.box
+    calls = len(docker.calls)
+    assert nas_name.ensure()["running"] is True and docker.box is not before and docker.next is None
+    done = [path for method, path in docker.calls[calls:] if method == "POST"]
+    box, new = f"/containers/{nas_name.CONTAINER}", f"/containers/{nas_name.NEXT}"
+    # the old one answers until the new one is there: only the start of a small container lies between
+    assert done == ["/containers/create", f"{box}/stop", f"{new}/rename", f"{box}/start"]
+
+
+def test_the_one_that_runs_stays_when_no_new_one_can_be_made(docker, monkeypatch):
+    nas_name.save(enabled=True)
+    docker.me["Image"] = "sha256:two"
+    before = docker.box
+    fake = nas_name._docker
+
+    def full(method, path, body=None, headers=None):
+        if path.startswith("/containers/create"):
+            return 500, {"message": "no space"}
+        return fake(method, path, body, headers)
+
+    monkeypatch.setattr(nas_name, "_docker", full)
+    st = nas_name.ensure()
+    assert docker.box is before and before["State"]["Running"] is True
+    assert st["running"] is True and st["error"]
+
+
+def test_without_a_rename_it_is_made_under_its_own_name(docker, monkeypatch):
+    nas_name.save(enabled=True)
+    docker.me["Image"] = "sha256:two"
+    before = docker.box
+    fake = nas_name._docker
+
+    def no_rename(method, path, body=None, headers=None):
+        return (403, None) if "/rename?" in path else fake(method, path, body, headers)
+
+    monkeypatch.setattr(nas_name, "_docker", no_rename)
+    assert nas_name.ensure()["running"] is True
+    assert docker.box is not before and docker.box["State"]["Running"] is True and docker.next is None
 
 
 def test_after_the_rebrand_the_old_product_name_no_longer_answers(docker):
@@ -389,6 +450,8 @@ class FakeSocket:
         self.sent.append((data, addr))
 
     def recvfrom(self, n):
+        if self.timeout == 0:
+            raise BlockingIOError  # nothing waited from before the question
         if self.replies:
             return self.replies.pop(0), ("192.168.1.99", m.PORT)
         raise TimeoutError
@@ -654,7 +717,7 @@ def test_the_responder_starts_the_windows_answerer_when_asked_and_stops_it(monke
     )
     monkeypatch.setattr(m, "windows_answerer", lambda: fake)
     monkeypatch.setattr(m, "open_socket", lambda ip: Sock())
-    monkeypatch.setattr(m, "probe", lambda sock, r: True)
+    monkeypatch.setattr(m, "probe", lambda sock, r, name="", older=False: True)
     monkeypatch.setattr(m, "serve", lambda sock, r, ip, follow, ports=None: 0)
     monkeypatch.setattr(m.time, "sleep", lambda s: None)
     monkeypatch.setattr(m.signal, "signal", lambda sig, fn: handlers.__setitem__(sig, fn))
@@ -674,6 +737,7 @@ def test_the_responder_starts_the_windows_answerer_when_asked_and_stops_it(monke
     assert stopped == [1]
 
 
+@pytest.mark.real_windows_listing
 def test_the_windows_answerer_is_found_beside_the_responder():
     from backend.services import mdns_responder as m
 

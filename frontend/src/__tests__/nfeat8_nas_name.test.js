@@ -59,6 +59,15 @@ describe('find this Kiboto by name (NFEAT-8)', () => {
     expect(q('#nas-name-link').hidden).toBe(true);
   });
 
+  it('promises only names it really answers to', async () => {
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ ...ON, name: 'attic', checked: true, taken: ['kiboto'] });
+    await loadNasNameCard();
+    expect(q('#nas-name-old').textContent).toBe('Another device on this network has kiboto.local.');
+    get.mockResolvedValue({ ...ON, name: 'attic', checked: false, also_answers: ['kiboto'], taken: [] });
+    await loadNasNameCard();
+    expect(q('#nas-name-old').hidden).toBe(true); // still asking the network
+  });
+
   it('says why a change failed, and a failed load', async () => {
     vi.spyOn(api, 'get').mockResolvedValue(ON);
     vi.spyOn(api, 'put').mockRejectedValue(new Error('Use letters, digits and dashes'));

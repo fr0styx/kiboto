@@ -661,7 +661,7 @@ def _wake(epoch: int) -> bool:
 def _names() -> dict[str, Any]:
     from backend.services import nas_name
 
-    return nas_name.ensure()  # from the saved setting; nothing the caller sent
+    return nas_name.ensure_here()  # from the saved setting; nothing the caller sent
 
 
 def _apps_hosts() -> bool:
