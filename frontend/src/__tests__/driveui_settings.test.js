@@ -116,8 +116,9 @@ describe('Drive Health Settings', () => {
     expect(p.querySelector('[data-dh-set="drive_digest"]').checked).toBe(false);
     expect(p.querySelector('[data-dh-temp="hdd"]').value).toBe('48');
     window.openManagementSection = vi.fn();
-    p.querySelector('[data-dh-set-power]').click();
-    expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-sec-ups');
+    // drive sleep is set on Storage's page (it left Power)
+    p.querySelector('[data-dh-set-sleep]').click();
+    expect(window.openManagementSection).toHaveBeenCalledWith('settings/storage');
     p.querySelector('[data-dh-set-notif]').click();
     expect(window.openManagementSection).toHaveBeenLastCalledWith('mgmt-sec-notifications', 'mgmt-pane-notifications');
     // nothing here reads a drive

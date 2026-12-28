@@ -1,15 +1,16 @@
 /**
  * This machine, on a machine set up for Kiboto: its parts are drawn where each belongs in Settings
- * (setui-b): the system disk on System › About, SSH on Security (Date and time draws its own page,
- * date-time.js), virtual machines on the home network on Network, CPU power mode on Hardware & power ›
- * Power, the services on System › Services, the Diagnostics list (diag-tools.js) and the boot
- * copies on System › Start from before an update. Where Kiboto is a guest (Unraid, a Docker host)
- * every part stays hidden, with the System pages that only hold them: all of that belongs to the host.
+ * (setui-b): the system disk on System › About, SSH on Security, virtual machines on the home network
+ * on Network, the services on System › Services and the Diagnostics list (diag-tools.js). Date and
+ * time, CPU power mode and the boot copies draw their own pages (date-time.js, power-profile.js,
+ * boot-copies.js). Where Kiboto is a guest (a container on another
+ * system) every part stays hidden, with the System pages that only hold them: all of that belongs to the host.
  */
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { escapeHtml, formatBytes } from '../../utils.js';
-import { NOT_HERE, mark } from '../../hide-marks.js';
+import { NOT_HERE, leavePage, mark } from '../../hide-marks.js';
+import { canOpen, currentUser } from '../../route-access.js';
 import { diagListHtml, wireDiagList } from './diag-tools.js';
 
 /** The line under "Virtual machines on the home network". */
@@ -87,9 +88,7 @@ export function machineParts(st) {
     ${ssh.installed && typeof st.ssh_passwords === 'boolean' ? `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('ssha.card_hint', 'Sign in over SSH with a key, as an administrator account of its own (kibadmin), never as root.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-ssh-keys-btn">${escapeHtml(t('ssha.btn_label', 'SSH keys'))}</button></div>` : ''}${ERR}`,
     'machine-bridge-mount': `${row('machine-bridge', '🖧', t('machine.bridge', 'Virtual machines on the home network'), bridgeStatus(st.bridge), Boolean(st.bridge?.on), Boolean(st.bridge?.can))}${ERR}`,
     'machine-services-mount': `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsvc.card_hint', 'Check background NAS services, view journal logs, or restart a service.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-services-btn">${escapeHtml(t('hsvc.btn_label', 'System services'))}</button></div>`,
-    'machine-power-mount': `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('pp.card_hint', 'Tune CPU frequency scaling between quiet power saving and peak performance.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-power-btn">${escapeHtml(t('pp.btn_label', 'Power mode'))}</button></div>`,
     'machine-diag-mount': String(diagListHtml()),
-    'machine-boot-mount': `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hbe.card_hint', 'Copies of the system kept before updates, to start from if one goes wrong.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-boot-envs-btn">${escapeHtml(t('hbe.btn_label', 'Boot environments'))}</button></div>`,
   };
 }
 
@@ -100,6 +99,10 @@ function partMounts(mount) {
     id === 'machine-card' ? mount : /** @type {HTMLElement | null} */ (document.getElementById(id)),
   ]);
 }
+
+/** When Settings opens: the menu names the pages only a machine set up for Kiboto has (Remote shell, CPU
+ *  power mode, Start from before an update, Diagnostics) at once, not after another page asked for it. */
+export const showMachinePages = () => (canOpen('machine', currentUser()) ? renderMachineCard() : null);
 
 /** Draws each part into its mount and wires it; returns the state shown (null when it could not be read). */
 export async function renderMachineCard(mount = document.getElementById('machine-card')) {
@@ -112,6 +115,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   const managed = Boolean(st && st.managed);
   // the System pages that only hold This machine's parts show on a machine set up for Kiboto
   document.querySelectorAll('[data-machine-only]').forEach((el) => mark(el, NOT_HERE, !managed));
+  // an address from a Kiboto OS machine: its page has nothing here. The front panel's entry has the same
+  // mark until the hardware is read, and is no page of the machine's: it stays open
+  if (st && !managed && document.querySelector('.mgmt-sidebar-item.active')?.hasAttribute('data-machine-only'))
+    leavePage(NOT_HERE);
   const parts = managed ? machineParts(st) : {};
   const shown = [];
   for (const [id, el] of partMounts(mount)) {
@@ -139,14 +146,6 @@ export async function renderMachineCard(mount = document.getElementById('machine
     await renderMachineCard(mount);
   };
   wireDiagList(/** @type {HTMLElement | undefined} */ (shown.find((el) => el.id === 'machine-diag-mount')));
-  $('machine-boot-envs-btn')?.addEventListener('click', async () => {
-    const { openBootEnvironmentsDialog } = await import('./boot-envs-dialog.js');
-    openBootEnvironmentsDialog();
-  });
-  $('machine-power-btn')?.addEventListener('click', async () => {
-    const { openPowerProfileDialog } = await import('./power-profile-dialog.js');
-    openPowerProfileDialog();
-  });
   $('machine-services-btn')?.addEventListener('click', async () => {
     const { openServicesDialog } = await import('./services-dialog.js');
     openServicesDialog();

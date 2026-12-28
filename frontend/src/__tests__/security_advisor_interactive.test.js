@@ -110,7 +110,7 @@ describe('Security Advisor Hardening Checklist - Interactive Configuration Routi
 
     handleSecurityAdvisorClick('default_password');
 
-    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-system-group', 'mgmt-pane-security');
+    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-system-group', 'mgmt-pane-account'); // where the form is
 
     vi.advanceTimersByTime(120);
 

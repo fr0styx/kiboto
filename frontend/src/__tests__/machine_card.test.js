@@ -36,14 +36,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const mount = () => /** @type {HTMLElement} */ (document.getElementById('machine-card'));
 const el = (id) => /** @type {HTMLButtonElement} */ (document.getElementById(id));
 const errIn = (part) => /** @type {HTMLElement} */ (document.querySelector(`#${part} [data-machine-error]`));
-const PARTS = [
-  'machine-ssh-mount',
-  'machine-bridge-mount',
-  'machine-services-mount',
-  'machine-power-mount',
-  'machine-diag-mount',
-  'machine-boot-mount',
-];
+const PARTS = ['machine-ssh-mount', 'machine-bridge-mount', 'machine-services-mount', 'machine-diag-mount'];
 
 beforeEach(() => {
   puts.length = 0;
@@ -110,15 +103,13 @@ describe('This machine', () => {
     expect(await renderMachineCard()).toBe(null);
   });
 
-  it('draws each part on its own page: SSH, the system disk on About', async () => {
+  it('draws each part on its own page: SSH, the bridge, the system disk on About', async () => {
     await renderMachineCard();
     expect(mount().hidden).toBe(true); // no system disk read: nothing for About
     for (const id of PARTS) expect(el(id).hidden, id).toBe(false);
     expect(/** @type {HTMLElement} */ (document.querySelector('[data-machine-only]')).hidden).toBe(false);
     expect(el('machine-ssh-mount').querySelector('#machine-ssh-toggle')).not.toBeNull();
     expect(el('machine-bridge-mount').querySelector('#machine-bridge-toggle')).not.toBeNull();
-    expect(el('machine-power-mount').querySelector('#machine-power-btn')).not.toBeNull();
-    expect(el('machine-boot-mount').querySelector('#machine-boot-envs-btn')).not.toBeNull();
     expect(el('machine-ssh-toggle').classList.contains('active')).toBe(true);
     expect(el('machine-ssh-toggle').disabled).toBe(false);
     state = { ...state, system_disk: { total_bytes: 32 * 1024 ** 3, free_bytes: 20 * 1024 ** 3 } };
@@ -168,6 +159,19 @@ describe('This machine', () => {
     expect(errIn('machine-ssh-mount').textContent).toBe('The machine did not take the change.');
   });
 
+  it('a page that only such a machine has is left for the Overview where Kiboto is a guest', async () => {
+    const hub = vi.fn();
+    document.body.innerHTML = `<button class="mgmt-sidebar-item" data-mgmt-target="management-hub-view"></button>
+      <button class="mgmt-sidebar-item active" data-machine-only data-not-here hidden></button>`;
+    document.querySelector('[data-mgmt-target]')?.addEventListener('click', hub);
+    state = new Error('no answer'); // not known: the page stays
+    await renderMachineCard();
+    expect(hub).not.toHaveBeenCalled();
+    state = { managed: false };
+    await renderMachineCard();
+    expect(hub).toHaveBeenCalledTimes(1);
+  });
+
   it('says how the bridge for virtual machines stands', () => {
     expect(bridgeStatus(null)).toContain('set up outside Kiboto');
     expect(bridgeStatus({ can: false })).toContain('set up outside Kiboto');
@@ -197,14 +201,12 @@ describe('This machine', () => {
     expect(errIn('machine-bridge-mount').textContent).toBe('The machine did not take the change.');
   });
 
-  it('puts the tools on Diagnostics as one list, and the boot copies on a page of their own', async () => {
+  it('puts the tools on Diagnostics as one list', async () => {
     await renderMachineCard();
     const details = /** @type {HTMLElement} */ (document.querySelector('#machine-diag-mount #machine-diag-details'));
     expect(details.tagName).toBe('DIV'); // the page is the diagnostics: the groups are open
     expect(details.querySelectorAll('[data-diag-tool]').length).toBe(24); // 23 tools + the space analyzer
     expect(details.querySelectorAll('details [data-diag-tool]').length).toBe(12); // For experts, folded
-    expect(document.querySelector('#machine-boot-envs-btn')?.closest('#machine-boot-mount')).not.toBeNull();
     expect(document.querySelector('#machine-services-btn')?.closest('#machine-diag-details')).toBeNull();
-    expect(document.querySelector('#machine-power-btn')?.closest('#machine-diag-details')).toBeNull();
   });
 });

@@ -146,7 +146,7 @@ describe('Graphics: NVIDIA driver switch', () => {
     const html = readFileSync(resolve(__dirname, '../windows/management-window.html'), 'utf8');
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const entry = /** @type {HTMLElement} */ (doc.querySelector('[data-settings-page="hardware/graphics"]'));
-    expect(entry.dataset.mgmtPane).toBe('hwo-gpu');
+    expect(entry.dataset.mgmtPane).toBe('pw-p-gpu');
     expect(entry.hasAttribute('data-admin-only')).toBe(true);
     const sec = doc.getElementById('hwo-gpu');
     expect(sec?.closest('#mgmt-sec-ups')).not.toBeNull(); // a lazy section: the shell does not grow

@@ -207,8 +207,8 @@ export function settingsHtml(ctx) {
       t('people.advanced', 'Advanced'),
       html`<ul class="dh-set-links">
         <li>
-          <button type="button" class="dh-set-link" data-dh-set-power title="${t('dhh.st_sleep_text', 'When hard drives go to sleep is set with the rest of the power settings.')}" data-i18n-title="dhh.st_sleep_text">
-            <span>${t('dhh.st_sleep', 'Drive sleep')}</span><span class="dh-hint">${t('dhh.st_sleep_open', 'Open Power settings')} ›</span>
+          <button type="button" class="dh-set-link" data-dh-set-sleep title="${t('dhh.st_sleep_text', 'When hard drives go to sleep is set on the Storage page.')}" data-i18n-title="dhh.st_sleep_text">
+            <span>${t('dhh.st_sleep', 'Drive sleep')}</span><span class="dh-hint">${t('mgmt.sidebar_storage', 'Storage')} ›</span>
           </button>
         </li>
         <li>
@@ -535,8 +535,8 @@ export async function mountSettings(pane, ctx) {
   pane.querySelector('[data-dh-set-notif]')?.addEventListener('click', openNotifications);
   pane.querySelector('[data-dh-set-example]')?.addEventListener('click', () => openReportExample());
   pane
-    .querySelector('[data-dh-set-power]')
-    ?.addEventListener('click', () => /** @type {any} */ (window).openManagementSection?.('mgmt-sec-ups'));
+    .querySelector('[data-dh-set-sleep]')
+    ?.addEventListener('click', () => /** @type {any} */ (window).openManagementSection?.('settings/storage'));
   const sched = pane.querySelector('#dh-set-sched');
   if (sched && ctx.schedule) {
     mountScheduleEditor(sched, ctx.schedule, (saved) => {
