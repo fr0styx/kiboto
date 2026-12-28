@@ -121,6 +121,18 @@ describe('Recovery key', () => {
     expect(el('rkey-show')).not.toBeNull();
   });
 
+  it('only says to wait while the security chip is in its own lock-out: nothing to type, no new key', async () => {
+    state = { ...state, waiting: true, to_write_down: false, written_down_at: 1795264825 };
+    await renderRecoveryKeyCard();
+    expect(el('rkey-status').textContent).toContain('open again by themselves');
+    expect(el('rkey-status').textContent).toContain("don't need the recovery key");
+    for (const id of ['rkey-form', 'rkey-input', 'rkey-new', 'rkey-replace']) expect(el(id)).toBeNull();
+    // a recovery key nobody wrote down yet is still shown when asked: that needs no chip
+    state = { ...state, to_write_down: true, written_down_at: null };
+    await renderRecoveryKeyCard();
+    expect(el('rkey-show')).not.toBeNull();
+  });
+
   it('opens a locked machine with the typed key, and says when the key is wrong', async () => {
     state = { ...state, locked: true, to_write_down: false };
     await renderRecoveryKeyCard();

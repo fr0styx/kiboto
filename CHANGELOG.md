@@ -114,6 +114,8 @@ Apps: an update that a power cut stopped after its download is offered again. Th
 
 Apps: an install cut off by a power cut or a restart is shown as failed in Jobs, with what to do next. It used to vanish without a word.
 
+After a few power cuts a security chip locks itself for a while: Kiboto now says so and waits, instead of saying the key belongs to another machine and asking for the recovery key. Your AI chats and search open again by themselves.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

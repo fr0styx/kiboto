@@ -9,12 +9,25 @@ import pytest
 from backend import db_crypto, machine_key, runtime
 from backend.services import host_basics
 
+# what systemd-creds says while the chip is in its own lock-out (TPM2_RC_LOCKOUT, systemd 257)
+LOCKED_OUT = (
+    "WARNING:esys:src/tss2-esys/api/Esys_Load.c:324:Esys_Load_Finish() Received TPM Error \n"
+    "ERROR:esys:src/tss2-esys/api/Esys_Load.c:112:Esys_Load() Esys Finish ErrorCode (0x00000921) \n"
+    "Failed to unseal secret using TPM2: No locks available"
+)
+LOCKED_OUT_SEALING = (
+    "WARNING:esys:src/tss2-esys/api/Esys_Create.c:399:Esys_Create_Finish() Received TPM Error \n"
+    "ERROR:esys:src/tss2-esys/api/Esys_Create.c:134:Esys_Create() Esys Finish ErrorCode (0x00000921) \n"
+    "Failed to seal to TPM2: State not recoverable"
+)
+
 
 class Machine:
     """systemd-creds and systemd-analyze: seals to this machine's "chip" and opens only its own seals."""
 
     def __init__(self, chip=True):
         self.chip, self.board, self.seen, self.refuse = chip, "board-1", [], ()
+        self.locked_out = False  # the chip's own lock-out: it opens and seals nothing for a while
 
     def __call__(self, cmd, feed=None, timeout=60):
         self.seen.append(cmd)
@@ -22,6 +35,8 @@ class Machine:
             return 1, "", "refused"
         if cmd[:2] == ["systemd-analyze", "has-tpm2"]:
             return (0 if self.chip else 1), "", ""
+        if self.locked_out and cmd[0] == "systemd-creds":
+            return 1, "", LOCKED_OUT if cmd[1] == "decrypt" else LOCKED_OUT_SEALING
         if cmd[:2] == ["systemd-creds", "encrypt"]:
             with open(cmd[-1], "w", encoding="utf-8") as f:
                 json.dump({"board": self.board, "how": cmd[3:-2], "key": feed}, f)
@@ -112,6 +127,7 @@ def test_the_first_start_makes_the_key_seals_it_to_the_chip_and_keeps_the_way_ba
         "replacing": False,
         "replaced_at": None,
         "mismatch": False,
+        "waiting": False,
     }
     assert machine_key.ensure() == "sealed" and len(box.asked("systemd-creds", "encrypt")) == 1
 
@@ -162,6 +178,48 @@ def test_a_new_board_locks_the_key_and_the_recovery_key_opens_it(box):
             machine_key.unlock(wrong)
     assert machine_key.unlock(recovery.lower()) == "chip"
     assert machine_key.key_text() == key and machine_key.status()["locked"] is False
+
+
+def test_a_chip_in_its_own_lock_out_is_waited_for_and_never_called_the_wrong_one(box, tmp_path, monkeypatch):
+    clock = [5000.0]
+    monkeypatch.setattr(machine_key.time, "monotonic", lambda: clock[0])
+    machine_key.ensure()
+    key, recovery = machine_key.key_text(), machine_key.recovery_key_to_write_down()
+    machine_key.written_down()
+    before = {name: (tmp_path / "keys" / name).read_bytes() for name in keys(tmp_path)}
+    machine_key._cache.clear()
+    box.locked_out = True  # the power was cut a few times
+    for _ in range(2):  # asked, then from memory: the same words
+        with pytest.raises(machine_key.MachineKeyError) as said:
+            machine_key.key_text()
+        assert str(said.value) == machine_key.CHIP_WAITS and "is not the one" not in str(said.value)
+    st = machine_key.status()
+    assert st["on"] is True and st["waiting"] is True and st["locked"] is False and st["mismatch"] is False
+    # nothing is made, sealed or taken away because of it, whatever is asked for meanwhile
+    assert machine_key.ensure() == "sealed"
+    for change in (lambda: machine_key.unlock(recovery), machine_key.renew_recovery_key, machine_key.replace_data_key):
+        with pytest.raises(machine_key.MachineKeyError) as said:
+            change()
+        assert str(said.value) == machine_key.CHIP_WAITS
+    assert {name: (tmp_path / "keys" / name).read_bytes() for name in keys(tmp_path)} == before
+    box.locked_out = False  # it let go by itself
+    clock[0] += machine_key.ASK_AGAIN_AFTER
+    assert machine_key.key_text() == key and machine_key.status()["waiting"] is False
+
+
+def test_a_wrong_chip_still_asks_for_the_recovery_key_after_a_lock_out(box, monkeypatch):
+    clock = [5000.0]
+    monkeypatch.setattr(machine_key.time, "monotonic", lambda: clock[0])
+    machine_key.ensure()
+    machine_key._cache.clear()
+    box.locked_out = True
+    assert machine_key.status()["waiting"] is True
+    box.locked_out, box.board = False, "board-2"
+    clock[0] += machine_key.ASK_AGAIN_AFTER
+    st = machine_key.status()
+    assert st["locked"] is True and st["waiting"] is False
+    with pytest.raises(machine_key.MachineKeyError, match="Type the recovery key"):
+        machine_key.key_text()
 
 
 def test_only_the_wrapped_copy_as_after_setting_the_machine_up_again_waits_for_the_recovery_key(box, tmp_path):
@@ -257,6 +315,53 @@ def test_unlocking_seals_again_and_restarts_kiboto(box, client, auth_headers, mo
     r = client.post(f"{KEY}/unlock", headers=auth_headers, json={"recovery_key": recovery})
     assert r.status_code == 200 and r.json()["locked"] is False and r.json()["restarting"] is True
     assert restarts == [1]
+
+
+def test_the_page_hears_that_the_chip_waits_and_typing_the_recovery_key_seals_nothing(
+    box, tmp_path, client, auth_headers, monkeypatch
+):
+    machine_key.ensure()
+    recovery = machine_key.recovery_key_to_write_down()
+    machine_key._cache.clear()
+    box.locked_out = True
+    monkeypatch.setattr(host_basics, "restart_kiboto", lambda: pytest.fail("nothing was opened"))
+    st = client.get(KEY, headers=auth_headers).json()
+    assert st["waiting"] is True and st["locked"] is False
+    sealed = (tmp_path / "keys" / "data-key.cred").read_bytes()
+    r = client.post(f"{KEY}/unlock", headers=auth_headers, json={"recovery_key": recovery})
+    assert r.status_code == 400 and r.json()["detail"] == machine_key.CHIP_WAITS
+    assert r.json()["text"] == {"msg_key": "srv.data_key_waits", "params": {}}
+    assert (tmp_path / "keys" / "data-key.cred").read_bytes() == sealed
+
+
+def test_kibs_chats_say_why_they_are_closed(client, auth_headers, monkeypatch):
+    from backend.api import ai_conversations
+
+    def closed(why):
+        def refuse(**_):
+            raise db_crypto.DataKeyError(why)
+
+        monkeypatch.setattr(ai_conversations, "list_conversations", refuse)
+        return client.get("/api/ai/conversations", headers=auth_headers)
+
+    for why, key in ((machine_key.CHIP_WAITS, "srv.data_key_waits"), (machine_key.LOCKED, "srv.data_key_locked")):
+        r = closed(why)
+        assert r.status_code == 503 and r.json()["error"] == "data_key" and r.json()["detail"] == why
+        assert r.json()["text"]["msg_key"] == key
+
+
+def test_another_fault_with_a_data_key_names_no_file():
+    import asyncio
+
+    from backend import errors
+
+    class Asked:
+        method = "GET"
+        url = type("U", (), {"path": "/api/ai/conversations"})()
+
+    why = db_crypto.DataKeyError("Could not read the data key from /run/secrets/key: denied")
+    r = asyncio.run(errors.data_key_handler(Asked(), why))
+    assert r.status_code == 500 and b"/run/secrets" not in r.body
 
 
 @pytest.mark.real_confirmations
