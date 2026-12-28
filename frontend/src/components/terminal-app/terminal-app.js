@@ -364,6 +364,9 @@ const _pickers = new Map();
 let _splitMenuOpen = false;
 let _lastDividerKey = '';
 let _lastSwitchKey = '';
+let _lastNarrow = '';
+/** @type {ResizeObserver | null} */
+let _sizeObserver = null;
 let _drag = null;
 
 // Sidebar search & Fuzzy Jump Palette (Ctrl/Cmd+K)
@@ -397,6 +400,30 @@ KibotoEventBus.on?.('session:user', (user) => {
 
 function isPhone() {
   return document.body.classList.contains('mobile-mode') || document.body.classList.contains('phone-shell');
+}
+
+/** The window has its narrow layout, one column without the targets beside it (the widths in terminal-lazy.css). */
+function isNarrow() {
+  const width = document.getElementById(WIN_ID)?.clientWidth || 0;
+  return window.innerWidth <= 768 || (width > 0 && width <= 720);
+}
+
+/** A split tab shows one pane at a time, chosen with the buttons above it: always on a phone, and in a narrow
+ *  window when panes would sit side by side. Panes only above each other still have the window's whole width. */
+function onePaneAtATime(group) {
+  return isPhone() || (isNarrow() && panes.hasSideBySide(group?.tree));
+}
+
+/** The window became narrow or wide again, or the page a phone's: the panes and the toolbar follow. */
+function syncNarrow() {
+  if (!document.getElementById(WIN_ID)?.clientWidth) return; // minimized: nothing to see
+  const now = `${isPhone()}|${isNarrow()}`;
+  if (now === _lastNarrow) return;
+  _lastNarrow = now;
+  renderToolbar();
+  renderSessions();
+  applyPaneLayout();
+  refitActivePanes();
 }
 
 /** The strip tab a pane (a session or a new pane) is in. */
@@ -709,6 +736,9 @@ export function closeTerminalApp() {
   _stopTouchScroll = null;
   _themeObserver?.disconnect();
   _themeObserver = null;
+  _sizeObserver?.disconnect();
+  _sizeObserver = null;
+  _lastNarrow = '';
   if (!win) return;
   hideWindow(win, 'close');
   win.remove();
@@ -792,8 +822,13 @@ function ensureWindow() {
   if (typeof MutationObserver !== 'undefined' && document.body) {
     _themeObserver = new MutationObserver(() => {
       if (_prefs.themeMode === 'match-app') applyThemeToTabs();
+      syncNarrow();
     });
     _themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    _sizeObserver = new ResizeObserver(syncNarrow);
+    _sizeObserver.observe(win);
   }
   /** @type {any} */ (win).pageBack = () => {
     if (_paletteOpen) {
@@ -2331,22 +2366,22 @@ function lightOs(m) {
   return [DISTRO_NAMES[m.distro] || m.distro || '', m.release].filter(Boolean).join(' ');
 }
 
-/** Shows the focused tab's panes where its layout puts them (one at a time on a phone), their heads, the
- *  dividers between them, the new panes' lists and the phone's pane switcher. */
+/** Shows the focused tab's panes where its layout puts them (or one at a time), their heads, the dividers between
+ *  them, the new panes' lists and the pane switcher. */
 function applyPaneLayout() {
   const stage = document.getElementById('tm-stage');
   if (!stage) return;
   const gid = activeGroupId();
   const group = _groups.get(gid);
   const leaves = group ? panes.leafIds(group.tree) : [];
-  const phone = isPhone();
-  const split = !phone && leaves.length > 1;
+  const onlyOne = onePaneAtATime(group);
+  const split = !onlyOne && leaves.length > 1;
   stage.classList.toggle('is-split', split);
   const places = split && group ? panes.layoutBoxes(group.tree) : null;
-  const shownOnPhone = leaves.includes(_activeId) ? _activeId : leaves[0] || '';
+  const shownAlone = leaves.includes(_activeId) ? _activeId : leaves[0] || '';
   for (const box of /** @type {NodeListOf<HTMLElement>} */ (stage.querySelectorAll('[data-tm-box]'))) {
     const id = box.dataset.tmBox || '';
-    const shown = leaves.includes(id) && (split || leaves.length === 1 || id === shownOnPhone);
+    const shown = leaves.includes(id) && (split || leaves.length === 1 || id === shownAlone);
     box.hidden = !shown;
     box.classList.toggle('is-focused', split && id === _activeId);
     const place = places?.panes[id];
@@ -2388,7 +2423,7 @@ function applyPaneLayout() {
     }
   }
   renderDividers(stage, split && places ? places.dividers : []);
-  renderPaneSwitch(phone && leaves.length > 1 ? leaves : [], shownOnPhone);
+  renderPaneSwitch(onlyOne && leaves.length > 1 ? leaves : [], shownAlone);
 }
 
 /** The dividers between the focused tab's panes: dragged, or moved with the arrow keys. */
@@ -2421,7 +2456,7 @@ function renderDividers(stage, dividers) {
   }
 }
 
-/** On a phone a split tab shows one pane at a time: these buttons choose which. */
+/** While a split tab shows one pane at a time, these buttons choose which. */
 function renderPaneSwitch(leaves, current) {
   const el = document.getElementById('tm-pane-switch');
   if (!el) return;
