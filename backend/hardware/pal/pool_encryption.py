@@ -249,6 +249,8 @@ def unseal_key(pool_id: str, do: Run | None = None) -> str:
     code, out, said = do(["systemd-creds", "decrypt", f"--name={cred_name(pool_id)}", target, "-"])
     key = out.strip()
     if code != 0 or len(key) < MIN_PASSPHRASE_LEN:
+        if code != 0 and machine_key.chip_waits(said):
+            raise RuntimeError(machine_key.CHIP_WAITS)
         raise RuntimeError(f"The saved key for pool {pool_id} could not be opened: {said or 'systemd-creds failed'}")
     return key
 

@@ -127,11 +127,15 @@ def seal_secret(folder_id: str, about: dict[str, str], secret: str, do: Run | No
 
 
 def unseal_secret(folder_id: str, do: Run | None = None) -> str:
+    from backend import machine_key
+
     do = do or run
     code, out, said = do(["systemd-creds", "decrypt", f"--name={CRED_PREFIX}{folder_id}", cred_path(folder_id), "-"])
     secret = (out or "").strip()
     if code != 0 or len(secret) < 32:
         logger.warning("[Encrypted shares] a sealed folder key did not open: %s", (said or "systemd-creds")[:200])
+        if code != 0 and machine_key.chip_waits(said):
+            raise RuntimeError(machine_key.CHIP_WAITS)
         raise RuntimeError("The folder's sealed key did not open on this machine (a new security chip or system?).")
     return secret
 

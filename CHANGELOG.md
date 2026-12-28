@@ -108,6 +108,14 @@ Music: when MusicBrainz can't answer about an album, its cover no longer asks th
 
 Virtual machines: if the power goes while a machine's first start is still copying its disk image, the next start makes the disk again instead of starting from half of it.
 
+Virtual machines: a power cut right after making a machine no longer loses the disc that sets up its user and sign-in. If that disc is missing, the machine says so instead of starting without it.
+
+Apps: an update that a power cut stopped after its download is offered again. The app used to stay on its old version and say it was up to date.
+
+Apps: an install cut off by a power cut or a restart is shown as failed in Jobs, with what to do next. It used to vanish without a word.
+
+After a few power cuts a security chip locks itself for a while: Kiboto now says so and waits, instead of saying the key belongs to another machine and asking for the recovery key. Your AI chats and search open again by themselves.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

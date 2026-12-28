@@ -57,17 +57,26 @@ GROUPS = 6
 _AAD = b"kiboto:data-key:recovery:v1"
 LOCKED = (
     "This machine could not open its data key: its security chip or its system disk is not the one "
-    "the key was sealed to. Type the recovery key under Settings, Security."
+    "the key was sealed to. Type the recovery key under Settings, Storage, Drive care."
 )
+# The chip's own lock-out (TPM2_RC_LOCKOUT, 0x921): a chip that lost its power a few times opens and
+# seals nothing for a while. It says nothing about the key: nothing is sealed, made or asked for then.
+CHIP_WAITS = (
+    "This machine's security chip does not open its keys just now. After a few power cuts it locks itself for "
+    "a while, from minutes to a few hours, and then opens them again by itself. Leave the machine on; the "
+    "recovery key is not needed for this."
+)
+_LOCK_OUT = ("0x00000921", "dictionary attack", "No locks available")  # systemd-creds' and the chip library's words
 NOT_THE_KEY = "That is not this machine's recovery key."
 MISMATCH = (
     "This machine's data key and the copy kept under its recovery key are not the same key. "
-    "Make a new recovery key under Settings, Security."
+    "Make a new recovery key under Settings, Storage, Drive care."
 )
 Run = Callable[..., tuple[int, str, str]]
 ASK_AGAIN_AFTER = 60.0  # seconds before a chip that refused is asked again
 _cache: dict[str, str] = {}
 _refused_until = [0.0]
+_refused_with = [LOCKED]  # what the last refusal said, for whoever asks before the chip is asked again
 
 
 class MachineKeyError(RuntimeError):
@@ -256,6 +265,11 @@ def _note(**changes: Any) -> None:
 
 
 # --- sealing -----------------------------------------------------------------------------------
+def chip_waits(said: str) -> bool:
+    """systemd-creds failed because the security chip is in its own lock-out, not because of the key."""
+    return any(sign in said for sign in _LOCK_OUT)
+
+
 def _seal(data_key: str, do: Run, file: str = CRED, name: str = NAME) -> str:
     """Seals the key to this machine; says to what: 'chip' or 'disk'."""
     chip = has_chip(do)
@@ -264,6 +278,8 @@ def _seal(data_key: str, do: Run, file: str = CRED, name: str = NAME) -> str:
     os.makedirs(DIR, mode=0o700, exist_ok=True)
     code, _, said = do(["systemd-creds", "encrypt", f"--name={name}", *how, "-", part], feed=data_key)
     if code != 0 or not os.path.exists(part):
+        if code != 0 and chip_waits(said):
+            raise MachineKeyError(CHIP_WAITS)
         raise MachineKeyError(f"The data key could not be sealed to this machine: {said or 'systemd-creds failed'}")
     os.chmod(part, 0o600)
     _fsync(part)
@@ -279,15 +295,15 @@ def _seal(data_key: str, do: Run, file: str = CRED, name: str = NAME) -> str:
 
 def key_text(do: Run | None = None) -> str:
     """The data key, opened by this machine (by the host door where it runs). Raises
-    MachineKeyError with LOCKED when it cannot."""
+    MachineKeyError with LOCKED when it cannot, with CHIP_WAITS while the chip is in its own lock-out."""
     if "key" in _cache:
         return _cache["key"]
     if time.monotonic() < _refused_until[0]:
-        raise MachineKeyError(LOCKED)  # asked a moment ago: the chip is not asked for every page
+        raise MachineKeyError(_refused_with[0])  # asked a moment ago: the chip is not asked for every page
     try:
         key = str(_door("keys.text", _opened)) if do is None else _opened(do)
-    except MachineKeyError:
-        _refused_until[0] = time.monotonic() + ASK_AGAIN_AFTER
+    except MachineKeyError as e:
+        _refused_until[0], _refused_with[0] = time.monotonic() + ASK_AGAIN_AFTER, str(e)
         raise
     _cache["key"] = key
     return key
@@ -299,7 +315,7 @@ def _opened(do: Run | None = None) -> str:
     key = out.strip()
     if code != 0 or len(key) < 32:
         logger.error("[Key] The data key could not be opened: %s", (said or "no key came back").splitlines()[-1][:200])
-        raise MachineKeyError(LOCKED)
+        raise MachineKeyError(CHIP_WAITS if code != 0 and chip_waits(said) else LOCKED)
     return key
 
 
@@ -556,18 +572,19 @@ def status(do: Run | None = None) -> dict[str, Any]:
 def _status_here(do: Run | None = None) -> dict[str, Any]:
     there = os.path.exists(_path(CRED))
     locked = not there and os.path.exists(_path(WRAPPED))
-    mismatch = False
+    mismatch = waiting = False
     if there:
         try:
             check_pair(key_text(do), _wrapped_here() if os.path.exists(_path(WRAPPED)) else "")
         except MachineKeyError as e:
-            mismatch = str(e) == MISMATCH
-            locked = not mismatch
+            mismatch, waiting = str(e) == MISMATCH, str(e) == CHIP_WAITS
+            locked = not mismatch and not waiting
     saved = _state()
     return {
         "managed": True,
         "on": there or locked,
         "locked": locked,
+        "waiting": waiting,  # the chip is in its own lock-out: it opens the key again by itself
         "sealed_to": saved.get("sealed_to") or "",
         "to_write_down": bool(recovery_key_to_write_down()),
         "written_down_at": saved.get("written_down_at"),

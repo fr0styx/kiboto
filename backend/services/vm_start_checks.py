@@ -20,8 +20,8 @@ SRV = "srv."  # the server texts' key prefix in the locale files
 def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], bool]) -> dict[str, Any] | None:
     """None when the machine may start, else {"slug", "text", "text_key", "params"}: it is a
     template, its folder is being moved or restored (asked first: the other checks read files a move
-    is changing), its disks are still being copied, its main disk has the wrong format, its only
-    boot sources are empty disks, a device it is given is in use by another running machine, or
+    is changing), its disks are still being copied, its main disk has the wrong format, the disc
+    that sets it up is gone before its first start, its only boot sources are empty disks, a device it is given is in use by another running machine, or
     there is not enough free memory or disk space.
     `text` is the English sentence; `text_key` and `params` word it in the reader's language (""
     when the sentence has no key of its own). A move or "Free N GB" both holds the machine and
@@ -46,6 +46,15 @@ def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable
     wrong = _disk_format_problem(vm)
     if wrong:
         return {"slug": "vm_disk_format", "text": wrong, "text_key": "", "params": {}}
+    if disc := setup_disc_lost(vm):
+        return {
+            "slug": "vm_setup_disc_missing",
+            "text": f"Its setup disc is missing at {disc}, so it would start without the user and settings chosen "
+            "for it. It has never run. If the storage it is on is away, bring that back; otherwise delete the "
+            "machine and create it again.",
+            "text_key": SRV + "vm_setup_disc_missing",
+            "params": {"path": disc},
+        }
     if empty_boot_disks(vm):
         return {
             "slug": "vm_no_boot_media",
@@ -164,6 +173,27 @@ def _blank_disk(path: str, fmt: str, roots: list[str]) -> bool:
         )
     except (OSError, ValueError, vm_tools.ToolError):
         return False  # Unknown: let the ordinary disk and launch checks decide.
+
+
+def setup_disc_lost(vm: dict[str, Any]) -> str:
+    """Where the disc that gives a machine its user and settings (cloud-init, Install Windows for me)
+    should be, when it is not there and the machine never started; "" otherwise. Its disk is made at
+    its first start: once there is one, the machine starts without the disc as before (Windows' is
+    removed when Setup is done, and a copied or restored machine is set up inside)."""
+    from backend.services import vm_qemu, vm_unattend
+
+    try:
+        disk = vm_store.vm_file(vm.get("id"), "disk.qcow2")
+        seed = vm_store.vm_file(vm.get("id"), "seed.iso")
+        if vm.get("unattend"):
+            seed = vm_unattend.seed_path(str(vm.get("id")))
+        elif vm.get("iso_path") != seed:
+            return ""
+    except ValueError:
+        return ""
+    if os.path.lexists(seed) or vm_qemu.has_run(vm, os.path.dirname(disk)):
+        return ""
+    return "" if os.path.lexists(vm.get("disk_path") or disk) else seed
 
 
 def _would_create_blank(vm: dict[str, Any], path: str, folder: str) -> bool:

@@ -19,7 +19,7 @@ from backend.auth import (
 )
 from backend.config import logger
 from backend.confirmations import confirm_or_raise
-from backend.errors import ApiError, said
+from backend.errors import ApiError, data_key_text, said
 from backend.services import host_basics
 
 router = APIRouter(tags=["System"])
@@ -115,6 +115,12 @@ def _key_changed(principal: AuthenticatedPrincipal) -> None:
         logger.warning("[Machine] Could not tell that the recovery key changed: %s", e)
 
 
+def _key_error(status: int, e: machine_key.MachineKeyError) -> ApiError | HTTPException:
+    """The key could not be opened or sealed: in the reader's language where that is the reason."""
+    text = data_key_text(str(e))
+    return ApiError(status, str(e), "data_key", text=text) if text else HTTPException(status, detail=str(e))
+
+
 def _key_or_404() -> None:
     if not machine_key.active():
         raise HTTPException(status_code=404, detail="Not found")
@@ -154,7 +160,7 @@ async def unlock_machine_key(req: RecoveryKeyIn) -> dict[str, Any]:
     try:
         await asyncio.to_thread(machine_key.unlock, req.recovery_key)
     except machine_key.MachineKeyError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
+        raise _key_error(400, e) from None
     restarting = await asyncio.to_thread(host_basics.restart_kiboto)
     return {**await asyncio.to_thread(machine_key.status), "restarting": restarting}
 
@@ -179,7 +185,7 @@ async def new_recovery_key(
             password=password,  # gitleaks:allow (the typed password field, not a secret)
         )
     except machine_key.MachineKeyError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from None
+        raise _key_error(409, e) from None
     except PermissionError as e:
         return _refused(e)
     _key_changed(principal)
@@ -211,7 +217,7 @@ async def replace_data_key(
             password=password,  # gitleaks:allow (the typed password field, not a secret)
         )
     except machine_key.MachineKeyError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from None
+        raise _key_error(409, e) from None
     except PermissionError as e:
         return _refused(e)
     _key_changed(principal)

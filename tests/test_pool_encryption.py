@@ -78,6 +78,24 @@ def test_seal_unseal_move_and_forget_key(key_dir):
         pe.unseal_key("vault2", do=do)
 
 
+def test_a_chip_in_its_own_lock_out_leaves_the_saved_key_and_says_to_wait(key_dir):
+    key_dir.mkdir(parents=True)
+    saved = Path(pe.cred_path("vault"))
+    saved.write_text("SEALED", encoding="utf-8")
+    said = "Esys_Load() Esys Finish ErrorCode (0x00000921)\nFailed to unseal secret using TPM2: No locks available"
+
+    def do(cmd, feed=None):
+        if cmd[:2] == ["zfs", "get"]:
+            return 0, "aes-256-gcm\nunavailable\n", ""
+        assert cmd[:2] == ["systemd-creds", "decrypt"], cmd  # nothing is sealed, loaded or taken away
+        return 1, "", said
+
+    assert pe.unlock_at_boot("vault", do=do) == machine_key.CHIP_WAITS
+    assert saved.read_text(encoding="utf-8") == "SEALED"
+    said = "Failed to unseal secret using TPM2: Object is remote"  # another chip
+    assert "could not be opened" in pe.unlock_at_boot("vault", do=do)
+
+
 def test_unlock_lock_rotate_auto_unlock_and_boot(key_dir):
     state = {"enc": "aes-256-gcm", "status": "unavailable", "key": machine_key.new_recovery_key()}
 

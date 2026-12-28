@@ -8,6 +8,7 @@ finishing are kept in a short history that survives restarts.
 """
 
 import os
+import secrets
 import threading
 import time
 import uuid
@@ -16,7 +17,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.services.job_words import detail_fields
 
 ACTIVE = ("queued", "running", "paused")
@@ -25,6 +26,12 @@ HISTORY_FILE = os.path.join(DATA_DIR, "jobs_history.json")
 HISTORY_KEEP = 100  # finished jobs kept from the sources, and as many registered ones (A11-REL-10)
 CLEARED_FILE = os.path.join(DATA_DIR, "jobs_cleared.json")  # ids someone cleared, so sources don't bring them back
 CLEARED_KEEP = 200
+UNDER_WAY_FILE = os.path.join(DATA_DIR, "jobs_under_way.json")  # app installs under way, for a cut (follow)
+RUN = secrets.token_hex(6)  # this run of Kiboto: an install noted by an earlier one was cut off
+INSTALL_CUT_SAID = (
+    "The installation was cut off: Kiboto stopped before it was done. If {name} is not in Apps, install it again. "
+    "If it is there and does not work, remove it and install it again."
+)
 
 
 @dataclass
@@ -87,6 +94,7 @@ class JobManager:
     _history_loaded: bool = False
     _cleared: set[str] = field(default_factory=set)  # finished jobs someone cleared: not remembered again
     _cleared_at: dict[str, float] = field(default_factory=dict)  # when each was cleared: the oldest go first
+    _cut_off_told: bool = False  # what an earlier run left under way is looked at once (_tell_cut_off)
 
     # --- jobs registered directly -------------------------------------------------
     def register(
@@ -155,6 +163,7 @@ class JobManager:
     # --- listing and cancelling ---------------------------------------------------------
     def list(self, owner: str | None = None, everyone: bool = False) -> dict[str, list[dict[str, Any]]]:
         """Active jobs and recent history; `everyone` (admins) also sees other people's and system jobs."""
+        self._tell_cut_off()
         with self._lock:
             jobs = [r.job.to_dict() for r in self._jobs.values()]
         for name, (lister, _cancel) in SOURCES.items():
@@ -268,6 +277,22 @@ class JobManager:
                 logger.debug("[Jobs] could not save the job history", exc_info=True)
         return True
 
+    def _tell_cut_off(self) -> None:
+        """The installs an earlier run of Kiboto left under way (the power, a restart), once, as failed
+        jobs. They were in memory only, so an install cut off was mentioned nowhere."""
+        with self._lock:
+            if self._cut_off_told:
+                return
+            self._cut_off_told = True
+        for job_id, note in _under_way().items():
+            if note.get("run") == RUN or not isinstance(note.get("job"), dict):
+                continue
+            job = {**note["job"], "status": "error", "finished_at": time.time()}
+            name = str((job.get("title_params") or {}).get("name") or job.get("title") or "")
+            said = {"error_id": "jobs.e.app_install_cut", "error_params": {"name": name}}
+            self._remember({**job, **said, "error": INSTALL_CUT_SAID.format(name=name)})
+            _note_under_way(job_id, None)
+
     # --- history -------------------------------------------------------------------------
     def _clear(self, job_id: str) -> None:
         self._cleared.add(job_id)
@@ -301,6 +326,25 @@ class JobManager:
             cleared = [str(i) for i in cleared] if isinstance(cleared, list) else []
             self._cleared = set(cleared)
             self._cleared_at = {i: float(n) for n, i in enumerate(cleared)}  # kept oldest first
+
+
+def _under_way() -> dict[str, dict[str, Any]]:
+    data = read_json(UNDER_WAY_FILE, {})
+    return {k: v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
+
+
+def _note_under_way(job_id: str, job: Job | None) -> None:
+    """Notes an install as under way, on the drive before it begins; None: it is over."""
+    try:
+        with locked_json(UNDER_WAY_FILE):
+            notes = _under_way()
+            if notes.pop(job_id, None) is None and job is None:
+                return
+            if job is not None:
+                notes[job_id] = {"job": job.to_dict(), "run": RUN}
+            atomic_write_json(UNDER_WAY_FILE, notes)
+    except OSError:
+        logger.warning("[Jobs] an install under way could not be noted", exc_info=True)
 
 
 def _slot(job: dict[str, Any]) -> str:
@@ -679,8 +723,10 @@ def follow(
 ) -> Iterator[dict[str, Any]]:
     """Passes a progress stream's events on and mirrors them in the Jobs centre: percent and message
     as they come, done or failed at the end, cancelled when the stream stops early (its window was
-    closed, which stops the work)."""
+    closed, which stops the work). Cut off by the power or a restart, it is told after the next start
+    (_tell_cut_off)."""
     job = job_manager.register(kind, title, owner=owner, title_id=title_id, title_params=title_params)
+    _note_under_way(job.id, job)
     status, error = "cancelled", None
     try:
         for ev in events:
@@ -693,3 +739,4 @@ def follow(
             yield ev
     finally:
         job_manager.finish(job.id, status=status, error=error)
+        _note_under_way(job.id, None)
