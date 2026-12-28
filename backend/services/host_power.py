@@ -22,6 +22,7 @@ import subprocess
 from collections.abc import Callable
 from typing import Any
 
+from backend.ignored_errors import ignored
 from backend.settings import test_mode
 
 logger = logging.getLogger(__name__)
@@ -141,7 +142,7 @@ def switch_off_now(why: str, cmds: list[str] | None = None, told: Callable[[], A
         try:
             told()
         except Exception:  # a full disk, say: the note may be lost, the power-off may not
-            logger.exception("[Power] The reason could not be written to Activity")
+            ignored("backend.services.host_power.switch_off_now")
     from backend import door
 
     if door.available():
