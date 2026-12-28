@@ -56158,6 +56158,11 @@
      "details": {
       "$ref": "#/components/schemas/MyNewsDetails"
      },
+     "group": {
+      "description": "What it is about: lines with the same one are one card",
+      "title": "Group",
+      "type": "string"
+     },
      "id": {
       "title": "Id",
       "type": "string"
@@ -56196,6 +56201,7 @@
      "title",
      "message",
      "read",
+     "group",
      "details"
     ],
     "title": "MyNewsItem",
@@ -56203,6 +56209,19 @@
    },
    "MyNewsOut": {
     "properties": {
+     "events_read": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "description": "Cards marked read: an entry's group to its newest read report",
+      "title": "Events Read",
+      "type": "object"
+     },
+     "events_seen": {
+      "description": "Everything in the bell reported up to then is read (Mark all read)",
+      "title": "Events Seen",
+      "type": "number"
+     },
      "items": {
       "description": "The person's own news of the last 30 days, newest first",
       "items": {
@@ -56213,7 +56232,9 @@
      }
     },
     "required": [
-     "items"
+     "items",
+     "events_seen",
+     "events_read"
     ],
     "title": "MyNewsOut",
     "type": "object"
@@ -56371,6 +56392,26 @@
         "type": "null"
        }
       ]
+     },
+     "events_read": {
+      "anyOf": [
+       {
+        "maxProperties": 100,
+        "patternProperties": {
+         "^[0-9a-f]{16}$": {
+          "maximum": 40000000000.0,
+          "minimum": 0.0,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Cards of the bell marked read: an entry's group to when its newest read report came in.",
+      "title": "Events Read"
      },
      "events_seen": {
       "anyOf": [
@@ -142572,7 +142613,7 @@
   },
   "/api/v1/notifications/notifications/me/news": {
    "get": {
-    "description": "The person's own news in their bell (notifcv-d): a folder shared with them, files that came in\nthrough their upload link. Only the caller's own: there is no way to name another person.",
+    "description": "The person's own news in their bell (notifcv-d): a folder shared with them, files that came in\nthrough their upload link; and what they marked read in the bell, on whichever device. Only the caller's\nown: there is no way to name another person.",
     "operationId": "my_news_list_api_v1_notifications_notifications_me_news_get",
     "responses": {
      "200": {

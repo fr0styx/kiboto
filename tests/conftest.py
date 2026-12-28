@@ -529,6 +529,7 @@ def _fresh_hardware_state():
     from backend.state import Z_STATE
 
     stats_collector._alerted.update(cpu="", fans=set())
+    stats_collector._cpu_held.update(since={}, max={}, cool=0.0, at=0.0)  # how long the CPU has been hot
 
     Z_STATE.cached_stats = None  # a test's {"name": "x"} isn't what /api/stats answers next
     ups._DEFAULT_CFG_MEMO.update(until=0.0, cfg=None, env=None)

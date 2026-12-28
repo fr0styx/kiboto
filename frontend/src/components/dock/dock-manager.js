@@ -9,13 +9,7 @@ import { t } from '../../i18n.js';
 import { KNOWN_APPS, canPin, showDockItemContextMenu, toggleFmWindowSwitcher } from './apps.js';
 import { canonicalAppId } from '../../app-registry.js';
 import { _dockPosition } from './dock-settings.js';
-import {
-  DOCK_PINNED_KEY,
-  bellEvents,
-  isEventChecked,
-  showDockToast,
-  updateNotificationBadge,
-} from './notifications.js';
+import { DOCK_PINNED_KEY, bellCards, unreadCount, showDockToast, updateNotificationBadge } from './notifications.js';
 import { bringToFront, keyboardFocused } from './window-drag.js';
 import {
   animateWindowClose,
@@ -182,8 +176,8 @@ function showDockTooltip(dockItem, id, title, icon, isMinimized, isClosed = fals
             hideDockTooltip,
             cancelHide,
             bringToFront,
-            bellEvents,
-            isEventChecked,
+            bellCards,
+            unreadCount,
             eventView,
             formatTime,
           })

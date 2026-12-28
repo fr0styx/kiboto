@@ -44,6 +44,7 @@ def test_an_entry_has_an_id_a_kind_and_the_place_that_deals_with_it(log):
     second = state.add_event("warning", "Something", "No text key here")
     assert (first, second) == (1, 2)
     newest, older = state.events_snapshot()
+    assert newest.pop("group")  # what it is about (tests/test_notifui1_repeats.py)
     assert newest == {"id": 2, "ts": log["t"], "level": "warning", "title": "Something", "message": "No text key here"}
     assert older["kind"] == "ups_power_back" and older["link"] == "power" and older["id"] == 1
     stored = event_store.newest()

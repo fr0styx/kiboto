@@ -36,6 +36,8 @@ Kiboto OS: new pictures while the machine starts, sets itself up, restarts and t
 
 Kiboto OS: the screen that unlocks an encrypted system disk names the keyboard layout, says when Caps Lock is on, and when a passphrase did not fit.
 
+The processor's heat alert comes once it has been at its limit for a minute, and once for each time that happens. The fans, switching off when too hot and the light bar react at once, as before.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -124,6 +126,8 @@ Security hardening: going back to an earlier version of Kiboto puts the settings
 
 Minimising or closing the window on top makes the next window the one on top, and the Dock shows it.
 
+The notification panel stays inside the browser window when you make the window smaller.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
@@ -139,6 +143,10 @@ Kiboto OS: at the machine's own screen, R pressed twice restarts it, and T or Al
 The Dock shows at a glance which window is on top: its icon stands on a lit tile with a bar in your accent colour. A window open behind has a dot, a minimised one a ring and a dimmed icon, and an app that isn't open has no mark. Nothing in the Dock shifts any more, and screen readers hear the same.
 
 The little window above the Dock is one short row: the app's icon as in the Dock, its name, whether it is on top, open behind or minimised, and buttons to minimise and close it.
+
+Notifications: the same alert about the same app, drive, pool or job is one card that says how often it came, and the numbers on the bell, on the phone and in the browser tab count cards. Mark read reads the whole card on all your devices.
+
+The notification panel closes with ×, with Esc, or with a click beside it.
 
 #### Security
 

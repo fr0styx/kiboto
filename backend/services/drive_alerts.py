@@ -167,19 +167,15 @@ def check_temperatures(
         if level and (not prev or (level == "crit" and prev == "warn")):
             _hot[dev] = level
             alerted.append(dev)
-            from backend import i18n
-            from backend.services.notifications import alert_language
-
-            lang, p = alert_language(), {"dev": dev, "temp": temp}
-            hot_en = f"Drive {dev} is {'too hot' if level == 'crit' else 'running hot'} ({temp}°C)"
             send(
-                title=i18n.t(f"alert.drive_temp.{level}.title", hot_en, p, lang),
-                message=i18n.t(
-                    "alert.drive_temp.msg",
-                    "Drive {dev} reached {temp}°C. Check that the fans run and the vents are free.",
-                    p,
-                    lang,
-                ),
+                title=f"Drive {dev} is {'too hot' if level == 'crit' else 'running hot'} ({temp}°C)",
+                message=f"Drive {dev} reached {temp}°C. Check that the fans run and the vents are free.",
+                # by its keys, not translated here: the entry is then a kind of its own about this drive
+                text={
+                    "title_key": f"alert.drive_temp.{level}.title",
+                    "msg_key": "alert.drive_temp.msg",  # gitleaks:allow (a text key)
+                    "params": {"dev": dev, "temp": temp},
+                },
                 level="critical" if level == "crit" else "warning",
                 event_type="temp",
                 dedup_key=f"drive_temp_{dev}_{level}",

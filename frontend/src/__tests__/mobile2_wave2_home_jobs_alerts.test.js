@@ -483,7 +483,7 @@ describe('Mobile 2.0 Wave 2 — Adversarial Review Regressions', () => {
 
     // Sign-in actionable count reported by Notification Center survives updateNotificationBadge()
     state.latestStats = { events: [{ id: 'e1', level: 'warning', ts: 2000, title: 'Warm' }] };
-    centerContext.reportCounts({ total: 3, actionable: 3, signins: 2 });
+    centerContext.reportSignins(2);
     updateNotificationBadge();
     expect(document.getElementById('phone-alerts-badge').textContent).toBe('3');
   });

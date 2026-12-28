@@ -313,12 +313,12 @@ def _load_events():
     written before the store existed, or by an older build since: it is carried over once. When
     the store cannot be read, the file is the list, as it always was."""
     global _event_next_id
-    from backend import event_store
+    from backend import event_groups, event_store
 
     old = _read_events_file()
     stored = event_store.newest(EVENT_KEEP)
     if stored is None:
-        entries = [{**e, "id": n} for n, e in enumerate(reversed(old[:EVENT_KEEP]), 1)][::-1]
+        entries = [event_groups.grouped({**e, "id": n}) for n, e in enumerate(reversed(old[:EVENT_KEEP]), 1)][::-1]
         top = len(entries)
     else:
         top = event_store.last_id()
@@ -465,7 +465,7 @@ def add_event(level, title, message, details=None):
     kind and the place that deals with it (SET-13). A repeat is counted on its entry, not dropped:
     two different messages under one title within a minute used to lose the second."""
     global _event_next_id
-    from backend import event_store
+    from backend import event_groups, event_store
 
     now = int(time.time())
     with Z_STATE.lock:
@@ -485,6 +485,7 @@ def add_event(level, title, message, details=None):
                 entry["link"] = link
             if details is not None:
                 entry["details"] = details
+            entry = event_groups.grouped(entry)
             rest = Z_STATE.event_log
             wait = EVENT_FLUSH_SECS
         Z_STATE.event_log = [entry, *rest][:EVENT_KEEP]

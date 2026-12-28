@@ -10,7 +10,7 @@ import {
 } from './snap.js';
 import { hideSnapGhost, showSnapGhost } from './window-drag.js';
 import { prefersReducedMotion } from '../../motion.js';
-import { saveOpenWindowsState } from './window-state.js';
+import { closeNotificationCenter } from './notifications.js';
 import { aboveWindows } from '../../window-focus.js';
 
 export const WORKSPACES = [];
@@ -77,8 +77,7 @@ export function initWindowKeyboardShortcuts() {
       const panel = document.getElementById('notif-center-panel');
       if (panel && panel.style.display !== 'none' && aboveWindows(panel)) {
         e.preventDefault();
-        panel.style.display = 'none';
-        saveOpenWindowsState();
+        closeNotificationCenter();
       }
     }
   });

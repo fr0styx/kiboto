@@ -37,6 +37,10 @@ alerts still go out at once.
 **Fine-tune** holds the temperature limits and how long Kiboto waits before repeating an
 alert about the same thing; a more serious alert about it still comes at once.
 
+The processor is told about once it stayed at its limit for a whole minute, and once for each
+time that happens; a peak of a few seconds is no news. The fans, switching off when too hot and
+the light bar do not wait for that minute.
+
 ## My alerts
 
 **My alerts** are just for you: your own e-mail or ntfy topic, about the things you care
@@ -46,4 +50,8 @@ shows critical alerts on your phone or computer even when Kiboto is closed.
 ## The bell
 
 Inside Kiboto, the bell in the top bar shows what needs a look; **See all activity** opens
-the full history.
+the full history. What repeats is one card: the same alert about the same app, drive, pool or
+job, with how often and when it was last reported. Two apps are two cards. **Mark read** reads
+the whole card on all your devices; if it is reported again after that, the card is back.
+
+The panel closes with ×, with Esc, with the bell, or with a click beside it.

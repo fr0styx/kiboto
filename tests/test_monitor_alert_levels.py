@@ -312,13 +312,17 @@ def test_the_built_in_cpu_and_drive_alerts_leave_a_reading_that_is_on(levels_fil
     monkeypatch.setattr(stats_collector, "_async_notify", lambda **kw: sent.append(kw["dedup_key"]))
     monkeypatch.setattr(stats_collector, "add_event", lambda *a, **k: None)
     monkeypatch.setattr(drive_alerts, "check_temperatures", lambda *a, **k: drives.append(a) or [])
-    monkeypatch.setitem(stats_collector._alerted, "cpu", "")
-    stats_collector._check_health([], 99, False, [], False, 0, [])
-    assert sent == ["cpu_temp_crit"] and len(drives) == 1
+
+    def hot_for(start):
+        for s in (0, 30, 60):
+            stats_collector._check_health([], 99, False, [], False, start + s, [])
+
+    hot_for(1000)
+    assert sent == ["cpu_temp_crit"] and len(drives) == 3
     _write(levels_file, {"readings": {"cpu_temp": {"on": True}, "drive_temp": {"on": True}}})
     monkeypatch.setitem(stats_collector._alerted, "cpu", "")
-    stats_collector._check_health([], 99, False, [], False, 0, [])
-    assert sent == ["cpu_temp_crit"] and len(drives) == 1  # left to Monitor's own levels
+    hot_for(2000)
+    assert sent == ["cpu_temp_crit"] and len(drives) == 3  # left to Monitor's own levels
 
 
 def test_the_stats_loop_hands_its_readings_to_the_check(monkeypatch):

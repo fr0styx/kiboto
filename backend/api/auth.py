@@ -8,7 +8,7 @@ import re
 import sqlite3
 import threading
 import time
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -1608,6 +1608,15 @@ class MyPreferences(BaseModel):
     # when the newest event-log entry the person has seen was reported: read marks follow the
     # account, not the browser (SET-13)
     events_seen: float | None = Field(default=None, ge=0, le=4e10)
+    # read marks of single cards in the bell: what the entries are about (their `group`) -> the newest report
+    # read. Merged into the saved ones, the later mark wins
+    events_read: (
+        dict[Annotated[str, Field(pattern=r"^[0-9a-f]{16}$")], Annotated[float, Field(ge=0, le=4e10)]] | None
+    ) = Field(
+        default=None,
+        max_length=100,
+        description="Cards of the bell marked read: an entry's group to when its newest read report came in.",
+    )
     # the person's desktop (dock, widgets and the weather place, glass, screen saver, icons...): each
     # setting as the browser stores it, so every browser and address shows the same desktop. Only the
     # names sent change; a name sent as null is forgotten. Names: backend/services/desktop_prefs.py
@@ -1643,6 +1652,24 @@ def _merge_desktop(prefs: dict[str, Any], changes: dict[str, Any]) -> JSONRespon
         return error_response(400, "The desktop settings are too large to keep.", error="desktop_too_large")
     changes["desktop"] = merged
     return None
+
+
+EVENTS_READ_MAX = 200
+
+
+def _merge_events_read(prefs: dict[str, Any], changes: dict[str, Any]) -> None:
+    """The bell's read marks, merged: two devices that each mark a card read do not undo each other.
+    What "Mark all read" covers since is dropped, and at most the EVENTS_READ_MAX newest are kept."""
+    if "events_read" not in changes and "events_seen" not in changes:
+        return
+    saved = prefs.get("events_read")
+    marks: dict[str, float] = dict(saved) if isinstance(saved, dict) else {}
+    now = time.time()  # a mark in the future would hide what is still to come
+    for group, at in (changes.get("events_read") or {}).items():
+        marks[group] = max(float(marks.get(group) or 0), min(float(at), now))
+    seen = float(changes.get("events_seen") or prefs.get("events_seen") or 0)
+    newest = sorted(((at, group) for group, at in marks.items() if at > seen), reverse=True)[:EVENTS_READ_MAX]
+    changes["events_read"] = {group: at for at, group in newest}
 
 
 class MyPreferencesMinimalOut(BaseModel):
@@ -1681,6 +1708,7 @@ def put_my_preferences(
         refused = _merge_desktop(prefs, changes)
         if refused is not None:
             return refused
+        _merge_events_read(prefs, changes)
         if req.kib is not None:
             raw_kib = prefs.get("kib")
             cur_kib: dict[str, Any] = raw_kib if isinstance(raw_kib, dict) else {}
