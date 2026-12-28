@@ -240,7 +240,10 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
             ? t('updates.channel_preview', 'Preview')
             : t('updates.channel_stable', 'Stable');
       if (versionBadge) versionBadge.textContent = `${about.tag || 'v' + about.version}${commitTag} • ${channelLabel}`;
-      if (chassisEl) chassisEl.textContent = about.chassis_model || t('sysu.chassis_diy', 'Standard / DIY');
+      if (chassisEl)
+        chassisEl.textContent =
+          (about.chassis_slug !== 'generic' && about.chassis_model) ||
+          t('sysu.chassis_diy', 'Your own PC (no known model)');
       if (hostEl) hostEl.textContent = `${about.hostname || 'NAS'} (${about.platform || 'Linux'})`;
       if (runtimeEl)
         runtimeEl.textContent = t('sysu.runtime', '{where} (Python {version})', {

@@ -5,18 +5,21 @@ Unit and integration tests for Dynamic Chassis Engine and Multi-Tier Drive Locat
 import json
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from backend.hardware.chassis import BaySlotMapping, ChassisBayMapRequest, ChassisEngine
 from backend.hardware.hal import PhysicalDiskRecord
 from backend.hardware.locate import locate_drive_multitier
 
 
-def test_without_an_enclosure_light_the_drives_own_light_flickers_by_real_reads():
+def test_without_an_enclosure_light_the_drives_own_light_flickers_by_real_reads(monkeypatch):
     """SET-09: the reads go past the system's cache and move over the drive. Block 0 through the
     cache was answered from memory on a drive in use, so nothing flickered."""
     import os
 
     from backend.hardware import locate
 
+    monkeypatch.setattr(os, "O_DIRECT", getattr(os, "O_DIRECT", 0o40000), raising=False)  # Linux only
     seen = {"flags": [], "offsets": []}
 
     def fake_open(path, flags):
@@ -107,6 +110,200 @@ def test_chassis_engine_auto_profile_classification():
         # 5 populated, 1 vacant
         assert sum(1 for b in status["bays"] if b["is_populated"]) == 5
         assert sum(1 for b in status["bays"] if not b["is_populated"]) == 1
+
+
+def _plain_pc(monkeypatch, drives, dmi=None, bays=None, zettos=False):
+    """A machine with `drives` SATA drives whose board says only what `dmi` holds."""
+    from backend.hardware import storage
+    from backend.hardware.pal.base import PlatformType
+    from backend.state import Z_STATE
+
+    dmi = dmi or {}
+    disks = [
+        PhysicalDiskRecord(
+            dev_name=f"sd{chr(97 + i)}",
+            canonical_id=f"ata-DISK{i}",
+            dev_path=f"/dev/sd{chr(97 + i)}",
+            transport="sata",
+            controller_driver="ahci",
+            is_rotational=True,
+            role="data",
+        )
+        for i in range(drives)
+    ]
+    monkeypatch.setattr("backend.hardware.chassis.DiskDiscoveryHAL.discover_physical_disks", lambda *a, **k: disks)
+    monkeypatch.setattr(
+        ChassisEngine,
+        "load_bay_mapping_config",
+        classmethod(lambda cls: {"profile": "auto", "total_bays": bays, "mappings": []}),
+    )
+    monkeypatch.setattr(ChassisEngine, "_read_dmi_product_name", staticmethod(lambda: dmi.get("product_name", "")))
+    monkeypatch.setattr(ChassisEngine, "_read_dmi_sys_vendor", staticmethod(lambda: dmi.get("sys_vendor", "")))
+    monkeypatch.setattr(ChassisEngine, "_read_dmi_field", staticmethod(lambda f: dmi.get(f, "")))
+    monkeypatch.setattr(storage, "_read_dmi_text", lambda f: dmi.get(f, ""))
+    monkeypatch.setattr(storage, "_read_dt_text", lambda f="model": "")
+    monkeypatch.setattr("backend.hardware.unraid.read_unraid_status", lambda: None)
+    monkeypatch.setattr("backend.hardware.fans._APPLIANCE_CACHE", {})
+    monkeypatch.setattr(
+        "backend.hardware.pal.detect.StoragePlatformDetector.detect",
+        staticmethod(lambda: PlatformType.ZETTOS if zettos else PlatformType.GENERIC_LINUX),
+    )
+    Z_STATE.cached_chassis_model = None
+    return storage
+
+
+@pytest.mark.parametrize("drives, bays", [(4, None), (1, None), (6, None), (8, None), (4, 4), (2, 8)])
+def test_a_pc_is_not_named_after_its_number_of_drives(monkeypatch, drives, bays):
+    storage = _plain_pc(monkeypatch, drives, {"sys_vendor": "QEMU", "product_name": "Standard PC (Q35)"}, bays)
+    slug = storage.detect_chassis_model()
+    assert slug == "generic"
+    assert storage.get_chassis_friendly_name(slug) == "Standard / DIY Enclosure"
+    status = ChassisEngine.get_chassis_status()
+    assert "ZETTLAB" not in status["chassis_model"].upper()
+    assert "Zettlab" not in status["chassis_label"]
+    if bays:
+        assert status["total_bays"] == bays
+
+
+@pytest.fixture
+def no_peripherals(monkeypatch):
+    """No front screen, no light bar port and no SD slot on this machine."""
+    monkeypatch.setattr("backend.hardware.screen.is_auxiliary_lcd_present", lambda: False)
+    monkeypatch.setattr("backend.hardware.led.find_led_port", lambda: None)
+    monkeypatch.setattr(ChassisEngine, "_detect_sd_slot", staticmethod(lambda custom: custom))
+
+
+# a bare D4 is a board for DDR4 memory; X570D4U and its like are server boards
+OTHER_BOARDS = ["PRIME B660M-A D4", "B760 GAMING WIFI D4", "X570D4U-2L2T", "ROMED6U-2L2T", "ROMED8U-2T"]
+
+
+@pytest.mark.parametrize("product", OTHER_BOARDS)
+def test_another_makers_board_is_not_a_zettlab(monkeypatch, no_peripherals, product):
+    from backend.hardware import fans
+
+    dmi = {"sys_vendor": "Some Maker", "product_name": product, "board_name": product, "product_sku": product}
+    storage = _plain_pc(monkeypatch, 4, dmi)
+    assert storage.detect_chassis_model() == "generic"
+    assert storage.detect_chassis_model(allow_fallback=False) == "generic"
+    assert not fans.is_zettlab_appliance() and not fans.is_zettlab_mmio_supported()
+    assert "ZETTLAB" not in ChassisEngine.get_chassis_status()["chassis_model"]
+    found = ChassisEngine.detect_hardware_features()
+    assert not any(found[k] for k in ("is_zettlabs", "has_copy_button", "has_sd_slot", "has_custom_hardware"))
+
+
+@pytest.mark.parametrize(
+    "dmi, dt, zettlab",
+    [
+        ({"board_name": "WY110"}, "", True),
+        ({"board_name": "WY120"}, "", True),
+        ({"product_sku": "WY140"}, "", True),
+        ({"sys_vendor": "Zettlab", "product_name": "D4"}, "", True),
+        ({"product_name": "Zettlab D6 Six-Bay"}, "", True),
+        ({"product_name": "D6"}, "", True),
+        ({"product_name": "D8U"}, "", True),
+        ({"board_name": "D6U Rev 2"}, "", True),
+        ({"product_name": "D6 Ultra"}, "", True),
+        ({"product_name": "D8 Ultra"}, "", True),
+        ({"product_family": "ZettOS"}, "", True),
+        ({}, "Zettlab D4 AI NAS", True),
+        ({}, "D4 rockchip,rk3588", True),
+        ({"sys_vendor": "AOOSTAR", "product_name": "WTR PRO"}, "", False),  # its own maker, same buttons
+    ],
+)
+def test_a_real_machine_keeps_its_copy_button_and_card_slot(monkeypatch, no_peripherals, dmi, dt, zettlab):
+    storage = _plain_pc(monkeypatch, 2, dmi)
+    monkeypatch.setattr(storage, "_read_dt_text", lambda f="model": dt if f == "model" else "")
+    found = ChassisEngine.detect_hardware_features()
+    assert found["is_zettlabs"] is zettlab
+    assert all(found[k] for k in ("is_custom_appliance", "has_copy_button", "has_sd_slot", "has_custom_hardware"))
+
+
+def _map_of(monkeypatch, mappings, bays=None, profile="auto"):
+    cfg = {"profile": profile, "total_bays": bays, "mappings": mappings}
+    monkeypatch.setattr(ChassisEngine, "load_bay_mapping_config", classmethod(lambda cls: cfg))
+
+
+def _shown(status):
+    return {b["slot_index"]: b["disk"]["dev"] for b in status["bays"] if b["is_populated"]}
+
+
+@pytest.mark.parametrize("drives, bays", [(0, 4), (1, 4), (2, 4), (4, 4), (5, 6), (7, 8), (9, 12), (30, 30)])
+def test_a_pc_shows_room_for_four_drives_at_least_and_for_every_drive_it_has(monkeypatch, drives, bays):
+    _plain_pc(monkeypatch, drives, {"product_name": "Standard PC (Q35)"})
+    status = ChassisEngine.get_chassis_status()
+    assert status["total_bays"] == bays and len(_shown(status)) == drives
+    assert f"({bays}-BAY)" in status["chassis_label"]
+
+
+@pytest.mark.parametrize("dmi", [{}, {"board_name": "WY110"}, {"sys_vendor": "AOOSTAR", "product_name": "WTR"}])
+@pytest.mark.parametrize("bays, profile", [(None, "auto"), (None, "compact_dual"), (2, "auto")])
+def test_a_drive_put_in_a_higher_bay_is_never_missing_from_the_picture(monkeypatch, dmi, bays, profile):
+    _plain_pc(monkeypatch, 2, dmi)
+    here, gone = {"slot_index": 5, "canonical_id": "ata-DISK1"}, {"slot_index": 7, "canonical_id": "ata-GONE"}
+    _map_of(monkeypatch, [here, gone], bays, profile)
+    status = ChassisEngine.get_chassis_status()
+    assert status["total_bays"] == 5  # not seven: that drive is not in the machine
+    assert _shown(status) == {1: "sda", 5: "sdb"}
+
+
+def test_a_machine_found_later_gets_its_name_without_a_restart(monkeypatch):
+    """A container that starts before its host's status file is there knows only a plain PC."""
+    from backend.hardware import fans
+
+    storage = _plain_pc(monkeypatch, 4, {"product_name": "Standard PC"})
+    clock, read = [1000.0], []
+    monkeypatch.setattr(storage.time, "monotonic", lambda: clock[0])
+    status = {"available": False}
+    monkeypatch.setattr("backend.hardware.unraid.read_unraid_status", lambda: read.append(1) or status)
+    assert storage.detect_chassis_model() == "generic"
+    status = {"available": True, "model": "Zettlab D4"}
+    asked = len(read)
+    clock[0] += storage.GENERIC_RECHECK_SECS - 1
+    assert [storage.detect_chassis_model() for _ in range(50)] == ["generic"] * 50
+    assert len(read) == asked  # nothing is read at each request
+    clock[0] += 1 + fans.APPLIANCE_RECHECK_SECS
+    assert storage.detect_chassis_model() == "d4"
+    status, asked = {"available": False}, len(read)  # and a name found stays
+    clock[0] += 10 * storage.GENERIC_RECHECK_SECS
+    assert storage.detect_chassis_model() == "d4" and len(read) == asked
+
+
+@pytest.mark.parametrize(
+    "dmi, drives, bays, slug, label, total",
+    [
+        ({"board_name": "WY110"}, 2, None, "d4", "Zettlab D4 (4-Bay)", 4),
+        ({"sys_vendor": "Zettlab", "product_name": "D4"}, 0, None, "d4", "Zettlab D4 (4-Bay)", 4),
+        ({"product_name": "Zettlab D4 Quad-Bay", "sys_vendor": "Zettlab"}, 1, None, "d4", "Zettlab D4 (4-Bay)", 4),
+        ({"board_name": "WY120"}, 3, None, "d6u", "Zettlab D6 Ultra (6-Bay)", 6),
+        ({"sys_vendor": "Zettlab", "product_name": "D6 Ultra"}, 2, None, "d6u", "Zettlab D6 Ultra (6-Bay)", 6),
+        ({"board_name": "WY120"}, 7, None, "d8u", "Zettlab D8 Ultra (8-Bay)", 8),
+        ({"board_name": "WY140"}, 1, None, "d8u", "Zettlab D8 Ultra (8-Bay)", 8),
+    ],
+)
+def test_a_real_machine_keeps_its_name_however_many_drives_it_has(monkeypatch, dmi, drives, bays, slug, label, total):
+    storage = _plain_pc(monkeypatch, drives, dmi, bays)
+    assert storage.detect_chassis_model() == slug
+    assert storage.get_chassis_friendly_name(slug) == label
+    status = ChassisEngine.get_chassis_status()
+    assert (status["chassis_label"], status["total_bays"]) == (label, total)
+
+
+def test_set_bays_and_drive_count_still_choose_the_model_of_a_known_machine(monkeypatch):
+    # the board says D6 Ultra, someone set eight bays: as before
+    assert _plain_pc(monkeypatch, 3, {"board_name": "WY120"}, 8).detect_chassis_model() == "d8u"
+    # a D4 in a container: its device tree cannot be read there, but the vendor's system can
+    assert _plain_pc(monkeypatch, 4, {}, None, zettos=True).detect_chassis_model() == "d4"
+    assert ChassisEngine.get_chassis_status()["chassis_label"] == "Zettlab D4 (4-Bay)"
+
+
+def test_an_unreadable_platform_names_no_machine(monkeypatch):
+    storage = _plain_pc(monkeypatch, 4)
+
+    def unreadable():
+        raise OSError("no /proc")
+
+    monkeypatch.setattr("backend.hardware.pal.detect.StoragePlatformDetector.detect", staticmethod(unreadable))
+    assert storage.detect_chassis_model() == "generic"
 
 
 def test_chassis_engine_user_bay_slot_mapping(tmp_path):

@@ -290,10 +290,9 @@ export function renderChassisTwin(container, disks = [], options = {}) {
   if (isBayConfig) {
     profile = cfg.profile || 'auto';
     totalBays = cfg.total_bays || (cfg.bays ? cfg.bays.length : 4);
-    chassisModel =
-      cfg.chassis_model ||
-      options.model ||
-      (totalBays <= 2 ? 'COMPACT DUAL' : totalBays <= 6 ? 'DESKTOP TOWER' : 'ENTERPRISE RACK');
+    // the server gives a machine it does not know the same general words in both fields, in English
+    const known = cfg.chassis_model && cfg.chassis_model !== cfg.chassis_label;
+    chassisModel = known ? cfg.chassis_model : t('sysu.chassis_diy', 'Your own PC (no known model)');
     bays = cfg.bays || [];
     nvmes = (cfg.nvme_slots || []).map((s) => s.disk).filter(Boolean);
     availableDrives = cfg.available_drives || [];
@@ -306,15 +305,7 @@ export function renderChassisTwin(container, disks = [], options = {}) {
     else if (totalBays <= 6) profile = 'tower_desktop';
     else profile = 'rackmount_backplane';
 
-    chassisModel =
-      options.model ||
-      (totalBays <= 4
-        ? 'ZETTLAB D4'
-        : totalBays <= 6
-          ? 'ZETTLAB D6'
-          : totalBays <= 8
-            ? 'ZETTLAB D8U'
-            : 'DIY STORAGE CHASSIS');
+    chassisModel = options.model || t('sysu.chassis_diy', 'Your own PC (no known model)');
     bays = [];
     for (let i = 0; i < totalBays; i++) {
       const d = hdds[i];
