@@ -1,0 +1,75 @@
+"""Round-trip a scan collection without consuming the settings file budget."""
+
+import io
+import stat
+import zipfile
+
+import pytest
+
+from backend.services import backup_engine as engine
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(engine, "_copy_headscale", lambda: None)
+    return tmp_path
+
+
+def test_local_scans_in_both_locations_and_no_generic_art(folder, monkeypatch):
+    docs = ["papers_inbox/copy.png", "papers_inbox/page.jpg", "papers_filed/2026/a.JPEG", "papers_filed/tax/return.png"]
+    for rel in [*docs, "camera.jpg", "images/demo.png", "papers_inbox/.tmp-scan.jpg", "papers_inbox/unrelated/art.jpg"]:
+        target = folder / rel
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes(rel.encode())
+    stream = engine.generate_backup_zip_stream(passphrase="disposable test")
+    new = folder / "restored"
+    monkeypatch.setattr(engine, "DATA_DIR", str(new))
+    engine.restore_backup_archive(stream, passphrase="disposable test", snapshot=False)
+    for rel in docs:
+        assert (new / rel).read_bytes() == rel.encode()
+        assert stat.S_IMODE((new / rel).stat().st_mode) == 0o600
+    assert not (new / "camera.jpg").exists()
+    assert not (new / "images").exists()
+    assert not (new / "papers_inbox/unrelated").exists()
+    assert not (new / "papers_inbox/.tmp-scan.jpg").exists()
+
+
+def test_many_scans_round_trip_alongside_settings(folder, monkeypatch):
+    scans = folder / "papers_inbox"
+    scans.mkdir()
+    (folder / "prefs.json").write_bytes(b"{}")
+    for i in range(1001):
+        (scans / f"scan-{i}.pdf").write_bytes(str(i).encode())
+    stream = engine.generate_backup_zip_stream()
+    new = folder / "new"
+    monkeypatch.setattr(engine, "DATA_DIR", str(new))
+    engine.restore_backup_archive(stream, snapshot=False, staged=True)
+    engine.apply_staged_restore(str(new))
+    assert (new / "prefs.json").read_bytes() == b"{}"
+    for i in range(1001):
+        assert (new / "papers_inbox" / f"scan-{i}.pdf").read_bytes() == str(i).encode()
+
+
+def test_archive_caps_apply_separately_and_together(folder, monkeypatch):
+    monkeypatch.setattr(engine, "MAX_PAPER_COUNT", 2)
+    monkeypatch.setattr(engine, "MAX_MEMBER_COUNT", 2)
+    for names in (
+        ["papers_inbox/a.pdf", "papers_inbox/b.png", "papers_inbox/c.jpg"],
+        ["a.txt", "b.txt", "c.txt"],
+        ["a.txt", "b.txt", "papers_inbox/.a.jpg"],
+        [str(i) for i in range(5)],
+    ):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as z:
+            for name in names:
+                z.writestr(name, b"test")
+        data.seek(0)
+        with pytest.raises(ValueError, match="file count"):
+            engine.restore_backup_archive(data, snapshot=False)
+    monkeypatch.setattr(engine, "MAX_RESTORE_BYTES", 20)
+    scans = folder / "papers_inbox"
+    scans.mkdir()
+    (scans / "photo.jpg").write_bytes(b"0" * 21)
+    with pytest.raises(engine.BackupTooLarge):
+        engine.generate_backup_zip_stream()

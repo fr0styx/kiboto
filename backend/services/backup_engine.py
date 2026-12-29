@@ -102,6 +102,10 @@ VM_MAX_FILE_BYTES = 16 * 1024 * 1024
 
 MAX_RESTORE_BYTES = 256 * 1024 * 1024
 MAX_MEMBER_COUNT = 1000
+# A separate, bounded allowance for the app's own documents. Settings keep
+# their original file limit and all contents share the same byte limit.
+MAX_PAPER_COUNT = 25_000
+_PAPER_TYPES = (".pdf", ".jpg", ".jpeg", ".png", ".webp", ".txt")
 MANIFEST_NAME = "kiboto-backup.json"
 FORMAT_VERSION = 2
 ENCRYPTED_MAGIC = b"KIBOBAK2"
@@ -120,6 +124,39 @@ ICLOUD_DIR, ICLOUD_SESSION = "icloud", "session"
 HEADSCALE_DIR = os.path.basename(headscale_state.HOME)
 
 
+def _paper(rel: str) -> bool:
+    parts = rel.split(os.sep)
+    if len(parts) < 2 or parts[0] not in ("papers_inbox", "papers_filed"):
+        return False
+    return (
+        not any(not part or part.startswith(".") for part in parts[1:])
+        and (parts[0] == "papers_filed" or len(parts) == 2)
+        and parts[-1].lower().endswith(_PAPER_TYPES)
+    )
+
+
+def _extract_document(z: zipfile.ZipFile, member: zipfile.ZipInfo, root: str) -> None:
+    """As with an upload, keep the document private and stay under the data folder."""
+    from backend import held_files
+    from backend.fsutil import single_name
+
+    folder, name = os.path.split(member.filename)
+    fd = held_files.open_folder(root, folder, hand=lambda *_: None, mode_in=lambda _: 0o700)
+    try:
+        held_files.write(fd, single_name(name), z.read(member), 0o600, lambda _: None)
+    finally:
+        os.close(fd)
+
+
+def _too_many(members: list[zipfile.ZipInfo]) -> bool:
+    if len(members) <= min(MAX_MEMBER_COUNT, MAX_PAPER_COUNT):
+        return False
+    if len(members) > MAX_MEMBER_COUNT + MAX_PAPER_COUNT:
+        return True
+    documents = sum(_paper(m.filename) for m in members)
+    return documents > MAX_PAPER_COUNT or len(members) - documents > MAX_MEMBER_COUNT
+
+
 def _wanted(rel_path: str, size: int) -> bool:
     parts = rel_path.split(os.sep)
     name = parts[-1]
@@ -135,6 +172,8 @@ def _wanted(rel_path: str, size: int) -> bool:
         return False
     if rel_path.startswith(OWN_WALLPAPERS):  # wallpapers/.people/<account>/<picture> only
         return len(parts) == 4 and not name.startswith(".") and name.lower().endswith(OWN_WALLPAPER_SUFFIXES)
+    if _paper(rel_path):
+        return True
     if name.endswith(SKIP_SUFFIXES) or name.startswith((".tmp-", ".DS_Store")):
         return False
     if parts[0] == VM_DIR:
@@ -313,7 +352,7 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
 # made quietly. These come back by themselves: which paths were opened (tiering) and uploads in progress.
 DROPPABLE = ("tiering_opens.db", "uploads.db")
 TOO_LARGE = (
-    "The settings backup would be larger than a restore takes (256 MB or 1,000 files), so it was not made. "
+    "The settings backup would be larger than a restore takes (256 MB, 1,000 settings or 25,000 papers), so it was not made. "
     "A conversation history or another database in the data folder has grown too large."
 )
 
@@ -324,11 +363,13 @@ class BackupTooLarge(ValueError):
 
 def _over_restore_limits(spool: Any) -> bool:
     """Whether the zip in `spool` is more than restore_from_zip takes: its files' size or count."""
+    # The encrypted reader also bounds the encoded ZIP, including directory entries.
+    spool_size = spool.seek(0, os.SEEK_END)
     spool.seek(0)
     with zipfile.ZipFile(spool, "r") as z:
         members = z.infolist()
     spool.seek(0)
-    return len(members) > MAX_MEMBER_COUNT or sum(m.file_size for m in members) > MAX_RESTORE_BYTES
+    return _too_many(members) or sum(m.file_size for m in members) > MAX_RESTORE_BYTES or spool_size > MAX_RESTORE_BYTES
 
 
 def _settings_zip(passphrase: str, sealed_rclone: bool, schema: dict, version: str, skip: tuple[str, ...]) -> Any:
@@ -375,7 +416,8 @@ def _settings_zip(passphrase: str, sealed_rclone: bool, schema: dict, version: s
                         logger.debug(f"[BACKUP] Snapshot of {rel_path} fell back to a copy: {e}")
                 _add_file(z, file_path, rel_path)
                 files.append(rel_path)
-        room = max(0, MAX_MEMBER_COUNT - len(files) - 1)  # the manifest is one more member
+        settings = sum(not _paper(name) for name in files)
+        room = max(0, MAX_MEMBER_COUNT - settings - 1)  # the manifest is one more member
         for file_path, rel_path in wallpapers[:room]:
             _add_file(z, file_path, rel_path)
             files.append(rel_path)
@@ -843,7 +885,7 @@ def restore_backup_archive(
 
     with zipfile.ZipFile(archive_file, "r") as z:
         members = z.infolist()
-        if len(members) > MAX_MEMBER_COUNT:
+        if _too_many(members):
             raise ValueError(f"Backup archive exceeds maximum allowable file count ({MAX_MEMBER_COUNT})")
 
         total_size = 0
@@ -889,7 +931,10 @@ def restore_backup_archive(
             done = False
             try:
                 for member in selected:
-                    _extract_setting(z, member, stage_dir)
+                    if _paper(member.filename):
+                        _extract_document(z, member, stage_dir)
+                    else:
+                        _extract_setting(z, member, stage_dir)
                 atomic_write_json(os.path.join(stage_dir, STAGED_MANIFEST), [m.filename for m in selected])
                 done = True
             finally:
@@ -903,7 +948,10 @@ def restore_backup_archive(
             for suffix in ("-wal", "-shm"):
                 if member.filename.endswith(".db") and os.path.exists(dst + suffix):
                     os.remove(dst + suffix)
-            _extract_setting(z, member, target_dir)
+            if _paper(member.filename):
+                _extract_document(z, member, target_dir)
+            else:
+                _extract_setting(z, member, target_dir)
 
     if any(m.filename == "users.db" for m in selected):
         try:
