@@ -652,6 +652,7 @@ def test_the_console_says_the_address_that_opens(machine, tmp_path, monkeypatch)
         return console_screen._ESCAPES.sub("", text)
 
     monkeypatch.setattr(here, "SHORT_ON", short_address._wanted())
+    monkeypatch.setattr(here, "PROC", str(machine.proc.parent))
     monkeypatch.setattr(first_run, "ISSUE", str(tmp_path / "issue"))
     monkeypatch.setattr(first_run, "MOTD", str(tmp_path / "motd"))
     short_address.set_here(True)
