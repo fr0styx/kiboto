@@ -1058,3 +1058,14 @@ def test_reader_errors_stay_out_of_the_log_and_download(client, auth_headers, os
     file = client.get("/api/system/machine/log/file", headers=auth_headers)
     assert "The rest could not be read" in file.text
     assert warnings and "private journal reader details" not in page.text + file.text + str(warnings)
+
+
+@pytest.mark.parametrize("reply", ["internal failure", {"rows": [{"text": "private detail"}]}, None])
+def test_file_stops_on_malformed_journal_replies(monkeypatch, reply):
+    row = {"at": NOW, "level": 3, "who": "x", "text": "safe", "extra": "private detail"}
+    valid = {"rows": [row], "ended": False, "before": NOW - S, "skip": 1}
+    pages = iter([valid, reply if reply is not None else {**valid, "rows": [{**row, "at": 10**30}]}])
+    monkeypatch.setattr(journal_log, "read", lambda **_asked: next(pages))
+    text = "".join(services_page.as_file(level="all", **FILE))
+    assert "safe" in text and "The rest could not be read" in text
+    assert "private detail" not in text and "internal failure" not in text
