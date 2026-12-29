@@ -21,6 +21,7 @@ import time
 from typing import Any, TextIO
 
 ADMIN_ROLES = ("superadmin", "admin")
+NOT_THAT_ONE = 3  # --id: no administrator has that id and that name. Nothing was changed
 
 
 def new_password() -> str:
@@ -44,6 +45,8 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also remove every second sign-in step they have: authenticator, recovery codes, passkeys",
     )
+    # Help and repair (help_guard.py): the account root's own copy means by --user, whoever has that name here
+    p.add_argument("--id", default="", help=argparse.SUPPRESS)
     p.add_argument("--note-for-root", default="", help=argparse.SUPPRESS)  # set by packaging/kiboto-cli.sh
     p.add_argument("--password-stdin", action="store_true", help=argparse.SUPPRESS)  # root made it (kiboto-cli.sh)
     return p
@@ -161,6 +164,11 @@ def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, eui
         err.write(why + "\n")
         return 1
     admins = [u for u in list_users() if u.get("role_id") in ADMIN_ROLES]
+    if args.id:
+        admins = [u for u in admins if u["id"] == args.id and u["username"].lower() == args.user.strip().lower()]
+        if not admins:
+            err.write("That account is not an administrator of that name here. Nothing was changed.\n")
+            return NOT_THAT_ONE
     user, why = pick(admins, args.user.strip())
     if user is None:
         err.write(why + "\n")

@@ -121,6 +121,19 @@ def check_here(user_id: str, code: str) -> bool:
     return ok
 
 
+def listed_here() -> set[str]:
+    """Root: the accounts with a second step in the copy (filled first when it never was, as for any check)."""
+    with _write:
+        _fill_if_pending()
+        return set(_load()["people"])
+
+
+def codes_left_here(user_id: str) -> int:
+    """Root: how many recovery codes the copy still has for the account."""
+    with _write:
+        return len((_load()["people"].get(user_id) or {}).get("codes") or [])
+
+
 def record_here(
     change: str,
     user_id: str,

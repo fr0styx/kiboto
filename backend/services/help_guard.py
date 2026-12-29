@@ -1,5 +1,8 @@
 """Help and repair (help_program.py): the half that has rights. It checks a password typed at the machine and does the
-one thing asked for with it, in the same step: there is no "signed in", and nothing to use a second time.
+one thing asked for with it, in the same step: there is no "signed in", and nothing to use a second time. One thing
+takes more than a step: a one-time password for an administrator, whose names nobody sees without a password. For that
+alone it remembers whose password was right (never the password), for one reset and for a minute, which starts once
+more with the right code of their authenticator (Allowed).
 
 It is a process of its own, begun before the first key is read, and it answers only the menu it came from, over a
 pair of sockets nobody else can open. It keeps no password: what was typed goes to the check and nowhere else, not
@@ -14,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import secrets
 import socket
 import stat
@@ -23,10 +27,12 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 
 from backend.hardware.net import automatic
+from backend.reset_admin import NOT_THAT_ONE
 from backend.services import help_checks as checks
+from backend.services import help_reset
 
 VERIFIERS = "/etc/kiboto/admin-verifiers.json"  # admin_verifiers.PATH, which needs Kiboto's settings
 CHKPWD = "/usr/sbin/unix_chkpwd"  # PAM's own small program: is this root's password?
@@ -35,6 +41,10 @@ TRIES_DIRS = ("/var/lib/kiboto-door", "/run/kiboto-help")  # the second in memor
 AUDIT = f"{checks.DATA}/door-audit.log"
 TRIES, WAIT_SECS = 5, 900.0
 MOST_ADMINS = 8
+ALLOWED_SECS = 60.0
+RELEASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+# the `kiboto` command as this release has it: an update does not renew the one in /usr/local/sbin
+RESET = ("/bin/sh", f"{RELEASE}/packaging/kiboto-cli.sh", "reset-admin")
 LONGEST = 1024
 RIGHTS = checks.CAP_DAC_READ_SEARCH | checks.CAP_NET_ADMIN
 
@@ -73,43 +83,76 @@ def _keep_tries(at: list[float]) -> None:
         raise OSError("the tries could not be written down")
 
 
+class Who(NamedTuple):
+    """Whose password it was: root's (no id), or an administrator's of Kiboto."""
+
+    id: str
+    name: str
+
+
+def _run(cmd: list[str], given: bytes, limit: float) -> tuple[int, str, str]:
+    """A program that gets what is secret on its input, never in its command line."""
+    done = subprocess.run(cmd, input=given, capture_output=True, timeout=limit, check=False)
+    return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+
+
 def _roots(password: str) -> bool:
     """Whether it is root's, asked of PAM's program with the password on its input. An empty or locked one never is,
     nor one that has expired or has to be changed first: that is its second question."""
     for asked, said in (("nonull", password.encode() + b"\0"), ("chkexpiry", b"")):
-        done = subprocess.run(
-            [CHKPWD, "root", asked],
-            input=said,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=20,
-            check=False,
-        )
-        if done.returncode != 0:
+        if _run([CHKPWD, "root", asked], said, 20)[0] != 0:
             return False
     return True
 
 
-def whose(password: str) -> str:
-    """Whose password it is: an administrator's name, "root", or "" for nobody's."""
+def _roots_copy() -> dict[str, Any]:
+    """Root's own copy of the administrators as it is now. This unit sees that one file, and a save puts a new file in
+    its place: a menu that is open would keep the old one, and take a password that was changed since."""
+    with contextlib.suppress(OSError):  # it was made after the menu was opened, or there is none
+        if os.stat(VERIFIERS).st_nlink:
+            return checks.noted(VERIFIERS)
+    try:
+        code, out, _ = _outside(["/bin/cat", VERIFIERS], b"", 20)
+        found = json.loads(out) if code == 0 else {}
+    except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def administrators() -> list[tuple[Who, str]]:
+    """Root's own copy of them, by name, with the check of each one's password."""
+    admins = _roots_copy().get("admins")
+    found = [
+        (Who(str(k), str(v.get("username") or "an administrator")), str(v.get("hash") or ""))
+        for k, v in (admins.items() if isinstance(admins, dict) else ())
+        if k and isinstance(v, dict)
+    ]
+    return sorted(found, key=lambda one: one[0].name.lower())
+
+
+def whose(password: str) -> Who | None:
+    """Whose password it is, None for nobody's."""
     if not password or "\0" in password:
-        return ""
+        return None
     from backend.passwords import verify_password
 
-    admins = checks.noted(VERIFIERS).get("admins")
-    for one in list(admins.values())[:MOST_ADMINS] if isinstance(admins, dict) else []:
-        if isinstance(one, dict) and verify_password(password, str(one.get("hash") or "")):
-            return str(one.get("username") or "an administrator")
+    for who, check in administrators()[:MOST_ADMINS]:
+        if verify_password(password, check):
+            return who
     try:
-        return "root" if _roots(password) else ""
+        return Who("", "root") if _roots(password) else None
     except (OSError, subprocess.SubprocessError):
-        return ""
+        return None
 
 
 # --- what is written down ------------------------------------------------------------------------
+def _plain(text: str) -> str:
+    return "".join(c for c in text if c.isprintable())
+
+
 def record(what: str, who: str, outcome: str) -> None:
     """One line in the journal and in the root service's own log: what was asked for, by whom, and what came of it."""
-    who = "".join(c for c in who if c.isprintable())[:64]
+    who, outcome = _plain(who)[:64], _plain(outcome)[:160]
     print(f"{what}: {outcome}" + (f", with the password of {who}" if who else ""), file=sys.stderr, flush=True)
     line = {"at": round(time.time()), "uid": 0, "op": f"help.{what}", "outcome": outcome, "why": who}
     try:
@@ -175,17 +218,71 @@ class Network:
         return bool(said.get("kept" if keep else "reverted"))
 
 
+# --- a one-time password -------------------------------------------------------------------------
+def may_clear(by: Who, who: Who) -> bool:
+    """Whether the one whose password it was may take away this account's second sign-in step. Nobody their own: a
+    password somebody saw would then be enough to get in without the phone. Root may, and any other administrator."""
+    return by.id != who.id
+
+
+def _outside(cmd: list[str], given: bytes, limit: float) -> tuple[int, str, str]:
+    """Runs it as root outside this unit's limits, as typed at the console: this unit does not see the accounts. What
+    goes in and comes out goes through a pipe, not through the journal."""
+    unit = ["systemd-run", "--quiet", "--collect", "--pipe", "--wait", "--description", "Kiboto: asked at the machine"]
+    unit.append("--expand-environment=no")  # a name with ${...} in it stays as it is
+    return _run([*unit, f"--working-directory={RELEASE}", f"--setenv=DATA_DIR={checks.DATA}", *cmd], given, limit)
+
+
+def ask_accounts(request: dict[str, Any]) -> Any:
+    """help_reset's answer; None without one."""
+    try:
+        code, out, _ = _outside([sys.executable, "-m", help_reset.ME], json.dumps(request).encode(), 60)
+        return json.loads(out) if code == 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+class Made(NamedTuple):
+    password: str
+    whole: bool  # root's own copy has it too, and lost the second step if that was asked for
+
+
+def one_time_password(who: Who, lost: bool) -> Made | str:
+    """`kiboto reset-admin` for this administrator: this account, not whichever has the name now in the accounts the
+    web process can write. "failed" when nothing was changed, "unknown" when it may have stopped halfway."""
+    cmd = [*RESET, f"--id={who.id}", f"--user={who.name}", *(["--clear-2fa"] if lost else [])]
+    code, out, wrong = _outside(cmd, b"", 150)
+    found = re.search(r"^The password of .+ is now: (\S+)$", out, re.M)
+    if not found:
+        return "failed" if code in (2, NOT_THAT_ONE) else "unknown"  # 2: a version that does not know --id
+    return Made(found.group(1), code == 0 and not re.search(r"^The root service", wrong, re.M))
+
+
+class Allowed(NamedTuple):
+    """What is remembered between the pages of a reset."""
+
+    by: Who
+    until: float  # by the clock that runs on, whatever the time of day is set to
+    steps: dict[str, Any]  # which administrators are turned on, with their second steps (help_reset.steps)
+    code: bool  # their authenticator's code is still to come
+
+
 # --- the questions it answers --------------------------------------------------------------------
 class Guard:
     def __init__(
         self,
-        whose: Callable[[str], str] = whose,
+        whose: Callable[[str], Who | None] = whose,
         network: Network | None = None,
         now: Callable[[], float] = time.time,
         write: Callable[[str, str, str], None] = record,
+        accounts: Callable[[dict[str, Any]], Any] = ask_accounts,
+        make: Callable[[Who, bool], Made | str] = one_time_password,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.whose, self.network, self.now, self.write = whose, network or Network(), now, write
-        self.who = ""
+        self.accounts, self.make, self.clock = accounts, make, clock
+        self.who = Who("", "")
+        self.allowed: Allowed | None = None
         self.does: dict[str, Callable[[], str]] = {"network": self.network.begin}
 
     def answer(self, asked: dict[str, Any]) -> Any:
@@ -199,10 +296,20 @@ class Guard:
         if what in ("keep", "back"):
             done = self.network.end(what == "keep")
             if done:
-                self.write("network", self.who, "kept" if what == "keep" else "put back")
+                self.write("network", self.who.name, "kept" if what == "keep" else "put back")
             return done
+        typed = str(asked.get("password") or "")
+        if what == "forgot":
+            return self.forgot(typed)
+        if what == "code":
+            return self.code(typed)
+        if what == "reset":
+            return self.reset(str(asked.get("who") or ""), asked.get("lost") is True)
+        if what == "drop":
+            self.allowed = None
+            return True
         if what in self.does:
-            return self.with_password(str(what), str(asked.get("password") or ""))
+            return self.with_password(str(what), typed)
         return None
 
     def waits(self) -> float:
@@ -210,23 +317,115 @@ class Guard:
         at, now = tries(self.now()), self.now()
         return max(0.0, WAIT_SECS - (now - at[-TRIES])) if len(at) >= TRIES else 0.0
 
-    def with_password(self, what: str, password: str) -> dict[str, Any]:
-        """{"wait": seconds}, {"left": tries}, or {"why": what came of it, "" when it began}."""
-        if not password or len(password) > LONGEST:
-            return {"left": TRIES - len(tries(self.now()))}
+    def _tried(self, what: str, typed: str, right: Callable[[], bool]) -> dict[str, Any] | None:
+        """None when it was right, else {"wait": seconds} or {"left": tries}. It counts before it is checked. A right
+        one takes back only itself: it does not free the wrong ones before it, or somebody with a password but not
+        the code could go on guessing codes."""
+        before = tries(self.now())
+        if not typed or len(typed) > LONGEST:
+            return {"left": TRIES - len(before)}
         wait = self.waits()
         if wait:
             return {"wait": wait}
-        at = [*tries(self.now()), self.now()]
-        _keep_tries(at)
-        self.who = self.whose(password)
-        if not self.who:
-            self.write(what, "", "wrong password")
-            return {"left": TRIES - len(at)} if len(at) < TRIES else {"wait": self.waits()}
-        _keep_tries([])
+        _keep_tries([*before, self.now()])
+        if right():
+            _keep_tries(before)
+            return None
+        self.write(what, self.who.name if what == "code" else "", f"wrong {'code' if what == 'code' else 'password'}")
+        left = TRIES - len(before) - 1
+        return {"left": left} if left > 0 else {"wait": self.waits()}
+
+    def _password(self, what: str, typed: str) -> dict[str, Any] | None:
+        def right() -> bool:
+            found = self.whose(typed)
+            self.who = found or Who("", "")
+            return bool(found)
+
+        return self._tried(what, typed, right)
+
+    def with_password(self, what: str, password: str) -> dict[str, Any]:
+        """{"wait": seconds}, {"left": tries}, or {"why": what came of it, "" when it began}."""
+        no = self._password(what, password)
+        if no:
+            return no
         why = self.does[what]()
-        self.write(what, self.who, why or "begun")
+        self.write(what, self.who.name, why or "begun")
         return {"why": why}
+
+    # --- a one-time password: a password, perhaps a code, then for whom
+    def forgot(self, password: str) -> dict[str, Any]:
+        """As above, `why`: "" with the names, "code" (theirs is asked for next), "key" (they sign in with a security
+        key, which cannot be asked for here), "off" (their account is turned off), "nobody", "failed"."""
+        self.allowed = None
+        no = self._password("reset", password)
+        if no:
+            return no
+        until = self.clock() + ALLOWED_SECS
+        steps = self.accounts({"do": "steps"})
+        if not isinstance(steps, dict):
+            return {"why": "failed"}
+        mine = steps.get(self.who.id) if self.who.id else []
+        if mine is None:
+            return {"why": "off"}
+        if help_reset.CODE in mine:
+            self.allowed = Allowed(self.who, until, steps, code=True)
+            return {"why": "code"}
+        return {"why": "key"} if mine else self._names(until, steps)
+
+    def code(self, typed: str) -> dict[str, Any]:
+        at = self._still(code=True)
+        if not at:
+            return {"why": "late"}
+
+        def right() -> bool:
+            said = self.accounts({"do": "code", "who": at.by.id, "code": typed})
+            if said is None:
+                raise RuntimeError("the code could not be checked")
+            return said is True
+
+        no = self._tried("code", typed, right)
+        if no:
+            return no
+        self.allowed = None
+        return self._names(self.clock() + ALLOWED_SECS, at.steps)  # once more a minute: that was a second proof
+
+    def _names(self, until: float, steps: dict[str, Any]) -> dict[str, Any]:
+        """The administrators of root's own copy who are turned on."""
+        found = [who for who, _ in administrators() if who.id in steps]
+        if not found:
+            return {"why": "nobody"}
+        self.allowed = Allowed(self.who, until, {w.id: steps[w.id] for w in found[:MOST_ADMINS]}, code=False)
+        people = [[w.id, _plain(w.name)[:40], bool(steps[w.id])] for w in found[:MOST_ADMINS]]
+        return {"why": "", "people": people, "more": len(found) > MOST_ADMINS}
+
+    def _still(self, code: bool) -> Allowed | None:
+        """What is remembered, while it counts."""
+        at = self.allowed
+        if at and self.clock() >= at.until:
+            at = self.allowed = None
+        return at if at and at.code == code else None
+
+    def reset(self, one: str, lost: bool) -> dict[str, Any]:
+        """{"password", "whole"}, or `why`: "late", "own" (may_clear), "failed" (nothing changed), "unknown"."""
+        at, self.allowed = self._still(code=False), None  # once, whatever comes of it
+        if not at:
+            return {"why": "late"}
+        who = next((w for w, _ in administrators() if w.id == one and w.id in at.steps), None)
+        if not who:
+            return {"why": "failed"}
+        if lost and not may_clear(at.by, who):
+            return {"why": "own"}
+        what = f"one-time password for {who.name}{', second sign-in step taken away' if lost else ''}"
+        self.write("reset", at.by.name, f"begun: {what}")
+        try:
+            made = self.make(who, lost)
+        except (OSError, subprocess.SubprocessError):  # no answer in time: it may still come to its end
+            made = "unknown"
+        if isinstance(made, str):
+            self.write("reset", at.by.name, f"{'refused' if made == 'failed' else 'no answer'}: {what}")
+            return {"why": made}
+        self.write("reset", at.by.name, f"done: {what}")
+        return {"password": made.password, "whole": made.whole}
 
 
 class Line:
@@ -252,11 +451,11 @@ class Line:
         finally:  # a child must end here, whatever happened
             os._exit(code)
 
-    def ask(self, what: str, limit: float, password: str = "") -> Any:
+    def ask(self, what: str, limit: float, password: str = "", **more: Any) -> Any:
         """Its answer; None without one in time."""
         end = time.monotonic() + limit
         try:
-            _send(self.line, {"do": what, **({"password": password} if password else {})})
+            _send(self.line, {"do": what, **({"password": password} if password else {}), **more})
             self.owed += 1
             said = None
             while self.owed:  # an answer that came too late last time stands before this one

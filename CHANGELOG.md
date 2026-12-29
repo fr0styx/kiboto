@@ -142,6 +142,8 @@ Kiboto OS: with the network cable out, the machine's own screen showed the addre
 
 Kiboto OS: when the power goes while an old version of Kiboto is being removed, by an update or by the clean-up of the system disk, the versions to go back to all stay whole, and the next run removes the rest.
 
+Kiboto OS: Help and repair shows the address without :8082 where that opens Kiboto, as the first screen does.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
@@ -171,6 +173,8 @@ Kiboto OS: a machine shut out by a fixed address, a bond or a bridge that no lon
 Kiboto OS: Settings, System, System disk shows how full the disk Kiboto and Debian are on is, and cleans up installed update packages, old system logs and old versions. The page says what really comes free. Files, apps, settings and the versions to go back to are never part of it.
 
 Kiboto OS: once the system disk is 85 % full, that clean-up runs by itself and leaves a note saying what went. It also works on a disk with no room left.
+
+Kiboto OS: an administrator who forgot their password can get a one-time password on the machine's own screen. Help and repair asks for root's password, or another administrator's with their code, and can also take away a lost phone or security key.
 
 #### Security
 
