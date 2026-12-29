@@ -42,6 +42,12 @@ NAMES_SECS, KIBOTO_SECS, DISK_SECS, NET_SECS, FILES_SECS = 2.0, 12.0, 4.0, 12.0,
 ASK_SECS, PAGE_SECS, WALL_SECS = 4.0, 5.0, 3.0
 NFT_LIST = ("nft", "-j", "list", "table", "inet", "kiboto")  # the only thing ever asked of the firewall
 CAP_DAC_READ_SEARCH, CAP_NET_ADMIN = 1 << 2, 1 << 12
+# How Kiboto's own answer begins, in every version for Kiboto OS: another program's "status" is not enough
+_HEALTH = re.compile(
+    rb"HTTP/1\.[01] (?:200|503)\b[^\0]*?\r\n\r\n(?:[0-9a-fA-F]+\r\n)?"  # with its length before it, if sent in parts
+    rb'\{"status": ?"(?:ok|starting|degraded)", ?"version": ?"[^"]*", ?"build": ?"'
+)
+HEALTH_BYTES = 8192  # the head and that beginning are far shorter
 _NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 
@@ -229,22 +235,24 @@ def settings(path: str = "") -> dict[str, str]:
 
 
 def page_opens(port: int, timeout: float = PAGE_SECS) -> bool:
-    """Whether Kiboto's page answers on this machine, all of the question within `timeout`. 503: it runs, and
-    one of its parts does not."""
+    """Whether Kiboto's own page answers on this machine, all of the question within `timeout`; another program
+    may have the port. 503: Kiboto runs, and one of its parts does not."""
     end = time.monotonic() + timeout
     said = b""
     try:
         with socket.create_connection(("127.0.0.1", port), timeout) as line:
             line.sendall(b"GET /api/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
-            while b"\n" not in said and len(said) < 200:
+            while len(said) < HEALTH_BYTES:
                 line.settimeout(max(0.01, end - time.monotonic()))
-                part = line.recv(200)
+                part = line.recv(HEALTH_BYTES - len(said))
                 if not part or time.monotonic() >= end:
                     return False
                 said += part
+                if _HEALTH.match(said):
+                    return True
     except OSError:
         return False
-    return re.match(rb"HTTP/1\.[01] (200|503)\b", said) is not None
+    return False
 
 
 def answers(port: int, sleep: Callable[[float], None] = time.sleep) -> bool:
@@ -328,13 +336,12 @@ def judge(f: Facts, said: dict[str, Any] | None, opens: bool) -> None:
     """What that and the page's answer mean."""
     found = (said or {}).get("services")
     f.busy = (said or {}).get("busy") or ""
-    f.known = bool(found)
+    f.known, f.busy_known = bool(found), (said or {}).get("busy") is not None
     if not found:  # not "stopped": nothing may be restarted for it
         f.kiboto, f.door, f.door_starting, f.door_settled = ("answers" if opens else "unknown"), True, False, False
         return
     web, f.stops = _state(found[WEB], STARTING_SECS)
-    # something else may answer on Kiboto's port: only a running service counts
-    opens = opens and found[WEB]["ActiveState"] in ("active", "reloading", "deactivating")
+    opens = opens and found[WEB]["ActiveState"] in ("active", "reloading")  # one that is closing does not count
     door, f.door_stops = _state(found[DOOR], MOMENT_SECS)
     if door == "stopping" and _waits(found[DOOR]):
         door = "starting"  # it is being started again

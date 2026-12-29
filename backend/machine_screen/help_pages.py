@@ -28,6 +28,7 @@ class Facts:
     busy: str = ""  # "update" or "packages": software is being changed, so nothing is restarted
     kiboto: str = "answers"
     known: bool = True  # systemd answered: without its word nothing is restarted
+    busy_known: bool = True  # and said whether software is being changed
     door: bool = True  # the root service runs, or is on its way
     door_starting: bool = False
     door_settled: bool = True  # it has run for a while since its last start
@@ -256,7 +257,8 @@ def _advice(f: Facts) -> tuple[Page, Page, str]:
     if f.disk in ("readonly", "unreadable", "silent"):
         said = "Restart the machine once. If this comes back, the system disk is probably failing. Kiboto can then be installed on a new one, with its settings from a backup."
         return card("What you can do", said), {"left": BACK, "button": ["R", "Restart the machine"]}, ""
-    if not f.known:
+    broken = not f.door or f.kiboto not in ("answers", "starting", "stopping")
+    if not f.known or (broken and not f.busy_known):
         said = "Look again in a minute. If this stays, press R to restart the machine. Virtual machines and apps are closed first."
         foot = {"left": [*BACK, ["R", "Restart the machine"]], "button": AGAIN}
         return card("What you can do", said), foot, "look"

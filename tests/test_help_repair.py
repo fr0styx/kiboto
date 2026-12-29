@@ -262,6 +262,31 @@ def test_something_else_on_kibotos_port_is_not_kiboto(systemd, web):
     assert systemd.look().kiboto in ("stopped", "stops") and not help_pages.in_order(systemd.look())
 
 
+@pytest.mark.parametrize(
+    ("web", "kiboto"),
+    [
+        (LOOPS[2], "stops"),  # it cannot open the port and ends: active for a few seconds, again and again
+        ({"ActiveState": "active", "NRestarts": "0"}, "starting"),
+        ({"ActiveState": "deactivating", "NRestarts": "0"}, "stopping"),
+    ],
+    ids=["restarted often", "first start", "closing"],
+)
+@pytest.mark.parametrize("other", [b"<html>", b'{"status":"ok"}', b'{"status":"ok","version":"1.0"}'])
+def test_another_program_does_not_hide_a_kiboto_that_does_not_run(monkeypatch, systemd, port, web, kiboto, other):
+    monkeypatch.setattr(checks, "answers", lambda n: checks.page_opens(n))
+    systemd.web = {**web, **started(5)}
+    f = facts(port=port(b"HTTP/1.1 200 OK\r\n\r\n" + other))
+    checks.look_at_kiboto(f, systemd.run)
+    assert f.kiboto == kiboto and not help_pages.in_order(f)
+
+
+def test_a_kiboto_that_is_closing_says_so(systemd):
+    """Its own page may still answer for a moment."""
+    systemd.web = {"ActiveState": "deactivating", "NRestarts": "0", **started(9000)}
+    assert systemd.look().kiboto == "stopping"
+    assert help_pages.found(systemd.look(), NOW)["blocks"][0]["name"] == "Kiboto is closing"
+
+
 def test_no_word_on_debians_updates_is_not_a_no(systemd):
     assert checks.busy(systemd.run) == ""
     for said in ((127, "Command timed out after 4 seconds"), (1, "Failed to connect to bus: No such file"), (0, "")):
@@ -351,11 +376,33 @@ def port():
         line.close()
 
 
+OWN = b'{"status":"%s","version":"2.1.0","build":"0123456789ab","checks":{'  # as every version begins it
+
+
 def test_whether_the_page_opens(port):
-    assert checks.page_opens(port(b"HTTP/1.1 200 OK\r\n\r\n"))
-    assert checks.page_opens(port(b"HTTP/1.1 5", b"03 No\r\n\r\n"))
-    assert not checks.page_opens(port(b"HTTP/1.1 404 No\r\n\r\n"))
+    for status in (b"ok", b"starting", b"degraded"):
+        assert checks.page_opens(port(b"HTTP/1.1 200 OK\r\nserver: x\r\n\r\n" + OWN % status))
+    assert checks.page_opens(port(b"HTTP/1.1 5", b"03 No\r\na: b\r\n\r", b"\n" + OWN[:20] % b"ok", OWN[20:]))
+    assert checks.page_opens(port(b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n3e8\r\n" + OWN % b"ok"))
+    assert not checks.page_opens(port(b"HTTP/1.1 404 No\r\n\r\n" + OWN % b"ok"))
     assert not checks.page_opens(port(b"HTTP/1.1 100 Continue\r\n\r\n"))
+
+
+@pytest.mark.parametrize(
+    "said", [b"", b"another app", b'{"status":"ok"}', b'{"status":"ok","version":"3"}', b"x" * 99999]
+)
+def test_another_programs_answer_is_not_kibotos(port, said):
+    begun = time.monotonic()
+    assert not checks.page_opens(port(b"HTTP/1.1 200 OK\r\n\r\n" + said), 2)
+    assert time.monotonic() - begun < 5
+
+
+def test_kibotos_own_answer_is_known(port):
+    """What the page really sends, so that a change there is noticed here."""
+    from backend.api import system
+
+    said = system.health()
+    assert checks.page_opens(port(b"HTTP/1.1 %d X\r\n\r\n" % said.status_code + said.body))
 
 
 def test_one_limit_for_the_whole_question(port):
@@ -795,6 +842,32 @@ def test_kiboto_is_started_again_and_answers(rig):
     assert not rig.menu.ended and rig.menu.idle == main.RESULT_SECS
 
 
+def test_another_program_does_not_end_the_wait(rig, monkeypatch, systemd, port):
+    """Five seconds after Restart Kiboto it is "active", and the other program answers on its port."""
+    rig.facts = facts(kiboto="stopped")
+    rig.press(b"1", b"\n")
+    number = port(b"HTTP/1.1 200 OK\r\n\r\nanother app")
+    monkeypatch.setattr(checks, "answers", lambda _n: checks.page_opens(number))
+    systemd.web = {"ActiveState": "active", "NRestarts": "0", **started(5)}
+    rig.menu.again = lambda f: checks.look_at_kiboto(f, systemd.run)
+    assert rig.pass_(6) == "Restarting Kiboto"
+    systemd.web = {**LOOPS[2], **started(2)}  # and after a few of its starts
+    rig.facts = systemd.look()
+    assert rig.pass_(6) == "Kiboto still does not answer"
+
+
+def test_without_a_word_on_updates_the_page_says_what_can_be_done(rig):
+    rig.facts, rig.busy = facts(kiboto="stopped"), None
+    assert rig.press(b"1") == help_pages.WHY and rig.press(b"\n") == help_pages.WHY and rig.did == []
+    page = rig.shown[-1]
+    assert page["blocks"][-1]["head"] == "What you can do" and page["blocks"][0]["name"] == "Kiboto is not running"
+    assert page["foot"]["button"] == ["Enter", "Look again"] and page["enter"] == "look"
+    assert rig.press(b"r") == "Restart the machine?"
+    rig.facts, rig.busy = facts(), None  # with everything well, or only the network at fault, nothing changes
+    assert help_pages.in_order(facts(busy_known=False))
+    assert "cable" in help_pages.found(facts(busy_known=False, net="no_cable"), NOW)["blocks"][-1]["lines"][0]
+
+
 def test_only_the_system_service_is_started_again(rig):
     rig.facts, rig.opens = facts(door=False), True
     assert rig.press(b"1", b"\n") == "Starting the system service" and rig.did == ["start answers"]
@@ -1073,9 +1146,11 @@ def test_a_picture_that_hangs_becomes_text(monkeypatch, capfdbinary):
     assert time.monotonic() - begun < 20 and b"The page does not open\r\n" in capfdbinary.readouterr().out
 
 
-def test_a_picture_is_drawn_aside(monkeypatch):
+def test_a_picture_is_drawn_aside(monkeypatch, capfd):
     monkeypatch.setattr(main.screen_program, "picture", lambda _st, console: None if console == main.CONSOLE else 1 / 0)
-    assert main.painted({}, main.CONSOLE) and not main.painted({}, "tty2")
+    assert main.painted({}, main.CONSOLE) and capfd.readouterr() == ("", "")
+    assert not main.painted({}, "tty2")
+    assert capfd.readouterr() == ("", "the picture was not drawn: ZeroDivisionError: division by zero\n")
 
 
 def test_the_pictures_are_read_while_the_disk_answers(monkeypatch):

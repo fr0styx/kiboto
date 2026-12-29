@@ -223,7 +223,9 @@ class Help:
                 return
         busy = self.busy()
         if busy is None:  # no answer: Kiboto is left as it is. The machine may still be restarted, as with
-            self.find()  # Ctrl+Alt+Del: with a disk that hangs nothing else is left
+            if self.checked():  # Ctrl+Alt+Del: with a disk that hangs nothing else is left
+                self.facts.busy_known = False  # also when it answered now: the page says what can be done
+                self.result(help_pages.found(self.facts, self.now()))
             return
         if self._held_up(busy):
             return
@@ -346,8 +348,19 @@ def keys(typed: bytes) -> list[bytes]:
 
 
 def painted(st: dict[str, Any], console: str) -> bool:
-    """Draws the page aside, with a limit."""
-    return checks.within(DRAW_SECS, lambda: screen_program.picture(st, console) or True, False)
+    """Draws the page aside, with a limit. Why it was not drawn stands in the unit's log."""
+
+    def work() -> str:
+        try:
+            screen_program.picture(st, console)
+        except Exception as e:
+            return f"{type(e).__name__}: {e}"
+        return ""
+
+    why = checks.within(DRAW_SECS, work, "no answer in time")
+    if why:
+        print(f"the picture was not drawn: {why}", file=sys.stderr, flush=True)
+    return not why
 
 
 def ready_pictures() -> None:
