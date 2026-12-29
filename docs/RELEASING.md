@@ -118,10 +118,15 @@ and then starts the promotion.
 Beside it goes the image-based install image, `kiboto-vX.Y.Z-install-fast.iso` (ADR 0027, not yet the one
 to recommend). Its finished system is built in a job of its own, **Finished system for the install image**,
 which can neither sign nor write. The release job puts the image together, signs the list of its files
-(`kiboto/stick.sums` on it, keyless, as it signs `SHA256SUMS`), and runs the check an installing machine
-runs on the finished image (`scripts/os_image_selfcheck.sh`). Only an image that passes is listed in
-`SHA256SUMS` and published. When any of this fails, the release goes out without that image, with a warning
-on the run; nothing else about the release changes.
+(`kiboto/stick.sums` on it, keyless, as it signs `SHA256SUMS`), and checks that signature and every file
+against the list (`scripts/stick_signature.sh check`). It runs nothing out of the finished system, because
+this job can sign and publish. Only an image that passes is listed in `SHA256SUMS`; it is uploaded last,
+after the promotion was started. When any of this fails, the release goes out without that image, with a
+warning on the run, and the run stays green.
+
+One step of it can stop the release job, and only when the job is run again: an image-based install image of
+the run before is taken off the release first, since its checksum is no longer the listed one. If it cannot
+be, the job stops before it changes anything on the release; run it again.
 
 ## Check the public installer
 
