@@ -11,7 +11,7 @@ from backend import machine_key
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError
-from backend.services import system_disk_care
+from backend.services import system_disk_care, system_disk_measure
 
 router = APIRouter()
 
@@ -54,3 +54,12 @@ async def set_system_disk_by_itself(req: ByItself) -> dict[str, Any]:
     """Turns the clean-up that runs by itself on or off."""
     await asyncio.to_thread(system_disk_care.set_by_itself, req.on)
     return {"by_itself": req.on}
+
+
+@router.get("/system/disk/pair/measure", dependencies=ONLY)
+async def measure_system_disk() -> dict[str, int]:
+    """How many bytes moving Kiboto OS would copy, excluding saved versions of the system."""
+    try:
+        return await asyncio.to_thread(system_disk_measure.measure)
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise ApiError(409, system_disk_measure.UNAVAILABLE, "system_disk_measure") from exc
