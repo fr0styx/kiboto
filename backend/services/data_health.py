@@ -107,6 +107,9 @@ def restore_json(path: str, data_dir: str | None = None) -> bool:
     if not real.startswith(folder + os.sep):
         return False
     rel = os.path.relpath(real, folder)
+    if rel == "shared_links.json":
+        # An older copy has no knowledge of grants removed since it was taken.
+        return False
     for snap in _snapshot_dirs(folder):
         copy = os.path.join(snap, rel)
         if not os.path.isfile(copy):
