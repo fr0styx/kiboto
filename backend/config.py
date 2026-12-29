@@ -227,7 +227,7 @@ def _get_or_create_secret_key() -> str:
     env_key = os.environ.get("SECRET_KEY", "").strip() or _secret_key_from_file()
     if env_key:
         return env_key
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL  # never over an existing key (ARC-20)
+    repair_empty = False
     if os.path.lexists(SECRET_KEY_FILE):  # a link counts: it is never replaced, and never followed
         try:
             k = _read_key(SECRET_KEY_FILE)
@@ -239,11 +239,23 @@ def _get_or_create_secret_key() -> str:
             ) from e
         if k:
             return k
-        flags = os.O_WRONLY | os.O_TRUNC  # an empty file holds nothing to lose
+        repair_empty = True
 
     new_key = secrets.token_hex(32)
     try:
-        _persist_key(new_key, replace=bool(flags & os.O_TRUNC))
+        if repair_empty:
+            return _fill_empty_key(new_key)
+        _persist_key(new_key, replace=False)
+    except FileExistsError as e:
+        # Other services can start at the same time. Only use the file published by
+        # the winner of the atomic link, never the losing process's temporary key.
+        try:
+            winner = _read_key(SECRET_KEY_FILE)
+        except OSError as read_error:
+            raise RuntimeError(f"Cannot read {SECRET_KEY_FILE} after concurrent creation.") from read_error
+        if not winner:
+            raise RuntimeError(f"Empty {SECRET_KEY_FILE} after concurrent creation.") from e
+        return winner
     except OSError as e:
         # a key that lives only in memory seals two-factor secrets and passphrases that the next
         # start can't open (NARC-7): don't run like that
@@ -255,6 +267,25 @@ def _get_or_create_secret_key() -> str:
                 "and start Kiboto again."
             ) from e
     return new_key
+
+
+def _fill_empty_key(new_key: str) -> str:
+    """Serialize only legacy empty-file repair. Re-read inside the lock because another
+    service may already have replaced the empty inode. A directory stays put through a rename.
+    """
+    import fcntl
+
+    folder = os.path.dirname(os.path.abspath(SECRET_KEY_FILE))
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        existing = _read_key(SECRET_KEY_FILE)
+        if existing:
+            return existing
+        _persist_key(new_key, replace=True)
+        return new_key
+    finally:
+        os.close(fd)
 
 
 def _hand_to_folder_owner(fd: int, folder: str) -> None:
