@@ -17,7 +17,7 @@ from typing import Annotated, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
 from backend.errors import ApiError
 from backend.logging_config import one_line
 from backend.services import calendar_feeds, calendar_store, family_dav, ical, ical_items
@@ -43,6 +43,15 @@ class CalendarFeedModel(BaseModel):
     last_synced: float | None = None
     event_count: int = 0
     error: str | None = None
+
+
+_FEED_HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+class CalendarFeedPatchModel(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    color: str | None = Field(default=None, max_length=32)
+    enabled: bool | None = None
 
 
 # -------------------------------------------------------------------------
@@ -267,6 +276,49 @@ async def add_or_update_calendar_feed(
             await asyncio.to_thread(_mutate, lambda store: calendar_feeds.keep(store, feed_item, events))
 
     return {"status": "ok", "message": "Calendar feed saved", "feed": _public_item(feed_item)}
+
+
+@router.patch("/feeds/{feed_id}", dependencies=[Depends(require_scope("system:config", "shares:user_write"))])
+async def update_calendar_feed(
+    feed_id: str,
+    patch: CalendarFeedPatchModel,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Renames, recolours, or toggles one of the caller's subscribed calendar feeds in place."""
+    refuse_unless_person(principal)
+    who = calendar_store.who_of(principal)
+    if not who.uid or who.kind == "guest":
+        raise HTTPException(status_code=403, detail="Guests have no calendar.")
+
+    clean_name: str | None = None
+    if patch.name is not None:
+        clean_name = patch.name.strip()
+        if not clean_name:
+            raise HTTPException(status_code=422, detail="Feed name cannot be empty.")
+
+    clean_color: str | None = None
+    if patch.color is not None:
+        cand = patch.color.strip()
+        if cand not in calendar_store.COLOURS and not _FEED_HEX_RE.match(cand):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Feed colour must be one of {list(calendar_store.COLOURS)} or a #RRGGBB hex value.",
+            )
+        clean_color = cand
+
+    def apply(store: dict[str, Any]) -> dict[str, Any]:
+        feeds = store.get("feeds", [])
+        target = next((f for f in feeds if f.get("id") == feed_id and _is_mine(f, principal)), None)
+        if target is None:
+            raise HTTPException(status_code=404, detail="Calendar feed not found")
+        return dict(
+            calendar_feeds.update_meta(store, target, name=clean_name, color=clean_color, enabled=patch.enabled)
+        )
+
+    async with _calendar_lock:
+        updated = await asyncio.to_thread(_mutate, apply)
+
+    return {"status": "ok", "feed": _public_item(updated)}
 
 
 @router.delete("/feeds/{feed_id}", dependencies=[Depends(require_scope("system:config", "shares:user_write"))])

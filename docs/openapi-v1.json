@@ -5032,6 +5032,48 @@
     "title": "CalendarFeedModel",
     "type": "object"
    },
+   "CalendarFeedPatchModel": {
+    "properties": {
+     "color": {
+      "anyOf": [
+       {
+        "maxLength": 32,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Color"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "CalendarFeedPatchModel",
+    "type": "object"
+   },
    "CalendarIn": {
     "properties": {
      "colour": {
@@ -59469,6 +59511,18 @@
       "title": "Events",
       "type": "array"
      },
+     "layers": {
+      "additionalProperties": {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "description": "Read-only cross-app overlays for the requested window (birthdays from Contacts, expiries from Papers)",
+      "title": "Layers",
+      "type": "object"
+     },
      "me": {
       "additionalProperties": true,
       "title": "Me",
@@ -104411,6 +104465,61 @@
      }
     },
     "summary": "Delete Calendar Feed",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "patch": {
+    "description": "Renames, recolours, or toggles one of the caller's subscribed calendar feeds in place.",
+    "operationId": "update_calendar_feed_api_v1_calendar_feeds__feed_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "title": "Feed Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CalendarFeedPatchModel"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Update Calendar Feed",
     "tags": [
      "Calendar & Notes"
     ],

@@ -10,6 +10,7 @@
  * opens, never with the page.
  */
 import { loadTexts, t } from '../../i18n.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { html } from '../../html.js';
 import { formatDate } from '../../format.js';
@@ -21,6 +22,7 @@ import { makeDraggable, bringToFront } from '../dock.js';
 import { getActiveCountry, getHolidaysForYear } from '../widgets.js';
 import { icon } from './cal-icons.js';
 import {
+  COLOURS,
   DAY_RE,
   HOUR_PX,
   addDays,
@@ -42,6 +44,9 @@ import {
   agendaHtml,
   asideHtml,
   calendarsOf,
+  canDeleteLayer,
+  canRecolourLayer,
+  canRenameLayer,
   changeable,
   entriesOf,
   gridHtml,
@@ -79,11 +84,14 @@ export const state = {
   /** @type {Set<string>} */ hidden: new Set(),
   allTasks: false,
   noteFor: '',
-  /** @type {'' | 'editor' | 'deleted' | 'search'} */ layer: '',
+  /** @type {'' | 'editor' | 'deleted' | 'search' | 'layers'} */ layer: '',
   /** @type {any[] | null} */ deleted: null,
   /** @type {any[] | null} */ results: null,
   q: '',
   /** @type {any} */ menu: null,
+  /** @type {any} */ layerMenu: null,
+  quickAddCal: false,
+  sheetRecolour: '',
   phoneCount: 0, // the person's phone passwords while phones sync (the sidebar's foot)
   seq: 0,
 };
@@ -284,7 +292,7 @@ let liveTimer = 0;
 function busy() {
   const a = document.activeElement;
   const typing = !!a && !!win()?.contains(a) && a.matches('input, textarea, select');
-  return state.page !== 'main' || !!state.layer || !!state.menu || typing;
+  return state.page !== 'main' || !!state.layer || !!state.menu || !!state.layerMenu || state.quickAddCal || typing;
 }
 
 /**
@@ -352,16 +360,20 @@ function phoneHtml() {
     state.layer === 'search'
       ? html`<div class="calx-phfind"><label class="calx-search">${icon('search')}<input type="search" data-calx-q value="${state.q}" placeholder="${t('calx.search', 'Search events and tasks')}" aria-label="${t('calx.search', 'Search events and tasks')}" data-i18n-aria-label="calx.search" autocomplete="off" /></label><div class="calx-results" data-calx-results hidden></div></div>`
       : '';
-  const calChips = (state.data?.calendars || []).map((c) => {
+  const allLayers = [...calendarsOf(state).values()];
+  const hiddenCount = state.hidden.size;
+  const layersBtn = html`<button type="button" class="calx-phcal is-layers${hiddenCount ? ' has-hidden' : ''}" data-calx="ph-layers" aria-haspopup="dialog">${icon('layers', 'calx-phcal-ic')}<span>${t('calx.g_layers', 'Layers')}${hiddenCount ? ` (${hiddenCount})` : ''}</span></button>`;
+  const calChips = allLayers.map((c) => {
     const shown = !state.hidden.has(c.id);
-    return html`<button type="button" class="calx-phcal${shown ? ' is-on' : ''}" data-calx-show="${c.id}" aria-pressed="${shown ? 'true' : 'false'}"><i class="calx-dot ${colourClass(c.colour)}" aria-hidden="true"></i><span>${calName(c)}</span></button>`;
+    const ic = c.layerIcon ? icon(c.layerIcon, 'calx-phcal-ic') : '';
+    return html`<button type="button" class="calx-phcal${shown ? ' is-on' : ''}" data-calx-show="${c.id}" aria-pressed="${shown ? 'true' : 'false'}"><i class="calx-dot ${colourClass(c.colour)}" aria-hidden="true"></i>${ic}<span>${calName(c)}</span></button>`;
   });
   return html`<div class="calx-ph">
     <div class="calx-phtop"><h2>${title()}</h2>
       <button type="button" class="calx-round" data-calx="ph-search" aria-label="${t('calx.search', 'Search events and tasks')}" data-i18n-aria-label="calx.search" aria-pressed="${state.layer === 'search' ? 'true' : 'false'}">${icon('search')}</button>
       <button type="button" class="calx-round" data-calx="settings" aria-label="${t('calx.cals_settings', 'Calendars and settings')}" data-i18n-aria-label="calx.cals_settings">${icon('sliders')}</button></div>
     ${find}
-    ${calChips.length ? html`<div class="calx-phcals" role="group" aria-label="${t('calx.calendars', 'Calendars')}">${calChips}</div>` : ''}
+    ${html`<div class="calx-phcals" role="group" aria-label="${t('calx.calendars', 'Calendars')}">${layersBtn}${calChips}</div>`}
     <div class="calx-phmonth"><strong>${monthName(state.day)}</strong>
       <button type="button" class="calx-round is-flat" data-calx="prev" aria-label="${t('calx.prev_week', 'Week before')}" data-i18n-aria-label="calx.prev_week">${icon('left')}</button>
       <button type="button" class="calx-round is-flat" data-calx="next" aria-label="${t('calx.next_week', 'Week after')}" data-i18n-aria-label="calx.next_week">${icon('right')}</button></div>
@@ -489,7 +501,81 @@ function menuHtml() {
   return html`<div class="calx-menu" role="menu" data-calx-menu data-top="${m.y}" data-left="${m.x}"><button type="button" class="calx-mi" role="menuitem" data-calx="menu-open">${t('calx.open', 'Open')}</button><button type="button" class="calx-mi" role="menuitem" data-calx="menu-skip">${t('calx.take_out', 'Take this date out')}</button></div>`;
 }
 
-/** The drawer, Recently deleted or the menu over the page. */
+function layerMenuHtml() {
+  const m = state.layerMenu;
+  const cal = m ? calendarsOf(state).get(m.id) : null;
+  if (!cal) return '';
+  const showAll = state.hidden.size
+    ? html`<button type="button" class="calx-mi" role="menuitem" data-calx="show-all-layers">${t('calx.show_all_layers', 'Show all layers')}</button>`
+    : '';
+  const swatches = canRecolourLayer(cal)
+    ? html`<div class="calx-lmenu-sec"><span class="calx-lmenu-lab">${t('calx.recolour', 'Colour')}</span><div class="calx-swatches">${COLOURS.map(
+        (c) =>
+          html`<button type="button" class="calx-swatch ${colourClass(c)}${cal.colour === c ? ' is-on' : ''}" data-calx-lcolour="${c}" data-layer-id="${cal.id}" aria-label="${c}" aria-pressed="${cal.colour === c ? 'true' : 'false'}"></button>`
+      )}</div></div>`
+    : '';
+  const renamePart = canRenameLayer(cal)
+    ? m.renaming
+      ? html`<form class="calx-lrename" data-calx-lrename data-layer-id="${cal.id}"><input class="calx-in" name="name" maxlength="${cal.kind === 'feed' ? 128 : 64}" required value="${calName(cal)}" aria-label="${t('calx.cal_name', 'Name')}" /><div class="calx-formrow"><button type="button" class="calx-btn is-sm" data-calx="close-layer">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-sm is-primary">${t('calx.save', 'Save')}</button></div></form>`
+      : html`<button type="button" class="calx-mi" role="menuitem" data-calx="lrename-open">${t('calx.rename', 'Rename')}</button>`
+    : '';
+  const delPart = canDeleteLayer(cal)
+    ? html`<button type="button" class="calx-mi is-danger" role="menuitem" data-calx-ldelete="${cal.id}">${t('calx.delete', 'Delete')}</button>`
+    : '';
+  return html`<div class="calx-scrim is-clear" data-calx="close-layer"></div>
+    <div class="calx-menu calx-lmenu" role="menu" data-calx-menu data-calx-lmenu data-top="${m.y}" data-left="${m.x}">
+      <button type="button" class="calx-mi" role="menuitem" data-calx-solo="${cal.id}">${t('calx.only_this_layer', 'Only this layer')}</button>
+      ${showAll}${swatches}${renamePart}${delPart}
+    </div>`;
+}
+
+function layersSheetHtml() {
+  const cals = [...calendarsOf(state).values()];
+  const row = (c) => {
+    const on = !state.hidden.has(c.id);
+    const name = calName(c);
+    const ic = c.layerIcon ? icon(c.layerIcon, 'calx-cal-ic') : '';
+    const recol = canRecolourLayer(c);
+    const expanded = recol && state.sheetRecolour === c.id;
+    return html`<li class="calx-sheet-item">
+      <div class="calx-sheet-row">
+        <button type="button" class="calx-cal" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-calx-show="${c.id}"><span class="calx-box ${colourClass(c.colour)}${on ? ' is-on' : ''}" aria-hidden="true">${on ? icon('check') : ''}</span><span class="calx-cal-n"><span class="calx-cal-t">${ic}${name}</span></span></button>
+        <button type="button" class="calx-btn is-sm" data-calx-solo="${c.id}">${t('calx.solo', 'Solo')}</button>
+        ${recol ? html`<button type="button" class="calx-ib is-small" data-calx-recolor-toggle="${c.id}" aria-expanded="${expanded ? 'true' : 'false'}" aria-label="${t('calx.recolour', 'Colour')}" title="${t('calx.recolour', 'Colour')}"><span class="calx-dot is-big ${colourClass(c.colour)}" aria-hidden="true"></span></button>` : ''}
+      </div>
+      ${expanded ? html`<div class="calx-swatches is-sheet">${COLOURS.map((col) => html`<button type="button" class="calx-swatch ${colourClass(col)}${c.colour === col ? ' is-on' : ''}" data-calx-lcolour="${col}" data-layer-id="${c.id}" aria-label="${col}" aria-pressed="${c.colour === col ? 'true' : 'false'}"></button>`)}</div>` : ''}
+    </li>`;
+  };
+  const mine = cals.filter((c) => c.kind === 'personal');
+  const shared = cals.filter((c) => c.kind === 'shared');
+  const other = cals.filter((c) => c.kind === 'feed' || c.kind === 'friend');
+  const layers = cals.filter((c) => c.kind === 'layer' || c.kind === 'holidays');
+  const group = (key, words, list) =>
+    list.length ? html`<h4 class="calx-gh">${t(key, words)}</h4><ul class="calx-cals">${list.map(row)}</ul>` : '';
+  const qadd = state.quickAddCal
+    ? html`<form class="calx-qadd" data-calx-qadd>
+        <input class="calx-in" name="name" maxlength="64" required placeholder="${t('calx.cal_name', 'Name')}" aria-label="${t('calx.cal_name', 'Name')}" />
+        <div class="calx-swatches" role="radiogroup" aria-label="${t('calw.feed_colour', 'Colour')}">${COLOURS.map(
+          (c, i) =>
+            html`<label class="calx-cpick ${colourClass(c)}"><input type="radio" name="colour" value="${c}"${i === 0 ? ' checked' : ''} aria-label="${c}" /><span aria-hidden="true"></span></label>`
+        )}</div>
+        <div class="calx-formrow"><button type="button" class="calx-btn is-sm" data-calx="quick-add-cancel">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-sm is-primary">${t('calx.add', 'Add')}</button></div>
+      </form>`
+    : '';
+  return html`<div class="calx-scrim" data-calx="close-layer"></div>
+    <aside class="calx-drawer is-narrow calx-lsheet" role="dialog" aria-modal="true" aria-labelledby="calx-layers-h" data-calx-lsheet>
+      <div class="calx-dhd"><h3 id="calx-layers-h" class="calx-dtitle">${t('calx.g_layers', 'Layers')}</h3><button type="button" class="calx-ib calx-dclose" data-calx="close-layer" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn">${icon('x')}</button></div>
+      <div class="calx-dbody">
+        <div class="calx-formrow is-start">
+          <button type="button" class="calx-btn is-sm" data-calx="quick-add-cal">${icon('plus')}<span>${t('calx.new_calendar', 'New calendar')}</span></button>
+          ${state.hidden.size ? html`<button type="button" class="calx-btn is-sm" data-calx="show-all-layers">${t('calx.show_all_layers', 'Show all layers')}</button>` : ''}
+        </div>
+        ${qadd}${group('calx.g_mine', 'Mine', mine)}${group('calx.g_shared', 'Shared', shared)}${group('calx.g_other', 'Other', other)}${group('calx.g_layers', 'Layers', layers)}
+      </div>
+    </aside>`;
+}
+
+/** The drawer, Recently deleted, layers sheet or menu over the page. */
 let _peopleReq = 0;
 
 export function renderLayer() {
@@ -498,6 +584,8 @@ export function renderLayer() {
   const focusSel = layer.contains(document.activeElement) ? activeSelector() : '';
   if (state.layer === 'editor' && E.draft.form) layer.innerHTML = String(E.drawerHtml(state));
   else if (state.layer === 'deleted') layer.innerHTML = String(deletedHtml());
+  else if (state.layer === 'layers') layer.innerHTML = String(layersSheetHtml());
+  else if (state.layerMenu) layer.innerHTML = String(layerMenuHtml());
   else if (state.menu) layer.innerHTML = String(menuHtml());
   else layer.innerHTML = '';
   layer.classList.toggle('is-open', Boolean(layer.firstElementChild));
@@ -555,6 +643,11 @@ function closeLayer() {
   F.closePick();
   state.layer = '';
   state.menu = null;
+  state.layerMenu = null;
+  state.quickAddCal = false;
+  state.sheetRecolour = '';
+  state.layerMenu = null;
+  state.sheetRecolour = '';
   E.draft.form = null;
   renderLayer();
   if (back && document.contains(back)) back.focus();
@@ -603,6 +696,91 @@ async function toggleShown(id) {
   else state.hidden.add(id);
   render();
   await S.savePref(state, 'hidden', [...state.hidden]);
+}
+
+async function soloLayer(id) {
+  const all = [...calendarsOf(state).keys()];
+  state.hidden = new Set(all.filter((k) => k !== id));
+  state.layerMenu = null;
+  render();
+  await S.savePref(state, 'hidden', [...state.hidden]);
+}
+
+async function showAllLayers() {
+  state.hidden = new Set();
+  state.layerMenu = null;
+  render();
+  await S.savePref(state, 'hidden', []);
+}
+
+async function recolourLayer(id, colour) {
+  const cal = calendarsOf(state).get(id);
+  if (!cal || !canRecolourLayer(cal)) return;
+  try {
+    if (cal.kind === 'personal') {
+      await api.patch(`/api/calendar/calendars/${encodeURIComponent(cal.id)}`, { colour });
+      state.layerMenu = null;
+      state.sheetRecolour = '';
+      await load();
+    } else if (cal.kind === 'feed') {
+      await api.patch(`/api/calendar/feeds/${encodeURIComponent(cal.feedId)}`, { color: colour });
+      const prevLc = state.data?.prefs?.layer_colours || {};
+      if (id in prevLc) {
+        const cleaned = { ...prevLc };
+        delete cleaned[id];
+        await S.savePref(state, 'layer_colours', cleaned);
+      }
+      state.layerMenu = null;
+      state.sheetRecolour = '';
+      await load();
+    } else {
+      const next = { ...(state.data?.prefs?.layer_colours || {}), [id]: colour };
+      await S.savePref(state, 'layer_colours', next);
+      state.layerMenu = null;
+      state.sheetRecolour = '';
+      render();
+    }
+  } catch (err) {
+    showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+  }
+}
+
+async function renameLayer(id, name) {
+  const cal = calendarsOf(state).get(id);
+  const clean = name.trim();
+  if (!cal || !clean || !canRenameLayer(cal)) return;
+  try {
+    if (cal.kind === 'personal') {
+      await api.patch(`/api/calendar/calendars/${encodeURIComponent(cal.id)}`, { name: clean });
+    } else if (cal.kind === 'feed') {
+      await api.patch(`/api/calendar/feeds/${encodeURIComponent(cal.feedId)}`, { name: clean });
+    }
+    state.layerMenu = null;
+    await load();
+  } catch (err) {
+    showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+  }
+}
+
+function deleteLayer(id) {
+  const cal = calendarsOf(state).get(id);
+  if (!cal || !canDeleteLayer(cal)) return;
+  state.layerMenu = null;
+  renderLayer();
+  const name = calName(cal) || t('calx.calendar', 'this calendar');
+  showDangerConfirm(
+    t('calx.delete_cal_title', 'Delete calendar?'),
+    t('calx.delete_cal_msg', 'Delete "{name}"? Its events stay in Recently deleted for 30 days.', { name }),
+    async () => {
+      try {
+        await api.delete(`/api/calendar/calendars/${encodeURIComponent(cal.id)}`);
+        showToast(t('calx.cal_deleted', 'Calendar deleted. Its events stay in Recently deleted for 30 days.'), 'info');
+        await load();
+      } catch (err) {
+        showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+      }
+    }
+  );
 }
 
 async function tick(id) {
@@ -686,7 +864,12 @@ function slotTime(col, ev) {
 
 async function afterSave(ok) {
   if (!ok) return;
+  const unhideCal = E.draft.unhideOnSave ? E.draft.form?.calendar || '' : '';
   closeLayer();
+  if (unhideCal && state.hidden.has(unhideCal)) {
+    state.hidden.delete(unhideCal);
+    await S.savePref(state, 'hidden', [...state.hidden]);
+  }
   await load();
 }
 
@@ -711,6 +894,35 @@ async function onLayerClick(el, act) {
     return undefined;
   }
   if (act === 'close-editor' || act === 'close-layer') return closeLayer();
+  if (act === 'show-all-layers') return showAllLayers();
+  if (act === 'quick-add-cal') {
+    state.quickAddCal = !state.quickAddCal;
+    renderLayer();
+    return $('[data-calx-qadd] input[name="name"]')?.focus();
+  }
+  if (act === 'quick-add-cancel') {
+    state.quickAddCal = false;
+    return renderLayer();
+  }
+  if (act === 'lrename-open' && state.layerMenu) {
+    state.layerMenu = { ...state.layerMenu, renaming: true };
+    renderLayer();
+    return $('[data-calx-lrename] input[name="name"]')?.focus();
+  }
+  const soloBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calx-solo]'));
+  if (soloBtn) return soloLayer(soloBtn.dataset.calxSolo || '');
+  const lcolBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calx-lcolour]'));
+  if (lcolBtn) return recolourLayer(lcolBtn.dataset.layerId || '', lcolBtn.dataset.calxLcolour || '');
+  const ldelBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calx-ldelete]'));
+  if (ldelBtn) return deleteLayer(ldelBtn.dataset.calxLdelete || '');
+  const recTog = /** @type {HTMLElement | null} */ (el.closest('[data-calx-recolor-toggle]'));
+  if (recTog) {
+    const lid = recTog.dataset.calxRecolorToggle || '';
+    state.sheetRecolour = state.sheetRecolour === lid ? '' : lid;
+    return renderLayer();
+  }
+  const sheetShow = /** @type {HTMLElement | null} */ (el.closest('[data-calx-show]'));
+  if (sheetShow) return toggleShown(sheetShow.dataset.calxShow || '');
   if (act === 'save') return afterSave(await E.saveDraft());
   if (act === 'delete') return afterSave(await E.deleteDraft());
   if (act === 'menu-open') return openEditor(state.menu.id, state.menu.occ);
@@ -862,8 +1074,9 @@ async function onClick(ev) {
   if (act === 'min') return hide('min');
   if (act === 'close') return closeCalendarApp();
   if (el.closest('[data-calx-layer]')) return onLayerClick(el, act);
-  if (state.menu) {
+  if (state.menu || state.layerMenu) {
     state.menu = null;
+    state.layerMenu = null;
     renderLayer();
   }
   if (act === 'deleted') return showDeleted();
@@ -884,6 +1097,24 @@ async function onClick(ev) {
   if (act === 'mini-prev' || act === 'mini-next') {
     state.mini = stepKey('month', state.mini, act === 'mini-prev' ? -1 : 1);
     return render();
+  }
+  if (act === 'show-all-layers') return showAllLayers();
+  if (act === 'quick-add-cal') {
+    state.quickAddCal = !state.quickAddCal;
+    render();
+    return $('[data-calx-qadd] input[name="name"]')?.focus();
+  }
+  if (act === 'quick-add-cancel') {
+    state.quickAddCal = false;
+    return render();
+  }
+  if (act === 'ph-layers') {
+    state.layer = 'layers';
+    state.layerMenu = null;
+    state.quickAddCal = false;
+    state.sheetRecolour = '';
+    renderLayer();
+    return $('[data-calx-lsheet] [data-calx="close-layer"]')?.focus();
   }
   if (act === 'ph-search') {
     state.layer = state.layer === 'search' ? '' : 'search';
@@ -907,6 +1138,39 @@ function onPageClick(el, ev) {
   if (hit) return openHit(hit);
   const view = /** @type {HTMLElement | null} */ (el.closest('[data-calx-view]'))?.dataset.calxView;
   if (view) return setView(view);
+  const contactBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calx-open-contact]'));
+  if (contactBtn) {
+    KibotoEventBus.emit('app:open', {
+      id: 'contacts',
+      arg: {
+        contactId: contactBtn.dataset.calxOpenContact || '',
+        book: contactBtn.dataset.calxBook || '',
+        cardName: contactBtn.dataset.calxCard || '',
+      },
+    });
+    return undefined;
+  }
+  const paperBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calx-open-paper]'));
+  if (paperBtn) {
+    KibotoEventBus.emit('app:open', {
+      id: 'papers',
+      arg: { paperId: paperBtn.dataset.calxOpenPaper || '' },
+    });
+    return undefined;
+  }
+  const layerMenuBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calx-layermenu]'));
+  if (layerMenuBtn) {
+    const id = layerMenuBtn.dataset.calxLayermenu || '';
+    const host = /** @type {HTMLElement | null} */ ($('[data-calx-layer]'));
+    const hBox = host ? host.getBoundingClientRect() : { left: 0, top: 0, width: 800, height: 600 };
+    const bBox = layerMenuBtn.getBoundingClientRect();
+    const x = Math.max(8, Math.min(Math.round(bBox.right - hBox.left + 4), Math.max(8, Math.round(hBox.width - 230))));
+    const y = Math.max(8, Math.min(Math.round(bBox.top - hBox.top), Math.max(8, Math.round(hBox.height - 260))));
+    state.layerMenu = { id, x, y, renaming: false };
+    renderLayer();
+    $('[data-calx-lmenu] button')?.focus();
+    return undefined;
+  }
   const evBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calx-ev]'));
   if (evBtn) return openEditor(evBtn.dataset.calxEv || '', evBtn.dataset.occ || '');
   const day = /** @type {HTMLElement | null} */ (el.closest('[data-calx-day]'))?.dataset.calxDay;
@@ -957,6 +1221,22 @@ async function onSubmit(ev) {
   } else if (form.matches('[data-calx-phoneform]')) {
     if (await P.submitPhone(form)) render();
     /** @type {HTMLElement | null} */ ($('[data-calx-made]') ? $('[data-calx-phone="copy"]') : null)?.focus();
+  } else if (form.matches('[data-calx-qadd]')) {
+    const nameEl = /** @type {HTMLInputElement | null} */ (form.elements.namedItem('name'));
+    const name = nameEl?.value?.trim() || '';
+    const colour =
+      /** @type {HTMLInputElement | null} */ (form.querySelector('input[name="colour"]:checked'))?.value || 'teal';
+    if (!name) return;
+    try {
+      await api.post('/api/calendar/calendars', { name, colour });
+      state.quickAddCal = false;
+      await load();
+    } catch (err) {
+      showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+    }
+  } else if (form.matches('[data-calx-lrename]')) {
+    const nameEl = /** @type {HTMLInputElement | null} */ (form.elements.namedItem('name'));
+    await renameLayer(form.dataset.layerId || '', nameEl?.value || '');
   } else if (form.matches('[data-calx-sform]')) {
     if (await S.submitForm(form)) {
       await S.loadHousehold(state);
@@ -1018,9 +1298,19 @@ function onKey(ev) {
     F.closePick();
     renderLayer();
     focusFiles('pick-close');
-  } else if (state.layer === 'editor' || state.layer === 'deleted' || state.menu) {
+  } else if (
+    state.layer === 'editor' ||
+    state.layer === 'deleted' ||
+    state.layer === 'layers' ||
+    state.menu ||
+    state.layerMenu
+  ) {
     ev.stopPropagation();
     closeLayer();
+  } else if (state.quickAddCal) {
+    ev.stopPropagation();
+    state.quickAddCal = false;
+    render();
   } else if (state.page === 'settings') {
     ev.stopPropagation();
     closeSettings();
@@ -1125,7 +1415,7 @@ function ensureWindow() {
       renderLayer();
       return true;
     }
-    if (state.layer || state.menu) {
+    if (state.layer || state.menu || state.layerMenu) {
       closeLayer();
       return true;
     }

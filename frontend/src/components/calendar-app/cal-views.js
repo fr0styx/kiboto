@@ -9,13 +9,18 @@ import { html } from '../../html.js';
 import { clockTime, currentLocale, hourLabel } from '../../format.js';
 import { icon } from './cal-icons.js';
 import {
+  COLOURS,
+  DAY_RE,
   HOUR_PX,
+  LAYER_DEFAULT_COLOURS,
+  LAYER_IDS,
   andList,
   calName,
   colourClass,
   dateOf,
   dayLong,
   isoWeek,
+  layerColour,
   layoutDay,
   minutesOf,
   monthKeys,
@@ -25,22 +30,68 @@ import {
   weekdayShort,
 } from './cal-model.js';
 
-/** The person's calendars by id, with the feeds and the holidays as calendars of their own. */
+/** The person's calendars by id, with feeds and built-in overlay layers as layers of their own. */
 export function calendarsOf(state) {
   const map = new Map();
   for (const c of state.data?.calendars || []) map.set(c.id, c);
-  for (const f of state.feedList || [])
-    map.set(`feed:${f.id}`, { id: `feed:${f.id}`, kind: 'feed', name: f.name, colour: feedColour(f) });
-  map.set('holidays', { id: 'holidays', kind: 'holidays', name: '', colour: 'slate' });
+  for (const f of state.feedList || []) {
+    const id = `feed:${f.id}`;
+    map.set(id, {
+      id,
+      feedId: f.id,
+      kind: 'feed',
+      name: f.name,
+      colour: layerColour(state, id, feedColour(f)),
+    });
+  }
+  map.set(LAYER_IDS.BIRTHDAYS, {
+    id: LAYER_IDS.BIRTHDAYS,
+    kind: 'layer',
+    layerIcon: 'gift',
+    name: '',
+    colour: layerColour(state, LAYER_IDS.BIRTHDAYS, LAYER_DEFAULT_COLOURS[LAYER_IDS.BIRTHDAYS]),
+  });
+  map.set(LAYER_IDS.PAPERS, {
+    id: LAYER_IDS.PAPERS,
+    kind: 'layer',
+    layerIcon: 'file',
+    name: '',
+    colour: layerColour(state, LAYER_IDS.PAPERS, LAYER_DEFAULT_COLOURS[LAYER_IDS.PAPERS]),
+  });
+  map.set(LAYER_IDS.TASKS, {
+    id: LAYER_IDS.TASKS,
+    kind: 'layer',
+    layerIcon: 'task',
+    name: '',
+    colour: layerColour(state, LAYER_IDS.TASKS, LAYER_DEFAULT_COLOURS[LAYER_IDS.TASKS]),
+  });
+  map.set(LAYER_IDS.HOLIDAYS, {
+    id: LAYER_IDS.HOLIDAYS,
+    kind: 'holidays',
+    name: '',
+    colour: layerColour(state, LAYER_IDS.HOLIDAYS, LAYER_DEFAULT_COLOURS[LAYER_IDS.HOLIDAYS]),
+  });
   return map;
+}
+
+export function canRecolourLayer(cal) {
+  return Boolean(cal && ['personal', 'feed', 'layer', 'holidays'].includes(cal.kind));
+}
+
+export function canRenameLayer(cal) {
+  return Boolean(cal && ((cal.kind === 'personal' && !cal.main) || cal.kind === 'feed'));
+}
+
+export function canDeleteLayer(cal) {
+  return Boolean(cal && cal.kind === 'personal' && !cal.main);
 }
 
 export function feedColour(f) {
   const c = String(f?.color || f?.feed_color || '');
-  return ['teal', 'slate', 'amber', 'violet', 'green', 'coral', 'blue'].includes(c) ? c : 'green';
+  return COLOURS.includes(c) ? c : 'green';
 }
 
-/** Everything to draw, as entries: events (every date), feed events and holidays, the hidden left out. */
+/** Everything to draw, as entries: events, feeds, holidays, and cross-app overlays, hidden left out. */
 export function entriesOf(state) {
   const hidden = state.hidden || new Set();
   const cals = calendarsOf(state);
@@ -62,10 +113,11 @@ export function entriesOf(state) {
       end_date: f.date,
       end_time: f.end_time || '',
       colour: cal?.colour || 'green',
-      calLabel: f.feed_name || '',
+      calLabel: cal?.name || f.feed_name || '',
     });
   }
-  if (state.data?.prefs?.holidays !== 'off' && !hidden.has('holidays')) {
+  if (state.data?.prefs?.holidays !== 'off' && !hidden.has(LAYER_IDS.HOLIDAYS)) {
+    const holColour = cals.get(LAYER_IDS.HOLIDAYS)?.colour || 'slate';
     for (const [day, list] of Object.entries(state.holidays || {}))
       for (const h of /** @type {any[]} */ (list))
         out.push({
@@ -75,9 +127,67 @@ export function entriesOf(state) {
           date: day,
           end_date: day,
           time: '',
-          colour: 'slate',
+          colour: holColour,
           calLabel: t('calx.holidays', 'Public holidays'),
         });
+  }
+  if (!hidden.has(LAYER_IDS.BIRTHDAYS)) {
+    const bdayColour = cals.get(LAYER_IDS.BIRTHDAYS)?.colour || 'coral';
+    for (const b of state.data?.layers?.birthdays || []) {
+      const title =
+        b.age != null && b.age > 0 ? t('calx.bday_age', '{name} ({age})', { name: b.name, age: b.age }) : b.name;
+      out.push({
+        kind: 'birthday',
+        id: b.id,
+        contact_id: b.contact_id || '',
+        book: b.book || '',
+        card_name: b.card_name || '',
+        title,
+        date: b.date,
+        end_date: b.date,
+        time: '',
+        colour: bdayColour,
+        calLabel: t('calx.layer_birthdays', 'Birthdays'),
+        layerIcon: 'gift',
+      });
+    }
+  }
+  if (!hidden.has(LAYER_IDS.PAPERS)) {
+    const paperColour = cals.get(LAYER_IDS.PAPERS)?.colour || 'violet';
+    for (const p of state.data?.layers?.papers || []) {
+      out.push({
+        kind: 'paper',
+        id: p.id,
+        paper_id: p.paper_id || '',
+        title: p.title,
+        location: [p.sender, p.category].filter(Boolean).join(' · '),
+        date: p.date,
+        end_date: p.date,
+        time: '',
+        colour: paperColour,
+        calLabel: t('calx.layer_papers', 'Paper expiries'),
+        layerIcon: 'file',
+      });
+    }
+  }
+  if (!hidden.has(LAYER_IDS.TASKS)) {
+    const taskColour = cals.get(LAYER_IDS.TASKS)?.colour || 'blue';
+    for (const tk of state.data?.tasks || []) {
+      if (tk.done || !tk.due || !DAY_RE.test(tk.due) || hidden.has(tk.calendar)) continue;
+      out.push({
+        kind: 'task',
+        id: `task-${tk.id}`,
+        task_id: tk.id,
+        calendar: tk.calendar,
+        title: tk.title,
+        date: tk.due,
+        end_date: tk.due,
+        time: '',
+        colour: taskColour,
+        calLabel: t('calx.layer_tasks', 'Due tasks'),
+        layerIcon: 'task',
+      });
+    }
   }
   return out;
 }
@@ -104,15 +214,22 @@ export const asked = (e) => Boolean(e?.invited) && ['', 'maybe'].includes(e.invi
 const invitedMark = (e) => (asked(e) ? `${t('calx.invited_mark', 'Invited')} · ` : '');
 
 function allDayChip(e) {
-  const tag = e.kind === 'event' ? 'button' : 'span';
+  const isBtn = e.kind === 'event' || e.kind === 'birthday' || e.kind === 'paper';
+  const tag = isBtn ? 'button' : 'span';
   const words = `${invitedMark(e)}${e.title}`;
   // the calendar's name in words too: its colour alone can match another's (A11-UX-24)
   const named = [words, e.calLabel].filter(Boolean).join(', ');
-  const attrs =
-    e.kind === 'event'
-      ? html` type="button" data-calx-ev="${e.id}" data-occ="${e.occ || ''}" aria-label="${named}"`
-      : '';
-  return html`<${tag}${attrs} class="calx-chip ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}" title="${named}">${words}</${tag}>`;
+  let attrs = '';
+  if (e.kind === 'event') {
+    attrs = html` type="button" data-calx-ev="${e.id}" data-occ="${e.occ || ''}" aria-label="${named}"`;
+  } else if (e.kind === 'birthday') {
+    attrs = html` type="button" data-calx-open-contact="${e.contact_id || ''}" data-calx-book="${e.book || ''}" data-calx-card="${e.card_name || ''}" aria-label="${named}"`;
+  } else if (e.kind === 'paper') {
+    attrs = html` type="button" data-calx-open-paper="${e.paper_id || ''}" aria-label="${named}"`;
+  }
+  const overlayCls = e.kind === 'birthday' || e.kind === 'paper' || e.kind === 'task' ? ' is-overlay' : '';
+  const ic = e.layerIcon ? icon(e.layerIcon, 'calx-chip-ic') : '';
+  return html`<${tag}${attrs} class="calx-chip ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}${overlayCls}" title="${named}">${ic}<span class="calx-chip-t">${words}</span></${tag}>`;
 }
 
 function block(p) {
@@ -191,9 +308,15 @@ function agendaRow(e) {
   const time = e.time
     ? html`<span class="calx-at"><span>${clockTime(e.time)}</span><span>${clockTime(e.end_time)}</span></span>`
     : html`<span class="calx-at"><span>${t('calx.all_day', 'All day')}</span></span>`;
-  const inner = html`${time}<span class="calx-cbar ${colourClass(e.colour)}" aria-hidden="true"></span><span class="calx-what"><span class="calx-what-t">${e.title}</span><span class="calx-what-s">${sub}</span></span>`;
-  if (e.kind !== 'event') return html`<li class="calx-row is-ro">${inner}</li>`;
-  return html`<li><button type="button" class="calx-row" data-calx-ev="${e.id}" data-occ="${e.occ || ''}">${inner}</button></li>`;
+  const ic = e.layerIcon ? icon(e.layerIcon, 'calx-row-ic') : '';
+  const inner = html`${time}<span class="calx-cbar ${colourClass(e.colour)}" aria-hidden="true"></span><span class="calx-what"><span class="calx-what-t">${ic}${e.title}</span><span class="calx-what-s">${sub}</span></span>`;
+  if (e.kind === 'event')
+    return html`<li><button type="button" class="calx-row" data-calx-ev="${e.id}" data-occ="${e.occ || ''}">${inner}</button></li>`;
+  if (e.kind === 'birthday')
+    return html`<li><button type="button" class="calx-row is-overlay" data-calx-open-contact="${e.contact_id || ''}" data-calx-book="${e.book || ''}" data-calx-card="${e.card_name || ''}">${inner}</button></li>`;
+  if (e.kind === 'paper')
+    return html`<li><button type="button" class="calx-row is-overlay" data-calx-open-paper="${e.paper_id || ''}">${inner}</button></li>`;
+  return html`<li class="calx-row is-ro">${inner}</li>`;
 }
 
 function taskRow(task, cals) {
@@ -211,11 +334,15 @@ export function agendaHtml(state, from, days, today) {
     const d = dateOf(from);
     d.setDate(d.getDate() + i);
     const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const list = onDay(entries, k).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-    // tasks due that day; those with no day under today
-    const tasks = (state.data?.tasks || []).filter(
-      (tk) => (tk.due === k || (!tk.due && k === today)) && !tk.done && !state.hidden?.has(tk.calendar)
-    );
+    const list = onDay(entries, k)
+      .filter((e) => e.kind !== 'task')
+      .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    // tasks due that day; those with no day under today (respecting the Due tasks layer toggle)
+    const tasks = state.hidden?.has(LAYER_IDS.TASKS)
+      ? []
+      : (state.data?.tasks || []).filter(
+          (tk) => (tk.due === k || (!tk.due && k === today)) && !tk.done && !state.hidden?.has(tk.calendar)
+        );
     if (!list.length && !tasks.length) continue;
     const when =
       k === today
@@ -276,6 +403,9 @@ export function calSub(cal, state) {
   const me = state.data?.me || {};
   if (cal.kind === 'feed') return t('calx.sub_feed', 'Subscribed · read only');
   if (cal.kind === 'holidays') return t('calx.sub_holidays', 'From your time zone');
+  if (cal.id === LAYER_IDS.BIRTHDAYS) return t('calx.sub_birthdays', 'From Contacts');
+  if (cal.id === LAYER_IDS.PAPERS) return t('calx.sub_papers', 'From Papers');
+  if (cal.id === LAYER_IDS.TASKS) return t('calx.sub_tasks', 'Task due dates');
   if (cal.kind === 'personal') return t('calx.only_you', 'Only you');
   if (cal.kind === 'friend') return friendSub(cal);
   if (cal.family)
@@ -289,9 +419,21 @@ export function calSub(cal, state) {
 
 function calRow(cal, state) {
   const on = !state.hidden?.has(cal.id);
-  const name = cal.kind === 'holidays' ? t('calx.holidays', 'Public holidays') : calName(cal);
+  const name = calName(cal);
   const sub = calSub(cal, state) + (on ? '' : ` · ${t('calx.hidden', 'hidden')}`);
-  return html`<li><button type="button" class="calx-cal" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-calx-show="${cal.id}"><span class="calx-box ${colourClass(cal.colour)}${on ? ' is-on' : ''}" aria-hidden="true">${on ? icon('check') : ''}</span><span class="calx-cal-n"><span class="calx-cal-t">${name}</span><span class="calx-cal-s">${sub}</span></span></button></li>`;
+  const ic = cal.layerIcon ? icon(cal.layerIcon, 'calx-cal-ic') : '';
+  return html`<li class="calx-cal-item"><button type="button" class="calx-cal" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-calx-show="${cal.id}"><span class="calx-box ${colourClass(cal.colour)}${on ? ' is-on' : ''}" aria-hidden="true">${on ? icon('check') : ''}</span><span class="calx-cal-n"><span class="calx-cal-t">${ic}${name}</span><span class="calx-cal-s">${sub}</span></span></button><button type="button" class="calx-ib is-tiny calx-cal-more" data-calx-layermenu="${cal.id}" aria-haspopup="menu" aria-label="${t('calx.layer_options', 'Options for {name}', { name })}" title="${t('calx.layer_options', 'Options for {name}', { name })}">${icon('dots')}</button></li>`;
+}
+
+function quickAddHtml() {
+  return html`<form class="calx-qadd" data-calx-qadd>
+    <input class="calx-in" name="name" maxlength="64" required placeholder="${t('calx.cal_name', 'Name')}" aria-label="${t('calx.cal_name', 'Name')}" />
+    <div class="calx-swatches" role="radiogroup" aria-label="${t('calw.feed_colour', 'Colour')}">${COLOURS.map(
+      (c, i) =>
+        html`<label class="calx-cpick ${colourClass(c)}"><input type="radio" name="colour" value="${c}"${i === 0 ? ' checked' : ''} aria-label="${c}" /><span aria-hidden="true"></span></label>`
+    )}</div>
+    <div class="calx-formrow"><button type="button" class="calx-btn is-sm" data-calx="quick-add-cancel">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-sm is-primary">${t('calx.add', 'Add')}</button></div>
+  </form>`;
 }
 
 /** The sidebar's foot (CalendarWeek board): "On 2 phones · Add a phone", or "Set up your phones". */
@@ -314,11 +456,19 @@ export function navHtml(state, today) {
   const shared = cals
     .filter((c) => c.kind === 'shared')
     .sort((a, b) => Number(Boolean(b.family)) - Number(Boolean(a.family)));
-  const other = cals.filter((c) => c.kind === 'holidays' || c.kind === 'feed' || c.kind === 'friend');
+  const other = cals.filter((c) => c.kind === 'feed' || c.kind === 'friend');
+  const layers = cals.filter((c) => c.kind === 'layer' || c.kind === 'holidays');
   const deleted = state.data?.deleted || 0;
   const phones = state.phoneCount || 0; // the person's phone passwords, while phones sync
+  const hiddenCount = state.hidden?.size || 0;
+  const hiddenBar = hiddenCount
+    ? html`<div class="calx-hidden-bar"><button type="button" class="calx-showall-pill" data-calx="show-all-layers">${t('calx.show_all_layers', 'Show all layers')} (${hiddenCount})</button></div>`
+    : '';
+  const mineSection = mine.length
+    ? html`<div class="calx-gh-row"><h3 class="calx-gh">${t('calx.g_mine', 'Mine')}</h3><button type="button" class="calx-ib is-tiny" data-calx="quick-add-cal" aria-label="${t('calx.new_calendar', 'New calendar')}" title="${t('calx.new_calendar', 'New calendar')}" aria-expanded="${state.quickAddCal ? 'true' : 'false'}">${icon('plus')}</button></div>${state.quickAddCal ? quickAddHtml() : ''}<ul class="calx-cals">${mine.map((c) => calRow(c, state))}</ul>`
+    : '';
   return html`${miniHtml(state, today)}
-    <div class="calx-groups">${group('calx.g_mine', 'Mine', mine)}${group('calx.g_shared', 'Shared', shared)}${group('calx.g_other', 'Other', other)}</div>
+    <div class="calx-groups">${hiddenBar}${mineSection}${group('calx.g_shared', 'Shared', shared)}${group('calx.g_other', 'Other', other)}${group('calx.g_layers', 'Layers', layers)}</div>
     <div class="calx-navfoot">
       <button type="button" class="calx-link" data-calx="phones">${icon('phone')}<span class="calx-phword">${phonesWords(phones)}</span></button>
       <button type="button" class="calx-foot-b" data-calx="deleted">${icon('trash')}<span>${t('calx.recently_deleted', 'Recently deleted')}</span><span class="calx-count">${deleted}</span></button>

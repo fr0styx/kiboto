@@ -87,8 +87,16 @@ function myCalendarsCard(state) {
       : when
         ? t('calx.link_updated', 'Subscribed link · updated {time}', { time: when })
         : t('calx.link_sub', 'Subscribed link');
+    const fEdit =
+      ui.form === `editfeed:${f.id}`
+        ? html`<form class="calx-sform" data-calx-sform="editfeed" data-id="${f.id}">
+            <input class="calx-in" name="name" maxlength="128" required value="${f.name}" placeholder="${t('calx.cal_name', 'Name')}" aria-label="${t('calx.cal_name', 'Name')}" data-i18n-aria-label="calx.cal_name" />
+            ${colourPick(feedColour(f))}
+            <div class="calx-formrow"><button type="button" class="calx-btn" data-calx="sform-cancel">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-primary">${t('calx.save', 'Save')}</button></div></form>`
+        : '';
     return html`<li class="calx-srow"><span class="calx-dot is-big ${colourClass(feedColour(f))}" aria-hidden="true"></span><span class="calx-sn"><strong>${f.name}</strong><span class="calx-hint">${sub}</span></span>
-      <button type="button" class="calx-ib is-small" data-calx-delfeed="${f.id}" aria-label="${t('calx.remove_link', 'Remove {name}', { name: f.name })}" title="${t('calx.remove_link', 'Remove {name}', { name: f.name })}">${icon('trash')}</button></li>`;
+      <button type="button" class="calx-ib is-small" data-calx-form="editfeed:${f.id}" aria-label="${t('calx.edit_link', 'Edit {name}', { name: f.name })}" title="${t('calx.edit_link', 'Edit {name}', { name: f.name })}">${icon('pencil')}</button>
+      <button type="button" class="calx-ib is-small" data-calx-delfeed="${f.id}" aria-label="${t('calx.remove_link', 'Remove {name}', { name: f.name })}" title="${t('calx.remove_link', 'Remove {name}', { name: f.name })}">${icon('trash')}</button></li>${fEdit}`;
   });
   const linkForm =
     ui.form === 'link'
@@ -318,6 +326,8 @@ export async function submitForm(form) {
     if (kind === 'new') await api.post('/api/calendar/calendars', { name, colour });
     else if (kind === 'edit')
       await api.patch(`/api/calendar/calendars/${encodeURIComponent(id)}`, name ? { name, colour } : { colour });
+    else if (kind === 'editfeed')
+      await api.patch(`/api/calendar/feeds/${encodeURIComponent(id)}`, { name, color: colour });
     else if (kind === 'link') {
       const url = /** @type {HTMLInputElement} */ (form.querySelector('[name="url"]')).value.trim();
       await api.post('/api/calendar/feeds', { name, url, color: colour, enabled: true });
