@@ -8,7 +8,7 @@ import os
 import re
 import socket
 import struct
-from typing import Any
+from typing import Any, NamedTuple
 
 from backend.machine_screen import words
 
@@ -57,20 +57,56 @@ def _own() -> list[int]:
     return out
 
 
-def network() -> tuple[str, str]:
-    """(card, address) people at home reach the machine at: where its default route goes, else the
-    first network that is not an app's. ("", "") without one."""
+class Net(NamedTuple):
+    """The card people at home reach the machine at, its address and network, and its router ("" without)."""
+
+    card: str = ""
+    address: str = ""
+    network: str = ""
+    router: str = ""
+
+
+def _dotted(n: int) -> str:
+    return socket.inet_ntoa(struct.pack("!I", n))
+
+
+def _by_a_port(card: str, deep: int = 4) -> bool:
+    """Whether a card is a port of the machine, or a bond, bridge or VLAN that lies on one. The bridges of
+    apps and light machines lie on none, and nobody at home reaches their addresses."""
+    base = f"{SYS}/class/net/{card}"
+    if os.path.exists(f"{base}/device"):
+        return True
+    below = [os.path.basename(p)[6:] for p in glob.glob(f"{base}/lower_*")]
+    return deep > 0 and any(_by_a_port(name, deep - 1) for name in below)
+
+
+def net() -> Net:
+    """Where the default route goes, else the first network that a port of the machine is on."""
     routes = _routes()
     cards = [r[0] for r in sorted((r for r in routes if not r[2] and r[4]), key=lambda r: r[3])]
-    cards += [r[0] for r in routes if not r[0].startswith(APPS)]
+    cards += [r[0] for r in routes if not r[0].startswith(APPS) and _by_a_port(r[0])]
     own = _own()
     for card in cards:
-        for name, net, mask, _metric, _gateway in routes:
+        for name, at, mask, _metric, _gateway in routes:
             if name == card and mask:
                 for address in own:
-                    if address & mask == net:
-                        return card, socket.inet_ntoa(struct.pack("!I", address))
-    return "", ""
+                    if address & mask == at:
+                        router = next((_dotted(r[4]) for r in routes if r[0] == card and not r[2] and r[4]), "")
+                        return Net(card, _dotted(address), f"{_dotted(at)}/{mask.bit_count()}", router)
+    return Net()
+
+
+def network() -> tuple[str, str]:
+    """(card, address), ("", "") without a network."""
+    found = net()
+    return found.card, found.address
+
+
+def plugged() -> bool | None:
+    """Whether a network cable is in and something answers at its other end; None without a socket for one."""
+    cards = [os.path.dirname(p) for p in glob.glob(f"{SYS}/class/net/*/device")]
+    wired = [c for c in cards if not os.path.isdir(f"{c}/wireless") and not os.path.exists(f"{c}/phy80211")]
+    return any(_read(f"{c}/carrier").strip() == "1" for c in wired) if wired else None
 
 
 def short_address() -> bool:

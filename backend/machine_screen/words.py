@@ -13,6 +13,22 @@ def date(at: float) -> str:
     return f"{d.tm_mday} {MONTHS[d.tm_mon - 1]} {d.tm_year}"
 
 
+def day(at: float) -> str:
+    """28 December."""
+    d = time.localtime(at)
+    return f"{d.tm_mday} {MONTHS[d.tm_mon - 1]}"
+
+
+def clock(at: float) -> str:
+    return time.strftime("%H:%M", time.localtime(at))
+
+
+def count(n: int) -> str:
+    """A small number in a sentence: four minutes."""
+    names = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+    return names[n] if n < len(names) else str(n)
+
+
 def when(at: float, now: float) -> str:
     """Today at 03:00, Yesterday at 03:00, 24 December at 03:00, 24 December 2025."""
     d, today, yesterday = time.localtime(at), time.localtime(now), time.localtime(now - 86400)

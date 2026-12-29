@@ -36,6 +36,7 @@
  "backend/services/drive_write_pass.py": 2,
  "backend/services/encrypted_folders.py": 5,
  "backend/services/face_yunet.py": 1,
+ "backend/services/help_checks.py": 1,
  "backend/services/homes_versions.py": 1,
  "backend/services/host_basics.py": 1,
  "backend/services/host_door.py": 2,
