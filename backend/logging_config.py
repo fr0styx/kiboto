@@ -31,7 +31,7 @@ SENSITIVE_KEY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 URL_SECRET_PATTERN = re.compile(
-    r"(https?://[^/\s]+/(?:(?!https?://)\S)*?(?:token|secret|key|password)=)[^\s&]+",
+    r"(https?://[^/\s]+/(?:(?!https?://[^/\s]+/)\S)*?(?:token|secret|key|password)=)[^\s&]+",
     re.IGNORECASE,
 )
 DISCORD_WEBHOOK_PATTERN = re.compile(
@@ -48,7 +48,8 @@ PASSWORD_HASH_PATTERN = re.compile(
 WIFI_PSK_PATTERN = re.compile(r"((?:psk|wpa_passphrase)\s*[:=]\s*['\"]?)[^'\",\s&]+(['\"]?)", re.IGNORECASE)
 ZAT_TOKEN_PATTERN = re.compile(r"zat_[A-Za-z0-9_-]{16,}")
 PRIVATE_KEY_BLOCK = re.compile(
-    r"-----BEGIN[ A-Z0-9_]{1,40}PRIVATE KEY-----(?:(?!-----BEGIN)[\s\S])*?-----END[ A-Z0-9_]{1,40}PRIVATE KEY-----",
+    r"-----BEGIN[ A-Z0-9_-]{1,40}PRIVATE KEY-----(?:(?!-----BEGIN)[\s\S])*?"
+    r"(?:-----END[ A-Z0-9_-]{1,40}PRIVATE KEY-----|(?=-----BEGIN))",  # cut off, with another one behind it
     re.MULTILINE,
 )
 APPRISE_URL_PATTERN = re.compile(
@@ -68,8 +69,8 @@ ENV_VAR_PAIR_PATTERN = re.compile(
 )
 # not a JSON value (log_secrets reads those), nor Samba's "Current token: uid=0, gid=0"
 KEY_VALUE_IN_TEXT_PATTERN = re.compile(
-    r"((?:token|secret|(?<!by)(?<!com)pass(?:word|wd)?|api[_-]?key|psk|(?<=[a-z0-9])_key)\s*[:=]\s*"
-    r"(?!\{\s*\\*['\"]|uid=)['\"]?)[^'\",\s&]+(['\"]?)",
+    r"((?:token|secret|pass(?:word|wd)|(?<!by)(?<!com)pass|api[_-]?key|psk|(?<=[a-z0-9])_key)\s*[:=]\s*"
+    r"(?!\{\s*\\*['\"]|uid=\d+,)['\"]?)[^'\",\s&]+(['\"]?)",
     re.IGNORECASE,
 )
 

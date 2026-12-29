@@ -41,6 +41,11 @@ HIDDEN = [
     ("ran ['tool', '--password', '%s', 'go']", SECRET),
     ("COMMAND=/usr/bin/rclone obscure %s", WORD),
     ("--password %s", WORD),
+    ("https://example.org/cb?u=https://i&key=%s", WORD),
+    ("token: uid=%s", WORD),
+    ("bypassword=%s", WORD),
+    ("key -----BEGIN RSA-PSS PRIVATE KEY-----\n%s\n-----END RSA-PSS PRIVATE KEY-----", WORD),
+    ("key -----BEGIN PRIVATE KEY-----\n%s\n-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----", WORD),
     ("COMMAND=/usr/bin/net ads join -U sam%%%s", WORD),
     ("COMMAND=/usr/sbin/useradd -p %s sam", WORD),
     ("COMMAND=/usr/bin/env MYSQL_PWD=%s mysql", WORD),
@@ -97,6 +102,7 @@ def test_the_user_of_a_command_and_the_rest_of_a_setting_stay_readable():
         'password:"',
         "passphrase:",
         "eyJaaaaaa.",
+        "eyJ-",
         "--a-",
         "curl -u a:",
         "authorization: token ",
@@ -107,10 +113,10 @@ def test_the_user_of_a_command_and_the_rest_of_a_setting_stay_readable():
 )
 def test_a_line_made_to_be_slow_is_not(piece):
     """Anyone who can sign in over SSH can put a line in the log; a slow pattern would hold the root service."""
-    line = piece * (48_000 // len(piece)) + "\x01"
+    line = piece * (150_000 // len(piece)) + "\x01"
     began = time.perf_counter()
     sanitize_string(line)
-    assert time.perf_counter() - began < 3  # well under a second; it was minutes for some of these
+    assert time.perf_counter() - began < 3  # a third of a second; it was minutes for some of these
 
 
 def _journal(line):
@@ -124,6 +130,16 @@ def _journal(line):
 def test_the_log_of_a_service_hides_secrets_before_it_leaves_the_root_service():
     lines = host_services.service_logs_here("docker", do=_journal('{"password": "Hunter2 is-long"}'))["lines"]
     assert len(lines) == 1 and "Hunter2" not in lines[0] and "is-long" not in lines[0]
+
+
+def test_a_secret_over_several_lines_is_hidden_in_both_logs():
+    key = "-----BEGIN PRIVATE KEY-----\nHunter2abc\nHunter2def\n-----END PRIVATE KEY-----"
+    split = '{"password":\n  "Hunter2 is-long"}'
+    for text in (key, split):
+        lines = host_services.service_logs_here("docker", do=_journal(text))["lines"]
+        assert lines and "Hunter2" not in " ".join(lines)
+        errors = host_failed_units.get_failed_units_here(do=_journal(text))["boot_errors"]
+        assert errors and "Hunter2" not in " ".join(errors)
 
 
 def test_an_error_of_the_log_reader_hides_secrets_too():

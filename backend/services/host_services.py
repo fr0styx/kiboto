@@ -140,7 +140,8 @@ def service_logs_here(service_id: str, lines: int = 80, do: Run | None = None) -
     code, out, err = do(["journalctl", "-u", meta["unit"], "-n", str(cap), "--no-pager", "-o", "short-iso"])
     if code != 0:
         raise RuntimeError(sanitize_string((err or out or f"journalctl failed for {meta['unit']}").strip()))
-    log_lines = [sanitize_string(ln) for ln in out.splitlines() if ln.strip()]  # before they leave the root service
+    # before they leave the root service, and all at once: a key runs over several lines
+    log_lines = [ln for ln in sanitize_string(out).splitlines() if ln.strip()]
     return {
         "id": key,
         "unit": meta["unit"],

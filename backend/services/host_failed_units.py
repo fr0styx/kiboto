@@ -48,10 +48,11 @@ def parse_failed_units_json(raw: str) -> list[dict[str, str]]:
 
 def parse_journal_errors(raw: str, limit: int = 40) -> list[str]:
     """Parses bounded current-boot error lines from `journalctl -b -p err..emerg`, without the secrets in them:
-    hidden first and cut to length after, so the cut can't hide what makes a secret known as one."""
-    lines = [ln.strip() for ln in (raw or "").splitlines() if ln.strip() and not ln.startswith("-- ")]
+    hidden first, over all lines at once (a key runs over several), and cut to length after, so the cut
+    can't hide what makes a secret known as one."""
+    lines = [ln.strip() for ln in sanitize_string(raw or "").splitlines() if ln.strip() and not ln.startswith("-- ")]
     cap = max(1, min(100, int(limit)))
-    return [sanitize_string(ln)[:260] for ln in lines[-cap:]]
+    return [ln[:260] for ln in lines[-cap:]]
 
 
 def get_failed_units_here(limit: int = 40, do: Run | None = None) -> dict[str, Any]:

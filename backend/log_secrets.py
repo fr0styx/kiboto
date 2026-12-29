@@ -14,7 +14,7 @@ HIDDEN = "[REDACTED]"
 
 # "bypass" and "compass" are no password; "passed" and "tokens" are ruled out by the letter after them
 _NAME = (
-    r"(?:(?<!by)(?<!com)pass(?:word|wd|phrase|code)?|secret|token|credentials?|authorization|(?<![a-z])auth|jwt|psk|otp"
+    r"(?:pass(?:word|wd|phrase|code)|(?<!by)(?<!com)pass|secret|token|credentials?|authorization|(?<![a-z])auth|jwt|psk|otp"
     r"|cookie|(?:api|private|secret|access|encryption|master|recovery|shared|signing|session)[_-]?key)(?![a-z])"
 )
 _ANY_NAME = re.compile("pass|secret|token|cred|auth|jwt|psk|otp|cookie|key")  # a quick look, for small letters
@@ -30,7 +30,7 @@ def _until(group: str) -> str:
 # {"password": "a b", "access_token": "..."}; {'token': '...'}; {\"password\": \"...\"}
 _JSON = re.compile(rf"({_NAME}[\w.-]{{0,24}}{_QUOTE}\s{{0,8}}(?::|=>)\s{{0,8}})({_QUOTE}){_until(chr(92) + '2')}", re.I)
 _JSON_NUMBER = re.compile(
-    rf"((?<!by)(?<!com)(?:pass(?:word|wd|phrase|code)?|otp){_QUOTE}\s{{0,8}}:\s{{0,8}})-?\d+", re.I
+    rf"((?:pass(?:word|wd|phrase|code)|(?<!by)(?<!com)(?:pass|otp)){_QUOTE}\s{{0,8}}:\s{{0,8}})-?\d+", re.I
 )
 # password="a b": a quote with a blank behind it closes something else (msg="Enter password:" user="sam")
 _QUOTED = re.compile(rf"({_NAME}\s{{0,8}}[:=]\s{{0,8}})({_QUOTE})(?![\s,;}}\])]){_until(chr(92) + '2')}", re.I)
@@ -44,7 +44,7 @@ _COOKIE_NAMED = re.compile(
 # "Basic" and "Bearer" are seen in logging_config
 _HEADER = re.compile(r"(authorization:\s{0,8}(?:token|api-?key|negotiate|ntlm)\s{1,8})[^\s\"']+", re.I)
 _PWD_SET = re.compile(r"((?<=[a-z0-9])_pwd=)[^\s\"',;&]+", re.I)  # MYSQL_PWD=..., not sudo's PWD=/root
-_JWT = re.compile(r"\beyJ[\w-]{6,}\.[\w-]+(?:\.[\w-]*){1,3}")
+_JWT = re.compile(r"(?<![\w-])eyJ[\w-]{6,}\.[\w-]+(?:\.[\w-]*){1,3}")
 _GITHUB = re.compile(r"\b(gh[pousr]_|github_pat_)[A-Za-z0-9_][\w.-]{19,}")
 
 # --password x; '--password', 'x' (a list of arguments). "=x" is seen by the name and value patterns
