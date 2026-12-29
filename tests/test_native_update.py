@@ -315,6 +315,7 @@ def test_data_that_cannot_be_put_back_is_said(machine, monkeypatch):
 def test_old_versions_go_but_never_the_current_or_the_previous(tmp_path):
     rels = [_release(tmp_path, f"v{i}") for i in range(6)]
     for i, r in enumerate(rels):
+        os.symlink(tmp_path / "venvs" / "k", os.path.join(r, "venv"))
         os.utime(r, (1000 + i, 1000 + i))
     nu.point_at(rels[0], str(tmp_path))  # an old one is still the previous version
     nu.point_at(rels[5], str(tmp_path))
@@ -368,6 +369,13 @@ def test_the_runner_answers_for_a_missing_or_stuck_tool():
     assert nu._run(["sleep", "5"], timeout=0.2)[0] == 124
 
 
+@pytest.fixture
+def finished(machine):
+    """Version `a` was made ready to its end: it has the link to its Python environment."""
+    os.symlink(machine["prefix"], os.path.join(machine["a"], "venv"))
+    return machine
+
+
 def _snapshot(tmp_path, from_release, kind="update", name="20261122-171952-before-update"):
     snap = tmp_path / "data" / "backups" / "pre-update" / name
     snap.mkdir(parents=True)
@@ -377,17 +385,17 @@ def _snapshot(tmp_path, from_release, kind="update", name="20261122-171952-befor
     return str(snap)
 
 
-def test_the_versions_to_go_back_to_are_releases_still_here(machine, tmp_path, monkeypatch):
+def test_the_versions_to_go_back_to_are_releases_still_here(finished, tmp_path, monkeypatch):
     from backend.services import data_snapshot
 
     monkeypatch.setattr(data_snapshot, "snapshot_root", lambda d: str(tmp_path / "data" / "backups" / "pre-update"))
-    nu.point_at(machine["b"], machine["prefix"])
+    nu.point_at(finished["b"], finished["prefix"])
     _snapshot(tmp_path, "a", name="3-before-update")
     _snapshot(tmp_path, "gone-1", name="2-before-update")
     _snapshot(tmp_path, "b", name="1-before-update")  # the version running now is not one to go back to
     _snapshot(tmp_path, "a", kind="revert", name="0-before-revert")
     _snapshot(tmp_path, "../etc", name="00-odd")
-    got = nu.versions_to_go_back_to(machine["data"], machine["prefix"])
+    got = nu.versions_to_go_back_to(finished["data"], finished["prefix"])
     assert [(v["id"], v["tag"], v["image_available"]) for v in got] == [
         ("3-before-update", "a", True),
         ("2-before-update", "gone-1", False),
@@ -442,38 +450,43 @@ def test_a_version_gone_back_to_that_does_not_start_hands_back_to_the_one_before
     assert "runs again" in machine["results"][-1][1]
 
 
-def test_going_back_is_handed_to_a_helper(machine, tmp_path, monkeypatch):
+def test_going_back_is_handed_to_a_helper(finished, tmp_path, monkeypatch):
     from backend.services import data_snapshot
 
     monkeypatch.setattr(data_snapshot, "snapshot_root", lambda d: str(tmp_path / "data" / "backups" / "pre-update"))
     snap = _snapshot(tmp_path, "a")
     with pytest.raises(nu.UpdateFailed, match="not available"):  # the version running now is no way back
         nu.start_back(
-            "20261122-171952-before-update", machine["data"], 8082, machine["prefix"], lambda c, timeout=60: (0, "")
+            "20261122-171952-before-update", finished["data"], 8082, finished["prefix"], lambda c, timeout=60: (0, "")
         )
-    nu.point_at(machine["b"], machine["prefix"])
+    nu.point_at(finished["b"], finished["prefix"])
     seen = []
     nu.start_back(
         "20261122-171952-before-update",
-        machine["data"],
+        finished["data"],
         8082,
-        machine["prefix"],
+        finished["prefix"],
         lambda cmd, timeout=60: seen.append(cmd) or (0, ""),
     )
     handed = [c for c in seen if c[0] == "systemd-run"]
     ready = [c for c in seen if "prepared_code.py" in " ".join(c)]
-    assert ready[0][-1] == os.path.realpath(machine["a"]) and seen.index(ready[0]) < seen.index(handed[0])
-    assert handed[0][-4:] == ["back", snap, machine["data"], "8082"]
+    assert ready[0][-1] == os.path.realpath(finished["a"]) and seen.index(ready[0]) < seen.index(handed[0])
+    assert handed[0][-4:] == ["back", snap, finished["data"], "8082"]
     with pytest.raises(nu.UpdateFailed, match="not available"):
-        nu.start_back("nope", machine["data"], 8082, machine["prefix"], lambda cmd, timeout=60: (0, ""))
+        nu.start_back("nope", finished["data"], 8082, finished["prefix"], lambda cmd, timeout=60: (0, ""))
     with pytest.raises(nu.UpdateBusy):  # its helper is on its way
         nu.start_back(
-            "20261122-171952-before-update", machine["data"], 8082, machine["prefix"], lambda c, timeout=60: (0, "")
+            "20261122-171952-before-update", finished["data"], 8082, finished["prefix"], lambda c, timeout=60: (0, "")
         )
-    nu._let_go(nu._take_over(machine["prefix"]))
+    nu._let_go(nu._take_over(finished["prefix"]))
+    monkeypatch.setattr(nu.time, "sleep", lambda s: None)
     with pytest.raises(nu.UpdateFailed, match="could not be handed over"):
         nu.start_back(
-            "20261122-171952-before-update", machine["data"], 8082, machine["prefix"], lambda cmd, timeout=60: (1, "no")
+            "20261122-171952-before-update",
+            finished["data"],
+            8082,
+            finished["prefix"],
+            lambda cmd, timeout=60: (0, "not-found") if cmd[0] == "systemctl" else (1, "no"),
         )
 
 
@@ -874,26 +887,26 @@ def test_a_wrong_password_for_an_older_image_installs_nothing(tmp_path, monkeypa
     assert release_floor.admin_said_yes("u1", "") is False  # no password: nothing is checked, nothing older
 
 
-def test_going_back_to_a_kept_release_below_the_floor_needs_the_password(machine, tmp_path, monkeypatch, at_216):
+def test_going_back_to_a_kept_release_below_the_floor_needs_the_password(finished, tmp_path, monkeypatch, at_216):
     from backend.services import data_snapshot
 
     monkeypatch.setattr(data_snapshot, "snapshot_root", lambda d: str(tmp_path / "data" / "backups" / "pre-update"))
     _snapshot(tmp_path, "a")
-    nu.point_at(machine["b"], machine["prefix"])
+    nu.point_at(finished["b"], finished["prefix"])
     (tmp_path / "releases" / "a" / "backend").mkdir(parents=True, exist_ok=True)
     (tmp_path / "releases" / "a" / "backend" / "__init__.py").write_text('__version__ = "2.1.2"\n')
     seen = []
     run = lambda cmd, timeout=60: seen.append(cmd) or (0, "")  # noqa: E731
     sid = "20261122-171952-before-update"
     with pytest.raises(nu.UpdateFailed, match=re.escape(release_floor.NEEDS_PASSWORD)):
-        nu._start_back_here(sid, machine["data"], 8082, machine["prefix"], run, older_ok=False)
+        nu._start_back_here(sid, finished["data"], 8082, finished["prefix"], run, older_ok=False)
     assert seen == []  # nothing was handed over
-    nu._start_back_here(sid, machine["data"], 8082, machine["prefix"], run, older_ok=True)
+    nu._start_back_here(sid, finished["data"], 8082, finished["prefix"], run, older_ok=True)
     assert [c for c in seen if c[0] == "systemd-run"]
-    nu._let_go(nu._take_over(machine["prefix"]))
+    nu._let_go(nu._take_over(finished["prefix"]))
     (tmp_path / "releases" / "a" / "backend" / "__init__.py").write_text('__version__ = "2.1.5"\n')
     seen.clear()
-    nu._start_back_here(sid, machine["data"], 8082, machine["prefix"], run, older_ok=False)  # above the floor
+    nu._start_back_here(sid, finished["data"], 8082, finished["prefix"], run, older_ok=False)  # above the floor
     assert [c for c in seen if c[0] == "systemd-run"]
 
 
@@ -1115,12 +1128,14 @@ def test_the_console_goes_back_to_the_version_before_the_last_update(monkeypatch
 
     prefix = tmp_path / "opt"
     (prefix / "releases" / "2.1.1-abc").mkdir(parents=True)
+    (prefix / "releases" / "2.1.1-abc" / "venv").symlink_to(tmp_path)
     (prefix / "releases" / "2.1.2-def").mkdir(parents=True)
     (prefix / "current").symlink_to(prefix / "releases" / "2.1.2-def")
     started = []
     monkeypatch.setattr(
-        native_update, "_start_back_here", lambda sid, data, port, prefix, run: started.append((sid, port))
+        native_update, "_begin_back", lambda snap, data, port, prefix, run: started.append((snap["id"], port))
     )
+    monkeypatch.setattr(native_update, "_older_all_the_same", lambda rel: True)
     snaps = [
         {"id": "s4", "kind": "update", "from_release": "2.1.2-def"},  # the running one: skipped
         {"id": "s3", "kind": "manual"},
@@ -1134,7 +1149,7 @@ def test_the_console_goes_back_to_the_version_before_the_last_update(monkeypatch
     def refused(*a):
         raise native_update.UpdateFailed("that earlier version is not available")
 
-    monkeypatch.setattr(native_update, "_start_back_here", refused)
+    monkeypatch.setattr(native_update, "_begin_back", refused)
     assert native_update.back_latest(str(tmp_path), prefix=str(prefix)) == 1
     monkeypatch.setattr(data_snapshot, "list_snapshots", lambda d: [])
     assert native_update.back_latest(str(tmp_path), prefix=str(prefix)) == 1

@@ -153,6 +153,19 @@ def _key_sql(salt: bytes = _KDF_SALT) -> str:
     return "\"x'" + _raw_key(_key_text(), salt) + "'\""
 
 
+def ask_for_key() -> None:
+    """Raises DataKeyError, its sentence for a person, while the data key can't be had (a security chip
+    in its own lock-out, a new board) or nobody can say whether there is one. Nothing where there is no key."""
+    from backend import machine_key
+
+    try:
+        on = enabled()
+    except machine_key.MachineKeyError as e:  # the root service stopped while it was asked
+        raise DataKeyError(str(e)) from None
+    if on:
+        _key_sql()
+
+
 def _sql_for(path: str, salt: bytes) -> str:
     """The key statement for this file: under the key before while a replacement (E1) has not moved
     it yet, else under the current key."""

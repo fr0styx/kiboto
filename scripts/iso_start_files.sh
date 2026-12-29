@@ -11,7 +11,8 @@
 # names the answers after the image's. The new folder gets:
 #   vmlinuz, initrd, args   the kernel, the archives and the line of the image's own menu entry (the first,
 #                           or the encrypted one), with the answers added
-#   packaging/              the image's install.sh, and the answers of that entry as image/preseed.cfg
+#   packaging/              the image's install.sh and image/boot-files.sh, and the answers of that entry
+#                           as image/preseed.cfg
 #   kind                    "image" for the image-based one, "usual" for the other
 # In answers.cfg, @FIRST@ stands for the image's own first step (preseed/early_command), which an answer
 # would otherwise put out of use.
@@ -52,6 +53,8 @@ case $own in /cdrom/kiboto/*.cfg) ;; *) die "the entry's answers are not where t
 plain "" "$own"
 take "${own#/cdrom}" "$out/packaging/image/preseed.cfg"
 take /kiboto/install.sh "$out/packaging/install.sh"
+# (what the check looks into for what this image's installer does; an old image may have none)
+(take /kiboto/boot-files.sh "$out/packaging/image/boot-files.sh") 2>/dev/null || rm -f "$out/packaging/image/boot-files.sh"
 if [ -n "$(xorriso -indev "$iso" -find /live/filesystem.squashfs 2>/dev/null)" ]; then echo image; else echo usual; fi > "$out/kind"
 
 mkdir -p "$out/image/rd"

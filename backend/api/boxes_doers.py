@@ -42,9 +42,11 @@ def _update(_target: str, person: dict[str, Any]) -> dict[str, Any]:
     try:
         out = asyncio.run(post_apply_system_update(req, principal))
     except ApiError as e:
-        raise boxes_act.Refused("busy" if e.error == "busy_jobs" else "failed", str(e.detail)[:200]) from None
+        raise boxes_act.Refused(
+            "busy" if e.error == "busy_jobs" else "failed", str(e.detail)[: boxes_act.WHY_CHARS]
+        ) from None
     except StarletteHTTPException as e:
-        raise boxes_act.Refused("failed", str(e.detail)[:200]) from None
+        raise boxes_act.Refused("failed", str(e.detail)[: boxes_act.WHY_CHARS]) from None
     if not isinstance(out, dict):  # an answer that asks something of the person here
         raise boxes_act.Refused("on_the_box", "This update asks for a confirmation on the box itself.")
     return {"to": latest, "status": str(out.get("status") or "")[:20]}

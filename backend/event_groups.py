@@ -191,6 +191,8 @@ def about(entry: dict[str, Any]) -> dict[str, Any]:
     details = entry.get("details")
     kind = str(entry.get("kind") or kind_of(details))
     params = details.get("params") if isinstance(details, dict) else None
+    if kind == "own":  # an alert of the household's own: its title is its name, and the drive or pool with it
+        return {}
     if not kind or not isinstance(params, dict):
         return {} if kind and not entry.get("message") else {"exact": True}
     subject = _subject(params, kind)

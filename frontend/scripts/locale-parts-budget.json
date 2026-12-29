@@ -528,5 +528,10 @@
   "de-notifsil": 700,
   "zh-notifsil": 600,
   "fr-notifsil": 690,
-  "es-notifsil": 600
+  "es-notifsil": 600,
+  "en-notifalerts": 260,
+  "de-notifalerts": 2150,
+  "zh-notifalerts": 1850,
+  "fr-notifalerts": 2250,
+  "es-notifalerts": 2050
 }

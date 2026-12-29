@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1843 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1849 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1169,6 +1169,12 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/notifications/alerts` | `system:config` | Kiboto's alerts with the household's choices, the ones that always tell, the household's own alerts, and how often each told somebody in… |
+| `POST` | `/api/v1/notifications/alerts/own` | `system:config` | Makes an own alert on one of the Monitor's readings |
+| `DELETE` | `/api/v1/notifications/alerts/own/{own_id}` | `system:config` | Delete Own Alert |
+| `PUT` | `/api/v1/notifications/alerts/own/{own_id}` | `system:config` | Change Own Alert |
+| `POST` | `/api/v1/notifications/alerts/would-tell` | `system:config` | How often such levels would have told somebody, by the readings kept every five minutes |
+| `PUT` | `/api/v1/notifications/alerts/{alert_id}` | `system:config` | Changes one of Kiboto's alerts |
 | `GET` | `/api/v1/notifications/config` | `system:config` | Retrieve current notification settings with sensitive credentials masked |
 | `POST` | `/api/v1/notifications/config` | `system:config` | Save notification settings, preserving existing secrets when masked |
 | `GET` | `/api/v1/notifications/frigate` | `system:config` | Frigate's detections as camera alerts (COMP-11): on or off, which objects and cameras |
