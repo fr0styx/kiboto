@@ -372,3 +372,28 @@ def test_encrypted_places_change_invalidates_home_and_section_cache(client, auth
         s3 = client.get("/api/videos/section", params={"kind": "films"}, headers=auth_headers).json()
         assert h3["counts"]["films"] == 2
         assert {i["title"] for i in s3["items"]} == {"Alien", "Hidden"}
+
+
+def test_progress_stamp_keeps_nanoseconds_for_large_timestamps(vtree, monkeypatch):
+    # A few ordinary files already exceed SQLite's signed 64-bit sum. Hold the
+    # file stamps fixed to prove the query itself notices the smallest change.
+    monkeypatch.setattr(videos, "_stat_stamp", lambda _path: (1, 1))
+    monkeypatch.setattr(videos, "ignored", lambda where: pytest.fail(where))
+    conn = watch_progress.connect()
+    try:
+        conn.executemany(
+            "INSERT INTO video_sizes (path, size, mtime_ns, w, h) VALUES (?, 1, ?, 1, 1)",
+            [(str(i), 1_700_000_000_000_000_000 + i) for i in range(10)],
+        )
+        conn.commit()
+        before = videos._progress_stamp()
+        assert before == videos._progress_stamp()
+        conn.execute("UPDATE video_sizes SET mtime_ns = mtime_ns + 1 WHERE path = '0'")
+        conn.commit()
+        changed = videos._progress_stamp()
+        assert before != changed == videos._progress_stamp()
+        conn.execute("UPDATE video_sizes SET mtime_ns = mtime_ns + 1000000000 WHERE path = '0'")
+        conn.commit()
+        assert changed != videos._progress_stamp()
+    finally:
+        conn.close()
