@@ -194,6 +194,7 @@ export const PARTS = {
   // management / settings cards and dialogs shared across windows or loaded lazily
   mgmtha: ['src/components/management/ha-card.js'],
   bootenv: ['src/components/management/boot-copies.js'],
+  sysdisk: ['src/components/management/system-disk.js'],
   kibset: ['src/components/kib-settings.js'],
   desksync: ['src/components/desktop-sync.js'],
   mediapool: ['src/components/media-pools.js'],

@@ -3851,6 +3851,21 @@ class GetDiagnosticsSummaryResponse(_Doc):
     vms: GetDiagnosticsSummaryResponseVms
 
 
+class GetSystemDiskResponse(_Doc):
+    """GET /system/disk"""
+
+    about: bool | None = None
+    by_itself: bool
+    bytes: int | None = None
+    disk: dict[str, Any] | None = None
+    drive: dict[str, Any] | None = None
+    full_at: int
+    items: list[Any] | None = None
+    last: dict[str, Any] | None = None
+    running: bool
+    waits: str | None = None
+
+
 class GetHealthSignalResponsePreview(_Doc):
     age: str | None = None
     arch: str | None = None
@@ -7975,6 +7990,19 @@ class SaveClientPreferencesResponse(_Doc):
     status: str
 
 
+class CleanSystemDiskResponse(_Doc):
+    """POST /system/disk/clean"""
+
+    about: bool | None = None
+    after: float | None = None
+    at: int | None = None
+    before: float | None = None
+    bytes: int | None = None
+    disk: dict[str, Any] | None = None
+    items: list[Any] | None = None
+    waits: str | None = None
+
+
 class PostDetectedTimezoneResponse(_Doc):
     """POST /system/identity/detected-timezone"""
 
@@ -9168,6 +9196,12 @@ class PutHealthSignalResponsePreviewDetails(_Doc):
     users: str | None = None
 
 
+class SetSystemDiskByItselfResponse(_Doc):
+    """PUT /system/disk/by-itself"""
+
+    by_itself: bool
+
+
 class PutHealthSignalResponse(_Doc):
     """PUT /system/health-signal"""
 
@@ -9762,6 +9796,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /system/diagnostics-summary": GetDiagnosticsSummaryResponse,
     "GET /system/health-signal": GetHealthSignalResponse,
     "GET /system/identity": GetServerIdentityResponse,
+    "GET /system/disk": GetSystemDiskResponse,
     "GET /system/machine/boot-environments": GetMachineBootEnvironmentsResponse,
     "GET /system/machine/boot-environments/promote-preview": PreviewPromoteBootEnvironmentResponse,
     "GET /system/network-topology": SystemNetworkTopologyResponse,
@@ -9996,6 +10031,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "POST /storage/pools": CreateStoragePoolResponse,
     "POST /sync/pairs/{pair_id}/preview": PreviewSyncPairResponse,
     "POST /system/client-preferences": SaveClientPreferencesResponse,
+    "POST /system/disk/clean": CleanSystemDiskResponse,
     "POST /system/identity/detected-timezone": PostDetectedTimezoneResponse,
     "POST /system/machine/boot-environments/bring-back": BringBackBootFoldersResponse,
     "POST /system/machine/boot-environments/delete": DeleteBootEnvironmentResponse,
@@ -10077,6 +10113,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "PUT /snapshots/locks": PutSnapshotLockResponse,
     "PUT /snapshots/schedules": PutScheduleResponse,
     "PUT /sync/pairs": PutSyncPairResponse,
+    "PUT /system/disk/by-itself": SetSystemDiskByItselfResponse,
     "PUT /system/health-signal": PutHealthSignalResponse,
     "PUT /system/identity": PutServerIdentityResponse,
     "PUT /system/protection/folders/left-out": PutProtectionLeftOutResponse,

@@ -13,6 +13,7 @@ callers do the work themselves where it does not."""
 
 from __future__ import annotations
 
+import contextlib
 import grp
 import json
 import os
@@ -22,6 +23,7 @@ import select
 import socket
 import stat
 import struct
+import syslog
 import threading
 import time
 from collections.abc import Callable
@@ -1446,6 +1448,14 @@ def _btrfs_maint(name: str) -> Callable[..., Any]:
     return run
 
 
+def _address_short(on: bool) -> bool:
+    """Kiboto at this machine's name without a number: the one rule, on or off. The service file is this
+    version's own (short_address.SOURCE, root's), so no address, port or rule comes with the request."""
+    from backend.services import short_address
+
+    return short_address.set_here(on)
+
+
 def _block_topology(**kw: Any) -> Any:
     """Read-only lsblk partition & block topology tree via host door."""
     from backend.hardware import block_topology
@@ -1627,6 +1637,17 @@ def _boot_promote_copy(name: str, user_id: str, password: str) -> dict[str, Any]
 
     older_ok = release_floor.AdminWord(user_id, password)
     return boot_environments.promote_copy(name, data_dir=DATA_DIR, older_ok=older_ok)
+
+
+def _system_disk(step: str) -> Callable[..., Any]:
+    """The system disk's clean-up (system_disk_clean): look at what would go, or remove it."""
+
+    def run() -> dict[str, Any]:
+        from backend.services import system_disk_clean
+
+        return system_disk_clean.look() if step == "look" else system_disk_clean.clean()
+
+    return run
 
 
 def _boot_bring_back(name: str) -> dict[str, Any]:
@@ -1847,6 +1868,7 @@ OPERATIONS: dict[str, Operation] = {
     "firewall.keep": Operation(_firewall("keep_trial"), {}),
     "firewall.back": Operation(_firewall("back_from_trial"), {}),
     "firewall.trial": Operation(_firewall("trial_status"), {}),
+    "address.short": Operation(_address_short, {"on": ON}, at_once=1),
     # accounts and file servers (samba_host checks the names; the door checks the numbers)
     "samba.point_here": Operation(_samba_point_here, {}),
     "samba.reload": Operation(_samba("reload"), {"changed": (dict, type(None)), "numbers": MAP}),
@@ -2357,6 +2379,9 @@ OPERATIONS: dict[str, Operation] = {
     "boot.promote_preview": Operation(_boot_promote_preview, {"name": TEXT}, max_len=96),
     "boot.delete_copy": Operation(_boot_delete_copy, {"name": TEXT}, max_len=96),
     "boot.bring_back": Operation(_boot_bring_back, {"name": TEXT}, max_len=96),
+    # the system disk's clean-up takes no argument: what goes is a fixed list, worked out here
+    "system_disk.look": Operation(_system_disk("look"), {}, at_once=2),
+    "system_disk.clean": Operation(_system_disk("clean"), {}, at_once=1),
     # light machines (LXC containers, administrators only in the web process): made from the signed
     # image list, unprivileged, in units of their own
     "lxc.create": Operation(_lxc("create_here"), {"spec": MAP, "pool": TEXT, "serial": TEXT}, max_len=1024, at_once=2),
@@ -2506,7 +2531,10 @@ def _audit(uid: int, op: str, outcome: str, why: str) -> None:
         with os.fdopen(_audit_file(AUDIT), "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError as e:
+        # a full disk must not stop what makes room on it: the line goes to the system's journal
         logger.warning("[Door] the audit line was not written: %s", e)
+        with contextlib.suppress(OSError):
+            syslog.syslog(syslog.LOG_AUTHPRIV | syslog.LOG_WARNING, f"kiboto-door audit {line}")
 
 
 def _audit_file(path: str) -> int:
@@ -2714,6 +2742,18 @@ def firewall_at_start(sleep=time.sleep, settle: float = 60.0) -> bool:
         return False
 
 
+def short_address_at_start() -> bool:
+    """Where the short address is on, its rule is there: loaded again when someone's own firewall took
+    it away, with this version's text. It never switches it on (short_address.keep_here)."""
+    from backend.services import short_address
+
+    try:
+        return short_address.keep_here()
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Door] The short address was not checked at start: %s", e)
+        return False
+
+
 def settle_at_start() -> list[str]:
     """What a restart cut short, before the door serves: an update or going back the machine
     stopped in the middle of (handed to a helper that finishes it or goes back), and a trial of
@@ -2847,6 +2887,7 @@ def main() -> int:
     samba_logs_at_start()
     people_accounts_at_start()
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
+    threading.Thread(target=short_address_at_start, name="ShortAddress", daemon=True).start()
     from backend.services import machine_forwarding
 
     threading.Thread(target=machine_forwarding.watch, name="MachineForwarding", daemon=True).start()

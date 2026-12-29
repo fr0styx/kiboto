@@ -37,6 +37,7 @@ const PLACE_NAMES = {
   settings: ['mgmt.sidebar_system', 'Settings'],
   shares: ['mgmt.sidebar_shares', 'Shares'],
   storage: ['mgmt.sidebar_storage', 'Storage'],
+  'machine/disk': ['machine.system_disk', 'System disk'],
   users: ['mgmt.sidebar_users', 'Users'],
   vms: ['dock.vm_manager', 'Machines'], // the VM window (#/vms)
 };

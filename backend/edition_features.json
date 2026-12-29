@@ -746,6 +746,11 @@
    "linux": "check",
    "os": "yes"
   },
+  "short_address": {
+   "beside": "host",
+   "linux": "host",
+   "os": "check"
+  },
   "smb_sessions": {
    "beside": "host",
    "linux": "no",
@@ -774,6 +779,11 @@
   "sync_speed_graphs": {
    "beside": "check",
    "linux": "check",
+   "os": "check"
+  },
+  "system_disk_cleanup": {
+   "beside": "no",
+   "linux": "no",
    "os": "check"
   },
   "system_monitor": {

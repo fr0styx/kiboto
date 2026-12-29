@@ -27,7 +27,7 @@ from typing import Any, NamedTuple
 from backend import config, runtime
 from backend.config import logger
 from backend.machine_screen import here, words
-from backend.services import web_user
+from backend.services import package_work, web_user
 
 FOLDER = web_user.SCREEN_RUN_DIR
 BEFORE = "screen"  # in DATA_DIR: where the first version of this screen asked
@@ -182,7 +182,7 @@ def _items() -> tuple[list[dict[str, Any]], bool]:
 def state(now: float | None = None) -> dict[str, Any]:
     """Everything the picture needs from Kiboto."""
     from backend import first_run, machine_key
-    from backend.services import backup_verdict, pool_alerts, pool_numbers
+    from backend.services import backup_verdict, pool_alerts, pool_numbers, short_address
     from backend.tls_names import scheme
 
     now = time.time() if now is None else now
@@ -218,6 +218,7 @@ def state(now: float | None = None) -> dict[str, Any]:
         "boxes": boxes(code, copy, float(_or(0, machine_key.recovery_changed_at) or 0)),
         "address": _or("", _address),
         "port": int(getattr(config.SETTINGS, "port", 8082) or 8082),
+        "short": _or(False, short_address.works),  # the address opens Kiboto without the number
         "scheme": scheme(),
         "stay_lit": bool(code),  # the code stays readable until it is used
         "note": "The restart did not start. Open Kiboto to see more." if failed else "",
@@ -261,6 +262,8 @@ def restart(power: Power) -> dict[str, Any]:
         power.in_the_way()
     except ApiError as e:
         if e.error == "package_work":
+            if e.detail == package_work.UPDATE_SAID:
+                return {"ok": False, "why": f"Not now: {e.detail}"}
             return {"ok": False, "why": "Not now: updates are being installed. Try again in a few minutes."}
         return {"ok": False, "why": "Not now: Kiboto is still working, for example on a copy. Open Kiboto to see it."}
     add_event("warning", "System", "Restart asked for at the machine's own screen", event_text("reboot_screen"))

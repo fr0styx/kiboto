@@ -59,6 +59,7 @@ LINKS: tuple[tuple[str, str], ...] = (
     ("stack_", "apps"),
     ("git_stack_", "apps"),  # an app that follows a Git repository (ADR 0011)
     ("start_order_", "apps"),  # apps restarted in their start order (ADR 0012)
+    ("system_disk_", "machine/disk"),  # Kiboto OS: its disk was cleaned up, or is still full
     ("backup_", "backup"),
     ("boxes_", "boxes"),  # another box of the household needs a look, or does not answer (ADR 0030)
     ("bond_", "network"),

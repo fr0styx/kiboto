@@ -40,6 +40,8 @@ The processor's heat alert comes once it has been at its limit for a minute, and
 
 Kiboto OS: R on the machine's own screen opens Help and repair while Kiboto does not answer.
 
+Kiboto OS: a new copy to start from no longer holds the downloaded update packages, so clearing them out frees their room at once.
+
 On a phone, Silence takes the place of Snooze, and what you silence on one device is silent on your others. What was snoozed before the update shows again.
 
 #### Fixed
@@ -140,7 +142,11 @@ On a phone, the buttons on a notification no longer run over each other in Germa
 
 Kiboto OS: with the network cable out, the machine's own screen showed the address of an app's private network as the one to open. It says that there is no network now.
 
+Kiboto OS: when the power goes while an old version of Kiboto is being removed, by an update or by the clean-up of the system disk, the versions to go back to all stay whole, and the next run removes the rest.
+
 A new drive that gets the name of an old one has notifications of its own.
+
+On a phone held sideways, every choice for silencing an alert is in sight, and the buttons behind a swiped notification fit their words in every language.
 
 #### New
 
@@ -164,6 +170,14 @@ The notification panel closes with ×, with Esc, or with a click beside it.
 
 Kiboto OS: Help and repair on the machine's own screen. When Kiboto's page does not open on your phone or computer, press H there (or Alt+F6): it looks for the reason in Kiboto itself, the system disk, the network and the firewall, says it in plain words, and can start Kiboto again or restart the machine. It works while Kiboto does not run, opens only from a key at the machine, and restarts nothing while an update is being installed.
 
+Kiboto OS: type kiboto.local without :8082. The browser is sent on to the usual address, which works as before. New machines have it on; on others an administrator turns it on in Settings, Network, Home network. An app that uses port 80 or 443 keeps it.
+
+Kiboto OS: a machine shut out by a fixed address, a bond or a bridge that no longer fits can get its network back from its own screen. Help and repair asks for an administrator's password, lets the router give the machine an address, and brings the old settings back if no router answers.
+
+Kiboto OS: Settings, System, System disk shows how full the disk Kiboto and Debian are on is, and cleans up installed update packages, old system logs and old versions. The page says what really comes free. Files, apps, settings and the versions to go back to are never part of it.
+
+Kiboto OS: once the system disk is 85 % full, that clean-up runs by itself and leaves a note saying what went. It also works on a disk with no room left.
+
 The ••• on a notification silences that alert, only for you: for a day, a week or until you turn it back on (on a phone for an hour too). It covers one app, drive or pool, and if it gets worse you still hear of it. A failing drive, a pool that lost a copy, a strange sign-in and a power cut can be silent for a week at most.
 
 Notification settings list what you silenced, how often it came since, and a button to be told again.
@@ -171,6 +185,8 @@ Notification settings list what you silenced, how often it came since, and a but
 #### Security
 
 Files and folders made in Kiboto on a ZFS pool keep their access rights when the power fails right afterwards: uploads, new folders, imported photos, files copied out of discs and virtual machines, and the folders of apps.
+
+Security hardening from code review.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere

@@ -1111,14 +1111,27 @@ def _package_work_now(whole_machine: bool = True) -> bool:
     return package_work.update_at_work() or (whole_machine and bool(package_work.debian_at_work(host_basics.run)))
 
 
+def _update_busy(detail: str, e: Exception) -> Exception:
+    """409: Kiboto's own files or Debian's packages are being changed. Kiboto's own reason also goes in the
+    reader's language."""
+    from backend.errors import ApiError, said
+    from backend.services import package_work
+
+    text = said(package_work.UPDATE_KEY) if str(e) == package_work.UPDATE_SAID else None
+    return ApiError(409, detail, "conflict", text=text)
+
+
 def nothing_in_the_way(anyway: bool = False, whole_machine: bool = True) -> None:
     """For a restart or shutdown a person asks for, before anything is stopped. Refused while packages are
     being changed (409 package_work): turned off in the middle, the machine may come back without its
     kernel or ZFS, so `anyway` does not help there. Refused while other work runs (409 busy_jobs), unless
     `anyway`. The power schedule, the UPS and the heat guard never ask here: they must turn it off."""
     from backend.errors import ApiError, said
+    from backend.services import package_work
 
     if _package_work_now(whole_machine):
+        if package_work.update_at_work():  # an update, going back or the clean-up of the system disk
+            raise ApiError(409, package_work.UPDATE_SAID, "package_work", text=said(package_work.UPDATE_KEY))
         raise ApiError(
             409,
             "This machine is installing updates or system software. Stopped in the middle, it could come back "
@@ -2074,7 +2087,7 @@ async def _apply_natively(
             "message": "Kiboto is still getting the update ready; it restarts by itself once it is.",
         }
     except native_update.UpdateBusy as e:
-        raise HTTPException(status_code=409, detail=f"The update was not started: {e}") from e
+        raise _update_busy(f"The update was not started: {e}", e) from e
     except native_update.UpdateFailed as e:
         if (asked := release_floor.refused_by_root(e)) is not None:
             return asked
@@ -2503,7 +2516,7 @@ async def post_revert_system_update(
                 raise
             return asked
         except native_update.UpdateBusy as e:
-            raise HTTPException(status_code=409, detail=f"Could not go back: {e}") from e
+            raise _update_busy(f"Could not go back: {e}", e) from e
         except native_update.UpdateFailed as e:
             if (asked := release_floor.refused_by_root(e)) is not None:
                 return asked

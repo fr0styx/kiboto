@@ -193,7 +193,7 @@ def _key(p: Page, x: float, y: float, key: str, words: str = "") -> float:
 
 def page(st: dict[str, Any], w: int, h: int) -> Image.Image:
     """The whole picture. st: title, sub, mood (happy, idle, unsure), light (g, a), bays [words, kind],
-    lead, name, or_address, scan (rows), rows [icon, name, words], boxes, note, keys [key, words]."""
+    lead, name, or_address, then, scan (rows), rows [icon, name, words], boxes, note, keys [key, words]."""
     p = Page(w, h)
     x, y, right = (40, 84, p.w - 40) if p.small else (500, 62, p.w - 64)
     if p.small:
@@ -206,8 +206,11 @@ def page(st: dict[str, Any], w: int, h: int) -> Image.Image:
     while size > 30 and p.width(st["name"], size, 800) > right - x:
         size -= 2
     p.text(x, y + 84, p.fit(st["name"], right - x, size, 800), size, INK, 800)
+    end = x
     if st["or_address"]:
-        p.text(p.text(x, y + 125, "or ", 19, MUTED), y + 125, st["or_address"], 19, INK, 400, True)
+        end = p.text(p.text(x, y + 125, "or ", 19, MUTED), y + 125, st["or_address"], 19, INK, 400, True) + 16
+    if st.get("then"):
+        p.text(end, y + 125, p.fit(st["then"], right - end, 19), 19, MUTED)
     top = y + 163
     wide = p.scan(st["scan"], x, top, 214) if st["scan"] else -28.0
     rows = st["rows"]
@@ -294,7 +297,25 @@ def _passed(p: Page, x: float, y: float, w: float, b: dict[str, Any]) -> float:
     return y + 34 * ((len(b["items"]) + 1) // 2) + 12
 
 
-_BLOCKS = {"row": _row, "card": _card, "address": _address, "passed": _passed}
+def _field(p: Page, x: float, y: float, w: float, b: dict[str, Any]) -> float:
+    """Where a password is typed. A long one shows its end."""
+    p.rect(x, y, w, 60, 14, SIDE, AMBER, 2)
+    if b["shown"]:
+        said = b["shown"]
+        while said and p.width(said, 22, 400, True) > w - 44:
+            said = said[1:]
+        p.text(x + 22, y + 38, said, 22, INK, 400, True)
+    else:
+        for i in range(min(b["dots"], int((w - 40) / 16))):
+            p.rect(x + 22 + 16 * i, y + 25, 10, 10, 5, INK)
+    at = y + 60
+    for line in [part for text in b["lines"] for part in p.wrap(text, w, 17)]:
+        p.text(x, at + 30, line, 17, MUTED)
+        at += 25
+    return at + 24
+
+
+_BLOCKS = {"field": _field, "row": _row, "card": _card, "address": _address, "passed": _passed}
 
 
 def _button(p: Page, right: float, y: float, key: str, words: str) -> None:

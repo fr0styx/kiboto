@@ -23,6 +23,7 @@ SuccessExitStatus=3
 Restart=no
 TimeoutStopSec=5
 Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=DATA_DIR=/var/lib/kiboto
 StandardInput=tty
 StandardOutput=tty
 StandardError=journal
@@ -32,19 +33,25 @@ TTYVHangup=yes
 TTYVTDisallocate=yes
 
 # Root, because it starts Kiboto's services again, but with two of root's rights: to read any file, and to change the
-# network, without which the kernel does not show the firewall's rules. The program hands that second one to
-# a process that can only list them, before it reads a key (help_checks.Wall)
+# network, without which the kernel does not show the firewall's rules. The program leaves that second one to a
+# process of its own before it reads a key; that one also checks the password (backend/services/help_guard.py)
 CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_NET_ADMIN
 AmbientCapabilities=
 NoNewPrivileges=yes
-# writes nothing on any disk; sees no one's files, of Kiboto's settings only the page's port, not its key, and not
-# the sockets of the root service, of Docker and of the virtual machines
+# sees no one's files, of Kiboto's settings only the page's port, the administrators' password checks and the mark
+# of a machine that is Kiboto's own, not its key, and not the sockets of the root service, of Docker and of the virtual machines. It writes, and only with a
+# password, the network's settings, what they were before, and one line in the root service's log; and how often a
+# password was wrong, in memory too, for a disk that takes nothing more
 ProtectSystem=strict
+ReadWritePaths=-/etc/systemd/network -/var/lib/kiboto-door -/var/lib/kiboto/door-audit.log
+RuntimeDirectory=kiboto-help
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 ProtectHome=yes
 PrivateTmp=disconnected
 TemporaryFileSystem=/etc/kiboto:ro
-BindReadOnlyPaths=-/etc/kiboto/kiboto.env
-InaccessiblePaths=-/mnt -/media -/srv -/etc/shadow -/etc/gshadow -/etc/ssh -/var/lib/kiboto/secret.key
+BindReadOnlyPaths=-/etc/kiboto/kiboto.env -/etc/kiboto/admin-verifiers.json -/etc/kiboto/managed
+InaccessiblePaths=-/mnt -/media -/srv -/etc/gshadow -/etc/ssh -/var/lib/kiboto/secret.key
 InaccessiblePaths=-/var/lib/kiboto/secret.key.previous
 InaccessiblePaths=-/run/kiboto-door -/run/docker.sock -/run/kiboto-vms
 DevicePolicy=closed

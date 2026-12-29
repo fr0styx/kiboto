@@ -158,6 +158,7 @@ NEVER = (
     "/api/system/update-watch",
     "/api/system/machine/key",
     "/api/system/machine/boot-environments",
+    "/api/system/disk",
     "/api/system/machine/restored-settings",
     "/api/system/host-set",
     "/api/system/diagnostics-bundle",

@@ -4842,6 +4842,20 @@
     "title": "ButtonConfigRequest",
     "type": "object"
    },
+   "ByItself": {
+    "properties": {
+     "on": {
+      "description": "Clean up by itself once the disk is 85 % full",
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "ByItself",
+    "type": "object"
+   },
    "CalendarFeedModel": {
     "properties": {
      "color": {
@@ -56155,12 +56169,6 @@
    },
    "MyNewsItem": {
     "properties": {
-     "about": {
-      "default": "",
-      "description": "The folder it is about",
-      "title": "About",
-      "type": "string"
-     },
      "details": {
       "$ref": "#/components/schemas/MyNewsDetails"
      },
@@ -56239,22 +56247,13 @@
      "signins": {
       "$ref": "#/components/schemas/MySignins",
       "description": "The person's own sign-ins that need a look and are not marked as theirs"
-     },
-     "silenced": {
-      "additionalProperties": {
-       "$ref": "#/components/schemas/SilenceOut"
-      },
-      "description": "What the person silenced, by an entry's group",
-      "title": "Silenced",
-      "type": "object"
      }
     },
     "required": [
      "items",
      "events_seen",
      "events_read",
-     "signins",
-     "silenced"
+     "signins"
     ],
     "title": "MyNewsOut",
     "type": "object"
@@ -80052,190 +80051,17 @@
     "title": "SheetTabPayload",
     "type": "object"
    },
-   "SilenceIn": {
+   "ShortAddressUpdate": {
     "properties": {
-     "span": {
-      "description": "How long; \"ever\": until it is turned back on",
-      "enum": [
-       "hour",
-       "day",
-       "week",
-       "ever"
-      ],
-      "title": "Span",
-      "type": "string"
-     }
-    },
-    "required": [
-     "span"
-    ],
-    "title": "SilenceIn",
-    "type": "object"
-   },
-   "SilenceListed": {
-    "properties": {
-     "about": {
-      "default": "",
-      "description": "The one it is about (\"Jellyfin\"), where the kind has several",
-      "title": "About",
-      "type": "string"
-     },
-     "at": {
-      "description": "When it was silenced",
-      "title": "At",
-      "type": "number"
-     },
-     "exact": {
-      "default": false,
-      "description": "Only the same alert word for word",
-      "title": "Exact",
-      "type": "boolean"
-     },
-     "group": {
-      "description": "What it is about: an entry's group, signin.device or signin.wrong",
-      "title": "Group",
-      "type": "string"
-     },
-     "rank": {
-      "description": "How serious what was silenced is: 0 news, 1 warning, 2 error, 3 critical",
-      "title": "Rank",
-      "type": "integer"
-     },
-     "since": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "How often it was reported since; none for the person's own sign-ins",
-      "title": "Since"
-     },
-     "text": {
-      "additionalProperties": true,
-      "default": {},
-      "description": "The message key and values of that name",
-      "title": "Text",
-      "type": "object"
-     },
-     "title": {
-      "description": "Its English name (\"\" for the person's own sign-ins)",
-      "title": "Title",
-      "type": "string"
-     },
-     "until": {
-      "description": "Until when; 0: until the person turns it back on",
-      "title": "Until",
-      "type": "number"
-     },
-     "week": {
-      "description": "An alert that can be silent for a week at most",
-      "title": "Week",
+     "on": {
+      "title": "On",
       "type": "boolean"
      }
     },
     "required": [
-     "at",
-     "until",
-     "rank",
-     "week",
-     "title",
-     "group",
-     "since"
+     "on"
     ],
-    "title": "SilenceListed",
-    "type": "object"
-   },
-   "SilenceOut": {
-    "properties": {
-     "about": {
-      "default": "",
-      "description": "The one it is about (\"Jellyfin\"), where the kind has several",
-      "title": "About",
-      "type": "string"
-     },
-     "at": {
-      "description": "When it was silenced",
-      "title": "At",
-      "type": "number"
-     },
-     "exact": {
-      "default": false,
-      "description": "Only the same alert word for word",
-      "title": "Exact",
-      "type": "boolean"
-     },
-     "rank": {
-      "description": "How serious what was silenced is: 0 news, 1 warning, 2 error, 3 critical",
-      "title": "Rank",
-      "type": "integer"
-     },
-     "text": {
-      "additionalProperties": true,
-      "default": {},
-      "description": "The message key and values of that name",
-      "title": "Text",
-      "type": "object"
-     },
-     "title": {
-      "description": "Its English name (\"\" for the person's own sign-ins)",
-      "title": "Title",
-      "type": "string"
-     },
-     "until": {
-      "description": "Until when; 0: until the person turns it back on",
-      "title": "Until",
-      "type": "number"
-     },
-     "week": {
-      "description": "An alert that can be silent for a week at most",
-      "title": "Week",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "at",
-     "until",
-     "rank",
-     "week",
-     "title"
-    ],
-    "title": "SilenceOut",
-    "type": "object"
-   },
-   "SilencedListOut": {
-    "properties": {
-     "items": {
-      "description": "What the person silenced, the newest first",
-      "items": {
-       "$ref": "#/components/schemas/SilenceListed"
-      },
-      "title": "Items",
-      "type": "array"
-     }
-    },
-    "required": [
-     "items"
-    ],
-    "title": "SilencedListOut",
-    "type": "object"
-   },
-   "SilencedOut": {
-    "properties": {
-     "silenced": {
-      "additionalProperties": {
-       "$ref": "#/components/schemas/SilenceOut"
-      },
-      "title": "Silenced",
-      "type": "object"
-     }
-    },
-    "required": [
-     "silenced"
-    ],
-    "title": "SilencedOut",
+    "title": "ShortAddressUpdate",
     "type": "object"
    },
    "SlidesControl": {
@@ -139190,7 +139016,7 @@
   },
   "/api/v1/network/nas-name": {
    "get": {
-    "description": "Whether the NAS answers to <name>.local, the name, the older names that still answer and the\nweb address.",
+    "description": "Whether the NAS answers to <name>.local, the name, the older names that still answer and the\nweb address. `short`, on Kiboto OS: whether that name opens Kiboto without a number behind it, and\nthe apps that use the short address instead.",
     "operationId": "get_nas_name_api_v1_network_nas_name_get",
     "responses": {
      "200": {
@@ -139906,6 +139732,52 @@
     "summary": "Post Remote Access Publish",
     "tags": [
      "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/short-address": {
+   "put": {
+    "description": "Kiboto OS: this machine's name opens Kiboto without a number behind it, on or off, from the home\nnetwork and the tailnet only. An app that uses port 80 or 443 keeps it, and the address with the\nnumber always works. The answer is the one of GET /network/nas-name.",
+    "operationId": "put_short_address_api_v1_network_short_address_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ShortAddressUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Short Address Api V1 Network Short Address Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Short Address",
+    "tags": [
+     "Network"
     ],
     "x-required-scopes": [
      "system:config"
@@ -142849,7 +142721,7 @@
   },
   "/api/v1/notifications/notifications/me/news": {
    "get": {
-    "description": "The person's own news in their bell (notifcv-d): a folder shared with them, files that came in\nthrough their upload link; what they marked read or silenced in the bell, on whichever device; and their own\nsign-ins that need a look, which the bell counts. Only the caller's own: there is no way to name another person.",
+    "description": "The person's own news in their bell (notifcv-d): a folder shared with them, files that came in\nthrough their upload link; what they marked read in the bell, on whichever device; and their own sign-ins\nthat need a look, which the bell counts. Only the caller's own: there is no way to name another person.",
     "operationId": "my_news_list_api_v1_notifications_notifications_me_news_get",
     "responses": {
      "200": {
@@ -142911,134 +142783,6 @@
      }
     },
     "summary": "My News Read",
-    "tags": [
-     "Notifications & Alerts"
-    ]
-   }
-  },
-  "/api/v1/notifications/notifications/me/silenced": {
-   "get": {
-    "description": "What the person silenced in their bell (Settings \u203a For me \u203a Silenced for me). Only the caller's own.",
-    "operationId": "my_silences_api_v1_notifications_notifications_me_silenced_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/SilencedListOut"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "403": {
-      "$ref": "#/components/responses/Forbidden"
-     }
-    },
-    "summary": "My Silences",
-    "tags": [
-     "Notifications & Alerts"
-    ]
-   }
-  },
-  "/api/v1/notifications/notifications/me/silenced/{group}": {
-   "delete": {
-    "description": "Ends one of the person's silences: the alert counts and is sent to them again.",
-    "operationId": "tell_me_again_api_v1_notifications_notifications_me_silenced__group__delete",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "group",
-      "required": true,
-      "schema": {
-       "pattern": "^([0-9a-f]{16}|signin\\.(device|wrong))$",
-       "title": "Group",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/SilencedOut"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "403": {
-      "$ref": "#/components/responses/Forbidden"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
-     "422": {
-      "$ref": "#/components/responses/ValidationFailed"
-     }
-    },
-    "summary": "Tell Me Again",
-    "tags": [
-     "Notifications & Alerts"
-    ]
-   },
-   "put": {
-    "description": "Silences what a card in the person's bell is about, for them alone: not counted, no push, no e-mail;\nit stays in History, and comes through when it gets worse. A failing drive, trouble with a pool, a\nstrange sign-in and a power cut: for a week at most.",
-    "operationId": "silence_mine_api_v1_notifications_notifications_me_silenced__group__put",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "group",
-      "required": true,
-      "schema": {
-       "pattern": "^([0-9a-f]{16}|signin\\.(device|wrong))$",
-       "title": "Group",
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/SilenceIn"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/SilencedOut"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "403": {
-      "$ref": "#/components/responses/Forbidden"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
-     "422": {
-      "$ref": "#/components/responses/ValidationFailed"
-     }
-    },
-    "summary": "Silence Mine",
     "tags": [
      "Notifications & Alerts"
     ]
@@ -163202,6 +162946,109 @@
     "tags": [
      "System Diagnostics"
     ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk": {
+   "get": {
+    "description": "How full the system disk is, what a clean-up would remove now and how much that frees, and what\nthe last one did.",
+    "operationId": "get_system_disk_api_v1_system_disk_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get System Disk Api V1 System Disk Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get System Disk",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk/by-itself": {
+   "put": {
+    "description": "Turns the clean-up that runs by itself on or off.",
+    "operationId": "set_system_disk_by_itself_api_v1_system_disk_by_itself_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ByItself"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set System Disk By Itself Api V1 System Disk By Itself Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set System Disk By Itself",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk/clean": {
+   "post": {
+    "description": "Removes update packages that are installed already, old system logs and old versions. Files, apps,\nsettings and the versions to go back to are never part of it. Confirmed first. `waits` says why\nnothing was removed: an update runs, or the machine was started from a copy of the system.",
+    "operationId": "clean_system_disk_api_v1_system_disk_clean_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Clean System Disk Api V1 System Disk Clean Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Clean System Disk",
     "x-required-scopes": [
      "system:config"
     ]

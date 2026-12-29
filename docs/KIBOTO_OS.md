@@ -182,6 +182,9 @@ is on the machine's own screen and in its SSH greeting until you have chosen you
 address from another computer, enter the code, and choose the administrator's password. Setup then
 helps you make a pool from the other drives; the system disk is never offered.
 
+On a new machine the address needs no number: `kiboto.local` opens Kiboto, and the address bar then
+shows `kiboto.local:8082` ([The address without a number](NETWORK.md#the-address-without-a-number-kiboto-os)).
+
 Write down the recovery key under Settings → Storage → Drive care (`#/settings/storage/care`): with it
 a new system disk can open the encrypted AI chats and search index again, and the encrypted pools
 that unlock by themselves. Without it, a new system disk can't open the AI chats or the search index
@@ -263,7 +266,7 @@ quarter of an hour, because an internet provider changes it now and then.
 
 Turning the firewall on while you are connected from outside the home network is refused unless
 this page is ticked, so you cannot shut yourself out. Kiboto keeps one table of its own
-(`inet kiboto`) and leaves every other rule on the machine alone, Docker's included (but for the
+(`inet kiboto`; the short address has its own small one, `ip kiboto_address`) and leaves every other rule on the machine alone, Docker's included (but for the
 lines for machines below); the page shows the exact rules under **Show the rules**.
 
 Docker sets the machine's forwarding policy (iptables' `FORWARD` chain) to drop, and with it frames
@@ -374,6 +377,15 @@ before it starts the copy. A machine installed on a Debian you set up yourself, 
 disk, has no copies; going back to the version before is under Updates, or `sudo kiboto revert` at
 the console when the page does not open.
 
+## Room on the system disk
+
+**Settings → System → System disk** shows how full the disk Kiboto and Debian are on is, and what a
+clean-up would remove: update packages that are installed already, old system logs, and versions beyond
+the ones kept for going back. The size beside each is what really comes free; what a copy of the system
+still holds is said apart, since that room returns only with the copy. Files, apps and settings are never
+part of it. It removes nothing while an update runs, or while the machine was started from a copy. Once
+the disk is 85 % full it runs by itself (the switch is on the same page) and says in a note what went.
+
 ## The machine's own screen
 
 With a screen connected, a machine installed from the USB image shows where to open Kiboto (with a
@@ -406,25 +418,42 @@ front panel that Kiboto draws on keep the screen they have.
 ### Help and repair
 
 **H** on the machine's own screen, or **Alt+F6** at any time, opens a small menu on the sixth console. It
-works when Kiboto does not run, and it asks for no password.
+works when Kiboto does not run. Looking and restarting need no password, changing the network does.
 
 - **1, The page does not open**, looks at four things: whether Kiboto and its root service run, whether the system
   disk has room and can be written, whether a cable is in and the router answers, and whether the
   firewall lets your own network in. Looking changes nothing. Then it says what is wrong and what you can
   do. When it is Kiboto itself, Enter starts it again: files, apps and virtual machines are left alone, a copy,
   backup or restore that runs at that moment is cut short.
-- **2, Restart the machine**, closes virtual machines and apps and starts everything again. While Kiboto
+- **2, Put the network back to automatic**, is for a fixed address, a bond, a VLAN or a bridge that no longer
+  fits, after a new router for example. It says what goes, asks for a password, and lets the router give the
+  machine an address, which appears on the screen. If no router answers within 90 seconds, the settings from
+  before come back; the machine does that by itself, also after a power cut. Virtual machines on a bridge
+  have no network until the bridge is made again in Kiboto. What was set before stays in
+  `/var/lib/kiboto-door/network-before.json`, which only root can read, so that a bond or a bridge can be made
+  again; the next such change takes its place, and it goes when the menu puts the settings back.
+- **3, Restart the machine**, closes virtual machines and apps and starts everything again. While Kiboto
   answers, it points to R on the first screen, where Kiboto also waits for a copy or a backup.
 
-Nothing is restarted while an update or Debian's packages are being installed. After an update that was cut
-off, Enter lets Kiboto finish it or go back to the version before. For a full disk, or a fixed address that no
-longer fits the router, it shows the lines to type after signing in as root. **Esc** goes back, **T** opens the
+The password is that of an administrator of Kiboto, or root's on this machine; one password allows one change.
+Kiboto's check of the administrators' passwords is one that root keeps, so it works while Kiboto is down. Tab
+shows what you type, and the page names the keyboard's layout. After five wrong passwords within 15 minutes
+it waits. What was typed is gone with Esc, after a minute without a key, and when you go to another console;
+it is never written down. Each change, and each wrong password, is one line in the root service's log
+(`/var/lib/kiboto/door-audit.log`), a change with the name of whose password it was.
+
+Nothing is restarted, and the network not changed, while an update or Debian's packages are being installed. After an update that was cut
+off, Enter lets Kiboto finish it or go back to the version before. For a full disk
+it shows the lines to type after signing in as root. **Esc** goes back, **T** opens the
 login prompt. The menu closes after three minutes without a key, a result after ten. A photo of a result
 shows no names of people, folders or apps; it does show the machine's address at home and Kiboto's version.
 
 The menu is the one part of the screen that runs as root, because it starts Kiboto's services again. It
-opens only from a key at the machine: it listens on no port or socket. Of root's rights it keeps the reading of
-files, and a separate process, which only lists the firewall's rules, the one that needs. If the version of
+opens only from a key at the machine: it listens on no port, and on no socket another program could reach. Of
+root's rights it keeps the reading of files. A second process, which reads no keys, has the right to change the
+network: it lists the firewall's rules, checks the password and makes the change, nothing without the right
+password. The menu can write Kiboto's own network files, its records of the change and of wrong passwords, and
+the line in the log, and nothing else. If the version of
 Kiboto in use cannot even start it, the version before is tried, and after that a page of text says what you can
 do. It comes and goes with the machine's own screen; going back to a version without it, or uninstalling
 Kiboto, gives the sixth console its login prompt back. To do without it,

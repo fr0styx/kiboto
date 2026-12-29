@@ -427,6 +427,23 @@ def test_nothing_is_drawn_over_the_login_prompt(rig):
     assert rig.go()["title"] == "new" and not rig.screen.dark()
 
 
+def test_the_short_address_is_shown_without_a_number(rig, monkeypatch):
+    rig.answer["short"] = True
+    st = rig.go()
+    assert (st["name"], st["or_address"]) == ("kiboto.local", "192.0.2.20")
+    assert st["scan"] == qr.encode("https://192.0.2.20") and st["then"] == "The browser then shows :8082."
+    assert (
+        draw.page({**FIRST, **st}, 1280, 800).tobytes() != draw.page({**FIRST, **st, "then": ""}, 1280, 800).tobytes()
+    )
+    rig.answer["short"] = False  # an app has it now
+    st = rig.go(60)
+    assert st["name"] == "kiboto.local:8082" and st["then"] == ""
+    # before Kiboto answers for the first time, as it looks on the machine
+    rig.screen.last, rig.answer = {}, None
+    monkeypatch.setattr(here, "short_address", lambda: True)
+    assert rig.go(200)["or_address"] == "192.0.2.20"
+
+
 def test_what_kibotos_silence_means(rig):
     rig.answer = None
     assert rig.go()["title"] == "Kiboto is starting."
@@ -523,7 +540,7 @@ def test_no_restart_is_suggested_while_software_is_changed(monkeypatch, tmp_path
     assert main.without_kiboto() == main.UPDATING
     (tmp_path / "apt-daily-upgrade.service").rmdir()
     monkeypatch.setattr(package_work, "update_at_work", lambda: True)
-    assert main.without_kiboto() == main.UPDATING
+    assert main.without_kiboto() == f"Not now: {package_work.UPDATE_SAID}"
 
 
 def test_what_is_logged_names_no_code(rig, capsys):

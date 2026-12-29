@@ -696,6 +696,23 @@ body.phone-shell .upd-held-go { min-height: 44px; width: 100%; justify-content: 
 #network-services-grid .nsv-row-3 .nsv-ic { box-sizing: border-box; width: 34px; height: 34px; padding: 8px; border-radius: 8px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
 #network-services-grid .nsv-row-3 > .sth-switch { margin-top: 4px; }
 #network-services-grid .dlna-warn { border-left-width: 3px; }
+/* the name without a number (Kiboto OS), under the name it belongs to: the board's inset row */
+#network-services-grid .sadr { display: flex; flex-direction: column; gap: 6px; margin-inline-start: 44px; padding-top: 10px; border-top: 1px solid var(--kb-line-10); }
+#network-services-grid .sadr[hidden] { display: none; }
+#network-services-grid #nas-name-card:has(.sadr:not([hidden])) { grid-row: span 2; }
+.sadr .nsv-ic { display: none; }
+.sadr-status { display: flex; align-items: baseline; gap: 6px; }
+.sadr-status > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.sadr-dot { flex: none; }
+.sadr-dot.is-on { background: var(--ok2); }
+.sadr-dot.is-wait { background: var(--kb-text-warn); }
+/* on a phone a row as the one above it, with its own picture */
+body.phone-shell #network-services-grid .sadr { gap: 0; margin-inline-start: 0; }
+body.phone-shell .sadr .nsv-ic { display: block; }
+body.phone-shell .sadr > .nsv-row-3 { padding-bottom: 4px; }
+body.phone-shell .sadr > :not(.nsv-row-3) { margin-inline-start: 44px; }
+body.phone-shell .sadr > .dlna-warn { margin-block: 8px 6px; }
+body.phone-shell .sadr .net-link { padding-block: 12px; margin-block: -12px; }
 /* on a phone a bigger switch with room around it, a finger's width to hit */
 body.phone-shell #network-services-grid .nsv-row-3 > input.sth-switch { width: 48px; height: 28px; border-radius: 14px; margin: 8px 0; }
 body.phone-shell #network-services-grid .nsv-row-3 > input.sth-switch::after { width: 22px; height: 22px; border-radius: 11px; }
@@ -1605,6 +1622,54 @@ body:not(.phone-shell) dialog.drive-guide::backdrop {
 body.phone-shell .hbe-copy > .kb-bundle-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 body.phone-shell .hbe-copy > .kb-bundle-pills > :is([data-hbe-once], [data-hbe-bring]) { grid-column: 1 / -1; }
 body.phone-shell :is(.pp-mode, .pp-now, #hbe-body, .hbe-page .kb-bundle-pills) > button { min-height: 44px; }
+/* System disk (osdisk-1): what is on it, what can go with its size, and what always stays */
+.sdk-disk { gap: 12px; padding: 16px; }
+.sdk-disk .sth-muted { margin-top: 2px; }
+.sdk-pill { flex: none; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--sdk-tone) 18%, transparent); color: var(--sdk-tone); font-size: var(--kb-fs-xs); font-weight: 700; --sdk-tone: var(--kb-text-warn); }
+.sdk-pill[data-verdict="ok"] { --sdk-tone: var(--kb-text-ok); }
+.sdk-pill:is([data-verdict="now"], [data-verdict="soon"]) { --sdk-tone: var(--kb-text-crit); }
+.sdk-bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; background: var(--kb-line-10); overflow: hidden; }
+.sdk-used { background: var(--kb-text-accent); }
+.sdk-disk[data-tone="crit"] .sdk-used { background: var(--kb-text-crit); }
+.sdk-goes { background: var(--kb-text-warn); }
+.sdk-bar > .sdk-goes { min-width: 6px; }
+.sdk-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text); }
+.sdk-legend > span { display: inline-flex; align-items: center; gap: 7px; }
+.sdk-legend i { width: 10px; height: 10px; box-sizing: border-box; border-radius: 3px; }
+.sdk-legend i:not([class]) { border: 1px solid var(--kb-text-muted); }
+.sdk-legend > strong { margin-inline-start: auto; color: var(--kb-text-strong); }
+.sdk-disk[data-tone="crit"] .sdk-legend > strong { color: var(--kb-text-crit); }
+.sdk-head { display: flex; flex-direction: column; gap: 2px; padding: 16px 16px 12px; }
+.sdk-rows { margin: 0; padding: 0; list-style: none; }
+.sdk-rows > li, .sdk-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; padding: 12px 16px; border-top: 1px solid var(--kb-line-8); }
+.sdk-rows > li > span:first-child, .sdk-foot > span, .sdk-said > span, .sdk-news > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sdk-rows strong, .sdk-foot strong, .sdk-news strong { color: var(--kb-text-strong); font-size: var(--kb-fs-sm); }
+.sdk-size { flex: none; color: var(--kb-text-strong); font-weight: 700; }
+.sdk-rows > .sdk-said { justify-content: flex-start; }
+label.sdk-foot { cursor: pointer; }
+.sdk-foot > button { flex: none; }
+.sdk-foot > [data-tone="warn"] { color: var(--kb-text-warn); }
+.sdk-check { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--kb-text-ok); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sdk-stays { display: flex; flex-direction: column; gap: 9px; margin: 0; padding: 0; list-style: none; font-size: var(--kb-fs-sm); }
+.sdk-stays > li { display: flex; align-items: flex-start; gap: 9px; }
+.sdk-news { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--sdk-tone) 55%, transparent); border-radius: var(--kb-radius); background: color-mix(in srgb, var(--sdk-tone) 10%, transparent); font-size: var(--kb-fs-xs); --sdk-tone: var(--kb-text-ok); }
+.sdk-news[data-tone="crit"] { --sdk-tone: var(--kb-text-crit); }
+.sdk-news[data-tone="crit"] > .sdk-check { stroke: var(--sdk-tone); }
+.sdk-page .sth-link { text-decoration: none; }
+.sdk-go { flex: none; color: var(--kb-text-muted); font-size: 18px; }
+.sdk-ask { display: flex; flex-direction: column; gap: 10px; }
+.sdk-ask > p { margin: 0; }
+.sdk-ask .sdk-rows > li { padding-inline: 0; }
+.sdk-ask .sdk-rows > li:first-child { border-top: 0; }
+/* on a phone the news comes first, and the button takes the width */
+/* one column (a narrow window, a phone): "almost full" is the first thing said, not the last */
+@container mgmtpane (max-width: 760px) { .sdk-page > .sth-col { display: contents; } .sdk-page .sdk-news { order: -1; } }
+@media (max-width: 1024px) { .sdk-page > .sth-col { display: contents; } .sdk-page .sdk-news { order: -1; } }
+body.phone-shell .sdk-foot:has(> button) { flex-direction: column; align-items: stretch; }
+body.phone-shell .sdk-foot > button { min-height: 44px; justify-content: center; }
+body.phone-shell .sdk-foot > input.sth-switch { width: 48px; height: 28px; border-radius: 14px; }
+body.phone-shell .sdk-foot > input.sth-switch::after { width: 22px; height: 22px; border-radius: 11px; }
+body.phone-shell .sdk-foot > input.sth-switch:checked::after { transform: translateX(20px); }
 /* Graphics: NVIDIA's own driver (mkt-m) */
 .hwo-gpu { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-shade-25); }
 .hwo-gpu > .pw-sec-title, .hwo-gpu p { margin: 0; }

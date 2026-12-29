@@ -26,6 +26,9 @@ ExecStartPre=-/usr/bin/timeout -k 10 180 /opt/kiboto/current/venv/bin/python -I 
 # Kiboto's web process as the user kiboto (ADR 0006 step 9), on by default: done here, before the
 # door and Kiboto start, while nothing writes the data folder; never stops the door ("-")
 ExecStartPre=-/opt/kiboto/current/venv/bin/python -m backend.services.web_user default
+# A trial of network settings that a power cut ended (hardware/net/managed.py) is put back here too, with a key
+# made up for this one run: the root service does it as well, but does not start when secret.key cannot be read
+ExecStartPre=-/bin/sh -c '[ ! -e /var/lib/kiboto-door/network_trial.json ] || SECRET_KEY=$$(cat /proc/sys/kernel/random/uuid) exec /opt/kiboto/current/venv/bin/python -m backend.hardware.net.managed settle'
 # the first hand-over goes through the whole data folder
 TimeoutStartSec=1800
 ExecStart=/opt/kiboto/current/venv/bin/python -m backend.services.host_door

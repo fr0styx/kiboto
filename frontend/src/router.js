@@ -59,6 +59,8 @@ export const ROUTES = {
   settings: () => window.openManagementSection?.('mgmt-sec-system-group'),
   machine: () => window.openManagementSection?.('mgmt-pane-machine'),
   tasks: () => window.openManagementSection?.('settings/system/tasks'), // the main administrator's own scripts
+  // Kiboto OS's own disk and its clean-up: where the note about it leads
+  'machine/disk': () => window.openManagementSection?.('settings/system/disk'),
   time: () => lazy('time'),
   alerts: () => window.openManagementSection?.('mgmt-pane-notifications'),
   // the copy button and the card slots: where an entry about a card copy leads (SET-13)

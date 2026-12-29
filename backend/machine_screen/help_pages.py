@@ -16,8 +16,11 @@ Page = dict[str, Any]
 BACK = [["Esc", "Back"]]
 LINE = ["T", "Command line; Alt+F6 comes back here"]
 AGAIN = ["Enter", "Look again"]
+PUT_BACK = ["Enter", "Put it back"]
 MAKE_ROOM = ["apt clean", "journalctl --vacuum-size=200M"]
+AUTOMATIC = "Put the network back to automatic"
 WHY, WRONG = "Why the page does not open", "What is wrong on this machine"
+CHANGING = "Kiboto is changing its own files"  # an update, going back or the clean-up of the system disk
 OFTEN = 3  # systemd started the root service again this often (help_checks.STOPS)
 
 
@@ -43,7 +46,7 @@ class Facts:
     address: str = ""
     router: str = ""
     network: str = ""
-    fixed_file: str = ""  # the one network file a fixed address stands in, where moving it away is enough
+    network_set: bool = False  # something is set by hand here that the network can do without
     wall: str = "open"  # off, closed, unknown
     port: int = 8082
     scheme: str = "https"
@@ -59,6 +62,11 @@ def row(kind: str, name: str, said: str = "", key: str = "") -> Page:
 
 def card(head: str, *lines: str, typed: list[str] | None = None) -> Page:
     return {"is": "card", "head": head, "lines": list(lines), "typed": typed or []}
+
+
+def field(dots: int, said: str, shown: str = "") -> Page:
+    """Where a password is typed: how many letters, or the letters themselves while Tab shows them."""
+    return {"is": "field", "dots": dots, "shown": shown, "lines": [said]}
 
 
 def _page(head: str, blocks: list[Page], foot: Page, **side: Any) -> Page:
@@ -79,9 +87,7 @@ def _room(f: Facts) -> str:
 def kiboto_row(f: Facts) -> Page:
     if f.busy and f.kiboto != "answers":
         if f.busy == "update":
-            return row(
-                "now", "An update is being installed", "Kiboto’s page is away while it runs, and comes back by itself."
-            )
+            return row("now", CHANGING, "Its page may be away until that has finished.")
         return row("now", "Debian is installing packages", "Kiboto’s page may be away until that has finished.")
     if f.kiboto == "answers":
         fail = "The page opens, but changes to the machine fail."
@@ -175,6 +181,7 @@ def _short(r: Page, f: Facts) -> str:
 def menu(chosen: int = 0) -> Page:
     lines = [
         ("The page does not open", "Looks for the reason and says what to do"),
+        (AUTOMATIC, "Undoes a fixed address, bonds and VLANs"),
         ("Restart the machine", "Everyone loses the connection for a few minutes"),
     ]
     return _page(
@@ -240,11 +247,10 @@ def _advice(f: Facts) -> tuple[Page, Page, str]:
     """What to do about the first fault that stands in the way of the others: (card, foot, what Enter does)."""
     plain = {"left": BACK, "button": AGAIN}
     if f.busy and f.kiboto != "answers":
-        what = "the update" if f.busy == "update" else "that"
         return (
             card(
                 "Please wait, and leave the machine on",
-                f"Nothing can be restarted from here until {what} has finished.",
+                "Nothing can be restarted from here until that has finished.",
             ),
             plain,
             "look",
@@ -279,13 +285,9 @@ def _advice(f: Facts) -> tuple[Page, Page, str]:
     if f.kiboto != "answers":
         said = f"Your files, apps and virtual machines are left alone. A copy, backup or restore running now is cut short. {_minutes(f.kiboto)}"
         return card("Restart Kiboto?", said), {"left": BACK, "button": ["Enter", "Restart Kiboto"]}, "restart"
-    if f.net == "silent" and f.fixed_file:
-        said = "Is the router on, and the cable in? A fixed address set here may not fit a new router. To let the router choose the address, press T, sign in as root and type:"
-        return (
-            card("What you can do", said, typed=[f"mv {f.fixed_file} /root/", "networkctl reload"]),
-            {"left": [*BACK, LINE], "enter": "look"},
-            "look",
-        )
+    if f.net in ("silent", "no_address") and f.network_set:
+        said = "Is the router on, and the cable in? If so, the settings made here may not fit it. The router can give this machine an address instead, and it appears on this screen. Asks for an administrator’s password."
+        return card(f"{AUTOMATIC}?", said), {"left": BACK, "button": PUT_BACK}, "network"
     if f.net != "ok" and f.net != "no_router":
         said = {
             "no_cable": "Plug the cable in at both ends, and check that the router or switch is on. A small light beside the socket then comes on. After that, look again.",
@@ -456,26 +458,31 @@ def restart_there() -> Page:
     )
 
 
-def not_now(f: Facts) -> Page:
-    what = "An update is being installed" if f.busy == "update" else "Debian is installing packages"
+def not_now(f: Facts, network: bool = False) -> Page:
+    what = CHANGING if f.busy == "update" else "Debian is installing packages"
     return _page(
         "Not now",
         [
             row("now", what),
             card(
-                "Please wait, and leave the machine on", "Nothing can be restarted from here until that has finished."
+                "Please wait, and leave the machine on",
+                f"{'The network can’t be changed' if network else 'Nothing can be restarted'} from here until that has finished.",
             ),
         ],
         {"left": BACK, "button": AGAIN},
-        title="Nothing was restarted.",
+        title="Nothing was changed." if network else "Nothing was restarted.",
     )
 
 
 def going(ok: bool = True, late: bool = False) -> Page:
-    if ok:
+    hold = "If nothing happens for ten minutes, hold the power button until the machine is off, then turn it on. What is being written at that moment can be lost."
+    if ok:  # with a system disk that no longer answers the machine never gets there by itself
         return _page(
             "Restarting the machine",
-            [row("now", "Closing virtual machines and apps", "Then everything starts again.")],
+            [
+                row("now", "Closing virtual machines and apps", "Then everything starts again."),
+                card("If the screen stays dark", hold),
+            ],
             {},
             title="One moment.",
             sub="The screen goes dark in between.",
@@ -483,9 +490,7 @@ def going(ok: bool = True, late: bool = False) -> Page:
         )
     said = ["Press Ctrl+Alt+Del: the machine then closes everything and starts again."]
     if late:
-        said.append(
-            "If nothing happens for ten minutes, hold the power button until the machine is off, then turn it on. What is being written at that moment can be lost."
-        )
+        said.append(hold)
     return _page(
         "The restart did not begin",
         [card("What you can do", *said)],
@@ -493,6 +498,168 @@ def going(ok: bool = True, late: bool = False) -> Page:
         mood="unsure",
         title="The machine still runs." if late else "Nothing was restarted.",
         sub="It was asked to restart two minutes ago." if late else "",
+    )
+
+
+# --- a password, and the network back to automatic -----------------------------------------------
+def _untouched(mood: str = "idle") -> Page:
+    return {"mood": mood, "title": "Nothing has happened yet.", "sub": "Esc goes back and changes nothing."}
+
+
+def password(
+    button: str, dots: int, keyboard: str, shown: str = "", wrong: int | None = None, busy: bool = False
+) -> Page:
+    """`wrong`: the last one was not right, and so many tries are left. No name is asked for, and none is shown."""
+    layout = f"{keyboard} keyboard. " if keyboard else ""
+    key = "Tab hides it again." if shown else "Tab shows what you type."
+    blocks = [field(dots, "Checking it." if busy else f"{layout}{key}", shown)]
+    if wrong is not None:
+        left = f"{words.count(wrong)} {'try' if wrong == 1 else 'tries'} left"
+        said = f"{left[0].upper()}{left[1:]}. Look at what you type with Tab: the keyboard may have another layout."
+        blocks.insert(0, row("warn", "That password is not right", said))
+    return _page(
+        "Type a password",
+        blocks,
+        {} if busy else {"left": BACK, "button": ["Enter", button]},
+        **({"title": "One moment."} if busy else _untouched("idle" if wrong is None else "unsure")),
+        under="An administrator’s password for Kiboto, or the password of root on this machine.",
+    )
+
+
+def wait_for_password(secs: float) -> Page:
+    minutes = max(1, -(-int(secs) // 60))
+    return _page(
+        "Too many wrong passwords",
+        [
+            row("warn", f"The next try is in {words.count(minutes)} minute{'s' if minutes > 1 else ''}"),
+            card("Until then", "Looking for the reason and restarting need no password."),
+        ],
+        {"right": BACK},
+        **{**_untouched("unsure"), "sub": ""},
+    )
+
+
+def _count(n: int, one: str, more: str) -> str:
+    return one if n == 1 else f"{words.count(n)} {more}"
+
+
+def _gone(plan: Page) -> str:
+    """What the reset takes away, as one sentence (hardware/net/automatic.py says what there is)."""
+    said = {
+        "addresses": lambda n: _count(n, f"the fixed address {plan.get('address') or ''}".strip(), "fixed addresses"),
+        "bonds": lambda n: _count(n, "the bond", "bonds"),
+        "vlans": lambda n: _count(n, "the VLAN", "VLANs"),
+        "bridges": lambda n: _count(n, "the bridge for virtual machines", "bridges for virtual machines"),
+        "routes": lambda n: _count(n, "a further route", "further routes"),
+        "dns": lambda _n: "the DNS servers",
+        "sizes": lambda _n: "the packet size",
+        "v6": lambda _n: "the IPv6 setting",
+    }
+    parts = [say(plan[key]) for key, say in said.items() if plan.get(key)]
+    text = ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1] if parts else "nothing"
+    return f"{text[0].upper()}{text[1:]}."
+
+
+def ask_network(plan: Page) -> Page:
+    lines = [_gone(plan)]
+    if plan.get("bridges"):
+        lines.append("Virtual machines on the bridge have no network until it is made again in Kiboto.")
+    return _page(
+        f"{AUTOMATIC}?",
+        [
+            card("What goes", *lines),
+            card(
+                "What comes",
+                "The router gives this machine an address, and it appears on this screen.",
+                "If no router answers within 90 seconds, the settings from before come back by themselves.",
+            ),
+        ],
+        {"left": BACK, "button": PUT_BACK},
+        **_untouched(),
+        under="Everyone loses the connection for a moment.",
+    )
+
+
+def no_network(why: str, address: str = "") -> Page:
+    """Why there is nothing to put back; nothing was changed. `why` as hardware/net/automatic.py says it."""
+    is_now = f"This machine is {address}." if address else "The router has given this machine no address yet."
+    head, name, said = {
+        "automatic": ("The network is automatic already", "Nothing is set by hand here", is_now),
+        "other": (
+            "Not from here",
+            "Another program runs this machine’s network",
+            "Kiboto leaves its settings alone. Change them in that program.",
+        ),
+        "no_cable": (
+            "First a network cable",
+            "No network cable",
+            "Without one no router can give an address. Plug it in at both ends, then try again.",
+        ),
+        "trial": (
+            "Not now",
+            "A change to the network is being tried",
+            "It is kept or undone within five minutes. Try again after that.",
+        ),
+        "unknown": ("Not now", "The network settings could not be read", "Look at the system disk with 1 in the menu."),
+    }[why]
+    kind = {"automatic": "ok", "trial": "now"}.get(why, "warn")
+    return _page(
+        head,
+        [row(kind, name, said)],
+        {"right": BACK},
+        mood="look" if kind != "warn" else "unsure",
+        title="Nothing was changed.",
+        sub="The page still does not open? Press Esc, then 1." if why == "automatic" else "",
+    )
+
+
+def network_at_work(secs: float, address: str = "") -> Page:
+    asked = row("now", "Waiting for the router", f"{int(secs)} seconds so far")
+    if address:
+        asked = row("now", "Seeing whether the router answers", f"This machine is {address} now.")
+    return _page(
+        "Putting the network back",
+        [row("ok", "The settings made here are set aside"), asked],
+        {},
+        title="One moment.",
+        sub="This page changes by itself.",
+        under="This takes up to 90 seconds.",
+    )
+
+
+def network_done(f: Facts, now: float) -> Page:
+    said = "What still uses the old address needs this one: bookmarks, shared folders, a rule in the router."
+    return _page(
+        "The network is automatic",
+        [address(f), card("Was the address another one before?", said)],
+        {"right": BACK},
+        mood="happy",
+        light="g",
+        title="It worked.",
+        sub="The router gave this machine its address.",
+        stamp=stamp(f, now),
+        under="On your phone or computer, open",
+    )
+
+
+def network_undone(f: Facts, now: float, began: bool = True) -> Page:
+    """Without a router that answers, or when it could not be begun: everything is as before."""
+    if began:
+        name = "No router answered"
+        said = "Is the router on? Is the cable in one of its sockets for home devices? Then try again."
+        head = "The settings from before are back"
+    else:
+        name = "The settings could not be changed"
+        said = "Look for the reason with 1 in the menu: the system disk may be full or failing. If the connection is gone, it comes back within two minutes."
+        head = "The network is as it was"
+    return _page(
+        head,
+        [row("warn", name), card("What you can do", said)],
+        {"right": BACK},
+        mood="unsure",
+        title="It did not work.",
+        sub="Nothing was changed for good.",
+        stamp=stamp(f, now),
     )
 
 
@@ -528,6 +695,8 @@ def as_text(st: Page, now: float, wide: int = 80) -> str:
             out += [pad + line for line in _wrap(b["words"], room - len(pad))] if b["words"] else []
         elif b["is"] == "address":
             out += ["", f"    {b['name']}", *([f"    or {b['or']}"] if b["or"] else [])]
+        elif b["is"] == "field":
+            out += ["", f"    > {(b['shown'] or '*' * b['dots'])[8 - room :]}_", "", *(f"    {t}" for t in b["lines"])]
         elif b["is"] == "passed":
             out += ["", *(f"[ok]  {t}" for t in b["items"])]
         else:

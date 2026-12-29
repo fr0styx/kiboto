@@ -264,6 +264,11 @@ const ACTIONS = {
     'Delete this copy of the system ({target})? You can no longer start from it; the space it holds on to comes free.',
     true,
   ],
+  'system.disk_clean': [
+    'Clean up',
+    'Remove installed update packages, old system logs and old versions from the system disk? They do not come back. Files, apps, settings and the versions to go back to stay.',
+    false,
+  ],
   'system.boot_promote': [
     'Make permanent',
     'Make this copy of the system ({target}) the main system at the next start? The accounts, what each may open and the settings go back to how they were then, and everyone signs in again.',
