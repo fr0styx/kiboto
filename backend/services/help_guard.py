@@ -108,11 +108,9 @@ def _roots(password: str) -> bool:
 def _roots_copy() -> dict[str, Any]:
     """Root's own copy of the administrators as it is now. This unit sees that one file, and a save puts a new file in
     its place: a menu that is open would keep the old one, and take a password that was changed since."""
-    try:
+    with contextlib.suppress(OSError):  # it was made after the menu was opened, or there is none
         if os.stat(VERIFIERS).st_nlink:
             return checks.noted(VERIFIERS)
-    except OSError:
-        pass  # it was made after the menu was opened, or there is none
     try:
         code, out, _ = _outside(["/bin/cat", VERIFIERS], b"", 20)
         found = json.loads(out) if code == 0 else {}
