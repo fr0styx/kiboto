@@ -236,7 +236,7 @@ jobs:
       matrix:
         file: [install, install-fast]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60 # the wait for the file, up to 15 minutes, and an install
     permissions:
       contents: read
       packages: read
@@ -253,8 +253,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # What the file must be is read from SHA256SUMS, once its signature is found to be this release's own
+      # (as scripts/public_iso_check.py does). It also says whether there is an image-based install image: the
+      # release job uploads that one last, after it started this run, so a listed file may still be on its way.
       - name: Download the install image
         id: image
+        timeout-minutes: 25
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.pick.outputs.tag }}
@@ -262,15 +269,30 @@ jobs:
         run: |
           set -euo pipefail
           name="kiboto-$TAG-$FILE.iso"
-          assets=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
-          if ! grep -qxF "$name" <<< "$assets"; then
-            if [ "$FILE" = install ]; then echo "::error::$TAG has no install image ($name)"; exit 1; fi
-            echo "- $TAG has no image-based install image ($name): nothing to try" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           dir=$RUNNER_TEMP/published
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p "$name" -p SHA256SUMS
-          (cd "$dir" && grep -E "^[0-9a-f]{64} [ *]$name\$" SHA256SUMS | sha256sum -c -)
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p SHA256SUMS -p SHA256SUMS.sigstore.json
+          cosign verify-blob "$dir/SHA256SUMS" --bundle "$dir/SHA256SUMS.sigstore.json" \
+            --certificate-identity "https://github.com/fr0styx/kiboto/.github/workflows/ci.yml@refs/tags/$TAG" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          awk -v name="$name" '$NF == name || $NF == "*" name' "$dir/SHA256SUMS" > "$dir/wanted"
+          case $(wc -l < "$dir/wanted" | tr -d ' ') in
+            1) ;;
+            0)
+              if [ "$FILE" = install ]; then echo "::error::$TAG lists no install image ($name)"; exit 1; fi
+              echo "- $TAG has no image-based install image ($name): nothing to try" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0 ;;
+            *) echo "::error::$TAG lists $name more than once"; exit 1 ;;
+          esac
+          tries=1
+          if [ "$FILE" = install-fast ]; then tries=46; fi  # 15 minutes: the upload may take 10
+          for try in $(seq "$tries"); do
+            there=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[] | select(.state == "uploaded") | .name') || there=""
+            if grep -qxF "$name" <<< "$there"; then break; fi
+            if [ "$try" = "$tries" ]; then echo "::error::$name is in the SHA256SUMS of $TAG, but not on the release"; exit 1; fi
+            sleep 20
+          done
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p "$name"
+          (cd "$dir" && sha256sum -c --strict wanted)
           echo "path=$dir/$name" >> "$GITHUB_OUTPUT"
 
       - name: Install Kiboto OS from it

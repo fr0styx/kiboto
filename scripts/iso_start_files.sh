@@ -34,6 +34,10 @@ take /boot/grub/grub.cfg "$out/image/grub.cfg"
 line() { awk -v e="'$entry'" -v w="$1" 'index($0, "menuentry ") && index($0, e) { on = 1 } on && $1 == w { $1 = ""; sub(/^ /, ""); print; exit }' "$out/image/grub.cfg"; }
 start=$(line linux) archives=$(line initrd)
 [ -n "$start" ] && [ -n "$archives" ] || die "the start menu has no entry $entry"
+# names out of the image go into commands here: a file's path and nothing else (a space between archives)
+plain() { case $2 in *[!A-Za-z0-9._/"$1"-]*) die "a path in the start menu is not a plain one: $2" ;; esac; }
+plain "" "${start%% *}"
+plain " " "$archives"
 take "${start%% *}" "$out/vmlinuz"
 
 : > "$out/initrd"
@@ -45,6 +49,7 @@ done
 args=${start#* }
 own=$(printf '%s\n' "$args" | tr ' ' '\n' | sed -n 's/^preseed\/file=//p')
 case $own in /cdrom/kiboto/*.cfg) ;; *) die "the entry's answers are not where they were: ${own:-none named}" ;; esac
+plain "" "$own"
 take "${own#/cdrom}" "$out/packaging/image/preseed.cfg"
 take /kiboto/install.sh "$out/packaging/install.sh"
 if [ -n "$(xorriso -indev "$iso" -find /live/filesystem.squashfs 2>/dev/null)" ]; then echo image; else echo usual; fi > "$out/kind"

@@ -126,6 +126,26 @@ def test_an_image_without_a_part_is_said_to_be_so(published, gone):
     assert out.returncode == 1 and gone in out.stderr
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "    linux    /install.amd/vmlinuz;id theirs",
+        "    linux    /install.amd/$(id) theirs",
+        "    initrd   /install.amd/gtk/initrd.gz /kiboto/*.gz",
+        "    initrd   /install.amd/gtk/initrd.gz|id",
+        "    linux    /install.amd/vmlinuz preseed/file=/cdrom/kiboto/a|e.cfg quiet",
+    ],
+)
+def test_a_path_in_the_start_menu_that_is_not_a_plain_one_is_refused(published, line):
+    tmp_path, env = published
+    kind = line.split()[0]
+    menu = "\n".join(line if x.split()[:1] == [kind] else x for x in MENU.splitlines())
+    (tmp_path / "image/boot/grub/grub.cfg").write_text(menu)
+    out = _start(tmp_path, env)
+    assert out.returncode == 1 and "is not a plain one" in out.stderr, out.stderr
+    assert not (tmp_path / "start/args").exists()
+
+
 def test_a_published_image_is_never_mixed_with_one_built_here(tmp_path):
     (tmp_path / "k.iso").write_text("x")
     base = {k: v for k, v in os.environ.items() if not k.startswith("KB_ISO_")} | {
@@ -167,25 +187,50 @@ def test_both_published_files_are_installed_and_the_promotion_does_not_wait_yet(
     assert 'iso_install_check.sh "$IMAGE@$DIGEST"' in install["run"]
 
 
-def _download(tmp_path: Path, file: str, assets: str, good: bool = True):
+INSTALL, FAST = "kiboto-v9.9.9-install.iso", "kiboto-v9.9.9-install-fast.iso"
+OURS = "https://github.com/fr0styx/kiboto/.github/workflows/ci.yml@refs/tags/v9.9.9"
+
+
+def _download(tmp_path: Path, name: str, listed=(INSTALL, FAST), there=(INSTALL, FAST), **how):
+    """The step run with stand-ins. `listed`: what SHA256SUMS names; `there`: what is on the release;
+    `after`: the look at which that is so; `signer`: who signed; `sum`: the listed checksum."""
+    tmp_path.mkdir(exist_ok=True)
     step = next(s for s in _jobs()["verify-published"]["steps"] if s.get("id") == "image")
     tools = tmp_path / "bin"
     tools.mkdir()
-    name = f"kiboto-v9.9.9-{file}.iso"
-    digest = hashlib.sha256(b"image\n").hexdigest() if good else "0" * 64
+    digest = how.get("sum", hashlib.sha256(b"image\n").hexdigest())
+    sums = "".join(f"{digest}  {n}\n" for n in listed) + f"{'1' * 64}  {INSTALL}.old\n"
+    (tmp_path / "sums").write_text(sums)
+    log = tmp_path / "log"
     _tool(
         tools,
         "gh",
-        f"""if [ "$2" = view ]; then printf '%s\\n' {assets}; exit 0; fi
-while [ "$1" != -D ]; do shift; done; mkdir -p "$2"; cd "$2"; echo image > "{name}"
-printf '%s  %s\\n' {digest} {name} {"1" * 64} kiboto-v9.9.9-install.iso.old > SHA256SUMS""",
+        f"""echo "gh $*" >> "{log}"
+if [ "$2" = view ]; then
+  case "$*" in *'select(.state == "uploaded")'*) ;; *) exit 9 ;; esac
+  [ "$(grep -c "^gh release view" "{log}")" -lt {how.get("after", 1)} ] || printf '%s\\n' {" ".join(there)}; exit 0
+fi
+while [ "$1" != -D ]; do shift; done; mkdir -p "$2"; cd "$2"; shift 2
+while [ $# -gt 0 ]; do case $2 in
+  SHA256SUMS) cp "{tmp_path}/sums" SHA256SUMS ;;
+  SHA256SUMS.sigstore.json) echo "{how.get("signer", OURS)}" > "$2" ;;
+  *) echo image > "$2" ;;
+esac; shift 2; done""",
     )
+    _tool(
+        tools,
+        "cosign",
+        f'''echo "cosign $*" >> "{log}"
+[ "$1 $3 $5 $7 $8" = "verify-blob --bundle --certificate-identity --certificate-oidc-issuer https://token.actions.githubusercontent.com" ] || exit 9
+[ "${{2##*/}}" = SHA256SUMS ] && [ "$(cat "$4")" = "$6" ]''',
+    )
+    _tool(tools, "sleep", f'echo "sleep $1" >> "{log}"')
     if not Path("/usr/bin/sha256sum").exists():  # a Mac
         _tool(tools, "sha256sum", 'exec shasum -a 256 "$@"')
     env = os.environ | {
         "PATH": f"{tools}:{os.environ['PATH']}",
         "TAG": "v9.9.9",
-        "FILE": file,
+        "FILE": name.removeprefix("kiboto-v9.9.9-").removesuffix(".iso"),
         "GITHUB_REPOSITORY": "o/r",
         "RUNNER_TEMP": str(tmp_path),
         "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
@@ -193,24 +238,56 @@ printf '%s  %s\\n' {digest} {name} {"1" * 64} kiboto-v9.9.9-install.iso.old > SH
     }
     done = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True)
     out = (tmp_path / "output").read_text() if (tmp_path / "output").exists() else ""
-    return done.returncode, out, done.stdout
+    return done.returncode, out, done.stdout, log.read_text()
 
 
-@pytest.mark.parametrize("file", ["install", "install-fast"])
-def test_the_file_is_taken_only_with_its_checksum(tmp_path, file):
-    both = "kiboto-v9.9.9-install.iso kiboto-v9.9.9-install-fast.iso"
-    (tmp_path / "a").mkdir()
-    code, out, _ = _download(tmp_path / "a", file, both)
-    assert code == 0 and out == f"path={tmp_path}/a/published/kiboto-v9.9.9-{file}.iso\n"
-    (tmp_path / "b").mkdir()
-    code, out, _ = _download(tmp_path / "b", file, both, good=False)
+@pytest.mark.parametrize("name", [INSTALL, FAST])
+def test_the_file_is_taken_only_with_its_checksum(tmp_path, name):
+    code, out, said, _ = _download(tmp_path / "a", name)
+    assert code == 0 and out == f"path={tmp_path}/a/published/{name}\n", said
+    code, out, _, _ = _download(tmp_path / "b", name, sum="0" * 64)
     assert code != 0 and out == ""
 
 
+@pytest.mark.parametrize("signer", [OURS.replace("v9.9.9", "v9.9.8"), OURS.replace("fr0styx", "somebody"), "nobody"])
+def test_the_checksums_count_only_with_this_releases_signature(tmp_path, signer):
+    code, out, _, log = _download(tmp_path, INSTALL, signer=signer)
+    # and nothing more is asked for before that
+    assert code != 0 and out == "" and "-install.iso" not in log and "release view" not in log
+
+
+def test_a_listed_image_that_is_still_on_its_way_is_waited_for(tmp_path):
+    code, out, _, log = _download(tmp_path / "a", FAST, after=4)
+    assert code == 0 and out.endswith(f"{FAST}\n") and log.count("sleep 20") == 3
+    # as long as the release job may take for the upload, and some more
+    code, out, said, log = _download(tmp_path / "b", FAST, there=(INSTALL,))
+    assert code == 1 and out == "" and "::error::" in said and "not on the release" in said
+    limits = {
+        s.get("id"): s.get("timeout-minutes")
+        for s in yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"][
+            "create-release"
+        ]["steps"]
+    }
+    waited = log.count("sleep 20") * 20 / 60
+    step = next(s for s in _jobs()["verify-published"]["steps"] if s.get("id") == "image")
+    assert limits["fast_upload"] + 5 <= waited < step["timeout-minutes"] - 5
+
+
 def test_a_release_without_the_second_image_is_no_failure_and_without_the_first_is(tmp_path):
-    for folder in ("a", "b"):
-        (tmp_path / folder).mkdir()
-    code, out, said = _download(tmp_path / "a", "install-fast", "kiboto-v9.9.9-install.iso")
-    assert code == 0 and out == "" and "nothing to try" in said
-    code, out, said = _download(tmp_path / "b", "install", "install.sh")
+    code, out, said, log = _download(tmp_path / "a", FAST, listed=(INSTALL,), there=(INSTALL,))
+    assert code == 0 and out == "" and "nothing to try" in said and "sleep" not in log
+    code, out, said, _ = _download(tmp_path / "b", INSTALL, listed=())
     assert code == 1 and out == "" and "::error::" in said
+    # the release job has looked for this one before it starts the promotion: no wait
+    code, out, said, log = _download(tmp_path / "c", INSTALL, there=())
+    assert code == 1 and out == "" and "::error::" in said and "sleep" not in log
+    code, out, said, _ = _download(tmp_path / "d", FAST, listed=(FAST, FAST))
+    assert code == 1 and out == "" and "more than once" in said
+
+
+def test_the_job_has_cosign_before_it_downloads():
+    steps = _jobs()["verify-published"]["steps"]
+    names = [s.get("name") for s in steps]
+    cosign = steps[names.index("Install cosign")]
+    assert names.index("Install cosign") < names.index("Download the install image")
+    assert cosign["uses"] in [s.get("uses") for s in _jobs()["promote"]["steps"]]  # the one already in use
