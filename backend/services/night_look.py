@@ -112,6 +112,28 @@ def asks_passphrase(source: str = "", root_fs: str = "") -> bool:
     return bool(locked)
 
 
+def _tpm_opens() -> bool:
+    """Whether the TPM is meant to open every disk the start would else ask for (crypttab)."""
+    rows = [line.split() + ["", "", ""] for line in _read(CRYPTTAB).splitlines()]
+    asked = [
+        r[3]
+        for r in rows
+        if r[1]
+        and not r[0].startswith("#")
+        and "noauto" not in r[3].split(",")
+        and not r[2].startswith("/dev/")
+        and not _opens_alone(r[2])
+    ]
+    return bool(asked) and all("tpm2-device=" in options for options in asked)
+
+
+def passphrase() -> Reason | None:
+    """The reason when this machine asks at its start. "tpm": a disk it opens itself, so it only may."""
+    if not asks_passphrase():
+        return None
+    return {"code": "passphrase", "tpm": True} if _tpm_opens() else {"code": "passphrase"}
+
+
 # --- pools and folders ----------------------------------------------------------------------------
 
 
@@ -153,7 +175,7 @@ def _the_start_is_spoken_for() -> Reason | None:
         return {"code": "zfs"}  # a restart into the new kernel comes up without pools, or does not start it
     if secure_boot.status() == "waiting":
         return {"code": "secure_boot"}
-    return {"code": "passphrase"} if asks_passphrase() else None
+    return passphrase()
 
 
 def never() -> Reason | None:

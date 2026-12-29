@@ -1649,8 +1649,9 @@ describe('security-app', () => {
   it('offers the restart at 03:00 beside it, and says so once it is planned', async () => {
     const s = sampleSummary();
     s.overview.updates = { ...s.overview.updates, restart_needed: true, restart_packages: ['linux-image-amd64'] };
+    let phase = 'offer';
     apiGet.mockImplementation(async (url) =>
-      url === '/api/system/night-restart' ? { needed: true, phase: 'offer', tonight: true } : s
+      url === '/api/system/night-restart' ? { needed: true, phase, tonight: true } : s
     );
     apiPost.mockResolvedValue({ needed: true, phase: 'planned', tonight: true });
     restartHere = async () => ({ machines: 0 });
@@ -1677,6 +1678,10 @@ describe('security-app', () => {
       const buttons = [...left.querySelectorAll('.sechub-need-acts button')];
       expect(buttons.map((b) => b.textContent.trim())).toEqual(['Open Updates', 'Restart now']);
       expect(document.activeElement).toBe(buttons[0]);
+      phase = 'called_off'; // in the bell or in Updates, while Security is open
+      document.dispatchEvent(new CustomEvent('kiboto:night-restart'));
+      await vi.waitFor(() => expect(night()).not.toBeNull());
+      expect(win.querySelector('.sechub-needs').textContent).not.toContain(said);
     } finally {
       restartHere = async () => null;
       mockUser = { role_id: 'admin', scopes: ['system:config'] };

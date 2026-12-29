@@ -268,7 +268,7 @@ async function restartTonight() {
   try {
     _night = await api.post('/api/system/night-restart', { tonight: true });
     showToast(nightText(), 'success');
-    document.dispatchEvent(new CustomEvent('kiboto:night-restart')); // Updates may be open behind this
+    document.dispatchEvent(new CustomEvent('kiboto:night-restart', { detail: WIN_ID })); // Updates may be open behind this
   } catch (e) {
     showToast(e instanceof Error ? e.message : String(e), 'error');
     return;
@@ -281,6 +281,11 @@ async function restartTonight() {
   );
   mine?.querySelector('button')?.focus();
 }
+
+// planned or called off in the bell or in Updates while Security is open
+document.addEventListener('kiboto:night-restart', (e) => {
+  if (/** @type {CustomEvent} */ (e).detail !== WIN_ID && isOpen()) void lookAtRestart();
+});
 
 async function lookAtRestart() {
   if (!_data?.overview?.updates?.restart_needed) return;

@@ -190,6 +190,8 @@ def _go(planned: dict[str, Any], start_vm: StartVm | None) -> str:
     night = planned["night"]
     try:
         machines = night_machines.running()
+        if not night_state.change_plan(night, free=False):  # called off during this look: they stay on
+            return "called off"
         night_state.change(stopped={**machines, "run": RUN, "boot": boot_id(), "at": _now().timestamp()})
         left = night_machines.shut_down(machines)
     except night_look.CANNOT_LOOK as e:
@@ -430,7 +432,8 @@ def view() -> dict[str, Any]:
     now, st = _now(), night_state.state()
     needs = restart_needs()
     out: dict[str, Any] = {"needed": needs is not None, "what": needs or [], "auto": st["auto"]}
-    out["auto_never"], out["unseen"] = _asks(), _unseen()
+    asks = _asks()
+    out["auto_never"], out["tpm"], out["unseen"] = bool(asks), bool(asks and asks.get("tpm")), _unseen()
     if needs is None:
         return out
     planned = st["plan"]
@@ -460,12 +463,12 @@ def view() -> dict[str, Any]:
     }
 
 
-def _asks() -> bool:
+def _asks() -> Reason | None:
     """This machine asks for a passphrase at every start: the setting cannot be used here at all."""
     try:
-        return night_look.asks_passphrase()
+        return night_look.passphrase()
     except night_look.CANNOT_LOOK:
-        return False
+        return None
 
 
 def _unseen() -> bool:

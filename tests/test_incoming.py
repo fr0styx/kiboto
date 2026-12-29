@@ -1,7 +1,9 @@
-"""Whether another device sends files now (a restart at night waits for it): counted on every port, never touched."""
+"""Whether another device sends files now (a restart at night waits for it): counted on three ports, never touched."""
+
+import asyncio
 
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
 
 from backend import incoming
@@ -12,7 +14,6 @@ def clock(monkeypatch):
     now = {"at": 1000.0}
     monkeypatch.setattr(incoming, "_clock", lambda: now["at"])
     monkeypatch.setattr(incoming, "_open", {})
-    monkeypatch.setattr(incoming, "_files", set())
     monkeypatch.setitem(incoming._last, "file", -incoming.QUIET_SECS)
     return now
 
@@ -28,6 +29,8 @@ def client(clock):
         seen.append(incoming.at_work())
         if request.query_params.get("break"):
             raise RuntimeError("gone")
+        if request.query_params.get("say"):
+            return Response(status_code=int(request.query_params["say"]))
         return len(body)
 
     app.add_middleware(incoming.Incoming)
@@ -56,7 +59,52 @@ def test_a_long_change_counts_until_it_ends_also_when_it_fails(client):
     assert client.seen == ["change"] and incoming.at_work() == ""
 
 
-def test_every_port_kiboto_answers_itself_counts(monkeypatch):
+@pytest.mark.parametrize("code", [401, 403, 429])
+def test_a_refused_file_is_over_at_once(client, code):
+    """A program with an old password that tries every minute must not hold back every night."""
+    client.post(f"/x?say={code}", content=b"a" * 70_000)
+    assert client.seen == ["file"] and incoming.at_work() == ""
+    client.post("/x?say=507", content=b"a" * 70_000)  # refused for another reason: it may go on elsewhere
+    assert incoming.at_work() == "file"
+
+
+@pytest.mark.parametrize(("size", "kind"), [(b"5000000", "file"), (b"200", "change")])
+def test_a_sender_that_disappears_counts_for_five_minutes(clock, size, kind):
+    """A phone out of reach: no end of the connection ever arrives. Once something comes again it counts again."""
+
+    async def night():
+        pieces: asyncio.Queue = asyncio.Queue()
+        seen = []
+
+        async def app(_scope, receive, _send):
+            while (await receive()).get("more_body"):
+                pass
+            await receive()  # as every handler does: it waits for the sender to hang up, and works meanwhile
+
+        scope = {"type": "http", "method": "PUT", "headers": [(b"content-length", size)]}
+        task = asyncio.create_task(incoming.Incoming(app)(scope, pieces.get, None))
+
+        async def later(secs, **piece):
+            if piece:
+                pieces.put_nowait({"type": "http.request", "body": b"a", **piece})
+            for _ in range(5):
+                await asyncio.sleep(0)
+            clock["at"] += secs
+            seen.append(incoming.at_work())
+
+        await later(incoming.SILENT_SECS - 1, more_body=True)
+        await later(1)
+        await later(100, more_body=True)
+        await later(5000, more_body=False)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return seen
+
+    assert asyncio.run(night()) == [kind, "", kind, kind]
+    assert not incoming._open
+
+
+def test_the_three_ports_count(monkeypatch):
     import uvicorn
 
     from backend import main

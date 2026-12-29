@@ -155,7 +155,7 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
   const canMove = Boolean(st.move?.length) && !st.running && !st.security?.from_copy;
   mount.innerHTML = html`<div class="fw-head">
       <div>
-        <h3 class="account-h" id="hset-title">${t('hset.title', 'Kernel, ZFS and Docker')}</h3>
+        <h3 class="account-h" id="hset-title" tabindex="-1">${t('hset.title', 'Kernel, ZFS and Docker')}</h3>
         <p class="fw-status" id="hset-status" aria-live="polite">${hostSetStatus(st)}</p>
       </div>
     </div>
@@ -165,7 +165,7 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
     </ul>
     ${
       st.security
-        ? html`<div class="kb-row mw-between hset-security">
+        ? html`<div class="upd-daily">
             <label class="upd-daily-name" for="hset-security">${t('hset.security_switch', "Install Debian's security fixes by themselves")}</label>
             <input type="checkbox" class="sth-switch" role="switch" id="hset-security" ${st.security.on ? 'checked' : ''} />
           </div>`

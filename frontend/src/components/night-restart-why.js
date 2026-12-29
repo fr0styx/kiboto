@@ -23,6 +23,11 @@ export function neverText(why) {
   const name = why?.name || '';
   switch (why?.code) {
     case 'passphrase':
+      if (why.tpm)
+        return t(
+          'nrs.may_passphrase',
+          'This machine may ask for a passphrase when it starts, so it can’t restart by itself at night.'
+        );
       return t(
         'nrs.no_passphrase',
         'This machine asks for its passphrase when it starts, so it can’t restart by itself at night.'

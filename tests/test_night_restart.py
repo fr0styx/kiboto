@@ -89,7 +89,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(night_restart, "restart_needs", lambda: b.needs)
     monkeypatch.setattr(night_look, "never", lambda: b.never)
     monkeypatch.setattr(night_look, "work", lambda: b.work)
-    monkeypatch.setattr(night_look, "asks_passphrase", lambda: False)
+    monkeypatch.setattr(night_look, "passphrase", lambda: None)
     machines = night_restart.night_machines
     monkeypatch.setattr(machines, "running", b.running)
     monkeypatch.setattr(machines, "shut_down", b.shut_down)
@@ -290,10 +290,27 @@ def test_work_that_starts_between_the_two_looks_is_seen(box):
     assert set(box.run_until(3, 30)) == {"waiting"} and box.asked == []
 
 
-def test_called_off_while_the_machines_shut_down(box):
+def test_called_off_during_the_second_look_leaves_the_machines_alone(box, monkeypatch):
+    night_restart.plan("sam")
+    looks = []
+
+    def work():
+        looks.append(1)
+        if len(looks) == 2:
+            night_restart.call_off("sam")
+
+    monkeypatch.setattr(night_look, "work", work)
+    assert box.run_until(6) == ["free", "called off"]
+    assert box.asked == [] and box.started == [] and box.restarts == 0
+
+
+def test_called_off_while_the_machines_shut_down(box, monkeypatch):
     night_restart.plan("sam")
     box.during = lambda: night_restart.call_off("sam")
+    after = []
+    monkeypatch.setattr(night_look, "work", lambda: after.append(1) if box.asked else None)
     assert box.run_until(6) == ["free", "called off"]
+    assert after == []  # it is over: nothing is looked at any more, the machines start at once
     assert box.restarts == 0 and sorted(box.started) == ["notes", "print", "v1", "v2"] and box.told == []
 
 
@@ -709,6 +726,15 @@ def test_an_alert_names_no_packages_and_the_two_kinds_stay_apart(box, monkeypatc
 
 
 URL = "/api/system/night-restart"
+
+
+def test_the_page_says_whether_the_start_asks_or_only_may(box, monkeypatch):
+    seen = night_restart.view()
+    assert (seen["auto_never"], seen["tpm"]) == (False, False)
+    for tpm in (False, True):
+        monkeypatch.setattr(night_look, "passphrase", lambda t=tpm: {"code": "passphrase", "tpm": t})
+        seen = night_restart.view()
+        assert (seen["auto_never"], seen["tpm"]) == (True, tpm)
 
 
 def test_the_page_plans_and_calls_off(box, client, auth_headers):

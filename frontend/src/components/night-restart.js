@@ -61,10 +61,13 @@ function machinesLine(v) {
 
 /** What it cannot wait for, where files can come in that way. */
 const unseenText = (v) =>
-  v.unseen ? t('nrs.unseen', 'Kiboto can’t see copies that other computers make over NFS, SFTP or iSCSI.') : '';
+  v.unseen
+    ? t('nrs.unseen', 'Copies that other computers make over NFS, SFTP or iSCSI are cut off: Kiboto can’t see them.')
+    : '';
 
-const colon = () => (getLanguage() === 'zh' ? '：' : ':');
-const away = () => t('nrs.away', 'Files and apps are away for a few minutes.');
+/** French has a space before it, one that never begins a line. */
+const colon = () => ({ zh: '：', fr: '\u00a0:' })[getLanguage()] || ':';
+const away = () => t('nrs.away', 'During the restart, files and apps are away for a few minutes.');
 
 const TONIGHT = { act: 'tonight', icon: 'moon', main: true };
 const NOW = { act: 'now', icon: 'refresh-cw', label: () => t('hset.restart_now', 'Restart now') };
@@ -162,7 +165,8 @@ export function cardOf(v) {
         title: v.last_night
           ? t('nrs.last_title', 'Did not restart last night')
           : t('nrs.t_needed', 'Restart to finish'),
-        text: [v.last_night ? lastNightText(v.last_night) : '', heldText(v), waits(v), away()],
+        // after a night it did not come to, why not matters more than what waits
+        text: [v.last_night ? lastNightText(v.last_night) : waits(v), heldText(v), away()],
         acts: [tonight(v), NOW],
         note: machinesNote(v),
       };
@@ -208,7 +212,9 @@ function rowHtml(v) {
         <label class="upd-daily-name" for="nrs-auto">${t('nrs.auto', 'Restart when an update needs it')}</label>
         <span class="ab-xs-muted" id="nrs-auto-note">${sentences(
           v.auto_never
-            ? t('nrs.auto_cannot', 'Not on this machine: it asks for its passphrase when it starts.')
+            ? v.tpm
+              ? t('nrs.auto_may', 'Not on this machine: it may ask for a passphrase when it starts.')
+              : t('nrs.auto_cannot', 'Not on this machine: it asks for its passphrase when it starts.')
             : t(
                 'nrs.auto_note',
                 'At 03:00, and the bell says so beforehand. It waits for backups, copies and drive checks, and shuts virtual and light machines down first.'
@@ -224,7 +230,9 @@ function rowHtml(v) {
 /** @type {{ card: HTMLElement | null, row: HTMLElement | null, st: any } | null} the page as it is open now */
 let _open = null;
 // planned or called off somewhere else, the bell or Security: an open page says it too
-document.addEventListener('kiboto:night-restart', () => {
+const CHANGED = 'kiboto:night-restart';
+document.addEventListener(CHANGED, (e) => {
+  if (/** @type {CustomEvent} */ (e).detail === PATH) return; // chosen here, and drawn already
   if (_open?.card?.isConnected) void renderNightRestart(_open, _open.st);
 });
 
@@ -252,6 +260,7 @@ export async function renderNightRestart({ card, row }, st, shown = null) {
     control.disabled = true;
     try {
       await draw(await ask());
+      document.dispatchEvent(new CustomEvent(CHANGED, { detail: PATH })); // Security may be open beside this
       return true;
     } catch (e) {
       const which = control.id ? `#${control.id}` : `[data-nrs="${control.dataset.nrs}"]`;
@@ -274,8 +283,11 @@ export async function renderNightRestart({ card, row }, st, shown = null) {
     const sw = /** @type {HTMLInputElement | null} */ (row.querySelector('#nrs-auto'));
     sw?.addEventListener('change', async () => {
       const on = sw.checked;
-      if (await send(row, sw, () => api.put(PATH, { auto: on }))) row.querySelector('input')?.focus();
-      else sw.checked = !on; // where the state could not be read again
+      if (await send(row, sw, () => api.put(PATH, { auto: on }))) {
+        // off where it cannot be turned on: the switch takes no focus any more
+        const to = row.querySelector('input:not(:disabled)') || document.getElementById('hset-title');
+        /** @type {HTMLElement | null} */ (to)?.focus();
+      } else sw.checked = !on; // where the state could not be read again
     });
   }
   if (!card) return v;

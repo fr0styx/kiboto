@@ -47,7 +47,7 @@ describe('Restart to finish', () => {
     expect(card().hidden).toBe(false);
     expect(words()).toContain('A new Linux kernel is waiting');
     expect(words()).toContain('2 virtual machines shut down first');
-    expect(words()).toContain('Files and apps are away for a few minutes.');
+    expect(words()).toContain('During the restart, files and apps are away for a few minutes.');
     expect(labels()).toEqual(['Tonight at 03:00', 'Restart now']);
     expect(card().querySelector('.is-primary').textContent).toContain('Tonight');
     expect((await axe.run(document.body)).violations.map((x) => x.id)).not.toContain('button-name');
@@ -66,7 +66,7 @@ describe('Restart to finish', () => {
     expect(words()).toMatch(/Tuesday/);
     expect(words()).toMatch(/29/);
     expect(words()).toContain('waits for it until 05:00');
-    expect(words()).toContain('Files and apps are away for a few minutes.');
+    expect(words()).toContain('During the restart, files and apps are away for a few minutes.');
     expect(card().classList.contains('is-planned')).toBe(true);
     expect(document.activeElement.id).toBe('nrs-title'); // the pressed button is gone
     press('off');
@@ -157,6 +157,27 @@ describe('Restart to finish', () => {
   });
 });
 
+describe('beside it', () => {
+  it('Security hears of a choice made here, and this page is not drawn a second time', async () => {
+    const heard = vi.fn();
+    document.addEventListener('kiboto:night-restart', heard);
+    api.get.mockResolvedValue(OFFER);
+    api.post.mockResolvedValue({ ...OFFER, phase: 'planned', by: 'person' });
+    await draw();
+    const asked = api.get.mock.calls.length;
+    press('tonight');
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    expect(document.activeElement.id).toBe('nrs-title');
+    api.post.mockRejectedValue(new Error('No answer'));
+    api.get.mockResolvedValue({ ...OFFER, phase: 'planned', by: 'person' });
+    press('off');
+    await vi.waitFor(() => expect(card().querySelector('[role="alert"]').textContent).toBe('No answer'));
+    expect(heard).toHaveBeenCalledTimes(1); // nothing changed
+    expect(api.get.mock.calls.length).toBe(asked + 1); // only the look after the refusal
+    document.removeEventListener('kiboto:night-restart', heard);
+  });
+});
+
 describe('what the card says', () => {
   const text = (v) =>
     cardOf({ ...OFFER, ...v })
@@ -184,6 +205,8 @@ describe('what the card says', () => {
     expect(text(failed)).toContain('“media” did not shut down within 2 minutes');
     expect(text({ ...itself, ...failed })).toContain('Did not restart last night: The virtual machine “media”');
     expect(text(failed)).not.toContain('for a week');
+    expect(text(failed)).not.toContain('is waiting'); // “Restart needed” stands beside it
+    expect(text(failed)).toContain('During the restart, files and apps are away');
     expect(text({ ...failed, held_off: true })).toContain('does not try again by itself for a week');
     expect(text({ unseen: true, phase: 'planned' })).toContain('over NFS, SFTP or iSCSI');
   });
@@ -263,6 +286,19 @@ describe('Restart when an update needs it', () => {
     expect(row().textContent).toContain('Not on this machine'); // on or off, the note says what holds here
   });
 
+  it('switched off there, the focus goes to the heading: the switch takes none any more', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<h3 id="hset-title" tabindex="-1">Kernel, ZFS and Docker</h3>');
+    const never = { ...OFFER, auto_never: true, phase: 'never', why: { code: 'passphrase', tpm: true }, tpm: true };
+    api.get.mockResolvedValue({ ...never, auto: true });
+    api.put.mockResolvedValue({ ...never, auto: false });
+    await draw();
+    sw().click();
+    await vi.waitFor(() => expect(document.activeElement.id).toBe('hset-title'));
+    expect(sw().disabled).toBe(true);
+    expect(row().textContent).toContain('it may ask for a passphrase'); // the TPM opens that disk
+    expect(words()).toContain('This machine may ask for a passphrase');
+  });
+
   it('says once what it cannot see: on the planned card, else beside the setting', async () => {
     const times = () => document.body.textContent.split('over NFS, SFTP or iSCSI').length - 1;
     api.get.mockResolvedValue({ ...OFFER, unseen: true });
@@ -292,5 +328,6 @@ describe('in other languages', () => {
     const text = card().querySelector('.nrs-text').textContent;
     expect(text.startsWith(begins), text).toBe(true);
     if (lang === 'zh') expect(text).not.toMatch(/。 /);
+    if (lang === 'fr') expect(text).toContain('la nuit dernière\u00a0: ');
   });
 });

@@ -89,6 +89,28 @@ def test_what_crypttab_proves(disk, line, asks):
     assert night_look.asks_passphrase(root, "btrfs") is asks
 
 
+@pytest.mark.parametrize(
+    ("lines", "says"),
+    [
+        ("a UUID=1 none luks,tpm2-device=auto", {"code": "passphrase", "tpm": True}),
+        ("a UUID=1 - tpm2-device=auto\nswap /dev/sda3 /dev/urandom swap\nold UUID=2 none noauto", {"tpm": True}),
+        ("a UUID=1 none luks,tpm2-device=auto\nb UUID=2 none luks", {"tpm": None}),  # the other one does ask
+        ("a UUID=1 none luks,tpm2-device=auto\nb UUID=2 /root/b.key luks", {"tpm": None}),
+        ("a UUID=1 none luks", {"code": "passphrase", "tpm": None}),
+        ("", {"tpm": None}),
+    ],
+)
+def test_a_disk_the_tpm_opens_only_may_ask(disk, monkeypatch, lines, says):
+    from backend.services import boot_environments
+
+    disk("sda2")
+    root = disk("dm-0", "CRYPT-LUKS2-0123-a", "a", ["sda2"])
+    monkeypatch.setattr(boot_environments, "detect_root_layout", lambda: {"root_source": root, "root_fs": "btrfs"})
+    (disk.tmp / "crypttab").write_text(lines + "\n")
+    why = night_look.passphrase()
+    assert {key: why.get(key) for key in says} == says
+
+
 def test_a_crypttab_that_cannot_be_read_is_no_empty_one(disk, monkeypatch):
     disk("sda2")
     assert night_look.asks_passphrase("/dev/sda2", "ext4") is False  # there is none
@@ -124,7 +146,7 @@ def able(monkeypatch, tmp_path):
     layout = {"root_source": "/dev/sda2", "root_fs": "btrfs"}
     pools: list = []
     monkeypatch.setattr(boot_environments, "detect_root_layout", lambda: layout)
-    monkeypatch.setattr(night_look, "asks_passphrase", lambda: False)
+    monkeypatch.setattr(night_look, "passphrase", lambda: None)
     monkeypatch.setattr(host_power, "can", lambda action: {"ok": True})
     monkeypatch.setattr(boot_environments, "running_from_copy", lambda: False)
     monkeypatch.setattr(boot_environments, "noted_once", lambda data_dir: "")
@@ -151,7 +173,7 @@ def test_what_the_next_start_is_spoken_for(able, monkeypatch, tmp_path):
         (boot_environments, "noted_promote", lambda data_dir: "a-copy", "copy_next"),
         (host_set, "last_result", lambda: {"result": "zfs_missing", "at": 2000.0}, "zfs"),
         (secure_boot, "status", lambda: "waiting", "secure_boot"),
-        (night_look, "asks_passphrase", lambda: True, "passphrase"),
+        (night_look, "passphrase", lambda: {"code": "passphrase"}, "passphrase"),
     ]
     for module, name, stand_in, code in cases:
         with monkeypatch.context() as m:
@@ -413,3 +435,32 @@ def test_a_pool_that_does_not_answer_counts_as_work_at_night_only(quiet, monkeyp
     monkeypatch.setitem(jobs.SOURCES, "storage", (jobs_more._storage_checks, None))
     assert night_look.work() == (None if reads else {"code": "unread"})
     assert jobs_more._storage_checks() == []  # the job list says what it always said
+
+
+def test_a_btrfs_pool_that_does_not_answer_counts_as_work_too(quiet, monkeypatch):
+    from backend.hardware import pal_storage
+    from backend.hardware.pal import pool_registry
+    from backend.services import jobs_more
+
+    class Adapter:
+        answers = True
+
+        def get_platform_type(self):
+            return "x"
+
+        def is_storage_busy(self):
+            return False
+
+        def scrub_result_of(self, name):
+            if not self.answers:
+                raise RuntimeError(f"{name} does not answer")
+            return {"state": "none"}
+
+    monkeypatch.setattr(pal_storage, "get_storage_platform", Adapter)
+    monkeypatch.setattr(pool_registry, "load", lambda: [{"name": "media", "fs_type": "btrfs"}])
+    monkeypatch.setattr(jobs_more, "_balance_job", lambda _row: None)
+    monkeypatch.setattr(jobs_more, "_POOL_CHECKS", {"at": 0.0, "jobs": []})
+    monkeypatch.setitem(jobs.SOURCES, "storage", (jobs_more._storage_checks, None))
+    assert night_look.work() is None
+    jobs_more._POOL_CHECKS["at"], Adapter.answers = 0.0, False
+    assert night_look.work() == {"code": "unread"}

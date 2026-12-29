@@ -123,8 +123,14 @@ def test_an_app_that_is_changed_and_looked_after(idle, held):
 
 
 def test_another_computer_installed_from_here_and_a_long_change(idle, monkeypatch):
-    monkeypatch.setattr(netboot, "state", lambda: {"jobs": [{"state": "ended"}, {"state": "started"}]})
+    monkeypatch.setattr(
+        netboot, "state", lambda: {"jobs": [{"state": "ended"}, {"state": "started", "started_at": time.time()}]}
+    )
     assert _title() == "Work in the background"
+    # it never said it had finished, and Kiboto has started again since: nothing clears that note
+    old = {"state": "started", "started_at": time.time() - netboot.TOKEN_SECS}
+    monkeypatch.setattr(netboot, "state", lambda: {"jobs": [old]})
+    assert night_own_work.look() is None
     monkeypatch.setattr(netboot, "state", lambda: {"jobs": [{"state": "armed"}]})
     assert night_own_work.look() is None
     monkeypatch.setattr(incoming, "at_work", lambda: "change")
@@ -176,6 +182,8 @@ def proc(idle):
         ("zfs", "zfs\0receive\0-u\0tank/copy\0"),  # another machine's replication into this one
         ("btrfs", "btrfs\0receive\0--\0/mnt/tank\0"),
         ("borg", "borg\0serve\0"),
+        ("restic", "restic\0-r\0/mnt/tank/r\0backup\0/srv/mount\0"),
+        ("borg", "python3\0/usr/bin/borg\0create\0/mnt/tank/r::a\0mount\0"),
         ("rsync", "rsync\0--server\0-logDtpre\0.\0/mnt/tank\0"),
         ("cp", "cp\0-a\0a\0b\0"),
     ],
@@ -184,6 +192,20 @@ def test_a_copy_another_program_makes(proc, name, line):
     proc("99/comm", f"{name}\n")
     proc("99/cmdline", line)
     assert _title() == "Copy from another device"
+
+
+@pytest.mark.parametrize(
+    ("name", "line"),
+    [
+        ("rsync", ""),  # ended, and never asked how by what started it
+        ("borg", "python3\0/usr/bin/borg\0mount\0/mnt/tank/r\0/mnt/look\0"),
+        ("restic", "restic\0-r\0/mnt/tank/r\0mount\0/mnt/look\0"),
+    ],
+)
+def test_what_has_ended_or_is_only_open_to_look_into_is_no_copy(proc, name, line):
+    proc("99/comm", f"{name}\n")
+    proc("99/cmdline", line)
+    assert night_own_work.look() is None
 
 
 def test_a_raid_the_kernel_builds_again_or_checks(proc):

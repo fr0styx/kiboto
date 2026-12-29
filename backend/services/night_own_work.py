@@ -34,6 +34,8 @@ THREADS = frozenset(
     }
 )
 COPIES = frozenset({"borg", "cp", "dd", "mv", "restic", "rsync", "scp"})
+# what borg and restic are told to do; the first of these in the line is meant, a folder may have such a name too
+BACKUP_WORDS = frozenset({"backup", "check", "copy", "create", "extract", "mount", "prune", "restore", "serve"})
 STREAMS = frozenset({"btrfs", "zfs"})  # these only while they send or receive
 
 
@@ -117,9 +119,13 @@ def _app() -> Reason | None:
 
 
 def _netboot() -> bool:
-    """Another computer is being installed from here."""
+    """Another computer is being installed from here. One that never said it had finished stays "started"
+    until somebody opens that page: it counts while it may still fetch files."""
     part = _part("netboot")
-    return bool(part) and any(j.get("state") == "started" for j in part.state()["jobs"])
+    begun = (
+        [float(j.get("started_at") or 0) for j in part.state()["jobs"] if j.get("state") == "started"] if part else []
+    )
+    return bool(begun) and time.time() < max(begun) + part.TOKEN_SECS
 
 
 def _in_the_background() -> Reason | None:
@@ -189,14 +195,17 @@ def _programs() -> Iterator[tuple[str, list[str]]]:
         return
     for pid in pids:
         name = _read(pid, "comm").strip()
-        if name in COPIES or name in STREAMS:
-            yield name, _read(pid, "cmdline").split("\0")
+        # without a command line it has ended, and whoever started it has not asked how
+        if (name in COPIES or name in STREAMS) and (line := _read(pid, "cmdline")):
+            yield name, line.split("\0")
 
 
 def _copies() -> Reason | None:
     """A copy made by a program: another machine's replication or backup into this one, an app's, a person's."""
     for name, line in _programs():
         waits = "--daemon" in line  # rsync's server, which runs all day
+        if name in ("borg", "restic"):  # a backup opened to look into it, for as long as that takes
+            waits = next((word for word in line if word in BACKUP_WORDS), "") == "mount"
         streams = any(word in ("send", "receive", "recv") for word in line[1:3])
         if (name in COPIES and not waits) or (name in STREAMS and streams):
             return _job("Copy from another device", "jobs.t.incoming")
