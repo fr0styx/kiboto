@@ -436,7 +436,7 @@ def test_deleting_a_copy_asks_first(client, auth_headers, monkeypatch):
 def _release(
     prefix,
     name,
-    code='def _root_for_older():\n    pass\n# "back-latest" "recovery_pending"\n',
+    code='def _root_for_older():\n    pass\n# "back-latest" "recovery_pending" "KIBOTO_BACK_TO"\n',
     venv=True,
     snap="take_snapshot(a, protect=protect)\nsignin_carry.make()\n",
 ):
