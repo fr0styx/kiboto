@@ -128,6 +128,12 @@ Minimising or closing the window on top makes the next window the one on top, an
 
 The notification panel stays inside the browser window when you make the window smaller.
 
+The number on the bell and on the phone counts your own sign-ins that need a look from the start, and lets go of one you dealt with on another device.
+
+In a narrow window with the Dock at the left or the top, the Dock no longer covers the top of the notification panel.
+
+On a phone, the buttons on a notification no longer run over each other in German, Spanish and French, and a phone held sideways shows more of the notifications.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

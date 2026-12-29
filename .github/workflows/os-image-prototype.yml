@@ -83,7 +83,7 @@ jobs:
             copies) set -- KB_ISO_COPIES=1 ;;
             offline) set -- KB_ISO_OFFLINE=1 ;;
             luks-offline) set -- KB_ISO_DISK=luks KB_ISO_UEFI=1 KB_ISO_OFFLINE=1 ;;
-            tamper) set -- KB_ISO_TAMPER=1 ;;
+            tamper) set -- KB_ISO_TAMPER=all ;;
             *) echo "no such install: $INSTALL"; exit 1 ;;
           esac
           check() { env KB_ISO_MAIN=1 KB_ISO_BUNDLE="$RUNNER_TEMP/kiboto-native-amd64.tar.zst" "$@" sh scripts/iso_install_check.sh "$REF" | tee -a "$GITHUB_STEP_SUMMARY"; }
