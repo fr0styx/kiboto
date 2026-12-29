@@ -661,6 +661,7 @@ def test_a_picture_that_fails_is_a_failure_to_systemd(program):
     assert program.run(lambda n: None) == 3 and program.said == []
 
 
+@pytest.mark.single_thread
 def test_the_picture_is_drawn_by_a_child(machine, short, monkeypatch, capfd):
     fb = short / "fb"
     fb.write_bytes(b"")

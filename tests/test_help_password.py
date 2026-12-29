@@ -199,6 +199,7 @@ def test_a_password_is_never_written_down(places, capfd):
 
 
 # --- between the two halves ----------------------------------------------------------------------
+@pytest.mark.single_thread
 def test_the_two_halves(places):
     limits = []
     one = guard.Guard(lambda p: ALEX if p == RIGHT else None, Made(), write=lambda *_line: None)
@@ -213,6 +214,7 @@ def test_the_two_halves(places):
     assert line.ask("network", 5, RIGHT) is None and line.read() == (127, "")
 
 
+@pytest.mark.single_thread
 def test_what_it_starts_does_not_get_the_line(places):
     """The pair of sockets has no name, and it closes in every program either half starts."""
 
@@ -247,6 +249,7 @@ def test_what_was_typed_is_gone_after_the_answer(monkeypatch):
     assert held == [None, None, None]
 
 
+@pytest.mark.single_thread
 def test_a_late_answer_is_not_taken_for_the_next():
     class Slow:
         def answer(self, asked):
@@ -727,6 +730,7 @@ def test_a_held_enter_does_not_send_twice(at_field):
     assert at_field.asked.count(("network", "x")) == 1 and ("network", "y") not in at_field.asked
 
 
+@pytest.mark.single_thread
 def test_a_drawing_that_fails_does_not_say_what_was_typed(monkeypatch, capfd):
     def picture(st, _console):
         raise ValueError(st["blocks"][0]["shown"])

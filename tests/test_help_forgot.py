@@ -543,6 +543,7 @@ def test_the_numbers_of_a_french_keyboard():
     )
 
 
+@pytest.mark.single_thread
 def test_a_drawing_that_fails_does_not_say_the_one_time_password(front, monkeypatch, capfd):
     front.type_("x\r")
     front.press(b"1", b"\r")

@@ -721,6 +721,7 @@ def test_not_on_a_disk_that_takes_nothing(back, disk):
     assert back.asked == [] and back.press(main.ESC, b"5") == "Go back to Kiboto 2.1.6?"
 
 
+@pytest.mark.single_thread
 def test_a_disk_that_does_not_answer_is_not_taken_for_a_good_one(monkeypatch):
     f = facts()
     monkeypatch.setattr(checks, "look_at_disk", lambda _f: time.sleep(5))
