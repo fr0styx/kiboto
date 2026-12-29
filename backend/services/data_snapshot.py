@@ -32,6 +32,7 @@ from backend.fsutil import atomic_write_json, first_bytes, read_json, read_small
 logger = logging.getLogger("kiboto.data_snapshot")
 
 SNAPSHOT_SUBDIR = os.path.join("backups", "pre-update")
+DAILY_SUBDIR = os.path.join("backups", "daily")
 KEEP = 3  # newest snapshots kept; the newest one taken from a Stable build is kept as well (OPS-5)
 LAST_RUN = "last_run.json"  # the build that last ran on this data folder (OPS-4)
 RECENT_SNAPSHOT_SECS = 3600
@@ -263,9 +264,12 @@ def _fill(dest: str, root: str, data_dir: str, label: str, extra: dict[str, Any]
         logger.info("[Snapshot] Left out %s file(s) that aren't Kiboto's: %s", len(left_out), ", ".join(left_out))
     manifest = {"created_at": time.time(), "label": label, "files": files, "left_out": left_out, **(extra or {})}
     # A local name is only a display label. Both the time zone and the
-    # real-time clock can go backwards during setup. Keep a per-root order.
-    previous = _copies(root)
-    manifest["sequence"] = 1 + max((item.get("sequence", 0) for item in previous), default=0)
+    # real-time clock can go backwards during setup. Both scheduled and
+    # pre-update copies can be used to restore settings, so order them together.
+    roots = {snapshot_root(data_dir), os.path.join(data_dir, DAILY_SUBDIR)}
+    if root not in roots:
+        roots = {root}
+    manifest["sequence"] = 1 + max((n for directory in roots for n in copy_order(directory).values()), default=0)
     atomic_write_json(os.path.join(dest, MANIFEST), manifest, indent=2)
     return len(files)
 
@@ -310,6 +314,11 @@ def _noted(meta: dict[str, Any]) -> dict[str, Any]:
 def list_snapshots(data_dir: str) -> list[dict[str, Any]]:
     """The copies, newest first: `id` and `path` are the folder's own, the rest is what its note says."""
     return _copies(snapshot_root(data_dir))
+
+
+def copy_order(root: str) -> dict[str, int]:
+    """The creation sequence shared by pre-update and daily copies."""
+    return {s["path"]: s.get("sequence", 0) for s in _copies(root)}
 
 
 def _copies(root: str) -> list[dict[str, Any]]:

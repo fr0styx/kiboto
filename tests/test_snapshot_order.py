@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from backend.services import data_health
 from backend.services import data_snapshot as ds
 
 
@@ -50,3 +51,17 @@ def test_a_future_timestamp_does_not_skip_the_next_backup(tmp_path, monkeypatch)
     ds.take_snapshot(data, extra={"to_build": "new"})
     monkeypatch.setattr(ds.time, "time", lambda: 100000)
     assert ds.snapshot_if_build_changed(data, "new")
+
+
+def test_auto_repair_uses_the_last_complete_copy_across_both_folders(tmp_path, monkeypatch):
+    data = str(tmp_path)
+    pref = tmp_path / "prefs.json"
+    pref.write_text('{"value":"first"}')
+    monkeypatch.setattr(ds.time, "strftime", lambda *args: "20261229-150000")
+    ds.take_snapshot(data, "update")
+    pref.write_text('{"value":"second"}')
+    monkeypatch.setattr(ds.time, "strftime", lambda *args: "20261229-080000")
+    ds.take_snapshot(data, "daily", root=str(tmp_path / data_health.DAILY_SUBDIR))
+    pref.unlink()
+    assert data_health.restore_json(str(pref), data)
+    assert json.loads(pref.read_text()) == {"value": "second"}

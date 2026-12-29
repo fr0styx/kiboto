@@ -17,10 +17,11 @@ import shutil
 import time
 from typing import Any
 
+from backend.services.data_snapshot import DAILY_SUBDIR as DAILY_SUBDIR
+
 logger = logging.getLogger("Kiboto")
 
 SKIP_DBS = ("rag_index.db",)
-DAILY_SUBDIR = os.path.join("backups", "daily")
 DAILY_KEEP = 7
 DAILY_EVERY_SECS = 24 * 3600
 CHECK_EVERY_SECS = 3600
@@ -72,14 +73,16 @@ def key_problem(path: str) -> str:
 
 def _snapshot_dirs(data_dir: str) -> list[str]:
     """Snapshot folders, newest first (pre-update and daily)."""
-    from backend.services.data_snapshot import snapshot_root
+    from backend.services.data_snapshot import copy_order, snapshot_root
 
     roots = [snapshot_root(data_dir), os.path.join(data_dir, DAILY_SUBDIR)]
+    order = {}
     dirs = []
     for root in roots:
         if os.path.isdir(root):
-            dirs += [os.path.join(root, d) for d in os.listdir(root) if os.path.isdir(os.path.join(root, d))]
-    return sorted(dirs, key=lambda d: os.path.basename(d), reverse=True)
+            order.update(copy_order(root))
+            dirs.extend(item.path for item in os.scandir(root) if item.is_dir(follow_symlinks=False))
+    return sorted(dirs, key=lambda d: (order.get(d, 0), os.path.basename(d)), reverse=True)
 
 
 def _restore_db(data_dir: str, name: str) -> str | None:
