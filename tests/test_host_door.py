@@ -357,6 +357,7 @@ def test_samba_and_nfs_go_through_the_door_where_it_runs(monkeypatch, door_fake)
     assert samba_host.point_samba_here("/var/lib/kiboto/samba/smb.conf") is True
     eng = nfs_engine.NfsEngine.__new__(nfs_engine.NfsEngine)
     eng._exports = {}
+    eng._read_failed = False  # stand-in for a successfully read, empty export list
     assert eng.apply_exports() is True
     assert [c[0] for c in calls] == [
         "samba.reload",

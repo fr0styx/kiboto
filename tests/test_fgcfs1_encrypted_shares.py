@@ -530,6 +530,7 @@ def test_nfs_never_exports_one(pool, monkeypatch):
     path, _ = _made(pool)
     eng = nfs_engine.NfsEngine.__new__(nfs_engine.NfsEngine)
     eng._exports = {}
+    eng._read_failed = False  # stand-in for a successfully read, empty export list
     rule = nfs_engine.NfsExportRule(name="Secret", path=path, clients="192.0.2.0/24")
     with pytest.raises(ValueError):
         eng.add_or_update_export(rule)

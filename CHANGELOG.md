@@ -247,6 +247,10 @@ Security hardening from code review: today's passwords are always carried into a
 
 Security hardening from code review: a new shared folder on btrfs or ZFS is made in the very folder Kiboto's root service holds open.
 
+Security hardening from code review: what Kiboto's root service reads and writes in Kiboto's data folder is done in folders it holds open from the first step to the last.
+
+Security hardening from code review: Kiboto installed from a folder (install.sh --from) belongs to root, whoever owns that folder.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 
