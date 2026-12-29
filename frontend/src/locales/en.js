@@ -14172,6 +14172,7 @@ export default {
   "fwhome.title": "Which network is home?",
   "fwhome.ask": "This NAS has a public internet address, on {nets}. Kiboto never takes a public network as home by itself: everyone on it would reach everything on this NAS while the firewall is on.",
   "fwhome.legend": "Home is",
+  "fwhome.let_in": "Only this page is open from {nets}, until the next restart: somebody let it in at the machine's own screen.",
   "fwhome.private_only": "Only the private networks (recommended)",
   "fwhome.other": "Another network:",
   "fwhome.later": "Ask me later",

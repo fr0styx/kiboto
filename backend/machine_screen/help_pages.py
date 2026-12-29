@@ -52,6 +52,8 @@ class Facts:
     network: str = ""
     network_set: bool = False  # something is set by hand here that the network can do without
     wall: str = "open"  # off, closed, unknown
+    let_in: bool = False  # it lets Kiboto's page in from here because somebody said so on this screen
+    may_let_in: bool = False  # it does not, and that can be done here
     port: int = 8082
     short: bool = False  # the address opens without the number too (backend/services/short_address.py)
     scheme: str = "https"
@@ -159,12 +161,17 @@ def net_row(f: Facts) -> Page:
     }[f.net]
 
 
+LET_IN = "Only from this network, until the next restart."
+
+
 def wall_row(f: Facts) -> Page:
     why = (
         "Its rules could not be read for this network." if f.network else "Without a network there is nothing to check."
     )
     return {
-        "open": row("ok", "The firewall lets your home in"),
+        "open": row("ok", "The firewall lets Kiboto’s page in", LET_IN)
+        if f.let_in
+        else row("ok", "The firewall lets your home in"),
         "off": row("ok", "The firewall is off"),
         "unknown": row("plain", "The firewall was not checked", why),
         "closed": row(
@@ -254,23 +261,75 @@ def address(f: Facts) -> Page:
 
 def fine(f: Facts, now: float) -> Page:
     unsure = f.wall == "unknown"
+    passed = [_short(r, f) for r in rows(f)][: 3 if unsure or f.let_in else 4]
+    last = card(
+        "It still does not open there?",
+        "Is your phone on the same network? A guest network or a VPN can be in the way.",
+    )
     return _page(
         "Kiboto answers on this machine",
-        [
-            address(f),
-            {"is": "passed", "items": [_short(r, f) for r in rows(f)][: 3 if unsure else 4]},
-            card(
-                "It still does not open there?",
-                "Is your phone on the same network? A guest network or a VPN can be in the way.",
-            ),
-        ],
-        {"right": BACK},
+        [address(f), {"is": "passed", "items": passed}, wall_row(f) if f.let_in else last],
+        {"left": BACK, "button": ["Enter", "Close it again"]} if f.let_in else {"right": BACK},
         mood="happy",
         light="g",
         title="Three checks are fine." if unsure else "All four checks are fine.",
         sub="The firewall could not be checked." if unsure else "",
         stamp=stamp(f, now),
         under="On your phone or computer, open",
+    )
+
+
+HOME_ROUTER = (
+    "Connect this machine to a router that gives out home addresses: they begin with 10, 192.168, or 172.16 to 172.31."
+)
+
+
+def page_let_in(f: Facts, now: float) -> Page:
+    """What was asked for on this screen, and that it does not last."""
+    return _page(
+        "The firewall lets Kiboto’s page in",
+        [
+            address(f),
+            row("warn", "Only until the next restart", "Sign in now: Kiboto then asks which network is home."),
+            card("Everything else is as before", "Shared folders and apps stay closed from this network."),
+        ],
+        {"right": BACK},
+        mood="happy",
+        light="g",
+        title="It worked.",
+        stamp=stamp(f, now),
+        under="On your phone or computer, open",
+    )
+
+
+def page_closed(f: Facts, now: float) -> Page:
+    return _page(
+        "The firewall is closed again",
+        [row("ok", "Kiboto’s page is closed from this network", "As it was before.")],
+        {"right": BACK},
+        title="Done.",
+        stamp=stamp(f, now),
+    )
+
+
+def wall_not_changed(f: Facts, now: float) -> Page:
+    """It could not be done, or something else changed the firewall meanwhile."""
+    other = "If another device still opens Kiboto, over Tailscale for example, tick “Kiboto (this page)” there in Settings, Security, Firewall."
+    said = (
+        "Try it once more. If this stays, restart the machine with 4 in the menu: after that the page is closed again."
+        if f.let_in
+        else f"Try it once more. {other} Else {HOME_ROUTER[0].lower()}{HOME_ROUTER[1:]}"
+    )
+    return _page(
+        "The firewall was not changed",
+        [
+            row("warn", "Kiboto could not change it"),
+            card("What you can do", said),
+        ],
+        {"right": BACK},
+        mood="unsure",
+        title="It did not work.",
+        stamp=stamp(f, now),
     )
 
 
@@ -327,14 +386,16 @@ def _advice(f: Facts) -> tuple[Page, Page, str]:
             "silent": "Is the router on, and the cable in? If you changed the router, the address set on this machine may no longer fit it.",
         }[f.net]
         return card("What you can do", said), plain, "look"
-    said = "Connect this machine to a router that gives out home addresses: they begin with 10, 192.168, or 172.16 to 172.31. Or open Kiboto over Tailscale, if you use it, and make this network a home network under Security."
-    return card("What you can do", said), plain, "look"
+    if f.may_let_in:
+        said = "Only Kiboto’s page, only from this network, until the next restart. Other devices on this network can then open the sign-in page too. Asks for an administrator’s password."
+        return card("Let Kiboto’s page in?", said), {"left": BACK, "button": ["Enter", "Let it in"]}, "let_in"
+    return card("What you can do", f"{HOME_ROUTER} Or open Kiboto over Tailscale, if you use it."), plain, "look"
 
 
 def found(f: Facts, now: float) -> Page:
     """The page for whatever the checks found; `enter` in it is what Enter does there."""
     if in_order(f):
-        return {**fine(f, now), "enter": ""}
+        return {**fine(f, now), "enter": "close" if f.let_in else ""}
     all_rows = rows(f)
     what, foot, enter = _advice(f)
     wrong = [r for r in all_rows if r["kind"] == "warn"]
@@ -486,9 +547,10 @@ def restart_there() -> Page:
 
 
 def not_now(f: Facts, what: str = "") -> Page:
-    """`what` was asked for: "network", "forgot", "version", or "" for a restart."""
+    """`what` was asked for: "network", "forgot", "version", "let_in", "close", or "" for a restart."""
     cannot = {"network": "The network can’t be changed", "forgot": "No password can be reset"}
     cannot["version"] = "You can’t go back a version"
+    cannot["let_in"] = cannot["close"] = "The firewall can’t be changed"
     going_on = CHANGING if f.busy == "update" else "Debian is installing packages"
     return _page(
         "Not now",

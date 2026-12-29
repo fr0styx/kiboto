@@ -221,6 +221,8 @@ Make your own alerts from the processor's temperature and load, a drive's temper
 
 Kiboto OS: Help and repair on the machine's own screen can go back to the version from before the last update. It says first what is lost, asks for a password, and shows how far it is; if that version does not start, today's comes back.
 
+Kiboto OS: when the firewall does not count the machine's network as home, Help and repair on the machine's own screen can let Kiboto's page in, with a password: only that page, only from that network, until the next restart. At the next sign-in Kiboto asks which network is home.
+
 #### Security
 
 Files and folders made in Kiboto on a ZFS pool keep their access rights when the power fails right afterwards: uploads, new folders, imported photos, files copied out of discs and virtual machines, and the folders of apps.

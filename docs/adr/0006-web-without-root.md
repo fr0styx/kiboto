@@ -403,7 +403,15 @@ where root acts (December 2026):
   nothing begins. Whether it
   worked is read from what only root can write (the link to the current version, the update's lock
   and the switch's record), never from the recorded result, which the web process can write. When
-  the version that runs afterwards is another than the one named, the page says so. The child
+  the version that runs afterwards is another than the one named, the page says so. To let Kiboto's
+  page past the firewall the child runs `backend.services.firewall let-in` with the network the page
+  named, which has to be one the machine's own ports are on: that leaves root's mark in
+  `/run/kiboto-firewall`, gone after a restart, and loads the same rules with one line more, this page
+  from that network. The door reads the mark whenever it loads the rules, counts it only while the
+  machine is on that network, and removes it when the machine has moved to another, when the owner has
+  said which networks are home, or with the firewall off. The web process can read it, to say so, and
+  not write it. That command reads the web process' files as the door does, and has an end before the
+  screen stops waiting: what the screen calls not done does not happen later. The child
   (`backend/services/help_guard.py`) lists Kiboto's firewall table (the kernel shows rules to nobody
   without it), and checks a password and makes the change in one request, so the parent cannot ask
   for the change without one. The two talk over a socket pair with no name. Tries are written down

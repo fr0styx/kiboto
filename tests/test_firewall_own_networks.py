@@ -138,7 +138,7 @@ def test_the_owner_is_not_shut_out_by_a_new_home(image, monkeypatch):
         firewall.set_home([], asked_from="198.51.100.9")
     assert loaded == []
     st = firewall.set_home(["198.51.100.0/24"], asked_from="198.51.100.9")
-    assert loaded == [st] and st["enabled"] is True
+    assert loaded == [{**st, "answered": True}] and st["enabled"] is True  # what is kept says nothing of the answer
     # turning a service on later keeps the home the owner chose
     firewall.save(True, {"ssh": True}, run=lambda *a, **kw: None)
     assert firewall.state()["home"] == ["198.51.100.0/24"] and firewall.state()["outside"]["ssh"] is True

@@ -14172,6 +14172,7 @@ export default {
   "fwhome.title": "哪个网络是家庭网络？",
   "fwhome.ask": "此 NAS 有一个公共互联网地址，位于 {nets}。Kiboto 从不自行把公共网络当作家庭网络：否则防火墙开启时，该网络上的所有人都能访问此 NAS 上的一切。",
   "fwhome.legend": "家庭网络是",
+  "fwhome.let_in": "在下次重启之前，{nets} 只能打开此页面：有人在机器自己的屏幕上放行了它。",
   "fwhome.private_only": "仅私有网络（推荐）",
   "fwhome.other": "其他网络：",
   "fwhome.later": "以后再问我",

@@ -32,6 +32,9 @@ class HomeOut(BaseModel):
 
     ask: bool = Field(description="Ask at sign-in which network is home: a public network was seen and not taken")
     seen: list[str] = Field(description="The public networks seen at the first start and not taken as home")
+    let_in: list[str] = Field(
+        description="The network this page alone was opened to at the machine's own screen, until its next restart"
+    )
     public_home: list[str] = Field(
         description="Public networks recorded as home before the owner chose (the Security page warns)"
     )

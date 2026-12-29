@@ -1591,7 +1591,8 @@ def _renamed(kw: dict[str, Any]) -> None:
 def _firewall_apply(st: dict[str, Any]) -> None:
     from backend.services import firewall
 
-    firewall.apply(firewall.cleaned(st))  # only the settings the page offers, whatever was sent
+    # only the settings the page offers, whatever was sent, and that the owner has just named the home networks
+    firewall.apply({**firewall.cleaned(st), **({"answered": True} if st.get("answered") is True else {})})
     _forwarding()  # Docker's chain beside it (machine_forwarding)
 
 

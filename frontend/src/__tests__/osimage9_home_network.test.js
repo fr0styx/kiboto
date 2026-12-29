@@ -41,6 +41,8 @@ describe('the warning (Security page)', () => {
   it('shows for a public network recorded before, or a question not answered; else nothing', () => {
     expect(String(homeWarningHtml(OLD))).toContain('203.0.113.0/28, a public network');
     expect(String(homeWarningHtml(ASK))).toContain('not been told which network is home');
+    const opened = { ...ASK, chosen: true, let_in: ['203.0.113.0/28'] };
+    expect(String(homeWarningHtml(opened))).toContain('Only this page is open from 203.0.113.0/28');
     expect(String(homeWarningHtml({ ask: false, public_home: [] }))).toBe('');
     expect(String(homeWarningHtml(undefined))).toBe('');
   });
