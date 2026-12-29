@@ -57,7 +57,12 @@ function hide(win, how) {
   else d.minimize?.(DOCK_ID);
 }
 
+/** @type {{ destroy?: () => void } | null} */
+let _logHandle = null;
+
 function closeWindow() {
+  _logHandle?.destroy?.();
+  _logHandle = null;
   const win = document.getElementById(WIN_ID);
   if (!win) return;
   hide(win, 'close');
@@ -187,15 +192,19 @@ export function showView(win, asked) {
     const friendly = myPrefs().times !== 'exact';
     const tools = /** @type {HTMLElement | null} */ (win.querySelector(`[data-actapp-tools="${view}"]`));
     const openSettings = () => showView(win, 'settings');
-    if (view === 'all')
+    if (view === 'all') {
+      _logHandle?.destroy?.();
       renderActivityLog(mount, {
         friendly,
         roleName,
         tools,
         openSettings,
         ...(/** @type {any} */ (win)._actFilters || {}),
+      }).then((h) => {
+        if (document.getElementById(WIN_ID) === win) _logHandle = h;
+        else h?.destroy?.();
       });
-    else if (view === 'settings')
+    } else if (view === 'settings')
       import('./activity-settings.js').then((m) => m.renderActivitySettingsPage(mount, { tools })).catch(() => {});
     else renderMyActivity(mount, { before: openAccount, tools, openSettings });
   }

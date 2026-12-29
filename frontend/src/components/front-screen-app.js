@@ -155,6 +155,9 @@ let _screenHome = /** @type {Comment | null} */ (null);
 let _off = /** @type {(() => void) | null} */ (null);
 let _briTimer = /** @type {any} */ (null);
 let _dragFrom = '';
+/** @type {'live' | 'night' | 'warning' | 'idle'} */
+let _simMode = 'live';
+export const SIM_MODES = /** @type {const} */ (['live', 'night', 'warning', 'idle']);
 let _brightnessOk = true;
 let _prefs = /** @type {any} */ ({}); // the household's saved screen colours (GET /api/system/client-preferences)
 let _renderer = ''; // what draws the device's screen (GET /api/lcd_status): 'pil', 'chromium' or ''
@@ -215,7 +218,13 @@ function shell() {
                 <button type="button" class="fsapp-icon-btn" data-fsapp="next" title="${t('preview.next', 'Next')}" aria-label="${t('preview.next', 'Next')}" data-i18n-title="preview.next" data-i18n-aria-label="preview.next">${svg(PATHS.next)}</button>
               </div>
             </div>
-            <div class="fsapp-frame" data-fsapp-frame><div class="fsapp-fit" data-fsapp-fit></div></div>
+            <div class="fsapp-sim-bar" role="group" aria-label="${t('fscr.sim_group', 'Preview mode')}" data-fsapp-sim-bar>
+              <button type="button" class="fsapp-sim-pill is-active" data-fsapp-sim="live" aria-pressed="true">${t('fscr.sim_live', 'Live')}</button>
+              <button type="button" class="fsapp-sim-pill" data-fsapp-sim="night" aria-pressed="false">${t('fscr.sim_night', 'Night')}</button>
+              <button type="button" class="fsapp-sim-pill" data-fsapp-sim="warning" aria-pressed="false">${t('fscr.sim_warning', 'Warning')}</button>
+              <button type="button" class="fsapp-sim-pill" data-fsapp-sim="idle" aria-pressed="false">${t('fscr.sim_idle', 'Idle')}</button>
+            </div>
+            <div class="fsapp-frame" data-fsapp-frame data-sim-mode="live"><div class="fsapp-fit" data-fsapp-fit></div><div class="fsapp-sim-overlay" data-fsapp-sim-overlay hidden></div></div>
             <p class="fsapp-foot-note">${t('fscr.real_size', 'Real size 640 × 172, no touch. What you see here is what the screen shows, live.')}</p>
           </section>
           <section class="fsapp-pages-sec" aria-labelledby="fsapp-looks-title">
@@ -465,12 +474,37 @@ export function nowLine(s = state.latestStats || {}, cfg = _cfg) {
   return `${where} · ${t('fscr.next_in', 'next page in {s} s', { s: next })}`;
 }
 
+/** Applies the selected client-side preview mode (Live / Night / Warning / Idle) without sending any alert. */
+export function setPreviewSimMode(mode, win = _win) {
+  const next = SIM_MODES.includes(mode) ? mode : 'live';
+  _simMode = next;
+  drawNow(win);
+  return _simMode;
+}
+
+function simBannerText(mode, cfg = _cfg) {
+  if (mode === 'night') {
+    return t('fscr.sim_night_preview', 'Preview · Night mode ({start}–{end} · {pct}% brightness, clock shown)', {
+      start: cfg.night_start || '22:00',
+      end: cfg.night_end || '07:00',
+      pct: Number(cfg.night_brightness ?? 15),
+    });
+  }
+  if (mode === 'warning') {
+    return t('fscr.sim_warning_preview', 'Preview · Warning hold (stays on screen until acknowledged)');
+  }
+  if (mode === 'idle') {
+    return t('fscr.sim_idle_preview', 'Preview · Idle screen-off (wakes on warning, copy, or button press)');
+  }
+  return '';
+}
+
 function drawNow(win = _win) {
   if (!win) return;
   const s = state.latestStats || {};
   const lcd = s.lcd || {};
   const now = win.querySelector('[data-fsapp-now]');
-  const nextNow = nowLine(s);
+  const nextNow = _simMode === 'live' ? nowLine(s) : simBannerText(_simMode, _cfg);
   if (now && now.textContent !== nextNow) now.textContent = nextNow;
   const paused = Number(lcd.next_in) > Number(lcd.cycle_seconds) && Number(lcd.cycle_seconds) > 0;
   const hold = /** @type {HTMLElement | null} */ (win.querySelector('[data-fsapp="hold"]'));
@@ -498,10 +532,44 @@ function drawNow(win = _win) {
         ? `${t('stg.lcd_badge_on', 'Screen on')} · ${Number(_cfg.brightness ?? 100)} %`
         : `${t('cshare.screen', 'Screen')}: ${t('front.state_off', 'Off')}`;
   }
+  win.querySelectorAll('[data-fsapp-sim]').forEach((b) => {
+    const btn = /** @type {HTMLButtonElement} */ (b);
+    const active = btn.dataset.fsappSim === _simMode;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
   const frame = /** @type {HTMLElement | null} */ (win.querySelector('[data-fsapp-frame]'));
   if (frame) {
-    frame.classList.toggle('is-asleep', Boolean(lcd.asleep));
+    const simIdle = _simMode === 'idle';
+    const simNight = _simMode === 'night';
+    const simWarn = _simMode === 'warning';
+    frame.dataset.simMode = _simMode;
+    frame.classList.toggle('is-asleep', Boolean(lcd.asleep) || simIdle);
+    frame.classList.toggle('is-sim-night', simNight);
+    frame.classList.toggle('is-sim-warning', simWarn);
+    frame.classList.toggle('is-sim-idle', simIdle);
     frame.dataset.asleep = t('fscr.asleep', 'off while idle');
+    const overlay = /** @type {HTMLElement | null} */ (frame.querySelector('[data-fsapp-sim-overlay]'));
+    if (overlay) {
+      if (simNight) {
+        overlay.hidden = false;
+        overlay.innerHTML = String(
+          html`<span class="fsapp-sim-badge">${t('fscr.sim_night', 'Night')} · ${Number(_cfg.night_brightness ?? 15)}%</span>
+            <span class="fsapp-sim-clock">02:15</span>
+            <span class="fsapp-sim-sub">${_cfg.night_start || '22:00'} – ${_cfg.night_end || '07:00'}</span>`
+        );
+      } else if (simWarn) {
+        overlay.hidden = false;
+        overlay.innerHTML = String(
+          html`<span class="fsapp-sim-badge is-warn">${t('fscr.sim_warning_tag', 'Warning hold')}</span>
+            <span class="fsapp-sim-warn-title">${t('fscr.sim_warning_sample', 'Drive temperature high · Bay 2 (54 °C)')}</span>
+            <span class="fsapp-sim-sub">${t('fscr.sim_preview_only', 'Preview only — no real alert triggered')}</span>`
+        );
+      } else {
+        overlay.hidden = true;
+        overlay.innerHTML = '';
+      }
+    }
   }
   drawFrame(win);
   win.querySelectorAll('.fsapp-pg').forEach((li) => {
@@ -941,6 +1009,8 @@ function hide(win, how) {
     putPanesBack();
     win.remove();
     _win = null;
+    _simMode = 'live';
+    _simMode = 'live';
   } else d?.minimize?.(DOCK_ID);
 }
 
@@ -955,6 +1025,8 @@ function ensureWindow() {
     const target = /** @type {HTMLElement} */ (e.target);
     const tab = /** @type {HTMLElement | null} */ (target.closest('[data-fsapp-tab]'));
     if (tab) return showTab(tab.dataset.fsappTab || 'screen', win);
+    const sim = /** @type {HTMLButtonElement | null} */ (target.closest('[data-fsapp-sim]'));
+    if (sim) return void setPreviewSimMode(sim.dataset.fsappSim || 'live', win);
     const look = /** @type {HTMLButtonElement | null} */ (target.closest('[data-fsapp-look]'));
     if (look) {
       if (!look.disabled) saveLook(look.dataset.fsappLook || '');

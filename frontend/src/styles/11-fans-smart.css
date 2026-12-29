@@ -501,3 +501,37 @@ body.theme-oled:not(.theme-light) .smart-modal-window {
   background: var(--card);
   border-color: var(--kb-line-12);
 }
+
+/* Wave 1: Fan Curve Thermal Safety Clamp & Live Operating-Point Dot */
+.fan-clamp-zone {
+  fill: color-mix(in srgb, var(--crit) 16%, transparent);
+  pointer-events: none;
+}
+
+.fan-clamp-line {
+  stroke: var(--crit);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
+.fan-clamp-label {
+  fill: var(--kb-text-crit, var(--crit));
+  font-size: 7.5px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.fan-live-dot {
+  fill: var(--brand);
+  stroke: var(--fg);
+  stroke-width: 2;
+  transition: cx 0.35s ease, cy 0.35s ease;
+  pointer-events: none;
+}
+
+.fan-clamp-legend {
+  color: var(--kb-text-crit, var(--crit));
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+}

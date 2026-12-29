@@ -278,3 +278,18 @@ body.phone-shell .jobsapp-done .jobsapp-sub {
     contain: layout style paint;
   }
 }
+
+/* Wave 1: Schedule overlap badge in Coming up */
+.jobsapp-overlap {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--kb-text-warn, var(--warn));
+  vertical-align: middle;
+}

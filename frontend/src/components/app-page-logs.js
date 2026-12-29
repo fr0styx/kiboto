@@ -87,7 +87,14 @@ function toolsHtml(parts) {
       <select class="apg-select" data-apl-range>${RANGES.map(([id]) => html`<option value="${id}">${rangeName(id)}</option>`)}</select></label>
     <label class="apl-live"><span id="apl-live-l">${t('vcon.st_live', 'Live')}</span><input type="checkbox" role="switch" class="aps-switch" data-apl-live aria-labelledby="apl-live-l"></label>
   </div>
-  <label class="apl-find">${iconSvg('search', 'aps-ic')}<input type="search" data-apl-find placeholder="${t('apcv.find', 'Find in the log')}" aria-label="${t('apcv.find', 'Find in the log')}" data-i18n-aria-label="apcv.find"></label>`;
+  <div class="apl-search-row">
+    <label class="apl-find">${iconSvg('search', 'aps-ic')}<input type="search" data-apl-find placeholder="${t('apcv.find', 'Find in the log')}" aria-label="${t('apcv.find', 'Find in the log')}" data-i18n-aria-label="apcv.find"></label>
+    <div class="apl-sev-bar" role="group" aria-label="${t('apcv.sev_group', 'Filter by severity')}" data-apl-sev-bar>
+      <button type="button" class="apl-sev-chip is-active" data-apl-sev="all" aria-pressed="true">${t('apcv.sev_all', 'All')}</button>
+      <button type="button" class="apl-sev-chip is-error" data-apl-sev="error" aria-pressed="false">${t('apcv.sev_errors', 'Errors')} <span class="apl-sev-n" data-apl-sev-n="error">0</span></button>
+      <button type="button" class="apl-sev-chip is-warn" data-apl-sev="warn" aria-pressed="false">${t('apcv.sev_warnings', 'Warnings')} <span class="apl-sev-n" data-apl-sev-n="warn">0</span></button>
+    </div>
+  </div>`;
 }
 
 /**
@@ -116,6 +123,8 @@ export function mountLogs(panel, parts, opts = {}) {
   /** @type {Array<any>} */
   let sources = [];
   let reading = 0;
+  /** @type {'all' | 'error' | 'warn'} */
+  let sevFilter = 'all';
   /** @type {ReturnType<typeof setTimeout> | null} */
   let findTimer = null;
   const clearFindTimer = () => {
@@ -129,14 +138,31 @@ export function mountLogs(panel, parts, opts = {}) {
     return id ? parts.filter((p) => p.id === id) : parts;
   };
   const many = () => chosen().length > 1;
-  const shown = () => {
+  const baseLines = () => {
     const q = String($('[data-apl-find]').value || '').toLowerCase();
     const range = $('[data-apl-range]').value;
     return lines.filter((l) => inRange(l, range, now()) && (!q || String(l.msg).toLowerCase().includes(q)));
   };
+  const shown = () => {
+    const base = baseLines();
+    if (sevFilter === 'all') return base;
+    return base.filter((l) => levelOf(l.msg) === sevFilter);
+  };
   const draw = () => {
     const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 24;
-    const rows = shown();
+    const base = baseLines();
+    let errN = 0;
+    let warnN = 0;
+    for (const l of base) {
+      const lv = levelOf(l.msg);
+      if (lv === 'error') errN += 1;
+      else if (lv === 'warn') warnN += 1;
+    }
+    const errEl = $('[data-apl-sev-n="error"]');
+    if (errEl) errEl.textContent = String(errN);
+    const warnEl = $('[data-apl-sev-n="warn"]');
+    if (warnEl) warnEl.textContent = String(warnN);
+    const rows = sevFilter === 'all' ? base : base.filter((l) => levelOf(l.msg) === sevFilter);
     list.innerHTML = String(html`${rows.map((l) => entryHtml(l, many()))}`);
     $('[data-apl-count]').textContent = rows.length
       ? t('apcv.count', 'Newest at the bottom · Lines: {count}', { count: rows.length })
@@ -211,6 +237,20 @@ export function mountLogs(panel, parts, opts = {}) {
     }
   });
   panel.addEventListener('click', (e) => {
+    const sevBtn = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement} */ (e.target)?.closest?.('[data-apl-sev]')
+    );
+    if (sevBtn) {
+      const next = /** @type {'all' | 'error' | 'warn'} */ (sevBtn.dataset.aplSev || 'all');
+      sevFilter = next;
+      panel.querySelectorAll('[data-apl-sev]').forEach((b) => {
+        const active = /** @type {HTMLElement} */ (b).dataset.aplSev === sevFilter;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      draw();
+      return;
+    }
     const el = e.target instanceof Element ? e.target : null;
     if (el?.closest('[data-apl-copy]'))
       copyText(logText(shown(), many())).then(() =>

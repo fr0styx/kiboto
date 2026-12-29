@@ -173,6 +173,92 @@ export function renderCurveFields(doc = document) {
   });
 }
 
+/** Inviolable thermal safety clamps enforced by the controller: HDD 55 °C, NVMe 75 °C, CPU 80 °C. */
+export const THERMAL_CLAMPS = Object.freeze({ hdd: 55, nvme: 75, cpu: 80 });
+
+/** Active safety clamp metadata for the selected zone filter. */
+export function safetyClampForZone(zone = state.selectedZoneFilter) {
+  if (zone === 'cpu') return { kind: 'cpu', tempC: THERMAL_CLAMPS.cpu, short: 'CPU 80°C' };
+  if (zone === 'nvme') return { kind: 'nvme', tempC: THERMAL_CLAMPS.nvme, short: 'NVMe 75°C' };
+  return { kind: 'hdd', tempC: THERMAL_CLAMPS.hdd, short: 'HDD 55°C' };
+}
+
+function ensureSvgEl(svg, id, tag, cls) {
+  let el = svg.querySelector(`#${id}`);
+  if (!el) {
+    el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    el.id = id;
+    if (cls) el.setAttribute('class', cls);
+    svg.appendChild(el);
+  }
+  return el;
+}
+
+/** Draws the shaded thermal safety-clamp boundary on the fan curve SVG (HDD 55 °C, NVMe 75 °C, CPU 80 °C). */
+export function renderSafetyClampMarkers(
+  svg = document.querySelector('.fan-curve-svg'),
+  zone = state.selectedZoneFilter
+) {
+  if (!svg) return null;
+  const clamp = safetyClampForZone(zone);
+  const cx = clamp.tempC <= 60 ? tempToX(clamp.tempC) : 285;
+  const width = clamp.tempC <= 60 ? Math.max(0, 285 - cx) : 10;
+  const rectX = clamp.tempC <= 60 ? cx : 275;
+
+  const zoneRect = ensureSvgEl(svg, 'curve-clamp-zone', 'rect', 'fan-clamp-zone');
+  zoneRect.setAttribute('x', String(rectX));
+  zoneRect.setAttribute('y', '20');
+  zoneRect.setAttribute('width', String(width));
+  zoneRect.setAttribute('height', '84');
+  zoneRect.setAttribute('data-clamp-kind', clamp.kind);
+  zoneRect.setAttribute('data-clamp-temp', String(clamp.tempC));
+
+  const line = ensureSvgEl(svg, 'curve-clamp-line', 'line', 'fan-clamp-line');
+  line.setAttribute('x1', String(cx));
+  line.setAttribute('x2', String(cx));
+  line.setAttribute('y1', '20');
+  line.setAttribute('y2', '104');
+  line.setAttribute('data-clamp-temp', String(clamp.tempC));
+
+  const lbl = ensureSvgEl(svg, 'curve-clamp-label', 'text', 'fan-clamp-label');
+  lbl.setAttribute('x', String(Math.min(cx - 3, 282)));
+  lbl.setAttribute('y', '29');
+  lbl.setAttribute('text-anchor', 'end');
+  lbl.textContent = clamp.short;
+  return clamp;
+}
+
+/** Positions the unified live operating-point dot (current_temp, current_pwm%) on the curve SVG. */
+export function updateLiveOperatingDot(
+  fc,
+  svg = document.querySelector('.fan-curve-svg'),
+  zone = state.selectedZoneFilter
+) {
+  if (!svg || !fc) return null;
+  let temp = Math.max(Number(fc.zone1_temp || 0), Number(fc.zone2_temp || 0));
+  let pwmRaw = Math.max(Number(fc.zone1_pwm || 0), Number(fc.zone2_pwm || 0));
+  if (zone === 'zone1') {
+    temp = Number(fc.zone1_temp || 0);
+    pwmRaw = Number(fc.zone1_pwm || 0);
+  } else if (zone === 'zone2') {
+    temp = Number(fc.zone2_temp || 0);
+    pwmRaw = Number(fc.zone2_pwm || 0);
+  } else if (zone === 'cpu') {
+    temp = Number(fc.cpu_temp || 0);
+    pwmRaw = Number(fc.cpu_pwm || 85);
+  }
+  const pct = pwmRaw <= 0 ? 0 : Math.max(0, Math.min(100, Math.round((Math.min(183, pwmRaw) / 183) * 100)));
+  const x = tempToX(temp);
+  const y = pct === 0 ? 104 : pctToY(pct);
+  const dot = ensureSvgEl(svg, 'curve-live-dot', 'circle', 'fan-live-dot');
+  dot.setAttribute('cx', String(x));
+  dot.setAttribute('cy', String(y));
+  dot.setAttribute('r', '5.5');
+  dot.setAttribute('data-live-temp', String(Math.round(temp)));
+  dot.setAttribute('data-live-pct', String(pct));
+  return { x, y, temp, pct };
+}
+
 export function renderCurveLines() {
   const pts = state.curvePoints;
   const path = $('curve-svg-path') || $('fan-curve-path');
@@ -189,6 +275,7 @@ export function renderCurveLines() {
 
   const dArea = `${d} L ${svgCoords[svgCoords.length - 1][0]} 104 L ${svgCoords[0][0]} 104 Z`;
   area.setAttribute('d', dArea);
+  renderSafetyClampMarkers(path.closest('svg'));
 
   for (let i = 0; i < 6; i++) {
     const handle = $(`ch-${i}`);
@@ -403,6 +490,8 @@ export function updateFanCurveWorkstation(s) {
     dotCpu.setAttribute('cy', String(svgCpuY));
     dotCpu.style.display = state.selectedZoneFilter === 'all' || state.selectedZoneFilter === 'cpu' ? 'block' : 'none';
   }
+
+  updateLiveOperatingDot(fc);
 
   const readout = $('curve-readout-text');
   if (readout) {

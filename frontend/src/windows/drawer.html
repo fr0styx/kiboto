@@ -524,12 +524,14 @@
             <circle id="curve-dot-z1" cx="38" cy="100" r="5" fill="#fff" stroke="#6b8e23" stroke-width="2.5" style="transition: cx 0.35s ease, cy 0.35s ease; pointer-events: none;"/>
             <circle id="curve-dot-z2" cx="38" cy="100" r="5" fill="#fff" stroke="#38a2ff" stroke-width="2.5" style="transition: cx 0.35s ease, cy 0.35s ease; pointer-events: none;"/>
             <circle id="curve-dot-cpu" cx="38" cy="100" r="4.5" fill="#fff" stroke="#ffaa00" stroke-width="2.5" style="transition: cx 0.35s ease, cy 0.35s ease; pointer-events: none;"/>
+            <circle id="curve-live-dot" class="fan-live-dot" cx="38" cy="104" r="5.5"/>
           </svg>
 
           <div class="curve-legend-row">
             <div class="legend-item" id="leg-item-z1"><span class="legend-dot" style="background:#6b8e23;"></span> <span data-i18n="dr.zone_1">Zone 1</span></div>
             <div class="legend-item" id="leg-item-z2"><span class="legend-dot" style="background:#38a2ff;"></span> <span data-i18n="dr.zone_2">Zone 2</span></div>
             <div class="legend-item" id="leg-item-cpu"><span class="legend-dot" style="background:#ffaa00;"></span> CPU</div>
+            <div class="legend-item fan-clamp-legend" id="leg-item-clamp" data-i18n="fan.clamp_legend" data-i18n-title="fan.clamp_legend_tip" title="Hard thermal safety clamps: HDD 55°C, NVMe 75°C, CPU 80°C">HDD 55°C · NVMe 75°C · CPU 80°C</div>
             <button class="btn-reset-curve-view" id="btn-reset-curve" style="display: none;"><span aria-hidden="true">↺</span> <span data-i18n="fan.show_all_zones">Show all zones</span></button>
             <div class="drw-row-3">
               <span id="fan-curve-range-val" class="suite-badge" title="Dynamic Fan Ramp Range" data-i18n-title="ui.dynamic_fan_ramp_range" data-sample>Ramp: 37°C – 50°C</span>

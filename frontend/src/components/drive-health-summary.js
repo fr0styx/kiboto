@@ -213,15 +213,75 @@ function outlookLines(health) {
  * model, its forecast, the trends and signals, and the warranty badge; '' when none is sent. The
  * verdict itself and what to do lead the page (the verdict card), so they are not repeated here.
  */
-export function summaryCardHtml(health, notes) {
+
+/**
+ * Fault tolerance (number of drive failures tolerated without data loss) computed purely from
+ * cached pool metadata (/api/storage/pools) — zero extra disk wakes.
+ * Returns null when the drive is not in a known pool.
+ */
+export function poolFaultTolerance(pool) {
+  if (!pool || !pool.name) return null;
+  const meta = pool.toleranceMeta || pool;
+  const type = String(meta.poolType || pool.poolType || pool.pool_type || '').toLowerCase();
+  const rawProf = String(meta.fsProfile || pool.fsProfile || pool.fs_profile || '').toLowerCase();
+  const parts = rawProf.split(/[+,/\s]+/).filter(Boolean);
+  const count = Number(
+    meta.memberCount || pool.memberCount || (Array.isArray(pool.others) ? pool.others.length + 1 : 0)
+  );
+  const parityDrives = meta.parityDrives ?? pool.parityDrives;
+
+  if (typeof parityDrives === 'number' && parityDrives > 0) return parityDrives;
+  if (parts.some((p) => p === 'raidz3' || p === 'raid1c4')) return 3;
+  if (parts.some((p) => p === 'raidz2' || p === 'raid6' || p === 'raid1c3' || p === 'parity2') || type === 'md_raid6')
+    return 2;
+  if (
+    pool.copies ||
+    type === 'md_raid1' ||
+    type === 'md_raid5' ||
+    type === 'md_raid10' ||
+    parts.some((p) => ['mirror', 'raid1', 'raid10', 'raidz', 'raidz1', 'raid5', 'parity1'].includes(p))
+  ) {
+    if (pool.copies && count > 2 && !parts.some((p) => p === 'raid10')) return Math.max(1, count - 1);
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * Pool fault-tolerance & blast-radius pill HTML (e.g. "Media · 1-drive fault tolerance" or
+ * "Scratch · No redundancy — back up first"). Empty string when the drive is not in a pool.
+ */
+export function poolTolerancePillHtml(pool, opts = {}) {
+  const tol = poolFaultTolerance(pool);
+  if (tol === null) return '';
+  const compact = Boolean(opts.compact);
+  const full =
+    tol > 0
+      ? t('dhp.pool_tolerance', '{pool} · {n, plural, one {#-drive fault tolerance} other {#-drive fault tolerance}}', {
+          pool: pool.name,
+          n: tol,
+        })
+      : t('dhp.pool_no_redundancy', '{pool} · No redundancy — back up first', { pool: pool.name });
+  const label = compact
+    ? tol > 0
+      ? t('dhp.pool_tolerance_short', '{n, plural, one {#-drive tolerance} other {#-drive tolerance}}', { n: tol })
+      : t('dhp.pool_no_redundancy_short', 'No redundancy')
+    : full;
+  const cls = tol > 0 ? 'is-ok' : 'is-warn';
+  return `<span class="dh-pool-pill ${cls}${compact ? ' is-compact' : ''}" data-dh-pool-tolerance="${tol}" title="${escapeHtml(full)}">${escapeHtml(label)}</span>`;
+}
+
+export function summaryCardHtml(health, notes, pool = null) {
   const lines = outlookLines(health);
   const badge = warrantyBadge(warrantyInfo(health, notes));
+  const poolPill = poolTolerancePillHtml(pool);
+  const badges = [poolPill, badge].filter(Boolean).join(' ');
   const score = scoreHtml(health);
-  if (!lines.length && !badge && !score) return '';
+  if (!lines.length && !badges && !score) return '';
   return `<div class="dh-summary">
     <div class="dh-summary-main">
       ${lines.length ? `<ul class="dh-lines">${lines.map(([k, html]) => `<li data-dh-line="${k}">${html}</li>`).join('')}</ul>` : ''}
-      ${badge ? `<div class="dh-badges">${badge}</div>` : ''}
+      ${badges ? `<div class="dh-badges">${badges}</div>` : ''}
     </div>
     ${score}
   </div>`;

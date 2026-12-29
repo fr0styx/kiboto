@@ -92,10 +92,10 @@ import {
   underWarranty,
   warrantyDate,
 } from './drive-health-report.js';
-import { leadFinding, summaryCardHtml } from './drive-health-summary.js';
+import { leadFinding, poolTolerancePillHtml, summaryCardHtml } from './drive-health-summary.js';
 import { mountTimeline, timelineSectionHtml } from './drive-health-timeline.js';
 import { mergeTests, testRowsHtml, testsMoreHtml, scheduleText } from './drive-health-tests.js';
-import { latestValues, readingCards, readingCardsHtml } from './drive-health-readings.js';
+import { critical5StripHtml, latestValues, readingCards, readingCardsHtml } from './drive-health-readings.js';
 import { counterName, historyBody, mountHistory, tempLimits } from './drive-health-history.js';
 import { errorLogHtml } from './drive-health-errlog.js';
 import { degrees, myDrivePrefs } from './drive-health-prefs.js';
@@ -252,14 +252,19 @@ function cardsFor(drive, detail, health, attrs) {
 /** "Technical details", folded: how the drive compares (score, risk, its model), every reading in
  *  words, the raw table, every value, the error log, the activity now and an NVMe drive's wear. */
 function technicalHtml(drive, detail, health, notes = null) {
+  const nvme = isNvme(drive, detail);
+  const vals = detail ? latestValues({}, detail.metrics || {}, detail.temp ?? null) : {};
   const cards = detail ? readingCardsHtml(cardsFor(drive, detail, health, null)) : '';
+  const crit5 = detail ? critical5StripHtml(vals, nvme) : '';
+  const pool = _pools.get(drive.dev) || null;
   const loading = `<p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p>`;
   // open by itself for whoever chose so (Settings → For me): it reads what opening it by hand reads
   const open = myDrivePrefs().technical ? ' open' : '';
   return `<details class="dh-section dh-more dh-fold" id="dh-readings-details"${open}>
       <summary><span class="dh-fold-title">${escapeHtml(t('dhh.technical', 'Technical details'))}</span> <span class="dh-fold-sub">${escapeHtml(t('dhh.technical_sub', 'Every reading with its raw value, the drive’s own test log'))}</span></summary>
-      ${summaryCardHtml(health, notes)}
+      ${summaryCardHtml(health, notes, pool)}
       ${detail ? `<div id="dh-cards">${cards}</div>` : loading}
+      ${detail ? `<div id="dh-crit5">${crit5}</div>` : ''}
       <details class="dh-raw-wrap"><summary>${escapeHtml(t('dhp.raw_table', 'The numbers'))}</summary>${detail ? rawReadingsHtml(detail) : ''}</details>
       <h4 class="dh-values-title">${escapeHtml(t('dh.v_title', 'Every value'))}</h4>
       <div id="dh-values">${loading}</div>
@@ -417,11 +422,13 @@ function verdictHtml(drive, health, asleep) {
     ? safeWords({ ...drive, ...health }, { drives: _drives, bays: _bays, pools: _pools })
     : '';
   const v = look({ ...drive, ...health, asleep });
+  const poolPill = poolTolerancePillHtml(_pools.get(drive.dev) || null);
   return `<section class="dh-verdict ${v.cls}" aria-label="${escapeHtml(t('dh.verdict', 'What we found'))}" data-i18n-aria-label="dh.verdict">
       ${pillHtml({ ...drive, ...health, asleep })}
       <div class="dh-verdict-text">
         <p class="dh-verdict-line"><strong class="dh-sentence">${escapeHtml(summaryText(health) || t('dhp.no_reading', 'No reading of this drive yet.'))}</strong>${todo ? ` <span class="dh-todo">${escapeHtml(todo)}</span>` : ''}</p>
         ${safe ? `<p class="dh-safe">${escapeHtml(safe)}</p>` : ''}
+        ${poolPill ? `<div class="dh-hero-pool">${poolPill}</div>` : ''}
       </div>
       ${sleepNoteHtml(health, asleep)}
     </section>`;
@@ -1550,6 +1557,15 @@ async function loadValues(dev, attrsRead = null) {
     if (cards && _current) {
       const health = _current.detail?.drive_health || _current.drive;
       cards.innerHTML = readingCardsHtml(cardsFor(_current.drive, _current.detail, health, attrs));
+    }
+    const crit5El = _win?.querySelector('#dh-crit5');
+    if (crit5El && _current) {
+      const vals = latestValues(
+        attrs,
+        (_current.detail && _current.detail.metrics) || {},
+        _current.detail?.temp ?? null
+      );
+      crit5El.innerHTML = critical5StripHtml(vals, isNvme(_current.drive, _current.detail));
     }
   } catch (e) {
     host.textContent = t('dh.history_failed', 'Could not load the history.');

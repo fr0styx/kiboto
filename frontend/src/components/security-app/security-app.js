@@ -76,6 +76,7 @@ let _allowNote = '';
 let _snoozeOpenId = '';
 let _snoozeDays = '7';
 let _snoozeReason = '';
+let _auditFoldOpen = false;
 /** @type {(() => void) | null} */
 let _stopSideScroll = null;
 /** @type {(() => void) | null} */
@@ -415,6 +416,7 @@ export function closeSecurityApp() {
   _snoozeOpenId = '';
   _snoozeDays = '7';
   _snoozeReason = '';
+  _auditFoldOpen = false;
   _stopSideScroll?.();
   _stopSideScroll = null;
   _stopTableCards?.();
@@ -1455,14 +1457,8 @@ function renderOverviewTab() {
 
   const openPortsCount = Number(portsInfo.exposed_count || 0);
 
-  return html`
-    ${renderVerdictBanner(needs)}
-
-    <div class="sechub-overview-grid">
-      <div class="sechub-main">
-        ${needsSection}
-
-        <section class="sechub-card" aria-label="${t('sechub.areas_heading', 'Protection areas')}">
+  const allClear = needs.length === 0;
+  const areasCard = html`<section class="sechub-card" aria-label="${t('sechub.areas_heading', 'Protection areas')}">
           <div class="sechub-card-head">
             <div class="sechub-card-head-left">
               <h3 class="sechub-card-title">${t('sechub.areas_heading', 'Protection areas')}</h3>
@@ -1528,9 +1524,8 @@ function renderOverviewTab() {
               <span class="sechub-area-chev" aria-hidden="true">›</span>
             </button>
           </div>
-        </section>
-
-        <section class="sechub-card" aria-label="${t('sechub.updates_title', 'OS Security Updates')}">
+        </section>`;
+  const updatesCard = html`<section class="sechub-card" aria-label="${t('sechub.updates_title', 'OS Security Updates')}">
           <div class="sechub-card-head">
             <h3 class="sechub-card-title">${t('sechub.updates_title', 'OS Security Updates')}</h3>
             ${updateStatePill}
@@ -1584,9 +1579,8 @@ function renderOverviewTab() {
                 </div>`
               : ''
           }
-        </section>
-
-        <section class="sechub-card" aria-label="${t('sechub.advisor_title', 'Security Advisor Checks')}">
+        </section>`;
+  const advisorCard = html`<section class="sechub-card" aria-label="${t('sechub.advisor_title', 'Security Advisor Checks')}">
           <div class="sechub-card-head">
             <div class="sechub-card-title-row">
               <h3 class="sechub-card-title">${t('sechub.advisor_title', 'Security Advisor Checks')}</h3>
@@ -1624,20 +1618,14 @@ function renderOverviewTab() {
             </div>
           </div>
           ${checksHtml}
-        </section>
-
-        <section class="sechub-card" aria-label="${t('sechub.alerts_title', 'Recent Security Alerts')}">
+        </section>`;
+  const alertsCard = html`<section class="sechub-card" aria-label="${t('sechub.alerts_title', 'Recent Security Alerts')}">
           <div class="sechub-card-head">
             <h3 class="sechub-card-title">${t('sechub.alerts_title', 'Recent Security Alerts')}</h3>
           </div>
           ${alertsHtml}
-        </section>
-      </div>
-
-      <aside class="sechub-rail" aria-label="${t('sechub.quick_actions_title', 'Policy & Quick Actions')}">
-        ${renderTrendCard(history)}
-
-        <section class="sechub-card" aria-label="${t('sechub.glance_title', 'At a glance')}">
+        </section>`;
+  const glanceCard = html`<section class="sechub-card" aria-label="${t('sechub.glance_title', 'At a glance')}">
           <div class="sechub-card-head">
             <h3 class="sechub-card-title">${t('sechub.glance_title', 'At a glance')}</h3>
           </div>
@@ -1659,11 +1647,8 @@ function renderOverviewTab() {
               <span class="sechub-glance-label">${t('sechub.glance_hw_trust', 'Hardware trust')}</span>
             </li>
           </ul>
-        </section>
-
-        ${renderScheduleCard(schedule)}
-
-        <section class="sechub-card" aria-label="${t('sechub.watches_title', 'What Security watches')}">
+        </section>`;
+  const watchesCard = html`<section class="sechub-card" aria-label="${t('sechub.watches_title', 'What Security watches')}">
           <div class="sechub-card-head">
             <h3 class="sechub-card-title">${t('sechub.watches_title', 'What Security watches')}</h3>
           </div>
@@ -1696,7 +1681,108 @@ function renderOverviewTab() {
               <span aria-hidden="true">›</span>
             </button>
           </div>
+        </section>`;
+
+  if (allClear) {
+    const nextTs = Number(schedule.next_run_ts || 0);
+    const nextCheckVal = schedule.enabled
+      ? nextTs && nextTs > Date.now() / 1000
+        ? fmtWhen(nextTs)
+        : t('sechub.sched_due_soon', 'Due soon')
+      : t('sechub.state_off', 'Off');
+    const auditMeta = [
+      score !== '—' ? `${score}${grade ? ` ${grade}` : ''}` : '',
+      passedChecks.length
+        ? t('sechub.passed_fold', 'Passed checks ({count})', { count: formatNumber(passedChecks.length) })
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    return html`
+      ${renderVerdictBanner(needs)}
+      <div class="sechub-calm-stack">
+        ${areasCard}
+
+        <section class="sechub-card sechub-calm-foot" aria-label="${t('sechub.updates_title', 'OS Security Updates')}">
+          <div class="sechub-calm-foot-row">
+            <div class="sechub-calm-foot-item">
+              <span class="sechub-kv-label">${t('sechub.updates_title', 'OS Security Updates')}</span>
+              <span class="sechub-calm-foot-val">${updateStatePill} <span class="sechub-item-meta">${fmtWhen(updates.last)}</span></span>
+            </div>
+            <div class="sechub-calm-foot-item">
+              <span class="sechub-kv-label">${t('sechub.sched_summary', 'Scheduled checks')}</span>
+              <span class="sechub-calm-foot-val">${nextCheckVal}</span>
+            </div>
+            <div class="sechub-calm-foot-item">
+              <span class="sechub-kv-label">${t('sechub.mfa_roles_label', 'Two-step required for')}</span>
+              <span class="sechub-calm-foot-val">${mfaRoles.length ? mfaRoles.join(', ') : t('sechub.mfa_optional', 'Optional')}</span>
+            </div>
+          </div>
+          ${
+            updates.restart_needed
+              ? html`<div class="sechub-banner">
+                  <div>
+                    <p class="sechub-banner-title">${t('sechub.updates_restart_title', 'Restart to finish security updates')}</p>
+                    <p class="sechub-banner-desc">${(updates.restart_packages || []).join(', ')}</p>
+                  </div>
+                  <button type="button" class="sechub-btn" data-sh-action-url="${restartUrl()}">
+                    ${actionUrlLabel(restartUrl())}
+                  </button>
+                </div>`
+              : ''
+          }
+          ${
+            updates.kernel_without_zfs
+              ? html`<div class="sechub-banner">
+                  <div>
+                    <p class="sechub-banner-title">${t('sechub.updates_kernel_wait', 'Kernel waiting for ZFS support')}</p>
+                    <p class="sechub-banner-desc sechub-mono">${updates.kernel_without_zfs}</p>
+                  </div>
+                </div>`
+              : ''
+          }
         </section>
+
+        <details class="sec-audit-fold" id="sechub-audit-fold"${_auditFoldOpen ? raw(' open') : raw('')}>
+          <summary class="sec-audit-fold-summary">
+            <span class="sec-audit-fold-title">${t('sechub.show_full_audit', 'Show full security audit')}</span>
+            ${auditMeta ? html`<span class="sec-audit-fold-meta sechub-mono">${auditMeta}</span>` : ''}
+          </summary>
+          <div class="sec-audit-fold-body sechub-overview-grid">
+            <div class="sechub-main">
+              ${advisorCard}
+              ${alertsCard}
+            </div>
+            <aside class="sechub-rail" aria-label="${t('sechub.quick_actions_title', 'Policy & Quick Actions')}">
+              ${renderTrendCard(history)}
+              ${glanceCard}
+              ${renderScheduleCard(schedule)}
+              ${watchesCard}
+            </aside>
+          </div>
+        </details>
+      </div>
+    `;
+  }
+
+  return html`
+    ${renderVerdictBanner(needs)}
+
+    <div class="sechub-overview-grid">
+      <div class="sechub-main">
+        ${needsSection}
+        ${areasCard}
+        ${updatesCard}
+        ${advisorCard}
+        ${alertsCard}
+      </div>
+
+      <aside class="sechub-rail" aria-label="${t('sechub.quick_actions_title', 'Policy & Quick Actions')}">
+        ${renderTrendCard(history)}
+        ${glanceCard}
+        ${renderScheduleCard(schedule)}
+        ${watchesCard}
       </aside>
     </div>
   `;
@@ -3616,6 +3702,17 @@ function wireEvents(win) {
       );
     }
   });
+
+  win.addEventListener(
+    'toggle',
+    (e) => {
+      const el = e.target;
+      if (el instanceof HTMLDetailsElement && el.classList.contains('sec-audit-fold')) {
+        _auditFoldOpen = el.open;
+      }
+    },
+    true
+  );
 
   win.addEventListener('change', (e) => {
     const input = /** @type {HTMLInputElement | null} */ (e.target);

@@ -52,6 +52,7 @@ let _procFilter = '';
 /** @type {'cpu' | 'memory' | 'network' | 'name'} */
 let _appSort = 'cpu';
 let _appsRunningOnly = false;
+let _fanModeBusy = false;
 let _paused = false;
 
 /** @type {any} */
@@ -1131,6 +1132,52 @@ function renderMemoryComposition(s, memInfo, arc) {
   </div>`;
 }
 
+/** Calm 1-sentence "Right Now" narrative synthesized from existing SSE stats (zero extra wakes). */
+export function buildRightNowNarrative(s = getStats(), pressure = _summary?.pressure) {
+  const cpuPct = Math.round(num(s?.cpu?.util ?? s?.cpu?.load, 0));
+  const memPct = Math.round(num(s?.mem?.pct ?? s?.mem?.percent, 0));
+  const verdict = evaluateVerdict(s || {}, pressure);
+  const lead =
+    verdict.level === 'crit'
+      ? t('mon.narr_hot', 'Needs attention')
+      : verdict.level === 'warn' || cpuPct >= 85 || memPct >= 90
+        ? t('mon.narr_busy', 'Busy')
+        : t('mon.narr_calm', 'Calm');
+
+  const disks = Array.isArray(s?.disks) ? s.disks : [];
+  const asleepCount = disks.filter((d) => d && d.standby).length;
+  let diskPart = '';
+  if (disks.length > 0) {
+    if (asleepCount === disks.length) {
+      diskPart = t('mon.narr_all_asleep', '{total, plural, one {# drive asleep} other {All # drives asleep}}', {
+        total: disks.length,
+      });
+    } else if (asleepCount > 0) {
+      diskPart = t(
+        'mon.narr_some_asleep',
+        '{asleep} of {total, plural, one {# drive asleep} other {# drives asleep}}',
+        {
+          asleep: formatNumber(asleepCount),
+          total: disks.length,
+        }
+      );
+    } else {
+      diskPart = t('mon.narr_drives_awake', '{total, plural, one {# drive awake} other {# drives awake}}', {
+        total: disks.length,
+      });
+    }
+  }
+
+  return [
+    lead,
+    diskPart,
+    t('mon.narr_cpu', 'CPU {pct}%', { pct: formatNumber(cpuPct) }),
+    t('mon.narr_mem', 'Memory {pct}%', { pct: formatNumber(memPct) }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function renderCoolingHardwareCard(s) {
   const gpu = s.gpu && s.gpu.present ? s.gpu : null;
   const npu = s.npu && s.npu.present ? s.npu : null;
@@ -1212,13 +1259,36 @@ export function renderCoolingHardwareCard(s) {
               </div>
               <div class="mon-hw-badges">
                 ${zeroRpm ? statusPill('asleep', t('mon.zero_rpm', 'Zero RPM')) : ''}
-                ${fc?.profile ? html`<span class="mon-pill">${fc.profile}</span>` : ''}
                 ${
                   canOpen('hardware', currentUser())
-                    ? html`<button type="button" class="mon-link" data-mon-open="fans">
+                    ? html`<div class="mon-fan-modes" role="group" aria-label="${t('mon.fan_mode_group', 'Fan mode')}">
+                        ${[
+                          ['quiet', t('mon.fan_quiet', 'Quiet')],
+                          ['balanced', t('mon.fan_balanced', 'Balanced')],
+                          ['performance', t('mon.fan_performance', 'Performance')],
+                        ].map(([mode, label]) => {
+                          const active = String(fc?.profile || '').toLowerCase() === mode;
+                          const tip = _fanModeBusy
+                            ? t('mon.fan_mode_saving', 'Saving fan mode…')
+                            : t('mon.fan_mode_tip', 'Switch fans to {mode}', { mode: label });
+                          return html`<button
+                            type="button"
+                            class="mon-fan-mode-btn${active ? ' is-active' : ''}"
+                            data-mon-fan-mode="${mode}"
+                            aria-pressed="${active ? 'true' : 'false'}"
+                            title="${tip}"
+                            ${_fanModeBusy ? raw('disabled') : raw('')}
+                          >
+                            ${label}
+                          </button>`;
+                        })}
+                      </div>
+                      <button type="button" class="mon-link" data-mon-open="fans">
                         ${t('mon.open_fans', 'Fan control')} →
                       </button>`
-                    : ''
+                    : fc?.profile
+                      ? html`<span class="mon-pill">${fc.profile}</span>`
+                      : ''
                 }
               </div>
             </div>`
@@ -1485,7 +1555,10 @@ function renderOverview() {
       </section>`
     : '';
 
+  const narrative = buildRightNowNarrative(s, pressure);
+
   return html`<div class="mon-stack" data-mon-panel-tab="overview">
+    <p class="mon-narrative" data-mon-live="narrative" aria-live="polite">${narrative}</p>
     <div id="mon-ov-verdict-host">${verdictBanner}</div>
     <div class="mon-ov-grid">
       <div class="mon-ov-main">${liveStrips}${psiSection}</div>
@@ -1794,6 +1867,8 @@ function patchOverviewLive(panel) {
     'mon-tone-warn',
     t('mon.spark_net', 'Live network throughput')
   );
+
+  setText('narrative', buildRightNowNarrative(s, pressure));
 
   // Patch verdict and right rail only when their rendered HTML actually changes (preserving PSI <details> and focus).
   const verdict = evaluateVerdict(s, pressure);
@@ -3258,6 +3333,29 @@ async function switchTab(nextTab) {
   else if (_tab === 'connections') await loadConnections();
 }
 
+async function switchMonitorFanMode(mode) {
+  _fanModeBusy = true;
+  if (_tab === 'overview') renderPanel();
+  try {
+    const saved = await api.post('/api/fans', { profile: mode });
+    const nextProf = String(saved?.profile || mode).toLowerCase();
+    if (state.latestStats && typeof state.latestStats === 'object') {
+      state.latestStats.fan_control = { ...(state.latestStats.fan_control || {}), profile: nextProf };
+    }
+    showToast(t('mon.fan_mode_saved', 'Fan mode set to {mode}', { mode: nextProf }), 'success');
+  } catch (err) {
+    showToast(
+      t('mon.fan_mode_failed', 'Could not change fan mode: {error}', {
+        error: err?.detail || err?.message || String(err),
+      }),
+      'error'
+    );
+  } finally {
+    _fanModeBusy = false;
+    if (isOpen() && _tab === 'overview') renderPanel();
+  }
+}
+
 function togglePause() {
   _paused = !_paused;
   syncProcTimer();
@@ -3359,6 +3457,12 @@ function bindEvents(win) {
       if (dev && canOpen('drives', currentUser())) {
         KibotoEventBus.emit('modal:smart:open', dev);
       }
+      return;
+    }
+    const fanModeBtn = target.closest('[data-mon-fan-mode]');
+    if (fanModeBtn) {
+      const mode = fanModeBtn.getAttribute('data-mon-fan-mode') || '';
+      if (mode && !_fanModeBusy) void switchMonitorFanMode(mode);
       return;
     }
     const openBtn = target.closest('[data-mon-open]');

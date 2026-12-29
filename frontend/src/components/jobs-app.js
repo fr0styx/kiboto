@@ -544,14 +544,43 @@ const EVERY = {
   monthly: ['jobsapp.e_monthly', 'Monthly'],
 };
 
-function comingRow(item, canChange) {
+/**
+ * Groups scheduled Coming-up items by their hour window (YYYY-MM-DDTHH in local clock) and
+ * returns a Map from item index to overlap metadata when 2+ jobs share the same hour window.
+ */
+export function findScheduleOverlaps(items) {
+  /** @type {Map<string, number[]>} */
+  const buckets = new Map();
+  (items || []).forEach((item, idx) => {
+    if (!item || item.at === null || item.at === undefined || item.every === 'idle') return;
+    const d = new Date(Number(item.at) * 1000);
+    if (Number.isNaN(d.getTime())) return;
+    const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}T${d.getHours()}`;
+    const list = buckets.get(key) || [];
+    list.push(idx);
+    buckets.set(key, list);
+  });
+  /** @type {Map<number, { count: number, hourKey: string }>} */
+  const overlaps = new Map();
+  for (const [hourKey, idxs] of buckets.entries()) {
+    if (idxs.length >= 2) {
+      for (const idx of idxs) overlaps.set(idx, { count: idxs.length, hourKey });
+    }
+  }
+  return overlaps;
+}
+
+function comingRow(item, canChange, overlap = null) {
   const title = item.title_id ? t(item.title_id, item.title, item.title_params || {}) : item.title;
   const every = EVERY[item.every] ? t(EVERY[item.every][0], EVERY[item.every][1]) : '';
   const note = item.note_id ? t(item.note_id, item.note, item.note_params || {}) : item.note;
   const app = appName(item.app);
-  return html`<li class="jobsapp-cu">
+  const overlapBadge = overlap
+    ? html`<span class="jobsapp-overlap" data-jobsapp-overlap="${overlap.count}" title="${t('jobsapp.overlap_tip', '{count, plural, one {# scheduled task runs} other {# scheduled tasks run}} in the same hour — consider staggering to reduce disk and CPU contention', { count: overlap.count })}">${t('jobsapp.overlap_badge', 'Overlaps ({count} in hour)', { count: overlap.count })}</span>`
+    : '';
+  return html`<li class="jobsapp-cu${overlap ? ' is-overlap' : ''}">
     <span class="jobsapp-cu-when"><span class="jobsapp-cu-day">${dayWord(item)}</span><span class="jobsapp-time">${timeWord(item)}</span></span>
-    <span class="jobsapp-cu-text"><span class="jobsapp-cu-title">${title}</span><span class="jobsapp-sub">${[every, note].filter(Boolean).join(' · ')}</span></span>
+    <span class="jobsapp-cu-text"><span class="jobsapp-cu-title">${title} ${overlapBadge}</span><span class="jobsapp-sub">${[every, note].filter(Boolean).join(' · ')}</span></span>
     ${canChange && app ? html`<button type="button" class="jobsapp-link" data-jobsapp-open="${item.app}" data-jobsapp-script="${scriptOf(item)}" aria-label="${t('jobsapp.change', 'Change {name}', { name: title })}">${app} ›</button>` : ''}
   </li>`;
 }
@@ -585,9 +614,10 @@ function finishedHtml(sorted) {
 function comingHtml() {
   const items = (_coming && _coming.items) || [];
   const canChange = Boolean(_coming && _coming.can_change);
+  const overlaps = findScheduleOverlaps(items);
   return html`<section class="jobsapp-card jobsapp-coming" aria-label="${t('jobsapp.coming', 'Coming up')}" data-i18n-aria-label="jobsapp.coming">
       <div class="jobsapp-card-head"><h2>${t('jobsapp.coming', 'Coming up')}</h2><span class="jobsapp-note">${t('jobsapp.coming_line', 'tasks that run on a schedule')}</span></div>
-      <ul class="jobsapp-list">${items.length ? items.map((i) => comingRow(i, canChange)) : html`<li class="jobsapp-empty">${_coming ? t('jobsapp.coming_none', 'Nothing is scheduled.') : t('common.loading', 'Loading…')}</li>`}</ul>
+      <ul class="jobsapp-list">${items.length ? items.map((i, idx) => comingRow(i, canChange, overlaps.get(idx) || null)) : html`<li class="jobsapp-empty">${_coming ? t('jobsapp.coming_none', 'Nothing is scheduled.') : t('common.loading', 'Loading…')}</li>`}</ul>
     </section>
     <section class="jobsapp-card jobsapp-know" aria-label="${t('jobsapp.know', 'Good to know')}" data-i18n-aria-label="jobsapp.know">${svg('moon')}<p>${t('jobsapp.know_text', 'Tasks that need a sleeping drive wait for it. Kiboto asks before waking one. Kiboto restarts the machine by itself only when you planned it in Updates.')}</p></section>`;
 }

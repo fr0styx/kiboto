@@ -226,3 +226,134 @@ body.theme-oled:not(.theme-light) .dh-box {
   background: var(--card);
   border-color: var(--kb-line-12);
 }
+
+/* Wave 1: Pool Fault-Tolerance Pill & Critical-5 Predictor Strip */
+.dh-hero-pool {
+  margin-top: 6px;
+}
+
+.dh-pool-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  border: 1px solid var(--kb-line-12);
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-strong);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dh-pool-pill.is-ok {
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--kb-text-ok, var(--ok));
+}
+
+.dh-pool-pill.is-warn {
+  border-color: color-mix(in srgb, var(--warn) 48%, transparent);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--kb-text-warn, var(--warn));
+}
+
+.dh-pool-pill.is-compact {
+  padding: 1px 7px;
+  font-size: var(--kb-fs-xs);
+}
+
+.dh-crit5 {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--track);
+  background: var(--card);
+}
+
+.dh-crit5-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.dh-crit5-title {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.dh-crit5-sub {
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+}
+
+.dh-crit5-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+}
+
+.dh-crit5-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--kb-glaze-5);
+}
+
+.dh-crit5-tile.is-ok {
+  border-color: color-mix(in srgb, var(--ok) 32%, transparent);
+}
+
+.dh-crit5-tile.is-watch {
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+
+.dh-crit5-tile.is-soon {
+  border-color: color-mix(in srgb, var(--crit) 55%, transparent);
+  background: color-mix(in srgb, var(--crit) 12%, transparent);
+}
+
+.dh-crit5-label {
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+}
+
+.dh-crit5-val {
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-title);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.dh-crit5-state {
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dh-crit5-tile.is-ok .dh-crit5-state {
+  color: var(--kb-text-ok, var(--ok));
+}
+
+.dh-crit5-tile.is-watch .dh-crit5-state {
+  color: var(--kb-text-warn, var(--warn));
+}
+
+.dh-crit5-tile.is-soon .dh-crit5-state {
+  color: var(--kb-text-crit, var(--crit));
+}
