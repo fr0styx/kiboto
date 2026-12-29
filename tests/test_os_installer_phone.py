@@ -314,8 +314,12 @@ os.kill(os.getpid(), 9)
     pid = int(said)
     end = time.monotonic() + 20
     while time.monotonic() < end:
-        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, check=False)
-        if state.returncode or state.stdout.startswith("Z"):
+        try:
+            with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+                stat = f.read()
+        except FileNotFoundError:
+            return
+        if stat.rsplit(")", 1)[-1].split(None, 1)[0] == "Z":
             return
         time.sleep(0.1)
     os.kill(pid, 9)

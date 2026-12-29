@@ -423,6 +423,7 @@ lists() {
 
 shut() {  # by udev: a disk that was not there when the question was answered
   case ${1:-} in "" | *[!a-z0-9]*) return 1 ;; esac
+  [ -e "$D/used" ] || return 0
   [ "/dev/$1" != "$(stick)" ] || return 0
   at="$I/sys/class/block/$1"
   seq=$(cat "$at/diskseq" 2>/dev/null) || seq=""
@@ -464,8 +465,11 @@ guard() {
     if [ -e "$D/alone" ]; then broken installer; forever; fi  # nobody is left to answer
     if whole no "$n"; then
       if grep -q '^written' "$D/marks"; then broken installer; forever; fi  # too late to begin anew
-      rm -f "$D/used" "$I/etc/udev/rules.d/01-kiboto-own.rules"  # disks that come now are not closed any more
+      rm -f "$I/etc/udev/rules.d/01-kiboto-own.rules"  # disks that come now are not closed any more
       udevadm control --reload 2>/dev/null || true
+      holder=$(cat "$D/holder" 2>/dev/null) || holder=""
+      case $holder in "" | *[!0-9]*) ;; *) kill "$holder" 2>/dev/null || true ;; esac
+      rm -f "$D/holder" "$D/used"
       say "stopped before anything was written, as chosen"
       begin_anew
       return 1
@@ -484,7 +488,7 @@ copying() {
   (
     told=""
     while [ -e "$D/copying" ]; do
-      have=$(df -k "$T" 2>/dev/null | awk 'NR > 1 { v = $(NF - 3) } END { print v + 0 }')
+      have=$(df -Pk "$T" 2>/dev/null | awk 'NR > 1 && NF >= 4 { v = $(NF - 3) } END { print v + 0 }')
       share=$((have * 1000 / all))
       [ "$share" -le 990 ] || share=990
       if [ "$share" != "$told" ]; then told=$share; mark share "$share"; fi

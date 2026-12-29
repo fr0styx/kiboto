@@ -312,6 +312,9 @@ class Core:
         n = self.folder.ask()[0]
         if n:
             self.folder.answer(n, False)
+            end = time.monotonic() + 2.0
+            while self.folder.text("used") and time.monotonic() < end:
+                time.sleep(0.05)
 
     def mark(self, what: str, more: str) -> None:
         s = self.talk.s

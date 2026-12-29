@@ -754,8 +754,11 @@ def installer(tmp_path):
         except ProcessLookupError:
             pass
     holder = step.folder.text("holder").strip()
-    if holder:
-        subprocess.run(["kill", "-9", holder], check=False, capture_output=True)
+    if holder.isdigit():
+        try:
+            os.kill(int(holder), 9)
+        except ProcessLookupError:
+            pass
 
 
 def until(true, secs=10.0):
@@ -970,6 +973,7 @@ def test_a_disk_that_appears_is_noted_so_that_it_can_be_opened_again(installer):
     at.mkdir(parents=True)
     (at / "diskseq").write_text("83\n")
     (at / "ro").write_text("0\n")
+    (installer.root / "var/lib/kiboto-own/used").write_text("/dev/sda 1\n")
     installer("shut", "sdq", wait=True)
     assert installer.folder.text("shut-later") == "/dev/sdq:83\n"
     assert "--setro /dev/sdq" in installer.said.read_text()
@@ -1228,6 +1232,7 @@ def test_the_keyboard_reaches_the_new_system(installer):
 
 def test_a_disk_that_appears_later_is_closed_by_name_only(installer):
     (installer.root / "proc/mounts").write_text("/dev/sdz1 /cdrom iso9660 ro 0 0\n")
+    (installer.root / "var/lib/kiboto-own/used").write_text("/dev/sda 1\n")
     installer("shut", "sdn", wait=True)
     assert not installer.folder.text("shut-later")  # unknown prior state or disk identity
     assert "chroot " in installer.said.read_text()
@@ -1487,3 +1492,14 @@ def test_a_disk_cut_off_while_installing_is_explained_and_not_offered(lang):
     if lang == "en":
         assert "an installation that was cut off" in said["say"]
         assert "erases the whole disk" in said["say"]
+
+
+def test_a_late_udev_change_after_rollback_does_not_close_other_disks(installer):
+    """Once guard removes used on rollback, a late BLKROSET change uevent must not re-lock disks."""
+    (installer.root / "sys/class/block/sdb").mkdir(parents=True)
+    (installer.root / "sys/class/block/sdb/ro").write_text("0\n")
+    (installer.root / "sys/class/block/sdb/diskseq").write_text("7\n")
+    p = installer("shut", "sdb", wait=True)
+    assert p.returncode == 0
+    assert not installer.said.exists() or "blockdev" not in installer.said.read_text()
+    assert installer.folder.text("shut-later") == ""

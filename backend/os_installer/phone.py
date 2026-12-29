@@ -401,8 +401,13 @@ def handler(address: str, port: int, network: str, line: Line) -> Any:
             if not self._ours():
                 return
             size = self.headers.get("Content-Length", "")
-            origin = self.headers.get("Origin", "").removeprefix("https://")
-            if self.path != "/" or origin not in own or not size.isdigit() or int(size) > BODY:
+            origin = self.headers.get("Origin", "")
+            if (
+                self.path != "/"
+                or origin not in {f"https://{h}" for h in own}
+                or not size.isdigit()
+                or int(size) > BODY
+            ):
                 self._send(400, "text/plain", b"")
                 return
             try:
