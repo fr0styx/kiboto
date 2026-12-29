@@ -6,6 +6,7 @@ that stands for the installer's own system, with a stand-in for Debian's questio
 import dataclasses
 import os
 import pathlib
+import shutil
 import stat
 import subprocess
 import sys
@@ -66,6 +67,9 @@ class Guard:
     def others(self, chosen, among, stick):
         return [d.dev for d in among if d.dev not in (chosen.dev, stick)]
 
+    def who(self, dev):
+        return next(([d.dev, d.id, d.serial, d.size] for d in self.there() if d.dev == dev), [])
+
     def shut(self, devs):
         if self.stuck:
             raise OSError("no")
@@ -83,6 +87,7 @@ class Bench:
             Guard(),
             [],
         )
+        self.guard.there = lambda: self.found
         self.names = "sda sdb sdc sdd"
         self.folder = handover.Folder(str(folder))
         self.core = self.new()
@@ -686,9 +691,9 @@ def installer(tmp_path):
     }
     started = []
 
-    def step(*args, wait=False, quiet="600"):
+    def step(*args, wait=False, quiet="600", shell="sh"):
         p = subprocess.Popen(
-            ["sh", str(OWN), *args],
+            [shell, str(OWN), *args],
             env={**env, "KIBOTO_QUIET": quiet},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -729,6 +734,48 @@ def waits(p, secs=1.5):
 def give(folder, **more):
     a = Answers(language="de", keyboard="de", name="den", password=PASSWORD, **more)
     folder.answers(a, ssd(), HASH)
+
+
+def test_the_start_lets_the_installer_go_on(installer):
+    """The installer's step reads what this one prints until nobody holds it open any more."""
+    for shell in {"sh", shutil.which("dash") or "sh"}:  # the installer's shell is of dash's kind
+        p = installer("start", shell=shell)
+        assert p.communicate(timeout=10)[0] == b""
+        assert p.returncode == 0
+    screen = installer.root / "dev/tty8"
+    assert until(lambda: screen.exists() and "getting ready" in screen.read_text())  # from the first moment
+    assert until(lambda: installer.said.exists() and "chvt 8" in installer.said.read_text())
+    assert until(lambda: screen.read_text() == ".", 20)  # a file keeps only the last print
+    marks = pathlib.Path(installer.folder.path) / "marks"
+    assert marks.read_text() == ""
+    marks.write_text("checked ok\n")  # all it needs is there, and the system still can't be opened
+    said = installer.root / "dev/tty9"
+    assert until(lambda: said.exists() and "Install Kiboto" in said.read_text(), 60)
+
+
+def test_why_it_ended_is_in_the_log_without_anything_that_was_typed(installer):
+    installer.folder.write(
+        "log",
+        f'''kiboto: disks: 4, of which can be used: 2
+Traceback (most recent call last):
+  File "/x/backend/os_installer/flow.py", line 12, in typed
+    raise ValueError("{PASSWORD}")
+ValueError: {PASSWORD}
+KeyboardInterrupt
+{PASSWORD}
+''',
+    )
+    text = OWN.read_text()
+    part = text[text.index("\nwhy() {") : text.index("\n# Nothing more can be shown")]
+    assert "-C /tmp/own" in text  # Debian unmounts every folder nobody is in before the last page
+    run = f"D={installer.folder.path}\nsay() {{ printf '%s\\n' \"$*\"; }}\n{part}\nwhy\n"
+    said = subprocess.run(["sh", "-c", run], capture_output=True, text=True, check=True).stdout
+    assert said.splitlines() == [
+        "its log: kiboto: disks: 4, of which can be used: 2",
+        "its log: /x/backend/os_installer/flow.py:12",
+        "its log: ValueError",
+        "its log: KeyboardInterrupt",
+    ]
 
 
 def test_the_steps_do_nothing_for_every_other_entry(installer):
@@ -811,18 +858,52 @@ def test_another_question_that_is_not_there_yet_is_made(installer):
     assert "registered partman-auto/disk\npartman-auto/disk=/dev/sda\n" in said
 
 
-@pytest.mark.parametrize(
-    ("more", "asks"),
-    [([], True), (["/dev/mapper/sda3_crypt", "/dev/mapper/kiboto--vg-root"], True), (["/dev/sdb"], False)],
-)
-def test_the_write_is_refused_when_the_partitioner_has_another_disk(installer, more, asks):
-    give(installer.folder)
-    installer("answers", wait=True)
-    for dev in ("/dev/sda", *more):
-        at = installer.root / "var/lib/partman/devices" / dev.replace("/", "=")
+def devices(root):
+    """/sys as with encryption and volumes: on sda (chosen), on sdab, and one volume over both."""
+    at, cls = root / "sys/devices", root / "sys/class/block"
+    cls.mkdir(parents=True)
+    for disk in ("sda", "sdb", "sdab"):
+        (at / disk / "device").mkdir(parents=True)
+        (at / disk / f"{disk}3").mkdir()
+        (at / disk / f"{disk}3/partition").write_text("3\n")
+        (cls / disk).symlink_to(at / disk)
+        (cls / f"{disk}3").symlink_to(at / disk / f"{disk}3")
+    for n, (name, on) in enumerate([("sda3_crypt", ["sda3"]), ("kiboto--vg-root", ["dm-0"]), ("sdab3_crypt", ["sdab3"]),
+                                    ("both", ["dm-0", "sdab3"]), ("nothing", []), ("gone", ["sdq1"])]):  # fmt: skip
+        dm = at / f"dm-{n}"
+        (dm / "slaves").mkdir(parents=True)
+        (dm / "dm").mkdir()
+        (dm / "dm/name").write_text(name + "\n")
+        for lower in on:
+            (dm / "slaves" / lower).symlink_to(cls / lower)
+        (cls / dm.name).symlink_to(dm)
+
+
+ON_IT = ["/dev/mapper/sda3_crypt", "/dev/mapper/kiboto--vg-root"]
+NOT_ON_IT = ["/dev/mapper/sdab3_crypt", "/dev/mapper/both", "/dev/mapper/nothing", "/dev/mapper/gone", "/dev/mapper/unknown", "/dev/mapper/",
+             "/dev/sdb", "/dev/sda3", "/dev/sdab", "/dev/dm-0", "/dev/loop0", ""]  # fmt: skip
+SHELLS = sorted({"sh", shutil.which("dash") or "sh"})  # the installer's shell is of dash's kind
+
+
+def partitioner_has(installer, *devs):
+    shutil.rmtree(installer.root / "var/lib/partman/devices", ignore_errors=True)
+    for dev in devs:
+        at = installer.root / "var/lib/partman/devices" / (dev.replace("/", "=") or "none")
         at.mkdir(parents=True)
         (at / "device").write_text(dev)
-    p = installer("guard")
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+@pytest.mark.parametrize(
+    ("has", "asks"),
+    [(["/dev/sda"], True), (["/dev/sda", *ON_IT], True), ([], False), (ON_IT, False), *((["/dev/sda", d], False) for d in NOT_ON_IT)],
+)  # fmt: skip
+def test_the_write_is_refused_when_the_partitioner_has_another_disk(installer, has, asks, shell):
+    devices(installer.root)
+    give(installer.folder)
+    installer("answers", wait=True)
+    partitioner_has(installer, *has)
+    p = installer("guard", shell=shell)
     if asks:
         assert until(lambda: installer.folder.text("ask") == "1 /dev/sda 1111AAAA\n")
     else:
@@ -835,15 +916,26 @@ def test_a_disk_that_appears_is_noted_so_that_it_can_be_opened_again(installer):
     installer("shut", "sdq", wait=True)
     assert installer.folder.text("shut-later") == "/dev/sdq\n"
     assert "--setro /dev/sdq" in installer.said.read_text()
+    (installer.root / "sys/class/block/sdr").mkdir(parents=True)
+    (installer.root / "sys/class/block/sdr/ro").write_text("1\n")
+    installer("shut", "sdr", wait=True)  # read-only by itself: "look again" must not open it
+    assert installer.folder.text("shut-later") == "/dev/sdq\n"
 
 
-def test_the_partitioner_only_sees_the_chosen_disk(installer):
+@pytest.mark.parametrize("shell", SHELLS)
+def test_the_partitioner_only_sees_the_chosen_disk_and_what_lies_on_it(installer, shell):
+    """After encryption it lists everything anew, and forgets the volumes for the system when they are missing."""
+    devices(installer.root)
+    rows = "".join(f"{dev}\t{n}\tA name  of it\tgpt\n" for n, dev in enumerate(["/dev/sda", *ON_IT, *NOT_ON_IT]))
+    (installer.root / "rows").write_text(rows)
+    (installer.root / "bin/parted_devices").write_text(f'#!/bin/sh\ncat "{installer.root}/rows"\n')
     give(installer.folder)
-    installer("answers", wait=True)
+    installer("answers", wait=True, shell=shell)
+    env = {**os.environ, "KIBOTO_INSTALLER_ROOT": str(installer.root)}
     seen = subprocess.run(
-        [str(installer.root / "bin/parted_devices")], capture_output=True, text=True, check=True
+        [str(installer.root / "bin/parted_devices")], capture_output=True, text=True, check=True, env=env
     ).stdout
-    assert seen == "/dev/sda\t1\tOne\n"
+    assert seen == "".join(rows.splitlines(keepends=True)[:3])
     rule = (installer.root / "etc/udev/rules.d/01-kiboto-own.rules").read_text()
     assert 'KERNEL!="sda"' in rule
     assert "own.sh shut %k" in rule
@@ -854,6 +946,7 @@ def test_the_partitioner_only_sees_the_chosen_disk(installer):
 def test_the_write_waits_for_the_number_that_was_asked(installer):
     give(installer.folder)
     installer("answers", wait=True)
+    partitioner_has(installer, "/dev/sda")
     p = installer("guard")
     assert until(lambda: installer.folder.text("ask") == "1 /dev/sda 1111AAAA\n")
     installer.folder.write("yes", "7\n")
@@ -873,7 +966,7 @@ state=$KIBOTO_INSTALLER_ROOT/var/lib/partman
 case ${1:-} in
   "")
     echo begins >> "$KIBOTO_INSTALLER_ROOT/ran"
-    mkdir -p "$state/devices"; : > "$state/loaded-extra"
+    mkdir -p "$state/devices/=dev=sda"; : > "$state/loaded-extra"; printf /dev/sda > "$state/devices/=dev=sda/device"
     sh "$OWN" answers </dev/null || exit 10
     [ -e "$state/initial_auto" ] || sh "$0" auto
     : > "$state/initial_auto"
@@ -915,11 +1008,52 @@ def test_look_at_the_disks_again_starts_the_partitioner_anew(installer, deep):
 def test_a_partitioner_that_can_not_begin_anew_stays_stopped(installer):
     give(installer.folder)
     installer("answers", wait=True)
+    partitioner_has(installer, "/dev/sda")
     p = installer("guard")
     assert until(lambda: installer.folder.text("ask").startswith("1 "))
     installer.folder.write("no", "1\n")
     assert until(lambda: "failed installer\n" in installer.folder.text("marks"))
     assert waits(p, 0.8)
+
+
+def test_after_the_first_write_nothing_begins_anew(installer):
+    """The disk is erased: "stopped before anything was written" would not be true any more."""
+    give(installer.folder)
+    installer("answers", wait=True)
+    partitioner_has(installer, "/dev/sda")
+    installer.folder.write("yes", "1\n")
+    assert installer("guard", wait=True).returncode == 0
+    p = installer("guard")
+    installer.folder.write("no", "2\n")
+    assert until(lambda: installer.folder.text("marks").endswith("written\nfailed installer\n"))
+    assert waits(p, 0.5)
+    assert installer.folder.text("used")
+    assert not installer.folder.text("again")
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_without_a_page_plain_lines_say_how_it_stands(installer, shell):
+    """The questions can't be shown any more: what was allowed goes on, and every end is told."""
+    text = OWN.read_text()
+    code = text[: text.index("\nstep=${1:-}")] + "\ntty=tty8; sorry\n"
+
+    def sorry():
+        run = {"KIBOTO_INSTALLER_ROOT": str(installer.root), "PATH": f"{installer.said.parent}/tools:{os.environ['PATH']}"}  # fmt: skip
+        subprocess.run([shell, "-c", code], check=True, env=run)
+        return (installer.root / "dev/tty9").read_text()
+
+    (installer.root / "var/lib/kiboto-own/marks").write_text("checked ok\n")
+    assert 'Restart it and choose "Install Kiboto"' in sorry()
+    installer("mark", "written", wait=True)
+    assert "restarts the machine when it is done" in sorry()
+    give(installer.folder)
+    installer("answers", wait=True)
+    partitioner_has(installer, "/dev/sda")
+    p = installer("guard")  # encryption's second write, and nobody there to say yes
+    said = installer.root / "dev/tty9"
+    assert until(lambda: "erased already" in said.read_text())
+    assert waits(p, 0.5)
+    assert installer("end", wait=True).returncode == 0  # one that got through restarts without being asked
 
 
 def test_debians_partitioner_runs_as_it_is_for_every_other_entry(installer):
@@ -1009,6 +1143,10 @@ def test_the_keyboard_reaches_the_new_system(installer):
     installer.folder.write("keyboard", "de\n")
     assert installer("late", wait=True).returncode == 0
     assert 'XKBLAYOUT="de"\n' in (installer.target / "etc/default/keyboard").read_text()
+    installer.folder.write("keyboard", "")  # a passphrase typed on the wrong keys would not open the disk
+    p = installer("late")
+    assert until(lambda: installer.folder.text("marks") == "failed installer\n")
+    assert waits(p, 0.5)
 
 
 def test_a_disk_that_appears_later_is_closed_by_name_only(installer):
@@ -1048,6 +1186,7 @@ os.kill(os.getpid(), 9)
             assert not (installer.root / "debconf").exists()
             return
         assert first.wait(60) == 0
+        partitioner_has(installer, "/dev/sda")
         write = installer("guard")
         assert face.wait(60) == -9
         assert waits(write, 2)

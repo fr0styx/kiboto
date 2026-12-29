@@ -809,8 +809,8 @@ two installers, and what lands on the disk is compared with the other entry's re
 the stick, while the check above only comes when partitioning starts. So here a part of the system runs
 before its checksum was made. That doesn't weaken the refusal of a damaged stick. The check is made by the
 installer's own script against the checksum built into the installer. It is the first step of partitioning,
-before any answer is taken over, and the program has no way to answer for it. Until it has passed, the
-partitioner has no disk. A damaged system can keep the questions from coming up or make them end early, and
+before any answer is taken over, and the program has no part in it. Until it has passed, the partitioner has
+no disk. A damaged system can keep the questions from coming up or make them end early, and
 then the installer waits. Against somebody who changes the stick on purpose this entry protects as little as
 the other ones, whose scripts also run from the stick before the check: that is what the check of the
 download is for.
@@ -830,7 +830,7 @@ a choice only stays while that disk reads the same. Four things keep the answer 
    had the disk open before is not stopped. So the partitioner is also given a list with only the chosen
    disk.
 3. Right before Debian's partitioner writes, it says which disk it was given. That has to be the one from
-   the page, it has to be the only one the partitioner works on, and the disk is read again: its serial
+   the page, everything the partitioner works on has to be this disk or lie on it, and the disk is read again: its serial
    number, size and every mark on it have to be as they were shown. If not, the partitioner stays stopped
    and the page says what changed.
 4. The partitioner gets no answer at all until the last page was confirmed. If the program ends early, the
@@ -849,9 +849,9 @@ needed. A stick has no certificate a browser trusts, so the limits are written d
   address. After five wrong tries there is a new one, and after three of those phones are off until F2 is
   pressed at the machine. A code only counts while it stands on the screen. One phone at a time; any key at
   the machine takes the questions back.
-- The last button carries the disk that stood beside it. If another one was chosen since, on a second page
-  of the same phone or at the machine, nothing is erased and the page comes again with the disk as it is
-  now.
+- The last button carries a sum of the disk and all answers that stood beside it. If one of them was changed
+  since on a second page of the same phone, encryption for example, nothing is erased and the page comes
+  again as it is now. After a key at the machine the phone reads that the questions are answered there.
 - The phone's pages run as a process without rights, which gets finished pages and hands back what was
   typed. A disk only counts when the machine's program offered it, and everything is checked again there.
 - Only addresses of the home network are answered.

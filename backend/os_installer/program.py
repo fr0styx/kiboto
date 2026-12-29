@@ -296,8 +296,8 @@ class Core:
             self.folder.answer(n, True)
 
     def same(self) -> bool:
-        """Whether the letter still leads to the chosen disk."""
-        return any([d.dev, d.id, d.serial, d.size] == self.disk for d in self.look(self.stick))
+        """Whether the letter still leads to the chosen disk. What is on it has changed: that was asked for."""
+        return bool(self.disk) and self.guard.who(self.disk[0]) == self.disk
 
     def refuse(self) -> None:
         """Look at the disks again: the step that waits ends, and partitioning begins at its start."""

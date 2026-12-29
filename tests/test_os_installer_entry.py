@@ -105,10 +105,12 @@ def test_its_answers_are_todays_with_those_the_pages_need(build):
         "preseed/early_command",
         "preseed/late_command",
     ):  # each of today's steps, and one of its own before
-        assert own[question].endswith(today[question].split("; ")[-1])
         assert own[question].startswith("sh /usr/lib/kiboto/own.sh ")
         for step in today[question].split("; "):
             assert step in own[question]
+    assert own["preseed/late_command"].endswith(
+        "sh /cdrom/kiboto/late.sh || { sh /usr/lib/kiboto/own.sh broken installer; false; }"
+    )
 
 
 def test_no_answer_names_a_disk_or_lets_anybody_sign_in(build):

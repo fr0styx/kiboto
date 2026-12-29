@@ -462,6 +462,14 @@ def test_a_disk_that_was_changed_meanwhile_is_not_held(machine, monkeypatch):
         disks.hold(d)
 
 
+def test_who_is_at_a_letter_is_told_without_a_look_at_what_is_on_it(machine):
+    """Between two writes: what is on the disk has changed by then, and a full look takes its time."""
+    machine.disk("sda", serial="ONE")
+    d = machine.look()["sda"]
+    assert disks.who(d.dev) == [d.dev, d.id, d.serial, d.size]
+    assert disks.who("/dev/none")[1:] == ["", "", 0]
+
+
 def test_all_other_disks_are_shut_and_opened_again(machine, monkeypatch):
     for name in ("sda", "sdb", "sdc", "sdd"):
         machine.disk(name, serial=name, **({"ro": "1"} if name == "sdd" else {}))

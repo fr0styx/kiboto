@@ -203,9 +203,9 @@ fi
 # the installer's last step: this run's key, which a published image does not carry; and for a build of the
 # main branch (not a release) the installed machine is a test machine that takes those
 late="sh /cdrom/kiboto/late.sh"
+if [ "$OWN" = 1 ]; then late=$(sed -n 's/^d-i preseed\/late_command string //p' "$HERE/packaging/image/os-image/preseed-own.cfg"); fi
 if [ -n "$FILE" ]; then late="$late; mkdir -p /target/root/.ssh; chmod 700 /target/root/.ssh; cp /kiboto-answers/authorized_keys /target/root/.ssh/; chmod 600 /target/root/.ssh/authorized_keys"; fi
 if [ "${KB_ISO_MAIN:-0}" = 1 ]; then late="$late; mkdir -p /target/etc/kiboto; echo KIBOTO_ACCEPT_MAIN_BUILDS=1 >> /target/etc/kiboto/kiboto.env"; fi
-if [ "$OWN" = 1 ]; then late="sh /usr/lib/kiboto/own.sh late; $late"; fi
 if [ "$late" != "sh /cdrom/kiboto/late.sh" ]; then printf '%s\n' "d-i preseed/late_command string $late" >> "$WORK/answers.cfg"; fi
 # the image's offline folder: Debian's packages (build_release_image.sh puts them there), the native
 # bundle named by the install script with its checksum (as a release's is), and for a machine without
@@ -302,6 +302,7 @@ printf 'd-i preseed/early_command string %s%s%s\n' "$early" "${early:+; }" "$LOG
 installer_log() {  # the installer's screen and its log, last lines (no passwords, no sign-in codes)
   tail -c 3000 "$WORK/install.log" | tr -d '\033' | tail -25
   if [ -s "$WORK/syslog.log" ]; then
+    if [ "$OWN" = 1 ]; then say "  Kiboto's steps in the installer's log:"; grep 'kiboto: ' "$WORK/syslog.log" | grep -iv 'passw' | tail -60 | hide; fi
     say "  The installer's log said last:"
     grep -iv 'passw' "$WORK/syslog.log" | tail -40 | hide
   fi

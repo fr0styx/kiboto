@@ -70,7 +70,12 @@ class Line:
             if time.monotonic() > end:
                 raise SystemExit(
                     f"FAILED: not on the screen within {secs:.0f} s: {words}. It shows: "
-                    + " / ".join(r.strip() for r in rows if r.strip() and "assword" not in r and "assphrase" not in r)
+                    # (what comes before the first page is plain text)
+                    + " / ".join(
+                        r.strip()
+                        for r in rows or self.got[-600:].split("\r\n")
+                        if r.strip() and "assword" not in r and "assphrase" not in r
+                    )
                 )
             time.sleep(0.3)
 

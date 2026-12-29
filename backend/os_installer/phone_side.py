@@ -7,6 +7,11 @@ answer goes through the same checks as one typed at the machine."""
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
+import hmac
+import json
+import secrets
 from typing import Any
 
 from backend.os_installer import answers as given
@@ -28,6 +33,12 @@ FIELDS = {
     "do",
 }
 LONGEST = 128
+KEY = secrets.token_bytes(32)  # so that the sum says nothing about the passwords that are part of it
+
+
+def sum_of(s: State) -> str:
+    """Stands for everything the last page is about: the disk as it was shown, and every answer."""
+    return hmac.new(KEY, json.dumps(dataclasses.astuple(s.a)).encode(), hashlib.sha256).hexdigest()
 
 
 def _base(s: State, **more: Any) -> View:
@@ -72,15 +83,9 @@ def view(s: State, wrong: bool = False) -> View:
     )
     if s.where == "work":
         now = next((said for how, said in p["blocks"][1]["rows"] if how == "now"), "")
-        return {
-            **v,
-            "is": "work",
-            "pct": p["pct"],
-            "now": now,
-            "card": [t(s, "ph_leave"), t(s, "ph_leave_sub", name=s.a.name)],
-            "back": "",
-            "again": 5,
-        }
+        # only once the disk is written to: until then the machine can still have a question or refuse
+        leave = {"card": [t(s, "ph_leave"), t(s, "ph_leave_sub", name=s.a.name)]} if s.erased else {}
+        return {**v, "is": "work", "pct": p["pct"], "now": now, **leave, "back": "", "again": 5}
     if s.where == "own":
         return {**v, "is": "word", "mood": "unsure", "next": [t(s, "own_go"), "dng"]}
     if s.where in ("done", "stopped", "stuck", "refused"):
@@ -130,8 +135,8 @@ def view(s: State, wrong: bool = False) -> View:
     if s.where == "disk" and not any(r["id"] for r in pages.rows(s)):
         return {**v, **_there(s)}
     danger = s.where == "check"
-    # an older page of the same phone can show another disk: the last one sends back which it was
-    v["sum"] = s.a.shown if danger else ""
+    # an older page of the same phone can show other answers: the last one sends back which they were
+    v["sum"] = sum_of(s) if danger else ""
     return {**v, "next": [t(s, "erase") if danger else t(s, "next"), "dng" if danger else "pri"]}
 
 
@@ -149,7 +154,9 @@ def clean(form: Any) -> dict[str, str] | None:
     """What the phone's process sent, or None when it is not a form of ours."""
     if not isinstance(form, dict) or not set(form) <= FIELDS or not all(isinstance(v, str) for v in form.values()):
         return None
-    return None if any(len(v) > LONGEST for v in form.values()) else dict(form)
+    # halves of a sign, which no keyboard types and nothing here could write
+    odd = any(len(v) > LONGEST or any("\ud800" <= ch <= "\udfff" for ch in v) for v in form.values())
+    return None if odd else dict(form)
 
 
 def take(s: State, form: dict[str, str]) -> str:
@@ -166,8 +173,8 @@ def take(s: State, form: dict[str, str]) -> str:
 
 
 def _check(s: State, form: dict[str, str]) -> str:
-    """Only for the disk that stood on the page the button was on."""
-    return "next" if s.a.shown and form.get("sum") == s.a.shown else "stale"
+    """Only for the disk and the answers that stood on the page the button was on."""
+    return "next" if s.a.shown and form.get("sum") == sum_of(s) else "stale"
 
 
 def _language(s: State, form: dict[str, str]) -> str:

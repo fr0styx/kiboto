@@ -15,6 +15,7 @@ from __future__ import annotations
 import hmac
 import ipaddress
 import json
+import os
 import secrets
 import signal
 import socket
@@ -84,7 +85,9 @@ class Phones:
             self.fresh()
 
     def _let_in(self, token: object) -> bool:
-        return bool(self.token) and isinstance(token, str) and hmac.compare_digest(token.encode(), self.token.encode())
+        return (
+            bool(self.token) and isinstance(token, str) and token.isascii() and hmac.compare_digest(token, self.token)
+        )
 
     def answer(self, asked: Any) -> dict[str, Any]:
         s = self.talk.s
@@ -170,7 +173,8 @@ class Door:
         # a new program, not a copy of this one: nothing that was typed is in its memory. Started here, not by
         # the root service (ADR 0006): on the install stick there is none, and the installed Kiboto never comes here
         self.process = subprocess.Popen(
-            [sys.executable, "-I", "-c", code, *self.at, *map(str, self.ports)],
+            [sys.executable, "-I", "-c", code, *self.at, *map(str, self.ports), str(os.getpid())],
+            cwd="/",
             pass_fds=[theirs.fileno()],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,  # this program's own is the machine's screen
@@ -189,24 +193,33 @@ class Door:
         self.rest = b""
 
     def read(self) -> None:
-        """What the process says, one line for each question; each gets one line back."""
+        """What the process says, one line for each question; each gets one line back. Only trouble with the
+        process itself ends here: an error while an answer is taken over ends this program, as one typed at the
+        machine does, and the screen says so. Else it would show "Installing Kiboto" and nothing would go on."""
         if not self.ours:
             return
         try:
             got = self.ours.recv(LINE)
-            self.rest += got
-            if not got or len(self.rest) > LINE:
-                raise OSError("it ended, or says too much")
-            while b"\n" in self.rest:
-                line, self.rest = self.rest.split(b"\n", 1)
-                try:
-                    asked = json.loads(line)
-                except (ValueError, RecursionError):
-                    asked = None
-                self.ours.sendall(json.dumps(self.phones.answer(asked)).encode() + b"\n")
-        except (OSError, ValueError):  # it is gone, or sent what no browser sends
-            self.say("the phone's part ended and starts again")
-            self.close()
+        except OSError:
+            got = b""
+        self.rest += got
+        if not got or len(self.rest) > LINE:  # it ended, or says too much
+            self._again()
+        while self.ours and b"\n" in self.rest:
+            line, self.rest = self.rest.split(b"\n", 1)
+            try:
+                asked = json.loads(line)
+            except (ValueError, RecursionError):
+                asked = None
+            said = json.dumps(self.phones.answer(asked)).encode() + b"\n"
+            try:
+                self.ours.sendall(said)
+            except OSError:
+                self._again()
+
+    def _again(self) -> None:
+        self.say("the phone's part ended and starts again")
+        self.close()
 
 
 # --- the process without rights
@@ -472,6 +485,5 @@ def serve(fd: int) -> None:
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     for server in (first, second):
         threading.Thread(target=server.serve_forever, daemon=True).start()
-    mine = os.getppid()
-    while os.getppid() == mine:  # it ends with the installer's program
+    while os.getppid() == int(sys.argv[5]):  # it ends with the installer's program, also when that ended before this
         time.sleep(1)

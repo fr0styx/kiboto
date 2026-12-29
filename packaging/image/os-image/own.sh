@@ -13,9 +13,11 @@
 #   own.sh checked    partitioning, first: how the check of the stick ended (os-image.sh before)
 #   own.sh answers    partitioning, next: waits for the answers and gives them to Debian's installer
 #   own.sh guard      before every write of the partitioner: the program looks at the disk once more
+#   own.sh lists ...  the partitioner's list of disks: only the lines of the chosen one and of what lies on it
 #   own.sh late       the installer's end, before late.sh: the keyboard, for the start-up file
 #   own.sh end        the installer's very end: says so, and waits for "restart" or "off"
 #   own.sh mark ...   something the page shows
+#   own.sh broken ... the same, for an end nobody can go on from
 set -eu
 I=${KIBOTO_INSTALLER_ROOT:-}  # the installer's own root ("" = /); tests point it elsewhere
 T=${KIBOTO_TARGET:-/target}
@@ -33,6 +35,8 @@ mark() { printf '%s\n' "$*" >> "$D/marks"; }
 # only this script and the program write in the folder; a line that is not whole counts as not there
 whole() { [ -f "$D/$1" ] && [ "$(tail -n 1 "$D/$1" 2>/dev/null)" = "${2:-}" ]; }
 forever() { while :; do sleep 60; done; }
+# The page says that it stopped; where there is no page any more, a few plain lines do
+broken() { mark failed "$1"; [ ! -e "$D/alone" ] || lost; }
 
 start() {
   on || return 0
@@ -40,7 +44,9 @@ start() {
   mkdir -p "$SYSTEM"
   mkdir -m 700 "$D"
   : > "$D/marks"
-  keep </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- &
+  # "exec", and not redirections behind the function's name: for those the shell keeps the old output open
+  # to put it back later, and the installer's step, which reads until its end, would wait for ever
+  ( exec </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&-; keep ) &
 }
 
 # The disk this install comes from, as a whole: sdb for sdb1
@@ -73,43 +79,83 @@ close_system() {
 # folder how far things were; what was typed is asked again. As text when the picture does not work out.
 keep() {
   exec 2>>"$D/log"
+  tty=$(screen "$CONSOLE")
+  hello 0
   tries=0
   until open_system; do
     close_system
     tries=$((tries + 1))
-    if [ "$tries" -gt 600 ]; then sorry; return; fi
+    # the installer brings what this needs a while after its start, later from a slow stick. Once it has
+    # checked the stick everything is there, and what fails then will go on failing
+    if grep -q '^checked' "$D/marks" && [ "$tries" -lt 5000 ]; then tries=5000; fi
+    if [ "$tries" -gt 5060 ]; then why; sorry; return; fi
+    [ "$tries" -ge 5000 ] || hello "$tries"
     nap
   done
+  say "the system on the stick is open: Kiboto's questions start"
   watch &
   how=picture
   [ -c "$I/dev/fb0" ] || how=text
-  tty=tty$CONSOLE
-  line=$(word kiboto/screen)  # a serial line, for a machine without a screen
-  case $line in ttyS[0-9] | ttyS[0-9][0-9] | ttyAMA[0-9]) tty=$line how=text ;; esac
+  [ "$tty" = "tty$CONSOLE" ] || how=text
   from=$(stick)
   ends=0
   while [ "$ends" -lt 6 ]; do
     [ "$ends" -lt 3 ] || how=text
-    chroot "$SYSTEM" /usr/bin/env -i PATH=/usr/sbin:/usr/bin LC_ALL=C.UTF-8 HOME=/tmp/home TMPDIR=/tmp DATA_DIR=/tmp/home \
+    # (in their folder: Debian's last step but one unmounts everything that nobody is in)
+    chroot "$SYSTEM" /usr/bin/env -i -C /tmp/own PATH=/usr/sbin:/usr/bin LC_ALL=C.UTF-8 HOME=/tmp/home TMPDIR=/tmp DATA_DIR=/tmp/home \
       python3 -I -c 'import sys
 at = "/var/cache/kiboto/image-bundle"
 sys.path[:0] = [at, at + "/site-packages"]
 from backend.os_installer.program import main
-sys.exit(main())' /tmp/own "$from" "$how" <"/dev/$tty" >"/dev/$tty" 2>>"$D/log" || true
+sys.exit(main())' /tmp/own "$from" "$how" <"$I/dev/$tty" >"$I/dev/$tty" 2>>"$D/log" || true
     ends=$((ends + 1))
+    why
     say "Kiboto's questions ended and are started again ($ends)"
     sleep 1
   done
   sorry
 }
 
-# Nothing more can be shown: the installer's steps wait, no disk is written to without an answer
+# Where a page goes: the console with this number, or the serial line of a machine without a screen
+screen() {
+  line=$(word kiboto/screen)
+  case $line in ttyS[0-9] | ttyS[0-9][0-9] | ttyAMA[0-9]) echo "$line" ;; *) echo "tty$1" ;; esac
+}
+
+# From the first moment, while the installer still loads what opening the system takes: a minute from a slow
+# stick. Debian's own pages lie behind, with what they are at and any question of theirs
+hello() {
+  case $1 in
+    0) printf '\r\n  Kiboto is getting ready. This can take a minute or two.\r\n\r\n  ' > "$I/dev/$tty" || true
+      [ "$tty" != "tty$CONSOLE" ] || chvt "$CONSOLE" 2>/dev/null || true ;;
+    400) printf '\r\n\r\n  Alt+F1 shows what the installer is doing, Alt+F%s leads back here.\r\n  ' "$CONSOLE" > "$I/dev/$tty" || true ;;
+    *) [ $(($1 % 10)) != 0 ] || printf . > "$I/dev/$tty" || true ;;
+  esac
+}
+
+# Why it ended, for the installer's log: only what can't hold anything that was typed, so an error by its
+# kind and its places in the program, without its words
+why() {
+  sed -n -E -e 's/^  File "([^"]*)", line ([0-9]+), in .*/\1:\2/p' -e 's/^([A-Za-z_.]*(Error|Exception|Interrupt))(:.*)?$/\1/p' \
+    -e '/^(kiboto|mount|chroot|env|python3): /p' "$D/log" | tail -n 8 | while read -r row; do say "its log: $row"; done
+}
+
+# Nothing more can be shown: the installer's steps wait, no disk is written to without an answer. What was
+# allowed before goes on, and the machine then restarts without being asked
 sorry() {
   say "Kiboto's questions can't be shown"
-  tty=tty$((CONSOLE + 1))
-  line=$(word kiboto/screen)
-  case $line in ttyS[0-9] | ttyS[0-9][0-9] | ttyAMA[0-9]) tty=$line ;; esac
-  printf '\r\n  Kiboto'"'"'s own questions can'"'"'t be shown on this machine.\r\n\r\n  Restart it and choose "Install Kiboto" in the start menu.\r\n' > "/dev/$tty"
+  : > "$D/alone"
+  lost
+}
+lost() {
+  tty=$(screen $((CONSOLE + 1)))
+  if ! grep -q '^written' "$D/marks"; then
+    printf '\r\n  Kiboto'"'"'s own questions can'"'"'t be shown on this machine.\r\n\r\n  Restart it and choose "Install Kiboto" in the start menu.\r\n'
+  elif grep -q '^failed' "$D/marks"; then
+    printf '\r\n  The installation stopped. The chosen disk is erased already.\r\n\r\n  Start from the stick again and choose "Install Kiboto" in the start menu.\r\n'
+  else
+    printf '\r\n  Kiboto'"'"'s page can'"'"'t be shown any more. The installer goes on without it\r\n  and restarts the machine when it is done.\r\n\r\n  Alt+F1 shows what it is doing.\r\n'
+  fi > "$I/dev/$tty" || true
   chroot "$SYSTEM" /usr/bin/chvt $((CONSOLE + 1)) 2>/dev/null || chvt $((CONSOLE + 1)) 2>/dev/null || true
 }
 
@@ -138,11 +184,11 @@ watch() {
       esac
     fi
     bad=$(grep -c "main-menu\[[0-9]*\]: WARNING \*\*: Menu item '[a-z-]*' failed" "$log" 2>/dev/null) || bad=0
-    if [ "$bad" -gt "$failed" ]; then failed=$bad; mark failed installer; fi
+    if [ "$bad" -gt "$failed" ]; then failed=$bad; broken installer; fi
     have=$(cat "$log" "$D/marks" 2>/dev/null | wc -c)
     if [ ! -e "$D/used" ] || { [ -e "$D/number" ] && ! whole yes "$(cat "$D/number")"; }; then quiet=0; fi
     if [ "$have" = "$had" ]; then quiet=$((quiet + 1)); else had=$have quiet=0; fi
-    if [ "$quiet" = "${KIBOTO_QUIET:-600}" ]; then say "nothing has gone on for a long time"; mark failed installer; fi
+    if [ "$quiet" = "${KIBOTO_QUIET:-600}" ]; then say "nothing has gone on for a long time"; broken installer; fi
     sleep 1
   done
 }
@@ -179,7 +225,7 @@ answer() {
 secret() {
   if ! db_set "$1" "$2"; then
     say "Debian's installer has no question $1: nothing is written"
-    mark failed installer
+    broken installer
     forever
   fi
   db_fset "$1" seen true || true
@@ -241,7 +287,7 @@ begin_anew() {
   done
   if [ -z "$top" ] || [ "$at" != "$top" ]; then
     say "the partitioner can't begin anew: it stays stopped"
-    mark failed installer
+    broken installer
     forever
   fi
   : > "$D/again"
@@ -310,13 +356,49 @@ only_this() {
   echo $! > "$D/holder"
   list=$I/bin/parted_devices
   if [ -x "$list" ] && [ ! -e "$list.debian" ]; then mv "$list" "$list.debian"; fi
-  printf '#!/bin/sh\n# Kiboto: only the disk that was chosen\n%s.debian "$@" | awk -v own="%s" -F "\\t" '"'"'$1 == own'"'"'\n' "$list" "$disk" > "$list"
+  printf '#!/bin/sh\n# Kiboto: only the disk that was chosen, and what lies on it\n%s.debian "$@" | sh %s lists %s\n' "$list" "$0" "$disk" > "$list"
   chmod 755 "$list"
+}
+
+# The disks under a device of the kernel, by its name there: through partitions, encryption and volumes
+under() (
+  at=$(readlink -f "$I/sys/class/block/$1") && [ -d "$at" ] || return 1
+  if [ -e "$at/partition" ]; then
+    at=${at%/*}
+    under "${at##*/}"
+    return
+  fi
+  if [ -n "$(ls "$at/slaves" 2>/dev/null)" ]; then
+    for lower in "$at"/slaves/*; do under "${lower##*/}" || return 1; done
+    return 0
+  fi
+  [ -e "$at/device" ] || return 1  # not a disk
+  echo "${at##*/}"
+)
+# Whether a device the partitioner names is this disk, or lies on it and on no other. In doubt it does not
+lies_on() (
+  [ "$1" != "$2" ] || return 0
+  case $1 in /dev/mapper/?*) ;; *) return 1 ;; esac
+  name=""
+  for dm in "$I"/sys/class/block/dm-*; do
+    if [ "$(cat "$dm/dm/name" 2>/dev/null)" = "${1#/dev/mapper/}" ]; then name=${dm##*/}; fi
+  done
+  [ -n "$name" ] && disks=$(under "$name") && [ -n "$disks" ] || return 1
+  for one in $disks; do [ "/dev/$one" = "$2" ] || return 1; done
+)
+# Encryption and volumes make devices of their own, and the partitioner lists everything anew after that: it
+# forgets what is not in its list, and with it where the system goes
+lists() {
+  tab=$(printf '\t')
+  while IFS= read -r row; do
+    if lies_on "${row%%"$tab"*}" "$1"; then printf '%s\n' "$row"; fi
+  done
 }
 
 shut() {  # by udev: a disk that was not there when the question was answered
   case ${1:-} in "" | *[!a-z0-9]*) return 1 ;; esac
   [ "/dev/$1" != "$(stick)" ] || return 0
+  [ "$(cat "$I/sys/class/block/$1/ro" 2>/dev/null)" != 1 ] || return 0  # by itself, or closed and noted already
   echo "/dev/$1" >> "$D/shut-later"  # known before it is done, as with the others: the program opens them again
   chroot "$SYSTEM" /usr/sbin/blockdev --setro "/dev/$1" && say "$1 appeared after the question: it is read-only"
 }
@@ -327,18 +409,17 @@ shut() {  # by udev: a disk that was not there when the question was answered
 guard() {
   [ -e "$D/used" ] || { say "refused: the partitioner wants to write without an answer"; forever; }
   # what the partitioner itself says it works on: the chosen disk and, with encryption, what lies on it
-  used=$(cat "$D/used")
+  used=$(cat "$D/used") own="" wrong=""
   for one in "$I"/var/lib/partman/devices/*/device; do
     [ -e "$one" ] || continue
     dev=$(cat "$one")
-    case $dev in
-      "${used%% *}" | /dev/mapper/*) ;;
-      *)
-        say "refused: the partitioner has another disk than the chosen one: $dev"
-        mark failed installer
-        forever ;;
-    esac
+    if [ "$dev" = "${used%% *}" ]; then own=$dev; elif ! lies_on "$dev" "${used%% *}"; then wrong=${dev:-one without a name}; fi
   done
+  if [ -n "$wrong" ] || [ -z "$own" ]; then
+    say "refused: the partitioner has another disk than the chosen one: ${wrong:-none}"
+    broken installer
+    forever
+  fi
   n=$(cat "$D/number" 2>/dev/null) || n=0
   n=$((n + 1))
   echo "$n" > "$D/number"
@@ -346,7 +427,9 @@ guard() {
   mv "$D/.ask.new" "$D/ask"
   while :; do
     if whole yes "$n"; then mark written; say "the disk is as it was shown"; return 0; fi
+    if [ -e "$D/alone" ]; then broken installer; forever; fi  # nobody is left to answer
     if whole no "$n"; then
+      if grep -q '^written' "$D/marks"; then broken installer; forever; fi  # too late to begin anew
       rm -f "$D/used" "$I/etc/udev/rules.d/01-kiboto-own.rules"  # disks that come now are not closed any more
       udevadm control --reload 2>/dev/null || true
       say "stopped before anything was written, as chosen"
@@ -383,16 +466,20 @@ copied() {
 damaged() {  # the copy is not whole: the page says so, and this step waits for "off"
   on || return 1
   rm -f "$D/copying"
-  mark failed damaged
+  broken damaged
   forever
 }
 
 late() {
   on || return 0
-  layout=$(cat "$D/keyboard")
   # as Debian's keyboard step writes it; the start-up file is built after this and asks for the passphrase
-  # with it
-  printf 'XKBMODEL="pc105"\nXKBLAYOUT="%s"\nXKBVARIANT=""\nXKBOPTIONS=""\n\nBACKSPACE="guess"\n' "$layout" > "$T/etc/default/keyboard"
+  # with it. With other keys the passphrase could not be typed, so without them it does not go on
+  if ! { layout=$(cat "$D/keyboard") && [ -n "$layout" ] &&
+    printf 'XKBMODEL="pc105"\nXKBLAYOUT="%s"\nXKBVARIANT=""\nXKBOPTIONS=""\n\nBACKSPACE="guess"\n' "$layout" > "$T/etc/default/keyboard"; }; then
+    say "the keyboard could not be set"
+    broken installer
+    forever
+  fi
 }
 
 end() {
@@ -401,7 +488,7 @@ end() {
   : > "$D/ending"
   mark restart
   mark done
-  until whole end restart || whole end off; do nap; done
+  until whole end restart || whole end off || [ -e "$D/alone" ]; do nap; done
   if whole end off; then answer debian-installer/exit/poweroff true; fi
 }
 
@@ -416,11 +503,13 @@ case $step in
   answers) if on; then answers; fi ;;
   guard) if on; then guard; fi ;;
   shut) shut "$@" ;;
+  lists) lists "$@" ;;
   copying) copying ;;
   copied) copied ;;
   damaged) damaged ;;
   late) late ;;
   end) end ;;
   mark) if on; then mark "$@"; fi ;;
-  *) echo "usage: own.sh on|start|partman|checked|answers|guard|shut|copying|copied|damaged|late|end|mark" >&2; exit 2 ;;
+  broken) if on; then broken "$@"; fi ;;
+  *) echo "usage: own.sh on|start|partman|checked|answers|guard|shut|lists|copying|copied|damaged|late|end|mark|broken" >&2; exit 2 ;;
 esac

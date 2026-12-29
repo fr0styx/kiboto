@@ -404,6 +404,13 @@ def hold(d: Disk) -> int:
     return fd
 
 
+def who(dev: str) -> list[Any]:
+    """[letter, id, serial number, size] of the disk that is at this letter now, without a look at what is on it."""
+    size = _read(f"{SYS}/block/{os.path.basename(dev)}/size")
+    own = _ids().get(os.path.realpath(dev), [])
+    return [dev, own[0] if own else "", _serial(os.path.basename(dev)), int(size) * 512 if size.isdigit() else 0]
+
+
 def _size(fd: int) -> int:
     return int.from_bytes(fcntl.ioctl(fd, BLKGETSIZE64, bytes(8)), "little")
 

@@ -6,6 +6,8 @@ import os
 import re
 import socket
 import ssl
+import subprocess
+import sys
 import threading
 import time
 from urllib.parse import urlencode
@@ -165,6 +167,7 @@ def test_the_last_button_counts_only_for_the_disk_that_stood_beside_it(bench):
     talk.phone({"do": "disk", "disk": ssd().id})
     talk.phone(name)
     old = phone_side.view(bench.s)["sum"]
+    assert len(old) <= phone_side.LONGEST
     talk.phone({"do": "back"})
     talk.phone({"do": "back"})
     talk.phone({"do": "disk", "disk": windows().id})
@@ -173,6 +176,36 @@ def test_the_last_button_counts_only_for_the_disk_that_stood_beside_it(bench):
         assert talk.phone({"do": "check", **said}) == ("", False)
         assert bench.s.where == "check"
     assert talk.phone({"do": "check", "sum": phone_side.view(bench.s)["sum"]}) == ("erase", False)
+
+
+def test_an_older_page_installs_nothing_with_other_answers(bench):
+    """It says "Encryption: On", and on a second page it was switched off since."""
+    bench.s.phone = True
+    talk = bench.core.talk
+    name = {"do": "name", "name": "den", "password": PASSWORD, "password2": PASSWORD}
+    crypt = {"do": "disk", "disk": ssd().id, "encrypt": "1", "passphrase": PASSWORD, "passphrase2": PASSWORD}
+    talk.go("disk")
+    talk.phone(crypt)
+    talk.phone(name)
+    sums = [phone_side.view(bench.s)["sum"]]
+    assert PASSWORD not in repr(phone_side.view(bench.s))
+    others = [
+        ({"do": "disk", "disk": ssd().id}, name),
+        ({**crypt, "passphrase": "another one 77", "passphrase2": "another one 77"}, name),
+        (crypt, {**name, "name": "box"}),
+        (crypt, {**name, "password": "another one 78", "password2": "another one 78"}),
+    ]
+    for disk, who in others:
+        talk.phone({"do": "back"})
+        talk.phone({"do": "back"})
+        talk.phone(disk)
+        talk.phone(who)
+        assert bench.s.where == "check"
+        for old in sums:
+            assert talk.phone({"do": "check", "sum": old}) == ("", False)
+        sums.append(phone_side.view(bench.s)["sum"])
+    assert len(set(sums)) == 5
+    assert talk.phone({"do": "check", "sum": sums[-1]}) == ("erase", False)
 
 
 @pytest.mark.parametrize("where", ["disk", "name", "check"])
@@ -245,6 +278,50 @@ def test_words_no_browser_sends_do_not_end_the_program(bench, said):
     assert bench.s.where == "language"
 
 
+def test_an_error_while_a_phones_answer_is_taken_over_ends_the_program(bench):
+    """Then the machine says so and the questions begin again, as after a key there."""
+    token = let_in(bench)
+    door = phone.Door(bench.phones, print, lambda: ("", ""))
+    door.ours, theirs = socket.socketpair()
+    bench.core.phones.do = lambda _what: (_ for _ in ()).throw(OSError("no hash"))
+    theirs.sendall(json.dumps({"token": token, "form": {"do": "language", "language": "de", "keyboard": "de"}}).encode() + b"\n")  # fmt: skip
+    with pytest.raises(OSError, match="no hash"):
+        door.read()
+    door.close()
+    theirs.close()
+
+
+def test_halves_of_a_sign_are_no_answer(bench):
+    token = let_in(bench)
+    bench.core.talk.go("name")
+    bench.phones.answer({"token": token, "form": {"do": "name", "name": "\ud800", "password": "", "password2": ""}})
+    assert bench.s.a.name == "kiboto"
+
+
+def test_the_process_goes_with_a_program_that_ended_before_it_was_ready(tmp_path):
+    """The number of its program is told to it: one that asks later finds whoever took it over."""
+    code = f"""
+import os, sys
+sys.path.insert(0, {str(phone_side.__file__.rsplit("/backend/", 1)[0])!r})
+from backend.os_installer import phone
+door = phone.Door.__new__(phone.Door)
+door.at, door.ports = ("127.0.0.1", "127.0.0.0/8"), (0, 0)
+door.open()
+print(door.process.pid, flush=True)
+os.kill(os.getpid(), 9)
+"""
+    said = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False).stdout
+    pid = int(said)
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, check=False)
+        if state.returncode or state.stdout.startswith("Z"):
+            return
+        time.sleep(0.1)
+    os.kill(pid, 9)
+    pytest.fail("it is still there")
+
+
 @pytest.mark.parametrize("where", ["stopped", "stuck", "refused", "disk"])
 def test_a_phone_that_can_go_no_further_is_sent_to_the_machine(bench, where):
     bench.s.where, bench.s.stick = where, "11"
@@ -257,6 +334,9 @@ def test_a_phone_that_can_go_no_further_is_sent_to_the_machine(bench, where):
 
 def test_the_page_while_it_installs_promises_nothing_it_cannot_keep(bench):
     bench.s.where, bench.s.a.name = "work", "den"
+    # the stick is still being checked: the machine can yet have a question or refuse
+    assert "close this page" not in phone_pages.html(phone_side.view(bench.s))
+    bench.s.erased = True
     page = phone_pages.html(phone_side.view(bench.s))
     assert "You can close this page" in page
     assert "den.local" in page
