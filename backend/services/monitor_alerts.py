@@ -15,23 +15,32 @@ holds the household's own alerts on these readings (`own`): one level each, over
 they say, with a name of their own. They are checked here with the others and tell the administrators, or only
 write in History; their own switches decide about phones and e-mail. What the household turned off
 (alert_choices.py) is not checked at all, and starts afresh when it is on again.
+
+An alert within the wait between two like it is neither written nor sent, so it does not count as told here: it is
+due again at the next check, for as long as the reading is past its level. What was told about a pool is kept over
+a restart, and one at its critical level is told again every day, as Kiboto's own alert about it does.
 """
 
 from __future__ import annotations
 
 import math
+import os
 import secrets
 import time
 from collections.abc import Callable
 from typing import Any
 
+from backend import config
 from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.services import monitor_levels
+
+logger = config.logger
 
 MINUTES_DEFAULT = 5
 MINUTES_MAX = 120
 CHECK_EVERY_S = 15.0
 MAX_DRIVES = 64
+REMIND_CRITICAL_S = 86400  # a pool that stays at its critical level (pool_alerts does the same)
 OWN_MAX = 20  # own alerts of the household
 NAME_MAX = 60
 # how long the built-in alert waits: the processor a minute (stats_collector.CPU_HOLD_S), a drive and a pool not at
@@ -100,9 +109,9 @@ class LevelError(ValueError):
     """Levels that can't be kept; the message says why."""
 
 
-# what each reading did: {"sent": level told, "seen": level now, "since": when it got there}
+# what each reading did: {"sent": level told, "at": when, "seen": level now, "since": when it got there}
 _track: dict[str, dict[str, Any]] = {}
-_last = {"at": 0.0}
+_last: dict[str, Any] = {"at": 0.0, "kept": None}  # "kept": what the file has (_recall), None before it was read
 
 
 def _num(v: Any) -> float | None:
@@ -187,23 +196,82 @@ def level_of(value: float, warn: float | None, crit: float | None, below: bool) 
     return ""
 
 
-def step(key: str, level: str, now: float, hold_s: float, track: dict[str, dict[str, Any]] | None = None) -> str:
+def step(
+    key: str,
+    level: str,
+    now: float,
+    hold_s: float,
+    track: dict[str, dict[str, Any]] | None = None,
+    may_tell: Callable[[str], bool] = lambda what: True,
+    remind_s: float = 0,
+) -> str:
     """'warn', 'crit' or 'ok' when a reading has held a new level for hold_s, else ''. Each level is
     told once; going from critical down to warning is not told, back within the levels is. A reading at its
     critical level is past its warning level too: one that goes to and fro between the two is told as a
-    warning once it was past that for hold_s."""
+    warning once it was past that for hold_s. What `may_tell` holds back is not told, and is due again the next
+    time. With `remind_s`, a critical level that stays is told again that long after the last time."""
     t = (_track if track is None else track).setdefault(key, {"sent": "", "seen": "", "since": now, "past": now})
+    if now < t["since"]:  # the clock was set back: how long it lasted is not known
+        t["since"] = t["past"] = now
     if level != t["seen"]:
         if not t["seen"] or not level:
             t["past"] = now
         t["seen"], t["since"] = level, now
     since = t["past"] if level == "warn" and not t["sent"] else t["since"]
-    if level == t["sent"] or now - since < hold_s:
+    if level == t["sent"]:
+        if level != "crit" or not remind_s or 0 <= now - t.get("at", now) < remind_s or not may_tell(level):
+            return ""
+        t["at"] = now
+        return level
+    if now - since < hold_s:
         return ""
-    before, t["sent"] = t["sent"], level
-    if not level:
-        return "ok"
-    return level if level == "crit" or not before else ""
+    what = "ok" if not level else level if level == "crit" or not t["sent"] else ""
+    if what and not may_tell(what):
+        return ""
+    t["sent"], t["at"] = level, now
+    return what
+
+
+# --- what was told about a pool, over a restart ------------------------------------------------
+def _told_file() -> str:
+    return os.path.join(config.DATA_DIR, "monitor_told.json")
+
+
+def _recall() -> None:
+    """Once, at the first check: a pool that was told as full is not told again because Kiboto restarted."""
+    if _last["kept"] is not None:
+        return
+    kept = {}
+    for key, t in _dict(read_json(_told_file(), {})).items():
+        at = _num(_dict(t).get("at"))
+        if at is not None and t.get("sent") in ("warn", "crit"):
+            kept[key] = {"sent": t["sent"], "at": at}
+            _track.setdefault(key, {**kept[key], "seen": t["sent"], "since": at, "past": at})
+    _last["kept"] = kept
+
+
+def _remember() -> None:
+    """Writes what was told about the pools when it changed, not at every check."""
+    kept = {k: {"sent": t["sent"], "at": t["at"]} for k, t in list(_track.items()) if "pool_full:" in k and t["sent"]}
+    if kept == _last["kept"]:
+        return
+    try:
+        atomic_write_json(_told_file(), kept)
+    except OSError:  # a full or read-only system disk: the next change tries again
+        logger.debug("monitor_alerts: what was told could not be kept", exc_info=True)
+    _last["kept"] = kept
+
+
+def tell_again(name: str, own_id: str = "") -> None:
+    """What was only written in History and still stands is told at the next check: for a reading's alert, or for
+    one of the household's own."""
+    from backend.services import notifications
+
+    start = f"own/{own_id}/" if own_id else name
+    for key, t in list(_track.items()):
+        if key.startswith(start) if own_id else key.split(":", 1)[0] == name:
+            t["sent"] = ""
+    notifications.forget_written(f"own:{own_id}:" if own_id else f"monlevel:{name}")
 
 
 # --- the check, from the stats loop -----------------------------------------------------------
@@ -270,17 +338,43 @@ def check(
     (track key, what was told) for each notification sent now. `send` is the collector's own
     notifier, which hands the sending to a worker so the fan loop never waits for it."""
     now = time.time() if now is None else now
-    if not force and now - _last["at"] < CHECK_EVERY_S:
+    if not force and 0 <= now - _last["at"] < CHECK_EVERY_S:  # below 0: the clock was set back
         return []
     _last["at"] = now
     cfg = monitor_levels.saved()
     on = {n for n in SPEC if _in_force(cfg, n)}
     own = [o for o in monitor_levels.own(cfg) if o.get("on") and o.get("reading") in SPEC]
     kept = on | {_own_key(o) for o in own}
-    for key in [k for k in _track if k.split(":", 1)[0] not in kept]:
-        _track.pop(key)  # a reading switched off starts afresh when it is on again
-    if not on and not own:
-        return []
+    _recall()
+    for key in [k for k in list(_track) if k.split(":", 1)[0] not in kept]:
+        _track.pop(key, None)  # a reading switched off starts afresh when it is on again
+    told = _check_all(stats, now, send, pools, cfg, on, own) if on or own else []
+    _remember()
+    return told
+
+
+def _not_held(dedup_key: str, now: float) -> Callable[[str], bool]:
+    """Whether an alert under this key would be written and sent now. The settings are only read when one is due."""
+
+    def may_tell(what: str) -> bool:
+        from backend.services import notifications
+
+        wait = notifications.load_notification_config().get("cooldown_seconds", notifications.COOLDOWN_S)
+        level = {"ok": "info", "crit": "critical"}.get(what, "warning")
+        return not notifications.held_back(f"{dedup_key}:{what}", level, wait, now)
+
+    return may_tell
+
+
+def _check_all(
+    stats: dict[str, Any],
+    now: float,
+    send: Callable[..., Any] | None,
+    pools: list[dict[str, Any]] | None,
+    cfg: dict[str, Any],
+    on: set[str],
+    own: list[dict[str, Any]],
+) -> list[tuple[str, str]]:
     if send is None:
         from backend.services.notifications import send_notification as send
     kiboto = kiboto_levels()
@@ -304,7 +398,14 @@ def check(
         else:
             warn, crit = _levels(r, kiboto[name])
         minutes = _minutes(r)
-        what = step(key, level_of(value, warn, crit, SPEC[name]["below"]), now, minutes * 60)
+        what = step(
+            key,
+            level_of(value, warn, crit, SPEC[name]["below"]),
+            now,
+            minutes * 60,
+            may_tell=_not_held(f"monlevel:{key}", now),
+            remind_s=REMIND_CRITICAL_S if name == "pool_full" else 0,
+        )
         if what:
             _tell(
                 send, key, name, what, subject, value, crit if what == "crit" else warn, minutes, serials.get(dev, "")
@@ -362,7 +463,8 @@ def _check_own(
     minutes = o.get("minutes")
     minutes = minutes if isinstance(minutes, int) and 0 <= minutes <= MINUTES_MAX else MINUTES_DEFAULT
     here = level_of(value, level, None, bool(o.get("below")))
-    what = step(f"{_own_key(o)}:{key}", here, now, minutes * 60)
+    dedup_key = f"own:{o.get('id')}:{key}"
+    what = step(f"{_own_key(o)}:{key}", here, now, minutes * 60, may_tell=_not_held(dedup_key, now))
     if not what:
         return []
     _tell_own(send, o, key, what, subject, value, level, minutes, serial)
@@ -494,8 +596,11 @@ def save_own(own_id: str, body: dict[str, Any]) -> str:
         if at is None and len(all_own) >= OWN_MAX:
             raise LevelError(f"There can be {OWN_MAX} alerts of your own at most")
         made = _own_checked(body, all_own[at] if at is not None else {"id": secrets.token_hex(4)})
+        was = all_own[at] if at is not None else {}
         all_own = [made if i == at else o for i, o in enumerate(all_own)] if at is not None else [*all_own, made]
         atomic_write_json(path, {**cur, "own": all_own})
+    if was.get("where") == "history" and made["where"] == "tell":
+        tell_again("", str(made["id"]))
     return str(made["id"])
 
 
@@ -702,4 +807,4 @@ def forget_levels(name: str) -> None:
 def reset_state() -> None:
     """For tests: forget what was told."""
     _track.clear()
-    _last["at"] = 0.0
+    _last.update(at=0.0, kept={})

@@ -9,7 +9,16 @@ from __future__ import annotations
 from typing import Any
 
 from backend.fsutil import atomic_write_json, locked_json, read_json
-from backend.services import alert_counts, app_center_prefs, monitor_alerts, monitor_levels, notifications
+from backend.services import (
+    alert_counts,
+    app_center_prefs,
+    drive_alerts,
+    monitor_alerts,
+    monitor_levels,
+    notifications,
+    pool_alerts,
+    stats_collector,
+)
 from backend.services.alert_choices import ALERTS, ALWAYS, BY_ID, HISTORY, TELL, Alert, rule_of
 
 
@@ -63,6 +72,8 @@ def page() -> dict[str, Any]:
         rows.append(row)
     return {
         "alerts": rows,
+        # who can be told at all: said on the page while the household's e-mail and services are off
+        "sending": notifications.who_is_told(cfg),
         "always": [{"id": k, "send": _switched_on(cfg, keys)} for k, keys in ALWAYS.items()],
         "own": [{**o, "told": told["own"].get(o["id"], 0)} for o in monitor_alerts.own_page(saved)],
         "drives": levels["drives"],
@@ -122,6 +133,22 @@ def _switch(alert: Alert, on: bool) -> None:
         _set_rule(alert.id, off=None if on else True)
 
 
+def _tell_again(reading: str) -> None:
+    """From History only back to Needs you. Each check tells a level once: one that was only written, and still
+    stands, was told nobody, so it is due again."""
+    if not reading:
+        return
+    monitor_alerts.tell_again(reading)
+    if reading == "cpu_temp":
+        stats_collector.tell_cpu_again()
+        notifications.forget_written("cpu_temp_")
+    elif reading == "drive_temp":
+        drive_alerts.forget_temperatures()
+        notifications.forget_written("drive_temp_")
+    elif reading == "pool_full":
+        pool_alerts.tell_full_again()
+
+
 def change(alert_id: str, body: dict[str, Any]) -> None:
     """One row's change: {on, where, send, levels: {warn, crit, minutes}, drives: {id: {warn, crit}}, kiboto}."""
     alert = BY_ID.get(alert_id)
@@ -144,7 +171,10 @@ def change(alert_id: str, body: dict[str, Any]) -> None:
         history = body["where"] == HISTORY
         if alert.keeps and history:
             raise ChoiceError("Turn this alert off instead: it stays in History")
+        was = bool(rule_of(monitor_levels.saved(), alert_id).get("history"))
         _set_rule(alert_id, history=True if history else None)
+        if was and not history:
+            _tell_again(alert.reading)
         if alert.news and not history:
             set_send(alert_id, True)
     if body.get("send") is not None:

@@ -100,7 +100,7 @@ export const APPS = {
  * The settings: [app, part (me | house, or alerts: Notifications' own part for administrators), name key, English, the control's selector in the app, where its
  * value is (`p:` the person's preferences, `g<n>:` the n-th of the app's reads; `|x` the value when
  * none is saved), how it is shown (b0/b1 a switch off/on by default, a map of values, d h n % k, or a
- * fixed [key, English]), more words, rights beyond the part's, the card's name where the setting's own
+ * fixed [key, English]), more words (or a list of them and of [key, English]), rights beyond the part's, the card's name where the setting's own
  * is short].
  * @type {any[][]}
  */
@@ -865,7 +865,23 @@ export const APP_SETS = [
     '#nal-h',
     'g1:alerts.length',
     NUM,
-    'cpu, temperature, processor, drive, pool, fan, memory, backup, card, docker, apps, too hot, turn off',
+    [
+      'cpu, temperature, silence, turn off',
+      ['nalt.a_cpu_temp', 'The processor gets too hot'],
+      ['nalt.a_drive_temp', 'A drive gets too hot'],
+      ['nalt.a_fan_stop', 'A fan stops'],
+      ['nalt.a_app_trouble', 'An app stops or keeps restarting'],
+      ['nalt.a_backup_ok', 'A backup finished'],
+      ['nalt.a_backup_failed', 'A backup failed'],
+      ['nalt.a_pool_full', 'A pool is filling up'],
+      ['nalt.a_docker_down', 'Docker stops answering'],
+      ['nalt.a_copy_failed', 'A card copy failed'],
+      ['nalt.a_copy_ok', 'A card copy finished'],
+      ['nalt.a_app_updates', 'New versions of apps'],
+      ['nalt.a_memory', 'Memory is nearly full'],
+      ['nalt.a_cpu_load', 'The processor is busy'],
+      ['nalt.a_fan_slow', 'A fan turns slowly'],
+    ],
   ],
   [
     'notif',
@@ -995,10 +1011,12 @@ export function mayFindSet(item, user) {
  */
 export function appSetEntries(english) {
   const words = (s) =>
-    String(s || '')
-      .split(',')
-      .map((w) => w.trim())
-      .filter(Boolean);
+    Array.isArray(s)
+      ? s.flatMap((w) => (Array.isArray(w) ? [t(w[0], w[1])] : words(w)))
+      : String(s || '')
+          .split(',')
+          .map((w) => w.trim())
+          .filter(Boolean);
   const apps = t('setx.apps', 'Apps');
   const settings = t('mgmt.title', 'Settings');
   return APP_SETS.map(([app, part, key, en, sel, src, show, more, need, card]) => {

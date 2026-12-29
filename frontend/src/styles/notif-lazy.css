@@ -331,6 +331,7 @@ body.phone-shell .ncs-sil-until { margin-left: 28px; }
 .ncs #push-device-card .push-device .kb-tag { justify-self: start; }
 .ncs #push-device-card .push-device .push-pause { grid-column: 2; grid-row: 1 / span 3; align-self: center; min-width: 40px; min-height: 24px; }
 :root body.phone-shell :is(.ncs-find, .ncs-tabs) { flex-basis: 100%; }
+:root body.phone-shell .ncs-tabs { flex-wrap: wrap; } /* large text: the last tab goes under the others */
 :root body.phone-shell .ncs-tabs .ncx-seg-btn { min-height: 44px; padding: 0 6px; }
 /* a phone on its side is low: one line above, the settings get the rest */
 @media (orientation: landscape) and (max-height: 500px) {

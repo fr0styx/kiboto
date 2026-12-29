@@ -8,6 +8,7 @@ from typing import Any
 
 from backend.config import EVENTS_FILE, logger
 from backend.fsutil import CORRUPT_LISTENERS, UNREADABLE_LISTENERS, atomic_write_json
+from backend.ignored_errors import ignored
 from backend.settings import test_mode
 
 
@@ -476,6 +477,10 @@ def place_events(ask: Callable[[Any], str]) -> None:
     _event_place = ask
 
 
+# what a choice kept in a wrong shape, or a file that cannot be read, ends in
+CHOICE_ERRORS = (OSError, ValueError, TypeError, LookupError, AttributeError, RuntimeError)
+
+
 def add_event(level, title, message, details=None):
     """Adds an entry to the event log. Every entry has an id, and where its text has a name, a
     kind and the place that deals with it (SET-13). A repeat is counted on its entry, not dropped:
@@ -483,7 +488,11 @@ def add_event(level, title, message, details=None):
     global _event_next_id
     from backend import event_groups, event_store
 
-    place = _event_place(details)
+    try:
+        place = _event_place(details)
+    except CHOICE_ERRORS:  # whatever is wrong with the choices, no entry is lost over it
+        ignored("backend.state.add_event: the household's choice for an alert; it is told")
+        place = "tell"
     if place == "off":
         return 0
     if place == "history" and level in ("warning", "warn", "error", "critical", "alert"):

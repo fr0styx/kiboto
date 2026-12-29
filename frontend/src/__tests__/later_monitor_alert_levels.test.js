@@ -74,6 +74,9 @@ describe('the alert levels view', () => {
     expect(row('cpu_temp')).toContain('Turned off in Notifications › Alerts');
     expect(row('memory')).toContain('Only written in History');
     expect(row('pool_full')).not.toContain('Notifications ›');
+    // off here is not silence: Kiboto's own alert goes on, where there is one and nobody turned it off
+    for (const id of ['drive_temp', 'pool_full']) expect(row(id)).toContain('· Kiboto still tells you');
+    for (const id of ['cpu_temp', 'cpu_load', 'memory', 'fan']) expect(row(id)).not.toContain('still tells');
     expect(host.querySelector('[data-mal-act="alerts"]')).not.toBeNull();
   });
 

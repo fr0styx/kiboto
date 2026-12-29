@@ -48,6 +48,9 @@ SECRET_FIELDS = {"smtp_pass", "telegram_bot_token", "ntfy_token", "discord_webho
 
 DEFAULT_NOTIFICATION_CONFIG: dict[str, Any] = {
     "enabled": False,
+    # pushes to phones with Kiboto: they go also where no service was ever set up, so only a person who turns
+    # "Send alerts" off stops them with it (switch_sending)
+    "push_enabled": True,
     # Host fallback
     "unraid_notify": True,
     # Discord
@@ -137,6 +140,7 @@ DRIVE_ALERT_KINDS = (
     ("drive_verdict_", "drive_alert_verdict"),
     ("smart_failure_", "drive_alert_check"),
     ("drive_temp_", "drive_alert_hot"),
+    ("monlevel:drive_temp:", "drive_alert_hot"),  # the same alert, at levels of the household's own
     ("drive_life_", "drive_alert_life"),
     ("drive_list_", "drive_alert_list"),
 )
@@ -247,6 +251,37 @@ def save_notification_config(cfg: dict[str, Any]) -> None:
     # is not reset to its default)
     merged = {**existing, **unmask_notification_config(cfg, existing)}
     atomic_write_json(NOTIFICATIONS_FILE, secret_box.seal_fields(merged, SECRET_FIELDS))
+
+
+def switch_sending(on: bool, by_hand: bool) -> dict[str, bool]:
+    """What the switch "Send alerts" (`enabled`) changes for phones, to be saved with it. It was only about e-mail
+    and the other services, and is off on every Kiboto that never set one up, whose phones get their pushes all the
+    same. So a saved "off" says nothing about them: only somebody who turns the switch itself from on to off
+    (`by_hand`, which its page says and no saved form holds) stops them. Turned on, they are told again."""
+    was = bool(load_notification_config().get("enabled", False))
+    if on and not was:
+        return {"push_enabled": True}
+    return {"push_enabled": False} if was and not on and by_hand else {}
+
+
+def nobody_is_told(cfg: dict[str, Any]) -> bool:
+    """Whether "Send alerts" was turned off for phones too: then nothing leaves Kiboto, to nobody."""
+    return not cfg.get("enabled", False) and not cfg.get("push_enabled", True)
+
+
+def who_is_told(cfg: dict[str, Any]) -> dict[str, bool]:
+    """Who an alert can reach: {services: "Send alerts" is on, phones: one is signed up and gets pushes, people:
+    somebody has an address of their own}."""
+    from backend.services import web_push
+
+    off = nobody_is_told(cfg)
+    return {
+        "services": bool(cfg.get("enabled", False)),
+        "phones": not off
+        and bool(cfg.get("push_enabled", True))
+        and any(not s.get("paused") for s in web_push.subscriptions()),
+        "people": not off and any(r.get("ntfy_topic") or r.get("email") for r in get_routes().values()),
+    }
 
 
 def turn_on(switches: list[str]) -> None:
@@ -558,15 +593,21 @@ def send_notification(
         camera = ""
     cfg = load_notification_config()
     about = (entry or {}).get("details") or text
-    place = alert_choices.place_of(about)
+    try:
+        place, may_send = alert_choices.place_of(about), alert_choices.may_send(about)
+    except CHOICE_ERRORS:  # whatever is wrong with the choices, no alert is lost over it
+        ignored("backend.services.notifications: the household's choice for an alert; it is told")
+        place, may_send = alert_choices.TELL, True
     if place == alert_choices.OFF:
         return {"dispatched": False, "reason": "turned off"}
     if record:
         _record_in_log(str(title), str(message), level, event_type, dedup_key, text, cfg)
     if not deliver or place == alert_choices.HISTORY:
         return {"dispatched": False, "reason": "recorded only"}
-    if not alert_choices.may_send(about):
+    if not may_send:
         return {"dispatched": False, "reason": "not sent"}
+    if nobody_is_told(cfg):
+        return {"dispatched": False, "reason": "disabled"}
     english = (str(title), str(message))
     mark = mark or silences.mark_of(entry or _log_entry(*english, level, event_type, text))
     if text:
@@ -617,7 +658,7 @@ def send_notification(
                 "alert",
                 "error",
             )
-            if elapsed < cooldown and not is_escalation:
+            if abs(elapsed) < cooldown and not is_escalation:  # from further ahead: the clock was set back
                 return {"dispatched": False, "reason": "cooldown"}
         if _queued(dedup_key):
             return {"dispatched": False, "reason": "queued"}  # already waiting for a retry
@@ -673,7 +714,7 @@ _logged: dict[str, dict[str, Any]] = {}  # dedup key -> when and how seriously i
 
 def _again_too_soon(prev: dict[str, Any] | None, urgent: bool, wait: float, now: float) -> bool:
     """Whether an entry of the same alert is newer than the wait between two, and not a milder one."""
-    return bool(prev and now - prev["at"] < wait and (prev["urgent"] or not urgent))
+    return bool(prev and abs(now - prev["at"]) < wait and (prev["urgent"] or not urgent))
 
 
 def held_back(dedup_key: str, level: str, wait: float, now: float) -> bool:
@@ -682,7 +723,14 @@ def held_back(dedup_key: str, level: str, wait: float, now: float) -> bool:
     if _again_too_soon(_logged.get(dedup_key), level in ("critical", "alert", "error"), wait, now):
         return True
     sent = (_alert_history.get(dedup_key) or {}).get("last_sent")
-    return bool(sent) and now - float(sent) < wait
+    return bool(sent) and abs(now - float(sent)) < wait
+
+
+def forget_written(start: str) -> None:
+    """An alert whose keys begin like this was only written in History, and is wanted in Needs you now: its next
+    entry is not one that comes too soon after that."""
+    for key in [k for k in list(_logged) if k.startswith(start)]:
+        _logged.pop(key, None)
 
 
 def _log_entry(title: str, message: str, level: str, event_type: str, text: dict[str, Any] | None) -> dict[str, Any]:
@@ -1432,5 +1480,6 @@ def _disk_alert_text(*args: Any, **kwargs: Any) -> Any:
 
 
 from backend.hardware import disks as _disks_for_notif  # noqa: E402
+from backend.state import CHOICE_ERRORS
 
 _disks_for_notif.register_notification_hooks(_disk_notify_dispatch, _disk_alert_text)

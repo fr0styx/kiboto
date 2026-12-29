@@ -313,6 +313,7 @@ async function tellAgain(group, box) {
 export function findSetting(win, words) {
   findWords = words;
   const q = words.trim().toLocaleLowerCase();
+  win.toggleAttribute('data-finding', Boolean(q)); // Alerts: the rows behind "Show all" too
   const view = win.querySelector(`#ncs-${VIEWS.includes(win.dataset.view || '') ? win.dataset.view : 'me'}`);
   view
     ?.querySelectorAll('.ncs-table tbody tr, .nal-item, .ncs-card, .ncs-g-mid > *, .mgmt-detail-body > *')
@@ -540,6 +541,10 @@ function ensureWindow() {
     const again = /** @type {HTMLElement | null} */ (el.closest('[data-ncs-again]'))?.dataset.ncsAgain;
     if (again) return void tellAgain(again, el.closest('[data-ncs-pane]'));
     if (el.closest('#notif-open-alerts')) return void showView(w, 'alerts');
+    if (el.closest('[data-ncs-house]')) {
+      /** @type {HTMLElement | null} */ (w.querySelector('.ncs-tabs [data-ncs-view="house"]'))?.focus();
+      return void showView(w, 'house');
+    }
     if (act === 'quiet-on') {
       const on = el.closest('[data-ncs]')?.getAttribute('aria-checked') !== 'true';
       el.closest('[data-ncs]')?.setAttribute('aria-checked', on ? 'true' : 'false');

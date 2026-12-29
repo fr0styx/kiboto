@@ -36155,6 +36155,10 @@
       "title": "Ntfy Url",
       "type": "string"
      },
+     "push_enabled": {
+      "title": "Push Enabled",
+      "type": "boolean"
+     },
      "smtp_host": {
       "title": "Smtp Host",
       "type": "string"
@@ -36186,6 +36190,9 @@
      "telegram_enabled": {
       "title": "Telegram Enabled",
       "type": "boolean"
+     },
+     "told": {
+      "$ref": "#/components/schemas/NotificationsTold"
      },
      "unraid_notify": {
       "title": "Unraid Notify",
@@ -36231,6 +36238,7 @@
      "ntfy_token",
      "ntfy_topic",
      "ntfy_url",
+     "push_enabled",
      "smtp_host",
      "smtp_pass",
      "smtp_port",
@@ -36239,6 +36247,7 @@
      "telegram_bot_token",
      "telegram_chat_id",
      "telegram_enabled",
+     "told",
      "unraid_notify",
      "webhook_enabled",
      "webhook_url",
@@ -58070,6 +58079,11 @@
       "title": "Smtp User",
       "type": "string"
      },
+     "switched_by_hand": {
+      "default": false,
+      "title": "Switched By Hand",
+      "type": "boolean"
+     },
      "telegram_bot_token": {
       "default": "",
       "maxLength": 256,
@@ -58117,6 +58131,31 @@
      }
     },
     "title": "NotificationConfigModel",
+    "type": "object"
+   },
+   "NotificationsTold": {
+    "additionalProperties": true,
+    "description": "Who is told: by the household's services, on phones that are signed up, at people's own addresses.",
+    "properties": {
+     "people": {
+      "title": "People",
+      "type": "boolean"
+     },
+     "phones": {
+      "title": "Phones",
+      "type": "boolean"
+     },
+     "services": {
+      "title": "Services",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "people",
+     "phones",
+     "services"
+    ],
+    "title": "NotificationsTold",
     "type": "object"
    },
    "NtpServersUpdate": {
@@ -87375,6 +87414,17 @@
       ],
       "title": "Ntfy Url"
      },
+     "push_enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Push Enabled"
+     },
      "smtp_host": {
       "anyOf": [
        {
@@ -87462,6 +87512,16 @@
        }
       ],
       "title": "Telegram Enabled"
+     },
+     "told": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NotificationsTold"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "unraid_notify": {
       "anyOf": [

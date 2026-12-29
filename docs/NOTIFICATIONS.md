@@ -21,6 +21,11 @@ webhook), ntfy (a server and topic), or under **More services** a webhook (JSON)
 which reaches more than a hundred other services. A channel whose last delivery failed says
 so.
 
+**Send alerts** is for these channels. Phones with Kiboto and people's own addresses (**My alerts**)
+are told even while it has never been on; the sentence beside it says who is told now. Whoever turns
+it from on to off stops them too, also for a failing drive: alerts then stay only in **Needs you**
+and **History**. Turned on, it brings all of them back.
+
 **Write alerts in** sets the one language the household's alerts are written in (English until
 you choose).
 
@@ -70,7 +75,9 @@ happen. For readings Kiboto keeps, it also says how often this would have told y
 days. There can be 20. They are told to administrators.
 
 The levels are the same ones as in **Monitor → Alert levels**: what is changed in one place shows in
-the other. **Back to defaults** there puts back the levels, not your own alerts.
+the other. A reading that is off there is not silent where Kiboto has an alert of its own about it:
+the processor's and the drives' temperature and a pool that fills up are told by Kiboto's own levels
+until they are turned off on this page. **Back to defaults** there puts back the levels, not your own alerts.
 
 Nothing on this page changes the fans, switching off when too hot, the light bar or the safe
 shutdown.

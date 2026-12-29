@@ -11,6 +11,7 @@ import { api } from '../../api.js';
 import { formatNumber } from '../../format.js';
 import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { alertSentence } from '../management/notifications.js';
 import { icon, PATHS } from './icons.js';
 import '../../styles/notif-alerts-lazy.css';
 // words of its own (frontend/scripts/locale-parts.mjs)
@@ -88,15 +89,14 @@ const LOST = /** @type {Record<string, () => string>} */ ({
   backup_failed: () =>
     t(
       'nalt.lost_backup',
-      'If you turn this off, nobody hears that your files are no longer backed up. It stays in History.'
+      'While this is off, nobody hears that your files are no longer backed up. It stays in History.'
     ),
   copy_failed: () =>
     t(
       'nalt.lost_copy',
-      'If you turn this off, nobody hears that photos or videos are still only on the card. It stays in History.'
+      'While this is off, nobody hears that photos or videos are still only on the card. It stays in History.'
     ),
-  fan_stop: () =>
-    t('nalt.lost_fan', 'If you turn this off, nobody hears that a fan stands still. It stays in History.'),
+  fan_stop: () => t('nalt.lost_fan', 'While this is off, nobody hears that a fan stands still. It stays in History.'),
 });
 
 const num = (/** @type {any} */ v) =>
@@ -162,7 +162,7 @@ function minutesSelect(/** @type {number} */ now, /** @type {any} */ attrs, leas
   const all = [...new Set([...(least === 0 ? [0] : []), ...MINUTES, now])].sort((a, b) => a - b);
   return html`<select ${attrs} aria-label="${t('nalt.for_at_least', 'For at least')}">${all.map(
     (m) =>
-      html`<option value="${m}"${m === now ? ' selected' : ''}>${m ? minutesWords(m) : t('nalt.at_once', 'At once')}</option>`
+      html`<option value="${m}"${m === now ? ' selected' : ''}>${m ? minutesWords(m) : t('nalt.no_wait', 'No waiting')}</option>`
   )}</select>`;
 }
 
@@ -194,9 +194,9 @@ function levelsForm(/** @type {any} */ a, /** @type {any} */ data) {
   )}<div class="nal-say">${time}</div>`;
 }
 
-const seg = (/** @type {string} */ where, /** @type {boolean} */ news) => {
+const seg = (/** @type {string} */ where, /** @type {boolean} */ news, off = false) => {
   const one = (/** @type {string} */ v, /** @type {string} */ words) =>
-    html`<button type="button" role="radio" class="ncx-seg-btn" data-nal-where="${v}" aria-checked="${v === where ? 'true' : 'false'}" tabindex="${v === where ? '0' : '-1'}">${words}</button>`;
+    html`<button type="button" role="radio" class="ncx-seg-btn" data-nal-where="${v}" aria-checked="${v === where ? 'true' : 'false'}" tabindex="${v === where ? '0' : '-1'}"${off ? ' disabled' : ''}>${words}</button>`;
   return html`<div class="ncx-seg nal-seg" role="radiogroup" aria-label="${t('nalt.then', 'Then')}">
     ${one('tell', news ? t('nalt.as_news', 'Tell as news') : t('nalt.show_needs', 'Show in Needs you'))}${one('history', t('nalt.only_history', 'Only write in History'))}</div>`;
 };
@@ -218,15 +218,16 @@ function editHtml(/** @type {any} */ a, /** @type {any} */ data) {
   if (['cpu_temp', 'drive_temp'].includes(a.id))
     notes.push(t('nalt.protects', 'The fans, switching off when too hot and the light bar never wait for this.'));
   if (a.keeps) notes.push(LOST[a.id]());
+  if (a.news) notes.push(t('nalt.news_note', 'As news it also goes to phones and by e-mail.'));
   const held = a.send_held === 'drives';
   // news is told or not: its phones and e-mail go with that
   const send =
     a.news || a.where === 'history'
       ? ''
-      : html`<label class="nal-ck">${sw('send', a.send, t('nalt.also', 'Also to phones and by e-mail'), held)}<span aria-hidden="true">${t('nalt.also', 'Also to phones and by e-mail')}</span></label>`;
+      : html`<label class="nal-ck">${sw('send', a.send, t('nalt.also', 'Also to phones and by e-mail'), held || !a.on)}<span aria-hidden="true">${t('nalt.also', 'Also to phones and by e-mail')}</span></label>`;
   return html`<div class="nal-edit" id="nal-edit-${a.id}">
     ${a.reading ? levelsForm(a, data) : ''}
-    <div class="nal-say">${a.keeps ? '' : seg(a.where, a.news)}${send}<span class="ncx-grow"></span>${
+    <div class="nal-say">${a.keeps ? '' : seg(a.where, a.news, !a.on)}${send}<span class="ncx-grow"></span>${
       a.reading && a.levels.own
         ? html`<button type="button" class="ncx-sec" data-nal="kiboto">${t('nalt.kibotos_own', 'Use Kiboto’s own')}</button>`
         : ''
@@ -237,14 +238,15 @@ function editHtml(/** @type {any} */ a, /** @type {any} */ data) {
   </div>`;
 }
 
-function rowHtml(/** @type {any} */ a, /** @type {any} */ data, /** @type {boolean} */ open) {
+/** `rest`: one of the rows behind "Show all", there for Find a setting. */
+function rowHtml(/** @type {any} */ a, /** @type {any} */ data, /** @type {boolean} */ open, rest = false) {
   const [ic, name] = ALERTS[a.id];
   const words = name();
   const change = t('nalt.change', 'Change: {name}', { name: words });
-  return html`<li class="nal-item${open ? ' is-open' : ''}" data-nal-id="${a.id}"><div class="nal-row${a.on ? '' : ' is-off'}">
+  return html`<li class="nal-item${open ? ' is-open' : ''}${rest ? ' is-rest' : ''}" data-nal-id="${a.id}"><div class="nal-row${a.on ? '' : ' is-off'}">
     <span class="nal-ic">${ico(ic)}</span>
     <span class="nal-t"><b>${words}</b><span class="ncx-note">${whenWords(a, data)}</span></span>
-    <span class="nal-acts">${a.on ? tag(tagOf(a)) : ''}<button type="button" class="ncx-ico" data-nal="edit" aria-expanded="${open ? 'true' : 'false'}"${open ? html` aria-controls="nal-edit-${a.id}"` : ''} title="${change}" aria-label="${change}">${ico('pen')}</button>${sw('on', a.on, words)}</span></div>
+    <span class="nal-acts">${a.on ? tag(tagOf(a)) : a.keeps ? tag('hist') : ''}<button type="button" class="ncx-ico" data-nal="edit" aria-expanded="${open ? 'true' : 'false'}"${open ? html` aria-controls="nal-edit-${a.id}"` : ''} title="${change}" aria-label="${change}">${ico('pen')}</button>${sw('on', a.on, words)}</span></div>
     ${open ? editHtml(a, data) : ''}</li>`;
 }
 
@@ -265,6 +267,12 @@ function ownRow(/** @type {any} */ o, /** @type {any} */ data) {
     <span class="nal-acts">${o.on ? tag(o.where === 'history' ? 'hist' : 'need') : ''}<button type="button" class="ncx-ico" data-nal="own-edit" title="${change}" aria-label="${change}">${ico('pen')}</button>${sw('own-on', o.on, o.name)}</span></div></li>`;
 }
 
+/** One line above the rows while the household's e-mail and services are off, and who is told all the same. */
+function sendingHtml(/** @type {any} */ told) {
+  if (!told || told.services) return '';
+  return html`<p class="ncx-note nal-sending">${ico('belloff')}<span>${alertSentence({ enabled: false, told })[0]} <button type="button" class="ncs-link" data-ncs-house>${t('nalt.open_house', 'Open Household')}</button></span></p>`;
+}
+
 function alwaysHtml(/** @type {any[]} */ always) {
   const item = (/** @type {any} */ w, more = /** @type {any} */ ('')) =>
     html`<li>${ico(ALWAYS[w.id][0])}<span>${ALWAYS[w.id][1]()}</span>${more}</li>`;
@@ -281,7 +289,7 @@ function alwaysHtml(/** @type {any[]} */ always) {
     ${
       quiet.length
         ? html`<div class="ncs-sil-head"><h4 class="ncs-h nal-warn">${t('nalt.quiet_title', 'Only in Needs you')}</h4><span class="ncx-note">${t('nalt.quiet_note', 'Somebody turned phones and e-mail off for these.')}</span></div>
-    <ul class="nal-always-l is-quiet">${quiet.map((w) => item(w, html`<button type="button" class="ncx-sec" data-nal-again="${w.id}">${t('nalt.send_too', 'Send it to phones and by e-mail')}</button>`))}</ul>`
+    <ul class="nal-always-l is-quiet">${quiet.map((w) => item(w, html`<button type="button" class="ncx-sec" data-nal-again="${w.id}" aria-label="${t('nalt.send_too', 'Send it to phones and by e-mail')}: ${ALWAYS[w.id][1]()}">${t('nalt.send_too', 'Send it to phones and by e-mail')}</button>`))}</ul>`
         : ''
     }
   </div>`;
@@ -290,11 +298,11 @@ function alwaysHtml(/** @type {any[]} */ always) {
 /** The two cards of the page for what GET /api/notifications/alerts answered. */
 export function pageHtml(/** @type {any} */ data, /** @type {{ open?: string, all?: boolean }} */ ui = {}) {
   const known = data.alerts.filter((/** @type {any} */ a) => ALERTS[a.id]);
-  const shown = ui.all ? known : known.slice(0, FIRST);
   const full = data.own.length >= data.own_max;
   return html`<section class="ncs-card nal-card" aria-labelledby="nal-h">
-    <div class="ncs-sil-head"><h3 id="nal-h" class="ncs-h">${t('nalt.kiboto', 'Kiboto’s alerts')}</h3><span class="ncx-note">${t('nalt.kiboto_note', 'For the whole household. Off: nobody hears of it, and it is not written down. History only: it is written down, and nobody gets a push or an e-mail.')}</span></div>
-    <ul class="nal-list">${shown.map((/** @type {any} */ a) => rowHtml(a, data, ui.open === a.id))}</ul>
+    <div class="ncs-sil-head"><h3 id="nal-h" class="ncs-h" tabindex="-1">${t('nalt.kiboto', 'Kiboto’s alerts')}</h3><span class="ncx-note">${t('nalt.kiboto_note', 'For the whole household. Off: nobody hears of it, and it is not written down. History only: it is written down, and nobody gets a push or an e-mail. A failed backup, a failed card copy and a stopped fan stay in History even when they are off.')}</span></div>
+    ${sendingHtml(data.sending)}
+    <ul class="nal-list">${known.map((/** @type {any} */ a, /** @type {number} */ i) => rowHtml(a, data, ui.open === a.id, !ui.all && i >= FIRST))}</ul>
     <button type="button" class="ncx-link nal-more" data-nal="all" aria-expanded="${ui.all ? 'true' : 'false'}">${ui.all ? t('nalt.show_fewer', 'Show fewer') : t('nalt.show_all', 'Show all {n}', { n: known.length })}</button>
     ${alwaysHtml(data.always)}</section>
   <section class="ncs-card nal-card" aria-labelledby="nal-own-h">
@@ -335,21 +343,33 @@ async function wouldTell(/** @type {any} */ ask, days = 1) {
 }
 
 /** The same in words for an own alert: of a week, or of the last day where the readings go back no further. */
-async function wouldWords(/** @type {any} */ ask) {
+async function wouldWords(/** @type {any} */ ask, history = false) {
   const week = await wouldTell(ask, 7);
   if (week !== null)
-    return t(
-      'nalt.would_week',
-      '{count, plural, one {It would have told you # time} other {It would have told you # times}} in the last 7 days, by the readings Kiboto keeps every 5 minutes.',
-      { count: week }
-    );
+    return history
+      ? t(
+          'nalt.wrote_week',
+          'It would {count, plural, =0 {not have been written once} one {have been written # time} other {have been written # times}} in the last 7 days, by the readings kept every 5 minutes.',
+          { count: week }
+        )
+      : t(
+          'nalt.would_week',
+          'It would {count, plural, =0 {not have told you once} one {have told you # time} other {have told you # times}} in the last 7 days, by the readings kept every 5 minutes.',
+          { count: week }
+        );
   const day = await wouldTell(ask);
   if (day === null) return '';
-  return t(
-    'nalt.would_day',
-    '{count, plural, one {It would have told you # time} other {It would have told you # times}} in the last 24 hours, by the readings Kiboto keeps every 5 minutes.',
-    { count: day }
-  );
+  return history
+    ? t(
+        'nalt.wrote_day',
+        'It would {count, plural, =0 {not have been written once} one {have been written # time} other {have been written # times}} in the last 24 hours, by the readings kept every 5 minutes.',
+        { count: day }
+      )
+    : t(
+        'nalt.would_day',
+        'It would {count, plural, =0 {not have told you once} one {have told you # time} other {have told you # times}} in the last 24 hours, by the readings kept every 5 minutes.',
+        { count: day }
+      );
 }
 
 /** A name to start from, until the person gives their own. */
@@ -381,11 +401,11 @@ export function sentence(/** @type {any} */ o, /** @type {any} */ data) {
   };
   const when = o.minutes
     ? o.below
-      ? t('nalt.s_under', '{what} under {level} for {time}', words)
-      : t('nalt.s_over', '{what} over {level} for {time}', words)
+      ? t('nalt.s_under', '{what} under {level} for {time}.', words)
+      : t('nalt.s_over', '{what} over {level} for {time}.', words)
     : o.below
-      ? t('nalt.s_under_now', '{what} under {level}, at once', words)
-      : t('nalt.s_over_now', '{what} over {level}, at once', words);
+      ? t('nalt.s_under_now', '{what} under {level}, at once.', words)
+      : t('nalt.s_over_now', '{what} over {level}, at once.', words);
   const back = t('nalt.s_back', 'It says so once more when it is back to normal.');
   let then = t('nalt.s_need', 'The administrators see it in Needs you.');
   if (o.where === 'history')
@@ -404,6 +424,13 @@ export function sentence(/** @type {any} */ o, /** @type {any} */ data) {
   return [when, then, back];
 }
 
+/** What the choice of one drive, pool or fan is called, and all of them (in German and French by what it is). */
+const WHICH = /** @type {Record<string, [() => string, () => string]>} */ ({
+  drive_temp: [() => t('nalt.which_drive', 'Which drive'), () => t('nalt.any_drive', 'Any drive')],
+  pool_full: [() => t('nalt.which_pool', 'Which pool'), () => t('nalt.any_pool', 'Any pool')],
+  fan: [() => t('nalt.which_fan', 'Which fan'), () => t('nalt.any_fan', 'Any fan')],
+});
+
 function dialogHtml(/** @type {any} */ o, /** @type {any} */ data) {
   const spec = data.specs[o.reading];
   const opt = (/** @type {any} */ v, /** @type {string} */ words, /** @type {boolean} */ on) =>
@@ -421,7 +448,7 @@ function dialogHtml(/** @type {any} */ o, /** @type {any} */ data) {
     <header class="nal-dh"><h2 id="nal-dlg-h">${title}</h2><button type="button" class="ncx-ico" data-nal="cancel" aria-label="${t('diagnostics.close_btn', 'Close')}">${ico('close')}</button></header>
     <div class="nal-db">
       <label class="nal-f">${t('nalt.when', 'When')}<select data-nal-o="reading">${Object.keys(READINGS).map((r) => opt(r, READINGS[r][1](), r === o.reading))}</select></label>
-      ${targets.length ? html`<label class="nal-f">${t('nalt.which', 'Which')}<select data-nal-o="target">${opt('', t('nalt.any', 'Any of them'), !o.target)}${targets.map((/** @type {any} */ x) => opt(x.id, targetName({ reading: o.reading, target: x.id, target_name: x.name }), x.id === o.target))}</select></label>` : ''}
+      ${targets.length ? html`<label class="nal-f">${WHICH[o.reading][0]()}<select data-nal-o="target">${opt('', WHICH[o.reading][1](), !o.target)}${targets.map((/** @type {any} */ x) => opt(x.id, targetName({ reading: o.reading, target: x.id, target_name: x.name }), x.id === o.target))}</select></label>` : ''}
       <div class="nal-f3">
         <label class="nal-f">${t('nalt.is', 'Is')}<select data-nal-o="below">${opt('', t('nalt.is_over', 'over'), !o.below)}${opt('1', t('nalt.is_under', 'under'), o.below)}</select></label>
         <label class="nal-f">${t('nalt.level', 'Level')}<span class="nal-num"><input type="number" inputmode="decimal" step="1" min="${spec.lo}" max="${spec.hi}" data-nal-o="level" value="${o.level ?? ''}"><small aria-hidden="true">${spec.unit}</small></span></label>
@@ -431,6 +458,7 @@ function dialogHtml(/** @type {any} */ o, /** @type {any} */ data) {
       ${o.where === 'history' ? '' : html`<div class="nal-cks">${ck('push', o.push, t('nalt.push', 'Push to phones'))}${ck('email', o.email, t('nalt.email', 'E-mail and other services'))}</div>`}
       <label class="nal-f">${t('nalt.name', 'Name')}<input type="text" data-nal-o="name" maxlength="${data.name_max}" value="${o.name}" autocomplete="off"></label>
       <p class="nal-err" role="alert" hidden></p>
+      <p class="sr-only" role="status" data-nal-said></p>
       <div class="nal-box"><p data-nal-say></p><p class="ncx-note" data-nal-would></p></div>
       <div class="nal-dacts">${o.id ? html`<button type="button" class="ncx-btn is-danger" data-nal="delete">${t('nalt.delete', 'Delete')}</button>` : ''}<span class="ncx-grow"></span><button type="button" class="ncx-btn" data-nal="cancel">${t('nalt.cancel', 'Cancel')}</button><button type="submit" class="ncx-btn is-primary">${t('nalt.save', 'Save alert')}</button></div>
     </div></form>`;
@@ -481,18 +509,21 @@ export function openOwnDialog(data, own, done) {
     if (bad) return;
     const [when, then, back] = sentence(o, data);
     /** @type {HTMLElement} */ (dlg.querySelector('[data-nal-say]')).innerHTML = String(
-      html`<b>${when}.</b> ${then} ${back}`
+      html`<b>${when}</b> ${then} ${back}`
     );
     const would = /** @type {HTMLElement} */ (dlg.querySelector('[data-nal-would]'));
     would.textContent = '';
     const mine = ++asked;
-    const words = await wouldWords({
-      reading: o.reading,
-      warn: o.level,
-      minutes: o.minutes,
-      below: o.below,
-      target: o.target,
-    });
+    const words = await wouldWords(
+      {
+        reading: o.reading,
+        warn: o.level,
+        minutes: o.minutes,
+        below: o.below,
+        target: o.target,
+      },
+      o.where === 'history'
+    );
     if (mine === asked) would.textContent = words;
   };
   const draw = (focus = '') => {
@@ -572,6 +603,7 @@ export function openOwnDialog(data, own, done) {
       if (sure) return void send(() => api.delete(`${ALERTS_API}/own/${own.id}`));
       sure = true;
       btn.textContent = t('nalt.delete_sure', 'Delete it for good');
+      /** @type {HTMLElement} */ (dlg.querySelector('[data-nal-said]')).textContent = btn.textContent;
     }
   });
   dlg.addEventListener('submit', (ev) => {
@@ -624,7 +656,7 @@ function placeOf(/** @type {HTMLElement} */ el) {
  * @param {() => void} [drawn] after each drawing (Find a setting filters it again)
  */
 export async function drawAlerts(box, drawn = () => {}) {
-  const ui = { open: '', all: false, ...(/** @type {any} */ (box)._ui || {}) };
+  const ui = { open: '', all: false, wants: '', ...(/** @type {any} */ (box)._ui || {}) };
   /** @type {any} */ (box)._ui = ui;
   /** @type {any} */
   let data = await api.get(ALERTS_API).catch(() => null);
@@ -665,7 +697,7 @@ export async function drawAlerts(box, drawn = () => {}) {
     if (at)
       at.textContent = t(
         'nalt.would_these',
-        '{count, plural, one {With these levels it would have been # time} other {With these levels it would have been # times}}, by the readings Kiboto keeps every 5 minutes.',
+        'With these levels it would {count, plural, =0 {not have been once} one {have been # time} other {have been # times}}, by the readings kept every 5 minutes.',
         { count: times }
       );
   };
@@ -700,6 +732,7 @@ export async function drawAlerts(box, drawn = () => {}) {
   /** The levels in the open edit part, sent as they stand once they make sense. */
   const saveLevels = (/** @type {string} */ id, /** @type {HTMLElement} */ el) => {
     const a = alertNow(id);
+    const turnOn = ui.wants === id;
     const edit = /** @type {HTMLElement} */ (box.querySelector(`#nal-edit-${id}`));
     const spec = data.specs[a.reading];
     const val = (/** @type {string} */ k, drive = '') =>
@@ -725,11 +758,14 @@ export async function drawAlerts(box, drawn = () => {}) {
     } else {
       const [warn, crit] = [val('warn'), val('crit')];
       bad = levelsError(spec, warn, crit);
-      if (!bad && warn === null && crit === null && a.on) bad = t('nalt.need_one', 'Give at least one level.');
+      if (!bad && warn === null && crit === null && (a.on || turnOn))
+        bad = t('nalt.need_one', 'Give at least one level.');
       Object.assign(body.levels, { warn, crit });
     }
     fail(id, bad);
     if (bad) return;
+    if (turnOn) body.on = true; // its switch was used before it had a level
+    ui.wants = '';
     void put(id, body, placeOf(el));
   };
 
@@ -765,9 +801,25 @@ export async function drawAlerts(box, drawn = () => {}) {
     }
     if (act === 'edit') {
       ui.open = ui.open === id ? '' : id;
+      ui.wants = ''; // closed without a level: a level given later turns nothing on
       return draw(`${row} [data-nal="edit"]`);
     }
-    if (act === 'on') return void put(id, { on: !alertNow(id).on }, `${row} [data-nal="on"]`);
+    if (act === 'on') {
+      const a = alertNow(id);
+      if (
+        !a.on &&
+        a.reading &&
+        a.reading !== 'drive_temp' &&
+        num(a.levels.warn) === null &&
+        num(a.levels.crit) === null
+      ) {
+        ui.wants = id;
+        fail(id, t('nalt.need_one', 'Give at least one level.'));
+        return /** @type {HTMLElement | null} */ (box.querySelector(`${row} [data-nal-level]`))?.focus();
+      }
+      if (a.on && a.keeps) ui.open = id; // what nobody hears of now stands in its edit part
+      return void put(id, { on: !a.on }, `${row} [data-nal="on"]`);
+    }
     if (act === 'send') return void put(id, { send: !alertNow(id).send }, `${row} [data-nal="send"]`);
     if (act === 'kiboto') return void put(id, { kiboto: true }, `${row} [data-nal="edit"]`);
     const ownId = /** @type {HTMLElement | null} */ (el.closest('[data-nal-own]'))?.dataset.nalOwn;
@@ -780,7 +832,8 @@ export async function drawAlerts(box, drawn = () => {}) {
     if (act === 'new' || act === 'own-edit')
       openOwnDialog(data, own || null, (page) => {
         data = page;
-        draw(own ? `[data-nal-own="${own.id}"] [data-nal="own-edit"]` : '[data-nal="new"]');
+        const there = own && page.own.some((/** @type {any} */ o) => o.id === own.id);
+        draw(there ? `[data-nal-own="${own.id}"] [data-nal="own-edit"]` : '[data-nal="new"]');
       });
   };
   draw();

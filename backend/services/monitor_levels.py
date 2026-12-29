@@ -44,7 +44,12 @@ def rules(cfg: dict[str, Any]) -> dict[str, Any]:
 
 def own(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     found = cfg.get("own")
-    return [o for o in found if isinstance(o, dict)] if isinstance(found, list) else []
+    # a file changed by hand: one entry that is no alert must not stop all the others
+    return (
+        [o for o in found if isinstance(o, dict) and isinstance(o.get("reading"), str)]
+        if isinstance(found, list)
+        else []
+    )
 
 
 def turned_off(cfg: dict[str, Any], name: str) -> bool:

@@ -91,10 +91,12 @@ def would_tell(
                 track["r"].update(seen=None)  # nothing is known about the time between
             last = ts
             level = monitor_alerts.level_of(value, warn, crit, below)
-            what = monitor_alerts.step("r", level, ts, minutes * 60, track)
-            if what in ("warn", "crit") and ts - sent.get(what, -wait) >= wait:
+            # as the check does it: what comes within the wait between two alerts is told once that is over
+            free = {k for k in ("warn", "crit", "ok") if ts - sent.get(k, -wait) >= wait}
+            what = monitor_alerts.step("r", level, ts, minutes * 60, track, free.__contains__)
+            if what:
                 sent[what] = ts
-                times += 1
+                times += what != "ok"
     return times
 
 

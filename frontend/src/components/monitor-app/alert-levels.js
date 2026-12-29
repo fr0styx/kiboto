@@ -35,8 +35,19 @@ const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinit
 const shown = (v) => formatNumber(Number(v), { maximumFractionDigits: 1 });
 const withUnit = (v, unit) => `${shown(v)} ${unit}`;
 
-/** The line under a reading's name: Kiboto's own levels, or what the reading is about. */
+// what Kiboto tells by itself while a reading is off here
+const BUILT_IN = ['cpu_temp', 'drive_temp', 'pool_full'];
+
+/** The line under a reading's name: Kiboto's own levels, or what the reading is about; for one that is off here,
+ *  that Kiboto's own alert about it tells all the same. */
 function aboutLine(r) {
+  const about = aboutWords(r);
+  return !r.on && !r.off && !r.history && BUILT_IN.includes(r.id)
+    ? `${about} · ${t('monal.kiboto_tells', 'Kiboto still tells you')}`
+    : about;
+}
+
+function aboutWords(r) {
   if (r.off) return t('monal.turned_off', 'Turned off in Notifications › Alerts');
   if (r.on && r.history) return t('monal.history_only', 'Only written in History (Notifications › Alerts)');
   if (r.id === 'drive_temp') return t('monal.drive_sub', 'Each drive has its own levels');

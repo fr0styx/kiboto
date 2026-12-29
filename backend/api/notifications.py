@@ -10,8 +10,10 @@ from backend.services.notifications import (
     mask_notification_config,
     person_language,
     save_notification_config,
+    switch_sending,
     test_notification,
     test_single_channel,
+    who_is_told,
 )
 
 router = APIRouter(prefix="/notifications", tags=["Notifications & Alerts"])
@@ -90,6 +92,9 @@ class NotificationConfigModel(BaseModel):
     drive_digest: bool = False  # the monthly drive report (off unless turned on)
     # the language alerts are written in (NUX-3)
     language: Literal["en", "de", "es", "fr", "zh"] = "en"
+    # somebody used the switch "Send alerts" itself: turned off, phones are not told either. Never part of what
+    # GET answers, so a form that is sent back whole does not say it.
+    switched_by_hand: bool = Field(default=False, exclude=True)
 
 
 class TestChannelRequest(BaseModel):
@@ -100,7 +105,12 @@ class TestChannelRequest(BaseModel):
 @router.get("/config", dependencies=[Depends(require_scope("system:config"))])
 def get_notifications():
     """Retrieve current notification settings with sensitive credentials masked."""
-    return mask_notification_config(load_notification_config())
+    return _shown()
+
+
+def _shown() -> dict[str, Any]:
+    cfg = load_notification_config()
+    return {**mask_notification_config(cfg), "told": who_is_told(cfg)}
 
 
 @router.post("/config", dependencies=[Depends(require_scope("system:config"))])
@@ -129,8 +139,9 @@ def update_notifications(req: NotificationConfigModel):
     # the switches for a kind of alert are changed on Alerts too (notification_alerts.py): one that was not sent
     # stays as it is
     kept = [k for k in data if k.startswith("notify_on_") and k not in req.model_fields_set]
-    save_notification_config({k: v for k, v in data.items() if k not in kept})
-    return {"status": "ok", "config": mask_notification_config(load_notification_config())}
+    phones = switch_sending(req.enabled, req.switched_by_hand) if "enabled" in req.model_fields_set else {}
+    save_notification_config({**{k: v for k, v in data.items() if k not in kept}, **phones})
+    return {"status": "ok", "config": _shown()}
 
 
 def _check_mail_host(host: Any) -> None:

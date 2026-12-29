@@ -2621,13 +2621,14 @@
                   <div>
                     <div class="nt-card-title" data-i18n="mgmt.notif_master_label">Send alerts</div>
                     <p class="nt-sub" id="notif-master-sentence" aria-live="polite"></p>
+                    <p class="nt-sub" id="notif-master-off-note" data-i18n="ntf.off_warns" hidden>If you turn this off, phones are not told either, not even of a failing drive. Alerts stay in Needs you and History.</p>
                   </div>
                   <div class="nt-inline nt-inline--wide">
                     <button id="btn-send-test-alert" class="btn-pill-toggle" data-i18n="mgmt.notif_btn_test_all">Send a test</button>
                     <span id="notif-master-status-badge" class="kib-pill" data-sample>—</span>
                     <label class="switch-toggle nt-switch" for="notif-master-enabled" aria-label="Toggle Master Notification Engine" data-i18n-aria-label="ui.toggle_master_notification_engine">
-                      <input class="nt-switch-input" type="checkbox" id="notif-master-enabled" checked>
-                      <span class="slider round" style="position:absolute; cursor:pointer; inset:0; background:var(--lt-b-ffffff33, rgba(255,255,255,0.2)); border-radius:20px; transition:.3s;"></span>
+                      <input class="nt-switch-input" type="checkbox" id="notif-master-enabled" aria-describedby="notif-master-off-note" checked>
+                      <span class="slider-round"></span>
                     </label>
                   </div>
                 </section>
