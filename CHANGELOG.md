@@ -44,6 +44,10 @@ Kiboto OS: a new copy to start from no longer holds the downloaded update packag
 
 On a phone, Silence takes the place of Snooze, and what you silence on one device is silent on your others. What was snoozed before the update shows again.
 
+Kiboto OS, Updates: one card at the top says that a restart finishes the updates, instead of a button in two places, and the switch for Debian's security fixes looks like the other switches.
+
+Notifications: the reminder that updates wait for a restart says what waits in plain words, not as package names. Updates and Security still name the packages.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -185,6 +189,14 @@ Kiboto OS: an administrator who forgot their password can get a one-time passwor
 The ••• on a notification silences that alert, only for you: for a day, a week or until you turn it back on (on a phone for an hour too). It covers one app, drive or pool, and if it gets worse you still hear of it. A failing drive, a pool that lost a copy, a strange sign-in and a power cut can be silent for a week at most.
 
 Notification settings list what you silenced, how often it came since, and a button to be told again.
+
+Kiboto OS, Updates: when an update needs a restart, Tonight at 03:00 stands beside Restart now. Until then the page says it is planned, and it can be called off there.
+
+Kiboto OS, Updates: Restart when an update needs it, off by default. Kiboto then plans the restart for 03:00 by itself and says so in the bell at least three hours before.
+
+A restart at night waits for running backups, copies, drive checks and installations until 05:00, and shuts virtual and light machines down cleanly first. If one does not stop, nothing is restarted, the others start again and a note names it. It is not offered where the machine would wait for a passphrase or another step by a person.
+
+Notifications: a restart planned for the night can be called off right on its card with Don't restart tonight, and the bell tells how it ended: restarted, or not and why.
 
 #### Security
 

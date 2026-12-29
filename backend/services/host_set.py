@@ -60,6 +60,12 @@ def _result_file() -> str:
     return os.path.join(DATA_DIR, "host_set_result.json")
 
 
+def last_result() -> dict[str, Any] | None:
+    """How the last move to the tested versions ended, or None when there was none."""
+    last = read_json(_result_file(), None) if os.path.exists(_result_file()) else None
+    return last if isinstance(last, dict) else None
+
+
 def tested_with(root: str = "") -> dict[str, str]:
     """The versions this release was tested with: {package: version}. {} when it says nothing."""
     root = root or os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
@@ -157,7 +163,6 @@ def status(do: Run | None = None) -> dict[str, Any]:
 
     tested = tested_with()
     found = versions(do)
-    last = read_json(_result_file(), None) if os.path.exists(_result_file()) else None
     return {
         "managed": True,
         "tested": bool(tested),
@@ -170,7 +175,7 @@ def status(do: Run | None = None) -> dict[str, Any]:
         "security": security_updates.status(),
         "running": busy(do),
         "restart_needed": os.path.exists(REBOOT_FLAG),
-        "last": last if isinstance(last, dict) else None,
+        "last": last_result(),
         "debian": _debian(do),
     }
 

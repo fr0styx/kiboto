@@ -58,6 +58,9 @@ job, with how often and when it was last reported. Two apps are two cards. **Mar
 the whole card on all your devices; if it is reported again after that, the card is back. The
 bell's number counts these cards, and your own sign-ins that need a look.
 
+On Kiboto OS a restart planned for the night is a card too, with **Don't restart tonight**. How it ended
+stands there afterwards.
+
 **•••** on a card silences that alert: for a day, for a week or until you turn it back on (on a
 phone for an hour too). The menu says which alert it is, for example only for that one app or
 drive. A silenced alert is not counted and comes neither to your phone nor by e-mail; it stays in

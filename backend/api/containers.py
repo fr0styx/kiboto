@@ -24,7 +24,15 @@ from backend.auth import (
     require_scope,
 )
 from backend.errors import ApiError, error_response
-from backend.services import elevation_password, lxc_desktop, lxc_machines, lxc_probe, lxc_screen, vm_household
+from backend.services import (
+    elevation_password,
+    lxc_desktop,
+    lxc_machines,
+    lxc_probe,
+    lxc_screen,
+    night_machines,
+    vm_household,
+)
 from backend.users_db import log_security_event
 
 router = APIRouter(prefix="/containers", tags=["Virtual Machines"])
@@ -282,6 +290,7 @@ async def start_container(name: str) -> dict[str, Any]:
 @router.post("/{name}/stop", dependencies=ADMIN)
 async def stop_container(name: str, body: LightMachineStop | None = None) -> dict[str, Any]:
     """Shuts the light machine down (a minute), or turns it off at once with force."""
+    await asyncio.to_thread(night_machines.in_a_persons_hands, light=_name(name))
     return await _do(lxc_machines.stop, _name(name), bool(body and body.force))
 
 

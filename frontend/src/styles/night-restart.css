@@ -1,0 +1,25 @@
+/* Settings › Updates: "Restart to finish" (night-restart.js), a card of its own above the rest of the page
+   while an update waits for a restart, and the setting's row in the Kernel part. */
+.nrs-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border: 1px solid color-mix(in srgb, var(--kb-text-warn) 45%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--kb-text-warn) 8%, transparent); }
+.nrs-card.is-planned { border-color: color-mix(in srgb, var(--kb-text-accent) 35%, transparent); background: color-mix(in srgb, var(--kb-text-accent) 8%, transparent); }
+.nrs-card[hidden] { display: none; }
+.nrs-top { display: flex; align-items: flex-start; gap: 14px; }
+.nrs-words { flex: 1 1 auto; min-width: 0; }
+.nrs-title { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.3; color: var(--kb-text-strong); --focus-ring: transparent; --focus-shadow: none; } /* focused after a choice, no control */
+.nrs-text { margin: 2px 0 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-soft); overflow-wrap: anywhere; }
+.nrs-state { flex: none; display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 12px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-warn); background: color-mix(in srgb, var(--kb-text-warn) 16%, transparent); }
+.is-planned .nrs-state { color: var(--kb-text-accent); background: color-mix(in srgb, var(--kb-text-accent) 16%, transparent); }
+.nrs-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nrs-acts .btn-pill-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.nrs-acts .ic { width: 15px; height: 15px; flex: none; }
+.nrs-note { margin-left: auto; font-size: var(--kb-fs-xs); color: var(--muted); }
+.nrs-row { min-height: 44px; }
+#host-set-card .nrs-mount { margin: 4px 0 14px; }
+#host-set-card .nrs-mount[hidden] { display: none; }
+@media (max-width: 600px) {
+  .nrs-card { padding: 14px 16px; gap: 12px; }
+  .nrs-top { flex-direction: column-reverse; gap: 6px; }
+  .nrs-title { font-size: 17px; }
+  .nrs-acts .btn-pill-toggle { flex: 1 1 auto; min-height: 44px; }
+  .nrs-note { flex: 1 1 100%; margin: 0; }
+}

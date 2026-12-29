@@ -589,7 +589,7 @@ function comingHtml() {
       <div class="jobsapp-card-head"><h2>${t('jobsapp.coming', 'Coming up')}</h2><span class="jobsapp-note">${t('jobsapp.coming_line', 'tasks that run on a schedule')}</span></div>
       <ul class="jobsapp-list">${items.length ? items.map((i) => comingRow(i, canChange)) : html`<li class="jobsapp-empty">${_coming ? t('jobsapp.coming_none', 'Nothing is scheduled.') : t('common.loading', 'Loading…')}</li>`}</ul>
     </section>
-    <section class="jobsapp-card jobsapp-know" aria-label="${t('jobsapp.know', 'Good to know')}" data-i18n-aria-label="jobsapp.know">${svg('moon')}<p>${t('jobsapp.know_text', 'Tasks that need a sleeping drive wait for it. Kiboto asks before waking one. Kiboto never restarts the machine on its own.')}</p></section>`;
+    <section class="jobsapp-card jobsapp-know" aria-label="${t('jobsapp.know', 'Good to know')}" data-i18n-aria-label="jobsapp.know">${svg('moon')}<p>${t('jobsapp.know_text', 'Tasks that need a sleeping drive wait for it. Kiboto asks before waking one. Kiboto restarts the machine by itself only when you planned it in Updates.')}</p></section>`;
 }
 
 /** The phone's foot line: the next scheduled job. */

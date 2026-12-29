@@ -2085,9 +2085,10 @@ async def execute_vm_action(
     action = req.action
     current_state = target_vm.get("state", "stopped")
     vnc_port = vm_qemu._get_qemu_vnc_port(vms, vm_id)
-    from backend.services import vm_restart
+    from backend.services import night_machines, vm_restart
 
     vm_restart.end(vm_id)  # any other power action ends a clean restart's wait (its task checks)
+    await asyncio.to_thread(night_machines.in_a_persons_hands, vm=vm_id)
     fields: dict[str, Any] = {}
     if action == "start" and current_state == "paused":
         action = "resume"  # "Start" on a frozen machine marked it running while it stayed frozen

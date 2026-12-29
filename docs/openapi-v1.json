@@ -57305,6 +57305,32 @@
     "title": "NextMediaResponseNext",
     "type": "object"
    },
+   "NightRestartIn": {
+    "properties": {
+     "tonight": {
+      "title": "Tonight",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "tonight"
+    ],
+    "title": "NightRestartIn",
+    "type": "object"
+   },
+   "NightRestartSetting": {
+    "properties": {
+     "auto": {
+      "title": "Auto",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "auto"
+    ],
+    "title": "NightRestartSetting",
+    "type": "object"
+   },
    "NoteCreate": {
     "properties": {
      "body": {
@@ -166069,6 +166095,127 @@
     "x-required-scopes": [
      "system:view",
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/night-restart": {
+   "get": {
+    "description": "Whether an update waits for a restart, and how it stands with doing that at 03:00: `phase` is \"offer\",\n\"planned\", \"waiting\", \"called_off\", \"never\" (`why`) or \"power\" (the power schedule finishes it).",
+    "operationId": "get_night_restart_api_v1_system_night_restart_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Night Restart Api V1 System Night Restart Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Night Restart",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Plans the restart for the next 03:00, or calls it off for that night. 409 when it cannot be planned.",
+    "operationId": "post_night_restart_api_v1_system_night_restart_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NightRestartIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Night Restart Api V1 System Night Restart Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Night Restart",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:power"
+    ]
+   },
+   "put": {
+    "description": "\"Restart when an update needs it\": plans the next 03:00 by itself whenever an update waits for one.",
+    "operationId": "put_night_restart_api_v1_system_night_restart_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NightRestartSetting"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Night Restart Api V1 System Night Restart Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Night Restart",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:power"
     ]
    }
   },

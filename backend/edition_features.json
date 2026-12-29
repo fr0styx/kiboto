@@ -566,6 +566,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "night_restart": {
+   "beside": "no",
+   "linux": "no",
+   "os": "check"
+  },
   "notes_app": {
    "beside": "yes",
    "linux": "yes",

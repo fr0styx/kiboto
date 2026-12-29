@@ -1495,7 +1495,7 @@
           "beside": "host",
           "linux": "host",
           "os": "yes",
-          "note": "Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. A switch on the Updates card turns this off, after a question. ZFS moves to the version a release was tested with (the kernel and Docker too while that switch is off). Debian's point releases (fixes that are not security fixes) are listed by name on the Updates card and installed on a click, with a copy of the system kept first. Where a restart finishes an update, Restart now stands beside the notice, there and in Security; it asks first."
+          "note": "Kiboto OS installs Debian's security fixes by itself, the kernel included, and tells when a restart would finish them, and when a day's install failed. A switch on the Updates card turns this off, after a question. ZFS moves to the version a release was tested with (the kernel and Docker too while that switch is off). Debian's point releases (fixes that are not security fixes) are listed by name on the Updates card and installed on a click, with a copy of the system kept first. Where a restart finishes an update, Restart now stands beside the notice, there and in Security; it asks first."
         },
         {
           "id": "network",
@@ -1576,6 +1576,14 @@
           "linux": "yes",
           "os": "yes",
           "note": "Settings, System, Restart. After the question a full page shows where the restart is, waits until Kiboto answers and opens the desktop again by itself (it loads fresh only when another version answers); it says so when the restart takes long or does not start, with Try again, and after a shutdown that the machine is off. Beside another system it needs that system's own restart command. Restart only Kiboto is on Kiboto OS: apps, shared folders (except WebDAV) and machines in a service of their own keep running, and a machine that would be closed is named first. Running work such as a backup holds a restart or shutdown until you say so; on Kiboto OS updates and system software being installed hold it until they are done. The UPS at low battery and overheating are never held, not by updates either: on Kiboto OS the machine is then switched off in order while they install, and Activity says why. The power schedule puts itself off for other running work."
+        },
+        {
+          "id": "night_restart",
+          "name": "Restart at 03:00 when an update needs it",
+          "beside": "no",
+          "linux": "no",
+          "os": "check",
+          "note": "Where an update waits for a restart, Settings, System, Updates and Security offer Tonight at 03:00 beside Restart now, for that one time; Restart when an update needs it plans it every time (off unless switched on, announced in the bell at least three hours ahead, and it can be called off). At 03:00 running backups, copies, drive checks and installations are waited for until 05:00; then not that night, with a note why. Virtual and light machines are shut down cleanly, never by force: if one does not stop, nothing is restarted and those already stopped start again. Not offered when the start would wait for a person: a passphrase for the system disk, a pool or an open encrypted folder that stays locked, a chosen copy of the system, a Secure Boot step, or ZFS not built for the new kernel. Tried on virtual machines, not yet on a real one."
         },
         {
           "id": "power_schedule",

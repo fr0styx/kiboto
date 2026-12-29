@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import require_scope
 from backend.errors import ApiError
-from backend.services import drive_sleep, power_schedule
+from backend.services import drive_sleep, night_restart, power_schedule
 
 router = APIRouter(tags=["System"])
 
@@ -60,8 +61,10 @@ def _power_off() -> bool:
     return trigger_power_action("shutdown")
 
 
-async def power_schedule_loop() -> None:
-    """Once a minute; does nothing while the schedule is off."""
+async def power_schedule_loop(start_vm: Callable[[str], str] | None = None) -> None:
+    """Once a minute; does nothing while the schedule is off and no restart at night is planned
+    (night_restart, Kiboto OS). `start_vm` starts a virtual machine again that was shut down for one."""
     while True:
         await asyncio.sleep(power_schedule.sleep_seconds())
         await asyncio.to_thread(power_schedule.loop_once, _power_off)
+        await asyncio.to_thread(night_restart.loop_once, start_vm)

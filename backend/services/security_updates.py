@@ -1,10 +1,11 @@
 """Debian's security fixes on Kiboto OS, installed by themselves.
 
 Debian's unattended-upgrades takes the fixes from Debian's security archive every day, the kernel
-included. Kiboto never restarts the machine for them: the Updates page says when a restart finishes
-one. A new kernel may only start once ZFS is built for it, so the kernel hook
-(packaging/kiboto-kernel-zfs.sh) keeps the machine on the kernel it runs until then. ZFS and Docker
-stays held and moves with Kiboto releases (host_set); Docker takes the fixes too.
+included. The Updates page says when a restart finishes one; Kiboto restarts the machine for it only
+when a person asked for that night, or turned on "Restart when an update needs it" (night_restart). A
+new kernel may only start once ZFS is built for it, so the kernel hook (packaging/kiboto-kernel-zfs.sh)
+keeps the machine on the kernel it runs until then. ZFS stays held and moves with Kiboto releases
+(host_set); Docker takes the fixes too.
 KIBOTO_SECURITY_UPDATES=0 turns it off.
 
 `keep_current` runs as root at every start of the host door, from the running release's files."""
@@ -17,6 +18,7 @@ from typing import Any
 
 from backend.config import logger
 from backend.fsutil import json_locked
+from backend.services import night_state
 
 KERNEL = ("linux-image-amd64", "linux-headers-amd64")
 # what follows Debian's security fixes while they are on: the kernel and, since 2.1.1, Docker (its
@@ -195,6 +197,11 @@ def restart_needs(root: str = "") -> list[str] | None:
     return list(dict.fromkeys(names))[:8]
 
 
+def new_kernel(needs: list[str]) -> bool:
+    """Whether what waits is a new Linux kernel: alerts say that, the pages name the packages."""
+    return any(name.startswith("linux-image") for name in needs)
+
+
 def _watch_file() -> str:
     from backend import config
 
@@ -204,7 +211,7 @@ def _watch_file() -> str:
 @json_locked(lambda *a, **k: _watch_file())
 def watch(run: Run | None = None, send: Callable[..., Any] | None = None, root: str = "") -> list[str]:
     """Tells, once each: a daily install of fixes that failed, and fixes that wait for a restart
-    (Kiboto never restarts the machine for them). Told again only after the next failure, or after
+    (unless a restart at night is planned, which says so itself). Told again only after the next failure, or after
     a restart. Returns what was told."""
     from backend.fsutil import atomic_write_json, read_json
     from backend.services.notifications import alert_text
@@ -230,21 +237,27 @@ def watch(run: Run | None = None, send: Callable[..., Any] | None = None, root: 
     elif not ran["failed"]:
         state.pop("failed_when", None)
     needs = restart_needs(root)
-    if needs is not None and not state.get("restart"):
-        what = ", ".join(needs) or "updates"
+    if needs is not None and night_state.says_it_itself():
+        state["restart"] = True  # planned for the night by the setting, which told so (night_restart)
+    elif needs is not None and night_state.state()["auto"] and not state.get("seen"):
+        state["seen"] = True  # the setting plans it within minutes, or cannot here: then told at the next look
+    elif needs is not None and not state.get("restart"):
+        alert, words = "security_updates_restart", "kernel" if new_kernel(needs) else "msg"
+        waits = "Debian installed fixes that take effect after a restart."
         send(
             title="Restart to finish security updates",
-            message=f"Debian installed fixes that take effect after a restart ({what}). Kiboto never "
-            "restarts the machine by itself: restart it when it suits you.",
+            message=f"{'A new Linux kernel is waiting.' if words == 'kernel' else waits} "
+            "Restart this machine in Settings, Updates: now, or tonight at 03:00.",
             level="normal",
             event_type="security",
             dedup_key="security-updates:restart",
-            text=alert_text("security_updates_restart", what=what),
+            text={**alert_text(alert), "msg_key": f"alert.{alert}.{words}"},
         )
         state["restart"] = True
         told.append("restart")
     elif needs is None:
         state.pop("restart", None)
+        state.pop("seen", None)
     if state != before:
         atomic_write_json(_watch_file(), state)
     return told

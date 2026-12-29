@@ -1645,4 +1645,36 @@ describe('security-app', () => {
       mockUser = { role_id: 'admin', scopes: ['system:config'] };
     }
   });
+
+  it('offers the restart at 03:00 beside it, and says so once it is planned', async () => {
+    const s = sampleSummary();
+    s.overview.updates = { ...s.overview.updates, restart_needed: true, restart_packages: ['linux-image-amd64'] };
+    apiGet.mockImplementation(async (url) =>
+      url === '/api/system/night-restart' ? { needed: true, phase: 'offer', tonight: true } : s
+    );
+    apiPost.mockResolvedValue({ needed: true, phase: 'planned', tonight: true });
+    restartHere = async () => ({ machines: 0 });
+    mockUser = { role_id: 'admin', scopes: ['system:config', 'system:power'] };
+    try {
+      await openSecurityApp();
+      const win = document.getElementById(WIN_ID);
+      const night = () => win.querySelector('.sechub-need [data-sh-action-url="#action:restart-tonight"]');
+      await vi.waitFor(() => expect(night()).not.toBeNull());
+      const row = night().closest('.sechub-need');
+      expect([...row.querySelectorAll('.sechub-need-acts button')].map((b) => b.textContent.trim())).toEqual([
+        'Tonight at 03:00',
+        'Restart now',
+      ]);
+      apiPost.mockRejectedValueOnce(new Error('It cannot be done that night.'));
+      night().click();
+      await vi.waitFor(() => expect(night()).not.toBeNull());
+      night().click();
+      await vi.waitFor(() => expect(night()).toBeNull());
+      expect(apiPost).toHaveBeenLastCalledWith('/api/system/night-restart', { tonight: true });
+      expect(win.querySelector('.sechub-needs').textContent).toContain('A restart is planned for the next 03:00');
+    } finally {
+      restartHere = async () => null;
+      mockUser = { role_id: 'admin', scopes: ['system:config'] };
+    }
+  });
 });

@@ -3,14 +3,15 @@
  * move only to the versions a Kiboto release was tested with. The kernel takes Debian's security
  * fixes by itself (held too when KIBOTO_SECURITY_UPDATES is off), and keeps starting the running
  * one until ZFS is built for a new one. The card shows what is installed,
- * whether the tested versions can be brought in, and when a restart finishes a new kernel. Where
- * Kiboto is a guest the card stays hidden: the host updates itself.
+ * whether the tested versions can be brought in, and when a restart finishes a new kernel (the restart
+ * itself is night-restart.js, a card of its own above). Where Kiboto is a guest the card stays hidden:
+ * the host updates itself.
  */
 import { api } from '../api.js';
 import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
-import { askRestart, restartHere } from './management/power-switch.js';
+import { renderNightRestart } from './night-restart.js';
 
 const GROUPS = [
   { id: 'kernel', pkg: 'linux-image-amd64', name: () => t('hset.kernel', 'Kernel') },
@@ -62,7 +63,7 @@ export function hostSetHelp(st) {
   if (follows(st))
     return t(
       'hset.help_follows',
-      'Debian updates everything else on this machine and installs its security fixes by itself, the kernel included; Kiboto never restarts the machine for them. A new kernel starts only once ZFS is built for it. ZFS and Docker move only to versions a Kiboto release was tested with.'
+      'Debian updates everything else on this machine and installs its security fixes by itself, the kernel included. A new kernel starts only once ZFS is built for it. ZFS and Docker move only to versions a Kiboto release was tested with.'
     );
   return t(
     'hset.help',
@@ -134,12 +135,6 @@ function debianNames(d) {
   </p>`;
 }
 
-/** "Restart now" beside a line that asks for a restart, for who may restart this machine. */
-const restartButton = (here) =>
-  here
-    ? html`<button type="button" class="btn-pill-toggle is-small" data-hset-restart>${t('hset.restart_now', 'Restart now')}</button>`
-    : '';
-
 /** Draws the card into mount and wires it; returns the state shown (null when there is none). */
 export async function renderHostSetCard(mount = document.getElementById('host-set-card'), shown = null) {
   if (!mount) return null;
@@ -156,12 +151,6 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
     mount.innerHTML = '';
     return st;
   }
-  // the kernel's own notice stands in the status line unless something more urgent does
-  // while something installs no restart is offered: it would stop that in the middle, and is refused
-  const installing = Boolean(st.running || st.debian?.running);
-  const kernelWaits = !installing && st.restart_needed && hostSetStatus(st) === hostSetStatus({ restart_needed: true });
-  const debianWaits = !installing && Boolean(st.debian?.managed && st.debian.restart_needed);
-  const here = kernelWaits || debianWaits ? await restartHere() : null;
   // not from a copy of the system: what it installs there is gone at the next start (OS10-OS-4)
   const canMove = Boolean(st.move?.length) && !st.running && !st.security?.from_copy;
   mount.innerHTML = html`<div class="fw-head">
@@ -169,7 +158,6 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
         <h3 class="account-h" id="hset-title">${t('hset.title', 'Kernel, ZFS and Docker')}</h3>
         <p class="fw-status" id="hset-status" aria-live="polite">${hostSetStatus(st)}</p>
       </div>
-      ${kernelWaits ? restartButton(here) : ''}
     </div>
     <p class="fw-why" id="hset-help">${hostSetHelp(st)}</p>
     <ul class="pcopy-list" aria-labelledby="hset-title">
@@ -178,26 +166,18 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
     ${
       st.security
         ? html`<div class="kb-row mw-between hset-security">
-            <span id="hset-security-label">${t('hset.security_switch', "Install Debian's security fixes by themselves")}</span>
-            <button type="button" class="btn-pill-toggle${st.security.on ? ' active' : ''}" id="hset-security" aria-pressed="${st.security.on ? 'true' : 'false'}" aria-labelledby="hset-security-label hset-security">
-              ${st.security.on ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off')}
-            </button>
+            <label class="upd-daily-name" for="hset-security">${t('hset.security_switch', "Install Debian's security fixes by themselves")}</label>
+            <input type="checkbox" class="sth-switch" role="switch" id="hset-security" ${st.security.on ? 'checked' : ''} />
           </div>`
         : ''
     }
+    <div class="nrs-mount" id="hset-night" hidden></div>
     ${
       st.debian?.managed
         ? html`<div class="hset-debian" id="hset-debian">
             <h4 class="account-h" id="hset-debian-title" tabindex="-1">${t('hset.debian_title', "Debian's other updates")}</h4>
             ${debianLines(st.debian).map((line, i) => html`<p class="fw-why">${line}</p>${i ? '' : debianNames(st.debian)}`)}
-            ${
-              debianWaits
-                ? html`<div class="hset-restart">
-                    <p class="fw-why">${t('hset.debian_restart', 'Restart this machine to finish them. Kiboto never does that by itself.')}</p>
-                    ${restartButton(here)}
-                  </div>`
-                : ''
-            }
+            ${st.debian.restart_needed && !st.debian.running && !st.running ? html`<p class="fw-why">${t('hset.debian_restart', 'They take effect with the next restart.')}</p>` : ''}
           </div>`
         : ''
     }
@@ -231,9 +211,11 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
       button.disabled = false;
     }
   };
-  mount
-    .querySelectorAll('[data-hset-restart]')
-    .forEach((b) => b.addEventListener('click', () => askRestart(here?.machines)));
+  // while something installs no restart is offered: it would stop that in the middle, and is refused
+  void renderNightRestart(
+    { card: document.getElementById('night-restart-card'), row: $('hset-night') },
+    { restart_needed: st.restart_needed, busy: Boolean(st.running || st.debian?.running) }
+  );
   $('hset-names-more')?.addEventListener('click', () => {
     const rest = $('hset-names-rest');
     rest.hidden = false;
@@ -242,13 +224,14 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
   });
   $('hset-check').addEventListener('click', () => send('/api/system/host-set/check', $('hset-check')));
   // B6d: the setting KIBOTO_SECURITY_UPDATES, as a switch; turning it off asks first (the server's confirmation)
-  $('hset-security')?.addEventListener('click', async () => {
+  $('hset-security')?.addEventListener('change', async () => {
     const button = $('hset-security');
     button.disabled = true;
     try {
       await renderHostSetCard(mount, await api.put('/api/system/host-set/security', { on: !st.security.on }));
     } catch (e) {
       button.disabled = false;
+      button.checked = st.security.on;
       if (/** @type {any} */ (e)?.error === 'cancelled') return;
       $('hset-error').textContent = e instanceof Error ? e.message : String(e);
       $('hset-error').hidden = false;

@@ -338,14 +338,28 @@ day back too.)
 
 Debian's security fixes are installed by themselves every day (Debian's `unattended-upgrades`, set
 to Debian's security archive only, in `/etc/apt/apt.conf.d/52kiboto-security`), the kernel included.
-Kiboto never restarts the machine for them; Updates says when a restart finishes one. A new kernel
+Updates says when a restart finishes one, and offers it for now or for 03:00 (below). A new kernel
 starts only once ZFS is built for it: until then a hook (`/etc/kernel/postinst.d/zzz-kiboto-zfs`)
 keeps GRUB on the kernel that runs now, and Updates says which kernel waits. The switch on the
 Updates page turns the automatic fixes off (the kernel is then held again); `KIBOTO_SECURITY_UPDATES=0`
 does the same where no choice was made on the page. Debian's point releases (fixes to Samba, systemd,
 firmware and the rest that are not security fixes) are counted on the Updates page: **Install them**
 keeps a copy of the system first, leaves the held packages where they are, keeps configuration files
-you changed, and never restarts the machine. `apt` works as on any Debian too.
+you changed, and does not restart the machine. `apt` works as on any Debian too.
+
+**Tonight at 03:00**, beside **Restart now**, plans that one restart. **Restart when an update needs
+it** on the same page plans it every time, always at least three hours ahead with a note in the bell;
+it is off until an administrator turns it on. Until 03:00 either can be called off on that page. At
+03:00 Kiboto looks first: while a backup, a copy, a drive check or an installation runs (Debian's own
+nightly one included), it waits, until 05:00 at the latest, and then leaves it for that night and says
+why. Virtual and light machines are shut down cleanly, never by force: if one does not stop, the
+restart is left out, the ones already stopped start again, and the note names the machine. A restart
+that was missed (Kiboto was not running at 03:00) is not made up for. It is not offered when the
+machine would then wait for a person: a system disk that asks for its passphrase, a pool or an open
+encrypted folder that stays locked, another copy of the system chosen for the next start, a step at
+the screen for Secure Boot, or ZFS not built for the new kernel. A system disk that the machine's own
+security chip opens is fine. Where the power schedule switches the machine off that night, nothing
+extra is planned: that start finishes the updates too.
 
 The machine stays on Debian 13. Kiboto's Python environment, its root service and its updater are
 made for Debian 13's Python, and a move to Debian 14 would stop all three at once, with nothing left

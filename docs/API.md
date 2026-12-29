@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1842 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1845 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1881,6 +1881,9 @@ request and response schemas.
 | `GET` | `/api/v1/system/machine/thermal-zones` | any of `system:view`, `system:config` | Returns Linux sysfs thermal zones, trip points, and cooling device throttling state |
 | `GET` | `/api/v1/system/machine/timers` | any of `system:view`, `system:config` | Returns scheduled systemd maintenance timers (next/last run times and activated units) |
 | `GET` | `/api/v1/system/machine/vmstat` | any of `system:view`, `system:config` | Returns kernel VM OOM kill counters, reclaim stalls, swap activity, and `/proc/sys/vm` settings |
+| `GET` | `/api/v1/system/night-restart` | `system:config` | Whether an update waits for a restart, and how it stands with doing that at 03:00: `phase` is "offer", "planned", "waiting", "called_off"… |
+| `POST` | `/api/v1/system/night-restart` | `system:power` | Plans the restart for the next 03:00, or calls it off for that night |
+| `PUT` | `/api/v1/system/night-restart` | `system:power` | "Restart when an update needs it": plans the next 03:00 by itself whenever an update waits for one |
 | `GET` | `/api/v1/system/power-schedule` | `system:view` | Get Power Schedule |
 | `PUT` | `/api/v1/system/power-schedule` | `system:power` | Put Power Schedule |
 | `GET` | `/api/v1/system/settings-copy` | `system:config` | Per pool, when the copy of Kiboto's settings on it was last written and whether the last try failed |

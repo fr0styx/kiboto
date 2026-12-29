@@ -47,8 +47,10 @@ def test_fixes_that_wait_for_a_restart_are_told_once_until_the_restart(machine):
     (root / "run" / "reboot-required.pkgs").write_text("linux-image-6.12.9-amd64\nlibc6\nlibc6\n")
     assert su.restart_needs(str(root)) == ["linux-image-6.12.9-amd64", "libc6"]
     assert su.watch(_run(FINE), send, root=str(root)) == ["restart"]
-    assert "linux-image-6.12.9-amd64, libc6" in sent[-1]["message"]
-    assert "never restarts the machine by itself" in sent[-1]["message"]
+    said = sent[-1]
+    assert said["message"].startswith("A new Linux kernel is waiting.") and "libc6" not in str(said)
+    assert said["text"]["msg_key"] == "alert.security_updates_restart.kernel" and said["text"]["params"] == {}
+    assert "tonight at 03:00" in sent[-1]["message"]
     assert su.watch(_run(FINE), send, root=str(root)) == []
     (root / "run" / "reboot-required").unlink()  # restarted
     assert su.restart_needs(str(root)) is None

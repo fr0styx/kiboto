@@ -90,6 +90,12 @@ export function agoText(ts, now = Date.now() / 1000) {
 
 /** The page that deals with an entry: the link the server gave it, else the Event Log. */
 export function eventPlace(e) {
+  // a restart at night for an update: the page of Settings that plans it and calls it off
+  if (String(e?.kind || '').startsWith('update_night_')) {
+    const page = t('updates.title', 'Updates');
+    const open = () => /** @type {any} */ (window).openManagementSection?.('settings/system/updates');
+    return { route: 'settings', name: page, label: t('events.open_page', 'Open {page}', { page }), open };
+  }
   const route = e && e.link && ROUTES[e.link] && PLACE_NAMES[e.link] ? e.link : 'events';
   const [key, fallback] = PLACE_NAMES[route];
   const name = t(key, fallback);
