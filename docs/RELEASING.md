@@ -115,6 +115,20 @@ upload failed), the release stays, because the container does not need the image
 red and the promotion does not start: run that job again, and it builds and attaches the image
 and then starts the promotion.
 
+Beside it goes the image-based install image, `kiboto-vX.Y.Z-install-fast.iso` (ADR 0027, not yet the one
+to recommend). Its finished system is built in a job of its own, **Finished system for the install image**,
+which can neither sign nor write. The release job puts the image together, signs the list of its files
+(`kiboto/stick.sums` on it, keyless, as it signs `SHA256SUMS`), and checks that signature and every file
+against the list (`scripts/stick_signature.sh check`). It runs nothing out of the finished system, because
+this job can sign and publish. Only an image that passes is listed in `SHA256SUMS`; it is uploaded last,
+after the promotion was started. When any of this fails, the release goes out without that image, with a
+warning on the run, and the run stays green. When only its upload fails, leave it at that: the promotion has
+started by then, and running the job again would set the release back to beta. The next release brings one.
+
+One step of it can stop the release job, and only when the job is run again: an image-based install image of
+the run before is taken off the release first, since its checksum is no longer the listed one. If it cannot
+be, the job stops before it changes anything on the release; run it again.
+
 ## Check the public installer
 
 Run **Public install image smoke test** in Actions with `latest` for GitHub’s current stable
@@ -157,7 +171,8 @@ variants (no suffix and `-core`).
    way, and make the good release the latest on GitHub again:
    `gh release edit vGOOD --latest` and `gh release edit vBAD --prerelease`.
 3. **Say so.** Begin the bad release's title on GitHub with "Withdrawn:" and say why in its notes;
-   take its install image off the release page (`gh release delete-asset vBAD kiboto-vBAD-install.iso`).
+   take its install images off the release page (`gh release delete-asset vBAD kiboto-vBAD-install.iso`, and
+   the same for `kiboto-vBAD-install-fast.iso`).
 4. **Fix forward** with the next patch version. If the bad release has a bug in the root service,
    raise `LOWEST_VERSION` to the fixed version in that release, so no Kiboto OS machine can be
    asked to install the bad one again (or start a copy holding it without an administrator's

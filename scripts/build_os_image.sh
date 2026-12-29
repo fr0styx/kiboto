@@ -35,19 +35,26 @@ image=${1:-} out=${2:-}
 case $out in /*) ;; *) out=$PWD/$out ;; esac
 here=$(cd "$(dirname "$0")/.." && pwd)
 die() { printf 'build_os_image.sh: %s\n' "$*" >&2; exit 1; }
+# a value that goes into another file or a command is what it should be, and nothing else (tr: a second
+# line in it makes it none)
+is() { printf '%s' "$2" | tr '\n' ' ' | grep -Eqx "$1"; }
 root=${KIBOTO_OS_ROOT:-}
 for f in filesystem.squashfs filesystem.sums filesystem.packages filesystem.built filesystem.record live-installer.udeb; do
   [ -s "$root/$f" ] || die "KIBOTO_OS_ROOT ($root) has no $f: make it with scripts/os_image_root.sh"
+  if [ -L "$root/$f" ] || [ ! -f "$root/$f" ]; then die "$root/$f is not a plain file"; fi
 done
 release=${KIBOTO_OS_RELEASE:-own}
 if [ "$release" != own ]; then
-  # tr: a second line in it makes it none
-  printf '%s' "$release" | tr '\n' ' ' | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || die "KIBOTO_OS_RELEASE is a version like v2.1.7, not $release"
+  is 'v[0-9]+\.[0-9]+\.[0-9]+' "$release" || die "KIBOTO_OS_RELEASE is a version like v2.1.7, not $release"
   [ -z "${KIBOTO_ROOT_KEYS:-}${KIBOTO_EXTRA_PRESEED:-}${KIBOTO_EXTRA_ARGS:-}" ] \
     || die "a release's install image carries no keys and no answers (KIBOTO_ROOT_KEYS, KIBOTO_EXTRA_PRESEED, KIBOTO_EXTRA_ARGS)"
 fi
 for t in xorriso cpio gzip; do command -v "$t" >/dev/null 2>&1 || die "$t is missing"; done
 built() { sed -n "s/^$1=//p" "$root/filesystem.built"; }
+is '[0-9]{8}T[0-9]{6}Z' "$(built SNAPSHOT)" || die "$root/filesystem.built names no moment of Debian's archive (SNAPSHOT)"
+for name in BUNDLE_SHA256 READY_SHA256 SHA256 SUMS_SHA256; do
+  is '[0-9a-f]{64}' "$(built "$name")" || die "$root/filesystem.built has no checksum $name"
+done
 bundle=${KIBOTO_NATIVE_BUNDLE:-} sum=${KIBOTO_NATIVE_BUNDLE_SHA256:-}
 [ -n "$bundle" ] && [ -n "$sum" ] || die "name the native bundle (KIBOTO_NATIVE_BUNDLE, KIBOTO_NATIVE_BUNDLE_SHA256)"
 [ "$(built IMAGE)" = "$image" ] || die "the system in $root was built for $(built IMAGE), not for $image"
