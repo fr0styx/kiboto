@@ -191,6 +191,7 @@ export const PARTS = {
   restartpage: ['src/components/restart-page.js'],
   // Updates' card "Restart to finish" and the setting that does it at 03:00 (osnight-1): words of their own
   nightrs: ['src/components/night-restart.js'],
+  nightrw: ['src/components/night-restart-why.js'], // the reasons on it
   // first-run setup wizard (loaded on demand from setup-wizard-gate.js)
   setup: ['src/components/setup-wizard.js', 'src/components/setup-network-name.js', 'src/windows/setup-wizard.html'],
   // management / settings cards and dialogs shared across windows or loaded lazily

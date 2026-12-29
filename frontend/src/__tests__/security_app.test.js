@@ -1671,7 +1671,12 @@ describe('security-app', () => {
       night().click();
       await vi.waitFor(() => expect(night()).toBeNull());
       expect(apiPost).toHaveBeenLastCalledWith('/api/system/night-restart', { tonight: true });
-      expect(win.querySelector('.sechub-needs').textContent).toContain('A restart is planned for the next 03:00');
+      const said = 'Restarts at 03:00. You can call it off in Settings, Updates.';
+      expect(win.querySelector('.sechub-needs').textContent).toContain(said);
+      const left = [...win.querySelectorAll('.sechub-need')].find((r) => r.textContent.includes(said));
+      const buttons = [...left.querySelectorAll('.sechub-need-acts button')];
+      expect(buttons.map((b) => b.textContent.trim())).toEqual(['Open Updates', 'Restart now']);
+      expect(document.activeElement).toBe(buttons[0]);
     } finally {
       restartHere = async () => null;
       mockUser = { role_id: 'admin', scopes: ['system:config'] };

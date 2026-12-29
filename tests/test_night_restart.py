@@ -5,6 +5,7 @@ stop, stop late or not at all."""
 
 import asyncio
 import datetime as dt
+import json
 
 import pytest
 
@@ -320,9 +321,14 @@ def test_a_machine_that_does_not_stop_keeps_everything_running(box, who):
     assert box.run_until(3, 10) == ["free", "not"]
     assert box.restarts == 0 and box.up == {*box.vms, *box.light} and who not in box.started
     name = box.vms.get(who, who)
-    assert box.told[0][0] == "not_machine" and name in box.told[0][2]
+    assert box.told[0][0] == ("not_light" if who == "print" else "not_machine") and name in box.told[0][2]
     minutes = 2 if who == "v1" else 1
-    assert night_restart.view()["last_night"] == {"code": "machine", "name": name, "minutes": minutes}
+    assert night_restart.view()["last_night"] == {
+        "code": "machine",
+        "name": name,
+        "minutes": minutes,
+        "light": who == "print",
+    }
     # it stops after all, half an hour later: started again as well
     box.run_until(3, 40)
     box.up.discard(who)
@@ -373,6 +379,7 @@ def test_by_itself_the_machines_are_not_shut_down_for_nothing_every_night(box):
     night_restart.set_auto(True)
     box.stubborn = {"v1"}
     assert box.run_until(6)[-1] == "not" and len(box.asked) == 1
+    assert night_restart.view()["held_off"] is True  # the card says why nothing is planned
     assert box.run_until(23, 0, day=31) == [] and len(box.asked) == 1
     night_restart._blocked["until"] = 0.0
     box.now += dt.timedelta(days=7)
@@ -523,6 +530,97 @@ def test_a_damaged_state_reads_as_nothing_planned(box, tmp_path):
     assert night_state.state() == night_state.EMPTY
 
 
+@pytest.mark.parametrize("night", ["", "soon", 5, None])
+def test_a_damaged_date_stops_neither_the_page_nor_the_nights(box, tmp_path, night):
+    good = night_restart.plan("sam") and night_state.state()
+    last = {"night": "2026-12-28", "at": "never", "result": "not"}
+    broken = {**good, "plan": {**good["plan"], "night": night}, "skip": night, "last": last, "auto": True}
+    broken |= {"late": {"vms": [{"id": "v1"}], "until": 1}, "stopped": {"light": "notes"}}
+    (tmp_path / "night_restart.json").write_text(json.dumps(broken))
+    assert night_state.state() == {**night_state.EMPTY, "auto": True}
+    assert night_restart.view()["phase"] == "offer"
+    assert night_restart.loop_once(box.start_vm) == "planned"  # and the night is planned afresh
+    assert box.run_until(6)[-1] == "restarting"
+
+
+# --- called off at the last moment --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def last_look(box, monkeypatch):
+    """Something a person does during the very last look, after which nothing else was asked before."""
+
+    def at_that_moment(act):
+        def work():
+            if box.asked and not at_that_moment.done:
+                at_that_moment.done = True
+                act()
+
+        monkeypatch.setattr(night_look, "work", work)
+
+    at_that_moment.done = False
+    return at_that_moment
+
+
+def test_called_off_during_the_last_look_means_no_restart(box, last_look):
+    night_restart.plan("sam")
+    last_look(lambda: night_restart.call_off("kim"))
+    assert box.run_until(6) == ["free", "called off"]
+    assert box.restarts == 0 and box.up == {*box.vms, *box.light} and box.told == []
+    assert ("now", "") not in box.events and night_state.state()["acting"] is None
+
+
+def test_the_setting_turned_off_during_the_last_look_means_no_restart(box, last_look):
+    night_restart.set_auto(True)
+    last_look(lambda: night_restart.set_auto(False))
+    assert box.run_until(6)[-1] == "called off"
+    assert box.restarts == 0 and box.up == {*box.vms, *box.light}
+
+
+def test_a_plan_kiboto_made_is_nothing_without_the_setting(box, last_look):
+    """However it was turned off: the last word is the state at that moment."""
+    night_restart.set_auto(True)
+    last_look(lambda: night_state.change(auto=False))
+    assert box.run_until(6, day=30)[-2:] == ["called off", "dropped"] and box.restarts == 0
+
+
+def test_once_asked_for_it_is_too_late_to_call_it_off(box):
+    night_restart.plan("sam")
+    box.run_until(6)
+    assert night_restart.call_off("kim")["phase"] == "waiting" and ("called_off", "kim") not in box.events
+
+
+def test_a_night_that_ends_leaves_a_newer_plan_alone(box):
+    night_restart.plan("sam")
+    box.stubborn = {"v1"}
+
+    def another():
+        night_restart.call_off("alex")
+        night_state.change(plan={"night": "2026-12-30", "by": "person", "boot": box.boot, "needs": KERNEL})
+
+    box.during = another
+    assert box.run_until(3, 10) == ["free", "called off"]
+    st = night_state.state()
+    assert st["plan"]["night"] == "2026-12-30" and st["last"] is None and box.told == []
+
+
+def test_the_setting_writes_its_own_line_when_it_changes(box):
+    for on in (True, True, False, False):
+        night_restart.set_auto(on, "kim")
+    assert [e for e in box.events if e[0].startswith("auto")] == [("auto_on", "kim"), ("auto_off", "kim")]
+
+
+@pytest.mark.parametrize("says", [True, False, OSError("x")])
+def test_the_page_knows_what_cannot_be_seen(box, monkeypatch, says):
+    def unseen():
+        if isinstance(says, OSError):
+            raise says
+        return says
+
+    monkeypatch.setattr(night_restart.night_own_work, "unseen", unseen)
+    assert night_restart.view()["unseen"] is bool(says)
+
+
 # --- the bell when the setting plans it, and the page's requests ------------------------------------------------
 
 
@@ -590,9 +688,11 @@ def test_an_alert_names_no_packages_and_the_two_kinds_stay_apart(box, monkeypatc
     night_restart._tell_planned(["linux-image-6.12.73+deb13-amd64", "libc6"])
     night_restart._tell_planned(["libc6"])
     for code in ("machine", "refused", "missed", "job", "passphrase"):
-        night_restart._tell_not({"code": code, "name": "print"})
+        night_restart._tell_not({"code": code, "name": "print", "light": code == "machine"})
+    night_restart._tell_not({"code": "machine", "name": "media", "minutes": 2})
+    assert "light machine “print”" in sent[2]["message"] and "virtual machine “media”" in sent.pop()["message"]
     assert sent[0]["message"].startswith("A new Linux kernel is waiting.")
-    assert sent[1]["message"].startswith("Updates are waiting for it.")
+    assert sent[1]["message"].startswith("Updates are waiting for a restart. You can call it off")
     titles = [s["text"]["title_key"] for s in sent]
     assert titles == ["alert.update_night_planned.title"] * 2 + ["alert.update_night_not.title"] * 5
     # a name only where it is what the alert is about: that machine
@@ -618,6 +718,7 @@ def test_the_page_plans_and_calls_off(box, client, auth_headers):
     assert night_state.state()["plan"]["night"] == "2026-12-29"
     assert client.post(URL, headers=auth_headers, json={"tonight": False}).json()["phase"] == "offer"
     assert client.put(URL, headers=auth_headers, json={"auto": True}).json()["auto"] is True
+    assert ("auto_on", "admin") in box.events
     box.never = {"code": "passphrase"}
     refused = client.post(URL, headers=auth_headers, json={"tonight": True})
     assert refused.status_code == 409 and refused.json()["error"] == "night_restart"

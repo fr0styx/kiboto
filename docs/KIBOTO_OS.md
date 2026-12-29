@@ -352,13 +352,18 @@ it** on the same page plans it every time, always at least three hours ahead wit
 it is off until an administrator turns it on. Until 03:00 either can be called off on that page. At
 03:00 Kiboto looks first: while a backup, a copy, a drive check or an installation runs (Debian's own
 nightly one included), it waits, until 05:00 at the latest, and then leaves it for that night and says
-why. Virtual and light machines are shut down cleanly, never by force: if one does not stop, the
+why. Files another computer or phone sends to Kiboto, a file open for writing in a Windows or Mac
+shared folder (a Mac's backup, but an open document too), a copy in the machine's own terminal and a
+command in a terminal Kiboto keeps count as well. What cannot be read counts as work. Copies over NFS,
+SFTP or iSCSI cannot be told from an open connection: where one of them is on, the card says so. Virtual and light machines are shut down cleanly, never by force: if one does not stop, the
 restart is left out, the ones already stopped start again, and the note names the machine. A restart
 that was missed (Kiboto was not running at 03:00) is not made up for. It is not offered when the
 machine would then wait for a person: a system disk that asks for its passphrase, a pool or an open
 encrypted folder that stays locked, another copy of the system chosen for the next start, a step at
 the screen for Secure Boot, or ZFS not built for the new kernel. A system disk that the machine's own
-security chip opens is fine. Where the power schedule switches the machine off that night, nothing
+security chip (TPM) opens counts as one that asks: it may want a PIN as well. After a night on which a
+machine did not shut down or the restart did not start, the switch plans none for a week, unless
+another update needs one. Where the power schedule switches the machine off that night, nothing
 extra is planned: that start finishes the updates too.
 
 The machine stays on Debian 13. Kiboto's Python environment, its root service and its updater are

@@ -272,7 +272,7 @@ describe('Debian updates by name, and the restart beside its notice', () => {
     state = { ...state, move: [], restart_needed: true, debian: { ...debian, restart_needed: true } };
     await renderHostSetCard();
     await vi.waitFor(() => expect(card().querySelectorAll('[data-nrs="now"]')).toHaveLength(1));
-    expect(mount().textContent).toContain('They take effect with the next restart');
+    expect(mount().textContent).toContain('Installed updates take effect with the next restart');
     /** @type {any} */ (card().querySelector('[data-nrs="now"]')).click();
     await vi.waitFor(() => expect(askPower).toHaveBeenCalledWith('reboot', { machines: 2 }));
     scopes = ['system:config'];

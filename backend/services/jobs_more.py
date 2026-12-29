@@ -198,7 +198,8 @@ def _unraid_checks() -> list[Job]:
     return out
 
 
-_POOL_CHECKS: dict[str, Any] = {"at": 0.0, "jobs": []}
+# "unread": a pool did not answer, so that no job is shown does not say none runs (night_look asks)
+_POOL_CHECKS: dict[str, Any] = {"at": 0.0, "jobs": [], "unread": False}
 POOL_CHECKS_CACHE_SECS = 5.0
 
 
@@ -267,7 +268,9 @@ def _pool_checks(adapter: Any, now: float | None = None) -> list[Job]:
     jobs: list[Job] = []
     pausable = bool(getattr(adapter, "SCRUB_PAUSE", False))
     run = getattr(adapter, "_run_cmd", None)  # a platform that runs no commands of its own has no pools to ask
-    code, out, _ = run(["zpool", "status"]) if run else (1, "", "")
+    code, out, err = run(["zpool", "status"]) if run else (127, "", "")
+    # not installed, or not loaded: then there is no pool that could be at work
+    unread = code not in (0, 127) and "ZFS modules" not in f"{out} {err}"
     for pool, block in (_zfs_blocks(out) if code == 0 else {}).items():
         scan = parse_zpool_scan(block)
         if scan and scan.get("state") in ("running", "paused"):
@@ -288,13 +291,14 @@ def _pool_checks(adapter: Any, now: float | None = None) -> list[Job]:
         try:
             scan = adapter.scrub_result_of(row["name"]) or {}
         except (OSError, ValueError, RuntimeError):
+            unread = True
             continue
         if scan.get("state") == "running":
             jobs.append(_check_job(str(row["name"]), scan, pausable))
         elif row["name"] in held and scan.get("state") in scrub_pause.BTRFS_STOPPED:
             # btrfs pauses a scrub by cancelling it: one paused from Jobs shows as paused, with Resume
             jobs.append(_check_job(str(row["name"]), {**scan, "state": "paused"}, pausable))
-    _POOL_CHECKS.update(at=now, jobs=jobs)
+    _POOL_CHECKS.update(at=now, jobs=jobs, unread=unread)
     return list(jobs)
 
 

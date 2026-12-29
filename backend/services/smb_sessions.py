@@ -5,6 +5,7 @@ sessions through the host door (ADR 0006). On observer hosts (e.g. Unraid) where
 runs Samba outside Kiboto, returns `supported=False` without touching host processes.
 """
 
+import contextlib
 import json
 import logging
 import shutil
@@ -38,6 +39,17 @@ def _flag_active(section: Any) -> tuple[bool, str]:
     return active, ("" if cipher in ("", "-") else cipher)
 
 
+def _writes(access: Any) -> bool:
+    """Whether a file is open for writing, from its access mask. True when that can't be told."""
+    if not isinstance(access, dict):
+        return "R" not in str(access or "").upper() or "W" in str(access).upper()
+    with contextlib.suppress(KeyError, ValueError):  # no mask, or none that reads: the names say it too
+        return bool(int(str(access["hex"]), 16) & 0x6)  # FILE_WRITE_DATA, FILE_APPEND_DATA
+    if "WRITE_DATA" in access:
+        return bool(access["WRITE_DATA"] or access.get("APPEND_DATA"))
+    return _writes(str(access.get("text") or ""))
+
+
 def _extract_open_files(raw_files: Any) -> tuple[list[dict[str, Any]], dict[int, list[str]]]:
     files: list[dict[str, Any]] = []
     by_pid: dict[int, list[str]] = {}
@@ -62,6 +74,7 @@ def _extract_open_files(raw_files: Any) -> tuple[list[dict[str, Any]], dict[int,
                 "service_path": service_path,
                 "pid": pid,
                 "access_mode": access_mode,
+                "writes": _writes(am),
                 "opened_at": str(op.get("opened_at") or "").strip(),
             }
             files.append(row)

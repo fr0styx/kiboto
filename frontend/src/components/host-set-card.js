@@ -177,7 +177,7 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
         ? html`<div class="hset-debian" id="hset-debian">
             <h4 class="account-h" id="hset-debian-title" tabindex="-1">${t('hset.debian_title', "Debian's other updates")}</h4>
             ${debianLines(st.debian).map((line, i) => html`<p class="fw-why">${line}</p>${i ? '' : debianNames(st.debian)}`)}
-            ${st.debian.restart_needed && !st.debian.running && !st.running ? html`<p class="fw-why">${t('hset.debian_restart', 'They take effect with the next restart.')}</p>` : ''}
+            ${st.debian.restart_needed && !st.debian.running && !st.running ? html`<p class="fw-why">${t('hset.debian_restart', 'Installed updates take effect with the next restart.')}</p>` : ''}
           </div>`
         : ''
     }
@@ -211,7 +211,8 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
       button.disabled = false;
     }
   };
-  // while something installs no restart is offered: it would stop that in the middle, and is refused
+  // while something installs no restart is offered: it would stop that in the middle, and is refused. One
+  // that is planned stays, to be called off
   void renderNightRestart(
     { card: document.getElementById('night-restart-card'), row: $('hset-night') },
     { restart_needed: st.restart_needed, busy: Boolean(st.running || st.debian?.running) }

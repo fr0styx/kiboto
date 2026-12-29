@@ -49,6 +49,8 @@ def post_night_restart(
 
 
 @router.put("/system/night-restart", dependencies=[Depends(require_scope("system:power")), Depends(_kiboto_os)])
-def put_night_restart(req: NightRestartSetting) -> dict[str, Any]:
+def put_night_restart(
+    req: NightRestartSetting, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
     """ "Restart when an update needs it": plans the next 03:00 by itself whenever an update waits for one."""
-    return night_restart.set_auto(req.auto)
+    return night_restart.set_auto(req.auto, principal.username)

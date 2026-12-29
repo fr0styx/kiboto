@@ -198,6 +198,8 @@ A restart at night waits for running backups, copies, drive checks and installat
 
 Notifications: a restart planned for the night can be called off right on its card with Don't restart tonight, and the bell tells how it ended: restarted, or not and why.
 
+Kiboto OS, Updates: the restart at night also waits for files that other devices send to Kiboto, a Mac's backup or an open file in a shared folder, moving files between fast and slow storage, two-way sync and machines being restored or made. Copies over NFS, SFTP and iSCSI can't be seen, and the card says so where one of them is on.
+
 #### Security
 
 Files and folders made in Kiboto on a ZFS pool keep their access rights when the power fails right afterwards: uploads, new folders, imported photos, files copied out of discs and virtual machines, and the folders of apps.

@@ -63,9 +63,17 @@ describe('a restart planned for the night', () => {
     api.post.mockRejectedValueOnce(new Error('No answer'));
     $('[data-ncx-act="night-off"]').click();
     await vi.waitFor(() => expect(showToast).toHaveBeenLastCalledWith('No answer', 'error'));
-    expect($('[data-ncx-act="night-off"]').disabled).toBe(false);
+    expect($('[data-ncx-act="night-off"]').hasAttribute('aria-disabled')).toBe(false);
+    const told = vi.fn();
+    document.addEventListener('kiboto:night-restart', told, { once: true });
+    $('[data-ncx-act="night-off"]').focus();
     $('[data-ncx-act="night-off"]').click();
+    $('[data-ncx-act="night-off"]').click(); // once is enough
+    expect(document.activeElement).toBe($('[data-ncx-act="night-off"]')); // it keeps the focus meanwhile
     await vi.waitFor(() => expect($('.ncx-card')).toBeNull());
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(told).toHaveBeenCalledTimes(1); // an open Updates page draws its card again
+    expect(document.activeElement).toBe($('#notif-center-panel')); // as after "Mark read"
     expect(api.post).toHaveBeenLastCalledWith('/api/system/night-restart', { tonight: false });
     // the server makes the entry of a plan that is over plain information: gone here as well, not "Earlier"
     expect(bell.bellEvents([{ ...PLANNED, level: 'info' }], [])).toEqual([]);

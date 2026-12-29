@@ -11,6 +11,7 @@
 .is-planned .nrs-state { color: var(--kb-text-accent); background: color-mix(in srgb, var(--kb-text-accent) 16%, transparent); }
 .nrs-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .nrs-acts .btn-pill-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.nrs-acts .btn-pill-toggle { height: auto; max-width: 100%; white-space: normal; text-align: center; overflow-wrap: anywhere; } /* large text: a long label wraps */
 .nrs-acts .ic { width: 15px; height: 15px; flex: none; }
 .nrs-note { margin-left: auto; font-size: var(--kb-fs-xs); color: var(--muted); }
 .nrs-row { min-height: 44px; }

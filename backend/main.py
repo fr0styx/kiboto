@@ -1390,6 +1390,10 @@ async def csp_report(request: Request):
     return Response(status_code=204)
 
 
+from backend.incoming import Incoming  # noqa: E402
+
+app.add_middleware(Incoming)  # whether another device sends files now (a restart at night waits)
+
 # Request correlation ID and metrics (outermost of the three)
 app.add_middleware(CorrelationId)
 

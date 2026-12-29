@@ -39,6 +39,7 @@ def gate() -> Any:
     """How the WebDAV front reaches the rest of Kiboto (backend.services.webdav_front.Gate):
     looked up on each call, so a test can stand in for any of them."""
     from backend import auth
+    from backend.incoming import Incoming
     from backend.services import home_address, ip_block, login_lockout, ransomware_guard, webdav_activity
     from backend.services.webdav_front import Gate
 
@@ -53,6 +54,7 @@ def gate() -> Any:
         wait=lambda name, from_home=False: login_lockout.door_wait(name, from_home=from_home),
         user_failed=_wrong_password,
         home=lambda request: home_address.request_from_home(request, auth.client_ip(request)),
+        around=Incoming,  # whether another device sends files now (a restart at night waits)
     )
 
 

@@ -541,13 +541,15 @@ async function onAct(panel, ctx, btn) {
   }
   if (act === 'read') return done();
   if (act === 'night-off') {
-    btn.disabled = true;
+    if (btn.getAttribute('aria-disabled')) return;
+    btn.setAttribute('aria-disabled', 'true'); // disabled it would lose the focus, and done() moves that on
     try {
       await api.post('/api/system/night-restart', { tonight: false });
+      document.dispatchEvent(new CustomEvent('kiboto:night-restart')); // Updates may be open behind this
       showToast(t('notifc.night_is_off', 'This machine does not restart tonight.'), 'success');
       done();
     } catch (err) {
-      btn.disabled = false;
+      btn.removeAttribute('aria-disabled');
       showToast(
         /** @type {any} */ (err)?.message || t('notifc.not_saved', 'That could not be saved. Try again.'),
         'error'

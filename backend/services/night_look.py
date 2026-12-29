@@ -32,25 +32,24 @@ SYS_BLOCK = "/sys/class/block"
 SYS_BTRFS = "/sys/fs/btrfs"
 CRYPTTAB = "/etc/crypttab"
 KEYS_IN_IMAGE = "/etc/cryptsetup-initramfs/conf-hook"  # KEYFILE_PATTERN: the key files Debian's start-up image takes
-DRACUT = "/usr/bin/dracut"  # its start-up image opens a disk sealed to the TPM as crypttab says;
-INITRAMFS_TOOLS = "/usr/sbin/mkinitramfs"  # Debian's usual one does not know tpm2-device=
 
 
 # --- the system disk ----------------------------------------------------------------------------
 
 
 def _read(*parts: str) -> str:
+    """ "" for a file that is not there. One that can't be read is an error: it may say that a person is needed."""
     try:
         with open(os.path.join(*parts), encoding="utf-8", errors="replace") as f:
             return f.read(65536)
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return ""
 
 
 def _names(*parts: str) -> list[str]:
     try:
         return sorted(os.listdir(os.path.join(*parts)))
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return []
 
 
@@ -73,14 +72,14 @@ def _below(source: str) -> list[str]:
     return seen
 
 
-def _opens_alone(key: str, options: list[str]) -> bool:
-    """crypttab proves that the start needs nobody: a key file Debian's start-up image takes along, or a
-    disk sealed to the TPM where the start-up image can open it."""
-    if key.startswith("/") and not key.startswith("/dev/"):
-        found = re.search(r"""^\s*KEYFILE_PATTERN=["']?([^"'\n]+)""", _read(KEYS_IN_IMAGE), re.M)
-        return bool(found) and any(fnmatch.fnmatch(key, p) for p in str(found and found.group(1)).split(":"))
-    sealed = any(o.startswith("tpm2-device=") for o in options)
-    return sealed and os.path.exists(DRACUT) and not os.path.exists(INITRAMFS_TOOLS)
+def _opens_alone(key: str) -> bool:
+    """crypttab proves that the start needs nobody: a key file Debian's start-up image takes along. A disk
+    sealed to the TPM proves nothing: it can ask for a PIN as well (crypttab need not say so), and a
+    changed start-up image can close it. Kiboto never seals the system disk itself."""
+    if not key.startswith("/") or key.startswith("/dev/"):
+        return False
+    found = re.search(r"""^\s*KEYFILE_PATTERN=["']?([^"'\n]+)""", _read(KEYS_IN_IMAGE), re.M)
+    return bool(found) and any(fnmatch.fnmatch(key, p) for p in str(found and found.group(1)).split(":"))
 
 
 def asks_passphrase(source: str = "", root_fs: str = "") -> bool:
@@ -106,7 +105,7 @@ def asks_passphrase(source: str = "", root_fs: str = "") -> bool:
         if len(part) < 2 or part[0].startswith("#"):
             continue
         key, options = part[2] if len(part) > 2 else "none", (part[3] if len(part) > 3 else "").split(",")
-        if _opens_alone(key, options):
+        if _opens_alone(key):
             locked.discard(part[0])
         elif key in ("none", "-") and "noauto" not in options:
             locked.add(part[0])  # not the system's own disk, but the start asks for it all the same
@@ -181,6 +180,8 @@ def _job() -> Reason | None:
     from backend.services.jobs import job_manager
 
     job = next((j for j in job_manager.under_way() if _counts(j)), None)
+    if not job and jobs_more._POOL_CHECKS.get("unread"):
+        raise RuntimeError("a pool did not say whether it is checked or rebuilt")
     return job and {"code": "job", "name": job.title, "title_id": job.title_id, "title_params": job.title_params}
 
 
@@ -209,7 +210,13 @@ def _drives() -> Reason | None:
     return {"code": "move"} if system_disk_move.under_way() else None
 
 
-LOOKS: tuple[Callable[[], Reason | None], ...] = (_packages, _drives, _job)
+def _own() -> Reason | None:
+    from backend.services import night_own_work
+
+    return night_own_work.look()
+
+
+LOOKS: tuple[Callable[[], Reason | None], ...] = (_packages, _drives, _job, _own)
 
 
 def work() -> Reason | None:

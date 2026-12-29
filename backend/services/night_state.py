@@ -34,14 +34,43 @@ def path() -> str:
     return os.path.join(config.DATA_DIR, "night_restart.json")
 
 
+def _sound(key: str, value: Any) -> bool:
+    """Whether the rest can work with this field. A damaged file must not stop the page and every night
+    after it."""
+    if value is None:
+        return True
+    try:
+        for name in ("at", "since", "until", "again", "stops"):
+            float(value.get(name) or 0)
+        if not isinstance(value.get("why") or {}, dict):
+            return False
+        if key in ("plan", "acting"):
+            dt.date.fromisoformat(value["night"])
+            return isinstance(value["needs"], list) and (key == "plan" or float(value["at"]) > 0)
+        if key in ("stopped", "late"):
+            machines = [*(value.get("vms") or []), *(value.get("light") or [])]
+            named = all(m["name"] for m in machines) and all(m["id"] for m in value.get("vms") or [])
+            return named and (key == "stopped" or float(value["until"]) > 0)
+        return isinstance(value.get("needs") or [], list)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+
+def _is_night(value: Any) -> bool:
+    try:
+        return bool(dt.date.fromisoformat(value))
+    except (TypeError, ValueError):
+        return False
+
+
 def state() -> dict[str, Any]:
     raw = read_json(path(), {})
     raw = raw if isinstance(raw, dict) else {}
     out = {key: raw.get(key, value) for key, value in EMPTY.items()}
     for key in ("plan", "stopped", "late", "acting", "last"):
-        if not isinstance(out[key], dict):
+        if not _sound(key, out[key]):
             out[key] = None
-    out["auto"], out["skip"] = out["auto"] is True, str(out["skip"] or "")
+    out["auto"], out["skip"] = out["auto"] is True, out["skip"] if _is_night(out["skip"]) else ""
     return out
 
 
@@ -61,6 +90,31 @@ def change_plan(night: str, **fields: Any) -> bool:
             return False
         now["plan"] = {**now["plan"], **fields}
         atomic_write_json(path(), now)
+    return True
+
+
+def end_plan(night: str = "", by: str = "", **more: Any) -> bool:
+    """Takes the plan away, and writes `more` with it, if it is still the one meant (by its night, by who
+    planned it) and its restart was not asked for yet. Else nothing changes: a person called it off, or
+    planned another."""
+    with locked_json(path()):
+        now = state()
+        planned = now["plan"]
+        if not planned or now["acting"] or night not in ("", planned["night"]) or by not in ("", planned.get("by")):
+            return False
+        atomic_write_json(path(), {**now, "plan": None, **more})
+    return True
+
+
+def begin(night: str, acting: dict[str, Any]) -> bool:
+    """Notes that the restart is asked for now. False when the night was called off, or the setting that
+    planned it was turned off, up to this moment; from here on neither is possible any more."""
+    with locked_json(path()):
+        now = state()
+        planned = now["plan"]
+        if not planned or planned["night"] != night or (planned.get("by") == "kiboto" and not now["auto"]):
+            return False
+        atomic_write_json(path(), {**now, "acting": acting})
     return True
 
 

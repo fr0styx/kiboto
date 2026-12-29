@@ -37,9 +37,6 @@ def disk(tmp_path, monkeypatch):
     monkeypatch.setattr(night_look, "SYS_BTRFS", str(tmp_path / "btrfs"))
     monkeypatch.setattr(night_look, "CRYPTTAB", str(tmp_path / "crypttab"))
     monkeypatch.setattr(night_look, "KEYS_IN_IMAGE", str(tmp_path / "conf-hook"))
-    monkeypatch.setattr(night_look, "DRACUT", str(tmp_path / "dracut"))
-    monkeypatch.setattr(night_look, "INITRAMFS_TOOLS", str(tmp_path / "mkinitramfs"))
-    (tmp_path / "mkinitramfs").write_text("")
 
     def make(name, uuid="", dm_name="", slaves=()):
         (block / name / "slaves").mkdir(parents=True)
@@ -80,7 +77,8 @@ def test_encryption_is_found_under_lvm_and_in_the_other_half_of_a_mirror(disk):
         ("sda2_crypt UUID=1", True),
         ("sda2_crypt UUID=1 /etc/keys/root.key luks", False),  # the start-up image takes it along
         ("sda2_crypt UUID=1 /root/other.key luks", True),  # not one it takes: Debian then asks
-        ("sda2_crypt UUID=1 none luks,tpm2-device=auto", True),  # Debian's usual image does not know the option
+        ("sda2_crypt UUID=1 none luks,tpm2-device=auto", True),  # it may ask for a PIN, said here or not
+        ("sda2_crypt UUID=1 - tpm2-device=auto,tpm2-pin=yes", True),
     ],
 )
 def test_what_crypttab_proves(disk, line, asks):
@@ -91,13 +89,14 @@ def test_what_crypttab_proves(disk, line, asks):
     assert night_look.asks_passphrase(root, "btrfs") is asks
 
 
-def test_a_disk_sealed_to_the_tpm_counts_where_the_start_can_open_it(disk):
+def test_a_crypttab_that_cannot_be_read_is_no_empty_one(disk, monkeypatch):
     disk("sda2")
-    root = disk("dm-0", "CRYPT-LUKS2-0123-root", "root", ["sda2"])
-    (disk.tmp / "crypttab").write_text("root UUID=1 - tpm2-device=auto\n")
-    (disk.tmp / "dracut").write_text("")
-    (disk.tmp / "mkinitramfs").unlink()
-    assert night_look.asks_passphrase(root, "btrfs") is False
+    assert night_look.asks_passphrase("/dev/sda2", "ext4") is False  # there is none
+    (disk.tmp / "crypttab").mkdir()  # there, and it cannot be read
+    with pytest.raises(OSError):
+        night_look.asks_passphrase("/dev/sda2", "ext4")
+    monkeypatch.setattr(night_look, "_the_start_is_spoken_for", lambda: night_look.asks_passphrase("/dev/sda2", "ext4"))
+    assert night_look.never() == {"code": "unsure"}
 
 
 def test_another_disk_the_start_asks_for_counts_too(disk):
@@ -219,6 +218,8 @@ def quiet(monkeypatch):
     monkeypatch.setattr(drive_check, "active", dict)
     monkeypatch.setattr(drive_burn_in, "running_count", lambda: 0)
     monkeypatch.setattr(system_disk_move, "under_way", lambda: False)
+    monkeypatch.setattr(night_look, "LOOKS", (night_look._packages, night_look._drives, night_look._job))
+    monkeypatch.setitem(jobs_more._POOL_CHECKS, "unread", False)
     assert night_look.work() is None
 
     def job(job_id, status="running", **more):
@@ -379,3 +380,36 @@ def test_light_machines_that_run_count_although_the_feature_is_off(machines, mon
 
     monkeypatch.setattr(machines.lxc, "usable", off)
     assert [c["name"] for c in night_machines.running()["light"]] == found
+
+
+@pytest.mark.parametrize(
+    ("code", "said", "reads"),
+    [
+        (0, "no pools available", True),
+        (127, "Command not found: zpool", True),
+        (1, "The ZFS modules are not loaded.\nTry running 'modprobe zfs' as root to load them.", True),
+        (124, "Command timed out", False),
+        (1, "cannot open '/dev/zfs'", False),
+    ],
+)
+def test_a_pool_that_does_not_answer_counts_as_work_at_night_only(quiet, monkeypatch, code, said, reads):
+    from backend.hardware import pal_storage
+    from backend.hardware.pal import pool_registry
+    from backend.services import jobs_more
+
+    class Adapter:
+        def get_platform_type(self):
+            return "x"
+
+        def _run_cmd(self, cmd):
+            return code, "", said
+
+        def is_storage_busy(self):
+            return False
+
+    monkeypatch.setattr(pal_storage, "get_storage_platform", Adapter)
+    monkeypatch.setattr(pool_registry, "load", lambda: [])
+    monkeypatch.setattr(jobs_more, "_POOL_CHECKS", {"at": 0.0, "jobs": []})
+    monkeypatch.setitem(jobs.SOURCES, "storage", (jobs_more._storage_checks, None))
+    assert night_look.work() == (None if reads else {"code": "unread"})
+    assert jobs_more._storage_checks() == []  # the job list says what it always said

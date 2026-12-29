@@ -9,8 +9,9 @@ import { api } from '../api.js';
 import { formatDate } from '../format.js';
 import { html, raw } from '../html.js';
 import { iconHtml } from '../icons.js';
-import { loadTexts, t } from '../i18n.js';
+import { getLanguage, loadTexts, t } from '../i18n.js';
 import { askRestart, restartHere } from './management/power-switch.js';
+import { heldText, lastNightText, machineKind, neverText, sentences, waitingText } from './night-restart-why.js';
 
 await loadTexts('nightrs');
 
@@ -19,144 +20,51 @@ const PATH = '/api/system/night-restart';
 /** "Tuesday 29 December", from the server's "2026-12-29": the machine's own day, never moved by the browser's zone. */
 function day(night) {
   const [y, m, d] = String(night).split('-').map(Number);
-  return formatDate(new Date(y, m - 1, d), { weekday: 'long', day: 'numeric', month: 'long' });
+  const said = formatDate(new Date(y, m - 1, d), { weekday: 'long', day: 'numeric', month: 'long' });
+  const lang = getLanguage(); // French and Spanish write a weekday small, and here it begins a sentence
+  return said.charAt(0).toLocaleUpperCase(lang) + said.slice(1) + (lang === 'zh' ? '。' : '.');
 }
 
 /** What waits, in words: the kernel by name, else Debian's updates. */
 const waits = (v) =>
   (v.what || []).some((name) => name.startsWith('linux-image'))
     ? t('nrs.kernel', 'A new Linux kernel is waiting. Everything keeps working until then.')
-    : t('nrs.packages', 'Updates are waiting for it. Everything keeps working until then.');
+    : t('nrs.packages', 'Updates are waiting for a restart. Everything keeps working until then.');
 
 /** The machines, as the note beside the buttons. */
 export function machinesNote(v) {
   const n = v.machines;
   if (!n) return '';
+  const kind = machineKind(n, v.light);
   return v.saved
-    ? t('nrs.saved', '{n, plural, one {# machine is saved first} other {# machines are saved first}}', { n })
-    : t('nrs.down', '{n, plural, one {# machine shuts down first} other {# machines shut down first}}', { n });
+    ? t('nrs.saved', '{n, plural, one {# {kind} is saved first} other {# {kind} are saved first}}', { n, kind })
+    : t('nrs.down', '{n, plural, one {# {kind} shuts down first} other {# {kind} shut down first}}', { n, kind });
 }
 
 /** The same as a sentence, in what is planned. */
 function machinesLine(v) {
   const n = v.machines;
   if (!n) return '';
+  const kind = machineKind(n, v.light);
   return v.saved
     ? t(
         'nrs.saved_line',
-        '{n, plural, one {# machine is saved first and goes on afterwards.} other {# machines are saved first and go on afterwards.}}',
-        { n }
+        '{n, plural, one {# {kind} is saved first and goes on afterwards.} other {# {kind} are saved first and go on afterwards.}}',
+        { n, kind }
       )
     : t(
         'nrs.down_line',
-        '{n, plural, one {# machine shuts down first and starts again afterwards.} other {# machines shut down first and start again afterwards.}}',
-        { n }
+        '{n, plural, one {# {kind} shuts down first and starts again afterwards.} other {# {kind} shut down first and start again afterwards.}}',
+        { n, kind }
       );
 }
 
-/** Why this machine cannot do it by itself at night. */
-export function neverText(why) {
-  const name = why?.name || '';
-  switch (why?.code) {
-    case 'passphrase':
-      return t(
-        'nrs.no_passphrase',
-        'This machine asks for its passphrase when it starts, so it can’t restart by itself at night.'
-      );
-    case 'pool':
-      return t(
-        'nrs.no_pool',
-        'The pool “{name}” would stay locked after a restart until someone opens it, so it can’t be done at night.',
-        { name }
-      );
-    case 'folder':
-      return t(
-        'nrs.no_folder',
-        'The encrypted folder “{name}” is open now and would be locked after a restart, so it can’t be done at night.',
-        { name }
-      );
-    case 'copy_next':
-      return t(
-        'nrs.no_copy_next',
-        'Another copy of the system is chosen for the next start. Restart it yourself, so you see how it comes up.'
-      );
-    case 'copy_now':
-      return t(
-        'nrs.no_copy_now',
-        'This start is from a copy of the system. Restart it yourself to go back to the current one.'
-      );
-    case 'zfs':
-      return t('nrs.no_zfs', 'ZFS is not built for the new kernel yet, so it can’t be done at night.');
-    case 'secure_boot':
-      return t(
-        'nrs.no_secure_boot',
-        'The next start needs one step at this machine’s own screen (Secure Boot), so it can’t be done at night.'
-      );
-    case 'no_command':
-      return t('nrs.no_command', 'Kiboto can’t restart this machine from here.');
-    default:
-      return t(
-        'nrs.no_unsure',
-        'Kiboto can’t tell whether the storage opens by itself after a restart, so it can’t be done at night.'
-      );
-  }
-}
+/** What it cannot wait for, where files can come in that way. */
+const unseenText = (v) =>
+  v.unseen ? t('nrs.unseen', 'Kiboto can’t see copies that other computers make over NFS, SFTP or iSCSI.') : '';
 
-/** What it waits for between 03:00 and 05:00. */
-export function waitingText(why) {
-  const then = t('nrs.then', 'Kiboto restarts when that is done. If that is after 05:00, not tonight.');
-  switch (why?.code) {
-    case undefined:
-      return t('nrs.soon', 'Nothing is in the way now. Kiboto restarts in a few minutes.');
-    case 'job': {
-      const name = why.title_id ? t(why.title_id, why.name, why.title_params || {}) : why.name;
-      return `${t('nrs.w_job', '“{name}” is still running.', { name })} ${then}`;
-    }
-    case 'drive_check':
-      return `${t('nrs.w_drive', 'A drive check is still running.')} ${then}`;
-    case 'move':
-      return `${t('nrs.w_move', 'Kiboto’s data is still being moved off the system disk.')} ${then}`;
-    case 'kiboto':
-      return `${t('nrs.w_kiboto', 'Kiboto is changing its own files.')} ${then}`;
-    case 'debian':
-      return `${t('nrs.w_debian', 'Updates from Debian are being installed.')} ${then}`;
-    default:
-      return t(
-        'nrs.w_unread',
-        'Kiboto can’t tell whether other work is running, so it waits. If that lasts until 05:00, not tonight.'
-      );
-  }
-}
-
-/** Why it did not come to it last night. */
-export function lastNightText(why) {
-  const name = why?.name || '';
-  switch (why?.code) {
-    case 'machine':
-      return t(
-        'nrs.l_machine',
-        '{n, plural, one {The machine “{name}” did not shut down within a minute, so Kiboto left everything running.} other {The machine “{name}” did not shut down within # minutes, so Kiboto left everything running.}}',
-        { name, n: why.minutes }
-      );
-    case 'refused':
-      return t('nrs.l_refused', 'The system did not take the restart, so everything keeps running.');
-    case 'missed':
-      return t('nrs.l_missed', 'Kiboto was not running at 03:00.');
-    case 'job': {
-      const job = why.title_id ? t(why.title_id, why.name, why.title_params || {}) : why.name;
-      return t('nrs.l_job', '“{name}” was still running at 05:00.', { name: job });
-    }
-    case 'drive_check':
-    case 'move':
-    case 'kiboto':
-    case 'debian':
-    case 'unread':
-    case 'late':
-      return t('nrs.l_work', 'Other work was still running at 05:00.');
-    default:
-      return t('nrs.l_cannot', 'It would not have started again without someone at the machine.');
-  }
-}
+const colon = () => (getLanguage() === 'zh' ? '：' : ':');
+const away = () => t('nrs.away', 'Files and apps are away for a few minutes.');
 
 const TONIGHT = { act: 'tonight', icon: 'moon', main: true };
 const NOW = { act: 'now', icon: 'refresh-cw', label: () => t('hset.restart_now', 'Restart now') };
@@ -177,16 +85,20 @@ export function cardOf(v) {
   switch (v.phase) {
     case 'planned': {
       const text = [
-        `${day(v.night)}.`,
-        v.last_night ? `${t('nrs.last_title', 'Did not restart last night')}: ${lastNightText(v.last_night)}` : '',
+        day(v.night),
+        v.last_night
+          ? sentences(`${t('nrs.last_title', 'Did not restart last night')}${colon()}`, lastNightText(v.last_night))
+          : '',
         v.by === 'kiboto' ? t('nrs.by_itself', 'Planned by Kiboto, because an update needs it.') : '',
         machinesLine(v),
+        away(),
         v.by === 'kiboto'
           ? ''
           : t(
               'nrs.waits_for_work',
               'If a backup, a copy or a drive check is still running, Kiboto waits for it until 05:00.'
             ),
+        unseenText(v),
       ];
       return v.tonight === false
         ? {
@@ -225,7 +137,7 @@ export function cardOf(v) {
         text: [
           t(
             'nrs.called_off',
-            'You called it off. Kiboto plans it again for tomorrow night, because “Restart when an update needs it” is on.'
+            'It was called off. Kiboto plans it again for tomorrow night, because “Restart when an update needs it” is on.'
           ),
         ],
         acts: [
@@ -250,7 +162,7 @@ export function cardOf(v) {
         title: v.last_night
           ? t('nrs.last_title', 'Did not restart last night')
           : t('nrs.t_needed', 'Restart to finish'),
-        text: [v.last_night ? lastNightText(v.last_night) : '', waits(v)],
+        text: [v.last_night ? lastNightText(v.last_night) : '', heldText(v), waits(v), away()],
         acts: [tonight(v), NOW],
         note: machinesNote(v),
       };
@@ -264,14 +176,17 @@ export function cardOf(v) {
   }
 }
 
+export { lastNightText, neverText, waitingText };
+
 const button = ({ act, icon, label, main }) =>
   html`<button type="button" class="btn-pill-toggle${main ? ' is-primary' : ''}" data-nrs="${act}">
     ${icon ? raw(iconHtml(icon)) : ''}<span>${label()}</span>
   </button>`;
 
-function cardHtml(v, may) {
+function cardHtml(v, may, busy) {
   const c = cardOf(v);
-  const text = c.text.filter(Boolean).join(' ');
+  const acts = busy ? c.acts.filter((a) => a.act !== 'now') : c.acts; // a restart now is refused meanwhile
+  const text = sentences(...c.text);
   return html`<div class="nrs-top">
       <div class="nrs-words">
         <h3 class="nrs-title" id="nrs-title" tabindex="-1">${c.title}</h3>
@@ -281,30 +196,37 @@ function cardHtml(v, may) {
     </div>
     ${
       may
-        ? html`<div class="nrs-acts">${c.acts.map(button)}${c.note ? html`<span class="nrs-note">${c.note}</span>` : ''}</div>`
+        ? html`<div class="nrs-acts">${acts.map(button)}${c.note ? html`<span class="nrs-note">${c.note}</span>` : ''}</div>`
         : ''
     }
     <div class="fw-error" role="alert" hidden></div>`;
 }
 
 function rowHtml(v) {
-  const cannot = v.auto_never && !v.auto;
   return html`<div class="upd-daily nrs-row">
       <span class="upd-daily-text">
         <label class="upd-daily-name" for="nrs-auto">${t('nrs.auto', 'Restart when an update needs it')}</label>
-        <span class="ab-xs-muted" id="nrs-auto-note">${
-          cannot
+        <span class="ab-xs-muted" id="nrs-auto-note">${sentences(
+          v.auto_never
             ? t('nrs.auto_cannot', 'Not on this machine: it asks for its passphrase when it starts.')
             : t(
                 'nrs.auto_note',
-                'At 03:00, and the bell says so beforehand. It waits for backups, copies and drive checks, and shuts machines down first.'
-              )
-        }</span>
+                'At 03:00, and the bell says so beforehand. It waits for backups, copies and drive checks, and shuts virtual and light machines down first.'
+              ),
+          v.auto_never || v.phase === 'planned' ? '' : unseenText(v)
+        )}</span>
       </span>
-      <input type="checkbox" class="sth-switch" role="switch" id="nrs-auto" aria-describedby="nrs-auto-note" ${v.auto ? 'checked' : ''} ${cannot ? 'disabled' : ''} />
+      <input type="checkbox" class="sth-switch" role="switch" id="nrs-auto" aria-describedby="nrs-auto-note" ${v.auto ? 'checked' : ''} ${v.auto_never && !v.auto ? 'disabled' : ''} />
     </div>
     <div class="fw-error" role="alert" hidden></div>`;
 }
+
+/** @type {{ card: HTMLElement | null, row: HTMLElement | null, st: any } | null} the page as it is open now */
+let _open = null;
+// planned or called off somewhere else, the bell or Security: an open page says it too
+document.addEventListener('kiboto:night-restart', () => {
+  if (_open?.card?.isConnected) void renderNightRestart(_open, _open.st);
+});
 
 /**
  * Draws the card and the setting's row.
@@ -323,17 +245,26 @@ export async function renderNightRestart({ card, row }, st, shown = null) {
       v = null;
     }
   }
+  _open = { card, row, st };
   const draw = (/** @type {any} */ next) => renderNightRestart({ card, row }, st, next);
+  /** Sends a choice. A refusal is said where it was made, over the state as it is now: that says why. */
   const send = async (/** @type {HTMLElement} */ place, control, ask) => {
     control.disabled = true;
     try {
       await draw(await ask());
       return true;
     } catch (e) {
-      const said = /** @type {HTMLElement} */ (place.querySelector('.fw-error'));
-      said.textContent = e instanceof Error ? e.message : String(e);
-      said.hidden = false;
-      control.disabled = false;
+      const which = control.id ? `#${control.id}` : `[data-nrs="${control.dataset.nrs}"]`;
+      const now = await api.get(PATH).catch(() => null);
+      if (now) await draw(now);
+      else control.disabled = false;
+      const said = /** @type {HTMLElement | null} */ (place.querySelector('.fw-error'));
+      if (said) {
+        said.textContent = e instanceof Error ? e.message : String(e);
+        said.hidden = false;
+      }
+      const to = place.querySelector(`${which}:not(:disabled)`) || place.querySelector('#nrs-title');
+      /** @type {HTMLElement | null} */ (to)?.focus();
       return false;
     }
   };
@@ -344,18 +275,20 @@ export async function renderNightRestart({ card, row }, st, shown = null) {
     sw?.addEventListener('change', async () => {
       const on = sw.checked;
       if (await send(row, sw, () => api.put(PATH, { auto: on }))) row.querySelector('input')?.focus();
-      else sw.checked = !on;
+      else sw.checked = !on; // where the state could not be read again
     });
   }
   if (!card) return v;
   const needed = v ? v.needed : Boolean(st.restart_needed);
-  card.hidden = !needed || Boolean(st.busy);
+  // while something installs a restart is not offered, but one that is planned can still be called off
+  const busy = Boolean(st.busy);
+  card.hidden = !needed || (busy && !['planned', 'waiting'].includes(v?.phase));
   if (card.hidden) {
     card.innerHTML = '';
     return v;
   }
   const answer = v || { needed: true, what: [] };
-  card.innerHTML = cardHtml(answer, Boolean(here));
+  card.innerHTML = cardHtml(answer, Boolean(here), busy);
   card.classList.toggle('is-planned', !cardOf(answer).warn);
   card.querySelectorAll('[data-nrs]').forEach((el) => {
     const b = /** @type {HTMLButtonElement} */ (el);

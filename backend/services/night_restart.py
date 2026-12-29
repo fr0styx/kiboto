@@ -21,7 +21,7 @@ from typing import Any
 from backend import runtime
 from backend.config import logger
 from backend.errors import SaidError
-from backend.services import host_power, night_look, night_machines, night_state, power_schedule
+from backend.services import host_power, night_look, night_machines, night_own_work, night_state, power_schedule
 from backend.services.jobs import RUN
 from backend.services.night_look import Reason
 from backend.services.security_updates import new_kernel, restart_needs
@@ -59,12 +59,15 @@ def _plan(night: str, by: str, needs: list[str]) -> dict[str, Any]:
     return {"night": night, "by": by, "boot": boot_id(), "needs": needs}
 
 
-def _unplan(**more: Any) -> None:
-    """No plan any more: what the bell said beforehand is over too."""
+def _unplan(night: str = "", by: str = "", **more: Any) -> bool:
+    """No plan any more: what the bell said beforehand is over too. False when it was not there any more, or
+    not the one meant (night_state.end_plan)."""
     from backend.state import settle_events
 
-    night_state.change(plan=None, **more)
-    settle_events("update_night_planned")
+    done = night_state.end_plan(night, by, **more)
+    if done:
+        settle_events("update_night_planned")
+    return done
 
 
 def plan(who: str) -> dict[str, Any]:
@@ -82,19 +85,23 @@ def plan(who: str) -> dict[str, Any]:
 
 
 def call_off(who: str) -> dict[str, Any]:
-    """Not that night. What Kiboto plans by itself goes on with the night after."""
+    """Not that night. What Kiboto plans by itself goes on with the night after. Once the restart was asked
+    for it is too late, and the page goes on saying that it restarts."""
     planned = night_state.state()["plan"]
-    if planned:
-        _unplan(skip=planned["night"])
+    if planned and _unplan(planned["night"], skip=planned["night"]):
         _event("info", f"{who} called off the restart at 03:00.", "called_off", who)
     return view()
 
 
-def set_auto(on: bool) -> dict[str, Any]:
+def set_auto(on: bool, who: str = "") -> dict[str, Any]:
     """ "Restart when an update needs it". Off drops only what Kiboto planned itself."""
-    now = night_state.change(auto=bool(on))
-    if not on and now["plan"] and now["plan"].get("by") == "kiboto":
-        _unplan()
+    before = night_state.state()["auto"]
+    night_state.change(auto=bool(on))
+    if not on:
+        _unplan(by="kiboto")
+    if on != before:
+        words = f"{who} turned “Restart when an update needs it” {'on' if on else 'off'}."
+        _event("info", words, "auto_on" if on else "auto_off", who)
     _blocked["until"] = 0.0
     if on:
         _plan_itself(night_state.state(), _now())
@@ -146,8 +153,9 @@ def tick(start_vm: StartVm | None = None) -> str:
             return done
         st = night_state.state()
     planned = st["plan"]
-    if planned and (restart_needs() is None or planned.get("boot") != boot_id()):
-        _unplan()  # done already, by a person or by the power
+    unwanted = planned and planned.get("by") == "kiboto" and not st["auto"]
+    if planned and (unwanted or restart_needs() is None or planned.get("boot") != boot_id()):
+        _unplan(planned["night"])  # done already, by a person or by the power
         return "dropped"
     if not planned:
         return _plan_itself(st, now)
@@ -162,7 +170,7 @@ def tick(start_vm: StartVm | None = None) -> str:
 def _look(planned: dict[str, Any], now: dt.datetime, start_vm: StartVm | None) -> str:
     night, at = planned["night"], now.timestamp()
     if switches_off_first(night, now):
-        _unplan()
+        _unplan(night)
         return "dropped"
     why = night_look.never()
     if why:
@@ -193,7 +201,9 @@ def _go(planned: dict[str, Any], start_vm: StartVm | None) -> str:
         minutes = max(1, round(night_machines.wait_of(left) / 60))
         night_state.change(late={**left, "until": _now().timestamp() + LATE_SECS})
         _bring_back(start_vm)
-        return _give_up(planned, {"code": "machine", "name": first, "minutes": minutes}, _now())
+        return _give_up(
+            planned, {"code": "machine", "name": first, "minutes": minutes, "light": not left["vms"]}, _now()
+        )
     if not night_state.change_plan(night, free=False):  # called off while the machines shut down
         _bring_back(start_vm)
         return "called off"
@@ -205,7 +215,10 @@ def _go(planned: dict[str, Any], start_vm: StartVm | None) -> str:
 
 def _restart(planned: dict[str, Any], start_vm: StartVm | None) -> str:
     at = _now().timestamp()
-    night_state.change(acting={"boot": boot_id(), "at": at, "night": planned["night"], "needs": planned["needs"]})
+    acting = {"boot": boot_id(), "at": at, "night": planned["night"], "needs": planned["needs"]}
+    if not night_state.begin(planned["night"], acting):  # called off during the last look
+        _bring_back(start_vm)
+        return "called off"
     _event("info", "This machine restarts now to finish updates, as planned.", "now")
     done = host_power.run("reboot")
     if done["started"]:
@@ -226,13 +239,16 @@ def _not_yet(planned: dict[str, Any], why: Reason, start_vm: StartVm | None) -> 
     if stops >= STOPS or now >= night_state.ends(planned["night"]):
         return _give_up(planned, why, now)
     again = now.timestamp() + AGAIN_SECS
-    night_state.change_plan(planned["night"], why=why, free=False, stops=stops, again=again)
-    return "waiting"
+    kept = night_state.change_plan(planned["night"], why=why, free=False, stops=stops, again=again)
+    return "waiting" if kept else "called off"
 
 
 def _give_up(planned: dict[str, Any], why: Reason, now: dt.datetime) -> str:
+    """Not this night. When it was called off meanwhile there is nothing to tell, and another plan made
+    since stays."""
     last = {"night": planned["night"], "at": now.timestamp(), "result": "not", "why": why, "needs": planned["needs"]}
-    _unplan(last=last)
+    if not _unplan(planned["night"], last=last):
+        return "called off"
     _tell_not(why)
     return "not"
 
@@ -262,12 +278,14 @@ def _bring_back(start_vm: StartVm | None) -> None:
 def _settle(st: dict[str, Any], now: dt.datetime, start_vm: StartVm | None) -> str:
     """After the restart, or after a night that broke off: how it ended, and the machines again."""
     from backend.services import vm_household
+    from backend.state import settle_events
 
     acting, note = st["acting"], st["stopped"]
     said = ""
     if acting and acting.get("boot") != boot_id():
         last = {key: acting.get(key) for key in ("night", "at", "needs")}
-        _unplan(acting=None, last={**last, "result": "restarted", "boot": boot_id()})
+        night_state.change(plan=None, acting=None, last={**last, "result": "restarted", "boot": boot_id()})
+        settle_events("update_night_planned")
         _tell_restarted(float(acting["at"]))
         said = "restarted"
     elif acting:
@@ -345,8 +363,8 @@ def _tell(level: str, title: str, message: str, kind: str, words: str = "msg", *
 
 def _tell_planned(needs: list[str]) -> None:
     kernel = new_kernel(needs)
-    waits = "A new Linux kernel is waiting." if kernel else "Updates are waiting for it."
-    message = f"{waits} You can call the restart off in Settings, Updates."
+    waits = "A new Linux kernel is waiting." if kernel else "Updates are waiting for a restart."
+    message = f"{waits} You can call {'the restart' if kernel else 'it'} off in Settings, Updates."
     # a warning is what the bell shows of itself: this one asks whether the night suits
     _tell(
         "warning",
@@ -364,18 +382,19 @@ def _tell_restarted(at: float) -> None:
 
 
 NOT_WORDS = {
-    "machine": "The machine “{name}” did not shut down in time, so Kiboto left everything running.",
-    "refused": "The system did not take the restart. Everything keeps running.",
+    "machine": "The virtual machine “{name}” did not shut down in time, so Kiboto left everything running.",
+    "light": "The light machine “{name}” did not shut down in time, so Kiboto left everything running.",
+    "refused": "The restart did not start. Everything keeps running.",
     "missed": "Kiboto was not running at that time.",
     "busy": "Work was still running until 05:00.",
-    "cannot": "It would not have started again without someone at the machine.",
+    "cannot": "Someone would have been needed at the machine to start it again.",
 }
 
 
 def _tell_not(why: Reason) -> None:
-    code = why["code"]
-    words = code if code in ("machine", "refused", "missed") else "busy" if code in WORK_CODES else "cannot"
-    name = str(why.get("name", "")) if words == "machine" else ""
+    code = "light" if why.get("light") else why["code"]
+    words = code if code in ("machine", "light", "refused", "missed") else "busy" if code in WORK_CODES else "cannot"
+    name = str(why.get("name", "")) if words in ("machine", "light") else ""
     message = f"{NOT_WORDS[words].format(name=name)} Updates still wait for a restart."
     # one alert whatever the reason, apart from "planned": a person may silence this one and still see that one
     _tell("warning", "Did not restart last night", message, "not", words, **({"name": name} if name else {}))
@@ -411,7 +430,7 @@ def view() -> dict[str, Any]:
     now, st = _now(), night_state.state()
     needs = restart_needs()
     out: dict[str, Any] = {"needed": needs is not None, "what": needs or [], "auto": st["auto"]}
-    out["auto_never"] = _asks()
+    out["auto_never"], out["unseen"] = _asks(), _unseen()
     if needs is None:
         return out
     planned = st["plan"]
@@ -431,8 +450,13 @@ def view() -> dict[str, Any]:
         "why": planned.get("why") if planned and phase == "waiting" else why if phase == "never" else None,
         "power": off,
         "machines": night_machines.count(machines),
+        "light": len(machines["light"]),
         "saved": night_machines.saved(machines),
         "last_night": _last_night(st["last"], now),
+        "held_off": st["auto"]
+        and not planned
+        and (st["last"] or {}).get("result") == "not"
+        and _held_off(st, needs, now),
     }
 
 
@@ -442,6 +466,14 @@ def _asks() -> bool:
         return night_look.asks_passphrase()
     except night_look.CANNOT_LOOK:
         return False
+
+
+def _unseen() -> bool:
+    """Other computers may write here on a way that does not say so: then the card says it."""
+    try:
+        return night_own_work.unseen()
+    except night_look.CANNOT_LOOK:
+        return True
 
 
 def loop_once(start_vm: StartVm | None = None) -> str:

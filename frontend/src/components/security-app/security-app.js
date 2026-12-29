@@ -253,21 +253,33 @@ function actionUrlLabel(url) {
 let _restartHere = false;
 /** @type {{ phase?: string, tonight?: boolean }} how it stands with a restart at 03:00 (night-restart.js) */
 let _night = {};
-const nightUrl = () =>
-  ['offer', 'called_off'].includes(_night.phase || '') && _night.tonight ? '#action:restart-tonight' : '';
 const nightPlanned = () => ['planned', 'waiting'].includes(_night.phase || '');
+const nightUrl = () => {
+  if (nightPlanned()) return '#action:open-updates'; // it is called off there
+  return ['offer', 'called_off'].includes(_night.phase || '') && _night.tonight ? '#action:restart-tonight' : '';
+};
+const nightText = () =>
+  _night.phase === 'waiting'
+    ? t('nrs.t_waiting', 'Waiting to restart')
+    : t('sechub.restart_planned', 'Restarts at 03:00. You can call it off in Settings, Updates.');
 const restartUrl = () => (_restartHere ? '#action:restart-now' : '#action:open-restart');
 
 async function restartTonight() {
   try {
     _night = await api.post('/api/system/night-restart', { tonight: true });
-    showToast(t('sechub.restart_planned', 'A restart is planned for the next 03:00.'), 'success');
+    showToast(nightText(), 'success');
+    document.dispatchEvent(new CustomEvent('kiboto:night-restart')); // Updates may be open behind this
   } catch (e) {
     showToast(e instanceof Error ? e.message : String(e), 'error');
     return;
   }
   _summaryStamp += 1;
   renderAll();
+  // the button that was pressed is gone: its entry's first one has the focus
+  const mine = Array.from(document.querySelectorAll('.sechub-need-acts')).find((acts) =>
+    acts.querySelector(`[data-sh-action-url="${restartUrl()}"]`)
+  );
+  mine?.querySelector('button')?.focus();
 }
 
 async function lookAtRestart() {
@@ -634,7 +646,7 @@ function buildNeedsList() {
       title: t('sechub.updates_restart_title', 'Restart to finish security updates'),
       why: pkgs || t('sechub.updates_title', 'OS Security Updates'),
       todo: nightPlanned()
-        ? t('sechub.restart_planned', 'A restart is planned for the next 03:00.')
+        ? nightText()
         : t('sechub.todo_updates_restart', 'Restart this machine at a convenient time, so it uses the new versions.'),
       actionUrl: restartUrl(),
       firstUrl: nightUrl(),
