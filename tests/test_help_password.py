@@ -522,14 +522,33 @@ def test_an_address_the_router_gave(net, tmp_path):
 
 
 @pytest.mark.parametrize(("answers", "net_is"), [(True, "ok"), (False, "silent")])
-def test_near_sees_the_address_and_the_router(net, tmp_path, monkeypatch, answers, net_is):
+def test_near_sees_the_address_and_the_router(tmp_path, answers, net_is):
+    # The console forks to keep a network check from hanging the menu. Do that in
+    # a fresh interpreter, as the console does, away from the test worker's threads.
     (tmp_path / "leases").mkdir()
     (tmp_path / "leases/2").write_text("ADDRESS=192.0.2.20\n")
-    monkeypatch.setattr(checks.here, "net", lambda: ("enp1s0", "192.0.2.20", "192.0.2.0/24", "192.0.2.1"))
-    monkeypatch.setattr(checks.here, "plugged", lambda: True)
-    monkeypatch.setattr(checks, "router_answers", lambda _router: answers)
-    f = facts(net="no_address")
-    assert main.near(f) and (f.net, f.address) == (net_is, "192.0.2.20")
+    code = """
+import json
+import sys
+from backend.hardware.net import automatic
+from backend.services import help_checks as checks, help_program as main
+
+automatic.LEASES = sys.argv[1]
+checks.here.net = lambda: ("enp1s0", "192.0.2.20", "192.0.2.0/24", "192.0.2.1")
+checks.here.plugged = lambda: True
+checks.router_answers = lambda _router: sys.argv[2] == "True"
+f = checks.Facts(net="no_address")
+print(json.dumps([main.near(f), f.net, f.address]))
+"""
+    done = started([sys.executable, "-c", code, str(tmp_path / "leases"), str(answers)])
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [True, net_is, "192.0.2.20"]
+
+
+def test_near_reports_no_lease_when_the_check_expires(monkeypatch):
+    monkeypatch.setattr(checks, "within", lambda _limit, _work: None)
+    f = facts(net="ok")
+    assert not main.near(f) and f.net == "unknown"
 
 
 # --- the pages and the keys ----------------------------------------------------------------------
