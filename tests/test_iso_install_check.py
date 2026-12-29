@@ -15,6 +15,16 @@ def _read(*parts):
         return f.read()
 
 
+def test_only_the_uefi_trial_answers_the_other_system_question():
+    sh = _read("scripts", "iso_install_check.sh")
+    answer = "d-i partman-efi/non_efi_system boolean true"
+    assert sh.count(answer) == 1
+    trial = sh[sh.index("\nANSWERS\n") : sh.index("# the encrypted entry: a passphrase")]
+    assert 'if [ "$UEFI" = 1 ]; then' in trial and answer in trial and '>> "$WORK/answers.cfg"' in trial
+    for seed in ("preseed.cfg", "preseed-mirror-luks.cfg"):
+        assert "partman-efi/non_efi_system" not in _read("packaging", "image", seed)
+
+
 def test_the_script_is_valid_shell_and_needs_a_digest():
     assert subprocess.run(["sh", "-n", SCRIPT]).returncode == 0
     done = subprocess.run(["sh", SCRIPT, "ghcr.io/fr0styx/kiboto:latest"], capture_output=True, text=True)

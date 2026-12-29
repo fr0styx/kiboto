@@ -178,6 +178,11 @@ d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 d-i passwd/root-password-crypted password $crypted
 ANSWERS
+# The test's second disk has a partition table but no EFI partition. Debian then
+# asks whether a BIOS installation must still boot. Only this VM has no other OS.
+if [ "$UEFI" = 1 ]; then
+  printf '%s\n' 'd-i partman-efi/non_efi_system boolean true' >> "$WORK/answers.cfg"
+fi
 # the encrypted entry: a passphrase for this run, typed at each start (small letters, the same on every
 # keyboard layout, and without c and e: a round typed while the boot menu shows would open GRUB's
 # command line or its editor with them), and yes to the questions that entry leaves to the person
