@@ -150,6 +150,10 @@ A new drive that gets the name of an old one has notifications of its own.
 
 On a phone held sideways, every choice for silencing an alert is in sight, and the buttons behind a swiped notification fit their words in every language.
 
+Security hardening from code review: when machines, installer images or an app move from the system disk to a storage pool, Kiboto's root service keeps every folder it works in open from the first step to the last, so nothing outside them can be written or deleted. A copy belongs to nobody else until it is whole and compared.
+
+Security hardening from code review: the root service no longer sets up the folder and settings of the file server, it only reads the list of shared folders, and knows a new one at once.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

@@ -208,7 +208,8 @@ def make_here(vm_id: str) -> str:
     return made
 
 
-def _give_to_web_user(path: str) -> None:
+def _give_to_web_user(path: str | int) -> None:
+    """A folder, by its path or held open, becomes the web user's."""
     import pwd
 
     from backend.services import web_user
@@ -217,6 +218,9 @@ def _give_to_web_user(path: str) -> None:
         pw = pwd.getpwnam(web_user.USER)
     except KeyError:
         return  # the web process runs as root here
+    if isinstance(path, int):
+        os.fchown(path, pw.pw_uid, pw.pw_gid)
+        return
     os.chown(path, pw.pw_uid, pw.pw_gid, follow_symlinks=False)  # a link put in its place keeps its target
 
 
