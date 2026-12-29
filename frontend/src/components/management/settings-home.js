@@ -271,7 +271,7 @@ export function alertsTile(events = state.latestStats?.events, now = Date.now() 
     shown: true,
     warn: true,
     big: t('setx.t_alerts_new', '{count, plural, one {# alert this week} other {# alerts this week}}', {
-      count: list.length,
+      count: new Set(list.map((e) => e.group || e.id)).size, // repeats of one thing are one, as in the bell
     }),
     note: eventView(list[0]).title || '',
     act,

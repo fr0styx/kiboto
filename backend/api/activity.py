@@ -469,10 +469,7 @@ def my_activity_attention(principal: AuthenticatedPrincipal = Depends(get_curren
     repeated wrong passwords (7 days). The page leaves out what they marked "This was me"."""
     refuse_unless_person(principal)
     out = activity_timeline.attention(principal.user_id or "", time.time())
-    if principal.role_id == "kid":  # a kid's list names no address (9 Dec answers)
-        for item in [*out["new_devices"], *([out["wrong_passwords"]] if out["wrong_passwords"] else [])]:
-            item["address"] = ""
-    return out
+    return activity_timeline.without_addresses(out) if principal.role_id == "kid" else out
 
 
 @router.get("/activity/options", dependencies=[AUDIT])

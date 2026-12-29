@@ -960,6 +960,27 @@ def attention(user_id: str, now: float, days: int = 14) -> dict[str, Any]:
     return out
 
 
+def without_addresses(found: dict[str, Any]) -> dict[str, Any]:
+    """attention() for a kid, whose list names no address (9 Dec answers)."""
+    for item in [*found["new_devices"], *([found["wrong_passwords"]] if found["wrong_passwords"] else [])]:
+        item["address"] = ""
+    return found
+
+
+def attention_left(user: dict[str, Any], now: float) -> dict[str, Any]:
+    """What of attention() an account has not marked "This was me", on whichever device: the bell counts it."""
+    found = attention(str(user.get("id") or ""), now)
+    if user.get("role_id") == "kid":
+        without_addresses(found)
+    activity = (user.get("preferences") or {}).get("activity")
+    ok = set((activity if isinstance(activity, dict) else {}).get("ok") or [])
+    wrong = found["wrong_passwords"]
+    return {
+        "new_devices": [d for d in found["new_devices"] if d["key"] not in ok],
+        "wrong_passwords": wrong if wrong and wrong["key"] not in ok else None,
+    }
+
+
 # ---- what is new since the last look (syslog forwarding and alerts, backend/services/activity_watch.py)
 
 _NEWER = {

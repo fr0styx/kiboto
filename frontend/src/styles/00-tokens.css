@@ -68,6 +68,7 @@
   --workspace-inset-bottom: calc(var(--dock-height) + 16px);
   --workspace-inset-left: 0px;
   --workspace-inset-top: 0px;
+  --dock-bar-height: calc(56px + env(safe-area-inset-bottom, 0px)); /* the Dock as a bar, in a window up to 768 px wide */
 
   /* Safe-area & dynamic visual-viewport tokens (Wave 4) */
   --sat: env(safe-area-inset-top, 0px);

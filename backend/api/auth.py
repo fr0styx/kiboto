@@ -8,7 +8,7 @@ import re
 import sqlite3
 import threading
 import time
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -1384,6 +1384,9 @@ class FilesView(BaseModel):
         return out
 
 
+SIGNINS_OK_MAX = 40
+
+
 class ActivityPrefs(BaseModel):
     """Activity's "For me" settings (Activity → Settings), on every device."""
 
@@ -1392,7 +1395,7 @@ class ActivityPrefs(BaseModel):
         default="friendly", description='Times as "2 hours ago" today, or exact.'
     )
     # what the person marked "This was me" in Needs a look (keys from GET /api/activity/mine/attention)
-    ok: list[str] = Field(default_factory=list, max_length=40)
+    ok: list[str] = Field(default_factory=list, max_length=SIGNINS_OK_MAX)
 
     @field_validator("ok")
     @classmethod
@@ -1608,6 +1611,15 @@ class MyPreferences(BaseModel):
     # when the newest event-log entry the person has seen was reported: read marks follow the
     # account, not the browser (SET-13)
     events_seen: float | None = Field(default=None, ge=0, le=4e10)
+    # read marks of single cards in the bell: what the entries are about (their `group`) -> the newest report
+    # read. Merged into the saved ones, the later mark wins
+    events_read: (
+        dict[Annotated[str, Field(pattern=r"^[0-9a-f]{16}$")], Annotated[float, Field(ge=0, le=4e10)]] | None
+    ) = Field(
+        default=None,
+        max_length=100,
+        description="Cards of the bell marked read: an entry's group to when its newest read report came in.",
+    )
     # the person's desktop (dock, widgets and the weather place, glass, screen saver, icons...): each
     # setting as the browser stores it, so every browser and address shows the same desktop. Only the
     # names sent change; a name sent as null is forgotten. Names: backend/services/desktop_prefs.py
@@ -1643,6 +1655,27 @@ def _merge_desktop(prefs: dict[str, Any], changes: dict[str, Any]) -> JSONRespon
         return error_response(400, "The desktop settings are too large to keep.", error="desktop_too_large")
     changes["desktop"] = merged
     return None
+
+
+EVENTS_READ_MAX = 200
+
+
+def _merge_events_read(prefs: dict[str, Any], changes: dict[str, Any]) -> None:
+    """The bell's read marks, merged: two devices that each mark a card read do not undo each other, and
+    "Mark all read" on one whose list is older takes nothing back.
+    What "Mark all read" covers since is dropped, and at most the EVENTS_READ_MAX newest are kept."""
+    if "events_read" not in changes and "events_seen" not in changes:
+        return
+    saved = prefs.get("events_read")
+    marks: dict[str, float] = dict(saved) if isinstance(saved, dict) else {}
+    now = time.time()  # a mark in the future would hide what is still to come
+    for group, at in (changes.get("events_read") or {}).items():
+        marks[group] = max(float(marks.get(group) or 0), min(float(at), now))
+    seen = max(min(float(at or 0), now) for at in (prefs.get("events_seen"), changes.get("events_seen")))
+    if "events_seen" in changes:
+        changes["events_seen"] = seen
+    newest = sorted(((at, group) for group, at in marks.items() if at > seen), reverse=True)[:EVENTS_READ_MAX]
+    changes["events_read"] = {group: at for at, group in newest}
 
 
 class MyPreferencesMinimalOut(BaseModel):
@@ -1681,6 +1714,11 @@ def put_my_preferences(
         refused = _merge_desktop(prefs, changes)
         if refused is not None:
             return refused
+        _merge_events_read(prefs, changes)
+        if "activity" in changes:  # "This was me" on two devices: neither takes back what the other put away
+            before = (prefs.get("activity") or {}).get("ok") or []
+            mine = changes["activity"]["ok"]
+            changes["activity"]["ok"] = [*mine, *(k for k in before if k not in mine)][:SIGNINS_OK_MAX]
         if req.kib is not None:
             raw_kib = prefs.get("kib")
             cur_kib: dict[str, Any] = raw_kib if isinstance(raw_kib, dict) else {}
@@ -1694,7 +1732,7 @@ def put_my_preferences(
     if "events_seen" in changes:  # every entry marked read: a warning the front screen held lets go
         from backend.services.front_screen import mark_seen
 
-        mark_seen(min(float(changes["events_seen"]), time.time()))
+        mark_seen(float(changes["events_seen"]))
     if "look" in changes:  # the front screen may show the first administrator's look
         from backend.services.front_screen import forget_look
 

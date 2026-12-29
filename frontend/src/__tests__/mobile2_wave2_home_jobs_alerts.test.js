@@ -465,7 +465,7 @@ describe('Mobile 2.0 Wave 2 — Adversarial Review Regressions', () => {
     expect(document.querySelector('#phone-shell .phone-stat-net').hidden).toBe(true);
   });
 
-  it('scopes clearPhoneHeader(pageId) to the owning page and preserves sign-in actionable counts across badge updates', () => {
+  it('scopes clearPhoneHeader(pageId) to the owning page and preserves sign-in actionable counts across badge updates', async () => {
     enablePhoneShell(true);
     const page = document.createElement('div');
     page.id = 'other-win';
@@ -481,9 +481,10 @@ describe('Mobile 2.0 Wave 2 — Adversarial Review Regressions', () => {
     clearPhoneHeader('other-win');
     page.remove();
 
-    // Sign-in actionable count reported by Notification Center survives updateNotificationBadge()
+    // the person's own sign-ins, which come with their news, are in the phone's count
     state.latestStats = { events: [{ id: 'e1', level: 'warning', ts: 2000, title: 'Warm' }] };
-    centerContext.reportCounts({ total: 3, actionable: 3, signins: 2 });
+    vi.spyOn(api, 'get').mockResolvedValue({ items: [], signins: { new_devices: [{ key: 's:1' }, { key: 's:2' }] } });
+    await centerContext.loadMyNews(true);
     updateNotificationBadge();
     expect(document.getElementById('phone-alerts-badge').textContent).toBe('3');
   });

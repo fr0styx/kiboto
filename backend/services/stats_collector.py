@@ -76,7 +76,7 @@ from backend.services.copy_engine import check_media_slot_transitions, read_medi
 from backend.services.fan_control import fan_settings as _fan_settings  # moved out (ARC-5)
 from backend.services.fan_control import run_fan_control as _run_fan_control
 from backend.services.fan_control import steering
-from backend.services.notifications import NOTIFICATIONS_FILE, send_notification
+from backend.services.notifications import COOLDOWN_S, NOTIFICATIONS_FILE, held_back, send_notification
 from backend.services.rag_reindex_status import get_reindex_status as get_ai_reindex_status
 from backend.services.stats_delta import StatsDeltaEncoder
 from backend.state import Z_STATE, add_event, event_text, events_snapshot
@@ -111,24 +111,117 @@ _delta_encoder = StatsDeltaEncoder(version=1)
 _delta_encoder_v2 = StatsDeltaEncoder(version=2)
 
 CPU_REARM_C = 5
-# What was alerted and is still going on: a hot CPU or a stalled fan alerts once per crossing, not on
+CPU_HOLD_S = 60.0  # a level counts once it was held this long: a peak of a few seconds is no news
+CPU_DIP_S = 10.0  # readings under the level for no longer than this do not end it (a processor that slows itself down)
+CPU_LATE_S = 1.0  # a round comes a little late: the 10 s of a dip are measured with this much room
+CPU_STEP_S = 30.0  # one reading proves this much of the time until the next at most: a late round is no hot minute
+CPU_GAP_S = 60.0  # readings further apart than this (a paused box, a changed clock) prove nothing between them
+# What was alerted and is still going on: a hot CPU or a stalled fan alerts once per occurrence, not on
 # every stats tick (a CPU at its warning level could fill the 100-entry event log).
 _alerted: dict = {"cpu": "", "fans": set()}
+# The CPU over time: `at` the last reading; `runs` how long it was at "warn", at "crit" and "cool"
+# (CPU_REARM_C under the level it was alerted at), as _run_of keeps it.
+_cpu_held: dict = {"runs": {}, "at": 0.0}
 
 
-def _cpu_alert_due(cpu_temp, warn, crit) -> str:
-    """'crit' or 'warn' when the CPU has just reached that level (or gone from warn to crit), else ''.
-    It re-arms once the CPU is CPU_REARM_C under the level it was alerted at."""
+def _forget_cpu_hold() -> None:
+    _cpu_held.update(runs={}, at=0.0)
+
+
+def _run_of(name: str, on: bool, now: float, passed: float) -> dict:
+    """How long the CPU has been at a level: {"held": seconds, "on": at it now, "off": since when not}.
+    The time at the level counts up and the time under it counts down again, so a level held for more than
+    half of the time adds up, and one that is only reached now and then never does; a dip longer than
+    CPU_DIP_S ends it at once."""
+    run = _cpu_held["runs"].setdefault(name, {"held": 0.0, "on": False, "off": now, "max": 0.0})
+    if run["on"]:
+        run["held"] += min(passed, CPU_STEP_S)
+        if not on:
+            run["off"] = now
+    else:
+        ended = now - run["off"] > CPU_DIP_S + CPU_LATE_S
+        run["held"] = 0.0 if ended else max(0.0, run["held"] - passed)
+    run["on"] = on
+    return run
+
+
+def _cpu_alert_due(cpu_temp, warn, crit, now: float, may_tell=lambda level: True) -> tuple[str, float]:
+    """("crit" or "warn", the highest reading) when the CPU has now been at that level for CPU_HOLD_S
+    (_run_of says how that is counted), once per occurrence; else ("", 0). What `may_tell` holds back (an
+    alert like it was sent within the half hour) does not count as told: it is due again at the next
+    reading, for as long as it is hot. It re-arms once the CPU was CPU_REARM_C under the level it was
+    alerted at for as long. Only what is told hangs on this: the fans, the switch-off and the light bar go
+    by the reading itself."""
     if cpu_temp is None:
-        return ""
-    level = "crit" if cpu_temp >= crit else "warn" if cpu_temp >= warn else ""
-    prev = _alerted["cpu"]
-    if level and (not prev or (level == "crit" and prev == "warn")):
-        _alerted["cpu"] = level
-        return level
-    if prev and cpu_temp <= (crit if prev == "crit" else warn) - CPU_REARM_C:
-        _alerted["cpu"] = "warn" if prev == "crit" and cpu_temp >= warn else ""
-    return ""
+        return "", 0.0
+    if not 0 <= now - _cpu_held["at"] <= CPU_GAP_S:
+        _forget_cpu_hold()
+    passed = now - _cpu_held["at"] if _cpu_held["at"] else 0.0
+    _cpu_held["at"] = now
+    runs = {}
+    for name, level in (("warn", warn), ("crit", crit)):
+        run = runs[name] = _run_of(name, cpu_temp >= level, now, passed)
+        if run["on"]:
+            run["max"] = max(cpu_temp, run["max"]) if run["held"] else cpu_temp
+
+    told = _alerted["cpu"]
+    if told:
+        cool = _run_of("cool", cpu_temp <= (crit if told == "crit" else warn) - CPU_REARM_C, now, passed)
+        if cool["on"] and cool["held"] >= CPU_HOLD_S:
+            told = _alerted["cpu"] = "warn" if told == "crit" and cpu_temp >= warn else ""
+            _cpu_held["runs"].pop("cool")
+
+    held = {name for name, run in runs.items() if run["on"] and run["held"] >= CPU_HOLD_S}
+    # on its way to the critical level: that one decides, unless it does not get there in a while
+    rising = (runs["crit"]["on"] or runs["crit"]["held"] > 0) and runs["warn"]["held"] < 3 * CPU_HOLD_S
+    if "crit" in held and told != "crit":
+        due = "crit"
+    elif "warn" in held and not told and not rising:
+        due = "warn"
+    else:
+        return "", 0.0
+    if not may_tell(due):
+        return "", 0.0
+    _alerted["cpu"] = due
+    _cpu_held["runs"].pop("cool", None)  # measured from the level told now
+    return due, runs[due]["max"]
+
+
+def _degrees(value) -> str:
+    return f"{round(float(value), 1):g}"
+
+
+CPU_ALERTS = {"crit": ("cpu_temp_crit", "critical"), "warn": ("cpu_temp_warn", "warning")}  # dedup key, level
+
+
+def _tell_cpu(level: str, at: float, highest: float) -> None:
+    """The hot processor, once: the entry in the event log and the alert are one call, so the same
+    30 minutes between two alerts hold for both."""
+    params = {"level": _degrees(at), "max": _degrees(highest)}
+    text = {
+        "title_key": f"alert.cpu_hot.{level}.title",
+        "msg_key": f"alert.cpu_hot.{level}.msg_held",
+        "params": params,
+    }
+    held = "It was at {level} °C or more for a minute; the highest was {max} °C.".format(**params)
+    if level == "crit":
+        _async_notify(
+            title="The processor got hot",
+            message=f"{held} Check the fans and the airflow.",
+            level=CPU_ALERTS[level][1],
+            event_type="temp",
+            dedup_key=CPU_ALERTS[level][0],
+            text=text,
+        )
+    else:
+        _async_notify(
+            title="The processor runs warm",
+            message=held,
+            level=CPU_ALERTS[level][1],
+            event_type="temp",
+            dedup_key=CPU_ALERTS[level][0],
+            text=text,
+        )
 
 
 def _check_health(bad, cpu_temp, ctrl_cpu_fan, fans, has_crit, now, all_disks=None):
@@ -186,42 +279,25 @@ def _check_health(bad, cpu_temp, ctrl_cpu_fan, fans, has_crit, now, all_disks=No
             message=f"Cooling fan stall detected on channels {stalled_names}.",
             level="critical",
             event_type="fan",
-            dedup_key="fan_stall",
+            dedup_key="fan_stall_" + "_".join(stalled_names),  # a second fan is not held back by the first
             text=_text("fan_stall", fans=", ".join(stalled_names)),
+            record=False,  # its entry is written above
         )
 
     # an administrator's own CPU levels in Monitor tell it instead, once (later-monitor)
-    due = "" if monitor_levels.owns("cpu_temp") else _cpu_alert_due(cpu_temp, cpu_warn_threshold, cpu_crit_threshold)
-    if due == "crit":
-        add_event(
-            "error",
-            "CPU Thermal Critical",
-            f"CPU temperature reached {cpu_temp}°C. Hardware throttling active.",
-            details={"cpu_temp": cpu_temp, **_text("cpu_hot.crit", temp=cpu_temp)},
+    if monitor_levels.owns("cpu_temp"):
+        _forget_cpu_hold()
+    else:
+        wait = notif_cfg.get("cooldown_seconds", COOLDOWN_S)
+        due, highest = _cpu_alert_due(
+            cpu_temp,
+            cpu_warn_threshold,
+            cpu_crit_threshold,
+            now,
+            may_tell=lambda level: not held_back(*CPU_ALERTS[level], wait, now),
         )
-        _async_notify(
-            title="Kiboto Alert: CPU Thermal Critical",
-            message=f"CPU temperature reached critical level: {cpu_temp}°C!",
-            level="critical",
-            event_type="temp",
-            dedup_key="cpu_temp_crit",
-            text=_text("cpu_hot.crit", temp=cpu_temp),
-        )
-    elif due == "warn":
-        add_event(
-            "warning",
-            "CPU Thermal Warning",
-            f"CPU temperature is elevated ({cpu_temp}°C).",
-            details={"cpu_temp": cpu_temp, **_text("cpu_hot.warn", temp=cpu_temp)},
-        )
-        _async_notify(
-            title="Kiboto Warning: CPU Thermal Elevated",
-            message=f"CPU temperature is elevated at {cpu_temp}°C.",
-            level="warning",
-            event_type="temp",
-            dedup_key="cpu_temp_warn",
-            text=_text("cpu_hot.warn", temp=cpu_temp),
-        )
+        if due:
+            _tell_cpu(due, cpu_crit_threshold if due == "crit" else cpu_warn_threshold, highest)
 
     # Drives: a temperature alert once per crossing; their condition is alerted by Drive Health
     # when its verdict changes (REL-7), not every half hour from here.

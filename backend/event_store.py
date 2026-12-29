@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from backend.config import logger
+from backend.event_groups import grouped, kind_of
 
 RETENTION_DAYS = 90  # until the household chooses another in Activity's Settings (keep_days)
 MAX_LIMIT = 500
@@ -104,17 +105,6 @@ _COLUMNS = "id, ts, last_ts, level, kind, link, title, message, details, count"
 COLUMNS = _COLUMNS  # the Activity screen reads the same rows (backend/services/activity_timeline.py)
 
 
-def kind_of(details: Any) -> str:
-    """The name of an entry's text: "ups_power_back" for ev.ups_power_back.title, "pool.fixed" for
-    alert.pool.fixed.title. "" for an entry written without a text key."""
-    if not isinstance(details, dict):
-        return ""
-    if isinstance(details.get("kind"), str) and details["kind"]:
-        return details["kind"]
-    parts = str(details.get("title_key") or details.get("msg_key") or "").split(".")
-    return ".".join(parts[1:-1]) if len(parts) >= 3 and parts[0] in ("ev", "alert") else ""
-
-
 def link_of(kind: str, details: Any = None) -> str:
     """The place that deals with an entry; an entry may name its own (details["link"])."""
     if isinstance(details, dict) and isinstance(details.get("link"), str) and details["link"]:
@@ -170,7 +160,7 @@ def _entry(row: tuple) -> dict[str, Any]:
     if count > 1:
         e["count"] = count
         e["last_ts"] = last_ts
-    return e
+    return grouped(e)
 
 
 def entry(row: tuple) -> dict[str, Any]:
@@ -243,7 +233,7 @@ def carry_over(old: list[dict[str, Any]], first_id: int = 1) -> list[dict[str, A
             entry["kind"] = kind
         if link:
             entry["link"] = link
-        out.append(entry)
+        out.append(grouped(entry))
     save(out)
     return out[::-1]
 
@@ -313,7 +303,7 @@ def scrub(entry: dict[str, Any], username: str, alias: str) -> dict[str, Any]:
     }
     if isinstance(entry.get("details"), dict):
         out["details"] = {**entry["details"], "params": _renamed(entry["details"].get("params"), username, alias)}
-    return out
+    return grouped(out)
 
 
 def _like(username: str) -> str:

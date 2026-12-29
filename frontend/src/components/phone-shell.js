@@ -782,7 +782,7 @@ export function updatePhoneAlertsBadge(countOrObj) {
   const btn = document.getElementById('phone-alerts-btn');
   if (badge) {
     if (actionable > 0) {
-      badge.textContent = actionable > 9 ? '9+' : String(actionable);
+      badge.textContent = total > 9 ? '9+' : String(total); // the panel's own number, not a part of it
       badge.classList.remove('is-info-dot');
       badge.hidden = false;
     } else if (total > 0) {
@@ -804,7 +804,7 @@ export function updatePhoneAlertsBadge(countOrObj) {
         ? t(
             'phone.alerts_actionable',
             '{count, plural, one {Alerts, # needs attention} other {Alerts, # need attention}}',
-            { count: actionable }
+            { count: total }
           )
         : total > 0
           ? t('phone.alerts_info', '{count, plural, one {Alerts, # unread update} other {Alerts, # unread updates}}', {
