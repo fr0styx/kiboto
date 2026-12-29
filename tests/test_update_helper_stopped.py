@@ -289,11 +289,13 @@ def test_a_folder_outside_the_releases_is_never_removed(box, tmp_path):
 def test_pruning_never_counts_a_folder_that_was_never_switched_to(tmp_path):
     rels = [_release(tmp_path, f"v{i}") for i in range(4)]
     for i, r in enumerate(rels):
+        os.symlink(tmp_path / "venvs" / "k", os.path.join(r, "venv"))
         os.utime(r, (1000 + i, 1000 + i))
     nu.point_at(rels[2], str(tmp_path))
     nu.point_at(rels[3], str(tmp_path))  # v3 runs, v2 is the previous one
     left = _release(tmp_path, "v9-killed")  # made ready, its helper killed before the switch
     Path(left, nu.UNFINISHED).write_text("")
+    os.symlink(tmp_path / "venvs" / "k", os.path.join(left, "venv"))
     os.utime(left, (2000, 2000))
     nu.prune(str(tmp_path), keep=3)
     assert sorted(os.listdir(tmp_path / "releases")) == ["v1", "v2", "v3"]  # v1 kept, the killed one gone

@@ -14,6 +14,9 @@
  * the daily summary, each of the person's devices with the Kiboto app (paused or getting pushes; a
  * kid's phone waits for an adult to add it), the kids' phones an adult adds, and Find a setting.
  * notifui-2: Silenced for me, what the ••• of a card silenced, with Tell me again.
+ * notifui-3: Alerts, between the two, for administrators: which alerts there are and when each tells the
+ * household, and alerts of their own (alerts.js). What they silenced for themselves stands there too; for
+ * everybody else it stays at the end of For me.
  * notifcv-c: each of Files' kinds has its own bell tick too (the bell leaves out what is unticked).
  */
 import { api } from '../../api.js';
@@ -40,6 +43,7 @@ const PERSONAL = ['signins', 'calendar', 'files', 'kib'];
 const HOUSEHOLD = ['backup', 'drives', 'power', 'apps', 'cameras', 'other'];
 /** Files' own kinds, each a row under Files (the server's notif_prefs.SUBKINDS). */
 const KINDS = ['files_shared', 'files_upload'];
+const VIEWS = ['me', 'alerts', 'house'];
 let kindsShown = true;
 let findWords = '';
 const dm = () => /** @type {any} */ (window).DockManager;
@@ -254,7 +258,7 @@ export async function drawForMe(box) {
     <section class="ncs-card ncs-g-table" aria-labelledby="ncs-table-h"><h3 id="ncs-table-h" class="ncs-h">${t('notifc.table_title', 'What reaches me where')}</h3>${tableHtml(choices)}</section>
     <div class="ncs-g-mid">${quietHtml(choices)}${oftenHtml(choices)}</div>
     <div class="ncs-g-where">${whereHtml(choices, mine.route || {}, kid)}</div></div>
-    ${maySilence() ? html`<section class="ncs-card ncs-silenced" aria-labelledby="ncs-sil-h"></section>` : ''}`;
+    ${maySilence() && !managesAlerts() ? html`<section class="ncs-card ncs-silenced" aria-labelledby="ncs-sil-h"></section>` : ''}`;
   /** @type {any} */ (box)._route = mine.route || {};
   /** @type {any} */ (box)._drawn = Promise.allSettled([
     drawSilenced(box),
@@ -263,6 +267,24 @@ export async function drawForMe(box) {
   ]);
   const win = box.closest('.ncs');
   if (win && findWords) findSetting(/** @type {HTMLElement} */ (win), findWords);
+}
+
+/** Alerts: the household's alerts, and what this administrator silenced for themselves. */
+export async function drawAlertsView(box) {
+  if (!box.querySelector('[data-ncs-alerts]')) {
+    const silenced = maySilence()
+      ? html`<section class="ncs-card ncs-silenced" aria-labelledby="ncs-sil-h"></section>`
+      : '';
+    box.innerHTML = String(html`<div class="ncs-view" data-ncs-alerts></div>${silenced}`);
+  }
+  const page = box.querySelector('[data-ncs-alerts]');
+  const again = () => {
+    const win = box.closest('.ncs');
+    if (win && findWords) findSetting(/** @type {HTMLElement} */ (win), findWords);
+  };
+  const drawn = Promise.allSettled([drawSilenced(box), import('./alerts.js').then((m) => m.drawAlerts(page, again))]);
+  /** @type {any} */ (box)._drawn = drawn;
+  await drawn;
 }
 
 /** Silenced for me: what the ••• of a card silenced, with Tell me again. */
@@ -291,11 +313,14 @@ async function tellAgain(group, box) {
 export function findSetting(win, words) {
   findWords = words;
   const q = words.trim().toLocaleLowerCase();
-  const view = win.querySelector(`#ncs-${win.dataset.view === 'house' ? 'house' : 'me'}`);
-  view?.querySelectorAll('.ncs-table tbody tr, .ncs-card, .ncs-g-mid > *, .mgmt-detail-body > *').forEach((el) => {
-    const hit = !q || Boolean(el.textContent?.toLocaleLowerCase().includes(q));
-    /** @type {HTMLElement} */ (el).classList.toggle('ncs-miss', !hit);
-  });
+  win.toggleAttribute('data-finding', Boolean(q)); // Alerts: the rows behind "Show all" too
+  const view = win.querySelector(`#ncs-${VIEWS.includes(win.dataset.view || '') ? win.dataset.view : 'me'}`);
+  view
+    ?.querySelectorAll('.ncs-table tbody tr, .nal-item, .ncs-card, .ncs-g-mid > *, .mgmt-detail-body > *')
+    .forEach((el) => {
+      const hit = !q || Boolean(el.textContent?.toLocaleLowerCase().includes(q));
+      /** @type {HTMLElement} */ (el).classList.toggle('ncs-miss', !hit);
+    });
 }
 
 /** Reads the For me part into the choices to save. */
@@ -466,7 +491,7 @@ function windowHtml() {
     <div class="ncs-bar">
       <button type="button" class="ncx-ico" data-ncs="back" title="${t('notifc.back', 'Back to the notifications')}" data-i18n-title="notifc.back" aria-label="${t('notifc.back', 'Back to the notifications')}" data-i18n-aria-label="notifc.back">${icon('back')}</button>
       <h2 class="ncx-h">${t('actv.settings', 'Settings')}</h2>
-      <div class="ncx-seg ncs-tabs" role="tablist" aria-label="${t('notifc.settings', 'Notification settings')}" data-i18n-aria-label="notifc.settings">${tab('me', 'setb.for_me', 'For me')}${tab('house', 'setb.household', 'Household')}</div>
+      <div class="ncx-seg ncs-tabs" role="tablist" aria-label="${t('notifc.settings', 'Notification settings')}" data-i18n-aria-label="notifc.settings">${tab('me', 'setb.for_me', 'For me')}${tab('alerts', 'notifc.alerts', 'Alerts')}${tab('house', 'setb.household', 'Household')}</div>
       <span class="ncs-saved">${icon('check')}${t('notifc.saved_at_once', 'Changes save at once')}</span>
       <span class="ncx-grow"></span>
       <button type="button" class="ncx-sec" data-ncs="test">${t('notifc.test_me', 'Send me a test')}</button>
@@ -474,6 +499,7 @@ function windowHtml() {
     </div>
     <div class="ncs-body" data-scrollable="true">
       <div id="ncs-me" class="ncs-view" role="tabpanel" data-ncs-pane="me"></div>
+      <div id="ncs-alerts" class="ncs-view" role="tabpanel" data-ncs-pane="alerts" hidden></div>
       <div id="ncs-house" class="ncs-view" role="tabpanel" data-ncs-pane="house" hidden>
         <p class="ncx-note ncs-house-note">${t('notifc.house_note', 'Alerts about this Kiboto itself. Only administrators can change these; others don’t see this part.')}</p>
       </div>
@@ -495,7 +521,7 @@ function ensureWindow() {
   document.body.insertAdjacentHTML('beforeend', String(windowHtml()));
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const w = win;
-  wireTablists(win); // For me and Household by the arrow keys too (A11-UX-24)
+  wireTablists(win); // For me, Alerts and Household by the arrow keys too (A11-UX-24)
   win.addEventListener('click', (ev) => {
     const el = /** @type {HTMLElement} */ (ev.target);
     const act = /** @type {HTMLElement | null} */ (el.closest('[data-ncs]'))?.dataset.ncs;
@@ -513,7 +539,12 @@ function ensureWindow() {
     const kid = /** @type {HTMLElement | null} */ (el.closest('[data-ncs-kid]'));
     if (kid) return void linkKid(kid, meBox);
     const again = /** @type {HTMLElement | null} */ (el.closest('[data-ncs-again]'))?.dataset.ncsAgain;
-    if (again) return void tellAgain(again, meBox);
+    if (again) return void tellAgain(again, el.closest('[data-ncs-pane]'));
+    if (el.closest('#notif-open-alerts')) return void showView(w, 'alerts');
+    if (el.closest('[data-ncs-house]')) {
+      /** @type {HTMLElement | null} */ (w.querySelector('.ncs-tabs [data-ncs-view="house"]'))?.focus();
+      return void showView(w, 'house');
+    }
     if (act === 'quiet-on') {
       const on = el.closest('[data-ncs]')?.getAttribute('aria-checked') !== 'true';
       el.closest('[data-ncs]')?.setAttribute('aria-checked', on ? 'true' : 'false');
@@ -542,10 +573,12 @@ function ensureWindow() {
   return win;
 }
 
-/** Shows For me or Household (Household only for those who change the household's alerts). */
+/** Shows For me, Alerts or Household (these two only for those who change the household's alerts). What is
+ *  silenced (`silenced`) stands on Alerts for them, and on For me for everybody else. */
 export async function showView(win, asked) {
   const house = managesAlerts();
-  const view = asked === 'house' && house ? 'house' : 'me';
+  const wanted = asked === 'silenced' ? 'alerts' : asked;
+  const view = house && VIEWS.includes(wanted) ? wanted : 'me';
   win.dataset.view = view;
   const tabs = /** @type {HTMLElement} */ (win.querySelector('.ncs-tabs'));
   tabs.hidden = !house;
@@ -557,6 +590,7 @@ export async function showView(win, asked) {
   });
   const box = /** @type {HTMLElement} */ (win.querySelector(`#ncs-${view}`));
   if (view === 'me') await drawForMe(box);
+  else if (view === 'alerts') await drawAlertsView(box);
   else await drawHousehold(box);
   applyTranslations(box);
   return view;
@@ -597,7 +631,7 @@ function watchBell() {
 
 /**
  * Opens the settings (or brings them forward).
- * @param {string} [view] 'me', 'house' or 'silenced' (For me, at what is silenced); the default is For me
+ * @param {string} [view] 'me', 'alerts', 'house' or 'silenced' (at what is silenced); the default is For me
  */
 export async function openNotifSettings(view = '') {
   const win = ensureWindow();
@@ -656,7 +690,7 @@ function showSilenced(win) {
   for (const kind of own) document.addEventListener(kind, leave, { capture: true, passive: true });
   const untilStill = async () => {
     show();
-    await /** @type {any} */ (win.querySelector('#ncs-me'))?._drawn;
+    await /** @type {any} */ (win.querySelector('.ncs-silenced')?.closest('[data-ncs-pane]'))?._drawn;
     for (let same = 0, last = '', n = 0; same < 3 && n < 40; n++) {
       await nextFrame();
       show();
@@ -673,8 +707,7 @@ function showSilenced(win) {
 setStateHooks(DOCK_ID, {
   serializeState: () => {
     const win = document.getElementById(WIN_ID);
-    const activeTab = win?.querySelector?.('[data-nset-tab][aria-selected="true"]');
-    const view = activeTab?.getAttribute('data-nset-tab') || 'me';
+    const view = win?.dataset.view || 'me';
     return { v: 1, view, q: String(findWords || '').slice(0, 120) };
   },
   restoreState: (snap) => {

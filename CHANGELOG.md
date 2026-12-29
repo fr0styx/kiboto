@@ -44,6 +44,8 @@ Kiboto OS: a new copy to start from no longer holds the downloaded update packag
 
 On a phone, Silence takes the place of Snooze, and what you silence on one device is silent on your others. What was snoozed before the update shows again.
 
+What to tell me about, in the household's notification settings, moved to Alerts. What you chose there and in Monitor's Alert levels keeps counting.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -150,6 +152,26 @@ A new drive that gets the name of an old one has notifications of its own.
 
 On a phone held sideways, every choice for silencing an alert is in sight, and the buttons behind a swiped notification fit their words in every language.
 
+Security hardening from code review: when machines, installer images or an app move from the system disk to a storage pool, Kiboto's root service keeps every folder it works in open from the first step to the last, so nothing outside them can be written or deleted. A copy belongs to nobody else until it is whole and compared.
+
+Security hardening from code review: the root service no longer sets up the folder and settings of the file server, it only reads the list of shared folders, and knows a new one at once.
+
+A reading with your own levels that went to and fro between warning and critical was never told about.
+
+On a phone, the switches in the notification settings keep their shape, and held sideways the settings get the room instead of the buttons above them.
+
+**Installing Kiboto OS on a machine that starts by BIOS:** the boot loader now goes to the disk Kiboto is installed on. Before, it went to the machine's first disk, which could be one of a pool's.
+
+Kiboto OS: when the machine's security chip has locked itself after a few power cuts, an update or going back a version is refused at once with the reason, and Kiboto keeps running. Before, Kiboto stopped, could not copy its data and started again.
+
+Kiboto OS: a power cut while a new version is being unpacked, or while a failed one is being removed, no longer costs an older version you could go back to.
+
+Kiboto OS: a version that was cut off while it was being unpacked is not offered to go back to.
+
+Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
+
+A damaged choice for the next start (after a power cut) no longer keeps every older copy of the system on the disk.
+
 Kiboto OS: Restart Kiboto begins at once. It could take up to a minute before anything happened.
 
 #### New
@@ -188,6 +210,10 @@ The ••• on a notification silences that alert, only for you: for a day, a 
 
 Notification settings list what you silenced, how often it came since, and a button to be told again.
 
+Notification settings have a page Alerts for administrators: each of Kiboto's alerts with a switch, from which level and for at least how long it tells you, whether it shows in Needs you or is only written in History, and whether it goes to phones and by e-mail.
+
+Make your own alerts from the processor's temperature and load, a drive's temperature, memory, how full a pool is or a fan's speed: over or under a level, for at least as long as you choose. Where Kiboto keeps the reading, it says how often the alert would have told you in the last days.
+
 Kiboto OS: Settings › System › Services and logs shows whether each part of the machine runs, puts one that failed or keeps stopping first with what helps, and lets administrators search, follow and save the log of these services and of the kernel. Passwords and keys that Kiboto recognizes are hidden in it.
 
 #### Security
@@ -197,6 +223,12 @@ Files and folders made in Kiboto on a ZFS pool keep their access rights when the
 Security hardening from code review.
 
 Kiboto OS: security hardening from code review in how the root service writes files into Kiboto's data folder.
+
+Security hardening from code review: going back to an earlier version goes only to the version that was checked.
+
+Security hardening from code review: "kiboto revert" goes only to the version it names, and asks for a typed yes before one with known security faults.
+
+Security hardening from code review: today's passwords are always carried into a copy of the system that becomes the main one.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere

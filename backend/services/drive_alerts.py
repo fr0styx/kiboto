@@ -194,6 +194,12 @@ def check_temperatures(
     return alerted
 
 
+def forget_temperatures() -> None:
+    """Which drives were told as hot: forgotten while Kiboto's own alert leaves the drives' heat to the household's
+    levels or is turned off, so that it tells anew when it is on again."""
+    _hot.clear()
+
+
 WARRANTY_DAYS = 30
 WARRANTY_EVERY_S = 3600
 _warranty_check = {"at": 0.0}

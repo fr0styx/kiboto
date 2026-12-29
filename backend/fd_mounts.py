@@ -38,6 +38,11 @@ def bind_fd(fd: int, target: str) -> None:
     _check(_libc().mount(held(fd).encode(), target.encode(), None, MS_BIND, None), target)
 
 
+def mount_on(source: str, fd: int, fstype: str, flags: int) -> None:
+    """`source` (a ZFS dataset) mounted on the folder `fd` holds open."""
+    _check(_libc().mount(source.encode(), held(fd).encode(), fstype.encode(), flags, None), source)
+
+
 def detach(target: str) -> None:
     """Takes a mount off `target` (lazily: what still has it open keeps it); none there is fine."""
     try:

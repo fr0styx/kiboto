@@ -2624,13 +2624,14 @@
                   <div>
                     <div class="nt-card-title" data-i18n="mgmt.notif_master_label">Send alerts</div>
                     <p class="nt-sub" id="notif-master-sentence" aria-live="polite"></p>
+                    <p class="nt-sub" id="notif-master-off-note" data-i18n="ntf.off_warns" hidden>If you turn this off, phones are not told either, not even of a failing drive. Alerts stay in Needs you and History.</p>
                   </div>
                   <div class="nt-inline nt-inline--wide">
                     <button id="btn-send-test-alert" class="btn-pill-toggle" data-i18n="mgmt.notif_btn_test_all">Send a test</button>
                     <span id="notif-master-status-badge" class="kib-pill" data-sample>—</span>
                     <label class="switch-toggle nt-switch" for="notif-master-enabled" aria-label="Toggle Master Notification Engine" data-i18n-aria-label="ui.toggle_master_notification_engine">
-                      <input class="nt-switch-input" type="checkbox" id="notif-master-enabled" checked>
-                      <span class="slider round" style="position:absolute; cursor:pointer; inset:0; background:var(--lt-b-ffffff33, rgba(255,255,255,0.2)); border-radius:20px; transition:.3s;"></span>
+                      <input class="nt-switch-input" type="checkbox" id="notif-master-enabled" aria-describedby="notif-master-off-note" checked>
+                      <span class="slider-round"></span>
                     </label>
                   </div>
                 </section>
@@ -2718,39 +2719,7 @@
 
                 <div class="nt-section-head" data-i18n="mgmt.notif_rules_title" data-admin-only>What to tell me about</div>
                 <div class="nt-box" data-admin-only>
-                  <div class="nt-grid">
-                    
-                    <label class="nt-check" for="notif-toggle-temp">
-                      <input type="checkbox" id="notif-toggle-temp" checked>
-                      <span data-i18n="mw.thermal_overheat_warnings_cpu_hdd">Something runs too hot (drives, processor)</span>
-                    </label>
-
-                    <label class="nt-check" for="notif-toggle-ups">
-                      <input type="checkbox" id="notif-toggle-ups" checked>
-                      <span data-i18n="mw.ups_on_battery_low_battery_and">The power goes out (the UPS runs on battery, runs low, shuts down)</span>
-                    </label>
-
-                    <label class="nt-check" for="notif-toggle-container">
-                      <input type="checkbox" id="notif-toggle-container" checked>
-                      <span data-i18n="mw.notify_app_needs_look">An app crashes, keeps restarting or Docker stops answering</span>
-                    </label>
-
-                    <label class="nt-check" for="notif-toggle-fan">
-                      <input type="checkbox" id="notif-toggle-fan" checked>
-                      <span data-i18n="mw.fan_stalls_and_hardware_cooling_anomalies">A fan stops</span>
-                    </label>
-
-                    <label class="nt-check" for="notif-toggle-copy">
-                      <input type="checkbox" id="notif-toggle-copy" checked>
-                      <span data-i18n="mw.media_card_auto_ingest_completion_errors">Copying from a camera or SD card finished or failed</span>
-                    </label>
-
-                    <label class="nt-check" for="notif-toggle-backup">
-                      <input type="checkbox" id="notif-toggle-backup">
-                      <span data-i18n="mw.configuration_backup_and_snapshot_status">A backup finished or failed</span>
-                    </label>
-
-                  </div>
+                  <p class="nt-hint nt-moved"><span data-i18n="ntf.alerts_moved">Which alerts there are, when each one tells you and whether it goes to phones and by e-mail is on Alerts. Your own alerts are there too.</span> <button type="button" class="btn-pill-toggle is-small" id="notif-open-alerts" data-i18n="ntf.alerts_open">Open Alerts</button></p>
                   <p class="nt-hint nt-moved"><span data-i18n="dhh.notif_moved">Drive alerts, the monthly drive report and the drive temperature limits are in Drive health's own settings.</span> <button type="button" class="btn-pill-toggle is-small" id="notif-open-drive-settings" data-action="open-drive-health-settings" data-i18n="dhh.notif_open">Open Drive health settings</button></p>
                 </div>
 
@@ -2776,7 +2745,7 @@
                       <div>
                         <label class="nt-label" for="notif-input-cpu-temp" data-i18n="mw.cpu_temp_threshold_c">Processor: alert at (°C)</label>
                         <input type="number" id="notif-input-cpu-temp" class="tz-select-input nt-input" min="40" max="105" value="80">
-                        <div class="nt-hint" data-i18n="ntf.cpu_hint">A first warning comes about 10 °C earlier.</div>
+                        <div class="nt-hint" data-i18n="ntf.cpu_hint">A first warning comes about 10 °C earlier. The light bar goes by this too, whatever is set on Alerts.</div>
                       </div>
                       <div>
                         <label class="nt-label" for="notif-input-cooldown" data-i18n="mw.alert_cooldown_minutes">Wait before repeating the same alert (minutes)</label>

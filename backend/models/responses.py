@@ -2759,6 +2759,14 @@ class GetVlansEndpointResponse(_Doc):
     vlans: list[GetVlansEndpointResponseVlansItem] | None = None
 
 
+class NotificationsTold(_Doc):
+    """Who is told: by the household's services, on phones that are signed up, at people's own addresses."""
+
+    people: bool
+    phones: bool
+    services: bool
+
+
 class GetNotificationsResponse(_Doc):
     """GET /notifications/config"""
 
@@ -2793,6 +2801,7 @@ class GetNotificationsResponse(_Doc):
     ntfy_token: str  # gitleaks:allow (a field name and its type, not a secret)
     ntfy_topic: str
     ntfy_url: str
+    push_enabled: bool
     smtp_host: str
     smtp_pass: str
     smtp_port: float
@@ -2801,6 +2810,7 @@ class GetNotificationsResponse(_Doc):
     telegram_bot_token: str  # gitleaks:allow (a field name and its type, not a secret)
     telegram_chat_id: str
     telegram_enabled: bool
+    told: NotificationsTold
     unraid_notify: bool
     webhook_enabled: bool
     webhook_url: str
@@ -7546,6 +7556,7 @@ class UpdateNotificationsResponseConfig(_Doc):
     ntfy_token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     ntfy_topic: str | None = None
     ntfy_url: str | None = None
+    push_enabled: bool | None = None
     smtp_host: str | None = None
     smtp_pass: str | None = None
     smtp_port: float | None = None
@@ -7554,6 +7565,7 @@ class UpdateNotificationsResponseConfig(_Doc):
     telegram_bot_token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     telegram_chat_id: str | None = None
     telegram_enabled: bool | None = None
+    told: NotificationsTold | None = None
     unraid_notify: bool | None = None
     webhook_enabled: bool | None = None
     webhook_url: str | None = None

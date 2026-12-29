@@ -1791,17 +1791,11 @@ def _sysmove_drop(kind: str, name: str, pool: str, which: str) -> Any:
     on the pool must be marked finished and be the source's, compared file by file now: the mark and
     the copy sit in a pool's top folder, which the web process may write, so neither a missing mark
     nor a folder made there by hand lets root delete the source. A copy reached through a link (or
-    one that is the source itself) is refused."""
+    one that is the source itself) is refused. Checked and deleted in the same folders, held open."""
     from backend.services import system_disk_move as sdm
 
     if which == "old":
-        src, dst = sdm.pair(kind, name, pool)
-        if os.path.isdir(src) and os.path.isdir(dst):
-            if os.path.realpath(dst) != os.path.normpath(dst) or os.path.samefile(src, dst):
-                raise sdm.MoveRefused("The copy is not a folder of its own on the pool: the source stays.")
-            if (sdm._noted(dst) or {}).get("done") is not True:
-                raise sdm.MoveRefused("The copy is not marked finished: the source stays.")
-            sdm.same_tree(src, dst, sdm._skip(kind, dst))  # MoveRefused unless it is the source's, whole
+        return sdm.drop_compared(kind=kind, name=name, pool=pool)
     return sdm.drop_here(kind=kind, name=name, pool=pool, which=which)
 
 
@@ -2878,6 +2872,10 @@ def watch_unfinished_updates(every: float = 60.0, rounds: int = 0) -> None:
 
 def main() -> int:
     os.environ[door.IN_DOOR] = "1"  # an operation run here does not ask the door again
+    from backend import state
+    from backend.services import alert_choices
+
+    state.place_events(alert_choices.place_of)  # an entry written here goes where the household wants it too
     try:
         from backend.services import web_user
 

@@ -889,6 +889,97 @@
     "title": "AiChatRequest",
     "type": "object"
    },
+   "AlertChange": {
+    "description": "What is not sent stays as it is.",
+    "properties": {
+     "drives": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/LevelPair"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "maxProperties": 64,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drives"
+     },
+     "kiboto": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Back to Kiboto's own levels and minutes",
+      "title": "Kiboto"
+     },
+     "levels": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LevelsIn"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The household's own; null in it is no such level"
+     },
+     "on": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "On"
+     },
+     "send": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Also to phones and by e-mail",
+      "title": "Send"
+     },
+     "where": {
+      "anyOf": [
+       {
+        "enum": [
+         "tell",
+         "history"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Needs you (or news), or History only",
+      "title": "Where"
+     }
+    },
+    "title": "AlertChange",
+    "type": "object"
+   },
    "AlertLevelsRequest": {
     "properties": {
      "drives": {
@@ -36064,6 +36155,10 @@
       "title": "Ntfy Url",
       "type": "string"
      },
+     "push_enabled": {
+      "title": "Push Enabled",
+      "type": "boolean"
+     },
      "smtp_host": {
       "title": "Smtp Host",
       "type": "string"
@@ -36095,6 +36190,9 @@
      "telegram_enabled": {
       "title": "Telegram Enabled",
       "type": "boolean"
+     },
+     "told": {
+      "$ref": "#/components/schemas/NotificationsTold"
      },
      "unraid_notify": {
       "title": "Unraid Notify",
@@ -36140,6 +36238,7 @@
      "ntfy_token",
      "ntfy_topic",
      "ntfy_url",
+     "push_enabled",
      "smtp_host",
      "smtp_pass",
      "smtp_port",
@@ -36148,6 +36247,7 @@
      "telegram_bot_token",
      "telegram_chat_id",
      "telegram_enabled",
+     "told",
      "unraid_notify",
      "webhook_enabled",
      "webhook_url",
@@ -46683,6 +46783,75 @@
      "left_out"
     ],
     "title": "LeftOutUpdate",
+    "type": "object"
+   },
+   "LevelPair": {
+    "properties": {
+     "crit": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Crit"
+     },
+     "warn": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Warn"
+     }
+    },
+    "title": "LevelPair",
+    "type": "object"
+   },
+   "LevelsIn": {
+    "properties": {
+     "crit": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Crit"
+     },
+     "minutes": {
+      "anyOf": [
+       {
+        "maximum": 120.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Minutes"
+     },
+     "warn": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Warn"
+     }
+    },
+    "title": "LevelsIn",
     "type": "object"
    },
    "LightDesktopIn": {
@@ -57910,6 +58079,11 @@
       "title": "Smtp User",
       "type": "string"
      },
+     "switched_by_hand": {
+      "default": false,
+      "title": "Switched By Hand",
+      "type": "boolean"
+     },
      "telegram_bot_token": {
       "default": "",
       "maxLength": 256,
@@ -57957,6 +58131,31 @@
      }
     },
     "title": "NotificationConfigModel",
+    "type": "object"
+   },
+   "NotificationsTold": {
+    "additionalProperties": true,
+    "description": "Who is told: by the household's services, on phones that are signed up, at people's own addresses.",
+    "properties": {
+     "people": {
+      "title": "People",
+      "type": "boolean"
+     },
+     "phones": {
+      "title": "Phones",
+      "type": "boolean"
+     },
+     "services": {
+      "title": "Services",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "people",
+     "phones",
+     "services"
+    ],
+    "title": "NotificationsTold",
     "type": "object"
    },
    "NtpServersUpdate": {
@@ -59703,6 +59902,154 @@
      }
     },
     "title": "OverviewResponseReposItemKeep",
+    "type": "object"
+   },
+   "OwnAlertIn": {
+    "description": "An alert of the household's own; when one is changed, what is not sent stays as it is.",
+    "properties": {
+     "below": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Under the level, not over it",
+      "title": "Below"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "E-mail and the household's other services",
+      "title": "Email"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Level"
+     },
+     "minutes": {
+      "anyOf": [
+       {
+        "maximum": 120.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Minutes"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 60,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "on": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "On"
+     },
+     "push": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Push"
+     },
+     "reading": {
+      "anyOf": [
+       {
+        "enum": [
+         "cpu_temp",
+         "drive_temp",
+         "cpu_load",
+         "memory",
+         "pool_full",
+         "fan"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reading"
+     },
+     "target": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "One drive, pool or fan; \"\" for any",
+      "title": "Target"
+     },
+     "target_name": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Name"
+     },
+     "where": {
+      "anyOf": [
+       {
+        "enum": [
+         "tell",
+         "history"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Where"
+     }
+    },
+    "title": "OwnAlertIn",
     "type": "object"
    },
    "PackInstallRequest": {
@@ -87067,6 +87414,17 @@
       ],
       "title": "Ntfy Url"
      },
+     "push_enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Push Enabled"
+     },
      "smtp_host": {
       "anyOf": [
        {
@@ -87154,6 +87512,16 @@
        }
       ],
       "title": "Telegram Enabled"
+     },
+     "told": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NotificationsTold"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "unraid_notify": {
       "anyOf": [
@@ -92428,6 +92796,103 @@
      "plan_id"
     ],
     "title": "WireWriteIn",
+    "type": "object"
+   },
+   "WouldTellIn": {
+    "properties": {
+     "below": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Below"
+     },
+     "crit": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Crit"
+     },
+     "days": {
+      "default": 1,
+      "enum": [
+       1,
+       7
+      ],
+      "title": "Days",
+      "type": "integer"
+     },
+     "minutes": {
+      "maximum": 120.0,
+      "minimum": 0.0,
+      "title": "Minutes",
+      "type": "integer"
+     },
+     "reading": {
+      "enum": [
+       "cpu_temp",
+       "drive_temp",
+       "cpu_load",
+       "memory",
+       "pool_full",
+       "fan"
+      ],
+      "title": "Reading",
+      "type": "string"
+     },
+     "target": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Target",
+      "type": "string"
+     },
+     "warn": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Warn"
+     }
+    },
+    "required": [
+     "reading",
+     "minutes"
+    ],
+    "title": "WouldTellIn",
+    "type": "object"
+   },
+   "WouldTellOut": {
+    "properties": {
+     "times": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How often, by the stored readings; null where they cannot say",
+      "title": "Times"
+     }
+    },
+    "required": [
+     "times"
+    ],
+    "title": "WouldTellOut",
     "type": "object"
    },
    "ZfsAddStatus": {
@@ -142649,6 +143114,295 @@
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notifications/alerts": {
+   "get": {
+    "description": "Kiboto's alerts with the household's choices, the ones that always tell, the household's own alerts, and\nhow often each told somebody in the last 24 hours.",
+    "operationId": "get_alerts_api_v1_notifications_alerts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Alerts Api V1 Notifications Alerts Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Alerts",
+    "tags": [
+     "Notifications & Alerts"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/notifications/alerts/own": {
+   "post": {
+    "description": "Makes an own alert on one of the Monitor's readings.",
+    "operationId": "make_own_alert_api_v1_notifications_alerts_own_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OwnAlertIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Make Own Alert Api V1 Notifications Alerts Own Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Make Own Alert",
+    "tags": [
+     "Notifications & Alerts"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/notifications/alerts/own/{own_id}": {
+   "delete": {
+    "operationId": "delete_own_alert_api_v1_notifications_alerts_own__own_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "own_id",
+      "required": true,
+      "schema": {
+       "title": "Own Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Own Alert Api V1 Notifications Alerts Own  Own Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Own Alert",
+    "tags": [
+     "Notifications & Alerts"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "operationId": "change_own_alert_api_v1_notifications_alerts_own__own_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "own_id",
+      "required": true,
+      "schema": {
+       "title": "Own Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OwnAlertIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Change Own Alert Api V1 Notifications Alerts Own  Own Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Change Own Alert",
+    "tags": [
+     "Notifications & Alerts"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/notifications/alerts/would-tell": {
+   "post": {
+    "description": "How often such levels would have told somebody, by the readings kept every five minutes.",
+    "operationId": "would_tell_api_v1_notifications_alerts_would_tell_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WouldTellIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WouldTellOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Would Tell",
+    "tags": [
+     "Notifications & Alerts"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/notifications/alerts/{alert_id}": {
+   "put": {
+    "description": "Changes one of Kiboto's alerts. A failing drive, a pool that lost a copy, a strange sign-in, a power cut and\nthe heat that switches Kiboto off cannot be turned off here.",
+    "operationId": "change_alert_api_v1_notifications_alerts__alert_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "alert_id",
+      "required": true,
+      "schema": {
+       "title": "Alert Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AlertChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Change Alert Api V1 Notifications Alerts  Alert Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Change Alert",
+    "tags": [
+     "Notifications & Alerts"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },
