@@ -256,7 +256,29 @@ def _prune(root: str, protect: str | None = None, keep_count: int = KEEP) -> Non
         shutil.rmtree(os.path.join(root, old), ignore_errors=True)
 
 
+_NOTED_TEXT = (
+    *("label", "kind", "to", "from_release", "from_version", "from_build", "to_build"),
+    *("from_image", "from_tag", "to_image"),
+)
+
+
+def _noted(meta: dict[str, Any]) -> dict[str, Any]:
+    """What a copy's note may say: the fields take_snapshot and its callers write, each of its own
+    kind. The note lies in the web user's folder and root reads it, so anything else in it is dropped."""
+    out: dict[str, Any] = {k: meta[k] for k in _NOTED_TEXT if isinstance(meta.get(k), str)}
+    made = meta.get("created_at")
+    if isinstance(made, (int, float)) and not isinstance(made, bool) and 0 <= made < 1e12:
+        out["created_at"] = made
+    if isinstance(meta.get("stable"), bool):
+        out["stable"] = meta["stable"]
+    for key in ("files", "left_out"):
+        if isinstance(meta.get(key), list):
+            out[key] = [n for n in meta[key] if isinstance(n, str)]
+    return out
+
+
 def list_snapshots(data_dir: str) -> list[dict[str, Any]]:
+    """The copies, newest first: `id` and `path` are the folder's own, the rest is what its note says."""
     root = snapshot_root(data_dir)
     if not os.path.isdir(root):
         return []
@@ -266,11 +288,11 @@ def list_snapshots(data_dir: str) -> list[dict[str, Any]]:
         raw = read_small_file(os.path.join(path, MANIFEST), 1 << 20)  # root reads this too (the host door)
         try:
             meta = json.loads(raw) if raw is not None else None
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if not isinstance(meta, dict):
             continue
-        out.append({"id": d, "path": path, **meta})
+        out.append({**_noted(meta), "id": d, "path": path})
     return out
 
 

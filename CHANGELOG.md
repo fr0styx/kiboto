@@ -152,6 +152,10 @@ A new drive that gets the name of an old one has notifications of its own.
 
 On a phone held sideways, every choice for silencing an alert is in sight, and the buttons behind a swiped notification fit their words in every language.
 
+Security hardening from code review: when machines, installer images or an app move from the system disk to a storage pool, Kiboto's root service keeps every folder it works in open from the first step to the last, so nothing outside them can be written or deleted. A copy belongs to nobody else until it is whole and compared.
+
+Security hardening from code review: the root service no longer sets up the folder and settings of the file server, it only reads the list of shared folders, and knows a new one at once.
+
 A reading with your own levels that went to and fro between warning and critical was never told about.
 
 On a phone, the switches in the notification settings keep their shape, and held sideways the settings get the room instead of the buttons above them.
@@ -203,6 +207,8 @@ Files and folders made in Kiboto on a ZFS pool keep their access rights when the
 Security hardening from code review.
 
 Kiboto OS: security hardening from code review in how the root service writes files into Kiboto's data folder.
+
+Security hardening from code review: going back to an earlier version goes only to the version that was checked.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere

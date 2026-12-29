@@ -23,7 +23,15 @@ from backend import settings as _settings
 from backend.config import DATA_DIR, POOL_PATH, docker_sock, logger
 from backend.config import docker_sock as _docker_sock_path
 from backend.errors import SaidError
-from backend.fsutil import atomic_write_json, atomic_write_text, json_locked, make_dirs, new_folders, read_json
+from backend.fsutil import (
+    atomic_write_json,
+    atomic_write_text,
+    json_locked,
+    make_dirs,
+    new_folders,
+    read_json,
+    read_small_file,
+)
 from backend.ignored_errors import ignored
 from backend.services import samba_host, smb_after_move
 from backend.services.samba_trusted import RECYCLE_EXCLUDE, RECYCLE_EXCLUDE_DIR
@@ -565,16 +573,22 @@ class SambaEngine:
 """
 
     def __init__(self):
-        make_dirs(SAMBA_DIR)  # the web user's, also when the host door makes it (Samba's private folder stays root's)
+        from backend import door
+
+        self._shares: dict[str, SambaShareConfig] = {}
+        if door.inside():
+            # the root service only reads the share list: Samba's folder and settings are the web process's
+            self._take_shares(_shares_as_root())
+            return
+        make_dirs(SAMBA_DIR)
         if not runtime.without_root():
             # Samba's private folder is root's, 0700 (smbd insists). The web process without root never
             # makes it: one it made at its first start was its own, and smbd refused it until the door's
-            # next start put it right. The door and smbd make it themselves (web_user.keep_roots_own).
+            # next start put it right. There root's own folder holds the accounts (samba_host.PRIVATE_DIR).
             private_dir = os.path.join(SAMBA_DIR, "private")
             with contextlib.suppress(OSError):
                 os.makedirs(private_dir, mode=0o700, exist_ok=True)
                 os.chmod(private_dir, 0o700)
-        self._shares: dict[str, SambaShareConfig] = {}
         self._load_shares()
         self.sync_sidecar_policy()
         self._ensure_default_conf()
@@ -631,19 +645,21 @@ class SambaEngine:
         if not os.path.isfile(SAMBA_CONF_FILE):
             self.generate_and_save_conf()
 
+    def _take_shares(self, data: Any) -> None:
+        """The shares of a list read from the file; one that is not as it should be is left out."""
+        for item in data if isinstance(data, list) else []:
+            try:
+                share = SambaShareConfig(**item)
+                self._shares[share.name] = share
+            except Exception:
+                ignored("backend.services.samba_engine.SambaEngine._load_shares")
+
     def _load_shares(self) -> None:
         """Loads configured shares from JSON storage."""
         if os.path.isfile(SAMBA_SHARES_FILE):
             try:
                 with open(SAMBA_SHARES_FILE, encoding="utf-8") as f:
-                    data = json.load(f)
-                    if isinstance(data, list):
-                        for item in data:
-                            try:
-                                share = SambaShareConfig(**item)
-                                self._shares[share.name] = share
-                            except Exception:
-                                ignored("backend.services.samba_engine.SambaEngine._load_shares")
+                    self._take_shares(json.load(f))
             except Exception as e:
                 logger.debug(f"[SambaEngine] Failed loading shares JSON: {e}")
 
@@ -1559,8 +1575,22 @@ def refresh_access(*, by_person: bool = False) -> None:
         ignored("backend.services.samba_engine.refresh_access")
 
 
+def _shares_as_root() -> Any:
+    """The share list for the root service: read as root reads a file the web user could swap."""
+    raw = read_small_file(SAMBA_SHARES_FILE, 32 << 20)
+    try:
+        return json.loads(raw) if raw else []
+    except ValueError:
+        logger.warning("[SambaEngine] The share list could not be read; no shares are known now")
+        return []
+
+
 def get_samba_engine() -> SambaEngine:
     global _SAMBA_ENGINE_INSTANCE
+    from backend import door
+
+    if door.inside():  # read anew each time: the web process changes the list
+        return SambaEngine()
     if _SAMBA_ENGINE_INSTANCE is None:
         _SAMBA_ENGINE_INSTANCE = SambaEngine()
     return _SAMBA_ENGINE_INSTANCE
