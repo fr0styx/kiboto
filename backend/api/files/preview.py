@@ -3,10 +3,13 @@
 Part of backend/api/fs.py, split out by ARC-5."""
 
 import asyncio
+import calendar
+import errno
 import hashlib
 import json
 import mimetypes
 import os
+import tarfile
 import time
 import zipfile
 from email.utils import formatdate
@@ -149,6 +152,7 @@ async def fs_preview(path: str, principal: AuthenticatedPrincipal = Depends(get_
         ".env",
         ".xml",
         ".csv",
+        ".tsv",
         ".log",
         ".toml",
         ".sql",
@@ -841,3 +845,138 @@ def zip_download(path_list: list[str], principal: AuthenticatedPrincipal) -> Str
 # shared with a file inside a disc image (ADR 0022)
 byte_range = _byte_range
 media_types = _MEDIA_TYPES
+
+
+ARCHIVE_LIST_MAX = 500
+
+
+class ArchiveEntryOut(BaseModel):
+    name: str
+    size: int
+    compressed_size: int | None = None
+    is_dir: bool = False
+    mtime: float | None = None
+
+
+class ArchiveListOut(BaseModel):
+    status: str = "ok"
+    path: str
+    name: str
+    format: str
+    entries: list[ArchiveEntryOut]
+    total_entries: int
+    total_size: int
+    truncated: bool = False
+
+
+def _archive_kind(filename: str) -> str | None:
+    low = filename.lower()
+    if low.endswith(".tar.gz") or low.endswith(".tgz"):
+        return "tgz"
+    if low.endswith(".tar"):
+        return "tar"
+    if low.endswith(".zip"):
+        return "zip"
+    return None
+
+
+def _clean_archive_name(raw: str) -> str:
+    return "".join(ch for ch in str(raw or "") if ord(ch) >= 32 and ord(ch) != 127)
+
+
+def _zip_mtime(dt: tuple[int, int, int, int, int, int]) -> float | None:
+    try:
+        return float(calendar.timegm((dt[0], dt[1], dt[2], dt[3], dt[4], dt[5], 0, 0, 0)))
+    except (ValueError, OverflowError, TypeError):
+        return None
+
+
+def _list_archive_entries(path: str, no_wake: bool, principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    if no_wake and asleep_by_words(path):
+        raise_drive_asleep(path)
+    check_user_path_access(path, principal)
+    remote_guard.require_reachable(path)
+    if no_wake and _drive_asleep(path):
+        raise_drive_asleep(path)
+    target = _contained(path, must_exist=True)
+    if os.path.islink(os.path.normpath(str(path or ""))):
+        raise HTTPException(status_code=403, detail="Symlinks are not allowed.")
+    if os.path.isdir(target):
+        raise HTTPException(status_code=400, detail="Cannot list a directory as an archive.")
+    kind = _archive_kind(target)
+    if not kind:
+        raise HTTPException(status_code=400, detail="Unsupported archive format.")
+
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(target, flags)
+    except OSError as e:
+        if e.errno == errno.ELOOP:
+            raise HTTPException(status_code=403, detail="Symlinks are not allowed.") from e
+        raise HTTPException(status_code=404, detail="Path does not exist.") from e
+
+    entries: list[dict[str, Any]] = []
+    total_entries = 0
+    total_size = 0
+    try:
+        with os.fdopen(fd, "rb") as fh:
+            if kind == "zip":
+                with zipfile.ZipFile(fh, "r") as zf:
+                    for info in zf.infolist():
+                        total_entries += 1
+                        size = max(0, int(info.file_size))
+                        total_size += size
+                        if len(entries) < ARCHIVE_LIST_MAX:
+                            entries.append(
+                                {
+                                    "name": _clean_archive_name(info.filename),
+                                    "size": size,
+                                    "compressed_size": max(0, int(info.compress_size)),
+                                    "is_dir": info.is_dir(),
+                                    "mtime": _zip_mtime(info.date_time),
+                                }
+                            )
+            else:
+                mode = "r:gz" if kind == "tgz" else "r:"
+                with tarfile.open(fileobj=fh, mode=mode) as tf:
+                    for member in tf:
+                        total_entries += 1
+                        size = max(0, int(member.size))
+                        total_size += size
+                        if len(entries) < ARCHIVE_LIST_MAX:
+                            entries.append(
+                                {
+                                    "name": _clean_archive_name(member.name),
+                                    "size": size,
+                                    "compressed_size": None,
+                                    "is_dir": member.isdir(),
+                                    "mtime": float(member.mtime) if member.mtime else None,
+                                }
+                            )
+    except (zipfile.BadZipFile, tarfile.TarError, EOFError, OSError, ValueError) as e:
+        raise HTTPException(status_code=422, detail="Archive could not be read.") from e
+
+    return {
+        "status": "ok",
+        "path": target,
+        "name": os.path.basename(target),
+        "format": kind,
+        "entries": entries,
+        "total_entries": total_entries,
+        "total_size": total_size,
+        "truncated": total_entries > ARCHIVE_LIST_MAX,
+    }
+
+
+@router.get(
+    "/preview/archive-list",
+    response_model=ArchiveListOut,
+    dependencies=[Depends(require_scope(*READ_SCOPES))],
+)
+async def preview_archive_list(
+    path: str,
+    no_wake: bool = Query(False),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Zero-extract listing of a .zip, .tar, .tar.gz, or .tgz archive (capped at 500 entries)."""
+    return await asyncio.to_thread(_list_archive_entries, path, no_wake, principal)

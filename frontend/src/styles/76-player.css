@@ -284,3 +284,16 @@ body.phone-shell .kbp-player .quicklook-video-time {
 body.phone-shell .kbp-audio-main {
   padding-bottom: 128px;
 }
+
+/* Wave 1: Aspect-ratio Fill mode and directional touch double-tap seek pill */
+.kbp-player.is-fill .quicklook-video-element { object-fit: cover; }
+.kbp-seek-pill {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 14;
+  padding: 8px 16px; border-radius: 999px; pointer-events: none;
+  background: rgba(var(--kb-scrim-rgb), 0.78); border: 1px solid rgba(var(--kb-on-scrim-rgb), 0.22);
+  color: rgb(var(--kb-on-scrim-rgb)); font-size: var(--kb-fs); font-weight: 700;
+  font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.16s ease;
+}
+.kbp-seek-pill.visible { opacity: 1; }
+.kbp-seek-pill[data-side="left"] { left: 16%; }
+.kbp-seek-pill[data-side="right"] { right: 16%; }

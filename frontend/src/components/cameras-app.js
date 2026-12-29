@@ -29,8 +29,10 @@ const LIVE_URL_SECS = 120; // a live picture's address is used at once
 const view = {
   tab: 'live',
   label: '',
+  camera: '',
   admin: false,
   cameras: /** @type {string[]} */ ([]),
+  events: /** @type {any[]} */ ([]),
   timer: 0,
   n: 0,
   seq: 0,
@@ -40,6 +42,8 @@ const view = {
 let _lastState = null;
 /** @type {HTMLElement | null} */
 let _fsReturnFocus = null;
+/** @type {HTMLElement | null} */
+let _evReturnFocus = null;
 
 /** A camera's name as people read it: Frigate's names use _ for spaces. */
 export function cameraName(name) {
@@ -100,25 +104,113 @@ export function whenText(secs) {
   return secs ? formatDateTime(Number(secs), undefined, '') : '';
 }
 
-/** Seen lately: the filter, then one row per event with its picture. */
-export function eventsHtml(events, label) {
+/** Formatted duration between event start and end, or "" when still ongoing or invalid. */
+export function formatEventDuration(start, end) {
+  const s = Number(start);
+  const e = Number(end);
+  if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return '';
+  const total = Math.max(1, Math.round(e - s));
+  if (total < 60) return t('cams.duration_s', '{n} s', { n: total });
+  const m = Math.floor(total / 60);
+  const rem = total % 60;
+  return t('cams.duration_ms', '{m}m {s}s', { m, s: rem });
+}
+
+/** Signed URL for an event's HD snapshot. */
+export function eventSnapshotUrl(eventId) {
+  return signedUrl(`/api/cameras/events/${encodeURIComponent(eventId)}/snapshot.jpg`, LIVE_URL_SECS);
+}
+
+/** Signed URL for an event's MP4 clip. */
+export function eventClipUrl(eventId) {
+  return signedUrl(`/api/cameras/events/${encodeURIComponent(eventId)}/clip.mp4`, LIVE_URL_SECS);
+}
+
+/** Seen lately: label chips + camera filter dropdown, then clickable event cards with zones and duration. */
+export function eventsHtml(events, label, cameras = [], camera = '') {
   const chip = (value, words) =>
     `<button type="button" class="btn-pill-toggle" data-cams-label="${value}" aria-pressed="${label === value}">${escapeHtml(words)}</button>`;
   const chips = `<div class="cams-chips" role="group" aria-label="${escapeHtml(t('cams.filter', 'Show'))}" data-i18n-aria-label="cams.filter">${chip('', t('cams.all_objects', 'Everything'))}${chip('person', t('cams.people', 'People'))}${chip('car', t('cams.cars', 'Cars'))}${chip('dog', t('cams.dogs', 'Dogs'))}${chip('cat', t('cams.cats', 'Cats'))}${chip('bicycle', t('cams.bicycles', 'Bicycles'))}${chip('motorcycle', t('cams.motorcycles', 'Motorcycles'))}${chip('bird', t('cams.birds', 'Birds'))}</div>`;
+  const camOpts = (cameras || [])
+    .map(
+      (c) => `<option value="${escapeHtml(c)}"${c === camera ? ' selected' : ''}>${escapeHtml(cameraName(c))}</option>`
+    )
+    .join('');
+  const camFilter = (cameras || []).length
+    ? `<select class="cams-cam-select" data-cams-cam-filter aria-label="${escapeHtml(t('cams.camera_filter', 'Filter by camera'))}"><option value=""${!camera ? ' selected' : ''}>${escapeHtml(t('cams.all_cameras', 'All cameras'))}</option>${camOpts}</select>`
+    : '';
+  const bar = `<div class="cams-events-bar">${chips}${camFilter}</div>`;
   if (!events.length)
-    return `${chips}<p class="cams-empty">${escapeHtml(t('cams.no_events', 'Nothing seen lately.'))}</p>`;
+    return `${bar}<p class="cams-empty">${escapeHtml(t('cams.no_events', 'Nothing seen lately.'))}</p>`;
   const rows = events
     .map((e) => {
       const what = t('cams.seen_on', '{what} on {camera}', { what: labelText(e.label), camera: cameraName(e.camera) });
       const pic = signedUrl(`/api/cameras/events/${encodeURIComponent(e.id)}/thumbnail`);
+      const dur = formatEventDuration(e.start, e.end);
+      const parts = [
+        whenText(e.start),
+        dur,
+        t('cams.sure', '{n}% sure', { n: Math.round((e.score || 0) * 100) }),
+      ].filter(Boolean);
+      const zones =
+        Array.isArray(e.zones) && e.zones.length
+          ? `<span class="cams-zones">${e.zones.map((z) => `<span class="cams-zone-pill">${escapeHtml(cameraName(z))}</span>`).join('')}</span>`
+          : '';
       return `<li class="cams-event">
-        <img class="cams-thumb" alt="" src="${escapeHtml(pic)}" loading="lazy" decoding="async" />
-        <span class="cams-ev-words"><span class="cams-ev-what">${escapeHtml(what)}</span>
-        <span class="cams-ev-when">${escapeHtml(whenText(e.start))} · ${escapeHtml(t('cams.sure', '{n}% sure', { n: Math.round((e.score || 0) * 100) }))}</span></span>
+        <button type="button" class="cams-event-btn" data-cams-event="${escapeHtml(e.id)}" aria-label="${escapeHtml(`${what} — ${t('cams.open_event', 'Open event details')}`)}">
+          <img class="cams-thumb" alt="" src="${escapeHtml(pic)}" loading="lazy" decoding="async" />
+          <span class="cams-ev-words"><span class="cams-ev-what">${escapeHtml(what)}</span>
+          <span class="cams-ev-when">${escapeHtml(parts.join(' · '))}</span>${zones}</span>
+        </button>
       </li>`;
     })
     .join('');
-  return `${chips}<ul class="cams-events" role="list">${rows}</ul>`;
+  return `${bar}<ul class="cams-events" role="list">${rows}</ul>`;
+}
+
+/** Accessible event detail modal showing HD snapshot, inline video clip player, and download links. */
+export function eventModalHtml(ev) {
+  const what = t('cams.seen_on', '{what} on {camera}', { what: labelText(ev.label), camera: cameraName(ev.camera) });
+  const dur = formatEventDuration(ev.start, ev.end);
+  const metaParts = [
+    whenText(ev.start),
+    dur,
+    t('cams.sure', '{n}% sure', { n: Math.round((ev.score || 0) * 100) }),
+  ].filter(Boolean);
+  const zones =
+    Array.isArray(ev.zones) && ev.zones.length
+      ? `<div class="cams-zones">${ev.zones.map((z) => `<span class="cams-zone-pill">${escapeHtml(cameraName(z))}</span>`).join('')}</div>`
+      : '';
+  const snapUrl = eventSnapshotUrl(ev.id);
+  const clipUrl = eventClipUrl(ev.id);
+  const closeLabel = t('diagnostics.close_btn', 'Close');
+  return `<div class="cams-ev-modal-back" data-cams-ev-back>
+    <div class="cams-ev-modal" role="dialog" aria-modal="true" aria-labelledby="cams-ev-modal-title" tabindex="-1">
+      <div class="cams-ev-modal-head">
+        <div class="cams-ev-modal-heading">
+          <h3 class="cams-h" id="cams-ev-modal-title">${escapeHtml(what)}</h3>
+          <p class="cams-ev-when">${escapeHtml(metaParts.join(' · '))}</p>
+          ${zones}
+        </div>
+        <button type="button" class="cams-ev-close" data-cams-ev-close aria-label="${escapeHtml(closeLabel)}" title="${escapeHtml(closeLabel)}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-x" /></svg></button>
+      </div>
+      <div class="cams-ev-media">
+        <figure class="cams-ev-figure">
+          <figcaption class="cams-note">${escapeHtml(t('cams.clip', 'Video clip'))}</figcaption>
+          <video class="cams-ev-video" controls playsinline preload="metadata" poster="${escapeHtml(snapUrl)}" src="${escapeHtml(clipUrl)}"></video>
+          <p class="cams-note cams-ev-noclip" data-cams-ev-noclip hidden>${escapeHtml(t('cams.no_clip', 'No video clip is available for this event.'))}</p>
+        </figure>
+        <figure class="cams-ev-figure">
+          <figcaption class="cams-note">${escapeHtml(t('cams.snapshot', 'Snapshot'))}</figcaption>
+          <img class="cams-ev-snapshot" alt="${escapeHtml(what)}" src="${escapeHtml(snapUrl)}" decoding="async" />
+        </figure>
+      </div>
+      <div class="cams-ev-actions">
+        <a class="btn-pill-toggle is-primary" href="${escapeHtml(clipUrl)}" download="${escapeHtml(`${ev.id}.mp4`)}">${escapeHtml(t('cams.download_clip', 'Download clip'))}</a>
+        <a class="btn-pill-toggle" href="${escapeHtml(snapUrl)}" download="${escapeHtml(`${ev.id}.jpg`)}">${escapeHtml(t('cams.download_snapshot', 'Download snapshot'))}</a>
+      </div>
+    </div>
+  </div>`;
 }
 
 /** Settings (administrators): who sees each camera, and where the alerts are set. */
@@ -231,8 +323,37 @@ function exitCameraFullscreen(win = document.getElementById(WIN_ID)) {
   return true;
 }
 
+function closeEventModal(win = document.getElementById(WIN_ID)) {
+  if (!win) return false;
+  const back = win.querySelector('[data-cams-ev-back]');
+  if (!back) return false;
+  back.remove();
+  const ret = _evReturnFocus;
+  _evReturnFocus = null;
+  if (ret && ret.isConnected) ret.focus();
+  return true;
+}
+
+function openEventModal(eventId, trigger) {
+  const win = document.getElementById(WIN_ID);
+  if (!win) return;
+  const ev = view.events.find((x) => x && x.id === eventId);
+  if (!ev) return;
+  closeEventModal(win);
+  _evReturnFocus = trigger || /** @type {HTMLElement | null} */ (document.activeElement);
+  win.insertAdjacentHTML('beforeend', eventModalHtml(ev));
+  const video = /** @type {HTMLVideoElement | null} */ (win.querySelector('.cams-ev-video'));
+  const noClip = /** @type {HTMLElement | null} */ (win.querySelector('[data-cams-ev-noclip]'));
+  video?.addEventListener('error', () => {
+    video.hidden = true;
+    if (noClip) noClip.hidden = false;
+  });
+  /** @type {HTMLElement | null} */ (win.querySelector('[data-cams-ev-close]'))?.focus();
+}
+
 export async function show(tab = view.tab) {
   exitCameraFullscreen();
+  closeEventModal();
   const seq = ++view.seq;
   view.tab = tab;
   markTabs();
@@ -240,10 +361,14 @@ export async function show(tab = view.tab) {
   if (!box) return;
   try {
     if (tab === 'events') {
-      const q = view.label ? `?label=${view.label}` : '';
+      const qs = new URLSearchParams();
+      if (view.label) qs.set('label', view.label);
+      if (view.camera) qs.set('camera', view.camera);
+      const q = qs.toString() ? `?${qs.toString()}` : '';
       const res = await api.get(`/api/cameras/events${q}`);
       if (seq !== view.seq) return;
-      box.innerHTML = eventsHtml(res?.events || [], view.label);
+      view.events = res?.events || [];
+      box.innerHTML = eventsHtml(view.events, view.label, view.cameras, view.camera);
       const chipsEl = /** @type {HTMLElement | null} */ (box.querySelector('.cams-chips'));
       if (chipsEl) attachFilterChipBar(chipsEl);
     } else if (tab === 'settings') {
@@ -282,6 +407,15 @@ function onClick(e) {
     view.label = chip.dataset.camsLabel || '';
     return show('events');
   }
+  if (el.closest('[data-cams-ev-close]') || el.matches('[data-cams-ev-back]')) {
+    closeEventModal();
+    return undefined;
+  }
+  const evBtn = /** @type {HTMLElement | null} */ (el.closest('[data-cams-event]'));
+  if (evBtn) {
+    openEventModal(evBtn.dataset.camsEvent || '', evBtn);
+    return undefined;
+  }
   if (el.closest('[data-cams-fs-close]')) {
     exitCameraFullscreen();
     return undefined;
@@ -316,6 +450,7 @@ function onClick(e) {
 function hide(how) {
   const win = document.getElementById(WIN_ID);
   if (!win) return;
+  closeEventModal(win);
   exitCameraFullscreen(win);
   win.classList.add('window-minimized');
   win.classList.remove('open');
@@ -361,14 +496,22 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   win.addEventListener('click', onClick);
+  win.addEventListener('change', (e) => {
+    const sel = /** @type {HTMLSelectElement | null} */ (
+      /** @type {Element} */ (e.target).closest('[data-cams-cam-filter]')
+    );
+    if (!sel) return;
+    view.camera = sel.value || '';
+    void show('events');
+  });
   win.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (exitCameraFullscreen(win)) {
+    if (closeEventModal(win) || exitCameraFullscreen(win)) {
       e.preventDefault();
       e.stopPropagation();
     }
   });
-  /** @type {any} */ (win).pageBack = () => exitCameraFullscreen(win);
+  /** @type {any} */ (win).pageBack = () => closeEventModal(win) || exitCameraFullscreen(win);
   const tabsEl = /** @type {HTMLElement | null} */ (win.querySelector('.cams-tabs'));
   if (tabsEl) attachFilterChipBar(tabsEl);
   makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);

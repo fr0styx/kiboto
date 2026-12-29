@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -47,11 +48,14 @@ API_PORT = 5000  # Frigate's API inside its container, without a sign-in: never 
 LABELS = ("person", "car", "dog", "cat", "bicycle", "motorcycle", "bird")  # the window's filter
 EVENTS_MAX = 40
 TIMEOUT_S = 8.0
+CLIP_TIMEOUT_S = 30.0
 MAX_PICTURE = 6_000_000
+MAX_CLIP = 50_000_000
+CLIP_CHUNK = 65536
 MAX_ANSWER = 8_000_000
 FOUND_FOR_S = 60.0  # how long "Frigate is installed" is kept for Start's list (/api/auth/me)
 BASE_TTL_S = 45.0  # cache Frigate's internal URL across thumbnail/event bursts
-_EVENT = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._\-]{1,96}$")
+_EVENT = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._\-]{1,120}$")
 _FOUND: dict[str, float] = {"at": -1e9, "yes": 0.0}
 _BASE_CACHE: dict[str, Any] = {"at": -1e9, "url": ""}
 # tests put an httpx.MockTransport here: Frigate is never reached for real in tests
@@ -286,12 +290,79 @@ def latest(camera: str, height: int = 360) -> tuple[bytes, str]:
     return _picture(f"/api/{camera}/latest.jpg", {"h": str(max(120, min(int(height), 1080)))})
 
 
+def _require_event_access(event_id: str, cams: set[str] | None = None) -> dict[str, Any]:
+    """Verify event id format and fetch metadata from Frigate to enforce per-camera access."""
+    if not _EVENT.match(event_id or ""):
+        raise NotFound("That is not an event.")
+    ev = _json(f"/api/events/{event_id}")
+    cam = str(ev.get("camera") or "") if isinstance(ev, dict) else ""
+    if not isinstance(ev, dict) or not CAMERA_NAME.match(cam):
+        raise NotFound("Frigate has no such camera or event.")
+    if cams is not None and cam not in cams:
+        raise NotFound("Frigate has no such camera or event.")
+    return ev
+
+
 def thumbnail(event_id: str, cams: set[str] | None = None) -> tuple[bytes, str]:
     """An event's small picture, when its camera is one of `cams` (None: every camera)."""
     if not _EVENT.match(event_id or ""):
         raise NotFound("That is not an event.")
     if cams is not None:
-        ev = _json(f"/api/events/{event_id}")
-        if not isinstance(ev, dict) or str(ev.get("camera") or "") not in cams:
-            raise NotFound("Frigate has no such camera or event.")
+        _require_event_access(event_id, cams)
     return _picture(f"/api/events/{event_id}/thumbnail.jpg")
+
+
+def snapshot(event_id: str, cams: set[str] | None = None) -> tuple[bytes, str]:
+    """An event's full-resolution snapshot, after verifying camera access via event metadata."""
+    _require_event_access(event_id, cams)
+    return _picture(f"/api/events/{event_id}/snapshot.jpg")
+
+
+def open_clip(event_id: str, cams: set[str] | None = None) -> tuple[Iterator[bytes], str]:
+    """Stream an event's MP4 clip (bounded at MAX_CLIP) after verifying camera access."""
+    _require_event_access(event_id, cams)
+    client = httpx.Client(timeout=CLIP_TIMEOUT_S, transport=TRANSPORT, follow_redirects=False)
+    try:
+        cm = client.stream("GET", _base() + f"/api/events/{event_id}/clip.mp4")
+        r = cm.__enter__()
+    except httpx.HTTPError as e:
+        client.close()
+        clear_base_cache()
+        raise CamerasError("Frigate does not answer. Is it running?") from e
+    if r.status_code == 404:
+        cm.__exit__(None, None, None)
+        client.close()
+        raise NotFound("Frigate has no such camera or event.")
+    kind = str(r.headers.get("content-type") or "").split(";")[0].strip().lower()
+    clen_raw = str(r.headers.get("content-length") or "").strip()
+    clen = int(clen_raw) if clen_raw.isdigit() else None
+    if (
+        r.status_code != 200
+        or (clen is not None and clen > MAX_CLIP)
+        or kind not in ("video/mp4", "application/octet-stream")
+    ):
+        code = r.status_code
+        cm.__exit__(None, None, None)
+        client.close()
+        if code != 200:
+            raise CamerasError(f"Frigate answered {code}.")
+        raise CamerasError("Frigate's answer was not a video clip.")
+
+    def _chunks() -> Iterator[bytes]:
+        sent = 0
+        try:
+            for chunk in r.iter_bytes(CLIP_CHUNK):
+                if not chunk:
+                    continue
+                if sent + len(chunk) > MAX_CLIP:
+                    piece = chunk[: MAX_CLIP - sent]
+                    if piece:
+                        yield piece
+                    break
+                sent += len(chunk)
+                yield chunk
+        finally:
+            cm.__exit__(None, None, None)
+            client.close()
+
+    return _chunks(), "video/mp4"

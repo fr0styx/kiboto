@@ -9,6 +9,10 @@ import {
   displayImageUrl,
   attachGestures,
   thumbKind,
+  renderCsvTable,
+  renderJsonTree,
+  isListableArchiveName,
+  isPreviewableName,
 } from '../components/viewer-kit.js';
 
 function memStore() {
@@ -92,5 +96,32 @@ describe('viewer kit', () => {
     ev('pointerdown', 300, 200);
     ev('pointerup', 150, 210);
     expect(swipes).toEqual([1]);
+  });
+
+  it('renders escaped CSV/TSV tables capped at 200 rows and collapsible JSON trees', () => {
+    const csv = ['name,note', '"Alice, A","<b>hi</b>"', 'Bob,"say ""ok"""'].join('\n');
+    const html = renderCsvTable(csv);
+    expect(html).toContain('<th>name</th>');
+    expect(html).toContain('<td>Alice, A</td>');
+    expect(html).toContain('&lt;b&gt;hi&lt;/b&gt;');
+    expect(html).toContain('say &quot;ok&quot;');
+
+    const many = ['col', ...Array.from({ length: 210 }, (_, i) => `row${i}`)].join('\n');
+    const capped = renderCsvTable(many, { maxRows: 200, truncatedText: 'Capped at 200' });
+    expect((capped.match(/<tr>/g) || []).length).toBe(201);
+    expect(capped).toContain('Capped at 200');
+
+    const tree = renderJsonTree(JSON.stringify({ ok: true, count: 3, list: ['<x>', null], deep: { a: { b: 1 } } }));
+    expect(tree).toContain('<details class="ql-json-node" open>');
+    expect(tree).toContain('&lt;x&gt;');
+    expect(tree).toContain('ql-json-bool');
+    expect(tree).toContain('ql-json-null');
+    expect(renderJsonTree('{broken')).toBeNull();
+    expect(isListableArchiveName('a.tar.gz')).toBe(true);
+    expect(isListableArchiveName('a.rar')).toBe(false);
+    expect(isPreviewableName('data.csv')).toBe(true);
+    expect(isPreviewableName('config.json')).toBe(true);
+    expect(isPreviewableName('bundle.zip')).toBe(true);
+    expect(isPreviewableName('unknown.xyz')).toBe(false);
   });
 });

@@ -35,10 +35,11 @@ export const DEFAULTS = Object.freeze({
   volume: 1,
   speed: 1,
   sync: {}, // file path -> seconds (+ later, - earlier); this browser only
+  audioDelayMs: 0, // per-browser Bluetooth/output audio delay in ms
 });
 
-/** The names kept with the account (everything but the per-file timing). */
-export const ACCOUNT_NAMES = Object.freeze(Object.keys(DEFAULTS).filter((k) => k !== 'sync'));
+/** The names kept with the account (everything but the per-browser timing). */
+export const ACCOUNT_NAMES = Object.freeze(Object.keys(DEFAULTS).filter((k) => k !== 'sync' && k !== 'audioDelayMs'));
 
 let _timer = /** @type {any} */ (null);
 
