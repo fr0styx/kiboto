@@ -84,6 +84,33 @@ body.theme-light .ncx-link[aria-pressed="true"] { color: var(--kb-text-accent); 
 .ncx-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ncx-dim { color: var(--kb-text-muted); font-size: var(--kb-fs-xs); }
 .ncx-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+/* silencing: the ••• of a card, its menu (a phone: a sheet), and the row at the end that says what is silenced */
+.ncx-more { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -6px -4px 0 0; padding: 0; border: 2px solid transparent; border-radius: 9px; background: none; color: var(--kb-text-soft); cursor: pointer; }
+/* the buttons keep the card's whole width: they stand below the ••• */
+.ncx-card-main:has(+ .ncx-more) > .ncx-acts { margin-right: -38px; }
+.ncx-more .ncx-svg { width: 18px; height: 18px; stroke-width: 4; }
+.ncx-more:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--kb-glaze-8); }
+.ncx-more[aria-expanded="true"] { border-color: var(--brand); }
+.ncx-menu { position: absolute; z-index: 5; box-sizing: border-box; width: min(330px, calc(100% - 16px)); max-height: calc(100% - 16px); overflow-y: auto; padding: 8px; border: 1px solid var(--kb-line-18); border-radius: 12px; background: var(--card-hi); box-shadow: var(--kb-elev-4); }
+body.theme-light .ncx-menu { background: var(--role-n0); }
+.ncx-menu-h { display: flex; flex-direction: column; gap: 2px; padding: 6px 12px 8px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); overflow-wrap: anywhere; }
+.ncx-mi { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 38px; padding: 9px 12px; border: 0; border-radius: 9px; background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs); text-align: left; cursor: pointer; }
+.ncx-mi > .ncx-svg { margin-top: 2px; color: var(--kb-text-soft); }
+.ncx-mi > span { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ncx-mi-t { font-weight: 700; }
+.ncx-mi:is(:hover, :focus-visible) { background: var(--kb-glaze-8); }
+.ncx-mi[aria-disabled="true"] { cursor: default; }
+.ncx-mi[aria-disabled="true"] :is(.ncx-mi-t, .ncx-svg) { opacity: 0.55; }
+.ncx-menu-host.is-sheet { position: absolute; inset: 0; z-index: 5; background: rgba(var(--kb-scrim-rgb), 0.5); }
+.ncx-menu-host.is-sheet .ncx-menu { inset: auto 8px 8px; width: auto; }
+.ncx-menu-host.is-sheet .ncx-mi { min-height: 48px; padding-block: 13px; }
+/* a phone held sideways: two and two, so that all the choices are in sight */
+@media (orientation: landscape) and (max-height: 480px) {
+  .ncx-menu-host.is-sheet .ncx-menu { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  .ncx-menu-h { grid-column: 1 / -1; }
+}
+.ncx-silenced { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 4px 4px 8px; }
+.ncx-silenced .ncx-gic { --ncx-tint: var(--ss-aurora-3); }
 .ncx-empty { margin: 4px 0 8px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
 .ncx-grps { gap: 2px; }
 .ncx-grp { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -104,7 +131,7 @@ body.theme-light .ncx-link[aria-pressed="true"] { color: var(--kb-text-accent); 
   .ncx .ncx-body { flex: none; overflow: visible; }
 }
 
-/* a phone: the Alerts tab's page, Needs you and By app as two parts, round buttons, a swipe for Snooze and Done */
+/* a phone: the Alerts tab's page, Needs you and By app as two parts, round buttons, a swipe for Silence and Done */
 :root body.phone-shell #notif-center-panel.ncx { position: fixed; inset: calc(52px + var(--sat)) var(--sar) calc(61px + var(--sab)) var(--sal); width: auto; max-width: 100%; height: auto; border: 0; border-radius: 0; background-color: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .ncx.is-phone .ncx-head { padding: 4px 14px 4px; justify-content: flex-end; }
 .ncx.is-phone .ncx-h { flex: 1; }
@@ -119,11 +146,14 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
 .ncx.is-phone .ncx-btn { flex: 1; min-width: fit-content; min-height: 44px; } /* never narrower than its words: it goes on a line of its own */
 .ncx-card-wrap { position: relative; overflow: hidden; border-radius: 12px; }
 .ncx-card-wrap > .ncx-card { position: relative; touch-action: pan-y; transition: transform 0.18s ease; }
-.ncx-card-wrap.is-open > .ncx-card { transform: translateX(-152px); }
-.ncx-swipe { position: absolute; inset: 0 0 0 auto; display: flex; width: 152px; visibility: hidden; }
+.ncx-card-wrap.is-open > .ncx-card { transform: translateX(-168px); }
+.ncx-swipe { position: absolute; inset: 0 0 0 auto; display: flex; width: 168px; visibility: hidden; }
 .ncx-card-wrap:is(.is-open, .is-dragging) > .ncx-swipe { visibility: visible; }
-.ncx-swipe-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border: 0; background: color-mix(in srgb, var(--ss-aurora-3) 30%, var(--bg)); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+/* each as wide as its longest word needs, then the rest in halves: German's fills more than half */
+.ncx-swipe-btn { flex: 1 0 auto; width: min-content; padding: 0 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border: 0; background: color-mix(in srgb, var(--ss-aurora-3) 30%, var(--bg)); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
 .ncx-swipe-btn.is-done { background: color-mix(in srgb, var(--brand) 35%, var(--bg)); }
+.ncx.is-phone .ncx-card-main:has(+ .ncx-more) > .ncx-acts { margin-right: -46px; }
+.ncx.is-phone .ncx-more { width: 44px; height: 44px; margin: -8px -8px 0 0; }
 .ncx-hint { margin: 10px 0 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .ncx.is-phone .ncx-grp { min-height: 52px; }
 .ncx.is-phone .ncx-grp-row { min-height: 44px; }
@@ -254,6 +284,19 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
   .ncs-grid { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr) minmax(0, 1fr); }
   .ncs-g-table { grid-row: auto; }
 }
+/* Silenced for me: a row per alert, its words, until when, Tell me again */
+.ncs-silenced { gap: 4px; }
+.ncs-sil-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.ncs-sil-head .ncs-h { outline-offset: 4px; }
+.ncs-sils { margin: 0; padding: 0; list-style: none; }
+.ncs-sil { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 48px; padding: 6px 0; font-size: var(--kb-fs-sm); color: var(--kb-text); }
+.ncs-sil + .ncs-sil { border-top: 1px solid var(--kb-line-6); }
+.ncs-sil-t { flex: 1 1 200px; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ncs-sil-until { padding: 3px 10px; border-radius: 8px; background: color-mix(in srgb, var(--ss-aurora-3) 16%, transparent); font-size: var(--kb-fs-xs); font-weight: 700; }
+/* a phone: the words on the first line, until when and the button on the second */
+body.phone-shell .ncs-sil-t { flex-basis: calc(100% - 32px); }
+body.phone-shell .ncs-sil-until { margin-left: 28px; }
+:root body.phone-shell .ncs-sil .ncx-sec { min-height: 44px; margin-left: auto; }
 .ncs-push .kb-row { display: flex; flex-wrap: wrap; gap: 8px; }
 /* "Notifications on this device" as the board's row: a phone icon, the name and what it does, its buttons under the words */
 .ncs-push .push-head { display: flex; align-items: flex-start; gap: 10px; }

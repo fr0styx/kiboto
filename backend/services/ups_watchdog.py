@@ -561,6 +561,7 @@ def _say_shutdown_starts(reason: str, charge: float | None, runtime: float | Non
             "ups_shutdown_now", charge="?" if charge is None else charge, runtime="?" if runtime is None else runtime
         ),
         record=False,  # the shutdown has its own entry
+        entry={"level": "critical", "details": event_text("ups_shutdown", reason=reason)},
     )
 
 

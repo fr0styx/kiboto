@@ -931,6 +931,7 @@ def report_last_update_result(data_dir: str) -> dict[str, Any] | None:
                 event_type="system_update",
                 dedup_key=f"update-{data.get('at')}",
                 record=False,
+                entry={"level": "error", "details": details},
                 text=details,
             )
         except Exception as e:

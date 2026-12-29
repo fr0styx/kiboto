@@ -272,12 +272,14 @@ def notify(
     client: httpx.Client | None = None,
     kind: str = "",
     held: bool = False,
+    mark: dict[str, Any] | None = None,
 ) -> dict[str, int]:
     """Sends to the devices of `users` (default: all admins). Returns status per endpoint.
     `kind` (an alert kind, or signins/calendar/files) follows each person's own choices
     (notif_prefs): their Phone tick, their quiet time and their daily summary; without users, the
     household's alert goes to who may get it and chose to. `held`: it already waited for those
-    choices (notif_held). What a device's push service does not take waits in push_queue."""
+    choices (notif_held). `mark`: what it is about (silences.mark_of); who silenced that gets no push.
+    What a device's push service does not take waits in push_queue."""
     msg = {
         "id": os.urandom(6).hex(),
         "title": title[:120],
@@ -291,7 +293,7 @@ def notify(
 
         named = users is not None
         candidates = users if named else sorted({str(s.get("user") or "") for s in subscriptions()} - {""})
-        users = notif_prefs.push_audience(list(candidates or []), kind, level, msg, explicit=named)
+        users = notif_prefs.push_audience(list(candidates or []), kind, level, msg, explicit=named, mark=mark)
     elif users is None:
         from backend.users_db import list_users
 

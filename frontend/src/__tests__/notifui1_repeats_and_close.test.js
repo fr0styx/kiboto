@@ -202,17 +202,6 @@ describe('repeats of one thing', () => {
     expect($('#dock-notif-badge').textContent).toBe('');
   });
 
-  it('put off for a week the whole card is gone, and a newer report shows at once', async () => {
-    const events = [drive(SDA, 'sda', 900), drive(SDA, 'sda', 1900)];
-    await open(events);
-    $('[data-ncx-act="week"]').click();
-    await vi.waitFor(() => expect(cards()).toEqual([]));
-    expect(vi.mocked(api.put).mock.calls[0][1].notif.snooze).toEqual({ [`${SDA}@${NOW - 900}`]: NOW + 7 * 86400 });
-    state.latestStats = { events: [drive(SDA, 'sda', 60), ...events] };
-    await bell.renderNotificationCenter();
-    expect(cards()).toHaveLength(1);
-  });
-
   it('entries the server did not group are never put together', () => {
     const [a, b] = [entry(undefined, 5, { title: 'One' }), entry(undefined, 6, { title: 'One' })];
     expect(bell.foldEvents([a, b])).toHaveLength(2);

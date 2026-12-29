@@ -1,6 +1,7 @@
 """Live folders (ADR 0019): one watch per folder while windows show it, leases, caps, debounced
 `dir_changed` events with the disk's sleep state, and the routes."""
 
+import os
 import struct
 from unittest.mock import patch
 
@@ -8,6 +9,7 @@ import pytest
 
 from backend.api.files import tasks
 from backend.services import live_folders as lf
+from backend.services import ransomware_guard
 
 
 class FakeBackend:
@@ -246,7 +248,14 @@ def test_watch_route_follows_an_awake_folder(client, auth_headers, routed, monke
 def test_watch_route_never_looks_at_a_sleeping_disk(client, auth_headers, routed, monkeypatch):
     _folders, root = routed
     monkeypatch.setattr(lf, "disk_asleep", lambda _p: True)
-    with patch("os.path.isdir", side_effect=AssertionError("looked at the disk")):
+    ransomware_guard.get_guard()  # made with the first file written, and looks through the shares then
+    isdir = os.path.isdir
+
+    def looks(path):  # Kiboto's own folders are looked at with the first request of a process
+        assert not str(path).startswith(str(root)), "looked at the disk"
+        return isdir(path)
+
+    with patch("os.path.isdir", side_effect=looks):
         res = client.post(
             "/api/fs/live/watch", json={"path": str(root / "docs"), "window": "tab1-win1"}, headers=auth_headers
         )

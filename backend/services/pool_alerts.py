@@ -56,6 +56,7 @@ def _state_file() -> str:
     return os.path.join(config.DATA_DIR, "pool_alerts.json")
 
 
+from backend.hardware.pal.base import whole_disk  # noqa: E402
 from backend.hardware.pal.scrub_parse import parse_btrfs_scrub, parse_zpool_scan  # noqa: E402,F401
 
 
@@ -147,6 +148,19 @@ def _out_item(
     }
 
 
+def _which_drive(m: Any, serials: dict[str, str]) -> dict[str, str]:
+    """Which drive a pool's member is. `serial`: its number in the drive list, by its device (`serials`:
+    disks.drive_serials_by_dev), else the lasting name the pool has for it (Unraid's, ZFS's by-id name), and ""
+    where all it has is the name the drive is plugged in at, which the next drive there has too. `listed`:
+    the number only where the drive list gave it: a pool's own name for a drive cannot be compared with it."""
+    dev = os.path.basename(str(getattr(m, "device", "") or ""))
+    known = serials.get(dev) or serials.get(whole_disk(dev))
+    ident = os.path.basename(str(getattr(m, "id", "") or ""))
+    plugged = {dev, whole_disk(dev), str(getattr(m, "name", "") or "")}
+    lasting = "" if ident in plugged or whole_disk(ident) in plugged else ident
+    return {"serial": known or lasting, "listed": known or ""}
+
+
 def _clock(at: float, now: float) -> str:
     """When a drive went out of use: "14:05" today, else "2026-12-14 14:05" (the NAS's own clock)."""
     day = time.strftime("%Y-%m-%d", time.localtime(at))
@@ -160,8 +174,10 @@ def problems(
     out_of_use: dict[str, dict[str, Any]] | None = None,
     where: Any = None,
     now: float | None = None,
+    serials: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """[{id, level, kind, subject, pool, detail}] for the pools and their last scrubs. A drive taken out of
+    """[{id, level, kind, subject, pool, detail}] for the pools and their last scrubs (`serials`: a drive's
+    serial number by its device; what is about one drive says which). A drive taken out of
     use on purpose (`out_of_use`: drive_replace_guide.out_records) is a warning that says where it is
     (`where(dev)`: {bay, m2, model}), not a disk failure; its pool's own "degraded" alert stays."""
     scrubs = scrubs or {}
@@ -222,7 +238,7 @@ def problems(
                         # which drive it is, for Drive Health's missing-drive alert (drive_alerts.check_drive_list)
                         "pool": name,
                         "device": str(getattr(m, "device", "") or ""),
-                        "serial": str(getattr(m, "id", "") or ""),
+                        **_which_drive(m, serials or {}),
                     }
                 )
             elif int(getattr(m, "num_errors", 0) or 0) > 0:
@@ -233,6 +249,7 @@ def problems(
                         "kind": "disk_errors",
                         "subject": f"{disk} ({name})",
                         "detail": str(int(m.num_errors)),
+                        **_which_drive(m, serials or {}),
                     }
                 )
         pct = float(getattr(p, "used_pct", 0) or 0)
@@ -316,6 +333,16 @@ def _out_of_use() -> dict[str, dict[str, Any]]:
         return {}
 
 
+def _serials() -> dict[str, str]:
+    from backend.hardware import disks
+
+    try:
+        return disks.drive_serials_by_dev()  # the cached list: a sleeping drive is not woken
+    except (OSError, RuntimeError, ValueError, KeyError, AttributeError):
+        logger.debug("[PoolAlerts] the drives' serial numbers could not be read", exc_info=True)
+        return {}
+
+
 def _read() -> tuple[list[Any], dict[str, dict[str, Any] | None]]:
     from backend.hardware import drive_signals
     from backend.hardware.pal_storage import get_storage_platform
@@ -371,7 +398,7 @@ def current(max_age: float = CACHE_S, now: float | None = None) -> list[dict[str
     checked = None
     try:
         pools, scrubs = _read()
-        items, ok = problems(pools, scrubs, _out_of_use(), _where, now), True
+        items, ok = problems(pools, scrubs, _out_of_use(), _where, now, _serials()), True
         checked = _checked(pools, scrubs)
     except Exception:
         # a read that failed says nothing about the pools: keep what was known (NREL-8)
@@ -471,11 +498,40 @@ def _text(item: dict[str, Any], lang: str = "en") -> tuple[str, str]:
 DAMAGED_LIST = "drives/damaged"
 
 
-def _leads_to(item: dict[str, Any]) -> dict[str, Any]:
-    """The place an alert's entry opens, where it is not the storage page."""
-    if item.get("kind") in ("damaged_files", "scrub_errors"):
-        return {"text": {"link": DAMAGED_LIST}}
-    return {}
+def _what(item: dict[str, Any], kind: str = "") -> dict[str, Any]:
+    """What an alert's entry is about, and the place it opens where it is not the storage page. A new
+    problem and its daily reminder have other words (written here, in the household's language) and are one
+    thing: one card in the bell, and one to silence."""
+    text: dict[str, Any] = {
+        "kind": f"pool.{kind or item.get('kind')}",
+        "params": {"pool": str(item.get("subject") or ""), "id": str(item.get("id") or "")},
+    }
+    if item.get("serial"):  # a new drive at this name is another drive
+        text["params"]["serial"] = str(item["serial"])
+    if not kind and item.get("kind") in ("damaged_files", "scrub_errors"):
+        text["link"] = DAMAGED_LIST
+    return {"text": text}
+
+
+def _another_drive(prev: dict[str, Any], item: dict[str, Any]) -> bool:
+    """Whether a problem known by the same name is now another drive's (swapped while Kiboto was off): the
+    drive list gave a serial number both times, and not the same one."""
+    old = str((prev.get("item") or {}).get("listed") or "").upper()
+    new = str(item.get("listed") or "").upper()
+    return bool(old and new) and old != new
+
+
+def _as_first_told(prev: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]:
+    """The item with the serial number its problem was first told with, so that every report of it is one card
+    and one silence: a dying drive drops out of the drive list, and one found late gets into it. The list's
+    number is noted when it comes later; so is what a problem from before these were kept has now."""
+    stored = prev.get("item")
+    if "listed" not in item or not isinstance(stored, dict):
+        return item
+    if "listed" not in stored:
+        stored["serial"] = item["serial"]
+    stored["listed"] = stored.get("listed") or item["listed"]
+    return {**item, "serial": stored["serial"], "listed": stored["listed"]}
 
 
 def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]:
@@ -513,6 +569,7 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
                 level="warning",
                 event_type="storage",
                 dedup_key="pool:unreadable",
+                text={"kind": "pool.unreadable", "params": {}},
             )
             sent["new"].append("pool:unreadable")
         return sent
@@ -524,16 +581,20 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
         before = repr(sorted(state.items()))
         for pid, item in items.items():
             prev = state.get(pid)
+            another = prev is not None and _another_drive(prev, item)
+            if prev is not None and not another:
+                item = _as_first_told(prev, item)
             title_en = _text(item)[0]  # kept in the state file, read by people looking at it
             title, message = _text(item, lang)
-            if prev is None or (item["level"] == "critical" and prev.get("level") != "critical"):
+            worse = prev is not None and item["level"] == "critical" and prev.get("level") != "critical"
+            if prev is None or worse or another:
                 send(
                     title=i18n.t("alert.pool.new", "Kiboto: {title}", {"title": title}, lang),
                     message=message,
                     level=item["level"],
                     event_type="storage",
                     dedup_key=pid,
-                    **_leads_to(item),
+                    **_what(item),
                 )
                 state[pid] = {"first": now, "last_sent": now, "level": item["level"], "title": title_en, "item": item}
                 sent["new"].append(pid)
@@ -544,7 +605,7 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
                     level="critical",
                     event_type="storage",
                     dedup_key=f"{pid}:reminder",
-                    **_leads_to(item),
+                    **_what(item),
                 )
                 prev.update(last_sent=now, level=item["level"])
                 sent["reminded"].append(pid)
@@ -561,6 +622,7 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
                 level="info",
                 event_type="storage",
                 dedup_key=f"{pid}:fixed",
+                **_what(gone.get("item") or {"id": pid}, "fixed"),
             )
             sent["fixed"].append(pid)
         if repr(sorted(state.items())) != before:

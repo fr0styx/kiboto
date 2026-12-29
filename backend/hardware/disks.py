@@ -242,12 +242,15 @@ def _note_unreachable(dev_name: str, out: str) -> None:
     Z_STATE.smart.set_reading(dev_name, prev_t, "warn")
     if dev_name not in _UNREACHABLE:
         _UNREACHABLE.add(dev_name)
+        # from the list as it is: nothing is looked for while a drive is being read
+        known = next((d.get("serial") for d in Z_STATE.cached_disk_list or [] if d.get("dev") == dev_name), "")
+        serial = {"serial": str(known).strip()} if known and "standby" not in str(known).lower() else {}
         add_event(
             "warning",
             "Drives",
             f"Drive {dev_name} doesn't answer: it couldn't be opened or didn't identify itself. "
             "Check its cable and power; it may be failing.",
-            event_text("drive_no_answer", dev=dev_name),
+            event_text("drive_no_answer", dev=dev_name, **serial),
         )
         logger.warning("[SMART] %s unreachable: %s", dev_name, out.strip()[:200])
 
@@ -2206,11 +2209,15 @@ def _record_smart_test_completion(
         raw_details=top_entry,
     )
 
+    failed = not passed and not is_aborted
+    # the entry and the alert say the same by the same keys: one card in the bell, not two
+    text = _smart_failed_text(dev_name, model, serial, test_type, lba_err) if failed else None
     add_event(
         level=level,
         title=title,
         message=summary,
         details={
+            **(text or {}),
             "type": "smart_test_result",
             "dev": dev_name,
             "test_type": test_type,
@@ -2222,25 +2229,30 @@ def _record_smart_test_completion(
         },
     )
 
-    if not passed and not is_aborted:
-        _alert_smart_failed(dev_name, model, serial, test_type, lba_err)
+    if failed:
+        _alert_smart_failed(dev_name, model, serial, test_type, lba_err, text)
 
 
-def _alert_smart_failed(dev_name: str, model: Any, serial: Any, test_type: str, lba_err: Any) -> None:
+def _smart_failed_text(dev_name: str, model: Any, serial: Any, test_type: str, lba_err: Any) -> dict[str, Any] | None:
+    if _ALERT_TEXT_HOOK is None:
+        return None
+    return _ALERT_TEXT_HOOK("smart_failed", dev=dev_name, model=model, serial=serial, test=test_type, lba=lba_err)
+
+
+def _alert_smart_failed(
+    dev_name: str, model: Any, serial: Any, test_type: str, lba_err: Any, text: dict[str, Any] | None
+) -> None:
     """A drive failed its self-test: the household is told, in its language (NUX-3)."""
     try:
-        text_payload = (
-            _ALERT_TEXT_HOOK("smart_failed", dev=dev_name, model=model, serial=serial, test=test_type, lba=lba_err)
-            if _ALERT_TEXT_HOOK is not None
-            else None
-        )
         send_notification(
             title=f"S.M.A.R.T. Hardware Failure: /dev/{dev_name}",
             message=f"{model} ({serial}) failed {test_type.title()} test at LBA {lba_err}. Data loss risk: Replace drive immediately.",
             level="critical",
             event_type="smart",
             dedup_key=f"smart_failure_{dev_name}",
-            text=text_payload,
+            text=text,
+            record=text is None,  # with its keys, the entry is written already
+            entry={"level": "error", "details": text} if text else None,
         )
     except Exception as notif_e:
         logger.warning(f"[SMART] Failed to dispatch notification: {notif_e}")

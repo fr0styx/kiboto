@@ -192,8 +192,9 @@ that unlock by themselves. Without it, a new system disk can't open the AI chats
 then opens only with that pool's own recovery key, shown when the pool was made.
 
 Locked out of the administrator account (a forgotten password, a lost phone for two-factor
-sign-in)? At the machine's console, over SSH as root (with a password or a key put on the image),
-or as `kibadmin` with a key:
+sign-in)? With a monitor and a keyboard, **2, I forgot the password** in [Help and repair](#help-and-repair)
+makes a one-time password. Or type it at the machine's console, over SSH as root (with a password or a key put
+on the image), or as `kibadmin` with a key:
 
     sudo kiboto reset-admin                 # the only administrator
     sudo kiboto reset-admin --user anna     # one of several
@@ -418,42 +419,56 @@ front panel that Kiboto draws on keep the screen they have.
 ### Help and repair
 
 **H** on the machine's own screen, or **Alt+F6** at any time, opens a small menu on the sixth console. It
-works when Kiboto does not run. Looking and restarting need no password, changing the network does.
+works when Kiboto does not run. Looking and restarting need no password, a new password for an administrator
+and changing the network do.
 
 - **1, The page does not open**, looks at four things: whether Kiboto and its root service run, whether the system
   disk has room and can be written, whether a cable is in and the router answers, and whether the
   firewall lets your own network in. Looking changes nothing. Then it says what is wrong and what you can
   do. When it is Kiboto itself, Enter starts it again: files, apps and virtual machines are left alone, a copy,
   backup or restore that runs at that moment is cut short.
-- **2, Put the network back to automatic**, is for a fixed address, a bond, a VLAN or a bridge that no longer
+- **2, I forgot the password**, gives an administrator a one-time password, with which they sign in and choose
+  their own. It asks for the password of root on this machine, or for another administrator's and the code of
+  their authenticator, if they have one (a recovery code is used up, as at a sign-in). Only then it lists the
+  administrators who are turned on, says what goes, and asks whether the phone or security key is lost too: a yes
+  also takes away the authenticator, its recovery codes and all passkeys of that one account; with a no they stay.
+  Nobody can take away their own second step here, or a password somebody saw would be enough to get in without
+  the phone; root and any other administrator can. An administrator who signs in with a security key only cannot
+  open this with their own password, as this screen cannot ask for the key. The one-time password is on the
+  screen once: it goes with Esc, on another console and after ten minutes. A password counts for one minute here,
+  and for one more after the right code. This is what `kiboto reset-admin` does, and the typed command stays.
+- **3, Put the network back to automatic**, is for a fixed address, a bond, a VLAN or a bridge that no longer
   fits, after a new router for example. It says what goes, asks for a password, and lets the router give the
   machine an address, which appears on the screen. If no router answers within 90 seconds, the settings from
   before come back; the machine does that by itself, also after a power cut. Virtual machines on a bridge
   have no network until the bridge is made again in Kiboto. What was set before stays in
   `/var/lib/kiboto-door/network-before.json`, which only root can read, so that a bond or a bridge can be made
   again; the next such change takes its place, and it goes when the menu puts the settings back.
-- **3, Restart the machine**, closes virtual machines and apps and starts everything again. While Kiboto
+- **4, Restart the machine**, closes virtual machines and apps and starts everything again. While Kiboto
   answers, it points to R on the first screen, where Kiboto also waits for a copy or a backup.
 
 The password is that of an administrator of Kiboto, or root's on this machine; one password allows one change.
 Kiboto's check of the administrators' passwords is one that root keeps, so it works while Kiboto is down. Tab
-shows what you type, and the page names the keyboard's layout. After five wrong passwords within 15 minutes
-it waits. What was typed is gone with Esc, after a minute without a key, and when you go to another console;
+shows what you type, and the page names the keyboard's layout. After five wrong passwords or codes within 15
+minutes it waits; a right one in between does not free the others. What was typed is gone with Esc, after a minute without a key, and when you go to another console;
 it is never written down. Each change, and each wrong password, is one line in the root service's log
 (`/var/lib/kiboto/door-audit.log`), a change with the name of whose password it was.
 
-Nothing is restarted, and the network not changed, while an update or Debian's packages are being installed. After an update that was cut
+Nothing is restarted, no password is made and the network not changed, while an update or Debian's packages are being installed. After an update that was cut
 off, Enter lets Kiboto finish it or go back to the version before. For a full disk
 it shows the lines to type after signing in as root. **Esc** goes back, **T** opens the
 login prompt. The menu closes after three minutes without a key, a result after ten. A photo of a result
-shows no names of people, folders or apps; it does show the machine's address at home and Kiboto's version.
+shows no names of people, folders or apps, except for the one-time password's own page; it does show the
+machine's address at home and Kiboto's version.
 
 The menu is the one part of the screen that runs as root, because it starts Kiboto's services again. It
 opens only from a key at the machine: it listens on no port, and on no socket another program could reach. Of
 root's rights it keeps the reading of files. A second process, which reads no keys, has the right to change the
 network: it lists the firewall's rules, checks the password and makes the change, nothing without the right
 password. The menu can write Kiboto's own network files, its records of the change and of wrong passwords, and
-the line in the log, and nothing else. If the version of
+the line in the log, and nothing else. For a one-time password the second process has systemd run Kiboto's own
+programs beside it: one that says which administrators are turned on and checks the code, and `kiboto
+reset-admin`. The menu itself sees neither the accounts nor anybody's second step. If the version of
 Kiboto in use cannot even start it, the version before is tried, and after that a page of text says what you can
 do. It comes and goes with the machine's own screen; going back to a version without it, or uninstalling
 Kiboto, gives the sixth console its login prompt back. To do without it,

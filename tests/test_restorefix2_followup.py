@@ -22,6 +22,7 @@ import pytest
 from backend import config, door, fsutil, machine_key, runtime
 from backend.services import backup_engine, box_restore, data_snapshot, host_door, ssh_admin, web_user
 from backend.services import offsite_backup as ob
+from tests.fd_names import fd_name
 
 WEB_UID, WEB_GID = 4321, 4322  # made-up numbers: the test never looks up a real user
 RECOVERY = "ABCD-EFGH-JKLM-NPQR-STUV-WXYZ"  # gitleaks:allow (a made-up recovery key)
@@ -33,13 +34,13 @@ def chowns(monkeypatch):
     """os.chown and os.fchown recorded, never run (the tests also pass as root, and as a user)."""
     seen = []
     monkeypatch.setattr(os, "chown", lambda path, uid, gid, **_kw: seen.append((str(path), uid, gid)))
-    monkeypatch.setattr(os, "fchown", lambda fd, uid, gid: seen.append((fd, uid, gid)))
+    monkeypatch.setattr(os, "fchown", lambda fd, uid, gid: seen.append((fd_name(fd), uid, gid)))
     return seen
 
 
 @pytest.fixture
 def web(monkeypatch, tmp_path):
-    data = tmp_path / "data"
+    data = tmp_path.resolve() / "data"
     data.mkdir()
     monkeypatch.setattr(config, "DATA_DIR", str(data))
     monkeypatch.setattr(web_user, "_web_uid", lambda: WEB_UID)

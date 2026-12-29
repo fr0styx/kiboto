@@ -14,6 +14,7 @@ import pytest
 from backend import door, fsutil
 from backend.services import backup_engine, host_door, web_user
 from backend.services import ransomware_guard as rg
+from tests.fd_names import fd_name
 
 WEB_UID, WEB_GID = 4321, 4322  # made-up numbers: the test never looks up a real user
 
@@ -28,7 +29,7 @@ def chowns(monkeypatch):
     """os.chown and os.fchown recorded, never run (the tests also pass as root, and as a user)."""
     seen = []
     monkeypatch.setattr(os, "chown", lambda path, uid, gid, **_kw: seen.append((os.path.basename(path), uid, gid)))
-    monkeypatch.setattr(os, "fchown", lambda fd, uid, gid: seen.append((fd, uid, gid)))
+    monkeypatch.setattr(os, "fchown", lambda fd, uid, gid: seen.append((os.path.basename(fd_name(fd)), uid, gid)))
     return seen
 
 
@@ -108,10 +109,35 @@ def test_a_file_that_cannot_be_handed_over_is_still_written(tmp_path, monkeypatc
     def refuse(*_a, **_kw):
         raise PermissionError("not root")
 
-    monkeypatch.setattr(os, "chown", refuse)
+    monkeypatch.setattr(os, "fchown", refuse)
     monkeypatch.setattr(fsutil, "NEW_FILE_OWNER", lambda path: (WEB_UID, WEB_GID))
     fsutil.atomic_write_json(str(tmp_path / "a.json"), {"a": 1})
     assert json.loads((tmp_path / "a.json").read_text()) == {"a": 1} and "stays its writer's" in caplog.text
+
+
+def test_a_link_put_in_the_new_files_place_changes_nobody_elses_file(tmp_path, monkeypatch):
+    """The data folder's owner may swap any name in it at any moment: the owner and the rights change on the open
+    file only."""
+    other = tmp_path / "other"
+    other.write_text("not Kiboto's")
+    before, given, by_name = other.stat().st_mode, [], []
+    monkeypatch.setattr(os, "chown", lambda p, *_a, **_kw: by_name.append(p))
+    monkeypatch.setattr(os, "fchown", lambda fd, *_a: given.append(os.fstat(fd).st_ino))
+    real_chmod = os.chmod
+    monkeypatch.setattr(os, "chmod", lambda p, *a, **kw: (by_name.append(p), real_chmod(p, *a, **kw)))
+
+    def owner(_path):
+        for new in (tmp_path / "data").glob(".tmp-*"):
+            new.unlink()
+            new.symlink_to(other)
+        return WEB_UID, WEB_GID
+
+    (tmp_path / "data").mkdir()
+    monkeypatch.setattr(fsutil, "NEW_FILE_OWNER", owner)
+    fsutil.atomic_write_text(str(tmp_path / "data" / "a.conf"), "x", mode=0o644)
+    fsutil.atomic_write_json(str(tmp_path / "data" / "b.json"), {})
+    assert by_name == [] and len(given) == 2 and other.lstat().st_ino not in given
+    assert other.stat().st_mode == before and other.read_text() == "not Kiboto's"
 
 
 # --- (c) a root-owned file in the data folder goes back to the web user at the door's start ----------

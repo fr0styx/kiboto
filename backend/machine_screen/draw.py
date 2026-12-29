@@ -282,9 +282,12 @@ def _address(p: Page, x: float, y: float, w: float, b: dict[str, Any]) -> float:
     while size > 22 and p.width(b["name"], size, 800) > room:
         size -= 2
     p.text(left, y + wide / 2 - 2, p.fit(b["name"], room, size, 800), size, INK, 800)
+    at = y + wide / 2 + 34
     if b["or"]:
-        at = p.text(left, y + wide / 2 + 34, "or ", 19, MUTED)
-        p.text(at, y + wide / 2 + 34, b["or"], 19, INK, 400, True)
+        p.text(p.text(left, at, "or ", 19, MUTED), at, b["or"], 19, INK, 400, True)
+        at += 30
+    if b["then"]:
+        p.text(left, at, p.fit(b["then"], room, 19), 19, MUTED)
     return y + wide + 20
 
 

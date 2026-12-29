@@ -13,6 +13,7 @@
  * notifcv-b: Files' own kinds under its row (Hide kinds), Backup's failures only (Change), the hour of
  * the daily summary, each of the person's devices with the Kiboto app (paused or getting pushes; a
  * kid's phone waits for an adult to add it), the kids' phones an adult adds, and Find a setting.
+ * notifui-2: Silenced for me, what the ••• of a card silenced, with Tell me again.
  * notifcv-c: each of Files' kinds has its own bell tick too (the bell leaves out what is unticked).
  */
 import { api } from '../../api.js';
@@ -24,6 +25,8 @@ import { makeDraggable, bringToFront } from '../dock.js';
 import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { ensureManagementDom } from '../../management-dom.js';
 import { APPS, icon, myChoices, saveChoices } from './center.js';
+import { centerContext as bell } from '../dock/notifications.js';
+import { maySilence, silencedCard } from './silence.js';
 import { deviceName } from '../push-card.js';
 import { wireTablists } from '../tab-a11y.js';
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
@@ -32,6 +35,7 @@ await loadTexts('notif');
 export const WIN_ID = 'notif-settings-window';
 const DOCK_ID = 'notif-settings';
 const HOUSE_PANE = 'mgmt-pane-notifications';
+const SILENCED_API = '/api/notifications/notifications/me/silenced';
 const PERSONAL = ['signins', 'calendar', 'files', 'kib'];
 const HOUSEHOLD = ['backup', 'drives', 'power', 'apps', 'cameras', 'other'];
 /** Files' own kinds, each a row under Files (the server's notif_prefs.SUBKINDS). */
@@ -249,12 +253,38 @@ export async function drawForMe(box) {
   box.innerHTML = html`<div class="ncs-grid">
     <section class="ncs-card ncs-g-table" aria-labelledby="ncs-table-h"><h3 id="ncs-table-h" class="ncs-h">${t('notifc.table_title', 'What reaches me where')}</h3>${tableHtml(choices)}</section>
     <div class="ncs-g-mid">${quietHtml(choices)}${oftenHtml(choices)}</div>
-    <div class="ncs-g-where">${whereHtml(choices, mine.route || {}, kid)}</div></div>`;
+    <div class="ncs-g-where">${whereHtml(choices, mine.route || {}, kid)}</div></div>
+    ${maySilence() ? html`<section class="ncs-card ncs-silenced" aria-labelledby="ncs-sil-h"></section>` : ''}`;
   /** @type {any} */ (box)._route = mine.route || {};
-  import('../push-card.js').then((m) => m.renderPushCard()).catch(() => {});
-  drawKids(box).catch(() => {});
+  /** @type {any} */ (box)._drawn = Promise.allSettled([
+    drawSilenced(box),
+    import('../push-card.js').then((m) => m.renderPushCard()),
+    drawKids(box),
+  ]);
   const win = box.closest('.ncs');
   if (win && findWords) findSetting(/** @type {HTMLElement} */ (win), findWords);
+}
+
+/** Silenced for me: what the ••• of a card silenced, with Tell me again. */
+export async function drawSilenced(box) {
+  const card = box.querySelector('.ncs-silenced');
+  if (!card) return;
+  card.innerHTML = silencedCard(undefined, bell);
+  const r = await api.get(SILENCED_API).catch(() => null);
+  card.innerHTML = silencedCard(r ? r.items || [] : null, bell);
+}
+
+/** Tell me again: a silence ends now. */
+async function tellAgain(group, box) {
+  try {
+    const r = await api.delete(`${SILENCED_API}/${group}`);
+    bell.setSilenced(r?.silenced);
+    bell.updateNotificationBadge();
+  } catch {
+    showToast(t('notifc.not_saved', 'That could not be saved. Try again.'), 'error');
+  }
+  await drawSilenced(box);
+  /** @type {HTMLElement | null} */ (box.querySelector('[data-ncs-again], #ncs-sil-h'))?.focus();
 }
 
 /** Find a setting: shows only the rows and cards of the open part whose words hold what was typed. */
@@ -482,6 +512,8 @@ function ensureWindow() {
     if (act === 'backup') return void changeBackup(meBox);
     const kid = /** @type {HTMLElement | null} */ (el.closest('[data-ncs-kid]'));
     if (kid) return void linkKid(kid, meBox);
+    const again = /** @type {HTMLElement | null} */ (el.closest('[data-ncs-again]'))?.dataset.ncsAgain;
+    if (again) return void tellAgain(again, meBox);
     if (act === 'quiet-on') {
       const on = el.closest('[data-ncs]')?.getAttribute('aria-checked') !== 'true';
       el.closest('[data-ncs]')?.setAttribute('aria-checked', on ? 'true' : 'false');
@@ -565,10 +597,22 @@ function watchBell() {
 
 /**
  * Opens the settings (or brings them forward).
- * @param {string} [view] 'me' or 'house'; the default is For me
+ * @param {string} [view] 'me', 'house' or 'silenced' (For me, at what is silenced); the default is For me
  */
 export async function openNotifSettings(view = '') {
   const win = ensureWindow();
+  const list = view === 'silenced' ? showSilenced(win) : null;
+  try {
+    await openAt(win, view);
+    await list?.show();
+  } finally {
+    list?.stop();
+  }
+  return win;
+}
+
+/** @param {HTMLElement} win @param {string} view */
+async function openAt(win, view) {
   const d = dm();
   if (d) {
     if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, '#i-bell', t('notifc.settings', 'Notification settings'));
@@ -585,7 +629,45 @@ export async function openNotifSettings(view = '') {
   } else {
     await showView(win, view);
   }
-  return win;
+}
+
+/** The next frame; a page in the background has none. */
+const nextFrame = () => new Promise((done) => (requestAnimationFrame(done), setTimeout(done, 100)));
+
+/**
+ * Brings what is silenced in sight, with the focus on its heading: at once, and again when the cards above it
+ * and its list are there. That takes a few frames: the window puts the focus on its own first button with the
+ * next one (window-focus.js), and a card not drawn yet counts with a guessed height (content-visibility).
+ * Not again once the person pressed something or scrolled: they went elsewhere.
+ * @param {HTMLElement} win
+ */
+function showSilenced(win) {
+  let left = false;
+  const leave = (/** @type {Event} */ ev) => {
+    left ||= !(/** @type {KeyboardEvent} */ (ev).repeat); // Enter held down on Change is not another key
+  };
+  const show = () => {
+    const card = win.querySelector('.ncs-silenced'); // asked for each time: the page may have been drawn again
+    if (left || !card) return;
+    card.scrollIntoView({ block: 'start' });
+    /** @type {HTMLElement | null} */ (card.querySelector('#ncs-sil-h'))?.focus({ preventScroll: true });
+  };
+  const own = ['pointerdown', 'keydown', 'wheel', 'touchmove']; // not `scroll`: showing the list does that too
+  for (const kind of own) document.addEventListener(kind, leave, { capture: true, passive: true });
+  const untilStill = async () => {
+    show();
+    await /** @type {any} */ (win.querySelector('#ncs-me'))?._drawn;
+    for (let same = 0, last = '', n = 0; same < 3 && n < 40; n++) {
+      await nextFrame();
+      show();
+      const body = win.querySelector('.ncs-body');
+      const now = `${body?.scrollTop} ${body?.scrollHeight} ${body?.clientHeight}`;
+      same = now === last ? same + 1 : 0;
+      last = now;
+    }
+  };
+  const stop = () => own.forEach((kind) => document.removeEventListener(kind, leave, true));
+  return { show: untilStill, stop };
 }
 
 setStateHooks(DOCK_ID, {

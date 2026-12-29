@@ -210,7 +210,7 @@ def test_the_pools_are_read_for_a_missing_drive_by_its_name(monkeypatch):
     drive_alerts.check_drive_list(now=0.0, send=send, drives=[_d("sda", "A1"), _d("sdb", "B2")])
     drive_alerts.check_drive_list(now=60.0, send=send, drives=[_d("sda", "A1")])
     drive_alerts.check_drive_list(now=160.0, send=send, drives=[_d("sda", "A1")])
-    assert sent[0]["text"]["params"] == {"dev": "sdb", "pool": "array"}
+    assert sent[0]["text"]["params"] == {"dev": "sdb", "pool": "array", "serial": "B2"}
 
     def unreadable(*_a, **_kw):
         raise OSError("zpool")

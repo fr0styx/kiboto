@@ -195,7 +195,10 @@ def alert_kind(row: dict[str, Any]) -> str:
 
 def _alert(kind: str, row: dict[str, Any]) -> None:
     from backend.services.notifications import send_notification
+    from backend.state import events_snapshot
 
+    # an entry of the event log is a card in the bell: this alert is about that one
+    entry = next((e for e in events_snapshot() if row.get("source") == "event" and e.get("id") == row.get("id")), None)
     who = str(row.get("person") or "")
     where = str(row.get("address") or "")
     what = str(row.get("text") or "")
@@ -212,6 +215,7 @@ def _alert(kind: str, row: dict[str, Any]) -> None:
         event_type="security",
         dedup_key=f"activity:{kind}:{who}:{where}",
         record=False,  # the entry is in the timeline already
+        entry=entry,
     )
 
 

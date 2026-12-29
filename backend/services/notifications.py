@@ -38,6 +38,7 @@ def close_notification_client() -> None:
 from backend import secret_box
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.services import silences
 
 COOLDOWN_S = 1800  # between two alerts of the same key, unless the settings say otherwise
 NOTIFICATIONS_FILE = os.path.join(DATA_DIR, "notifications.json")
@@ -508,6 +509,8 @@ def send_notification(
     record: bool = True,
     deliver: bool = True,
     url: str = "/",
+    entry: dict[str, Any] | None = None,
+    mark: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Dispatch a notification to all configured channels with rate limiting and deduplication.
@@ -519,6 +522,11 @@ def send_notification(
     caller that writes its own entry for the same thing turns `record` off. With `deliver` off,
     only the entry is written (a job whose own "notify" is off still shows in the log). `url` is
     where a tap on a phone's push leads (a page's own address, "/#/vms/why/<id>").
+
+    Who silenced the alert's card gets no push and no e-mail of it (silences.py); the shared channels
+    and everybody else do. A caller that wrote the entry itself, with another level or text than it
+    sends, names it in `entry` ({level, details}), so that both are the same alert; `mark` is for one
+    that has no entry at all.
     """
     if isinstance(title, dict):
         d = title
@@ -532,6 +540,7 @@ def send_notification(
         deliver = bool(d.get("deliver", True))
         camera = str(d.get("camera") or "")
         url = str(d.get("url") or "/")
+        entry = d.get("entry") if isinstance(d.get("entry"), dict) else None
     else:
         camera = ""
     cfg = load_notification_config()
@@ -540,6 +549,7 @@ def send_notification(
     if not deliver:
         return {"dispatched": False, "reason": "recorded only"}
     english = (str(title), str(message))
+    mark = mark or silences.mark_of(entry or _log_entry(*english, level, event_type, text))
     if text:
         title, message = in_household_language(str(title), str(message), text)
 
@@ -591,15 +601,15 @@ def send_notification(
             return {"dispatched": False, "reason": "queued"}  # already waiting for a retry
 
     if event_type == "camera":  # only to people who may see that camera (mkt-n): never the shared channels
-        sent = _route_to_people(cfg, *english, level, event_type, text=text, camera=camera)
+        sent = _route_to_people(cfg, *english, level, event_type, text=text, camera=camera, mark=mark)
         if push_on:
-            sent = sent + _push_camera(str(title), str(message), level, camera)
+            sent = sent + _push_camera(str(title), str(message), level, camera, mark)
         if dedup_key and sent:
             _alert_history[dedup_key] = {"last_sent": now, "last_level": level}
         return {"dispatched": bool(sent), "reason": "" if sent else "nobody", "channels": []}
 
     # Each person's own alerts (Batch 6), whether or not the shared channels are on (REL-6)
-    _route_to_people(cfg, *english, level, event_type, text=text)
+    _route_to_people(cfg, *english, level, event_type, text=text, mark=mark)
     if shared_off:
         return {"dispatched": False, "reason": "disabled"}
 
@@ -608,12 +618,12 @@ def send_notification(
         _queue_for_digest(str(title), str(message), level, event_type, now)
         return {"dispatched": False, "reason": "digest"}
 
-    res = _dispatch_shared(cfg, str(title), str(message), level, push_on, kind=event_type, url=url)
-    if res["dispatched"]:
+    res = _dispatch_shared(cfg, str(title), str(message), level, push_on, kind=event_type, url=url, mark=mark)
+    if res["dispatched"] or res.get("nobody"):  # sent, or there was nobody to send it to: no failure
         if dedup_key:
             _alert_history[dedup_key] = {"last_sent": now, "last_level": level}
     elif res["channels"]:
-        _enqueue(str(title), str(message), level, event_type, dedup_key, now)  # every channel failed
+        _enqueue(str(title), str(message), level, event_type, dedup_key, now, mark)  # every channel failed
         res["reason"] = "queued for retry"
     return res
 
@@ -653,13 +663,24 @@ def held_back(dedup_key: str, level: str, wait: float, now: float) -> bool:
     return bool(sent) and now - float(sent) < wait
 
 
+def _log_entry(title: str, message: str, level: str, event_type: str, text: dict[str, Any] | None) -> dict[str, Any]:
+    """An alert as the event log has it: {level, title, message, details}."""
+    from backend import event_store
+
+    details: dict[str, Any] = {**(text or {}), "alert": event_type}
+    kind = event_store.kind_of(details)
+    if not event_store.link_of(kind) and _TYPE_LINKS.get(event_type):
+        details["link"] = _TYPE_LINKS[event_type]
+    shown = "success" if kind.endswith("_ok") else _LOG_LEVELS.get(level, level)
+    return {"level": shown, "title": title, "message": message, "details": details}
+
+
 def _record_in_log(
     title: str, message: str, level: str, event_type: str, dedup_key: str, text: dict[str, Any] | None, cfg: dict
 ) -> bool:
     """The alert as an entry in the event log: twelve kinds of alert (a failed backup, a degraded
     pool, a stopped sync) reached a phone and left no trace on the NAS. An alert that is raised
     again within its cooldown is not written again, as it is not sent again."""
-    from backend import event_store
     from backend.state import add_event
 
     now = time.time()
@@ -670,33 +691,41 @@ def _record_in_log(
         if len(_logged) > 500:
             _logged.clear()
         _logged[dedup_key] = {"at": now, "urgent": urgent}
-    details: dict[str, Any] = {**(text or {}), "alert": event_type}
-    kind = event_store.kind_of(details)
-    if not event_store.link_of(kind) and _TYPE_LINKS.get(event_type):
-        details["link"] = _TYPE_LINKS[event_type]
-    shown = "success" if kind.endswith("_ok") else _LOG_LEVELS.get(level, level)
-    add_event(shown, title, message, details)
+    e = _log_entry(title, message, level, event_type, text)
+    add_event(e["level"], title, message, e["details"])
     return True
 
 
 def _dispatch_shared(
-    cfg: dict[str, Any], title: str, message: str, level: str, push_on: bool, kind: str = "", url: str = "/"
+    cfg: dict[str, Any],
+    title: str,
+    message: str,
+    level: str,
+    push_on: bool,
+    kind: str = "",
+    url: str = "/",
+    mark: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Phones, Unraid, ntfy, webhooks and Apprise: {dispatched, channels}. `kind` lets each person's
-    own choices (notif_prefs) decide whose phone gets the push; `url` is where a tap on it leads."""
+    """Phones, Unraid, ntfy, webhooks and Apprise: {dispatched, channels}, and `nobody` when the phones
+    were the only way and none of their people is told (their choices, a silence). `kind` lets each person's
+    own choices (notif_prefs) decide whose phone gets the push, and `mark` what they silenced
+    (silences.py); `url` is where a tap on it leads."""
     results: dict[str, bool] = {}
+    nobody = False
 
     if push_on:
         try:
             from backend.services import web_push
 
-            sent = web_push.notify(str(title), str(message), level=level, url=url, kind=kind)
-            results["push"] = any(200 <= s < 300 for s in sent.values())
+            sent = web_push.notify(str(title), str(message), level=level, url=url, kind=kind, mark=mark)
+            nobody = not sent
+            if sent:
+                results["push"] = any(200 <= s < 300 for s in sent.values())
         except Exception:
             logger.warning("[Notify] Push dispatch failed", exc_info=True)
             results["push"] = False
     if not cfg.get("enabled", False):
-        return {"dispatched": any(results.values()), "channels": results}
+        return {"dispatched": any(results.values()), "channels": results, "nobody": nobody}
 
     # 1. Unraid native notification: the local notify script, or the Unraid API when
     #    Kiboto runs elsewhere (the Unraid API link, D5)
@@ -728,7 +757,7 @@ def _dispatch_shared(
     if has_apprise_channels:
         results["apprise"] = _dispatch_apprise(cfg, title, message, level)
 
-    return {"dispatched": any(results.values()), "channels": results}
+    return {"dispatched": any(results.values()), "channels": results, "nobody": nobody and not results}
 
 
 def test_notification(custom_cfg: dict[str, Any] | None = None, lang: str = "") -> dict[str, Any]:
@@ -876,7 +905,9 @@ def _queued(dedup_key: str) -> bool:
 
 
 @json_locked(lambda *a, **k: OUTBOX_FILE)
-def _enqueue(title: str, message: str, level: str, event_type: str, dedup_key: str, now: float) -> None:
+def _enqueue(
+    title: str, message: str, level: str, event_type: str, dedup_key: str, now: float, mark: Any = None
+) -> None:
     items = _outbox()
     items.append(
         {
@@ -888,6 +919,7 @@ def _enqueue(title: str, message: str, level: str, event_type: str, dedup_key: s
             "attempts": 1,
             "first_at": now,
             "next_try": now + RETRY_DELAYS[0],
+            "mark": {**mark, "reported": now} if mark else None,
         }
     )
     atomic_write_json(OUTBOX_FILE, {"items": items[-OUTBOX_MAX:]})
@@ -917,9 +949,15 @@ def retry_outbox(now: float | None = None) -> dict[str, list[str]]:
             keep.append(item)
             continue
         res = _dispatch_shared(
-            cfg, item["title"], item["message"], item.get("level", "normal"), push_on, kind=item.get("event_type") or ""
+            cfg,
+            item["title"],
+            item["message"],
+            item.get("level", "normal"),
+            push_on,
+            kind=item.get("event_type") or "",
+            mark=item.get("mark"),
         )
-        if res["dispatched"]:
+        if res["dispatched"] or res.get("nobody"):  # sent, or whoever it was for silenced it since
             if item.get("dedup_key"):
                 _alert_history[item["dedup_key"]] = {"last_sent": now, "last_level": item.get("level")}
             out["sent"].append(item["title"])
@@ -1174,11 +1212,13 @@ def _route_to_people(
     event_type: str,
     text: dict[str, Any] | None = None,
     camera: str | None = None,
+    mark: dict[str, Any] | None = None,
 ) -> list[str]:
     """Sends an alert to everyone who asked for this kind, at this level or above, each in their own
     language when the alert has its text keys (OS10-UI-8); title and message are the English. Who
     saved choices in the Notification Center gets it as those say (notif_prefs.ways): their Phone
-    and E-mail ticks, and what their quiet time or daily summary holds waits for them."""
+    and E-mail ticks, and what their quiet time or daily summary holds waits for them. Who silenced what it is about
+    (`mark`, silences.py) gets nothing."""
     from backend.services import notif_prefs
 
     sent = []
@@ -1196,13 +1236,13 @@ def _route_to_people(
             ways = {"ntfy": (r.get("ntfy_topic") or "", "send"), "email": (r.get("email") or "", "send")}
         elif not any(to and what != "drop" for to, what in ways.values()):
             continue
-        if not may_receive(username, event_type):
+        if not may_receive(username, event_type) or silences.quiet_for(username, mark):
             continue
         if camera is not None and not _may_see_camera(username, camera):
             continue
         title, message = in_language(*english, text, person_language(username)) if text else english
         try:
-            _send_ways(cfg, username, ways, title, message, level)
+            _send_ways(cfg, username, ways, title, message, level, mark)
             sent.append(username)
         except Exception:
             logger.warning(f"[Notify] personal alert for {username} failed", exc_info=True)
@@ -1220,7 +1260,7 @@ def _may_see_camera(username: str, camera: str) -> bool:
         return False
 
 
-def _push_camera(title: str, message: str, level: str, camera: str) -> list[str]:
+def _push_camera(title: str, message: str, level: str, camera: str, mark: dict[str, Any] | None = None) -> list[str]:
     """A camera's alert on the phones of people who may see that camera: administrators unless they
     chose otherwise, and the others who ticked Cameras in their Notification Center (their choices,
     quiet time and summary as for every push)."""
@@ -1237,7 +1277,7 @@ def _push_camera(title: str, message: str, level: str, camera: str) -> list[str]
     if not who:
         return []
     try:
-        got = web_push.notify(title, message, level=level, users=who, kind="camera", url="/#/cameras")
+        got = web_push.notify(title, message, level=level, users=who, kind="camera", url="/#/cameras", mark=mark)
     except (OSError, ValueError, RuntimeError, sqlite3.Error):
         logger.warning("[Notify] camera push failed", exc_info=True)
         return []
@@ -1285,7 +1325,8 @@ def tell_about_me(
     through their upload link): a push to their phones by their Phone tick, and their own ntfy topic
     and e-mail by their choices. Without saved choices the e-mail goes only when the news always
     went by e-mail (`mail_without_choices`, notify_person). True when something went out.
-    notifcv-d: it is written into their own bell too, by their In the bell tick (my_news)."""
+    notifcv-d: it is written into their own bell too, by their In the bell tick (my_news); what they silenced
+    (silences.py) is only written there, as read."""
     from backend.services import my_news, notif_prefs, web_push
 
     if not username:
@@ -1294,10 +1335,13 @@ def tell_about_me(
         my_news.add(username, kind, title, message, text)
     except (OSError, ValueError, sqlite3.Error):  # the push and the e-mail still go
         logger.warning("[Notify] the bell line for %s was not written", username, exc_info=True)
+    mark = my_news.mark_of(kind, title, message, text)
+    if silences.quiet_for(username, mark):
+        return False
     words = in_language(title, message, text, person_language(username)) if text else (title, message)
     sent = False
     try:
-        res = web_push.notify(words[0], words[1], level=level, url=url, users=[username], kind=kind)
+        res = web_push.notify(words[0], words[1], level=level, url=url, users=[username], kind=kind, mark=mark)
         sent = any(200 <= s < 300 for s in res.values())
     except (OSError, ValueError, RuntimeError, KeyError, TypeError):  # the e-mail still goes
         logger.warning("[Notify] the push to %s failed", username, exc_info=True)
@@ -1305,7 +1349,7 @@ def tell_about_me(
     if ways is None:
         return (notify_person(username, title, message, level, text=text) or sent) if mail_without_choices else sent
     try:
-        _send_ways(load_notification_config(), username, ways, words[0], words[1], level)
+        _send_ways(load_notification_config(), username, ways, words[0], words[1], level, mark)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError):
         logger.warning("[Notify] news for %s failed", username, exc_info=True)
         return sent
@@ -1321,7 +1365,15 @@ def _account_email(username: str) -> str:
         return ""
 
 
-def _send_ways(cfg: dict[str, Any], username: str, ways: dict[str, Any], title: str, message: str, level: str) -> None:
+def _send_ways(
+    cfg: dict[str, Any],
+    username: str,
+    ways: dict[str, Any],
+    title: str,
+    message: str,
+    level: str,
+    mark: dict[str, Any] | None = None,
+) -> None:
     """A person's own ntfy topic and e-mail: sent now, or kept for when their quiet time ends."""
     from backend.services import notif_prefs
 
@@ -1329,7 +1381,8 @@ def _send_ways(cfg: dict[str, Any], username: str, ways: dict[str, Any], title: 
         if not to or what == "drop" or (via == "email" and not cfg.get("smtp_host")):
             continue
         if what != "send":  # "hold": what is about now, and when it may go
-            notif_prefs.hold(username, {"title": title, "body": message, "level": level, "via": via, "to": to, **what})
+            item = {"title": title, "body": message, "level": level, "via": via, "to": to, "mark": mark}
+            notif_prefs.hold(username, {**item, **what})
         elif via == "ntfy":
             _dispatch_ntfy({**cfg, "ntfy_topic": to}, title, message, level)
         else:

@@ -173,8 +173,12 @@ def tell_person(username: str, device: str, ip: str) -> None:
     def _send() -> None:
         try:
             from backend import i18n
-            from backend.services import web_push
+            from backend.services import silences, web_push
             from backend.services.notifications import person_language
+
+            mark = silences.signin_mark(silences.NEW_DEVICE)
+            if silences.quiet_for(username, mark):
+                return
 
             lang = person_language(username)
             params = {"device": device, "ip": ip or "?"}
