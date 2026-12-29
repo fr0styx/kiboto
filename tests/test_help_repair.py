@@ -595,6 +595,8 @@ def test_what_going_back_does_with_people_and_passwords(monkeypatch, tmp_path):
         (rel / "backend/services/data_snapshot.py").write_text(text)
         (rel / "backend/services/native_update.py").write_text('"back-latest"')
     (prefix / "current").symlink_to(prefix / "releases/2.2.0-new")
+    monkeypatch.setattr(checks, "COMMAND", str(tmp_path / "kiboto"))
+    (tmp_path / "kiboto").write_text(f"{prefix}/previous")
     f = facts()
     checks.look_at_way_back(f)
     assert f.back == "" and help_pages.way_back(f) == []  # nothing to go back to
@@ -775,7 +777,23 @@ def version_pages():
     out |= {
         "version, not begun": help_pages.version_not_begun(facts(back="all")),
         "version, not begun, an old command": help_pages.version_not_begun(facts(back="all", typed=LONG_LINE)),
+        "version, not begun, no command": help_pages.version_not_begun(facts(back="all", typed="")),
+        "version, not begun, folders": help_pages.version_not_begun(facts(back="all", typed=LONG_LINE, unlisted=True)),
         "version, no answer": help_pages.version_no_answer(facts(version="2.2.0", before_version="2.1.6")),
+        "version, no answer, no command": help_pages.version_no_answer(
+            facts(version="2.2.0", before_version="2.1.6", typed="")
+        ),
+        "version, no answer, no menu there": help_pages.version_no_answer(
+            facts(
+                version="2.10.16",
+                before_version="2.10.14 (7a8b9c0)",
+                back="all",
+                typed=LONG_LINE,
+                unlisted=True,
+                before_helps=False,
+            )
+        ),
+        "version, none known": help_pages.another_version(facts(before_version="2.1.6"), NOW, "", False),
         "version, no answer, an old command": help_pages.version_no_answer(
             facts(version="2.10.16", before_version="2.10.14", back="all", typed=LONG_LINE)
         ),
@@ -1339,9 +1357,15 @@ def script(tmp_path):
     tools.mkdir()
     (opt / "releases").mkdir(parents=True)
     with open(os.path.join(PACKAGING, "kiboto-help.sh"), encoding="utf-8") as f:
-        text = f.read().replace("P=/opt/kiboto", f"P={opt}").replace("/sys/class/tty/tty0/active", f"{tmp_path}/front")
+        text = (
+            f.read()
+            .replace("P=/opt/kiboto\n", f"P={opt}\nC={tmp_path}/kiboto\n", 1)
+            .replace("\nC=/usr/local/sbin/kiboto", "")
+            .replace("/sys/class/tty/tty0/active", f"{tmp_path}/front")
+        )
     (tmp_path / "help.sh").write_text(text)
     (tmp_path / "front").write_text("tty6\n")
+    (tmp_path / "kiboto").write_text("prev=$(cat /opt/kiboto/previous)")
     for name in ("systemd-run", "busctl"):
         (tools / name).write_text(f'#!/bin/sh\necho "{name} $*" >> {tmp_path}/did\n')
         (tools / name).chmod(0o755)
@@ -1372,7 +1396,7 @@ def script(tmp_path):
         did = tmp_path / "did"
         return done.returncode, done.stdout + (did.read_text() if did.exists() else "")
 
-    run.release, run.opt = release, opt
+    run.release, run.opt, run.command = release, opt, tmp_path / "kiboto"
     return run
 
 
@@ -1388,10 +1412,28 @@ def test_the_version_in_use_then_the_one_before_then_words(script):
     (before / "venv/bin/python").unlink()
     code, said = script()
     assert code == 0 and "Ctrl+Alt+Del" in said and "kiboto revert" in said and "sign in as root" in said
-    assert "passwords" not in said  # what they are after it depends on the version: not promised
+    assert "with some versions people and passwords, go back to that day" in said
     (script.opt / "previous").unlink()
     assert "kiboto revert" not in script()[1]
     assert said.isascii() and max(map(len, said.splitlines())) <= 80
+
+
+def test_the_last_words_give_a_line_that_works_there(script):
+    """The installed command is as old as the machine's first version: missing, or not one that goes back."""
+    now = script.release("2.2.0-b", 1)
+    (script.opt / "current").symlink_to(now)
+    (script.opt / "previous").write_text(f"{script.opt}/releases/2.1.9-a\n")
+    long = f"sh {script.opt}/current/packaging/kiboto-cli.sh revert"
+    assert "         kiboto revert\n" in script()[1]
+    (now / "packaging").mkdir()
+    (now / "packaging/kiboto-cli.sh").write_text("revert")
+    for old in ("back-latest", None):
+        script.command.write_text(old) if old else script.command.unlink()
+        said = script()[1]
+        assert f"         {long}\n" in said and "\n         kiboto revert" not in said
+    (now / "packaging/kiboto-cli.sh").write_text("reset-admin")
+    said = script()[1]
+    assert "revert" not in said and "Go back" not in said and "Ctrl+Alt+Del" in said
 
 
 def test_a_version_without_it_gives_the_login_prompt_back(script):

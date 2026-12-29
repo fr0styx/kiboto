@@ -330,13 +330,15 @@ recovery record or force a restart. If power fails during a restore, the web ser
 waits at boot while the recovery helper puts the release and its settings back together.
 Older releases may lack this safeguard.
 
-If the page does not come back after an update, use the machine's console (its own screen, or SSH
-as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and
-`sudo kiboto revert` goes back to the version before the last update, with its settings as they were then and today's
-people and passwords. (The version before does this work itself, and 2.1.6 and older put the people and passwords of that
-day back too.) It says which version it goes to. From the next version on it also asks for a typed
-`yes` before one older than the lowest version Kiboto installs without a password: such a version may have security
-faults that were fixed since. (2.1.6 and older do not ask.)
+If the page does not come back after an update, use the machine's console (its own screen, or SSH as root or
+`kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and `sudo kiboto revert` goes back
+to the version before the last update, with its settings as they were then and today's people and passwords. (The
+version before does this work itself. 2.1.6 and older put the people and passwords of that day back too, and that
+day's lists of encrypted folders and of virtual machines: a folder encrypted since then can't be opened any more, a
+machine made since then is off the list, and one moved since then looks for its disk at the old place.) It says which
+version it goes to. From the next version on it also asks for a typed `yes` before one older than the lowest version
+Kiboto installs without a password: such a version may have security faults that were fixed since. (2.1.6 and older do
+not ask.)
 The command in `/usr/local/sbin` is the one the machine was first installed with. On a machine first installed with 2.1.3
 or older it is missing, or cannot go back when the version in use is broken: type
 `sudo sh /opt/kiboto/current/packaging/kiboto-cli.sh revert` there.
@@ -459,10 +461,11 @@ changing the network and going back a version do.
   answers, it points to R on the first screen, where Kiboto also waits for a copy or a backup.
 - **5, Go back to the version before**, is there when the version from before the last update is still kept,
   and names it and the day of its settings. The page says first what is lost: settings, shared folders,
-  virtual machines, calendar, contacts, photo albums and chats with Kib are as they were that day, and nothing
-  brings back what was added since. Files, photos, people and passwords stay. Apps and virtual machines run
-  on; a virtual machine made since that day runs on too, but Kiboto does not list it any more (its disk stays
-  on the pool). The page also says when that version is older than the lowest one Kiboto installs without a
+  calendar, contacts, photo albums and chats with Kib are as they were that day, and nothing brings back what
+  was added since. Files, photos, people and passwords stay. Apps and virtual machines run on. Virtual
+  machines have the settings of that day and keep today's disks. One made since then stays on the list, one
+  whose memory is saved in its disk stays as it is today, and one deleted since then is on the list again,
+  switched off. The page also says when that version is older than the lowest one Kiboto installs without a
   password, and when it is from before encrypted shared folders (2.1.5 and older): it can't open them, and
   they open again after the next update. With 2.1.2 and older the tokens of apps and phones go: those have to
   sign in again. It asks for a password and then goes back to the version it named, or to none; it shows how

@@ -70,7 +70,8 @@ def machine(tmp_path, monkeypatch):
     m = Machine(tmp_path)
     monkeypatch.setattr(checks, "PREFIX", str(m.prefix))
     monkeypatch.setattr(checks, "DATA", str(m.data))
-    m.busy = False
+    monkeypatch.setattr(checks, "COMMAND", str(tmp_path / "kiboto"))
+    m.busy, m.command = False, tmp_path / "kiboto"
     monkeypatch.setattr(package_work, "update_at_work", lambda _p="": m.busy)
     return m
 
@@ -216,7 +217,7 @@ def test_a_damaged_file_does_not_hide_the_way_back(machine, odd):
 def test_nothing_of_an_earlier_look_is_left(machine, monkeypatch):
     """The disk does not answer: no version is offered, with nothing said about it."""
     f = machine.look()
-    f.old = f.sealed = f.cut = True
+    f.old = f.sealed = f.cut = f.unlisted = True
     f.typed = "x"
 
     class Silent:
@@ -389,19 +390,21 @@ def test_what_is_lost_comes_first(back):
     for what in (
         "Settings",
         "shared folders",
-        "virtual machines",
+        "virtual machines’ settings",
         "calendar",
         "contacts",
         "photo albums",
         "chats with Kib",
     ):
         assert what in first["words"]
-    assert "All files and photos, people and passwords." in said(back) and "does not have this menu" not in said(back)
+    assert "All files and photos, people, passwords and new virtual machines." in said(
+        back
+    ) and "does not have this menu" not in said(back)
     back.kept |= {"back": "all", "before_helps": False}
     back.press(main.ESC, b"5")
     blocks = back.shown[-1]["blocks"]
     assert [b.get("kind") for b in blocks] == ["warn", None, None] and blocks[0] == first  # this version's code does it
-    assert "people and passwords. Apps" in said(back) and "2.1.6 does not have this menu" in said(back)
+    assert "passwords and new virtual machines. Apps" in said(back) and "2.1.6 does not have this menu" in said(back)
 
 
 def test_it_goes_back_and_the_menu_with_it(at_it):
@@ -486,6 +489,81 @@ def test_leaving_leaves_it_at_work(at_it):
     assert at_it.menu.ended and at_it.went == [main.FIRST] and "back" not in at_it.asked
 
 
+@pytest.mark.parametrize(("name", "key"), [("encrypted_shares", "shares"), ("encrypted_shares_zfs", "folders")])
+def test_the_typed_line_and_folders_encrypted_since(machine, name, key):
+    """An older version puts that day's list back. A command that knows of it asks before it does."""
+    machine.command.write_text(f"{machine.prefix}/previous")
+    record, then = machine.data / f"{name}.json", machine.data / "backups/pre-update/20261214T090000" / f"{name}.json"
+    record.write_text(json.dumps({key: {"private": {"id": "a1"}}}))
+    assert not machine.look().unlisted  # that day had no list: today's stays
+    then.write_text(json.dumps({key: {}}))
+    old = machine.prefix / "releases" / OLD / "backend/services/data_snapshot.py"
+    for keeps, back, words in (
+        ("", "all", "puts back that day’s people, passwords and list of encrypted folders: one encrypted since"),
+        ("signin_carry", "keeps", "puts back that day’s list of encrypted folders: one encrypted since"),
+        ("signin_carry records_carry", "keeps", ""),
+    ):
+        old.write_text(keeps)
+        f = machine.look()
+        assert (f.back, f.unlisted) == (back, bool(words))
+        for page in (help_pages.version_not_begun(f), help_pages.version_no_answer(f)):
+            assert words in str(page) and ("can’t be opened any more" in str(page)) == bool(words)
+    old.write_text("")
+    machine.command.write_text(f"{machine.prefix}/previous records_carry")
+    assert (machine.look().back, machine.look().unlisted) == ("keeps", False)
+    machine.command.unlink()  # then it is the command of the version in use
+    own = machine.prefix / "releases" / NEW / "packaging/kiboto-cli.sh"
+    own.parent.mkdir()
+    for text, unlisted in (("revert", True), ("revert records_carry", False)):
+        own.write_text(text)
+        assert machine.look().unlisted == unlisted
+    own.write_text("revert")
+    record.write_text(json.dumps({key: {}}))
+    assert not machine.look().unlisted  # nothing is encrypted
+
+
+def test_no_line_where_none_works():
+    for page in (help_pages.version_not_begun, help_pages.version_no_answer):
+        said = page(facts(version="2.2.0", before_version="2.1.6", back="all", typed="", unlisted=True))
+        assert "restart the machine and try once more." in str(said) and not said["blocks"][-1]["typed"]
+        assert (
+            "sign in" not in str(said)
+            and "type " not in str(said)
+            and "Write" not in str(said)
+            and "Alt+F6" not in str(said)
+        )
+        assert ["T", "Command line"] not in said["foot"].get("left", [])
+
+
+def test_a_version_that_takes_this_menu_away():
+    one = facts(version="2.2.0", before_version="2.1.6", before_helps=False)
+    said = str(help_pages.version_no_answer(one))
+    assert "If this menu closes by itself, Kiboto 2.1.6 is taking over. If it still says 2.2.0 beside" in said
+    assert "then says" not in said
+    one.before_version = "2.2.0 (0a1b2c3)"
+    assert "If nothing has changed in a few minutes" in str(help_pages.version_no_answer(one))
+
+
+def test_many_newer_empty_folders_do_not_hide_the_way_back(machine):
+    for n in range(200):
+        (machine.data / f"backups/pre-update/20261228T{n:06}").mkdir()
+    assert machine.look().before == OLD
+
+
+def test_the_link_to_the_version_in_use_is_gone(machine, back):
+    for broken in (None, machine.prefix / "releases/none"):
+        (machine.prefix / "current").unlink(missing_ok=True)
+        if broken:
+            (machine.prefix / "current").symlink_to(broken)
+        assert checks.switch()["current"] == ""
+    back.press(b"5", b"\r")
+    back.type_("x\r")
+    assert back.finish(current="") == "Going back did not work"
+    assert "It is not known which version" in said(back) and "Restart the machine with 4" in said(back)
+    back.press(main.ESC)
+    assert not back.menu.ended
+
+
 def test_how_a_person_sees_whether_it_happened():
     """By the version beside the date, unless both builds have the same one there."""
     one = facts(version="2.2.0", before_version="2.1.6")
@@ -493,6 +571,13 @@ def test_how_a_person_sees_whether_it_happened():
     for same in (facts(version="2.2.0", before_version="2.2.0 (0a1b2c3)"), facts(version="", before_version="2.1.6")):
         said = str(help_pages.version_no_answer(same))
         assert "If nothing has changed by then" in said and "beside the date" not in said
+
+
+def test_the_line_is_to_be_written_down_where_it_goes_away():
+    another = str(help_pages.another_version(facts(before_version="2.1.6"), 0, "2.0.4", False, "a line"))
+    assert "write this line down: it is not shown again" in another
+    assert "Write the line below down." in str(help_pages.version_no_answer(facts(before_version="2.1.6")))
+    assert "down" not in str(help_pages.another_version(facts(before_version="2.1.6"), 0, "2.0.4", False))
 
 
 def test_a_right_password_takes_its_time_here(back):

@@ -28,7 +28,7 @@ from backend.machine_screen.help_pages import Facts
 from backend.services import package_work, release_floor
 
 PREFIX = "/opt/kiboto"
-COMMAND = "/usr/local/sbin/kiboto"
+COMMAND, CLI = "/usr/local/sbin/kiboto", "packaging/kiboto-cli.sh"
 FIRST_WITH_ENCRYPTED = (2, 1, 6)  # records_carry.FIRST_WITH_ENCRYPTED
 UNFINISHED = ".not-switched-to"  # native_update.UNFINISHED: a version folder never switched to
 DATA = "/var/lib/kiboto"
@@ -515,7 +515,7 @@ def look_at_way_back(f: Facts) -> None:
     f.cut = os.path.lexists(f"{PREFIX}/{package_work.SWITCHING}") and not package_work.update_at_work(PREFIX)
     f.current = os.path.basename(current)
     try:
-        copies = [os.path.join(kept, n) for n in sorted(os.listdir(kept), reverse=True)[:20]]
+        copies = [os.path.join(kept, n) for n in sorted(os.listdir(kept), reverse=True)[:1000]]
     except OSError:
         copies = []
     for copy in copies:
@@ -546,13 +546,18 @@ def look_at_way_back(f: Facts) -> None:
         or not os.access(f"{code}/venv/bin/python", os.X_OK)
     ):
         code = current
-    f.back = "keeps" if "signin_carry" in small(f"{code}/backend/services/data_snapshot.py") else "all"
+    # a command that knows records_carry says itself what the version before would lose, before it begins
+    asks = "records_carry" in small(COMMAND if f.typed == "kiboto revert" else f"{current}/{CLI}")
+    does = small(f"{code}/backend/services/data_snapshot.py")
+    f.back = "keeps" if asks or "signin_carry" in does else "all"
+    f.unlisted = not asks and "records_carry" not in does and _encrypted(copy)
 
 
-def _encrypted() -> bool:
-    """Whether a shared folder is encrypted. The record stays today's (records_carry.KEEP)."""
+def _encrypted(copy: str = "") -> bool:
+    """Whether a shared folder is encrypted, and, with that day's `copy`, whether that has such a list too: only then
+    does an older version put one back. Else the list stays today's (records_carry.KEEP)."""
     records = (("encrypted_shares.json", "shares"), ("encrypted_shares_zfs.json", "folders"))
-    return any(noted(f"{DATA}/{name}").get(key) for name, key in records)
+    return any(noted(f"{DATA}/{n}").get(key) and (not copy or os.path.lexists(f"{copy}/{n}")) for n, key in records)
 
 
 def has_menu(release: str) -> bool:
@@ -564,8 +569,7 @@ def typed_line(release: str) -> str:
     version: it may be missing, not know `revert`, or leave it to the version in use alone. "" where none does it."""
     if f"{PREFIX}/previous" in small(COMMAND):
         return "kiboto revert"
-    ours = "packaging/kiboto-cli.sh"
-    return f"sh {PREFIX}/current/{ours} revert" if "revert" in small(f"{PREFIX}/releases/{release}/{ours}") else ""
+    return f"sh {PREFIX}/current/{CLI} revert" if "revert" in small(f"{PREFIX}/releases/{release}/{CLI}") else ""
 
 
 def version_of(release: str) -> str:
@@ -589,6 +593,7 @@ def switch() -> dict[str, Any]:
     version. The recorded result is the web process's to write: it only ever adds a warning."""
     busy = package_work.update_at_work(PREFIX)  # first: the record goes before the lock
     path = f"{PREFIX}/{package_work.SWITCHING}"
-    marked, current = os.path.lexists(path), os.path.basename(os.path.realpath(f"{PREFIX}/current"))
+    marked, of = os.path.lexists(path), os.path.realpath(f"{PREFIX}/current")
+    current = os.path.basename(of) if os.path.isdir(of) else ""  # the link is gone, or leads nowhere
     said = f"{noted(path).get('sign_ins') or ''} {noted(f'{DATA}/update_result.json').get('reason') or ''}"
     return {"busy": busy, "marked": marked, "current": current, "people": SIGN_INS_SAID in said}

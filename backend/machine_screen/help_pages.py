@@ -60,6 +60,7 @@ class Facts:
     # there is a version to go back to; the typed line "keeps" today's people and passwords, or takes "all" back
     back: str = ""
     typed: str = "kiboto revert"  # that line (help_checks.typed_line)
+    unlisted: bool = False  # it puts that day's list of encrypted folders back too
     before: str = ""  # to this release (its folder's name), and how it is said: 2.1.6
     before_version: str = ""
     before_day: str = "that day"  # whose settings come back
@@ -902,7 +903,7 @@ def too_late() -> Page:
 # --- back to the version before -------------------------------------------------------------------
 def ask_version(f: Facts) -> Page:
     """What goes comes first: that cannot be undone from here, nor in Kiboto."""
-    lost = "Settings, shared folders, virtual machines, calendar, contacts, photo albums and chats with Kib are as they were that day."
+    lost = "Settings, shared folders, virtual machines’ settings, calendar, contacts, photo albums and chats with Kib are as they were that day."
     blocks = [row("warn", f"What was added since {f.before_day} is gone", lost)]
     if f.old or f.sealed:  # one warning: of a third one a small screen shows the name alone (draw._tight)
         faults = "may have security faults that were fixed since"
@@ -910,11 +911,10 @@ def ask_version(f: Facts) -> Page:
         said = f"It {', and '.join([locked] * f.sealed + [faults] * f.old)}."
         blocks.append(row("warn", f"Kiboto {f.before_version} is an old version", said))
     goes = "" if f.before_helps else f" Kiboto {f.before_version} does not have this menu."
-    # a virtual machine made since runs on too, but Kiboto does not list it any more
     blocks += [
         card(
             "Stays as it is today",
-            "All files and photos, people and passwords. Apps and virtual machines that run now keep running.",
+            "All files and photos, people, passwords and new virtual machines. Apps and virtual machines that run now keep running.",
         ),
         card(
             "Meanwhile",
@@ -994,24 +994,30 @@ def not_gone_back(f: Facts, now: float) -> Page:
 
 
 def another_version(f: Facts, now: float, runs: str, helps: bool, line: str = "") -> Page:
-    """Neither the version that was asked for nor the one from before: `runs`. `helps`: it has this menu; else `line`,
+    """Neither the version that was asked for nor the one from before: `runs`, "" when it can't be told. `helps`: it has this menu; else `line`,
     what to type there."""
     said = "If a password does not work, try the one of an earlier day. If Kiboto’s page opens, a newer version waits in Settings, System, Updates."
-    if helps:
+    if not runs:
+        said = "Restart the machine with 4 in the menu, then look with 1 whether Kiboto’s page opens."
+    elif helps:
         said += " If it does not open, press H on the first screen."
     elif line:
-        said += " If it does not open, press Alt+F6 on the first screen, sign in as root and type this line."
+        said += " If it does not open, write this line down: it is not shown again. Then press Alt+F6 on the first screen, sign in as root and type it."
     page = _no_version(
-        "Another version runs now",
+        "Another version runs now" if runs else "Going back did not work",
         row(
             "warn",
-            f"This machine has Kiboto {runs}, not {f.before_version}",
+            f"This machine has Kiboto {runs}, not {f.before_version}"
+            if runs
+            else "It is not known which version of Kiboto this machine has now",
             "Its settings can be those of another day too.",
         ),
         said,
         "This is not what was asked for.",
         stamp=stamp(f, now),
     )
+    if not runs:
+        return page
     if line and not helps:
         page["blocks"][-1]["typed"] = [line]
     return {**page, "foot": {"right": [["Esc", "Back to the first screen"]]}}
@@ -1031,17 +1037,26 @@ def half_back(f: Facts, now: float) -> Page:
     )
 
 
-def _all_back(f: Facts) -> str:
-    return " It puts the people and passwords of that day back too." if f.back == "all" else ""
+def _by_hand(f: Facts, when: str, line: str, after: str = "") -> Page:
+    """The typed command, with what it puts back; where none works (help_checks.typed_line) another try."""
+    if not f.typed:
+        return card("What you can do", f"{when}, restart the machine and try once more.")
+    lost = " It puts the people and passwords of that day back too." if f.back == "all" else ""
+    if f.unlisted:
+        back = "people, passwords and list" if lost else "list"
+        lost = (
+            f" It puts back that day’s {back} of encrypted folders: one encrypted since then can’t be opened any more."
+        )
+    return card("What you can do", f"{when}, press T, sign in as root and type {line}.{lost}{after}", typed=[f.typed])
 
 
 def version_not_begun(f: Facts) -> Page:
     """The typed command is run by the version before, where that one can: the way out when this one is broken."""
-    said = "Look for the reason with 1 in the menu, then try this once more. If it still does not start, press T, sign in as root and type this line."
+    when = "Look for the reason with 1 in the menu, then try this once more. If it still does not start"
     return _page(
         "Going back could not start",
-        [row("ok", "Kiboto is as it was"), card("What you can do", said + _all_back(f), typed=[f.typed])],
-        {"left": [*BACK, LINE]},
+        [row("ok", "Kiboto is as it was"), _by_hand(f, when, "this line")],
+        {"left": [*BACK, LINE]} if f.typed else {"right": BACK},
         mood="unsure",
         title="Nothing was changed.",
     )
@@ -1061,21 +1076,24 @@ def version_locked(waits: bool) -> Page:
 
 def version_no_answer(f: Facts) -> Page:
     """It may have begun, and be at work still. Or this version is too broken to begin it."""
-    see = f": the version beside the date then says {f.before_version}. If it still says {f.version}"
-    if not f.version or f.before_version.startswith(f"{f.version} ("):  # two builds of one version: it says the same
-        see = ". If nothing has changed by then"
+    # two builds of one version say the same beside the date
+    same = not f.version or f.before_version.startswith(f"{f.version} (")
+    if not f.before_helps:  # a version without this menu takes it away (screen_unit.help_goes)
+        said = f"Leave the machine on. If this menu closes by itself, Kiboto {f.before_version} is taking over."
+        still = "nothing has changed" if same else f"it still says {f.version} beside the date"
+        said += f" If {still} in a few minutes"
+    elif same:
+        said = "Leave the machine on, and look again in a few minutes. If nothing has changed by then"
+    else:
+        said = f"Leave the machine on, and look again in a few minutes: the version beside the date then says {f.before_version}. If it still says {f.version}"
+    said = "Write the line below down. " * bool(f.typed) + said
     return _page(
         "No answer",
         [
             row("warn", "It is not known whether going back began"),
-            card(
-                "What you can do",
-                f"Leave the machine on, and look again in a few minutes{see}, press T, sign in as root and type this line."
-                f"{_all_back(f)} Alt+F6 comes back here.",
-                typed=[f.typed],
-            ),
+            _by_hand(f, said, "the line", " Alt+F6 comes back here."),
         ],
-        {"left": [*BACK, ["T", "Command line"]], "button": AGAIN},
+        {"left": [*BACK, *[["T", "Command line"]] * bool(f.typed)], "button": AGAIN},
         mood="unsure",
         title="It may still begin.",
     )
