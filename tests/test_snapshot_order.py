@@ -65,3 +65,23 @@ def test_auto_repair_uses_the_last_complete_copy_across_both_folders(tmp_path, m
     pref.unlink()
     assert data_health.restore_json(str(pref), data)
     assert json.loads(pref.read_text()) == {"value": "second"}
+
+
+def test_repair_prefers_a_complete_legacy_copy_before_a_folder_without_a_manifest(tmp_path):
+    data = str(tmp_path)
+    older = Path(ds.snapshot_root(data)) / "20261229-080000"
+    later = tmp_path / data_health.DAILY_SUBDIR / "20261229-090000"
+    older.mkdir(parents=True)
+    later.mkdir(parents=True)
+    (older / ds.MANIFEST).write_text(json.dumps({"label": "legacy", "files": ["prefs.json"]}))
+    (older / "prefs.json").write_text('{"value":"complete"}')
+    (later / "prefs.json").write_text('{"value":"fallback"}')
+
+    pref = tmp_path / "prefs.json"
+    assert data_health.restore_json(str(pref), data)
+    assert json.loads(pref.read_text()) == {"value": "complete"}
+
+    pref.unlink()
+    (older / "prefs.json").write_text("{bad")
+    assert data_health.restore_json(str(pref), data)
+    assert json.loads(pref.read_text()) == {"value": "fallback"}
