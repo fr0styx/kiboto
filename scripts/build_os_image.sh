@@ -17,8 +17,9 @@
 # version: what one machine needs and another does not (its boot loader, encryption, RAID, microcode),
 # systemd-resolved, and whatever is newer than the system. It has Debian's own signed lists as before.
 #   kiboto/stick.sums          the checksum of every file in the kiboto and live folders, and of what the
-#                              stick starts from (scripts/stick_sums.sh): the machine checks the two
-#                              folders against it before it touches a disk (os-image/stick.py)
+#                              stick starts from and Debian's packages (scripts/stick_sums.sh): the
+#                              machine checks the two folders against it before it touches a disk
+#                              (os-image/stick.py)
 # KIBOTO_OS_RELEASE=v2.1.7 makes it that release's image: the machine then installs from it only when
 # Kiboto's build service has signed kiboto/stick.sums for that version, and there is no way round. The
 # signature is not made here; without it (kiboto/stick.sums.sigstore.json) such an image installs nowhere.
@@ -80,7 +81,8 @@ KIBOTO_OFFLINE_DIR=$offline KIBOTO_OFFLINE_POOL=0 sh "$here/scripts/build_releas
 stick=$work/stick
 mkdir "$stick"
 xorriso -osirrox on -indev "$work/base.iso" -extract /kiboto "$stick/kiboto" -extract /boot "$stick/boot" -extract /EFI "$stick/EFI" \
-  -extract /isolinux "$stick/isolinux" -extract /install.amd "$stick/install.amd" >/dev/null 2>&1
+  -extract /isolinux "$stick/isolinux" -extract /install.amd "$stick/install.amd" \
+  -extract /pool "$stick/pool" -extract /dists "$stick/dists" -extract /.disk "$stick/.disk" >/dev/null 2>&1
 chmod -R u+w "$stick"
 mv "$stick/kiboto/brand.cpio.gz" "$work/brand.cpio.gz"
 mv "$stick/kiboto/install.sh" "$work/stamped.sh"

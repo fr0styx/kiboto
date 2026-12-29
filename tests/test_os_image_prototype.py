@@ -407,6 +407,8 @@ def test_debians_lists_must_be_those_of_the_pinned_moment(tmp_path):
         date = "import sys; from email.utils import parsedate_to_datetime as p; print(int(p(sys.argv[3].replace('UTC', '+0000')).timestamp()))"
         (tmp_path / "bin/date").write_text(f'#!/bin/sh\nexec "{sys.executable}" -c "{date}" "$@"\n')
         (tmp_path / "bin/date").chmod(0o755)
+    else:
+        (tmp_path / "bin/date").unlink()  # the machine's own, not the installer tests' pretend clock
     pinned = 1798329600  # 27 Dec 2026, 00:00 UTC
     good = "Date: Sat, 26 Dec 2026 20:00:00 UTC", "Valid-Until: Sat, 02 Jan 2027 20:00:00 UTC"
     for codename, made, until, ok in (

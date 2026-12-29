@@ -47,8 +47,14 @@ start() {
 #      that changed, is missing or was added is refused
 #
 # The checksum comes first because the checker comes out of the system: before it, a changed system
-# would answer for itself. It cannot stop somebody who rewrites the whole stick, installer included; the
-# check of the download, before the stick is written, does that (docs/KIBOTO_OS.md).
+# would answer for itself.
+#
+# This finds a damaged stick, a mix-up and an image that is not a release. It does not protect against
+# somebody who changes the stick on purpose: the installer and this check come from the same stick, and
+# scripts of its kiboto folder run before the check (boot-files.sh and stick-source.sh, preseed.cfg's
+# early_command), so one changed file is enough to get round it. The check of the download, before the
+# stick is written, protects against that (docs/KIBOTO_OS.md).
+#
 # Anything that fails, is missing or takes too long is a refusal. How it ends is told by the exit status,
 # for the page that is shown:
 DAMAGED=11      # the stick is not as it was made

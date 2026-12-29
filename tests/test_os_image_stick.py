@@ -47,10 +47,15 @@ def _medium(tmp_path: Path) -> Path:
         ("boot/grub/grub.cfg", "menu\n"),
         ("isolinux/isolinux.bin", "written anew for each image\n"),
         ("isolinux/menu.cfg", "menu\n"),
+        ("pool/main/g/grub2/grub.deb", "Debian's\n"),
+        ("dists/trixie/Release", "Debian's list\n"),
+        (".disk/info", "Debian\n"),
     ):
         path = medium / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+    if not (medium / "dists/stable").is_symlink():
+        (medium / "dists/stable").symlink_to("trixie")
     out = _sh(ROOT / "scripts/stick_sums.sh", medium, _sum(SYSTEM), _sum(LISTED), env=env)
     assert out.returncode == 0, out.stderr
     (medium / "kiboto/stick.sums").write_text(out.stdout)
@@ -79,7 +84,13 @@ def test_the_builds_list_is_the_one_the_machine_checks(tmp_path):
     text = (medium / "kiboto/stick.sums").read_text()
     # the start menu is listed, for a check from another computer; not what each image writes anew
     assert "  boot/grub/grub.cfg\n" in text and "isolinux.bin" not in text and "stick.sums" not in text
+    # and Debian's own files, but not its links to them
+    for name in ("pool/main/g/grub2/grub.deb", "dists/trixie/Release", ".disk/info"):
+        assert f"  {name}\n" in text
+    assert "dists/stable" not in text
     build = (ROOT / "scripts/build_os_image.sh").read_text(encoding="utf-8")
+    for part in ("pool", "dists", ".disk"):
+        assert f'-extract /{part} "$stick/{part}"' in build
     assert build.index("stick_sums.sh") < build.index('-map "$work/stick.sums" /kiboto/stick.sums')
 
 
@@ -102,8 +113,33 @@ def test_a_changed_added_or_missing_file_is_refused(tmp_path):
         status, why = _refused(medium)
         assert status == DAMAGED and "not a plain file" in why
         (medium / name).unlink()
-    (medium / "boot/grub/grub.cfg").write_text("as a program that writes sticks changes it\n")
+    for name in ("boot/grub/grub.cfg", "pool/main/g/grub2/grub.deb"):
+        (medium / name).write_text("as a program that writes sticks changes it\n")
     assert _look(medium).startswith("whole: ")
+
+
+@pytest.mark.parametrize("folder", ["kiboto", "live"])
+def test_a_folder_that_is_a_link_or_is_gone_is_refused(tmp_path, folder):
+    medium = _medium(tmp_path)
+    (medium / folder).rename(medium / "good")
+    if folder == "live":
+        assert _refused(medium) == (DAMAGED, "missing on the install stick: 'live'")
+    for to in ("good", medium / "good"):
+        (medium / folder).symlink_to(to)
+        assert _refused(medium) == (DAMAGED, f"{folder!r} on the install stick is not a folder")
+        (medium / folder).unlink()
+
+
+def test_nobody_is_told_that_the_check_stops_a_stick_changed_on_purpose():
+    """Scripts of the stick run before the check, so one changed file gets round it: said where it is read."""
+    first = re.search(r"early_command string (.*)", (ROOT / "packaging/image/preseed.cfg").read_text(encoding="utf-8"))
+    before = re.findall(r"/cdrom/kiboto/([\w.-]+)", first[1])
+    assert before == ["boot-files.sh", "stick-source.sh"]
+    for file in ("packaging/image/os-image/installer.sh", "docs/adr/0027-fast-os-install.md"):
+        text = " ".join((ROOT / file).read_text(encoding="utf-8").replace("\n#", "\n").replace("*", "").split())
+        assert re.search(r"not protect against somebody who changes the stick on purpose", text), file
+        assert all(name in text for name in before) and "one changed file is enough" in text, file
+        assert "rewrites the whole stick" not in text and "stick rewritten as a whole" not in text, file
 
 
 def test_the_list_must_be_this_images_and_in_order(tmp_path):
