@@ -650,6 +650,57 @@ def test_a_kinds_switch_that_was_not_sent_stays_as_it_is(house, config_client):
     assert cfg["language"] == "fr" and cfg["notify_on_ups"] is False and cfg["notify_on_fan"] is True
 
 
+# --- what the second review of the page found (notifui-3c) ----------------------------------------
+def _collector(house, minutes, temp):
+    """Kiboto's own check of the processor, every 5 s."""
+    from backend.services import stats_collector
+
+    for _ in range(int(minutes * 12)):
+        house.clock["t"] += 5
+        stats_collector._check_health([], temp, 30, [], False, house.clock["t"])
+
+
+@pytest.fixture
+def collector(monkeypatch):
+    from backend.services import stats_collector
+
+    monkeypatch.setattr(stats_collector, "_async_notify", lambda **k: notifications.send_notification(**k))
+    monkeypatch.setitem(stats_collector._alerted, "cpu", "")
+    stats_collector._forget_cpu_hold()
+    yield
+    stats_collector._forget_cpu_hold()
+
+
+def test_a_processor_that_is_hot_when_its_alert_is_turned_on_again_is_told(house, collector):
+    _collector(house, 3, 95)
+    alert_page.change("cpu_temp", {"on": False})
+    _collector(house, 40, 95)
+    assert len(pushed(house)) == 1
+    alert_page.change("cpu_temp", {"on": True})
+    _collector(house, 120, 95)
+    assert len(pushed(house)) == 2  # and once
+
+
+def test_a_processor_that_cooled_down_while_its_alert_was_off_is_not_told(house, collector):
+    _collector(house, 3, 95)
+    alert_page.change("cpu_temp", {"on": False})
+    _collector(house, 40, 50)
+    alert_page.change("cpu_temp", {"on": True})
+    _collector(house, 40, 50)
+    assert len(pushed(house)) == 1
+
+
+def test_the_word_that_the_switch_was_set_by_hand_is_not_kept(house, config_client):
+    """Kept, a form that is sent back whole would turn the phones off as if somebody had used the switch."""
+    c = config_client
+    form = c.get(CONFIG).json()
+    answer = c.post(CONFIG, json={**form, "enabled": True, "switched_by_hand": True}).json()["config"]
+    for said in (answer, c.get(CONFIG).json(), json.loads(pathlib.Path(notifications.NOTIFICATIONS_FILE).read_text())):
+        assert "switched_by_hand" not in said
+    c.post(CONFIG, json={**answer, "enabled": False})
+    assert _reaches(house) == ["push"]
+
+
 # --- counting ------------------------------------------------------------------------------------
 def test_the_number_on_the_page_is_the_one_on_the_card(house):
     for i in range(4):

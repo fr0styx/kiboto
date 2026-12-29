@@ -267,8 +267,24 @@ describe('what the look review found', () => {
     page.sending.phones = false;
     await draw();
     expect(text('.nal-sending')).toContain(
-      'Nobody is told when something breaks. Alerts are only in Needs you and History.'
+      'Nobody is told when something breaks, not even about a failing drive. Alerts are only in Needs you and History.'
     );
+  });
+
+  it('promises nothing while nobody is told: five that always tell are then five nobody hears of', async () => {
+    page.always[3].send = false;
+    for (const told of [undefined, { services: true }, { phones: true }, { people: true }]) {
+      page.sending = told && { services: false, phones: false, people: false, ...told };
+      await draw();
+      expect(text('.nal-always')).toContain('These always tell you');
+      expect($('.nal-sending.is-nobody')).toBeNull();
+    }
+    page.sending = { services: false, phones: false, people: false };
+    await draw();
+    expect(text('.nal-always .ncs-h')).toBe('Nobody hears of these now either');
+    expect($('.nal-always').textContent).not.toMatch(/always|Send it to/);
+    expect($$('.nal-always-l li')).toHaveLength(5);
+    expect($$('.nal-sending.is-nobody [data-ncs-house], .nal-always [data-ncs-house]')).toHaveLength(2);
   });
 
   it('counts in words that fit: not once, written, and no waiting', async () => {
@@ -439,7 +455,7 @@ describe('Send alerts', () => {
       'phones with Kiboto and people with an address of their own'
     );
     expect(alertSentence({ enabled: false, told: told(false) })[0]).toBe(
-      'Nobody is told when something breaks. Alerts are only in Needs you and History.'
+      'Nobody is told when something breaks, not even about a failing drive. Alerts are only in Needs you and History.'
     );
     expect(alertSentence({ enabled: true, told: told(true) })).toEqual(['Alerts go to phones with Kiboto.', false]);
     expect(alertSentence({ enabled: true, told: told(false) })[0]).toContain('yet: choose where');

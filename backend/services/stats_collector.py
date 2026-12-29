@@ -129,7 +129,7 @@ def _forget_cpu_hold() -> None:
 
 
 def tell_cpu_again() -> None:
-    """The hot processor was only written in History, and is wanted in Needs you now: it is due again while it lasts."""
+    """What was told about the processor is forgotten: one that stays hot is due again."""
     _alerted["cpu"] = ""
 
 
@@ -293,6 +293,7 @@ def _check_health(bad, cpu_temp, ctrl_cpu_fan, fans, has_crit, now, all_disks=No
     # an administrator's own CPU levels in Monitor tell it instead, once (later-monitor)
     if monitor_levels.owns("cpu_temp"):
         _forget_cpu_hold()
+        tell_cpu_again()  # when it is Kiboto's own again, or on again, a processor that is still hot is told
     else:
         wait = notif_cfg.get("cooldown_seconds", COOLDOWN_S)
         due, highest = _cpu_alert_due(

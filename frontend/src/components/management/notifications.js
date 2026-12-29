@@ -49,7 +49,10 @@ export function alertSentence(cfg = {}) {
     return cfg.enabled
       ? [t('ntf.sentence_nobody', 'Nobody is told when something breaks yet: choose where alerts go below.'), true]
       : [
-          t('ntf.sentence_off', 'Nobody is told when something breaks. Alerts are only in Needs you and History.'),
+          t(
+            'ntf.sentence_off',
+            'Nobody is told when something breaks, not even about a failing drive. Alerts are only in Needs you and History.'
+          ),
           true,
         ];
   let list = where.join(', ');

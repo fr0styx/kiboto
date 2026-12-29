@@ -267,16 +267,26 @@ function ownRow(/** @type {any} */ o, /** @type {any} */ data) {
     <span class="nal-acts">${o.on ? tag(o.where === 'history' ? 'hist' : 'need') : ''}<button type="button" class="ncx-ico" data-nal="own-edit" title="${change}" aria-label="${change}">${ico('pen')}</button>${sw('own-on', o.on, o.name)}</span></div></li>`;
 }
 
+/** "Send alerts" is off and nobody is told all the same: no phone, and nobody at an address of their own. */
+const nobodyTold = (/** @type {any} */ told) => !!told && !told.services && !told.phones && !told.people;
+const openHouse = () =>
+  html`<button type="button" class="ncs-link" data-ncs-house>${t('nalt.open_house', 'Open Household')}</button>`;
+
 /** One line above the rows while the household's e-mail and services are off, and who is told all the same. */
 function sendingHtml(/** @type {any} */ told) {
   if (!told || told.services) return '';
-  return html`<p class="ncx-note nal-sending">${ico('belloff')}<span>${alertSentence({ enabled: false, told })[0]} <button type="button" class="ncs-link" data-ncs-house>${t('nalt.open_house', 'Open Household')}</button></span></p>`;
+  return html`<p class="ncx-note nal-sending${nobodyTold(told) ? ' is-nobody' : ''}">${ico('belloff')}<span>${alertSentence({ enabled: false, told })[0]} ${openHouse()}</span></p>`;
 }
 
-function alwaysHtml(/** @type {any[]} */ always) {
+function alwaysHtml(/** @type {any[]} */ always, /** @type {any} */ told) {
   const item = (/** @type {any} */ w, more = /** @type {any} */ ('')) =>
     html`<li>${ico(ALWAYS[w.id][0])}<span>${ALWAYS[w.id][1]()}</span>${more}</li>`;
   const known = always.filter((w) => ALWAYS[w.id]);
+  if (nobodyTold(told))
+    return html`<div class="nal-always">
+    <div class="ncs-sil-head"><h4 class="ncs-h nal-warn">${t('nalt.nobody', 'Nobody hears of these now either')}</h4><span class="ncx-note">${t('nalt.nobody_note', 'Your data or your home may be at risk.')} ${openHouse()}</span></div>
+    <ul class="nal-always-l">${known.map((w) => item(w))}</ul>
+  </div>`;
   const all = known.filter((w) => w.send);
   const quiet = known.filter((w) => !w.send);
   return html`<div class="nal-always">
@@ -304,7 +314,7 @@ export function pageHtml(/** @type {any} */ data, /** @type {{ open?: string, al
     ${sendingHtml(data.sending)}
     <ul class="nal-list">${known.map((/** @type {any} */ a, /** @type {number} */ i) => rowHtml(a, data, ui.open === a.id, !ui.all && i >= FIRST))}</ul>
     <button type="button" class="ncx-link nal-more" data-nal="all" aria-expanded="${ui.all ? 'true' : 'false'}">${ui.all ? t('nalt.show_fewer', 'Show fewer') : t('nalt.show_all', 'Show all {n}', { n: known.length })}</button>
-    ${alwaysHtml(data.always)}</section>
+    ${alwaysHtml(data.always, data.sending)}</section>
   <section class="ncs-card nal-card" aria-labelledby="nal-own-h">
     <div class="nal-own-head"><div class="ncs-sil-head"><h3 id="nal-own-h" class="ncs-h">${t('nalt.own', 'My own alerts')}</h3><span class="ncx-note">${
       full

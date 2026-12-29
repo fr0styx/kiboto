@@ -18,6 +18,7 @@ body.theme-light .nal-tag.is-news { color: var(--kb-text-ok); }
 /* behind "Show all", and found by Find a setting (settings.js findSetting) */
 .ncs:not([data-finding]) .nal-item.is-rest, .ncs[data-finding] .nal-more { display: none; }
 .nal-sending { display: flex; gap: 8px; margin: 2px 0 4px; }
+.ncs .nal-sending.is-nobody { color: var(--kb-text-warn); font-weight: 600; }
 .nal-sending .ncx-svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 #nal-h:focus { outline: none; }
 .nal-more { align-self: flex-start; padding: 0; }
@@ -94,7 +95,7 @@ body.theme-light .nal-tag.is-news { color: var(--kb-text-ok); }
 :root body.phone-shell .nal-f3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); }
 :root body.phone-shell .nal-f3 > :first-child { grid-column: 1 / -1; }
 :root body.phone-shell .nal-f > .nal-seg { align-self: stretch; }
-:root body.phone-shell .nal-sending .ncs-link { display: flex; align-items: center; min-height: 44px; }
+:root body.phone-shell :is(.nal-sending, .nal-always) .ncs-link { display: flex; align-items: center; min-height: 44px; }
 :root body.theme-oled:not(.theme-light) .nal-seg .ncx-seg-btn[aria-checked="true"] { background: var(--card); }
 body.theme-light :is(.nal-dlg, .nal-dh, .nal-dacts) { background: var(--role-n0); }
 body.theme-light .nal-dacts::before { background: linear-gradient(to top, var(--role-n0), transparent); }
