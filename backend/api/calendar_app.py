@@ -24,7 +24,14 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError
-from backend.services import calendar_files, calendar_imip, calendar_invites, calendar_looks, fed_calendar
+from backend.services import (
+    calendar_files,
+    calendar_imip,
+    calendar_invites,
+    calendar_layers,
+    calendar_looks,
+    fed_calendar,
+)
 from backend.services import calendar_store as cs
 from backend.services.calendar_store import CalendarError, Who
 from backend.services.path_access import check_user_path_access
@@ -52,6 +59,10 @@ class OverviewOut(_Out):
     deleted: int
     me: dict[str, Any]
     phones: bool = Field(default=False, description="Whether phones sync calendars (they may change them too)")
+    layers: dict[str, list[dict[str, Any]]] = Field(
+        default_factory=lambda: {"birthdays": [], "papers": []},
+        description="Read-only cross-app overlays for the requested window (birthdays from Contacts, expiries from Papers)",
+    )
 
 
 class EventOut(_Out):
@@ -380,6 +391,10 @@ def _overview(store: dict[str, Any], who: Who, lo: dt.date, hi: dt.date) -> dict
         "deleted": len(cs.deleted_for(store, who)),
         "me": me,
         "phones": cs.phones_on(store),
+        "layers": {
+            "birthdays": calendar_layers.birthdays_in_range(who, lo, hi),
+            "papers": calendar_layers.paper_expiries_in_range(who, lo, hi),
+        },
     }
 
 

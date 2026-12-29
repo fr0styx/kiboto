@@ -401,7 +401,7 @@ describe('the week', () => {
     expect(text('.calx-tlist')).toContain('Family · due 15 Dec · Alex');
     expect(text('.calx-nlist')).toContain('Piano moved to room 4.');
     expect(text('.calx-nlist')).toContain('Family · Alex wrote this');
-    expect(qa('.calx-gh').map((h) => h.textContent)).toEqual(['Mine', 'Shared', 'Other']);
+    expect(qa('.calx-gh').map((h) => h.textContent)).toEqual(['Mine', 'Shared', 'Other', 'Layers']);
     expect(text('.calx-cals')).toContain('My calendar');
     expect(text('[data-calx-show="c-club"]')).toContain('You, Alex and Den');
     expect(text('[data-calx-show="c-fam"]')).toContain('Everyone at home');
@@ -444,7 +444,7 @@ describe('the week', () => {
     await vi.waitFor(() => expect(q('.calx-month')).not.toBeNull());
     expect(text('.calx-range')).toBe('December 2026');
     expect(qa('.calx-mhead').map((h) => h.textContent)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
-    expect(text('.calx-more')).toBe('More: 2');
+    expect(text('.calx-more')).toBe('More: 3');
     expect(q('[data-calx-view="month"]').getAttribute('aria-pressed')).toBe('true');
     click('[data-calx="next"]');
     await vi.waitFor(() => expect(text('.calx-range')).toBe('January 2027'));
@@ -1460,5 +1460,168 @@ describe('calendar links and phones (calfix-a)', () => {
     await openAt();
     expect(q('.calx-ph [data-calx-taskform]')).not.toBeNull();
     expect(q('.calx-ph [data-calx-show]')).not.toBeNull();
+  });
+});
+
+describe('Calendar layers, inline controls and mobile parity', () => {
+  it('renders birthday, paper expiry, and task overlays across views and opens Contacts / Papers via app:open', async () => {
+    ov.layers = {
+      birthdays: [
+        {
+          id: 'bday:contacts:ada.vcf:2026-12-10',
+          contact_id: 'uid-ada',
+          book: 'contacts',
+          card_name: 'ada.vcf',
+          name: 'Ada Lovelace',
+          date: '2026-12-10',
+          age: 35,
+        },
+      ],
+      papers: [
+        {
+          id: 'paper:p-pass',
+          paper_id: 'p-pass',
+          title: 'Passport Renewal',
+          sender: 'Passport Office',
+          category: 'Identity',
+          date: '2026-12-10',
+        },
+      ],
+    };
+    const opened = [];
+    const off = KibotoEventBus.on('app:open', (ev) => opened.push(ev));
+    try {
+      await openAt();
+      const bdayBtn = q('[data-calx-open-contact="uid-ada"]');
+      const paperBtn = q('[data-calx-open-paper="p-pass"]');
+      expect(bdayBtn).not.toBeNull();
+      expect(paperBtn).not.toBeNull();
+      expect(bdayBtn.textContent).toContain('Ada Lovelace (35)');
+      expect(bdayBtn.querySelector('.calx-chip-ic')).not.toBeNull();
+      expect(paperBtn.querySelector('.calx-chip-ic')).not.toBeNull();
+      expect(text('.calx-allday')).toContain('Buy football boots');
+
+      // Clicking birthday opens Contacts; clicking paper opens Papers
+      click('[data-calx-open-contact="uid-ada"]');
+      click('[data-calx-open-paper="p-pass"]');
+      expect(opened).toEqual([
+        { id: 'contacts', arg: { contactId: 'uid-ada', book: 'contacts', cardName: 'ada.vcf' } },
+        { id: 'papers', arg: { paperId: 'p-pass' } },
+      ]);
+
+      // List view also shows overlays with icons and hides tasks when layer:tasks is toggled off
+      click('[data-calx-view="list"]');
+      await vi.waitFor(() => expect(q('.calx-list')).not.toBeNull());
+      expect(text('.calx-list')).toContain('Ada Lovelace (35)');
+      expect(text('.calx-list')).toContain('Passport Renewal');
+      expect(text('.calx-list')).toContain('Buy football boots');
+      click('[data-calx-show="layer:tasks"]');
+      expect(text('.calx-list')).not.toContain('Buy football boots');
+    } finally {
+      off();
+    }
+  });
+
+  it('supports inline quick-add on Mine, per-layer menu (solo, show all, recolour, rename, delete)', async () => {
+    ov.calendars.push({ id: 'c-work', kind: 'personal', name: 'Work', colour: 'blue', can_change: true, events: 0 });
+    await openAt();
+
+    // Quick-add personal calendar from Mine header
+    click('[data-calx="quick-add-cal"]');
+    const qForm = q('[data-calx-qadd]');
+    expect(qForm).not.toBeNull();
+    /** @type {HTMLInputElement} */ (qForm.querySelector('input[name="name"]')).value = 'Hobbies';
+    /** @type {HTMLInputElement} */ (qForm.querySelector('input[name="colour"][value="violet"]')).checked = true;
+    qForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/calendar/calendars', { name: 'Hobbies', colour: 'violet' })
+    );
+
+    // Per-layer ⋯ menu on Birthdays: Solo + Show all pill + Recolour
+    click('[data-calx-layermenu="layer:birthdays"]');
+    expect(q('[data-calx-lmenu]')).not.toBeNull();
+    click('[data-calx-solo="layer:birthdays"]');
+    expect(C.state.hidden.has('layer:birthdays')).toBe(false);
+    expect(C.state.hidden.has('c-mine')).toBe(true);
+    expect(q('[data-calx="show-all-layers"]')).not.toBeNull();
+    click('[data-calx="show-all-layers"]');
+    expect(C.state.hidden.size).toBe(0);
+
+    // Recolour built-in layer -> PATCH /api/calendar/prefs { layer_colours }
+    click('[data-calx-layermenu="layer:papers"]');
+    click('[data-calx-lcolour="teal"][data-layer-id="layer:papers"]');
+    await vi.waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/api/calendar/prefs', {
+        layer_colours: { 'layer:papers': 'teal' },
+      })
+    );
+
+    // Rename & recolour subscribed feed -> PATCH /api/calendar/feeds/f1
+    click('[data-calx-layermenu="feed:f1"]');
+    click('[data-calx-lcolour="amber"][data-layer-id="feed:f1"]');
+    await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/feeds/f1', { color: 'amber' }));
+
+    click('[data-calx-layermenu="feed:f1"]');
+    click('[data-calx="lrename-open"]');
+    const rForm = q('[data-calx-lrename]');
+    /** @type {HTMLInputElement} */ (rForm.querySelector('input[name="name"]')).value = 'School 2027';
+    rForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/feeds/f1', { name: 'School 2027' }));
+
+    // Delete secondary personal calendar from layer menu
+    click('[data-calx-layermenu="c-work"]');
+    click('[data-calx-ldelete="c-work"]');
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/calendar/calendars/c-work'));
+  });
+
+  it('renders all layers in phone chip bar and opens mobile layer-manager sheet', async () => {
+    document.body.classList.add('phone-shell');
+    await openAt();
+    const chipIds = qa('.calx-phcals [data-calx-show]').map((b) => b.dataset.calxShow);
+    expect(chipIds).toEqual(
+      expect.arrayContaining([
+        'c-mine',
+        'c-fam',
+        'feed:f1',
+        'layer:birthdays',
+        'layer:papers',
+        'layer:tasks',
+        'holidays',
+      ])
+    );
+    click('[data-calx="ph-layers"]');
+    expect(q('[data-calx-lsheet]')).not.toBeNull();
+    // Expand recolour swatches in mobile sheet & pick a colour
+    click('[data-calx-recolor-toggle="layer:birthdays"]');
+    click('[data-calx-lcolour="green"][data-layer-id="layer:birthdays"]');
+    await vi.waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/api/calendar/prefs', {
+        layer_colours: { 'layer:birthdays': 'green' },
+      })
+    );
+    // Solo from mobile sheet
+    click('[data-calx-lsheet] [data-calx-solo="layer:papers"]');
+    expect(C.state.hidden.has('layer:papers')).toBe(false);
+    expect(C.state.hidden.has('c-mine')).toBe(true);
+    click('[data-calx-lsheet] [data-calx="close-layer"]');
+    expect(q('[data-calx-lsheet]')).toBeNull();
+  });
+
+  it('shows hidden-calendar hint in editor and auto-unhides on save', async () => {
+    await openAt();
+    click('[data-calx-show="c-mine"]');
+    expect(C.state.hidden.has('c-mine')).toBe(true);
+    click('[data-calx="new"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    const unhideBox = /** @type {HTMLInputElement | null} */ (q('[data-calx-field="unhide_on_save"]'));
+    expect(unhideBox).not.toBeNull();
+    unhideBox.checked = true;
+    unhideBox.dispatchEvent(new Event('change', { bubbles: true }));
+    const titleIn = /** @type {HTMLInputElement} */ (q('[data-calx-field="title"]'));
+    titleIn.value = 'Dentist check';
+    titleIn.dispatchEvent(new Event('input', { bubbles: true }));
+    click('[data-calx="save"]');
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/calendar/events', expect.any(Object)));
+    await vi.waitFor(() => expect(C.state.hidden.has('c-mine')).toBe(false));
   });
 });
