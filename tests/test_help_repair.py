@@ -709,6 +709,9 @@ FAULTS = {
 FAULTS["everything"]["copies"] = True
 
 
+LONG_LINE = "sh /opt/kiboto/current/packaging/kiboto-cli.sh revert"
+
+
 def every_page():
     f, waited = facts(back="keeps"), facts(back="keeps", door=False, kiboto="silent")
     out = {name: help_pages.found(facts(**what), NOW) for name, what in FAULTS.items()}
@@ -771,7 +774,14 @@ def version_pages():
     out = {"version, none": help_pages.no_version(), "version, cut": help_pages.version_cut_off()}
     out |= {
         "version, not begun": help_pages.version_not_begun(facts(back="all")),
-        "version, no answer": help_pages.version_no_answer(),
+        "version, not begun, an old command": help_pages.version_not_begun(facts(back="all", typed=LONG_LINE)),
+        "version, no answer": help_pages.version_no_answer(facts(version="2.2.0", before_version="2.1.6")),
+        "version, no answer, an old command": help_pages.version_no_answer(
+            facts(version="2.10.16", before_version="2.10.14", back="all", typed=LONG_LINE)
+        ),
+        "version, no answer, two builds": help_pages.version_no_answer(
+            facts(version="2.2.0", before_version="2.2.0 (0a1b2c3)")
+        ),
         "version, chip waits": help_pages.version_locked(True),
         "version, another chip": help_pages.version_locked(False),
     }
@@ -783,15 +793,18 @@ def version_pages():
         for back, helps in (("keeps", True), ("all", False)):
             f = facts(**{"back": back, "before_helps": helps, **more})
             out |= {f"menu 5{name}": help_pages.menu(4, f), f"version, ask {back}{name}": help_pages.ask_version(f)}
-            worst = facts(**{**vars(f), "old": True, "moved": True, "sealed": True})
-            out |= {f"version, ask {back}{name}, moved and encrypted": help_pages.ask_version(worst)}
+            worst = facts(**{**vars(f), "old": True, "sealed": True})
+            out |= {f"version, ask {back}{name}, old and encrypted": help_pages.ask_version(worst)}
             out |= {f"version, done {back}{name}": help_pages.gone_back(f, NOW, back == "all")}
         for there, secs, late in ((False, 0, False), (True, 40, False), (True, 899, True), (False, 0, True)):
             out |= {f"version, works {there} {late}{name}": help_pages.going_back(f, there, secs, late)}
         out |= {
             f"version, not{name}": help_pages.not_gone_back(f, NOW),
             f"version, half{name}": help_pages.half_back(f, NOW),
-            f"version, another{name}": help_pages.another_version(f, NOW, "2.10.14 (7a8b9c0)"),
+            f"version, another{name}": help_pages.another_version(f, NOW, "2.10.14 (7a8b9c0)", True),
+            f"version, another without this menu{name}": help_pages.another_version(
+                f, NOW, "2.10.14 (7a8b9c0)", False, LONG_LINE
+            ),
         }
     return out
 
@@ -802,7 +815,7 @@ PAGES = every_page()
 @pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
 def test_every_page_fits_every_screen(size, monkeypatch):
     """Nothing runs over the keys, and no word is cut short."""
-    cut, low = [], []
+    cut, low, drawn = [], [], []
     fit, card = draw.Page.fit, draw._BLOCKS["card"]
 
     def noted_fit(page, text, *args, **more):
@@ -817,6 +830,7 @@ def test_every_page_fits_every_screen(size, monkeypatch):
     row = draw._BLOCKS["row"]
 
     def noted_row(p, x, y, w, b):
+        drawn.append(b["words"])
         cut.extend([b["words"]] if b["words"] and len(p.wrap(b["words"], w - 98, 16)) > 2 else [])
         return row(p, x, y, w, b)
 
@@ -826,10 +840,13 @@ def test_every_page_fits_every_screen(size, monkeypatch):
     for name, st in PAGES.items():
         low.clear()
         cut.clear()
+        drawn.clear()
         im = draw.help_page({**st, "bays": [["8 TB", "drive"], ["Kiboto", "sys"]]}, *size)
         room = draw.Page(*size).h - (98 if "button" in st["foot"] else 78)
         assert im.size == size and not cut, (name, cut)
         assert not low or low[-1] <= room, (name, low[-1], room)
+        if name.startswith("version, ask"):  # what is lost is never dropped where the page is short
+            assert [w for w in drawn if w] == [b["words"] for b in st["blocks"] if b.get("kind") == "warn"], name
 
 
 @pytest.mark.parametrize("name", list(PAGES))

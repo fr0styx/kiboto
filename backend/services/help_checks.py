@@ -28,6 +28,8 @@ from backend.machine_screen.help_pages import Facts
 from backend.services import package_work, release_floor
 
 PREFIX = "/opt/kiboto"
+COMMAND = "/usr/local/sbin/kiboto"
+FIRST_WITH_ENCRYPTED = (2, 1, 6)  # records_carry.FIRST_WITH_ENCRYPTED
 UNFINISHED = ".not-switched-to"  # native_update.UNFINISHED: a version folder never switched to
 DATA = "/var/lib/kiboto"
 ENV_FILE = "/etc/kiboto/kiboto.env"
@@ -527,14 +529,15 @@ def look_at_way_back(f: Facts) -> None:
     else:
         return
     f.before, f.before_day = name, _day(note.get("created_at"))
-    f.moved, f.sealed = _moved_since(copy), _sealed_since(copy)
     f.old = release_floor.below_floor(release_floor.version_from_text(small(f"{root}/{name}/backend/__init__.py")))
     shown, now = _VERSION.match(name), _VERSION.match(os.path.basename(current))
     f.before_version = shown.group(1) if shown else name[:24]
+    of = tuple(int(n) for n in shown.group(1).split(".")) if shown else FIRST_WITH_ENCRYPTED
+    f.sealed = of < FIRST_WITH_ENCRYPTED and _encrypted()
     if shown and shown.group(2) and now and now.group(1) == shown.group(1):
         f.before_version += f" ({shown.group(2)})"  # two builds of one version
     f.version = f.version or (now.group(1) if now else "")
-    f.before_helps = os.path.exists(f"{root}/{name}/backend/services/help_program.py")
+    f.before_helps, f.typed = has_menu(name), typed_line(f.current)
     code = os.path.realpath(small(f"{PREFIX}/previous", 4096).strip() or current)
     knows = '"back-latest"' in small(f"{code}/backend/services/native_update.py")
     if (
@@ -546,42 +549,23 @@ def look_at_way_back(f: Facts) -> None:
     f.back = "keeps" if "signin_carry" in small(f"{code}/backend/services/data_snapshot.py") else "all"
 
 
-def _disks(folder: str) -> set[tuple[str, str]]:
-    """(machine, disk) of the virtual machines' list in this folder."""
-    try:
-        machines = json.loads(small(f"{folder}/vms.json", 8 << 20) or "[]")
-    except (ValueError, RecursionError):
-        return set()
-    out = set()
-    for one in machines if isinstance(machines, list) else []:
-        if isinstance(one, dict):
-            more = one.get("secondary_disks")
-            disks = [one.get("disk_path"), *(d.get("path") for d in more or [] if isinstance(d, dict))]
-            out |= {(str(one.get("id")), d) for d in disks if isinstance(d, str) and d}
-    return out
-
-
-def _moved_since(copy: str) -> bool:
-    """Whether a disk of a virtual machine lies in another folder now than that day's list says."""
-    then, now = _disks(copy), _disks(DATA)
-    names = {(one, os.path.basename(path)) for one, path in now - then}
-    return any((one, os.path.basename(path)) in names for one, path in then - now)
-
-
-def _sealed_since(copy: str) -> bool:
-    """Whether a shared folder is encrypted now that is not in that day's record. Where that day had no such
-    record, today's stays: only what is in the copy is put back."""
-
-    def ids(folder: str, name: str, key: str) -> set[str]:
-        found = noted(f"{folder}/{name}").get(key)
-        return (
-            {str(v.get("id") or k) for k, v in found.items() if isinstance(v, dict)}
-            if isinstance(found, dict)
-            else set()
-        )
-
+def _encrypted() -> bool:
+    """Whether a shared folder is encrypted. The record stays today's (records_carry.KEEP)."""
     records = (("encrypted_shares.json", "shares"), ("encrypted_shares_zfs.json", "folders"))
-    return any(os.path.lexists(f"{copy}/{n}") and ids(DATA, n, key) - ids(copy, n, key) for n, key in records)
+    return any(noted(f"{DATA}/{name}").get(key) for name, key in records)
+
+
+def has_menu(release: str) -> bool:
+    return os.path.exists(f"{PREFIX}/releases/{release}/backend/services/help_program.py")
+
+
+def typed_line(release: str) -> str:
+    """What to type to go back from `release`, the current one. The installed command is as old as the machine's first
+    version: it may be missing, not know `revert`, or leave it to the version in use alone. "" where none does it."""
+    if f"{PREFIX}/previous" in small(COMMAND):
+        return "kiboto revert"
+    ours = "packaging/kiboto-cli.sh"
+    return f"sh {PREFIX}/current/{ours} revert" if "revert" in small(f"{PREFIX}/releases/{release}/{ours}") else ""
 
 
 def version_of(release: str) -> str:

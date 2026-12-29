@@ -337,6 +337,9 @@ people and passwords. (The version before does this work itself, and 2.1.6 and o
 day back too.) It says which version it goes to. From the next version on it also asks for a typed
 `yes` before one older than the lowest version Kiboto installs without a password: such a version may have security
 faults that were fixed since. (2.1.6 and older do not ask.)
+The command in `/usr/local/sbin` is the one the machine was first installed with. On a machine first installed with 2.1.3
+or older it is missing, or cannot go back when the version in use is broken: type
+`sudo sh /opt/kiboto/current/packaging/kiboto-cli.sh revert` there.
 With a monitor and a keyboard, **5** in [Help and repair](#help-and-repair) goes back too.
 
 Going back under Updates is done by the version gone back to only when it has all of today's checks. Otherwise, as with
@@ -459,14 +462,14 @@ changing the network and going back a version do.
   virtual machines, calendar, contacts, photo albums and chats with Kib are as they were that day, and nothing
   brings back what was added since. Files, photos, people and passwords stay. Apps and virtual machines run
   on; a virtual machine made since that day runs on too, but Kiboto does not list it any more (its disk stays
-  on the pool). Where virtual machines were moved to another place, or shared folders encrypted, since that
-  day, the page says that too: Kiboto can't start the machines or unlock the folders any more, and their files
-  stay on the pool. It also says when that version is older than the lowest one Kiboto installs without a
-  password. It asks for a password and then goes back to the version it named, or to none; it shows how far it
-  is, and goes on without the screen. This version does that work itself: where it is too broken for that,
-  `sudo kiboto revert` at the console stays. If that version does not start, today's comes back with today's
-  settings. On a full system disk it does not begin. Afterwards Kiboto does not update itself: the newer
-  version waits under Updates.
+  on the pool). The page also says when that version is older than the lowest one Kiboto installs without a
+  password, and when it is from before encrypted shared folders (2.1.5 and older): it can't open them, and
+  they open again after the next update. With 2.1.2 and older the tokens of apps and phones go: those have to
+  sign in again. It asks for a password and then goes back to the version it named, or to none; it shows how
+  far it is, and goes on without the screen. This version does that work itself: where it is too broken for
+  that, `kiboto revert` at the console stays, and the page gives the line that works on this machine. If that
+  version does not start, today's comes back with today's settings. On a full system disk it does not begin.
+  Afterwards Kiboto does not update itself: the newer version waits under Updates.
 
 The password is that of an administrator of Kiboto, or root's on this machine; one password allows one change.
 Kiboto's check of the administrators' passwords is one that root keeps, so it works while Kiboto is down. Tab

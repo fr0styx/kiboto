@@ -57,17 +57,16 @@ class Facts:
     scheme: str = "https"
     name: str = ""
     version: str = ""
-    back: str = (
-        ""  # there is a version to go back to; `kiboto revert` "keeps" today's people and passwords, or takes "all"
-    )
+    # there is a version to go back to; the typed line "keeps" today's people and passwords, or takes "all" back
+    back: str = ""
+    typed: str = "kiboto revert"  # that line (help_checks.typed_line)
     before: str = ""  # to this release (its folder's name), and how it is said: 2.1.6
     before_version: str = ""
     before_day: str = "that day"  # whose settings come back
     before_helps: bool = True  # that version has Help and repair too
     current: str = ""  # the release it runs now, by its folder's name
     old: bool = False  # that version is below the lowest one installed without a password (release_floor)
-    moved: bool = False  # virtual machines were moved since that day: that day's list has their old places
-    sealed: bool = False  # shared folders were encrypted since that day: that day's record lacks them
+    sealed: bool = False  # there are encrypted shared folders, and that version is from before them
     cut: bool = False  # an update or going back was cut off and is neither finished nor undone
 
 
@@ -541,12 +540,21 @@ def _wrong(name: str, left: int, hint: str) -> Page:
 
 
 def password(
-    button: str, dots: int, keyboard: str, shown: str = "", wrong: int | None = None, busy: bool = False, by: str = ""
+    button: str,
+    dots: int,
+    keyboard: str,
+    shown: str = "",
+    wrong: int | None = None,
+    busy: bool = False,
+    by: str = "",
+    slow: bool = False,
 ) -> Page:
-    """`wrong`: the last one was not right, and so many tries are left. No name is asked for, and none is shown."""
+    """`wrong`: the last one was not right, and so many tries are left. No name is asked for, and none is shown.
+    `slow`: what a right one begins takes its time before it answers."""
     layout = f"{keyboard} keyboard. " if keyboard else ""
     key = "Tab hides it again." if shown else "Tab shows what you type."
-    blocks = [field(dots, "Checking it." if busy else f"{layout}{key}", shown)]
+    checking = "Checking it. This can take a few minutes." if slow else "Checking it."
+    blocks = [field(dots, checking if busy else f"{layout}{key}", shown)]
     if wrong is not None:
         hint = "Look at what you type with Tab: the keyboard may have another layout."
         blocks.insert(0, _wrong("That password is not right", wrong, hint))
@@ -892,28 +900,15 @@ def too_late() -> Page:
 
 
 # --- back to the version before -------------------------------------------------------------------
-def _records_lost(f: Facts) -> list[Page]:
-    """Two of that day's records that do not know what was changed since."""
-    if f.moved and f.sealed:
-        said = "Kiboto can’t start the machines or unlock the folders any more. Their files are safe."
-        return [row("warn", "Machines moved and folders encrypted since then", said)]
-    if f.moved:
-        said = "Kiboto looks for their disks in the old place. The disks are safe."
-        return [row("warn", "Virtual machines moved since then do not start again", said)]
-    if f.sealed:
-        said = "It can’t unlock them any more. Their files stay on the pool."
-        return [row("warn", "Kiboto forgets the folders encrypted since then", said)]
-    return []
-
-
 def ask_version(f: Facts) -> Page:
     """What goes comes first: that cannot be undone from here, nor in Kiboto."""
     lost = "Settings, shared folders, virtual machines, calendar, contacts, photo albums and chats with Kib are as they were that day."
     blocks = [row("warn", f"What was added since {f.before_day} is gone", lost)]
-    if f.old:
-        old = "It may have security faults that were fixed since."
-        blocks.append(row("warn", f"Kiboto {f.before_version} is an old version", old))
-    blocks += _records_lost(f)
+    if f.old or f.sealed:  # one warning: of a third one a small screen shows the name alone (draw._tight)
+        faults = "may have security faults that were fixed since"
+        locked = "can’t open encrypted folders until the next update"
+        said = f"It {', and '.join([locked] * f.sealed + [faults] * f.old)}."
+        blocks.append(row("warn", f"Kiboto {f.before_version} is an old version", said))
     goes = "" if f.before_helps else f" Kiboto {f.before_version} does not have this menu."
     # a virtual machine made since runs on too, but Kiboto does not list it any more
     blocks += [
@@ -998,9 +993,14 @@ def not_gone_back(f: Facts, now: float) -> Page:
     )
 
 
-def another_version(f: Facts, now: float, runs: str) -> Page:
-    """Neither the version that was asked for nor the one from before: `runs`."""
+def another_version(f: Facts, now: float, runs: str, helps: bool, line: str = "") -> Page:
+    """Neither the version that was asked for nor the one from before: `runs`. `helps`: it has this menu; else `line`,
+    what to type there."""
     said = "If a password does not work, try the one of an earlier day. If Kiboto’s page opens, a newer version waits in Settings, System, Updates."
+    if helps:
+        said += " If it does not open, press H on the first screen."
+    elif line:
+        said += " If it does not open, press Alt+F6 on the first screen, sign in as root and type this line."
     page = _no_version(
         "Another version runs now",
         row(
@@ -1012,6 +1012,8 @@ def another_version(f: Facts, now: float, runs: str) -> Page:
         "This is not what was asked for.",
         stamp=stamp(f, now),
     )
+    if line and not helps:
+        page["blocks"][-1]["typed"] = [line]
     return {**page, "foot": {"right": [["Esc", "Back to the first screen"]]}}
 
 
@@ -1029,14 +1031,16 @@ def half_back(f: Facts, now: float) -> Page:
     )
 
 
+def _all_back(f: Facts) -> str:
+    return " It puts the people and passwords of that day back too." if f.back == "all" else ""
+
+
 def version_not_begun(f: Facts) -> Page:
     """The typed command is run by the version before, where that one can: the way out when this one is broken."""
-    said = "Look for the reason with 1 in the menu, then try this once more. If this stays, press T, sign in as root and type this line."
-    if f.back == "all":
-        said += " It puts the people and passwords of that day back too."
+    said = "Look for the reason with 1 in the menu, then try this once more. If it still does not start, press T, sign in as root and type this line."
     return _page(
         "Going back could not start",
-        [row("ok", "Kiboto is as it was"), card("What you can do", said, typed=["kiboto revert"])],
+        [row("ok", "Kiboto is as it was"), card("What you can do", said + _all_back(f), typed=[f.typed])],
         {"left": [*BACK, LINE]},
         mood="unsure",
         title="Nothing was changed.",
@@ -1050,27 +1054,30 @@ def version_locked(waits: bool) -> Page:
         " few hours, and then opens by itself. Leave the machine on, and try again later."
         if waits
         else "The security chip or the system disk is not the one Kiboto’s key was made for. In Kiboto, type the recovery"
-        " key under Settings, Storage, Drive care. Then try again."
+        " key under Settings, Storage, Drive care. Then try again. If Kiboto’s page does not open, use 1 in the menu first."
     )
     return _no_version("Going back could not start", row("ok", "Kiboto is as it was"), said)
 
 
-def version_no_answer() -> Page:
+def version_no_answer(f: Facts) -> Page:
     """It may have begun, and be at work still. Or this version is too broken to begin it."""
+    see = f": the version beside the date then says {f.before_version}. If it still says {f.version}"
+    if not f.version or f.before_version.startswith(f"{f.version} ("):  # two builds of one version: it says the same
+        see = ". If nothing has changed by then"
     return _page(
         "No answer",
         [
             row("warn", "It is not known whether going back began"),
             card(
                 "What you can do",
-                "Leave the machine on, and look again in a few minutes. If nothing has changed by then, press T, sign in as"
-                " root and type this line. Alt+F6 comes back here.",
-                typed=["kiboto revert"],
+                f"Leave the machine on, and look again in a few minutes{see}, press T, sign in as root and type this line."
+                f"{_all_back(f)} Alt+F6 comes back here.",
+                typed=[f.typed],
             ),
         ],
         {"left": [*BACK, ["T", "Command line"]], "button": AGAIN},
         mood="unsure",
-        title="No answer.",
+        title="It may still begin.",
     )
 
 

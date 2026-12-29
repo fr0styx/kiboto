@@ -77,7 +77,7 @@ def before(f: checks.Facts) -> None:
     new = checks.Facts()
     f.back, f.before, f.before_version, f.before_day = new.back, new.before, new.before_version, new.before_day
     f.before_helps, f.cut, f.current = new.before_helps, new.cut, new.current
-    f.old, f.moved, f.sealed = new.old, new.moved, new.sealed
+    f.old, f.sealed, f.typed = new.old, new.sealed, new.typed
     vars(f).update(checks.aside(f, checks.look_at_way_back, checks.FILES_SECS).answer() or {})
 
 
@@ -458,11 +458,13 @@ class Help:
             self.arrived()
         elif said["current"] != f.current:
             self.moved = True  # and this menu is not that version's
-            self.result(help_pages.another_version(f, self.now(), checks.version_of(said["current"])))
+            runs = said["current"]
+            words = checks.version_of(runs), checks.has_menu(runs), checks.typed_line(runs)
+            self.result(help_pages.another_version(f, self.now(), *words))
         elif self.begun:
             self.result(help_pages.not_gone_back(f, self.now()))
         else:
-            self.result({**help_pages.version_no_answer(), "enter": "look"})
+            self.result({**help_pages.version_no_answer(f), "enter": "look"})
 
     def arrived(self) -> None:
         """That version runs. This menu is the other one's: when it is left, the next is that version's own."""
@@ -594,7 +596,9 @@ class Help:
         shown = text if self.shown and not busy else ""
         does = {"network": "Put it back", "version": "Go back"}
         button, by = does.get(self.what, "Go on"), "" if self.what in does else help_pages.ANOTHERS
-        return help_pages.password(button, len(text), self.keyboard, shown, self.wrong, busy, by)
+        return help_pages.password(
+            button, len(text), self.keyboard, shown, self.wrong, busy, by, self.what == "version"
+        )
 
     def plain(self) -> str:
         try:

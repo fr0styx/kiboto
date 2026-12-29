@@ -9,10 +9,11 @@ import time
 import pytest
 
 from backend import machine_key
+from backend.machine_screen import help_pages
 from backend.services import help_checks as checks
 from backend.services import help_guard as guard
 from backend.services import help_program as main
-from backend.services import native_update, package_work, release_floor, signin_carry
+from backend.services import native_update, package_work, records_carry, release_floor, signin_carry
 from tests.test_help_password import RIGHT, WRONG, Desk, Made, places  # noqa: F401 (the fixture)
 from tests.test_help_repair import _no_process_left_behind, facts  # noqa: F401 (the fixture, for every test)
 
@@ -161,10 +162,62 @@ def test_a_version_without_this_menu_and_one_cut_off(machine):
     assert not machine.look().cut
 
 
+INSTALLED = "prev=$(cat /opt/kiboto/previous 2>/dev/null || true)"
+
+
+@pytest.mark.parametrize(
+    ("installed", "line"),
+    [
+        (INSTALLED, "kiboto revert"),
+        ("exec python -m backend.services.native_update back-latest", "long"),  # it runs the version in use alone
+        ("usage: kiboto reset-admin", "long"),
+        (None, "long"),
+    ],
+)
+def test_the_line_to_type_is_one_that_works_there(machine, tmp_path, monkeypatch, installed, line):
+    """The installed command is as old as the machine's first version: an update did not renew it."""
+    command = tmp_path / "kiboto"
+    command.write_text(installed) if installed else None
+    monkeypatch.setattr(checks, "COMMAND", str(command))
+    monkeypatch.setattr(checks, "PREFIX", "/opt/kiboto") if installed == INSTALLED else None
+    own = machine.prefix / "releases" / NEW / "packaging/kiboto-cli.sh"
+    own.parent.mkdir()
+    own.write_text("kiboto revert")
+    long = f"sh {machine.prefix}/current/packaging/kiboto-cli.sh revert"
+    assert checks.typed_line(NEW) == (long if line == "long" else line)
+    if line == "long":
+        assert machine.look().typed == long
+        assert long in str(help_pages.version_not_begun(machine.look())) + str(
+            help_pages.version_no_answer(machine.look())
+        )
+        own.write_text("reset-admin")
+        assert checks.typed_line(NEW) == ""  # no line at all rather than one that does nothing
+
+
+def test_the_line_and_this_release_and_its_own_command():
+    """What typed_line counts on, in the command this release brings."""
+    command = checks.small(guard.REVERT[1])
+    assert "/opt/kiboto/previous" in command and "revert" in command
+
+
+@pytest.mark.parametrize(
+    "odd", ["[", "5", "null", '"x"', "[" * 200000, "\x00", '{"shares": 5, "folders": [3]}', '{"kind": 3}']
+)
+def test_a_damaged_file_does_not_hide_the_way_back(machine, odd):
+    for name in ("vms", "encrypted_shares", "encrypted_shares_zfs", "encrypted_folders", "update_result"):
+        for folder in (machine.data, machine.data / "backups/pre-update/20261214T090000"):
+            (folder / f"{name}.json").write_text(odd)
+    newer = machine.data / "backups/pre-update/20261222T090000"
+    newer.mkdir()
+    (newer / "manifest.json").write_text(odd)
+    assert machine.look().before == OLD
+
+
 def test_nothing_of_an_earlier_look_is_left(machine, monkeypatch):
     """The disk does not answer: no version is offered, with nothing said about it."""
     f = machine.look()
-    f.old = f.moved = f.sealed = f.cut = True
+    f.old = f.sealed = f.cut = True
+    f.typed = "x"
 
     class Silent:
         def answer(self):
@@ -433,12 +486,39 @@ def test_leaving_leaves_it_at_work(at_it):
     assert at_it.menu.ended and at_it.went == [main.FIRST] and "back" not in at_it.asked
 
 
+def test_how_a_person_sees_whether_it_happened():
+    """By the version beside the date, unless both builds have the same one there."""
+    one = facts(version="2.2.0", before_version="2.1.6")
+    assert "then says 2.1.6. If it still says 2.2.0" in str(help_pages.version_no_answer(one))
+    for same in (facts(version="2.2.0", before_version="2.2.0 (0a1b2c3)"), facts(version="", before_version="2.1.6")):
+        said = str(help_pages.version_no_answer(same))
+        assert "If nothing has changed by then" in said and "beside the date" not in said
+
+
+def test_a_right_password_takes_its_time_here(back):
+    back.press(b"5", b"\r")
+    back.type_("x\r")
+    checking = [st for st in back.shown if "Checking it." in str(st)]
+    assert checking and all("This can take a few minutes." in str(st) for st in checking)
+    assert "few minutes" not in str(help_pages.password("Go on", 3, "", busy=True))
+
+
+@pytest.mark.parametrize("page", [help_pages.version_not_begun, help_pages.version_no_answer])
+def test_what_the_typed_line_puts_back(page):
+    """The version before runs it, and an older one puts that day's people and passwords back."""
+    for back in ("all", "keeps"):
+        assert ("people and passwords of that day back too" in str(page(facts(back=back)))) == (back == "all")
+
+
 def test_no_word_from_what_begins_it(back):
     """It may have begun: a minute long it is looked for."""
     back.said["version"], back.is_ = None, {"busy": False, "marked": False, "current": NEW, "people": False}
     back.press(b"5", b"\r")
     assert back.type_("x\r") == back.pass_(30) == "Going back to Kiboto 2.1.6"
     assert back.pass_(31) == "No answer" and "in a few minutes" in said(back)  # not that nothing was changed
+    assert "then says 2.1.6. If it still says 2.2.0" in said(back) and "Kiboto 2.2.0" in help_pages.stamp(
+        back.menu.facts, 0
+    )
     assert "as it was" not in said(back) and back.press(b"\r") == "Kiboto answers on this machine"
     back.press(main.ESC, b"5", b"\r")
     back.type_("x\r")
@@ -451,13 +531,17 @@ def test_no_word_from_what_begins_it(back):
 
 
 @pytest.mark.parametrize("begun", [{"why": ""}, None])
-def test_another_version_than_the_one_named(back, begun):
+@pytest.mark.parametrize("menu", [True, False])
+def test_another_version_than_the_one_named(back, begun, menu, monkeypatch):
     """Neither the one asked for nor the one from before: "as before, with today's settings" would be untrue twice."""
+    monkeypatch.setattr(checks, "has_menu", lambda release: release == OTHER and menu)
+    monkeypatch.setattr(checks, "typed_line", lambda release: "a line" if release == OTHER else "")
     back.said["version"] = begun
     back.press(b"5", b"\r")
     back.type_("x\r")
     assert back.finish(current=OTHER) == "Another version runs now" and back.shown[-1]["title"] != "It worked."
     assert "Kiboto 2.0.4 (7a8b9c0), not 2.1.6" in said(back) and "today’s settings" not in said(back)
+    assert ("press H on the first screen" in said(back)) == menu != ("a line" in said(back))
     back.press(main.ESC)
     assert back.menu.ended  # this menu is not that version's
 
@@ -472,79 +556,41 @@ def test_the_disk_filled_up_while_the_password_was_typed(back):
     assert back.type_("x\r") == "Going back could not start"
 
 
-# --- what that day does not know -----------------------------------------------------------------
-def _write(folder, **files):
-    for name, doc in files.items():
-        (folder / f"{name}.json").write_text(json.dumps(doc))
-
-
-def _vm(*disks, one="vm-1", **more):
-    return {"id": one, "disk_path": disks[0], "secondary_disks": [{"path": d} for d in disks[1:]], **more}
-
-
-@pytest.mark.parametrize(
-    ("then", "now", "is_"),
-    [
-        ([_vm("/data/vms/vm-1/disk.qcow2")], [_vm("/mnt/tank/vms/vm-1/disk.qcow2")], True),
-        ([_vm("/a/disk.qcow2", "/data/x.raw")], [_vm("/a/disk.qcow2", "/mnt/tank/x.raw")], True),
-        ([_vm("/a/disk.qcow2")], [_vm("/a/disk.qcow2")], False),
-        ([_vm("/a/disk.qcow2")], [], False),  # removed since: it is listed again, as the page says
-        ([], [_vm("/a/disk.qcow2")], False),
-        ([_vm("/a/disk.qcow2", "/a/x.raw")], [_vm("/a/disk.qcow2", "/a/y.raw")], False),  # another disk, not moved
-        ([_vm("/a/disk.qcow2")], [_vm("/b/disk.qcow2", one="vm-2")], False),
-        ([{"id": "vm-1"}, None, 3], {"odd": 1}, False),
-    ],
-)
-def test_machines_moved_since(machine, then, now, is_):
-    shot = machine.data / "backups/pre-update/20261214T090000"
-    _write(shot, vms=then)
-    _write(machine.data, vms=now)
-    assert machine.look().moved is is_
-
-
+# --- an old version ------------------------------------------------------------------------------
 @pytest.mark.parametrize(("name", "key"), [("encrypted_shares", "shares"), ("encrypted_shares_zfs", "folders")])
-def test_folders_encrypted_since(machine, name, key):
-    shot = machine.data / "backups/pre-update/20261214T090000"
-    one, two = {"id": "a1"}, {"id": "b2"}
-    _write(machine.data, **{name: {key: {"old": one, "new": two}}})
-    assert not machine.look().sealed  # that day had no record: today's is not replaced
-    _write(shot, **{name: {key: {"old": one}}})
-    assert machine.look().sealed
-    _write(machine.data, **{name: {key: {"renamed": one}}})
-    assert not machine.look().sealed
-    (shot / f"{name}.json").write_text("[")
-    assert machine.look().sealed
-
-
-def test_only_what_a_copy_holds_is_put_back(tmp_path):
-    """What test_folders_encrypted_since counts on."""
-    from backend.services import data_snapshot
-
-    data, shot = tmp_path / "data", tmp_path / "shot"
-    data.mkdir()
-    shot.mkdir()
-    _write(data, encrypted_shares={"shares": {"new": {"id": "b2"}}}, vms=[1])
-    _write(shot, vms=[], manifest={"kind": "update", "files": ["vms.json"]})
-    data_snapshot.restore_snapshot(str(shot), str(data))
-    assert "b2" in (data / "encrypted_shares.json").read_text() and (data / "vms.json").read_text() == "[]"
+def test_encrypted_folders_and_a_version_from_before_them(machine, name, key):
+    """Their record stays today's (records_carry), so an update opens them again."""
+    assert checks.FIRST_WITH_ENCRYPTED == records_carry.FIRST_WITH_ENCRYPTED and f"{name}.json" in records_carry.KEEP
+    older = "2.1.5-1111111-20261201090000"
+    machine.release(older)
+    record = machine.data / f"{name}.json"
+    record.write_text(json.dumps({key: {"private": {"id": "a1"}}}))
+    assert not machine.look().sealed  # 2.1.6 knows them
+    machine.keep("20261214T090000", older)
+    assert machine.look().before == older and machine.look().sealed
+    for none in (json.dumps({key: {}}), "[", None):
+        record.write_text(none) if none else record.unlink()
+        assert not machine.look().sealed
 
 
 @pytest.mark.parametrize(
-    ("on", "names"),
+    ("on", "words"),
     [
-        ((), []),
-        (("old",), ["Kiboto 2.1.6 is an old version"]),
-        (("old", "sealed"), ["Kiboto 2.1.6 is an old version", "Kiboto forgets the folders encrypted since then"]),
-        (("moved",), ["Virtual machines moved since then do not start again"]),
-        (("sealed",), ["Kiboto forgets the folders encrypted since then"]),
-        (("moved", "sealed"), ["Machines moved and folders encrypted since then"]),
+        ((), None),
+        (("old",), "It may have security faults that were fixed since."),
+        (("sealed",), "It can’t open encrypted folders until the next update."),
+        (
+            ("old", "sealed"),
+            "It can’t open encrypted folders until the next update, and may have security faults that were fixed since.",
+        ),
     ],
 )
-def test_what_that_day_does_not_know_is_said_only_then(back, on, names):
+def test_one_warning_of_an_old_version(back, on, words):
     back.kept |= dict.fromkeys(on, True)
     back.press(b"5")
-    warned = [b["name"] for b in back.shown[-1]["blocks"] if b.get("kind") == "warn"]
-    assert warned == ["What was added since 14 December is gone", *names]
+    warned = [(b["name"], b["words"]) for b in back.shown[-1]["blocks"] if b.get("kind") == "warn"]
+    assert warned[0][0] == "What was added since 14 December is gone"
+    assert warned[1:] == ([("Kiboto 2.1.6 is an old version", words)] if words else [])
 
 
 def test_a_password_that_is_not_right(back):
