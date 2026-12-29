@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1865 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1867 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1279,6 +1279,8 @@ request and response schemas.
 | `POST` | `/api/v1/papers/{paper_id}/assign-asn` | any of `system:config`, `shares:user_write` | Atomically assigns the next Archive Serial Number (MAX(asn)+1) within the paper's scope |
 | `GET` | `/api/v1/papers/{paper_id}/download` | signed in | Streams the stored document binary with safe Content-Disposition, nosniff, and sha256 ETag/304 |
 | `POST` | `/api/v1/papers/{paper_id}/file` | any of `system:config`, `shares:user_write` | 1-click Accept & File: applies optional edits and archives the file into Papers/<YYYY>/<Category>/ |
+| `POST` | `/api/v1/papers/{paper_id}/ocr` | any of `system:config`, `shares:user_write` | Runs local Vision OCR on a PDF or image paper, updates FTS5, and fills missing metadata |
+| `GET` | `/api/v1/papers/{paper_id}/page/{page_no}` | signed in | Serves a system-disk cached WebP preview for a single document page (400px or 1200px) without waking drives |
 | `POST` | `/api/v1/papers/{paper_id}/reprocess` | any of `system:config`, `shares:user_write` | Re-runs metadata extraction and enabled rules (default reread_file=False avoids waking storage pools) |
 | `POST` | `/api/v1/papers/{paper_id}/rotate` | any of `system:config`, `shares:user_write` | Rotates all pages of a PDF paper clockwise by 90, 180, or 270 degrees |
 | `POST` | `/api/v1/papers/{paper_id}/split` | any of `system:config`, `shares:user_write` | Extracts a 1-based page range (e.g |

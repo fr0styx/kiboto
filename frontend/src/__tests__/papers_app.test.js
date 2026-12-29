@@ -1055,4 +1055,186 @@ describe('papers-app', () => {
     /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-act="load-more"]'))?.click();
     await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('offset=1')));
   });
+
+  it('renders inline WebP preview card, full-featured preview lightbox with OCR drawer, and runs local OCR', async () => {
+    const txtPaper = {
+      ...SAMPLE_PAPER_1,
+      id: 'ppr-txt',
+      title: 'Plain Text Note',
+      original_filename: 'note.txt',
+      mime_type: 'text/plain; charset=utf-8',
+      is_pdf: false,
+      page_count: 1,
+    };
+    const ocrResultPaper = {
+      ...SAMPLE_PAPER_1,
+      ocr_text: 'Harbor Mutual Policy Renewed\nTotal Due: $1,245.50\nHarbor Mutual Customer Care',
+      ocr_preview: 'Harbor Mutual Policy Renewed...',
+    };
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/papers/ppr-1') return Promise.resolve({ paper: SAMPLE_PAPER_1 });
+      if (url === '/api/papers/ppr-txt') return Promise.resolve({ paper: txtPaper });
+      return Promise.resolve(
+        makeListResponse([SAMPLE_PAPER_1, txtPaper], {
+          settings: {
+            auto_file_enabled: false,
+            auto_file_threshold: 0.85,
+            default_scope: 'personal',
+            pdf_tools_available: true,
+            can_write_household: true,
+            ocr_available: true,
+            ocr_engine: 'vision',
+            ocr_model: 'qwen3-vl:8b',
+          },
+        })
+      );
+    });
+    apiPost.mockImplementation((url) => {
+      if (url === '/api/papers/ppr-1/ocr') {
+        return Promise.resolve({ paper: ocrResultPaper, ocr_pages: 2, ocr_engine: 'vision' });
+      }
+      return Promise.resolve({});
+    });
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Inline preview card shown for PDF with signed w=400 WebP URL + lazy/async attrs + page badge
+    const previewImg = /** @type {HTMLImageElement | null} */ (win.querySelector('.ppr-preview-img'));
+    expect(previewImg).not.toBeNull();
+    expect(previewImg?.getAttribute('src')).toBe('/api/papers/ppr-1/page/1?w=400&kv=sig');
+    expect(previewImg?.getAttribute('loading')).toBe('lazy');
+    expect(previewImg?.getAttribute('decoding')).toBe('async');
+    expect(win.querySelector('.ppr-preview-badge')?.textContent).toContain('4 pages');
+
+    // Open in-app Preview Lightbox
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="open-preview"]')).click();
+    expect(win.querySelector('#ppr-lightbox')).not.toBeNull();
+    const lbImg1 = /** @type {HTMLImageElement | null} */ (win.querySelector('.ppr-lb-img'));
+    expect(lbImg1?.getAttribute('src')).toBe('/api/papers/ppr-1/page/1?w=1200&kv=sig');
+
+    // Multi-page navigation via Next/Prev buttons and keyboard arrows
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="lb-next"]')).click();
+    expect(win.querySelector('.ppr-lb-img')?.getAttribute('src')).toBe('/api/papers/ppr-1/page/2?w=1200&kv=sig');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(win.querySelector('.ppr-lb-img')?.getAttribute('src')).toBe('/api/papers/ppr-1/page/3?w=1200&kv=sig');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect(win.querySelector('.ppr-lb-img')?.getAttribute('src')).toBe('/api/papers/ppr-1/page/2?w=1200&kv=sig');
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="lb-prev"]')).click();
+    expect(win.querySelector('.ppr-lb-img')?.getAttribute('src')).toBe('/api/papers/ppr-1/page/1?w=1200&kv=sig');
+
+    // Zoom Fit / 100% / 150% and Rotate 90°
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-lb-zoom="150"]')).click();
+    expect(win.querySelector('.ppr-lb-img')?.getAttribute('data-zoom')).toBe('150');
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-lb-zoom="100"]')).click();
+    expect(win.querySelector('.ppr-lb-img')?.getAttribute('data-zoom')).toBe('100');
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="lb-rotate"]')).click();
+    expect(win.querySelector('.ppr-lb-img')?.getAttribute('data-rot')).toBe('90');
+
+    // Toggle searchable OCR drawer, search + highlight, copy text, run OCR
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="lb-toggle-ocr"]')).click();
+    const ocrSearch = /** @type {HTMLInputElement | null} */ (win.querySelector('#ppr-lb-ocr-search'));
+    expect(ocrSearch).not.toBeNull();
+    ocrSearch.value = 'Harbor';
+    ocrSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelectorAll('.ppr-ocr-mark').length).toBe(1);
+    expect(win.querySelector('#ppr-lb-ocr-matches')?.textContent).toContain('1');
+
+    // Copy text button copies OCR text
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="lb-copy-ocr"]')).click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(SAMPLE_PAPER_1.ocr_text));
+    expect(showToast).toHaveBeenCalledWith('Text copied', 'success');
+
+    // Axe accessibility audit with lightbox + OCR drawer open
+    const axeRes = await axe.run(win);
+    expect(axeRes.violations).toEqual([]);
+
+    // Run OCR from lightbox drawer calls POST /api/papers/ppr-1/ocr
+    const lbOcrBtn = /** @type {HTMLButtonElement} */ (win.querySelector('#ppr-lightbox [data-ppr-act="run-ocr"]'));
+    expect(lbOcrBtn.disabled).toBe(false);
+    lbOcrBtn.click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/papers/ppr-1/ocr', {
+        force: true,
+        max_pages: 12,
+        reextract_meta: true,
+        no_wake: false,
+      })
+    );
+    expect(showToast).toHaveBeenCalledWith('Local OCR complete', 'success');
+
+    // Escape closes lightbox; pageBack also closes lightbox first when open
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(win.querySelector('#ppr-lightbox')).toBeNull();
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="open-preview"]')).click();
+    expect(win.querySelector('#ppr-lightbox')).not.toBeNull();
+    expect(/** @type {any} */ (win).pageBack()).toBe(true);
+    expect(win.querySelector('#ppr-lightbox')).toBeNull();
+
+    // Selecting a .txt paper hides inline preview card and Run local OCR button
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-select="ppr-txt"]')).click();
+    await vi.waitFor(() => expect(win.querySelector('.ppr-detail-title')?.textContent).toBe('Plain Text Note'));
+    expect(win.querySelector('.ppr-preview-card')).toBeNull();
+    expect(win.querySelector('[data-ppr-act="run-ocr"]')).toBeNull();
+  });
+
+  it('disables Run local OCR with Settings › AI hint when ocr_available is false and surfaces OCR errors', async () => {
+    const blankPdf = { ...SAMPLE_PAPER_1, ocr_text: '', ocr_preview: '' };
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/papers/ppr-1') return Promise.resolve({ paper: blankPdf });
+      return Promise.resolve(
+        makeListResponse([blankPdf], {
+          settings: {
+            auto_file_enabled: false,
+            auto_file_threshold: 0.85,
+            default_scope: 'personal',
+            pdf_tools_available: true,
+            can_write_household: true,
+            ocr_available: false,
+            ocr_engine: null,
+            ocr_model: null,
+          },
+        })
+      );
+    });
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    const ocrBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-act="run-ocr"]'));
+    expect(ocrBtn).not.toBeNull();
+    expect(ocrBtn?.disabled).toBe(true);
+    expect(ocrBtn?.title).toContain('Settings › AI');
+    expect(win.querySelector('.ppr-ocr-hint')?.textContent).toContain('Settings › AI');
+
+    // Reopen with ocr_available=true and verify error toast when POST /ocr rejects
+    closePapersApp();
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/papers/ppr-1') return Promise.resolve({ paper: blankPdf });
+      return Promise.resolve(
+        makeListResponse([blankPdf], {
+          settings: {
+            auto_file_enabled: false,
+            auto_file_threshold: 0.85,
+            default_scope: 'personal',
+            pdf_tools_available: true,
+            can_write_household: true,
+            ocr_available: true,
+            ocr_engine: 'vision',
+            ocr_model: 'qwen3-vl:8b',
+          },
+        })
+      );
+    });
+    apiPost.mockRejectedValueOnce(new Error('Vision model busy'));
+    await openPapersApp();
+    const win2 = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    /** @type {HTMLButtonElement} */ (win2.querySelector('[data-ppr-act="run-ocr"]')).click();
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Vision model busy', 'error'));
+  });
 });
