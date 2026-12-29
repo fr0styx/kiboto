@@ -236,12 +236,12 @@ def refill_here(admins: dict[str, dict[str, str]]) -> None:
         _seed(admins)
 
 
-def console_sync_here(user_id: str, password: str) -> bool:
+def console_sync_here(user_id: str, password: str, known: bool = False) -> bool:
     """Root, after `kiboto reset-admin` at the console: the one administrator it reset gets the new
     one-time password in the copy (someone at the machine as root asked for it). Root made that
     password and hashes it itself; the accounts database (the web user's file) only has to hold it
     for that administrator, so neither a hash written there nor the note's account id lets anyone
-    else's password into the copy."""
+    else's password into the copy. `known`: only an administrator the copy has already."""
     from backend.passwords import hash_password, verify_password  # gitleaks:allow (function names)
 
     admins = _from_database()
@@ -254,6 +254,11 @@ def console_sync_here(user_id: str, password: str) -> bool:
     entry = {"username": found.get("username", ""), "hash": hash_password(password), "at": int(time.time())}
     with _write:
         doc = _load()
+        if known and user_id not in doc["admins"]:
+            logger.warning("[Console] %s is not in the root service's copy, and was not added", user_id)
+            return False
+        if known:
+            entry["username"] = doc["admins"][user_id].get("username", "")
         doc["admins"][user_id] = entry
         doc["first_done"] = True
         _save(doc)

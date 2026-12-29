@@ -8,7 +8,8 @@ do is short:
 - look for the fault (help_checks.py, which only reads);
 - start kiboto-door.service and kiboto.service again;
 - restart the machine, as Ctrl+Alt+Del does for anyone at the keyboard;
-- with a password (help_guard.py, a process of its own): put the network back to automatic.
+- with a password (help_guard.py, a process of its own): put the network back to automatic, or give an
+  administrator a one-time password.
 None of it while software is being changed.
 
 It ends when it is left, after three minutes without a key (ten on a page with a result) and when it fails:
@@ -47,8 +48,10 @@ SCREEN = "kiboto-screen.service"
 UP, DOWN, ESC = b"\033[A", b"\033[B", b"\033"
 ENTER = (b"\r", b"\n")
 TAB, WIPE, RUBOUT = b"\t", b"\x15", (b"\x7f", b"\x08")
-# 1 to 3, and what those keys give without Shift on a French or Belgian keyboard: &, é and "
-DIGITS = {b"1": 0, b"&": 0, b"2": 1, "é".encode(): 1, b"\xe9": 1, b"3": 2, b'"': 2}
+# 1 to 8, and what those keys give without Shift on a French or Belgian keyboard
+_ON = ("1&", "2é", '3"', "4'", "5(", "6-§", "7è", "8_!")
+DIGITS = {c.encode(code): i for i, on in enumerate(_ON) for c in on for code in ("utf-8", "latin-1")}
+AGAIN_SECS = 1.0  # an Enter meant for the page that has just gone does not count on the one that says so
 FIELD_SECS = 60.0  # without a key for so long, what was typed as a password goes
 LEASE_STEP_SECS = 3.0
 KEYBOARD = "/etc/default/keyboard"
@@ -183,6 +186,12 @@ class Help:
         self.clock, self.now = clock, now
         self.wrong: int | None = None
         self.secret, self.shown = bytearray(), False  # what is being typed as a password
+        self.what = "network"  # what the password is for, or "forgot"; "code" is the code after that one
+        self.until = 0.0  # so long the password that was right counts, for a one-time password alone
+        self.people: list[list[Any]] = []  # whom that can be for: id, name, whether they have a second sign-in step
+        self.more = False  # and there are others
+        self.one: list[Any] = []
+        self.at = 0  # which of them, or which answer
         self.chosen = 0
         self.last: dict[bytes, float] = {}  # when Enter and R were last seen, also where they did nothing
         self.since, self.was = 0.0, ""  # when Kiboto was started again, and how it was before
@@ -206,6 +215,7 @@ class Help:
         self.draw(self.st)
 
     def menu(self) -> None:
+        self.drop()
         self.page("menu", help_pages.menu(self.chosen))
 
     def result(self, st: dict[str, Any]) -> None:
@@ -241,14 +251,14 @@ class Help:
             self.result(help_pages.found(self.facts, self.now()))
 
     # --- the two things it does
-    def held_up(self, network: bool = False) -> bool:
-        """Software is being changed: nothing is restarted, nor the network changed, and the page says so."""
-        return self._held_up(self.busy() or "", network)
+    def held_up(self, what: str = "") -> bool:
+        """Software is being changed: nothing is restarted, nor anything else changed, and the page says so."""
+        return self._held_up(self.busy() or "", what)
 
-    def _held_up(self, busy: str, network: bool = False) -> bool:
+    def _held_up(self, busy: str, what: str = "") -> bool:
         self.facts.busy = busy
         if busy:
-            self.result({**help_pages.not_now(self.facts, network), "enter": "network" if network else "look"})
+            self.result({**help_pages.not_now(self.facts, what), "enter": what or "look"})
         return bool(busy)
 
     def restart_kiboto(self) -> None:
@@ -320,7 +330,7 @@ class Help:
 
     # --- the network back to automatic
     def ask_network(self) -> None:
-        if self.held_up(network=True):
+        if self.held_up("network"):
             return
         plan = self.guard("plan", 20) or {}
         why = plan.get("why", "unknown")
@@ -360,22 +370,124 @@ class Help:
         else:
             self.page("network", help_pages.network_at_work(secs, f.address if leased else ""))
 
+    # --- a one-time password for an administrator
+    def ask_forgot(self) -> None:
+        if not self.held_up("forgot"):
+            self.page("begin", help_pages.begin_forgot())
+
+    def drop(self) -> None:
+        """The password that was right counts for nothing more, and nobody's name stays."""
+        if self.until:
+            self.guard("drop", 10)
+        self.until, self.people, self.one, self.at = 0.0, [], [], 0
+
+    def not_made(self, why: str) -> None:
+        self.drop()
+        self.result(help_pages.not_made(why))
+
+    def late(self) -> bool:
+        """The time of the password that was right is over: the page says so, and it begins again with one."""
+        if not self.until or self.clock() < self.until:
+            return False
+        self.too_late()
+        return True
+
+    def too_late(self) -> None:
+        self.forget()
+        self.drop()
+        self.result({**help_pages.too_late(), "enter": "again"})
+
+    def may_go_on(self, said: dict[str, Any]) -> None:
+        """What comes after the password for this, or after the code (help_guard.Guard.forgot)."""
+        why = str(said.get("why"))
+        if why == "late":
+            self.too_late()
+        elif why == "code":
+            self.until, self.what = self.clock() + help_guard.ALLOWED_SECS, "code"
+            self.ask_password()
+        elif why:
+            self.not_made(why)
+        else:
+            self.until = self.clock() + help_guard.ALLOWED_SECS
+            self.people, self.more, self.at = said["people"], said["more"], 0
+            self.who() if len(self.people) > 1 else self.sure()
+
+    def who(self) -> None:
+        self.page("who", help_pages.who([p[1] for p in self.people], self.at, self.more))
+
+    def sure(self) -> None:
+        self.one, self.at = self.people[self.at], 0
+        self.page("sure", help_pages.ask_forgot(self.one[1], self.one[2]))
+
+    def lost(self) -> None:
+        self.page("lost", help_pages.lost(self.one[1], self.at))
+
+    def step_key(self, key: bytes) -> None:
+        """On the pages between the password and the reset."""
+        if self.where == "sure":
+            if key in ENTER:
+                self.lost() if self.one[2] else self.reset(lost=False)
+            return
+        among = len(self.people) if self.where == "who" else 2
+        if key in (UP, DOWN):
+            self.at = (self.at + (1 if key == DOWN else -1)) % among
+            self.who() if self.where == "who" else self.lost()
+        elif key in ENTER or DIGITS.get(key, among) < among:
+            self.at = DIGITS.get(key, self.at)
+            self.sure() if self.where == "who" else self.reset(lost=self.at == 1)
+
+    def reset(self, lost: bool) -> None:
+        if self.held_up("forgot"):
+            self.drop()
+            return
+        one, name, second = self.one
+        self.page("making", help_pages.making(name))
+        said = self.guard("reset", 170, who=one, lost=lost)
+        if not isinstance(said, dict):
+            self.not_made("unknown")
+        elif said.get("why") == "late":
+            self.too_late()
+        elif "password" not in said:
+            self.not_made(str(said.get("why")))
+        else:
+            self.drop()
+            self.names(self.facts)
+            kept = ("gone" if lost else "kept") if second else ""
+            f, now = self.facts, self.now()
+            self.page("made", help_pages.made(f, now, name, said["password"], kept, said["whole"]), RESULT_SECS)
+
     # --- a password
     def ask_password(self, wrong: int | None = None) -> None:
         self.forget()
         wait = self.guard("waits", 10)
         if wait is None:
-            self.undone(began=False)
+            self.no_answer()
         elif wait:
-            self.result(help_pages.wait_for_password(wait))
+            self.wait_for_it(wait)
         else:
             self.wrong = wrong
             self.page("password", self.password_page(), FIELD_SECS)
 
+    def no_answer(self) -> None:
+        """The other half said nothing. A change to the network may have begun: it ends here, or by itself in two
+        minutes. No password has been made yet."""
+        if self.what == "network":
+            self.guard("back", 60)
+            self.undone(began=False)
+        else:
+            self.not_made("failed")
+
+    def wait_for_it(self, secs: float) -> None:
+        self.drop()
+        self.result(help_pages.wait_for_password(secs, self.what == "code"))
+
     def password_page(self, busy: bool = False) -> dict[str, Any]:
         text = self.plain()
+        if self.what == "code":
+            return help_pages.code(text, self.wrong, busy)
         shown = text if self.shown and not busy else ""
-        return help_pages.password("Put it back", len(text), self.keyboard, shown, self.wrong, busy)
+        button, by = ("Put it back", "") if self.what == "network" else ("Go on", help_pages.ANOTHERS)
+        return help_pages.password(button, len(text), self.keyboard, shown, self.wrong, busy, by)
 
     def plain(self) -> str:
         try:
@@ -390,8 +502,13 @@ class Help:
         self.shown = False
 
     def away(self) -> None:
-        if self.where == "password":
-            self.forget()
+        """Somebody went to another console: no password stays, neither typed nor made, and nobody's name."""
+        self.forget()
+        if self.where == "made":
+            self.not_made("away")
+        elif self.until:
+            self.menu()
+        elif self.where == "password":
             self.st = self.password_page()
 
     def letters(self, raw: bytes) -> None:
@@ -425,20 +542,23 @@ class Help:
         self.show()
         text = self.plain()
         self.forget()
-        said = self.guard("network", 90, text)
-        if not isinstance(said, dict):  # it may have begun: then it ends here, or by itself in two minutes
-            self.guard("back", 60)
-            self.undone(began=False)
+        said = self.guard(self.what, 90, text)
+        if not isinstance(said, dict):
+            self.no_answer()
         elif "wait" in said:
-            self.result(help_pages.wait_for_password(said["wait"]))
+            self.wait_for_it(said["wait"])
         elif "left" in said:
             self.ask_password(said["left"])
-        else:
+        elif self.what == "network":
             self.network_begun(str(said.get("why")))
+        else:
+            self.may_go_on(said)
 
     # --- keys
     def typed(self, raw: bytes) -> None:
         """What was read at once: once a key has changed the page, the rest was not meant for the new one."""
+        if self.late() or (self.st.get("enter") == "again" and self.clock() - self.page_at < AGAIN_SECS):
+            return
         if self.where == "password":
             self.letters(raw)
             return
@@ -460,7 +580,7 @@ class Help:
 
     def key(self, key: bytes) -> None:
         self.key_at = self.clock()
-        if self.seen([key])[0] or self.where in ("waiting", "going", "network"):
+        if self.seen([key])[0] or self.where in ("waiting", "going", "network", "making"):
             return
         foot = self.st["foot"]
         if key == b"t":
@@ -477,21 +597,26 @@ class Help:
             self.restart_kiboto()
         elif key in ENTER and self.st.get("enter") == "network":
             self.ask_network()
-        elif key in ENTER and self.where == "ask_network":
+        elif key in ENTER and self.st.get("enter") == "forgot":
+            self.ask_forgot()
+        elif key in ENTER and (self.where in ("ask_network", "begin") or self.st.get("enter") == "again"):
+            self.what = "network" if self.where == "ask_network" else "forgot"
             self.ask_password()
+        elif self.where in ("who", "sure", "lost"):
+            self.step_key(key)
 
     def menu_key(self, key: bytes) -> None:
-        does = (self.find, self.ask_network, self.ask_machine)
+        does = (self.find, self.ask_forgot, self.ask_network, self.ask_machine)
         if key in (UP, DOWN):
             self.chosen = (self.chosen + (1 if key == DOWN else -1)) % len(does)
             self.menu()
-        elif key in ENTER or key in DIGITS:
+        elif key in ENTER or DIGITS.get(key, len(does)) < len(does):
             self.chosen = DIGITS.get(key, self.chosen)
             does[self.chosen]()
 
     def tick(self) -> None:
         """Does what is due, also while a key is held down."""
-        if self.wait() > 0:
+        if self.late() or self.wait() > 0:
             return
         if self.where == "waiting":
             self.step()
@@ -510,7 +635,9 @@ class Help:
         """The seconds until something is due."""
         due = {"waiting": self.page_at + STEP_SECS, "going": self.since + GOING_SECS}
         due["network"] = self.page_at + LEASE_STEP_SECS
-        return max(0.0, due.get(self.where, self.key_at + self.idle) - self.clock())
+        due["made"] = self.page_at + RESULT_SECS  # whatever is pressed meanwhile
+        at = due.get(self.where, self.key_at + self.idle)
+        return max(0.0, (min(at, self.until) if self.until else at) - self.clock())
 
 
 def keys(typed: bytes) -> list[bytes]:
@@ -531,8 +658,7 @@ def painted(st: dict[str, Any], console: str) -> bool:
         finally:
             e = sys.exc_info()[1]
             if e is not None:
-                typed = any(b["is"] == "field" for b in st.get("blocks", []))  # not what was in it
-                say(type(e).__name__ if typed else f"{type(e).__name__}: {e}")
+                say(type(e).__name__ if st.get("secret") else f"{type(e).__name__}: {e}")  # not what stood on it
 
     begun = time.monotonic()
     drawn = checks.within(DRAW_SECS, work, False)
@@ -557,8 +683,8 @@ class Paper:
         self.picture = os.path.exists(here.FB) and here.screen_there()
 
     def show(self, st: dict[str, Any]) -> None:
-        if screen_program.in_front() != CONSOLE:
-            return
+        if self.picture and screen_program.in_front() != CONSOLE:
+            return  # as text, a page is there also when nobody looks: the new one has to take its place
         if self.picture and self.paint({**st, "bays": self.bays}, CONSOLE):
             return
         self.picture = False

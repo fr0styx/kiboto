@@ -44,6 +44,9 @@ if [ "$cmd" = update-status ]; then
   cat "$DATA/update_result.json" 2>/dev/null || echo "No update or revert has run yet."
   exit 0
 fi
+# Help and repair names the account by its id too (help_guard.py): root's side then takes that one or none
+only=""
+for a in "$@"; do case "$a" in --id=?*) only=$a ;; --id*) usage ;; esac; done
 # as the account that owns Kiboto's data, so the database never gets files only root can open
 owner=$(stat -c %U "$DATA")
 cd "$CODE"
@@ -60,6 +63,6 @@ for a in "$@"; do case "$a" in --clear-2fa) clear=--clear-2fa ;; esac; done
 # the root service's own copy of the administrators' passwords gets the new one (as root), and with
 # --clear-2fa loses that administrator's second sign-in step
 if [ -s "$note" ]; then
-  printf '%s\n' "$pw" | py -m backend.services.console_reset sync "$note" ${clear:+"$clear"} \
+  printf '%s\n' "$pw" | py -m backend.services.console_reset sync "$note" ${only:+"$only"} ${clear:+"$clear"} \
     || echo "The root service's copy of the password was not updated: allowing apps full control may refuse it." >&2
 fi
