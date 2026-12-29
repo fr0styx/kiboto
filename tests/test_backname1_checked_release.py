@@ -141,7 +141,7 @@ def test_an_older_versions_helper_runs_only_when_it_knows_the_check(box):
     (rel / "venv" / "bin" / "python").chmod(0o755)
     services = rel / "backend" / "services"
     services.mkdir()
-    (services / "data_snapshot.py").write_text("protect=protect signin_carry")
+    (services / "data_snapshot.py").write_text("protect=protect signin_carry records_carry")
     before = 'def _root_for_older\n"back-latest"\n"recovery_pending"\n'
     here = f"--working-directory={os.path.realpath(box.prefix / 'current')}"
     (services / "native_update.py").write_text(before)

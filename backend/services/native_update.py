@@ -1667,7 +1667,7 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
     being left, which may be the broken one (an error in its `back`, a damaged venv). The release
     being left only where the one gone back to has no venv, or is too old to go back the way this
     one does (before Kiboto without root and the console's revert, before its before-revert
-    snapshot kept the one being put back, before today's sign-ins were kept, or before it went only
+    snapshot kept the one being put back, before today's sign-ins and lists of what is on the disks were kept, or before it went only
     to the release that was checked)."""
     current = os.path.realpath(os.path.join(prefix, "current"))
     rel = _release_named(str(snap.get("from_release") or ""), prefix)
@@ -1688,6 +1688,7 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
         and "protect=protect" in snap_code
         and '"recovery_pending"' in code
         and "signin_carry" in snap_code  # keeps today's passwords and people, not that day's
+        and "records_carry" in snap_code  # and which folders are encrypted, where machines' disks are
         and CHECKED_RELEASE in code
     )
     return os.path.realpath(rel) if able else current
