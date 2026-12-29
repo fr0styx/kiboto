@@ -1006,6 +1006,7 @@ def _short_address_of_its_own(monkeypatch, tmp_path):
     monkeypatch.setattr(short_address, "_seen", {})
     monkeypatch.setattr(web_front, "_app_at", [None])
     monkeypatch.setattr(here, "SHORT_ON", str(tmp_path / "kb-units" / "on"))
+    monkeypatch.setattr(here, "PROC", str(tmp_path / "kb-proc"))
 
 
 @pytest.fixture(autouse=True)
