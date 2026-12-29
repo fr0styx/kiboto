@@ -51,6 +51,8 @@ export const draft = {
   /** @type {HTMLElement | null} */ back: null,
   /** the "N days before, at HH:MM" reminder whose days and time show below the chips ("1d@09:00") */
   atEdit: '',
+  /** whether saving an event in a hidden calendar should automatically unhide that calendar */
+  unhideOnSave: false,
 };
 
 const ANSWERS = /** @type {const} */ ([
@@ -336,9 +338,13 @@ function calendarRowHtml(state, f, ro) {
   else if (cal?.kind === 'friend') who = friendSub(cal);
   else if (cal?.family) who = t('calx.who_family', 'Everyone at home sees it; kids only look.');
   else if (cal) who = t('calx.who_shared', '{who} see and change it.', { who: calSub(cal, state) });
+  const isHidden = !ro && Boolean(f.calendar) && Boolean(state.hidden?.has(f.calendar));
+  const hiddenHint = isHidden
+    ? html`<div class="calx-hidden-note"><label class="calx-check"><input type="checkbox" data-calx-field="unhide_on_save"${draft.unhideOnSave ? ' checked' : ''} /><span>${t('calx.hidden_cal_unhide', 'This calendar is currently hidden — show it when saved')}</span></label></div>`
+    : '';
   return html`<div class="calx-erow"><span class="calx-eic"><span class="calx-dot is-big ${colourClass(cal?.colour)}" aria-hidden="true"></span></span><div class="calx-efill">
     <select class="calx-sel is-wide" data-calx-field="calendar" aria-label="${t('calx.which_cal', 'Which calendar')}" data-i18n-aria-label="calx.which_cal"${ro ? ' disabled' : ''}>${cals.map((c) => html`<option value="${c.id}"${c.id === f.calendar ? ' selected' : ''}>${calName(c)}</option>`)}</select>
-    <p class="calx-hint">${who}</p></div></div>`;
+    <p class="calx-hint">${who}</p>${hiddenHint}</div></div>`;
 }
 
 /** Markup for the Invited people block alone (patched in place when people load async). */
@@ -414,6 +420,10 @@ export function readField(el) {
   const f = draft.form;
   const name = el.dataset.calxField;
   const v = el.value;
+  if (name === 'unhide_on_save') {
+    draft.unhideOnSave = Boolean(el.checked);
+    return false;
+  }
   if (name === 'freq') {
     f.repeat.freq = v;
     f.repeat.custom = false; // another repeat chosen: the editor's own from now on
@@ -645,6 +655,7 @@ export async function loadDraft(state, id, occ) {
   draft.occ = ev.repeats ? occ || shown?.occ || '' : '';
   draft.scope = 'one';
   draft.atEdit = '';
+  draft.unhideOnSave = false;
   draft.form = formOf(ev, shown);
   draft.sent = bodyOf(draft.form);
   return draft;
@@ -656,6 +667,7 @@ export function newDraft(state, day, time = '') {
   draft.occ = '';
   draft.scope = 'one';
   draft.atEdit = '';
+  draft.unhideOnSave = false;
   draft.form = newForm(state, day, time);
   return draft;
 }
