@@ -162,6 +162,10 @@ def _wanted(rel_path: str, size: int) -> bool:
     name = parts[-1]
     if parts[0] == HEADSCALE_DIR and len(parts) > 1:
         return len(parts) == 2 and name in headscale_state.IN_BACKUP
+    # A category is chosen by a person. It can share a name with an
+    # excluded system folder. Only managed documents belong here.
+    if parts[0] in ("papers_inbox", "papers_filed") and len(parts) > 1:
+        return _paper(rel_path)
     if any(p in HEAVY_BACKUP_DIRS for p in parts[:-1]) or rel_path.startswith(HEAVY_BACKUP_PATHS):
         return False
     if parts[0] == ICLOUD_DIR and len(parts) > 3 and parts[2] == ICLOUD_SESSION:
@@ -172,8 +176,6 @@ def _wanted(rel_path: str, size: int) -> bool:
         return False
     if rel_path.startswith(OWN_WALLPAPERS):  # wallpapers/.people/<account>/<picture> only
         return len(parts) == 4 and not name.startswith(".") and name.lower().endswith(OWN_WALLPAPER_SUFFIXES)
-    if _paper(rel_path):
-        return True
     if name.endswith(SKIP_SUFFIXES) or name.startswith((".tmp-", ".DS_Store")):
         return False
     if parts[0] == VM_DIR:
@@ -381,7 +383,10 @@ def _settings_zip(passphrase: str, sealed_rclone: bool, schema: dict, version: s
     wallpapers: list[tuple[str, str]] = []  # written last, into the room left (see OWN_WALLPAPERS)
     with zipfile.ZipFile(spool, "w", zipfile.ZIP_DEFLATED) as z:
         for root, dirs, names in os.walk(DATA_DIR):
-            dirs[:] = [d for d in dirs if d not in HEAVY_BACKUP_DIRS and not os.path.islink(os.path.join(root, d))]
+            filing = os.path.relpath(root, DATA_DIR).split(os.sep, 1)[0] == "papers_filed"
+            dirs[:] = [
+                d for d in dirs if (filing or d not in HEAVY_BACKUP_DIRS) and not os.path.islink(os.path.join(root, d))
+            ]
             for name in names:
                 file_path = os.path.join(root, name)
                 try:
@@ -886,7 +891,9 @@ def restore_backup_archive(
     with zipfile.ZipFile(archive_file, "r") as z:
         members = z.infolist()
         if _too_many(members):
-            raise ValueError(f"Backup archive exceeds maximum allowable file count ({MAX_MEMBER_COUNT})")
+            raise ValueError(
+                f"Backup archive exceeds maximum allowable file count ({MAX_MEMBER_COUNT} settings or {MAX_PAPER_COUNT} papers)"
+            )
 
         total_size = 0
         selected = []

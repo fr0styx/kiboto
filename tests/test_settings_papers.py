@@ -73,3 +73,23 @@ def test_archive_caps_apply_separately_and_together(folder, monkeypatch):
     (scans / "photo.jpg").write_bytes(b"0" * 21)
     with pytest.raises(engine.BackupTooLarge):
         engine.generate_backup_zip_stream()
+
+
+def test_category_named_like_system_cache_survives_but_unrelated_files_do_not(folder, monkeypatch):
+    category = "papers_filed/Papers/2026/backups"
+    saved = folder / category
+    saved.mkdir(parents=True)
+    (saved / "return.jpg").write_bytes(b"keep")
+    (saved / "draft.tmp").write_bytes(b"skip")
+    (saved / "stray.json").write_bytes(b"skip")
+    (saved / "linked.pdf").symlink_to(saved / "return.jpg")
+    (folder / "backups").mkdir()
+    (folder / "backups/skip.pdf").write_bytes(b"skip")
+    stream = engine.generate_backup_zip_stream(passphrase="test only")
+    restored = folder / "restored"
+    monkeypatch.setattr(engine, "DATA_DIR", str(restored))
+    engine.restore_backup_archive(stream, passphrase="test only", snapshot=False, staged=True)
+    assert engine.apply_staged_restore(str(restored))
+    assert (restored / category / "return.jpg").read_bytes() == b"keep"
+    assert [p.name for p in (restored / category).iterdir()] == ["return.jpg"]
+    assert not (restored / "backups/skip.pdf").exists()
