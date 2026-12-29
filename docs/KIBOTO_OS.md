@@ -435,7 +435,7 @@ front panel that Kiboto draws on keep the screen they have.
 
 **H** on the machine's own screen, or **Alt+F6** at any time, opens a small menu on the sixth console. It
 works when Kiboto does not run. Looking and restarting need no password; a new password for an administrator,
-changing the network or the firewall and going back a version do.
+changing the network or the firewall, making room on the system disk and going back a version do.
 
 - **1, The page does not open**, looks at four things: whether Kiboto and its root service run, whether the system
   disk has room and can be written, whether a cable is in and the router answers, and whether the
@@ -444,7 +444,10 @@ changing the network or the firewall and going back a version do.
   backup or restore that runs at that moment is cut short. When it is the firewall, because the machine's
   network does not count as home, Enter lets Kiboto's page in from that network, with a password, until the
   next restart; Enter on the same page later closes it again. No setting is changed, everything else stays
-  closed, and the Security page says that it is open.
+  closed, and the Security page says that it is open. When the system disk is full, Enter makes room, with a
+  password: it removes downloaded update packages that are no longer needed and old system logs, by the same
+  rules as [the clean-up](#room-on-the-system-disk), and leaves the old versions alone. It works with no byte
+  free, and says what went and whether that was enough.
 - **2, I forgot the password**, gives an administrator a one-time password, with which they sign in and choose
   their own. It asks for the password of root on this machine, or for another administrator's and the code of
   their authenticator, if they have one (a recovery code is used up, as at a sign-in). Only then it lists the
@@ -488,8 +491,8 @@ it is never written down. Each change, and each wrong password, is one line in t
 (`/var/lib/kiboto/door-audit.log`), a change with the name of whose password it was.
 
 Nothing is restarted or changed while an update or Debian's packages are being installed, or while the system disk is cleaned up. After an update that was cut
-off, Enter lets Kiboto finish it or go back to the version before. For a full disk
-it shows the lines to type after signing in as root. **Esc** goes back, **T** opens the
+off, Enter lets Kiboto finish it or go back to the version before. For a disk that is
+still full after making room it shows the lines to type after signing in as root. **Esc** goes back, **T** opens the
 login prompt. The menu closes after three minutes without a key, a result after ten. A photo of a result
 shows no names of people, folders or apps, except for the one-time password's own page; it does show the
 machine's address at home and Kiboto's version.

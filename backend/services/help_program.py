@@ -9,7 +9,8 @@ do is short:
 - start kiboto-door.service and kiboto.service again;
 - restart the machine, as Ctrl+Alt+Del does for anyone at the keyboard;
 - with a password (help_guard.py, a process of its own): put the network back to automatic, give an
-  administrator a one-time password, or go back to the version before.
+  administrator a one-time password, go back to the version before, let Kiboto's page past the firewall
+  until the next restart, or remove old update packages and system logs from a full system disk.
 None of it while software is being changed.
 
 It ends when it is left, after three minutes without a key (ten on a page with a result) and when it fails:
@@ -42,6 +43,7 @@ LAST_SECS = 1200.0  # and no longer than this, whatever systemd still waits for
 GOING_SECS = 120.0  # a restart ends this program within seconds: if it still runs then, the restart hangs
 STEP_SECS = 5.0
 BACK_SECS = 900.0  # going back, and returning when that version does not start, take no longer
+ROOM_SECS = 900.0  # removing old packages and logs takes no longer, on a slow disk either
 BEGIN_SECS = 60.0  # without a word from what begins it, it may still begin for so long
 DRAW_SECS = 5.0  # a picture takes a tenth of a second; one that needs a disk that hangs becomes text
 OLD_SECS = 60.0  # a page shown for longer says how it was: before anything is started, it looks again
@@ -211,7 +213,8 @@ class Help:
         self.clock, self.now = clock, now
         self.wrong: int | None = None
         self.secret, self.shown = bytearray(), False  # what is being typed as a password
-        # what the password is for: this, "version", "let_in", "close" or "forgot"; "code" is the code after that one
+        # what the password is for: this, "version", "room", "let_in", "close" or "forgot"; "code" is the code after
+        # that one
         self.what = "network"
         self.until = 0.0  # so long the password that was right counts, for a one-time password alone
         self.people: list[list[Any]] = []  # whom that can be for: id, name, whether they have a second sign-in step
@@ -479,11 +482,44 @@ class Help:
         page = help_pages.gone_back(f, self.now(), self.people_too)
         self.result(page if f.kiboto == "answers" else help_pages.found(f, self.now()))
 
-    # --- the firewall
-    def ask_wall(self, what: str) -> None:
+    # --- the firewall, and room on the system disk: asked for on the page that names the fault
+    def ask_for(self, what: str) -> None:
         if not self.held_up(what):
             self.what = what
             self.ask_password()
+
+    def room_begun(self, why: str) -> None:
+        if why:
+            self.room_done({})
+            return
+        self.since = self.clock()
+        self.page("room", help_pages.making_room(0))
+
+    def room_step(self) -> None:
+        said, secs = self.guard("cleaned", 10), self.clock() - self.since
+        if said is None and secs < ROOM_SECS:
+            self.page("room", help_pages.making_room(secs))
+        else:
+            self.room_done(said if isinstance(said, dict) else {}, late=said is None)
+
+    def room_done(self, said: dict[str, Any], late: bool = False) -> None:
+        """Whether there is room is asked of the disk; the answer only says what went."""
+        f, now, why = self.facts, self.now(), str(said.get("waits") or "")
+        self.names(f)
+        f.disk = "ok"
+        self.room(f)
+        if f.disk == "ok":
+            self.result({**help_pages.room_made(f, now, said), "enter": "look"})
+        elif f.disk != "full":
+            self.find()
+        elif late:
+            self.result({**help_pages.room_takes_long(f, now), "enter": "look"})
+        elif why in ("kiboto", "debian"):
+            self._held_up("update" if why == "kiboto" else "packages", "room")
+        elif said.get("items"):
+            self.result(help_pages.still_full(f, now, said))
+        else:
+            self.result(help_pages.no_room_made(f, now, why))
 
     def wall_done(self) -> None:
         """What the page says comes from the rules as they are now, not from what was asked for."""
@@ -607,6 +643,8 @@ class Help:
             self.version_begun("unknown" if begun else "failed")
         elif self.what in WALL:
             self.wall_done()
+        elif self.what == "room":  # it may have begun: then its end is still to come
+            self.room_begun("" if begun else "failed")
         else:
             self.not_made("failed")
 
@@ -620,6 +658,7 @@ class Help:
             return help_pages.code(text, self.wrong, busy)
         shown = text if self.shown and not busy else ""
         does = {"network": "Put it back", "version": "Go back", "let_in": "Let it in", "close": "Close it again"}
+        does["room"] = "Make room"
         button, by = does.get(self.what, "Go on"), "" if self.what in does else help_pages.ANOTHERS
         return help_pages.password(
             button, len(text), self.keyboard, shown, self.wrong, busy, by, self.what == "version"
@@ -696,6 +735,8 @@ class Help:
             self.version_begun(str(said.get("why")))
         elif self.what in WALL:
             self.wall_done()
+        elif self.what == "room":
+            self.room_begun(str(said.get("why")))
         else:
             self.may_go_on(said)
 
@@ -725,7 +766,7 @@ class Help:
 
     def key(self, key: bytes) -> None:
         self.key_at = self.clock()
-        if self.seen([key])[0] or self.where in ("waiting", "going", "network", "making"):
+        if self.seen([key])[0] or self.where in ("waiting", "going", "network", "making", "room"):
             return
         foot = self.st["foot"]
         if key == b"t":
@@ -742,8 +783,8 @@ class Help:
             self.restart_kiboto()
         elif key in ENTER and self.st.get("enter") == "network":
             self.ask_network()
-        elif key in ENTER and self.st.get("enter") in WALL:
-            self.ask_wall(self.st["enter"])
+        elif key in ENTER and self.st.get("enter") in (*WALL, "room"):
+            self.ask_for(self.st["enter"])
         elif key in ENTER and self.st.get("enter") == "forgot":
             self.ask_forgot()
         elif key in ENTER and self.st.get("enter") == "version":
@@ -776,6 +817,8 @@ class Help:
             self.network_step()
         elif self.where == "going_back":
             self.version_step()
+        elif self.where == "room":
+            self.room_step()
         elif self.where == "password" and self.idle == FIELD_SECS:
             self.forget()  # the page itself stays as long as any other
             self.idle, self.st = IDLE_SECS, self.password_page()
@@ -787,6 +830,7 @@ class Help:
         """The seconds until something is due."""
         due = {"waiting": self.page_at + STEP_SECS, "going": self.since + GOING_SECS}
         due["network"], due["going_back"] = self.page_at + LEASE_STEP_SECS, self.page_at + STEP_SECS
+        due["room"] = self.page_at + STEP_SECS
         due["made"] = self.page_at + RESULT_SECS  # whatever is pressed meanwhile
         at = due.get(self.where, self.key_at + self.idle)
         return max(0.0, (min(at, self.until) if self.until else at) - self.clock())

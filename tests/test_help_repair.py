@@ -739,7 +739,19 @@ def every_page():
         "hangs": help_pages.going(False, late=True),
         "not now": help_pages.not_now(facts(busy="packages")),
     }
-    return out | network_pages(f) | wall_pages()
+    return out | network_pages(f) | wall_pages() | room_pages()
+
+
+def room_pages():
+    f, gone = facts(disk="full", free=10**8), {"id": "packages", "count": 9, "bytes": 11 * 10**8}
+    logs = {"id": "logs", "count": 2, "bytes": 3 * 10**8}
+    said = {"items": [gone, logs], "bytes": 14 * 10**8}
+    out = {"room, at work": help_pages.making_room(12), "room, made": help_pages.room_made(facts(), NOW, said)}
+    out |= {"room, elsewhere": help_pages.room_made(facts(), NOW, {"waits": "kiboto"})}
+    out |= {"room, still full": help_pages.still_full(f, NOW, said), "room, none": help_pages.still_full(f, NOW, {})}
+    held = help_pages.still_full(facts(disk="full", free=10**8, copies=True), NOW, {**said, "bytes": 0})
+    out |= {f"room, {w}": help_pages.no_room_made(f, NOW, w) for w in ("", "copy", "promote", "offline")}
+    return out | {"room, held": held, "room, not now": help_pages.not_now(facts(busy="update"), "room")}
 
 
 def wall_pages():
@@ -897,7 +909,7 @@ def test_the_first_thing_that_stands_in_the_way_is_dealt_with():
     assert does["door"] == ("restart", ["Enter", "Start it"])
     assert does["unfinished"] == ("restart", ["Enter", "Finish it"])
     assert does["update"] == does["packages"] == ("look", ["Enter", "Look again"])  # nothing is restarted
-    assert does["full"] == ("look", None)
+    assert does["full"] == ("room", ["Enter", "Make room"])
     assert does["readonly"] == ("", ["R", "Restart the machine"])
     assert does["fine"] == does["no router set"] == ("", None)
 
@@ -1078,7 +1090,7 @@ def test_the_way_back_from_the_command_line():
     """T leaves this page on its own console, the sixth; Alt+F1 leads to the first screen."""
     said = json.dumps(PAGES)
     assert "Alt+F1" not in said
-    for name in ("full",):
+    for name in ("room, still full", "room, none", "room, offline"):
         assert ["T", "Command line; Alt+F6 comes back here"] in PAGES[name]["foot"]["left"]
 
 

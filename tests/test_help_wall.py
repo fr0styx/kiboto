@@ -352,7 +352,7 @@ def test_what_is_run(monkeypatch, capfd):
     assert first.index("--property=RuntimeMaxSec=35") < first.index("x") and "RuntimeMaxSec" not in " ".join(second)
     ran.clear()
     monkeypatch.setattr(guard, "_outside", outside)
-    me = ["-m", "backend.services.firewall"]
+    me = ["-m", "backend.services.help_aside"]
     assert guard.let_page_in(NET) == guard.let_page_in("") == ""
     assert ran == [([*me, "let-in", NET], b"", True), ([*me, "close"], b"", True)]
     ran.clear()
