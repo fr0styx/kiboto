@@ -1215,3 +1215,30 @@ def test_ransomware_audit_persistence_and_dedup(monkeypatch: pytest.MonkeyPatch,
     _, rg_events, _ = security_hub._partition_events(db_rows, mem_rows)
     assert [e["event_type"] for e in rg_events] == ["ransomware.frozen", "ransomware.settings.updated"]
     assert "canary modified" in rg_events[0]["label"]
+
+
+def test_an_unsaved_security_policy_uses_defaults_without_a_warning(tmp_path, monkeypatch):
+    from backend import config
+    from backend.services import security_policy as policy
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    events = []
+    monkeypatch.setattr(policy, "ignored", events.append)
+    assert policy.get_baseline() == "home"
+    assert events == []
+    path = tmp_path / "security_policy.json"
+    assert not path.exists()
+    path.write_text("not json")
+    assert policy.get_baseline() == "home"
+    path.unlink()
+    path.symlink_to(tmp_path / "missing")
+    assert policy.get_baseline() == "home"
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path / "absent"))
+    assert policy.get_baseline() == "home"
+
+    def denied(*args, **kwargs):
+        raise PermissionError
+
+    monkeypatch.setattr(policy, "open", denied, raising=False)
+    assert policy.get_baseline() == "home"
+    assert events == ["backend.services.security_policy._read_raw"] * 4
