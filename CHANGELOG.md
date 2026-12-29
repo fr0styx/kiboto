@@ -164,6 +164,8 @@ Kiboto OS: Help and repair on the machine's own screen. When Kiboto's page does 
 
 Files and folders made in Kiboto on a ZFS pool keep their access rights when the power fails right afterwards: uploads, new folders, imported photos, files copied out of discs and virtual machines, and the folders of apps.
 
+Security hardening from code review.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 
