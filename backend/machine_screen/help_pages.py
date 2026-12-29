@@ -333,6 +333,89 @@ def wall_not_changed(f: Facts, now: float) -> Page:
     )
 
 
+# --- room on a full system disk ------------------------------------------------------------------
+def _size(n: float) -> str:
+    return f"{n / 1e9:.0f} GB" if n >= 10e9 else f"{n / 1e9:.1f} GB" if n >= 1e8 else f"{n / 1e6:.0f} MB"
+
+
+def making_room(secs: float) -> Page:
+    return _page(
+        "Making room",
+        [row("now", "Removing old packages and logs", f"{int(secs)} seconds so far")],
+        {},
+        title="One moment.",
+        sub="This page changes by itself.",
+        under="This can take a few minutes. Please leave the machine on.",
+    )
+
+
+def room_made(f: Facts, now: float, said: Page) -> Page:
+    """The disk has room now. `said`: what root removed (system_disk_clean.make_room)."""
+    names = {"packages": "Update packages", "logs": "Old system logs"}
+    gone = [row("ok", names[i["id"]], _size(i["bytes"])) for i in said.get("items", []) if i["bytes"] >= 1e6]
+    freed = float(said.get("bytes") or 0)
+    return _page(
+        f"{_size(freed)} came free" if freed >= 1e6 else "The system disk has room again",
+        [
+            *gone,
+            row("ok", "The system disk has room", f"{_size(f.free)} free"),
+            card("Does Kiboto’s page open now?", "Look again: if Kiboto does not run yet, it can be started there."),
+        ],
+        {"left": BACK, "button": AGAIN},
+        mood="happy",
+        light="g",
+        title="It worked.",
+        stamp=stamp(f, now),
+    )
+
+
+def still_full(f: Facts, now: float, said: Page) -> Page:
+    """What may go from here is gone, and it was not enough."""
+    freed, any_gone = float(said.get("bytes") or 0), any(i["count"] for i in said.get("items", []))
+    left = f"{_size(f.free)} free. Kiboto needs more room to work."
+    if freed >= 1e6:
+        what = row("warn", f"{_size(freed)} came free", left)
+    elif any_gone and f.copies:
+        what = row("warn", "What was removed is still held", "By the copies of the system from before updates.")
+    else:
+        what = row("warn", "Nothing more could be removed from here", left)
+    how = "Press T, sign in as root and type both lines. They also remove packages still to be installed and newer logs. If Kiboto’s page opens, "
+    how += (
+        "delete a copy in Settings, System, Start from before an update: the copies hold room too."
+        if f.copies
+        else "look in Settings, System, System disk what else can go."
+    )
+    return _page(
+        "The system disk is still full",
+        [what, card("What you can do", how, typed=MAKE_ROOM)],
+        {"left": [*BACK, LINE]},
+        mood="unsure",
+        title="Not enough yet.",
+        stamp=stamp(f, now),
+    )
+
+
+def no_room_made(f: Facts, now: float, why: str = "") -> Page:
+    """`why`: system_disk_clean.waits_for, but for an update or Debian at work (not_now); "" without an answer."""
+    restart = "Restart the machine with 4 in the menu, then try this again."
+    typed = "Try it once more. If this stays, press T, sign in as root and type both lines."
+    name, does = {
+        "copy": ("This start is from a copy of the system", restart),
+        "promote": ("A copy becomes the main system at the next start", restart),
+        "offline": ("The packages from the installation are still needed", typed),
+        "disk": ("The system disk could not be read just now", typed),
+    }.get(why, ("Kiboto could not make room", typed))
+    line = does == typed
+    return _page(
+        "Nothing was removed" if why else "Making room did not work",
+        [row("warn", name), card("What you can do", does, typed=MAKE_ROOM if line else [])],
+        {"left": [*BACK, LINE]} if line else {"right": BACK},
+        mood="unsure",
+        title="Nothing was changed." if why else "It did not work.",
+        stamp=stamp(f, now),
+    )
+
+
 def _advice(f: Facts) -> tuple[Page, Page, str]:
     """What to do about the first fault that stands in the way of the others: (card, foot, what Enter does)."""
     plain = {"left": BACK, "button": AGAIN}
@@ -346,10 +429,8 @@ def _advice(f: Facts) -> tuple[Page, Page, str]:
             "look",
         )
     if f.disk == "full":
-        said = "Press T, sign in as root and type both lines. They delete only old packages and logs."
-        if f.copies:
-            said += " Still full? Copies of the system from before updates hold room too: if Kiboto’s page opens, delete one in Settings, System, Start from before an update."
-        return card("Make room first", said, typed=MAKE_ROOM), {"left": [*BACK, LINE], "enter": "look"}, "look"
+        said = "Removes downloaded update packages that are no longer needed, and old system logs; the last week’s stay. Files, apps, settings and older versions are not touched. Asks for an administrator’s password."
+        return card("Make room?", said), {"left": BACK, "button": ["Enter", "Make room"]}, "room"
     if f.disk in ("readonly", "unreadable", "silent"):
         said = "Restart the machine once. If this comes back, the system disk is probably failing. Kiboto can then be installed on a new one, with its settings from a backup."
         return card("What you can do", said), {"left": BACK, "button": ["R", "Restart the machine"]}, ""
@@ -547,10 +628,11 @@ def restart_there() -> Page:
 
 
 def not_now(f: Facts, what: str = "") -> Page:
-    """`what` was asked for: "network", "forgot", "version", "let_in", "close", or "" for a restart."""
+    """`what` was asked for: "network", "forgot", "version", "let_in", "close", "room", or "" for a restart."""
     cannot = {"network": "The network can’t be changed", "forgot": "No password can be reset"}
     cannot["version"] = "You can’t go back a version"
     cannot["let_in"] = cannot["close"] = "The firewall can’t be changed"
+    cannot["room"] = "No room can be made"
     going_on = CHANGING if f.busy == "update" else "Debian is installing packages"
     return _page(
         "Not now",

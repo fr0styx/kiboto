@@ -48,7 +48,7 @@ RELEASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__fil
 KIBOTO = ("/bin/sh", f"{RELEASE}/packaging/kiboto-cli.sh")
 RESET, REVERT = (*KIBOTO, "reset-admin"), (*KIBOTO, "revert")
 LONGEST = 1024
-FIREWALL = "backend.services.firewall"
+FIREWALL, CLEAN = "backend.services.firewall", "backend.services.system_disk_clean"
 REVERT_SECS = 140.0  # it may first prepare that version's code for a minute
 NOT_BEGUN = 3  # native_update.NOT_BEGUN: refused, nothing was changed
 # in machine_key.CHIP_WAITS and LOCKED, which need Kiboto's settings
@@ -235,10 +235,14 @@ def may_clear(by: Who, who: Who) -> bool:
 def _outside(cmd: list[str], given: bytes, limit: float, settings: bool = False) -> tuple[int, str, str]:
     """Runs it as root outside this unit's limits, as typed at the console: this unit does not see the accounts. What
     goes in and comes out goes through a pipe, not through the journal. `settings`: with Kiboto's, as its services."""
+    return _run(_unit(cmd, settings), given, limit)
+
+
+def _unit(cmd: list[str], settings: bool) -> list[str]:
     unit = ["systemd-run", "--quiet", "--collect", "--pipe", "--wait", "--description", "Kiboto: asked at the machine"]
     unit.append("--expand-environment=no")  # a name with ${...} in it stays as it is
     unit += [f"--property=EnvironmentFile=-{checks.ENV_FILE}"] if settings else []
-    return _run([*unit, f"--working-directory={RELEASE}", f"--setenv=DATA_DIR={checks.DATA}", *cmd], given, limit)
+    return [*unit, f"--working-directory={RELEASE}", f"--setenv=DATA_DIR={checks.DATA}", *cmd]
 
 
 def ask_accounts(request: dict[str, Any]) -> Any:
@@ -305,6 +309,40 @@ def let_page_in(network: str) -> str:
     return "failed" if code else ""
 
 
+# --- room on the system disk ---------------------------------------------------------------------
+class Room:
+    """The one clean-up this program may have begun: downloaded update packages and old system logs, nothing else
+    (system_disk_clean.make_room). It goes on aside, for a slow disk may take minutes."""
+
+    def __init__(self, start: Callable[..., Any] = subprocess.Popen) -> None:
+        self.start, self.run = start, None
+
+    def begin(self) -> str:
+        """ "" when it began, "failed" when not."""
+        if self.run is None:
+            cmd = _unit([sys.executable, "-m", CLEAN, "room"], settings=True)
+            try:  # what it says of a file goes to the journal, not to the page
+                self.run = self.start(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+            except OSError:
+                return "failed"
+        return ""
+
+    def answer(self) -> dict[str, Any] | None:
+        """None while it is at work; then once what came of it, {} without a word."""
+        if self.run is None:
+            return {}
+        try:
+            out, _ = self.run.communicate(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            return None
+        code, self.run = self.run.returncode, None
+        try:
+            said = json.loads(out) if code == 0 else {}
+        except (ValueError, RecursionError):
+            return {}
+        return said if isinstance(said, dict) else {}
+
+
 class Allowed(NamedTuple):
     """What is remembered between the pages of a reset."""
 
@@ -327,13 +365,15 @@ class Guard:
         clock: Callable[[], float] = time.monotonic,
         go_back: Callable[[str], str] = back_a_version,
         page_in: Callable[[str], str] = let_page_in,
+        room: Room | None = None,
     ) -> None:
+        self.room = room or Room()
         self.go_back, self.page_in = go_back, page_in
         self.whose, self.network, self.now, self.write = whose, network or Network(), now, write
         self.accounts, self.make, self.clock = accounts, make, clock
         self.who = Who("", "")
         self.allowed: Allowed | None = None
-        self.does: dict[str, Callable[[], str]] = {"network": self.network.begin}
+        self.does: dict[str, Callable[[], str]] = {"network": self.network.begin, "room": self.room.begin}
 
     def answer(self, asked: dict[str, Any]) -> Any:
         what = asked.get("do")
@@ -359,6 +399,8 @@ class Guard:
             return self.version(typed, str(asked.get("shown") or ""))
         if what in ("let_in", "close"):
             return self.firewall(typed, str(asked.get("network") or "") if what == "let_in" else None)
+        if what == "cleaned":
+            return self.cleaned()
         if what == "drop":
             self.allowed = None
             return True
@@ -425,6 +467,17 @@ class Guard:
         said = f"Kiboto's page let in from {network}" if network else "Kiboto's page closed again"
         self.write("firewall", self.who.name, f"{said}: {why or 'done'}")
         return {"why": why}
+
+    def cleaned(self) -> dict[str, Any] | None:
+        """What came of making room (Room.answer). It is written down here, when there is room for it again."""
+        said = self.room.answer()
+        if said is not None:
+            items = said.get("items")
+            gone = [f"{i['count']} {i['id']}" for i in items] if isinstance(items, list) else []
+            why = f"nothing removed: {said['waits']}" if said.get("waits") else "no answer"
+            freed = f"removed {', '.join(gone)}, {int(said.get('bytes') or 0) // 10**6} MB came free"
+            self.write("room", self.who.name, freed if gone else why)
+        return said
 
     # --- a one-time password: a password, perhaps a code, then for whom
     def forgot(self, password: str) -> dict[str, Any]:

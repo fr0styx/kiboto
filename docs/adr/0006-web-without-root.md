@@ -408,7 +408,9 @@ where root acts (December 2026):
   named, which has to be one the machine's own ports are on: that leaves root's mark in
   `/run/kiboto-firewall`, gone after a restart, and loads the same rules with one line more, this page
   from that network. The door reads the mark whenever it loads the rules; the web process can read it,
-  to say so, and not write it. The child
+  to say so, and not write it. For a full system disk the child runs
+  `backend.services.system_disk_clean room`, which takes no name and no path: the same code as the
+  door's `system_disk.clean`, but update packages and old logs alone. The child
   (`backend/services/help_guard.py`) lists Kiboto's firewall table (the kernel shows rules to nobody
   without it), and checks a password and makes the change in one request, so the parent cannot ask
   for the change without one. The two talk over a socket pair with no name. Tries are written down

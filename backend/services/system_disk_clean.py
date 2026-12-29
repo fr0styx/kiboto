@@ -6,8 +6,8 @@ five that are kept, Kiboto's own image a failed update left in Docker). People's
 settings are in none of these places. When a thing's age, version or name is not clear, it stays.
 
 Root runs both, through the host door (system_disk.look, system_disk.clean: no arguments) or
-straight from the machine's own screen: nothing here needs the web process, the database or a
-running Docker. Each step looks again itself under the locks it needs; no list is ever handed in.
+straight from the machine's own screen (make_room, which leaves the old versions alone): nothing
+here needs the web process, the database or a running Docker. Each step looks again itself under the locks it needs; no list is ever handed in.
 
 It works on a disk with no byte free: nothing is written before something was removed (the result
 goes to /run, which is memory). Sizes are what really comes free: on btrfs a file's block map says
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import array
 import contextlib
+import errno
 import fcntl
 import json
 import os
@@ -61,6 +62,8 @@ ROTATED = (  # folder under /var/log, and Debian's own logs in it; Kiboto's and 
         re.compile(r"^unattended-upgrades(?:-dpkg|-shutdown)?\.log" + _TURNED),
     ),
 )
+
+ALL, SMALL = ("packages", "logs", "versions"), ("packages", "logs")
 
 Run = Callable[..., tuple[int, str]]
 
@@ -638,12 +641,27 @@ def _clean_versions(
     }
 
 
+def _no_room_for_a_lock(prefix: str) -> bool:
+    """A machine that never had an update has no lock file yet, and a full disk may not take one."""
+    try:
+        os.close(native_update._open_lock(prefix))
+    except native_update.UpdateFailed as e:
+        return isinstance(e.__cause__, OSError) and e.__cause__.errno in (errno.ENOSPC, errno.EDQUOT)
+    return False
+
+
+def make_room(**where: Any) -> dict[str, Any]:
+    """Root, asked at the machine's own screen: as clean(), but update packages and old logs alone."""
+    return clean(**where, steps=SMALL)
+
+
 def clean(
     layout: dict[str, Any] | None = None,
     run: Run = _run,
     prefix: str = "",
     data_dir: str = "",
     now: float | None = None,
+    steps: tuple[str, ...] = ALL,
 ) -> dict[str, Any]:
     """Root: removes what look() lists and says what came free. Kiboto's update lock is held for the
     whole of it, so no update starts meanwhile; packages first, since they need nothing and give room
@@ -656,17 +674,21 @@ def clean(
     prefix, data_dir = prefix or native_update.PREFIX, data_dir or DATA_DIR
     at = time.time() if now is None else now
     tried = _last_update(prefix, data_dir)
+    # without a lock no update can begin either; only the old versions need more than that
+    free = "versions" not in steps and _no_room_for_a_lock(prefix)
     try:
-        with native_update._update_lock(prefix):
-            waits = waits_for(info, prefix, run, locked=True)
+        with contextlib.nullcontext() if free else native_update._update_lock(prefix):
+            waits = waits_for(info, prefix, run, locked=not free)
             if waits:
                 return {"waits": waits}
-            return _clean(info, run, prefix, data_dir, at, tried)
+            return _clean(info, run, prefix, data_dir, at, tried, steps)
     except native_update.UpdateFailed:  # one runs, or its lock can't be had
         return {"waits": "kiboto"}
 
 
-def _clean(layout: dict[str, Any], run: Run, prefix: str, data_dir: str, now: float, tried: float) -> dict[str, Any]:
+def _clean(
+    layout: dict[str, Any], run: Run, prefix: str, data_dir: str, now: float, tried: float, wanted: tuple[str, ...]
+) -> dict[str, Any]:
     settle(layout, run)
     before = fill(layout, run)
     sizes = Sizes(layout, run)
@@ -677,6 +699,8 @@ def _clean(layout: dict[str, Any], run: Run, prefix: str, data_dir: str, now: fl
         ("versions", lambda: _clean_versions(layout, sizes, prefix, data_dir, now, tried, run)),
     )
     for name, step in steps:
+        if name not in wanted:
+            continue
         try:
             items.append(step())
         except (OSError, ValueError, subprocess.SubprocessError) as e:  # the others go on
@@ -729,3 +753,20 @@ def last_result() -> dict[str, Any]:
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def main(argv: list[str]) -> int:
+    """For Help and repair (help_guard.make_room): what came of it, on standard output."""
+    if argv[1:] != ["room"]:
+        return 2
+    try:
+        said = make_room()
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
+        logger.error("[System disk] no room was made: %s", e)
+        return 1
+    print(json.dumps(said), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
