@@ -148,15 +148,17 @@ def _out_item(
     }
 
 
-def _serial(m: Any, serials: dict[str, str]) -> str:
-    """The serial number of a pool's member: by its device (`serials`: disks.drive_serials_by_dev), else the
-    lasting name the pool has for it (Unraid's, ZFS's by-id name). "" where all it has is the name the drive
-    is plugged in at, which the next drive there has too."""
+def _which_drive(m: Any, serials: dict[str, str]) -> dict[str, str]:
+    """Which drive a pool's member is. `serial`: its number in the drive list, by its device (`serials`:
+    disks.drive_serials_by_dev), else the lasting name the pool has for it (Unraid's, ZFS's by-id name), and ""
+    where all it has is the name the drive is plugged in at, which the next drive there has too. `listed`:
+    the number only where the drive list gave it: a pool's own name for a drive cannot be compared with it."""
     dev = os.path.basename(str(getattr(m, "device", "") or ""))
     known = serials.get(dev) or serials.get(whole_disk(dev))
     ident = os.path.basename(str(getattr(m, "id", "") or ""))
     plugged = {dev, whole_disk(dev), str(getattr(m, "name", "") or "")}
-    return known or ("" if ident in plugged or whole_disk(ident) in plugged else ident)
+    lasting = "" if ident in plugged or whole_disk(ident) in plugged else ident
+    return {"serial": known or lasting, "listed": known or ""}
 
 
 def _clock(at: float, now: float) -> str:
@@ -236,7 +238,7 @@ def problems(
                         # which drive it is, for Drive Health's missing-drive alert (drive_alerts.check_drive_list)
                         "pool": name,
                         "device": str(getattr(m, "device", "") or ""),
-                        "serial": _serial(m, serials or {}),
+                        **_which_drive(m, serials or {}),
                     }
                 )
             elif int(getattr(m, "num_errors", 0) or 0) > 0:
@@ -247,7 +249,7 @@ def problems(
                         "kind": "disk_errors",
                         "subject": f"{disk} ({name})",
                         "detail": str(int(m.num_errors)),
-                        "serial": _serial(m, serials or {}),
+                        **_which_drive(m, serials or {}),
                     }
                 )
         pct = float(getattr(p, "used_pct", 0) or 0)
@@ -512,11 +514,24 @@ def _what(item: dict[str, Any], kind: str = "") -> dict[str, Any]:
 
 
 def _another_drive(prev: dict[str, Any], item: dict[str, Any]) -> bool:
-    """Whether a problem known by the same name is now another drive's (swapped while Kiboto was off): both
-    serial numbers are known and neither is part of the other (ZFS has "ata-MODEL_SERIAL")."""
-    old = str((prev.get("item") or {}).get("serial") or "").upper()
-    new = str(item.get("serial") or "").upper()
-    return bool(old and new) and old not in new and new not in old
+    """Whether a problem known by the same name is now another drive's (swapped while Kiboto was off): the
+    drive list gave a serial number both times, and not the same one."""
+    old = str((prev.get("item") or {}).get("listed") or "").upper()
+    new = str(item.get("listed") or "").upper()
+    return bool(old and new) and old != new
+
+
+def _as_first_told(prev: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]:
+    """The item with the serial number its problem was first told with, so that every report of it is one card
+    and one silence: a dying drive drops out of the drive list, and one found late gets into it. The list's
+    number is noted when it comes later; so is what a problem from before these were kept has now."""
+    stored = prev.get("item")
+    if "listed" not in item or not isinstance(stored, dict):
+        return item
+    if "listed" not in stored:
+        stored["serial"] = item["serial"]
+    stored["listed"] = stored.get("listed") or item["listed"]
+    return {**item, "serial": stored["serial"], "listed": stored["listed"]}
 
 
 def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]:
@@ -566,10 +581,13 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
         before = repr(sorted(state.items()))
         for pid, item in items.items():
             prev = state.get(pid)
+            another = prev is not None and _another_drive(prev, item)
+            if prev is not None and not another:
+                item = _as_first_told(prev, item)
             title_en = _text(item)[0]  # kept in the state file, read by people looking at it
             title, message = _text(item, lang)
             worse = prev is not None and item["level"] == "critical" and prev.get("level") != "critical"
-            if prev is None or worse or _another_drive(prev, item):
+            if prev is None or worse or another:
                 send(
                     title=i18n.t("alert.pool.new", "Kiboto: {title}", {"title": title}, lang),
                     message=message,

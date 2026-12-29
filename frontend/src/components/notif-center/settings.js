@@ -601,7 +601,18 @@ function watchBell() {
  */
 export async function openNotifSettings(view = '') {
   const win = ensureWindow();
-  const show = view === 'silenced' ? showSilenced(win) : null;
+  const list = view === 'silenced' ? showSilenced(win) : null;
+  try {
+    await openAt(win, view);
+    await list?.show();
+  } finally {
+    list?.stop();
+  }
+  return win;
+}
+
+/** @param {HTMLElement} win @param {string} view */
+async function openAt(win, view) {
   const d = dm();
   if (d) {
     if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, '#i-bell', t('notifc.settings', 'Notification settings'));
@@ -618,8 +629,6 @@ export async function openNotifSettings(view = '') {
   } else {
     await showView(win, view);
   }
-  await show?.();
-  return win;
 }
 
 /** The next frame; a page in the background has none. */
@@ -629,7 +638,7 @@ const nextFrame = () => new Promise((done) => (requestAnimationFrame(done), setT
  * Brings what is silenced in sight, with the focus on its heading: at once, and again when the cards above it
  * and its list are there. That takes a few frames: the window puts the focus on its own first button with the
  * next one (window-focus.js), and a card not drawn yet counts with a guessed height (content-visibility).
- * Not again once the person pressed something: they went elsewhere.
+ * Not again once the person pressed something or scrolled: they went elsewhere.
  * @param {HTMLElement} win
  */
 function showSilenced(win) {
@@ -643,8 +652,9 @@ function showSilenced(win) {
     card.scrollIntoView({ block: 'start' });
     /** @type {HTMLElement | null} */ (card.querySelector('#ncs-sil-h'))?.focus({ preventScroll: true });
   };
-  for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, leave, true);
-  return async () => {
+  const own = ['pointerdown', 'keydown', 'wheel', 'touchmove']; // not `scroll`: showing the list does that too
+  for (const kind of own) document.addEventListener(kind, leave, { capture: true, passive: true });
+  const untilStill = async () => {
     show();
     await /** @type {any} */ (win.querySelector('#ncs-me'))?._drawn;
     for (let same = 0, last = '', n = 0; same < 3 && n < 40; n++) {
@@ -655,8 +665,9 @@ function showSilenced(win) {
       same = now === last ? same + 1 : 0;
       last = now;
     }
-    for (const kind of ['pointerdown', 'keydown']) document.removeEventListener(kind, leave, true);
   };
+  const stop = () => own.forEach((kind) => document.removeEventListener(kind, leave, true));
+  return { show: untilStill, stop };
 }
 
 setStateHooks(DOCK_ID, {

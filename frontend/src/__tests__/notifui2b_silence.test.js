@@ -191,9 +191,25 @@ describe('Change', () => {
     expect(document.activeElement).toBe($('#ncs-sil-h'));
   });
 
-  it.each(['keydown', 'pointerdown'])('leaves a person where they went: %s', async (kind) => {
+  it.each(['keydown', 'pointerdown', 'wheel', 'touchmove'])('leaves a person where they went: %s', async (kind) => {
     const { back, shown } = await change((el) => el.dispatchEvent(new Event(kind, { bubbles: true })));
     expect(document.activeElement).toBe(back);
     expect(shown).not.toHaveBeenCalled();
+  });
+
+  it('stops listening for that, also when opening fails', async () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const wheels = (/** @type {any} */ spy) => spy.mock.calls.filter(([kind]) => kind === 'wheel').length;
+    await change(() => {});
+    expect([wheels(added), wheels(removed)]).toEqual([1, 1]);
+    const failing = vi.spyOn(DOMTokenList.prototype, 'remove').mockImplementation(() => {
+      throw new Error('no window');
+    });
+    await expect(settings.openNotifSettings('silenced')).rejects.toThrow('no window');
+    failing.mockRestore();
+    expect([wheels(added), wheels(removed)]).toEqual([2, 2]);
+    added.mockRestore();
+    removed.mockRestore();
   });
 });

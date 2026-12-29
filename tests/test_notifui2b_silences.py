@@ -195,6 +195,80 @@ def test_a_drive_swapped_while_kiboto_was_off_is_told(tmp_path, monkeypatch):
     assert check("NEW2") == []
 
 
+@pytest.fixture
+def tank(tmp_path, monkeypatch):
+    """A pool with one failed drive; `now` is what the drive list and the pool say about it."""
+    now = {"listed": "S1", "id": "ata-WDC-S1", "status": "FAULTED"}
+    monkeypatch.setattr(pool_alerts, "_state_file", lambda: str(tmp_path / "pool_alerts.json"))
+    monkeypatch.setitem(pool_alerts._last_check, "at", 0.0)
+    monkeypatch.setitem(pool_alerts._cache, "at", 0.0)  # the test's clock is behind the one of the last read
+    monkeypatch.setattr(pool_alerts, "_serials", lambda: {"sdc": now["listed"]} if now["listed"] else {})
+    monkeypatch.setattr(pool_alerts, "_out_of_use", dict)
+    member = lambda: PoolMember(name="sdc", device="sdc", id=now["id"], status=now["status"])  # noqa: E731
+    monkeypatch.setattr(pool_alerts, "_read", lambda: ([_pool(member())], {}))
+    return now
+
+
+@pytest.mark.parametrize("pools_name", ["ata-WDC-S1", "wwn-0x50014ee2b1", "sdc", ""])
+def test_a_silenced_drive_that_drops_out_of_the_drive_list_stays_silent(home, tank, pools_name):  # noqa: F811
+    def check():
+        home.sent.clear()
+        did = pool_alerts.check_and_alert(now=home.clock["t"], send=notifications.send_notification)
+        return did, {who for _way, who, _t in home.sent}
+
+    did, told = check()
+    assert len(did["new"]) == 1 and "ns_ida" in told
+    card = Z_STATE.event_log[0]["group"]
+    home.clock["t"] += 60
+    my_silences.silence("ns_ida", card, "week")
+    tank.update(listed="", id=pools_name)  # the drive died: the list has it no more
+    home.clock["t"] += DAY
+    did, told = check()
+    assert len(did["reminded"]) == 1 and not did["new"]
+    assert told and "ns_ida" not in told
+    assert Z_STATE.event_log[0]["group"] == card
+    tank.update(listed="S1")  # and back in the list
+    home.clock["t"] += DAY
+    did, told = check()
+    assert len(did["reminded"]) == 1 and "ns_ida" not in told
+    tank.update(listed="S2", id="ata-WDC-S2")  # a new drive in its place, and it fails too
+    home.clock["t"] += 60
+    did, told = check()
+    assert len(did["new"]) == 1 and "ns_ida" in told
+    assert Z_STATE.event_log[0]["group"] != card
+
+
+def test_a_drive_the_list_knows_only_later_is_the_same_one(home, tank):  # noqa: F811
+    def check():
+        return pool_alerts.check_and_alert(now=home.clock["t"], send=notifications.send_notification)
+
+    tank.update(listed="", id="wwn-0x50014ee2b1")
+    assert check()["new"]
+    card = Z_STATE.event_log[0]["group"]
+    tank.update(listed="S1")
+    home.clock["t"] += DAY
+    assert check()["reminded"] and Z_STATE.event_log[0]["group"] == card
+    tank.update(listed="S2")
+    home.clock["t"] += 60
+    assert check()["new"]
+
+
+@pytest.mark.parametrize("before", [{"serial": "ata-WDC-S1"}, {"serial": "wwn-0x50014ee2b1"}, {}])
+@pytest.mark.parametrize("listed", ["S1", ""])
+def test_the_update_tells_nothing_again(home, tank, before, listed):  # noqa: F811
+    tank.update(listed=listed)
+    now = home.clock["t"]
+    item = {"id": "pool:tank:disk:sdc", "level": "critical", "kind": "disk_disabled", "subject": "sdc (tank)", **before}
+    kept = {"first": now, "last_sent": now, "level": "critical", "title": "x", "item": item}
+    problems = {i["id"]: dict(kept, item=dict(item, id=i["id"], kind=i["kind"])) for i in pool_alerts.current(0, now)}
+    assert "pool:tank:disk:sdc" in problems
+    pool_alerts.atomic_write_json(pool_alerts._state_file(), problems)
+    for _ in range(2):
+        home.clock["t"] += 600
+        did = pool_alerts.check_and_alert(now=home.clock["t"], send=notifications.send_notification)
+        assert did == {"new": [], "reminded": [], "fixed": []}
+
+
 def test_the_missing_drives_alert_still_knows_the_pool_told_it():
     m = PoolMember(name="disk2", device="", id="B2", status="DISK_NP_MISSING")
     items = pool_alerts.problems([_pool(m)])
