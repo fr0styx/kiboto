@@ -60,6 +60,7 @@ MARGIN = 1 << 30  # room kept free on the pool beyond what moves
 APP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 ISO_SOURCES = ("storage", "data")
 ONLY_THESE = "Kiboto moves only machines, installer images and apps' folders."
+SAME_NAME = "The pool has installer images of the same name: {}."
 LINKED = "A folder on the pool on the way to that place is a link: Kiboto copies only into the pool's own folders."
 NOT_HERE = "That folder is not on the system disk."
 NO_COPY = "The copy is not on the pool: the source stays."
@@ -618,29 +619,39 @@ def _empty(place: Folder, but: dict[str, str] | None = None) -> None:
             place.remove(entry)
 
 
-def _drop_own(up: Folder, name: str, own: str) -> None:
+def _drop_own(up: Folder, name: str, own: str, snapshots: bool = True) -> None:
     """The subvolume or dataset `name` in `up` removed, which this move made: `own` is its id. Named by
-    what no other ever gets, so it need not be held (a dataset held open can't be unmounted)."""
+    what no other ever gets, so it need not be held (a dataset held open can't be unmounted). Without
+    `snapshots`, a dataset that has some stays (RuntimeError)."""
     with up.child(name) as place:
         dataset = held_places.dataset_at(place.fd)
         if held_places.id_of(_ask, place.fd, place.where) != own:
             raise Swapped
     if dataset:
-        held_places.destroy(_ask, dataset)
+        held_places.destroy(_ask, dataset, up.fd, name, snapshots)
         if up.is_folder(name):  # the folder it was mounted on, when zfs leaves it
             os.rmdir(name, dir_fd=up.fd)
     elif not held_subvolume.delete_by_id(up.fd, own.partition(":")[2], up.where):
         raise RuntimeError(f"btrfs failed: {os.path.join(up.where, name)} could not be removed")
 
 
-def _remove_place(up: Folder, name: str, place: Folder, made: move_made.Made, tops: list[str]) -> None:
+def _nothing_in(up: Folder, name: str) -> bool:
+    with up.child(name) as place:
+        return not place.names()
+
+
+def _remove_place(up: Folder, name: str, place: Folder, made: move_made.Made, tops: list[str]) -> str:
     """The held copy `place`, named `name` in `up`, removed with the subvolumes and datasets the move
     made in it, by root's own record. Those in `tops` it did not make are somebody's: nothing goes then
-    (MoveRefused). A place that was there before is emptied and stays, as it was."""
-    own = {t: made.inside.get(t, "") for t in tops}
+    (MoveRefused). A place that was there before is emptied and stays, as it was. When only the empty
+    place itself can't go (in use, or a dataset somebody made under it), that is said."""
+    begun = [t for t in tops if made.inside.get(t) == "" and _nothing_in(place, t)]  # cut off right there
+    own = {t: made.inside.get(t, "") for t in tops if t not in begun}
     for rel, number in own.items():
         if not number or os.sep in rel or _id_of(place, rel) != number:
             raise MoveRefused(f"{rel} is a storage place of its own that this move did not make")
+    for rel in begun:
+        _drop_own(place, rel, _id_of(place, rel), snapshots=False)
     here = held_places.id_of(_ask, place.fd, place.where)
     if made.was is not None or (here != move_made.PLAIN and here != made.place):
         _empty(place, own)
@@ -648,16 +659,22 @@ def _remove_place(up: Folder, name: str, place: Folder, made: move_made.Made, to
             with contextlib.suppress(PermissionError):  # not root (tests)
                 os.fchown(place.fd, made.was[0], made.was[1])
             os.fchmod(place.fd, made.was[2])
-        return
+        return ""
     if here == move_made.PLAIN:
         _empty(place, own)
         _drop_folder(up, name, place)
-        return
+        return ""
     _empty(place, own)
     if not place.still():
         raise Swapped
     place.close()
-    _drop_own(up, name, here)
+    try:
+        _drop_own(up, name, here)
+    except RuntimeError as e:
+        with contextlib.suppress(OSError, Swapped), up.child(name) as empty:
+            os.fchmod(empty.fd, 0o755)  # as a new one, for the next try
+        return f"The empty folder {place.where} stays: {e}"
+    return ""
 
 
 def _copy_into(src: Folder, up: Folder, name: str) -> None:
@@ -680,6 +697,32 @@ def _is_machine(src: Folder, entry: str) -> bool:
         return False
 
 
+def _check_mounts(parent: Folder, names: list[str]) -> None:
+    """A failed or interrupted ZFS mount can leave a plain folder where the dataset will
+    appear at the next boot. Never put disks under it, or accept that copy as complete."""
+    fs = held_places.mount_of(parent.fd).fstype
+    if not fs:
+        raise MoveRefused("Kiboto could not check the mounted folder. The source stays.")
+    if fs != "zfs":
+        return
+    above = held_places.dataset_at(parent.fd)
+    if not above:
+        return  # only a dataset root can have a child dataset made by this move
+    code, result, _ = _ask(["zfs", "list", "-H", "-o", "name", "-t", "filesystem", "-d", "1", above])
+    children = set(result.splitlines())
+    if code or above not in children:
+        raise MoveRefused("Kiboto could not check the ZFS folders. The source stays.")
+    for name in names:
+        expected = f"{above}/{name}"
+        if expected not in children:
+            continue
+        if parent.is_folder(name):
+            with parent.child(name) as child:
+                if held_places.dataset_at(child.fd) == expected:
+                    continue
+        raise MoveRefused(f"{expected} is not mounted in its folder. The source stays.")
+
+
 def _copy_machines(src: Folder, up: Folder, name: str) -> list[str]:
     """The machines' folder copied in place on the pool, each machine's folder made as a new
     machine's is (a subvolume or dataset of its own); the note beside it says it is not done until
@@ -688,8 +731,9 @@ def _copy_machines(src: Folder, up: Folder, name: str) -> list[str]:
 
     if (_noted(up, name) or {}).get("done") is False:  # a copy cut off before
         stays = _drop_new("vms", src, up, name)
-        if isinstance(stays, str):
+        if isinstance(stays, str) and _noted(up, name):  # not just its empty folder
             raise MoveRefused(stays)
+    _check_mounts(up, [name])
     _must_be_free(up, name)
     made, place = up.lstat(name) is None, os.path.join(up.where, name)
     record = move_made.Made(place="")
@@ -701,15 +745,21 @@ def _copy_machines(src: Folder, up: Folder, name: str) -> list[str]:
     _note(up, name, False)
     if made:  # as a new machine's place makes it (vm_places)
         _make(up, name)
+        _check_mounts(up, [name])
         record.place = _id_of(up, name)
         move_made.keep(place, record)
     with up.child(name) as dst:
+        entries = src.names()
+        _check_mounts(dst, entries)
         was = _roots_alone(dst)
-        for entry in src.names():
+        for entry in entries:
             if _HALT.is_set():
                 raise MoveRefused("The copy was stopped.")
             if _is_machine(src, entry):
+                record.inside[entry] = ""  # cut off before its id is known: gone again while it is empty
+                move_made.keep(place, record)
                 _make(dst, entry)
+                _check_mounts(dst, [entry])
                 record.inside[entry] = _id_of(dst, entry)
                 move_made.keep(place, record)
                 with src.child(entry) as machine:
@@ -776,7 +826,7 @@ def _copy_folder(kind: str, src: Folder, up: Folder, name: str) -> list[str]:
     merge, place = kind == "isos" and up.is_folder(name), os.path.join(up.where, name)
     if merge:
         with up.child(name) as dst:
-            _there_already(src, dst, move_made.of(place).images)
+            _there_already(src, dst, _images_put(place))
     else:
         _must_be_free(up, name, plain=True)
     with _stage(up, name, src) as stage:
@@ -811,16 +861,28 @@ def _copy_folder(kind: str, src: Folder, up: Folder, name: str) -> list[str]:
     return changed
 
 
+def _images_put(place: str) -> list[str]:
+    """The images root's record says a move put at `place`; none when it can't be read."""
+    made = move_made.of(place)
+    return made.images if made else []
+
+
 def _join(copy: Folder, dst: Folder, place: str, note: Callable[[], None]) -> None:
     """The images copied join those in the held folder `dst`. Which ones is written down first: a cut
     in the middle leaves some there, which the next try takes as they are and a rollback removes."""
-    put = move_made.of(place).images
+    put = _images_put(place)
     there = _there_already(copy, dst, put)
-    move_made.keep(place, move_made.Made(images=sorted({*put, *copy.names()})))
+    names = copy.names()
+    move_made.keep(place, move_made.Made(images=sorted({*put, *names})))
     note()
-    for entry in copy.names():
-        if entry not in there:
-            os.rename(entry, entry, src_dir_fd=copy.fd, dst_dir_fd=dst.fd)
+    for entry in names:
+        if entry in there:
+            continue
+        try:
+            _give(copy, entry, dst)
+        except MoveRefused:  # put there a moment ago: somebody's, so a rollback leaves it
+            move_made.keep(place, move_made.Made(images=sorted({*put, *names} - {entry})))
+            raise
 
 
 def _there_already(src: Folder, dst: Folder, put: list[str]) -> list[str]:
@@ -834,8 +896,18 @@ def _there_already(src: Folder, dst: Folder, put: list[str]) -> list[str]:
                 ours.append(n)
     others = [n for n in names if n not in ours]
     if others:
-        raise MoveRefused(f"The pool has installer images of the same name: {', '.join(others)}.")
+        raise MoveRefused(SAME_NAME.format(", ".join(others)))
     return ours
+
+
+def _give(stage: Folder, entry: str, dst: Folder) -> None:
+    """The image `entry` in `stage` put in `dst`; MoveRefused when one of its name got there meanwhile."""
+    try:
+        stage.give(entry, dst)
+    except OSError as e:
+        if e.errno in (errno.EEXIST, errno.ENOTEMPTY, errno.ENOTDIR):
+            raise MoveRefused(SAME_NAME.format(entry)) from None
+        raise
 
 
 def _bring_images(src: Folder, up: Folder, name: str, dst: Folder) -> list[str]:
@@ -854,7 +926,7 @@ def _bring_images(src: Folder, up: Folder, name: str, dst: Folder) -> list[str]:
             unshare_acls(src, stage)
             same_tree(src, stage, only=missing)
             for entry in missing:
-                os.rename(entry, entry, src_dir_fd=stage.fd, dst_dir_fd=dst.fd)
+                _give(stage, entry, dst)
     finally:
         _COPYING.release()
     logger.warning(
@@ -889,6 +961,8 @@ def _way_in(kind: str, pool: str, dst: str, make: bool) -> Folder | None:
                         _make(above, part)
                     else:
                         os.mkdir(part, 0o755, dir_fd=above.fd)
+                if kind == "isos" and make:
+                    _check_mounts(above, [part])
                 here = above.child(part)
         return here
     except Swapped:
@@ -972,9 +1046,12 @@ def _drop_new(kind: str, src: Folder, up: Folder, name: str) -> bool | str:
     if not up.is_folder(name):
         _forget_note(up, name)
         return False
+    said = ""
     with up.child(name) as dst:
         made, tops = move_made.of(dst.where), list[str]()
         try:
+            if made is None:
+                raise MoveRefused("Kiboto's record of what the move made there is damaged")
             if kind == "isos":
                 for entry in _put_there(src, dst, made.images):
                     dst.remove(entry)
@@ -985,14 +1062,16 @@ def _drop_new(kind: str, src: Folder, up: Folder, name: str) -> bool | str:
                     same_tree(src, dst, _skip(kind, doc), tops=tops)
                 if not dst.still():
                     raise Swapped
-                _remove_place(up, name, dst, made, tops)
+                said = _remove_place(up, name, dst, made, tops)
         except MoveRefused as e:
             said = f"The copy at {dst.where} stays: {e}"
             logger.warning("[Move] %s", said)
             return said
     _forget_note(up, name)
     move_made.keep(os.path.join(up.where, name), None)
-    return True
+    if said:
+        logger.warning("[Move] %s", said)
+    return said or True
 
 
 def _put_there(src: Folder, dst: Folder, put: list[str]) -> list[str]:
@@ -1066,6 +1145,9 @@ def _drop_old(kind: str, name: str, pool: str, compare: bool = False) -> bool | 
             with holder.child(os.path.basename(src)) as source, up.child(base) as copy:
                 if same(os.fstat(source.fd), os.fstat(copy.fd)):
                     raise MoveRefused("The copy is not a folder of its own on the pool: the source stays.")
+                if kind == "vms":
+                    _check_mounts(up, [base])
+                    _check_mounts(copy, source.names())
                 if compare:
                     # MoveRefused unless it is the source's, whole; an app may have written more there since
                     same_tree(source, copy, _skip(kind, doc), extra=False)
@@ -1096,12 +1178,21 @@ def _whole_on_the_pool(kind: str, source: Folder, up: Folder, copy: Folder, doc:
 def place_here(pool: str) -> str:
     """The door's operation: its own record of the machines' place is the pool's vms folder."""
     pool = _pool_here(pool)
-    _src, dst = pair("vms", "vms", pool)
+    src, dst = pair("vms", "vms", pool)
     _plain_way(pool, dst)
     top = opened(pool)
     with top:
+        _check_mounts(top, ["vms"])
         if not top.is_folder("vms"):
             raise MoveRefused("The machines are not on the pool yet.")
+        # A machine's own dataset may have gone away since copy_here, even when
+        # the parent is mounted. Check before either record points at the copy.
+        holder = _holder_of(src)
+        if holder is not None:
+            with holder:
+                if holder.is_folder("vms"):
+                    with holder.child("vms") as source, top.child("vms") as copy:
+                        _check_mounts(copy, source.names())
     if door.inside():
         from backend import door_places
 

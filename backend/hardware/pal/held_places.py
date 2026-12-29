@@ -70,18 +70,33 @@ def id_of(run: _Run, fd: int, where: str) -> str:
     return f"subvolume:{number}" if number else "folder"
 
 
-def destroy(run: _Run, dataset: str) -> None:
-    """`dataset`, which the caller made, destroyed, with the snapshots taken of it since; one made
-    under it by somebody else stays, and so does `dataset` then (RuntimeError)."""
+def destroy(run: _Run, dataset: str, pfd: int, name: str, snapshots: bool = True) -> None:
+    """`dataset`, which the caller made and which is mounted on the folder `name` in the one held by
+    `pfd`, destroyed, with the `snapshots` taken of it since. One made under it by somebody else stays,
+    and so does `dataset` then (RuntimeError). Its snapshots go only once it is unmounted: one still in
+    use stays with all of them."""
     code, _, err = run(["zfs", "destroy", dataset])
     if code == 0:
         return
     listed, names, _ = run(["zfs", "list", "-H", "-o", "name", "-t", "filesystem,volume", "-r", dataset])
-    if listed == 0 and names.splitlines() == [dataset]:  # snapshots only: a scheduled one of the pool
-        run(["zfs", "destroy", f"{dataset}@%"])
-        code, _, err = run(["zfs", "destroy", dataset])
+    if snapshots and listed == 0 and names.splitlines() == [dataset]:  # snapshots only: the pool's schedule
+        code, _, err = run(["zfs", "unmount", dataset])
+        if code == 0:
+            code, _, err = run(["zfs", "destroy", f"{dataset}@%"])  # all of them or none (one held, or cloned)
+            if code == 0:
+                code, _, err = run(["zfs", "destroy", dataset])
+            if code != 0:
+                _back(pfd, name, dataset)
     if code != 0:
         raise RuntimeError(f"zfs could not remove {dataset}: {err}")
+
+
+def _back(pfd: int, name: str, dataset: str) -> None:
+    """`dataset`, unmounted a moment ago, mounted again where it was."""
+    try:
+        _mount(pfd, name, dataset)
+    except OSError as e:
+        logger.warning("[PAL] %s stays, but could not be mounted again: %s", dataset, e)
 
 
 def make(run: _Run, pfd: int, parent: str, name: str) -> str:
@@ -117,15 +132,19 @@ def _dataset(run: _Run, pfd: int, name: str, dataset: str) -> None:
     code, _, err = run(["zfs", "create", "-u", dataset])
     if code != 0:
         raise OSError(err)
-    fd = -1
     try:
-        fd = os.open(name, _DIR, dir_fd=pfd)
-        if os.fstat(fd).st_uid != os.geteuid() or os.listdir(fd):
-            raise OSError("the folder made for it was replaced")
-        fd_mounts.mount_on(dataset, fd, "zfs", _flags_as(os.fstatvfs(pfd).f_flag))
+        _mount(pfd, name, dataset)
     except OSError:
         run(["zfs", "destroy", dataset])
         raise
+
+
+def _mount(pfd: int, name: str, dataset: str) -> None:
+    """`dataset` mounted on the empty folder `name`, root's own, in the folder held by `pfd`."""
+    fd = os.open(name, _DIR, dir_fd=pfd)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid() or os.listdir(fd):
+            raise OSError("the folder made for it was replaced")
+        fd_mounts.mount_on(dataset, fd, "zfs", _flags_as(os.fstatvfs(pfd).f_flag))
     finally:
-        if fd >= 0:
-            os.close(fd)
+        os.close(fd)

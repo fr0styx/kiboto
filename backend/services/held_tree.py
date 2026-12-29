@@ -101,6 +101,10 @@ class Folder:
             raise Swapped
         return fd
 
+    def give(self, name: str, to: Folder) -> None:
+        """`name` here moved into the folder `to`, never over what is there (dir_fds.move_new)."""
+        dir_fds.move_new(name, self.fd, to.fd)
+
     def still(self) -> bool:
         """The path this folder was reached by leads to it now."""
         return held_folder.still(self.fd, self.where)
