@@ -186,7 +186,10 @@ def _progress_stamp() -> Any:
                 " (SELECT COUNT(*) || ':' || COALESCE(MAX(updated), 0) FROM video_lists),"
                 " (SELECT COUNT(*) || ':' || COALESCE(MAX(added), 0) FROM video_list_items),"
                 " (SELECT COUNT(*) || ':' || COALESCE(MAX(seen), 0) FROM first_seen),"
-                " (SELECT COUNT(*) || ':' || COALESCE(SUM(mtime_ns), 0) FROM video_sizes)"
+                # Even six recent timestamps overflow SUM(mtime_ns). Keep seconds and the
+                # remainder separate so a one-nanosecond edit still changes the cache key.
+                " (SELECT COUNT(*) || ':' || COALESCE(SUM(mtime_ns / 1000000000), 0)"
+                " || ':' || COALESCE(SUM(mtime_ns % 1000000000), 0) FROM video_sizes)"
             ).fetchone()
         finally:
             conn.close()
