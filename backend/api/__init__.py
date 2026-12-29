@@ -95,6 +95,7 @@ from backend.api.network import router as network_router
 from backend.api.night_restart import router as night_restart_router
 from backend.api.notes import router as notes_router
 from backend.api.notes_locked import router as notes_locked_router
+from backend.api.notification_alerts import router as notification_alerts_router
 from backend.api.notifications import router as notifications_router
 from backend.api.offsite import router as offsite_router  # noqa: E402
 from backend.api.oidc import ldap_router
@@ -205,6 +206,7 @@ api_router.include_router(duplicate_files_router)  # File Explorer's Free up spa
 api_router.include_router(photos_router)  # the picture viewer
 api_router.include_router(diagnostics_router)
 api_router.include_router(notifications_router)
+api_router.include_router(notification_alerts_router)
 api_router.include_router(metrics_router)
 api_router.include_router(monitor_router)
 api_router.include_router(backup_router)
@@ -298,6 +300,7 @@ __all__ = [
     "fans_router",
     "led_router",
     "drives_router",
+    "notification_alerts_router",
     "notifications_router",
     "wallpapers_router",
     "system_router",

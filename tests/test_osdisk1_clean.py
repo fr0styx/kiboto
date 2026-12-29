@@ -357,7 +357,7 @@ def test_only_copies_beyond_the_kept_ones_are_named(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     top = str(tmp_path / "top")
-    ask = {"run_fn": run, "top": top, "data_dir": str(tmp_path)}
+    ask = {"run_fn": run, "top": top}
     # kept: the Kiboto one, the chosen one, and the newest three; 5 holds a private folder
     assert be.copies_to_clean(BTRFS, **ask) == ["kiboto-pre-3", "kiboto-pre-4"]
     assert [c[0] for c in ran] == ["mount", "umount"]
@@ -414,13 +414,15 @@ def test_a_deleted_copys_room_is_waited_for_and_a_failure_is_no_failure():
 
 
 # --- when nothing at all goes ---------------------------------------------------------------------
-@pytest.mark.parametrize("why", ["copy", "promote", "offline", "kiboto", "debian"])
+@pytest.mark.parametrize("why", ["copy", "promote", "disk", "offline", "kiboto", "debian"])
 def test_nothing_goes_while_something_else_owns_the_system(machine, monkeypatch, why):
     _status(machine, ("same", "1.0", OK))
     f = _deb(machine, "same_1.0_amd64.deb")
     layout = {**EXT4, "started_from_copy": why == "copy"}
     if why == "promote":
-        monkeypatch.setattr(be, "noted_promote", lambda _d: "kiboto-pre-1")
+        monkeypatch.setattr(be, "chosen_main_on", lambda _layout: "@kiboto-pre-1")
+    if why == "disk":
+        monkeypatch.setattr(be, "chosen_main_on", lambda _layout: (_ for _ in ()).throw(OSError(5, "no answer")))
     if why == "offline":
         (machine / "offline").mkdir()
     if why == "debian":

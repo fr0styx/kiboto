@@ -41,6 +41,8 @@ export const PARTS = {
   notif: ['src/components/notif-center/settings.js', 'src/components/notif-center/center.js'],
   // the ••• of a notification, its menu and the list of what is silenced (notifui-2): words of their own
   notifsil: ['src/components/notif-center/silence.js'],
+  // Notification settings › Alerts (notifui-3): Kiboto's alerts and the household's own, words of their own
+  notifalerts: ['src/components/notif-center/alerts.js'],
   photos: ['src/components/photos-app/photos-app.js'],
   // a photo's stars, colour, title and keywords while its edits go in a file beside it, and that setting's card
   // (later-xmp): words of their own

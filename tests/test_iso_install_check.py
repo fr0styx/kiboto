@@ -2,7 +2,9 @@
 
 import os
 import re
+import struct
 import subprocess
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "scripts", "iso_install_check.sh")
@@ -381,3 +383,53 @@ def test_the_copys_name_is_found_wherever_the_log_line_lands():
         script = f"envs() {{ cat <<'X'\n{said}\nX\n}}\nsay() {{ :; }}\n{step}printf %s \"$copy\""
         done = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=True)
         assert done.stdout == found
+
+
+def test_the_installs_other_disk_holds_a_pool_and_room_for_a_boot_loader(tmp_path):
+    sh = _read("scripts", "iso_install_check.sh")
+    program = sh[sh.index("<<'POOL'\n") + 8 : sh.index("\nPOOL\n")]
+    pool = os.urandom(255 << 20 >> 8) + bytes((255 << 20) - (255 << 20 >> 8))
+    (tmp_path / "pool-part.raw").write_bytes(pool)
+    subprocess.run([sys.executable, "-c", program.replace("/vm/", f"{tmp_path}/")], check=True)
+    disk = (tmp_path / "pool.raw").read_bytes()
+    assert len(disk) == 256 << 20 and disk[510:512] == b"\x55\xaa"
+    kind, start, sectors = disk[450], *struct.unpack("<II", disk[454:462])
+    assert (kind, start * 512, sectors * 512) == (0x83, 1 << 20, 255 << 20)
+    assert not any(disk[:446]) and not any(disk[462:510]) and not any(disk[512 : 1 << 20])
+    assert disk[1 << 20 :] == pool
+
+
+def _other_disk(tmp_path, before: bytes, after: bytes, log: str, drive: str = "yes") -> tuple[int, str]:
+    sh = _read("scripts", "iso_install_check.sh")
+    part = sh[sh.index('[ -z "$POOL_DISK" ] || grep') : sh.index('rm -f "$WORK/pool.raw"')]
+    (tmp_path / "pool-before.raw").write_bytes(before)
+    (tmp_path / "pool.raw").write_bytes(after)
+    (tmp_path / "syslog.log").write_text(log)
+    run = f"set -eu\nWORK={tmp_path} POOL_DISK={drive}\nsay() {{ printf '%s\\n' \"$*\"; }}\n{part}"
+    done = subprocess.run(["sh", "-c", run], capture_output=True, text=True, timeout=60)
+    return done.returncode, done.stdout
+
+
+def test_a_boot_loader_on_another_disk_fails_the_install_check(tmp_path):
+    seen = "Dec 29 10:00:00 kernel: [    2.100000] sd 0:0:0:0: [sda] Attached SCSI disk\n"
+    wrote = "Dec 29 10:09:00 grub-installer: info: Installing grub on '/dev/{}'\n"
+    disk = bytes(4 << 20)
+    rc, said = _other_disk(tmp_path, disk, disk, seen + wrote.format("vda"))
+    assert rc == 0 and "the boot loader went to: /dev/vda" in said and "as it was, byte for byte" in said
+    rc, said = _other_disk(tmp_path, disk, b"GRUB" + disk[4:], seen + wrote.format("sda"))
+    assert rc == 1 and "went to: /dev/sda" in said and "in its first MiB, where a boot loader goes" in said
+    rc, said = _other_disk(tmp_path, disk, disk[:-1] + b"x", seen)
+    assert rc == 1 and "after its first MiB" in said
+    rc, said = _other_disk(tmp_path, disk, disk, "")
+    assert rc == 1 and "did not see the machine's other disk" in said
+    # an older release's installer, checked without one
+    rc, said = _other_disk(tmp_path, disk, disk, wrote.format("vda"), drive="")
+    assert rc == 0 and "without another disk" in said and "ok" not in said
+    sh = _read("scripts", "iso_install_check.sh")
+    known = "grep -qs '^boot_disk() {' \"$SRC/packaging/image/boot-files.sh\""
+    assert known in sh and "\nboot_disk() {\n" in _read("packaging", "image", "boot-files.sh")
+    install = sh[sh.index('stage "Debian\'s installer, with no questions"') :]
+    assert "$POOL_DISK" in install[install.index('\nvm "') :].split("\n")[1]  # there during the install
+    assert (
+        "POOL_DISK" not in sh[sh.index('stage "The machine starts from its disk') :]
+    )  # and gone when the machine starts from its own disk

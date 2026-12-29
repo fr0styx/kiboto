@@ -107,12 +107,13 @@ describe('the System disk page', () => {
     empty.innerHTML = String(systemDiskHtml(seen({ bytes: 0, items: items(none) })));
     expect(empty.textContent).toContain('Nothing to clean up');
     expect(empty.querySelector('#sdk-clean')).toBeNull();
-    for (const why of ['debian', 'kiboto', 'copy', 'promote', 'offline']) {
+    for (const why of ['debian', 'kiboto', 'copy', 'promote', 'offline', 'disk']) {
       const el = document.createElement('div');
       el.innerHTML = String(systemDiskHtml(seen({ waits: why })));
       const button = /** @type {HTMLButtonElement} */ (el.querySelector('#sdk-clean'));
       expect(button.disabled).toBe(true);
       expect(button.title).toBe(waitSaid(why));
+      if (why !== 'kiboto') expect(waitSaid(why)).not.toBe(waitSaid('kiboto'));
       expect(el.querySelector('#sdk-foot-said')?.textContent).toBe(waitSaid(why));
     }
     expect(words(systemDiskHtml(seen({ running: true })))).toContain('Cleaning up. On a very full disk');

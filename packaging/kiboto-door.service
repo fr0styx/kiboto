@@ -33,8 +33,9 @@ ExecStartPre=-/bin/sh -c '[ ! -e /var/lib/kiboto-door/network_trial.json ] || SE
 TimeoutStartSec=1800
 ExecStart=/opt/kiboto/current/venv/bin/python -m backend.services.host_door
 # after Kiboto and the door stopped, as the machine goes down: a copy chosen with "Make permanent"
-# takes the sign-in details as they are now (OS10-OS-2); a restart of the door carries nothing ("-")
-ExecStopPost=-/opt/kiboto/current/venv/bin/python -m backend.services.boot_environments carry-at-stop
+# takes the sign-in details as they are now (OS10-OS-2); a restart of the door carries nothing ("-").
+# A minute at most: a disk that hangs never holds up the shutdown
+ExecStopPost=-/usr/bin/timeout -k 10 60 /opt/kiboto/current/venv/bin/python -m backend.services.boot_environments carry-at-stop
 Restart=on-failure
 RestartSec=2
 # OS10-DOOR-14: what the root service takes on, as far as its work allows (ADR 0006). Nothing that

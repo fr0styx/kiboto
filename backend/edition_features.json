@@ -606,6 +606,11 @@
    "linux": "check",
    "os": "check"
   },
+  "own_alerts": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "own_remote_server": {
    "beside": "check",
    "linux": "check",

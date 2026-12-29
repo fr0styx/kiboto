@@ -48,6 +48,7 @@ from backend.hardware.storage import detect_chassis_model
 from backend.ignored_errors import ignored
 from backend.logging_config import correlation_id_ctx, correlation_id_from, setup_structured_logging
 from backend.quiet_server import QuietServer
+from backend.services import alert_choices
 from backend.services.backup_engine import stop_backup_scheduler
 from backend.services.broadcaster import broadcaster
 from backend.services.button_listener import button_listener_daemon
@@ -56,7 +57,9 @@ from backend.services.notifications import close_notification_client
 from backend.services.stats_collector import smart_poller_daemon, stats_collector_daemon
 from backend.services.webdav_engine import get_webdav_engine
 from backend.settings import test_mode
-from backend.state import Z_STATE, _load_events, add_event, event_text
+from backend.state import Z_STATE, _load_events, add_event, event_text, place_events
+
+place_events(alert_choices.place_of)  # before anything can write an entry (Notification settings › Alerts)
 
 
 def _proxy_of_the_door(wait: float = 5.0) -> bool:

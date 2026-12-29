@@ -334,7 +334,14 @@ If the page does not come back after an update, use the machine's console (its o
 as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and
 `sudo kiboto revert` goes back to the version before the last update, with its settings as they were then and today's
 people and passwords. (The version before does this work itself, and 2.1.6 and older put the people and passwords of that
-day back too.)
+day back too.) It says which version it goes to. From the next version on it also asks for a typed
+`yes` before one older than the lowest version Kiboto installs without a password: such a version may have security
+faults that were fixed since. (2.1.6 and older do not ask.)
+
+Going back under Updates is done by the version gone back to only when it has all of today's checks. Otherwise, as with
+2.1.6 and older, the version being left does it. If that one is too broken to do it, `sudo kiboto revert` at the
+console remains, and so does a copy of the system from the start menu
+([Starting from before an update](#starting-from-before-an-update)).
 
 Debian's security fixes are installed by themselves every day (Debian's `unattended-upgrades`, set
 to Debian's security archive only, in `/etc/apt/apt.conf.d/52kiboto-security`), the kernel included.
