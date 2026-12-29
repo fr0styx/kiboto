@@ -297,7 +297,25 @@ def _passed(p: Page, x: float, y: float, w: float, b: dict[str, Any]) -> float:
     return y + 34 * ((len(b["items"]) + 1) // 2) + 12
 
 
-_BLOCKS = {"row": _row, "card": _card, "address": _address, "passed": _passed}
+def _field(p: Page, x: float, y: float, w: float, b: dict[str, Any]) -> float:
+    """Where a password is typed. A long one shows its end."""
+    p.rect(x, y, w, 60, 14, SIDE, AMBER, 2)
+    if b["shown"]:
+        said = b["shown"]
+        while said and p.width(said, 22, 400, True) > w - 44:
+            said = said[1:]
+        p.text(x + 22, y + 38, said, 22, INK, 400, True)
+    else:
+        for i in range(min(b["dots"], int((w - 40) / 16))):
+            p.rect(x + 22 + 16 * i, y + 25, 10, 10, 5, INK)
+    at = y + 60
+    for line in [part for text in b["lines"] for part in p.wrap(text, w, 17)]:
+        p.text(x, at + 30, line, 17, MUTED)
+        at += 25
+    return at + 24
+
+
+_BLOCKS = {"field": _field, "row": _row, "card": _card, "address": _address, "passed": _passed}
 
 
 def _button(p: Page, right: float, y: float, key: str, words: str) -> None:

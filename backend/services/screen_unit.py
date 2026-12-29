@@ -26,6 +26,7 @@ UNIT, TIMER = "kiboto-screen.service", "kiboto-screen.timer"
 RULE = "70-kiboto-screen.rules"
 HELP, HELP_START = "autovt@tty6.service", "kiboto-help.sh"
 HELP_DIR = "/usr/lib/kiboto"  # the script is help.sh there: the unit names it
+DOOR_DIR = "/var/lib/kiboto-door"  # root's own records; the unit can write in it but not make it
 HELP_PROGRAM = "backend/services/help_program.py"
 START = "kiboto-screen.sh"
 DESKTOP = "display-manager.service"  # the link Debian makes for whichever sign-in screen a desktop brings
@@ -96,6 +97,7 @@ def keep_current(rel: str, run: Run | None = None, user: Callable[[], str] | Non
     new = not os.path.lexists(_places()[TIMER])
     changed = [name for name, path in _places().items() if _text(path) != want[name] and not _masked(path)]
     os.makedirs(HELP_DIR, mode=0o755, exist_ok=True)
+    os.makedirs(DOOR_DIR, mode=0o700, exist_ok=True)
     for name in changed:
         atomic_write_text(_places()[name], want[name], mode=0o644)
     if changed:

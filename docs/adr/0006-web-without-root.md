@@ -380,12 +380,20 @@ where root acts (December 2026):
 - Help and repair (December 2026): one program does run as root on a console, `autovt@tty6.service`,
   because it must work when both the web process and the door are down. Its door is the keyboard: the
   login manager starts it when somebody goes to the sixth console, nothing else does, and it has no
-  port, no socket and no door operation. Without a password it reads, starts `kiboto-door.service` and
+  port, no socket anyone else can reach and no door operation. Without a password it reads, starts `kiboto-door.service` and
   `kiboto.service` again (never while software is being changed) and restarts the machine, which
-  Ctrl+Alt+Del allows anyone there already. It keeps two capabilities, reading any file and changing the
-  network, and hands the second to a child that runs one command, the listing of Kiboto's firewall
-  table (the kernel shows rules to nobody without it), before the parent reads its first key. The unit
-  writes on no disk, sees no one's files and neither of Kiboto's keys. Its start script lies outside the
+  Ctrl+Alt+Del allows anyone there already. With a password, an administrator's (root's copy of the
+  checks, `/etc/kiboto/admin-verifiers.json`) or root's own (Debian's `unix_chkpwd`), it puts the
+  network back to automatic: it removes Kiboto's own `05-kiboto-*` files and writes one per connected
+  port, as a trial that the machine ends by itself when no router answers. It keeps two capabilities,
+  reading any file and changing the network, and hands the second to a child before the parent reads
+  its first key. The child (`backend/services/help_guard.py`) lists Kiboto's firewall table (the kernel
+  shows rules to nobody without it), and checks a password and makes the change in one request, so the
+  parent cannot ask for the change without one. The two talk over a socket pair with no name. Tries are
+  written down before they are checked, five in 15 minutes, on the disk and in memory. The kernel
+  separates the two only for the network: both are root, and the unit may write the network's files,
+  the door's own folder and its log, and nowhere else on the disk. It sees no one's files and neither
+  of Kiboto's keys. Its start script lies outside the
   releases (`/usr/lib/kiboto/help.sh`), so that a broken release still leaves the one before, and then words.
 - Some features read root-only files (`/dev/mem`, kernel logs, other processes in `/proc`); each
   needs a door operation or loses that detail on a machine Kiboto runs.
