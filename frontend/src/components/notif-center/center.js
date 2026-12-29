@@ -632,7 +632,7 @@ function wire(panel, ctx) {
 export function wireSwipe(panel) {
   let start = null;
   let moveRaf = 0;
-  const OPEN = -152;
+  const OPEN = -168;
   const cancelMoveRaf = () => {
     if (moveRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(moveRaf);
     moveRaf = 0;

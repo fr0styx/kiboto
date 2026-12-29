@@ -64,7 +64,8 @@ drive. A silenced alert is not counted and comes neither to your phone nor by e-
 History. It is silent only for you: everybody else and the household's channels get it as before.
 If it gets worse, it comes through. A failing drive, a pool that lost a copy, a strange sign-in and
 a power cut can be silent for a week at most. **Silenced for me**, at the end of **For me** in the
-notification settings, lists what is silenced, with **Tell me again**. Silencing changes nothing
-about the fans, about switching off when too hot or about the safe shutdown.
+notification settings, lists what is silenced, with **Tell me again**; up to 60 alerts can be silent
+at a time. Silencing changes nothing about the fans, about switching off when too hot or about the
+safe shutdown.
 
 The panel closes with ×, with Esc, with the bell, or with a click beside it.

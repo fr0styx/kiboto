@@ -146,11 +146,11 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
 .ncx.is-phone .ncx-btn { flex: 1; min-width: fit-content; min-height: 44px; } /* never narrower than its words: it goes on a line of its own */
 .ncx-card-wrap { position: relative; overflow: hidden; border-radius: 12px; }
 .ncx-card-wrap > .ncx-card { position: relative; touch-action: pan-y; transition: transform 0.18s ease; }
-.ncx-card-wrap.is-open > .ncx-card { transform: translateX(-152px); }
-.ncx-swipe { position: absolute; inset: 0 0 0 auto; display: flex; width: 152px; visibility: hidden; }
+.ncx-card-wrap.is-open > .ncx-card { transform: translateX(-168px); }
+.ncx-swipe { position: absolute; inset: 0 0 0 auto; display: flex; width: 168px; visibility: hidden; }
 .ncx-card-wrap:is(.is-open, .is-dragging) > .ncx-swipe { visibility: visible; }
-/* each as wide as its words need: German's fill more than half */
-.ncx-swipe-btn { flex: 1 1 auto; padding: 0 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border: 0; background: color-mix(in srgb, var(--ss-aurora-3) 30%, var(--bg)); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+/* each as wide as its longest word needs, then the rest in halves: German's fills more than half */
+.ncx-swipe-btn { flex: 1 0 auto; width: min-content; padding: 0 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border: 0; background: color-mix(in srgb, var(--ss-aurora-3) 30%, var(--bg)); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
 .ncx-swipe-btn.is-done { background: color-mix(in srgb, var(--brand) 35%, var(--bg)); }
 .ncx.is-phone .ncx-card-main:has(+ .ncx-more) > .ncx-acts { margin-right: -46px; }
 .ncx.is-phone .ncx-more { width: 44px; height: 44px; margin: -8px -8px 0 0; }
