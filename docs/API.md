@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1864 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1866 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -535,6 +535,8 @@ request and response schemas.
 | `POST` | `/api/v1/docs/create` | any of `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Creates a new native Document, Spreadsheet, or Presentation inside a user share |
 | `GET` | `/api/v1/docs/engine` | signed in | Checks whether an optional heavy office engine (Collabora/OnlyOffice) is installed or running |
 | `POST` | `/api/v1/docs/export-csv` | any of `shares:read`, `storage:read`, `system:view`, `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Exports a spreadsheet grid to RFC 4180 CSV or TSV text |
+| `POST` | `/api/v1/docs/import` | any of `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Streams an uploaded Office file (.docx/.xlsx/.pptx/.odt/.ods/.odp) and converts it into a native Docs file |
+| `POST` | `/api/v1/docs/import-path` | any of `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Imports an existing Office file from a share into a native Docs file beside it without altering the original |
 | `GET` | `/api/v1/docs/open` | signed in | Opens a native Document, Spreadsheet, or Presentation from a user share |
 | `DELETE` | `/api/v1/docs/recent` | any of `shares:read`, `storage:read`, `system:view`, `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Removes an entry from the signed-in user's recent list without waking storage drives |
 | `GET` | `/api/v1/docs/recent` | signed in | Returns the signed-in user's recent documents from system disk without waking storage drives |

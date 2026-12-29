@@ -526,7 +526,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Zero-RAM native Documents (.kdoc.md/.md/.txt with starter templates, Outline TOC, Find & Replace, interactive checklists, reading stats, clean Print/PDF, and Write-first phone editing), multi-sheet Spreadsheets (.ksheet.json v2/.csv/.tsv with expanded zero-eval formulas including SUMIF/COUNTIF/MEDIAN/IFERROR/cross-sheet refs, cell formatting, Freeze Row 1, Sort, CSV import, and mobile overflow toolbar), and Presentations (.kdeck.md with 5 slide layouts, deck themes, speaker notes, compact phone live slide preview, presenter timer/next-slide preview), plus Save As/Rename, snapshot restore, 50-step Undo/Redo, and draft recovery."
+          "note": "Zero-RAM native Documents (.kdoc.md/.md/.txt with starter templates, Outline TOC, Find & Replace, interactive checklists, reading stats, clean Print/PDF, and Write-first phone editing), multi-sheet Spreadsheets (.ksheet.json v2/.csv/.tsv with expanded zero-eval formulas including SUMIF/COUNTIF/MEDIAN/IFERROR/cross-sheet refs, cell formatting, Freeze Row 1, Sort, CSV import, and mobile overflow toolbar), and Presentations (.kdeck.md with 5 slide layouts, deck themes, speaker notes, compact phone live slide preview, presenter timer/next-slide preview), zero-RAM streaming Office import (.docx, .xlsx, .pptx, .odt, .ods, .odp to native formats with XXE/zip-bomb protection, inline Import & Open card, and drag-and-drop upload), plus Save As/Rename, snapshot restore, 50-step Undo/Redo, and draft recovery."
         },
         {
           "id": "web_terminal",

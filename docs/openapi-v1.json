@@ -12668,6 +12668,184 @@
     "title": "DocCreateRequest",
     "type": "object"
    },
+   "DocImportPathRequest": {
+    "properties": {
+     "no_wake": {
+      "default": false,
+      "title": "No Wake",
+      "type": "boolean"
+     },
+     "overwrite": {
+      "default": false,
+      "title": "Overwrite",
+      "type": "boolean"
+     },
+     "source_path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Source Path",
+      "type": "string"
+     },
+     "target_folder": {
+      "anyOf": [
+       {
+        "maxLength": 4096,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Folder"
+     },
+     "target_name": {
+      "anyOf": [
+       {
+        "maxLength": 255,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Name"
+     }
+    },
+    "required": [
+     "source_path"
+    ],
+    "title": "DocImportPathRequest",
+    "type": "object"
+   },
+   "DocImportResponse": {
+    "properties": {
+     "content": {
+      "title": "Content",
+      "type": "string"
+     },
+     "deck_theme": {
+      "anyOf": [
+       {
+        "enum": [
+         "default",
+         "lagoon",
+         "midnight",
+         "paper",
+         "slate"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deck Theme"
+     },
+     "dirs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Dirs",
+      "type": "array"
+     },
+     "etag": {
+      "title": "Etag",
+      "type": "string"
+     },
+     "imported_from": {
+      "default": "",
+      "title": "Imported From",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "doc",
+       "sheet",
+       "deck"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "mtime_ns": {
+      "title": "Mtime Ns",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "sheet": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SheetPayload"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     },
+     "slides": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slides"
+     },
+     "stats": {
+      "additionalProperties": true,
+      "title": "Stats",
+      "type": "object"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "versions_count": {
+      "default": 0,
+      "title": "Versions Count",
+      "type": "integer"
+     },
+     "warnings": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "writable": {
+      "title": "Writable",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "path",
+     "name",
+     "kind",
+     "content",
+     "size",
+     "mtime_ns",
+     "etag",
+     "writable"
+    ],
+    "title": "DocImportResponse",
+    "type": "object"
+   },
    "DocOpenResponse": {
     "properties": {
      "content": {
@@ -116156,6 +116334,138 @@
      "shares:read",
      "storage:read",
      "system:view",
+     "system:config",
+     "shares:user_write",
+     "shares:manage",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/docs/import": {
+   "post": {
+    "description": "Streams an uploaded Office file (.docx/.xlsx/.pptx/.odt/.ods/.odp) and converts it into a native Docs file.",
+    "operationId": "post_docs_import_api_v1_docs_import_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "folder",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 4096,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Folder"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 255,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Name"
+      }
+     },
+     {
+      "in": "query",
+      "name": "overwrite",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Overwrite",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocImportResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Docs Import",
+    "tags": [
+     "Docs"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write",
+     "shares:manage",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/docs/import-path": {
+   "post": {
+    "description": "Imports an existing Office file from a share into a native Docs file beside it without altering the original.",
+    "operationId": "post_docs_import_path_api_v1_docs_import_path_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DocImportPathRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocImportResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Docs Import Path",
+    "tags": [
+     "Docs"
+    ],
+    "x-required-scopes": [
      "system:config",
      "shares:user_write",
      "shares:manage",

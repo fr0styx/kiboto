@@ -3147,3 +3147,169 @@ body.theme-oled:not(.theme-light) .docs-window :is(.docapp-input, .docapp-select
   background: var(--c-bg);
   border-color: var(--kb-line-14);
 }
+
+/* ---- Zero-RAM Office Import Card & Drop Zone ---- */
+.docapp-import-wrap {
+  padding: 0 12px 10px;
+}
+
+.docapp-import-btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 36px;
+}
+
+.docapp-office-import-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--kb-line-12));
+  background: var(--kb-surface-2, var(--card));
+}
+
+.docapp-office-card-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.docapp-office-card-sub {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-muted);
+}
+
+.docapp-office-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.docapp-office-meta-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--kb-glaze-4);
+  min-width: 0;
+}
+
+.docapp-office-source-name {
+  font-weight: 600;
+  color: var(--kb-text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docapp-office-folder {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docapp-office-target-field {
+  margin: 0;
+}
+
+.docapp-office-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: var(--kb-fs-sm);
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-strong);
+}
+
+.docapp-office-notice.is-warn {
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border-left: 3px solid var(--warn);
+}
+
+.docapp-office-notice.is-err {
+  background: color-mix(in srgb, var(--crit) 12%, transparent);
+  border-left: 3px solid var(--crit);
+}
+
+.docapp-office-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.docapp-banner-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.docapp-lib-scroll.is-office-drop {
+  outline: 2px dashed var(--brand);
+  outline-offset: -8px;
+  border-radius: 12px;
+}
+
+.docapp-office-drop-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--brand);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--kb-text-strong);
+  font-size: var(--kb-fs-sm);
+  font-weight: 500;
+}
+
+@container docswin (max-width: 720px) {
+  .docapp-office-meta-grid {
+    grid-template-columns: 1fr;
+  }
+  .docapp-home-import-btn span {
+    display: none;
+  }
+}
+
+body.phone-shell .docs-window .docapp-import-btn,
+body.phone-shell .docs-window .docapp-office-import-card :is(.docapp-btn, .docapp-input) {
+  min-height: 44px;
+}
+
+body.phone-shell .docs-window .docapp-office-meta-grid {
+  grid-template-columns: 1fr;
+}
+
+body.phone-shell .docs-window .docapp-office-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+body.theme-light .docs-window .docapp-office-import-card {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+}
+
+body.theme-light .docs-window .docapp-office-meta-box {
+  background: var(--role-n1);
+  border-color: var(--kb-stroke-1);
+}
+
+body.theme-oled:not(.theme-light) .docs-window .docapp-office-import-card {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}

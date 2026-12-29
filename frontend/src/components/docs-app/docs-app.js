@@ -38,6 +38,17 @@ export const DOCK_ID = 'docs';
 export const ICON = '#i-docs';
 
 const SUPPORTED_EXTS = ['.kdoc.md', '.kdeck.md', '.ksheet.json', '.md', '.markdown', '.txt', '.csv', '.tsv'];
+const OFFICE_IMPORT_EXTS = ['.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp'];
+const MAX_OFFICE_IMPORT_BYTES = 25 * 1024 * 1024;
+/** @type {Record<string, { kind: 'doc' | 'sheet' | 'deck', targetExt: string, formatLabel: string }>} */
+const OFFICE_IMPORT_META = {
+  '.docx': { kind: 'doc', targetExt: '.kdoc.md', formatLabel: 'Word (.docx)' },
+  '.odt': { kind: 'doc', targetExt: '.kdoc.md', formatLabel: 'OpenDocument (.odt)' },
+  '.xlsx': { kind: 'sheet', targetExt: '.ksheet.json', formatLabel: 'Excel (.xlsx)' },
+  '.ods': { kind: 'sheet', targetExt: '.ksheet.json', formatLabel: 'OpenDocument (.ods)' },
+  '.pptx': { kind: 'deck', targetExt: '.kdeck.md', formatLabel: 'PowerPoint (.pptx)' },
+  '.odp': { kind: 'deck', targetExt: '.kdeck.md', formatLabel: 'OpenDocument (.odp)' },
+};
 const MAX_HISTORY = 50;
 const MAX_SHEETS = 20;
 const MAX_DRAFT_BYTES = 256 * 1024;
@@ -107,6 +118,26 @@ let _conflict = false;
 let _asleepPath = '';
 /** @type {any} */
 let _asleepSnap = null;
+/**
+ * @type {null | {
+ *   sourcePath: string,
+ *   sourceName: string,
+ *   ext: string,
+ *   kind: 'doc' | 'sheet' | 'deck',
+ *   formatLabel: string,
+ *   targetFolder: string,
+ *   targetName: string,
+ *   busy: boolean,
+ *   conflict: boolean,
+ *   asleep: boolean,
+ *   error: string,
+ * }}
+ */
+let _officeImport = null;
+/** @type {string[]} */
+let _importWarnings = [];
+let _officeUploading = false;
+let _officeDropActive = false;
 
 /** @type {Array<{ path: string, name: string, kind: 'doc' | 'sheet' | 'deck', size?: number, updated_at?: number }>} */
 let _recent = [];
@@ -288,6 +319,42 @@ function cleanupPrintRoot() {
 export function isSupportedDocName(name) {
   const low = String(name || '').toLowerCase();
   return SUPPORTED_EXTS.some((ext) => low.endsWith(ext));
+}
+
+/**
+ * Checks if a filename or path has an Office extension supported by zero-RAM import.
+ * @param {string} name
+ */
+export function isOfficeImportName(name) {
+  const low = String(name || '')
+    .trim()
+    .toLowerCase();
+  return OFFICE_IMPORT_EXTS.some((ext) => low.endsWith(ext));
+}
+
+/**
+ * Computes metadata and default native target filename for an Office file path.
+ * @param {string} path
+ */
+export function officeImportInfo(path) {
+  const clean = String(path || '').trim();
+  const norm = clean.replace(/\\/g, '/');
+  const slashIdx = norm.lastIndexOf('/');
+  const sourceName = slashIdx >= 0 ? norm.slice(slashIdx + 1) : norm;
+  const targetFolder = slashIdx > 0 ? norm.slice(0, slashIdx) : '';
+  const low = sourceName.toLowerCase();
+  const ext = OFFICE_IMPORT_EXTS.find((e) => low.endsWith(e)) || '.docx';
+  const meta = OFFICE_IMPORT_META[ext] || OFFICE_IMPORT_META['.docx'];
+  const stem = sourceName.slice(0, Math.max(0, sourceName.length - ext.length)).trim() || 'Imported';
+  return {
+    sourcePath: clean,
+    sourceName,
+    ext,
+    kind: meta.kind,
+    formatLabel: meta.formatLabel,
+    targetFolder,
+    targetName: `${stem}${meta.targetExt}`,
+  };
 }
 
 /**
@@ -1315,6 +1382,11 @@ function svgIcon(name, extraClass = '') {
   if (name === 'plus') {
     return raw(`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`);
   }
+  if (name === 'upload') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>`
+    );
+  }
   if (name === 'search') {
     return raw(
       `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>`
@@ -1483,6 +1555,10 @@ function resetState() {
   _conflict = false;
   _asleepPath = '';
   _asleepSnap = null;
+  _officeImport = null;
+  _importWarnings = [];
+  _officeUploading = false;
+  _officeDropActive = false;
   _recent = [];
   _templates = [];
   _templatesLoaded = false;
@@ -1840,6 +1916,8 @@ function loadDocIntoState(payload) {
   _errorMsg = '';
   _asleepPath = '';
   _asleepSnap = null;
+  _officeImport = null;
+  _importWarnings = [];
   _versionsOpen = false;
   _versions = [];
   _versionsCanCopy = false;
@@ -2042,6 +2120,29 @@ async function fetchHomeData() {
 
 async function openFilePath(path, opts = {}) {
   if (!path) return;
+  if (isOfficeImportName(path)) {
+    const info = officeImportInfo(path);
+    _officeImport = {
+      ...info,
+      busy: false,
+      conflict: false,
+      asleep: false,
+      error: '',
+    };
+    _doc = null;
+    _view = 'home';
+    _dirty = false;
+    _conflict = false;
+    _errorMsg = '';
+    _asleepPath = '';
+    _asleepSnap = null;
+    _importWarnings = [];
+    _createForm = null;
+    _pickerOpen = false;
+    _drawerOpen = false;
+    renderAll();
+    return;
+  }
   const noWake = Boolean(opts?.noWake);
   const rv = opts?.restoreView && typeof opts.restoreView === 'object' ? opts.restoreView : null;
   _loading = true;
@@ -2091,6 +2192,140 @@ async function openFilePath(path, opts = {}) {
         if (mainEl) mainEl.scrollTop = rv.sc;
       }
     }
+  }
+}
+
+/**
+ * Imports an existing Office file from a share path via POST /api/docs/import-path.
+ * @param {{ overwrite?: boolean, noWake?: boolean }} [opts]
+ */
+async function submitOfficeImportPath(opts = {}) {
+  if (!_officeImport || _officeImport.busy || !canCreateDocs()) return;
+  const overwrite = Boolean(opts.overwrite);
+  const noWake = Boolean(opts.noWake);
+  _officeImport.busy = true;
+  _officeImport.error = '';
+  _officeImport.conflict = false;
+  _officeImport.asleep = false;
+  renderAll();
+  try {
+    const body = {
+      source_path: _officeImport.sourcePath,
+      target_name: _officeImport.targetName.trim() || undefined,
+      overwrite,
+      no_wake: noWake,
+    };
+    const res = await api.post('/api/docs/import-path', body);
+    if (!isOpen()) return;
+    const warnings = Array.isArray(res?.warnings) ? res.warnings.filter(Boolean).map(String) : [];
+    loadDocIntoState(res);
+    _importWarnings = warnings;
+    showToast(t('docapp.import_office_toast', 'Imported {name}', { name: res.name }), 'success');
+  } catch (err) {
+    if (!isOpen() || !_officeImport) return;
+    const e = /** @type {any} */ (err);
+    if (e?.status === 409 && (e?.error === 'drive_asleep' || e?.asleep)) {
+      _officeImport.asleep = true;
+    } else if (e?.status === 409 && !overwrite) {
+      _officeImport.conflict = true;
+    } else {
+      _officeImport.error = (e && e.message) || t('docapp.import_office_failed', 'Could not import Office file.');
+    }
+  } finally {
+    if (_officeImport) _officeImport.busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+/**
+ * Ensures a writable destination folder exists for drag-and-drop / file-picker Office uploads.
+ * @returns {Promise<string>}
+ */
+async function resolveImportFolder() {
+  const existing = resolveDefaultFolder();
+  if (existing) return existing;
+  try {
+    const res = await api.get('/api/fs/roots');
+    const first =
+      res?.home?.path ||
+      (Array.isArray(res?.household) && res.household[0]?.path) ||
+      (Array.isArray(res?.shared) && res.shared[0]?.path) ||
+      (Array.isArray(res?.pools) && res.pools[0]?.path) ||
+      (Array.isArray(res?.roots) && res.roots[0]) ||
+      '';
+    if (first) {
+      _lastFolder = String(first);
+      return _lastFolder;
+    }
+  } catch {
+    // Fall through to empty string
+  }
+  return '';
+}
+
+/**
+ * Uploads an Office file via multipart POST /api/docs/import and opens the converted native file.
+ * @param {File} file
+ * @param {{ overwrite?: boolean }} [opts]
+ */
+async function uploadOfficeFile(file, opts = {}) {
+  if (!file || _officeUploading || !canCreateDocs()) return;
+  if (!isOfficeImportName(file.name)) {
+    showToast(
+      t('docapp.import_office_unsupported', 'Select a .docx, .xlsx, .pptx, .odt, .ods, or .odp file.'),
+      'error'
+    );
+    return;
+  }
+  if (Number(file.size || 0) > MAX_OFFICE_IMPORT_BYTES) {
+    _errorMsg = t('docapp.import_office_too_large', 'Office file exceeds the 25 MB limit.');
+    renderAll();
+    return;
+  }
+  const folder = await resolveImportFolder();
+  if (!folder) {
+    _errorMsg = t('docapp.import_office_no_folder', 'Choose a destination folder first.');
+    renderAll();
+    return;
+  }
+  const overwrite = Boolean(opts.overwrite);
+  const fd = new FormData();
+  fd.append('folder', folder);
+  if (overwrite) fd.append('overwrite', '1');
+  fd.append('file', file, file.name);
+  _officeUploading = true;
+  _errorMsg = '';
+  renderAll();
+  try {
+    const res = await api.post('/api/docs/import', fd);
+    if (!isOpen()) return;
+    const warnings = Array.isArray(res?.warnings) ? res.warnings.filter(Boolean).map(String) : [];
+    loadDocIntoState(res);
+    _importWarnings = warnings;
+    showToast(t('docapp.import_office_toast', 'Imported {name}', { name: res.name }), 'success');
+  } catch (err) {
+    if (!isOpen()) return;
+    const e = /** @type {any} */ (err);
+    if (e?.status === 409 && !overwrite) {
+      _officeUploading = false;
+      renderAll();
+      showDangerConfirm(
+        t('docapp.import_office_overwrite_title', 'Overwrite existing file?'),
+        t(
+          'docapp.import_office_overwrite_msg',
+          'A native copy of "{name}" already exists in this folder. Replace it?',
+          { name: file.name }
+        ),
+        () => void uploadOfficeFile(file, { overwrite: true }),
+        () => {},
+        { okText: t('docapp.overwrite', 'Overwrite') }
+      );
+      return;
+    }
+    _errorMsg = (e && e.message) || t('docapp.import_office_failed', 'Could not import Office file.');
+  } finally {
+    _officeUploading = false;
+    if (isOpen()) renderAll();
   }
 }
 
@@ -3225,6 +3460,28 @@ function renderSidebar() {
         }
       </div>
 
+      ${
+        allowCreate
+          ? html`<div class="docapp-import-wrap">
+              <button
+                type="button"
+                class="docapp-btn docapp-import-btn"
+                data-docapp-act="import-office"
+                ${_officeUploading ? raw('disabled') : raw('')}
+              >
+                ${svgIcon('upload', 'docapp-svg-sm')}
+                <span>${_officeUploading ? t('docapp.import_office_importing', 'Importing...') : t('docapp.import_office_btn', 'Import Office file')}</span>
+              </button>
+              <input
+                id="docapp-office-file-input"
+                type="file"
+                accept=".docx,.xlsx,.pptx,.odt,.ods,.odp"
+                hidden
+              />
+            </div>`
+          : raw('')
+      }
+
       <nav class="docapp-nav-group" aria-label="${t('docapp.nav_views', 'Views')}">
         <div class="docapp-nav-label">${t('docapp.nav_views', 'Views')}</div>
         <button
@@ -3311,6 +3568,118 @@ function localizedTemplateTitle(tpl) {
 
 function localizedTemplateDesc(tpl) {
   return t(`docapp.tpl_${tpl.id}_desc`, tpl.description || '');
+}
+
+function renderOfficeImportCard() {
+  if (!_officeImport) return raw('');
+  const imp = _officeImport;
+  const allowImport = canCreateDocs();
+  const folderWords = docFolderWords(imp.sourcePath);
+  return html`
+    <section
+      class="docapp-panel docapp-office-import-card"
+      aria-label="${t('docapp.import_office_title', 'Import Office file')}"
+      data-docapp-office-card="1"
+    >
+      <div class="docapp-panel-head">
+        <div class="docapp-office-card-title-row">
+          <span class="docapp-kind-icon is-${imp.kind}" aria-hidden="true">${svgIcon(imp.kind, 'docapp-svg-sm')}</span>
+          <h2 class="docapp-panel-title">${t('docapp.import_office_title', 'Import Office file')}</h2>
+          <span class="docapp-badge">${imp.formatLabel}</span>
+        </div>
+        <button type="button" class="docapp-btn is-ghost" data-docapp-act="office-import-cancel">
+          ${t('docapp.cancel', 'Cancel')}
+        </button>
+      </div>
+      <p class="docapp-office-card-sub">
+        ${t(
+          'docapp.import_office_sub',
+          'Convert directly to a native Kiboto file with zero background RAM. Your original file stays untouched.'
+        )}
+      </p>
+      <div class="docapp-office-meta-grid">
+        <div class="docapp-office-meta-box">
+          <span class="docapp-label">${t('docapp.import_office_source', 'Original file')}</span>
+          <span class="docapp-office-source-name" title="${imp.sourcePath}">${imp.sourceName}</span>
+          ${folderWords ? html`<span class="docapp-office-folder">${folderWords}</span>` : raw('')}
+        </div>
+        <div class="docapp-field docapp-office-target-field">
+          <label class="docapp-label" for="docapp-office-target-name">
+            ${t('docapp.import_office_target', 'Native file name')}
+          </label>
+          <input
+            id="docapp-office-target-name"
+            class="docapp-input"
+            type="text"
+            value="${imp.targetName}"
+            ${imp.busy || !allowImport ? raw('disabled') : raw('')}
+          />
+          ${
+            folderWords
+              ? html`<span class="docapp-office-folder">
+                  ${t('docapp.import_office_target_folder', 'Saved beside original in {folder}', { folder: folderWords })}
+                </span>`
+              : raw('')
+          }
+        </div>
+      </div>
+      ${
+        !allowImport
+          ? html`<div class="docapp-office-notice" role="status">
+              ${t('docapp.import_office_readonly', 'You have read-only access and cannot import new files.')}
+            </div>`
+          : raw('')
+      }
+      ${
+        imp.conflict
+          ? html`<div class="docapp-office-notice is-warn" role="alert">
+              <span>${t('docapp.import_office_conflict', '"{name}" already exists in this folder. Rename the target or overwrite it.', { name: imp.targetName })}</span>
+              <button
+                type="button"
+                class="docapp-btn is-danger"
+                data-docapp-act="office-import-overwrite"
+                ${imp.busy ? raw('disabled') : raw('')}
+              >
+                ${t('docapp.import_office_overwrite', 'Overwrite & Open')}
+              </button>
+            </div>`
+          : raw('')
+      }
+      ${
+        imp.asleep
+          ? html`<div class="docapp-office-notice is-warn" role="alert">
+              <span>${t('docapp.import_office_asleep', "This file's disk is asleep. Wake it to import a native copy.")}</span>
+              <button
+                type="button"
+                class="docapp-btn is-primary"
+                data-docapp-act="office-import-wake"
+                ${imp.busy ? raw('disabled') : raw('')}
+              >
+                ${t('docapp.import_office_wake', 'Wake & Import')}
+              </button>
+            </div>`
+          : raw('')
+      }
+      ${imp.error ? html`<div class="docapp-office-notice is-err" role="alert">${imp.error}</div>` : raw('')}
+      <div class="docapp-office-actions">
+        <button
+          type="button"
+          class="docapp-btn is-primary"
+          data-docapp-act="office-import-confirm"
+          ${imp.busy || !allowImport ? raw('disabled') : raw('')}
+        >
+          ${
+            imp.busy
+              ? t('docapp.import_office_importing', 'Importing...')
+              : t('docapp.import_office_cta', 'Import & Open')
+          }
+        </button>
+        <button type="button" class="docapp-btn" data-docapp-act="office-import-cancel">
+          ${t('docapp.cancel', 'Cancel')}
+        </button>
+      </div>
+    </section>
+  `;
 }
 
 function renderCreatePanel() {
@@ -3421,7 +3790,7 @@ function renderFilesPicker() {
   const parentPath = _pickerPath.includes('/') ? _pickerPath.replace(/\/+$/, '').replace(/\/[^/]+$/, '') || '/' : '';
   const pickingFolder = _pickerPurpose === 'folder' || _pickerPurpose === 'saveas';
   const visibleEntries = _pickerEntries.filter((e) =>
-    pickingFolder ? e.is_dir : e.is_dir || isSupportedDocName(e.name)
+    pickingFolder ? e.is_dir : e.is_dir || isSupportedDocName(e.name) || isOfficeImportName(e.name)
   );
   return html`
     <section class="docapp-panel" aria-label="${t('docapp.picker_title', 'Browse Files')}">
@@ -3487,7 +3856,7 @@ function renderFilesPicker() {
                     `
                       : html`
                       <button type="button" class="docapp-recent-row" data-docapp-open="${entry.path}">
-                        <span class="docapp-badge">${t('docapp.file_badge', 'File')}</span>
+                        <span class="docapp-badge">${isOfficeImportName(entry.name) ? t('docapp.office_badge', 'Office') : t('docapp.file_badge', 'File')}</span>
                         <span class="docapp-recent-main">
                           <span class="docapp-recent-name">${entry.name}</span>
                           <span class="docapp-recent-path">${entry.path}</span>
@@ -3694,6 +4063,19 @@ function renderHome() {
           ${svgIcon('list', 'docapp-svg-sm')}
         </button>
       </div>
+      ${
+        canCreateDocs()
+          ? html`<button
+              type="button"
+              class="docapp-btn docapp-home-import-btn"
+              data-docapp-act="import-office"
+              ${_officeUploading ? raw('disabled') : raw('')}
+            >
+              ${svgIcon('upload', 'docapp-svg-sm')}
+              <span>${t('docapp.import_office_btn', 'Import Office file')}</span>
+            </button>`
+          : raw('')
+      }
       <button
         type="button"
         class="docapp-btn docapp-open-files-btn"
@@ -3774,7 +4156,16 @@ function renderHome() {
       </button>
     </div>
 
-    <div class="docapp-lib-scroll">
+    <div class="docapp-lib-scroll${_officeDropActive ? ' is-office-drop' : ''}">
+      ${
+        _officeDropActive
+          ? html`<div class="docapp-office-drop-banner" role="status">
+              ${svgIcon('upload', 'docapp-svg-sm')}
+              <span>${t('docapp.import_drop_hint', 'Drop .docx, .xlsx, .pptx, .odt, .ods, or .odp to import')}</span>
+            </div>`
+          : raw('')
+      }
+      ${renderOfficeImportCard()}
       ${renderCreatePanel()}
       ${renderFilesPicker()}
       <section aria-label="${t('docapp.recent_heading', 'Recent files')}">
@@ -5095,6 +5486,22 @@ function renderAll() {
         : raw('')
     }
     ${
+      _importWarnings.length
+        ? html`
+          <div class="docapp-banner docapp-banner-info" role="status" data-docapp-import-warnings="1">
+            <span class="docapp-banner-notes">
+              <strong>${t('docapp.import_warnings_title', 'Imported with notes:')}</strong>
+              ${_importWarnings.join(' · ')}
+            </span>
+            <span class="docapp-spacer"></span>
+            <button type="button" class="docapp-btn is-ghost" data-docapp-act="dismiss-import-warnings">
+              ${t('docapp.dismiss', 'Dismiss')}
+            </button>
+          </div>
+        `
+        : raw('')
+    }
+    ${
       _errorMsg && !_conflict
         ? html`
           <div class="docapp-banner docapp-banner-err" role="alert">
@@ -5310,6 +5717,8 @@ function goHome(force = false) {
   _inspectorOpen = false;
   _findOpen = false;
   _pendingDraft = null;
+  _officeImport = null;
+  _importWarnings = [];
   _sidebarCollapsed = false;
   _drawerOpen = false;
   _view = 'home';
@@ -5361,6 +5770,8 @@ function exitEditorToHomeState() {
   _inspectorOpen = false;
   _findOpen = false;
   _pendingDraft = null;
+  _officeImport = null;
+  _importWarnings = [];
   _sidebarCollapsed = false;
   _drawerOpen = false;
   _view = 'home';
@@ -5934,6 +6345,23 @@ function bindEvents(win) {
     } else if (act === 'dismiss-error') {
       _errorMsg = '';
       renderAll();
+    } else if (act === 'dismiss-import-warnings') {
+      _importWarnings = [];
+      renderAll();
+    } else if (act === 'import-office') {
+      if (!canCreateDocs() || _officeUploading) return;
+      _drawerOpen = false;
+      const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-office-file-input'));
+      if (inp) inp.click();
+    } else if (act === 'office-import-confirm') {
+      await submitOfficeImportPath({ overwrite: false, noWake: false });
+    } else if (act === 'office-import-overwrite') {
+      await submitOfficeImportPath({ overwrite: true, noWake: false });
+    } else if (act === 'office-import-wake') {
+      await submitOfficeImportPath({ overwrite: false, noWake: false });
+    } else if (act === 'office-import-cancel') {
+      _officeImport = null;
+      renderAll();
     }
   });
 
@@ -5996,6 +6424,12 @@ function bindEvents(win) {
       _createForm.name = el.value;
     } else if (el.id === 'docapp-new-folder' && _createForm) {
       _createForm.folder = el.value;
+    } else if (el.id === 'docapp-office-target-name' && _officeImport) {
+      _officeImport.targetName = el.value;
+      if (_officeImport.conflict) {
+        _officeImport.conflict = false;
+        renderAll();
+      }
     } else if (el.id === 'docapp-rename-input') {
       _renameValue = el.value;
     } else if (el.id === 'docapp-saveas-name') {
@@ -6124,6 +6558,10 @@ function bindEvents(win) {
         scheduleDraftSave();
         renderAll();
       }
+    } else if (el.id === 'docapp-office-file-input') {
+      const file = /** @type {HTMLInputElement} */ (el).files?.[0];
+      el.value = '';
+      if (file) void uploadOfficeFile(file);
     } else if (el.id === 'docapp-csv-file-input') {
       const file = /** @type {HTMLInputElement} */ (el).files?.[0];
       if (file) {
@@ -6147,6 +6585,39 @@ function bindEvents(win) {
     } else if (el.id === 'docapp-sheet-tab-rename') {
       commitSheetTabRename();
     }
+  });
+
+  win.addEventListener('dragover', (e) => {
+    if (_view !== 'home' || !canCreateDocs()) return;
+    const types = e.dataTransfer?.types;
+    if (types && Array.from(types).includes('Files')) {
+      e.preventDefault();
+      if (!_officeDropActive) {
+        _officeDropActive = true;
+        renderAll();
+      }
+    }
+  });
+
+  win.addEventListener('dragleave', (e) => {
+    if (!_officeDropActive) return;
+    const rel = /** @type {Node | null} */ (e.relatedTarget);
+    if (!rel || !win.contains(rel)) {
+      _officeDropActive = false;
+      renderAll();
+    }
+  });
+
+  win.addEventListener('drop', (e) => {
+    const hadDrop = _officeDropActive;
+    _officeDropActive = false;
+    const file = e.dataTransfer?.files?.[0];
+    if (_view === 'home' && canCreateDocs() && file) {
+      e.preventDefault();
+      void uploadOfficeFile(file);
+      return;
+    }
+    if (hadDrop) renderAll();
   });
 
   win.addEventListener('keydown', (e) => {
