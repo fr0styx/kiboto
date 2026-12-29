@@ -60,6 +60,10 @@
 #                 same afterwards, byte for byte. Nothing else is checked then.
 #                 (An install image made here is one of our own, not Kiboto's release: the start menu
 #                 answers the installer's question about that, but in the case that tries the question.)
+#   KB_ISO_OWN=1  the preview's entry of the image-based install image (KB_ISO_ROOT): Kiboto's own questions,
+#                 answered as a person would (scripts/own_questions.py, over a serial line); with KB_ISO_DISK=luks
+#                 the disk is encrypted there. Nothing is answered ahead, and a second disk with data stands
+#                 beside the chosen one: it must be the same afterwards, byte for byte
 #   KB_ISO_UEFI=1 the machine starts with UEFI firmware (OVMF, of the Kiboto image) instead of a BIOS
 #   KB_ISO_COPIES=1 last, a copy of the system is kept as before an update, started once from its entry in
 #                 the boot menu, and left again with the next start (the choice for one start is kept on
@@ -122,6 +126,8 @@ if [ -n "$FILE" ]; then
   fi
 fi
 if [ -n "$TAMPER" ] && [ -z "${KB_ISO_ROOT:-}" ]; then echo "KB_ISO_TAMPER is for the image-based install image (KB_ISO_ROOT)" >&2; exit 2; fi
+OWN=${KB_ISO_OWN:-0}
+if [ "$OWN" = 1 ] && { [ -z "${KB_ISO_ROOT:-}" ] || [ -n "$TAMPER" ]; }; then echo "KB_ISO_OWN is for a whole image-based install image (KB_ISO_ROOT)" >&2; exit 2; fi
 COPIES=${KB_ISO_COPIES:-0}
 UEFI=${KB_ISO_UEFI:-$COPIES}
 if [ "$COPIES" = 1 ] && { [ "$DISK" = luks ] || [ "$UEFI" != 1 ]; }; then
@@ -134,6 +140,7 @@ if [ -n "${KB_ISO_ROOT:-}" ]; then
   BUILDER=build_os_image.sh
   KERNEL_ARGS="$KERNEL_ARGS kiboto/own-build=go"
 fi
+if [ "$OWN" = 1 ]; then KERNEL_ARGS="$KERNEL_ARGS kiboto/screen=ttyS2"; fi
 # the image-based install image has checks of its own; what its installer must have said of the stick
 FAST=${KB_ISO_ROOT:+1}
 STICK="kiboto: whole: every file of Kiboto on the install stick is as it was made"
@@ -187,8 +194,11 @@ fi
 # keyboard layout, and without c and e: a round typed while the boot menu shows would open GRUB's
 # command line or its editor with them), and yes to the questions that entry leaves to the person
 PASSPHRASE=""
-if [ "$DISK" = luks ]; then
-  PASSPHRASE=$(head -c 400 /dev/urandom | LC_ALL=C tr -dc 'bdf-hj-lnopr-v' | cut -c1-16)
+if [ "$DISK" = luks ]; then PASSPHRASE=$(head -c 400 /dev/urandom | LC_ALL=C tr -dc 'bdf-hj-lnopr-v' | cut -c1-16); fi
+if [ "$OWN" = 1 ]; then
+  : > "$WORK/answers.cfg"  # every answer is given on the pages
+  (umask 077; head -c 400 /dev/urandom | LC_ALL=C tr -dc 'a-km-z2-9' | cut -c1-18 > "$WORK/root.pass")
+elif [ "$DISK" = luks ]; then
   cat >> "$WORK/answers.cfg" <<ANSWERS
 d-i partman-crypto/passphrase password $PASSPHRASE
 d-i partman-crypto/passphrase-again password $PASSPHRASE
@@ -200,6 +210,7 @@ fi
 # the installer's last step: this run's key, which a published image does not carry; and for a build of the
 # main branch (not a release) the installed machine is a test machine that takes those
 late="sh /cdrom/kiboto/late.sh"
+if [ "$OWN" = 1 ]; then late=$(sed -n 's/^d-i preseed\/late_command string //p' "$HERE/packaging/image/os-image/preseed-own.cfg"); fi
 if [ -n "$FILE" ]; then late="$late; mkdir -p /target/root/.ssh; chmod 700 /target/root/.ssh; cp /kiboto-answers/authorized_keys /target/root/.ssh/; chmod 600 /target/root/.ssh/authorized_keys"; fi
 if [ "${KB_ISO_MAIN:-0}" = 1 ]; then late="$late; mkdir -p /target/etc/kiboto; echo KIBOTO_ACCEPT_MAIN_BUILDS=1 >> /target/etc/kiboto/kiboto.env"; fi
 if [ "$late" != "sh /cdrom/kiboto/late.sh" ]; then printf '%s\n' "d-i preseed/late_command string $late" >> "$WORK/answers.cfg"; fi
@@ -225,8 +236,10 @@ if [ "$OFFLINE_RUN" = 1 ] && [ -z "$FILE" ]; then
   sh "$HERE/scripts/offline_signature.sh" "$IMAGE" "$OFFLINE/kiboto-image.sigstore.json" $( [ "${KB_ISO_MAIN:-0}" = 1 ] && echo --main ) \
     || { say "FAILED: the image's signature could not be put on the stick"; exit 1; }
 fi
+EXTRA=KIBOTO_EXTRA_PRESEED
+if [ "$OWN" = 1 ]; then EXTRA=KIBOTO_OWN_PRESEED; fi
 build() {
-  KIBOTO_ROOT_KEYS="$1/id_ed25519.pub" KIBOTO_EXTRA_PRESEED="$1/answers.cfg" KIBOTO_EXTRA_ARGS="$KERNEL_ARGS" \
+  env KIBOTO_ROOT_KEYS="$1/id_ed25519.pub" "$EXTRA=$1/answers.cfg" KIBOTO_EXTRA_ARGS="$KERNEL_ARGS" \
     KIBOTO_OFFLINE_DIR="$OFFLINE" KIBOTO_OFFLINE_POOL="$POOL" KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" \
     KIBOTO_OS_ROOT="${KB_ISO_ROOT:-}" sh "$2/scripts/$BUILDER" "$IMAGE" "$1/kiboto.iso"
 }
@@ -281,7 +294,7 @@ if [ -n "$FILE" ]; then
   # shellcheck disable=SC2016  # read by the shell in the machine's container
   START='-kernel /vm/start/vmlinuz -initrd /vm/start/initrd -append "$(cat /vm/start/args)"'
 # the encrypted entry's own answer file, in the place of the one this run's answers go with
-elif [ "$DISK" = luks ]; then
+elif [ "$DISK" = luks ] && [ "$OWN" != 1 ]; then
   if [ "$SRC" = "$HERE" ]; then
     SRC=$WORK/src
     rm -rf "$SRC" && mkdir -p "$SRC"
@@ -289,11 +302,14 @@ elif [ "$DISK" = luks ]; then
   fi
   cp "$SRC/packaging/image/preseed-mirror-luks.cfg" "$SRC/packaging/image/preseed.cfg"
 fi
-early=$(sed -n 's/^d-i preseed\/early_command string //p' "$SRC/packaging/image/preseed.cfg" | tail -1)
+FIRST=$SRC/packaging/image/preseed.cfg
+if [ "$OWN" = 1 ]; then FIRST=$SRC/packaging/image/os-image/preseed-own.cfg; fi
+early=$(sed -n 's/^d-i preseed\/early_command string //p' "$FIRST" | tail -1)
 printf 'd-i preseed/early_command string %s%s%s\n' "$early" "${early:+; }" "$LOG_OUT" >> "$WORK/answers.cfg"
 installer_log() {  # the installer's screen and its log, last lines (no passwords, no sign-in codes)
   tail -c 3000 "$WORK/install.log" | tr -d '\033' | tail -25
   if [ -s "$WORK/syslog.log" ]; then
+    if [ "$OWN" = 1 ]; then say "  Kiboto's steps in the installer's log:"; grep 'kiboto: ' "$WORK/syslog.log" | grep -iv 'passw' | tail -60 | hide; fi
     say "  The installer's log said last:"
     grep -iv 'passw' "$WORK/syslog.log" | tail -40 | hide
   fi
@@ -319,7 +335,7 @@ else
     -e IMAGE="$IMAGE" -e KIBOTO_OFFLINE_DIR=/work/offline -e KIBOTO_OFFLINE_POOL="$POOL" \
     -e KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" -e KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" debian:13 sh -c "
     apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends xorriso cpio gnupg curl ca-certificates dirmngr >/dev/null
-    KIBOTO_ROOT_KEYS=/work/id_ed25519.pub KIBOTO_EXTRA_PRESEED=/work/answers.cfg \
+    env KIBOTO_ROOT_KEYS=/work/id_ed25519.pub $EXTRA=/work/answers.cfg \
       sh /src/scripts/\$BUILDER \"\$IMAGE\" /work/kiboto.iso" | grep -E "$SHOWN" || true
 fi
 [ -s "$WORK/kiboto.iso" ] || { say "FAILED: the install image was not built"; exit 1; }
@@ -328,16 +344,19 @@ docker pull -q "$IMAGE" >/dev/null
 VM_NET="--network host"
 # the encrypted disk's virtual keyboard (QEMU's monitor, in the work folder); the UEFI firmware
 MORE=""
-[ "$DISK" != luks ] || MORE="-monitor unix:/vm/monitor.sock,server,nowait"
+[ "$DISK" != luks ] && [ "$OWN" != 1 ] || MORE="-monitor unix:/vm/monitor.sock,server,nowait"
 if [ "$UEFI" = 1 ]; then
   MORE="$MORE -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/vm/vars.fd"
 fi
+# (the preview refuses a disk without a serial number, as this one is without its own device line)
+DRIVE="-drive file=/vm/disk.qcow2,if=virtio,format=qcow2,cache=unsafe"
+if [ "$OWN" = 1 ]; then DRIVE="-drive file=/vm/disk.qcow2,if=none,id=own,format=qcow2,cache=unsafe -device virtio-blk-pci,drive=own,serial=KBCHECK7Q2X"; fi
 vm() {  # vm <qemu args...>: the machine, with the QEMU of the Kiboto image (in the container's network: VM_NET)
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   # shellcheck disable=SC2086
   docker run -d --name "$NAME" --no-healthcheck $VM_NET --device /dev/kvm -v "$WORK":/vm --entrypoint sh "$IMAGE" -c "
     exec qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 4096 -display none \
-      -drive file=/vm/disk.qcow2,if=virtio,format=qcow2,cache=unsafe $MORE $*" >/dev/null
+      $DRIVE $MORE $*" >/dev/null
 }
 # The passphrase, typed until the machine answers over SSH: the start-up screen that asks for it says
 # nothing on the serial line, so it is typed again every fifteen seconds (what is typed before the
@@ -418,7 +437,7 @@ refused() {
   else say "  FAILED  the disk was changed"; bad=1; fi
   return "$bad"
 }
-if [ -n "$TAMPER" ]; then
+if [ -n "$TAMPER" ] || [ "$OWN" = 1 ]; then
   # a disk with something on it: a pattern at its start, in its middle and at its end
   cat > "$WORK/before.py" <<'BEFORE'
 with open("/vm/before.raw", "wb") as f:
@@ -428,6 +447,8 @@ with open("/vm/before.raw", "wb") as f:
         f.write(b"what a person kept on this disk " * 32768)
 BEFORE
   docker run --rm -v "$WORK":/vm --entrypoint sh "$IMAGE" -c "python3 /vm/before.py && qemu-img convert -O qcow2 /vm/before.raw /vm/before.qcow2 && rm /vm/before.raw"
+fi
+if [ -n "$TAMPER" ]; then
   # a real release's signed list, for the cases of a release's image
   mkdir -p "$WORK/release"
   case " $TAMPER " in
@@ -445,7 +466,7 @@ BEFORE
   say "Every spoiled install image was refused, and no disk was touched ($TAMPER)"
   exit 0
 fi
-stage "Debian's installer, with no questions"
+if [ "$OWN" = 1 ]; then stage "Debian's installer, with Kiboto's own questions"; else stage "Debian's installer, with no questions"; fi
 T1=$(date +%s)
 docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" create -q -f qcow2 /vm/disk.qcow2 24G
 # Another disk of the machine, which its firmware and Linux name before the system disk, as a server's
@@ -468,7 +489,30 @@ docker run --rm -v "$WORK":/vm --entrypoint sh "$IMAGE" -ec '
 if grep -qs '^boot_disk() {' "$SRC/packaging/image/boot-files.sh" && grep -qs 'boot-files.sh hooks' "$SRC/packaging/image/preseed.cfg"; then
   POOL_DISK="-drive file=/vm/pool.raw,if=none,id=pool,format=raw -device ide-hd,drive=pool,bus=ide.0,serial=KBPOOL1"
 else POOL_DISK=""; fi
-vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d $START $POOL_DISK -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
+INSTALL_MORE=""
+if [ "$OWN" = 1 ]; then
+  docker run --rm -v "$WORK":/vm --entrypoint cp "$IMAGE" /vm/before.qcow2 /vm/other.qcow2
+  INSTALL_MORE="-serial unix:/vm/own.sock,server,nowait -drive file=/vm/other.qcow2,if=none,id=other,format=qcow2 -device ide-hd,drive=other,bus=ide.1,serial=KBOTHER5M8N"
+fi
+vm "-serial file:/vm/install.log -serial file:/vm/syslog.log $POOL_DISK $INSTALL_MORE -no-reboot -cdrom /vm/kiboto.iso -boot d $START -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
+if [ "$OWN" = 1 ]; then
+  cp "$HERE/scripts/own_questions.py" "$WORK/own_questions.py"
+  # the preview's entry, by its key in the start menu: GRUB starts it at once, the BIOS menu goes to it
+  cat > "$WORK/entry.py" <<'ENTRY'
+import socket, time
+s = socket.socket(socket.AF_UNIX)
+s.connect("/vm/monitor.sock")
+for key in ["p"] * 14 + ["ret"]:
+    time.sleep(1)
+    s.sendall(f"sendkey {key}\n".encode())
+time.sleep(1)
+ENTRY
+  docker exec "$NAME" python3 /vm/entry.py
+  (umask 077; { cat "$WORK/root.pass"; [ -z "$PASSPHRASE" ] || printf '%s\n' "$PASSPHRASE"; } > "$WORK/typed.pass")
+  if ! docker exec -i "$NAME" python3 /vm/own_questions.py /vm/own.sock --disk 7Q2X $( [ "$DISK" != luks ] || echo --luks ) < "$WORK/typed.pass"; then
+    say "FAILED: the questions could not be answered. The installer's screen said last:"; installer_log; exit 1
+  fi
+fi
 i=0
 while docker inspect "$NAME" --format '{{.State.Running}}' 2>/dev/null | grep -q true; do
   i=$((i + 1))
@@ -501,6 +545,11 @@ else
 fi
 if [ "$UEFI" != 1 ] && [ "$loader" != /dev/vda ]; then say "FAILED: the boot loader did not go to the system's disk (/dev/vda)"; exit 1; fi
 rm -f "$WORK/pool.raw" "$WORK/pool-before.raw"
+if [ "$OWN" = 1 ]; then
+  if docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" compare /vm/before.qcow2 /vm/other.qcow2 | grep -q "Images are identical"; then
+    say "  ok      the other disk is as it was, byte for byte"
+  else failed=$((failed + 1)); say "  FAILED  the other disk was changed"; fi
+fi
 
 # without the network from here on (KB_ISO_OFFLINE): the container has none, so nothing the machine
 # sends gets beyond QEMU's own router and name server; SSH comes in through the relay
@@ -613,6 +662,10 @@ if [ -n "$FAST" ]; then
   # the build could put only the look's files in place; the installer's end writes the menu and the
   # start-up file from them, and nothing may be left for a later start (packaging/brand/apply.sh)
   check "the start-up look is whole: the new boot menu, the splash in the start-up file, nothing left to write" "test -d /var/lib/kiboto-brand/todo && test -z \"\$(ls /var/lib/kiboto-brand/todo)\" && grep -q \"^menuentry 'Kiboto OS'\" /boot/grub/grub.cfg && grep -q \"submenu 'More'\" /boot/grub/grub.cfg && grep -q themes/kiboto /boot/grub/grub.cfg && dpkg-divert --list /etc/grub.d/10_linux | grep -q /usr/lib/kiboto/grub/10_linux.debian && lsinitramfs /boot/initrd.img-\$(uname -r) | grep -q plymouth/themes/kiboto/kiboto.script"
+fi
+if [ "$OWN" = 1 ]; then
+  check "root signs in with the password typed on the page, kept as a yescrypt hash" "perl -e 'chomp(my \$p = <STDIN>); my \$h = (getpwnam(\"root\"))[1]; exit(\$h =~ /^\\\$y\\\$/ && crypt(\$p, \$h) eq \$h ? 0 : 1)'" < "$WORK/root.pass"
+  check "nothing that was typed is in the installer's logs" "! grep -rqF -f - /var/log/installer /var/log/kiboto-install.log" < "$WORK/typed.pass"
 fi
 if [ "$DISK" = luks ]; then
   check "the system disk is encrypted: / is on LUKS" "lsblk -nrso TYPE \"\$(findmnt -nvo SOURCE / | sed 's/\[.*//')\" | grep -qx crypt"

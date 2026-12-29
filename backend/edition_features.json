@@ -611,6 +611,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "own_installer": {
+   "beside": "no",
+   "linux": "no",
+   "os": "check"
+  },
   "own_remote_server": {
    "beside": "check",
    "linux": "check",

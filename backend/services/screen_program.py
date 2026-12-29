@@ -39,7 +39,6 @@ CONSOLE, LOGIN, HELP = "tty1", 2, 6
 IN_FRONT = "/sys/class/tty/tty0/active"  # the console in front; it can be waited on
 SERVICES = "/sys/fs/cgroup/system.slice"
 VT_ACTIVATE = 0x5606
-FBIOGET_VSCREENINFO, FBIOGET_FSCREENINFO = 0x4600, 0x4602
 MINUTE, SOON = 60.0, 10.0
 DARK_MINUTES = 10
 CONFIRM_SECS, SAID_SECS = 15.0, 20.0
@@ -181,17 +180,6 @@ def page(st: dict[str, Any] | None, phase: str, last: dict[str, Any], note: str)
     return out
 
 
-def _look(fd: int) -> tuple[int, int, tuple[int, int, bool]]:
-    """(width, height, (bytes per row, bits per pixel, red first)) of what the screen shows."""
-    var = fcntl.ioctl(fd, FBIOGET_VSCREENINFO, bytes(160))
-    fix = fcntl.ioctl(fd, FBIOGET_FSCREENINFO, bytes(128))
-    w, h, _xv, _yv, _xo, _yo, bpp, _gray, red = struct.unpack_from("@9I", var)
-    stride = struct.unpack_from("@16sLIIIIHHHI", fix)[-1]
-    if bpp not in (16, 24, 32) or w * (bpp // 8) > stride:
-        raise ValueError(f"a screen of {w}x{h} with {bpp} bits cannot be drawn on")
-    return w, h, (stride, bpp, red == 0 and bpp != 16)
-
-
 def in_front() -> str:
     try:
         with open(IN_FRONT, encoding="utf-8") as f:
@@ -205,7 +193,7 @@ def picture(st: dict[str, Any], console: str) -> None:
     from backend.machine_screen import draw
 
     with open(here.FB, "r+b", buffering=0) as fb:
-        w, h, look = _look(fb.fileno())
+        w, h, look = here.look_of(fb.fileno())
     data = draw.raw((draw.help_page if "blocks" in st else draw.page)(st, w, h), look)
     if in_front() == console:  # not over the login prompt someone went to meanwhile
         with open(here.FB, "r+b", buffering=0) as fb:

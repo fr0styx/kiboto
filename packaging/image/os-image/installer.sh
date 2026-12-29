@@ -47,7 +47,8 @@ start() {
 #      that changed, is missing or was added is refused
 #
 # The checksum comes first because the checker comes out of the system: before it, a changed system
-# would answer for itself.
+# would answer for itself. With the Preview entry Kiboto's questions already run out of that system by then;
+# they have no part in this check, and the disk stays untouched until it has passed (own.sh, checked).
 #
 # This finds a damaged stick, a mix-up and an image that is not a release. It does not protect against
 # somebody who changes the stick on purpose: the installer and this check come from the same stick, and

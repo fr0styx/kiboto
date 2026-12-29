@@ -4,6 +4,8 @@
 # what, in its own language, and goes back to its menu; every new try starts here again. There is no way
 # round it on a Kiboto release. An image somebody built themselves is asked about, and Stop is the default.
 # (partman also comes by after it has set up encryption; the check has passed then and is not made again.)
+# With Kiboto's own questions (own.sh) the same check is made and its page is one of theirs.
+if sh /usr/lib/kiboto/own.sh on; then exec sh /usr/lib/kiboto/own.sh checked; fi
 . /usr/share/debconf/confmodule
 STEPS=/usr/lib/kiboto/os-image.sh
 sh "$STEPS" before && exit 0

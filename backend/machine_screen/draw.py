@@ -128,7 +128,7 @@ class Page:
         return n * one / self.u
 
 
-def _bays(p: Page, x: float, y: float, bays: list[list[str]]) -> None:
+def drive_bays(p: Page, x: float, y: float, bays: list[list[str]]) -> None:
     n = len(bays) or 1
     gap = 8 if n <= 6 else 5
     w = (272 - gap * (n - 1)) / n
@@ -153,7 +153,7 @@ def _machine(p: Page, st: dict[str, Any], lines: list[str]) -> None:
     p.pic("lockup", 48, 44, 172)
     top = 85 + (p.h - 85 - 36 - 402) / 2
     p.pic(f"m-{st['mood']}-{st['light']}", 48, top, 340)
-    _bays(p, 48, top, st["bays"])
+    drive_bays(p, 48, top, st["bays"])
     y = top + 366
     if st["title"]:
         p.text(48, y, p.fit(st["title"], 372, 20, 700), 20, INK, 700)

@@ -246,7 +246,8 @@ rm -f "$out/filesystem.squashfs"
 SOURCE_DATE_EPOCH=$pinned mksquashfs "$root" "$out/filesystem.squashfs" -comp zstd -Xcompression-level "${KIBOTO_ROOT_LEVEL:-19}" -b 1M -no-progress -quiet \
   -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' >/dev/null
 of() { sha256sum "$1" | cut -d' ' -f1; }
-printf 'SNAPSHOT=%s\nIMAGE=%s\nBUNDLE_SHA256=%s\nREADY_SHA256=%s\nSHA256=%s\nSUMS_SHA256=%s\n' "$snapshot" "$image" "$sum" \
-  "$(of "$work/ready.sums")" "$(of "$out/filesystem.squashfs")" "$(of "$out/filesystem.sums")" > "$out/filesystem.built"
+printf 'SNAPSHOT=%s\nIMAGE=%s\nBUNDLE_SHA256=%s\nREADY_SHA256=%s\nSHA256=%s\nSUMS_SHA256=%s\nSIZE_KB=%s\n' "$snapshot" "$image" "$sum" \
+  "$(of "$work/ready.sums")" "$(of "$out/filesystem.squashfs")" "$(of "$out/filesystem.sums")" \
+  "$(du -sk "$root" | cut -f1)" > "$out/filesystem.built"
 cp "$work/log" "$out/filesystem.log"
 say "the system: $(wc -l < "$out/filesystem.packages" | tr -d ' ') packages, $(du -sm "$root" | cut -f1) MB, packed $(du -sm "$out/filesystem.squashfs" | cut -f1) MB"

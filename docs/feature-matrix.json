@@ -2074,6 +2074,14 @@
           "note": "H on the machine's own screen, or Alt+F6, opens a menu that works while Kiboto does not run. It looks for the reason why the page does not open (Kiboto and its root service, the system disk, the cable and the router, the firewall), says it in plain words, and can start Kiboto again or restart the machine without a password, never while an update or Debian's packages are being installed. With root's password, or another administrator's with their code, it gives an administrator who forgot theirs a one-time password, and on a yes takes away their lost phone or security key too. With an administrator's password or root's it puts the network back to automatic (a fixed address, bonds, VLANs, bridges); if no router answers within 90 seconds, the settings from before come back. For other faults it says what the person can do. It opens only from a key at the machine, not over the network, and shows names of administrators only after a password. With a password it also goes back to the version from before the last update, with its settings of that day: the page says first what is lost, and today's version comes back if the other does not start. When the firewall does not count the machine's network as home, a password lets Kiboto's page alone in from that network until the next restart. On a full system disk a password removes downloaded update packages that are no longer needed and old system logs. Tried on a virtual machine installed from the USB image, not yet on real hardware."
         },
         {
+          "id": "own_installer",
+          "name": "Kiboto's own install questions (preview)",
+          "beside": "no",
+          "linux": "no",
+          "os": "check",
+          "note": "An entry of its own in the start menu of the image-based install image, beside Install Kiboto with Debian's pages, which stays the normal way and the one for speech and braille. Four pages in Kiboto's look, on the machine's screen or from a phone on the home network with a one-time code: language and keyboard, the disk and its encryption, the name and root's password, and a last look that names the disk, its size and what is on it. Without a picture the same questions come as text. A disk with a storage pool, an encrypted disk, one in use, the stick itself and one without a serial number are refused, each with the reason. The other disks are read-only until the restart, and the chosen one is checked again by its serial number and contents right before the first write. Debian's installer does the partitioning, the encryption and the boot loader as before. A release's usual install image does not have the entry; the image-based one beside it does. Being checked: tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "offline_mirror_iso",
           "name": "Encrypted system disk install profile and offline image folder",
           "beside": "no",
