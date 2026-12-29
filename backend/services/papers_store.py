@@ -29,6 +29,7 @@ import os
 import re
 import shutil
 import sqlite3
+import stat
 import tempfile
 import threading
 import time
@@ -2857,7 +2858,10 @@ def _thumb_cache_path(sha256: str, page_no: int, width: int) -> str | None:
     tdir = _thumbs_dir()
     os.makedirs(tdir, exist_ok=True)
     candidate = os.path.join(tdir, f"{clean_sha}_p{int(page_no)}_{int(width)}.webp")
-    return resolve_within(candidate, [tdir])
+    resolved = resolve_within(candidate, [tdir])
+    if not resolved or not no_link_below(tdir, resolved):
+        return None
+    return resolved
 
 
 def _prune_thumbs_cache(tdir: str, keep_path: str = "", max_bytes: int = MAX_THUMBS_CACHE_BYTES) -> None:
@@ -2980,14 +2984,25 @@ def render_or_get_page_preview(
 ) -> tuple[str | None, bytes | None]:
     """Serves a cached system-disk WebP preview without waking pool drives, rendering on cache miss."""
     cache_path = meta.get("cache_path")
-    if isinstance(cache_path, str) and cache_path and os.path.isfile(cache_path) and not os.path.islink(cache_path):
+    if isinstance(cache_path, str) and cache_path:
         try:
-            st = os.stat(cache_path)
-            if time.time() - st.st_mtime > 60:
-                os.utime(cache_path, None)
+            fd = os.open(cache_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            try:
+                st = os.fstat(fd)
+                if stat.S_ISREG(st.st_mode):
+                    if time.time() - st.st_mtime > 60:
+                        try:
+                            os.utime(fd, None)
+                        except OSError:
+                            ignored("papers_store.render_or_get_page_preview.utime")
+                    with os.fdopen(fd, "rb") as fh:
+                        fd = -1
+                        return None, fh.read()
+            finally:
+                if fd >= 0:
+                    os.close(fd)
         except OSError:
-            ignored("papers_store.render_or_get_page_preview.utime")
-        return cache_path, None
+            ignored("papers_store.render_or_get_page_preview.cache_read")
 
     stored_path = str(meta.get("stored_path") or "")
     if no_wake and stored_path and not _is_internal_papers_dir(stored_path):
@@ -3014,7 +3029,6 @@ def render_or_get_page_preview(
     if isinstance(cache_path, str) and cache_path:
         try:
             _write_thumb_cache(cache_path, webp)
-            return cache_path, None
         except OSError:
             ignored("papers_store.render_or_get_page_preview.cache_write")
     return None, webp

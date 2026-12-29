@@ -1196,7 +1196,9 @@ function renderLightbox() {
   const totalPages = Math.max(1, Number(p.page_count || 1));
   if (_previewPage > totalPages) _previewPage = totalPages;
   if (_previewPage < 1) _previewPage = 1;
-  const pageUrl = signedUrl(`/api/papers/${encodeURIComponent(p.id)}/page/${_previewPage}?w=1200`, SHORT_URL_SECS);
+  const pageUrl = signedUrl(
+    `/api/papers/${encodeURIComponent(p.id)}/page/${_previewPage}?w=1200${p.sha256 ? `&v=${encodeURIComponent(p.sha256.slice(0, 12))}` : ''}`
+  );
   const previewPath = `/api/papers/${encodeURIComponent(p.id)}/download?inline=1`;
   const ocrText = typeof p.ocr_text === 'string' ? p.ocr_text : p.ocr_preview || '';
   const hasOcr = Boolean(ocrText.trim());
@@ -1363,6 +1365,7 @@ function renderLightbox() {
                   type="button"
                   class="ppr-btn is-sm"
                   data-ppr-act="lb-copy-ocr"
+                  title="${!hasOcr ? t('ppr.ocr_empty', 'No extracted text stored for this document.') : t('ppr.ocr_copy_btn', 'Copy text')}"
                   ${!hasOcr ? raw('disabled') : raw('')}
                 >
                   ${iconSvg('copy')}
@@ -3304,7 +3307,7 @@ function renderDetail() {
             >
               <img
                 class="ppr-preview-img"
-                src="${signedUrl(`/api/papers/${encodeURIComponent(p.id)}/page/1?w=400`, SHORT_URL_SECS)}"
+                src="${signedUrl(`/api/papers/${encodeURIComponent(p.id)}/page/1?w=400${p.sha256 ? `&v=${encodeURIComponent(p.sha256.slice(0, 12))}` : ''}`)}"
                 alt="${t('ppr.preview_page_alt', 'Page {page} preview of {title}', { page: 1, title: p.title })}"
                 loading="lazy"
                 decoding="async"

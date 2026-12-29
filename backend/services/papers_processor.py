@@ -965,9 +965,11 @@ def ocr_document(
                 parts.append(chosen)
         return "\n\n".join(parts)[:MAX_OCR_STORE_CHARS], ocr_pages, "vision"
 
+    from PIL import Image
+
     try:
         jpeg_bytes = _image_to_ocr_jpeg(file_path, max_side=OCR_IMAGE_LONG_SIDE)
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as exc:
         raise ValueError("Invalid or unreadable image document.") from exc
     text = vision_queue.ocr_image_bytes(jpeg_bytes, str(model), host).strip()
     return text[:MAX_OCR_STORE_CHARS], 1, "vision"
@@ -1011,8 +1013,10 @@ def render_page_webp(file_path: str, ext: str, *, page_no: int = 1, width: int =
                     raise PageOutOfRange(f"Page {page_no} is outside 1-{total}.")
                 page = doc[page_no - 1]
                 try:
-                    w_pt, _h_pt = page.get_size()
-                    scale = min(4.0, float(target_w) / max(float(w_pt), 1.0))
+                    w_pt, h_pt = page.get_size()
+                    if w_pt <= 0 or h_pt <= 0:
+                        raise ValueError("Invalid PDF page dimensions.")
+                    scale = min(4.0, float(target_w) / float(w_pt), float(max_h) / float(h_pt))
                     bitmap = page.render(scale=scale)  # pyright: ignore[reportArgumentType]
                     try:
                         pil_img = bitmap.to_pil().convert("RGB")
@@ -1048,5 +1052,5 @@ def render_page_webp(file_path: str, ext: str, *, page_no: int = 1, width: int =
             buf = io.BytesIO()
             im.save(buf, format="WEBP", quality=82, method=4)
             return buf.getvalue()
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as exc:
         raise ValueError("Invalid or unreadable image document.") from exc
