@@ -452,7 +452,7 @@ def read_json_cached(path: str, default: Any = None, max_age: float = 3.0) -> An
             cached = _JSON_CACHE.get(path)
             if cached:
                 _JSON_CACHE.move_to_end(path)
-        if cached and now - cached[2] < max_age:
+        if cached and 0 <= now - cached[2] < max_age:  # below 0: the clock was set back, so look again
             return default if cached[0] is None else cached[1]
         try:
             stamp = file_stamp(path)

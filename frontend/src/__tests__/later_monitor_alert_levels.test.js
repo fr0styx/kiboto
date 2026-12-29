@@ -67,6 +67,19 @@ describe('the alert levels view', () => {
     expect(violations).toEqual([]);
   });
 
+  it('says what Notifications › Alerts chose for a reading, and opens it (notifui-3)', () => {
+    const host = document.getElementById('host');
+    levels.mountView(host, PAGE({ cpu_temp: { off: true }, memory: { on: true, history: true } }));
+    const row = (id) => host.querySelector(`[data-mal-row="${id}"]`).textContent;
+    expect(row('cpu_temp')).toContain('Turned off in Notifications › Alerts');
+    expect(row('memory')).toContain('Only written in History');
+    expect(row('pool_full')).not.toContain('Notifications ›');
+    // off here is not silence: Kiboto's own alert goes on, where there is one and nobody turned it off
+    for (const id of ['drive_temp', 'pool_full']) expect(row(id)).toContain('· Kiboto still tells you');
+    for (const id of ['cpu_temp', 'cpu_load', 'memory', 'fan']) expect(row(id)).not.toContain('still tells');
+    expect(host.querySelector('[data-mal-act="alerts"]')).not.toBeNull();
+  });
+
   it('escapes drive serials and reading ids in input attributes (XSS regression)', () => {
     const host = document.getElementById('host');
     const evilSerial = '"><img src=x onerror=alert(1)>';
