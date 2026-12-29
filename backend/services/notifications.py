@@ -39,6 +39,7 @@ from backend import secret_box
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json
 
+COOLDOWN_S = 1800  # between two alerts of the same key, unless the settings say otherwise
 NOTIFICATIONS_FILE = os.path.join(DATA_DIR, "notifications.json")
 
 MASK_PLACEHOLDER = "********"
@@ -93,7 +94,7 @@ DEFAULT_NOTIFICATION_CONFIG: dict[str, Any] = {
     "hdd_temp_threshold": 50,
     "cpu_temp_threshold": 80,
     # Cooldown in seconds per event key (30 minutes default)
-    "cooldown_seconds": 1800,
+    "cooldown_seconds": COOLDOWN_S,
     # Daily digest (Batch 6): critical alerts go out at once, everything else in one summary
     "digest_mode": "off",  # "off" or "daily"
     "digest_hour": 8,
@@ -571,7 +572,7 @@ def send_notification(
         return {"dispatched": False, "reason": kind_off}
 
     now = time.time()
-    cooldown = cfg.get("cooldown_seconds", 1800)
+    cooldown = cfg.get("cooldown_seconds", COOLDOWN_S)
 
     # Deduplication logic: the cooldown counts from the last alert that got through (REL-22)
     if dedup_key:
@@ -638,6 +639,20 @@ _LOG_LEVELS = {"normal": "info", "warn": "warning", "alert": "critical"}
 _logged: dict[str, dict[str, Any]] = {}  # dedup key -> when and how seriously it was last written
 
 
+def _again_too_soon(prev: dict[str, Any] | None, urgent: bool, wait: float, now: float) -> bool:
+    """Whether an entry of the same alert is newer than the wait between two, and not a milder one."""
+    return bool(prev and now - prev["at"] < wait and (prev["urgent"] or not urgent))
+
+
+def held_back(dedup_key: str, level: str, wait: float, now: float) -> bool:
+    """Whether an alert under this key would neither be written nor sent now, because one was within
+    `wait` seconds: a caller that tells something once must not take it for told."""
+    if _again_too_soon(_logged.get(dedup_key), level in ("critical", "alert", "error"), wait, now):
+        return True
+    sent = (_alert_history.get(dedup_key) or {}).get("last_sent")
+    return bool(sent) and now - float(sent) < wait
+
+
 def _record_in_log(
     title: str, message: str, level: str, event_type: str, dedup_key: str, text: dict[str, Any] | None, cfg: dict
 ) -> bool:
@@ -650,8 +665,7 @@ def _record_in_log(
     now = time.time()
     urgent = level in ("critical", "alert", "error")
     if dedup_key:
-        prev = _logged.get(dedup_key)
-        if prev and now - prev["at"] < cfg.get("cooldown_seconds", 1800) and (prev["urgent"] or not urgent):
+        if _again_too_soon(_logged.get(dedup_key), urgent, cfg.get("cooldown_seconds", COOLDOWN_S), now):
             return False
         if len(_logged) > 500:
             _logged.clear()

@@ -16652,6 +16652,7 @@ export default {
   "notifc.lock_kid": "Les enfants les reçoivent uniquement dans la cloche ; un parent peut ajouter leur téléphone.",
   "notifc.lock_signins": "Les connexions apparaissent toujours dans la cloche.",
   "notifc.mark_read": "Marquer comme lu",
+  "notifc.mark_read_short": "Lu",
   "notifc.my_language": "Ma langue",
   "notifc.need_you": "Pour vous : {n}",
   "notifc.needs_you": "Vous attend",

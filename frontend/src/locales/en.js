@@ -16652,6 +16652,7 @@ export default {
   "notifc.lock_kid": "Kids get these in the bell only; a parent can add their phone.",
   "notifc.lock_signins": "Sign-ins always show in the bell.",
   "notifc.mark_read": "Mark read",
+  "notifc.mark_read_short": "Mark read",
   "notifc.my_language": "My language",
   "notifc.need_you": "Needs you: {n}",
   "notifc.needs_you": "Needs you",

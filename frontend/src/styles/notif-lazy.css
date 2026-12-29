@@ -81,7 +81,7 @@ body.theme-light .ncx-link[aria-pressed="true"] { color: var(--kb-text-accent); 
 .ncx-times { display: inline-block; margin: 2px 0; padding: 1px 8px; border-radius: 999px; background: var(--kb-glaze-8); color: var(--kb-text-soft); font-size: var(--kb-fs-xs); font-weight: 700; line-height: 1.5; vertical-align: 1px; white-space: nowrap; }
 .ncx-card-sub { font-size: var(--kb-fs-xs); line-height: 1.4; color: var(--kb-text-muted); overflow-wrap: anywhere; }
 .ncx-card-sub b { color: var(--kb-text-soft); font-weight: 700; }
-.ncx-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.ncx-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ncx-dim { color: var(--kb-text-muted); font-size: var(--kb-fs-xs); }
 .ncx-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .ncx-empty { margin: 4px 0 8px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
@@ -98,10 +98,10 @@ body.theme-light .ncx-link[aria-pressed="true"] { color: var(--kb-text-accent); 
 .ncx-grp-row:hover, .ncx-grp-row:focus-visible { background: var(--kb-glaze-5); }
 .ncx-foot { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--kb-line-7); }
 .ncx-foot .ncx-note { flex: 1; }
-/* a very low window: the whole sheet scrolls, its middle would have no room */
+/* a very low window, a phone held sideways, or a page zoomed in a lot: the whole sheet scrolls, its middle would have no room */
 @media (max-height: 420px) {
-  #notif-center-panel.ncx:not(.is-phone) #notif-center-list { overflow-y: auto; }
-  .ncx:not(.is-phone) .ncx-body { flex: none; overflow: visible; }
+  #notif-center-panel.ncx #notif-center-list { overflow-y: auto; }
+  .ncx .ncx-body { flex: none; overflow: visible; }
 }
 
 /* a phone: the Alerts tab's page, Needs you and By app as two parts, round buttons, a swipe for Snooze and Done */
@@ -116,7 +116,7 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
 .ncx-seg-btn { flex: 1; min-height: 40px; border: 0; border-radius: 9px; background: none; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
 .ncx-seg-btn[aria-selected="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .ncx-num { margin-left: 4px; color: var(--warn); }
-.ncx.is-phone .ncx-btn { flex: 1; min-height: 44px; }
+.ncx.is-phone .ncx-btn { flex: 1; min-width: fit-content; min-height: 44px; } /* never narrower than its words: it goes on a line of its own */
 .ncx-card-wrap { position: relative; overflow: hidden; border-radius: 12px; }
 .ncx-card-wrap > .ncx-card { position: relative; touch-action: pan-y; transition: transform 0.18s ease; }
 .ncx-card-wrap.is-open > .ncx-card { transform: translateX(-152px); }

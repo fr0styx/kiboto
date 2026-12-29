@@ -129,6 +129,19 @@ export function quietWords(choices) {
 }
 
 const time = (ts) => formatTime(new Date(Number(ts) * 1000), undefined, '');
+const sameDay = (ts, now) => new Date(ts * 1000).toDateString() === new Date(now).toDateString();
+/** When something was last reported: the time, with its day when that is not today. */
+export const whenOf = (ts, now = Date.now()) =>
+  !ts || sameDay(ts, now)
+    ? time(ts)
+    : formatDate(new Date(ts * 1000), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** Sentences in a row: a space between them, but none after a Chinese full stop. */
+const sentences = (/** @type {string[]} */ ...all) =>
+  all.filter(Boolean).reduce((said, next) => said + (/[。！？]$/.test(said) ? '' : ' ') + next);
+/** What a message says after its first sentence: what to do about it. */
+const afterFirst = (/** @type {string} */ text) =>
+  String(text || '').match(/(?:[.!?]\s+|[。！？]\s*)(\S.*)$/s)?.[1] || '';
 
 /** A tint by an entry's level: red for a problem, amber for a look. */
 const tintOf = (look, app) => (look === 'error' ? 'bad' : look === 'warning' ? 'warn' : APPS()[app]?.tint || 'ok');
@@ -160,12 +173,12 @@ export function timesOf(events) {
 }
 
 /** A card's words for what was reported more than once: { times: "42 times today", sub }. For heat, the
- *  highest it got. The first time, where it was today; else the pill has the day. */
+ *  highest it got, then what the message advises. The first time, where it was today; else the pill has the day. */
 export function repeatWords(events, sub, now = Date.now()) {
   const n = timesOf(events);
   if (n < 2) return { times: '', sub };
   const first = Math.min(...events.map((/** @type {any} */ e) => Number(e.ts) || 0));
-  const today = new Date(first * 1000).toDateString() === new Date(now).toDateString();
+  const today = sameDay(first, now);
   const highest = Math.max(...events.map(degreesOf).filter(Number.isFinite));
   const levels = new Set(events.map((/** @type {any} */ e) => parseFloat(e.details?.params?.level)));
   const [level] = levels;
@@ -176,6 +189,7 @@ export function repeatWords(events, sub, now = Date.now()) {
       levels.size === 1 && level <= highest
         ? t('notifc.heat_over', '{level} °C or more, {max} °C at the most.', { level: formatNumber(level), max })
         : t('notifc.heat_max', 'The highest was {max} °C.', { max });
+    words.push(afterFirst(sub));
   }
   if (today) words.push(t('notifc.first_at', 'The first time was at {time}.', { time: time(first) }));
   return {
@@ -185,7 +199,7 @@ export function repeatWords(events, sub, now = Date.now()) {
           n,
           date: formatDate(new Date(first * 1000), { day: 'numeric', month: 'short' }),
         }),
-    sub: words.filter(Boolean).join(' ').replaceAll(' °', '\u00a0°'), // a number and its unit stay on one line
+    sub: sentences('', ...words).replaceAll(' °', '\u00a0°'), // a number and its unit stay on one line
   };
 }
 
@@ -251,7 +265,7 @@ export function needsCards(events, ctx, signins = []) {
             label: t('notifc.next_week', 'Remind me next week'),
             short: t('notifc.next_week_short', 'Next week'),
           }
-        : { act: 'read', label: t('notifc.mark_read', 'Mark read') }
+        : { act: 'read', label: t('notifc.mark_read', 'Mark read'), short: t('notifc.mark_read_short', 'Mark read') }
     );
     const [title, plain] = wordsOf(e, view);
     const { times, sub } = repeatWords(all, plain);
@@ -264,8 +278,8 @@ export function needsCards(events, ctx, signins = []) {
       app: apps[app]?.name || place.name,
       title,
       times,
-      sub: advice && !String(sub).includes(advice.todo) ? `${sub} ${advice.todo}` : sub,
-      time: time(view.when),
+      sub: advice && !String(sub).includes(advice.todo) ? sentences(sub, advice.todo) : sub,
+      time: whenOf(view.when),
       event: e,
       events: all,
       acts: acts.slice(0, 2),
@@ -288,7 +302,7 @@ export function earlierGroups(events, ctx) {
       key: ctx.getEventKey(e),
       title: wordsOf(e, view)[0],
       times: repeatWords(all, '').times,
-      time: time(view.when),
+      time: whenOf(view.when),
       event: e,
     });
   }
@@ -383,24 +397,21 @@ export function centerHtml({ cards, groups, choices, phone = false, part = 'need
   return html`${head}${strip}${tabs}<div class="ncx-body" data-scrollable="true">${needsPart}${earlierPart}</div>${foot}`;
 }
 
-// what the panel holds between draws: the phone's part, the open groups, the person's sign-in items
-const view = { part: 'needs', open: new Set(), signins: [], signinsAt: 0, sig: '' };
-const SIGNINS_EVERY_MS = 60000;
+// what the panel holds between draws: the phone's part, the open groups
+const view = { part: 'needs', open: new Set(), sig: '' };
+/** @type {any} Activity's words for a sign-in that needs a look; loaded when there is one */
+let activity = null;
 const isPhone = () => document.body.classList.contains('phone-shell');
 
-/** The person's own sign-in items that need a look (Activity's Needs a look), read at most once a minute. */
-async function loadSignins(redraw) {
-  if (Date.now() - view.signinsAt < SIGNINS_EVERY_MS) return;
-  view.signinsAt = Date.now();
-  try {
-    const [att, mine] = await Promise.all([api.get('/api/activity/mine/attention'), import('../my-activity.js')]);
-    const kid = mine.isKid();
-    view.signins = mine.attentionItems(att, mine.myPrefs().ok, { plain: kid }).map((i) => ({ ...i, icon: i.icon }));
-  } catch {
-    view.signins = [];
-  }
-  redraw();
+/** Before a draw: what the cards of the person's own sign-ins are made with, when there are any. */
+export async function readySignins(ctx) {
+  const { new_devices: devices, wrong_passwords: wrong } = ctx.openSignins();
+  if (!activity && (devices.length || wrong)) activity = await import('../my-activity.js').catch(() => null);
 }
+
+/** The person's own sign-ins that need a look (Activity's Needs a look), the ones the bell counts. */
+const signinItems = (ctx) =>
+  activity ? activity.attentionItems(ctx.openSignins(), [], { plain: activity.isKid() }) : [];
 
 /**
  * Draws the panel (again only when what it shows changed, so a hover or a press is not lost).
@@ -417,15 +428,15 @@ export function renderCenter(panel, ctx, opts = {}) {
   panel.classList.toggle('is-phone', phone);
   const choices = myChoices();
   const events = ctx.bellEvents().filter((e) => !ctx.hiddenFromBell(e, choices));
-  const cards = needsCards(events, ctx, view.signins);
+  const cards = needsCards(events, ctx, signinItems(ctx));
   const groups = earlierGroups(events, ctx);
   const sig = JSON.stringify([
     getLanguage(),
     phone,
     view.part,
     [...view.open],
-    cards.map((c) => [c.key, c.time, c.title, c.times, c.sub]),
-    groups.map((g) => [g.app, g.items.map((/** @type {any} */ i) => [i.key, i.times])]),
+    cards.map((c) => [c.key, c.time, c.title, c.times, c.sub, c.acts.length]),
+    groups.map((g) => [g.app, g.items.map((/** @type {any} */ i) => [i.key, i.times, i.time])]),
     choices.quiet,
   ]);
   wire(panel, ctx);
@@ -433,13 +444,12 @@ export function renderCenter(panel, ctx, opts = {}) {
   view.sig = sig;
   const focused = document.activeElement;
   const had = focused && mount.contains(focused) ? dataKey(focused) : null;
+  const at = cardsIn(mount).findIndex((li) => li.contains(focused));
   mount.innerHTML = centerHtml({ cards, groups, choices, phone, part: view.part, open: view.open });
   wireTablists(mount); // a phone's Needs you and By app by the arrow keys too
-  if (had !== null) refocus(mount, had);
+  if (had !== null) refocus(panel, mount, had, at);
   /** @type {any} */ (mount)._cards = cards;
   /** @type {any} */ (mount)._groups = groups;
-  ctx.reportSignins(view.signins.length);
-  loadSignins(() => renderCenter(panel, ctx));
 }
 
 /** A control's data-* words: the same control after a redraw has the same ones. */
@@ -449,13 +459,20 @@ const dataKey = (/** @type {Element} */ el) =>
     .map((a) => `${a.name}=${a.value}`)
     .join(' ');
 
-/** A redraw under a pressed button gives the focus back to it, or to the panel's first control when
- *  it went (a card marked read): before, focus fell to the page (A11-UX-13). */
-function refocus(/** @type {HTMLElement} */ mount, /** @type {string} */ key) {
+const cardsIn = (/** @type {HTMLElement} */ mount) =>
+  /** @type {HTMLElement[]} */ (Array.from(mount.querySelectorAll('li[data-key]')));
+
+/** A redraw under a pressed button gives the focus back to it. When it went with its card (marked read),
+ *  the card now in its place has the focus, or the panel when none is left: never another button, which a
+ *  second Enter would press. */
+function refocus(panel, mount, /** @type {string} */ key, /** @type {number} */ at) {
+  const cards = cardsIn(mount);
   const all = /** @type {HTMLElement[]} */ (
-    Array.from(mount.querySelectorAll('button:not([tabindex="-1"]), a[href], [tabindex="0"]'))
+    Array.from(mount.querySelectorAll('button:not([tabindex="-1"]), a[href], [tabindex="0"], li[data-key]'))
   );
-  (all.find((el) => dataKey(el) === key) || all[0])?.focus();
+  const to = all.find((el) => dataKey(el) === key) || (at < 0 ? null : cards[Math.min(at, cards.length - 1)]) || panel;
+  if (to === panel || cards.includes(to)) to.tabIndex = -1;
+  to.focus({ preventScroll: to === panel });
 }
 
 function findCard(panel, key) {
@@ -501,7 +518,7 @@ async function onAct(panel, ctx, btn) {
     ctx.updateNotificationBadge();
     redraw();
   };
-  if (card?.signin) return signinAct(act, card.signin, redraw);
+  if (card?.signin) return signinAct(act, card.signin, ctx, redraw);
   if (act === 'open') {
     done();
     ctx.close({ focus: false }); // the page it opens takes the focus
@@ -529,21 +546,20 @@ async function onAct(panel, ctx, btn) {
 }
 
 /** This was me, Sign it out, Change password: Activity's own steps for a sign-in that needs a look. */
-async function signinAct(act, item, redraw) {
+async function signinAct(act, item, ctx, redraw) {
   const mine = await import('../my-activity.js');
   if (act === 'ok') {
     const keys = String(item.key).split(' ').filter(Boolean);
     const keep = [...keys, ...mine.myPrefs().ok.filter((/** @type {string} */ k) => !keys.includes(k))].slice(0, 40);
-    view.signins = view.signins.filter((s) => s.key !== item.key);
+    const saved = mine.saveMyPrefs({ ok: keep }); // in the copy this page holds at once: the bell counts by it
+    ctx.updateNotificationBadge();
     redraw();
-    return mine.saveMyPrefs({ ok: keep }).catch(() => {});
+    return saved.catch(() => {});
   }
   if (act === 'signout')
     return mine
       .signOutSession(item.session || '', item.device || '', () => {
-        view.signinsAt = 0;
-        view.signins = view.signins.filter((s) => s.key !== item.key);
-        redraw();
+        ctx.loadMyNews(true);
       })
       .catch(() => showToast(t('users.sign_out_failed', 'That device could not be signed out. Try again.'), 'error'));
   if (act === 'password') return mine.goTo('password');

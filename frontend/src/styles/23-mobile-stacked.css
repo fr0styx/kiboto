@@ -1194,8 +1194,7 @@
     right: 0 !important;
     width: 100vw !important;
     max-width: 100vw !important;
-    height: 56px !important;
-    height: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+    height: var(--dock-bar-height) !important;
     padding: 0 !important;
     margin: 0 !important;
     transform: none !important;
@@ -1546,14 +1545,18 @@ body.mobile-mode:not(.phone-shell) #notif-center-panel {
   position: fixed !important;
   left: 50% !important;
   right: auto !important;
-  bottom: 64px !important;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 64px) !important;
-  top: auto !important;
+  bottom: var(--ncp-bottom, calc(env(safe-area-inset-bottom, 0px) + 64px)) !important;
+  top: var(--ncp-top, auto) !important;
   transform: translateX(-50%) !important;
   width: 94vw !important;
   max-width: 420px !important;
   height: auto !important;
-  max-height: calc(100dvh - 120px) !important;
+  max-height: calc(100dvh - var(--ncp-top, 108px) - 12px) !important;
   border-radius: 14px !important;
   resize: none !important;
+}
+/* a Dock kept at the left or the top is a bar under the top bar here: the panel hangs below it */
+body.mobile-mode:not(.phone-shell):has(.os-dock-container:is(.dock-pos-left, .dock-pos-top)) #notif-center-panel {
+  --ncp-top: calc(56px + var(--dock-bar-height) + 12px);
+  --ncp-bottom: auto;
 }

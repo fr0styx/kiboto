@@ -72,3 +72,30 @@ def test_the_panel_stays_at_the_edge_while_the_window_changes():
         page.click("#notif-center-panel [data-ncx='close']")
         page.wait_for_selector("#notif-center-panel", state="hidden", timeout=5000)
         browser.close()
+
+
+def test_in_a_narrow_window_the_panel_hangs_below_a_dock_kept_at_the_left_or_the_top():
+    """The Dock is then a bar under the top bar: it covered the panel's head, its × included. The Dock's
+    place is set on the page only, so the account's own stays."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_context(viewport={"width": 768, "height": 900}).new_page()
+        _sign_in(page)
+        _close_wizard(page)
+        page.wait_for_selector(".dock-notif-btn", timeout=15000)
+        page.evaluate("window.toggleNotificationCenter()")
+        page.wait_for_selector("#notif-center-panel .ncx-head", timeout=15000)
+        for place in ("left", "top", "bottom"):
+            page.evaluate(
+                "(p) => { const c = document.getElementById('os-dock-container');"
+                " c.classList.remove('dock-pos-bottom', 'dock-pos-left', 'dock-pos-top'); c.classList.add('dock-pos-' + p); }",
+                place,
+            )
+            m = _resize(page, 768, 900)
+            _inside(m, place)
+            assert m["stacked"] and not m["phone"], m
+            (_l, top, _r, bottom), (_dl, d_top, _dr, d_bottom) = m["panel"], m["dock"]
+            assert bottom <= d_top if place == "bottom" else 4 <= top - d_bottom <= 20, (place, m)
+        browser.close()

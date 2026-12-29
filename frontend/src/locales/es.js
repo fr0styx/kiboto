@@ -16652,6 +16652,7 @@ export default {
   "notifc.lock_kid": "Los niños las reciben solo en la campana; un padre o una madre puede añadir su teléfono.",
   "notifc.lock_signins": "Los inicios de sesión siempre aparecen en la campana.",
   "notifc.mark_read": "Marcar como leída",
+  "notifc.mark_read_short": "Leída",
   "notifc.my_language": "Mi idioma",
   "notifc.need_you": "Te necesitan: {n}",
   "notifc.needs_you": "Te necesita",

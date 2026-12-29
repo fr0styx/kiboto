@@ -17,7 +17,9 @@ const READER_KEY = 'kiboto_events_reader'; // gitleaks:allow (a storage key name
 // the person's own news (notifcv-d): a folder shared with them, files through their upload link
 let myNews = [];
 let myNewsAt = 0;
-let _signinActionableCount = 0;
+// their own sign-ins that need a look, as the server found them with the news; and whose all of this is
+let mySignins = null;
+let reader = '';
 const MY_NEWS_EVERY_MS = 60000;
 const PREFS_API = '/api/auth/me/preferences';
 const NEWS_READ_API = '/api/notifications/notifications/me/news/read';
@@ -30,15 +32,60 @@ function takeMarks(marks, seen = 0) {
   lastReadEventTs = Math.max(lastReadEventTs, Number(seen) || 0);
 }
 
+// what was marked read and the account does not have yet: sent again with the next mark or look at the news
+let owed = { marks: {}, seen: 0, ids: [] };
+function saveMarks(more = {}, all = false) {
+  const now = (owed = {
+    ...owed,
+    ...more,
+    marks: { ...owed.marks, ...more.marks },
+    ids: [...owed.ids, ...(more.ids || [])],
+  });
+  const saved = (/** @type {() => void} */ done) => () => now === owed && done();
+  const failed = (/** @type {any} */ e) => console.warn('[Kiboto] read marks were not saved to the account', e);
+  const { marks, seen, ids } = now;
+  const cards = Object.entries(marks).slice(-100); // the server takes no more at a time
+  const prefs = { ...(seen && { events_seen: seen }), ...(cards.length && { events_read: Object.fromEntries(cards) }) };
+  if (seen || cards.length)
+    api.put(PREFS_API, prefs).then(
+      saved(() => Object.assign(owed, { marks: {}, seen: 0 })),
+      failed
+    );
+  if (ids.length)
+    api.post(NEWS_READ_API, all ? { all } : { ids: ids.slice(-200) }).then(
+      saved(() => Object.assign(owed, { ids: [] })),
+      failed
+    );
+}
+
+/** The person's own sign-ins that need a look and are not marked as theirs, here or on another device. */
+export function openSignins() {
+  const ok = globalThis.kibotoUser?.preferences?.activity?.ok || [];
+  const wrong = mySignins?.wrong_passwords;
+  return {
+    new_devices: (mySignins?.new_devices || []).filter((/** @type {any} */ d) => !ok.includes(d.key)),
+    wrong_passwords: wrong && !ok.includes(wrong.key) ? wrong : null,
+  };
+}
+const signinCount = () => openSignins().new_devices.length + (openSignins().wrong_passwords ? 1 : 0);
+
 /** Reads the person's own news for the bell (their account's only), at most once a minute unless `now`. */
 export function loadMyNews(now = false) {
   if (state.isLcdDirect || (!now && Date.now() - myNewsAt < MY_NEWS_EVERY_MS)) return Promise.resolve(myNews);
   myNewsAt = Date.now();
+  const asked = reader;
   return Promise.resolve()
     .then(() => api.get('/api/notifications/notifications/me/news'))
     .then((r) => {
-      myNews = (Array.isArray(r?.items) ? r.items : []).map((e) => ({ ...e, mine: true }));
+      if (asked !== reader) return myNews; // the answer for the person who was signed in before
+      mySignins = r?.signins || null;
+      myNews = (Array.isArray(r?.items) ? r.items : []).map((e) => ({
+        ...e,
+        mine: true,
+        read: e.read || owed.ids.includes(e.id),
+      }));
       takeMarks(r?.events_read, r?.events_seen); // what was read on another device since
+      if (owed.seen || owed.ids.length || Object.keys(owed.marks).length) saveMarks();
       updateNotificationBadge();
       renderNotificationCenter();
       return myNews;
@@ -70,9 +117,9 @@ export function foldEvents(events) {
 /** The bell's cards, read or not, without what the person took out of it or put off. */
 export const bellCards = () => foldEvents(bellEvents().filter((e) => !hiddenFromBell(e)));
 const unreadCards = () => foldEvents(bellEvents().filter((e) => !isEventChecked(e) && !hiddenFromBell(e)));
-/** The number on the bell: the unread cards, with the person's own sign-ins that need a look (known once
- *  the panel was open), as the panel counts them. */
-export const unreadCount = () => unreadCards().length + _signinActionableCount;
+/** The number on the bell: the unread cards, with the person's own sign-ins that need a look, as the
+ *  panel counts them. */
+export const unreadCount = () => unreadCards().length + signinCount();
 
 // the Notification Center's apps (backend/services/notif_prefs.py APPS), by the place an entry leads to
 const APP_OF_LINK = { backup: 'backup', drives: 'drives', storage: 'drives', power: 'power', hardware: 'power' };
@@ -122,10 +169,11 @@ function putOffUntil(e, snooze = {}) {
 export function followReader(user) {
   const name = user?.username || '';
   if (!name) return;
+  if (reader && reader !== name) resetCheckedEventsState();
+  reader = name;
   try {
     if (localStorage.getItem(READER_KEY) !== name) {
       resetCheckedEventsState();
-      myNews = [];
       localStorage.setItem(READER_KEY, name);
     }
   } catch {
@@ -147,19 +195,15 @@ if (typeof window !== 'undefined') {
 export function markAllRead(events = state.latestStats?.events) {
   const list = [...(Array.isArray(events) ? events : []), ...myNews];
   if (!list.length) return 0;
-  if (myNews.some((e) => !e.read)) {
-    myNews.forEach((e) => (e.read = true));
-    api.post(NEWS_READ_API, { all: true }).catch(() => {});
-  }
+  const ids = myNews.filter((e) => !e.read).map((e) => e.id); // sent again, they are these: not what came since
+  myNews.forEach((e) => (e.read = true));
   lastReadEventTs = Math.max(lastReadEventTs, ...list.map(eventWhen));
   try {
     localStorage.setItem('kiboto_last_read_event_ts_v2', lastReadEventTs.toString());
   } catch {
     /* private window */
   }
-  api
-    .put(PREFS_API, { events_seen: lastReadEventTs })
-    .catch((e) => console.warn('[Kiboto] read marks were not saved to the account', e));
+  saveMarks({ seen: lastReadEventTs, ids }, true);
   return lastReadEventTs;
 }
 
@@ -176,11 +220,14 @@ try {
   checkedEventKeys = new Set();
 }
 
+/** Nothing of the person before stays on the page for the next one. */
 export function resetCheckedEventsState() {
+  myNews = [];
+  mySignins = null;
+  owed = { marks: {}, seen: 0, ids: [] };
   checkedEventKeys.clear();
   readMarks = {};
   lastReadEventTs = 0;
-  _signinActionableCount = 0;
   try {
     localStorage.removeItem(CHECKED_EVENTS_KEY);
     localStorage.removeItem('kiboto_last_read_event_ts');
@@ -227,11 +274,7 @@ export function markRead(events) {
   }
   saveCheckedEvents();
   takeMarks(marks);
-  if (ids.length) api.post(NEWS_READ_API, { ids }).catch(() => {});
-  if (Object.keys(marks).length)
-    api
-      .put(PREFS_API, { events_read: marks })
-      .catch((e) => console.warn('[Kiboto] read marks were not saved to the account', e));
+  if (ids.length || Object.keys(marks).length) saveMarks({ marks, ids });
 }
 
 export const markEventChecked = (e) => markRead([e]);
@@ -334,8 +377,8 @@ export function updateNotificationBadge() {
   if (!state.latestStats) return; // a kid has no household entries, only their own news
 
   const unread = unreadCards();
-  const count = unread.length + _signinActionableCount;
-  const actionable = unread.filter((card) => card.some(isActionableEvent)).length + _signinActionableCount;
+  const count = unread.length + signinCount();
+  const actionable = unread.filter((card) => card.some(isActionableEvent)).length + signinCount();
   setAppBadge(count); // the installed app's icon shows it too (COMP-02)
   KibotoEventBus.emit('notif:unread', count);
   KibotoEventBus.emit('notif:counts', { total: count, actionable });
@@ -354,6 +397,7 @@ export function updateNotificationBadge() {
   // The badge is visual only; the count is part of the button's name for screen readers
   const btn = badge.closest('.dock-notif-btn');
   if (btn) {
+    btn.removeAttribute('data-i18n-aria-label'); // the page's translation would write the name without the number
     btn.setAttribute(
       'aria-label',
       count > 0
@@ -420,11 +464,8 @@ export const centerContext = {
   markRead,
   markAllRead: () => markAllRead(),
   updateNotificationBadge,
-  /** The sign-ins the panel shows as cards: the bell's number has them too, from then on. */
-  reportSignins: (n) => {
-    _signinActionableCount = n;
-    updateNotificationBadge();
-  },
+  openSignins,
+  loadMyNews,
   eventView,
   eventWhen,
   eventPlace,
@@ -439,7 +480,8 @@ export function renderNotificationCenter() {
   const panel = document.getElementById('notif-center-panel');
   if (!isShown(panel) || !state.latestStats) return Promise.resolve(false);
   return warmNotifCenter()
-    .then((m) => {
+    .then(async (m) => {
+      await m.readySignins(centerContext);
       m.renderCenter(panel, centerContext);
       return true;
     })

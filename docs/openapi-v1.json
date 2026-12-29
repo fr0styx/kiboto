@@ -56229,12 +56229,17 @@
       },
       "title": "Items",
       "type": "array"
+     },
+     "signins": {
+      "$ref": "#/components/schemas/MySignins",
+      "description": "The person's own sign-ins that need a look and are not marked as theirs"
      }
     },
     "required": [
      "items",
      "events_seen",
-     "events_read"
+     "events_read",
+     "signins"
     ],
     "title": "MyNewsOut",
     "type": "object"
@@ -56606,6 +56611,36 @@
      "display_name"
     ],
     "title": "MyProfile",
+    "type": "object"
+   },
+   "MySignins": {
+    "properties": {
+     "new_devices": {
+      "description": "As in GET /api/activity/mine/attention",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "New Devices",
+      "type": "array"
+     },
+     "wrong_passwords": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wrong Passwords"
+     }
+    },
+    "required": [
+     "new_devices"
+    ],
+    "title": "MySignins",
     "type": "object"
    },
    "MyTestOut": {
@@ -142613,7 +142648,7 @@
   },
   "/api/v1/notifications/notifications/me/news": {
    "get": {
-    "description": "The person's own news in their bell (notifcv-d): a folder shared with them, files that came in\nthrough their upload link; and what they marked read in the bell, on whichever device. Only the caller's\nown: there is no way to name another person.",
+    "description": "The person's own news in their bell (notifcv-d): a folder shared with them, files that came in\nthrough their upload link; what they marked read in the bell, on whichever device; and their own sign-ins\nthat need a look, which the bell counts. Only the caller's own: there is no way to name another person.",
     "operationId": "my_news_list_api_v1_notifications_notifications_me_news_get",
     "responses": {
      "200": {

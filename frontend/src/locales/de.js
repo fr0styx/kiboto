@@ -16652,6 +16652,7 @@ export default {
   "notifc.lock_kid": "Kinder erhalten diese nur in der Glocke; ein Elternteil kann ihr Telefon hinzufügen.",
   "notifc.lock_signins": "Anmeldungen erscheinen immer in der Glocke.",
   "notifc.mark_read": "Als gelesen markieren",
+  "notifc.mark_read_short": "Gelesen",
   "notifc.my_language": "Meine Sprache",
   "notifc.need_you": "Für Sie: {n}",
   "notifc.needs_you": "Braucht Sie",

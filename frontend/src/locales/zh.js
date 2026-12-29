@@ -16652,6 +16652,7 @@ export default {
   "notifc.lock_kid": "孩子只在铃铛中收到这些；家长可以添加他们的手机。",
   "notifc.lock_signins": "登录总会显示在铃铛中。",
   "notifc.mark_read": "标为已读",
+  "notifc.mark_read_short": "已读",
   "notifc.my_language": "我的语言",
   "notifc.need_you": "需要你处理：{n}",
   "notifc.needs_you": "需要你处理",

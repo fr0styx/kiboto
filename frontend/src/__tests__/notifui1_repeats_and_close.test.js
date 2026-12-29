@@ -156,9 +156,14 @@ describe('repeats of one thing', () => {
 
   it('a sign-in that needs a look counts on the bell as in the pill', async () => {
     await open([app(JELLY, 'Jellyfin', 700)]);
-    bell.centerContext.reportSignins(2);
+    const device = (key) => ({ key, device: 'Firefox on Linux', address: '192.0.2.7', ts: NOW - 60 });
+    answers['/api/notifications/notifications/me/news'] = {
+      items: [],
+      signins: { new_devices: [device('s:1'), device('s:2')], wrong_passwords: null },
+    };
+    await bell.loadMyNews(true);
     expect($('#dock-notif-badge').textContent).toBe('3');
-    bell.centerContext.reportSignins(0);
+    await vi.waitFor(() => expect($('.ncx-pill').textContent).toBe('Needs you: 3'));
   });
 
   it('since when, where the first was not today, and the level where all had the same', () => {
