@@ -13,7 +13,6 @@ from collections.abc import Iterator
 from typing import Any
 
 from backend.config import logger
-from backend.logging_config import one_line
 from backend.services import firewall, host_services, journal_log, security_updates
 
 SECOND = 1_000_000
@@ -80,8 +79,8 @@ def _or_without() -> Iterator[None]:
     """The list is worth more than one service's reason, and so are the reasons of the others."""
     try:
         yield
-    except (OSError, RuntimeError, ValueError) as e:
-        logger.warning("[Services] why a service stopped could not be read: %s", one_line(str(e)))
+    except (OSError, RuntimeError, ValueError):
+        logger.warning("[Services] why a service stopped could not be read")
 
 
 def _name_the_machines(rows: list[dict[str, Any]]) -> None:
@@ -133,18 +132,22 @@ def look(with_log: bool) -> dict[str, Any]:
 _FILES = threading.Lock()
 
 
-def _read(**asked: Any) -> dict[str, Any]:
+def _read(**asked: Any) -> dict[str, Any] | None:
     """One look for a file. Only two looks run at once: all files together take one of them, look by look in
     turns, so the other is always there for the page."""
     for left in range(BUSY_TRIES, 0, -1):
         try:
             with _FILES:
                 return journal_log.read(**asked)
-        except RuntimeError as e:
-            if left == 1 or "try again later" not in str(e):
-                raise
-            time.sleep(0.5)
-    raise RuntimeError("not reached")
+        except (OSError, RuntimeError, ValueError) as e:
+            if isinstance(e, RuntimeError) and left > 1 and "try again later" in str(e):
+                time.sleep(0.5)
+                continue
+            # This service's own journal can itself be exported. Keep raw errors
+            # out of both the journal and the download.
+            logger.warning("[Services] the log for a file could not be read")
+            return None
+    return None
 
 
 def _clock(at: int, zone: datetime.tzinfo | None) -> str:
@@ -186,10 +189,8 @@ def as_file(
     kept: dict[tuple[str, str], dict[str, Any]] = {}
     skip, until, late = 0, time.monotonic() + FILE_SECONDS, ""
     while True:
-        try:
-            seen = _read(service=service, level=level, since=since, before=before, skip=skip, find=find)
-        except (OSError, RuntimeError, ValueError) as e:
-            logger.warning("[Services] the log for a file could not be read: %s", one_line(str(e)))
+        seen = _read(service=service, level=level, since=since, before=before, skip=skip, find=find)
+        if seen is None:
             yield "\nThe rest could not be read.\n"
             break
         for row in seen["rows"]:

@@ -1041,3 +1041,20 @@ def test_half_a_megabyte_made_to_be_slow_is_not():
     began = time.perf_counter()
     sanitize_string("eyJ-" * 131_072 + "\x01")
     assert time.perf_counter() - began < 5  # a second at most
+
+
+@pytest.mark.parametrize("problem", [ValueError, RuntimeError, OSError])
+def test_reader_errors_stay_out_of_the_log_and_download(client, auth_headers, os_machine, monkeypatch, problem):
+    os_machine(entry(NOW, "hello"))
+    warnings = []
+
+    def broken(*args, **kwargs):
+        raise problem("private journal reader details")
+
+    monkeypatch.setattr(journal_log, "read", broken)
+    monkeypatch.setattr(services_page.logger, "warning", lambda msg, *args, **kw: warnings.append(msg % args))
+    page = client.get("/api/system/machine/log", headers=auth_headers)
+    assert page.status_code == (400 if problem is ValueError else 502)
+    file = client.get("/api/system/machine/log/file", headers=auth_headers)
+    assert "The rest could not be read" in file.text
+    assert warnings and "private journal reader details" not in page.text + file.text + str(warnings)
