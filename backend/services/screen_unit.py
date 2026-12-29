@@ -59,6 +59,11 @@ def _text(path: str) -> str:
         return ""
 
 
+def _masked(path: str) -> bool:
+    """The machine's administrator turned this unit off for good (a link to /dev/null): it stays off."""
+    return os.path.islink(path) and os.path.realpath(path) == os.devnull
+
+
 def _take_console_back(run: Run) -> bool:
     """The first console goes back to root where it still is the web user's: the screen of an older version
     of Kiboto ran as that user, and systemd gives a console to who runs on it. That screen is stopped (its
@@ -89,7 +94,7 @@ def keep_current(rel: str, run: Run | None = None, user: Callable[[], str] | Non
         logger.warning("[Door] no screen of the machine's own: %s", why)
         return "removed" if remove(run) else ""
     new = not os.path.lexists(_places()[TIMER])
-    changed = [name for name, path in _places().items() if _text(path) != want[name]]
+    changed = [name for name, path in _places().items() if _text(path) != want[name] and not _masked(path)]
     os.makedirs(HELP_DIR, mode=0o755, exist_ok=True)
     for name in changed:
         atomic_write_text(_places()[name], want[name], mode=0o644)
@@ -127,7 +132,7 @@ def help_goes(rel: str, run: Callable[..., object]) -> bool:
     """The switch to a version (native_update, root): one without Help and repair does not know its files, so
     they go here, and the sixth console has its login prompt again. True when they were there."""
     ours = [_places()[HELP], _places()[HELP_START]]
-    there = [p for p in ours if os.path.lexists(p)]
+    there = [p for p in ours if os.path.lexists(p) and not _masked(p)]
     if not there or os.path.exists(os.path.join(rel, HELP_PROGRAM)):
         return False
     run(["systemctl", "stop", HELP])

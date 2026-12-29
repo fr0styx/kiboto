@@ -14,26 +14,30 @@ from backend.machine_screen import qr, words
 
 Page = dict[str, Any]
 BACK = [["Esc", "Back"]]
-LINE = ["T", "Command line; Alt+F1 comes back"]
+LINE = ["T", "Command line; Alt+F6 comes back here"]
 AGAIN = ["Enter", "Look again"]
 MAKE_ROOM = ["apt clean", "journalctl --vacuum-size=200M"]
 WHY, WRONG = "Why the page does not open", "What is wrong on this machine"
-MINUTES = "This can take up to four minutes."
+OFTEN = 3  # systemd started the root service again this often (help_checks.STOPS)
 
 
 @dataclass
 class Facts:
-    """What the checks found. kiboto: answers, starting, stops, silent, stopped, unfinished."""
+    """What the checks found. kiboto: answers, starting, stopping, stops, silent, stopped, unfinished, unknown."""
 
     busy: str = ""  # "update" or "packages": software is being changed, so nothing is restarted
     kiboto: str = "answers"
-    door: bool = True
+    known: bool = True  # systemd answered: without its word nothing is restarted
+    door: bool = True  # the root service runs, or is on its way
+    door_starting: bool = False
+    door_settled: bool = True  # it has run for a while since its last start
+    door_stops: int = 0
     stopped_at: float = 0.0
     stops: int = 0
-    disk: str = "ok"  # full, readonly, unreadable
+    disk: str = "ok"  # full, readonly, unreadable, silent
     free: int = 0
     copies: bool = False  # copies of the system from before updates are kept: they hold deleted files too
-    net: str = "ok"  # no_cable, no_address, no_router, silent
+    net: str = "ok"  # no_cable, no_address, no_router, silent, unknown
     card: str = ""
     address: str = ""
     router: str = ""
@@ -79,12 +83,23 @@ def kiboto_row(f: Facts) -> Page:
             )
         return row("now", "Debian is installing packages", "Kiboto’s page may be away until that has finished.")
     if f.kiboto == "answers":
+        fail = "The page opens, but changes to the machine fail."
+        if not f.known:
+            return row("warn", "Kiboto’s page opens", "Debian does not say whether its system service runs.")
+        if f.door_starting:
+            return row("now", "Kiboto’s system service is starting", f"{fail[:-1]} until it runs.")
         if f.door:
             return row("ok", "Kiboto is running")
-        return row("warn", "Kiboto’s system service is not running", "The page opens, but changes to the machine fail.")
+        if f.door_stops >= OFTEN:
+            return row("warn", "Kiboto’s system service does not stay running", fail)
+        return row("warn", "Kiboto’s system service is not running", fail)
     stopped = f"It stopped on {words.day(f.stopped_at)} at {words.clock(f.stopped_at)}." if f.stopped_at else ""
     return {
         "starting": row("now", "Kiboto is starting", "Its page can take up to four minutes after a start."),
+        "stopping": row("now", "Kiboto is closing", "That can take up to three minutes."),
+        "unknown": row(
+            "warn", "Kiboto could not be checked", "Its page does not answer, and Debian does not say whether it runs."
+        ),
         "stops": row(
             "warn", "Kiboto does not stay running", f"It has stopped {f.stops} times and starts again each time."
         ),
@@ -102,6 +117,7 @@ def disk_row(f: Facts) -> Page:
             "warn", "The system disk takes no changes", "Debian does this to protect a disk that has errors."
         ),
         "unreadable": row("warn", "Kiboto’s settings cannot be read", "The system disk may be failing."),
+        "silent": row("warn", "The system disk does not answer", "It may be failing."),
     }[f.disk]
 
 
@@ -115,6 +131,7 @@ def net_row(f: Facts) -> Page:
         "no_cable": row("warn", "No network cable", "Nothing is plugged in, or the device at the other end is off."),
         "no_address": row("warn", "This machine has no address", "No router has given it one."),
         "silent": row("warn", "The router does not answer", set_to),
+        "unknown": row("plain", "The network was not checked"),
     }[f.net]
 
 
@@ -140,7 +157,13 @@ def rows(f: Facts) -> list[Page]:
 
 def in_order(f: Facts) -> bool:
     """Nothing here explains why the page would not open."""
-    return f.kiboto == "answers" and not [r for r in rows(f) if r["kind"] in ("warn", "now")]
+    return f.kiboto == "answers" and f.net != "unknown" and not [r for r in rows(f) if r["kind"] in ("warn", "now")]
+
+
+def _minutes(kiboto: str) -> str:
+    """How long its restart takes at most: one that hangs is given two and a half minutes to close first."""
+    n = {"silent": 7, "unfinished": 10}.get(kiboto, 4)
+    return f"This can take up to {words.count(n)} minutes."
 
 
 def _short(r: Page, f: Facts) -> str:
@@ -230,16 +253,20 @@ def _advice(f: Facts) -> tuple[Page, Page, str]:
         if f.copies:
             said += " Still full? Copies of the system from before updates hold room too: if Kiboto’s page opens, delete one in Settings, System, Start from before an update."
         return card("Make room first", said, typed=MAKE_ROOM), {"left": [*BACK, LINE], "enter": "look"}, "look"
-    if f.disk in ("readonly", "unreadable"):
+    if f.disk in ("readonly", "unreadable", "silent"):
         said = "Restart the machine once. If this comes back, the system disk is probably failing. Kiboto can then be installed on a new one, with its settings from a backup."
         return card("What you can do", said), {"left": BACK, "button": ["R", "Restart the machine"]}, ""
-    if f.kiboto == "starting":
+    if not f.known:
+        said = "Look again in a minute. If this stays, press R to restart the machine. Virtual machines and apps are closed first."
+        foot = {"left": [*BACK, ["R", "Restart the machine"]], "button": AGAIN}
+        return card("What you can do", said), foot, "look"
+    if f.kiboto in ("starting", "stopping") or (f.kiboto == "answers" and f.door_starting):
         return card("Give it a moment", "Look again in a few minutes."), plain, "look"
     if f.kiboto == "unfinished":
         return (
             card(
                 "Finish it?",
-                "Kiboto finishes the update, or goes back to the version before by itself. This can take up to ten minutes.",
+                f"Kiboto finishes the update, or goes back to the version before by itself. {_minutes(f.kiboto)}",
             ),
             {"left": BACK, "button": ["Enter", "Finish it"]},
             "restart",
@@ -248,7 +275,7 @@ def _advice(f: Facts) -> tuple[Page, Page, str]:
         said = "Kiboto’s page stays open, and your files, apps and virtual machines are left alone."
         return card("Start the system service again?", said), {"left": BACK, "button": ["Enter", "Start it"]}, "restart"
     if f.kiboto != "answers":
-        said = "Your files, apps and virtual machines are left alone. " + MINUTES
+        said = f"Your files, apps and virtual machines are left alone. A copy, backup or restore running now is cut short. {_minutes(f.kiboto)}"
         return card("Restart Kiboto?", said), {"left": BACK, "button": ["Enter", "Restart Kiboto"]}, "restart"
     if f.net == "silent" and f.fixed_file:
         said = "Is the router on, and the cable in? A fixed address set here may not fit a new router. To let the router choose the address, press T, sign in as root and type:"
@@ -261,6 +288,7 @@ def _advice(f: Facts) -> tuple[Page, Page, str]:
         said = {
             "no_cable": "Plug the cable in at both ends, and check that the router or switch is on. A small light beside the socket then comes on. After that, look again.",
             "no_address": "Turn the router off and on again, wait two minutes, then look again. If this machine is on Wi-Fi, plug in a network cable.",
+            "unknown": "Look again in a minute.",
             "silent": "Is the router on, and the cable in? If you changed the router, the address set on this machine may no longer fit it.",
         }[f.net]
         return card("What you can do", said), plain, "look"
@@ -289,19 +317,27 @@ def found(f: Facts, now: float) -> Page:
     }
 
 
-def restarting(f: Facts, secs: float) -> Page:
-    door = row("ok", "Kiboto’s system service is running") if f.door else row("now", "Starting Kiboto’s system service")
-    finishing = f.kiboto == "unfinished"
-    if f.kiboto == "answers":
+def restarting(f: Facts, secs: float, was: str = "") -> Page:
+    """While it is started again; `was` is how Kiboto was before."""
+    was = was or f.kiboto
+    ready = f.door and not f.door_starting
+    door = row("ok", "Kiboto’s system service is running") if ready else row("now", "Starting Kiboto’s system service")
+    if was == "answers":
         wait = {"title": "One moment.", "sub": "This page changes by itself."}
+        if ready:  # it may stop again at once: no tick before it has run for a while
+            door = row("now", "Seeing whether the system service stays")
         return _page("Starting the system service", [row("ok", "Kiboto’s page opens"), door], {}, **wait)
+    so_far = f"{int(secs)} seconds so far"
+    page = [row("now", "Waiting for Kiboto’s page", so_far)]
+    if f.kiboto == "stopping":
+        page = [row("now", "Closing Kiboto first", so_far), row("later", "Waiting for Kiboto’s page")]
     return _page(
-        "Finishing the update" if finishing else "Restarting Kiboto",
-        [door, row("now", "Waiting for Kiboto’s page", f"{int(secs)} seconds so far")],
+        "Finishing the update" if was == "unfinished" else "Restarting Kiboto",
+        [door, *page],
         {},
         title="One moment.",
         sub="This page changes by itself.",
-        under=("This can take up to ten minutes." if finishing else MINUTES) + " Please leave the machine on.",
+        under=f"{_minutes(was)} Please leave the machine on.",
     )
 
 
@@ -325,18 +361,44 @@ def way_back(f: Facts) -> list[Page]:
         "keeps": "Settings go back to that day; files, people and passwords stay as they are.",
         "all": "Settings, people and passwords go back to that day; files stay as they are.",
     }[f.back]
-    said = f"Press T, sign in as root and type the line below (Alt+F1 comes back). {after}"
+    said = f"Press T, sign in as root and type the line below (Alt+F6 comes back here). {after}"
     return [card("If that does not help: the version before", said, typed=["kiboto revert"])]
 
 
-def failed(f: Facts, now: float, secs: float) -> Page:
+ONLY_KIBOTO = (False, True)
+
+
+def _what_was_done(started: tuple[bool, bool], finishing: bool, secs: float) -> tuple[str, str]:
+    """Which services were started again (the system service, Kiboto itself) and what came of it, in two places."""
+    minutes = round(secs / 60)
+    after = f"{words.count(minutes)} minutes have passed" if minutes > 1 else "it stopped again"
+    if started == ONLY_KIBOTO:
+        return f"Kiboto was restarted, and {after}.", "Only Kiboto was restarted. Nothing else was changed."
+    if started[1]:
+        after = after if minutes > 1 else "that did not last"
+        said = f"Kiboto and its system service were started again, and {after}."
+        return said, "Only these two were started again. Nothing else was changed."
+    only = "Only the system service was started again"
+    return (
+        f"The system service was started again, and {after}.",
+        f"{only}: it finishes or undoes the update." if finishing else f"{only}. Nothing else was changed.",
+    )
+
+
+def failed(
+    f: Facts, now: float, secs: float, started: tuple[bool, bool] = ONLY_KIBOTO, finishing: bool = False
+) -> Page:
+    """`started` is what was started again, `finishing` that it was for an update that had not finished."""
     all_rows = rows(f)
     first = kiboto_row(f)
     others = [r for r in all_rows[1:] if r["kind"] == "warn"]
-    minutes = round(secs / 60)
-    after = f"{words.count(minutes)} minutes have passed" if minutes > 1 else "it stopped again"
+    sub, under = _what_was_done(started, finishing, secs)
+    head = "Kiboto still does not answer"
+    if f.kiboto == "answers":
+        often = f.door_stops >= OFTEN
+        head = "The system service does not stay running" if often else "The system service does not start"
     return _page(
-        "Kiboto’s system service does not start" if f.kiboto == "answers" else "Kiboto still does not answer",
+        head,
         [
             first,
             *others,
@@ -350,9 +412,9 @@ def failed(f: Facts, now: float, secs: float) -> Page:
         {"left": [*BACK, ["T", "Command line"]], "button": ["R", "Restart the machine"]},
         mood="unsure",
         title="It did not work.",
-        sub=f"Kiboto was restarted, and {after}.",
+        sub=sub,
         stamp=stamp(f, now),
-        under="Only Kiboto was restarted. Nothing else was changed.",
+        under=under,
     )
 
 
@@ -407,7 +469,7 @@ def not_now(f: Facts) -> Page:
     )
 
 
-def going(ok: bool = True) -> Page:
+def going(ok: bool = True, late: bool = False) -> Page:
     if ok:
         return _page(
             "Restarting the machine",
@@ -417,13 +479,18 @@ def going(ok: bool = True) -> Page:
             sub="The screen goes dark in between.",
             under="This takes a few minutes.",
         )
-    said = "Press Ctrl+Alt+Del: the machine then closes everything and starts again."
+    said = ["Press Ctrl+Alt+Del: the machine then closes everything and starts again."]
+    if late:
+        said.append(
+            "If nothing happens for ten minutes, hold the power button until the machine is off, then turn it on. What is being written at that moment can be lost."
+        )
     return _page(
         "The restart did not begin",
-        [card("What you can do", said)],
+        [card("What you can do", *said)],
         {"right": BACK},
         mood="unsure",
-        title="Nothing was restarted.",
+        title="The machine still runs." if late else "Nothing was restarted.",
+        sub="It was asked to restart two minutes ago." if late else "",
     )
 
 

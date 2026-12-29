@@ -137,6 +137,13 @@ def test_an_update_brings_it(machine):
     assert not [x for x in machine.did if "enable" in x]  # turned off by hand, it stays off
 
 
+def test_a_menu_turned_off_for_good_stays_off(machine):
+    machine.keep()
+    (machine.units / screen_unit.HELP).unlink()
+    (machine.units / screen_unit.HELP).symlink_to(os.devnull)
+    assert machine.keep() == "kept" and (machine.units / screen_unit.HELP).is_symlink()
+
+
 STOP, START = "systemctl stop kiboto-screen.service", f"/bin/sh {PACKAGING}/kiboto-screen.sh door"
 
 

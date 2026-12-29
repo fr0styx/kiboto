@@ -7,18 +7,20 @@ be read. A file the web process can write is read as someone else's: small, plai
 from __future__ import annotations
 
 import ctypes
-import http.client
 import ipaddress
 import json
+import mmap
 import os
 import re
+import select
+import signal
 import socket
 import stat
 import struct
 import subprocess
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, ClassVar
 
 from backend.machine_screen import here
 from backend.machine_screen.help_pages import Facts
@@ -32,19 +34,25 @@ FALLBACK = "99-kiboto-any-wired.network"  # hardware/net/managed.py: any cable, 
 WEB, DOOR = "kiboto.service", "kiboto-door.service"
 FULL_BYTES = 300 * 10**6  # less than this free on the system disk: Kiboto cannot work
 STARTING_SECS = 240.0  # native_update.HEALTH_TIMEOUT_SECS
-STOPS = 3  # systemd started it again this often: it does not stay running
+STOPS = 3  # systemd started it again this often, the last time a moment ago: it does not stay running
+MOMENT_SECS = 60.0  # that moment, for the root service; Kiboto itself may take STARTING_SECS until it stops
+SETTLED_SECS = 15.0  # the root service has run for so long after a start: it stays
+# The longest each question may take. Together, with the drawing, what the page says: up to 20 seconds
+NAMES_SECS, KIBOTO_SECS, DISK_SECS, NET_SECS, FILES_SECS = 2.0, 12.0, 4.0, 12.0, 3.0
+ASK_SECS, PAGE_SECS, WALL_SECS = 4.0, 5.0, 3.0
 NFT_LIST = ("nft", "-j", "list", "table", "inet", "kiboto")  # the only thing ever asked of the firewall
 CAP_DAC_READ_SEARCH, CAP_NET_ADMIN = 1 << 2, 1 << 12
 _NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 
 def run(cmd: list[str], timeout: float = 20) -> tuple[int, str]:
-    """A program's (exit code, answer). Its input is never the keyboard."""
+    """A program's (exit code, answer). Its input is never the keyboard. `systemctl is-active` answers with
+    an exit code of its own, so an answer counts whatever the code is."""
     try:
         done = subprocess.run(
             cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, check=False
         )
-        return done.returncode, done.stdout if done.returncode == 0 else done.stderr
+        return done.returncode, done.stdout or done.stderr
     except (OSError, subprocess.SubprocessError) as e:
         return 127, str(e)
 
@@ -72,9 +80,88 @@ def small(path: str, limit: int = 1 << 20) -> str:
 def noted(path: str) -> dict[str, Any]:
     try:
         found = json.loads(small(path) or "{}")
-    except ValueError:
+    except (ValueError, RecursionError):  # nested without end: json gives up in its own way
         return {}
     return found if isinstance(found, dict) else {}
+
+
+class Aside:
+    """A question asked in a process of its own. What hangs there, as a disk that does not answer, is left
+    behind when its time is over, and the page and its keys go on."""
+
+    left: ClassVar[list[int]] = []  # told to end and not gone yet: a process that waits for a disk cannot end
+
+    def __init__(self, work: Callable[[], Any], limit: float) -> None:
+        self.end, self.pid = time.monotonic() + limit, 0
+        Aside.left[:] = [pid for pid in Aside.left if not _gone(pid)]
+        if len(Aside.left) >= 6:
+            return  # nothing answers here: no more of them
+        self.pipe, theirs = os.pipe()
+        self.pid = os.fork()
+        if self.pid:
+            os.close(theirs)
+            return
+        try:
+            os.setsid()  # with what it starts it is ended as one group
+            said = json.dumps(work()).encode()
+            while said:
+                said = said[os.write(theirs, said) :]
+        finally:  # a child must end here, whatever happened
+            os._exit(0)
+
+    def answer(self, stop: Callable[[], bool] = lambda: False) -> Any:
+        """What it found; None without an answer in time, and as soon as `stop` says so."""
+        if not self.pid:
+            return None
+        said, over = b"", False
+        while not over and not stop():
+            wait = self.end - time.monotonic()
+            if select.select([self.pipe], [], [], max(0.0, min(wait, 0.1)))[0]:
+                part = os.read(self.pipe, 1 << 16)
+                said, over = said + part, not part
+            elif wait <= 0:
+                break
+        self.close()
+        try:
+            return json.loads(said) if over else None
+        except ValueError:
+            return None
+
+    def close(self) -> None:
+        if self.pid:
+            os.close(self.pipe)
+            for end in (os.killpg, os.kill):  # it may not be a group of its own yet
+                try:
+                    end(self.pid, signal.SIGKILL)
+                except OSError:
+                    continue
+            if not _gone(self.pid):
+                Aside.left.append(self.pid)
+            self.pid = 0
+
+
+def _gone(pid: int) -> bool:
+    try:
+        return os.waitpid(pid, os.WNOHANG)[0] == pid
+    except ChildProcessError:
+        return True
+
+
+def within(limit: float, work: Callable[[], Any], otherwise: Any = None) -> Any:
+    """What `work` returns, asked aside; `otherwise` when it does not answer in time."""
+    said = Aside(work, limit).answer()
+    return otherwise if said is None else said
+
+
+def aside(f: Facts, check: Callable[[Facts], object], limit: float) -> Aside:
+    """Runs a check on the facts in a process of its own; its answer is what it found, for vars(f).update()."""
+
+    def work() -> dict[str, Any]:
+        before = dict(vars(f))
+        check(f)
+        return {k: v for k, v in vars(f).items() if v != before[k]}
+
+    return Aside(work, limit)
 
 
 # --- rights --------------------------------------------------------------------------------------
@@ -91,12 +178,12 @@ class Wall:
     process of its own has that right, away from the keyboard, and can do nothing but this one question."""
 
     def __init__(self, ask: Callable[[], tuple[int, str]] | None = None, limit: Callable[[int], None] = only) -> None:
-        ask = ask or (lambda: run(list(NFT_LIST), 10))
+        ask = ask or (lambda: run(list(NFT_LIST), WALL_SECS))
         mine, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
         self.pid = os.fork()
         if self.pid:
             theirs.close()
-            self.line = mine
+            self.line, self.owed = mine, 0
             limit(CAP_DAC_READ_SEARCH)
             return
         code = 1
@@ -115,11 +202,15 @@ class Wall:
 
     def read(self) -> tuple[int, str]:
         try:
-            self.line.settimeout(15)
+            self.line.settimeout(WALL_SECS + 1)
             self.line.sendall(b"?")
-            with self.line.makefile("rb") as f:
-                size = struct.unpack("!I", f.read(4))[0]
-                code, said = json.loads(f.read(size))
+            self.owed += 1
+            code, said = 127, ""
+            while self.owed:  # an answer that came too late last time stands before this one
+                with self.line.makefile("rb") as f:
+                    size = struct.unpack("!I", f.read(4))[0]
+                    code, said = json.loads(f.read(size))
+                self.owed -= 1
             return int(code), str(said)
         except (OSError, ValueError, struct.error):
             return 127, ""
@@ -136,27 +227,46 @@ def settings(path: str = "") -> dict[str, str]:
     return out
 
 
-def page_opens(port: int, timeout: float = 5) -> bool:
-    """Whether Kiboto's page answers on this machine. 503: it runs, and one of its parts does not."""
-    ask = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+def page_opens(port: int, timeout: float = PAGE_SECS) -> bool:
+    """Whether Kiboto's page answers on this machine, all of the question within `timeout`. 503: it runs, and
+    one of its parts does not."""
+    end = time.monotonic() + timeout
+    said = b""
     try:
-        ask.request("GET", "/api/health")
-        return ask.getresponse().status in (200, 503)
-    except (OSError, http.client.HTTPException):
+        with socket.create_connection(("127.0.0.1", port), timeout) as line:
+            line.sendall(b"GET /api/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            while b"\n" not in said and len(said) < 200:
+                line.settimeout(max(0.01, end - time.monotonic()))
+                part = line.recv(200)
+                if not part or time.monotonic() >= end:
+                    return False
+                said += part
+    except OSError:
         return False
-    finally:
-        ask.close()
+    return re.match(rb"HTTP/1\.[01] (200|503)\b", said) is not None
+
+
+def answers(port: int, sleep: Callable[[float], None] = time.sleep) -> bool:
+    """Asked a second time before its silence counts: a restart is offered for it."""
+    if page_opens(port):
+        return True
+    sleep(0.5)
+    return page_opens(port)
 
 
 def services(ask: Callable[..., tuple[int, str]] = run) -> dict[str, dict[str, str]]:
-    """What systemd says of the web service and the root service."""
-    what = "Id,ActiveState,NRestarts,ActiveEnterTimestamp,InactiveEnterTimestamp"
-    _code, said = ask(["systemctl", "show", "--timestamp=unix", "-p", what, WEB, DOOR])
+    """What systemd says of the web service and the root service; {} when it does not answer. Times are read
+    from the clock that nobody sets: just after a start the other one may jump."""
+    what = "Id,ActiveState,SubState,Job,NRestarts,InactiveEnterTimestamp"
+    what += ",ActiveEnterTimestampMonotonic,InactiveExitTimestampMonotonic"
+    code, said = ask(["systemctl", "show", "--timestamp=unix", "-p", what, WEB, DOOR], timeout=ASK_SECS)
     out = {}
-    for part in said.split("\n\n"):
+    for part in said.split("\n\n") if not code else []:
         found = dict(line.split("=", 1) for line in part.splitlines() if "=" in line)
         out[found.get("Id", "")] = found
-    return {name: out.get(name, {}) for name in (WEB, DOOR)}
+    return (
+        {name: out[name] for name in (WEB, DOOR)} if all(out.get(n, {}).get("ActiveState") for n in (WEB, DOOR)) else {}
+    )
 
 
 def _at(found: dict[str, str], key: str) -> float:
@@ -164,35 +274,84 @@ def _at(found: dict[str, str], key: str) -> float:
     return float(said) if said.isdigit() else 0.0
 
 
+def _ran(found: dict[str, str], key: str = "InactiveExitTimestampMonotonic") -> float:
+    """The seconds since its last start began."""
+    at = _at(found, key)
+    return time.monotonic() - at / 1e6 if at else float("inf")
+
+
+def _waits(found: dict[str, str]) -> bool:
+    """Whether systemd is about to do something with it: at a start it waits for others."""
+    return found.get("Job", "0") not in ("", "0")
+
+
+def _state(found: dict[str, str], moment: float) -> tuple[str, int]:
+    """(running, starting, again, stopping, stops or stopped; how often systemd started it again)."""
+    state, again = found["ActiveState"], int(_at(found, "NRestarts"))
+    if state in ("active", "reloading"):
+        return ("stops" if again >= STOPS and _ran(found) < moment else "running"), again
+    if state in ("activating", "deactivating") and again >= STOPS:
+        return "stops", again
+    if state == "activating":
+        return ("again" if found.get("SubState", "").startswith("auto-restart") else "starting"), again
+    if state == "deactivating":
+        return "stopping", again
+    return ("starting" if _waits(found) else "stopped"), again
+
+
 def busy(ask: Callable[..., tuple[int, str]] = run) -> str:
     """ "update" or "packages" while software is being changed: nothing may be restarted then."""
     if package_work.update_at_work(PREFIX):
         return "update"
-    return "packages" if package_work.debian_at_work(ask) else ""
+    return "packages" if package_work.debian_at_work(lambda cmd, timeout=0: ask(cmd, timeout=ASK_SECS)) else ""
+
+
+def ask_systemd(ask: Callable[..., tuple[int, str]] = run) -> dict[str, Any]:
+    """Everything about Kiboto but its page."""
+    switching = os.path.exists(os.path.join(PREFIX, package_work.SWITCHING))
+    return {"services": services(ask), "busy": busy(ask), "switching": switching}
+
+
+def judge(f: Facts, said: dict[str, Any] | None, opens: bool) -> None:
+    """What that and the page's answer mean."""
+    found = (said or {}).get("services")
+    f.busy = (said or {}).get("busy", "")
+    f.known = bool(found)
+    if not found:  # not "stopped": nothing may be restarted for it
+        f.kiboto, f.door, f.door_starting, f.door_settled = ("answers" if opens else "unknown"), True, False, False
+        return
+    web, f.stops = _state(found[WEB], STARTING_SECS)
+    door, f.door_stops = _state(found[DOOR], MOMENT_SECS)
+    if door == "stopping" and _waits(found[DOOR]):
+        door = "starting"  # it is being started again
+    f.door, f.door_starting = door in ("running", "starting"), door == "starting"
+    f.door_settled = door == "running" and _ran(found[DOOR], "ActiveEnterTimestampMonotonic") >= SETTLED_SECS
+    f.stopped_at = _at(found[WEB], "InactiveEnterTimestamp")
+    if opens:
+        f.kiboto = "answers"
+    elif f.door_starting and web in ("starting", "stopped"):
+        f.kiboto = "starting"  # Kiboto waits for it, and it finishes an update that was cut off
+    elif (said or {}).get("switching"):
+        f.kiboto = "unfinished"
+    elif web == "running":
+        f.kiboto = "starting" if _ran(found[WEB]) < STARTING_SECS else "silent"
+    else:
+        f.kiboto = "starting" if web == "again" else web
 
 
 def look_at_kiboto(f: Facts, ask: Callable[..., tuple[int, str]] = run) -> None:
-    f.busy = busy(ask)
-    said = services(ask)
-    web, door = said[WEB], said[DOOR]
-    f.door = door.get("ActiveState") in ("active", "activating", "reloading")
-    f.stops = int(web.get("NRestarts", "0") or 0) if web.get("NRestarts", "0").isdigit() else 0
-    f.stopped_at = _at(web, "InactiveEnterTimestamp")
-    if page_opens(f.port):
-        f.kiboto = "answers"
-    elif os.path.exists(os.path.join(PREFIX, package_work.SWITCHING)):
-        f.kiboto = "unfinished"
-    elif f.stops >= STOPS:
-        f.kiboto = "stops"
-    elif web.get("ActiveState") in ("active", "activating", "reloading"):
-        since = _at(web, "ActiveEnterTimestamp")
-        f.kiboto = "starting" if time.time() - since < STARTING_SECS else "silent"
-    else:
-        f.kiboto = "stopped"
+    judge(f, ask_systemd(ask), answers(f.port))
+
+
+def look_again(f: Facts) -> None:
+    """The same with nothing that can hold the page up."""
+    page, rest = Aside(lambda: answers(f.port), KIBOTO_SECS), Aside(ask_systemd, KIBOTO_SECS)
+    judge(f, rest.answer(), bool(page.answer()))
 
 
 # --- the system disk -----------------------------------------------------------------------------
 def look_at_disk(f: Facts, places: tuple[str, ...] = ("/", DATA)) -> None:
+    _from_the_disk(__file__)
     try:
         os.listdir(DATA)
         f.free = min(s.f_bavail * s.f_frsize for s in map(os.statvfs, places))
@@ -201,6 +360,21 @@ def look_at_disk(f: Facts, places: tuple[str, ...] = ("/", DATA)) -> None:
         return
     f.copies = bool(noted(os.path.join(DATA, "boot-environments.json")).get("copies"))
     f.disk = "readonly" if _read_only() else "full" if f.free < FULL_BYTES else "ok"
+
+
+def _from_the_disk(path: str) -> None:
+    """Reads a block past the kernel's memory, where that can be done: a disk that hangs holds this up."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | getattr(os, "O_DIRECT", 0))
+    except OSError:
+        return
+    try:
+        with mmap.mmap(-1, mmap.PAGESIZE) as room:
+            os.preadv(fd, [room], 0)
+    except OSError:
+        return  # what can be read is looked at next
+    finally:
+        os.close(fd)
 
 
 def _read_only() -> bool:
@@ -266,7 +440,6 @@ def look_at_network(f: Facts) -> None:
         f.net = "no_router"
     elif not router_answers(f.router):
         f.net = "no_cable" if here.plugged() is False else "silent"
-    f.fixed_file = fixed_file(f.card) if f.net == "silent" else ""
 
 
 # --- the firewall --------------------------------------------------------------------------------
@@ -348,6 +521,12 @@ def look_at_names(f: Facts) -> None:
     f.name = f"{name}.local" if _NAME.match(name) and not silent else ""  # another one may have the name
     found = re.match(r"\d+\.\d+\.\d+", os.path.basename(os.path.realpath(f"{PREFIX}/current")))
     f.version = found.group(0) if found else ""
+
+
+def look_at_files(f: Facts) -> None:
+    """What only matters once a fault was found, and lies on the disk."""
+    f.fixed_file = fixed_file(f.card) if f.net == "silent" else ""
+    look_at_way_back(f)
 
 
 def look_at_way_back(f: Facts) -> None:

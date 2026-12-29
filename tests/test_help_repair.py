@@ -2,12 +2,15 @@
 it still says something when the version in use is broken."""
 
 import ast
+import contextlib
 import json
 import os
 import pty
 import re
+import socket
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -126,14 +129,25 @@ def test_no_table_is_a_firewall_that_is_off():
 
 
 # --- Kiboto and its services ---------------------------------------------------------------------
+def started(secs):
+    """What systemd says of a service whose last start was so long ago (its clock counts from the machine's start)."""
+    at = str(int((time.monotonic() - secs) * 1e6))
+    return {"InactiveExitTimestampMonotonic": at, "ActiveEnterTimestampMonotonic": at}
+
+
 class Systemd:
     def __init__(self, monkeypatch, tmp_path):
-        self.web = {"ActiveState": "active", "NRestarts": "0", "ActiveEnterTimestamp": f"@{int(time.time()) - 9000}"}
-        self.door, self.opens, self.packages, self.did = {"ActiveState": "active"}, True, "inactive", []
+        self.web = {"ActiveState": "active", "NRestarts": "0", **started(9000)}
+        self.door, self.opens, self.packages, self.did = (
+            {"ActiveState": "active", "SubState": "running", "NRestarts": "0", **started(9000)},
+            True,
+            "inactive",
+            [],
+        )
         self.prefix = tmp_path
         monkeypatch.setattr(checks, "PREFIX", str(tmp_path))
         monkeypatch.setattr(package_work, "DPKG_FRONTEND", str(tmp_path / "lock-frontend"))
-        monkeypatch.setattr(checks, "page_opens", lambda port: self.opens)
+        monkeypatch.setattr(checks, "answers", lambda port: self.opens)
 
     def run(self, cmd, timeout=0):
         self.did.append(" ".join(cmd))
@@ -157,7 +171,7 @@ def test_what_kibotos_silence_means(systemd):
     assert (systemd.look().kiboto, systemd.look().door, systemd.look().busy) == ("answers", True, "")
     systemd.opens = False
     assert systemd.look().kiboto == "silent"
-    systemd.web["ActiveEnterTimestamp"] = f"@{int(time.time()) - 20}"
+    systemd.web.update(started(20))
     assert systemd.look().kiboto == "starting"
     systemd.web["NRestarts"] = "14"
     assert (systemd.look().kiboto, systemd.look().stops) == ("stops", 14)
@@ -169,6 +183,82 @@ def test_what_kibotos_silence_means(systemd):
     systemd.opens = True
     f = systemd.look()
     assert (f.kiboto, f.door) == ("answers", False) and not help_pages.in_order(f)
+
+
+LOOPS = [
+    {"ActiveState": "activating", "SubState": "auto-restart", "NRestarts": "480"},
+    {"ActiveState": "activating", "SubState": "start-pre", "NRestarts": "480"},
+    {"ActiveState": "active", "SubState": "running", "NRestarts": "481"},
+    {"ActiveState": "deactivating", "SubState": "stop-post", "NRestarts": "481"},
+]
+
+
+@pytest.mark.parametrize("state", LOOPS, ids=lambda s: s["SubState"])
+def test_a_root_service_that_never_stays_is_a_fault(systemd, state):
+    """Between two crashes systemd calls it activating or active; the page opens all the while."""
+    systemd.door = {**state, **started(2)}  # counted from now: the file may have been read minutes ago
+    f = systemd.look()
+    assert not f.door and not help_pages.in_order(f)
+    page = help_pages.found(f, NOW)
+    assert page["blocks"][0]["name"] == "Kiboto’s system service does not stay running" and page["enter"] == "restart"
+    systemd.door = {**LOOPS[0], "NRestarts": "1"}  # the first time already: it is not running
+    assert not systemd.look().door
+    systemd.door = {"ActiveState": "active", "NRestarts": "3", **started(90 * 86400)}  # crashes of long ago
+    assert systemd.look().door and help_pages.in_order(systemd.look())
+
+
+def test_old_crashes_of_kiboto_are_not_a_crash_loop(systemd):
+    systemd.opens = False
+    systemd.web.update(NRestarts="3")
+    assert systemd.look().kiboto == "silent"
+    systemd.web.update(started(30))
+    assert systemd.look().kiboto == "stops"
+    systemd.web = {"ActiveState": "inactive", "NRestarts": "7"}  # stopped by someone after that
+    assert systemd.look().kiboto == "stopped"
+
+
+@pytest.mark.parametrize("said", [(127, "Command timed out"), (1, "Failed to connect to bus"), (0, ""), (0, "Id=x")])
+def test_no_answer_of_systemd_is_not_a_stopped_service(systemd, said):
+    for opens, kiboto in ((True, "answers"), (False, "unknown")):
+        systemd.opens = opens
+        f = facts()
+        checks.look_at_kiboto(f, lambda cmd, timeout=0: said)
+        assert (f.kiboto, f.known, f.door) == (kiboto, False, True) and not help_pages.in_order(f)
+        page = help_pages.found(f, NOW)
+        assert page["enter"] == "look" and page["foot"]["button"] == ["Enter", "Look again"]
+        assert ["R", "Restart the machine"] in page["foot"]["left"]
+
+
+@pytest.mark.parametrize(
+    ("web", "door", "kiboto"),
+    [
+        ({"ActiveState": "inactive", "Job": "214"}, {"ActiveState": "activating", "SubState": "start-pre"}, "starting"),
+        ({"ActiveState": "inactive", "Job": "214"}, None, "starting"),  # it waits for the pools
+        ({"ActiveState": "inactive"}, {"ActiveState": "inactive", "Job": "7"}, "starting"),
+        ({"ActiveState": "activating", "SubState": "auto-restart", "NRestarts": "1"}, None, "starting"),
+        ({"ActiveState": "deactivating", "Job": "300"}, None, "stopping"),
+        ({"ActiveState": "inactive"}, None, "stopped"),
+    ],
+)
+def test_a_machine_that_is_starting_is_not_broken(systemd, web, door, kiboto):
+    systemd.opens, systemd.web, systemd.door = False, web, door or systemd.door
+    f = systemd.look()
+    assert f.kiboto == kiboto and f.door
+    page = help_pages.found(f, NOW)
+    assert page["enter"] == ("restart" if kiboto == "stopped" else "look")
+
+
+def test_a_root_service_on_its_way_is_not_started_again(systemd):
+    systemd.door = {"ActiveState": "deactivating", "Job": "12"}
+    f = systemd.look()
+    assert (f.kiboto, f.door, f.door_starting) == ("answers", True, True)
+    assert help_pages.found(f, NOW)["enter"] == "look"
+
+
+def test_the_exit_code_of_is_active_does_not_hide_its_answer():
+    """Debian's security fixes run in a unit that is "activating" to its end: is-active then says 3."""
+    ask = lambda cmd, timeout=0: checks.run(["sh", "-c", "echo activating; exit 3"])  # noqa: E731
+    assert package_work.debian_at_work(ask).startswith("Debian's updates")
 
 
 def test_software_being_changed_is_seen(systemd):
@@ -219,6 +309,117 @@ def test_what_is_started_again(kiboto, door, did):
     assert named <= {"kiboto.service", "kiboto-door.service"}
 
 
+# --- the page itself, and what hangs -------------------------------------------------------------
+@pytest.fixture
+def port():
+    """Something on the page's port that says the given parts, a moment apart."""
+    lines = []
+
+    def serve(*parts, every=0.02):
+        line = socket.create_server(("127.0.0.1", 0))
+        lines.append(line)
+
+        def talk():
+            with contextlib.suppress(OSError):
+                while True:
+                    with line.accept()[0] as c:
+                        c.recv(1000)
+                        for part in parts:
+                            c.sendall(part)
+                            time.sleep(every)
+
+        threading.Thread(target=talk, daemon=True).start()
+        return line.getsockname()[1]
+
+    yield serve
+    for line in lines:
+        line.close()
+
+
+def test_whether_the_page_opens(port):
+    assert checks.page_opens(port(b"HTTP/1.1 200 OK\r\n\r\n"))
+    assert checks.page_opens(port(b"HTTP/1.1 5", b"03 No\r\n\r\n"))
+    assert not checks.page_opens(port(b"HTTP/1.1 404 No\r\n\r\n"))
+    assert not checks.page_opens(port(b"HTTP/1.1 100 Continue\r\n\r\n"))
+
+
+def test_one_limit_for_the_whole_question(port):
+    """A letter now and then is no answer, however long it goes on."""
+    begun = time.monotonic()
+    assert not checks.page_opens(port(*[b"H"] * 100, every=0.05), 0.3)
+    assert time.monotonic() - begun < 2
+
+
+def test_its_silence_counts_the_second_time(monkeypatch):
+    said = [False, True, False, False]
+    monkeypatch.setattr(checks, "page_opens", lambda _port: said.pop(0))
+    assert checks.answers(8082, lambda _s: None) and not checks.answers(8082, lambda _s: None) and not said
+
+
+def test_what_hangs_is_left_behind():
+    begun = time.monotonic()
+    assert checks.within(0.2, lambda: time.sleep(30), "no answer") == "no answer"
+    assert checks.Aside(lambda: time.sleep(30), 30).answer(lambda: True) is None  # Esc
+    assert time.monotonic() - begun < 5
+    assert checks.within(5, lambda: "x" * 300_000) == "x" * 300_000
+    assert checks.within(5, lambda: 1 / 0, "gone") == "gone"
+    f = facts()
+    found = checks.aside(f, lambda f: setattr(f, "disk", "full"), 5).answer()
+    assert found == {"disk": "full"} and f.disk == "ok"
+
+
+def test_not_more_and_more_of_them(monkeypatch):
+    monkeypatch.setattr(checks, "_gone", lambda _pid: False)  # they wait for the disk and cannot be ended
+    monkeypatch.setattr(checks.Aside, "left", [1] * 6)
+    monkeypatch.setattr(checks.os, "fork", lambda: pytest.fail("another one"))
+    assert checks.within(5, lambda: 1) is None
+
+
+class Closed:
+    def read(self):
+        return 1, "No such file"
+
+
+def test_a_disk_that_hangs_does_not_hang_the_page(monkeypatch):
+    monkeypatch.setattr(checks, "look_at_names", lambda f: setattr(f, "version", "2.2.0"))
+    monkeypatch.setattr(checks, "answers", lambda _port: True)
+    monkeypatch.setattr(checks, "ask_systemd", lambda: None)
+    monkeypatch.setattr(checks, "look_at_disk", lambda _f: time.sleep(30))
+    monkeypatch.setattr(checks, "look_at_network", lambda f: setattr(f, "net", "no_router"))
+    monkeypatch.setattr(checks, "look_at_files", lambda _f: time.sleep(30))
+    monkeypatch.setattr(checks, "DISK_SECS", 0.2)
+    monkeypatch.setattr(checks, "FILES_SECS", 0.2)
+    f, begun = checks.Facts(), time.monotonic()
+    assert main.look(f, Closed(), lambda show=True: True) and time.monotonic() - begun < 5
+    assert (f.version, f.kiboto, f.disk, f.net, f.wall) == ("2.2.0", "answers", "silent", "no_router", "off")
+    page = help_pages.found(f, NOW)
+    assert "The system disk does not answer" in json.dumps(page, ensure_ascii=False)
+    assert page["foot"]["button"] == ["R", "Restart the machine"]
+
+
+def test_esc_within_a_check(monkeypatch):
+    for name in ("look_at_names", "look_at_disk", "look_at_network"):
+        monkeypatch.setattr(checks, name, lambda _f: None)
+    monkeypatch.setattr(checks, "answers", lambda _port: time.sleep(30))
+    monkeypatch.setattr(checks, "ask_systemd", lambda: time.sleep(30))
+    typed, begun = [b"", b"", b"", main.ESC], time.monotonic()
+    menu = main.Help(
+        look=lambda f, step: main.look(f, Closed(), step),
+        show=lambda _st: None,
+        go=lambda _n: None,
+        pressed=lambda: typed.pop(0) if typed else b"",
+    )
+    menu.key(b"1")
+    assert menu.where == "menu" and time.monotonic() - begun < 5
+
+
+def test_the_page_says_how_long_it_may_take():
+    asked = max(checks.KIBOTO_SECS, checks.DISK_SECS, checks.NET_SECS)  # at the same time
+    longest = checks.NAMES_SECS + asked + checks.WALL_SECS + 1
+    assert longest <= 18 and "up to 20 seconds" in help_pages.looking([])["under"]
+    assert 2 * checks.PAGE_SECS + 0.5 < checks.KIBOTO_SECS and 2 * checks.ASK_SECS < checks.KIBOTO_SECS
+
+
 # --- the disk, the network, the way back ---------------------------------------------------------
 def test_the_system_disk(monkeypatch, tmp_path):
     room = type("S", (), {"f_bavail": 100, "f_frsize": 10**6})()
@@ -253,6 +454,8 @@ def test_the_network(monkeypatch):
         monkeypatch.setattr(here, "net", lambda: net)
         f = facts()
         checks.look_at_network(f)
+        monkeypatch.setattr(checks, "look_at_way_back", lambda _f: None)
+        checks.look_at_files(f)
         return f.net, f.fixed_file
 
     assert look(there) == ("ok", "")
@@ -356,6 +559,9 @@ def test_only_what_the_address_needs_is_read_of_the_settings(monkeypatch, tmp_pa
         checks.look_at_names(f)
         assert (f.port, f.scheme, f.name) == (8090, "http", name)
     note.unlink()
+    note.write_text("[" * 200_000)  # nested without end
+    assert checks.noted(str(note)) == {}
+    note.unlink()
     os.mkfifo(note)  # the web process's folder: nothing there may hold this program up
     assert checks.noted(str(note)) == {}
 
@@ -391,6 +597,13 @@ FAULTS = {
     "full": {"kiboto": "stopped", "stopped_at": NOW, "disk": "full", "free": 10**8},
     "full with copies": {"disk": "full", "free": 10**8, "copies": True},
     "readonly": {"disk": "readonly"},
+    "disk gives no answer": {"disk": "silent", "known": False, "kiboto": "unknown"},
+    "not known": {"known": False, "kiboto": "unknown"},
+    "not known, page opens": {"known": False},
+    "closing": {"kiboto": "stopping"},
+    "door starts": {"door_starting": True},
+    "door loops": {"door": False, "door_stops": 480},
+    "network not known": {"net": "unknown", "address": "", "network": "", "wall": "unknown"},
     "unreadable": {"disk": "unreadable", "kiboto": "stops", "stops": 5},
     "no cable": {"net": "no_cable", "address": "", "network": "", "wall": "unknown"},
     "no address": {"net": "no_address", "address": "", "network": "", "wall": "unknown"},
@@ -403,15 +616,24 @@ FAULTS["everything"]["copies"] = True
 
 
 def every_page():
-    f = facts(back="keeps")
+    f, waited = facts(back="keeps"), facts(back="keeps", door=False, kiboto="silent")
     out = {name: help_pages.found(facts(**what), NOW) for name, what in FAULTS.items()}
     for name, what in FAULTS.items():
         out[f"{name}, failed"] = help_pages.failed(facts(back="all", **what), NOW, 240)
+    for name, started, finishing in (("door", (True, False), False), ("two", (True, True), False)):
+        out[f"started {name}, failed"] = help_pages.failed(waited, NOW, 240, started, finishing)
+        out[f"started {name}, stopped"] = help_pages.failed(waited, NOW, 20, started, finishing)
+    out["finishing, failed"] = help_pages.failed(facts(kiboto="unfinished"), NOW, 600, (True, False), True)
     out |= {"menu": help_pages.menu(), "looking": help_pages.looking([]), "worked": help_pages.worked(f, NOW)}
     out |= {"looked": help_pages.looking(help_pages.rows(f)[:3]), "waiting": help_pages.restarting(f, 40)}
     out |= {"ask": help_pages.ask_restart(), "there": help_pages.restart_there(), "going": help_pages.going()}
     out |= {"door waits": help_pages.restarting(facts(door=False), 5)}
-    out |= {"stays": help_pages.going(False), "not now": help_pages.not_now(facts(busy="packages"))}
+    out |= {"closes": help_pages.restarting(facts(kiboto="stopping"), 140, "silent")}
+    out |= {
+        "stays": help_pages.going(False),
+        "hangs": help_pages.going(False, late=True),
+        "not now": help_pages.not_now(facts(busy="packages")),
+    }
     return out
 
 
@@ -489,6 +711,7 @@ class Rig:
             again=self.again,
             busy=lambda: self.busy,
             opens=lambda _port: self.opens,
+            names=lambda _f: None,
             start=lambda f: self.did.append(f"start {f.kiboto}"),
             reboot=lambda: self.did.append("reboot") or True,
             first_screen=lambda: True,
@@ -497,7 +720,8 @@ class Rig:
         )
 
     def again(self, f):
-        f.kiboto, f.door, f.stops, f.busy = self.facts.kiboto, self.facts.door, self.facts.stops, self.busy
+        vars(f).update(vars(self.facts), busy=self.busy)
+        f.kiboto = "answers" if self.opens else self.facts.kiboto
 
     def look(self, f, step):
         for _ in range(4):
@@ -519,8 +743,7 @@ class Rig:
 
 
 @pytest.fixture
-def rig(monkeypatch):
-    monkeypatch.setattr(checks, "look_at_names", lambda _f: None)
+def rig():
     return Rig()
 
 
@@ -567,6 +790,75 @@ def test_it_did_not_work(rig, secs, stops):
     assert rig.press(b"r") == "Restart the machine?" and "reboot" not in rig.did
 
 
+def test_a_root_service_that_stops_again_did_not_work(rig):
+    rig.facts, rig.opens = facts(door=False, door_stops=480), True
+    rig.press(b"1", b"\n")
+    rig.facts = facts(door_settled=False)  # it runs, for two seconds now
+    assert rig.pass_(5) == "Starting the system service"
+    rig.facts = facts(door=False, door_stops=1)
+    assert rig.pass_(5) == "Starting the system service"
+    rig.facts = facts(door=False, door_stops=3)
+    assert rig.pass_(5) == "The system service does not stay running"
+    assert rig.shown[-1]["sub"] == "The system service was started again, and it stopped again."
+
+
+@pytest.mark.parametrize(
+    ("was", "sub", "under"),
+    [
+        ({"door": False}, "The system service was started again, and four", "Only the system service was started ag"),
+        ({"kiboto": "unfinished"}, "The system service was started again, and ten", "it finishes or undoes the update"),
+        ({"kiboto": "stopped", "door": False}, "Kiboto and its system service were started again, and", "these two"),
+        ({"kiboto": "stopped"}, "Kiboto was restarted, and four minutes", "Only Kiboto was restarted. Nothing else"),
+    ],
+)
+def test_it_says_what_was_really_started(rig, was, sub, under):
+    rig.facts, rig.opens = facts(**was), "kiboto" not in was
+    rig.press(b"1", b"\n")
+    rig.facts = facts(**{"kiboto": "silent", "door": rig.facts.door, **was})
+    rig.pass_(600 if was.get("kiboto") == "unfinished" else 240)
+    page = rig.shown[-1]
+    assert page["title"] == "It did not work." and sub in page["sub"] and under in page["under"]
+
+
+@pytest.mark.parametrize(("one", "two"), [("1", "2"), ("&", "é")])
+def test_the_menu_takes_the_keys_of_a_french_keyboard(rig, one, two):
+    rig.menu.typed(two.encode())
+    assert rig.shown[-1]["head"] == "Restart the machine?"
+    rig.press(main.ESC)
+    rig.menu.typed(one.encode())
+    assert rig.shown[-1]["head"] == "Kiboto answers on this machine"
+
+
+def test_the_way_back_from_the_command_line():
+    """T leaves this page on its own console, the sixth; Alt+F1 leads to the first screen."""
+    said = json.dumps(PAGES)
+    assert "Alt+F1" not in said
+    for name in ("full", "fixed"):
+        assert ["T", "Command line; Alt+F6 comes back here"] in PAGES[name]["foot"]["left"]
+
+
+def test_a_kiboto_that_needs_time_to_close_gets_it(rig):
+    """150 seconds to close and 120 to start: it works, and "it did not work" may not be said before."""
+    rig.facts = facts(kiboto="silent")
+    rig.press(b"1", b"\n")
+    assert "up to seven minutes" in rig.shown[-1]["under"]
+    heads = []
+    for secs in range(5, 270, 5):
+        rig.facts = facts(kiboto="stopping" if secs < 150 else "starting")
+        heads.append(rig.pass_(5))
+    assert set(heads) == {"Restarting Kiboto"}
+    rig.facts, rig.opens = facts(), True
+    assert rig.pass_(5) == "Kiboto answers again"
+
+
+def test_the_wait_ends_whatever_systemd_says(rig):
+    rig.facts = facts(kiboto="stopped")
+    rig.press(b"1", b"\n")
+    rig.facts = facts(kiboto="starting")
+    assert rig.pass_(main.LAST_SECS - 10) == "Restarting Kiboto"
+    assert rig.pass_(10) == "Kiboto still does not answer"
+
+
 def test_an_update_that_did_not_finish_gets_its_time(rig):
     rig.facts = facts(kiboto="unfinished")
     assert rig.press(b"1", b"\n") == "Finishing the update"
@@ -604,6 +896,47 @@ def test_a_held_key_does_not_confirm(rig):
     assert rig.did == [] and rig.press(b"r") == "Restarting the machine"
 
 
+def test_enter_pressed_twice_does_not_restart_kiboto_unread(rig):
+    rig.facts = facts(kiboto="silent")
+    rig.now += 1
+    rig.menu.typed(b"\r\r")  # both in one read
+    assert rig.shown[-1]["head"] == help_pages.WHY and rig.did == []
+    for _ in range(40):  # and held down
+        rig.press(b"\r", after=0.03)
+    assert rig.did == []
+    assert rig.press(b"\r") == "Restarting Kiboto"
+
+
+def test_a_key_pressed_while_a_page_is_drawn_is_no_answer_to_it(rig):
+    rig.facts, rig.typed = facts(kiboto="silent"), b"\r"  # typed while it looked and drew
+    assert rig.press(b"1") == help_pages.WHY
+    rig.typed = b""
+    assert rig.press(b"\r", after=0.1) == help_pages.WHY and rig.did == []  # the same press, held
+    assert rig.press(b"\r") == "Restarting Kiboto"
+
+
+def test_a_held_key_does_not_hold_up_the_wait(rig):
+    rig.facts = facts(kiboto="stopped")
+    rig.press(b"1", b"\n")
+    rig.facts, rig.opens = facts(), True
+    for _ in range(200):
+        rig.press(b"x", after=0.03)
+        rig.menu.tick()
+    assert rig.shown[-1]["head"] == "Kiboto answers again"
+
+
+def test_a_restart_that_hangs_gives_the_keys_back(rig):
+    rig.press(b"2", b"r")
+    assert rig.pass_(main.GOING_SECS - 5) == "Restarting the machine"
+    assert rig.pass_(10) == "The restart did not begin" and "power button" in json.dumps(rig.shown[-1])
+    assert rig.press(main.ESC) == "Help and repair" and rig.did == ["reboot"]
+
+
+def test_what_a_restart_of_kiboto_cuts_short_is_said():
+    for name in ("stopped", "stops", "silent", "both"):
+        assert "A copy, backup or restore running now is cut short." in PAGES[name]["blocks"][-1]["lines"][0], name
+
+
 def test_while_kiboto_answers_the_first_screen_restarts(rig):
     rig.opens = True
     assert rig.press(b"2") == "Restart the machine" and rig.press(b"r") == "Restart the machine" and rig.did == []
@@ -634,7 +967,14 @@ def test_back_while_it_looks_and_the_command_line(rig):
 
 
 @pytest.mark.parametrize(
-    ("typed", "keys"), [(b"\033", [b"\033"]), (b"\033[A\033[A", [b"\033[A"]), (b"R1", [b"r", b"1"])]
+    ("typed", "keys"),
+    [
+        (b"\033", [b"\033"]),
+        (b"\033[A\033[A", [b"\033[A"] * 2),
+        (b"\033\033", [b"\033"] * 2),
+        (b"\033[[Ax", [b"\033[[A", b"x"]),
+        (b"R1", [b"r", b"1"]),
+    ],
 )
 def test_keys_as_they_arrive(typed, keys):
     assert main.keys(typed) == keys
@@ -678,7 +1018,13 @@ def test_its_rights():
     assert u["TemporaryFileSystem"] == ["/etc/kiboto:ro"]
     assert u["BindReadOnlyPaths"] == ["-/etc/kiboto/kiboto.env"]
     closed = " ".join(u["InaccessiblePaths"]).split()
-    assert {"-/etc/shadow", "-/var/lib/kiboto/secret.key", "-/run/kiboto-door", "-/mnt"} <= set(closed)
+    assert {
+        "-/etc/shadow",
+        "-/var/lib/kiboto/secret.key",
+        "-/var/lib/kiboto/secret.key.previous",
+        "-/run/kiboto-door",
+        "-/mnt",
+    } <= set(closed)
     assert u["StartLimitIntervalSec"] == ["0"] and u["ExecStart"] == [f"/bin/sh {screen_unit.HELP_DIR}/help.sh"]
 
 
@@ -781,6 +1127,13 @@ def test_going_back_to_a_version_without_it_takes_it_away(monkeypatch, tmp_path)
     (lib / "help.sh").touch()
     native_update._door_follows(ROOT, run)
     assert (units / screen_unit.HELP).exists()
+    (units / screen_unit.HELP).unlink()
+    (units / screen_unit.HELP).symlink_to(os.devnull)  # turned off by the machine's administrator
+    native_update._door_follows(str(old), run)
+    assert (units / screen_unit.HELP).is_symlink()
+    (units / screen_unit.HELP).unlink()
+    (units / screen_unit.HELP).touch()
+    (lib / "help.sh").touch()
     native_update._door_follows(str(old), run)
     assert not (units / screen_unit.HELP).exists() and os.listdir(lib) == []
     assert did[-2:] == ["systemctl stop autovt@tty6.service", "systemctl daemon-reload"]

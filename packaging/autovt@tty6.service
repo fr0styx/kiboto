@@ -45,6 +45,7 @@ PrivateTmp=disconnected
 TemporaryFileSystem=/etc/kiboto:ro
 BindReadOnlyPaths=-/etc/kiboto/kiboto.env
 InaccessiblePaths=-/mnt -/media -/srv -/etc/shadow -/etc/gshadow -/etc/ssh -/var/lib/kiboto/secret.key
+InaccessiblePaths=-/var/lib/kiboto/secret.key.previous
 InaccessiblePaths=-/run/kiboto-door -/run/docker.sock -/run/kiboto-vms
 DevicePolicy=closed
 DeviceAllow=/dev/fb0 rw

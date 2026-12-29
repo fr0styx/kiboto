@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import fcntl
 import os
+import re
 import select
 import sys
 import termios
@@ -34,36 +35,71 @@ from backend.services import screen_program
 CONSOLE, FIRST, LOGIN = "tty6", 1, screen_program.LOGIN
 IDLE_SECS, RESULT_SECS = 180.0, 600.0
 WAIT_SECS, FINISH_SECS = 240.0, 600.0  # as long as an update waits for Kiboto; a switch to finish takes longer
+LAST_SECS = 1200.0  # and no longer than this, whatever systemd still waits for
+GOING_SECS = 120.0  # a restart ends this program within seconds: if it still runs then, the restart hangs
 STEP_SECS = 5.0
 HELD_SECS = screen_program.HELD_SECS
 SCREEN = "kiboto-screen.service"
 UP, DOWN, ESC = b"\033[A", b"\033[B", b"\033"
 ENTER = (b"\r", b"\n")
+# 1 and 2, and what those two keys give without Shift on a French or Belgian keyboard: & and é
+DIGITS = {b"1": 0, b"&": 0, b"2": 1, "é".encode(): 1, b"\xe9": 1}
+_KEY = re.compile(rb"[\xc2-\xf4][\x80-\xbf]+|\x1b\[\[?[0-9;]*[A-Za-z~]|\x1bO[A-Z]|[\s\S]")
 
 
-def look(f: checks.Facts, wall: checks.Wall, step: Callable[[], bool]) -> bool:
-    """The four checks, one after the other; `step` shows how far they are and says whether to go on."""
-    checks.look_at_names(f)
-    for check in (
-        checks.look_at_kiboto,
-        checks.look_at_disk,
-        checks.look_at_network,
-        lambda f: checks.look_at_wall(f, wall),
-    ):
+def names(f: checks.Facts) -> None:
+    vars(f).update(checks.aside(f, checks.look_at_names, checks.NAMES_SECS).answer() or {})
+
+
+def look(f: checks.Facts, wall: checks.Wall, step: Callable[..., bool]) -> bool:
+    """The four checks; `step` shows how far they are and says whether to go on, step(False) says only that.
+    Each runs in a process of its own with a limit: a disk that hangs must not hang the page."""
+
+    def stop() -> bool:
+        return not step(False)
+
+    names(f)
+    page = checks.Aside(lambda: checks.answers(f.port), checks.KIBOTO_SECS)
+    asked = [
+        checks.Aside(checks.ask_systemd, checks.KIBOTO_SECS),
+        checks.aside(f, checks.look_at_disk, checks.DISK_SECS),
+        checks.aside(f, checks.look_at_network, checks.NET_SECS),
+    ]
+    try:
         if not step():
             return False
-        check(f)
-    checks.look_at_way_back(f)
-    return True
+        said, opens = asked[0].answer(stop), page.answer(stop)
+        checks.judge(f, said, bool(opens))
+        for one, silent in ((asked[1], {"disk": "silent"}), (asked[2], {"net": "unknown"})):
+            if not step():
+                return False
+            found = one.answer(stop)
+            vars(f).update(silent if found is None else found)
+        asked.append(checks.aside(f, checks.look_at_files, checks.FILES_SECS))
+        if not step():
+            return False
+        checks.look_at_wall(f, wall)
+        vars(f).update(asked[-1].answer(stop) or {})
+        return step(False)
+    finally:
+        for one in (page, *asked):
+            one.close()
+
+
+def to_start(f: checks.Facts) -> tuple[bool, bool]:
+    """What is started again: (the root service, Kiboto itself). The root service is left alone where it runs: it
+    holds the encrypted and cloud folders open. After an update that did not finish it alone is started: it
+    finishes or undoes it."""
+    return f.kiboto == "unfinished" or not f.door, f.kiboto not in ("unfinished", "answers")
 
 
 def start_again(f: checks.Facts, run: Callable[..., tuple[int, str]] = checks.run) -> None:
-    """Starts what does not run. The root service is left alone where it runs: it holds the encrypted and
-    cloud folders open. After an update that did not finish it alone is started: it finishes or undoes it."""
+    """Starts what does not run."""
+    door, web = to_start(f)
     run(["systemctl", "reset-failed", checks.WEB, checks.DOOR])
-    if f.kiboto == "unfinished" or not f.door:
+    if door:
         run(["systemctl", "--no-block", "restart", checks.DOOR])
-    if f.kiboto not in ("unfinished", "answers"):
+    if web:
         run(["systemctl", "--no-block", "restart", checks.WEB])
 
 
@@ -85,9 +121,10 @@ class Help:
         show: Callable[[dict[str, Any]], object],
         go: Callable[[int], object],
         pressed: Callable[[], bytes] = lambda: b"",
-        again: Callable[[checks.Facts], object] = checks.look_at_kiboto,
+        again: Callable[[checks.Facts], object] = checks.look_again,
         busy: Callable[[], str] = checks.busy,
         opens: Callable[[int], bool] = checks.page_opens,
+        names: Callable[[checks.Facts], object] = names,
         start: Callable[[checks.Facts], object] = start_again,
         reboot: Callable[[], bool] = restart_machine,
         first_screen: Callable[[], bool] = first_screen_there,
@@ -95,21 +132,27 @@ class Help:
         now: Callable[[], float] = time.time,
     ):
         self.look, self.draw, self.go, self.pressed = look, show, go, pressed
-        self.again, self.busy = again, busy
+        self.again, self.busy, self.names = again, busy, names
         self.opens, self.start, self.reboot, self.first_screen = opens, start, reboot, first_screen
         self.clock, self.now = clock, now
         self.chosen = 0
-        self.last_r = float("-inf")
+        self.last: dict[bytes, float] = {}  # when Enter and R were last seen, also where they did nothing
         self.since, self.was = 0.0, ""  # when Kiboto was started again, and how it was before
+        self.started = help_pages.ONLY_KIBOTO
+        self.pages = 0
         self.facts = checks.Facts()
         self.ended = False
         self.menu()
 
     # --- pages
     def page(self, where: str, st: dict[str, Any], idle: float = IDLE_SECS) -> None:
+        """Shows a page. What was typed before it could be read is not an answer to it."""
         self.where, self.st, self.idle = where, st, idle
-        self.key_at = self.clock()
+        self.pages += 1
         self.show()
+        if where != "looking":  # there Esc counts, and nothing else (checked)
+            self.seen(keys(self.pressed()))
+        self.key_at = self.page_at = self.clock()
 
     def show(self) -> None:
         self.draw(self.st)
@@ -127,12 +170,15 @@ class Help:
     def checked(self) -> bool:
         """Looks, with a page that fills up; False when the person went back meanwhile."""
         self.facts = checks.Facts()
-        done = 0
+        done, back = 0, False
 
-        def step() -> bool:
-            nonlocal done
-            if ESC in keys(self.pressed()):
-                return False
+        def step(show: bool = True) -> bool:
+            nonlocal done, back
+            typed = keys(self.pressed())
+            self.seen(typed)
+            back = back or ESC in typed
+            if back or not show:
+                return not back
             self.page("looking", help_pages.looking(help_pages.rows(self.facts)[:done]))
             done += 1
             return True
@@ -157,6 +203,7 @@ class Help:
     def restart_kiboto(self) -> None:
         if self.held_up():
             return
+        self.started = to_start(self.facts)
         self.start(self.facts)
         self.since, self.was = self.clock(), self.facts.kiboto
         self.page("waiting", help_pages.restarting(self.facts, 0))
@@ -164,7 +211,7 @@ class Help:
     def ask_machine(self) -> None:
         if self.held_up():
             return
-        checks.look_at_names(self.facts)
+        self.names(self.facts)
         if self.where == "menu" and self.opens(self.facts.port) and self.first_screen():
             self.page("there", help_pages.restart_there())
         else:
@@ -174,40 +221,68 @@ class Help:
         if self.held_up():
             return
         ok = self.reboot()
+        self.since = self.clock()
         self.page("going" if ok else "result", help_pages.going(ok), RESULT_SECS)
 
     def step(self) -> None:
         """While Kiboto starts: is it there, or is the time over?"""
-        secs = self.clock() - self.since
+        f, secs = self.facts, self.clock() - self.since
         finishing = self.was == "unfinished"
-        self.again(self.facts)
-        if self.was in ("unfinished", "answers"):  # the page goes on saying what it waits for
-            self.facts.kiboto = self.was
-        if self.opens(self.facts.port) and self.facts.door and not (finishing and self.facts.busy):
-            if self.checked():
-                again = self.was != "answers" and help_pages.in_order(self.facts)
-                self.result((help_pages.worked if again else help_pages.found)(self.facts, self.now()))
-        elif secs >= (FINISH_SECS if finishing else WAIT_SECS) or self.facts.stops >= checks.STOPS:
-            if self.checked():
-                self.result(help_pages.failed(self.facts, self.now(), secs))
+        self.again(f)
+        opens = f.kiboto == "answers"
+        ready = f.known and f.door and not f.door_starting and f.door_settled
+        at_it = f.kiboto in ("starting", "stopping") or f.door_starting  # closing alone may take 150 seconds
+        over = secs >= LAST_SECS or (secs >= (FINISH_SECS if finishing else WAIT_SECS) and not at_it)
+        if opens and ready and not (finishing and f.busy):
+            self.look_and_say(secs, over=False)
+        elif over or f.kiboto == "stops" or f.door_stops >= checks.STOPS:
+            self.look_and_say(secs, over=True)
         else:
-            self.page("waiting", help_pages.restarting(self.facts, secs))
+            self.page("waiting", help_pages.restarting(f, secs, self.was))
+
+    def look_and_say(self, secs: float, over: bool) -> None:
+        """The end of the wait, in the words of what is so now."""
+        if not self.checked():
+            return
+        f, now = self.facts, self.now()
+        if help_pages.in_order(f) and self.was != "answers":
+            self.result(help_pages.worked(f, now))
+        elif over and f.known and (f.kiboto != "answers" or not f.door or f.door_starting):
+            self.result(help_pages.failed(f, now, secs, self.started, self.was == "unfinished"))
+        else:
+            self.result(help_pages.found(f, now))
 
     # --- keys
+    def typed(self, raw: bytes) -> None:
+        """What was read at once: once a key has changed the page, the rest was not meant for the new one."""
+        for key in keys(raw):
+            pages = self.pages
+            self.key(key)
+            if self.pages != pages:
+                return
+
+    def seen(self, typed: list[bytes]) -> list[bool]:
+        """For each key whether it is held down: Enter and R begin something only when pressed anew."""
+        out = []
+        for key in typed:
+            key = b"\r" if key in ENTER else key
+            now, before = self.clock(), self.last.get(key, float("-inf"))
+            self.last[key] = now
+            out.append(key in (b"\r", b"r") and now - before < HELD_SECS)
+        return out
+
     def key(self, key: bytes) -> None:
         self.key_at = self.clock()
-        if self.where in ("waiting", "going"):
+        if self.seen([key])[0] or self.where in ("waiting", "going"):
             return
-        held = key == b"r" and self.key_at - self.last_r < HELD_SECS
-        if key == b"r":
-            self.last_r = self.key_at
+        foot = self.st["foot"]
         if key == b"t":
             self.go(LOGIN)
         elif key == ESC:
             self.leave() if self.where in ("menu", "there") else self.menu()
         elif self.where == "menu":
             self.menu_key(key)
-        elif key == b"r" and not held and "R" in self.st["foot"].get("button", []):
+        elif key == b"r" and any("R" in k for k in (foot.get("button", []), *foot.get("left", []))):
             self.restart_machine() if self.where == "ask" else self.ask_machine()
         elif key in ENTER and self.st.get("enter") == "look":
             self.find()
@@ -218,28 +293,30 @@ class Help:
         if key in (UP, DOWN):
             self.chosen = 1 - self.chosen
             self.menu()
-        elif key in (b"1", b"2", *ENTER):
-            self.chosen = self.chosen if key in ENTER else int(key) - 1
+        elif key in ENTER or key in DIGITS:
+            self.chosen = DIGITS.get(key, self.chosen)
             self.ask_machine() if self.chosen else self.find()
 
     def tick(self) -> None:
-        """Nothing was pressed for as long as wait() said."""
+        """Does what is due, also while a key is held down."""
+        if self.wait() > 0:
+            return
         if self.where == "waiting":
             self.step()
-        elif self.where != "going" and self.clock() - self.key_at >= self.idle:
+        elif self.where == "going":
+            self.result(help_pages.going(False, late=True))
+        else:
             self.ended = True
 
     def wait(self) -> float:
-        if self.where == "waiting":
-            return STEP_SECS
-        return max(0.2, self.key_at + self.idle - self.clock())
+        """The seconds until something is due."""
+        due = {"waiting": self.page_at + STEP_SECS, "going": self.since + GOING_SECS}
+        return max(0.0, due.get(self.where, self.key_at + self.idle) - self.clock())
 
 
 def keys(typed: bytes) -> list[bytes]:
     """The keys in what was read at once: an arrow or a function key arrives as one group."""
-    if typed[:1] == ESC:
-        return [typed[:3] if len(typed) > 1 else typed]
-    return [typed[i : i + 1].lower() for i in range(len(typed))]
+    return [k if len(k) > 1 else k.lower() for k in _KEY.findall(typed)]
 
 
 class Paper:
@@ -260,8 +337,14 @@ class Paper:
 
 
 def waiting_key() -> bytes:
-    """What was pressed while the checks ran."""
-    return os.read(0, 64) if select.select([0], [], [], 0)[0] else b""
+    """What was pressed while the checks ran or a page was drawn."""
+    typed = b""
+    while len(typed) < 4096 and select.select([0], [], [], 0)[0]:
+        part = os.read(0, 64)
+        if not part:
+            break  # the console was taken away
+        typed += part
+    return typed
 
 
 def main() -> int:
@@ -274,14 +357,24 @@ def main() -> int:
     def go(console: int) -> None:
         fcntl.ioctl(0, screen_program.VT_ACTIVATE, console)
 
-    menu = Help(look=lambda f, step: look(f, wall, step), show=paper.show, go=go, pressed=waiting_key)
+    menu = Help(  # none of its questions may hold the page up
+        look=lambda f, step: look(f, wall, step),
+        show=paper.show,
+        go=go,
+        pressed=waiting_key,
+        busy=lambda: checks.within(2 * checks.ASK_SECS, checks.busy, ""),
+        opens=lambda port: checks.within(checks.PAGE_SECS + 1, lambda: checks.page_opens(port), False),
+        start=lambda f: checks.within(60, lambda: start_again(f)),
+        reboot=lambda: checks.within(25, restart_machine, False),
+        first_screen=lambda: checks.within(checks.ASK_SECS, first_screen_there, False),
+    )
     with open(screen_program.IN_FRONT, "rb", buffering=0) as active:
         active.read()
         ready = select.poll()
         ready.register(0, select.POLLIN)
         ready.register(active, select.POLLPRI | select.POLLERR)
         while not menu.ended:
-            events = ready.poll(menu.wait() * 1000)
+            events = ready.poll(menu.wait() * 1000 + 1)
             for fd, event in events:
                 if fd == active.fileno():
                     active.seek(0)
@@ -289,11 +382,10 @@ def main() -> int:
                     time.sleep(0.2)
                     menu.show()
                 elif event & select.POLLIN:
-                    for key in keys(os.read(0, 64)):
-                        menu.key(key)
+                    menu.typed(os.read(0, 64))
                 else:
                     return 0  # the console was taken away
-            if not events:
+            if not menu.ended:
                 menu.tick()
     if screen_program.in_front() == CONSOLE:
         go(FIRST)

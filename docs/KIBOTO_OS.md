@@ -411,7 +411,8 @@ works when Kiboto does not run, and it asks for no password.
 - **1, The page does not open**, looks at four things: whether Kiboto and its root service run, whether the system
   disk has room and can be written, whether a cable is in and the router answers, and whether the
   firewall lets your own network in. Looking changes nothing. Then it says what is wrong and what you can
-  do. When it is Kiboto itself, Enter starts it again; files, apps and virtual machines are left alone.
+  do. When it is Kiboto itself, Enter starts it again: files, apps and virtual machines are left alone, a copy,
+  backup or restore that runs at that moment is cut short.
 - **2, Restart the machine**, closes virtual machines and apps and starts everything again. While Kiboto
   answers, it points to R on the first screen, where Kiboto also waits for a copy or a backup.
 
@@ -426,7 +427,9 @@ opens only from a key at the machine: it listens on no port or socket. Of root's
 files, and a separate process, which only lists the firewall's rules, the one that needs. If the version of
 Kiboto in use cannot even start it, the version before is tried, and after that a page of text says what you can
 do. It comes and goes with the machine's own screen; going back to a version without it, or uninstalling
-Kiboto, gives the sixth console its login prompt back.
+Kiboto, gives the sixth console its login prompt back. To do without it,
+run `ln -sf /dev/null /etc/systemd/system/autovt@tty6.service` and `systemctl daemon-reload` as root: updates
+leave it so, and the sixth console then stays empty.
 
 ## When a disk fills up
 
