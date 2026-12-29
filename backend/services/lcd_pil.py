@@ -1273,6 +1273,42 @@ def _note_parts(state: Any, stats: dict, page: int) -> int:
 VALUES_IDLE_S = 10.0
 
 
+# Compare the readings used by the screen and keep power changes immediate. The app inventory,
+# the event history and the detailed fan controls can be large and change on every sample, even on an idle box.
+_SCREEN_FIELDS = (
+    "name",
+    "status",
+    "ip",
+    "storage",
+    "cpu",
+    "mem",
+    "fans",
+    "copy_state",
+    "media_slots",
+    "uptime",
+    "disks",
+    "drive_bays",
+    "layout",
+    "unraid",
+    "lcd",
+    "ups",
+    "client_preferences",
+)
+
+
+def _screen_values(stats: dict) -> dict:
+    """Values to compare, without the dashboard's formatted speeds or per-interface counters.
+
+    The screen uses the two numeric rates and the number of interfaces. The same rate as text
+    ("1 KB/s", "2 KB/s", ...) would turn every idle sample into an immediate change of words.
+    """
+    values = {k: stats[k] for k in _SCREEN_FIELDS if k in stats}
+    net = stats.get("net") or {}
+    values["net"] = (net.get("rx_bytes_sec"), net.get("tx_bytes_sec"))
+    values["interfaces"] = str(len(net.get("interfaces") or {}))
+    return values
+
+
 def _without_numbers(v: Any) -> Any:
     """The readings with every number blanked: what is left changes when the screen says something else."""
     if isinstance(v, dict):
@@ -1320,8 +1356,9 @@ def run_loop(fb: Any, max_wait_s: float, screen_off, state, clock=time.monotonic
         part = _note_parts(state, stats, page)
         # the same values on the same page in the same minute draw the same frame: skip the render
         # (PERF-16); the minute is part of it for the clock
-        at_once = _at_once_key(stats, page, part)
-        key = (at_once, repr(sorted(stats.items(), key=lambda kv: str(kv[0]))))
+        values = _screen_values(stats)
+        at_once = _at_once_key(values, page, part)
+        key = (at_once, repr(values))
         now = clock()
         if key != prev_key and (
             at_once != prev_at_once or collector_pace.busy(stats) or now - drawn_at >= VALUES_IDLE_S
