@@ -91,7 +91,8 @@ TELLS = frozenset(
         "why",
     ]
 )
-_DEGREES = re.compile(r"\d+(?:[.,]\d+)?\s?°\s?[CF]")
+# of bounded length: a text of a hundred thousand digits is read once, not once from each of its digits
+_DEGREES = re.compile(r"(?<!\d)\d{1,4}(?:[.,]\d{1,3})?\s?°\s?[CF]")
 
 
 def kind_of(details: Any) -> str:

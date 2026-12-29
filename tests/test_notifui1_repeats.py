@@ -3,6 +3,8 @@ was hot for a minute, while fans, switch-off and light bar act as before; every 
 about (`group`), so the bell makes one card of those about the same thing and never one of two; a card
 marked read is read on every device of that person."""
 
+import time
+
 import pytest
 
 from backend import event_groups, event_store, state
@@ -307,3 +309,11 @@ def test_my_own_news_say_what_they_are_about():
     assert group(text, "me-1", "calendar_invite") != group(text, "me-2", "calendar_invite")  # answered one by one
     assert my_news.read_marks("nobody-here") == {"events_seen": 0.0, "events_read": {}}
     assert notif_prefs.user_of("nobody-here") is None
+
+
+def test_a_text_of_very_many_digits_is_grouped_without_delay():
+    started = time.process_time()
+    event_groups.group_of({"level": "info", "title": "0" * 200_000, "message": "7" * 200_000})
+    assert time.process_time() - started < 2  # the square of its length would be minutes
+    hot, hotter = ({"level": "warning", "title": "Drive sdb", "message": f"It is at {t} °C"} for t in ("47", "51.5"))
+    assert event_groups.group_of(hot) == event_groups.group_of(hotter)
