@@ -234,7 +234,7 @@ def pool_mark(kind: str) -> bool:
 def _windows(parts: set[str], marks: set[str], active: set[str]) -> bool:
     """Whether a Windows is on these partitions. Its reserved partition and BitLocker are also on disks that
     only hold somebody's files, so they say it only beside a partition to start from. An old one, started by
-    BIOS, is an active partition with NTFS ("active": the marks in such ones). The same rule as the second
+    BIOS, is an active partition with NTFS on a DOS table ("active": the marks in such ones). The same rule as the second
     system disk's page has."""
     return bool(parts & RESCUE) or "ntfs" in active or (ESP in parts and (RESERVED in parts or "BitLocker" in marks))
 
@@ -270,7 +270,7 @@ def _on(disk: Disk, run: Run) -> list[Any]:
                 return seen
             seen.append(inside)
             of_parts.add(of)
-            if part.get("bootable"):
+            if read[0] == "dos" and part.get("bootable") is True:
                 active |= {m["type"] for m in inside}
             kinds += [(m["type"], m) for m in inside if m["type"] not in TABLES]
             start, size = int(part.get("start", 0)) * sector, int(part.get("size", 0)) * sector

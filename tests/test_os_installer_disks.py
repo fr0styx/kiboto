@@ -29,7 +29,7 @@ class Machine:
         (self.dev / "disk/by-id").mkdir(parents=True)
         monkeypatch.setattr(disks, "SYS", str(self.sys))
         monkeypatch.setattr(disks, "DEV", str(self.dev))
-        self.marks, self.tables, self.says = {}, {}, {}
+        self.marks, self.tables, self.says, self.kinds = {}, {}, {}, {}
 
     def disk(
         self,
@@ -71,7 +71,9 @@ class Machine:
         if cmd[0] == "blkid":
             own = [m for m in marks if m[0] not in disks.TABLES]
             return (0, f"TYPE={own[0][0]}\nLABEL={own[0][1]}\n") if own else (2, "")
-        return 0, json.dumps({"partitiontable": {"label": "gpt", "partitions": self.tables.get(dev, [])}})
+        return 0, json.dumps(
+            {"partitiontable": {"label": self.kinds.get(dev, "gpt"), "partitions": self.tables.get(dev, [])}}
+        )
 
     def part(self, dev, n, kind="0FC63DAF-8483-4772-8E79-3D69D8477DE4", marks=(), size=8192, start=40, **more):
         node = f"{dev}{n}"
@@ -146,6 +148,8 @@ def test_a_spinning_or_used_disk_is_never_the_best_choice(machine):
         ("windows", "", [("ntfs", "7", ""), ("ntfs", "27", "")]),
         ("windows", "Old PC", [("ntfs", "7", "Old PC", True)]),
         ("files", "Films", [("exfat", "7", "Films", True)]),
+        ("files", "Films", [("ntfs", DATA, "Films", True)]),  # GPT has no active partition
+        ("files", "Films", [("ntfs", "7", "Films", "?")]),
         ("files", "STICK", [("vfat", "c", "STICK", True)]),
         ("windows", "", [("ntfs", RESCUE, "")]),
         ("windows", "", [("", RESCUE, "")]),
@@ -158,7 +162,10 @@ def test_photos_are_never_called_windows_and_always_count_as_something(machine, 
     """The same table as the second system disk's page (test_sysdisk1_pick.py), so both say the same."""
     dev = machine.disk("sda")
     for n, (fs, kind, label, *active) in enumerate(parts, 1):
-        machine.part(dev, n, marks=[(fs, label)] if fs else [], kind=kind, **({"bootable": True} if active else {}))
+        machine.part(
+            dev, n, marks=[(fs, label)] if fs else [], kind=kind, **({"bootable": active[0]} if active else {})
+        )
+        machine.kinds[dev] = "gpt" if "-" in kind else "dos"
     d = machine.look()["sda"]
     assert (d.why, d.has, d.label, d.best) == ("", has, name, has == "empty")
 
