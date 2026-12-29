@@ -48,6 +48,7 @@ def chip(key_box, tmp_path, monkeypatch):  # noqa: F811
     ran, results = [], []
     monkeypatch.setattr(self_updater, "write_update_result", lambda d, r, why="", **k: results.append((r, why)))
     monkeypatch.setattr(nu, "_room_for_an_update", lambda *_a: None)
+    monkeypatch.setattr(nu, "_older_all_the_same", lambda rel: True)  # the typed yes: test_backname2_console
     monkeypatch.setattr(nu, "_keep_a_copy", lambda *_a: None)
     monkeypatch.setattr(door, "wait_open", lambda timeout: True)
 

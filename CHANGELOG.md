@@ -170,6 +170,8 @@ Kiboto OS: a version that was cut off while it was being unpacked is not offered
 
 Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
 
+A damaged choice for the next start (after a power cut) no longer keeps every older copy of the system on the disk.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
@@ -219,6 +221,10 @@ Security hardening from code review.
 Kiboto OS: security hardening from code review in how the root service writes files into Kiboto's data folder.
 
 Security hardening from code review: going back to an earlier version goes only to the version that was checked.
+
+Security hardening from code review: "kiboto revert" goes only to the version it names, and asks for a typed yes before one with known security faults.
+
+Security hardening from code review: today's passwords are always carried into a copy of the system that becomes the main one.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere

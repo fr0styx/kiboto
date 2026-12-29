@@ -479,13 +479,14 @@ def test_going_back_is_handed_to_a_helper(finished, tmp_path, monkeypatch):
             "20261122-171952-before-update", finished["data"], 8082, finished["prefix"], lambda c, timeout=60: (0, "")
         )
     nu._let_go(nu._take_over(finished["prefix"]))
+    monkeypatch.setattr(nu.time, "sleep", lambda s: None)
     with pytest.raises(nu.UpdateFailed, match="could not be handed over"):
         nu.start_back(
             "20261122-171952-before-update",
             finished["data"],
             8082,
             finished["prefix"],
-            lambda cmd, timeout=60: (1, "no"),
+            lambda cmd, timeout=60: (0, "not-found") if cmd[0] == "systemctl" else (1, "no"),
         )
 
 
@@ -1132,8 +1133,9 @@ def test_the_console_goes_back_to_the_version_before_the_last_update(monkeypatch
     (prefix / "current").symlink_to(prefix / "releases" / "2.1.2-def")
     started = []
     monkeypatch.setattr(
-        native_update, "_start_back_here", lambda sid, data, port, prefix, run: started.append((sid, port))
+        native_update, "_begin_back", lambda snap, data, port, prefix, run: started.append((snap["id"], port))
     )
+    monkeypatch.setattr(native_update, "_older_all_the_same", lambda rel: True)
     snaps = [
         {"id": "s4", "kind": "update", "from_release": "2.1.2-def"},  # the running one: skipped
         {"id": "s3", "kind": "manual"},
@@ -1147,7 +1149,7 @@ def test_the_console_goes_back_to_the_version_before_the_last_update(monkeypatch
     def refused(*a):
         raise native_update.UpdateFailed("that earlier version is not available")
 
-    monkeypatch.setattr(native_update, "_start_back_here", refused)
+    monkeypatch.setattr(native_update, "_begin_back", refused)
     assert native_update.back_latest(str(tmp_path), prefix=str(prefix)) == 1
     monkeypatch.setattr(data_snapshot, "list_snapshots", lambda d: [])
     assert native_update.back_latest(str(tmp_path), prefix=str(prefix)) == 1
