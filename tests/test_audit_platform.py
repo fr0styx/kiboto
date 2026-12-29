@@ -71,7 +71,7 @@ def test_calendar_feeds_and_their_urls_stay_with_their_owner(client, calendar_fi
     assert client.get("/api/calendar/feeds", headers=alice).json()["feeds"][0]["name"] == "Work"
 
 
-def test_notes_saved_before_owners_stay_with_administrators(client, auth_headers, calendar_file):
+def test_notes_saved_before_owners_stay_with_administrators(first_admin_db, client, auth_headers, calendar_file):
     import json
 
     calendar_file.write_text(

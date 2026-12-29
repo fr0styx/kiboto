@@ -373,7 +373,7 @@ def test_deleted_items_go_after_thirty_days(client):
 # --- the old Calendar's items move over once -----------------------------------------------------
 
 
-def test_old_items_move_once_into_my_calendar(client, auth_headers):
+def test_old_items_move_once_into_my_calendar(first_admin_db, client, auth_headers):
     owner, h = _person(client)
     old = [
         {

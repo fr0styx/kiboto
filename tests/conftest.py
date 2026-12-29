@@ -1432,6 +1432,16 @@ def webdav_on(monkeypatch):
 
 
 @pytest.fixture
+def first_admin_db(tmp_path, monkeypatch):
+    """The signed-in admin must be the first administrator, even after tests with an earlier clock."""
+    from backend import config, users_db
+
+    path = str(tmp_path / "first-admin.db")
+    users_db.init_users_db(path)
+    monkeypatch.setattr(config, "USERS_DB_PATH", path)
+
+
+@pytest.fixture
 def client():
     """FastAPI TestClient (lifespan not started: no hardware threads)."""
     from fastapi.testclient import TestClient
