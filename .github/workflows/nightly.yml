@@ -21,7 +21,8 @@ jobs:
     name: Unit suite in random order
     if: github.repository == 'fr0styx/kiboto'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Setup and the full shuffled suite can take about 34 minutes on a hosted runner.
+    timeout-minutes: 50
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
