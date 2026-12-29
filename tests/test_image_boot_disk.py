@@ -17,6 +17,8 @@ db_set() { printf '%s' "$2" > "$STATE/answer"; echo "SET $1"; }
 db_fset() { echo "$3" > "$STATE/$2"; echo "FSET $1"; }
 """
 
+OPEN, DEFAULT, EARLIER = ("", "false"), ("default", "true"), ("/dev/sdb", "true")  # an answer, and if it was "seen"
+
 
 @pytest.fixture
 def machine(tmp_path):
@@ -135,33 +137,30 @@ def test_a_second_try_after_the_disk_was_set_up_anew(machine):
     assert machine.run("/dev/sda1 /target")[0] == "/dev/sda"
 
 
-@pytest.mark.parametrize("before", [("", "false"), ("default", "true"), ("/dev/sdb", "true")])
-@pytest.mark.parametrize("broken", ["no debconf", "answer", "seen", "run"])
+@pytest.mark.parametrize(
+    ("before", "broken"),
+    [(OPEN, "no debconf"), (OPEN, "answer"), (OPEN, "seen"), (OPEN, "run"), (DEFAULT, "answer"), (DEFAULT, "seen"), (DEFAULT, "run"),
+     (EARLIER, "answer"), (EARLIER, "seen")],
+)  # fmt: skip
 def test_a_step_that_fails_ends_in_a_question_never_on_the_first_disk(machine, before, broken):
     """Debian's step takes an answer without a question only when it is marked as seen."""
     machine.disk("sda", "sda1")
     machine.disk("sdb", "sdb1")
-    if before[0].startswith("/dev"):  # an earlier try's
+    if before == EARLIER:  # this step's own, from an earlier try
         machine.run("/dev/sdb1 /target")
     machine.answer(*before)
     conf = machine.tmp / "confmodule"
     if broken == "no debconf":
-        if before[1] == "true":
-            return  # nothing can be changed then, and Kiboto's own answers are not such ones
         conf.unlink()
     elif broken == "answer":
         conf.write_text(CONFMODULE + "db_set() { return 1; }\n")
     elif broken == "seen":
         conf.write_text(CONFMODULE + 'db_fset() { [ "$3" = false ] || return 1; echo "$3" > "$STATE/$2"; }\n')
-    else:
-        (machine.root / "run").parent.mkdir(exist_ok=True)
-        if (machine.root / "run").exists():
-            (machine.root / "run/kiboto-boot-disk").chmod(0o400)
-            (machine.root / "run").chmod(0o500)
-        else:
-            (machine.root / "run").write_text("no folder")
-    answer, seen, _ = machine.run("/dev/sdb1 /target", fails=os.geteuid() != 0 or broken != "run")
-    assert seen == "false" or answer == "/dev/sdb"
+    else:  # nothing can be written there, for root either: the installer's step runs as root
+        machine.root.mkdir()
+        (machine.root / "run").write_text("no folder")
+    _, seen, _ = machine.run("/dev/sdb1 /target", fails=True)
+    assert seen == "false"
 
 
 def test_uefi_and_somebodys_own_answer_stay_as_they_are(machine):
