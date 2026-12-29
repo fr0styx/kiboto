@@ -393,8 +393,11 @@ where root acts (December 2026):
   administrator who typed the password checked by root's own copy (`second-steps.json`), which a
   recovery code is taken out of; then it runs `kiboto reset-admin`. Which administrators there are
   is root's copy to say; the accounts, which the web process can write, only ever take somebody off
-  the list. It alone remembers whose password was right, for one minute (and one more after the
-  code), and for one reset. Nobody takes away their own second step (`may_clear`). The child
+  the list. The choice is an account's id: `kiboto reset-admin` is given it beside the name (`--id`,
+  not for people), changes nothing where the accounts have another name for it or no administrator,
+  and root's copy takes the new password for that id alone, and only if it has it already. It alone
+  remembers whose password was right, for one minute (and one more after the code), and for one
+  reset. Nobody takes away their own second step (`may_clear`). The child
   (`backend/services/help_guard.py`) lists Kiboto's firewall table (the kernel shows rules to nobody
   without it), and checks a password and makes the change in one request, so the parent cannot ask
   for the change without one. The two talk over a socket pair with no name. Tries are written down

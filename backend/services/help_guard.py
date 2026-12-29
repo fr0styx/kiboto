@@ -30,6 +30,7 @@ from collections.abc import Callable
 from typing import Any, NamedTuple
 
 from backend.hardware.net import automatic
+from backend.reset_admin import NOT_THAT_ONE
 from backend.services import help_checks as checks
 from backend.services import help_reset
 
@@ -41,7 +42,9 @@ AUDIT = f"{checks.DATA}/door-audit.log"
 TRIES, WAIT_SECS = 5, 900.0
 MOST_ADMINS = 8
 ALLOWED_SECS = 60.0
-RESET = "/usr/local/sbin/kiboto"  # packaging/kiboto-cli.sh
+RELEASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+# the `kiboto` command as this release has it: an update does not renew the one in /usr/local/sbin
+RESET = ("/bin/sh", f"{RELEASE}/packaging/kiboto-cli.sh", "reset-admin")
 LONGEST = 1024
 RIGHTS = checks.CAP_DAC_READ_SEARCH | checks.CAP_NET_ADMIN
 
@@ -211,9 +214,9 @@ def may_clear(by: Who, who: Who) -> bool:
 def _outside(cmd: list[str], given: bytes, limit: float) -> tuple[int, str, str]:
     """Runs it as root outside this unit's limits, as typed at the console: this unit does not see the accounts. What
     goes in and comes out goes through a pipe, not through the journal."""
-    release = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
     unit = ["systemd-run", "--quiet", "--collect", "--pipe", "--wait", "--description", "Kiboto: asked at the machine"]
-    return _run([*unit, f"--working-directory={release}", f"--setenv=DATA_DIR={checks.DATA}", *cmd], given, limit)
+    unit.append("--expand-environment=no")  # a name with ${...} in it stays as it is
+    return _run([*unit, f"--working-directory={RELEASE}", f"--setenv=DATA_DIR={checks.DATA}", *cmd], given, limit)
 
 
 def ask_accounts(request: dict[str, Any]) -> Any:
@@ -230,13 +233,14 @@ class Made(NamedTuple):
     whole: bool  # root's own copy has it too, and lost the second step if that was asked for
 
 
-def one_time_password(name: str, lost: bool) -> Made | None:
-    """`kiboto reset-admin` for this administrator. None when it did not say one: it may have stopped halfway."""
-    cmd = [RESET, "reset-admin", f"--user={name}", *(["--clear-2fa"] if lost else [])]
+def one_time_password(who: Who, lost: bool) -> Made | str:
+    """`kiboto reset-admin` for this administrator: this account, not whichever has the name now in the accounts the
+    web process can write. "failed" when nothing was changed, "unknown" when it may have stopped halfway."""
+    cmd = [*RESET, f"--id={who.id}", f"--user={who.name}", *(["--clear-2fa"] if lost else [])]
     code, out, wrong = _outside(cmd, b"", 150)
     found = re.search(r"^The password of .+ is now: (\S+)$", out, re.M)
     if not found:
-        return None
+        return "failed" if code in (2, NOT_THAT_ONE) else "unknown"  # 2: a version that does not know --id
     return Made(found.group(1), code == 0 and not re.search(r"^The root service", wrong, re.M))
 
 
@@ -258,7 +262,7 @@ class Guard:
         now: Callable[[], float] = time.time,
         write: Callable[[str, str, str], None] = record,
         accounts: Callable[[dict[str, Any]], Any] = ask_accounts,
-        make: Callable[[str, bool], Made | None] = one_time_password,
+        make: Callable[[Who, bool], Made | str] = one_time_password,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.whose, self.network, self.now, self.write = whose, network or Network(), now, write
@@ -399,9 +403,15 @@ class Guard:
             return {"why": "own"}
         what = f"one-time password for {who.name}{', second sign-in step taken away' if lost else ''}"
         self.write("reset", at.by.name, f"begun: {what}")
-        made = self.make(who.name, lost)
-        self.write("reset", at.by.name, f"{'done' if made else 'failed'}: {what}")
-        return {"password": made.password, "whole": made.whole} if made else {"why": "unknown"}
+        try:
+            made = self.make(who, lost)
+        except (OSError, subprocess.SubprocessError):  # no answer in time: it may still come to its end
+            made = "unknown"
+        if isinstance(made, str):
+            self.write("reset", at.by.name, f"{'refused' if made == 'failed' else 'no answer'}: {what}")
+            return {"why": made}
+        self.write("reset", at.by.name, f"done: {what}")
+        return {"password": made.password, "whole": made.whole}
 
 
 class Line:

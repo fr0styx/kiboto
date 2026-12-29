@@ -1,15 +1,20 @@
 """Help and repair on the machine's own screen: a one-time password for an administrator who forgot theirs."""
 
 import inspect
+import io
 import json
+import os
+import shutil
 import subprocess
 
 import pytest
 
-from backend import reset_admin, runtime, totp, users_db
+from backend import config, reset_admin, runtime, totp, users_db
 from backend.machine_screen import here
+from backend.passwords import hash_password
 from backend.services import admin_second_steps as second_steps
-from backend.services import as_data_owner, help_reset
+from backend.services import admin_verifiers as av
+from backend.services import as_data_owner, console_reset, help_reset
 from backend.services import help_guard as guard
 from backend.services import help_program as main
 from tests.test_help_password import RIGHT, WRONG, Desk, Made, places  # noqa: F401 (the fixture)
@@ -27,7 +32,7 @@ class Half(guard.Guard):
     """With a clock of its own, and everything outside it played by the test."""
 
     def __init__(self, by):
-        self.by, self.steps, self.at, self.uptime, self.gives = by, STEPS, 5000.0, 100.0, True
+        self.by, self.steps, self.at, self.uptime, self.gives = by, STEPS, 5000.0, 100.0, guard.Made(ONE_TIME, True)
         self.wrote, self.asked, self.did = [], [], []
         super().__init__(
             lambda p: self.by if p == RIGHT else None,
@@ -43,9 +48,11 @@ class Half(guard.Guard):
         self.asked.append(request["do"])
         return self.steps if request["do"] == "steps" else request["code"] == CODE
 
-    def make_it(self, name, lost):
-        self.did.append((name, lost))
-        return guard.Made(ONE_TIME, True) if self.gives else None
+    def make_it(self, who, lost):
+        self.did.append((who.name, lost))
+        if isinstance(self.gives, Exception):
+            raise self.gives
+        return self.gives
 
     def forgot_(self, password=RIGHT):
         return self.answer({"do": "forgot", "password": password})
@@ -198,9 +205,9 @@ def test_no_more_than_eight(half, places):  # noqa: F811
 
 def test_a_reset_that_does_not_work(half):
     one = half()
-    one.gives = False
+    one.gives = "unknown"
     one.forgot_()
-    assert one.reset_() == {"why": "unknown"} and one.wrote[-1][2] == "failed: one-time password for kim"
+    assert one.reset_() == {"why": "unknown"} and one.wrote[-1][2] == "no answer: one-time password for kim"
 
 
 def test_a_code_that_cannot_be_checked_is_not_a_right_one(half):
@@ -223,15 +230,20 @@ SAID = f"The password of kim is now: {ONE_TIME}\nSign in with it; Kiboto then as
         (0, SAID, "The root service's copy of the password was not updated: allowing apps ...\n", (ONE_TIME, False)),
         (0, SAID, "The root service's own copy still has the account's authenticator (...).\n", (ONE_TIME, False)),
         (1, SAID, "", (ONE_TIME, False)),
-        (1, "", "kim is not an administrator here.\n", None),
+        (reset_admin.NOT_THAT_ONE, "", "That account is not ...\n", "failed"),
+        (2, "", "kiboto reset-admin: error: unrecognized arguments: --id=u2\n", "failed"),
+        (1, "", "", "unknown"),
     ],
 )
 def test_the_typed_command_does_it(monkeypatch, code, out, wrong, made):
     ran = []
     monkeypatch.setattr(guard, "_outside", lambda *a: ran.append(a) or (code, out, wrong))
-    assert guard.one_time_password("kim", True) == made
-    guard.one_time_password("kim", False)
-    assert [a[0][1:] for a in ran] == [["reset-admin", "--user=kim", "--clear-2fa"], ["reset-admin", "--user=kim"]]
+    kim = guard.Who("u2", "kim")
+    assert guard.one_time_password(kim, True) == made
+    guard.one_time_password(kim, False)
+    asks = [*guard.RESET, "--id=u2", "--user=kim"]
+    assert [a[0] for a in ran] == [[*asks, "--clear-2fa"], asks]
+    assert guard.RESET[1] == f"{guard.RELEASE}/packaging/kiboto-cli.sh" and os.path.exists(guard.RESET[1])
 
 
 def test_the_words_of_the_typed_command():
@@ -257,6 +269,7 @@ def test_nothing_secret_in_a_command_line_or_the_journal(monkeypatch):
     cmd, more = ran[0]
     assert CODE not in " ".join(cmd) and CODE.encode() in more["input"] and more["capture_output"]
     assert cmd[0] == "systemd-run" and {"--pipe", "--wait", "--collect", "--quiet"} <= set(cmd)
+    assert "--expand-environment=no" in cmd  # else systemd puts its own words in for ${...} in a name
     assert cmd[-2:] == ["-m", "backend.services.help_reset"]
 
 
@@ -555,3 +568,160 @@ def test_the_page_names_kiboto_also_when_its_name_on_the_network_is_another_ones
 
     said = str(pages.made(main.checks.Facts(), 0.0, "alex", "x", "", True))
     assert "Open Kiboto’s page and sign in with it." in said and ":8082" not in said
+
+
+# --- the names in the accounts, which the web process can write ----------------------------------
+@pytest.fixture
+def chain(accounts, tmp_path, places, monkeypatch):  # noqa: F811
+    """The whole way from the choice to root's own copy, as packaging/kiboto-cli.sh goes it."""
+    ids = accounts
+    monkeypatch.setattr(av, "PATH", str(tmp_path / "copy.json"))
+    monkeypatch.setattr(guard, "VERIFIERS", str(tmp_path / "copy.json"))
+
+    def in_database():
+        with users_db.users_db_session() as conn:
+            found = conn.execute("SELECT id, username, role_id, status, password_hash FROM users").fetchall()
+        return {i: {"username": n, "hash": h} for i, n, r, s, h in found if r == "superadmin" and s == "active"}
+
+    monkeypatch.setattr(av, "_from_database", in_database)
+    people = {
+        ids[n]: {"username": f"hf-{n}", "hash": hash_password("Sesame-open-4711"), "at": 1} for n in ("alex", "kim")
+    }
+    av._save({"admins": people, "first_done": True})
+
+    def outside(cmd, _given, _limit):
+        args, note, password = cmd[len(guard.RESET) :], tmp_path / "note", console_reset.new_password()
+        note.write_text("")
+        out, err = io.StringIO(), io.StringIO()
+        monkeypatch.setattr("sys.stdin", io.StringIO(password + "\n"))
+        code = reset_admin.run(
+            ["--note-for-root", str(note), "--password-stdin", *args], out, err, os.stat(config.DATA_DIR).st_uid
+        )
+        if code == 0:
+            more = [a for a in args if a.startswith("--id=") or a == "--clear-2fa"]
+            monkeypatch.setattr("sys.stdin", io.StringIO(password + "\n"))
+            code = console_reset.main(["sync", str(note), *more])
+        return code, out.getvalue(), err.getvalue()
+
+    monkeypatch.setattr(guard, "_outside", outside)
+
+    def half(by):
+        wrote = []
+        about = lambda asked: json.loads(json.dumps(help_reset.answer(asked)))  # noqa: E731
+        one = guard.Guard(lambda _p: by, Made(), lambda: 5000.0, lambda *a: wrote.append(a), about, clock=lambda: 1.0)
+        one.wrote = wrote
+        return one
+
+    return ids, half
+
+
+def named(ids, **names):
+    """The web process gives accounts of its choice these names, and the role of an administrator."""
+    with users_db.users_db_session() as conn:
+        for one in names:
+            conn.execute("UPDATE users SET username = ? WHERE id = ?", (f"away-{one}", ids[one]))
+        for one, name in names.items():
+            conn.execute("UPDATE users SET username = ?, role_id = 'superadmin' WHERE id = ?", (name, ids[one]))
+
+
+def everything():
+    with users_db.users_db_session() as conn:
+        rows = [tuple(r) for r in conn.execute("SELECT * FROM users ORDER BY id").fetchall()]
+    return rows, av._load(), second_steps._load()
+
+
+def test_the_chosen_account_gets_it(chain):
+    ids, half = chain
+    one = half(ROOT)
+    one.forgot(RIGHT)
+    said = one.reset(ids["kim"], False)
+    assert said["whole"] and av.verify_here(ids["kim"], said["password"])
+    assert users_db.verify_password(said["password"], users_db.get_user_by_id(ids["kim"])["password_hash"])
+
+
+def test_another_account_with_that_name_gets_nothing(chain):
+    """It got the password, and root's own copy took it in as an administrator."""
+    ids, half = chain
+    named(ids, kim="hf-kim2", lou="hf-kim")
+    before, one = everything(), half(ROOT)
+    one.forgot(RIGHT)
+    assert one.reset(ids["kim"], True) == {"why": "failed"} and everything() == before
+    assert ids["lou"] not in av.listed_here() and one.wrote[-1][2].startswith("refused: ")
+
+
+def test_two_names_changed_round_take_away_no_own_second_step(chain):
+    ids, half = chain
+    with_code(ids["kim"])
+    named(ids, kim="hf-alex", alex="hf-kim")
+    before, one = everything(), half(guard.Who(ids["kim"], "hf-kim"))
+    assert one.forgot(RIGHT) == {"why": "code"}
+    one.allowed = one.allowed._replace(code=False)  # the right code was typed
+    assert one.reset(ids["alex"], True) == {"why": "failed"} and everything() == before
+    assert ids["kim"] in second_steps.listed_here()
+
+
+def test_roots_side_takes_that_account_or_none(chain, tmp_path, monkeypatch):
+    """The note is written by the accounts' owner."""
+    ids, _half = chain
+    named(ids, lou="hf-lou")
+    note, password = tmp_path / "note", "Sesame-open-4711"  # what each of them has in the accounts
+
+    def sync(who, *more):
+        note.write_text(ids[who])
+        monkeypatch.setattr("sys.stdin", io.StringIO(password + "\n"))
+        return console_reset.main(["sync", str(note), *more])
+
+    before = av._load()
+    assert sync("lou", f"--id={ids['kim']}", "--clear-2fa") == sync("alex", f"--id={ids['kim']}") == 1
+    assert sync("lou", f"--id={ids['lou']}") == 1 and av._load() == before  # one the copy never had
+    assert sync("kim", "--id=") == 2 and sync("kim", "--clear-2fa", "x") == 2 and av._load() == before
+    assert sync("kim", f"--id={ids['kim']}") == 0 and av._load() != before
+    assert sync("lou") == 0 and ids["lou"] in av.listed_here()  # typed by a person, as before
+
+
+@pytest.mark.skipif(not shutil.which("sh"), reason="no shell")
+def test_the_command_hands_the_id_to_roots_side(tmp_path):
+    """packaging/kiboto-cli.sh itself, with everything it calls played."""
+    log, fakes, code = tmp_path / "log", tmp_path / "fakes", tmp_path / "current"
+    fakes.mkdir()
+    (code / "venv/bin").mkdir(parents=True)
+    note = 'echo u2 > "$(echo "$*" | sed \'s/.*--note-for-root \\([^ ]*\\).*/\\1/\')"'
+    for path, does in (
+        (fakes / "id", "echo 0"),
+        (fakes / "stat", "echo kiboto"),
+        (fakes / "chown", ":"),
+        (fakes / "runuser", 'shift 3; exec "$@"'),
+        (
+            code / "venv/bin/python",
+            f'echo "$*" >> {log}\ncase "$*" in *new-password*) echo pw ;; *backend.reset_admin*) {note} ;; esac',
+        ),
+    ):
+        path.write_text(f"#!/bin/sh\n{does}\n")
+        path.chmod(0o755)
+    with open("packaging/kiboto-cli.sh", encoding="utf-8") as f:
+        script = (
+            f.read().replace("DATA=/var/lib/kiboto\n", f"DATA={tmp_path}\n").replace("/opt/kiboto/current", str(code))
+        )
+    (tmp_path / "cli.sh").write_text(script)
+
+    def ran(*args):
+        log.write_text("")
+        env = {**os.environ, "PATH": f"{fakes}:{os.environ['PATH']}"}
+        code = subprocess.run(
+            ["sh", str(tmp_path / "cli.sh"), "reset-admin", *args], env=env, capture_output=True
+        ).returncode
+        return code, [line.split(" ")[3:] for line in log.read_text().splitlines() if "console_reset sync" in line]
+
+    code_, synced = ran("--id=u2", "--user=${HOME} kim", "--clear-2fa")
+    assert code_ == 0 and [s[1:] for s in synced] == [["--id=u2", "--clear-2fa"]]
+    assert "--id=u2 --user=${HOME} kim --clear-2fa" in log.read_text()
+    assert ran("--user", "kim")[1][0][1:] == [] and ran("--id", "u2") == (2, []) and ran("--id=") == (2, [])
+
+
+@pytest.mark.parametrize("stops", [subprocess.TimeoutExpired("x", 150), FileNotFoundError()])
+def test_the_log_has_an_end_when_no_answer_comes(half, stops):
+    one = half()
+    one.forgot_()
+    one.gives = stops
+    assert one.reset_() == {"why": "unknown"}
+    assert [line[2].split(":")[0] for line in one.wrote[-2:]] == ["begun", "no answer"]
