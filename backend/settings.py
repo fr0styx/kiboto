@@ -226,6 +226,12 @@ class Settings:
     webdav_port: int = _s(
         "WEBDAV_PORT", 8084, "Port of the built-in WebDAV server.", lo=1, hi=65535, group="File services"
     )
+    webdav_bind_address: str = _s(
+        "WEBDAV_BIND_ADDRESS",
+        "0.0.0.0",
+        "IPv4 address for direct WebDAV when enabled. Use 127.0.0.1 for local access. Invalid addresses prevent startup.",
+        group="File services",
+    )
     # Updates and image
     update_channel: str = _s(
         "UPDATE_CHANNEL",

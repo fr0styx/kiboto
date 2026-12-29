@@ -89,6 +89,7 @@ class TestWebdavAndRemotes(unittest.TestCase):
         mock_proc.pid = 99999
         mock_popen.return_value = mock_proc
 
+        self.webdav_engine.save_config({"enabled": True})
         res = self.webdav_engine.start()
         self.assertTrue(res["running"])
         self.assertEqual(res["pid"], 99999)

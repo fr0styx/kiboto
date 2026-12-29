@@ -4,6 +4,7 @@ Runs rclone's WebDAV server on a loopback port; clients reach it through Kiboto,
 WebDAV port (8084) and on the web app's /webdav path, so IP blocks apply there (SEC-34).
 """
 
+import ipaddress
 import json
 import logging
 import os
@@ -77,6 +78,14 @@ def _serves_files() -> bool:
         return bool(plat.get_capabilities().can_manage_shares)
     except (OSError, RuntimeError, ValueError):
         return False
+
+
+def _listen_address() -> str:
+    """Only the administrator's IPv4 listener address. Never fall back to a wider bind."""
+    address = ipaddress.IPv4Address(config.WEBDAV_BIND_ADDRESS)
+    if address.is_multicast or int(address) == 0xFFFFFFFF:
+        raise ValueError("WebDAV needs a local address")
+    return str(address)
 
 
 class WebdavEngine:
@@ -200,6 +209,18 @@ class WebdavEngine:
             if self.is_running():
                 return self.get_status()
 
+            cfg = self.load_config()
+            # Restart and config changes can reach here even when the service is off.
+            if cfg.get("enabled") is not True:
+                self._last_error = None
+                return self.get_status()
+            try:
+                host = _listen_address()
+            except ValueError:
+                self._last_error = "Invalid WEBDAV_BIND_ADDRESS. Use a local IPv4 address."
+                logger.error("[WEBDAV] %s", self._last_error)
+                return self.get_status()
+
             ensure_fuse_device()
 
             from backend import rclone_bin as own_rclone
@@ -211,7 +232,6 @@ class WebdavEngine:
                 self._last_error = msg
                 return self.get_status()
 
-            cfg = self.load_config()
             port = int(cfg.get("port", config.WEBDAV_PORT))
             from backend.services.webdav_front import SERVE_CACHE_FLAGS, auth_proxy_command, internal_port
 
@@ -304,7 +324,7 @@ class WebdavEngine:
                     self._proc = None
                     self._started_at = None
                 else:
-                    self._start_front(port, internal)
+                    self._start_front(port, internal, host)
             except Exception as e:
                 logger.error(f"[WEBDAV] Exception launching daemon: {e}")
                 self._last_error = str(e)
@@ -313,13 +333,13 @@ class WebdavEngine:
 
             return self.get_status()
 
-    def _start_front(self, port: int, internal: int) -> None:
+    def _start_front(self, port: int, internal: int, host: str) -> None:
         """Kiboto answers on the WebDAV port; without it rclone can't be reached, so it stops."""
         try:
-            self._front.start(port, internal, gate())
+            self._front.start(port, internal, gate(), host=host)
             logger.info("[WEBDAV] Running on port %s (rclone PID %s)", port, self._proc.pid if self._proc else None)
         except OSError as e:
-            self._last_error = f"Port {port} is in use: {e}"
+            self._last_error = f"Cannot listen on {host}:{port}: {e}"
             logger.error("[WEBDAV] %s", self._last_error)
             if self._proc is not None:
                 self._proc.terminate()
@@ -386,14 +406,19 @@ class WebdavEngine:
         port = int(cfg.get("port", config.WEBDAV_PORT))
         from backend.hardware.network import read_ip
 
-        host_ip = read_ip() or "127.0.0.1"
+        try:
+            host_ip = _listen_address()
+        except ValueError:
+            host_ip = "127.0.0.1"
+        if host_ip == "0.0.0.0":
+            host_ip = read_ip() or "127.0.0.1"
         username = cfg.get("username", "admin")
 
         direct_url = f"http://{host_ip}:{port}/"
         proxy_url = "/webdav/"
 
         return {
-            "enabled": bool(cfg.get("enabled", False)),
+            "enabled": cfg.get("enabled") is True,
             "running": running,
             "pid": self._proc.pid if running and self._proc else None,
             "uptime_seconds": round(time.time() - self._started_at, 1) if running and self._started_at else None,
