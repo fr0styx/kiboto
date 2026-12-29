@@ -280,8 +280,9 @@ nothing from outside in. They follow the machines' bridges, and are put back wit
 Docker or a restart drops them.
 
 If the machine's network uses public addresses rather than the home ranges (some offices do), its
-page cannot be reached with the firewall on. At the machine itself, `nft delete table inet kiboto`
-opens it until the next start; then tick **Kiboto (this page)** or turn the firewall off.
+page cannot be reached with the firewall on. At the machine itself, **1** in
+[Help and repair](#help-and-repair) finds that and lets this page alone in, only from the network the
+machine is on and only until the next restart; at the next sign-in Kiboto asks which network is home.
 
 Most homes sit behind a router that already lets nothing in from the internet. The firewall matters
 when the machine has an address the internet can reach: a public IPv6 address, a port forwarded on
@@ -433,13 +434,16 @@ front panel that Kiboto draws on keep the screen they have.
 
 **H** on the machine's own screen, or **Alt+F6** at any time, opens a small menu on the sixth console. It
 works when Kiboto does not run. Looking and restarting need no password; a new password for an administrator,
-changing the network and going back a version do.
+changing the network or the firewall and going back a version do.
 
 - **1, The page does not open**, looks at four things: whether Kiboto and its root service run, whether the system
   disk has room and can be written, whether a cable is in and the router answers, and whether the
   firewall lets your own network in. Looking changes nothing. Then it says what is wrong and what you can
   do. When it is Kiboto itself, Enter starts it again: files, apps and virtual machines are left alone, a copy,
-  backup or restore that runs at that moment is cut short.
+  backup or restore that runs at that moment is cut short. When it is the firewall, because the machine's
+  network does not count as home, Enter lets Kiboto's page in from that network, with a password, until the
+  next restart; Enter on the same page later closes it again. No setting is changed, everything else stays
+  closed, and the Security page says that it is open.
 - **2, I forgot the password**, gives an administrator a one-time password, with which they sign in and choose
   their own. It asks for the password of root on this machine, or for another administrator's and the code of
   their authenticator, if they have one (a recovery code is used up, as at a sign-in). Only then it lists the

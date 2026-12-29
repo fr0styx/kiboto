@@ -14168,6 +14168,7 @@ export default {
   "fwhome.title": "¿Qué red es la de casa?",
   "fwhome.ask": "Este NAS tiene una dirección pública de internet, en {nets}. Kiboto nunca toma por sí solo una red pública como la de casa: todos en ella llegarían a todo en este NAS mientras el cortafuegos está activado.",
   "fwhome.legend": "La red de casa es",
+  "fwhome.let_in": "Solo esta página está abierta desde {nets}, hasta el próximo reinicio: alguien la dejó pasar en la pantalla de la propia máquina.",
   "fwhome.private_only": "Solo las redes privadas (recomendado)",
   "fwhome.other": "Otra red:",
   "fwhome.later": "Preguntarme más tarde",

@@ -43,6 +43,8 @@ SETTLED_SECS = 15.0  # the root service has run for so long after a start: it st
 NAMES_SECS, KIBOTO_SECS, DISK_SECS, NET_SECS, FILES_SECS = 2.0, 12.0, 4.0, 12.0, 3.0
 ASK_SECS, PAGE_SECS, WALL_SECS = 4.0, 5.0, 3.0
 NFT_LIST = ("nft", "-j", "list", "table", "inet", "kiboto")  # the only thing ever asked of the firewall
+LET_IN = "/run/kiboto-firewall/let-in"  # firewall.LET_IN_FILE
+WIDEST, NARROWEST = 16, 30  # and the networks it takes
 CAP_DAC_READ_SEARCH, CAP_NET_ADMIN = 1 << 2, 1 << 12
 # How Kiboto's own answer begins, in every version for Kiboto OS: another program's "status" is not enough
 _HEALTH = re.compile(
@@ -476,8 +478,21 @@ def look_at_wall(f: Facts, wall: Any) -> None:
         f.wall = "off" if "No such file" in said else "unknown"  # no table of Kiboto's: it holds nobody up
     elif f.network:
         f.wall = lets_in(said, f.card, f.network, f.port)
+        opened = small(LET_IN, 64).strip()
+        f.let_in = f.wall == "open" and opened == f.network
+        f.may_let_in = f.wall == "closed" and _may_let_in(f.network)
     else:
         f.wall = "unknown"
+
+
+def _may_let_in(network: str) -> bool:
+    """Whether Kiboto's page can be let in from it (firewall.let_page_in decides)."""
+    try:
+        net = ipaddress.IPv4Network(network)
+    except ValueError:
+        return False
+    odd = net.is_loopback or net.is_link_local or net.is_multicast or net.is_unspecified
+    return WIDEST <= net.prefixlen <= NARROWEST and not odd
 
 
 # --- names, version, the way back ----------------------------------------------------------------

@@ -709,6 +709,8 @@ FAULTS = {
     "fixed": {"net": "silent", "network_set": True},
     "fixed, no address": {"net": "no_address", "address": "", "network": "", "wall": "unknown", "network_set": True},
     "firewall": {"wall": "closed", "network": "203.0.113.0/24"},
+    "firewall, can be let in": {"wall": "closed", "network": "203.0.113.0/24", "may_let_in": True},
+    "firewall, let in": {"network": "203.0.113.0/24", "let_in": True},
     "everything": {"kiboto": "stops", "stops": 99, "door": False, "disk": "full", "net": "silent", "wall": "closed"},
 }
 FAULTS["everything"]["copies"] = True
@@ -737,7 +739,15 @@ def every_page():
         "hangs": help_pages.going(False, late=True),
         "not now": help_pages.not_now(facts(busy="packages")),
     }
-    return out | network_pages(f)
+    return out | network_pages(f) | wall_pages()
+
+
+def wall_pages():
+    f = facts(address="203.0.113.255", network="203.0.113.0/24", let_in=True)
+    out = {"wall, let in": help_pages.page_let_in(f, NOW), "wall, closed": help_pages.page_closed(f, NOW)}
+    out |= {f"wall, {w}": help_pages.not_now(facts(busy="update"), w) for w in ("let_in", "close")}
+    out |= {"wall, not closed": help_pages.wall_not_changed(f, NOW)}
+    return out | {"wall, not changed": help_pages.wall_not_changed(facts(wall="closed"), NOW)}
 
 
 GONE = {"address": "198.51.100.8", "addresses": 1, "bonds": 2, "vlans": 2, "bridges": 1, "routes": 3, "dns": 1}

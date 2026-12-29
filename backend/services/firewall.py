@@ -24,6 +24,10 @@ Its container's own addresses are closed the same way: a connection the machine 
 them from any network is dropped (app_access.py keeps them current). Apps in other containers still
 reach it (their bridges are left alone), and so does the gate itself (on this machine, not passed on).
 
+At the machine's own screen (Help and repair) an administrator can let this page alone in from the network the
+machine is on, until its next restart (LET_IN_FILE): root's mark, in memory, which nothing the web process does
+can set.
+
 Kiboto manages the firewall on a machine it runs (Kiboto OS), through the host door, and on a
 system that says so with KIBOTO_OWNS_FIREWALL=1. In a container on Unraid or TrueNAS the host's
 own firewall applies; the page says so and the switch stays off.
@@ -79,6 +83,10 @@ NOT_LAN = ("lo", "docker", "br-", "veth", "virbr", "lxcbr", "vnet", "kbt", "tap"
 WIDEST_HOME = 16  # a wider network than a /16 is not a home's: it is never taken as one
 PUBLIC_NOTE = "# public, not taken as home: "  # a HOME_FILE line for a public network seen at the first start
 MAX_HOME = 8  # networks the owner may name as home
+# "Let it in" at the machine's own screen: the one network this page alone is open to. /run is memory and root's: it
+# is gone after a restart, and the web process can read it but not write it
+LET_IN_FILE = "/run/kiboto-firewall/let-in"
+NARROWEST = 30  # a /31 or /32 has nobody else on it
 
 _loaded = {"text": ""}  # the rules this process last loaded: a change of the home network loads them again
 
@@ -316,6 +324,57 @@ def _pending(st: dict[str, Any]) -> tuple[str, ...]:
     return () if st.get("home_set") else seen_public()
 
 
+def let_in() -> tuple[str, ...]:
+    """The network this page alone was opened to at the machine's own screen, until the next restart."""
+    try:
+        with open(LET_IN_FILE, encoding="ascii") as f:
+            net = ipaddress.IPv4Network(f.read(64).strip(), strict=True)
+    except (OSError, ValueError):
+        return ()
+    return (str(net),) if _homelike(net) and net.prefixlen <= NARROWEST else ()
+
+
+def let_page_in(network: str, run=subprocess.run) -> None:
+    """Root, from Help and repair (help_guard.let_in): this page alone is let in from the network the machine is on,
+    until its next restart. `network` is the one that screen named; it has to be one of this machine's own."""
+    net = ipaddress.IPv4Network(network, strict=True)
+    if not _homelike(net) or net.prefixlen > NARROWEST or str(net) not in (own_networks(run) or ()):
+        raise ValueError("This machine is not on that network.")
+    _mark_and_load(str(net), run)
+
+
+def close_page_again(run=subprocess.run) -> None:
+    """Root, from the same screen: as it was before let_page_in."""
+    _mark_and_load("", run)
+
+
+def _mark_and_load(network: str, run: Any) -> None:
+    """The mark, and the rules with it; without the rules the mark goes back too."""
+    st = state()
+    if not st["enabled"]:  # off, or on as a trial that nobody kept yet
+        raise ValueError("The firewall is not on.")
+    before = "".join(let_in())
+    _mark(network)
+    try:
+        _load(st, run)
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        _mark(before)
+        raise
+
+
+def _mark(network: str) -> None:
+    if not network:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(LET_IN_FILE)
+        return
+    os.makedirs(os.path.dirname(LET_IN_FILE), mode=0o755, exist_ok=True)
+    part = f"{LET_IN_FILE}.part"
+    with open(part, "w", encoding="ascii") as f:
+        f.write(network + "\n")
+    os.chmod(part, 0o644)
+    os.replace(part, LET_IN_FILE)
+
+
 def home_question(st: dict[str, Any] | None = None) -> dict[str, Any]:
     """What the page asks or warns about the home network: `ask` at the first sign-in when a public
     network was seen and not taken as home; `public_home`, the public networks a machine recorded as
@@ -324,9 +383,12 @@ def home_question(st: dict[str, Any] | None = None) -> dict[str, Any]:
     chosen = bool(st.get("home_set"))
     public_home = [] if chosen else [n for n in recorded() if _public(ipaddress.IPv4Network(n))]
     seen = list(seen_public())
+    now = home(st=st)[0]
+    opened = [n for n in let_in() if n not in now]  # at the machine's own screen: asked, whatever was chosen before
     return {
-        "ask": not chosen and bool(seen),
-        "seen": seen,
+        "ask": bool(opened) or (not chosen and bool(seen)),
+        "seen": [*seen, *(n for n in opened if n not in seen)],
+        "let_in": opened,
         "public_home": public_home,
         "chosen": chosen,
         "home": list(home(st=st)[0][len(LAN4) :]),
@@ -718,7 +780,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
     v4, v6 = home(onlink, st)
     web = services()["web"][0]
-    pending = _pending(st)
+    pending = tuple(dict.fromkeys((*_pending(st), *let_in())))
     lines = [
         f"table inet {TABLE}",
         f"delete table inet {TABLE}",
@@ -740,7 +802,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         f"    ip saddr {_set(v4)} accept  # the home network",
         *(
             [
-                f"    ip saddr {_set(pending)} tcp dport {_set(web)} accept  # this page only, until the owner says which network is home"
+                f"    ip saddr {_set(pending)} tcp dport {_set(web)} accept  # this page only, until the owner says which network is home, or a restart"
             ]
             if pending
             else []
@@ -1079,6 +1141,12 @@ def main(argv: list[str]) -> int:
             return 0
         if argv[1:] == ["load"]:
             load_at_boot()
+            return 0
+        if argv[1:2] == ["let-in"] and len(argv) == 3:
+            let_page_in(argv[2])
+            return 0
+        if argv[1:] == ["close"]:
+            close_page_again()
             return 0
     except (OSError, RuntimeError, ValueError) as e:
         logger.error("[Firewall] %s did not finish: %s", " ".join(argv[1:]), e)

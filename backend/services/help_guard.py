@@ -15,6 +15,7 @@ each is written down before it is checked, so pulling the plug gains nothing."""
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import json
 import os
 import re
@@ -47,6 +48,7 @@ RELEASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__fil
 KIBOTO = ("/bin/sh", f"{RELEASE}/packaging/kiboto-cli.sh")
 RESET, REVERT = (*KIBOTO, "reset-admin"), (*KIBOTO, "revert")
 LONGEST = 1024
+FIREWALL = "backend.services.firewall"
 REVERT_SECS = 140.0  # it may first prepare that version's code for a minute
 NOT_BEGUN = 3  # native_update.NOT_BEGUN: refused, nothing was changed
 # in machine_key.CHIP_WAITS and LOCKED, which need Kiboto's settings
@@ -230,11 +232,12 @@ def may_clear(by: Who, who: Who) -> bool:
     return by.id != who.id
 
 
-def _outside(cmd: list[str], given: bytes, limit: float) -> tuple[int, str, str]:
+def _outside(cmd: list[str], given: bytes, limit: float, settings: bool = False) -> tuple[int, str, str]:
     """Runs it as root outside this unit's limits, as typed at the console: this unit does not see the accounts. What
-    goes in and comes out goes through a pipe, not through the journal."""
+    goes in and comes out goes through a pipe, not through the journal. `settings`: with Kiboto's, as its services."""
     unit = ["systemd-run", "--quiet", "--collect", "--pipe", "--wait", "--description", "Kiboto: asked at the machine"]
     unit.append("--expand-environment=no")  # a name with ${...} in it stays as it is
+    unit += [f"--property=EnvironmentFile=-{checks.ENV_FILE}"] if settings else []
     return _run([*unit, f"--working-directory={RELEASE}", f"--setenv=DATA_DIR={checks.DATA}", *cmd], given, limit)
 
 
@@ -288,6 +291,20 @@ def back_a_version(shown: str) -> str:
     return next((k for k, said in NO_KEY.items() if said in why), "failed")
 
 
+# --- the firewall --------------------------------------------------------------------------------
+def let_page_in(network: str) -> str:
+    """Kiboto's page alone is let in from the network the page named, which has to be this machine's own, until the
+    next restart; "" for `network`: closed again (firewall.let_page_in, close_page_again). "" when it was done."""
+    try:
+        does = ["let-in", str(ipaddress.IPv4Network(network))] if network else ["close"]
+        code, _, wrong = _outside([sys.executable, "-m", FIREWALL, *does], b"", 40, settings=True)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "failed"
+    if code:
+        print(f"the firewall was not changed: {_plain(wrong)[-200:]}", file=sys.stderr, flush=True)
+    return "failed" if code else ""
+
+
 class Allowed(NamedTuple):
     """What is remembered between the pages of a reset."""
 
@@ -309,8 +326,9 @@ class Guard:
         make: Callable[[Who, bool], Made | str] = one_time_password,
         clock: Callable[[], float] = time.monotonic,
         go_back: Callable[[str], str] = back_a_version,
+        page_in: Callable[[str], str] = let_page_in,
     ) -> None:
-        self.go_back = go_back
+        self.go_back, self.page_in = go_back, page_in
         self.whose, self.network, self.now, self.write = whose, network or Network(), now, write
         self.accounts, self.make, self.clock = accounts, make, clock
         self.who = Who("", "")
@@ -339,6 +357,8 @@ class Guard:
             return self.reset(str(asked.get("who") or ""), asked.get("lost") is True)
         if what == "version":
             return self.version(typed, str(asked.get("shown") or ""))
+        if what in ("let_in", "close"):
+            return self.firewall(typed, str(asked.get("network") or "") if what == "let_in" else None)
         if what == "drop":
             self.allowed = None
             return True
@@ -394,6 +414,16 @@ class Guard:
         why = self.go_back(shown)
         said = {"": "begun", "unknown": "no answer"}.get(why, "refused")
         self.write("version", self.who.name, f"{said}: back to {shown}")
+        return {"why": why}
+
+    def firewall(self, password: str, network: str | None) -> dict[str, Any]:
+        """As with_password; `network` is the one the page named, None to close it again."""
+        no = self._password("firewall", password)
+        if no:
+            return no
+        why = "failed" if network == "" else self.page_in(network or "")
+        said = f"Kiboto's page let in from {network}" if network else "Kiboto's page closed again"
+        self.write("firewall", self.who.name, f"{said}: {why or 'done'}")
         return {"why": why}
 
     # --- a one-time password: a password, perhaps a code, then for whom

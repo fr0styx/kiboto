@@ -50,6 +50,7 @@ SCREEN = "kiboto-screen.service"
 UP, DOWN, ESC = b"\033[A", b"\033[B", b"\033"
 ENTER = (b"\r", b"\n")
 # the pages before a password, and what it is then for
+WALL = ("let_in", "close")
 ASKED = {"ask_network": "network", "ask_version": "version", "begin": "forgot"}
 TAB, WIPE, RUBOUT = b"\t", b"\x15", (b"\x7f", b"\x08")
 # 1 to 8, and what those keys give without Shift on a French or Belgian keyboard
@@ -210,7 +211,8 @@ class Help:
         self.clock, self.now = clock, now
         self.wrong: int | None = None
         self.secret, self.shown = bytearray(), False  # what is being typed as a password
-        self.what = "network"  # what the password is for, "version", or "forgot"; "code" is the code after that one
+        # what the password is for: this, "version", "let_in", "close" or "forgot"; "code" is the code after that one
+        self.what = "network"
         self.until = 0.0  # so long the password that was right counts, for a one-time password alone
         self.people: list[list[Any]] = []  # whom that can be for: id, name, whether they have a second sign-in step
         self.more = False  # and there are others
@@ -477,6 +479,26 @@ class Help:
         page = help_pages.gone_back(f, self.now(), self.people_too)
         self.result(page if f.kiboto == "answers" else help_pages.found(f, self.now()))
 
+    # --- the firewall
+    def ask_wall(self, what: str) -> None:
+        if not self.held_up(what):
+            self.what = what
+            self.ask_password()
+
+    def wall_done(self) -> None:
+        """What the page says comes from the rules as they are now, not from what was asked for."""
+        if not self.checked():
+            return
+        f, now = self.facts, self.now()
+        if self.what == "let_in" and f.let_in:
+            self.result(help_pages.page_let_in(f, now) if help_pages.in_order(f) else help_pages.found(f, now))
+        elif self.what == "close" and f.wall == "closed":
+            self.result(help_pages.page_closed(f, now))
+        elif f.wall == ("closed" if self.what == "let_in" else "open"):
+            self.result(help_pages.wall_not_changed(f, now))
+        else:
+            self.result(help_pages.found(f, now))
+
     # --- a one-time password for an administrator
     def ask_forgot(self) -> None:
         if not self.held_up("forgot"):
@@ -583,6 +605,8 @@ class Help:
             self.undone(began=False)
         elif self.what == "version":
             self.version_begun("unknown" if begun else "failed")
+        elif self.what in WALL:
+            self.wall_done()
         else:
             self.not_made("failed")
 
@@ -595,7 +619,7 @@ class Help:
         if self.what == "code":
             return help_pages.code(text, self.wrong, busy)
         shown = text if self.shown and not busy else ""
-        does = {"network": "Put it back", "version": "Go back"}
+        does = {"network": "Put it back", "version": "Go back", "let_in": "Let it in", "close": "Close it again"}
         button, by = does.get(self.what, "Go on"), "" if self.what in does else help_pages.ANOTHERS
         return help_pages.password(
             button, len(text), self.keyboard, shown, self.wrong, busy, by, self.what == "version"
@@ -656,6 +680,8 @@ class Help:
         self.forget()
         if self.what == "version":
             said = self.guard("version", help_guard.REVERT_SECS + 40, text, shown=self.facts.before)
+        elif self.what == "let_in":
+            said = self.guard("let_in", 90, text, network=self.facts.network)
         else:
             said = self.guard(self.what, 90, text)
         if not isinstance(said, dict):
@@ -668,6 +694,8 @@ class Help:
             self.network_begun(str(said.get("why")))
         elif self.what == "version":
             self.version_begun(str(said.get("why")))
+        elif self.what in WALL:
+            self.wall_done()
         else:
             self.may_go_on(said)
 
@@ -714,6 +742,8 @@ class Help:
             self.restart_kiboto()
         elif key in ENTER and self.st.get("enter") == "network":
             self.ask_network()
+        elif key in ENTER and self.st.get("enter") in WALL:
+            self.ask_wall(self.st["enter"])
         elif key in ENTER and self.st.get("enter") == "forgot":
             self.ask_forgot()
         elif key in ENTER and self.st.get("enter") == "version":
