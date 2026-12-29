@@ -142,10 +142,16 @@ describe('2. Drive Health — Pool Fault-Tolerance Pill & Critical-5 Predictor S
         },
         { name: 'Scratch', pool_type: 'single', fs_profile: 'single', members: [{ device: '/dev/sdh' }] },
         {
-          name: 'Mirror3',
-          pool_type: 'zfs_pool',
-          fs_profile: 'mirror',
-          members: [{ device: '/dev/sdi' }, { device: '/dev/sdj' }, { device: '/dev/sdk' }],
+          name: 'BtrfsRaid1',
+          pool_type: 'btrfs_raid',
+          fs_profile: 'raid1',
+          members: [{ device: '/dev/sdi' }, { device: '/dev/sdj' }, { device: '/dev/sdk' }, { device: '/dev/sdn' }],
+        },
+        {
+          name: 'MdMirror3',
+          pool_type: 'md_raid1',
+          fs_profile: 'raid1',
+          members: [{ device: '/dev/sdo' }, { device: '/dev/sdp' }, { device: '/dev/sdq' }],
         },
         {
           name: 'Unraid',
@@ -162,7 +168,17 @@ describe('2. Drive Health — Pool Fault-Tolerance Pill & Critical-5 Predictor S
     expect(sum.poolFaultTolerance(pools.get('sda'))).toBe(1);
     expect(sum.poolFaultTolerance(pools.get('sdd'))).toBe(2);
     expect(sum.poolFaultTolerance(pools.get('sdh'))).toBe(0);
-    expect(sum.poolFaultTolerance(pools.get('sdi'))).toBe(2);
+    expect(sum.poolFaultTolerance(pools.get('sdi'))).toBe(1); // Btrfs raid1 is always 2 copies (1-drive tolerance)
+    expect(sum.poolFaultTolerance(pools.get('sdo'))).toBe(2); // md_raid1 3-way mirror tolerates 2 drives
+    expect(
+      sum.poolFaultTolerance({
+        name: 'StripedMirror',
+        pool_type: 'zfs_pool',
+        fs_profile: 'mirror+mirror',
+        copies: true,
+        memberCount: 4,
+      })
+    ).toBe(1);
     expect(sum.poolFaultTolerance(pools.get('sdl'))).toBe(1);
     expect(sum.poolFaultTolerance({ name: 'BigZ3', fs_profile: 'raidz3' })).toBe(3);
     expect(sum.poolFaultTolerance(null)).toBeNull();
@@ -557,5 +573,215 @@ describe('7. Damaged Files & Containers — Filters, Bulk Safe Restore, Log Seve
     expect(oomEl.querySelector('[data-why-oom-hint]')?.textContent).toContain('Exit 137 / OOM');
     oomEl.querySelector('[data-why="memory"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(showTab).toHaveBeenCalledWith('edit');
+  });
+});
+
+describe('PR #572 Adversarial Review Regressions', () => {
+  it('Blocker 1: matchesActivityQuery inspects text/device/via/label/area/details/fields and server q results are never discarded', async () => {
+    const act = await import('../components/activity-log.js');
+    expect(act.matchesActivityQuery({ text: 'Firewall rule updated', device: 'MacBook', via: 'web' }, 'macbook')).toBe(
+      true
+    );
+    expect(act.matchesActivityQuery({ label: 'Share mount', area: 'Storage' }, 'storage')).toBe(true);
+    expect(act.matchesActivityQuery({ details: { mount: '/srv/media' }, fields: { port: 445 } }, '/srv/media')).toBe(
+      true
+    );
+    expect(act.matchesActivityQuery({ fields: { nested: ['smb-audit'] } }, 'smb-audit')).toBe(true);
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    vi.spyOn(api, 'get').mockImplementation((url) => {
+      if (String(url).startsWith('/api/activity/options')) return Promise.resolve({ readers: [] });
+      if (String(url).startsWith('/api/activity/groups')) return Promise.resolve({ groups: [] });
+      if (String(url).startsWith('/api/activity/summary')) return Promise.resolve({ counts: {} });
+      if (String(url).startsWith('/api/storage/shares')) return Promise.resolve({ shares: [] });
+      // Server matched a server-side search query on a backend-only attribute not in row payload
+      return Promise.resolve({
+        items: [{ key: 'srv1', person: 'sam', kind: 'sign_in', time: 1734400000, what: 'Signed in' }],
+        names: { sam: 'Sam' },
+        next: null,
+      });
+    });
+
+    const handle = await act.renderActivityLog(host);
+    handle?.setFilter({ q: 'opaque-backend-token' });
+    await flush();
+    await flush();
+    // Row returned by server for f.q must stay visible (not discarded client-side)
+    expect(host.querySelectorAll('.actlog-row').length).toBe(1);
+    handle?.destroy?.();
+  });
+
+  it('Blocker 2: Activity Live-Tail skips overlapping in-flight ticks, pauses when hidden, and tears down on view switch', async () => {
+    const act = await import('../components/activity-log.js');
+    const actApp = await import('../components/activity-app.js');
+    vi.useFakeTimers();
+    try {
+      let resolvePending = null;
+      let activityCalls = 0;
+      vi.spyOn(api, 'get').mockImplementation((url) => {
+        if (String(url).startsWith('/api/activity/options')) return Promise.resolve({ readers: [] });
+        if (String(url).startsWith('/api/activity/groups')) return Promise.resolve({ groups: [] });
+        if (String(url).startsWith('/api/activity/summary')) return Promise.resolve({ counts: {} });
+        if (String(url).startsWith('/api/storage/shares')) return Promise.resolve({ shares: [] });
+        activityCalls += 1;
+        if (activityCalls === 2) {
+          return new Promise((resolve) => {
+            resolvePending = () => resolve({ items: [], names: {}, next: null });
+          });
+        }
+        return Promise.resolve({ items: [], names: {}, next: null });
+      });
+
+      const wrap = document.createElement('div');
+      const host = document.createElement('div');
+      wrap.appendChild(host);
+      document.body.appendChild(wrap);
+      const handle = await act.renderActivityLog(host, { liveIntervalMs: 300 });
+      handle?.setLive(true);
+
+      // Tick 1 starts call #2 (stays pending)
+      await vi.advanceTimersByTimeAsync(310);
+      expect(activityCalls).toBe(2);
+
+      // Tick 2 & 3 while call #2 is still in-flight must NOT fire overlapping requests
+      await vi.advanceTimersByTimeAsync(700);
+      expect(activityCalls).toBe(2);
+
+      // Resolve call #2, then hide ancestor: ticks must stay skipped while [hidden]
+      resolvePending?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      wrap.hidden = true;
+      await vi.advanceTimersByTimeAsync(700);
+      expect(activityCalls).toBe(2);
+      handle?.destroy?.();
+
+      // View switch in activity-app destroys live handle cleanly
+      /** @type {any} */ (globalThis).kibotoUser = { scopes: ['*'] };
+      const win = actApp.openActivityApp({ view: 'all' });
+      await Promise.resolve();
+      await Promise.resolve();
+      actApp.showView(win, 'mine');
+      expect(win.dataset.view).toBe('mine');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Blocker 4: Monitor fan quick-switcher enforces hardware:fans scope, read-only driver guard, and localized toast', async () => {
+    const mon = await import('../components/monitor-app/monitor-app.js');
+    const baseStats = {
+      fans: [900],
+      fan_control: { profile: 'balanced', driver_mode: 'pwm' },
+    };
+
+    // User without hardware:fans scope sees read-only pill, not quick-switcher buttons
+    KibotoEventBus.emit('session:user', { username: 'viewer', role_id: 'family', scopes: ['system:view'] });
+    const noScopeHtml = String(mon.renderCoolingHardwareCard(baseStats));
+    expect(noScopeHtml).not.toContain('data-mon-fan-mode');
+    expect(noScopeHtml).toContain('mon-pill');
+
+    // Admin with read-only driver_mode ('bios' or 'host') sees read-only pill, not quick-switcher buttons
+    KibotoEventBus.emit('session:user', { username: 'admin', role_id: 'admin', scopes: ['*'] });
+    expect(
+      String(mon.renderCoolingHardwareCard({ fans: [900], fan_control: { profile: 'balanced', driver_mode: 'bios' } }))
+    ).not.toContain('data-mon-fan-mode');
+    expect(
+      String(mon.renderCoolingHardwareCard({ fans: [900], fan_control: { profile: 'balanced', driver_mode: 'host' } }))
+    ).not.toContain('data-mon-fan-mode');
+
+    // Admin with writable driver sees switcher and gets localized label ('Quiet', not 'quiet') in toast
+    state.latestStats = { cpu: { util: 10 }, mem: { pct: 30 }, disks: [], ...baseStats };
+    vi.spyOn(api, 'get').mockResolvedValue({ edition: 'os', pressure: {}, capabilities: { can_view_apps: true } });
+    vi.spyOn(api, 'post').mockResolvedValue({ profile: 'quiet' });
+    await mon.openMonitorApp();
+    await flush();
+    const win = document.getElementById(mon.WIN_ID);
+    win?.querySelector('[data-mon-fan-mode="quiet"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush();
+    expect(showToast).toHaveBeenCalledWith('Fan mode set to Quiet', 'success');
+    mon.closeMonitorApp();
+  });
+
+  it('Blocker 5: Damaged Files bulk restore cancel keeps button disabled until in-flight exits and close-reopen ignores stale run', async () => {
+    const dmf = await import('../components/damaged-files.js');
+    const sample = {
+      can_mark: true,
+      items: [
+        { id: 'r1', name: 'a.jpg', kind: 'file', can_copy: true, handled: false },
+        { id: 'r2', name: 'b.jpg', kind: 'file', can_copy: true, handled: false },
+      ],
+    };
+    vi.spyOn(api, 'get').mockResolvedValue(sample);
+
+    let finishFirstPost = null;
+    const postSpy = vi.spyOn(api, 'post').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishFirstPost = () => resolve({ ok: true });
+        })
+    );
+
+    const dlg1 = await dmf.openDamagedFiles();
+    dlg1.querySelector('[data-dmf-bulk-restore]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush();
+    expect(postSpy).toHaveBeenCalledTimes(1);
+
+    // Click cancel while first POST is still in flight: restore button MUST remain disabled until loop exits
+    dlg1.querySelector('[data-dmf-bulk-cancel]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const bulkBtn = /** @type {HTMLButtonElement | null} */ (dlg1.querySelector('[data-dmf-bulk-restore]'));
+    expect(bulkBtn?.disabled).toBe(true);
+
+    // Close and immediately reopen a fresh dialog while old POST is still in flight
+    dlg1.querySelector('[data-dmf-close]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const dlg2 = await dmf.openDamagedFiles();
+
+    // Resolving the stale POST from dlg1 must NOT trigger item r2 or pollute dlg2's bulk status
+    finishFirstPost?.();
+    await flush();
+    await flush();
+    expect(postSpy).toHaveBeenCalledTimes(1);
+    expect(dlg2.querySelector('[data-dmf-bulk-status]')).toBeNull();
+    dlg2.querySelector('[data-dmf-close]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+
+  it('Minor 6 & 7: Fan live dot ignores NaN/-- strings and Front Screen Night/Warning previews suppress is-asleep bleed', async () => {
+    const fc = await import('../components/fan-control.js');
+    document.body.innerHTML = `<svg class="fan-curve-svg" viewBox="0 0 300 140"><path id="curve-svg-path" d="" /></svg>`;
+    const svg = document.querySelector('.fan-curve-svg');
+    const res = fc.updateLiveOperatingDot(
+      { zone1_temp: '--', zone1_pwm: 'NaN', zone2_temp: null, zone2_pwm: undefined },
+      svg,
+      'all'
+    );
+    expect(res).not.toBeNull();
+    expect(Number.isFinite(res?.x)).toBe(true);
+    expect(Number.isFinite(res?.y)).toBe(true);
+    expect(svg?.querySelector('#curve-live-dot')?.getAttribute('cx')).not.toBe('NaN');
+    expect(svg?.querySelector('#curve-live-dot')?.getAttribute('cy')).not.toBe('NaN');
+
+    const fs = await import('../components/front-screen-app.js');
+    state.latestStats = { lcd: { page: 0, asleep: true, pages: [0, 1] } };
+    vi.spyOn(api, 'get').mockImplementation((url) => {
+      if (url === '/api/screen') return Promise.resolve({ power: true, brightness: 80, night_mode: true });
+      if (url === '/api/lcd_status') return Promise.resolve({ brightness_possible: true, renderer: 'chromium' });
+      return Promise.resolve({ preferences: {} });
+    });
+    const win = fs.openFrontScreenApp();
+    await flush();
+    const frame = win.querySelector('[data-fsapp-frame]');
+    expect(frame?.classList.contains('is-asleep')).toBe(true); // live mode reflects real asleep
+
+    win.querySelector('[data-fsapp-sim="night"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(frame?.classList.contains('is-asleep')).toBe(false); // Night preview must NOT bleed asleep overlay
+
+    win.querySelector('[data-fsapp-sim="warning"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(frame?.classList.contains('is-asleep')).toBe(false); // Warning preview must NOT bleed asleep overlay
+
+    win.querySelector('[data-fsapp-sim="idle"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(frame?.classList.contains('is-asleep')).toBe(true); // Idle preview shows asleep
+
+    fs._resetFrontScreenAppForTesting();
   });
 });

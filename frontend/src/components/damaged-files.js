@@ -363,6 +363,7 @@ const _state = {
   bulk: { running: false, total: 0, done: 0, failed: 0, cancelled: false },
 };
 let _bulkAbort = false;
+let _bulkRunId = 0;
 
 function draw() {
   if (!_dlg) return;
@@ -430,6 +431,7 @@ async function handled(id, on) {
 
 function close() {
   _bulkAbort = true;
+  _bulkRunId += 1;
   _state.bulk.running = false;
   clearTimeout(_timer);
   if (_dlg && typeof _dlg.close === 'function' && _dlg.open) _dlg.close();
@@ -441,26 +443,35 @@ async function runBulkRestore() {
   if (_state.bulk.running) return;
   const targets = (_data?.items || []).filter((i) => classifyDamagedItem(i) === 'recoverable');
   if (!targets.length) return;
+  const runId = ++_bulkRunId;
+  const myDlg = _dlg;
   _bulkAbort = false;
   _state.error = '';
   _state.bulk = { running: true, total: targets.length, done: 0, failed: 0, cancelled: false };
   draw();
   for (const item of targets) {
-    if (_bulkAbort || !_dlg) {
-      _state.bulk.cancelled = true;
+    if (_bulkAbort || _bulkRunId !== runId || _dlg !== myDlg) {
+      if (_bulkRunId === runId && _dlg === myDlg) _state.bulk.cancelled = true;
       break;
     }
     try {
       await api.post('/api/storage/damaged-files/put-back', { id: item.id, how: 'beside' });
+      if (_bulkRunId !== runId || _dlg !== myDlg) return;
       _state.bulk.done += 1;
     } catch (e) {
+      if (_bulkRunId !== runId || _dlg !== myDlg) return;
       _state.bulk.failed += 1;
       _state.error = e instanceof Error ? e.message : String(e);
     }
+    if (_bulkAbort || _bulkRunId !== runId || _dlg !== myDlg) {
+      if (_bulkRunId === runId && _dlg === myDlg) _state.bulk.cancelled = true;
+      break;
+    }
     draw();
   }
+  if (_bulkRunId !== runId || _dlg !== myDlg) return;
   _state.bulk.running = false;
-  if (_dlg) await load({ fromAction: true });
+  await load({ fromAction: true });
 }
 
 function onClick(e) {
@@ -492,7 +503,6 @@ function onClick(e) {
   if (d.dmfBulkCancel !== undefined) {
     _bulkAbort = true;
     _state.bulk.cancelled = true;
-    _state.bulk.running = false;
     return void draw();
   }
   if (d.dmfShowHandled !== undefined) {

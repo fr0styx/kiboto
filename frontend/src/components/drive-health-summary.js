@@ -241,7 +241,7 @@ export function poolFaultTolerance(pool) {
     type === 'md_raid10' ||
     parts.some((p) => ['mirror', 'raid1', 'raid10', 'raidz', 'raidz1', 'raid5', 'parity1'].includes(p))
   ) {
-    if (pool.copies && count > 2 && !parts.some((p) => p === 'raid10')) return Math.max(1, count - 1);
+    if (type === 'md_raid1' && count > 2) return Math.max(1, count - 1);
     return 1;
   }
   return 0;

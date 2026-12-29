@@ -267,6 +267,14 @@ function byPersonHtml(groups) {
  */
 
 /** Client-side free-text match across actor, target, IP, filename, container, and summary. */
+function flattenFieldValues(val) {
+  if (val == null || val === '') return [];
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') return [String(val)];
+  if (Array.isArray(val)) return val.flatMap(flattenFieldValues);
+  if (typeof val === 'object') return Object.values(val).flatMap(flattenFieldValues);
+  return [];
+}
+
 export function matchesActivityQuery(row, rawQuery) {
   const q = String(rawQuery || '')
     .trim()
@@ -294,6 +302,13 @@ export function matchesActivityQuery(row, rawQuery) {
     row.what,
     row.kind,
     row.category,
+    row.text,
+    row.device,
+    row.via,
+    row.label,
+    row.area,
+    ...flattenFieldValues(row.details),
+    ...flattenFieldValues(row.fields),
   ]
     .filter((v) => v != null && v !== '')
     .join(' ')
@@ -379,6 +394,7 @@ export async function renderActivityLog(host = document.getElementById('activity
   let lastDefaultRes = null;
   /** @type {any[]} */
   let lastDisplayItems = [];
+  let loading = false;
   let liveOn = false;
   /** @type {ReturnType<typeof setInterval> | null} */
   let liveTimer = null;
@@ -470,13 +486,13 @@ export async function renderActivityLog(host = document.getElementById('activity
     );
     if (!append) lastDisplayItems = displayItems;
     else lastDisplayItems = [...lastDisplayItems, ...displayItems];
-    const visibleItems = f.q ? displayItems.filter((item) => matchesActivityQuery(item, f.q)) : displayItems;
+    const visibleItems = displayItems;
     for (const row of displayItems) rowsByKey.set(row.key, row);
     drawDays(list, visibleItems, rowOpts);
     cursor = res.next || null;
     older.hidden = !cursor;
     state.innerHTML =
-      !append && !(res.items || []).length
+      !append && !visibleItems.length
         ? stateHtml('empty', emptyText(f), f.span === 'all' ? '' : t('actv.further', 'Look further back'))
         : '';
   }
@@ -484,6 +500,7 @@ export async function renderActivityLog(host = document.getElementById('activity
   async function load(append = false) {
     drawFilters();
     const mine = ++ticket;
+    loading = true;
     const isDef = !append && isDefaultFilter();
     const p = activityParams(f, now());
     p.set('limit', '100');
@@ -542,6 +559,7 @@ export async function renderActivityLog(host = document.getElementById('activity
             );
     } finally {
       if (mine === ticket) {
+        loading = false;
         list.removeAttribute('aria-busy');
         list.classList.remove('is-loading');
       }
@@ -727,6 +745,7 @@ export async function renderActivityLog(host = document.getElementById('activity
 
   function isHostVisible() {
     if (!host.isConnected) return false;
+    if (host.closest('[hidden]')) return false;
     if (typeof document !== 'undefined' && document.hidden) return false;
     const win = host.closest('.activity-window');
     if (win) {
@@ -766,7 +785,7 @@ export async function renderActivityLog(host = document.getElementById('activity
         destroy();
         return;
       }
-      if (!liveOn || !isHostVisible()) return;
+      if (!liveOn || loading || !isHostVisible()) return;
       void load(false);
     }, liveIntervalMs);
   }
@@ -776,7 +795,7 @@ export async function renderActivityLog(host = document.getElementById('activity
       destroy();
       return;
     }
-    if (liveOn && isHostVisible()) void load(false);
+    if (liveOn && !loading && isHostVisible()) void load(false);
   };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 
@@ -793,6 +812,9 @@ export async function renderActivityLog(host = document.getElementById('activity
     list.replaceChildren();
     list.dataset.day = '';
     drawDays(list, matched, rowOpts);
+    state.innerHTML = !matched.length
+      ? stateHtml('empty', emptyText({ ...f, q: val }), f.span === 'all' ? '' : t('actv.further', 'Look further back'))
+      : '';
   }
 
   q.addEventListener('input', () => {

@@ -235,18 +235,23 @@ export function updateLiveOperatingDot(
   zone = state.selectedZoneFilter
 ) {
   if (!svg || !fc) return null;
-  let temp = Math.max(Number(fc.zone1_temp || 0), Number(fc.zone2_temp || 0));
-  let pwmRaw = Math.max(Number(fc.zone1_pwm || 0), Number(fc.zone2_pwm || 0));
+  const finite = (v, fallback = 0) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  let temp = Math.max(finite(fc.zone1_temp, 0), finite(fc.zone2_temp, 0));
+  let pwmRaw = Math.max(finite(fc.zone1_pwm, 0), finite(fc.zone2_pwm, 0));
   if (zone === 'zone1') {
-    temp = Number(fc.zone1_temp || 0);
-    pwmRaw = Number(fc.zone1_pwm || 0);
+    temp = finite(fc.zone1_temp, 0);
+    pwmRaw = finite(fc.zone1_pwm, 0);
   } else if (zone === 'zone2') {
-    temp = Number(fc.zone2_temp || 0);
-    pwmRaw = Number(fc.zone2_pwm || 0);
+    temp = finite(fc.zone2_temp, 0);
+    pwmRaw = finite(fc.zone2_pwm, 0);
   } else if (zone === 'cpu') {
-    temp = Number(fc.cpu_temp || 0);
-    pwmRaw = Number(fc.cpu_pwm || 85);
+    temp = finite(fc.cpu_temp, 0);
+    pwmRaw = finite(fc.cpu_pwm, 85);
   }
+  if (!Number.isFinite(temp) || !Number.isFinite(pwmRaw)) return null;
   const pct = pwmRaw <= 0 ? 0 : Math.max(0, Math.min(100, Math.round((Math.min(183, pwmRaw) / 183) * 100)));
   const x = tempToX(temp);
   const y = pct === 0 ? 104 : pctToY(pct);

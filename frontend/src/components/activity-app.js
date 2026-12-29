@@ -59,8 +59,10 @@ function hide(win, how) {
 
 /** @type {{ destroy?: () => void } | null} */
 let _logHandle = null;
+let _viewSeq = 0;
 
 function closeWindow() {
+  _viewSeq += 1;
   _logHandle?.destroy?.();
   _logHandle = null;
   const win = document.getElementById(WIN_ID);
@@ -159,8 +161,15 @@ const onPhone = () => document.body.classList.contains('phone-shell');
 
 /** Shows one view (or Settings), drawing it the first time; returns the view shown. */
 export function showView(win, asked) {
+  const seq = ++_viewSeq;
   const views = viewsFor();
   const view = asked === 'settings' ? 'settings' : pickView(asked, views);
+  if (view !== 'all' && _logHandle) {
+    _logHandle.destroy?.();
+    _logHandle = null;
+    const allMount = win.querySelector('[data-actapp-mount="all"]');
+    if (allMount instanceof HTMLElement) delete allMount.dataset.drawn;
+  }
   if (view !== 'settings') win.dataset.last = view;
   win.dataset.view = view;
   const tabs = /** @type {HTMLElement} */ (win.querySelector('.actapp-tabs'));
@@ -194,6 +203,7 @@ export function showView(win, asked) {
     const openSettings = () => showView(win, 'settings');
     if (view === 'all') {
       _logHandle?.destroy?.();
+      _logHandle = null;
       renderActivityLog(mount, {
         friendly,
         roleName,
@@ -201,8 +211,11 @@ export function showView(win, asked) {
         openSettings,
         ...(/** @type {any} */ (win)._actFilters || {}),
       }).then((h) => {
-        if (document.getElementById(WIN_ID) === win) _logHandle = h;
-        else h?.destroy?.();
+        if (_viewSeq === seq && document.getElementById(WIN_ID) === win && win.dataset.view === 'all') {
+          _logHandle = h;
+        } else {
+          h?.destroy?.();
+        }
       });
     } else if (view === 'settings')
       import('./activity-settings.js').then((m) => m.renderActivitySettingsPage(mount, { tools })).catch(() => {});

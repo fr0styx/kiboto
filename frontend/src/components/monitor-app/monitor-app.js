@@ -14,7 +14,7 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { formatFixed, formatNumber, formatTime } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
-import { canOpen, currentUser } from '../../route-access.js';
+import { canOpen, currentUser, mayUse } from '../../route-access.js';
 import { watchSideScrollIn } from '../../side-scroll.js';
 import { state } from '../../state.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
@@ -1260,7 +1260,7 @@ export function renderCoolingHardwareCard(s) {
               <div class="mon-hw-badges">
                 ${zeroRpm ? statusPill('asleep', t('mon.zero_rpm', 'Zero RPM')) : ''}
                 ${
-                  canOpen('hardware', currentUser())
+                  mayUse(['hardware:fans'], currentUser()) && fc?.driver_mode !== 'bios' && fc?.driver_mode !== 'host'
                     ? html`<div class="mon-fan-modes" role="group" aria-label="${t('mon.fan_mode_group', 'Fan mode')}">
                         ${[
                           ['quiet', t('mon.fan_quiet', 'Quiet')],
@@ -1282,13 +1282,17 @@ export function renderCoolingHardwareCard(s) {
                             ${label}
                           </button>`;
                         })}
-                      </div>
-                      <button type="button" class="mon-link" data-mon-open="fans">
-                        ${t('mon.open_fans', 'Fan control')} →
-                      </button>`
+                      </div>`
                     : fc?.profile
                       ? html`<span class="mon-pill">${fc.profile}</span>`
                       : ''
+                }
+                ${
+                  canOpen('hardware', currentUser())
+                    ? html`<button type="button" class="mon-link" data-mon-open="fans">
+                        ${t('mon.open_fans', 'Fan control')} →
+                      </button>`
+                    : ''
                 }
               </div>
             </div>`
@@ -3342,7 +3346,12 @@ async function switchMonitorFanMode(mode) {
     if (state.latestStats && typeof state.latestStats === 'object') {
       state.latestStats.fan_control = { ...(state.latestStats.fan_control || {}), profile: nextProf };
     }
-    showToast(t('mon.fan_mode_saved', 'Fan mode set to {mode}', { mode: nextProf }), 'success');
+    const modeLabels = {
+      quiet: t('mon.fan_quiet', 'Quiet'),
+      balanced: t('mon.fan_balanced', 'Balanced'),
+      performance: t('mon.fan_performance', 'Performance'),
+    };
+    showToast(t('mon.fan_mode_saved', 'Fan mode set to {mode}', { mode: modeLabels[nextProf] || nextProf }), 'success');
   } catch (err) {
     showToast(
       t('mon.fan_mode_failed', 'Could not change fan mode: {error}', {

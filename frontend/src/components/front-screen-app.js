@@ -544,7 +544,7 @@ function drawNow(win = _win) {
     const simNight = _simMode === 'night';
     const simWarn = _simMode === 'warning';
     frame.dataset.simMode = _simMode;
-    frame.classList.toggle('is-asleep', Boolean(lcd.asleep) || simIdle);
+    frame.classList.toggle('is-asleep', simIdle || (_simMode === 'live' && Boolean(lcd.asleep)));
     frame.classList.toggle('is-sim-night', simNight);
     frame.classList.toggle('is-sim-warning', simWarn);
     frame.classList.toggle('is-sim-idle', simIdle);
@@ -1009,7 +1009,6 @@ function hide(win, how) {
     putPanesBack();
     win.remove();
     _win = null;
-    _simMode = 'live';
     _simMode = 'live';
   } else d?.minimize?.(DOCK_ID);
 }
