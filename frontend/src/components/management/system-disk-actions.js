@@ -118,7 +118,15 @@ function resetReview(data, copied) {
     data.left?.length ||
     !/^[a-f0-9]{128}$/.test(data.mark) ||
     !['', 'done'].includes(data.phase);
-  const extra = [...(data.unknown || []), ...(data.left || []), ...(data.left_out || [])];
+  const extra = [...(data.unknown || []), ...(data.left || [])];
+  const names = new Map([
+    ['papers', t('sysdisk.manage_papers', 'Scanned documents')],
+    ['written', t('sysdisk.manage_written', 'App stacks and scripts')],
+    ['backgrounds', t('sysdisk.manage_backgrounds', 'Wallpapers')],
+    ['friends', t('sysdisk.manage_friends', 'Links to other Kiboto systems')],
+    ['logs', t('sysdisk.manage_logs', 'Logs')],
+  ]);
+  const omitted = (data.left_out || []).map((key) => names.get(key) || key);
   return html`${head(t('sysdisk.manage_new', 'Reset settings'))}${note(t('sysdisk.manage_gone', 'Accounts, app registrations, settings and history will be removed. You will set up Kiboto again.'))}
  <ul class="sdk-rows">
  <li><strong>${t('sysdisk.manage_accounts', 'Accounts')}</strong>${data.people}</li>
@@ -127,6 +135,7 @@ function resetReview(data, copied) {
  </ul>
  ${note(t('sysdisk.manage_stay', 'Files, pools, machines and saved app data stay on disk. Some data will be kept separately for recovery.'))}
  <ul class="sdk-rows"><li><strong>${t('sysdisk.manage_machines', 'Machines')}</strong>${data.light + data.machines}</li></ul>
+ ${omitted.length ? html`<p><strong>${t('sysdisk.manage_outside', 'The settings backup may leave out files in these groups')}</strong> · ${omitted.join(', ')}</p>` : ''}
  ${extra.length ? html`<p>${t('sysdisk.manage_other', 'Items to review')} · ${extra.join(', ')}</p>` : ''}
  ${
    blocked

@@ -238,3 +238,19 @@ it('explains legacy boot and hides changes even if inventory still includes a sp
   expect(root.textContent).toContain('UEFI');
   expect(root.querySelector('[data-maintain=move],[data-maintain=add]')).toBeNull();
 });
+it('keeps exclusions visible before and after verifying a settings backup', async () => {
+  api.get.mockResolvedValue({
+    ...review,
+    left_out: ['papers', 'written', 'backgrounds', 'friends', 'logs', '<b>other</b>'],
+  });
+  api.post.mockResolvedValue({ copied: ['photos'], failed: [] });
+  await click('review');
+  for (const action of ['before', 'after']) {
+    if (action === 'after') await click('copy');
+    expect(root.textContent).toContain('The settings backup may leave out files in these groups');
+    expect(root.textContent).toContain(
+      'Scanned documents, App stacks and scripts, Wallpapers, Links to other Kiboto systems, Logs, <b>other</b>'
+    );
+    expect(root.querySelector('b')).toBeNull();
+  }
+});
