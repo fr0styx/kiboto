@@ -450,7 +450,7 @@ def lets_in(rules: str, card: str, network: str, port: int) -> str:
     "unknown". Walks the input chain as the kernel does for a new connection."""
     try:
         found = json.loads(rules)["nftables"]
-        source = str(next(ipaddress.ip_network(network).hosts()))
+        source = str(next(iter(ipaddress.ip_network(network).hosts())))  # for a /32 some versions give a list
         packet = {"payload.ip.saddr": source, "payload.tcp.dport": port, "payload.udp.dport": None, "ct.state": "new"}
         packet |= {"meta.iifname": card, "meta.iif": card, "payload.ip.protocol": "tcp", "meta.l4proto": "tcp"}
         packet |= {"payload.ip6.saddr": None, "meta.nfproto": "ipv4"}
