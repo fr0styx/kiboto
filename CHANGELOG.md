@@ -140,6 +140,8 @@ On a phone, the buttons on a notification no longer run over each other in Germa
 
 Kiboto OS: with the network cable out, the machine's own screen showed the address of an app's private network as the one to open. It says that there is no network now.
 
+Kiboto OS: when the power goes while an old version of Kiboto is being removed, by an update or by the clean-up of the system disk, the versions to go back to all stay whole, and the next run removes the rest.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
@@ -163,6 +165,8 @@ The notification panel closes with ×, with Esc, or with a click beside it.
 Kiboto OS: Help and repair on the machine's own screen. When Kiboto's page does not open on your phone or computer, press H there (or Alt+F6): it looks for the reason in Kiboto itself, the system disk, the network and the firewall, says it in plain words, and can start Kiboto again or restart the machine. It works while Kiboto does not run, opens only from a key at the machine, and restarts nothing while an update is being installed.
 
 Kiboto OS: type kiboto.local without :8082. The browser is sent on to the usual address, which works as before. New machines have it on; on others an administrator turns it on in Settings, Network, Home network. An app that uses port 80 or 443 keeps it.
+
+Kiboto OS: a machine shut out by a fixed address, a bond or a bridge that no longer fits can get its network back from its own screen. Help and repair asks for an administrator's password, lets the router give the machine an address, and brings the old settings back if no router answers.
 
 Kiboto OS: Settings, System, System disk shows how full the disk Kiboto and Debian are on is, and cleans up installed update packages, old system logs and old versions. The page says what really comes free. Files, apps, settings and the versions to go back to are never part of it.
 

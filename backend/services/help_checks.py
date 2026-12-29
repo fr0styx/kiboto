@@ -22,6 +22,7 @@ import time
 from collections.abc import Callable
 from typing import Any, ClassVar
 
+from backend.hardware.net import automatic
 from backend.machine_screen import here
 from backend.machine_screen.help_pages import Facts
 from backend.services import package_work
@@ -29,8 +30,6 @@ from backend.services import package_work
 PREFIX = "/opt/kiboto"
 DATA = "/var/lib/kiboto"
 ENV_FILE = "/etc/kiboto/kiboto.env"
-NETWORKS = "/etc/systemd/network"
-FALLBACK = "99-kiboto-any-wired.network"  # hardware/net/managed.py: any cable, address from the router
 WEB, DOOR = "kiboto.service", "kiboto-door.service"
 FULL_BYTES = 300 * 10**6  # less than this free on the system disk: Kiboto cannot work
 STARTING_SECS = 240.0  # native_update.HEALTH_TIMEOUT_SECS
@@ -180,49 +179,6 @@ def only(capabilities: int) -> None:
         raise OSError(ctypes.get_errno(), "the rights could not be given up")
 
 
-class Wall:
-    """Asks the kernel for Kiboto's firewall table. Reading it takes the right to change the network, so a
-    process of its own has that right, away from the keyboard, and can do nothing but this one question."""
-
-    def __init__(self, ask: Callable[[], tuple[int, str]] | None = None, limit: Callable[[int], None] = only) -> None:
-        ask = ask or (lambda: run(list(NFT_LIST), WALL_SECS))
-        mine, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.pid = os.fork()
-        if self.pid:
-            theirs.close()
-            self.line, self.owed = mine, 0
-            limit(CAP_DAC_READ_SEARCH)
-            return
-        code = 1
-        try:
-            mine.close()
-            away = os.open(os.devnull, os.O_RDWR)
-            os.dup2(away, 0)
-            os.dup2(away, 1)
-            limit(CAP_NET_ADMIN)
-            while theirs.recv(1):
-                said = json.dumps(ask()).encode()
-                theirs.sendall(struct.pack("!I", len(said)) + said)
-            code = 0
-        finally:  # a child must end here, whatever happened
-            os._exit(code)
-
-    def read(self) -> tuple[int, str]:
-        try:
-            self.line.settimeout(WALL_SECS + 1)
-            self.line.sendall(b"?")
-            self.owed += 1
-            code, said = 127, ""
-            while self.owed:  # an answer that came too late last time stands before this one
-                with self.line.makefile("rb") as f:
-                    size = struct.unpack("!I", f.read(4))[0]
-                    code, said = json.loads(f.read(size))
-                self.owed -= 1
-            return int(code), str(said)
-        except (OSError, ValueError, struct.error):
-            return 127, ""
-
-
 # --- Kiboto itself -------------------------------------------------------------------------------
 def settings(path: str = "") -> dict[str, str]:
     """The three settings the page's address needs, and nothing else of that file."""
@@ -236,7 +192,7 @@ def settings(path: str = "") -> dict[str, str]:
 
 def page_opens(port: int, timeout: float = PAGE_SECS) -> bool:
     """Whether Kiboto's own page answers on this machine, all of the question within `timeout`; another program
-    may have the port. 503: Kiboto runs, and one of its parts does not."""
+    may have the port (a second Kiboto there, as one in Docker, is not told apart). 503: Kiboto runs, and one of its parts does not."""
     end = time.monotonic() + timeout
     said = b""
     try:
@@ -437,22 +393,6 @@ def router_answers(address: str, sleep: Callable[[float], None] = time.sleep) ->
     return True
 
 
-def fixed_file(card: str) -> str:
-    """The network file of a fixed address where nothing else is set up (no bond, bridge, VLAN or second
-    port) and any cable gets its address from the router without it; else ""."""
-    try:
-        names = os.listdir(NETWORKS)
-    except OSError:
-        return ""
-    ours = [n for n in names if n.startswith("05-kiboto-") and n.endswith((".network", ".netdev"))]
-    path = os.path.join(NETWORKS, ours[0]) if len(ours) == 1 else ""
-    lines = [line.strip() for line in small(path).splitlines()] if path else []
-    alone = ours == [f"05-kiboto-{card}.network"] and FALLBACK in names
-    others = [x for x in lines if x.startswith(("Bond=", "Bridge=", "VLAN=", "DHCP="))]
-    plain = not [x for x in others if x not in ("DHCP=no", "DHCP=false")]
-    return path if alone and plain and any(x.startswith("Address=") for x in lines) else ""
-
-
 def look_at_network(f: Facts) -> None:
     f.card, f.address, f.network, f.router = here.net()
     if not f.address:
@@ -461,6 +401,8 @@ def look_at_network(f: Facts) -> None:
         f.net = "no_router"
     elif not router_answers(f.router):
         f.net = "no_cable" if here.plugged() is False else "silent"
+    else:
+        f.net = "ok"
 
 
 # --- the firewall --------------------------------------------------------------------------------
@@ -521,7 +463,8 @@ def lets_in(rules: str, card: str, network: str, port: int) -> str:
     return "open" if (verdict or policy) == "accept" else "closed" if sure else "unknown"
 
 
-def look_at_wall(f: Facts, wall: Wall) -> None:
+def look_at_wall(f: Facts, wall: Any) -> None:
+    """`wall` asks for the rules (help_guard.Line): reading them takes the right to change the network."""
     code, said = wall.read()
     if code:
         f.wall = "off" if "No such file" in said else "unknown"  # no table of Kiboto's: it holds nobody up
@@ -544,9 +487,15 @@ def look_at_names(f: Facts) -> None:
     f.version = found.group(0) if found else ""
 
 
+def look_at_lease(f: Facts) -> bool:
+    """After the network went back to automatic: whether a router gave the address, and answers."""
+    look_at_network(f)
+    return automatic.leased(f.address)
+
+
 def look_at_files(f: Facts) -> None:
     """What only matters once a fault was found, and lies on the disk."""
-    f.fixed_file = fixed_file(f.card) if f.net == "silent" else ""
+    f.network_set = f.net in ("silent", "no_address") and automatic.by_hand()
     look_at_way_back(f)
 
 

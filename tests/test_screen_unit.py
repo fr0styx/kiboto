@@ -104,6 +104,7 @@ class Machine:
         monkeypatch.setattr(screen_unit, "RULES_DIR", str(self.rules))
         self.lib = tmp_path / "lib"
         monkeypatch.setattr(screen_unit, "HELP_DIR", str(self.lib))
+        monkeypatch.setattr(screen_unit, "DOOR_DIR", str(tmp_path / "door"))
         monkeypatch.setattr(boot_look, "FROM_IMAGE", str(mark))
         monkeypatch.setattr(runtime, "managed_host", lambda: True)
         monkeypatch.setattr(screen, "is_auxiliary_lcd_present", lambda: self.lcd)
@@ -126,6 +127,7 @@ OURS = [screen_unit.RULE, screen_unit.HELP, screen_unit.UNIT, screen_unit.TIMER]
 
 def test_an_update_brings_it(machine):
     assert machine.keep() == "written" and machine.files() == OURS
+    assert (machine.lib.parent / "door").stat().st_mode & 0o777 == 0o700  # Help and repair writes there
     with open(os.path.join(PACKAGING, "kiboto-help.sh"), encoding="utf-8") as f:
         assert (machine.lib / "help.sh").read_text() == f.read()
     assert not [x for x in machine.did if "autovt" in x]  # nothing starts it but a key at the machine

@@ -45,6 +45,15 @@ _NOT_A_PORT = ("lo", "docker", "veth", "br-", "virbr", "tailscale", "wg")
 Run = Callable[..., tuple[int, str]]
 BUSY = "A change to the network is still being tried. Keep it or go back first."
 NOT_THIS = "That is not the change being tried."
+
+
+class Busy(ValueError):
+    """Another change is being tried."""
+
+    def __init__(self) -> None:
+        super().__init__(BUSY)
+
+
 _lock = threading.Lock()
 
 
@@ -544,9 +553,10 @@ def _link_of(netdev_text: str | None) -> str:
     return found.group(1) if found and _IFACE.match(found.group(1)) else ""
 
 
-def _write_files(files: dict[str, str | None], ifaces: list[str], do: Run) -> None:
+def _write_files(files: dict[str, str | None], ifaces: list[str], do: Run, pins: bool = True) -> None:
     """Writes each file (None removes it), lets networkd read them, and removes a bridge whose
-    file went: networkd makes a bridge from its file but never takes one away."""
+    file went: networkd makes a bridge from its file but never takes one away. `pins`: the ports
+    that get settings keep their names (pin)."""
     gone_links = []
     for path, text in files.items():
         if text is None:
@@ -560,12 +570,28 @@ def _write_files(files: dict[str, str | None], ifaces: list[str], do: Run) -> No
     for link in filter(None, gone_links):
         do(["ip", "link", "delete", link])
     _reload(ifaces, do)
-    pin([iface for iface in ifaces if files.get(file_for(iface))], do)  # a port Kiboto gave settings to
+    if pins:
+        pin([iface for iface in ifaces if files.get(file_for(iface))], do)  # a port Kiboto gave settings to
+
+
+def _before(trial: dict[str, Any]) -> dict[str, str | None]:
+    return trial.get("files") or {trial["path"]: trial.get("before")}  # a trial from before several files
 
 
 def _put_back(trial: dict[str, Any], do: Run) -> None:
-    before = trial.get("files") or {trial["path"]: trial.get("before")}  # a trial from before several files
-    _write_files(before, trial.get("ifaces") or [trial["iface"]], do)
+    _write_files(_before(trial), trial.get("ifaces") or [trial["iface"]], do, trial.get("pins") is not False)
+
+
+def _runs_on(trial: dict[str, Any], do: Run) -> bool:
+    """Its time is not over, and the machine's timer is there to end it."""
+    overdue = time.time() > trial["started"] + trial["timeout"] + APPLY_DELAY + GRACE
+    return not overdue and do(["systemctl", "is-active", f"{REVERT_UNIT}.timer"])[1] == "active"
+
+
+def cut_off(do: Run | None = None) -> dict[str, str | None]:
+    """The files from before a trial that nothing ends any more: `settle` puts them back. Empty without one."""
+    trial = _trial()
+    return _before(trial) if trial and not _runs_on(trial, do or run) else {}
 
 
 def settle(do: Run | None = None) -> bool:
@@ -574,10 +600,7 @@ def settle(do: Run | None = None) -> bool:
     next change."""
     do = do or run
     trial = _trial()
-    if not trial:
-        return False
-    overdue = time.time() > trial["started"] + trial["timeout"] + APPLY_DELAY + GRACE
-    if not overdue and do(["systemctl", "is-active", f"{REVERT_UNIT}.timer"])[1] == "active":
+    if not trial or _runs_on(trial, do):
         return False
     go_back(None, do)
     return True
@@ -612,13 +635,14 @@ def _begin(
     plain: str,
     do: Run | None = None,
     later: Callable[[float, Callable[[], None]], None] | None = None,
+    pins: bool = True,
 ) -> dict[str, Any]:
     """A trial of new files: arms the machine's own way back, then writes them a moment later."""
     do, later = do or run, later or after
     settle(do)
     with _lock:
         if _trial():
-            raise ValueError(BUSY)
+            raise Busy
         key = secrets.token_urlsafe(24)
         trial = {
             "id": key,
@@ -628,6 +652,7 @@ def _begin(
             "started": time.time(),
             "timeout": timeout,
             "plain_url": plain,
+            "pins": pins,
         }
         record = _record()
         os.makedirs(os.path.dirname(record), mode=0o700, exist_ok=True)
@@ -648,6 +673,10 @@ def _begin(
                 f"WorkingDirectory={root}",
                 "--setenv",
                 f"DATA_DIR={DATA_DIR}",
+                # made up, for that one run: it loads Kiboto's settings, and stops there when secret.key cannot
+                # be read. It only puts network files back: nothing is ever encrypted or signed with this
+                "--setenv",
+                f"SECRET_KEY={secrets.token_hex(32)}",
                 sys.executable,
                 "-m",
                 "backend.hardware.net.managed",
@@ -663,7 +692,7 @@ def _begin(
         with _lock:
             if (_trial() or {}).get("id") != key:
                 return  # taken back in the meantime
-            _write_files(files, ifaces, do)
+            _write_files(files, ifaces, do, pins)
             logger.info("[Network] %s is on trial with new settings for %s s", ", ".join(ifaces), timeout)
 
     later(APPLY_DELAY, change)
@@ -1168,10 +1197,14 @@ def go_back(key: str | None, do: Run | None = None, stop_timer: bool = True) -> 
 
 
 def main(argv: list[str]) -> int:
-    """The machine's own timer: `revert` puts back what was there when nobody kept the trial."""
-    if argv[1:2] != ["revert"]:
+    """The machine's own timer: `revert` puts back what was there when nobody kept the trial. `settle` does it at a
+    start, before the root service, which may not start itself (packaging/kiboto-door.service)."""
+    if argv[1:2] == ["revert"]:
+        go_back(None, stop_timer=False)  # the timer is this very run
+    elif argv[1:2] == ["settle"]:
+        settle()
+    else:
         return 2
-    go_back(None, stop_timer=False)  # the timer is this very run
     return 0
 
 
