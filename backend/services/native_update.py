@@ -788,18 +788,10 @@ def door_runs(rel: str, wait: float = 60.0) -> tuple[bool, str]:
 
 
 def _record(data_dir: str, result: str, why: str = "", **extra: Any) -> None:
-    """How the update ended, for Kiboto to say after its start; written by the helper (root), so
-    the file goes to the data folder's owner, who must read it and mark it reported."""
+    """How the update ended, for Kiboto to say after its start; written by the helper (root)."""
     from backend.services import self_updater
 
     self_updater.write_update_result(data_dir, result, why, **extra)
-    path = os.path.join(data_dir, self_updater.RESULT_FILE)
-    try:
-        st = os.stat(data_dir)
-        if st.st_uid != 0 and os.path.exists(path):
-            os.lchown(path, st.st_uid, st.st_gid)
-    except OSError as e:
-        logger.warning("[Update] %s stays root's: %s", self_updater.RESULT_FILE, e)
 
 
 def _hand_back(data_dir: str) -> None:

@@ -647,6 +647,13 @@ JSON
   systemctl restart docker
 }
 
+# Root runs this code: a copy is root's from the first byte, and nobody else may write in it, whoever owns
+# the folder it comes from (--from <folder>)
+copy_as_roots() {
+  cp -a --no-preserve=ownership "$1" "$2"
+  [ -L "$2" ] || chmod -R go-w "$2"
+}
+
 code() {
   src=$1
   [ -d "$src/backend" ] && [ -f "$src/requirements.lock" ] || die "$src does not hold Kiboto's code."
@@ -656,7 +663,7 @@ code() {
   say "Putting Kiboto ${version:-} in $rel..."
   mkdir -p "$rel"
   for part in backend static app.py requirements.lock packaging build.env; do
-    [ -e "$src/$part" ] && cp -a "$src/$part" "$rel/"
+    [ -e "$src/$part" ] && copy_as_roots "$src/$part" "$rel/$part"
   done
   [ -x "$rel/packaging/bin/rclone" ] || say "This version brings no rclone of its own (packaging/bin/rclone): cloud drives, WebDAV and SFTP need it."
   # the Python environment is kept by its requirements, as an update keeps it (native_update.lock_key):
@@ -670,7 +677,7 @@ code() {
     if [ -d "$src/site-packages" ]; then  # from the image: the packages it was built and checked with
       say "Python packages: taken from the $CODE_FROM."
       rm -rf "$venv/lib/python$pyv/site-packages"
-      cp -a "$src/site-packages" "$venv/lib/python$pyv/site-packages"
+      copy_as_roots "$src/site-packages" "$venv/lib/python$pyv/site-packages"
     else
       say "Python packages: downloading them (the image has none for this machine's Python)..."
       "$venv/bin/python" -m pip -q install --no-compile --require-hashes -r "$rel/requirements.lock"

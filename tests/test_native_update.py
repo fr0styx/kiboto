@@ -700,7 +700,8 @@ def test_the_result_goes_to_the_data_folders_owner(tmp_path, monkeypatch):
     data = tmp_path / "data"
     data.mkdir()
     given = []
-    monkeypatch.setattr(nu.os, "lchown", lambda p, u, g: given.append((os.path.basename(p), u, g)))
+    monkeypatch.setattr(nu.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(nu.os, "fchown", lambda fd, u, g: given.append((os.fstat(fd).st_ino, u, g)))
     real_stat = os.stat
     owner = {"uid": 999}
     monkeypatch.setattr(
@@ -713,7 +714,7 @@ def test_the_result_goes_to_the_data_folders_owner(tmp_path, monkeypatch):
         ),
     )
     nu._record(str(data), "rolled_back", "it did not hold", to_image="img")
-    assert given == [(self_updater.RESULT_FILE, 999, 987)]
+    assert given == [((data / self_updater.RESULT_FILE).lstat().st_ino, 999, 987)]  # never by its name
     assert json.loads((data / self_updater.RESULT_FILE).read_text())["result"] == "rolled_back"
     given.clear()
     owner["uid"] = 0

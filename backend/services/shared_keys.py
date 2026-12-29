@@ -33,7 +33,7 @@ from typing import Any
 
 from backend import machine_key
 from backend.config import logger
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import read_json, write_data_json
 from backend.hardware.pal import pool_encryption
 from backend.services import boot_environments
 
@@ -279,19 +279,6 @@ def mount_missing(fstab_text: str | None = None, mounts_text: str | None = None)
 
 
 # --- (c) a stored key that does not open its pool, said at start -----------------------------------
-def _euid() -> int:
-    return os.geteuid() if hasattr(os, "geteuid") else -1
-
-
-def _data_owner(data_dir: str) -> tuple[int, int] | None:
-    """(uid, gid) of the data folder's owner; None when root owns it or it can't be read."""
-    try:
-        st = os.stat(data_dir)
-    except OSError:
-        return None
-    return None if st.st_uid == 0 else (st.st_uid, st.st_gid)
-
-
 def _boot_id() -> str:
     """This start of the machine (the kernel's own id, new at every boot); "" where there is none."""
     try:
@@ -305,31 +292,13 @@ def note_refused(data_dir: str, refused: dict[str, str], at: float, place_missin
     """Root at boot: the pools whose stored key opened nothing, and whether the shared place of the
     keys did not mount (so no stored key was there at all), for Kiboto to say. The note goes to
     whoever owns the data folder (owner-only, 0600), so the web process under its own user reads it."""
-    folder = os.path.join(data_dir, "storage")
-    note = os.path.join(folder, REFUSED_NOTE)
-    if not refused and not place_missing and not os.path.exists(note):
+    rel = os.path.join("storage", REFUSED_NOTE)
+    if not refused and not place_missing and not os.path.exists(os.path.join(data_dir, rel)):
         return
-    os.makedirs(folder, exist_ok=True)
     doc: dict[str, Any] = {"at": at, "boot": _boot_id(), "refused": refused}
     if place_missing:
         doc["place_missing"] = True
-    atomic_write_json(note, doc)
-    _to_the_data_owner(data_dir, (folder, note))
-
-
-def _to_the_data_owner(data_dir: str, paths: tuple[str, ...]) -> None:
-    """Root's note belongs to the data folder's owner, as the pool record does (pool_registry): as
-    root's own file the web process, once it runs as its own user, could not read it, and no event or
-    notification followed a stored key that opened nothing. Nothing changes where root owns the folder
-    (the web process is root too); never through a link."""
-    owner = _data_owner(data_dir) if _euid() == 0 else None
-    if owner is None:
-        return
-    for path in paths:
-        try:
-            os.chown(path, owner[0], owner[1], follow_symlinks=False)
-        except OSError as e:
-            logger.warning("[Keys] %s could not be given to the data folder's owner: %s", path, e)
+    write_data_json(data_dir, rel, doc)
 
 
 def report_refused(data_dir: str) -> list[str]:

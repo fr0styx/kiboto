@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from backend import door, legacy_names
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, read_small_file
+from backend.fsutil import atomic_write_json, read_data_file
 from backend.ignored_errors import ignored
 
 NFS_DIR = os.path.join(DATA_DIR, "nfs")
@@ -217,7 +217,8 @@ class NfsEngine:
     """
 
     def __init__(self, exports_d_path: str | None = None):
-        os.makedirs(NFS_DIR, exist_ok=True)
+        if not door.inside():  # the root service only reads the rules: the folder is the web process's
+            os.makedirs(NFS_DIR, exist_ok=True)
         self._exports_d_file = exports_d_path or EXPORTS_D_FILE
         self._exports: dict[str, NfsExportRule] = {}
         self._load_exports()
@@ -226,7 +227,9 @@ class NfsEngine:
         """Loads configured exports from JSON persistent storage."""
         if os.path.isfile(NFS_EXPORTS_FILE):
             try:  # read by root too (the host door): never through a link or a pipe
-                data = json.loads(read_small_file(NFS_EXPORTS_FILE, 16 * 1024 * 1024) or b"null")
+                folder, name = os.path.split(NFS_EXPORTS_FILE)
+                rel = os.path.join(os.path.basename(folder), name)
+                data = json.loads(read_data_file(os.path.dirname(folder), rel, 16 * 1024 * 1024) or b"null")
                 if isinstance(data, list):
                     for item in data:
                         try:

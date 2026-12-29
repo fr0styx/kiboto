@@ -6,6 +6,7 @@ import os
 
 import pytest
 
+from backend import fsutil
 from backend.hardware.pal import pool_encryption, pool_luks
 from backend.services import pools_at_boot, shared_keys
 
@@ -82,22 +83,18 @@ WEB_IDS = (4242, 4343)  # made-up ids of the web process's user (no lookup of a 
 
 def test_root_hands_the_note_to_the_data_folders_owner(monkeypatch, tmp_path):
     calls = []
-    monkeypatch.setattr(shared_keys, "_euid", lambda: 0)
-    monkeypatch.setattr(shared_keys, "_data_owner", lambda data_dir: WEB_IDS if data_dir == str(tmp_path) else None)
-    monkeypatch.setattr(shared_keys.os, "chown", lambda path, uid, gid, **kw: calls.append((path, uid, gid, kw)))
+    monkeypatch.setattr(fsutil, "others_folder", lambda data_dir: WEB_IDS if data_dir == str(tmp_path) else None)
+    monkeypatch.setattr(os, "fchown", lambda fd, *who: calls.append((os.fstat(fd).st_ino, *who)))
     shared_keys.note_refused(str(tmp_path), {"tank": pool_encryption.STORED_KEY_REFUSED}, 5.0)
-    folder = str(tmp_path / "storage")
-    note = str(tmp_path / "storage" / shared_keys.REFUSED_NOTE)
-    mine = [c for c in calls if c[0] in (folder, note)]
-    assert mine == [(p, *WEB_IDS, {"follow_symlinks": False}) for p in (folder, note)]
-    assert (tmp_path / "storage" / shared_keys.REFUSED_NOTE).stat().st_mode & 0o777 == 0o600  # owner only
+    note = tmp_path / "storage" / shared_keys.REFUSED_NOTE
+    assert calls == [(p.stat().st_ino, *WEB_IDS) for p in (note.parent, note)]
+    assert note.stat().st_mode & 0o777 == 0o600  # owner only
 
 
 def test_the_web_user_reads_the_note_root_wrote(monkeypatch, tmp_path):
     """Root at boot writes it; the test process stands for the web user and owns the data folder."""
     me = (os.getuid(), os.getgid())
-    monkeypatch.setattr(shared_keys, "_euid", lambda: 0)
-    monkeypatch.setattr(shared_keys, "_data_owner", lambda data_dir: me)
+    monkeypatch.setattr(fsutil, "others_folder", lambda data_dir: me)
     monkeypatch.setattr("backend.state.add_event", lambda *a, **kw: None)
     monkeypatch.setattr("backend.services.notifications.send_notification", lambda *a, **kw: None)
     shared_keys.note_refused(str(tmp_path), {"tank": pool_encryption.STORED_KEY_REFUSED}, 6.0)
@@ -108,29 +105,18 @@ def test_the_web_user_reads_the_note_root_wrote(monkeypatch, tmp_path):
 
 def test_the_note_stays_put_unless_root_writes_it_for_another_owner(monkeypatch, tmp_path):
     calls = []
-    monkeypatch.setattr(shared_keys.os, "chown", lambda *a, **kw: calls.append(a))
-    monkeypatch.setattr(shared_keys, "_euid", lambda: 1000)  # the web process itself: nothing to hand over
-    monkeypatch.setattr(shared_keys, "_data_owner", lambda data_dir: WEB_IDS)
+    monkeypatch.setattr(os, "fchown", lambda *a: calls.append(a))
+    monkeypatch.setattr(fsutil, "others_folder", lambda data_dir: None)
     shared_keys.note_refused(str(tmp_path), {"tank": "x"}, 7.0)
-    monkeypatch.setattr(shared_keys, "_euid", lambda: 0)
-    monkeypatch.setattr(shared_keys, "_data_owner", lambda data_dir: None)  # root's data folder: root reads it
-    shared_keys.note_refused(str(tmp_path), {"tank": "x"}, 8.0)
-    assert [c for c in calls if str(c[0]).startswith(str(tmp_path))] == []
-
-
-def test_the_data_folders_owner(tmp_path):
-    st = os.stat(tmp_path)
-    assert shared_keys._data_owner(str(tmp_path)) == (None if st.st_uid == 0 else (st.st_uid, st.st_gid))
-    assert shared_keys._data_owner(str(tmp_path / "missing")) is None
+    assert calls == [] and (tmp_path / "storage" / shared_keys.REFUSED_NOTE).exists()
 
 
 def test_a_note_that_cannot_be_handed_over_is_logged(monkeypatch, tmp_path, caplog):
     def refused(*a, **kw):
         raise PermissionError("not allowed")
 
-    monkeypatch.setattr(shared_keys, "_euid", lambda: 0)
-    monkeypatch.setattr(shared_keys, "_data_owner", lambda data_dir: WEB_IDS)
-    monkeypatch.setattr(shared_keys.os, "chown", refused)
+    monkeypatch.setattr(fsutil, "others_folder", lambda data_dir: WEB_IDS)
+    monkeypatch.setattr(os, "fchown", refused)
     shared_keys.note_refused(str(tmp_path), {"tank": "x"}, 9.0)
     assert "could not be given to the data folder's owner" in caplog.text
 

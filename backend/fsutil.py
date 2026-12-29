@@ -20,7 +20,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from backend import legacy_names
+from backend import held_files, legacy_names
 
 Stamp = tuple[int, int, int]
 # Every save, including a one-off preview or backup manifest, updates the cache. Bound
@@ -139,7 +139,7 @@ def _umask() -> int:
         return 0
 
 
-def _default_acl(folder: str) -> bytes | None:
+def _default_acl(folder: str | int) -> bytes | None:
     """The access list `folder` hands to what is made in it; b"" without one, None when unknown."""
     if not hasattr(os, "getxattr"):
         return b""
@@ -149,7 +149,7 @@ def _default_acl(folder: str) -> bytes | None:
         return b"" if e.errno in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP) else None
 
 
-def settled_mode(folder: str, mode: int) -> int:
+def settled_mode(folder: str | int, mode: int) -> int:
     """The mode something made in `folder` with `mode` ends up with: the umask, or the folder's
     default access list, already taken off. Asked for from the start, because ZFS notes a new file or
     folder with the mode it was asked for, and makes it again with that one after a power cut
@@ -193,6 +193,10 @@ def make_dirs(path: str, mode: int = 0o777) -> None:
     """new_folders(path), each folder it made given to the owner NEW_FILE_OWNER names
     (the host door: the web user's, in its data folder). Samba's folder made by the door at a fresh
     install's first start was root's, and the restore applied at the next start could not write it."""
+    held = _web_users(path)
+    if held:
+        os.close(held_files.open_folder(held[0], held[1], _given(held[0]), lambda fd: settled_mode(fd, mode)))
+        return
     made, top = [], os.path.abspath(path)
     while not os.path.isdir(top):
         made.append(top)
@@ -213,6 +217,90 @@ def make_dirs(path: str, mode: int = 0o777) -> None:
             os.close(fd)
 
 
+def _web_users(path: str) -> tuple[str, str] | None:
+    """(the data folder, the way from there to `path`) when the host door writes in it for the web user, who
+    can lay a link anywhere in it at any moment (held_files). None everywhere else."""
+    if NEW_FILE_OWNER is None:
+        return None
+    from backend import config
+
+    rest = held_files.rest_of(path, config.DATA_DIR)
+    return (config.DATA_DIR, rest) if rest else None
+
+
+def _given(top: str) -> held_files.Hand:
+    """For held_files: each file and folder made in `top` goes to the owner NEW_FILE_OWNER names for it."""
+    return lambda fd, way: _hand_over(fd, os.path.join(top, way))
+
+
+def _write_held(top: str, rel: str, raw: bytes, mode: int, hand: held_files.Hand, heal: bool = False) -> Stamp:
+    """`raw` as the file `rel` in `top`, each folder on the way held open. `heal`: the file's folder is handed
+    over too when an earlier version left it root's."""
+    folder, name = os.path.split(rel)
+    dfd = held_files.open_folder(top, folder, hand, lambda fd: settled_mode(fd, 0o777))
+    try:
+        if heal and folder and os.fstat(dfd).st_uid == 0:
+            hand(dfd, folder)
+        st = held_files.write(dfd, name, raw, mode, lambda fd: hand(fd, rel))
+    finally:
+        os.close(dfd)
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
+def _write_json_held(
+    path: str, way: tuple[str, str], data: Any, indent: int | None, hand: held_files.Hand, heal: bool = False
+) -> None:
+    raw = json.dumps(data, indent=indent).encode()
+    with locked_json(path):
+        _cache_json(path, _write_held(*way, raw, 0o600, hand, heal), data, time.time())
+
+
+def others_folder(folder: str) -> tuple[int, int] | None:
+    """The owner of a folder that is not root's, when this process is root; None otherwise: there is nobody
+    to hand anything to then, and nobody else who could change what is in it."""
+    if os.geteuid() != 0:
+        return None
+    try:
+        st = os.stat(folder)
+    except OSError:
+        return None
+    return None if st.st_uid == 0 else (st.st_uid, st.st_gid)
+
+
+def write_data_json(data_dir: str, rel: str, data: Any, indent: int | None = None) -> None:
+    """atomic_write_json for root's own programs (at the start of the machine, at an update) as well as the
+    host door and the web process: a file in Kiboto's data folder that whoever owns the folder reads. Root
+    writes it in folders held open and hands it, and what it had to make, to that owner."""
+    owner = others_folder(data_dir)
+    if owner is None:
+        atomic_write_json(os.path.join(data_dir, rel), data, indent=indent)
+        return
+    uid, gid = owner
+
+    def hand(fd: int, way: str) -> None:
+        try:
+            os.fchown(fd, uid, gid)
+        except OSError as e:
+            logger.warning("fsutil: %r could not be given to the data folder's owner: %s", way, e)
+
+    _write_json_held(os.path.join(data_dir, rel), (data_dir, rel), data, indent, hand, heal=True)
+
+
+def read_data_file(data_dir: str, rel: str, limit: int) -> bytes:
+    """A plain file in Kiboto's data folder, never a link. When root reads it there while the folder is
+    somebody else's, no link anywhere on the way is followed either. OSError when it can't be opened, ValueError when it is no plain file or over `limit`;
+    a pipe in its place holds nobody up."""
+    if others_folder(data_dir) is None:
+        flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC
+        return held_files.read_open(os.open(os.path.join(data_dir, rel), flags), limit)
+    folder, name = os.path.split(rel)
+    dfd = held_files.open_folder(data_dir, folder)
+    try:
+        return held_files.read(dfd, name, limit)
+    finally:
+        os.close(dfd)
+
+
 def atomic_write_json(path: str, data: Any, indent: int | None = None) -> None:
     """Write JSON to `path` atomically (temp file + fsync + os.replace).
 
@@ -228,6 +316,10 @@ def atomic_write_json(path: str, data: Any, indent: int | None = None) -> None:
         except OSError as e:
             # its settings are still in there: never replace a file just because it couldn't be read
             raise OSError(f"{os.path.basename(path)} could not be read, so it was not overwritten: {e}") from e
+    held = _web_users(path)
+    if held:
+        _write_json_held(path, held, data, indent, _given(held[0]))
+        return
     directory = os.path.dirname(os.path.abspath(path)) or "."
     make_dirs(directory)
     fd, tmp_path = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=directory)
@@ -287,6 +379,10 @@ def json_locked(path_of):
 def atomic_write_text(path: str, text: str, mode: int = 0o600) -> None:
     """Write text to `path` atomically (temp file + fsync + os.replace): a crash mid-write leaves
     the old file or the new one, never half of it (REL-22)."""
+    held = _web_users(path)
+    if held:
+        _write_held(*held, text.encode(), mode, _given(held[0]))
+        return
     directory = os.path.dirname(os.path.abspath(path)) or "."
     make_dirs(directory)
     fd, tmp_path = tempfile.mkstemp(prefix=".tmp-", dir=directory)

@@ -210,6 +210,10 @@ Kiboto OS: security hardening from code review in how the root service writes fi
 
 Security hardening from code review: going back to an earlier version goes only to the version that was checked.
 
+Security hardening from code review: what Kiboto's root service reads and writes in Kiboto's data folder is done in folders it holds open from the first step to the last.
+
+Security hardening from code review: Kiboto installed from a folder (install.sh --from) belongs to root, whoever owns that folder.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

@@ -325,10 +325,11 @@ def write_update_result(data_dir: str | None, result: str, reason: str = "", **e
     if not data_dir:
         return
     try:
-        from backend.fsutil import atomic_write_json
+        from backend.fsutil import write_data_json
 
-        atomic_write_json(
-            os.path.join(data_dir, RESULT_FILE),
+        write_data_json(  # the folder's owner must read it and mark it reported, also when root writes it
+            data_dir,
+            RESULT_FILE,
             {"result": result, "reason": reason, "at": time.time(), "reported": False, **extra},
         )
     except Exception as e:

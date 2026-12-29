@@ -19,7 +19,7 @@ from typing import Any
 
 from backend import config
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, locked_json
+from backend.fsutil import locked_json, read_data_file, write_data_json
 from backend.hardware import findmnt_said
 
 Runner = Callable[[list[str]], tuple[int, str, str]]
@@ -100,15 +100,23 @@ def unsafe(row: dict[str, Any]) -> str:
 ADOPT_FLAG = ".adopt-restored-pools"  # left in the data folder by a settings restore; read once at the next start
 
 
+_LARGEST = 32 * 1024 * 1024
+
+
 def _file() -> str:
     return os.path.join(DATA_DIR, "storage", "pools.json")
+
+
+def _place() -> tuple[str, str]:
+    """(the data folder, the record's way from there), for what root reads and writes in it (fsutil)."""
+    folder, name = os.path.split(_file())
+    return os.path.dirname(folder), os.path.join(os.path.basename(folder), name)
 
 
 def load(*, strict: bool = False) -> list[dict[str, Any]]:
     """Every recorded pool, oldest first. A file that cannot be read is no pools, and says so."""
     try:
-        with open(_file(), encoding="utf-8") as f:
-            rows = json.load(f)
+        rows = json.loads(read_data_file(*_place(), _LARGEST))  # root reads it too: never through a link
         if not isinstance(rows, list):
             raise ValueError("Invalid storage pool list.")
     except FileNotFoundError:
@@ -122,29 +130,11 @@ def load(*, strict: bool = False) -> list[dict[str, Any]]:
 
 
 def _save(rows: list[dict[str, Any]]) -> None:
-    os.makedirs(os.path.dirname(_file()), exist_ok=True)
-    atomic_write_json(_file(), rows, indent=1)
-    _to_the_data_owner()
-
-
-def _to_the_data_owner() -> None:
     """The record belongs to whoever owns Kiboto's data folder. The root service writes it when it
     makes a pool; as root's file, a web process under its own user could not read it until the next
     start handed the data folder over, so a new pool looked like the system disk and no shared
     folder could go on it. The root service checks every row before it acts on one (_problem)."""
-    if os.geteuid() != 0:
-        return
-    try:
-        owner = os.stat(DATA_DIR)
-    except OSError:
-        return
-    if owner.st_uid == 0:
-        return
-    for path in (os.path.dirname(_file()), _file()):
-        try:
-            os.chown(path, owner.st_uid, owner.st_gid, follow_symlinks=False)
-        except OSError as e:
-            logger.warning("[Storage] %s could not be given to the data folder's owner: %s", path, e)
+    write_data_json(*_place(), rows, indent=1)
 
 
 def find(name: str) -> dict[str, Any] | None:
