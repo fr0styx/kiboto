@@ -1437,8 +1437,8 @@ def first_admin_db(tmp_path, monkeypatch):
     from backend import config, users_db
 
     path = str(tmp_path / "first-admin.db")
-    monkeypatch.setattr(config, "USERS_DB_PATH", path)
     users_db.init_users_db(path)
+    monkeypatch.setattr(config, "USERS_DB_PATH", path)
 
 
 @pytest.fixture
