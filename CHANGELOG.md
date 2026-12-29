@@ -162,6 +162,8 @@ On a phone, the switches in the notification settings keep their shape, and held
 
 **Installing Kiboto OS on a machine that starts by BIOS:** the boot loader now goes to the disk Kiboto is installed on. Before, it went to the machine's first disk, which could be one of a pool's.
 
+Moving apps, virtual machines or installer images off the system disk: when a move fails or is undone, only what the move made is removed again. A copy that has to stay is now named, with the reason. An installer image of the same name that is on the pool already is never replaced, and a move cut off in the middle no longer blocks the next one.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

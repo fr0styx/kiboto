@@ -4,7 +4,8 @@ A copy that fails or is rolled back is removed again: only the btrfs subvolumes,
 images the move itself put there, never a place that was there before. The note beside a copy can't
 say which is which, as it lies where the web user may write; this record is in root's own folder
 (door_places.FOLDER). Each place is written down by its id, a dataset's guid or a subvolume's number,
-as soon as it is made: one cut off before that is not known to be the move's, so it stays."""
+as soon as it is made. A machine's place is also written down right before, without an id: one cut off
+in between goes only while it is empty and has no snapshots."""
 
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ class Made:
 
     place: str = PLAIN
     was: list[int] | None = None
-    inside: dict[str, str] = field(default_factory=dict)  # a machine's folder in it -> its id
+    inside: dict[str, str] = field(default_factory=dict)  # a machine's folder in it -> its id ("" until it is made)
     images: list[str] = field(default_factory=list)
 
 
@@ -42,11 +43,26 @@ def _all() -> dict[str, Any]:
     return doc if isinstance(doc, dict) else {}
 
 
-def of(place: str) -> Made:
+def of(place: str) -> Made | None:
     """What is written down for the copy at `place`; a plain folder with nothing of its own in it when
-    there is none (a subvolume or dataset found there is then not the move's)."""
-    row = _all().get(place)
-    return Made(**row) if isinstance(row, dict) else Made()
+    there is none (a subvolume or dataset found there is then not the move's). None when something is
+    written down that can't be read: what the move made is not known, so nothing may be removed."""
+    doc = _all()
+    return _read(doc[place]) if place in doc else Made()
+
+
+def _read(row: Any) -> Made | None:
+    if not isinstance(row, dict) or not row.keys() <= Made.__dataclass_fields__.keys():
+        return None
+    made = Made(**row)
+    was, inside, images = made.was, made.inside, made.images
+    whole = (
+        isinstance(made.place, str)
+        and (was is None or (isinstance(was, list) and len(was) == 3 and all(type(n) is int for n in was)))
+        and (isinstance(inside, dict) and all(isinstance(number, str) for number in inside.values()))
+        and (isinstance(images, list) and all(isinstance(name, str) for name in images))
+    )
+    return made if whole else None
 
 
 def keep(place: str, made: Made | None) -> None:

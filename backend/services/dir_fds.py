@@ -8,6 +8,8 @@ nothing from Kiboto so both can use it without importing each other."""
 from __future__ import annotations
 
 import contextlib
+import ctypes
+import errno
 import os
 import stat
 
@@ -87,6 +89,58 @@ def drop_stage(dir_fd: int, name: str, fd: int) -> None:
     if same:
         with contextlib.suppress(OSError):
             os.rmdir(name, dir_fd=dir_fd)
+
+
+_NOREPLACE = 1  # renameat2's flag
+_NOT_HERE = {errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP, errno.ENOTSUP, errno.EPERM, errno.EMLINK}
+
+
+def _rename_noreplace(name: str, sfd: int, dfd: int) -> None:
+    """The kernel's own rename that never replaces; ENOSYS where there is none."""
+    call = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+    if call is None:
+        raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS), name)
+    if call(sfd, os.fsencode(name), dfd, os.fsencode(name), _NOREPLACE) != 0:
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err), name)
+
+
+def move_new(name: str, sfd: int, dfd: int) -> None:
+    """`name` in the folder `sfd` moved into the folder `dfd` of the same file system, never over what is
+    there: FileExistsError then (a folder may take the place of an empty one). Where neither the kernel
+    nor the file system can do that in one step (no such rename, no hard links: exFAT, some network and
+    merged mounts), an empty file made for it alone keeps the name until the file takes its place."""
+    try:
+        return _rename_noreplace(name, sfd, dfd)
+    except OSError as e:
+        if e.errno not in _NOT_HERE:
+            raise
+    if stat.S_ISDIR(os.stat(name, dir_fd=sfd, follow_symlinks=False).st_mode):
+        return os.rename(name, name, src_dir_fd=sfd, dst_dir_fd=dfd)  # never over a file or a full folder
+    try:
+        os.link(name, name, src_dir_fd=sfd, dst_dir_fd=dfd, follow_symlinks=False)
+        return os.unlink(name, dir_fd=sfd)
+    except OSError as e:
+        if e.errno not in _NOT_HERE:
+            raise
+    fd = os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=dfd)
+    try:
+        if not _is(name, dfd, fd):
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), name)
+        try:
+            os.rename(name, name, src_dir_fd=sfd, dst_dir_fd=dfd)
+        except OSError:
+            if _is(name, dfd, fd):
+                os.unlink(name, dir_fd=dfd)
+            raise
+    finally:
+        os.close(fd)
+
+
+def _is(name: str, dir_fd: int, fd: int) -> bool:
+    """`name` there is the very file `fd` holds open."""
+    there, held = lstat_at(dir_fd, name), os.fstat(fd)
+    return there is not None and (there.st_dev, there.st_ino) == (held.st_dev, held.st_ino)
 
 
 def lstat_at(dir_fd: int, name: str) -> os.stat_result | None:
