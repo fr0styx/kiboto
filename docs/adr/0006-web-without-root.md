@@ -364,7 +364,25 @@ where root acts (December 2026):
   sees every password and code typed into it, and can use them while they are good.
 - Diagnostics (December 2026): `machine.failed_units`, `diagnostics.dmesg` and `host.kernel_diag`
   give the web process the system's error journal and the kernel log, by design, for the
-  diagnostics pages. Anything a service or the kernel writes there is readable by the web process.
+  diagnostics pages. `machine.log_read` (Services and logs) reads the journal for
+  administrators: of one service on the fixed list, of the kernel, of a unit that is failed at that
+  moment, or, with no name, of all of these. The door finds out itself which units have failed. Of a
+  listed service only its own lines count, by the names in `journal_log.py`: a shell of the Terminal
+  app runs inside `kiboto.service`, and apps may log through Docker. The door leaves out everything
+  else, whatever it is asked: other programs, sessions and what is typed in them, lines of `sudo`,
+  `su` and `login` wherever they were started, audit records (also in the kernel's log), what a
+  program writes into the kernel's log, and an app's output in Docker's lines. A failed unit that runs
+  what people typed or scheduled (`cron`, `getty@`, `ssh@`, a scope, anything made with `systemd-run`)
+  gives neither its log nor its description, which may be the command itself. Of a virtual machine that
+  crashed the page gives its name, which Kiboto knows without the door. It runs `journalctl`
+  and asks `systemctl` which units have failed, with arguments it builds itself from its own list, the
+  names systemd gives, a level and two times; the service's name and the word to look for are compared
+  in the door and are never part of a command. One look ends
+  after 200 rows, about three seconds or 512 kB, and two run at once. Secrets that `log_secrets.py`
+  knows are hidden in the door, before the word is compared, so that searching cannot find them
+  out; a private key printed line by line is hidden as a whole, wherever a page of rows begins. Anything
+  else these services, the failed units or the kernel write there is readable by the web process: with
+  SSH that includes sign-ins and the names that were tried.
 - NFS (December 2026): the door serves every export with root squashed and an anonymous user and
   group from 1000 or the file server's own (nobody:users), whatever the web process's rules file
   says; the page refuses `no_root_squash` and system numbers, and older rules are switched.

@@ -167,6 +167,8 @@ Kiboto OS: a power cut while a new version is being unpacked, or while a failed 
 
 Kiboto OS: a version that was cut off while it was being unpacked is not offered to go back to.
 
+Kiboto OS: Restart Kiboto begins at once. It could take up to a minute before anything happened.
+
 Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
 
 A damaged choice for the next start (after a power cut) no longer keeps every older copy of the system on the disk.
@@ -180,6 +182,8 @@ Going back a version no longer opens a folder that was encrypted since to guests
 Container edition: going back to 2.1.6 or older keeps today's passwords, encrypted folders and machines' disks too.
 
 #### New
+
+Kiboto OS: Settings › System › Services and logs shows whether each part of the machine runs, puts one that failed or keeps stopping first with what helps, and lets administrators search, follow and save the log of these services and of the kernel. Passwords and keys that Kiboto recognizes are hidden in it.
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
 

@@ -40,6 +40,10 @@ export const PAGE_LOADERS = {
       .then(() => import('./diag-tools.js'))
       .then((m) => m.readVerdicts())
       .catch(() => {}),
+  'mgmt-pane-sys-svclog': () => {
+    renderMachineCard();
+    import('./services-page.js').then((m) => m.renderServicesPage()).catch(() => {});
+  },
   'mgmt-pane-sys-services': () => {
     renderMachineCard();
     import('./scripts-card.js').then((m) => m.renderScriptsCard()).catch(() => {});

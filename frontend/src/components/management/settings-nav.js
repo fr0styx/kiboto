@@ -23,8 +23,10 @@ const RENAMED = {
   'system/machine': 'system/about',
   'backup/backup': 'backup/safe',
   'network/network': 'network/home',
-  'system/services': 'system/tasks', // Services and scripts became Scheduled tasks (sched-1)
 };
+// pages only Kiboto OS has, at an address that was another page's before: where it leads on every other machine
+// (Services and scripts became Scheduled tasks, sched-1; Services and logs has its old address, oslogs-1)
+const WITHOUT_OS = { 'system/services': 'system/tasks' };
 // pages that left the sidebar for their apps (setui-b): the old address opens the app's settings
 // (management.js openInApp), or Performance's page, which has no sidebar entry
 const LEFT = {
@@ -75,6 +77,13 @@ export function firstPage(group, root = document) {
   return visiblePagesOf(group, root)[0] || null;
 }
 
+/** Whether the machine has said that it is not Kiboto OS, whose page this is (machine-card.js); until it has, the
+ *  page is hidden too, and may still be the right one. */
+const isNotHere = (entry) => /** @type {HTMLElement} */ (entry).dataset.machineOnly === 'not';
+
+/** The address that holds what a page of Kiboto OS had at its address before; '' for all others. */
+export const withoutOs = (page) => (WITHOUT_OS[page || ''] ? `settings/${WITHOUT_OS[page || '']}` : '');
+
 /**
  * The sidebar entry for an address: 'storage/drives', a group alone ('storage', its first page), or
  * 'overview'. Null for a name the sidebar does not have.
@@ -90,6 +99,7 @@ export function pageEntry(path, root = document) {
   // Front panel on a machine without one (or before the machine has said): the Hardware page, which
   // holds the same tabs where they exist (setcv-e)
   if (exact && p === 'hardware/front' && exact.hidden) return pageEntry('hardware/hardware', root);
+  if (exact && isNotHere(exact) && WITHOUT_OS[p]) return pageEntry(WITHOUT_OS[p], root);
   if (exact) return exact;
   if (p.includes('/')) return pageEntry(p.split('/')[0], root); // a page that moved within its group
   return firstPage(root.querySelector(`${ITEM}[data-settings-group="${p}"]`), root);

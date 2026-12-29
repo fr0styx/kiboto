@@ -791,6 +791,11 @@
    "linux": "no",
    "os": "check"
   },
+  "system_log": {
+   "beside": "no",
+   "linux": "no",
+   "os": "check"
+  },
   "system_monitor": {
    "beside": "yes",
    "linux": "yes",

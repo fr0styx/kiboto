@@ -165856,6 +165856,238 @@
     ]
    }
   },
+  "/api/v1/system/machine/log": {
+   "get": {
+    "description": "One look at the log of Kiboto's parts, the newest first: up to 200 rows, about three seconds long. `ended` says\nwhether everything since `since` was looked at; if not, ask again with the `before` and `skip` of the\nanswer. It holds the services of /system/machine/services, the units that have failed and the kernel's own\nlines; with SSH also sign-ins and the names that were tried. Not in it: what other programs write, sign-ins\nat the machine, commands typed with sudo, and units that run what people typed or scheduled (`closed`).\nPasswords and keys that Kiboto recognizes are hidden.",
+    "operationId": "get_machine_log_api_v1_system_machine_log_get",
+    "parameters": [
+     {
+      "description": "A service's id, kernel, a failed unit, or empty: all of these",
+      "in": "query",
+      "name": "service",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "A service's id, kernel, a failed unit, or empty: all of these",
+       "maxLength": 220,
+       "title": "Service",
+       "type": "string"
+      }
+     },
+     {
+      "description": "problems: warnings and worse, the same one once",
+      "in": "query",
+      "name": "level",
+      "required": false,
+      "schema": {
+       "default": "problems",
+       "description": "problems: warnings and worse, the same one once",
+       "enum": [
+        "problems",
+        "all"
+       ],
+       "title": "Level",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The oldest time, in millionths of a second",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "The oldest time, in millionths of a second",
+       "exclusiveMaximum": 9007199254740992,
+       "minimum": 0,
+       "title": "Since",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The newest time, the same; 0 for now",
+      "in": "query",
+      "name": "before",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "The newest time, the same; 0 for now",
+       "exclusiveMaximum": 9007199254740992,
+       "minimum": 0,
+       "title": "Before",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "From the last answer, to go on",
+      "in": "query",
+      "name": "skip",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "From the last answer, to go on",
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "Skip",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Only lines with these words",
+      "in": "query",
+      "name": "find",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "Only lines with these words",
+       "maxLength": 100,
+       "title": "Find",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Log Api V1 System Machine Log Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Get Machine Log",
+    "tags": [
+     "System"
+    ],
+    "x-rate-limit": {
+     "description": "Two looks at this log run at once; a third is asked to try again in a moment."
+    },
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/machine/log/file": {
+   "get": {
+    "description": "The same as a text file: at most 50,000 lines or 10 MB. Its first lines say what is hidden in it, and\nafter five minutes of looking it ends with a line that says so.",
+    "operationId": "get_machine_log_file_api_v1_system_machine_log_file_get",
+    "parameters": [
+     {
+      "description": "A service's id, kernel, a failed unit, or empty: all of these",
+      "in": "query",
+      "name": "service",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "A service's id, kernel, a failed unit, or empty: all of these",
+       "maxLength": 220,
+       "title": "Service",
+       "type": "string"
+      }
+     },
+     {
+      "description": "problems: warnings and worse, the same one once",
+      "in": "query",
+      "name": "level",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "description": "problems: warnings and worse, the same one once",
+       "enum": [
+        "problems",
+        "all"
+       ],
+       "title": "Level",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The oldest time, in millionths of a second",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "The oldest time, in millionths of a second",
+       "exclusiveMaximum": 9007199254740992,
+       "minimum": 0,
+       "title": "Since",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The newest time, the same; 0 for now",
+      "in": "query",
+      "name": "before",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "The newest time, the same; 0 for now",
+       "exclusiveMaximum": 9007199254740992,
+       "minimum": 0,
+       "title": "Before",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Only lines with these words",
+      "in": "query",
+      "name": "find",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "Only lines with these words",
+       "maxLength": 100,
+       "title": "Find",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Machine Log File",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/logins": {
    "get": {
     "description": "Returns active host login sessions (`who`) and recent accepted/failed SSH auth events.",
@@ -166443,7 +166675,7 @@
   },
   "/api/v1/system/machine/services": {
    "get": {
-    "description": "Returns live systemd status of core NAS services on Kiboto OS.",
+    "description": "How each service of Kiboto OS is, and what else on the system has failed. For one that stopped, `why`\nhas its last lines from the log (not for an API token).",
     "operationId": "get_machine_services_api_v1_system_machine_services_get",
     "responses": {
      "200": {
@@ -166474,71 +166706,9 @@
     ]
    }
   },
-  "/api/v1/system/machine/services/{service_id}/logs": {
-   "get": {
-    "description": "Returns recent journalctl log lines for an allowlisted core NAS service on Kiboto OS.",
-    "operationId": "get_machine_service_logs_api_v1_system_machine_services__service_id__logs_get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "service_id",
-      "required": true,
-      "schema": {
-       "title": "Service Id",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "lines",
-      "required": false,
-      "schema": {
-       "default": 80,
-       "maximum": 200,
-       "minimum": 1,
-       "title": "Lines",
-       "type": "integer"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Machine Service Logs Api V1 System Machine Services  Service Id  Logs Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "403": {
-      "$ref": "#/components/responses/Forbidden"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
-     "422": {
-      "$ref": "#/components/responses/ValidationFailed"
-     }
-    },
-    "summary": "Get Machine Service Logs",
-    "tags": [
-     "System"
-    ],
-    "x-required-scopes": [
-     "system:config"
-    ]
-   }
-  },
   "/api/v1/system/machine/services/{service_id}/restart": {
    "post": {
-    "description": "Restarts a safe allowlisted core NAS service on Kiboto OS through the host door.",
+    "description": "Starts a service from the fixed list again, through the host door.",
     "operationId": "restart_machine_service_api_v1_system_machine_services__service_id__restart_post",
     "parameters": [
      {

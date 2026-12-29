@@ -60,12 +60,6 @@ class Operation:
             object.__setattr__(self, "gate", threading.BoundedSemaphore(self.at_once))
 
 
-def _host_service_logs(service_id: str, lines: int) -> dict[str, Any]:
-    from backend.services import host_services
-
-    return host_services.service_logs_here(service_id, int(lines))
-
-
 def _host_service_restart(service_id: str) -> dict[str, Any]:
     from backend.services import host_services
 
@@ -1477,6 +1471,13 @@ def _machine_failed_units(**kw: Any) -> Any:
     return host_failed_units.get_failed_units_here(limit=int(kw.get("limit", 40)))
 
 
+def _machine_log_read(**asked: Any) -> Any:
+    """One look at the journal: a service from the list, a level, two times and a word (journal_log.py)."""
+    from backend.services import journal_log
+
+    return journal_log.read_here(**asked)
+
+
 def _machine_logins(**kw: Any) -> Any:
     """Read-only active host sessions and recent SSH authentication audit via host door."""
     from backend.services import host_logins
@@ -1818,7 +1819,6 @@ OPERATIONS: dict[str, Operation] = {
     "host.set_time_zone": Operation(_host("set_time_zone"), {"zone": TEXT}, max_len=64),
     "host.set_clock_automatic": Operation(_host("set_clock_automatic"), {"on": ON}),
     "host.set_ntp_servers": Operation(_host_ntp_set, {"servers": LIST}, max_len=256),
-    "host.service_logs": Operation(_host_service_logs, {"service_id": TEXT, "lines": NUMBER}, max_len=64),
     "host.restart_service": Operation(_host_service_restart, {"service_id": TEXT}, max_len=64),
     "host.set_power_profile": Operation(_host_power_profile_set, {"profile": TEXT}, max_len=32),
     "host.kernel_diag": Operation(_host_kernel_diag, {"include_warnings": ON, "limit": NUMBER}, max_len=64),
@@ -1982,6 +1982,14 @@ OPERATIONS: dict[str, Operation] = {
     "machine.logins": Operation(_machine_logins, {"limit": NUMBER}, max_len=64),
     "machine.boot_profile": Operation(_machine_boot_profile, {"limit": NUMBER}, max_len=64),
     "machine.failed_units": Operation(_machine_failed_units, {"limit": NUMBER}, max_len=64),
+    # the journal, read only: 200 rows, about 3 seconds and 512 kB a look; the word is never in a command, and
+    # every row leaves without the secrets in it
+    "machine.log_read": Operation(
+        _machine_log_read,
+        {"service": TEXT, "level": TEXT, "since": NUMBER, "before": NUMBER, "skip": NUMBER, "find": TEXT},
+        max_len=220,
+        at_once=2,
+    ),
     "storage.block_topology": Operation(_block_topology, {"include_virtual": ON}, max_len=64),
     "storage.btrfs_balance_start": Operation(
         _btrfs_maint("start_balance_here"),
