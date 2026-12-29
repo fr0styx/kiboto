@@ -15236,7 +15236,7 @@ export default {
   "setx.t_checked": "Geprüft: {when}",
   "setx.t_daily_off": "Die tägliche Prüfung ist aus.",
   "setx.t_drives": "Zustand der Laufwerke",
-  "setx.t_drives_act": "Laufwerkszustand öffnen",
+  "setx.t_drives_act": "Details öffnen",
   "setx.t_drives_note": "Der Laufwerkszustand nennt das Laufwerk und was zu tun ist.",
   "setx.t_drives_unread_note": "Kiboto kann nicht sagen, wie es ihnen geht. Prüfen Sie Kabel und Stromversorgung.",
   "setx.t_drives_fine": "Kein Laufwerk braucht Aufmerksamkeit",
