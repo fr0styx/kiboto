@@ -119,7 +119,9 @@ class Machine:
             text = f.read().split("\nuninstall()")[1]
         look = text[text.index("  # Kiboto's start-up look") : text.index("  # the firewall's rules stay loaded")]
         grub = text[
-            text.index("  if ", text.index("nft delete table")) : text.index("  systemctl disable --now kiboto-ssh-lan")
+            text.index("  if ", text.index("nft delete table inet kiboto ")) : text.index(
+                "  systemctl disable --now kiboto-ssh-lan"
+            )
         ]
         return self._run("set -eu\nsay() { printf '%s\\n' \"$*\" >&2; }\n" + look + grub, **env)
 

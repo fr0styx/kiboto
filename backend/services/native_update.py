@@ -511,7 +511,7 @@ def _drop_part(dst: str) -> None:
         os.unlink(dst + ".new")
 
 
-def _put_unit(dst: str, text: str) -> None:
+def put_unit(dst: str, text: str) -> None:
     """A service file written whole beside its place and renamed over it; a part an earlier write
     left goes first, and this one's own part when it fails."""
     part = dst + ".new"
@@ -563,7 +563,7 @@ def ensure_units(rel: str, run: Any = None, unit_dir: str | None = None, door_cu
         elif have == want:
             _drop_part(dst)
         else:
-            _put_unit(dst, want)
+            put_unit(dst, want)
             changed.append(name)
     if waiting:
         logger.info("[Update] service files root puts in place at the next update: %s", " ".join(waiting))

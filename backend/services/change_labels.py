@@ -287,6 +287,7 @@ SUBJECTS: dict[str, tuple[str, str]] = {
     "/api/network/public-links": ("s_public", "Changed what can be reached from outside"),
     "/api/network/ddns": ("s_ddns", "Changed the web address (DDNS)"),
     "/api/network/nas-name": ("s_nas_name", "Changed this Kiboto's name on the network"),
+    "/api/network/short-address": ("s_short_address", "Changed the short address"),
     "/api/network/snmp": ("s_snmp", "Changed SNMP monitoring"),
     "/api/network/speedtest": ("s_speedtest", "Ran a speed test"),
     "/api/network": ("s_network", "Changed the network connection"),

@@ -14,6 +14,15 @@ the address people already use becomes secure; the machine's own calls (the fron
 checks), API calls with a bearer token, requests through a proxy and the health and ACME paths stay
 plain. The redirect can be switched off in Settings; HTTPS itself stays on.
 
+On Kiboto OS the port also gets what came to 80 and 443 of this machine (services/short_address.py).
+Nothing of Kiboto is served there: every request is sent on to the address with the web port, so the
+page, its sign-in and what the browser keeps for it stay at that one address. An app may take 80 or
+443 at any time, and its pages could then read what the browser kept for the address without a
+number (the page key, ADR 0025). While an app uses only 80, what came to 443 is closed, so a browser
+that tries https first goes on to the app. So on Kiboto OS this listener takes the port also without a
+certificate (built-in HTTPS switched off, or none could be made): uvicorn's own would not know which
+address a visitor asked for, and would serve the page at 80.
+
 A connection that starts with "CONNECT " goes to `on_connect` instead (Remote Viewer reaching a
 machine's SPICE, ADR 0031: services/spice_gate.py); uvicorn refused CONNECT before."""
 
@@ -25,10 +34,13 @@ import ipaddress
 import re
 import socket
 import ssl
+import struct
 from collections.abc import Awaitable, Callable
 from typing import Any
+from urllib.parse import quote
 
 from backend.config import logger
+from backend.ignored_errors import ignored
 
 PEEK_SECS = 30.0  # a browser may open a connection ahead of time and send nothing for a while
 # connections waiting for their first byte: past MAX_WAITING the port stops accepting (the kernel's
@@ -40,6 +52,10 @@ PEEK_BUSY_SECS = 5.0
 HANDSHAKE_SECS = 15.0
 CONNECT = b"CONNECT "
 CONNECT_PEEK_SECS = 2.0
+SHORT_PORTS = (80, 443)  # where a browser goes without a number (services/short_address.PORTS)
+SO_ORIGINAL_DST = 80  # linux/netfilter_ipv4.h: where a connection the machine's own rule moved was going
+SHORT = "kiboto_short"  # in the ASGI scope's state: the visitor came to 80 or 443 of this address
+_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,62})(\.[a-z0-9]([a-z0-9-]{0,62}))*\.?$", re.I)
 # a TV fetching a cast film can't trust the machine's own certificate, so its address stays plain
 EXEMPT_PREFIXES = (
     "/api/health",
@@ -119,6 +135,47 @@ def set_redirect(on: bool) -> None:
 def serving_tls() -> bool:
     """Whether the web port answers TLS now."""
     return _serving[0] and CONTEXTS.get() is not None
+
+
+_app_at: list[Callable[[int, str], bool] | None] = [None]
+
+
+def set_short_address(app_at: Callable[[int, str], bool] | None) -> None:
+    """Kiboto OS: `app_at(port, address)` says whether an app uses 80 or 443 of an address. Without it
+    nothing here looks at the port a visitor asked for."""
+    _app_at[0] = app_at
+
+
+def asked_for(conn: socket.socket) -> tuple[int, str]:
+    """(80 or 443, this machine's address) for a connection that came to the short address, as the
+    kernel remembers it; (0, "") for one to the web port itself."""
+    with contextlib.suppress(OSError, struct.error):  # not moved by a rule, or not Linux
+        port, raw = struct.unpack("!2xH4s8x", conn.getsockopt(0, SO_ORIGINAL_DST, 16))  # 0: SOL_IP
+        if port in SHORT_PORTS and port != conn.getsockname()[1]:
+            return port, socket.inet_ntoa(raw)
+    return 0, ""
+
+
+def _marked(make: Callable[..., asyncio.Protocol], address: str) -> Callable[..., asyncio.Protocol]:
+    """uvicorn's protocol, whose requests carry in their state that they came to the short address
+    (as the kernel says, never as a header does) and which address of this machine that was."""
+
+    def made() -> asyncio.Protocol:
+        protocol: Any = make()
+        protocol.app_state = {**protocol.app_state, SHORT: address}
+        return protocol
+
+    return made
+
+
+def _app_has_it(app_at: Callable[[int, str], bool], port: int, address: str) -> bool:
+    """Whether an app has this port. Whatever goes wrong while looking counts as "no app": the visitor
+    is then sent on to the address with the number, which opens Kiboto whoever has the port."""
+    try:
+        return app_at(port, address)
+    except (ArithmeticError, AttributeError, ImportError, LookupError, OSError, RuntimeError, TypeError, ValueError):
+        ignored("backend.web_front._app_has_it")
+        return False
 
 
 class DualListener:
@@ -201,22 +258,29 @@ class DualListener:
     async def _hand_over(self, conn: socket.socket) -> None:
         loop = asyncio.get_running_loop()
         conn.setblocking(False)
+        app_at = _app_at[0]
         wait = PEEK_SECS if self._waiting < BUSY_WAITING else PEEK_BUSY_SECS
         self._waiting += 1
         try:
+            asked, address = asked_for(conn) if app_at is not None else (0, "")
+            if app_at is not None and asked == 443 and _app_has_it(app_at, 80, address):
+                conn.close()  # the app has the short address: a browser that tried https first goes on to it
+                return
             first = await asyncio.wait_for(self._peek(conn), wait)
         except (TimeoutError, OSError):
             conn.close()
             return
-        finally:
+        finally:  # whatever went wrong: 256 places never given back, and the port takes nobody
             self._waiting -= 1
             if self._slots is not None:
                 self._slots.release()
         if not first:
             conn.close()
             return
-        if first == CONNECT[:1] and self.on_connect is not None and await self._says_connect(conn):
-            await self.on_connect(conn)  # never a general proxy: it reads its ticket and nothing else
+        make = _marked(self.create_protocol, address) if asked else self.create_protocol
+        there = None if asked else self.on_connect  # not at the short address: no viewer is ever sent to it
+        if first == CONNECT[:1] and there is not None and await self._says_connect(conn):
+            await there(conn)  # never a general proxy: it reads its ticket and nothing else
             return
         ctx = self.contexts.get() if first[0] == 0x16 else None
         if first[0] == 0x16 and ctx is None:
@@ -224,11 +288,9 @@ class DualListener:
             return
         try:
             if ctx is None:
-                await loop.connect_accepted_socket(self.create_protocol, conn)
+                await loop.connect_accepted_socket(make, conn)
             else:
-                await loop.connect_accepted_socket(
-                    self.create_protocol, conn, ssl=ctx, ssl_handshake_timeout=HANDSHAKE_SECS
-                )
+                await loop.connect_accepted_socket(make, conn, ssl=ctx, ssl_handshake_timeout=HANDSHAKE_SECS)
         except (OSError, ssl.SSLError, TimeoutError, ConnectionError) as e:
             logger.debug("[HTTPS] a connection ended before it began: %s", e)
             with contextlib.suppress(OSError):
@@ -306,14 +368,50 @@ def redirect_target(scope: dict[str, Any]) -> str:
     return f"https://{host}{path}" + (f"?{query.decode('latin-1')}" if query else "")
 
 
+def came_short(scope: dict[str, Any]) -> str:
+    """This machine's address, for a request that came to 80 or 443 of it; "" for every other."""
+    return str((scope.get("state") or {}).get(SHORT) or "")
+
+
+def _said_name(scope: dict[str, Any]) -> str:
+    """The name or address the visitor typed (its Host header, without a number), "" when it is none."""
+    host = next((v.decode("latin-1") for k, v in scope.get("headers") or [] if k.lower() == b"host"), "")
+    name = re.sub(r":[0-9]{0,5}$", "", host) if host.count(":") == 1 or host.startswith("[") else host
+    if name.startswith("[") and name.endswith("]"):
+        with contextlib.suppress(ValueError):
+            return f"[{ipaddress.IPv6Address(name[1:-1])}]"
+        return ""
+    return name if len(name) <= 253 and _NAME.match(name) else ""
+
+
+def with_number(scope: dict[str, Any]) -> str:
+    """Where a request that came to the short address goes: the same name, path and question, with the
+    web port. https:// where it was, or where a page goes there anyway. A Host header that is no name
+    is not repeated: this machine's own address stands in for it."""
+    scheme = "https" if scope.get("scheme") == "https" or redirect_target(scope) else "http"
+    raw = scope.get("raw_path") or quote(str(scope.get("path") or "/")).encode()
+    path = raw.decode("latin-1") if raw.startswith(b"/") else "/"
+    query = (scope.get("query_string") or b"").decode("latin-1")
+    where = _said_name(scope) or came_short(scope)
+    return f"{scheme}://{where}:{scope['server'][1]}{path}" + (f"?{query}" if query else "")
+
+
 class RedirectToHttps:
-    """Plain ASGI (streams untouched): a plain request from another machine goes to https://."""
+    """Plain ASGI (streams untouched): a plain request from another machine goes to https://, and
+    everything that came to the short address goes to the one with the web port."""
 
     def __init__(self, app: Any) -> None:
         self.app = app
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
-        target = redirect_target(scope) if scope.get("type") == "http" else ""
+        short = came_short(scope)
+        if short and scope.get("type") == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+            return
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        target = with_number(scope) if short else redirect_target(scope)
         if not target:
             await self.app(scope, receive, send)
             return

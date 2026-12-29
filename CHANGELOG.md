@@ -162,6 +162,8 @@ The notification panel closes with ×, with Esc, or with a click beside it.
 
 Kiboto OS: Help and repair on the machine's own screen. When Kiboto's page does not open on your phone or computer, press H there (or Alt+F6): it looks for the reason in Kiboto itself, the system disk, the network and the firewall, says it in plain words, and can start Kiboto again or restart the machine. It works while Kiboto does not run, opens only from a key at the machine, and restarts nothing while an update is being installed.
 
+Kiboto OS: type kiboto.local without :8082. The browser is sent on to the usual address, which works as before. New machines have it on; on others an administrator turns it on in Settings, Network, Home network. An app that uses port 80 or 443 keeps it.
+
 Kiboto OS: Settings, System, System disk shows how full the disk Kiboto and Debian are on is, and cleans up installed update packages, old system logs and old versions. The page says what really comes free. Files, apps, settings and the versions to go back to are never part of it.
 
 Kiboto OS: once the system disk is 85 % full, that clean-up runs by itself and leaves a note saying what went. It also works on a disk with no room left.
@@ -169,6 +171,8 @@ Kiboto OS: once the system disk is 85 % full, that clean-up runs by itself and l
 #### Security
 
 Files and folders made in Kiboto on a ZFS pool keep their access rights when the power fails right afterwards: uploads, new folders, imported photos, files copied out of discs and virtual machines, and the folders of apps.
+
+Security hardening from code review.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere

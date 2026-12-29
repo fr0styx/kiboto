@@ -189,6 +189,17 @@ describe('what each person may find', () => {
     expect(names('quiet')).not.toContain('Quieter at night');
   });
 
+  it('finds the address without a number on Kiboto OS only', () => {
+    const root = document.documentElement;
+    const found = () => names('8082').includes('Open it without a number');
+    expect(found()).toBe(false); // not known yet
+    root.dataset.edition = 'companion';
+    expect(found()).toBe(false);
+    root.dataset.edition = 'os';
+    expect(found()).toBe(true);
+    delete root.dataset.edition;
+  });
+
   it('opens Create pool like any other setting: no switch stands in the way (setui-a)', async () => {
     const open = vi.fn();
     window.openManagementWindow = open;
