@@ -205,41 +205,44 @@ def _short_socket_path() -> str:
 
 @pytest.fixture
 def a_door(monkeypatch):
-    """A door serving one connection on a socket of its own, for this process's own user."""
+    """A door serving one test's connection on a socket of its own, for this process's own user."""
     path = _short_socket_path()
     monkeypatch.setattr(host_door, "allowed_uids", lambda: {os.getuid()})
     monkeypatch.setattr(host_door, "peer_uid", lambda conn: os.getuid())
     monkeypatch.setattr(host_door, "_audit", lambda *a: None)
     monkeypatch.setattr(host_door.grp, "getgrnam", lambda name: (_ for _ in ()).throw(KeyError(name)))
-    server = threading.Thread(target=host_door.serve, args=(path,), kwargs={"rounds": 1}, daemon=True)
+    server = threading.Thread(target=host_door.serve, args=(path,), kwargs={"rounds": 2}, daemon=True)
     server.start()
-    for _ in range(100):
-        if os.path.exists(path):
+    end = time.monotonic() + 30
+    while True:  # the file is there before the door listens: only a connection shows that it does
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+                probe.connect(path)
             break
-        time.sleep(0.02)
+        except OSError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.02)
     yield path
     shutil.rmtree(os.path.dirname(path), ignore_errors=True)
 
 
 def test_cancel_closes_the_door_connection_and_the_door_stops_compsize(a_door, monkeypatch):
-    seen = {}
+    seen, stopped = {}, threading.Event()
 
     def measure_here(pool_id, gone):
-        end = time.monotonic() + 10
+        end = time.monotonic() + 30
         while not gone() and time.monotonic() < end:
             time.sleep(0.05)
         seen["gone"] = gone()
+        stopped.set()
         raise bc.Stopped("The measurement was stopped: it was cancelled.")
 
     monkeypatch.setattr(bc, "measure_here", measure_here)
     asked = []
     with pytest.raises(door.DoorStopped):
         door.call_watched("storage.btrfs_compsize", lambda: len(asked) > 2 or asked.append(1), every=0.1, sock=a_door, pool_id="media")  # fmt: skip
-    for _ in range(100):
-        if "gone" in seen:
-            break
-        time.sleep(0.05)
-    assert seen == {"gone": True}
+    assert stopped.wait(35) and seen == {"gone": True}
 
 
 def test_a_watched_call_brings_the_totals_back(a_door, monkeypatch):

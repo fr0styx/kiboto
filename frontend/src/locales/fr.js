@@ -16794,6 +16794,7 @@ export default {
   "nalt.always_note": "Vos données ou votre logement peuvent être en danger. Vous pouvez en mettre une en sourdine pour vous, une semaine au plus.",
   "nalt.nobody": "Personne n’est prévenu de celles-ci non plus",
   "nalt.nobody_note": "Vos données ou votre logement peuvent être en danger.",
+  "nalt.nobody_some": "Personne n’est prévenu de celles-ci",
   "nalt.quiet_title": "Seulement dans Vous attend",
   "nalt.quiet_note": "Quelqu’un a désactivé les téléphones et l’e-mail pour celles-ci.",
   "nalt.send_too": "Envoyer aux téléphones et par e-mail",

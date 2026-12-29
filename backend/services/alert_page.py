@@ -12,6 +12,7 @@ from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.services import (
     alert_counts,
     app_center_prefs,
+    app_watch,
     drive_alerts,
     monitor_alerts,
     monitor_levels,
@@ -19,7 +20,7 @@ from backend.services import (
     pool_alerts,
     stats_collector,
 )
-from backend.services.alert_choices import ALERTS, ALWAYS, BY_ID, HISTORY, TELL, Alert, rule_of
+from backend.services.alert_choices import ALERTS, ALWAYS, ALWAYS_SENT, BY_ID, HISTORY, TELL, Alert, rule_of
 
 
 class ChoiceError(ValueError):
@@ -74,7 +75,15 @@ def page() -> dict[str, Any]:
         "alerts": rows,
         # who can be told at all: said on the page while the household's e-mail and services are off
         "sending": notifications.who_is_told(cfg),
-        "always": [{"id": k, "send": _switched_on(cfg, keys)} for k, keys in ALWAYS.items()],
+        # `reaches`: whether somebody gets it at all, whatever its switch says; who is not said
+        "always": [
+            {
+                "id": k,
+                "send": _switched_on(cfg, keys),
+                "reaches": any(notifications.who_gets(cfg, *ALWAYS_SENT[k]).values()),
+            }
+            for k, keys in ALWAYS.items()
+        ],
         "own": [{**o, "told": told["own"].get(o["id"], 0)} for o in monitor_alerts.own_page(saved)],
         "drives": levels["drives"],
         "specs": {k: {"id": k, **v} for k, v in monitor_alerts.SPEC.items()},
@@ -175,6 +184,7 @@ def change(alert_id: str, body: dict[str, Any]) -> None:
         _set_rule(alert_id, history=True if history else None)
         if was and not history:
             _tell_again(alert.reading)
+            app_watch.tell_again(alert_id)
         if alert.news and not history:
             set_send(alert_id, True)
     if body.get("send") is not None:

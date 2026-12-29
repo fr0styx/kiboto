@@ -208,6 +208,8 @@ def load_notification_config() -> dict[str, Any]:
     loaded = read_json(NOTIFICATIONS_FILE, {})
     if isinstance(loaded, dict):
         cfg.update(loaded)
+    if type(cfg["cooldown_seconds"]) not in (int, float):  # changed by hand: no alert is lost over it
+        cfg["cooldown_seconds"] = COOLDOWN_S
     return secret_box.unseal_fields(cfg, SECRET_FIELDS)  # sealed in the file (OS9-SECURITY-11)
 
 
@@ -258,30 +260,52 @@ def switch_sending(on: bool, by_hand: bool) -> dict[str, bool]:
     and the other services, and is off on every Kiboto that never set one up, whose phones get their pushes all the
     same. So a saved "off" says nothing about them: only somebody who turns the switch itself from on to off
     (`by_hand`, which its page says and no saved form holds) stops them. Turned on, they are told again."""
-    was = bool(load_notification_config().get("enabled", False))
-    if on and not was:
+    if on:  # also when it was on already: an older Kiboto that turned it on left the phones off
         return {"push_enabled": True}
-    return {"push_enabled": False} if was and not on and by_hand else {}
+    was = bool(load_notification_config().get("enabled", False))
+    return {"push_enabled": False} if was and by_hand else {}
 
 
 def nobody_is_told(cfg: dict[str, Any]) -> bool:
-    """Whether "Send alerts" was turned off for phones too: then nothing leaves Kiboto, to nobody."""
+    """Whether "Send alerts" was turned off for phones too: then no alert leaves Kiboto. What is
+    meant for one person (a reminder, a new sign-in, news about them) does not come through here and still goes."""
     return not cfg.get("enabled", False) and not cfg.get("push_enabled", True)
 
 
-def who_is_told(cfg: dict[str, Any]) -> dict[str, bool]:
-    """Who an alert can reach: {services: "Send alerts" is on, phones: one is signed up and gets pushes, people:
-    somebody has an address of their own}."""
+def _a_service_is_set_up(cfg: dict[str, Any]) -> bool:
+    """Whether an alert has a service to go to: the senders of _dispatch_shared, as they are set up."""
+    from backend.services import unraid_api
+
+    return bool(
+        (cfg.get("ntfy_enabled") and cfg.get("ntfy_topic"))
+        or (cfg.get("webhook_enabled") and cfg.get("webhook_url"))
+        or build_apprise_urls(cfg)
+        or (cfg.get("unraid_notify", True) and (_find_unraid_notify() or unraid_api.configured()))
+    )
+
+
+def who_gets(cfg: dict[str, Any], kind: str, level: str) -> dict[str, bool]:
+    """Whether an alert of this kind gets to somebody, by the same steps that send it: {services: "Send alerts" is on
+    and one is set up, phones: a phone, people: somebody's own ntfy topic or e-mail}. What waits for the end of
+    a quiet time counts, and a silence, which is about one card, does not."""
     from backend.services import web_push
 
-    off = nobody_is_told(cfg)
+    if nobody_is_told(cfg):
+        return {"services": False, "phones": False, "people": False}
     return {
-        "services": bool(cfg.get("enabled", False)),
-        "phones": not off
-        and bool(cfg.get("push_enabled", True))
-        and any(not s.get("paused") for s in web_push.subscriptions()),
-        "people": not off and any(r.get("ntfy_topic") or r.get("email") for r in get_routes().values()),
+        "services": bool(cfg.get("enabled", False)) and _a_service_is_set_up(cfg),
+        "phones": bool(cfg.get("push_enabled", True)) and web_push.reaches_a_phone(kind, level),
+        "people": bool(_people_who_get(cfg, kind, level)),
     }
+
+
+def who_is_told(cfg: dict[str, Any]) -> dict[str, bool]:
+    """Who gets any of the household's alerts at all, as who_gets says it."""
+    told = {"services": False, "phones": False, "people": False}
+    for kind in ROUTABLE_EVENTS:
+        if kind != "camera":  # only for who may see that camera, and nothing that breaks
+            told = {way: yes or told[way] for way, yes in who_gets(cfg, kind, "critical").items()}
+    return told
 
 
 def turn_on(switches: list[str]) -> None:
@@ -1023,7 +1047,7 @@ def retry_outbox(now: float | None = None) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {"sent": [], "retry": [], "dropped": []}
     keep = []
     for item in items:
-        if float(item.get("next_try") or 0) > now:
+        if 0 < float(item.get("next_try") or 0) - now <= max(RETRY_DELAYS):  # further off: the clock was set back
             keep.append(item)
             continue
         ways: dict[str, bool] = item.get("ways") or {}
@@ -1283,6 +1307,41 @@ def notify_person(
     return sent
 
 
+def _people_who_get(
+    cfg: dict[str, Any],
+    event_type: str,
+    level: str,
+    mark: dict[str, Any] | None = None,
+    own: dict[str, bool] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Who gets an alert at an address of their own, and how: {username: ways} (see _route_to_people)."""
+    from backend.services import notif_prefs
+
+    out: dict[str, dict[str, Any]] = {}
+    rank = _LEVEL_RANK.get(level, 0)
+    routes = get_routes()
+    for username in [*routes, *(n for n in notif_prefs.people_with_choices() if n not in routes)]:
+        r = routes.get(username) or {}
+        if rank < _LEVEL_RANK.get(r.get("min_level", "warning"), 1):
+            continue
+        ways = notif_prefs.ways(username, r, event_type, level)
+        if ways is None:  # no choices saved: the kinds their own route names
+            if event_type not in r.get("events", []):
+                continue
+            ways = {"ntfy": (r.get("ntfy_topic") or "", "send"), "email": (r.get("email") or "", "send")}
+        ways = {
+            via: (to, what)
+            for via, (to, what) in ways.items()
+            if to
+            and what != "drop"
+            and (via != "email" or cfg.get("smtp_host"))
+            and (own is None or own["email" if via == "email" else "phone"])
+        }
+        if ways and may_receive(username, event_type) and not silences.quiet_for(username, mark):
+            out[username] = ways
+    return out
+
+
 def _route_to_people(
     cfg: dict[str, Any],
     title: str,
@@ -1299,27 +1358,9 @@ def _route_to_people(
     saved choices in the Notification Center gets it as those say (notif_prefs.ways): their Phone
     and E-mail ticks, and what their quiet time or daily summary holds waits for them. Who silenced what it is about
     (`mark`, silences.py) gets nothing. `own`: an own alert's switches; an ntfy topic is a phone."""
-    from backend.services import notif_prefs
-
     sent = []
-    rank = _LEVEL_RANK.get(level, 0)
     english = (title, message)
-    routes = get_routes()
-    for username in [*routes, *(n for n in notif_prefs.people_with_choices() if n not in routes)]:
-        r = routes.get(username) or {}
-        if rank < _LEVEL_RANK.get(r.get("min_level", "warning"), 1):
-            continue
-        ways = notif_prefs.ways(username, r, event_type, level)
-        if ways is None:  # no choices saved: the kinds their own route names
-            if event_type not in r.get("events", []):
-                continue
-            ways = {"ntfy": (r.get("ntfy_topic") or "", "send"), "email": (r.get("email") or "", "send")}
-        elif not any(to and what != "drop" for to, what in ways.values()):
-            continue
-        if own is not None:
-            ways = {k: v for k, v in ways.items() if own["email" if k == "email" else "phone"]}
-        if not ways or not may_receive(username, event_type) or silences.quiet_for(username, mark):
-            continue
+    for username, ways in _people_who_get(cfg, event_type, level, mark, own).items():
         if camera is not None and not _may_see_camera(username, camera):
             continue
         title, message = in_language(*english, text, person_language(username)) if text else english

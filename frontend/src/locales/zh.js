@@ -16794,6 +16794,7 @@ export default {
   "nalt.always_note": "你的数据或家可能有风险。你可以只为自己静音其中一项，最多一周。",
   "nalt.nobody": "这些现在也没有人会知道",
   "nalt.nobody_note": "你的数据或家可能有风险。",
+  "nalt.nobody_some": "这些现在没有人会知道",
   "nalt.quiet_title": "仅显示在“需要你处理”",
   "nalt.quiet_note": "有人关闭了这些提醒的手机和电子邮件通知。",
   "nalt.send_too": "发送到手机和电子邮件",

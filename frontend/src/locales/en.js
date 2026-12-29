@@ -16794,6 +16794,7 @@ export default {
   "nalt.always_note": "Your data or your home may be at risk. You can silence one for yourself, for a week at most.",
   "nalt.nobody": "Nobody hears of these now either",
   "nalt.nobody_note": "Your data or your home may be at risk.",
+  "nalt.nobody_some": "Nobody hears of these now",
   "nalt.quiet_title": "Only in Needs you",
   "nalt.quiet_note": "Somebody turned phones and e-mail off for these.",
   "nalt.send_too": "Send it to phones and by e-mail",

@@ -39,7 +39,12 @@ def reading_of(cfg: dict[str, Any], name: str) -> dict[str, Any]:
 
 def rules(cfg: dict[str, Any]) -> dict[str, Any]:
     found = cfg.get("rules")
-    return found if isinstance(found, dict) else {}
+    # a file changed by hand: only a real true turns an alert off or leaves it to History, not a word like "false"
+    return {
+        alert: {k: v for k, v in rule.items() if k not in ("off", "history") or v is True}
+        for alert, rule in (found if isinstance(found, dict) else {}).items()
+        if isinstance(rule, dict)
+    }
 
 
 def own(cfg: dict[str, Any]) -> list[dict[str, Any]]:

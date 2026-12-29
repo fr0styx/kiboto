@@ -24,6 +24,7 @@ import sqlite3
 import threading
 import time
 import urllib.parse
+from collections.abc import Container
 from typing import Any
 
 import httpx
@@ -236,6 +237,23 @@ def device_gets(sub: dict[str, Any], kind: str, role: str) -> bool:
     return True
 
 
+def _people_with_a_device() -> list[str]:
+    return sorted({str(s.get("user") or "") for s in subscriptions()} - {""})
+
+
+def _devices_of(users: Container[str], kind: str) -> list[dict[str, Any]]:
+    role_of = roles()
+    return [s for s in subscriptions() if s["user"] in users and device_gets(s, kind, role_of.get(s["user"], ""))]
+
+
+def reaches_a_phone(kind: str, level: str) -> bool:
+    """Whether the household's alert of this kind gets to any phone, now or when somebody's quiet time ends:
+    what notify goes by when nobody is named."""
+    from backend.services import notif_prefs
+
+    return bool(_devices_of(notif_prefs.push_choices(_people_with_a_device(), kind, level, time.time()), kind))
+
+
 def encrypt(payload: bytes, p256dh: str, auth: str) -> bytes:
     import http_ece
 
@@ -292,17 +310,18 @@ def notify(
         from backend.services import notif_prefs
 
         named = users is not None
-        candidates = users if named else sorted({str(s.get("user") or "") for s in subscriptions()} - {""})
+        candidates = users if named else _people_with_a_device()
         users = notif_prefs.push_audience(list(candidates or []), kind, level, msg, explicit=named, mark=mark)
     elif users is None:
         from backend.users_db import list_users
 
-        users = [u["username"] for u in list_users() if u.get("role_id") in ("superadmin", "admin")]
+        users = [
+            u["username"]
+            for u in list_users()
+            if u.get("status", "active") == "active" and u.get("role_id") in ("superadmin", "admin")
+        ]
     out: dict[str, int] = {}
-    role_of = roles()
-    for sub in subscriptions():
-        if sub["user"] not in users or not device_gets(sub, kind, role_of.get(sub["user"], "")):
-            continue
+    for sub in _devices_of(users, kind):
         try:
             status = send(sub, msg, client=client)
         except Exception as e:

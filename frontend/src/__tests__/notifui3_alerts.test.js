@@ -280,11 +280,27 @@ describe('what the look review found', () => {
       expect($('.nal-sending.is-nobody')).toBeNull();
     }
     page.sending = { services: false, phones: false, people: false };
+    for (const w of page.always) w.reaches = false;
     await draw();
     expect(text('.nal-always .ncs-h')).toBe('Nobody hears of these now either');
     expect($('.nal-always').textContent).not.toMatch(/always|Send it to/);
     expect($$('.nal-always-l li')).toHaveLength(5);
     expect($$('.nal-sending.is-nobody [data-ncs-house], .nal-always [data-ncs-house]')).toHaveLength(2);
+  });
+
+  it('says for each of the five whether it gets to somebody', async () => {
+    page.sending = { services: false, phones: false, people: true };
+    page.always.forEach((w) => (w.reaches = ['signin', 'power_cut'].includes(w.id)));
+    page.always[3].send = false; // the power cut
+    await draw();
+    expect($$('.nal-always .ncs-h').map((h) => h.textContent)).toEqual([
+      'These always tell you',
+      'Nobody hears of these now',
+      'Only in Needs you',
+    ]);
+    expect($$('.nal-always-l').map((l) => l.querySelectorAll('li').length)).toEqual([1, 3, 1]);
+    expect(text('.nal-always-l.is-unheard')).toContain('A drive is failing');
+    expect($$('[data-nal-again]').map((b) => b.dataset.nalAgain)).toEqual(['power_cut']);
   });
 
   it('counts in words that fit: not once, written, and no waiting', async () => {

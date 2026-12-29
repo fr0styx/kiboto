@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from backend.config import logger
+from backend.services.alert_choices import OFF, place_of
 from backend.services.app_center_prefs import alert_on
 
 _TOLD: dict[str, str] = {}  # app name -> the condition last told ("" = well)
@@ -36,6 +36,29 @@ def _send(send: Callable[..., Any] | None) -> Callable[..., Any]:
     return send_notification
 
 
+def _off(kind: str) -> bool:
+    from backend.services.notifications import CHOICE_ERRORS, alert_text
+
+    try:
+        return place_of(alert_text(kind)) == OFF
+    except CHOICE_ERRORS:  # send_notification says so, and tells it
+        return False
+
+
+def tell_again(what: str) -> None:
+    """An app that needs a look ("app_trouble"), or Docker not answering ("docker_down"), was only written in
+    History, and is wanted in Needs you now: the next look tells it while it lasts."""
+    from backend.services.notifications import forget_written
+
+    if what == "docker_down":
+        _DOCKER["told"] = False
+        forget_written(DOCKER_DOWN)
+    elif what == "app_trouble":
+        for name in list(_TOLD):
+            _TOLD[name] = ""
+            forget_written(f"app_{name}_")
+
+
 def look(
     rows: list[dict[str, Any]] | None = None,
     state: dict[str, Any] | None = None,
@@ -52,7 +75,9 @@ def look(
     told: list[str] = []
     if state.get("available") and not state.get("answering"):
         _DOCKER["misses"] += 1
-        if _DOCKER["misses"] >= 2 and not _DOCKER["told"]:
+        if _off("docker_down"):
+            _DOCKER["told"] = False  # whoever turns it on again while Docker is still down is told
+        elif _DOCKER["misses"] >= 2 and not _DOCKER["told"]:
             _DOCKER["told"] = True
             _send(send)(
                 "Docker is not answering",
@@ -74,6 +99,9 @@ def look(
             text=alert_text("docker_back"),
         )
     _DOCKER.update(misses=0, told=False)
+    if not alert_on("crash"):  # App Center → Settings → Tell the admins when
+        _TOLD.clear()  # whoever turns it on again is told of the apps that still need a look
+        return told
     present = set()
     for row in rows or []:
         name = str(row.get("name") or "")
@@ -86,9 +114,7 @@ def look(
         if condition == was:
             continue
         _TOLD[name] = condition
-        if condition and not alert_on("crash"):  # App Center → Settings → Tell the admins when
-            logger.info("[Apps] %s needs a look; the household chose not to hear of it", name)
-        elif condition:
+        if condition:
             what = _WORDS.get(condition, condition)
             _send(send)(
                 f"{name} needs a look",
@@ -99,7 +125,7 @@ def look(
                 text=alert_text(f"app_{condition}", name=name),
             )
             told.append(name)
-        elif was and alert_on("crash"):  # told it needed a look: told it works again (A11-QA-18)
+        elif was:  # told it needed a look: told it works again (A11-QA-18)
             _send(send)(
                 f"{name} works again",
                 f"The app {name} works again.",
@@ -109,8 +135,6 @@ def look(
                 text=alert_text("app_well", name=name),
             )
             told.append(name)
-        elif was:
-            logger.info("[Apps] %s is well again", name)
     for gone in set(_TOLD) - present:
         del _TOLD[gone]  # removed apps are not told about
     return told
