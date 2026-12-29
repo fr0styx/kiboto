@@ -181,7 +181,7 @@ def _key(p: Page, x: float, y: float, key: str, words: str) -> None:
 
 def page(st: dict[str, Any], w: int, h: int) -> Image.Image:
     """The whole picture. st: title, sub, mood (happy, idle, unsure), light (g, a), bays [words, kind],
-    lead, name, or_address, scan (rows), rows [icon, name, words], boxes, note, restart."""
+    lead, name, or_address, then, scan (rows), rows [icon, name, words], boxes, note, restart."""
     p = Page(w, h)
     x, y, right = (40, 84, p.w - 40) if p.small else (500, 62, p.w - 64)
     if p.small:
@@ -194,8 +194,11 @@ def page(st: dict[str, Any], w: int, h: int) -> Image.Image:
     while size > 30 and p.width(st["name"], size, 800) > right - x:
         size -= 2
     p.text(x, y + 84, p.fit(st["name"], right - x, size, 800), size, INK, 800)
+    end = x
     if st["or_address"]:
-        p.text(p.text(x, y + 125, "or ", 19, MUTED), y + 125, st["or_address"], 19, INK, 400, True)
+        end = p.text(p.text(x, y + 125, "or ", 19, MUTED), y + 125, st["or_address"], 19, INK, 400, True) + 16
+    if st.get("then"):
+        p.text(end, y + 125, p.fit(st["then"], right - end, 19), 19, MUTED)
     top = y + 163
     wide = p.scan(st["scan"], x, top, 214) if st["scan"] else -28.0
     rows = st["rows"]

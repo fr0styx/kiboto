@@ -24,6 +24,7 @@ export const DRAWN = [
     'actlog.alerts_desc',
     'Chosen kinds of activity send an alert through your notification channels. A sign-in from a new device always does.',
   ],
+  ['short-address-row', 'sadr.title', 'Open it without a number', '', ''], // Kiboto OS
   ['cast-card', 'cast.set_title', 'Find TVs and speakers on the home network', '', ''],
   ['dlna-card', 'dlna.title', 'TVs and consoles at home (DLNA)', '', ''],
   ['ddns-card', 'ddns.title', 'A name for your home address (Dynamic DNS)', '', ''],
@@ -319,6 +320,7 @@ export const SYNONYMS = {
   'mgmt.chassis_title': 'smart, disk health, bays, locate',
   'mgmt.topo_title': 'raid, zfs, btrfs, parity, array',
   'dlna.title': 'dlna, upnp, media server, tv',
+  'sadr.title': 'port, 80, 443, 8082, short address, kiboto.local, url',
   'cast.set_title': 'cast, airplay, chromecast, tv',
   'rkey.title': 'luks, encryption, tpm',
   // the names pages had before Settings was regrouped (setui-a): an old name still finds its page

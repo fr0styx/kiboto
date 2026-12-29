@@ -372,6 +372,15 @@ mark_started() { mkdir -p "$ETC"; : > "$ETC/install-started"; }
 # next run without --force would skip the updater and reinstall with no copy of Kiboto's data first.
 mark_started_if_new() { already_managed || mark_started; }
 
+# A first install, and no other run: no Kiboto was ever finished here and none of its data is here. The
+# mark stays through a run that stopped halfway and goes with the install's own. What is on from the
+# start on new machines only (service() below: the short address) asks for it; an update never makes it
+mark_first_install() {
+  [ -e "$ETC/managed" ] && return 0
+  [ -n "$(ls -A "$DATA" 2>/dev/null)" ] && return 0
+  mkdir -p "$ETC"; : > "$ETC/first-install"
+}
+
 # Whether this machine has ZFS or needs it now: a ZFS package installed (an install before this one,
 # or a Debian set up by hand), a ZFS pool in Kiboto's own pool list (its settings kept from before), or
 # a ZFS pool's drive attached (the drives' own type, as lsblk reads it from blkid). ZFS is then
@@ -967,11 +976,24 @@ service() {
   systemctl daemon-reload
   # shellcheck disable=SC2086
   systemctl enable -q $early kiboto-pools.service kiboto-door.service kiboto.service
+  # this machine's name without :8082 behind it (docs/NETWORK.md): on from the start on a new machine.
+  # Everywhere else an administrator turns it on, and nothing here touches what they chose
+  if [ -e "$ETC/first-install" ] && [ -f "$src/packaging/kiboto-address.service" ]; then
+    install -m 644 "$src/packaging/kiboto-address.service" /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable -q --now kiboto-address.service || say "  The short address did not start. The address with :8082 works."
+  fi
   # Kiboto stopped while the door starts: the door's unit hands the data folder to the user
   # kiboto then (web_user default), which it skips while Kiboto runs
   systemctl stop kiboto.service 2>/dev/null || true
   systemctl restart kiboto-door.service
   systemctl start kiboto.service
+}
+
+# What stands behind the address people are told: nothing on a new machine, whose short address is on
+address_number() {
+  if [ -e "$ETC/first-install" ] && systemctl is-active -q kiboto-address.service; then return 0; fi
+  printf ':8082'
 }
 
 wait_up() {
@@ -987,7 +1009,8 @@ wait_up() {
   addr=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
   say ""
   [ "$st" = 503 ] && say "Kiboto is running, and reports a part that did not start: see its Health page, or journalctl -u kiboto -n 50."
-  say "Kiboto is running. Open https://${addr:-this-machine}:8082 in a browser (it warns once: this NAS makes its own certificate)."
+  say "Kiboto is running. Open https://${addr:-this-machine}$(address_number) in a browser (it warns once: this NAS makes its own certificate)."
+  [ -n "$(address_number)" ] || say "The browser's address bar then shows :8082; that address always works."
   if [ -r "$DATA/initial-admin-password" ]; then
     say "The first sign-in is the user  admin  with this code:"
     say ""
@@ -1002,7 +1025,7 @@ wait_up() {
 # another one, the address wait_up printed would lead nowhere
 say_where() {
   now=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
-  [ -n "$now" ] && [ "$now" != "${addr:-}" ] && say "This machine's address changed with the network move: open https://$now:8082"
+  [ -n "$now" ] && [ "$now" != "${addr:-}" ] && say "This machine's address changed with the network move: open https://$now$(address_number)"
   return 0
 }
 
@@ -1164,9 +1187,13 @@ uninstall() {
   systemctl disable -q --now kiboto.service kiboto-pools.service kiboto-door.service kiboto-firewall.service 2>/dev/null || true
   rm -f /etc/systemd/system/kiboto.service /etc/systemd/system/kiboto-pools.service /etc/systemd/system/kiboto-door.service \
     /etc/systemd/system/kiboto-firewall.service
+  # the short address: its rule goes when it stops
+  systemctl disable -q --now kiboto-address.service 2>/dev/null || true
+  rm -f /etc/systemd/system/kiboto-address.service
+  nft delete table ip kiboto_address 2>/dev/null || true
   rm -f /usr/local/sbin/kiboto
   systemctl daemon-reload
-  rm -rf "$PREFIX" "$ETC/managed" /run/kiboto-screen
+  rm -rf "$PREFIX" "$ETC/managed" "$ETC/first-install" /run/kiboto-screen
   # shellcheck disable=SC2086
   apt-mark unhold $HELD $KERNEL $FOLLOWS >/dev/null 2>&1 || true
   # what Kiboto wrote into the system itself: the Debian 13 pin (apt never moved on after it), its apt
@@ -1241,21 +1268,23 @@ done
 case "${1:-}" in
   --from)
     [ -n "${2:-}" ] || die "say where Kiboto's code is: --from <folder>"
-    must_be_this_machine; hand_off_if_managed --from "$2"; must_be_fresh; mark_started_if_new; stay_on_debian13
+    must_be_this_machine; hand_off_if_managed --from "$2"; must_be_fresh; mark_first_install; mark_started_if_new; stay_on_debian13
     hold_debian_jobs; initramfs_later; packages; docker_setup; mark_started; code "$2"
     service "$PREFIX/current"; wait_up; network_to_networkd; stick_done; say_where; initramfs_now; release_debian_jobs
+    rm -f "$ETC/first-install"
     rm -f "$ETC/install-started" ;;
   --image | "")
     image=${2:-$KIBOTO_IMAGE}
     [ -n "$image" ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
     must_be_a_digest "$image"; must_be_this_machine; hand_off_if_managed --image "$image" "${3:-}"
-    must_be_fresh; mark_started_if_new; stay_on_debian13
+    must_be_fresh; mark_first_install; mark_started_if_new; stay_on_debian13
     hold_debian_jobs; initramfs_later; packages; docker_setup; must_be_signed_before_unpacking "$image" "${3:-}"
     mark_started; code_of_release "$image"; must_be_signed "$image" "${3:-}"
     service "$PREFIX/current"; wait_up; network_to_networkd; stick_done; say_where; initramfs_now
     # Kiboto runs from the files copied out of the image: the image itself (about 1.9 GB) can go
     docker rmi "$image" >/dev/null 2>&1 || true
     release_debian_jobs
+    rm -f "$ETC/first-install"
     rm -f "$ETC/install-started" ;;
   --uninstall) uninstall "${2:-}" ;;
   *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;

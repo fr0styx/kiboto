@@ -15,6 +15,7 @@ from backend.machine_screen import words
 PROC, SYS = "/proc", "/sys"
 FB = "/dev/fb0"
 LEAST = (640, 480)  # a smaller one is a front panel, not a screen for people
+SHORT_ON = "/etc/systemd/system/kiboto.service.wants/kiboto-address.service"
 APPS = ("docker", "br-", "veth", "virbr", "lxc", "tap", "vnet", "kb-", "tailscale", "wg", "lo")
 
 
@@ -70,6 +71,15 @@ def network() -> tuple[str, str]:
                     if address & mask == net:
                         return card, socket.inet_ntoa(struct.pack("!I", address))
     return "", ""
+
+
+def short_address() -> bool:
+    """Whether the address alone, without a number, will open Kiboto: the short address is switched on
+    (its service is wanted at the start) and nothing listens on its two ports now."""
+    if not os.path.lexists(SHORT_ON):
+        return False
+    rows = [r.split(None, 4) for name in ("tcp", "tcp6") for r in _read(f"{PROC}/net/{name}").splitlines()]
+    return not any(len(r) > 3 and r[3] == "0A" and r[1][-5:] in (":0050", ":01BB") for r in rows)
 
 
 def network_row(card: str) -> list[str]:

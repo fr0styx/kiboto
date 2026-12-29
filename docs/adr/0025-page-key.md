@@ -147,6 +147,22 @@ a new tab, an `<iframe>` (a PDF), a CSS background, `EventSource`. It can't add 
 - An injected script on Kiboto's own page (XSS) can read the key; it could already act through the
   page. The key guards against other origins, not against Kiboto's own page.
 
+## Kiboto's page has one address on a machine (the short address)
+
+The key is safe from other programs because it belongs to an origin no other program can have: the
+port is Kiboto's. Kiboto OS also answers at 80 and 443, so that people can type `den.local` without a
+number (`backend/services/short_address.py`), and those two ports are not Kiboto's: any app may take
+them, now or later. A page of Kiboto at `https://den.local` would leave its key, its service worker and
+its caches there for that app's pages to read or to be hidden behind.
+
+So nothing of Kiboto is served at the short address. `web_front.RedirectToHttps`, outside every other
+layer, answers each request that came in on 80 or 443 with a 307 to the same name, path and query at
+the web port: no page, no API answer, no cookie, no HSTS, `Cache-Control: no-store`; WebSockets are
+closed. Which port a connection came in on is asked of the kernel (`SO_ORIGINAL_DST`), never read from
+a header. The visible `:8082` in the address bar is the price, and it is wanted. Serving the page there
+"because it looks nicer" gives a household app the second half of a sign-in.
+`tests/test_osaddr1_short_address.py` asks every route of the API there and fails if one answers.
+
 ## As built (step 1)
 
 `backend/page_key.py` (the key and the rules), `backend/users_db.py` (keyed tokens),

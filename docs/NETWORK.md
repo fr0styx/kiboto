@@ -23,6 +23,33 @@ Checks that use the internet. It runs only when you press the button and keeps t
 Which one do you need? Films stutter on the sofa but the NAS is at home: the first. Files load
 slowly when you are away, or a cloud backup takes days: the second.
 
+## The address without a number (Kiboto OS)
+
+On Kiboto OS, typing `kiboto.local` (or the machine's address) opens Kiboto; no `:8082` is needed. The
+browser is sent on to `https://kiboto.local:8082`, and the address bar then shows that. The address
+with the number always works, and it is the one to give to other devices and apps.
+
+- **Where:** Settings, Network, Home network, "Open it without a number", under this Kiboto's name.
+  On from the start on a new machine; on a machine that already runs Kiboto OS an administrator turns
+  it on, and no update ever does. Kiboto Companion does not have it: there the ports belong to the
+  system Kiboto runs on.
+- **An app always comes first.** Kiboto listens on neither port 80 nor 443. An app or program that
+  uses one of them gets its visitors, and Settings and the machine's own screen then say which app it
+  is and show the address with the number again.
+- **Home network and tailnet only.** From the internet the two ports lead nowhere, also when the
+  firewall lets Kiboto's own page through.
+- **How:** `kiboto-address.service` loads one rule into the machine's firewall at each start and ends;
+  no program of it keeps running. The rule comes and goes with Kiboto itself, and stays away after going
+  back to a version from before it. IPv4 only. `systemctl disable --now kiboto-address.service` turns it
+  off by hand.
+
+Why the page does not stay at the address without a number, although it could: a browser keeps things
+for each address and port, among them the key that goes with a sign-in
+([ADR 0025](adr/0025-page-key.md)). An app may take port 80 or 443 tomorrow, and its pages would then
+be at that same address and could read what the browser kept there. So nothing of Kiboto is ever served
+at it: every request, whatever it asks for, is answered with the same address and `:8082`, in an
+answer the browser does not keep. Please leave it that way.
+
 ## HTTPS
 
 The web port (8082) answers both `https://` and `http://`. A browser opening a page over plain

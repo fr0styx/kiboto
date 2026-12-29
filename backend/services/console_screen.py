@@ -220,7 +220,6 @@ def render(
     from backend import __version__
 
     run = run or _run
-    port = int(getattr(config.SETTINGS, "port", 8082) or 8082)
     label = lambda text: _paint(MUTED, f"{text:<15}")  # noqa: E731
     # 33 rows on a 1280 x 800 screen: the version sits under the wordmark, so the banner and the
     # prompt fit without scrolling the mark away (with up to two pools)
@@ -250,12 +249,15 @@ def render(
             ],
             AMBER,
         ) + [""]
+    from backend.services import short_address
     from backend.tls_names import scheme
 
-    web = scheme()
+    web, number = scheme(), short_address.number()
     lines += [
-        label("Open Kiboto") + _paint(WHITE + BOLD, f"{web}://\\n.local:{port}"),
-        " " * 15 + f"{web}://\\4:{port}" + _paint(MUTED, "   on a phone or computer on the same network"),
+        label("Open Kiboto")
+        + _paint(WHITE + BOLD, f"{web}://\\n.local{number}")
+        + ("" if number else _paint(MUTED, f"   then shows :{short_address.own_port()}")),
+        " " * 15 + f"{web}://\\4{number}" + _paint(MUTED, "   on a phone or computer on the same network"),
         "",
         label("Name") + "\\n",
         label("System") + system_line(),

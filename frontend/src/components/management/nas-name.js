@@ -5,6 +5,7 @@
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
+import { renderShortAddress } from './short-address.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -30,7 +31,7 @@ export function renderNasName(st) {
   const input = /** @type {HTMLInputElement} */ ($('nas-name-input'));
   if (document.activeElement !== input) input.value = st.name || '';
   const link = /** @type {HTMLAnchorElement} */ ($('nas-name-link'));
-  link.hidden = !(st.enabled && st.running);
+  link.hidden = !(st.enabled && st.running) || Boolean(st.short); // on Kiboto OS the row under it has the address
   link.href = st.url || '#';
   link.textContent = st.url || '';
   const old = $('nas-name-old');
@@ -45,6 +46,7 @@ export function renderNasName(st) {
     lines.push(t('nas_name.taken', 'Another device on this network has {names}.', { names: list(st.taken) }));
   old.hidden = !lines.length;
   old.textContent = lines.join(' ');
+  renderShortAddress(st.short);
 }
 
 async function put(body) {

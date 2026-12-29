@@ -21,9 +21,9 @@ ISSUE = "/etc/issue.d/kiboto.issue"  # shown above the console's login prompt; \
 MOTD = "/etc/motd.d/kiboto"  # shown after signing in over SSH
 _TEXT = (
     "\nKiboto is ready to be set up.\n"
-    "Open {scheme}://{where}:8082 in a browser and sign in as  admin  with this code:\n\n"
+    "Open {scheme}://{where}{number} in a browser and sign in as  admin  with this code:\n\n"
     "    {code}\n\n"
-    "You then choose your own password, and this notice goes away.\n\n"
+    "You then choose your own password, and this notice goes away.\n{then}\n"
     "{warning}"
 )
 # the machine makes its own certificate: a browser says once that the connection is not private
@@ -77,13 +77,17 @@ def show(code: str) -> bool:
 
 def write_notice(code: str) -> None:
     """The notice files with this code (as root: the door, or Kiboto before step 9)."""
+    from backend.machine_screen import here
+
+    number = "" if here.short_address() else ":8082"  # Kiboto OS: the address alone opens Kiboto
+    then = "" if number else "The browser's address bar then shows :8082; that address always works.\n"
     for path, place in ((ISSUE, "\\4"), (MOTD, "this machine's address")):
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             os.fchmod(fd, 0o600)  # also when the file was there before
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(_TEXT.format(where=place, code=code, **_scheme_words()))
+                f.write(_TEXT.format(where=place, number=number, then=then, code=code, **_scheme_words()))
         except OSError as e:
             logger.warning("The first-time code could not be shown in %s: %s", path, e)
     _redraw()

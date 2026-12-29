@@ -292,6 +292,14 @@ where root acts (December 2026):
   than `power.run`. It cannot check the reason: a web process that was taken over could use it to
   switch the machine off during an update, which can leave packages half installed. Only the UPS and
   the heat guard ask for it, after the normal way was refused.
+- **The address without a number.** `address.short` (December 2026) takes only on or off. On: the door
+  writes `kiboto-address.service` from its own version's file (root's), enables and starts it; off: it
+  stops, disables and removes it. No port, address, name or rule comes with the request. The unit is a
+  oneshot that loads one nftables rule as a throwaway user with `CAP_NET_ADMIN` and nothing else, then
+  ends: new connections from home networks and the tailnet to ports 80 and 443 go to the web port,
+  unless something on the machine listens there. A web process that was taken over could use it to turn
+  that rule on or off, no more. The unit is not among those an update puts in place; at its start the
+  door refreshes it only where it already is, and never turns it on.
 - **Packages.** No operation installs a package the web process names. `packages.nvidia` (NVIDIA's
   own graphics driver, Settings → Hardware & power → Graphics, December 2026) takes only on or off:
   the package list, the package source file and its contents are `nvidia_driver`'s own, and the

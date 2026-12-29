@@ -1681,7 +1681,7 @@ class ZettServer(QuietServer):
     async def startup(self, sockets=None):
         """The web port takes HTTPS and plain HTTP (backend/web_front.py): uvicorn's own protocol,
         handed each connection with or without TLS. Without built-in HTTPS, uvicorn's own start."""
-        from backend import web_front
+        from backend import runtime, web_front
         from backend.api.https import load_front
 
         if sockets is not None or not await asyncio.to_thread(load_front):
@@ -1702,8 +1702,10 @@ class ZettServer(QuietServer):
             logger.error("The web port %s could not be opened: %s", config.port, exc)
             await self.lifespan.shutdown()
             sys.exit(3)
-        from backend.services import spice_gate
+        from backend.services import short_address, spice_gate
 
+        if runtime.managed_host():  # Kiboto OS: also what came to 80 and 443 without a number
+            web_front.set_short_address(short_address.busy)
         # Remote Viewer reaches a machine's SPICE through this port (ADR 0031)
         front = web_front.listen(sock, create_protocol, spice_gate.connect_handler)
         self.servers = [front]  # type: ignore[list-item,assignment]
