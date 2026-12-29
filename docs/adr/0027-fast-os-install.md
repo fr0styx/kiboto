@@ -413,10 +413,13 @@ package in the system is in none of the lists.
 
 The machine's check starts with a checksum built into the installer on the same stick, and goes on with
 Kiboto's signature ("The signature on the stick's files" below). It finds a damaged stick, a file changed,
-added or taken away by itself, a system of another version, and an image that is not a Kiboto release. It
-cannot find a stick rewritten as a whole, installer included: the check itself would be rewritten too. As
-today, that is what the signed checksum of the install image is for, which the person checks after the
-download.
+added or taken away by accident, a system of another version, and an image that is not a Kiboto release.
+
+**It does not protect against somebody who changes the stick on purpose.** The installer and the check come
+from that same stick, and two scripts of its `kiboto` folder run before the check does (`boot-files.sh` and
+`stick-source.sh`, at the installer's start): one changed file is enough to get round it. As today, what
+protects against that is the signed checksum of the install image, which the person checks after the download
+and before the stick is written.
 
 The stick is read twice, for that checksum and for the copy, and a failing stick can read differently
 the second time. The files on the disk are therefore checked against a list of their checksums made when
@@ -687,8 +690,10 @@ them (`scripts/stick_sums.sh`). Before partitioning, the installer (`packaging/i
    the signature of the list: `native_bundle.verify_sums`, the check of every update. It must be Kiboto's
    `ci.yml`, for exactly the version the installer was built for. It needs no network and no new program.
 4. Every file of the stick's `kiboto` and `live` folders against the list. One that is missing, changed or
-   not on the list is refused. The start menus and Debian's kernel and installer are on the list too, for a
-   check from another computer, and are not compared here: some programs that write sticks change them.
+   not on the list is refused, and so is a stick whose `kiboto` or `live` is itself a link. The start menus,
+   Debian's kernel and installer, and Debian's packages and lists (`pool`, `dists`, `.disk`) are on the list
+   too, for a check from another computer, and are not compared here: some programs that write sticks change
+   such files.
 
 - **Every doubt is a refusal:** a tool that is missing, an error, a time limit (30 minutes) or no clear answer
   counts as "not checked", and no disk is touched. The page says which it was: the stick is damaged or was
@@ -700,8 +705,9 @@ them (`scripts/stick_sums.sh`). Before partitioning, the installer (`packaging/i
 - **Once per install:** partman runs its first steps again after it has set up encryption. The disk has been
   written by then, so the check is not made again; the copy on the disk is checked file by file as before.
 - **The checksum comes first** because the checker comes out of the system it checks. It protects against a
-  mix-up in Kiboto's build, a damaged or half-changed stick, and an image that is not a release. It does not
-  protect against a stick rewritten as a whole, installer included.
+  mix-up in Kiboto's build, a damaged or half-written stick, and an image that is not a release. It does not
+  protect against somebody who changes the stick on purpose, even a single file ("Who checks what" above):
+  checking the download does.
 
 Checked in virtual machines with `iso_install_check.sh`, every check as for a release: plain (BIOS),
 encrypted (BIOS and UEFI), start-up copies (UEFI: a copy is kept, started once from the boot menu and left
