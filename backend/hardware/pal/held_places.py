@@ -1,0 +1,104 @@
+"""A btrfs subvolume or ZFS dataset made in a folder held open, or told from one.
+
+`zfs create` mounts by path, and `btrfs subvolume create` makes by path: in a folder the web user
+owns, a link put on the way would make or mount it elsewhere. Here the new place is made in the very
+folder held, and a dataset is mounted by the kernel on the very folder made for it. Linux only;
+elsewhere (tests) a plain folder is made."""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Callable
+from typing import NamedTuple
+
+from backend import fd_mounts, fsutil
+from backend.config import logger
+
+_Run = Callable[[list[str]], tuple[int, str, str]]
+_DIR = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+# what a mount of the parent has and a dataset made in it takes over (statvfs flag -> mount flag)
+_FLAGS = {1: 1, 2: 2, 4: 4, 8: 8, 1024: 1024, 2048: 2048, 4096: 1 << 21}
+_STRICTATIME = 1 << 24  # said only when the parent has neither of the two above (the kernel's default differs)
+
+
+class Mount(NamedTuple):
+    fstype: str
+    source: str
+    root: str  # which folder of that file system is mounted
+
+
+def _plain(raw: str) -> str:
+    """A name in the kernel's list of mounts, with its \\040 and the like as they are."""
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), raw)
+
+
+def mount_of(fd: int) -> Mount:
+    """The mount the folder held by `fd` is in, as the kernel says; empty where it does not."""
+    try:
+        with open(f"/proc/self/fdinfo/{fd}", encoding="ascii") as f:
+            mnt_id = next(line.split()[1] for line in f if line.startswith("mnt_id:"))
+        with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as f:
+            rows = [line.partition(" - ") for line in f]
+    except (OSError, StopIteration):
+        return Mount("", "", "")
+    for left, _, right in rows:
+        lf, rf = left.split(), right.split()
+        if lf[0] == mnt_id and len(rf) >= 2:
+            return Mount(rf[0], _plain(rf[1]), _plain(lf[3]))
+    return Mount("", "", "")
+
+
+def dataset_at(fd: int) -> str:
+    """The ZFS dataset whose top is the folder held by `fd`; "" when it is not one."""
+    if os.fstat(fd).st_dev == os.stat("..", dir_fd=fd).st_dev:
+        return ""  # a folder inside a file system, not its top
+    found = mount_of(fd)
+    return found.source if found.fstype == "zfs" and found.root == "/" else ""
+
+
+def make(run: _Run, pfd: int, parent: str, name: str) -> str:
+    """A folder `name` in the folder held by `pfd`: a btrfs subvolume or ZFS dataset of its own where
+    that can be, as a shared folder's (generic_linux), else a plain folder. Its kind. FileExistsError
+    when something is there. `parent` is the held folder's path, for the log."""
+    fs = mount_of(pfd).fstype
+    if fs == "btrfs":
+        code, _, err = run(["btrfs", "subvolume", "create", os.path.join(fsutil.held_path(pfd, parent), name)])
+        if code == 0:
+            return "subvolume"
+        logger.warning("[PAL] %s/%s: no btrfs subvolume (%s); a plain folder instead", parent, name, err)
+    os.mkdir(name, 0o755, dir_fd=pfd)
+    above = dataset_at(pfd) if fs == "zfs" else ""
+    if above:
+        try:
+            _dataset(run, pfd, name, f"{above}/{name}")
+            return "dataset"
+        except OSError as e:
+            logger.warning("[PAL] %s/%s: no ZFS dataset (%s); a plain folder instead", parent, name, e)
+    return "folder"
+
+
+def _flags_as(have: int) -> int:
+    """The mount flags for a dataset whose parent's mount says `have` (statvfs)."""
+    flags = sum(mount for said, mount in _FLAGS.items() if have & said)
+    return flags if have & (1024 | 4096) else flags | _STRICTATIME
+
+
+def _dataset(run: _Run, pfd: int, name: str, dataset: str) -> None:
+    """`dataset` made and mounted on the empty folder `name` just made in the folder held by `pfd`,
+    with the mount flags its parent has; OSError, with nothing left of it, when that did not work."""
+    code, _, err = run(["zfs", "create", "-u", dataset])
+    if code != 0:
+        raise OSError(err)
+    fd = -1
+    try:
+        fd = os.open(name, _DIR, dir_fd=pfd)
+        if os.fstat(fd).st_uid != os.geteuid() or os.listdir(fd):
+            raise OSError("the folder made for it was replaced")
+        fd_mounts.mount_on(dataset, fd, "zfs", _flags_as(os.fstatvfs(pfd).f_flag))
+    except OSError:
+        run(["zfs", "destroy", dataset])
+        raise
+    finally:
+        if fd >= 0:
+            os.close(fd)
