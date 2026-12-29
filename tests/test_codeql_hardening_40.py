@@ -26,12 +26,10 @@ def test_atomic_write_text_defaults_to_owner_only(tmp_path):
 
 
 def test_fsutil_hand_over_sanitizes_logged_path(tmp_path, monkeypatch, caplog):
-    f = tmp_path / "a.json"
-    f.write_text("{}")
     monkeypatch.setattr(fsutil, "NEW_FILE_OWNER", lambda _p: (99999, 99999))
-    monkeypatch.setattr(os, "chown", lambda *_a, **_k: (_ for _ in ()).throw(PermissionError("denied")))
+    monkeypatch.setattr(os, "fchown", lambda *_a, **_k: (_ for _ in ()).throw(PermissionError("denied")))
     with caplog.at_level("WARNING"):
-        fsutil._hand_over(str(f), "/tmp/line1\nline2")
+        fsutil._hand_over(0, "/tmp/line1\nline2")
     assert "\\n" in caplog.text
 
 

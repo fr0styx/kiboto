@@ -115,14 +115,15 @@ def sync_new(path: str) -> None:
 NEW_FILE_OWNER: Callable[[str], tuple[int, int] | None] | None = None
 
 
-def _hand_over(tmp_path: str, path: str) -> None:
-    """The new temporary file given to the owner NEW_FILE_OWNER names for `path`, before it takes the
-    name. A file that can't be handed over stays the writer's (said in the log)."""
+def _hand_over(fd: int, path: str) -> None:
+    """The new file or folder open as `fd` given to the owner NEW_FILE_OWNER names for `path`, before it
+    takes the name: never by its own name, where the folder's owner could lay a link meanwhile. One that
+    can't be handed over stays the writer's (said in the log)."""
     owner = NEW_FILE_OWNER(path) if NEW_FILE_OWNER else None
     if not owner:
         return
     try:
-        os.chown(tmp_path, *owner)
+        os.fchown(fd, *owner)
     except OSError as e:
         safe_path = str(path).replace("\r", "\\r").replace("\n", "\\n")
         logger.warning("fsutil: %r stays its writer's: %s", safe_path, e)
@@ -200,8 +201,16 @@ def make_dirs(path: str, mode: int = 0o777) -> None:
             break
         top = parent
     new_folders(path, mode)
-    for folder in reversed(made):
-        _hand_over(folder, folder)
+    for folder in reversed(made) if NEW_FILE_OWNER else ():
+        try:
+            fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        except OSError as e:
+            logger.warning("fsutil: a new folder stays its writer's: %s", e.strerror)
+            continue
+        try:
+            _hand_over(fd, folder)
+        finally:
+            os.close(fd)
 
 
 def atomic_write_json(path: str, data: Any, indent: int | None = None) -> None:
@@ -226,8 +235,8 @@ def atomic_write_json(path: str, data: Any, indent: int | None = None) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=indent)
             f.flush()
+            _hand_over(f.fileno(), path)
             os.fsync(f.fileno())
-        _hand_over(tmp_path, path)
         # Publish the new file and its cached value together. Only this path waits on I/O.
         with locked_json(path):
             os.replace(tmp_path, path)
@@ -285,9 +294,9 @@ def atomic_write_text(path: str, text: str, mode: int = 0o600) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
             f.flush()
+            os.fchmod(f.fileno(), mode)
+            _hand_over(f.fileno(), path)
             os.fsync(f.fileno())
-        os.chmod(tmp_path, mode)
-        _hand_over(tmp_path, path)
         os.replace(tmp_path, path)
     except BaseException:
         if os.path.exists(tmp_path):
