@@ -407,10 +407,13 @@ where root acts (December 2026):
   page past the firewall the child runs `backend.services.firewall let-in` with the network the page
   named, which has to be one the machine's own ports are on: that leaves root's mark in
   `/run/kiboto-firewall`, gone after a restart, and loads the same rules with one line more, this page
-  from that network. The door reads the mark whenever it loads the rules; the web process can read it,
-  to say so, and not write it. For a full system disk the child runs
-  `backend.services.system_disk_clean room`, which takes no name and no path: the same code as the
-  door's `system_disk.clean`, but update packages and old logs alone. The child
+  from that network. The door reads the mark whenever it loads the rules, counts it only while the
+  machine is on that network, and removes it when the machine has moved to another, when the owner has
+  said which networks are home, or with the firewall off. The web process can read it, to say so, and
+  not write it. That command reads the web process' files as the door does, and has an end before the
+  screen stops waiting: what the screen calls not done does not happen later. For a full system disk
+  the child runs `backend.services.system_disk_clean room`, which takes no name and no path: the same
+  code as the door's `system_disk.clean`, but update packages and old logs alone. The child
   (`backend/services/help_guard.py`) lists Kiboto's firewall table (the kernel shows rules to nobody
   without it), and checks a password and makes the change in one request, so the parent cannot ask
   for the change without one. The two talk over a socket pair with no name. Tries are written down

@@ -283,6 +283,7 @@ If the machine's network uses public addresses rather than the home ranges (some
 page cannot be reached with the firewall on. At the machine itself, **1** in
 [Help and repair](#help-and-repair) finds that and lets this page alone in, only from the network the
 machine is on and only until the next restart; at the next sign-in Kiboto asks which network is home.
+Once an administrator has answered, or the machine is on another network, that opening is closed as well.
 
 Most homes sit behind a router that already lets nothing in from the internet. The firewall matters
 when the machine has an address the internet can reach: a public IPv6 address, a port forwarded on
