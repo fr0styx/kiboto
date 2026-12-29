@@ -140,7 +140,11 @@ def _read_raw() -> dict[str, Any]:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
+        # This optional file is created on the first save. Still report a missing data
+        # folder, a dangling link or any failure reading an existing policy.
+        if isinstance(exc, FileNotFoundError) and os.path.isdir(config.DATA_DIR) and not os.path.lexists(path):
+            return {}
         ignored("backend.services.security_policy._read_raw")
         return {}
 
