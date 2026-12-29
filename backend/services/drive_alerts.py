@@ -59,6 +59,13 @@ def _verdict_params(dev: str, result: dict) -> dict:
     }
 
 
+def _lasting(ident: str | None) -> dict:
+    """The drive by its lasting name (serial or WWN) among an alert's values, where it is known: "sdc" can be
+    another drive after a restart or a swap, and a new drive's alerts are not the old one's (event_groups)."""
+    name = str(ident or "").removeprefix("serial:")
+    return {"serial": name} if name and not name.startswith("dev:") else {}
+
+
 def _guide(dev: str, result: dict) -> dict:
     """A verdict that asks for a new drive carries the drive whose replacement guide its entry opens
     (the entry's button opens Drive Health on that drive with the guide over it)."""
@@ -106,17 +113,14 @@ def on_verdict(
 
         message_en = i18n.text(msg_id, "{summary}. Open Drive Health for what to do.", params)
         # the activity log shows it in the reader's language (details), the push in the household's
-        add_event(
-            "error" if verdict in ("soon", "now") else "warning",
-            title_en,
-            message_en,
-            details={
-                "title_key": "alert.drive_verdict.title",
-                "msg_key": msg_id,
-                "params": params,
-                **_guide(dev, result),
-            },
-        )
+        details = {
+            "title_key": "alert.drive_verdict.title",
+            "msg_key": msg_id,
+            "params": {**params, **_lasting(key)},
+            **_guide(dev, result),
+        }
+        # as serious as what is sent: a drive to replace now is worse than one to replace soon
+        add_event(LEVEL.get(verdict, "warning"), title_en, message_en, details=details)
         lang = alert_language()
         send(
             title=i18n.text("alert.drive_verdict.title", "Drive {dev}: {label}", params, lang),
@@ -125,6 +129,7 @@ def on_verdict(
             event_type="smart",
             dedup_key=f"drive_verdict_{key}_{verdict}_{int(now // REMIND_SECS) if action == 'reminder' else 0}",
             record=False,  # the entry is written above, with its keys
+            entry={"level": LEVEL.get(verdict, "warning"), "details": details},
         )
     elif action == "better":
         from backend.state import add_event
@@ -140,12 +145,16 @@ def on_verdict(
 
 
 def check_temperatures(
-    drives: list[dict], hdd_warn: int, send: Callable[..., None], limits: dict[str, int] | None = None
+    drives: list[dict],
+    hdd_warn: int,
+    send: Callable[..., None],
+    limits: dict[str, int] | None = None,
+    serials: dict[str, str] | None = None,
 ) -> list[str]:
     """Alerts each drive once when it crosses its warning or critical temperature; re-arms after it
     has cooled TEMP_REARM_C below the warning level. Returns the drives alerted now. `hdd_warn` is
     the hard-drive warning level set under Notifications; `limits` are the owners' own warning
-    levels by dev (Drive Health details). The levels are the ones the verdict and the fans use
+    levels by dev (Drive Health details), `serials` the serial numbers by dev. The levels are the ones the verdict and the fans use
     (drive_health.limits_for): critical is HDD_CRITICAL_TEMP / NVME_CRITICAL_TEMP, or 10 °C above
     an owner's level, and never above the drive's rated maximum. It was 60 °C here before, while
     the fans and the verdict said "too hot" at 55."""
@@ -174,7 +183,7 @@ def check_temperatures(
                 text={
                     "title_key": f"alert.drive_temp.{level}.title",
                     "msg_key": "alert.drive_temp.msg",  # gitleaks:allow (a text key)
-                    "params": {"dev": dev, "temp": temp},
+                    "params": {"dev": dev, "temp": temp, **_lasting((serials or {}).get(dev))},
                 },
                 level="critical" if level == "crit" else "warning",
                 event_type="temp",
@@ -295,7 +304,7 @@ def on_wear(
             return ""
         atomic_write_json(_state_file(), state)
     if action == "alert":
-        p = {"dev": dev, "left": left}
+        p = {"dev": dev, "left": left, **_lasting(key)}
         (send or _send)(
             title=f"Drive {dev} has {left} % of its life left",
             message="Open Drive Health for what to do.",
@@ -409,7 +418,7 @@ def check_drive_list(
             logger.debug("drive_alerts: the pools could not be read for a missing drive", exc_info=True)
     for ident in gone:
         info = told[ident]
-        p = {"dev": info["dev"], "pool": _pool_telling(info, pool_items)}
+        p = {"dev": info["dev"], "pool": _pool_telling(info, pool_items), **_lasting(info.get("serial"))}
         msg = (
             ("drive_gone.pool", "It is no longer listed. Storage pool {pool} has its own alert about it.")
             if p["pool"]
@@ -424,7 +433,7 @@ def check_drive_list(
             text=_keys("drive_gone.title", msg[0], p),
         )
     for ident in new:
-        p = {"dev": added[ident]}
+        p = {"dev": added[ident], **_lasting(ident)}
         send(
             title=f"A new drive appeared: {p['dev']}",
             message="Drive Health watches it from now on.",

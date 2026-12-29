@@ -281,7 +281,16 @@ def test_the_alert_and_the_overview_lead_to_the_list(monkeypatch):
     monkeypatch.setattr(pool_alerts, "_last_check", {"at": 0.0})
     pool_alerts.check_and_alert(now=FOUND, send=lambda **kw: sent.append(kw))
     by = {s["dedup_key"]: s for s in sent}
-    assert by["pool:tank:damaged"]["text"] == {"link": "drives/damaged"} and "text" not in by["pool:tank:full"]
+    # what makes one card, and one silence: the kind and the pool. Only the damaged files have a page of their own
+    assert by["pool:tank:damaged"]["text"] == {
+        "link": "drives/damaged",
+        "kind": "pool.damaged_files",
+        "params": {"pool": "tank", "id": "pool:tank:damaged"},
+    }
+    assert by["pool:tank:full"]["text"] == {
+        "kind": "pool.pool_full",
+        "params": {"pool": "tank", "id": "pool:tank:full"},
+    }
     from backend.services import status_summary
 
     opens = {i["kind"]: i["open"] for i in status_summary._pools()}

@@ -17,6 +17,7 @@ import secrets
 import time
 from typing import Any
 
+from backend import event_groups
 from backend.config import DATA_DIR, logger
 from backend.event_groups import group_of
 from backend.fsutil import atomic_write_json, json_locked, read_json
@@ -27,6 +28,9 @@ PER_PERSON = 100
 LINKS = {"files_shared": "files", "files_upload": "files", "calendar_invite": "calendar"}
 # besides Files' own kinds: an invitation to an event (calendar_invites.tell), by the Calendar row's tick
 OTHER_KINDS = ("calendar_invite",)
+# news that comes again about the same thing: a person can silence it (services/silences.py). A shared folder
+# and an invitation come once
+REPEATED = ("files_upload",)
 
 
 def _key(username: str) -> str:
@@ -66,6 +70,8 @@ def add(
     """Writes one line into a person's bell; its id, or "" when it does not go there (wanted)."""
     if not wanted(username, kind):
         return ""
+    from backend.services import silences
+
     now = time.time() if now is None else now
     data = read_json(FEED_FILE, {}) or {}
     people = data.setdefault("people", {})
@@ -76,7 +82,8 @@ def add(
         "title": str(title)[:200],
         "message": str(message)[:500],
         "text": text or {},
-        "read": False,
+        # what they silenced is no card and not counted: it goes where read news is
+        "read": silences.quiet_for(username, mark_of(kind, title, message, text)),
     }
     people[_key(username)] = _fresh([*(people.get(_key(username)) or []), item], now)
     atomic_write_json(FEED_FILE, data)
@@ -89,6 +96,14 @@ def _group(kind: str, line_id: str, words: dict[str, str], text: dict[str, Any])
     if kind == "calendar_invite":
         return line_id
     return group_of({**words, "kind": kind, "level": "info", "details": {"params": text.get("params")}})
+
+
+def mark_of(kind: str, title: str, message: str, text: dict[str, Any] | None) -> dict[str, Any] | None:
+    """What a person's own news is about, for silences.py; None for news that comes only once."""
+    if kind not in REPEATED:
+        return None
+    words = {"title": str(title)[:200], "message": str(message)[:500]}
+    return {"group": _group(kind, "", words, text or {}), "rank": 0, "week": False}
 
 
 def read_marks(username: str) -> dict[str, Any]:
@@ -130,6 +145,9 @@ def mine(username: str, now: float | None = None) -> list[dict[str, Any]]:
                 **words,
                 "read": bool(i.get("read")),
                 "group": _group(kind, str(i.get("id") or ""), words, text),
+                "about": event_groups.about({**words, "kind": kind, "details": {"params": text.get("params")}}).get(
+                    "about", ""
+                ),
                 "details": {"alert": kind, **{k: text[k] for k in ("title_key", "msg_key", "params") if k in text}},
             }
         )

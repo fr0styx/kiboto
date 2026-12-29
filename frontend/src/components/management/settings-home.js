@@ -13,6 +13,7 @@ import { formatDateTime } from '../../format.js';
 import { getLanguage, SUPPORTED_LANGUAGES, t } from '../../i18n.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { state } from '../../state.js';
+import { hiddenFromBell } from '../dock/notifications.js';
 import { formatRole, paintAvatar } from '../session.js';
 import { awaitingFirstCopy, driveCounts, drivesLook, drivesUnread, noConfirmedCopy } from './status-box.js';
 import { addLateIcons } from '../../icons/late-icons.js';
@@ -260,10 +261,11 @@ export function backupTile(p) {
   };
 }
 
-/** Alerts: the entries that ask for a look (the bell's), from this week's readings. */
+/** Alerts: the entries that ask for a look, from this week's readings; what the person silenced or took out
+ *  of their bell is not among them, as in the bell this tile opens. */
 export function alertsTile(events = state.latestStats?.events, now = Date.now() / 1000) {
   const list = (Array.isArray(events) ? events : [])
-    .filter((e) => needsALook(e) && eventWhen(e) > now - WEEK_S)
+    .filter((e) => needsALook(e) && eventWhen(e) > now - WEEK_S && !hiddenFromBell(e))
     .sort((a, b) => eventWhen(b) - eventWhen(a));
   const act = () => /** @type {any} */ (window).toggleNotificationCenter?.();
   if (!list.length) return { shown: true, big: t('setx.t_alerts_none', 'Nothing new this week'), note: '', act };

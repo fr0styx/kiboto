@@ -771,6 +771,7 @@ def _tell_copy_failed(e: BaseException) -> None:
         event_type="copy",
         dedup_key=_FAILED_ALERT,
         record=False,  # the entry is written just before
+        entry={"level": "error", "details": event_text("copy_failed", error=str(e))},
         text=event_text("copy_failed", error=str(e)),
     )
 

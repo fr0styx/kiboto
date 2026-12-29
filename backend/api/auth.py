@@ -1548,7 +1548,7 @@ class NotifPrefs(BaseModel):
     # Files' own kinds ("files_shared", "files_upload"), each with its own ticks under the Files row
     kinds: dict[str, NotifRow] = Field(default_factory=dict, max_length=4)
     backup: Literal["all", "failed"] = Field(default="all", description="Backups that went well too, or failures only.")
-    # bell entries put off ("Remind me next week", "Snooze"): the entry's key -> until when (seconds)
+    # bell entries put off by an older page ("Snooze"): taken and no longer read, silences.py has replaced it
     snooze: dict[str, float] = Field(default_factory=dict, max_length=60)
 
     @field_validator("apps")

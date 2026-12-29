@@ -43,6 +43,7 @@ const DRIVE = {
   title: 'Drive sdb runs warm',
   message: '52 °C',
   link: 'drives',
+  group: 'd'.repeat(16),
   details: { alert: 'smart' },
 };
 const APP = { id: 3, ts: NOW - 3000, level: 'warning', title: 'Jellyfin restarted', link: 'apps' };
@@ -89,7 +90,7 @@ describe('the panel', () => {
     const acts = (i) => [...cards[i].querySelectorAll('[data-ncx-act]')].map((b) => b.getAttribute('data-ncx-act'));
     expect(acts(0)).toEqual(['retry', 'open']); // a failed backup: Try again first
     expect(cards[0].classList.contains('is-strong')).toBe(true);
-    expect(acts(1)).toEqual(['open', 'week']); // a drive: put off for a week
+    expect(acts(1)).toEqual(['open', 'read', 'silence']); // a drive: its ••• silences it (notifui2_silence)
     expect(acts(2)).toEqual(['open', 'read']);
     expect(cards[1].querySelector('.ncx-card-sub b')?.textContent).toBe('Drive Health');
   });
@@ -132,20 +133,6 @@ describe('the panel', () => {
     /** @type {HTMLElement} */ (panel.querySelector('[data-ncx-act="retry"]')).click();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('The job is running', 'error'));
     expect(bell.isEventChecked(BACKUP)).toBe(false);
-  });
-
-  it('Remind me next week puts the drive warning off with the account, and the badge leaves it out', async () => {
-    const panel = await panelWith([DRIVE]);
-    /** @type {HTMLElement} */ (panel.querySelector('[data-ncx-act="week"]')).click();
-    await vi.waitFor(() => expect(api.put).toHaveBeenCalled());
-    const sent = vi.mocked(api.put).mock.calls[0];
-    expect(sent[0]).toBe('/api/auth/me/preferences');
-    const key = bell.getEventKey(DRIVE);
-    expect(sent[1].notif.snooze[key]).toBe(NOW + 7 * 86400);
-    expect(bell.hiddenFromBell(DRIVE)).toBe(true);
-    bell.updateNotificationBadge();
-    expect(document.getElementById('dock-notif-badge')?.textContent).not.toBe('1');
-    await vi.waitFor(() => expect(panel.querySelector('.ncx-card')).toBeNull());
   });
 
   it('an app taken out of the bell does not show, and an unknown entry is Kiboto’s own', async () => {
@@ -207,7 +194,7 @@ describe('the panel', () => {
 });
 
 describe('the panel on a phone', () => {
-  it('has two parts, round buttons and a swipe for Snooze and Done', async () => {
+  it('has two parts, round buttons and a swipe for Silence and Done', async () => {
     document.body.className = 'phone-shell';
     w.kibotoUser = structuredClone(ADMIN);
     state.latestStats = { events: [DRIVE, APP] };
@@ -220,20 +207,16 @@ describe('the panel on a phone', () => {
     expect(panel.querySelector('.ncx-ico.is-round[data-ncx="read-all"]')).not.toBeNull();
     expect(panel.querySelector('[data-ncx-part="needs"]')?.textContent).toContain('2');
     expect(panel.querySelector('.ncx-hint')?.textContent).toContain('Swipe left');
-    // a card dragged left stays open on Snooze and Done
+    // a card dragged left stays open on Silence and Done
     const card = /** @type {HTMLElement} */ (panel.querySelector('.ncx-card-wrap > .ncx-card'));
     const at = (type, x, y = 10) =>
       card.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { clientX: x, clientY: y }));
     const wrap = /** @type {HTMLElement} */ (card.parentElement);
-    // short words on a phone's buttons, and Snooze a button too, not only under a swipe (A11-UX-13)
-    expect([...card.querySelectorAll('[data-ncx-act]')].map((b) => b.textContent)).toEqual([
-      'Open',
-      'Next week',
-      'Snooze',
-    ]);
+    // short words on a phone's buttons, and Silence under the ••• too, not only under a swipe (A11-UX-13)
+    expect([...card.querySelectorAll('[data-ncx-act]')].map((b) => b.textContent)).toEqual(['Open', 'Mark read', '']);
     at('pointerdown', 300);
     at('pointermove', 200);
-    expect(wrap.classList.contains('is-dragging')).toBe(true); // Snooze and Done show underneath while it moves
+    expect(wrap.classList.contains('is-dragging')).toBe(true); // Silence and Done show underneath while it moves
     at('pointerup', 200);
     expect(wrap.classList.contains('is-dragging')).toBe(false);
     expect(wrap.classList.contains('is-open')).toBe(true);

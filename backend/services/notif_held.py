@@ -34,7 +34,7 @@ def _worst(items: list[dict[str, Any]]) -> str:
 
 def flush(now: float | None = None) -> dict[str, int]:
     """Sends what is due: {username: messages sent}."""
-    from backend.services import notif_prefs, notifications, web_push
+    from backend.services import notif_prefs, notifications, silences, web_push
 
     now = time.time() if now is None else now
     due = notif_prefs.take_due(now)
@@ -43,6 +43,8 @@ def flush(now: float | None = None) -> dict[str, int]:
     cfg = notifications.load_notification_config()
     out: dict[str, int] = {}
     for username, items in due.items():
+        user = notif_prefs.user_of(username)
+        items = [i for i in items if not silences.holds(user, i.get("mark"), now)]  # silenced while it waited
         lang = notifications.person_language(username)
         ways: dict[tuple[str, str], list[dict[str, Any]]] = {}
         for item in items:

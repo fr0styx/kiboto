@@ -1,0 +1,20 @@
+{
+  "what": "One silence and one report, and whether the report is silent. backend/services/silences.py (tests/test_notifui2b_silences.py) and the page (frontend/src/__tests__/notifui2b_silence.test.js) must both say so. Times are seconds before now; a negative one is still to come.",
+  "cases": [
+    { "name": "as bad as the card was", "made": 60, "rank": 2, "level": "error", "reported": 10, "silent": true },
+    { "name": "less bad", "made": 60, "rank": 3, "level": "error", "reported": 10, "silent": true },
+    { "name": "worse than the card was", "made": 60, "rank": 2, "level": "critical", "reported": 10, "silent": false },
+    { "name": "worse, but reported before the card was silenced", "made": 60, "rank": 2, "level": "critical", "reported": 7200, "silent": true },
+    { "name": "worse, in the very second the card was silenced", "made": 60, "rank": 2, "level": "critical", "reported": 60, "silent": false },
+    { "name": "a warning turned into an alert", "made": 60, "rank": 1, "level": "alert", "reported": 10, "silent": false },
+    { "name": "no time of its report known", "made": 60, "rank": 2, "level": "critical", "reported": null, "silent": false },
+    { "name": "for a day, over", "made": 90000, "length": 86400, "rank": 2, "level": "error", "reported": 10, "silent": false },
+    { "name": "for a day, running", "made": 80000, "length": 86400, "rank": 2, "level": "error", "reported": 10, "silent": true },
+    { "name": "made while the clock ran three days ahead", "made": -259200, "length": 86400, "rank": 3, "level": "error", "reported": 10, "silent": false },
+    { "name": "made while the clock ran ahead, until turned back on", "made": -259200, "rank": 3, "level": "error", "reported": 10, "silent": false },
+    { "name": "made on a clock a minute ahead", "made": -60, "length": 86400, "rank": 3, "level": "error", "reported": 10, "silent": true },
+    { "name": "an end further away than any time there is to pick", "made": 700000, "length": 9000000, "rank": 3, "level": "error", "reported": 10, "silent": false },
+    { "name": "a week at most, eight days ago", "made": 700000, "week": true, "rank": 3, "level": "error", "reported": 10, "silent": false },
+    { "name": "until turned back on, eight days ago", "made": 700000, "rank": 3, "level": "error", "reported": 10, "silent": true }
+  ]
+}

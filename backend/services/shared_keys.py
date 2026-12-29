@@ -374,6 +374,7 @@ def report_refused(data_dir: str) -> list[str]:
                 event_type="storage",
                 dedup_key=f"stored-key-{pool}-{at}",
                 record=False,
+                entry={"level": "error", "details": event_text("pool_not_opened", pool=pool)},
                 text=event_text("pool_not_opened", pool=pool),
             )
         except (OSError, RuntimeError, ValueError, TypeError) as e:  # a failing channel never stops the start
@@ -404,6 +405,7 @@ def _say_place_missing(at: str) -> None:
             event_type="storage",
             dedup_key=f"stored-keys-place-{at}",
             record=False,
+            entry={"level": "error", "message": message, "details": event_text("pool_not_opened_keys")},
             text=event_text("pool_not_opened_keys"),
         )
     except (OSError, RuntimeError, ValueError, TypeError) as e:  # a failing channel never stops the start

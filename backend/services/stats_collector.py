@@ -282,6 +282,7 @@ def _check_health(bad, cpu_temp, ctrl_cpu_fan, fans, has_crit, now, all_disks=No
             dedup_key="fan_stall_" + "_".join(stalled_names),  # a second fan is not held back by the first
             text=_text("fan_stall", fans=", ".join(stalled_names)),
             record=False,  # its entry is written above
+            entry={"level": "error", "details": _text("fan_stall", fans=", ".join(stalled_names))},
         )
 
     # an administrator's own CPU levels in Monitor tell it instead, once (later-monitor)
@@ -309,12 +310,14 @@ def _check_health(bad, cpu_temp, ctrl_cpu_fan, fans, has_crit, now, all_disks=No
 
         # the warning level set under Notifications is the one the verdict and the alerts use
         drive_health.set_hdd_warn(notif_cfg.get("hdd_temp_threshold"))
+        serials = drive_serials_by_dev()
         if not monitor_levels.owns("drive_temp"):  # else Monitor's own drive levels tell it (later-monitor)
             drive_alerts.check_temperatures(
                 all_disks or bad,
                 notif_cfg.get("hdd_temp_threshold", 50),
                 _async_notify,
-                limits=temp_limits_for_devs(drive_serials_by_dev()),
+                limits=temp_limits_for_devs(serials),
+                serials=serials,
             )
     except Exception:
         logger.debug("stats_collector: drive temperature check failed", exc_info=True)

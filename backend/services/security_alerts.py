@@ -69,6 +69,7 @@ def maybe_alert(
     def _send():
         try:
             from backend import i18n
+            from backend.services import silences
             from backend.services.notifications import send_notification
 
             # the event's name in the household's language; who and from where are names (NUX-3)
@@ -82,6 +83,10 @@ def maybe_alert(
                 event_type="security",
                 dedup_key=f"sec:{event_type}:{actor_username or ''}:{actor_ip or ''}",
                 record=False,  # who signed in from where is not for the shared log (sign-ins have their own table)
+                # the administrator's own new device, silenced in their bell: no push about it from here either
+                mark=silences.signin_mark(silences.NEW_DEVICE, actor_username or "?")
+                if event_type == "auth.login.new_device"
+                else None,
             )
         except Exception:
             ignored("backend.services.security_alerts.maybe_alert._send")
