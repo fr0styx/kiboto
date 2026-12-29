@@ -20,14 +20,21 @@ function publicNets(q) {
 /** The warning on the Security page while a public network is home without the owner choosing it. */
 export function homeWarningHtml(q) {
   const nets = q?.public_home || [];
+  const opened = q?.let_in || [];
   if (!nets.length && !q?.ask) return '';
-  const text = nets.length
+  const text = opened.length
     ? t(
-        'fwhome.warn',
-        'Your home network includes {nets}, a public network: everyone on it reaches everything on this NAS while the firewall is on.',
-        { nets: nets.join(', ') }
+        'fwhome.let_in',
+        "Only this page is open from {nets}, until the next restart: somebody let it in at the machine's own screen.",
+        { nets: opened.join(', ') }
       )
-    : t('fwhome.unanswered', 'Kiboto has not been told which network is home yet.');
+    : nets.length
+      ? t(
+          'fwhome.warn',
+          'Your home network includes {nets}, a public network: everyone on it reaches everything on this NAS while the firewall is on.',
+          { nets: nets.join(', ') }
+        )
+      : t('fwhome.unanswered', 'Kiboto has not been told which network is home yet.');
   return html`<div class="fw-home-warn" id="fw-home-warn" role="status">
     <p>${text}</p>
     <button type="button" class="btn-pill-toggle is-small" id="fw-home-choose">

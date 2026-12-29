@@ -5,6 +5,7 @@
 # With the word after (the unit's last step, also after a crash) it goes back to the first console.
 set -u
 P=/opt/kiboto
+C=/usr/local/sbin/kiboto
 if [ "${1:-}" = after ]; then
   # a version of Kiboto without this menu: it goes, and the console has its login prompt again
   if [ "${EXIT_STATUS:-}" = 3 ]; then
@@ -33,14 +34,22 @@ cat <<'TEXT'
   1  Restart the machine
      Press Ctrl+Alt+Del. Virtual machines and apps are closed first.
 TEXT
-[ -z "$before" ] || cat <<'TEXT'
+# as help_checks.typed_line: the installed command is as old as the machine's first version
+type=
+if grep -qs /opt/kiboto/previous "$C"; then
+  type='kiboto revert'
+elif grep -qs revert "$now/packaging/kiboto-cli.sh"; then
+  type="sh $P/current/packaging/kiboto-cli.sh revert"
+fi
+[ -z "$before" ] || [ -z "$type" ] || cat <<TEXT
 
   2  Go back to the version of Kiboto before the last update
      Press Alt+F2, sign in as root and type:
 
-         kiboto revert
+         $type
 
-     Settings go back to that day.
+     Settings go back to that day. With some versions people, passwords, virtual
+     machines and the list of encrypted folders do too.
 TEXT
 printf '\n\n  Enter   Back\n'
 read -r _

@@ -44010,6 +44010,14 @@
       "title": "Home",
       "type": "array"
      },
+     "let_in": {
+      "description": "The network this page alone was opened to at the machine's own screen, until its next restart",
+      "items": {
+       "type": "string"
+      },
+      "title": "Let In",
+      "type": "array"
+     },
      "public_home": {
       "description": "Public networks recorded as home before the owner chose (the Security page warns)",
       "items": {
@@ -44030,6 +44038,7 @@
     "required": [
      "ask",
      "seen",
+     "let_in",
      "public_home",
      "chosen",
      "home"

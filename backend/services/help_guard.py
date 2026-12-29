@@ -15,6 +15,7 @@ each is written down before it is checked, so pulling the plug gains nothing."""
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import json
 import os
 import re
@@ -44,8 +45,14 @@ MOST_ADMINS = 8
 ALLOWED_SECS = 60.0
 RELEASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 # the `kiboto` command as this release has it: an update does not renew the one in /usr/local/sbin
-RESET = ("/bin/sh", f"{RELEASE}/packaging/kiboto-cli.sh", "reset-admin")
+KIBOTO = ("/bin/sh", f"{RELEASE}/packaging/kiboto-cli.sh")
+RESET, REVERT = (*KIBOTO, "reset-admin"), (*KIBOTO, "revert")
 LONGEST = 1024
+ASIDE = "backend.services.help_aside"
+REVERT_SECS = 140.0  # it may first prepare that version's code for a minute
+NOT_BEGUN = 3  # native_update.NOT_BEGUN: refused, nothing was changed
+# in machine_key.CHIP_WAITS and LOCKED, which need Kiboto's settings
+NO_KEY = {"chip": "After a few power cuts it locks itself", "key": "Type the recovery key"}
 RIGHTS = checks.CAP_DAC_READ_SEARCH | checks.CAP_NET_ADMIN
 
 
@@ -225,12 +232,19 @@ def may_clear(by: Who, who: Who) -> bool:
     return by.id != who.id
 
 
-def _outside(cmd: list[str], given: bytes, limit: float) -> tuple[int, str, str]:
+def _outside(cmd: list[str], given: bytes, limit: float, settings: bool = False, ends: int = 0) -> tuple[int, str, str]:
     """Runs it as root outside this unit's limits, as typed at the console: this unit does not see the accounts. What
-    goes in and comes out goes through a pipe, not through the journal."""
+    goes in and comes out goes through a pipe, not through the journal. `settings`: with Kiboto's, as its services.
+    `ends`: stopped after so many seconds; without it, it goes on by itself when `limit` is over."""
+    return _run(_unit(cmd, settings, ends), given, limit)
+
+
+def _unit(cmd: list[str], settings: bool, ends: int = 0) -> list[str]:
     unit = ["systemd-run", "--quiet", "--collect", "--pipe", "--wait", "--description", "Kiboto: asked at the machine"]
     unit.append("--expand-environment=no")  # a name with ${...} in it stays as it is
-    return _run([*unit, f"--working-directory={RELEASE}", f"--setenv=DATA_DIR={checks.DATA}", *cmd], given, limit)
+    unit += [f"--property=EnvironmentFile=-{checks.ENV_FILE}"] if settings else []
+    unit += [f"--property=RuntimeMaxSec={ends}"] if ends else []
+    return [*unit, f"--working-directory={RELEASE}", f"--setenv=DATA_DIR={checks.DATA}", *cmd]
 
 
 def ask_accounts(request: dict[str, Any]) -> Any:
@@ -258,6 +272,79 @@ def one_time_password(who: Who, lost: bool) -> Made | str:
     return Made(found.group(1), code == 0 and not re.search(r"^The root service", wrong, re.M))
 
 
+# --- the version before --------------------------------------------------------------------------
+def back_a_version(shown: str) -> str:
+    """`kiboto revert`, done by the version that runs. It takes the version it finds itself, and only compares that with
+    the one the page showed. "" when it began; when nothing was changed "failed", "disk" (it takes nothing more), "chip"
+    (the security chip has locked itself for a while) or "key" (it is another chip or disk); "unknown" when it may
+    have begun."""
+    f = checks.Facts()
+    checks.look_at_way_back(f)
+    if not f.back or f.cut or f.before != shown:
+        return "failed"
+    room = checks.aside(f, checks.look_at_disk, checks.DISK_SECS).answer()
+    if room is None or room.get("disk", "ok") != "ok":  # it filled up while the password was typed
+        return "disk"
+    try:
+        code, out, _ = _outside([*REVERT, f"--shown={shown}"], b"", REVERT_SECS)
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    if code:
+        print(f"going back did not begin ({code}): {_plain(out)[-200:]}", file=sys.stderr, flush=True)
+    if code != NOT_BEGUN:
+        return "unknown" if code else ""
+    why = out.strip().rpartition("\n")[2]
+    return next((k for k, said in NO_KEY.items() if said in why), "failed")
+
+
+# --- the firewall --------------------------------------------------------------------------------
+def let_page_in(network: str) -> str:
+    """Kiboto's page alone is let in from the network the page named, which has to be this machine's own, until the
+    next restart; "" for `network`: closed again (firewall.let_page_in, close_page_again). "" when it was done."""
+    try:
+        does = ["let-in", str(ipaddress.IPv4Network(network))] if network else ["close"]
+        code, _, wrong = _outside([sys.executable, "-m", ASIDE, *does], b"", 40, settings=True, ends=35)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "failed"
+    if code:
+        print(f"the firewall was not changed: {_plain(wrong)[-200:]}", file=sys.stderr, flush=True)
+    return "failed" if code else ""
+
+
+# --- room on the system disk ---------------------------------------------------------------------
+class Room:
+    """The one clean-up this program may have begun: downloaded update packages and old system logs, nothing else
+    (system_disk_clean.make_room). It goes on aside, for a slow disk may take minutes."""
+
+    def __init__(self, start: Callable[..., Any] = subprocess.Popen) -> None:
+        self.start, self.run = start, None
+
+    def begin(self) -> str:
+        """ "" when it began, "failed" when not."""
+        if self.run is None:
+            cmd = _unit([sys.executable, "-m", ASIDE, "room"], settings=True)
+            try:  # what it says of a file goes to the journal, not to the page
+                self.run = self.start(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+            except OSError:
+                return "failed"
+        return ""
+
+    def answer(self) -> dict[str, Any] | None:
+        """None while it is at work; then once what came of it, {} without a word."""
+        if self.run is None:
+            return {}
+        try:
+            out, _ = self.run.communicate(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            return None
+        code, self.run = self.run.returncode, None
+        try:
+            said = json.loads(out) if code == 0 else {}
+        except (ValueError, RecursionError):
+            return {}
+        return said if isinstance(said, dict) else {}
+
+
 class Allowed(NamedTuple):
     """What is remembered between the pages of a reset."""
 
@@ -278,12 +365,17 @@ class Guard:
         accounts: Callable[[dict[str, Any]], Any] = ask_accounts,
         make: Callable[[Who, bool], Made | str] = one_time_password,
         clock: Callable[[], float] = time.monotonic,
+        go_back: Callable[[str], str] = back_a_version,
+        page_in: Callable[[str], str] = let_page_in,
+        room: Room | None = None,
     ) -> None:
+        self.room = room or Room()
+        self.go_back, self.page_in = go_back, page_in
         self.whose, self.network, self.now, self.write = whose, network or Network(), now, write
         self.accounts, self.make, self.clock = accounts, make, clock
         self.who = Who("", "")
         self.allowed: Allowed | None = None
-        self.does: dict[str, Callable[[], str]] = {"network": self.network.begin}
+        self.does: dict[str, Callable[[], str]] = {"network": self.network.begin, "room": self.room.begin}
 
     def answer(self, asked: dict[str, Any]) -> Any:
         what = asked.get("do")
@@ -305,6 +397,12 @@ class Guard:
             return self.code(typed)
         if what == "reset":
             return self.reset(str(asked.get("who") or ""), asked.get("lost") is True)
+        if what == "version":
+            return self.version(typed, str(asked.get("shown") or ""))
+        if what in ("let_in", "close"):
+            return self.firewall(typed, str(asked.get("network") or "") if what == "let_in" else None)
+        if what == "cleaned":
+            return self.cleaned()
         if what == "drop":
             self.allowed = None
             return True
@@ -351,6 +449,37 @@ class Guard:
         why = self.does[what]()
         self.write(what, self.who.name, why or "begun")
         return {"why": why}
+
+    def version(self, password: str, shown: str) -> dict[str, Any]:
+        """As with_password; `shown` is the version the page named, which only has to be the same."""
+        no = self._password("version", password)
+        if no:
+            return no
+        why = self.go_back(shown)
+        said = {"": "begun", "unknown": "no answer"}.get(why, "refused")
+        self.write("version", self.who.name, f"{said}: back to {shown}")
+        return {"why": why}
+
+    def firewall(self, password: str, network: str | None) -> dict[str, Any]:
+        """As with_password; `network` is the one the page named, None to close it again."""
+        no = self._password("firewall", password)
+        if no:
+            return no
+        why = "failed" if network == "" else self.page_in(network or "")
+        said = f"Kiboto's page let in from {network}" if network else "Kiboto's page closed again"
+        self.write("firewall", self.who.name, f"{said}: {why or 'done'}")
+        return {"why": why}
+
+    def cleaned(self) -> dict[str, Any] | None:
+        """What came of making room (Room.answer). It is written down here, when there is room for it again."""
+        said = self.room.answer()
+        if said is not None:
+            items = said.get("items")
+            gone = [f"{i['count']} {i['id']}" for i in items] if isinstance(items, list) else []
+            why = f"nothing removed: {said['waits']}" if said.get("waits") else "no answer"
+            freed = f"removed {', '.join(gone)}, {int(said.get('bytes') or 0) // 10**6} MB came free"
+            self.write("room", self.who.name, freed if gone else why)
+        return said
 
     # --- a one-time password: a password, perhaps a code, then for whom
     def forgot(self, password: str) -> dict[str, Any]:

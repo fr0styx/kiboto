@@ -280,8 +280,10 @@ nothing from outside in. They follow the machines' bridges, and are put back wit
 Docker or a restart drops them.
 
 If the machine's network uses public addresses rather than the home ranges (some offices do), its
-page cannot be reached with the firewall on. At the machine itself, `nft delete table inet kiboto`
-opens it until the next start; then tick **Kiboto (this page)** or turn the firewall off.
+page cannot be reached with the firewall on. At the machine itself, **1** in
+[Help and repair](#help-and-repair) finds that and lets this page alone in, only from the network the
+machine is on and only until the next restart; at the next sign-in Kiboto asks which network is home.
+Once an administrator has answered, or the machine is on another network, that opening is closed as well.
 
 Most homes sit behind a router that already lets nothing in from the internet. The firewall matters
 when the machine has an address the internet can reach: a public IPv6 address, a port forwarded on
@@ -293,8 +295,8 @@ Kiboto updates itself from Settings → System → Updates, as it does elsewhere
 running one and switched to; if it does not start, the machine goes back to the version before and
 says so. Running `install.sh` again on a machine Kiboto already runs does the same: it hands the
 version to Kiboto's updater and says how it ended. `--force` reinstalls instead, without the copy
-of Kiboto's data first (for a machine whose root service no longer runs). "Revert" goes back to the version before the last update, with the settings as they were
-then. Who may sign in stays as it is today: passwords, second steps, passkeys and API tokens, the
+of Kiboto's data first (for a machine whose root service no longer runs). "Revert" goes back to the version before the last update, and restores the saved settings.
+A settings file first made since then can stay. Who may sign in stays as it is today: passwords, second steps, passkeys and API tokens, the
 people added or removed since and the accounts switched off since; the same goes for an update that
 did not hold. If today's accounts cannot be read, that day's come back, and `sudo kiboto
 update-status` says so: change again any password you changed since. ZFS (and the kernel and Docker while the automatic security fixes are off) moves only when a
@@ -330,13 +332,19 @@ recovery record or force a restart. If power fails during a restore, the web ser
 waits at boot while the recovery helper puts the release and its settings back together.
 Older releases may lack this safeguard.
 
-If the page does not come back after an update, use the machine's console (its own screen, or SSH
-as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and
-`sudo kiboto revert` goes back to the version before the last update, with its settings as they were then and today's
-people and passwords. (The version before does this work itself, and 2.1.6 and older put the people and passwords of that
-day back too.) It says which version it goes to. From the next version on it also asks for a typed
-`yes` before one older than the lowest version Kiboto installs without a password: such a version may have security
-faults that were fixed since. (2.1.6 and older do not ask.)
+If the page does not come back after an update, use the machine's console (its own screen, or SSH as root or
+`kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and `sudo kiboto revert` goes back
+to the version before the last update, with its settings as they were then and today's people and passwords. (The
+version before does this work itself. 2.1.6 and older put the people and passwords of that day back too, and that
+day's lists of encrypted folders and of virtual machines: a shared folder encrypted since then can't be opened any
+more, one encrypted inside a shared folder has to be added again with its password, a machine made since then is off
+the list, and one moved since then looks for its disk at the old place.) It says which version it goes to. From the
+next version on it also asks for a typed `yes` before one older than the lowest version Kiboto installs without a
+password: such a version may have security faults that were fixed since. (2.1.6 and older do not ask.)
+The command in `/usr/local/sbin` is the one the machine was first installed with. On a machine first installed with 2.1.3
+or older it is missing, or cannot go back when the version in use is broken: type
+`sudo sh /opt/kiboto/current/packaging/kiboto-cli.sh revert` there.
+With a monitor and a keyboard, **5** in [Help and repair](#help-and-repair) goes back too.
 
 Going back under Updates is done by the version gone back to only when it has all of today's checks. Otherwise, as with
 2.1.6 and older, the version being left does it. If that one is too broken to do it, `sudo kiboto revert` at the
@@ -426,14 +434,20 @@ front panel that Kiboto draws on keep the screen they have.
 ### Help and repair
 
 **H** on the machine's own screen, or **Alt+F6** at any time, opens a small menu on the sixth console. It
-works when Kiboto does not run. Looking and restarting need no password, a new password for an administrator
-and changing the network do.
+works when Kiboto does not run. Looking and restarting need no password; a new password for an administrator,
+changing the network or the firewall, making room on the system disk and going back a version do.
 
 - **1, The page does not open**, looks at four things: whether Kiboto and its root service run, whether the system
   disk has room and can be written, whether a cable is in and the router answers, and whether the
   firewall lets your own network in. Looking changes nothing. Then it says what is wrong and what you can
   do. When it is Kiboto itself, Enter starts it again: files, apps and virtual machines are left alone, a copy,
-  backup or restore that runs at that moment is cut short.
+  backup or restore that runs at that moment is cut short. When it is the firewall, because the machine's
+  network does not count as home, Enter lets Kiboto's page in from that network, with a password, until the
+  next restart; Enter on the same page later closes it again. No setting is changed, everything else stays
+  closed, and the Security page says that it is open. When the system disk is full, Enter makes room, with a
+  password: it removes downloaded update packages that are no longer needed and old system logs, by the same
+  rules as [the clean-up](#room-on-the-system-disk), and leaves the old versions alone. It works with no byte
+  free, and says what went and whether that was enough.
 - **2, I forgot the password**, gives an administrator a one-time password, with which they sign in and choose
   their own. It asks for the password of root on this machine, or for another administrator's and the code of
   their authenticator, if they have one (a recovery code is used up, as at a sign-in). Only then it lists the
@@ -453,6 +467,21 @@ and changing the network do.
   again; the next such change takes its place, and it goes when the menu puts the settings back.
 - **4, Restart the machine**, closes virtual machines and apps and starts everything again. While Kiboto
   answers, it points to R on the first screen, where Kiboto also waits for a copy or a backup.
+- **5, Go back to the version before**, is there when the version from before the last update is still kept,
+  and names it and the day of its settings. The page explains which changes you may lose. Kiboto restores saved settings, shared folders,
+  calendar, contacts, photo albums and chats with Kib from that day. A settings file first made since
+  then can stay. Files, photos, people and passwords stay. Apps and virtual machines run on. Virtual
+  machines have the settings of that day and keep today's disks. One made since then stays on the list, one
+  whose memory is saved in its disk stays as it is today, and one deleted since then is on the list again,
+  switched off. An encrypted folder that was no longer shared is shared again, locked. The page also says when
+  that version is older than the lowest one Kiboto installs without a password, and when it is from before
+  encrypted shared folders (2.1.5 and older): it can't open them, and they open again after the next update.
+  With 2.1.2 and older the tokens of apps and phones go: those have to sign in again. It asks for a password
+  and then goes back to the version it named, or to none; it shows how far it is, and goes on without the
+  screen. This version does that work itself: where it is too broken for that, `kiboto revert` at the console
+  stays, and the page gives the line that works on this machine. If that version does not start, today's comes
+  back with today's settings. On a full system disk it does not begin. Afterwards Kiboto does not update
+  itself: the newer version waits under Updates.
 
 The password is that of an administrator of Kiboto, or root's on this machine; one password allows one change.
 Kiboto's check of the administrators' passwords is one that root keeps, so it works while Kiboto is down. Tab
@@ -461,9 +490,9 @@ minutes it waits; a right one in between does not free the others. What was type
 it is never written down. Each change, and each wrong password, is one line in the root service's log
 (`/var/lib/kiboto/door-audit.log`), a change with the name of whose password it was.
 
-Nothing is restarted, no password is made and the network not changed, while an update or Debian's packages are being installed. After an update that was cut
-off, Enter lets Kiboto finish it or go back to the version before. For a full disk
-it shows the lines to type after signing in as root. **Esc** goes back, **T** opens the
+Nothing is restarted or changed while an update or Debian's packages are being installed, or while the system disk is cleaned up. After an update that was cut
+off, Enter lets Kiboto finish it or go back to the version before. For a disk that is
+still full after making room it shows the lines to type after signing in as root. **Esc** goes back, **T** opens the
 login prompt. The menu closes after three minutes without a key, a result after ten. A photo of a result
 shows no names of people, folders or apps, except for the one-time password's own page; it does show the
 machine's address at home and Kiboto's version.
@@ -475,7 +504,7 @@ network: it lists the firewall's rules, checks the password and makes the change
 password. The menu can write Kiboto's own network files, its records of the change and of wrong passwords, and
 the line in the log, and nothing else. For a one-time password the second process has systemd run Kiboto's own
 programs beside it: one that says which administrators are turned on and checks the code, and `kiboto
-reset-admin`. The menu itself sees neither the accounts nor anybody's second step. If the version of
+reset-admin`; to go back a version, `kiboto revert`, which gets the version it named only to compare it. The menu itself sees neither the accounts nor anybody's second step. If the version of
 Kiboto in use cannot even start it, the version before is tried, and after that a page of text says what you can
 do. It comes and goes with the machine's own screen; going back to a version without it, or uninstalling
 Kiboto, gives the sixth console its login prompt back. To do without it,
