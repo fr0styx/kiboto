@@ -399,13 +399,15 @@ def test_the_installs_other_disk_holds_a_pool_and_room_for_a_boot_loader(tmp_pat
     assert disk[1 << 20 :] == pool
 
 
-def _other_disk(tmp_path, before: bytes, after: bytes, log: str, drive: str = "yes") -> tuple[int, str]:
+def _other_disk(
+    tmp_path, before: bytes, after: bytes, log: str, drive: str = "yes", uefi: str = "0"
+) -> tuple[int, str]:
     sh = _read("scripts", "iso_install_check.sh")
     part = sh[sh.index('[ -z "$POOL_DISK" ] || grep') : sh.index('rm -f "$WORK/pool.raw"')]
     (tmp_path / "pool-before.raw").write_bytes(before)
     (tmp_path / "pool.raw").write_bytes(after)
     (tmp_path / "syslog.log").write_text(log)
-    run = f"set -eu\nWORK={tmp_path} POOL_DISK={drive}\nsay() {{ printf '%s\\n' \"$*\"; }}\n{part}"
+    run = f"set -eu\nWORK={tmp_path} POOL_DISK={drive} UEFI={uefi}\nsay() {{ printf '%s\\n' \"$*\"; }}\n{part}"
     done = subprocess.run(["sh", "-c", run], capture_output=True, text=True, timeout=60)
     return done.returncode, done.stdout
 
@@ -418,6 +420,14 @@ def test_a_boot_loader_on_another_disk_fails_the_install_check(tmp_path):
     assert rc == 0 and "the boot loader went to: /dev/vda" in said and "as it was, byte for byte" in said
     rc, said = _other_disk(tmp_path, disk, b"GRUB" + disk[4:], seen + wrote.format("sda"))
     assert rc == 1 and "went to: /dev/sda" in said and "in its first MiB, where a boot loader goes" in said
+    # the disk is unchanged, but the boot loader went somewhere else than to the system's
+    rc, said = _other_disk(tmp_path, disk, disk, seen + wrote.format("sda"))
+    assert rc == 1 and "did not go to the system's disk" in said
+    rc, said = _other_disk(tmp_path, disk, disk, seen)
+    assert rc == 1 and "went to: not in the log" in said
+    # with UEFI no disk is chosen for it, and Debian's log names one that means nothing
+    rc, said = _other_disk(tmp_path, disk, disk, seen + wrote.format("sda"), uefi="1")
+    assert rc == 0 and "boot loader" not in said and "as it was, byte for byte" in said
     rc, said = _other_disk(tmp_path, disk, disk[:-1] + b"x", seen)
     assert rc == 1 and "after its first MiB" in said
     rc, said = _other_disk(tmp_path, disk, disk, "")
@@ -428,6 +438,15 @@ def test_a_boot_loader_on_another_disk_fails_the_install_check(tmp_path):
     sh = _read("scripts", "iso_install_check.sh")
     known = "grep -qs '^boot_disk() {' \"$SRC/packaging/image/boot-files.sh\""
     assert known in sh and "\nboot_disk() {\n" in _read("packaging", "image", "boot-files.sh")
+    # an older release's answers never call the step, whatever boot-files.sh came with them
+    choose = sh[sh.index("if " + known) : sh.index('else POOL_DISK=""; fi') + len('else POOL_DISK=""; fi')]
+    (tmp_path / "packaging/image").mkdir(parents=True)
+    for script, answers, there in (("boot_disk() {", "sh boot-files.sh hooks", True), ("boot_disk() {", "", False), ("", "sh boot-files.sh hooks", False)):  # fmt: skip
+        (tmp_path / "packaging/image/boot-files.sh").write_text(script + "\n")
+        (tmp_path / "packaging/image/preseed.cfg").write_text(answers + "\n")
+        run = f'SRC={tmp_path}\n{choose}\nprintf %s "$POOL_DISK"'
+        done = subprocess.run(["sh", "-c", run], capture_output=True, text=True, check=True)
+        assert bool(done.stdout) is there
     install = sh[sh.index('stage "Debian\'s installer, with no questions"') :]
     assert "$POOL_DISK" in install[install.index('\nvm "') :].split("\n")[1]  # there during the install
     assert (

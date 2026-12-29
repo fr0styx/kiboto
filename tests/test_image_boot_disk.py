@@ -34,7 +34,7 @@ class Machine:
         (tmp / "bin/logger").write_text(f'#!/bin/sh\necho "$*" >> {tmp}/log\n')
         (tmp / "bin/logger").chmod(0o755)
         (tmp / "log").write_text("")
-        self.answer("default")
+        self.answer("", "false")  # Kiboto's answers leave it open
 
     def answer(self, value: str, seen: str = "true") -> None:
         (self.tmp / "answer").write_text(value)
@@ -64,7 +64,7 @@ class Machine:
         for one in devices:
             (self.sys / "fs/btrfs/0a1b/devices" / one).mkdir(parents=True)
 
-    def run(self, *mounts: str) -> tuple[str, str, str]:
+    def run(self, *mounts: str, fails: bool = False) -> tuple[str, str, str]:
         (self.tmp / "mounts").write_text("".join(f"{m} btrfs rw 0 0\n" for m in ("proc /proc", *mounts)))
         env = {
             "PATH": f"{self.tmp}/bin:/usr/bin:/bin",
@@ -74,7 +74,8 @@ class Machine:
             "KIBOTO_MOUNTS": str(self.tmp / "mounts"),
             "KIBOTO_CONFMODULE": str(self.tmp / "confmodule"),
         }
-        done = subprocess.run(["sh", SCRIPT, "disk"], env=env, capture_output=True, text=True, check=True, timeout=30)
+        done = subprocess.run(["sh", SCRIPT, "disk"], env=env, capture_output=True, text=True, timeout=30)
+        assert bool(done.returncode) is fails, done.stderr
         assert not [line for line in done.stdout.splitlines() if not line.startswith(("GET ", "SET ", "FSET "))]
         return (self.tmp / "answer").read_text(), (self.tmp / "seen").read_text().strip(), done.stdout
 
@@ -134,6 +135,35 @@ def test_a_second_try_after_the_disk_was_set_up_anew(machine):
     assert machine.run("/dev/sda1 /target")[0] == "/dev/sda"
 
 
+@pytest.mark.parametrize("before", [("", "false"), ("default", "true"), ("/dev/sdb", "true")])
+@pytest.mark.parametrize("broken", ["no debconf", "answer", "seen", "run"])
+def test_a_step_that_fails_ends_in_a_question_never_on_the_first_disk(machine, before, broken):
+    """Debian's step takes an answer without a question only when it is marked as seen."""
+    machine.disk("sda", "sda1")
+    machine.disk("sdb", "sdb1")
+    if before[0].startswith("/dev"):  # an earlier try's
+        machine.run("/dev/sdb1 /target")
+    machine.answer(*before)
+    conf = machine.tmp / "confmodule"
+    if broken == "no debconf":
+        if before[1] == "true":
+            return  # nothing can be changed then, and Kiboto's own answers are not such ones
+        conf.unlink()
+    elif broken == "answer":
+        conf.write_text(CONFMODULE + "db_set() { return 1; }\n")
+    elif broken == "seen":
+        conf.write_text(CONFMODULE + 'db_fset() { [ "$3" = false ] || return 1; echo "$3" > "$STATE/$2"; }\n')
+    else:
+        (machine.root / "run").parent.mkdir(exist_ok=True)
+        if (machine.root / "run").exists():
+            (machine.root / "run/kiboto-boot-disk").chmod(0o400)
+            (machine.root / "run").chmod(0o500)
+        else:
+            (machine.root / "run").write_text("no folder")
+    answer, seen, _ = machine.run("/dev/sdb1 /target", fails=os.geteuid() != 0 or broken != "run")
+    assert seen == "false" or answer == "/dev/sdb"
+
+
 def test_uefi_and_somebodys_own_answer_stay_as_they_are(machine):
     machine.disk("sda", "sda1")
     machine.disk("sdb", "sdb1")
@@ -164,8 +194,8 @@ def test_the_step_stands_before_debians_and_always_hands_over(tmp_path):
         assert (done.returncode, done.stdout) == (ends, "debian /target\n")
 
 
-def test_both_answer_files_leave_it_to_this_step():
+def test_both_answer_files_leave_the_question_open_for_this_step():
     for name in ("preseed.cfg", "preseed-mirror-luks.cfg"):
         text = (ROOT / "packaging/image" / name).read_text(encoding="utf-8")
-        assert "d-i grub-installer/bootdev string default\n" in text
+        assert "\nd-i grub-installer/bootdev " not in text
         assert "boot-files.sh hooks" in text

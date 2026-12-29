@@ -11,10 +11,11 @@
 #   boot-files.sh after   once Debian's installer has run its own last steps: update-initramfs as Debian ships it
 #   boot-files.sh disk    right before Debian's boot loader step: which disk the boot loader goes to
 #
-# The boot loader's disk: Kiboto's answers leave it at "default", which in Debian's installer is the first
-# disk of the machine by name (sda), whatever the new system was put on. A machine that starts by BIOS and
-# whose pool disks come first would get GRUB written to one of those, and not start from its own disk. So
-# "default" is replaced by the disk that holds the new system's /boot, read from what is mounted.
+# The boot loader's disk: "default" is, in Debian's installer, the first disk of the machine by name (sda),
+# whatever the new system was put on. A machine that starts by BIOS and whose pool disks come first would get
+# GRUB written to one of those, and not start from its own disk. So Kiboto's answers leave the question open,
+# and this step answers it with the disk that holds the new system's /boot, read from what is mounted. If it
+# can't, or fails anywhere, the question stays open and the installer asks.
 #
 # update-initramfs.conf (update_initramfs=no) cannot do this here: it belongs to initramfs-tools,
 # which is installed only with the kernel, after the base system. So Debian's update-initramfs is
@@ -206,8 +207,11 @@ disk() {
   . "$CONFMODULE"
   given=$I/run/kiboto-boot-disk  # what this step answered at an earlier try
   db_get grub-installer/bootdev || return 0
-  # another answer is somebody's own
-  if [ "$RET" != default ] && { [ ! -e "$given" ] || [ "$RET" != "$(cat "$given")" ]; }; then return 0; fi
+  case $RET in
+    "" | default) ;;
+    *) if [ ! -e "$given" ] || [ "$RET" != "$(cat "$given")" ]; then return 0; fi ;;  # somebody's own answer
+  esac
+  db_fset grub-installer/bootdev seen false  # until it is answered below: a failure from here on is a question
   mkdir -p "$I/run"
   if to=$(boot_disk) && [ -n "$to" ]; then
     to=/dev/$to
