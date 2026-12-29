@@ -2,12 +2,14 @@
 let in from the network the machine is on, until the next restart. The mark is root's and lies in memory."""
 
 import os
+import signal
 import subprocess
 
 import pytest
 
+from backend import door
 from backend.machine_screen import help_pages
-from backend.services import firewall
+from backend.services import firewall, host_door
 from backend.services import help_checks as checks
 from backend.services import help_guard as guard
 from backend.services import help_program as main
@@ -16,6 +18,7 @@ from tests.test_help_password import RIGHT, WRONG, Desk, Made, places  # noqa: F
 from tests.test_help_repair import OUTSIDE, _no_process_left_behind, facts, rules  # noqa: F401
 
 NET = "203.0.113.0/28"
+REAL_OUTSIDE = guard._outside
 WEB = ("ip saddr { 203.0.113.0/28 } tcp dport", "this page only")
 
 
@@ -41,7 +44,30 @@ class Machine(Ip):
 @pytest.fixture
 def machine(image, monkeypatch):  # noqa: F811
     monkeypatch.setattr(firewall, "LET_IN_FILE", str(image / "run" / "let-in"))
-    return Machine()
+    one, read = Machine(), firewall.own_networks
+    monkeypatch.setattr(firewall, "own_networks", lambda run=one: read(one if run is subprocess.run else run))
+    return one
+
+
+@pytest.fixture
+def command(machine, monkeypatch):
+    """The command itself, as it runs on the machine; one that hangs fails after five seconds."""
+
+    def hangs(*_):
+        raise AssertionError("it hangs")
+
+    monkeypatch.setenv(door.IN_DOOR, "0")
+    monkeypatch.setattr(firewall, "_nft", lambda: "nft")
+    monkeypatch.setattr(firewall.subprocess, "run", machine)
+    for name in ("let_page_in", "close_page_again", "load_at_boot", "back_from_trial"):  # their runner is a default
+        real = getattr(firewall, name)
+        monkeypatch.setattr(firewall, name, lambda *a, real=real, **kw: real(*a, run=machine, **kw))
+    was = signal.getsignal(signal.SIGTERM), signal.signal(signal.SIGALRM, hangs)
+    signal.alarm(5)
+    yield lambda *words: firewall.main(["x", *words])
+    signal.alarm(0)
+    signal.signal(signal.SIGTERM, was[0])
+    signal.signal(signal.SIGALRM, was[1])
 
 
 # --- the firewall --------------------------------------------------------------------------------
@@ -137,12 +163,116 @@ def test_the_owner_is_asked_then_whatever_they_chose_before(machine):
     assert not q["ask"] and q["let_in"] == []
 
 
-def test_the_command(machine, monkeypatch):
-    did = []
-    monkeypatch.setattr(firewall, "let_page_in", lambda net: did.append(net))
-    monkeypatch.setattr(firewall, "close_page_again", lambda: did.append("closed"))
-    assert firewall.main(["x", "let-in", NET]) == firewall.main(["x", "close"]) == 0 and did == [NET, "closed"]
-    assert firewall.main(["x", "let-in"]) == firewall.main(["x", "let-in", NET, NET]) == 2 and len(did) == 2
+def test_the_command(machine, command):
+    assert command("load") == 0 and machine.page_only() == [] and machine.calls == []
+    assert command("let-in", NET) == 0 and len(machine.page_only()) == 1 and firewall.let_in() == (NET,)
+    assert command("close") == 0 and machine.page_only() == [] and firewall.let_in() == ()
+    assert command("let-in") == command("let-in", NET, NET) == 2 and len(machine.loaded) == 3
+    firewall.atomic_write_json(firewall._trial_file(), {"started": 1.0, "timeout": 60, "st": {"enabled": True}})
+    assert command("back") == 0 and machine.loaded[-1].endswith("delete table inet kiboto\n")
+
+
+def _pipe(path):
+    os.mkfifo(path)
+
+
+def _link_to_a_pipe(path):
+    os.mkfifo(f"{path}.pipe")
+    os.symlink(f"{path}.pipe", path)
+
+
+def _damaged(path):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("{")
+
+
+@pytest.mark.parametrize("instead", [_pipe, _link_to_a_pipe, _damaged])
+def test_no_file_of_the_web_process_holds_the_command_up(machine, command, instead, tmp_path):
+    """It counts as no settings: on, as the install image starts it. Nothing is opened later, and nothing is moved."""
+    instead(firewall.STATE_FILE)
+    there = sorted(os.listdir(tmp_path))
+    assert command("load") == 0 and machine.page_only() == []
+    assert command("let-in", NET) == 0 and len(machine.page_only()) == 1
+    assert command("close") == 0 and machine.page_only() == [] and firewall.let_in() == ()
+    assert [n for n in sorted(os.listdir(tmp_path)) if n != "run"] == there
+
+
+def test_ended_halfway_nothing_is_open_later(machine, command, monkeypatch):
+    def ended(*_):
+        assert firewall._marked() == NET
+        os.kill(os.getpid(), signal.SIGTERM)
+        signal.pause()
+
+    monkeypatch.setattr(firewall, "_load", ended)
+    with pytest.raises(SystemExit) as code:
+        command("let-in", NET)
+    assert code.value.code == 1 and not os.path.exists(firewall.LET_IN_FILE)
+
+
+# --- it ends -------------------------------------------------------------------------------------
+@pytest.fixture
+def kept(machine, monkeypatch):
+    """As the web process has it: rules it loaded itself, before the machine's own screen let the page in."""
+    monkeypatch.setattr(firewall, "capability", lambda: (True, ""))
+    monkeypatch.setitem(firewall._loaded, "text", "")
+    assert firewall.keep_current(machine) and not firewall.keep_current(machine)
+    firewall.let_page_in(NET, machine)
+    return machine
+
+
+def test_on_another_network_it_is_closed(kept):
+    kept.links = [_link("enp1s0", "198.51.100.20/24")]
+    assert firewall.let_in() == () and firewall.home_question()["let_in"] == []  # what Kiboto's page says
+    assert len(kept.page_only()) == 1  # still loaded: the next look at the networks closes it
+    assert firewall.keep_current(kept) and kept.page_only() == [] and not firewall.keep_current(kept)
+    kept.links = [_link("enp1s0", "203.0.113.9/28")]
+    assert firewall.let_in() == () and not firewall.keep_current(kept)  # back there: asked for anew
+
+
+@pytest.mark.parametrize("why", ["no_network", "cannot_be_read"])
+def test_without_a_network_nothing_is_forgotten(kept, why):
+    was = kept.links
+    kept.links, kept.rc = ([], 0) if why == "no_network" else (was, 1)
+    assert firewall.let_in() == ()
+    firewall.keep_current(kept)
+    kept.links, kept.rc = was, 0
+    assert firewall.let_in() == (NET,)
+    firewall.keep_current(kept)
+    assert len(kept.page_only()) == 1
+
+
+@pytest.mark.parametrize("before", [None, []])
+def test_the_owners_answer_ends_it(kept, before):
+    """Also the same answer as before. Through the root service, which takes only what it knows."""
+    if before is not None:
+        firewall.atomic_write_json(firewall.STATE_FILE, {"enabled": True, "home_set": True, "home": before})
+    assert firewall.home_question()["ask"]
+    firewall.set_home([], run=kept)
+    q = firewall.home_question()
+    assert kept.page_only() == [] and not os.path.exists(firewall.LET_IN_FILE) and not q["ask"] and q["let_in"] == []
+    assert "answered" not in firewall.read_json(firewall.STATE_FILE)
+
+
+def test_the_root_service_is_told_of_the_answer(monkeypatch):
+    got = []
+    monkeypatch.setattr(firewall, "apply", got.append)
+    monkeypatch.setattr(host_door, "_forwarding", lambda: None)
+    for said in (True, "yes", None):
+        host_door._firewall_apply({"enabled": True, "answered": said, "x": 1})
+    assert [set(st) - {"enabled", "outside"} for st in got] == [{"answered"}, set(), set()]
+
+
+def test_an_answer_that_could_not_be_loaded_leaves_it(kept):
+    kept.fails = True
+    with pytest.raises(subprocess.TimeoutExpired):
+        firewall.set_home([], run=kept)
+    assert firewall.let_in() == (NET,) and firewall.home_question()["ask"]
+
+
+def test_with_the_firewall_off_it_is_gone(kept):
+    firewall.save(False, {}, run=kept)
+    firewall.save(True, {}, run=kept)
+    assert firewall.let_in() == () and kept.page_only() == []
 
 
 # --- what the check says -------------------------------------------------------------------------
@@ -209,10 +339,18 @@ def test_no_network_named_does_not_close_it(half):
 def test_what_is_run(monkeypatch, capfd):
     ran, said = [], {"it": (0, "", "")}
 
-    def outside(cmd, given, limit, settings=False):
+    def outside(cmd, given, limit, settings=False, ends=0):
+        assert 0 < ends < limit  # over before the screen says that nothing was changed
         ran.append((cmd[1:], given, settings))
         return said["it"]
 
+    with monkeypatch.context() as m:
+        m.setattr(guard, "_run", lambda cmd, *_: ran.append(cmd) or (0, "", ""))
+        REAL_OUTSIDE(["x"], b"", 40, settings=True, ends=35)
+        REAL_OUTSIDE(["x"], b"", 150)  # a reset or an update is never cut short
+    first, second = ran
+    assert first.index("--property=RuntimeMaxSec=35") < first.index("x") and "RuntimeMaxSec" not in " ".join(second)
+    ran.clear()
     monkeypatch.setattr(guard, "_outside", outside)
     me = ["-m", "backend.services.firewall"]
     assert guard.let_page_in(NET) == guard.let_page_in("") == ""

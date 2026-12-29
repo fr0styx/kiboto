@@ -232,12 +232,14 @@ def may_clear(by: Who, who: Who) -> bool:
     return by.id != who.id
 
 
-def _outside(cmd: list[str], given: bytes, limit: float, settings: bool = False) -> tuple[int, str, str]:
+def _outside(cmd: list[str], given: bytes, limit: float, settings: bool = False, ends: int = 0) -> tuple[int, str, str]:
     """Runs it as root outside this unit's limits, as typed at the console: this unit does not see the accounts. What
-    goes in and comes out goes through a pipe, not through the journal. `settings`: with Kiboto's, as its services."""
+    goes in and comes out goes through a pipe, not through the journal. `settings`: with Kiboto's, as its services.
+    `ends`: stopped after so many seconds; without it, it goes on by itself when `limit` is over."""
     unit = ["systemd-run", "--quiet", "--collect", "--pipe", "--wait", "--description", "Kiboto: asked at the machine"]
     unit.append("--expand-environment=no")  # a name with ${...} in it stays as it is
     unit += [f"--property=EnvironmentFile=-{checks.ENV_FILE}"] if settings else []
+    unit += [f"--property=RuntimeMaxSec={ends}"] if ends else []
     return _run([*unit, f"--working-directory={RELEASE}", f"--setenv=DATA_DIR={checks.DATA}", *cmd], given, limit)
 
 
@@ -297,7 +299,7 @@ def let_page_in(network: str) -> str:
     next restart; "" for `network`: closed again (firewall.let_page_in, close_page_again). "" when it was done."""
     try:
         does = ["let-in", str(ipaddress.IPv4Network(network))] if network else ["close"]
-        code, _, wrong = _outside([sys.executable, "-m", FIREWALL, *does], b"", 40, settings=True)
+        code, _, wrong = _outside([sys.executable, "-m", FIREWALL, *does], b"", 40, settings=True, ends=35)
     except (OSError, ValueError, subprocess.SubprocessError):
         return "failed"
     if code:

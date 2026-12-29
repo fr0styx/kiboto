@@ -42,6 +42,7 @@ import ipaddress
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -324,14 +325,27 @@ def _pending(st: dict[str, Any]) -> tuple[str, ...]:
     return () if st.get("home_set") else seen_public()
 
 
-def let_in() -> tuple[str, ...]:
-    """The network this page alone was opened to at the machine's own screen, until the next restart."""
+def _marked() -> str:
+    """The network in the mark; "" without one."""
     try:
         with open(LET_IN_FILE, encoding="ascii") as f:
             net = ipaddress.IPv4Network(f.read(64).strip(), strict=True)
     except (OSError, ValueError):
-        return ()
-    return (str(net),) if _homelike(net) and net.prefixlen <= NARROWEST else ()
+        return ""
+    return str(net) if _homelike(net) and net.prefixlen <= NARROWEST else ""
+
+
+def let_in() -> tuple[str, ...]:
+    """The network this page alone was opened to at the machine's own screen, until the next restart, while the
+    machine is on it."""
+    net = _marked()
+    return (net,) if net and net in (own_networks() or ()) else ()
+
+
+def _moved(run: Any) -> bool:
+    """The machine is on other networks now than the one in the mark (not: on none, or none that can be read)."""
+    net = _marked()
+    return bool(net) and net not in (own_networks(run) or (net,))
 
 
 def let_page_in(network: str, run=subprocess.run) -> None:
@@ -353,13 +367,15 @@ def _mark_and_load(network: str, run: Any) -> None:
     st = state()
     if not st["enabled"]:  # off, or on as a trial that nobody kept yet
         raise ValueError("The firewall is not on.")
-    before = "".join(let_in())
+    before = _marked()
     _mark(network)
+    loaded = False
     try:
         _load(st, run)
-    except (OSError, RuntimeError, subprocess.SubprocessError):
-        _mark(before)
-        raise
+        loaded = True
+    finally:  # ended from outside too (main): what the screen calls not done must not happen later
+        if not loaded:
+            _mark(before)
 
 
 def _mark(network: str) -> None:
@@ -411,7 +427,7 @@ def set_home(names: list[Any], run=subprocess.run, asked_from: str = "") -> dict
             "fw_home_self",
         )
     if st["enabled"] and capability()[0]:
-        apply(st, run=run)
+        apply({**st, "answered": True}, run=run)
     atomic_write_json(STATE_FILE, st)
     return st
 
@@ -776,7 +792,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
     v4, v6 = home(onlink, st)
     web = services()["web"][0]
-    pending = tuple(dict.fromkeys((*_pending(st), *let_in())))
+    pending = tuple(dict.fromkeys((*_pending(st), *(() if st.get("answered") else let_in()))))
     lines = [
         f"table inet {TABLE}",
         f"delete table inet {TABLE}",
@@ -870,10 +886,15 @@ def apply(st: dict[str, Any], run=subprocess.run) -> None:
 
 
 def _load(st: dict[str, Any], run=subprocess.run) -> None:
+    """`answered` in `st`: the owner has just said which networks are home (set_home). Then, with the firewall off, or
+    on another network, the mark of let_page_in has done its work: it goes, and opens nothing later."""
+    over = not st["enabled"] or st.get("answered") is True or _moved(run)
     script = ruleset(st) if st["enabled"] else f"table inet {TABLE}\ndelete table inet {TABLE}\n"
     res = run([_nft() or "nft", "-f", "-"], input=script, text=True, capture_output=True, timeout=15)
     if res.returncode != 0:
         raise RuntimeError("The firewall rules could not be loaded: " + (res.stderr or "").strip()[:300])
+    if over:
+        _mark("")
 
 
 def save(
@@ -915,9 +936,10 @@ def reapply_at_start(run=subprocess.run) -> None:
 
 def keep_current(run=subprocess.run) -> bool:
     """Loads the rules again when they would differ from the loaded ones: an internet provider
-    changes a home's IPv6 network now and then, and the old one must not stay "home"."""
+    changes a home's IPv6 network now and then, and the old one must not stay "home". The machine's own screen loads
+    rules this process knows nothing of (let_page_in): they go when the machine has left that network."""
     st = state()
-    if not st["enabled"] or not capability()[0] or ruleset(st) == _loaded["text"]:
+    if not st["enabled"] or not capability()[0] or (ruleset(st) == _loaded["text"] and not _moved(run)):
         return False
     apply(st, run=run)
     return True
@@ -1129,9 +1151,14 @@ def load_at_boot(run=subprocess.run) -> bool:
 
 
 def main(argv: list[str]) -> int:
+    """Root, outside the root service (at the machine's start, from the trial's timer, from the machine's own screen):
+    the web process' files are read as carefully as there, so none of them can hold this up."""
+    os.environ[door.IN_DOOR] = "1"
     from backend.config import logger
 
     try:
+        if argv[1:2] in (["let-in"], ["close"]):  # it has an end (help_guard): then all is as before
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
         if argv[1:] == ["back"]:  # the trial's timer: nobody kept it
             back_from_trial(stop_timer=False)  # the timer is this very run
             return 0
