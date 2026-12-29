@@ -3,8 +3,9 @@ own: the console is that user's, and the web process's user has no part in it.
 
 Once a minute it asks Kiboto how things are (a socket on this machine) and draws the picture again when
 something changed; in between it sleeps. R asks for a restart and a second R confirms it, T goes to the
-login prompt on the second console. After ten minutes without a key the kernel turns the screen off, and
-the key that lights it does nothing else.
+login prompt on the second console, and H to Help and repair on the sixth (help_program.py), where R goes too
+while Kiboto does not answer: that program is root's, and nothing is told to it from here. After ten
+minutes without a key the kernel turns the screen off, and the key that lights it does nothing else.
 
 Nobody may lose the way in, so: the console stays in text mode (the kernel then switches consoles with
 Alt+F2 whatever this program does), the kernel itself lights a dark screen at any key, the picture
@@ -34,7 +35,7 @@ ASK = "/run/kiboto-screen/ask.sock"  # backend/services/machine_screen.py answer
 CURRENT = "/opt/kiboto/current"
 UNIT = "kiboto-screen.service"
 UNIT_DIR = "/etc/systemd/system"
-CONSOLE, LOGIN = "tty1", 2
+CONSOLE, LOGIN, HELP = "tty1", 2, 6
 IN_FRONT = "/sys/class/tty/tty0/active"  # the console in front; it can be waited on
 SERVICES = "/sys/fs/cgroup/system.slice"
 VT_ACTIVATE = 0x5606
@@ -164,8 +165,9 @@ def page(st: dict[str, Any] | None, phase: str, last: dict[str, Any], note: str)
             out["lead"] = "When Kiboto is ready, open"
         else:
             out.update(title="Kiboto does not answer.", mood="unsure", lead="When Kiboto answers again, open")
-            out["sub"] = "The machine is on, but Kiboto’s page does not open. If this stays, restart."
+            out["sub"] = "The machine is on, but Kiboto’s page does not open. If this stays, press H."
             out["rows"].append(["warn", "Storage and backup", "Not known while Kiboto is off"])
+    out["keys"] = [["H", "Help and repair"], *([["R", "Restart"]] if st else [])]
     out["bays"] = known.get("bays") or here.drives()
     number = f"{ip}:{port}" if ip else ""
     out["name"] = f"{name}:{port}" if name and ip else number or "No network yet"
@@ -193,23 +195,27 @@ def in_front() -> str:
         return ""
 
 
-def paint(st: dict[str, Any]) -> bool:
-    """Draws in a child process, so that the drawing library's memory goes when the picture is there.
-    The picture is written in one go: the kernel does not show single lines of it."""
+def picture(st: dict[str, Any], console: str) -> None:
+    """Draws a page and writes it on the screen, in one go: the kernel does not show single lines of it."""
+    from backend.machine_screen import draw
+
+    with open(here.FB, "r+b", buffering=0) as fb:
+        w, h, look = _look(fb.fileno())
+    data = draw.raw((draw.help_page if "blocks" in st else draw.page)(st, w, h), look)
+    if in_front() == console:  # not over the login prompt someone went to meanwhile
+        with open(here.FB, "r+b", buffering=0) as fb:
+            fb.write(data)
+
+
+def paint(st: dict[str, Any], console: str = CONSOLE) -> bool:
+    """Draws in a child process, so that the drawing library's memory goes when the picture is there."""
     pid = os.fork()
     if pid:
         return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
     code = 3
     try:
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
-        from backend.machine_screen import draw
-
-        with open(here.FB, "r+b", buffering=0) as fb:
-            w, h, look = _look(fb.fileno())
-        data = draw.raw(draw.page(st, w, h), look)
-        if in_front() == CONSOLE:  # not over the login prompt someone went to meanwhile
-            with open(here.FB, "r+b", buffering=0) as fb:
-                fb.write(data)
+        picture(st, console)
         code = 0
     finally:  # a child must end here, whatever happened; the parent reads its code
         e = sys.exc_info()[1]
@@ -228,11 +234,11 @@ class Screen:
         tell: Callable[[str, float], dict[str, Any] | None] = ask,
         draw: Callable[[dict[str, Any]], bool] = paint,
         write: Callable[[str], object] = lambda s: os.write(0, s.encode()),
-        login: Callable[[], object] = lambda: fcntl.ioctl(0, VT_ACTIVATE, LOGIN),
+        go: Callable[[int], object] = lambda console: fcntl.ioctl(0, VT_ACTIVATE, console),
         alone: Callable[[], str] = without_kiboto,
     ):
         self.clock, self.tell, self.draw, self.write = clock, tell, draw, write
-        self.login, self.alone = login, alone
+        self.go, self.alone = go, alone
         self.started = self.pressed_at = clock()
         self.shown: dict[str, Any] | None = None
         self.drawn_at = self.answered_at = float("-inf")
@@ -306,16 +312,16 @@ class Screen:
             self.last_r = now
             if self.sure and not held:
                 self.restart()
-            elif not self.sure and not held and self.state is None and self.tell("state", 6.0) is None:
-                self.say(self.alone(), SAID_SECS)  # with only its page away, Kiboto still restarts the machine
+            elif not self.sure and not held and self.state is None:
+                self.go(HELP)  # it looks for the reason first, and can restart without Kiboto
             elif not self.sure and not held:
                 self.sure = True
                 self.say(SURE, CONFIRM_SECS)
             return
         if self.sure:
             self.sure, self.note = False, ""
-        if key == b"t":
-            self.login()
+        if key in (b"t", b"h"):
+            self.go(LOGIN if key == b"t" else HELP)
 
     def restart(self) -> None:
         self.sure = False
@@ -339,7 +345,7 @@ class Screen:
         return max(0.2, min(MINUTE, min(due) - now))
 
 
-def _keyboard() -> None:
+def keyboard() -> None:
     """Keys as they are pressed, none of them shown or taken as a signal."""
     old = termios.tcgetattr(0)
     old[3] &= ~(termios.ICANON | termios.ECHO | termios.ISIG)
@@ -354,7 +360,7 @@ def main() -> int:
         return 0
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     version = os.path.realpath(CURRENT)
-    _keyboard()
+    keyboard()
     screen, leaving = Screen(), Leaving()
     os.write(0, b"\033[?25l\033[2J\033[H")
     active = open(IN_FRONT, "rb", buffering=0)  # noqa: SIM115 - watched until the end

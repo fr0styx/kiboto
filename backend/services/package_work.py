@@ -54,10 +54,10 @@ def _held(path: str) -> bool:
     """Whether someone holds dpkg's lock now (an fcntl lock, as dpkg and apt take it)."""
     try:
         fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
-    except PermissionError:
-        return _listed(path)
-    except OSError:
+    except FileNotFoundError:
         return False  # no dpkg here: nothing to tell
+    except OSError:  # not this process's to open, or the system is read-only to it (a unit's ProtectSystem=)
+        return _listed(path)
     try:
         try:
             fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -92,7 +92,7 @@ def _listed(path: str) -> bool:
 
 
 def update_at_work(prefix: str = "") -> bool:
-    """Whether a Kiboto update or going back is working now, asked without root: its lock held, or handed
+    """Whether a Kiboto update or going back is working now, asked with or without root: its lock held, or handed
     to its helper a moment ago. Unlike update_running, a switch left unfinished by a helper that died
     does not count: a restart is what lets the root service finish it."""
     path = os.path.join(prefix or PREFIX, UPDATE_LOCK)
@@ -100,7 +100,14 @@ def update_at_work(prefix: str = "") -> bool:
         note = os.stat(path)
     except OSError:
         return False
-    return _listed(path) or (note.st_size > 0 and 0 <= time.time() - note.st_mtime < HANDOVER_SECS)
+    if _listed(path):
+        return True
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            handed = f.read(200).startswith("handed ")  # else a helper's own note: it held the lock and died
+    except OSError:
+        handed = note.st_size > 0  # only root may read it
+    return handed and 0 <= time.time() - note.st_mtime < HANDOVER_SECS
 
 
 def update_running(prefix: str = "", now: float | None = None) -> bool:

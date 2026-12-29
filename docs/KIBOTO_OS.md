@@ -329,7 +329,8 @@ Older releases may lack this safeguard.
 If the page does not come back after an update, use the machine's console (its own screen, or SSH
 as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and
 `sudo kiboto revert` goes back to the version before the last update, with its settings as they were then and today's
-people and passwords.
+people and passwords. (The version before does this work itself, and 2.1.6 and older put the people and passwords of that
+day back too.)
 
 Debian's security fixes are installed by themselves every day (Debian's `unattended-upgrades`, set
 to Debian's security archive only, in `/etc/apt/apt.conf.d/52kiboto-security`), the kernel included.
@@ -383,9 +384,10 @@ first sign-in waits, its code is there too, as on the login prompt, and the scre
 
 - **T** opens the login prompt, on the second console. **Alt+F2** does the same, always, and
   **Alt+F1** comes back.
+- **H** opens [Help and repair](#help-and-repair) for when Kiboto's page does not open on your phone or computer.
 - **R**, and **R** again, restarts the machine the same way as Restart in Kiboto: virtual machines are closed
   first, and it says why when it has to wait (updates being installed, a copy or a backup running).
-  While Kiboto itself does not answer, it says so: **Ctrl+Alt+Del** then restarts the machine in order.
+  While Kiboto itself does not answer, R opens Help and repair instead.
 - After ten minutes without a key the screen goes dark. The key that lights it does nothing else.
 
 The picture is drawn by a small service, `kiboto-screen`, that runs as a user of its own, also called
@@ -400,6 +402,34 @@ kiboto-screen`; updates leave it so.
 
 A machine set up with the install script on your own Debian, one with a desktop, and one with a
 front panel that Kiboto draws on keep the screen they have.
+
+### Help and repair
+
+**H** on the machine's own screen, or **Alt+F6** at any time, opens a small menu on the sixth console. It
+works when Kiboto does not run, and it asks for no password.
+
+- **1, The page does not open**, looks at four things: whether Kiboto and its root service run, whether the system
+  disk has room and can be written, whether a cable is in and the router answers, and whether the
+  firewall lets your own network in. Looking changes nothing. Then it says what is wrong and what you can
+  do. When it is Kiboto itself, Enter starts it again: files, apps and virtual machines are left alone, a copy,
+  backup or restore that runs at that moment is cut short.
+- **2, Restart the machine**, closes virtual machines and apps and starts everything again. While Kiboto
+  answers, it points to R on the first screen, where Kiboto also waits for a copy or a backup.
+
+Nothing is restarted while an update or Debian's packages are being installed. After an update that was cut
+off, Enter lets Kiboto finish it or go back to the version before. For a full disk, or a fixed address that no
+longer fits the router, it shows the lines to type after signing in as root. **Esc** goes back, **T** opens the
+login prompt. The menu closes after three minutes without a key, a result after ten. A photo of a result
+shows no names of people, folders or apps; it does show the machine's address at home and Kiboto's version.
+
+The menu is the one part of the screen that runs as root, because it starts Kiboto's services again. It
+opens only from a key at the machine: it listens on no port or socket. Of root's rights it keeps the reading of
+files, and a separate process, which only lists the firewall's rules, the one that needs. If the version of
+Kiboto in use cannot even start it, the version before is tried, and after that a page of text says what you can
+do. It comes and goes with the machine's own screen; going back to a version without it, or uninstalling
+Kiboto, gives the sixth console its login prompt back. To do without it,
+run `ln -sf /dev/null /etc/systemd/system/autovt@tty6.service` and `systemctl daemon-reload` as root: updates
+leave it so, and the sixth console then stays empty.
 
 ## When a disk fills up
 
