@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from backend import config, places
-from backend.services import held_tree
+from backend.services import held_tree, move_made
 from backend.services import system_disk_move as mv
 
 REAL_RUN = mv._run  # the box replaces it with a pretend copy
@@ -69,6 +69,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "POOL_PATH", str(storage))
     monkeypatch.setattr(runtime, "managed_host", lambda: True)
     monkeypatch.setattr(mv, "_pools_here", lambda: [os.path.realpath(pool)])
+    monkeypatch.setattr(move_made, "PATH", str(tmp_path / "root" / "move-made.json"))
     from backend.services import apps_place
 
     # the apps' pool (STORAGE-7): apps move only there
@@ -294,7 +295,7 @@ def test_the_source_goes_only_once_its_copy_is_proven(box):
         mv.drop_here("app", "jellyfin", pool, "old")  # no copy on the pool yet
     os.makedirs(f"{pool}/appdata/jellyfin")
     (box.pool / "appdata" / "jellyfin" / "other").write_text("not a copy")
-    assert mv.drop_here("app", "jellyfin", pool, "new") is False  # not an exact copy: it stays
+    assert mv.drop_here("app", "jellyfin", pool, "new").startswith("The copy at ")  # not an exact copy: it stays
     assert (box.pool / "appdata" / "jellyfin" / "other").exists()
     with pytest.raises(mv.MoveRefused):
         mv.copy_here("app", "jellyfin", pool)  # the place is taken
@@ -517,7 +518,7 @@ def test_only_the_files_the_move_may_change_are_left_out_of_the_compare(box):
     (box.pool / "appdata" / "jellyfin" / "config.xml").write_text("someone else's")
     _note(new, True, ["config.xml", "docker-compose.yml"])
     assert mv._skip("app", _noted(new)) == frozenset({"docker-compose.yml"})
-    assert mv.drop_here("app", "jellyfin", pool, "new") is False  # config.xml differs: it stays
+    assert mv.drop_here("app", "jellyfin", pool, "new").endswith("config.xml differs in the copy.")  # it stays
     _note(new, False)
     assert mv._skip("app", _noted(new)) == frozenset()
 
@@ -531,7 +532,8 @@ def test_a_cut_off_machines_copy_is_removed_only_when_all_it_holds_came_from_the
     assert mv.drop_here("vms", "vms", pool, "new") is True and not os.path.exists(dst)
     os.makedirs(f"{dst}/vm-9")
     _note(dst, False)
-    assert mv.drop_here("vms", "vms", pool, "new") is False and os.path.isdir(f"{dst}/vm-9")  # not from here
+    said = mv.drop_here("vms", "vms", pool, "new")
+    assert said.endswith("holds something the source has not: vm-9") and os.path.isdir(f"{dst}/vm-9")
     with pytest.raises(mv.MoveRefused, match="not on the pool"):
         mv.drop_here("vms", "vms", pool, "old")  # not done: the source stays
     shutil.rmtree(dst)

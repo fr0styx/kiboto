@@ -125,7 +125,8 @@ def test_the_copy_replaced_right_before_a_rollback_deletes_it(box, monkeypatch, 
     assert os.path.isfile(f"{isos}-aside/d.iso")
 
 
-def test_another_folder_renamed_to_the_copys_name_is_not_deleted(box, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("gone", ["after the compare", "at the end"])
+def test_another_folder_renamed_to_the_copys_name_is_not_deleted(box, monkeypatch, gone):  # noqa: F811
     """Not a link but a real folder, somebody else's, given the name right after the compare."""
     pool, homes = _real(box.pool), box.pool / "homes"
     mv.copy_here("vms", "vms", pool)
@@ -136,7 +137,9 @@ def test_another_folder_renamed_to_the_copys_name_is_not_deleted(box, monkeypatc
         os.rename(box.pool / "vms", box.pool / "vms-aside")
         os.rename(homes, box.pool / "vms")
 
-    done = _once_after(monkeypatch, "same_tree", swap)
+    done = _once_after(
+        monkeypatch, "_remove_place" if gone == "at the end" else "same_tree", swap, gone == "at the end"
+    )
     with pytest.raises(ValueError):
         mv.drop_here("vms", "vms", pool, "new")
     assert done and (box.pool / "vms" / "letter").read_text() == "a person's"
@@ -149,7 +152,8 @@ def test_a_folder_that_only_has_the_half_copys_name_is_left_alone(box):  # noqa:
     (theirs / "letter").write_text("a person's")
     pool = _real(box.pool)
     mv.copy_here("app", "jellyfin", pool)
-    assert mv.drop_here("app", "jellyfin", pool, "old") is True
+    said = mv.drop_here("app", "jellyfin", pool, "old")
+    assert said.startswith(f"{_real(theirs)} stays") and not box.app.exists()  # moved, and the folder is told of
     assert (theirs / "letter").read_text() == "a person's"
     assert sorted(os.listdir(box.pool / "appdata")) == ["jellyfin", "jellyfin" + mv.PART]
 
@@ -236,23 +240,24 @@ def _two(tmp_path):
     return held_tree.opened(_real(tmp_path / "a")), held_tree.opened(_real(tmp_path / "b"))
 
 
+@pytest.mark.parametrize("gone", ["renamed", "removed"])  # removed: its number may go to the next folder made
 @pytest.mark.parametrize("side", ["a", "b"])
-def test_a_folder_replaced_in_the_middle_of_the_compare_is_never_skipped(tmp_path, side):
+def test_a_folder_replaced_in_the_middle_of_the_compare_is_never_skipped(tmp_path, side, gone):
     a, b = _two(tmp_path)
-    other = tmp_path / "other"
+    here, other = tmp_path / side / "d", tmp_path / "other"
     other.mkdir()
     with a, b:
-        for put in (lambda d: os.symlink(other, d), os.mkdir):  # a link, or another folder
+        for n, put in enumerate((lambda d: os.symlink(other, d), os.mkdir)):  # a link, or another folder
             seen = []
             with pytest.raises(held_tree.Swapped):
                 for e in held_tree.side_by_side(a, b):
                     seen.append(e.rel)
-                    shutil.rmtree(tmp_path / side / "d")
-                    put(tmp_path / side / "d")
+                    os.rename(here, tmp_path / f"aside{n}") if gone == "renamed" else shutil.rmtree(here)
+                    put(here)
             assert seen == ["d"]
-            if os.path.islink(tmp_path / side / "d"):
-                os.unlink(tmp_path / side / "d")
-                (tmp_path / side / "d").mkdir()
+            if os.path.islink(here):
+                os.unlink(here)
+                here.mkdir()
 
 
 def test_the_walk_lets_go_of_every_folder_it_held(tmp_path):

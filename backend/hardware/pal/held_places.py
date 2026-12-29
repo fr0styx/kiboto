@@ -12,7 +12,7 @@ import re
 from collections.abc import Callable
 from typing import NamedTuple
 
-from backend import fd_mounts, fsutil
+from backend import fd_mounts, fsutil, held_subvolume
 from backend.config import logger
 
 _Run = Callable[[list[str]], tuple[int, str, str]]
@@ -55,6 +55,33 @@ def dataset_at(fd: int) -> str:
         return ""  # a folder inside a file system, not its top
     found = mount_of(fd)
     return found.source if found.fstype == "zfs" and found.root == "/" else ""
+
+
+def id_of(run: _Run, fd: int, where: str) -> str:
+    """What the folder held by `fd` is, by a number no other ever gets: "dataset:<guid>",
+    "subvolume:<id>", or "folder". RuntimeError when a dataset's guid can't be read."""
+    dataset = dataset_at(fd)
+    if dataset:
+        code, guid, err = run(["zfs", "get", "-Hpo", "value", "guid", dataset])
+        if code != 0 or not guid.strip().isdigit():
+            raise RuntimeError(f"zfs could not say which dataset {where} is: {err}")
+        return f"dataset:{guid.strip()}"
+    number = held_subvolume.subvolume_id(fd, where)
+    return f"subvolume:{number}" if number else "folder"
+
+
+def destroy(run: _Run, dataset: str) -> None:
+    """`dataset`, which the caller made, destroyed, with the snapshots taken of it since; one made
+    under it by somebody else stays, and so does `dataset` then (RuntimeError)."""
+    code, _, err = run(["zfs", "destroy", dataset])
+    if code == 0:
+        return
+    listed, names, _ = run(["zfs", "list", "-H", "-o", "name", "-t", "filesystem,volume", "-r", dataset])
+    if listed == 0 and names.splitlines() == [dataset]:  # snapshots only: a scheduled one of the pool
+        run(["zfs", "destroy", f"{dataset}@%"])
+        code, _, err = run(["zfs", "destroy", dataset])
+    if code != 0:
+        raise RuntimeError(f"zfs could not remove {dataset}: {err}")
 
 
 def make(run: _Run, pfd: int, parent: str, name: str) -> str:

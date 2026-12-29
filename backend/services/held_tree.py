@@ -3,14 +3,19 @@
 Kiboto's root service copies, compares and deletes in folders the web user owns. A path checked once
 may lead elsewhere a moment later, so the folders are opened once, from the top and never through a
 link, and kept open: names are looked up, renamed and removed in the folder held, and a program gets
-the held folder's own path (fsutil.held_path), whatever is put at the old one meanwhile."""
+the held folder's own path (fsutil.held_path), whatever is put at the old one meanwhile.
+
+A folder is told from another by its number (inode), and a file system gives the number of a folder
+that is gone to the next one made. So two are compared only while the first is still held open: every
+function here that needs "the very one" takes the held folder, never what a look at it said before."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import stat
-from collections.abc import Iterator
+from collections.abc import Callable, Generator
 from typing import NamedTuple
 
 from backend import fsutil
@@ -65,9 +70,8 @@ class Folder:
     def names(self) -> list[str]:
         return sorted(dir_fds.current_entries(self.fd))
 
-    def child(self, name: str, was: os.stat_result | None = None) -> Folder:
-        """The folder `name` in this one, held open too; Swapped when it is a link, no folder, or not
-        the one `was` tells of."""
+    def child(self, name: str) -> Folder:
+        """The folder `name` in this one, held open too; Swapped when it is a link or no folder."""
         try:
             fd = os.open(fsutil.single_name(name), _FOLDER, dir_fd=self.fd)
         except FileNotFoundError:
@@ -76,11 +80,12 @@ class Folder:
             if self.is_folder(name):  # a folder, but it can't be opened: that is the answer
                 raise
             raise Swapped from None
-        found = Folder(fd, os.path.join(self.where, name))
-        if was is not None and not same(was, os.fstat(fd)):
-            found.close()
-            raise Swapped
-        return found
+        return Folder(fd, os.path.join(self.where, name))
+
+    def leads_to(self, name: str, held: Folder) -> bool:
+        """`name` here is the very folder `held` (which is open, so its number is no other's)."""
+        st = self.lstat(name)
+        return st is not None and same(st, os.fstat(held.fd))
 
     def open_file(self, name: str) -> int:
         """A plain file here opened for reading, never through a link; Swapped for anything else."""
@@ -100,24 +105,22 @@ class Folder:
         """The path this folder was reached by leads to it now."""
         return held_folder.still(self.fd, self.where)
 
-    def remove(self, name: str, was: os.stat_result | None = None) -> None:
+    def remove(self, name: str, held: Folder | None = None) -> None:
         """`name` here removed, with all it holds; a link goes itself, never what it points to. With
-        `was`, only the very thing it tells of: Swapped, with nothing gone, when another is there."""
-        st = self.lstat(name)
-        if st is None:
+        `held`, only that very folder: Swapped, with nothing gone, when another is there."""
+        if held is None and not self.is_folder(name):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(name, dir_fd=self.fd)
             return
-        if was is not None and not same(was, st):
-            raise Swapped
-        if not stat.S_ISDIR(st.st_mode):
-            os.unlink(name, dir_fd=self.fd)
-            return
-        with self.child(name, st) as inner:
+        with contextlib.nullcontext(held) if held else self.child(name) as inner:
+            if not self.leads_to(name, inner):
+                raise Swapped
             for entry in inner.names():
                 if inner.is_folder(entry):
                     shutil.rmtree(entry, dir_fd=inner.fd)
                 else:
                     os.unlink(entry, dir_fd=inner.fd)
-        os.rmdir(name, dir_fd=self.fd)
+            os.rmdir(name, dir_fd=self.fd)  # an empty folder at most, whatever is there now
 
 
 def same(a: os.stat_result, b: os.stat_result) -> bool:
@@ -140,15 +143,29 @@ class Entry(NamedTuple):
     sb: os.stat_result | None  # None: the second has nothing of that name
 
 
-def side_by_side(a: Folder, b: Folder, only: list[str] | None = None) -> Iterator[Entry]:
+def another_place(folder: Folder, st: os.stat_result) -> bool:
+    """What `st` tells of, in `folder`, is the top of a file system of its own: a subvolume, a dataset
+    or anything mounted there."""
+    return stat.S_ISDIR(st.st_mode) and st.st_dev != os.fstat(folder.fd).st_dev
+
+
+def side_by_side(
+    a: Folder, b: Folder, only: list[str] | None = None, extra: Callable[[str], None] | None = None
+) -> Generator[Entry]:
     """Each file, folder and link in `a` (of its top entries those in `only`, when given), with what
-    `b` has at the same name. Goes into a folder only where both have one, and only into the very two
-    just told of: Swapped when one was replaced in between, never a folder skipped in silence."""
+    `b` has at the same name. Goes into a folder only where both have one. Both are held open before
+    the caller hears of them, and gone into only while their names still lead to them: Swapped when one
+    was replaced, never a folder skipped in silence. `extra` is told each name only `b` has, once its
+    folder has been gone through. Close it when leaving it early: it holds folders open."""
     stack: list[tuple[Folder, Folder, str, list[str]]] = [(a, b, "", a.names() if only is None else sorted(only))]
     try:
         while stack:
             x, y, rel, todo = stack[-1]
             if not todo:
+                if extra is not None and (rel or only is None):
+                    for name in y.names():
+                        if x.lstat(name) is None:
+                            extra(os.path.join(rel, name))
                 stack.pop()
                 if stack:  # the two at the top are the caller's
                     x.close()
@@ -159,15 +176,21 @@ def side_by_side(a: Folder, b: Folder, only: list[str] | None = None) -> Iterato
             if sa is None:
                 raise Swapped
             here = os.path.join(rel, name)
-            yield Entry(here, x, y, name, sa, sb)
-            if stat.S_ISDIR(sa.st_mode) and sb is not None and stat.S_ISDIR(sb.st_mode):
-                inner = x.child(name, sa)
-                try:
-                    other = y.child(name, sb)
-                except (OSError, ValueError):
-                    inner.close()
-                    raise
-                stack.append((inner, other, here, inner.names()))
+            if sb is None or not (stat.S_ISDIR(sa.st_mode) and stat.S_ISDIR(sb.st_mode)):
+                yield Entry(here, x, y, name, sa, sb)
+                continue
+            inner = x.child(name)
+            try:
+                other = y.child(name)
+            except (OSError, ValueError):
+                inner.close()
+                raise
+            inside: list[str] = []
+            stack.append((inner, other, here, inside))
+            yield Entry(here, x, y, name, os.fstat(inner.fd), os.fstat(other.fd))
+            if not (x.leads_to(name, inner) and y.leads_to(name, other)):
+                raise Swapped
+            inside.extend(inner.names())
     finally:
         for x, y, _rel, _todo in stack[1:]:
             x.close()
