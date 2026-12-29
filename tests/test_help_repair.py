@@ -595,6 +595,8 @@ def test_what_going_back_does_with_people_and_passwords(monkeypatch, tmp_path):
         (rel / "backend/services/data_snapshot.py").write_text(text)
         (rel / "backend/services/native_update.py").write_text('"back-latest"')
     (prefix / "current").symlink_to(prefix / "releases/2.2.0-new")
+    monkeypatch.setattr(checks, "COMMAND", str(tmp_path / "kiboto"))
+    (tmp_path / "kiboto").write_text(f"{prefix}/previous")
     f = facts()
     checks.look_at_way_back(f)
     assert f.back == "" and help_pages.way_back(f) == []  # nothing to go back to
@@ -603,10 +605,17 @@ def test_what_going_back_does_with_people_and_passwords(monkeypatch, tmp_path):
     (shot / "manifest.json").write_text(json.dumps({"kind": "update", "from_release": "2.1.6-old"}))
     (prefix / "previous").write_text(f"{prefix}/releases/2.1.6-old\n")
     checks.look_at_way_back(f)
-    assert f.back == "all" and "people and passwords go back" in help_pages.way_back(f)[0]["lines"][0]
+    assert f.back == "all" and "passwords stay" in help_pages.way_back(f)[0]["lines"][0]  # the menu does it itself
+    assert "puts back that day’s people, passwords and virtual machines." in str(
+        help_pages.version_not_begun(f)
+    )  # the typed line does not
+    assert "5 in the menu" in help_pages.way_back(f)[0]["lines"][0] and help_pages.menu(0, f)["blocks"][4]["key"] == "5"
     (prefix / "releases/2.1.6-old/backend/services/data_snapshot.py").write_text("signin_carry")
     checks.look_at_way_back(f)
-    assert f.back == "keeps"
+    assert f.back == "keeps" and "puts back that day’s virtual machines." in str(help_pages.version_not_begun(f))
+    (prefix / "releases/2.1.6-old/backend/services/data_snapshot.py").write_text("signin_carry records_carry")
+    checks.look_at_way_back(f)
+    assert f.back == "keeps" and "that day" not in str(help_pages.version_not_begun(f))
     # one that does not know the command leaves it to the version in use, which keeps them too
     (prefix / "releases/2.1.6-old/backend/services/native_update.py").write_text("")
     (prefix / "releases/2.1.6-old/backend/services/data_snapshot.py").write_text("")
@@ -705,6 +714,9 @@ FAULTS = {
 FAULTS["everything"]["copies"] = True
 
 
+LONG_LINE = "sh /opt/kiboto/current/packaging/kiboto-cli.sh revert"
+
+
 def every_page():
     f, waited = facts(back="keeps"), facts(back="keeps", door=False, kiboto="silent")
     out = {name: help_pages.found(facts(**what), NOW) for name, what in FAULTS.items()}
@@ -760,7 +772,65 @@ def forgot_pages(f):
     given = "Kb-WMWMWMWMWMWMWMWM-7a"
     for second in ("", "kept", "gone"):
         out |= {f"made {second} {w}": help_pages.made(f, NOW, long, given, second, w) for w in (True, False)}
-    return out | {f"not made, {why}": help_pages.not_made(why) for why in help_pages._NOT_MADE}
+    return out | {f"not made, {why}": help_pages.not_made(why) for why in help_pages._NOT_MADE} | version_pages()
+
+
+def version_pages():
+    out = {"version, none": help_pages.no_version(), "version, cut": help_pages.version_cut_off()}
+    out |= {
+        "version, not begun": help_pages.version_not_begun(facts(back="all")),
+        "version, not begun, an old command": help_pages.version_not_begun(facts(back="all", typed=LONG_LINE)),
+        "version, not begun, no command": help_pages.version_not_begun(facts(back="all", typed="")),
+        "version, not begun, folders": help_pages.version_not_begun(
+            facts(back="all", typed=LONG_LINE, machines=True, unlisted=True)
+        ),
+        "version, no answer": help_pages.version_no_answer(facts(version="2.2.0", before_version="2.1.6")),
+        "version, no answer, no command": help_pages.version_no_answer(
+            facts(version="2.2.0", before_version="2.1.6", typed="")
+        ),
+        "version, no answer, no menu there": help_pages.version_no_answer(
+            facts(
+                version="2.10.16",
+                before_version="2.10.14 (7a8b9c0)",
+                back="all",
+                typed=LONG_LINE,
+                machines=True,
+                unlisted=True,
+                before_helps=False,
+            )
+        ),
+        "version, none known": help_pages.another_version(facts(before_version="2.1.6"), NOW, "", False),
+        "version, no answer, an old command": help_pages.version_no_answer(
+            facts(version="2.10.16", before_version="2.10.14", back="all", typed=LONG_LINE)
+        ),
+        "version, no answer, two builds": help_pages.version_no_answer(
+            facts(version="2.2.0", before_version="2.2.0 (0a1b2c3)")
+        ),
+        "version, chip waits": help_pages.version_locked(True),
+        "version, another chip": help_pages.version_locked(False),
+    }
+    for disk in ("full", "readonly", "unreadable", "silent"):
+        out |= {f"version, disk {disk}": help_pages.version_no_disk(facts(disk=disk))}
+    out |= {f"version, {b}": help_pages.not_now(facts(busy=b), "version") for b in ("update", "packages")}
+    long = {"before_version": "2.10.16 (0a1b2c3)", "before_day": "28 September 2026", "version": "2.10.16"}
+    for name, more in (("", {"before_version": "2.1.6", "before_day": "14 December"}), (", long", long)):
+        for back, helps in (("keeps", True), ("all", False)):
+            f = facts(**{"back": back, "before_helps": helps, **more})
+            out |= {f"menu 5{name}": help_pages.menu(4, f), f"version, ask {back}{name}": help_pages.ask_version(f)}
+            worst = facts(**{**vars(f), "old": True, "sealed": True})
+            out |= {f"version, ask {back}{name}, old and encrypted": help_pages.ask_version(worst)}
+            out |= {f"version, done {back}{name}": help_pages.gone_back(f, NOW, back == "all")}
+        for there, secs, late in ((False, 0, False), (True, 40, False), (True, 899, True), (False, 0, True)):
+            out |= {f"version, works {there} {late}{name}": help_pages.going_back(f, there, secs, late)}
+        out |= {
+            f"version, not{name}": help_pages.not_gone_back(f, NOW),
+            f"version, half{name}": help_pages.half_back(f, NOW),
+            f"version, another{name}": help_pages.another_version(f, NOW, "2.10.14 (7a8b9c0)", True),
+            f"version, another without this menu{name}": help_pages.another_version(
+                f, NOW, "2.10.14 (7a8b9c0)", False, LONG_LINE
+            ),
+        }
+    return out
 
 
 PAGES = every_page()
@@ -769,7 +839,7 @@ PAGES = every_page()
 @pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
 def test_every_page_fits_every_screen(size, monkeypatch):
     """Nothing runs over the keys, and no word is cut short."""
-    cut, low = [], []
+    cut, low, drawn = [], [], []
     fit, card = draw.Page.fit, draw._BLOCKS["card"]
 
     def noted_fit(page, text, *args, **more):
@@ -781,15 +851,26 @@ def test_every_page_fits_every_screen(size, monkeypatch):
         low.append(card(*args) - 14)
         return low[-1] + 14
 
+    row = draw._BLOCKS["row"]
+
+    def noted_row(p, x, y, w, b):
+        drawn.append(b["words"])
+        cut.extend([b["words"]] if b["words"] and len(p.wrap(b["words"], w - 98, 16)) > 2 else [])
+        return row(p, x, y, w, b)
+
     monkeypatch.setattr(draw.Page, "fit", noted_fit)
+    monkeypatch.setitem(draw._BLOCKS, "row", noted_row)
     monkeypatch.setitem(draw._BLOCKS, "card", noted_card)
     for name, st in PAGES.items():
         low.clear()
         cut.clear()
+        drawn.clear()
         im = draw.help_page({**st, "bays": [["8 TB", "drive"], ["Kiboto", "sys"]]}, *size)
         room = draw.Page(*size).h - (98 if "button" in st["foot"] else 78)
         assert im.size == size and not cut, (name, cut)
         assert not low or low[-1] <= room, (name, low[-1], room)
+        if name.startswith("version, ask"):  # what is lost is never dropped where the page is short
+            assert [w for w in drawn if w] == [b["words"] for b in st["blocks"] if b.get("kind") == "warn"], name
 
 
 @pytest.mark.parametrize("name", list(PAGES))
@@ -838,6 +919,8 @@ class Rig:
             busy=lambda: self.busy,
             opens=lambda _port: self.opens,
             names=lambda _f: None,
+            before=lambda _f: None,
+            room=lambda _f: None,
             start=lambda f: self.did.append(f"start {f.kiboto}"),
             reboot=lambda: self.did.append("reboot") or True,
             first_screen=lambda: True,
@@ -1280,9 +1363,15 @@ def script(tmp_path):
     tools.mkdir()
     (opt / "releases").mkdir(parents=True)
     with open(os.path.join(PACKAGING, "kiboto-help.sh"), encoding="utf-8") as f:
-        text = f.read().replace("P=/opt/kiboto", f"P={opt}").replace("/sys/class/tty/tty0/active", f"{tmp_path}/front")
+        text = (
+            f.read()
+            .replace("P=/opt/kiboto\n", f"P={opt}\nC={tmp_path}/kiboto\n", 1)
+            .replace("\nC=/usr/local/sbin/kiboto", "")
+            .replace("/sys/class/tty/tty0/active", f"{tmp_path}/front")
+        )
     (tmp_path / "help.sh").write_text(text)
     (tmp_path / "front").write_text("tty6\n")
+    (tmp_path / "kiboto").write_text("prev=$(cat /opt/kiboto/previous)")
     for name in ("systemd-run", "busctl"):
         (tools / name).write_text(f'#!/bin/sh\necho "{name} $*" >> {tmp_path}/did\n')
         (tools / name).chmod(0o755)
@@ -1313,7 +1402,7 @@ def script(tmp_path):
         did = tmp_path / "did"
         return done.returncode, done.stdout + (did.read_text() if did.exists() else "")
 
-    run.release, run.opt = release, opt
+    run.release, run.opt, run.command = release, opt, tmp_path / "kiboto"
     return run
 
 
@@ -1329,10 +1418,28 @@ def test_the_version_in_use_then_the_one_before_then_words(script):
     (before / "venv/bin/python").unlink()
     code, said = script()
     assert code == 0 and "Ctrl+Alt+Del" in said and "kiboto revert" in said and "sign in as root" in said
-    assert "passwords" not in said  # what they are after it depends on the version: not promised
+    assert "with some versions people and passwords, go back to that day" in said
     (script.opt / "previous").unlink()
     assert "kiboto revert" not in script()[1]
     assert said.isascii() and max(map(len, said.splitlines())) <= 80
+
+
+def test_the_last_words_give_a_line_that_works_there(script):
+    """The installed command is as old as the machine's first version: missing, or not one that goes back."""
+    now = script.release("2.2.0-b", 1)
+    (script.opt / "current").symlink_to(now)
+    (script.opt / "previous").write_text(f"{script.opt}/releases/2.1.9-a\n")
+    long = f"sh {script.opt}/current/packaging/kiboto-cli.sh revert"
+    assert "         kiboto revert\n" in script()[1]
+    (now / "packaging").mkdir()
+    (now / "packaging/kiboto-cli.sh").write_text("revert")
+    for old in ("back-latest", None):
+        script.command.write_text(old) if old else script.command.unlink()
+        said = script()[1]
+        assert f"         {long}\n" in said and "\n         kiboto revert" not in said
+    (now / "packaging/kiboto-cli.sh").write_text("reset-admin")
+    said = script()[1]
+    assert "revert" not in said and "Go back" not in said and "Ctrl+Alt+Del" in said
 
 
 def test_a_version_without_it_gives_the_login_prompt_back(script):

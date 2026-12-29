@@ -219,6 +219,8 @@ Notification settings have a page Alerts for administrators: each of Kiboto's al
 
 Make your own alerts from the processor's temperature and load, a drive's temperature, memory, how full a pool is or a fan's speed: over or under a level, for at least as long as you choose. Where Kiboto keeps the reading, it says how often the alert would have told you in the last days.
 
+Kiboto OS: Help and repair on the machine's own screen can go back to the version from before the last update. It says first what is lost, asks for a password, and shows how far it is; if that version does not start, today's comes back.
+
 #### Security
 
 Files and folders made in Kiboto on a ZFS pool keep their access rights when the power fails right afterwards: uploads, new folders, imported photos, files copied out of discs and virtual machines, and the folders of apps.
