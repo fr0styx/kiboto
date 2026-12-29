@@ -70,7 +70,9 @@ import {
   closeDocsApp,
   docFolderWords,
   docWhen,
+  isOfficeImportName,
   isSupportedDocName,
+  officeImportInfo,
   plainDocName,
   extractDeckTheme,
   extractDocOutline,
@@ -1742,5 +1744,224 @@ describe('peer review regressions', () => {
     await openDocsApp();
     expect(apiGet).toHaveBeenCalledWith('/api/docs/status');
     expect(apiGet).not.toHaveBeenCalledWith('/api/docs/engine');
+  });
+});
+
+describe('zero-RAM Office import UI', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _resetDocsForTesting();
+    currentUser.mockReturnValue({ role_id: 'share_user', username: 'alice', home_directory: '/mnt/user/homes/alice' });
+    canOpen.mockReturnValue(true);
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/docs/recent') return Promise.resolve({ items: [] });
+      if (url === '/api/docs/status') {
+        return Promise.resolve({
+          default_folder: '/mnt/user/homes/alice/Documents',
+          engine: {
+            installed: false,
+            running: false,
+            engine: null,
+            label: '',
+            container_name: '',
+            app_center_id: 'office-suite',
+            supported_heavy_formats: [],
+          },
+        });
+      }
+      if (url === '/api/docs/engine') {
+        return Promise.resolve({
+          installed: false,
+          running: false,
+          engine: null,
+          label: '',
+          container_name: '',
+          app_center_id: 'office-suite',
+          supported_heavy_formats: [],
+        });
+      }
+      return Promise.resolve({});
+    });
+  });
+
+  afterEach(() => {
+    _resetDocsForTesting();
+  });
+
+  it('detects all 6 Office extensions and derives native target names', () => {
+    for (const [fname, ext, kind, target] of [
+      ['Report.docx', '.docx', 'doc', 'Report.kdoc.md'],
+      ['Budget.xlsx', '.xlsx', 'sheet', 'Budget.ksheet.json'],
+      ['Pitch.pptx', '.pptx', 'deck', 'Pitch.kdeck.md'],
+      ['Letter.odt', '.odt', 'doc', 'Letter.kdoc.md'],
+      ['Ledger.ods', '.ods', 'sheet', 'Ledger.ksheet.json'],
+      ['Talk.odp', '.odp', 'deck', 'Talk.kdeck.md'],
+    ]) {
+      expect(isOfficeImportName(fname)).toBe(true);
+      const info = officeImportInfo(`/mnt/user/Shared/${fname}`);
+      expect(info.ext).toBe(ext);
+      expect(info.kind).toBe(kind);
+      expect(info.targetName).toBe(target);
+    }
+    expect(isOfficeImportName('notes.kdoc.md')).toBe(false);
+    expect(isOfficeImportName('photo.png')).toBe(false);
+  });
+
+  it('renders inline Office Import Card on Office paths without calling /api/docs/open and handles Import & Open with warnings', async () => {
+    apiPost.mockResolvedValueOnce({
+      status: 'ok',
+      path: '/mnt/user/Shared/Report.kdoc.md',
+      name: 'Report.kdoc.md',
+      kind: 'doc',
+      content: '# Imported Report\n',
+      size: 18,
+      mtime_ns: 1,
+      etag: 'etag-imp-1',
+      writable: true,
+      versions_count: 0,
+      sheet: null,
+      slides: null,
+      imported_from: '/mnt/user/Shared/Report.docx',
+      warnings: ['Embedded media (2) was omitted during import.'],
+      stats: { source_format: 'docx', paragraphs: 1 },
+    });
+
+    await openDocsApp({ path: '/mnt/user/Shared/Report.docx' });
+    expect(apiGet).not.toHaveBeenCalledWith(expect.stringContaining('/api/docs/open'));
+
+    const card = document.querySelector('[data-docapp-office-card="1"]');
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain('Report.docx');
+    expect(card?.textContent).toContain('Word (.docx)');
+
+    const targetInp = /** @type {HTMLInputElement} */ (document.getElementById('docapp-office-target-name'));
+    expect(targetInp.value).toBe('Report.kdoc.md');
+    targetInp.value = 'Q4 Report.kdoc.md';
+    targetInp.dispatchEvent(new Event('input', { bubbles: true }));
+
+    // Axe accessibility check on the Office Import Card
+    const a11y = await axe.run(/** @type {HTMLElement} */ (card));
+    expect(a11y.violations).toEqual([]);
+
+    const cta = /** @type {HTMLButtonElement} */ (document.querySelector('[data-docapp-act="office-import-confirm"]'));
+    cta.click();
+
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/docs/import-path', {
+        source_path: '/mnt/user/Shared/Report.docx',
+        target_name: 'Q4 Report.kdoc.md',
+        overwrite: false,
+        no_wake: false,
+      })
+    );
+
+    const warnBanner = document.querySelector('[data-docapp-import-warnings="1"]');
+    expect(warnBanner).not.toBeNull();
+    expect(warnBanner?.textContent).toContain('Embedded media (2) was omitted during import.');
+
+    const dismissBtn = /** @type {HTMLButtonElement} */ (
+      document.querySelector('[data-docapp-act="dismiss-import-warnings"]')
+    );
+    dismissBtn.click();
+    expect(document.querySelector('[data-docapp-import-warnings="1"]')).toBeNull();
+  });
+
+  it('handles 409 conflict, drive_asleep, and cancel on the Office Import Card', async () => {
+    await openDocsApp({ path: '/mnt/user/Shared/Budget.xlsx' });
+
+    apiPost.mockRejectedValueOnce(new ApiError(409, 'Already exists', 'docs_exists'));
+    /** @type {HTMLButtonElement} */ (document.querySelector('[data-docapp-act="office-import-confirm"]')).click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-docapp-act="office-import-overwrite"]')).not.toBeNull()
+    );
+
+    apiPost.mockRejectedValueOnce(new ApiError(409, 'Drive asleep', 'drive_asleep'));
+    /** @type {HTMLButtonElement} */ (document.querySelector('[data-docapp-act="office-import-overwrite"]')).click();
+    await vi.waitFor(() => expect(document.querySelector('[data-docapp-act="office-import-wake"]')).not.toBeNull());
+
+    apiPost.mockResolvedValueOnce({
+      status: 'ok',
+      path: '/mnt/user/Shared/Budget.ksheet.json',
+      name: 'Budget.ksheet.json',
+      kind: 'sheet',
+      content:
+        '{"version":2,"active_sheet":0,"sheets":[{"name":"Budget","rows":[["A"]],"freeze_header":false,"formats":{}}]}',
+      size: 90,
+      mtime_ns: 2,
+      etag: 'etag-s2',
+      writable: true,
+      versions_count: 0,
+      sheet: {
+        format: 'ksheet',
+        delimiter: ',',
+        rows: [['A']],
+        sheets: [{ name: 'Budget', rows: [['A']], freeze_header: false, formats: {} }],
+        active_sheet: 0,
+      },
+      slides: null,
+      warnings: [],
+    });
+    /** @type {HTMLButtonElement} */ (document.querySelector('[data-docapp-act="office-import-wake"]')).click();
+    await vi.waitFor(() => expect(document.querySelector('[data-docapp-office-card="1"]')).toBeNull());
+
+    // Cancel clears card cleanly
+    await openDocsApp({ path: '/mnt/user/Shared/Deck.pptx' });
+    expect(document.querySelector('[data-docapp-office-card="1"]')).not.toBeNull();
+    /** @type {HTMLButtonElement} */ (document.querySelector('[data-docapp-act="office-import-cancel"]')).click();
+    expect(document.querySelector('[data-docapp-office-card="1"]')).toBeNull();
+  });
+
+  it('imports uploaded Office file via file input and drag-and-drop and validates size/type/409', async () => {
+    await openDocsApp();
+
+    // Unsupported extension rejected with error toast
+    const fileInput = /** @type {HTMLInputElement} */ (document.getElementById('docapp-office-file-input'));
+    expect(fileInput).not.toBeNull();
+    Object.defineProperty(fileInput, 'files', {
+      configurable: true,
+      value: [new File(['abc'], 'photo.png', { type: 'image/png' })],
+    });
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('.docx'), 'error');
+    expect(apiPost).not.toHaveBeenCalled();
+
+    // Valid upload via multipart POST /api/docs/import -> 409 triggers overwrite confirm -> retry succeeds
+    apiPost.mockRejectedValueOnce(new ApiError(409, 'Exists', 'docs_exists')).mockResolvedValueOnce({
+      status: 'ok',
+      path: '/mnt/user/homes/alice/Documents/Slides.kdeck.md',
+      name: 'Slides.kdeck.md',
+      kind: 'deck',
+      content: '# Slide 1\n',
+      size: 10,
+      mtime_ns: 3,
+      etag: 'etag-d3',
+      writable: true,
+      versions_count: 0,
+      sheet: null,
+      slides: ['# Slide 1'],
+      deck_theme: 'default',
+      warnings: ['Presentation was truncated.'],
+    });
+
+    const pptxFile = new File([new Uint8Array([80, 75, 3, 4])], 'Slides.pptx', {
+      type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const dropEv = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEv, 'dataTransfer', {
+      value: { files: [pptxFile], types: ['Files'] },
+    });
+    win.dispatchEvent(dropEv);
+
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/docs/import', expect.any(FormData)));
+    await vi.waitFor(() => expect(showDangerConfirm).toHaveBeenCalled());
+    const onConfirm = showDangerConfirm.mock.calls[0][2];
+    onConfirm();
+
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledTimes(2));
+    const retryFd = apiPost.mock.calls[1][1];
+    expect(retryFd instanceof FormData).toBe(true);
+    expect(retryFd.get('overwrite')).toBe('1');
+    expect(document.querySelector('[data-docapp-import-warnings="1"]')?.textContent).toContain('truncated');
   });
 });

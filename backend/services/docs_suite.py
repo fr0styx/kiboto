@@ -62,6 +62,7 @@ MAX_SHEET_ROWS = 5000
 MAX_SHEET_COLS = 100
 MAX_SHEETS_PER_BOOK = 20
 MAX_TOTAL_SHEET_CELLS = 100_000
+MAX_SLIDES = 200
 DEFAULT_SHEET_ROWS = 12
 DEFAULT_SHEET_COLS = 6
 
@@ -86,6 +87,15 @@ _CELL_KEY_RE = re.compile(r"^(\d+):(\d+)$")
 _DECK_THEME_RE = re.compile(r"^\s*<!--\s*kdeck:theme=([a-z0-9_-]+)\s*-->\s*(?:\n|$)", re.IGNORECASE)
 
 HEAVY_OFFICE_EXTS = [".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"]
+OFFICE_IMPORT_EXTS: tuple[str, ...] = (".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp")
+OFFICE_KIND_BY_EXT: dict[str, DocKind] = {
+    ".docx": "doc",
+    ".odt": "doc",
+    ".xlsx": "sheet",
+    ".ods": "sheet",
+    ".pptx": "deck",
+    ".odp": "deck",
+}
 
 
 class TemplateMeta(TypedDict):
@@ -197,6 +207,57 @@ def is_supported_name(name: str) -> bool:
     """True when the filename has a supported native Docs extension."""
     low = os.path.basename(name or "").lower()
     return any(low.endswith(ext) for ext in ALL_SUPPORTED_EXTS)
+
+
+def office_ext_of(name: str) -> str:
+    """Returns the matching Office import extension (e.g. .docx) or empty string."""
+    low = os.path.basename(str(name or "").strip()).lower()
+    for ext in OFFICE_IMPORT_EXTS:
+        if low.endswith(ext):
+            return ext
+    return ""
+
+
+def is_office_import_name(name: str) -> bool:
+    """True when the filename is a supported Office import format (.docx/.xlsx/.pptx/.odt/.ods/.odp)."""
+    return bool(office_ext_of(name))
+
+
+def office_target_kind(name: str) -> DocKind:
+    """Maps an Office filename to its native Docs kind (doc, sheet, or deck)."""
+    ext = office_ext_of(name)
+    kind = OFFICE_KIND_BY_EXT.get(ext)
+    if kind is None:
+        raise ApiError(415, "Unsupported Office file type.", "unsupported_office_type")
+    return kind
+
+
+def office_target_filename(source_name: str, target_name: str | None = None) -> tuple[str, DocKind]:
+    """Computes the validated native target filename and DocKind for an imported Office file."""
+    kind = office_target_kind(source_name)
+    ext = office_ext_of(source_name)
+    raw_target = str(target_name or "").strip()
+    if raw_target:
+        raw_low = raw_target.lower()
+        for oext in OFFICE_IMPORT_EXTS:
+            if raw_low.endswith(oext):
+                raw_target = raw_target[: -len(oext)].strip()
+                break
+        if kind == "sheet":
+            for sext in (".csv", ".tsv"):
+                if raw_target.lower().endswith(sext):
+                    raw_target = raw_target[: -len(sext)].strip()
+                    break
+        stem = raw_target
+    else:
+        base = os.path.basename(str(source_name or "").strip())
+        stem = base[: -len(ext)].strip() if ext and base.lower().endswith(ext) else base
+        if not stem or stem.startswith("."):
+            stem = "Imported"
+    result = ensure_extension(stem, kind)
+    if kind == "sheet" and not result.lower().endswith(".ksheet.json"):
+        raise HTTPException(status_code=400, detail="Imported spreadsheets must use the .ksheet.json format.")
+    return result, kind
 
 
 def list_templates(kind: DocKind | None = None) -> list[TemplateMeta]:
