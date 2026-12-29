@@ -13,12 +13,14 @@ from typing import Any
 
 from backend.config import logger
 from backend.logging_config import one_line
-from backend.services import host_services, journal_log
+from backend.services import firewall, host_services, journal_log, security_updates
 
 SECOND = 1_000_000
 DAY = 86400
 WHY_LINES, WHY_AT_MOST = 3, 5  # the last lines of a service that stopped, and for how many services
+WHY_SECONDS = 7  # for all reasons together: the page waits 15 seconds, and one look into the log takes up to 4
 FILE_ROWS, FILE_BYTES = 50_000, 10_000_000
+FILE_SECONDS = 300
 BUSY_TRIES = 20
 WELL_AFTER = 60  # seconds
 _AGAIN = "Scheduled restart job"  # systemd's own words, always English
@@ -61,19 +63,33 @@ def _stops_often(service: str, up_since: int, now: float) -> bool:
     return now - up_since <= max(WELL_AFTER, 2 * between)
 
 
+def _switched_on(service: str) -> bool | None:
+    """The switch of a part that systemd shows as running whether it does its work or not; None for all others."""
+    if service == "kiboto-firewall":
+        return firewall.state()["enabled"] is True
+    if service == "unattended-upgrades":
+        return security_updates.on()
+    return None
+
+
 def look(with_log: bool) -> dict[str, Any]:
     """How the services are. The lines of the log only for a person who may read the log."""
     seen = host_services.list_services()
     if not seen["managed"]:
         return seen
-    seen["whole_log"] = journal_log.WHOLE_LOG
-    now = time.time()
+    now, until = time.time(), time.monotonic() + WHY_SECONDS
+    for row in seen["services"]:
+        on = _switched_on(row["id"])
+        if on is not None:
+            row["on"] = on
     try:
         for row in seen["services"]:
-            if row["state"] == "often":
+            if row["state"] == "often" and time.monotonic() < until:
                 row["state"] = "stopping" if _stops_often(row["id"], row["since"], now) else "running"
         bad = [s for s in [*seen["services"], *seen["others"]] if s["state"] in ("failed", "stopping")]
         for row in bad[:WHY_AT_MOST] if with_log else []:
+            if time.monotonic() >= until:  # the rest without a reason: each has its button to the log
+                break
             row["why"] = _why(row["id"], row["state"], row.get("changed", 0), now)
     except (OSError, RuntimeError, ValueError) as e:  # the list is worth more than the reason
         logger.warning("[Services] why a service stopped could not be read: %s", one_line(str(e)))
@@ -117,21 +133,27 @@ def _line(row: dict[str, Any], zone: datetime.tzinfo | None) -> str:
 def as_file(
     *, service: str, level: str, since: int, before: int, find: str, zone: datetime.tzinfo | None = None
 ) -> Iterator[str]:
-    """The log as text, the newest first: at most 50,000 lines or 10 MB. Problems are folded over the whole
-    time, so they come at the end of looking; everything else as it is read."""
-    asked = [f"{_clock(since, zone)} to {_clock(before, zone)}", service or "all parts", level]
+    """The log as text, the newest first: at most 50,000 lines or 10 MB, and five minutes of looking. Problems are
+    folded over the whole time, so they come at the end of looking; everything else as it is read. After each look
+    something is given on, if only nothing: that is where the server notices that nobody waits any more."""
+    asked = [
+        f"{_clock(since, zone)} to {_clock(before, zone)}",
+        service or "all parts Kiboto is made of, and the kernel",
+        level,
+    ]
     head = [
         "Kiboto: the system's log",
         f"Times: this machine's own ({datetime.datetime.now(zone).astimezone().strftime('%Z, UTC%z')})",
         f"Shown: {', '.join(asked)}{f', lines with: {find}' if find else ''}",
         "Passwords and keys that Kiboto recognizes are replaced by [REDACTED].",
-        "Names of people, addresses, file names and the commands somebody typed are in it:",
+        "Not in it: what other programs wrote, sign-ins at the machine, commands typed with sudo.",
+        "Names of people, addresses and file names are in it:",
         "read this file before you give it to someone.",
     ]
     yield "\n".join(head) + "\n\n"
     rows = size = 0
     kept: dict[tuple[str, str], dict[str, Any]] = {}
-    skip = 0
+    skip, until, late = 0, time.monotonic() + FILE_SECONDS, ""
     while True:
         try:
             seen = _read(service=service, level=level, since=since, before=before, skip=skip, find=find)
@@ -157,9 +179,17 @@ def as_file(
         if seen["ended"] or (seen["before"], seen["skip"]) == (before, skip):
             break
         before, skip = seen["before"], seen["skip"]
+        yield ""
+        if time.monotonic() >= until:
+            minutes = f"{FILE_SECONDS // 60} minutes of looking"
+            late = f"\nThe file ends here, after {minutes}, at {_clock(before, zone)}. There may be older lines.\n"
+            break
     for row in kept.values():
         line = _line(row, zone)
         size += len(line.encode())
         if size > FILE_BYTES:
-            return
+            late = "\nThe file ends here, at 10 MB. There are more problems.\n"
+            break
         yield line
+    if late:
+        yield late

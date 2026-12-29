@@ -11,6 +11,7 @@ import { escapeHtml, formatBytes } from '../../utils.js';
 import { NOT_HERE, leavePage, mark } from '../../hide-marks.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { diagListHtml, wireDiagList } from './diag-tools.js';
+import { withoutOs } from './settings-nav.js';
 
 /** The line under "Virtual machines on the home network". */
 export function bridgeStatus(bridge) {
@@ -112,11 +113,18 @@ export async function renderMachineCard(mount = document.getElementById('machine
   }
   const managed = Boolean(st && st.managed);
   // the System pages that only hold This machine's parts show on a machine set up for Kiboto
-  document.querySelectorAll('[data-machine-only]').forEach((el) => mark(el, NOT_HERE, !managed));
+  document.querySelectorAll('[data-machine-only]').forEach((el) => {
+    if (st) el.setAttribute('data-machine-only', managed ? 'here' : 'not');
+    mark(el, NOT_HERE, !managed);
+  });
   // an address from a Kiboto OS machine: its page has nothing here. The front panel's entry has the same
   // mark until the hardware is read, and is no page of the machine's: it stays open
-  if (st && !managed && document.querySelector('.mgmt-sidebar-item.active')?.hasAttribute('data-machine-only'))
-    leavePage(NOT_HERE);
+  const active = /** @type {HTMLElement | null} */ (document.querySelector('.mgmt-sidebar-item.active'));
+  if (st && !managed && active?.hasAttribute('data-machine-only')) {
+    const other = withoutOs(active.dataset.settingsPage); // an address that was another page's before
+    if (other) /** @type {any} */ (window).openManagementSection?.(other);
+    else leavePage(NOT_HERE);
+  }
   const parts = managed ? machineParts(st) : {};
   const shown = [];
   for (const [id, el] of partMounts(mount)) {

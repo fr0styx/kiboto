@@ -4,17 +4,19 @@
 #services-logs-mount { container: svl / inline-size; }
 .svl-body { display: flex; flex-direction: column; gap: 12px; }
 .svl-body [hidden] { display: none; }
+.svl-list:focus, .svl-body:focus, .svl-sheet:focus { outline: none; }
 .svl-ic { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .svl-note { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.35; color: var(--kb-text-muted); }
 .svl-h { margin: 0; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); }
 .svl-seg { display: inline-flex; flex: none; gap: 2px; padding: 3px; border-radius: 11px; background: var(--kb-glaze-6); }
 .svl-seg-b { min-height: 30px; padding: 0 13px; border: 0; border-radius: 9px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; white-space: nowrap; cursor: pointer; }
 .svl-seg-b[aria-pressed="true"] { background: var(--kb-glaze-12); color: var(--kb-text-accent); box-shadow: var(--kb-sel-mark); }
-:is(.svl-seg-b, .svl-icon, .svl-line, .svl-most, .svl-only, .svl-select, .svl-code):focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
+:is(.svl-seg-b, .svl-chart, .svl-icon, .svl-line, .svl-most, .svl-only, .svl-select, .svl-code):focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
 
 /* the services */
 .svl-well { display: flex; align-items: flex-start; gap: 9px; margin: 0; font-size: var(--kb-fs-sm); line-height: 1.4; color: var(--kb-text); }
 .svl-well strong { color: var(--kb-text-strong); }
+.svl-well > .svl-dot { margin: 6px 4px 0 5px; }
 .svl-well > .svl-ic { width: 18px; height: 18px; color: var(--kb-text-ok); }
 .svl-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .svl-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -65,6 +67,7 @@
 .svl-chart > span { flex: 1; min-width: 0; min-height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--kb-text-muted) 70%, transparent); }
 .svl-chart > .is-most { background: var(--kb-text-warn); }
 .svl-chart > .is-unseen { opacity: 0.35; }
+.svl-chart:focus-visible > .is-at { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 1px; }
 .svl-axis { position: relative; height: 1.5em; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .svl-axis > span { position: absolute; white-space: nowrap; transform: translateX(-50%); }
 .svl-axis > span:first-child, .svl-axis > span:last-child { transform: none; }
@@ -127,6 +130,10 @@
 @container svl (max-width: 420px) {
   .svl-secs { display: none; }
 }
+/* with large text there the name has a row of its own */
+@container svl (max-width: 15rem) {
+  .svl-line > .svl-who { grid-row: 2; grid-column: 1 / -1; }
+}
 /* beside a list this narrow nothing could be read: the opened line lies over it */
 @container mgmtwin (max-width: 1100px) {
   .svl-sheet { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: min(66%, 520px); margin: 0; border-radius: 0; background: var(--card); }
@@ -139,13 +146,16 @@
   #services-logs-mount .svl-seg { display: flex; }
   #services-logs-mount > .sth-head > .svl-seg { width: 100%; }
   .svl-seg-b { flex: 1; min-height: 44px; }
-  .svl-row { min-height: 60px; }
+  .svl-row { flex-wrap: wrap; min-height: 60px; }
+  .svl-row > .svl-words { flex-basis: min(8.5rem, calc(100% - 30px)); } /* with large text the buttons go below */
+  .svl-row > .svl-words + * { margin-inline-start: auto; }
+  .svl-tool { padding-inline: 6px; }
   .svl-act, .svl-tool, .svl-select, .svl-fail-acts > button, .svl-foot > button, .svl-acts > button, .svl-sheet-foot > button { min-height: 44px; }
   .svl-icon { width: 44px; height: 44px; }
   .svl-fail { flex-wrap: wrap; gap: 12px; }
   .svl-fail-words { flex-basis: calc(100% - 40px); }
-  .svl-fail-acts { flex: 1 1 100%; flex-direction: row; }
-  .svl-fail-acts > button { flex: 1; }
+  .svl-fail-acts { flex: 1 1 100%; flex-flow: row wrap; }
+  .svl-fail-acts > button { flex: 1 0 auto; max-width: 100%; }
   .svl-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .svl-bar > :is(.svl-find, .svl-seg) { grid-column: 1 / -1; }
   .svl-word { min-height: 44px; }

@@ -21,7 +21,7 @@ vi.mock('../route-access.js', async (real) => ({
 }));
 
 const { showMachinePages } = await import('../components/management/machine-card.js');
-const { syncSettingsNav, wireSettingsNav } = await import('../components/management/settings-nav.js');
+const { settingsTarget, syncSettingsNav, wireSettingsNav } = await import('../components/management/settings-nav.js');
 
 const MW = readFileSync(resolve(__dirname, '../windows/management-window.html'), 'utf8');
 const entry = (name) => /** @type {HTMLElement} */ (document.querySelector(`[data-settings-page="${name}"]`));
@@ -68,6 +68,33 @@ describe('the pages only a Kiboto OS machine has', () => {
     open('system/boot');
     await showMachinePages();
     expect(back).toHaveBeenCalled();
+  });
+
+  it('Services and logs is its own page here, and still Scheduled tasks on every other machine', async () => {
+    const at = () => settingsTarget('settings/system/services')?.pane;
+    expect(at()).toBe('mgmt-pane-sys-svclog'); // the machine has not said yet: it may be the right one
+    await showMachinePages();
+    expect(at()).toBe('mgmt-pane-sys-svclog');
+    said.managed = false;
+    await showMachinePages();
+    expect(at()).toBe('mgmt-pane-sys-services');
+    expect(settingsTarget('settings/system/boot')?.pane).toBe('mgmt-pane-sys-boot');
+  });
+
+  it('an old address opened before the machine has said goes on to Scheduled tasks, not to the Overview', async () => {
+    const back = vi.fn();
+    const go = vi.fn();
+    /** @type {any} */ (window).openManagementSection = go;
+    document.querySelector('[data-mgmt-target="management-hub-view"]')?.addEventListener('click', back);
+    document.querySelectorAll('.mgmt-sidebar-item.active').forEach((e) => e.classList.remove('active'));
+    entry('system/services').classList.add('active');
+    await showMachinePages();
+    expect(go).not.toHaveBeenCalled(); // Kiboto OS: it is the page asked for
+    said.managed = false;
+    await showMachinePages();
+    expect(go).toHaveBeenCalledWith('settings/system/tasks');
+    expect(back).not.toHaveBeenCalled();
+    delete (/** @type {any} */ (window).openManagementSection);
   });
 
   it("join the phone's row of pages of the page that is open", async () => {

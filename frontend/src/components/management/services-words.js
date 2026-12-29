@@ -10,8 +10,8 @@ const SECOND = 1e6; // the log's times are millionths of a second
 
 /**
  * A service: [its name, what it is for, what does not work while it is stopped]. `since` = the line ends
- * with since when it runs.
- * @type {Record<string, { name: () => string, note: () => string, lost?: (more: any) => string, since?: boolean }>}
+ * with since when it runs; `off` = where it is switched, for a part that runs without doing its work.
+ * @type {Record<string, { name: () => string, note: () => string, lost?: (more: any) => string, since?: boolean, off?: () => string }>}
  */
 export const PARTS = {
   kiboto: { name: () => 'Kiboto', note: () => t('svl.d_kiboto', 'This page and its apps'), since: true },
@@ -81,6 +81,7 @@ export const PARTS = {
     name: () => t('svl.n_firewall', 'Firewall'),
     note: () => t('svl.d_firewall', 'On since the start'),
     lost: () => t('svl.l_firewall', 'The rules you set for the network may not apply.'),
+    off: () => t('svl.firewall_off', 'Turned off under Security'),
   },
   ssh: {
     name: () => t('svl.n_ssh', 'Remote shell (SSH)'),
@@ -96,6 +97,7 @@ export const PARTS = {
     name: () => t('svl.n_fixes', 'Security fixes'),
     note: () => t('svl.d_fixes', 'Installs them every night'),
     lost: () => t('svl.l_fixes', 'Debian’s security fixes are not installed by themselves.'),
+    off: () => t('svl.fixes_off', 'Turned off under Updates'),
   },
 };
 
@@ -151,8 +153,19 @@ export function dayWord(at, now = Date.now() * 1000) {
 /** "14:12" today, "12 December, 14:12" before. */
 export const moment = (at) => (sameDay(at, Date.now() * 1000) ? hour(at) : `${day(at)}, ${hour(at)}`);
 
-/** Midnight of the day `at` is in, on the person's clock (its zone may not be this browser's). */
-export function midnight(at) {
+/** The same after "since": a language may want its own words around a time and a date ("desde las 14:12", "seit
+ *  dem 12. Dezember, 14:12"). */
+export const from = (at) =>
+  sameDay(at, Date.now() * 1000)
+    ? t('svl.from_time', '{time}', { time: hour(at) })
+    : t('svl.from_date', '{date}, {time}', { date: day(at), time: hour(at) });
+
+/** "12 Dec": under the bars, where three of them stand beside each other. */
+export const dayShort = (at) =>
+  formatDate(ms(at), /** @type {Intl.DateTimeFormatOptions} */ ({ day: 'numeric', month: 'short' }));
+
+/** Seconds since midnight, as the person's clock shows them. */
+function shown(at) {
   const zone = clockPrefs().timeZone || undefined;
   const parts = new Intl.DateTimeFormat('en', {
     hour: 'numeric',
@@ -162,7 +175,15 @@ export function midnight(at) {
     timeZone: zone,
   }).formatToParts(new Date(ms(at)));
   const n = (type) => Number(parts.find((p) => p.type === type)?.value || 0);
-  return Math.floor(at / SECOND - n('hour') * 3600 - n('minute') * 60 - n('second')) * SECOND;
+  return n('hour') * 3600 + n('minute') * 60 + n('second');
+}
+
+/** The first moment of the day `at` is in, on the person's clock (its zone may not be this browser's). On a day the
+ *  clocks change, midnight is an hour nearer or farther than the clock says. */
+export function midnight(at) {
+  const guess = (Math.floor(at / SECOND) - shown(at)) * SECOND;
+  const off = shown(guess);
+  return guess + (off > 43200 ? 86400 - off : -off) * SECOND;
 }
 
 /** Why the server did not do it, in the page's own words where it says how. */

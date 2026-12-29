@@ -9,7 +9,8 @@ import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { showConfirmToast, showToast } from '../../toast.js';
 import { stateBlock } from '../state-block.js';
-import { COLUMNS, PARTS, clock, moment, partName, whyOf } from './services-words.js';
+import { redraw } from './services-place.js';
+import { COLUMNS, PARTS, clock, from, partName, whyOf } from './services-words.js';
 
 await loadTexts('svclog');
 
@@ -21,10 +22,14 @@ const WARN = 'M12 3L2 20h20zM12 10v4M12 17h.01';
 const CHECK = 'M5 12.5l4.5 4.5L19 7.5';
 
 /** What the page knows besides the services: devices connected, apps running, the name's address. */
-let more = { devices: /** @type {number | null} */ (null), apps: /** @type {number | null} */ (null), address: '' };
+const more = { devices: /** @type {number | null} */ (null), apps: /** @type {number | null} */ (null), address: '' };
 /** @type {any} what the server last said about the services */
 let seen = null;
+/** @type {any} services-log.js once the Logs were opened */
+let log = null;
 
+/** Whether it runs but was switched off in Settings (the firewall, the security fixes). */
+const isOff = (s) => s.state === 'running' && s.on === false;
 const isBad = (s) => s.state === 'failed' || s.state === 'stopping';
 
 /** The line under a service's name. */
@@ -36,26 +41,28 @@ export function noteOf(s) {
   if (s.state === 'stopping') return t('svl.stopping_since', 'Keeps stopping');
   if (s.state === 'failed') return t('svl.has_failed', 'Has stopped with an error');
   if (s.state !== 'running') return note;
+  if (isOff(s)) return part?.off?.() || note;
   if (s.id === 'smbd' && more.devices !== null)
     return `${note} · ${t('svl.devices', '{n, plural, one {# device} other {# devices}} connected', { n: more.devices })}`;
   if (s.id === 'docker' && more.apps !== null)
     return t('svl.apps_run', '{n, plural, one {# app runs} other {# apps run}}', { n: more.apps });
   if (s.id === 'kiboto-name' && more.address) return more.address;
   if (s.id === 'ssh') return t('svl.ssh_on', 'On, from Security');
-  return part?.since && s.since ? `${note} · ${t('svl.since', 'since {when}', { when: moment(s.since * 1e6) })}` : note;
+  return part?.since && s.since ? `${note} · ${t('svl.since', 'since {when}', { when: from(s.since * 1e6) })}` : note;
 }
 
 function row(s) {
   const name = partName(s.id, s.unit);
-  const idle = { off: t('svl.off', 'Off'), not_needed: t('svl.not_needed', 'Not needed here') }[s.state];
+  const state = isOff(s) ? 'off' : s.state;
+  const idle = { off: t('svl.off', 'Off'), not_needed: t('svl.not_needed', 'Not needed here') }[state];
   const start = s.state === 'stopped';
   const act = start ? t('svl.start', 'Start') : t('svl.restart', 'Restart');
   // Kiboto itself has its own question and waiting page (restart-page.js)
   const button = s.restartable || s.id === 'kiboto';
-  const tone = isBad(s) || start ? 'warn' : s.state === 'running' || s.state === 'starting' ? 'ok' : 'off';
+  const tone = isBad(s) || start ? 'warn' : state === 'running' || state === 'starting' ? 'ok' : 'off';
   return html`<li class="svl-row" data-svl-row="${s.id}">
     <span class="svl-dot" data-tone="${tone}" aria-hidden="true"></span>
-    <span class="svl-words"><strong class="svl-name">${name}</strong><span class="svl-note">${noteOf(s)}</span></span>
+    <span class="svl-words"><strong class="svl-name">${name}</strong><span class="svl-note" data-svl-told="${s.id}">${noteOf(s)}</span></span>
     ${idle ? html`<span class="svl-idle">${idle}</span>` : ''}
     ${
       button
@@ -93,7 +100,7 @@ export function failedHtml(s) {
     ? t('svl.keeps_stopping', '{name} keeps stopping', { name })
     : t('svl.has_stopped', '{name} has stopped', { name });
   const at = s.why?.since || s.changed;
-  const when = at ? moment(at * 1e6) : '';
+  const when = at ? from(at * 1e6) : '';
   let since = '';
   if (when && often && s.restarts)
     since = t('svl.since_again', 'Since {when}, started again {n, plural, one {# time} other {# times}}.', {
@@ -108,7 +115,7 @@ export function failedHtml(s) {
     ${icon(WARN)}
     <div class="svl-fail-words">
       <h3 class="svl-fail-title">${title}</h3>
-      <p>${[since, PARTS[s.id]?.lost?.(more), helpOf(s)].filter(Boolean).join(' ')}</p>
+      <p data-svl-told="failed ${s.id}">${[since, PARTS[s.id]?.lost?.(more), helpOf(s)].filter(Boolean).join(' ')}</p>
       ${
         lines.length
           ? html`<pre class="svl-code" aria-label="${t('svl.last_lines', 'Its last error lines')}" tabindex="0">${lines.join('\n')}</pre>`
@@ -126,15 +133,37 @@ export function failedHtml(s) {
   </section>`;
 }
 
+/** What is true in one line: all well, or which part does not run or is just starting. */
+function quietHtml(all, rest) {
+  const [off, soon] = ['stopped', 'starting'].map((state) => all.filter((s) => s.state === state));
+  if (!off.length && !soon.length)
+    return html`<p class="svl-well">
+      ${icon(CHECK)}<span><strong>${t('svl.all_well', 'Everything is running.')}</strong> ${rest}</span>
+    </p>`;
+  const nameOf = (s) => partName(s.id, s.unit);
+  const lines = [];
+  if (off.length === 1) lines.push(t('svl.not_running', '{name} is not running.', { name: nameOf(off[0]) }));
+  if (off.length > 1)
+    lines.push(
+      t('svl.not_running_n', '{n, plural, one {# part is} other {# parts are}} not running.', { n: off.length })
+    );
+  if (soon.length === 1) lines.push(t('svl.is_starting', '{name} is starting.', { name: nameOf(soon[0]) }));
+  if (soon.length > 1)
+    lines.push(t('svl.starting_n', '{n, plural, one {# part is} other {# parts are}} starting.', { n: soon.length }));
+  const lost = off.length === 1 ? PARTS[off[0].id]?.lost?.(more) || '' : '';
+  return html`<p class="svl-well">
+    <span class="svl-dot" data-tone="${off.length ? 'warn' : 'ok'}" aria-hidden="true"></span>
+    <span><strong>${lines.join(' ')}</strong> <span data-svl-told="quiet">${lost}</span> ${rest}</span>
+  </p>`;
+}
+
 /** The Services view from what the server said. */
 export function servicesHtml(data) {
   const all = data.services || [];
   const bad = [...all, ...(data.others || [])].filter(isBad);
   const rest = html`${t('svl.others', '{n, plural, one {# other part is} other {# other parts are}} Debian’s own.', { n: data.others_running || 0 })}
   ${t('svl.others_fail', 'One that fails shows up here too.')}`;
-  const well = html`<p class="svl-well">
-    ${icon(CHECK)}<span><strong>${t('svl.all_well', 'Everything is running.')}</strong> ${rest}</span>
-  </p>`;
+  const quiet = all.some((s) => s.state === 'stopped' || s.state === 'starting');
   const group = ([id, name]) => {
     const mine = all.filter((s) => s.category === id);
     return mine.length
@@ -144,7 +173,7 @@ export function servicesHtml(data) {
         </section>`
       : '';
   };
-  return html`${bad.length ? bad.map(failedHtml) : well}
+  return html`${bad.map(failedHtml)}${quiet || !bad.length ? quietHtml(all, bad.length ? '' : rest) : ''}
     <div class="svl-cols">${COLUMNS.map((c) => html`<div class="svl-col">${c.map(group)}</div>`)}</div>
     ${bad.length ? html`<p class="svl-note">${rest}</p>` : ''}`;
 }
@@ -191,7 +220,9 @@ async function restart(id, button) {
     await askPower('kiboto');
     return;
   }
-  const question = questionFor(id);
+  // only where something runs that somebody may use: starting what stands still disturbs nobody
+  const state = seen?.services?.find((s) => s.id === id)?.state;
+  const question = state === 'running' ? questionFor(id) : null;
   if (!question) {
     await startAgain(id, button);
     return;
@@ -207,15 +238,27 @@ async function restart(id, button) {
 
 async function startAgain(id, button) {
   const name = partName(id);
+  const stood = seen?.services?.find((s) => s.id === id)?.state === 'stopped'; // its button says "Start"
   if (button) {
     button.disabled = true;
     button.setAttribute('aria-busy', 'true');
   }
   try {
     await api.post(`/api/system/machine/services/${encodeURIComponent(id)}/restart`);
-    showToast(t('svl.restarted', '{name} was started again.', { name }), 'success');
+    showToast(
+      stood
+        ? t('svl.started', '{name} was started.', { name })
+        : t('svl.restarted', '{name} was started again.', { name }),
+      'success'
+    );
   } catch (err) {
-    showToast(t('svl.not_restarted', '{name} did not start again: {why}', { name, why: whyOf(err) }), 'error');
+    const why = whyOf(err);
+    showToast(
+      stood
+        ? t('svl.not_started', '{name} did not start: {why}', { name, why })
+        : t('svl.not_restarted', '{name} did not start again: {why}', { name, why }),
+      'error'
+    );
   }
   await readServices(id);
   setTimeout(() => {
@@ -225,24 +268,45 @@ async function startAgain(id, button) {
 
 const body = () => /** @type {HTMLElement | null} */ (document.getElementById('svl-body'));
 
+/** Puts what came later into its lines: nothing is drawn anew, so nothing jumps and the keyboard stays. */
+function fill() {
+  const host = body();
+  if (!host || !seen || host.dataset.view !== 'services') return;
+  const now = document.createElement('div');
+  now.innerHTML = String(servicesHtml(seen));
+  for (const el of host.querySelectorAll('[data-svl-told]')) {
+    const is = now.querySelector(`[data-svl-told="${CSS.escape(el.getAttribute('data-svl-told') || '')}"]`);
+    if (is && is.textContent !== el.textContent) el.textContent = is.textContent;
+  }
+}
+
+/** The numbers beside the services. Each comes when it comes: an answer of Docker's can take long just when
+ *  Docker is what this page is opened for. */
+function readMore() {
+  const put = (key, value) => {
+    more[key] = value;
+    fill();
+  };
+  const count = (key, url, field) =>
+    api.get(url).then(
+      (d) => put(key, d && Number.isFinite(d[field]) && d.available !== false ? d[field] : null),
+      () => put(key, null) // no number is better than a wrong one
+    );
+  count('devices', '/api/samba/sessions', 'session_count');
+  count('apps', '/api/docker/summary', 'running');
+  api.get('/api/system/machine').then(
+    (d) => put('address', d?.network_name || ''),
+    () => {}
+  );
+}
+
 /** Reads how the services are and draws them; `focus`: the service whose button had the focus. */
 async function readServices(focus = '') {
   const host = body();
   if (!host || host.dataset.view !== 'services') return;
-  const count = (url, key) =>
-    api.get(url).then(
-      (d) => (d && Number.isFinite(d[key]) && d.available !== false ? d[key] : null),
-      () => null // no number is better than a wrong one
-    );
+  readMore();
   try {
-    const [data, devices, apps, machine] = await Promise.all([
-      api.get('/api/system/machine/services'),
-      count('/api/samba/sessions', 'session_count'),
-      count('/api/docker/summary', 'running'),
-      api.get('/api/system/machine').catch(() => null),
-    ]);
-    seen = data;
-    more = { devices, apps, address: machine?.network_name || '' };
+    seen = await api.get('/api/system/machine/services');
   } catch (err) {
     if (host.dataset.view !== 'services') return;
     const text = t('svl.read_failed', 'Couldn’t look at the services: {why}', { why: whyOf(err) });
@@ -250,8 +314,12 @@ async function readServices(focus = '') {
     return;
   }
   if (host.dataset.view !== 'services') return; // the Logs were opened meanwhile
-  host.innerHTML = String(servicesHtml(seen));
-  if (focus) /** @type {HTMLElement | null} */ (host.querySelector(`[data-svl-restart="${focus}"]`))?.focus();
+  redraw(host, () => {
+    host.innerHTML = String(servicesHtml(seen));
+  });
+  // the button was off while the service started, and lost the keyboard with that
+  const gone = !document.activeElement || document.activeElement === document.body || document.activeElement === host;
+  if (focus && gone) /** @type {HTMLElement | null} */ (host.querySelector(`[data-svl-restart="${focus}"]`))?.focus();
 }
 
 /** Shows the Services view, with one service marked when a line of the log led here. */
@@ -275,13 +343,14 @@ async function showLogs(service) {
   if (!host) return;
   mark('logs');
   host.replaceChildren(stateBlock('loading'));
-  const log = await import('./services-log.js');
+  log = await import('./services-log.js');
   if (host.dataset.view !== 'logs') return;
   await log.renderLog(host, { service, services: seen, toService: showServices });
 }
 
 function mark(view) {
   const host = body();
+  log?.closeLine(false); // a line that is open belongs to the list that goes
   if (host) host.dataset.view = view;
   document.querySelectorAll('[data-svl-view]').forEach((b) => {
     b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.svlView === view));
@@ -290,7 +359,7 @@ function mark(view) {
   if (line)
     line.textContent =
       view === 'logs'
-        ? t('svl.line_logs', 'What this machine wrote down, newest first.')
+        ? t('svl.line_logs', 'What Kiboto’s parts and the core wrote down, newest first.')
         : t('svl.line_services', 'The parts Kiboto is made of. Normally you never need this page.');
 }
 

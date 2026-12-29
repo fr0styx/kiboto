@@ -470,16 +470,21 @@ nobody needs it.
   error makes that certain. Restart asks first where somebody notices it, such as shared folders with devices
   connected. The root service, the pools and the firewall have no Restart: restarting them would cut off more
   than it repairs. Restarting Kiboto is there too.
-- **Logs** shows what the machine wrote down (systemd's journal). It starts with today's problems, the same
+- **Logs** shows what these parts and the kernel wrote down, out of systemd's journal. It starts with today's problems, the same
   message once with how often it came; Everything shows each line. Choose a part and a time, look for a word, tap a
   line to see what happened around it, or turn on Live. One look reads for about three seconds: on a
   machine that wrote a lot, the page says how far back it came, and **Look further** goes on.
 - **Save…** makes a text file of what is shown, or of everything of that time (up to the newest 50,000 lines).
+  After five minutes of looking it ends and says so.
 
 Passwords, keys and tokens that Kiboto recognizes are replaced by `[REDACTED]` before a line leaves the root service, also
-in the file; a search cannot find them. A secret in a form nobody knows stays readable, and so do names, addresses,
-file names and the commands somebody typed: read the file before you give it to anyone. On the machine itself
-`journalctl` shows everything, to root.
+in the file; a search cannot find them. A secret in a form nobody knows stays readable, and so do names, addresses
+and file names: read the file before you give it to anyone.
+
+The page, its search and the file hold the services in the list, what systemd says about them, and the kernel's own
+lines. A unit of Debian that has failed can be opened by its name as long as it is failed. Everything else in the
+journal is left out by the root service: what other programs and scheduled jobs write, sign-ins at the machine, commands typed with
+`sudo`, and audit records. On the machine itself `journalctl` shows everything, to root.
 
 ## When a disk fills up
 

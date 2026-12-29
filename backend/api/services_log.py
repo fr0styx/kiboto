@@ -39,7 +39,9 @@ def _person(principal: AuthenticatedPrincipal = Depends(get_current_principal)) 
 ADMIN = Depends(require_scope("system:config"))
 LOG = [ADMIN, Depends(_person), Depends(_kiboto_os)]
 
-Service = Annotated[str, Query(max_length=220, description="A service's id, kernel, a failed unit, or empty for all")]
+Service = Annotated[
+    str, Query(max_length=220, description="A service's id, kernel, a failed unit, or empty: all listed and the kernel")
+]
 Level = Annotated[Literal["problems", "all"], Query(description="problems: warnings and worse, the same one once")]
 Since = Annotated[int, Query(ge=0, lt=1 << 53, description="The oldest time, in millionths of a second")]
 Before = Annotated[int, Query(ge=0, lt=1 << 53, description="The newest time, the same; 0 for now")]
@@ -102,7 +104,9 @@ async def get_machine_log(
 ) -> dict[str, Any]:
     """One look at the system's log, the newest first: up to 200 rows, about three seconds long. `ended` says
     whether everything since `since` was looked at; if not, ask again with the `before` and `skip` of the
-    answer. Passwords and keys that Kiboto recognizes are hidden."""
+    answer. It holds the services of /system/machine/services, the kernel's own lines and, by its name, a unit
+    that has failed; not what other programs write, sign-ins at the machine or commands typed with sudo.
+    Passwords and keys that Kiboto recognizes are hidden."""
     _known(service)
     try:
         return await asyncio.to_thread(journal_log.read, service, level, since, before, skip, find)
@@ -121,7 +125,8 @@ async def get_machine_log(
 def get_machine_log_file(
     service: Service = "", level: Level = "all", since: Since = 0, before: Before = 0, find: Find = ""
 ) -> StreamingResponse:
-    """The same as a text file: at most 50,000 lines or 10 MB. Its first lines say what is hidden in it."""
+    """The same as a text file: at most 50,000 lines or 10 MB. Its first lines say what is hidden in it, and
+    after five minutes of looking it ends with a line that says so."""
     _known(service)
     until = before or int(time.time() * services_page.SECOND)
     if since > until:

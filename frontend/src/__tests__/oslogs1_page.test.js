@@ -1,5 +1,7 @@
 // oslogs-1: Settings › System › Services and logs: what the page says about a service, what it asks before
 // a restart, and how the log is folded, searched, paged, followed and saved.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = { get: vi.fn(), post: vi.fn(), downloadBlob: vi.fn() };
@@ -21,6 +23,8 @@ vi.mock('../toast.js', async (real) => ({
 
 const { failedHtml, renderServicesPage, servicesHtml } = await import('../components/management/services-page.js');
 const log = await import('../components/management/services-log.js');
+const { midnight } = await import('../components/management/services-words.js');
+const { setClockPrefs } = await import('../format.js');
 
 const M = 1e6;
 const NOW = new Date(2026, 5, 15, 16, 20).getTime();
@@ -107,6 +111,96 @@ describe('the services', () => {
     expect($('[data-svl-row="ssh"]').textContent).toContain('Off');
     expect($('[data-svl-restart="ssh"]')).toBeNull();
     expect($('[data-svl-restart="docker"]').getAttribute('aria-label')).toBe('Restart: Docker');
+  });
+
+  it('says which part does not run, not that all is well', () => {
+    const off = (id) => service(id, { state: 'stopped' });
+    const one = servicesHtml(seen([service('kiboto'), off('docker')]));
+    expect(words(one)).toContain('Docker is not running. Kiboto can’t start, stop or show apps');
+    expect(words(one)).toContain('48 other parts');
+    expect(String(one)).toContain('data-tone="warn"');
+    const two = servicesHtml(seen([off('nfs-server'), off('docker')]));
+    expect(words(two)).toContain('2 parts are not running.');
+    for (const page of [one, two]) {
+      expect(words(page)).not.toContain('Everything is running');
+      expect(String(page)).not.toContain('M5 12.5l4.5 4.5L19 7.5'); // no tick
+    }
+  });
+
+  it('claims nothing while a part is starting', () => {
+    const soon = (id) => service(id, { state: 'starting' });
+    const one = words(servicesHtml(seen([service('kiboto'), soon('docker')])));
+    expect(one).toContain('Docker is starting.');
+    expect(one).not.toContain('Everything is running');
+    expect(words(servicesHtml(seen([soon('docker'), soon('nmbd')])))).toContain('2 parts are starting.');
+    const both = words(servicesHtml(seen([soon('docker'), service('zfs-zed', { state: 'stopped' })])));
+    expect(both).toContain('ZFS watcher is not running. Docker is starting.');
+  });
+
+  it('names a part that does not run beside one that failed', () => {
+    const text = words(
+      servicesHtml(seen([service('smbd', { state: 'failed' }), service('docker', { state: 'stopped' })]))
+    );
+    expect(text.indexOf('Windows and Mac has stopped')).toBe(0);
+    expect(text).toContain('Docker is not running.');
+    expect(text.split('48 other parts').length).toBe(2);
+  });
+
+  it('says that the firewall and the security fixes are off, though systemd shows both as running', () => {
+    const parts = (on) =>
+      servicesHtml(
+        seen([
+          service('kiboto-firewall', { category: 'network', restartable: false, on }),
+          service('unattended-upgrades', { category: 'system', restartable: false, on }),
+        ])
+      );
+    const off = words(parts(false));
+    expect(off).toContain('Firewall Turned off under Security Off');
+    expect(off).toContain('Security fixes Turned off under Updates Off');
+    expect(String(parts(false)).match(/data-tone="off"/g)).toHaveLength(2);
+    expect(words(parts(true))).toContain('On since the start');
+    expect(words(parts(true))).not.toContain('Turned off');
+  });
+
+  it('shows the services while Docker does not answer, and puts its number in without drawing anew', async () => {
+    serve(seen([service('docker', { category: 'apps' }), service('smbd', { category: 'shares' })]));
+    const known = api.get.getMockImplementation();
+    let late;
+    api.get.mockImplementation((url) =>
+      url === '/api/docker/summary' ? new Promise((resolve) => (late = resolve)) : known(url)
+    );
+    await renderServicesPage($('#services-logs-mount'));
+    await vi.waitFor(() => expect(body()).toContain('3 devices connected'));
+    const button = $('[data-svl-restart="docker"]');
+    button.focus();
+    late({ available: true, running: 9 });
+    await vi.waitFor(() => expect(body()).toContain('9 apps run'));
+    expect(document.activeElement).toBe(button);
+    expect($('[data-svl-restart="docker"]')).toBe(button);
+  });
+
+  it('starts what stands still without a question, and says "started"', async () => {
+    serve(seen([service('docker', { category: 'apps', state: 'stopped' })]));
+    await renderServicesPage($('#services-logs-mount'));
+    expect($('[data-svl-restart="docker"]').textContent).toBe('Start');
+    $('[data-svl-restart="docker"]').click();
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Docker was started.', 'success'));
+    expect(asked).toHaveLength(0);
+  });
+
+  it('keeps the keyboard on the button through a restart and the look a moment later', async () => {
+    serve(seen([service('chrony'), service('zfs-zed', { category: 'storage' })]));
+    await renderServicesPage($('#services-logs-mount'));
+    $('[data-svl-restart="zfs-zed"]').focus();
+    $('[data-svl-restart="zfs-zed"]').click();
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalled());
+    const drawn = () => document.activeElement?.getAttribute('data-svl-restart');
+    await vi.waitFor(() => expect(drawn()).toBe('zfs-zed'));
+    const first = document.activeElement;
+    $('[data-svl-view="services"]').checkVisibility = () => true;
+    await vi.advanceTimersByTimeAsync(4100);
+    await vi.waitFor(() => expect(first.isConnected).toBe(false));
+    expect(drawn()).toBe('zfs-zed');
   });
 
   it('puts one that keeps stopping first, with why, what is missing and what helps', () => {
@@ -223,6 +317,28 @@ describe('the log', () => {
     expect(start <= at(14, 10) / M && at(14, 10) / M < start + step).toBe(true);
   });
 
+  it('folds lines by the same rule as the server', () => {
+    const { groups } = JSON.parse(readFileSync(resolve(__dirname, '../../../tests/fixtures/log_fold.json'), 'utf8'));
+    const keys = groups.map((g) => new Set(g.map((text) => log.foldKey({ who: 'x', text }))));
+    expect(keys.map((k) => k.size)).toEqual(groups.map(() => 1));
+    expect(new Set(keys.flatMap((k) => [...k])).size).toBe(groups.length);
+  });
+
+  it('knows midnight on the days the clocks change', () => {
+    setClockPrefs('Europe/Berlin', '');
+    try {
+      for (const [now, start] of [
+        ['2026-03-29T12:00:00Z', '2026-03-28T23:00:00Z'], // summer time began at 2
+        ['2026-10-25T12:00:00Z', '2026-10-24T22:00:00Z'], // and ended at 3
+        ['2026-10-26T12:00:00Z', '2026-10-25T23:00:00Z'],
+        ['2026-06-15T00:30:00Z', '2026-06-14T22:00:00Z'],
+      ])
+        expect(new Date(midnight(Date.parse(now) * 1000) / 1000).toISOString()).toBe(start.replace('Z', '.000Z'));
+    } finally {
+      setClockPrefs('', '');
+    }
+  });
+
   it('marks the word as text, whatever it holds', () => {
     const shown = log.marked('a <b> (x) A <B>', '<b>').map(String).join('');
     expect(shown.match(/<mark/g)).toHaveLength(2);
@@ -306,6 +422,108 @@ describe('the log', () => {
     expect(minutes(marks[2].textContent)).toBeGreaterThan(300);
   });
 
+  it('names a day under the bars once, and the time where the day stays the same', async () => {
+    vi.setSystemTime(new Date(2026, 5, 15, 21, 30).getTime());
+    answers = [said([line('x')], { slots: [[at(12, 30) / M, 3]] })];
+    await openLogs();
+    $('#svl-time').value = 'yesterday';
+    $('#svl-time').dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(document.querySelector('.svl-axis')?.textContent).toContain('Jun'));
+    const marks = [...document.querySelectorAll('.svl-axis > span')].map((mark) => mark.textContent);
+    expect(new Set(marks).size).toBe(4);
+    expect(marks[0]).toMatch(/Jun 14|14 Jun/);
+    expect(marks[1]).toMatch(/^\d+:\d\d/);
+    expect(marks[2]).toMatch(/Jun 15|15 Jun/);
+  });
+
+  it('reads the bars out and picks one with the keyboard', async () => {
+    answers = [said([line('x')], { slots: [[at(14, 10) / M, 40]], ended: false, before: at(10) })];
+    await openLogs();
+    const chart = () => $('.svl-chart');
+    const now = () => document.getElementById(chart().getAttribute('aria-activedescendant'));
+    const press = (key) =>
+      chart().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    expect(chart().getAttribute('role')).toBe('listbox');
+    expect(now().getAttribute('aria-label')).toMatch(/2:00.* to 0?2:30.*: 40 problems/);
+    chart().focus();
+    press('ArrowRight');
+    expect(now().getAttribute('aria-label')).toMatch(/2:30.* to 0?3:00.*: 0 problems/);
+    press('Enter'); // nothing there
+    press('Home');
+    expect(now().getAttribute('aria-label')).toContain('not looked at yet');
+    expect(questions).toHaveLength(1);
+    const first = at(14) / M / 1800;
+    while (Number(now().dataset.n) === 0) press('ArrowRight');
+    press('Enter');
+    await vi.waitFor(() => expect($('.svl-only')).not.toBeNull());
+    expect(Number(questions[1].since) / M / 1800).toBe(first);
+    expect(document.activeElement).toBe(chart());
+    expect(now().getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('gives the keyboard back after each button that asks anew', async () => {
+    const row = (text, over = {}) => ({ ...line(text, over), n: 1, first: at(14) });
+    answers = [said([row('x')], { slots: [[at(14, 10) / M, 4]] })];
+    await openLogs();
+    const press = async (sel) => {
+      const n = questions.length;
+      $(sel).focus();
+      $(sel).click();
+      await vi.waitFor(() => expect(questions.length).toBeGreaterThan(n));
+      await vi.waitFor(() => expect($('.svl-line')).not.toBeNull());
+      return document.activeElement;
+    };
+    expect((await press('[data-svl-do="busiest"]')).dataset.svlDo).toBe('whole');
+    expect((await press('[data-svl-do="whole"]')).dataset.svlDo).toBe('busiest');
+    expect((await press('[data-svl-do="wider"]')).dataset.svlDo).toBe('wider'); // now the next larger time
+    $('.svl-line').focus();
+    $('.svl-line').click();
+    expect((await press('[data-line="only"]')).textContent).toContain('x');
+    expect(questions.some((q) => q.service === 'docker' && q.level === 'problems')).toBe(true);
+    answers = [said([row('other', { at: at(9) })])];
+    $('.svl-line').click();
+    await press('[data-line="only"]');
+    await vi.waitFor(() => expect($('.svl-line').textContent).toContain('other'));
+    expect(document.activeElement).toBe($('#svl-list')); // the line is gone: the list has it
+  });
+
+  it('leaves the keyboard alone where the person went on', async () => {
+    await openLogs();
+    $('[data-svl-do="wider"]').focus();
+    $('[data-svl-do="wider"]').click();
+    $('#svl-find').focus();
+    await vi.waitFor(() => expect(questions).toHaveLength(2));
+    await vi.waitFor(() => expect($('.svl-empty')).not.toBeNull());
+    expect(document.activeElement).toBe($('#svl-find'));
+  });
+
+  it('says the result once, in an element that stays', async () => {
+    await openLogs();
+    const voice = $('#svl-said');
+    expect(voice.getAttribute('role')).toBe('status');
+    expect(voice.textContent).toBe('No problems since midnight');
+    answers = [said([line('x')])];
+    $('[data-svl-do="wider"]').click();
+    await vi.waitFor(() => expect(voice.textContent).toContain('That is everything since yesterday.'));
+    expect($('#svl-said')).toBe(voice);
+    $('#svl-live').click();
+    await vi.waitFor(() => expect(voice.textContent).toBe(''));
+  });
+
+  it('closes the opened line when the services are shown again', async () => {
+    serve(seen([service('docker', { category: 'apps' })]));
+    answers = [said([line('x')])];
+    await renderServicesPage($('#services-logs-mount'));
+    $('[data-svl-view="logs"]').click();
+    await vi.waitFor(() => expect($('.svl-line')).not.toBeNull());
+    $('.svl-line').click();
+    expect($('.svl-sheet')).not.toBeNull();
+    $('[data-svl-view="services"]').focus();
+    $('[data-svl-view="services"]').click();
+    expect($('.svl-sheet')).toBeNull();
+    expect(document.activeElement).toBe($('[data-svl-view="services"]'));
+  });
+
   it('never shows a piece of its own markup as text', async () => {
     const near = [
       line('exit', { at: at(14, 14, 5), n: 3, first: at(14, 12) }),
@@ -325,10 +543,11 @@ describe('the log', () => {
     expect($('.svl-sheet').textContent).not.toMatch(/[<>]/);
   });
 
-  it('leaves the core out where the server gives only the listed services', async () => {
-    await openLogs({ services: { ...seen([service('docker')]), whole_log: false } });
+  it('offers the listed services and the core, and says what the log does not show', async () => {
+    await openLogs({ services: seen([service('docker')]) });
     expect($('option[value="docker"]')).not.toBeNull();
-    expect($('option[value="kernel"]')).toBeNull();
+    expect($('option[value="kernel"]')).not.toBeNull();
+    expect($('.svl-hidden').textContent).toContain('commands typed with sudo');
   });
 
   it('writes a line’s time as text, and shows no bars for the first minutes of a day', async () => {
@@ -348,6 +567,7 @@ describe('the log', () => {
     $('.svl-line').click();
     await vi.waitFor(() => expect($('.svl-near-first')).not.toBeNull());
     const sheet = $('.svl-sheet');
+    expect(sheet.tabIndex).toBe(-1); // a click on its text leaves the keyboard in it
     expect(words(sheet.innerHTML)).toContain('24 times');
     expect(sheet.querySelector('.is-this').textContent).toContain('exit <1>');
     sheet.querySelector('[data-line="copy"]').click();
@@ -366,6 +586,11 @@ describe('the log', () => {
     await vi.advanceTimersByTimeAsync(5100);
     await vi.waitFor(() => expect($('.svl-line.is-new')?.textContent).toContain('new'));
     expect(questions.at(-1).since).toBe(String(at(14, 14, 6) + 1));
+    $('.svl-lines > li:last-child .svl-line').focus();
+    answers = [said([line('newer', { at: at(16, 22), level: 6 })])];
+    await vi.advanceTimersByTimeAsync(5100);
+    await vi.waitFor(() => expect($('.svl-line').textContent).toContain('newer'));
+    expect(document.activeElement.textContent).toContain('old');
     const before = questions.length;
     $('#svl-body').remove();
     await vi.advanceTimersByTimeAsync(20000);

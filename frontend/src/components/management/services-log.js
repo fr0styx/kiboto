@@ -7,16 +7,18 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
-import { formatNumber } from '../../format.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { showConfirmToast, showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { stateBlock } from '../state-block.js';
+import { backTo, placeIn, redraw } from './services-place.js';
 import {
   PARTS,
   clock,
   day,
+  dayShort,
   dayWord,
+  from as fromWords,
   hour,
   midnight,
   moment,
@@ -100,10 +102,24 @@ const TIMES = {
   },
 };
 
-const NUMBERS = /0x[0-9a-fA-F]+|\b[0-9a-f]{8,}\b|\d+/g;
+// the server's rule (journal_log.fold): tests/fixtures/log_fold.json holds both to it. A short number that
+// belongs to a word stays, it names a thing: nvme0n1, sd12, tank2
+const NUMBERS = new RegExp(
+  [
+    '0x[0-9a-fA-F]+',
+    '(?<![A-Za-z0-9_])[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![A-Za-z0-9_])',
+    '(?<![A-Za-z0-9_])[0-9a-f]{8,}(?![A-Za-z0-9_])',
+    '(?<=veth)[0-9a-f]+',
+    '(?<=[0-9]T)[0-9]+',
+    '(?<![A-Za-z0-9])[0-9]+',
+    '(?<=[A-Za-z])[0-9]{4,}',
+  ].join('|'),
+  'g'
+);
 
 /** What makes two problems the same, as the server folds them within one look (journal_log.fold). */
-export const foldKey = (row) => `${row.who}\n${row.text.slice(0, 400).replace(NUMBERS, '#')}`;
+export const foldKey = (row) =>
+  `${row.who}\n${Array.from(row.text.slice(0, 800)).slice(0, 400).join('').replace(NUMBERS, '#')}`;
 
 /** Adds a look's folded rows to those before it: one row for the same message, at its last time. */
 export function mergeFolded(rows, news) {
@@ -160,6 +176,8 @@ const view = {
 };
 /** @type {{ timer: any, until: number, newest: number } | null} */
 let live = null;
+/** @type {{ find: string[] } | null} where the keyboard was in a list that is being looked for anew */
+let waiting = null;
 /** @type {any} the page's data and its way back to the Services view */
 let page = {};
 /** @type {HTMLElement | null} */
@@ -206,7 +224,7 @@ function lineHtml(row, i, isNew) {
   const said = clock(row.at);
   const [, at, seconds, rest] = /^(.*\d)(:\d\d)(\D*)$/.exec(said) || ['', said, '', '']; // 2:05:09 PM too
   return html`<li>
-    <button type="button" class="svl-line${isNew ? ' is-new' : ''}" data-svl-line="${i}" aria-haspopup="dialog">
+    <button type="button" class="svl-line${isNew ? ' is-new' : ''}" data-svl-line="${i}" data-svl-at="${row.at}" aria-haspopup="dialog">
       <span class="svl-at">${at}<span class="svl-secs">${seconds}</span>${rest}</span>${levelTag(row.level)}<strong class="svl-who">${partName(row.part, row.who)}</strong>
       <span class="svl-text">${marked(textOf(row).slice(0, 600), view.find)}</span>
       ${row.n > 1 ? html`<span class="svl-times">${times(row.n)}</span>` : ''}
@@ -235,25 +253,37 @@ function widerButton(main = false) {
   return button('wider', next === 'yesterday' ? t('svl.yesterday_too', 'Yesterday too') : TIMES[next].name(), main);
 }
 
-function footHtml() {
-  let said;
-  let act = '';
+/** What the list says about itself: below it, and once to whoever cannot see it (say). */
+function footWords() {
   if (live)
-    said = t('svl.live_foot', 'The list keeps the newest {value} lines while it is live.', { value: LIVE_ROWS });
-  else if (view.ended) {
-    said = view.only ? t('svl.all_only', 'That is everything of this time.') : TIMES[view.time].all();
-    if (folded()) said += ` ${t('svl.once', 'The same message is shown once, at its last time.')}`;
-    act = widerButton();
-  } else if (folded()) {
-    said = t('svl.looked_to', 'Looked back to {when}. This machine wrote a lot.', { when: moment(view.before) });
-    act = button('more', t('svl.look_further', 'Look further'));
-  } else {
-    said = view.find
-      ? t('svl.more_with', 'There are more lines with “{word}” before this.', { word: view.find })
-      : t('svl.more_lines', 'There are more lines before this.');
-    act = button('more', t('svl.show_more', 'Show more'));
+    return t('svl.live_foot', 'The list keeps the newest {value} lines while it is live.', { value: LIVE_ROWS });
+  if (view.ended) {
+    const said = view.only ? t('svl.all_only', 'That is everything of this time.') : TIMES[view.time].all();
+    return folded() ? `${said} ${t('svl.once', 'The same message is shown once, at its last time.')}` : said;
   }
-  return html`<div class="svl-foot"><span class="svl-note">${said}</span>${act}</div>`;
+  if (folded())
+    return t('svl.looked_to', 'Looked back to {when}. This machine wrote a lot.', { when: moment(view.before) });
+  return view.find
+    ? t('svl.more_with', 'There are more lines with “{word}” before this.', { word: view.find })
+    : t('svl.more_lines', 'There are more lines before this.');
+}
+
+/** Says the result once, in an element that stays; while the list is live, "Live" is all that is said. */
+function say() {
+  const words = [
+    ...(el('svl-list')?.querySelectorAll('.svl-empty > strong, .svl-empty > p, .svl-foot > .svl-note') || []),
+  ]
+    .map((part) => part.textContent.trim())
+    .join('. ');
+  if (el('svl-said')) el('svl-said').textContent = live ? '' : words;
+}
+
+function footHtml() {
+  let act = '';
+  if (!live && view.ended) act = widerButton();
+  else if (!live)
+    act = button('more', folded() ? t('svl.look_further', 'Look further') : t('svl.show_more', 'Show more'));
+  return html`<div class="svl-foot"><span class="svl-note">${footWords()}</span>${act}</div>`;
 }
 
 /** Nothing to list: nothing was found, or not yet, or all is well. */
@@ -261,8 +291,8 @@ function emptyHtml() {
   const word = view.find;
   if (!view.ended) {
     const title = word
-      ? t('svl.not_yet', 'Nothing with “{word}” back to {when}', { word, when: moment(view.before) })
-      : t('svl.not_yet_any', 'No problems back to {when}', { when: moment(view.before) });
+      ? t('svl.not_yet', 'Nothing with “{word}” back to {when}', { word, when: fromWords(view.before) })
+      : t('svl.not_yet_any', 'No problems back to {when}', { when: fromWords(view.before) });
     const note = t(
       'svl.stopped_looking',
       'This machine wrote a lot, so Kiboto stopped after 3 seconds. Look further goes on from there.'
@@ -305,6 +335,7 @@ function drawBars() {
   const box = el('svl-bars');
   if (!box) return;
   const shown = folded() && !live && view.slots.size > 0;
+  if (!shown && !box.hidden && placeIn(box)) backTo(el('svl-list'), { find: [] }, true);
   box.hidden = !shown;
   if (!shown) return;
   const oldest = Math.min(...view.slots.keys()) * SECOND;
@@ -315,9 +346,18 @@ function drawBars() {
   const [a, b] = at(busiest);
   const some = [0, 1 / 3, 2 / 3].map((f) => (from + Math.round((values.length * f * step) / SLOT) * SLOT) * SECOND);
   const long = view.until - since > 26 * 3600 * SECOND;
+  const unseen = view.ended ? 0 : view.before; // older than what was looked at: not known, not zero
   const problems = t('svl.problems_of', 'Problems: {time}', { time: TIMES[view.time].name() });
   const spans = values.map((_, i) => at(i));
   const chosen = view.only;
+  const place = placeIn(box);
+  const dates = some.map((x, i) => (long && !(i && sameDay(x, some[i - 1])) ? dayShort(x) : hour(x)));
+  /** What a bar says to whoever cannot see it. */
+  const barWords = (n, i) => {
+    const problem = t('svl.n_problems', '{n, plural, one {# problem} other {# problems}}', { n });
+    const much = !chosen && spans[i][1] <= unseen ? t('svl.bar_unseen', 'not looked at yet') : problem;
+    return `${spanWords(...spans[i])}: ${much}`;
+  };
   box.innerHTML = String(html`<div class="svl-bars-head">
       <span class="svl-h">${problems}</span>
       ${
@@ -326,13 +366,15 @@ function drawBars() {
           : html`<button type="button" class="svl-most" data-svl-do="busiest">${t('svl.most', 'Most: {span}', { span: spanWords(a, b) })}</button>`
       }
     </div>
-    <div class="svl-chart" role="img" aria-label="${t('svl.most', 'Most: {span}', { span: spanWords(a, b) })}">
-      ${values.map((n, i) => html`<span data-n="${n}" data-i="${i}" title="${n ? `${spanWords(...spans[i])}: ${formatNumber(n)}` : ''}"></span>`)}
+    <div class="svl-chart" role="listbox" aria-orientation="horizontal" tabindex="0" data-svl-do="bars" aria-label="${problems}">
+      ${values.map(
+        (n, i) =>
+          html`<span role="option" id="svl-bar-${i}" data-n="${n}" data-i="${i}" aria-selected="${Boolean(chosen) && spans[i][0] === chosen?.[0]}" aria-label="${barWords(n, i)}" title="${n ? barWords(n, i) : ''}"></span>`
+      )}
     </div>
     <div class="svl-axis" aria-hidden="true">
-      ${some.map((x) => html`<span>${long ? day(x) : hour(x)}</span>`)}<span>${t('svl.axis_now', 'Now, {time}', { time: hour(view.until) })}</span>
+      ${dates.map((words) => html`<span>${words}</span>`)}<span>${t('svl.axis_now', 'Now, {time}', { time: hour(view.until) })}</span>
     </div>`);
-  const unseen = view.ended ? 0 : view.before; // older than what was looked at: not known, not zero
   for (const bar of /** @type {NodeListOf<HTMLElement>} */ (box.querySelectorAll('.svl-chart > span'))) {
     const n = Number(bar.dataset.n);
     const [x, y] = spans[Number(bar.dataset.i)];
@@ -345,6 +387,15 @@ function drawBars() {
   box.querySelectorAll('.svl-axis > span:not(:last-child)').forEach((mark, i) => {
     /** @type {HTMLElement} */ (mark).style.left = `${Math.round((1000 * (some[i] - from * SECOND)) / whole) / 10}%`;
   });
+  // where the text is large or the page narrow, one that would lie over the next is left out
+  const marks = [...box.querySelectorAll('.svl-axis > span')].reverse();
+  let edge = Infinity;
+  for (const mark of marks) {
+    const { left, right } = mark.getBoundingClientRect();
+    if (right > edge - 6) /** @type {HTMLElement} */ (mark).style.visibility = 'hidden';
+    else if (right > left) edge = left;
+  }
+  wireBars(box, values, chosen ? spans.findIndex(([x]) => x === chosen[0]) : busiest, (i) => narrow(at(i)));
   box.querySelector('.svl-chart').onclick = (e) => {
     // a bar is narrower than a finger: the nearest one with something in it counts
     const rect = e.currentTarget.getBoundingClientRect();
@@ -355,6 +406,27 @@ function drawBars() {
   };
   box.querySelector('[data-svl-do="busiest"]')?.addEventListener('click', () => narrow(at(busiest)));
   box.querySelector('[data-svl-do="whole"]')?.addEventListener('click', () => fresh());
+  backTo(box, place);
+}
+
+/** The bars by keyboard: the arrows go from bar to bar, Enter or the space bar shows that one's time only. */
+function wireBars(box, values, first, choose) {
+  const chart = /** @type {HTMLElement} */ (box.querySelector('.svl-chart'));
+  let here = Math.max(0, first);
+  const go = (i) => {
+    chart.children[here]?.classList.remove('is-at');
+    here = Math.max(0, Math.min(values.length - 1, i));
+    chart.children[here]?.classList.add('is-at');
+    chart.setAttribute('aria-activedescendant', `svl-bar-${here}`);
+  };
+  go(here);
+  chart.addEventListener('keydown', (e) => {
+    const to = { ArrowLeft: here - 1, ArrowRight: here + 1, Home: 0, End: values.length - 1 }[e.key];
+    if (to !== undefined) go(to);
+    else if ((e.key === 'Enter' || e.key === ' ') && values[here]) choose(here);
+    else if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+  });
 }
 
 /** Shows only one bar's time; the bars stay as they are. */
@@ -366,12 +438,22 @@ function narrow(span) {
 function drawList() {
   const list = el('svl-list');
   if (!list) return;
-  list.innerHTML = String(view.rows.length ? html`${rowsHtml()}${footHtml()}` : live ? footHtml() : emptyHtml());
+  redraw(list, () => {
+    list.innerHTML = String(view.rows.length ? html`${rowsHtml()}${footHtml()}` : live ? footHtml() : emptyHtml());
+  });
   list.removeAttribute('aria-busy');
+  if (open) {
+    open.from = lineAt(open.at); // the line that is open is another element now, or gone
+    open.from?.classList.add('is-open');
+  }
+  say();
 }
 
+/** A line's button by its time; null when it is not in the list any more. */
+const lineAt = (at) => /** @type {HTMLElement | null} */ (host?.querySelector(`[data-svl-at="${at}"]`) || null);
+
 function drawBar() {
-  if (!host) return;
+  if (!host || !el('svl-part')) return; // the Services are shown again
   host
     .querySelectorAll('[data-svl-level]')
     .forEach((b) =>
@@ -429,9 +511,13 @@ async function further(looks = 1) {
   const list = el('svl-list');
   if (!list) return;
   const first = !view.rows.length;
-  if (first && looks === 1)
+  const place = placeIn(list) || waiting;
+  waiting = null;
+  if (first && looks === 1) {
     list.replaceChildren(stateBlock('loading', { text: t('svl.looking', 'Looking through the log…') }));
-  else list.setAttribute('aria-busy', 'true');
+    if (place) backTo(list, { find: [] }); // the list holds the keyboard until it has lines again
+    waiting = place;
+  } else list.setAttribute('aria-busy', 'true');
   const more = /** @type {HTMLButtonElement | null} */ (list.querySelector('[data-svl-do="more"]'));
   if (more) {
     more.disabled = true;
@@ -444,6 +530,7 @@ async function further(looks = 1) {
     said = await look({ service, level, since: Math.floor(since), before: Math.floor(before), skip, find });
   } catch (err) {
     if (mine !== view.asked) return;
+    waiting = null;
     const why = whyOf(err);
     const text = t('svl.log_failed', 'The log could not be read: {why}', { why });
     list.removeAttribute('aria-busy');
@@ -463,12 +550,15 @@ async function further(looks = 1) {
   if (!view.only) for (const [at, n] of said.slots) view.slots.set(at, (view.slots.get(at) || 0) + n);
   drawBars();
   drawList();
+  backTo(list, place);
+  waiting = null;
   if (looks > 1 && !view.ended && view.rows.length === had && isShown()) {
     await further(looks - 1);
     return;
   }
   // the keyboard goes on where the button was: at the first line that came
-  if (!first && !folded()) /** @type {HTMLElement | null} */ (list.querySelector(`[data-svl-line="${had}"]`))?.focus();
+  if (place && !first && !folded())
+    /** @type {HTMLElement | null} */ (list.querySelector(`[data-svl-line="${had}"]`))?.focus();
 }
 
 /* ---- live: asks again every five seconds, while the page is looked at ---- */
@@ -548,22 +638,27 @@ export async function tick() {
 
 /* ---- one line, opened ---- */
 
-/** @type {{ sheet: HTMLElement, from: HTMLElement | null, off: any } | null} */
+/** @type {{ sheet: HTMLElement, from: HTMLElement | null, at: number, off: any } | null} */
 let open = null;
 
-export function closeLine() {
+/** Closes the opened line; `back`: the keyboard goes back to it in the list. */
+export function closeLine(back = true) {
   if (!open) return;
-  const { sheet, from, off } = open;
+  const { sheet, from, at, off } = open;
   open = null;
   off?.();
   sheet.remove();
   from?.classList.remove('is-open');
-  if (from?.isConnected) from.focus();
+  const list = el('svl-list');
+  if (!back || !list) return;
+  const line = from?.isConnected ? from : lineAt(at);
+  if (line) line.focus();
+  else backTo(list, { find: [] });
 }
 
 const NEAR = 6; // so many lines before and after the opened one
 
-/** What all services wrote just before and just after a time. */
+/** What the parts and the core wrote just before and just after a time. */
 async function around(at) {
   const older = await look({ level: 'all', since: at - 60 * SECOND, before: at });
   let newer = [];
@@ -626,7 +721,8 @@ export async function openLine(row, from = null) {
   const home =
     from?.closest('.management-window-body') || document.querySelector('.management-window-body') || document.body;
   home.appendChild(sheet);
-  open = { sheet, from, off: KibotoEventBus.once('mgmt:page-shown', closeLine) };
+  sheet.tabIndex = -1; // a click on its text keeps the keyboard in it, so Escape closes it and not the window
+  open = { sheet, from, at: row.at, off: KibotoEventBus.once('mgmt:page-shown', () => closeLine(false)) };
   from?.classList.add('is-open');
   const on = (what, run) => sheet.querySelector(what)?.addEventListener('click', run);
   on('[data-dgs-close]', closeLine);
@@ -735,7 +831,7 @@ function askSave() {
     </fieldset>
     <p class="svl-careful">${t(
       'svl.save_careful',
-      'Read the file before you give it to someone. Passwords and keys that Kiboto recognizes are hidden. Names of people, addresses, file names and the commands somebody typed are in it.'
+      'Read the file before you give it to someone. Passwords and keys that Kiboto recognizes are hidden. Names of people, addresses and file names are in it.'
     )}</p>`);
   box.addEventListener('change', (e) => {
     everything = /** @type {HTMLInputElement} */ (e.target).value === 'all';
@@ -750,7 +846,7 @@ function frame() {
   const parts = [
     ['', t('svl.all_parts', 'All parts')],
     ...(page.services?.services || Object.keys(PARTS).map((id) => ({ id }))).map((s) => [s.id, partChoice(s.id)]),
-    ...(page.services?.whole_log === false ? [] : [['kernel', partName('kernel')]]),
+    ['kernel', partName('kernel')],
     ...failed,
   ];
   if (view.service && !parts.some(([id]) => id === view.service)) parts.push([view.service, view.service]);
@@ -781,11 +877,15 @@ function frame() {
     </div>
     <p class="svl-note" id="svl-elsewhere" hidden></p>
     <div class="svl-status" id="svl-status" role="status" hidden></div>
+    <p class="sr-only" id="svl-said" role="status"></p>
     <section class="sth-box svl-bars" id="svl-bars" hidden></section>
     <section class="sth-box svl-list" id="svl-list" aria-label="${t('svl.log', 'Log')}"></section>
     <p class="svl-note svl-hidden">${icon(SHIELD)}<span>${t(
       'svl.hidden',
       'Passwords and keys that Kiboto recognizes are hidden. Names, addresses and file names are not.'
+    )} ${t(
+      'svl.listed',
+      'The log shows the parts under Services and the core (kernel), not other programs, sign-ins at the machine or commands typed with sudo.'
     )}</span></p>`;
 }
 
@@ -842,7 +942,7 @@ function wire() {
  */
 export async function renderLog(into, { service = '', services = null, toService } = {}) {
   stopLive();
-  closeLine();
+  closeLine(false);
   host = into;
   page = { services, toService };
   // one service's log starts at the last days: it may have written nothing today
