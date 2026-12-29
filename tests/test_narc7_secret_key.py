@@ -52,3 +52,60 @@ def test_json_writes_sync_their_folder(tmp_path, monkeypatch):
     assert synced == [str(tmp_path)]
     fsutil._fsync_dir(str(tmp_path / "missing"))  # a folder that isn't there is not an error
     assert os.path.exists(tmp_path / "x.json")
+
+
+@pytest.fixture
+def start_path(tmp_path, monkeypatch):
+    path = tmp_path / "secret.key"
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "SECRET_KEY_FILE", str(path))
+    for name in ("SECRET_KEY", "SECRET_KEY_FILE", "CREDENTIALS_DIRECTORY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(config, "test_mode", lambda: False)
+    return path
+
+
+def test_concurrent_creation_uses_the_key_already_published(start_path, monkeypatch):
+    persist = config._persist_key
+    winner = "a" * 64
+
+    def publish_first(key, replace):
+        persist(winner, replace=False)
+        persist(key, replace=replace)
+
+    monkeypatch.setattr(config, "_persist_key", publish_first)
+    assert config._get_or_create_secret_key() == winner == start_path.read_text()
+    assert list(start_path.parent.iterdir()) == [start_path]
+    assert start_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_second_repair_never_replaces_the_first_repair(start_path, monkeypatch):
+    start_path.touch()
+    read = config._read_key
+    winner = "b" * 64
+
+    def repaired_after_read(path):
+        value = read(path)
+        if not value:
+            config._persist_key(winner, replace=True)
+        return value
+
+    monkeypatch.setattr(config, "_read_key", repaired_after_read)
+    assert config._get_or_create_secret_key() == winner == start_path.read_text()
+
+
+@pytest.mark.parametrize("kind", ["empty", "link", "oversize"])
+def test_conflict_never_accepts_invalid_file(start_path, monkeypatch, kind):
+    def conflict(key, replace):
+        if kind == "link":
+            other = start_path.with_name("other")
+            other.write_text("x" * 64)
+            start_path.symlink_to(other)
+        else:
+            start_path.write_text("" if kind == "empty" else "x" * 4097)
+        raise FileExistsError
+
+    monkeypatch.setattr(config, "_persist_key", conflict)
+    with pytest.raises(RuntimeError, match="concurrent creation"):
+        config._get_or_create_secret_key()
+    assert os.path.lexists(start_path)
