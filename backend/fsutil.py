@@ -237,9 +237,17 @@ def _write_held(top: str, rel: str, raw: bytes, mode: int, hand: held_files.Hand
     """`raw` as the file `rel` in `top`, each folder on the way held open. `heal`: the file's folder is handed
     over too when an earlier version left it root's."""
     folder, name = os.path.split(rel)
-    dfd = held_files.open_folder(top, folder, hand, lambda fd: settled_mode(fd, 0o777))
+    made_parent = False
+
+    def give_new(fd: int, way: str) -> None:
+        nonlocal made_parent
+        hand(fd, way)
+        if way == folder:
+            made_parent = True
+
+    dfd = held_files.open_folder(top, folder, give_new, lambda fd: settled_mode(fd, 0o777))
     try:
-        if heal and folder and os.fstat(dfd).st_uid == 0:
+        if heal and folder and not made_parent and os.fstat(dfd).st_uid == 0:
             hand(dfd, folder)
         st = held_files.write(dfd, name, raw, mode, lambda fd: hand(fd, rel))
     finally:
@@ -414,6 +422,21 @@ def read_small_file(path: str, limit: int = 1 << 20) -> bytes | None:
             return None
         data = os.read(fd, limit + 1)
         return data if len(data) <= limit else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def first_bytes(path: str, count: int) -> bytes | None:
+    """The first bytes of a plain file of any size, read as read_small_file reads; None for anything else."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    try:
+        return os.read(fd, count) if stat.S_ISREG(os.fstat(fd).st_mode) else None
     except OSError:
         return None
     finally:

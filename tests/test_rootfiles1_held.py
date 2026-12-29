@@ -244,3 +244,42 @@ def test_the_code_from_a_folder_is_roots_and_nobody_else_writes_in_it(tmp_path):
     assert (prefix / "current" / "backend" / "__init__.py").is_file()
     assert (prefix / "venvs" / "0123456789abcdef" / "lib/python3.13/site-packages/fastapi/a.py").is_file()
     assert [p for p in made if p.stat().st_mode & 0o022] == []
+
+
+def test_a_new_pool_never_replaces_a_list_that_could_not_be_read(data):
+    old = data.parent / "other" / "pools.json"
+    old.write_text(json.dumps(ROW))
+    folder = data / "storage"
+    folder.mkdir()
+    path = folder / "pools.json"
+    path.symlink_to(old)
+    with pytest.raises(OSError):
+        pool_registry.record("new", "zfs", "", "42", [], "/mnt/storage/new")
+    assert path.is_symlink() and json.loads(old.read_text()) == ROW
+    path.unlink()
+    path.write_text("not a list")
+    with pytest.raises(ValueError):
+        pool_registry.record("new", "zfs", "", "42", [], "/mnt/storage/new")
+    assert path.read_text() == "not a list"
+
+
+@pytest.mark.parametrize("problem", ["link", "damaged", "wrong_kind"])
+def test_unreadable_rules_never_replace_saved_or_active_exports(data, monkeypatch, problem):
+    folder = data / "nfs"
+    folder.mkdir()
+    saved = folder / "exports.json"
+    active = data / "active"
+    active.write_text("working rules")
+    monkeypatch.setattr(nfs_engine, "NFS_DIR", str(folder))
+    monkeypatch.setattr(nfs_engine, "NFS_EXPORTS_FILE", str(saved))
+    if problem == "link":
+        saved.symlink_to(active)
+    else:
+        saved.write_text("{" if problem == "damaged" else "{}")
+    before = saved.read_bytes()
+    engine = nfs_engine.NfsEngine(exports_d_path=str(active))
+    assert not engine.apply_exports()
+    with pytest.raises(RuntimeError, match="left unchanged"):
+        engine._save_exports()
+    assert active.read_text() == "working rules"
+    assert saved.read_bytes() == before and saved.is_symlink() == (problem == "link")

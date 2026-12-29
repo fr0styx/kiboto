@@ -348,7 +348,7 @@ def disk(tmp_path, monkeypatch):
         )
 
     (esp / be.ONCE_ENV).parent.mkdir(parents=True)
-    (esp / be.ONCE_ENV).write_text("# GRUB Environment Block\n")
+    (esp / be.ONCE_ENV).write_bytes(b"# GRUB Environment Block\n".ljust(1024, b"#"))
     return types.SimpleNamespace(
         top=top, data=data, calls=calls, once=once, delete=delete, run=run, grub=tmp_path / "42_kiboto"
     )
@@ -375,10 +375,12 @@ def test_a_copy_is_deleted_only_when_it_may_be(disk):
     with pytest.raises(SaidError, match="chosen for the next start"):
         disk.delete(NAME)
     disk.once["name"] = ""
-    (disk.data / be.STATUS_NAME).write_text(json.dumps({"promote": {"name": NAME, "at": time.time()}}))
+    pending = disk.top / be.STAGED / be.PENDING
+    pending.parent.mkdir(parents=True)
+    pending.write_text(json.dumps({"from": NAME, "at": time.time()}))
     with pytest.raises(SaidError, match="main system"):
         disk.delete(NAME, LAYOUT)
-    (disk.data / be.STATUS_NAME).write_text("{}")
+    pending.unlink()
     disk.once["refuse"] = ""
     with pytest.raises(SaidError, match="could not be deleted: ERROR: busy"):
         disk.delete(NAME)

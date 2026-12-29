@@ -225,20 +225,27 @@ class NfsEngine:
 
     def _load_exports(self) -> None:
         """Loads configured exports from JSON persistent storage."""
-        if os.path.isfile(NFS_EXPORTS_FILE):
-            try:  # read by root too (the host door): never through a link or a pipe
-                folder, name = os.path.split(NFS_EXPORTS_FILE)
-                rel = os.path.join(os.path.basename(folder), name)
-                data = json.loads(read_data_file(os.path.dirname(folder), rel, 16 * 1024 * 1024) or b"null")
-                if isinstance(data, list):
-                    for item in data:
-                        try:
-                            rule = NfsExportRule(**item)
-                            self._exports[rule.name] = rule
-                        except Exception as ex:
-                            logger.warning(f"[NFS] Skipping invalid export item: {ex}")
-            except Exception as e:
-                logger.error(f"[NFS] Failed reading {NFS_EXPORTS_FILE}: {e}")
+        self._read_failed = False
+        folder, name = os.path.split(NFS_EXPORTS_FILE)
+        rel = os.path.join(os.path.basename(folder), name)
+        try:
+            raw = read_data_file(os.path.dirname(folder), rel, 16 * 1024 * 1024)
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError) as e:
+            self._read_failed = True
+            logger.error("[NFS] Cannot read saved exports: %s", e)
+            return
+        try:
+            data = json.loads(raw)
+            if not isinstance(data, list):
+                raise ValueError("Invalid list of exports")
+            rules = [NfsExportRule(**item) for item in data]
+        except (TypeError, ValueError) as e:
+            self._read_failed = True
+            logger.error("[NFS] Cannot load saved exports (%s)", type(e).__name__)
+            return
+        self._exports = {rule.name: rule for rule in rules}
         self._make_saved_rules_safe()
 
     def _make_saved_rules_safe(self) -> None:
@@ -267,10 +274,15 @@ class NfsEngine:
 
     def _save_exports(self) -> None:
         """Persists configured exports to JSON storage."""
+        self._require_read()
         try:
             atomic_write_json(NFS_EXPORTS_FILE, [rule.model_dump() for rule in self._exports.values()], indent=2)
         except Exception as e:
             logger.error(f"[NFS] Failed writing {NFS_EXPORTS_FILE}: {e}")
+
+    def _require_read(self) -> None:
+        if self._read_failed:
+            raise RuntimeError("The saved NFS rules could not be read. They have been left unchanged.")
 
     def list_exports(self) -> list[NfsExportRule]:
         """Returns all configured NFS export rules."""
@@ -283,6 +295,7 @@ class NfsEngine:
     def add_or_update_export(self, rule: NfsExportRule) -> None:
         """Adds or updates an export rule and applies changes to host exportfs. SaidError for
         settings that would let a client act as root, or newly reach into private folders."""
+        self._require_read()
         refuse_unsafe(rule.squash, rule.anonuid, rule.anongid)
         from backend.services import encrypted_share_state, share_homes
 
@@ -295,6 +308,7 @@ class NfsEngine:
 
     def remove_export(self, name: str) -> bool:
         """Removes an export rule by name and reloads exportfs."""
+        self._require_read()
         if name in self._exports:
             del self._exports[name]
             self._save_exports()
@@ -405,6 +419,9 @@ class NfsEngine:
         True only when exportfs took them: a file that no NFS server reads is not an applied export.
         Where the host door runs (ADR 0006) it does this from the saved rules (they are saved first).
         """
+        if self._read_failed:
+            logger.error("[NFS] Unable to apply unreadable rules. The active exports were left unchanged.")
+            return False
         if door.available():
             try:
                 return bool(door.via("nfs.apply", lambda: self.apply_exports(inside_storage_only=True)))

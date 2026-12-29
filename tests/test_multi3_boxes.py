@@ -13,6 +13,7 @@ import time
 import pytest
 
 from backend import users_db
+from backend.machine_key import CHIP_WAITS
 from backend.services import boxes, boxes_act, boxes_ask, boxes_console, notifications, peer_link
 from tests.test_multi1_boxes import PASSWORD, A, B
 from tests.test_multi2_boxes import Boxes, readings, said  # noqa: F401  (fixtures)
@@ -446,13 +447,14 @@ def test_a_failed_action_says_why(two, monkeypatch):
     _linked(two)
 
     def refuse(target, person):
-        raise boxes_act.Refused("on_the_box", "Do it there.")
+        raise boxes_act.Refused("on_the_box", CHIP_WAITS)
 
     monkeypatch.setitem(boxes_act.DOERS, "manage.app.update", refuse)
     monkeypatch.setitem(boxes_act.DOERS, "manage.app.stop", lambda t, p: (_ for _ in ()).throw(OSError("docker")))
     monkeypatch.delitem(boxes_act.DOERS, "manage.app.start")
     out = _act(two, "manage.app.update")
-    assert boxes_ask.job(B, out["job"])["error"] == "on_the_box"
+    said = boxes_ask.job(B, out["job"])
+    assert (said["error"], said["text"]) == ("on_the_box", CHIP_WAITS) and len(CHIP_WAITS) > 200  # to its end
     assert boxes_ask.job(B, _act(two, "manage.app.stop")["job"])["error"] == "failed"
     assert boxes_ask.job(B, _act(two, "manage.app.start")["job"])["text"]
 

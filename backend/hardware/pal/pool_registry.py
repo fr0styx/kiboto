@@ -168,7 +168,9 @@ def record(
     }
     if luks:
         row["luks"] = list(luks)
-    _save([r for r in load() if r["name"] != name] + [row])
+    # Only a missing list means a first pool. Never replace an unreadable list with just the new pool.
+    with locked_json(_file()):
+        _save([r for r in load(strict=True) if r["name"] != name] + [row])
     return row
 
 

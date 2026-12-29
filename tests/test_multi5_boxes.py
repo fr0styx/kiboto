@@ -237,6 +237,7 @@ def test_a_restart_that_does_not_start_is_logged_not_raised(monkeypatch):
 def test_kiboto_update_checks_then_applies_as_settings_does(two, real, told, monkeypatch, on_os):
     from starlette.exceptions import HTTPException
 
+    from backend import machine_key
     from backend.api import system
     from backend.errors import ApiError
     from backend.services import update_watch
@@ -276,13 +277,16 @@ def test_kiboto_update_checks_then_applies_as_settings_does(two, real, told, mon
         (ApiError(409, "Still running: a backup.", "busy_jobs"), "busy"),
         (ApiError(409, "From a copy.", "from_copy"), "failed"),
         (HTTPException(502, "Download failed"), "failed"),
+        (ApiError(503, machine_key.CHIP_WAITS, "data_key"), "failed"),
+        (HTTPException(502, "x" * 390), "failed"),
     ):
 
         async def refuse(req, principal, exc=exc):
             raise exc
 
         monkeypatch.setattr(system, "post_apply_system_update", refuse)
-        assert _refusal(real.update, "", ASKER).key == key
+        no = _refusal(real.update, "", ASKER)
+        assert (no.key, str(no)) == (key, exc.detail)  # the whole sentence
 
     async def asks(req, principal):
         return object()  # an answer that asks the person something here
