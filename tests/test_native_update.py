@@ -315,6 +315,7 @@ def test_data_that_cannot_be_put_back_is_said(machine, monkeypatch):
 def test_old_versions_go_but_never_the_current_or_the_previous(tmp_path):
     rels = [_release(tmp_path, f"v{i}") for i in range(6)]
     for i, r in enumerate(rels):
+        os.symlink(tmp_path / "venvs" / "k", os.path.join(r, "venv"))
         os.utime(r, (1000 + i, 1000 + i))
     nu.point_at(rels[0], str(tmp_path))  # an old one is still the previous version
     nu.point_at(rels[5], str(tmp_path))

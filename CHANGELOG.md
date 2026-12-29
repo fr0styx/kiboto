@@ -150,6 +150,10 @@ A new drive that gets the name of an old one has notifications of its own.
 
 On a phone held sideways, every choice for silencing an alert is in sight, and the buttons behind a swiped notification fit their words in every language.
 
+Kiboto OS: when the machine's security chip has locked itself after a few power cuts, an update or going back a version is refused at once with the reason, and Kiboto keeps running. Before, Kiboto stopped, could not copy its data and started again.
+
+Kiboto OS: a power cut while a new version is being unpacked, or while a failed one is being removed, no longer costs an older version you could go back to.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

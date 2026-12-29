@@ -641,14 +641,23 @@ def prepare(
         rel = _named_by_its_build(rel)
         prepare_code(rel, run)
     except release_floor.WrongPassword:  # said as it is: the page asks again
-        shutil.rmtree(rel, ignore_errors=True)
+        _drop_failed(rel)
         raise
     except (UpdateFailed, OSError, tarfile.TarError, docker_client.DockerError, native_bundle.Refused) as e:
-        shutil.rmtree(rel, ignore_errors=True)
+        _drop_failed(rel)
         if isinstance(e, Damaged) and bundle is None:
             _forget(image)
         raise UpdateFailed(str(e)) from e
     return rel
+
+
+def _drop_failed(rel: str) -> None:
+    """A version that could not be made ready goes where it stands: often the disk is full, and moving it
+    aside first (remove_whole) could then fail and leave it. Its venv link goes first, so what a power cut
+    leaves of it counts as no version (_unfinished)."""
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(rel, "venv"))
+    shutil.rmtree(rel, ignore_errors=True)
 
 
 def _whole(rel: str) -> None:
@@ -860,11 +869,16 @@ def _in_the_owners_name(data_dir: str, what: list[str]) -> str:
 
     st = os.stat(data_dir)
     if os.geteuid() != 0 or st.st_uid == 0:
-        if what[0] == "take":
-            keep = what[4] if len(what) > 4 else None
-            return data_snapshot.take_snapshot(what[1], label=what[2], extra=json.loads(what[3]), protect=keep)
-        data_snapshot.SIGN_INS_SAID.clear()
-        data_snapshot.restore_snapshot(what[1], what[2])
+        try:
+            if what[0] == "take":
+                keep = what[4] if len(what) > 4 else None
+                return data_snapshot.take_snapshot(what[1], label=what[2], extra=json.loads(what[3]), protect=keep)
+            data_snapshot.SIGN_INS_SAID.clear()
+            data_snapshot.restore_snapshot(what[1], what[2])
+        except OSError:
+            raise
+        except data_snapshot.failures() as e:
+            raise OSError(str(e)) from e
         return "".join(data_snapshot.SIGN_INS_MARK + why for why in data_snapshot.SIGN_INS_SAID[:1])
     _hand_back(data_dir)  # what root left there earlier is the owner's to replace
     code_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -1005,10 +1019,17 @@ def _set_previous(prefix: str, rel: str) -> None:
         os.remove(path)
 
 
+def _unfinished(rel: str) -> bool:
+    """A folder in releases/ that is no version: never switched to (UNFINISHED: its helper was killed
+    before the switch), or cut off (a power cut) while it was unpacked or while _drop_failed removed it.
+    The link to its Python environment is made after the unpacking and goes first."""
+    return os.path.exists(os.path.join(rel, UNFINISHED)) or not os.path.lexists(os.path.join(rel, "venv"))
+
+
 def releases_to_prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> list[str]:
     """The version folders prune() removes: older than the newest `keep`, never the current or the
-    previous one. A folder never switched to (UNFINISHED: its helper was killed before the switch) is
-    not one of them: it goes, and takes no place of a real earlier version."""
+    previous one. An _unfinished() folder is not one of them: it goes, and takes no place of a real
+    earlier version."""
     root = os.path.join(prefix, "releases")
     current = os.path.realpath(os.path.join(prefix, "current"))
     previous = _previous(prefix)
@@ -1017,7 +1038,7 @@ def releases_to_prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> list[s
         rels = sorted((os.path.join(root, n) for n in os.listdir(root)), key=os.path.getmtime, reverse=True)
     except OSError:
         return []
-    half = [r for r in rels if os.path.exists(os.path.join(r, UNFINISHED)) and os.path.realpath(r) not in kept]
+    half = [r for r in rels if _unfinished(r) and os.path.realpath(r) not in kept]
     finished = [r for r in rels if r not in half]
     return [*half, *(r for r in finished[keep:] if os.path.realpath(r) not in kept)]
 
@@ -1558,6 +1579,7 @@ def _start_back_here(
     code_dir = _code_for_going_back(snap, prefix)
     with _update_lock(prefix) as lock:
         _one_at_a_time(run)
+        data_key_first(data_dir)
         if kept_rel:
             # a version from before this was done has nothing prepared. The page waits for this answer:
             # what takes longer is prepared at that version's own start
@@ -1621,6 +1643,18 @@ def _one_at_a_time(run: Any) -> None:
     said = package_work.debian_at_work(run)
     if said:
         raise UpdateBusy(said)
+
+
+def data_key_first(data_dir: str) -> None:
+    """Before anything is downloaded or stopped: an update and going back both copy the data folder once
+    Kiboto is stopped, and without the data key that copy fails. UpdateFailed with that sentence alone."""
+    from backend import db_crypto
+    from backend.services import data_snapshot
+
+    try:
+        data_snapshot.ask_for_key(data_dir)
+    except db_crypto.DataKeyError as e:
+        raise UpdateFailed(str(e)) from None
 
 
 def _room_for_an_update(prefix: str = PREFIX, docker: str = "/var/lib/docker") -> None:
@@ -1693,8 +1727,9 @@ def _start_here(
     bundle: native_bundle.Published | None = None,
 ) -> str:
     run = run or _run
-    with _update_lock(prefix) as lock:  # UpdateBusy, before anything is made or recorded
+    with _update_lock(prefix) as lock:  # UpdateBusy or no data key: before anything is made or recorded
         _one_at_a_time(run)
+        data_key_first(data_dir)
         try:
             rel = _ready_and_handed(image, version, data_dir, port, prefix, run, unpack, older_ok, bundle)
         except UpdateFailed as e:

@@ -26,7 +26,7 @@ from typing import Any, Optional
 
 from backend import legacy_names
 from backend import settings as _settings
-from backend.fsutil import atomic_write_json, read_json, read_small_file
+from backend.fsutil import atomic_write_json, first_bytes, read_json, read_small_file
 
 logger = logging.getLogger("kiboto.data_snapshot")
 
@@ -60,6 +60,25 @@ def _copy_db(src: str, dst: str) -> None:
         shutil.copy2(src, dst)
         return
     db_crypto.copy(src, dst)
+
+
+def ask_for_key(data_dir: str) -> None:
+    """Raises DataKeyError, its sentence for a person, when a copy of this folder would fail for want of
+    the data key (_copy_db): asked before Kiboto is stopped for it. Root asks this too (the host door)."""
+    from backend import db_crypto
+
+    for name in filter(_wanted_file, db_crypto.ENCRYPTED_NAMES):
+        head = first_bytes(os.path.join(data_dir, name), len(db_crypto.SQLITE_HEADER))
+        if head is not None and head != db_crypto.SQLITE_HEADER:  # an empty one is opened with the key too
+            db_crypto.ask_for_key()
+
+
+def failures() -> tuple[type[BaseException], ...]:
+    """What taking or putting back a snapshot fails with, each with a sentence that says why: a data key
+    that can't be opened is a RuntimeError, a damaged database one of SQLite's own."""
+    from backend import db_crypto
+
+    return (OSError, ValueError, RuntimeError, *db_crypto.errors())
 
 
 def current_build() -> str:
@@ -389,7 +408,7 @@ def main(argv: list[str]) -> int:
             for why in SIGN_INS_SAID:
                 print(SIGN_INS_MARK + why)
             return 0
-    except (OSError, ValueError) as e:
+    except failures() as e:
         print(str(e), file=sys.stderr)
         return 1
     print(
