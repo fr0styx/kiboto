@@ -114,4 +114,7 @@ def test_root_makes_the_password_and_the_reset_sets_that_one(own_db, monkeypatch
 def test_the_console_command_hands_roots_password_over():
     script = (ROOT / "packaging" / "kiboto-cli.sh").read_text()
     assert "console_reset new-password" in script and "--password-stdin" in script
-    assert 'console_reset sync "$note" ${only:+"$only"} ${clear:+"$clear"}' in script and "admin_second_steps console-sync" not in script
+    assert (
+        'console_reset sync "$note" ${only:+"$only"} ${clear:+"$clear"}' in script
+        and "admin_second_steps console-sync" not in script
+    )

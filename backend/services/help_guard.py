@@ -105,9 +105,25 @@ def _roots(password: str) -> bool:
     return True
 
 
+def _roots_copy() -> dict[str, Any]:
+    """Root's own copy of the administrators as it is now. This unit sees that one file, and a save puts a new file in
+    its place: a menu that is open would keep the old one, and take a password that was changed since."""
+    try:
+        if os.stat(VERIFIERS).st_nlink:
+            return checks.noted(VERIFIERS)
+    except OSError:
+        pass  # it was made after the menu was opened, or there is none
+    try:
+        code, out, _ = _outside(["/bin/cat", VERIFIERS], b"", 20)
+        found = json.loads(out) if code == 0 else {}
+    except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
 def administrators() -> list[tuple[Who, str]]:
     """Root's own copy of them, by name, with the check of each one's password."""
-    admins = checks.noted(VERIFIERS).get("admins")
+    admins = _roots_copy().get("admins")
     found = [
         (Who(str(k), str(v.get("username") or "an administrator")), str(v.get("hash") or ""))
         for k, v in (admins.items() if isinstance(admins, dict) else ())

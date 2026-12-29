@@ -725,3 +725,29 @@ def test_the_log_has_an_end_when_no_answer_comes(half, stops):
     one.gives = stops
     assert one.reset_() == {"why": "unknown"}
     assert [line[2].split(":")[0] for line in one.wrote[-2:]] == ["begun", "no answer"]
+
+
+def test_a_password_changed_since_the_menu_was_opened_no_longer_counts(places, monkeypatch):  # noqa: F811
+    """The unit sees that one file as it was when the menu was opened; a save puts another in its place."""
+    file, asked = places / "verifiers.json", []
+    copies = [{"admins": {"u1": {"username": "alex", "hash": hash_password(p)}}} for p in (WRONG, RIGHT)]
+    file.write_text(json.dumps(copies[0]))
+    assert guard.whose(WRONG) == guard.Who("u1", "alex")
+    monkeypatch.setattr(guard, "_outside", lambda cmd, *_a: asked.append(cmd) or (0, json.dumps(copies[1]), ""))
+    old, real = os.open(file, os.O_RDONLY), os.stat
+    file.unlink()
+    file.write_text(json.dumps(copies[0]))  # what the unit goes on seeing
+    monkeypatch.setattr(guard.os, "stat", lambda path, **k: real(old if path == str(file) else path, **k))
+    assert guard.whose(RIGHT) == guard.Who("u1", "alex") and guard.whose(WRONG) is None
+    assert asked[0] == ["/bin/cat", str(file)]
+    for answer in ((1, "", ""), (0, "x", ""), (0, "[]", "")):  # then nobody's but root's counts
+        monkeypatch.setattr(guard, "_outside", lambda *_a, answer=answer: answer)
+        assert guard.administrators() == []
+    monkeypatch.undo()
+    os.close(old)
+
+
+def test_the_unit_sees_that_one_file():
+    """What the test above is about: were it the folder, a new file would be seen."""
+    with open("packaging/autovt@tty6.service", encoding="utf-8") as f:
+        assert " -/etc/kiboto/admin-verifiers.json " in f.read()

@@ -40,6 +40,7 @@ def places(tmp_path, monkeypatch):
     program.chmod(0o755)
     (tmp_path / "expiry").write_text("0")
     monkeypatch.setattr(guard, "CHKPWD", str(program))
+    monkeypatch.setattr(guard, "_outside", lambda *_a: (1, "", ""))  # no systemd is asked by a test
     return tmp_path
 
 
