@@ -201,6 +201,7 @@ export const PARTS = {
   bootenv: ['src/components/management/boot-copies.js'],
   svclog: ['src/components/management/services-page.js', 'src/components/management/services-log.js'],
   sysdisk: ['src/components/management/system-disk.js'],
+  diskops: ['src/components/management/system-disk-actions.js'],
   kibset: ['src/components/kib-settings.js'],
   desksync: ['src/components/desktop-sync.js'],
   mediapool: ['src/components/media-pools.js'],

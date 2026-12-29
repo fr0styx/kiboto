@@ -2401,3 +2401,14 @@ body.theme-oled:not(.theme-light) .mgmt-phone-subpill.active {
   border-color: var(--brand);
   color: var(--kb-text-strong);
 }
+
+/* Settings > System disk. Keep model names and translated actions within the column. */
+.sdk-maintain { gap: 12px; overflow-wrap: anywhere; }
+.sdk-maintain .sdk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sdk-maintain .sdk-rows > li { flex-wrap: wrap; gap: 8px; padding-inline: 0; }
+.sdk-maintain button { min-height: 44px; height: auto; max-width: 100%; white-space: normal; }
+.sdk-maintain .sth-card-title:not(:first-child) { padding-top: 12px; border-top: 1px solid var(--kb-line-10); }
+.sdk-maintain input[type="password"] { display: block; width: 100%; margin-top: 6px; }
+.sdk-maintain .sdk-consent { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.sdk-maintain .sdk-consent input { flex: none; margin: 0; }
+.sdk-maintain [data-tone="warn"] { color: var(--kb-text-warn); }

@@ -11,6 +11,8 @@ import { serverSaid } from '../../server-text.js';
 import { showConfirmToast, showToast } from '../../toast.js';
 import { stateBlock } from '../state-block.js';
 
+import { mountDiskActions } from './system-disk-actions.js';
+
 await loadTexts('sysdisk');
 
 const DAY = 86400;
@@ -443,6 +445,10 @@ export async function renderSystemDisk(mount = document.getElementById('system-d
       itself.disabled = false;
       itself.focus();
     });
+    const slot = document.createElement('section');
+    slot.className = 'sth-box sdk-head sdk-maintain';
+    page.querySelector('.sth-col:last-child')?.append(slot);
+    mountDiskActions(slot);
     mount.replaceChildren(page);
     mount.hidden = false;
   };
