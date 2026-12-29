@@ -392,7 +392,7 @@ def worked(f: Facts, now: float) -> Page:
 def way_back(f: Facts) -> list[Page]:
     if not f.back:
         return []
-    after = "Settings go back to that day; files, people and passwords stay as they are."
+    after = "Saved settings go back. New settings may stay. Files, people and passwords stay."
     return [card("If that does not help: the version before", f"Press Esc, then 5 in the menu. {after}")]
 
 
@@ -904,8 +904,8 @@ def too_late() -> Page:
 # --- back to the version before -------------------------------------------------------------------
 def ask_version(f: Facts) -> Page:
     """What goes comes first: that cannot be undone from here, nor in Kiboto."""
-    lost = "Settings, shared folders, virtual machines’ settings, calendar, contacts, photo albums and chats with Kib are as they were that day."
-    blocks = [row("warn", f"What was added since {f.before_day} is gone", lost)]
+    lost = "Settings, shared folders, virtual machines’ settings, calendar, contacts, photo albums and chats with Kib go back where saved. New settings may stay."
+    blocks = [row("warn", f"Changes since {f.before_day} can be lost", lost)]
     if f.old or f.sealed:  # one warning: of a third one a small screen shows the name alone (draw._tight)
         faults = "may have security faults that were fixed since"
         locked = "can’t open encrypted folders until the next update"

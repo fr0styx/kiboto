@@ -386,11 +386,12 @@ def test_the_line_is_there_only_with_a_version_to_go_back_to(back):
 def test_what_is_lost_comes_first(back):
     back.press(b"5")
     first = back.shown[-1]["blocks"][0]
-    assert first["kind"] == "warn" and first["name"] == "What was added since 14 December is gone"
+    assert first["kind"] == "warn" and first["name"] == "Changes since 14 December can be lost"
     for what in (
         "Settings",
         "shared folders",
         "virtual machines’ settings",
+        "New settings may stay.",
         "calendar",
         "contacts",
         "photo albums",
@@ -688,7 +689,7 @@ def test_one_warning_of_an_old_version(back, on, words):
     back.kept |= dict.fromkeys(on, True)
     back.press(b"5")
     warned = [(b["name"], b["words"]) for b in back.shown[-1]["blocks"] if b.get("kind") == "warn"]
-    assert warned[0][0] == "What was added since 14 December is gone"
+    assert warned[0][0] == "Changes since 14 December can be lost"
     assert warned[1:] == ([("Kiboto 2.1.6 is an old version", words)] if words else [])
 
 

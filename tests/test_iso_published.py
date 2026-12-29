@@ -100,6 +100,11 @@ def test_the_image_starts_as_from_its_menu_with_the_answers_beside_it(published)
     assert "early_command string sh /a hooks || true; sh /b & c; look\n" in added
     assert (start / "kind").read_text() == "usual\n" and (start / "vmlinuz").read_text() == "kernel"
     assert IMAGE in (start / "packaging/install.sh").read_text()
+    # what the check reads to know what this image's installer does; an old image may be without it
+    assert not (start / "packaging/image/boot-files.sh").exists()
+    (tmp_path / "image/kiboto/boot-files.sh").write_text("boot_disk() {\n")
+    assert _start(tmp_path, env).returncode == 0
+    assert (start / "packaging/image/boot-files.sh").read_text() == "boot_disk() {\n"
 
 
 def test_the_encrypted_entry_and_the_image_based_kind_are_told_apart(published):
