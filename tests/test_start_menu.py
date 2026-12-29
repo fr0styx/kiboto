@@ -257,6 +257,21 @@ def test_each_copys_picture_is_its_own_and_earlier_ones_go(tmp_path):
     assert not (folder / f"{mine}.png").exists() and (folder / "kiboto-copy.png").exists()
 
 
+def test_both_lines_use_the_same_layout_even_when_raqm_is_available(monkeypatch):
+    from PIL import ImageFont
+
+    layout = []
+    real = ImageFont.truetype
+
+    def capture(*args, **kwargs):
+        layout.append(kwargs.get("layout_engine"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(ImageFont, "truetype", capture)
+    bp.draw(*bp.WORDS["kiboto-more"], FONT)
+    assert layout == [ImageFont.Layout.BASIC, ImageFont.Layout.BASIC]
+
+
 def test_every_word_fits_its_picture():
     """The longest day and version, and the pictures the release ships are drawn from today's words."""
     said = bp.copy_words(1790000000.0 + 0, "12.34.56")

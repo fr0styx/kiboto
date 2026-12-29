@@ -78,7 +78,9 @@ def draw(title: str, second: str, font_file: str) -> Image.Image:
     picture = Image.new("RGBA", SIZE, (0, 0, 0, 0))
 
     def words(y: int, text: str, px: int, colour: str, weight: int) -> None:
-        font = ImageFont.truetype(font_file, px)
+        # These fixed English GRUB labels were shipped with Pillow's basic
+        # layout. An optional libraqm on the build host must not change them.
+        font = ImageFont.truetype(font_file, px, layout_engine=ImageFont.Layout.BASIC)
         font.set_variation_by_axes([weight])
         mask = Image.new("L", SIZE, 0)  # each colour through its own mask: clean edges on any ground
         ImageDraw.Draw(mask).text((24, y), text, 255, font, "ls")
