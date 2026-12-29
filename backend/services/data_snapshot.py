@@ -391,11 +391,16 @@ def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
         if name in ("", ".", "..", "lxc") or "/" in name:
             raise ValueError(f"the snapshot lists {item!r}, which is not a file of the data folder")
     earlier = manifest.get("kind") != "revert"
-    kept = signin_carry.kept_files(data_dir) | records_carry.kept_files(data_dir) if earlier else set()
     machines = records_carry.machines(snapshot_dir, data_dir) if earlier and records_carry.VMS in files else None
     accounts_in = earlier and signin_carry.USERS_DB in files and _sign_ins_first(snapshot_dir, data_dir)
+    kept: set[str] = set()
+    shared: dict[str, Any] = {}
     if earlier:
         records_carry.back_on_the_lists(snapshot_dir, data_dir)
+        shared = {
+            os.path.join(data_dir, k): v for k, v in records_carry.shared(snapshot_dir, data_dir, manifest).items()
+        }
+        kept = signin_carry.kept_files(data_dir) | records_carry.kept_files(data_dir) | set(shared)
     restored = []
     for item in files:
         if item == signin_carry.USERS_DB and accounts_in:
@@ -416,8 +421,8 @@ def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
                 atomic_write_json(tmp, machines)
             _put_file(tmp, dst)
         restored.append(item)
-    if earlier:
-        records_carry.share_the_encrypted_ones(data_dir, manifest)
+    for path, rows in shared.items():
+        atomic_write_json(path, rows, indent=2)
     logger.warning("[Snapshot] Restored %s item(s) from %s", len(restored), snapshot_dir)
     return restored
 
