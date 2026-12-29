@@ -23145,7 +23145,7 @@ export default {
   "calx.layer_papers": "Vencimientos de documentos",
   "calx.layer_tasks": "Tareas pendientes",
   "calx.sub_birthdays": "Desde Contactos",
-  "calx.sub_papers": "Desde Documentos",
+  "calx.sub_papers": "Desde Papeles",
   "calx.sub_tasks": "Fechas límite",
   "calx.bday_age": "{name} ({age})",
   "calx.show_all_layers": "Mostrar todas las capas",

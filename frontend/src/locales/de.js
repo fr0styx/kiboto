@@ -23145,7 +23145,7 @@ export default {
   "calx.layer_papers": "Dokument-Fristen",
   "calx.layer_tasks": "Fällige Aufgaben",
   "calx.sub_birthdays": "Aus Kontakte",
-  "calx.sub_papers": "Aus Dokumente",
+  "calx.sub_papers": "Aus Unterlagen",
   "calx.sub_tasks": "Aufgaben-Fristen",
   "calx.bday_age": "{name} ({age})",
   "calx.show_all_layers": "Alle Ebenen anzeigen",

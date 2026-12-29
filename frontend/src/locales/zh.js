@@ -23145,7 +23145,7 @@ export default {
   "calx.layer_papers": "文档到期",
   "calx.layer_tasks": "到期任务",
   "calx.sub_birthdays": "来自通讯录",
-  "calx.sub_papers": "来自文档",
+  "calx.sub_papers": "来自家庭文档",
   "calx.sub_tasks": "任务截止日期",
   "calx.bday_age": "{name}（{age}岁）",
   "calx.show_all_layers": "显示所有图层",

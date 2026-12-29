@@ -273,8 +273,8 @@ span.calx-chip { cursor: default; }
 .calx-dft { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .calx-dft .calx-hint { flex: 1 1 120px; min-width: 0; }
 .calx-menu { position: absolute; top: var(--top); left: var(--left); display: flex; flex-direction: column; min-width: 180px; padding: 4px; border: 1px solid var(--kb-line-14); border-radius: var(--kb-radius, 10px); background: var(--kb-menu-surface, var(--bg)); box-shadow: 0 12px 32px var(--kb-shade-40); }
-.calx-menu button { min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--kb-radius-sm, 8px); background: none; color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; }
-.calx-menu button:hover, .calx-menu button:focus-visible { background: var(--kb-glaze-6); }
+.calx-menu .calx-mi { min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--kb-radius-sm, 8px); background: none; color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; }
+.calx-menu .calx-mi:hover, .calx-menu .calx-mi:focus-visible { background: var(--kb-glaze-6); }
 
 /* Settings */
 .calx-shead { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--kb-line-8); }

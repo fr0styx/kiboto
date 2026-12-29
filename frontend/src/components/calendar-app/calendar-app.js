@@ -516,7 +516,7 @@ function layerMenuHtml() {
     : '';
   const renamePart = canRenameLayer(cal)
     ? m.renaming
-      ? html`<form class="calx-lrename" data-calx-lrename data-layer-id="${cal.id}"><input class="calx-in" name="name" maxlength="64" required value="${calName(cal)}" aria-label="${t('calx.cal_name', 'Name')}" /><div class="calx-formrow"><button type="button" class="calx-btn is-sm" data-calx="close-layer">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-sm is-primary">${t('calx.save', 'Save')}</button></div></form>`
+      ? html`<form class="calx-lrename" data-calx-lrename data-layer-id="${cal.id}"><input class="calx-in" name="name" maxlength="${cal.kind === 'feed' ? 128 : 64}" required value="${calName(cal)}" aria-label="${t('calx.cal_name', 'Name')}" /><div class="calx-formrow"><button type="button" class="calx-btn is-sm" data-calx="close-layer">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-sm is-primary">${t('calx.save', 'Save')}</button></div></form>`
       : html`<button type="button" class="calx-mi" role="menuitem" data-calx="lrename-open">${t('calx.rename', 'Rename')}</button>`
     : '';
   const delPart = canDeleteLayer(cal)

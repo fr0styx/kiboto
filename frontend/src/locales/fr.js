@@ -23145,7 +23145,7 @@ export default {
   "calx.layer_papers": "Échéances de documents",
   "calx.layer_tasks": "Tâches à échéance",
   "calx.sub_birthdays": "Depuis Contacts",
-  "calx.sub_papers": "Depuis Documents",
+  "calx.sub_papers": "Depuis Papiers",
   "calx.sub_tasks": "Échéances des tâches",
   "calx.bday_age": "{name} ({age})",
   "calx.show_all_layers": "Tout afficher",
