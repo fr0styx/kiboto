@@ -154,6 +154,8 @@ Security hardening from code review: when machines, installer images or an app m
 
 Security hardening from code review: the root service no longer sets up the folder and settings of the file server, it only reads the list of shared folders, and knows a new one at once.
 
+**Installing Kiboto OS on a machine that starts by BIOS:** the boot loader now goes to the disk Kiboto is installed on. Before, it went to the machine's first disk, which could be one of a pool's.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

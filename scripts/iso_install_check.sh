@@ -9,6 +9,8 @@
 # run). Debian's installer then runs with no questions; the machine starts from its new disk, installs
 # Kiboto at its first start as a real one does, and is looked at. The installer's screen goes to the
 # serial console here (console=ttyS0), so a failure shows what it said.
+# During the install the machine has a second disk, which comes first (sda, the system's is vda) and
+# holds a storage pool: it must be the same afterwards, byte for byte.
 #
 # Needs Docker, /dev/kvm, ssh, ssh-keygen and openssl; xorriso, gpg and curl too, or Docker builds the image
 # in a Debian container. Nothing outside the work folder is touched.
@@ -441,7 +443,26 @@ fi
 stage "Debian's installer, with no questions"
 T1=$(date +%s)
 docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" create -q -f qcow2 /vm/disk.qcow2 24G
-vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d $START -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
+# Another disk of the machine, which its firmware and Linux name before the system disk, as a server's
+# pool disks often are: a btrfs pool in the one part of an MBR table that begins at 1 MiB. Before that part
+# there is room for a boot loader, so one that goes to the machine's first disk would be written there.
+cat > "$WORK/pool.py" <<'POOL'
+import shutil, struct
+MIB = 1 << 20
+with open("/vm/pool.raw", "wb") as disk, open("/vm/pool-part.raw", "rb") as part:
+    disk.write(bytes(446) + struct.pack("<B3sB3sII", 0, b"\xfe\xff\xff", 0x83, b"\xfe\xff\xff", 2048, 255 * 2048))
+    disk.write(bytes(48) + b"\x55\xaa" + bytes(MIB - 512))
+    shutil.copyfileobj(part, disk, MIB)
+POOL
+docker run --rm -v "$WORK":/vm --entrypoint sh "$IMAGE" -ec '
+  rm -f /vm/pool*.raw; truncate -s 255M /vm/pool-part.raw; mkfs.btrfs -q -L pool /vm/pool-part.raw
+  python3 /vm/pool.py; rm /vm/pool-part.raw; cp /vm/pool.raw /vm/pool-before.raw' >/dev/null \
+  || { say "FAILED: the machine's other disk, with a pool on it, could not be made"; exit 1; }
+# (a release from before Kiboto named the boot loader's disk would write there: it is checked without)
+if grep -qs '^boot_disk() {' "$SRC/packaging/image/boot-files.sh"; then
+  POOL_DISK="-drive file=/vm/pool.raw,if=none,id=pool,format=raw -device ide-hd,drive=pool,bus=ide.0,serial=KBPOOL1"
+else POOL_DISK=""; fi
+vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d $START $POOL_DISK -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
 i=0
 while docker inspect "$NAME" --format '{{.State.Running}}' 2>/dev/null | grep -q true; do
   i=$((i + 1))
@@ -456,6 +477,20 @@ grep -q "Installation complete\|Requesting system reboot\|reboot: Restarting sys
   || { say "FAILED: the installer stopped before it finished. Its screen said last:"; installer_log; exit 1; }
 say "  installed in $(( $(date +%s) - T0 )) s"
 took "**Debian's installer, to its restart**" "$(since "$T1")"
+# the other disk: the installer saw it, and it is as it was. Where the boot loader went is in its log
+[ -z "$POOL_DISK" ] || grep -q "\[sda\]" "$WORK/syslog.log" \
+  || { say "FAILED: the installer did not see the machine's other disk (sda): nothing is proven about it"; exit 1; }
+say "  the boot loader went to: $(sed -n "s/.*grub-installer: info: Installing grub on '\([^']*\)'.*/\1/p" "$WORK/syslog.log" | tail -1)"
+same() { cmp -s "$@" "$WORK/pool-before.raw" "$WORK/pool.raw"; }
+if [ -z "$POOL_DISK" ]; then say "  this release's installer was checked without another disk in the machine"
+elif same; then say "  ok      the other disk, which holds a pool, is as it was, byte for byte"
+else
+  if same -n 1048576; then where="after its first MiB"; else where="in its first MiB, where a boot loader goes"; fi
+  say "FAILED: the installer changed the machine's other disk, which holds a pool ($where)"
+  grep "grub-installer: info: \(Installing\|Running\)" "$WORK/syslog.log" | tail -5
+  exit 1
+fi
+rm -f "$WORK/pool.raw" "$WORK/pool-before.raw"
 
 # without the network from here on (KB_ISO_OFFLINE): the container has none, so nothing the machine
 # sends gets beyond QEMU's own router and name server; SSH comes in through the relay
