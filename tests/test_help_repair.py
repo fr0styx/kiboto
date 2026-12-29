@@ -7,6 +7,7 @@ import json
 import os
 import pty
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -160,6 +161,27 @@ class Systemd:
         f = facts()
         checks.look_at_kiboto(f, self.run)
         return f
+
+
+@pytest.fixture(autouse=True)
+def _no_process_left_behind(monkeypatch):
+    """The menu leaves a process that hangs behind and clears it away at its next question. Here there is
+    none, and another test looks for processes nobody waited for."""
+    made, fork = [], os.fork
+
+    def noted():
+        pid = fork()
+        if pid:
+            made.append(pid)
+        return pid
+
+    monkeypatch.setattr(os, "fork", noted)
+    yield
+    for pid in made:
+        with contextlib.suppress(ChildProcessError):  # waited for already
+            if os.waitpid(pid, os.WNOHANG)[0] == 0:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
 
 
 @pytest.fixture
