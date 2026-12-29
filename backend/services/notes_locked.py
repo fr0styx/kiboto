@@ -343,11 +343,9 @@ def lock(who: Who, session: str, notebook_id: str, passphrase: str) -> dict[str,
                 a_rows = conn.execute("SELECT * FROM note_assets WHERE note_id = ?", (nid,)).fetchall()
                 for ar in a_rows:
                     aid = str(ar["id"])
-                    plain_path = ns.asset_file_path(aid, locked=False)
                     try:
-                        with open(plain_path, "rb") as fh:
-                            raw_webp = fh.read()
-                    except FileNotFoundError:
+                        raw_webp = ns.read_asset_bytes(aid, locked=False)
+                    except Refused:
                         conn.execute("DELETE FROM note_assets WHERE id = ?", (aid,))
                         continue
                     sealed_blob = _seal_asset(
@@ -453,11 +451,9 @@ def remove_lock(who: Who, session: str, notebook_id: str, passphrase: str) -> di
             for ar in asset_rows:
                 aid = str(ar["id"])
                 nid = str(ar["note_id"])
-                enc_path = ns.asset_file_path(aid, locked=True)
                 try:
-                    with open(enc_path, "rb") as fh:
-                        enc_blob = fh.read()
-                except FileNotFoundError:
+                    enc_blob = ns.read_asset_bytes(aid, locked=True)
+                except Refused:
                     conn.execute("DELETE FROM locked_note_assets WHERE id = ?", (aid,))
                     continue
                 webp_bytes, meta = _unseal_asset(key, notebook_id, nid, aid, enc_blob)
@@ -465,14 +461,15 @@ def remove_lock(who: Who, session: str, notebook_id: str, passphrase: str) -> di
                 written_plain_ids.append(aid)
                 conn.execute(
                     """INSERT INTO note_assets (
-                        id, note_id, notebook_id, scope, owner_id, filename, mime_type,
+                        id, note_id, notebook_id, scope, owner_id, uploaded_by, filename, mime_type,
                         size_bytes, width, height, sha256, created_at
-                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         aid,
                         nid,
                         notebook_id,
                         scope,
+                        owner,
                         owner,
                         str(meta.get("filename") or "image.webp"),
                         str(meta.get("mime_type") or "image/webp"),
@@ -711,11 +708,9 @@ def export_zip(who: Who, session: str, notebook_id: str) -> tuple[bytes, str]:
         for ar in asset_rows:
             aid = str(ar["id"])
             nid = str(ar["note_id"])
-            enc_path = ns.asset_file_path(aid, locked=True)
             try:
-                with open(enc_path, "rb") as fh:
-                    enc_blob = fh.read()
-            except FileNotFoundError:
+                enc_blob = ns.read_asset_bytes(aid, locked=True)
+            except Refused:
                 continue
             webp_bytes, _meta = _unseal_asset(key, notebook_id, nid, aid, enc_blob)
             zf.writestr(f"assets/{aid}.webp", webp_bytes)
@@ -839,12 +834,7 @@ def get_image(who: Who, session: str, notebook_id: str, asset_id: str) -> tuple[
     if not row:
         raise Refused(404, "asset_not_found", "Image not found.")
     note_id = str(row["note_id"])
-    path = ns.asset_file_path(aid, locked=True)
-    try:
-        with open(path, "rb") as fh:
-            enc_blob = fh.read()
-    except FileNotFoundError:
-        raise Refused(404, "asset_not_found", "Image not found.") from None
+    enc_blob = ns.read_asset_bytes(aid, locked=True)
     webp_bytes, meta = _unseal_asset(key, notebook_id, note_id, aid, enc_blob)
     return webp_bytes, {
         **meta,

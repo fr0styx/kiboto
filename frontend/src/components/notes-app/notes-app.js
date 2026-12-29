@@ -1178,7 +1178,7 @@ function currentSectionLabel() {
 function syncDraftFromNote(note) {
   const prevId = _draft?.id || '';
   const nextId = note?.id || '';
-  const switched = prevId !== nextId;
+  const switched = prevId !== nextId || Boolean(_draft?.locked) !== Boolean(note?.locked);
   _wikiAc = null;
   if (switched) {
     revokeLockedImageUrls();
@@ -2039,7 +2039,7 @@ function renderLightbox() {
   }
   slot.innerHTML = html`<div id="nt-lightbox" class="nt-lightbox" role="dialog" aria-modal="true" aria-label="${t('nt.image_preview', 'Image preview')}">
     <div class="nt-lightbox-card">
-      <img class="nt-lightbox-img" src="${_lightbox.src}" alt="${_lightbox.alt}" />
+      <img class="nt-lightbox-img" src="${_lightbox.src}" alt="${_lightbox.alt}" decoding="async" referrerpolicy="no-referrer" />
       <div class="nt-lightbox-bar">
         <span>${_lightbox.alt}</span>
         <button type="button" class="nt-lightbox-close" data-nt-act="close-lightbox" aria-label="${t('nt.close', 'Close')}">

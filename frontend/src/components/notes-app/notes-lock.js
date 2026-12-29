@@ -461,10 +461,12 @@ export async function handleSubmit(formEl, ctx) {
     if (form.mode === 'lock') {
       const res = await api.post(`${base(nbId)}/lock`, { passphrase });
       remember(nbId, res?.open_until, () => void lockNow(nbId, ctx));
+      ctx.onRelock?.(nbId);
       ctx.toast(t('ntl.locked_toast', 'Notebook locked'), 'success');
     } else {
       await api.post(`${base(nbId)}/remove`, { passphrase });
       remember(nbId, 0, null);
+      ctx.onRelock?.(nbId);
       ctx.toast(t('ntl.removed_toast', 'Lock removed'), 'success');
     }
     form = null;

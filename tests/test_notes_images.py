@@ -587,3 +587,65 @@ async def test_locked_notebook_encryption_migration_export_and_cascade(isolated:
     assert enc_path.is_file() and a2_enc_path.is_file()
     await api.delete_notebook(nb["id"], principal=alice)
     assert not enc_path.exists() and not a2_enc_path.exists()
+
+
+@pytest.mark.asyncio
+async def test_household_quota_symlink_safety_and_restore_notebook_sync(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alice = _person("u-alice")
+
+    # 1. Household uploads (where owner_id == "") count toward uploader's MAX_ASSETS_PER_USER
+    monkeypatch.setattr(ns, "MAX_ASSETS_PER_USER", 2)
+    h_note = (await api.create_note(api.NoteCreate(scope="household", title="Shared", body=""), principal=alice))[
+        "note"
+    ]
+    a1 = (
+        await api.upload_note_image(
+            h_note["id"], _multipart_request([("file", _make_png(), "h1.png", "image/png")]), principal=alice
+        )
+    )["asset"]
+    a2 = (
+        await api.upload_note_image(
+            h_note["id"], _multipart_request([("file", _make_png(), "h2.png", "image/png")]), principal=alice
+        )
+    )["asset"]
+    assert a1["id"] != a2["id"]
+    with pytest.raises(ApiError) as exc_hh_quota:
+        await api.upload_note_image(
+            h_note["id"], _multipart_request([("file", _make_png(), "h3.png", "image/png")]), principal=alice
+        )
+    assert exc_hh_quota.value.status_code == 507
+    monkeypatch.setattr(ns, "MAX_ASSETS_PER_USER", 500)
+
+    # 2. Symlink replacement of an asset file is refused with 404 (no_link_below + O_NOFOLLOW)
+    outside = isolated / "secret.txt"
+    outside.write_text("do-not-read", encoding="utf-8")
+    a1_path = isolated / "notes_assets" / f"{a1['id']}.webp"
+    a1_path.unlink()
+    a1_path.symlink_to(outside)
+    with pytest.raises(HTTPException) as exc_sym:
+        await api.get_note_image(a1["id"], _get_request(), principal=alice)
+    assert exc_sym.value.status_code == 404
+    a1_path.unlink()
+
+    # 3. restore_deleted into a fallback notebook syncs note_assets.notebook_id
+    await api.get_notes_overview(principal=alice)
+    extra_nb = (await api.create_notebook(api.NotebookCreate(scope="personal", name="TempNB"), principal=alice))[
+        "notebook"
+    ]
+    p_note = (
+        await api.create_note(api.NoteCreate(notebook_id=extra_nb["id"], title="Movable", body=""), principal=alice)
+    )["note"]
+    p_asset = (
+        await api.upload_note_image(
+            p_note["id"], _multipart_request([("file", _make_png(), "m.png", "image/png")]), principal=alice
+        )
+    )["asset"]
+    await api.delete_notebook(extra_nb["id"], principal=alice)
+    restored = (await api.restore_deleted_note(p_note["id"], principal=alice))["note"]
+    assert restored["notebook_id"] != extra_nb["id"]
+    assert restored["asset_count"] == 1
+    with sqlite3.connect(ns.DB_PATH) as conn:
+        row = conn.execute("SELECT notebook_id FROM note_assets WHERE id = ?", (p_asset["id"],)).fetchone()
+        assert row is not None and row[0] == restored["notebook_id"]

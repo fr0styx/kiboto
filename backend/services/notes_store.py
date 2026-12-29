@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import difflib
+import errno
 import hashlib
 import io
 import json
@@ -26,6 +27,8 @@ import os
 import re
 import secrets
 import sqlite3
+import stat
+import struct
 import tempfile
 import threading
 import time
@@ -203,6 +206,7 @@ SCHEMA = (
         notebook_id TEXT NOT NULL,
         scope TEXT NOT NULL,
         owner_id TEXT NOT NULL,
+        uploaded_by TEXT NOT NULL DEFAULT '',
         filename TEXT NOT NULL DEFAULT '',
         mime_type TEXT NOT NULL DEFAULT 'image/webp',
         size_bytes INTEGER NOT NULL DEFAULT 0,
@@ -214,6 +218,7 @@ SCHEMA = (
     "CREATE INDEX IF NOT EXISTS idx_note_assets_note ON note_assets (note_id, created_at ASC)",
     "CREATE INDEX IF NOT EXISTS idx_note_assets_notebook ON note_assets (notebook_id)",
     "CREATE INDEX IF NOT EXISTS idx_note_assets_owner ON note_assets (owner_id)",
+    "CREATE INDEX IF NOT EXISTS idx_note_assets_uploaded_by ON note_assets (uploaded_by)",
     """CREATE TABLE IF NOT EXISTS locked_note_assets (
         id TEXT PRIMARY KEY,
         notebook_id TEXT NOT NULL,
@@ -262,6 +267,10 @@ def _ensure_schema(path: str) -> None:
         try:
             for stmt in SCHEMA:
                 conn.execute(stmt)
+            asset_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(note_assets)").fetchall()}
+            if asset_cols and "uploaded_by" not in asset_cols:
+                conn.execute("ALTER TABLE note_assets ADD COLUMN uploaded_by TEXT NOT NULL DEFAULT ''")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_note_assets_uploaded_by ON note_assets (uploaded_by)")
             conn.commit()
             if fresh:
                 try:
@@ -2097,10 +2106,12 @@ def restore_deleted(who: Who, note_id: str, principal: Any = None) -> dict[str, 
                WHERE id = ?""",
             (target_nb_id, target_nb_name, now, who.uid, note_id),
         )
+        conn.execute("UPDATE note_assets SET notebook_id = ? WHERE note_id = ?", (target_nb_id, note_id))
         _sync_fts(conn, note_id, str(row["title"] or ""), str(row["body"] or ""), [str(t) for t in tags], True)
         _sync_links(conn, note_id, str(row["body"] or ""), True)
         restored = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-        note_out = _note_dict(restored, who, target_nb_name)
+        ac_row = conn.execute("SELECT COUNT(*) AS cnt FROM note_assets WHERE note_id = ?", (note_id,)).fetchone()
+        note_out = _note_dict(restored, who, target_nb_name, asset_count=int(ac_row["cnt"] if ac_row else 0))
 
     if nb_dict:
         mirrored = _mirror_note_if_enabled(nb_dict, note_out, "", principal)
@@ -2956,19 +2967,52 @@ def asset_file_path(asset_id: str, *, locked: bool = False) -> str:
     aid = validate_asset_id(asset_id)
     base = locked_assets_dir() if locked else assets_dir()
     name = f"{aid}.enc" if locked else f"{aid}.webp"
+    if os.path.islink(base):
+        raise Refused(404, "asset_not_found", "Image not found.")
     try:
         candidate = child_path(base, name)
     except ValueError:
         raise Refused(404, "asset_not_found", "Image not found.") from None
+    if not no_link_below(base, candidate):
+        raise Refused(404, "asset_not_found", "Image not found.")
     resolved = resolve_within(candidate, base)
     if not resolved:
         raise Refused(404, "asset_not_found", "Image not found.")
     return resolved
 
 
+def read_asset_bytes(asset_id: str, *, locked: bool = False) -> bytes:
+    """Reads an asset file safely via O_NOFOLLOW + S_ISREG, refusing symlinks or non-regular files."""
+    path = asset_file_path(asset_id, locked=locked)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        raise Refused(404, "asset_not_found", "Image not found.") from None
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOENT, errno.ENOTDIR):
+            raise Refused(404, "asset_not_found", "Image not found.") from None
+        raise
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise Refused(404, "asset_not_found", "Image not found.")
+        with os.fdopen(fd, "rb") as fh:
+            fd = -1
+            return fh.read()
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
 def atomic_write_bytes(path: str, data: bytes) -> None:
     folder = _ensure_private_dir(os.path.dirname(path))
-    target = resolve_within(child_path(folder, os.path.basename(path)), folder)
+    if os.path.islink(folder):
+        raise Refused(400, "invalid_asset_path", "Invalid image storage path.")
+    candidate = child_path(folder, os.path.basename(path))
+    if not no_link_below(folder, candidate):
+        raise Refused(400, "invalid_asset_path", "Invalid image storage path.")
+    target = resolve_within(candidate, folder)
     if not target:
         raise Refused(400, "invalid_asset_path", "Invalid image storage path.")
     fd, tmp_path = tempfile.mkstemp(prefix=".asset-", suffix=".tmp", dir=folder)
@@ -2993,6 +3037,8 @@ def unlink_asset_file(asset_id: str, *, locked: bool = False) -> None:
     try:
         path = asset_file_path(asset_id, locked=locked)
     except Refused:
+        return
+    if os.path.islink(path):
         return
     try:
         os.unlink(path)
@@ -3102,7 +3148,7 @@ def sanitize_note_image(
         raise
     except Image.DecompressionBombError:
         raise Refused(400, "image_too_many_pixels", "Image dimensions are too large.") from None
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, struct.error):
         raise Refused(400, "image_invalid", "Uploaded file is not a valid image.") from None
 
     sha256_hex = hashlib.sha256(webp_bytes).hexdigest()
@@ -3110,8 +3156,11 @@ def sanitize_note_image(
 
 
 def assets_count_for_user(conn: sqlite3.Connection, uid: str) -> int:
-    """Total plain + locked image assets owned by `uid` (both count against MAX_ASSETS_PER_USER)."""
-    r1 = conn.execute("SELECT COUNT(*) AS cnt FROM note_assets WHERE owner_id = ?", (uid,)).fetchone()
+    """Total plain + locked image assets owned or uploaded by `uid` (counts Household uploads too)."""
+    r1 = conn.execute(
+        "SELECT COUNT(*) AS cnt FROM note_assets WHERE owner_id = ? OR uploaded_by = ?",
+        (uid, uid),
+    ).fetchone()
     r2 = conn.execute(
         """SELECT COUNT(*) AS cnt
            FROM locked_note_assets a
@@ -3188,15 +3237,16 @@ def create_note_image(
             wrote_file = True
             conn.execute(
                 """INSERT INTO note_assets (
-                    id, note_id, notebook_id, scope, owner_id, filename, mime_type,
+                    id, note_id, notebook_id, scope, owner_id, uploaded_by, filename, mime_type,
                     size_bytes, width, height, sha256, created_at
-                   ) VALUES (?, ?, ?, ?, ?, ?, 'image/webp', ?, ?, ?, ?, ?)""",
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, 'image/webp', ?, ?, ?, ?, ?)""",
                 (
                     asset_id,
                     note_id,
                     nb_id,
                     str(row["scope"]),
                     str(row["owner_id"]),
+                    who.uid,
                     clean_name,
                     len(webp_bytes),
                     width,
@@ -3234,12 +3284,7 @@ def get_note_image(who: Who, asset_id: str) -> tuple[bytes, dict[str, Any]]:
         if not row or not can_read(who, str(row["scope"]), str(row["owner_id"])):
             raise Refused(404, "asset_not_found", "Image not found.")
         meta = _asset_dict(row)
-    path = asset_file_path(aid, locked=False)
-    try:
-        with open(path, "rb") as fh:
-            data = fh.read()
-    except FileNotFoundError:
-        raise Refused(404, "asset_not_found", "Image not found.") from None
+    data = read_asset_bytes(aid, locked=False)
     return data, meta
 
 
