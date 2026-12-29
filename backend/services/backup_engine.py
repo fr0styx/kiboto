@@ -666,6 +666,16 @@ def _move_all(plan: list[tuple[str, str, str]], staged: str) -> list[str]:
     for rel, src, dst in plan:
         kept: list[tuple[str, str]] = []
         try:
+            if _private_setting(rel):
+                # A backup queued by an earlier version can still have wider permissions.
+                fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                try:
+                    info = os.fstat(fd)
+                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                        raise OSError(errno.EINVAL, "Invalid staged key file")
+                    os.fchmod(fd, 0o600)
+                finally:
+                    os.close(fd)
             for original in ([dst] if os.path.lexists(dst) else []) + _sides(dst):
                 aside = os.path.join(kept_root, os.path.relpath(original, os.path.dirname(dst)) + "." + str(len(done)))
                 make_dirs(os.path.dirname(aside))
@@ -786,6 +796,29 @@ def apply_staged_restore(data_dir: str) -> list[str]:
     return moved
 
 
+def _private_setting(name: str) -> bool:
+    from backend.services.data_permissions import SECRET_FILES
+
+    return name in KEY_FILES or name in SECRET_FILES
+
+
+def _extract_setting(z: zipfile.ZipFile, member: zipfile.ZipInfo, folder: str) -> None:
+    """Create sensitive settings privately, even before startup hardening runs."""
+    if not _private_setting(member.filename):
+        z.extract(member, folder)
+        return
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "wb") as dest, z.open(member) as src:
+            shutil.copyfileobj(src, dest)
+            dest.flush()
+            os.fsync(dest.fileno())
+        os.replace(tmp, os.path.join(folder, os.path.basename(member.filename)))
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
+
+
 def restore_backup_archive(
     archive_file: BinaryIO, passphrase: str = "", snapshot: bool = True, staged: bool = False, replace: bool = False
 ) -> dict[str, Any]:
@@ -827,6 +860,8 @@ def restore_backup_archive(
             rel = os.path.relpath(extracted_path, target_dir)
             if member.is_dir() or member.filename in (MANIFEST_NAME, legacy_names.OLD_MANIFEST_NAME):
                 continue
+            if member.filename != rel:
+                raise ValueError("Archive entries must use their canonical relative name")
             if _wanted(rel, member.file_size):
                 selected.append(member)
 
@@ -854,7 +889,7 @@ def restore_backup_archive(
             done = False
             try:
                 for member in selected:
-                    z.extract(member, stage_dir)
+                    _extract_setting(z, member, stage_dir)
                 atomic_write_json(os.path.join(stage_dir, STAGED_MANIFEST), [m.filename for m in selected])
                 done = True
             finally:
@@ -868,7 +903,7 @@ def restore_backup_archive(
             for suffix in ("-wal", "-shm"):
                 if member.filename.endswith(".db") and os.path.exists(dst + suffix):
                     os.remove(dst + suffix)
-            z.extract(member, target_dir)
+            _extract_setting(z, member, target_dir)
 
     if any(m.filename == "users.db" for m in selected):
         try:
