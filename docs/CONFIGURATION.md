@@ -66,6 +66,7 @@ name set beside an old one wins.
 | `SFTP_PORT` | `2222` | Port of the built-in SFTP server. (1–65535) |
 | `KIBOTO_NAS_NAME` | `(empty)` | The NAS's name on the home network (<name>.local); empty: kiboto. |
 | `WEBDAV_PORT` | `8084` | Port of the built-in WebDAV server. (1–65535) |
+| `WEBDAV_BIND_ADDRESS` | `0.0.0.0` | IPv4 address for direct WebDAV when enabled. Use 127.0.0.1 for local access. Invalid addresses prevent startup. |
 
 ## Updates
 

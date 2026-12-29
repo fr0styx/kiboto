@@ -302,7 +302,7 @@ class Front:
     def running(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
 
-    def start(self, public: int, internal: int, gate: Gate, host: str = "0.0.0.0") -> None:
+    def start(self, public: int, internal: int, gate: Gate, host: str = "127.0.0.1") -> None:
         """Binds the port first, so a port in use is an error here, not in the thread."""
         import uvicorn
 

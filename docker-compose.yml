@@ -35,6 +35,7 @@ services:
       - LCD_FPS=${LCD_FPS:-10}
       - PORT=8082
       - WEBDAV_PORT=${WEBDAV_PORT:-8084}
+      - WEBDAV_BIND_ADDRESS=${WEBDAV_BIND_ADDRESS-0.0.0.0}
       - WEB_PASSWORD=${WEB_PASSWORD:-}
       # Optional: encrypt the AI search index and chat history at rest (16+ characters).
       # Keep it in .env or your secret store, not in the data folder, and in a password manager.

@@ -177,6 +177,7 @@ def test_webdavs_rclone_gets_the_filter_and_its_proxy_the_word(os_storage, monke
     monkeypatch.setattr(webdav_engine.subprocess, "Popen", popen)
     monkeypatch.setattr(webdav_engine.time, "sleep", lambda _s: None)
     engine = webdav_engine.WebdavEngine()
+    engine.save_config({"enabled": True})
     try:
         engine.start()
     finally:

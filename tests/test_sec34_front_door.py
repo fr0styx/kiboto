@@ -215,8 +215,11 @@ def test_the_engine_starts_rclone_on_loopback_and_the_front_on_the_port(tmp_path
     monkeypatch.setattr(webdav_engine.subprocess, "Popen", Proc)
     monkeypatch.setattr("backend.owned.for_helper", lambda folder, ours: {"umask": 0o002, "group": 100})
     engine = webdav_engine.WebdavEngine()
+    monkeypatch.setattr(config, "WEBDAV_BIND_ADDRESS", "127.0.0.1")
     fronts = []
-    monkeypatch.setattr(engine._front, "start", lambda public, internal, gate: fronts.append((public, internal)))
+    monkeypatch.setattr(
+        engine._front, "start", lambda public, internal, gate, host: fronts.append((public, internal, host))
+    )
     monkeypatch.setattr(engine._front, "stop", lambda: fronts.append("stopped"))
     engine.start()
     # Popen is the module's own, so another test's thread that starts a program meanwhile lands here
@@ -224,7 +227,8 @@ def test_the_engine_starts_rclone_on_loopback_and_the_front_on_the_port(tmp_path
     cmd = next(c for c in launched if "--addr" in c)
     assert cmd[cmd.index("--addr") + 1] == "127.0.0.1:18084"
     assert cmd[cmd.index("--auth-proxy") + 1].startswith(f"{sys.executable} ")
-    assert fronts == [(8084, 18084)] and engine.internal_port() == 18084
+    assert fronts == [(8084, 18084, "127.0.0.1")] and engine.internal_port() == 18084
+    assert engine.get_status()["direct_url"] == "http://127.0.0.1:8084/"
     # the shared folders' group and right to write go to what rclone makes
     assert (how["umask"], how["group"]) == (0o002, 100)
     engine.stop()
@@ -257,7 +261,7 @@ def test_the_engine_gives_up_rclone_when_the_port_is_taken(tmp_path, monkeypatch
     monkeypatch.setattr(webdav_engine.subprocess, "Popen", Proc)
     engine = webdav_engine.WebdavEngine()
 
-    def taken(public, internal, gate):
+    def taken(public, internal, gate, host):
         raise OSError("Address already in use")
 
     monkeypatch.setattr(engine._front, "start", taken)
@@ -494,3 +498,28 @@ def test_the_sftp_front_stops_a_killed_rclone_as_a_failure(blocks, tmp_path, mon
     monkeypatch.setattr(sftp_front.subprocess, "Popen", lambda cmd, **kw: Rclone())
     monkeypatch.setattr("backend.rclone_bin.why_not_for_sftp", lambda binary="", **_kw: "")  # new enough
     assert sftp_front.main([str(_free_port()), str(tmp_path / "cache")]) == 1
+
+
+@pytest.mark.parametrize("enabled", [False, None, "false", "true", 1])
+def test_webdav_restart_requires_an_explicit_opt_in(monkeypatch, tmp_path, enabled):
+    from backend import config
+
+    monkeypatch.setattr(config, "WEBDAV_CONFIG_FILE", str(tmp_path / "dav.json"))
+    engine = webdav_engine.WebdavEngine()
+    monkeypatch.setattr(engine, "load_config", lambda: {"enabled": enabled})
+    monkeypatch.setattr(webdav_engine, "ensure_fuse_device", lambda: pytest.fail("service launch"))
+    assert not engine.start()["running"]
+    assert not engine.restart()["running"]
+
+
+@pytest.mark.parametrize("address", ["", "localhost", "::", "not-an-address", "224.0.0.1", "255.255.255.255"])
+def test_webdav_invalid_bind_address_never_widens_access(monkeypatch, tmp_path, address):
+    from backend import config
+
+    monkeypatch.setattr(config, "WEBDAV_CONFIG_FILE", str(tmp_path / "dav.json"))
+    monkeypatch.setattr(config, "WEBDAV_BIND_ADDRESS", address)
+    engine = webdav_engine.WebdavEngine()
+    engine.save_config({"enabled": True})
+    monkeypatch.setattr(webdav_engine, "ensure_fuse_device", lambda: pytest.fail("service launch"))
+    status = engine.start()
+    assert not status["running"] and "WEBDAV_BIND_ADDRESS" in status["last_error"]

@@ -319,6 +319,7 @@ def reload_secret_key() -> bool:
 # Universal WebDAV & Remote Storage (Sprint 4)
 REMOTES_PATH = SETTINGS.remotes_path
 WEBDAV_PORT = SETTINGS.webdav_port
+WEBDAV_BIND_ADDRESS = SETTINGS.webdav_bind_address
 WEBDAV_CONFIG_FILE = os.path.join(DATA_DIR, "webdav_config.json")
 RCLONE_CONFIG_FILE = os.path.join(DATA_DIR, "rclone", "rclone.conf")
 RCLONE_CACHE_DIR = os.path.join(DATA_DIR, "rclone", "vfs_cache")

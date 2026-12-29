@@ -46,6 +46,7 @@ services:
       - KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock
       - PORT=8082
       - WEBDAV_PORT=8084
+      - WEBDAV_BIND_ADDRESS=${WEBDAV_BIND_ADDRESS-0.0.0.0}
       - POOL_PATH=/mnt/storage
       - SAMBA_MODE=native_sidecar
       - PUID=1000
