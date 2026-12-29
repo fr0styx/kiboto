@@ -10,7 +10,8 @@
 # Kept apart while the image is a prototype, so that the release's install script stays as it is.
 set -eu
 src=${1:-} list=${2:-}
-[ -f "$src" ] && [ "${#list}" = 64 ] || { echo "usage: os_image_installer.sh <stamped install.sh> <sha256 of the list>" >&2; exit 2; }
+# (it is written into a script that runs as root on every machine; tr: a second line in it makes it none)
+[ -f "$src" ] && printf '%s' "$list" | tr '\n' ' ' | grep -Eqx '[0-9a-f]{64}' || { echo "usage: os_image_installer.sh <stamped install.sh> <sha256 of the list>" >&2; exit 2; }
 after='  name=${KIBOTO_BUNDLE##*/}'
 [ "$(grep -cxF "$after" "$src")" = 1 ] || { echo "install.sh changed: bundle_unpacked no longer has the line this goes after" >&2; exit 1; }
 [ "$(tail -n 1 "$src")" = esac ] || { echo "install.sh changed: it no longer ends with its steps" >&2; exit 1; }

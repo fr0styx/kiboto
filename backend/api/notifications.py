@@ -1,3 +1,4 @@
+import time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -235,11 +236,20 @@ class MyNewsItem(BaseModel):
     title: str
     message: str
     read: bool
+    group: str = Field(description="What it is about: lines with the same one are one card")
     details: MyNewsDetails
+
+
+class MySignins(BaseModel):
+    new_devices: list[dict[str, Any]] = Field(description="As in GET /api/activity/mine/attention")
+    wrong_passwords: dict[str, Any] | None = None
 
 
 class MyNewsOut(BaseModel):
     items: list[MyNewsItem] = Field(description="The person's own news of the last 30 days, newest first")
+    events_seen: float = Field(description="Everything in the bell reported up to then is read (Mark all read)")
+    events_read: dict[str, float] = Field(description="Cards marked read: an entry's group to its newest read report")
+    signins: MySignins = Field(description="The person's own sign-ins that need a look and are not marked as theirs")
 
 
 class MyNewsReadIn(BaseModel):
@@ -254,11 +264,18 @@ class MyNewsReadOut(BaseModel):
 @router.get("/notifications/me/news", response_model=MyNewsOut)
 def my_news_list(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> MyNewsOut:
     """The person's own news in their bell (notifcv-d): a folder shared with them, files that came in
-    through their upload link. Only the caller's own: there is no way to name another person."""
-    from backend.services import my_news
+    through their upload link; what they marked read in the bell, on whichever device; and their own sign-ins
+    that need a look, which the bell counts. Only the caller's own: there is no way to name another person."""
+    from backend.services import activity_timeline, my_news, notif_prefs
 
     refuse_unless_person(principal)
-    return MyNewsOut(items=[MyNewsItem.model_validate(i) for i in my_news.mine(principal.username)])
+    prefs = my_news.read_marks(principal.username)
+    signins = activity_timeline.attention_left(notif_prefs.user_of(principal.username) or {}, time.time())
+    return MyNewsOut(
+        items=[MyNewsItem.model_validate(i) for i in my_news.mine(principal.username)],
+        signins=MySignins.model_validate(signins),
+        **prefs,
+    )
 
 
 @router.post("/notifications/me/news/read", response_model=MyNewsReadOut)

@@ -163,7 +163,7 @@ const windowCard = (winEl) =>
 
 /** The home, bell and copy cards, and a small window's live picture; null for an app that has none. */
 export function generatePreviewForWindow(opts) {
-  const { id, isRunning = true, DockManager, hideDockTooltip, bellEvents, eventView, formatTime } = opts;
+  const { id, isRunning = true, DockManager, hideDockTooltip, bellCards, eventView, formatTime } = opts;
 
   if (id === 'home') {
     const container = document.createElement('div');
@@ -207,8 +207,8 @@ export function generatePreviewForWindow(opts) {
       if (window.toggleNotificationCenter) window.toggleNotificationCenter();
     });
 
-    const events = bellEvents();
-    if (events.length === 0) {
+    const cards = bellCards(); // repeats of one thing are one, as in the panel
+    if (cards.length === 0) {
       container.innerHTML = html`
         <div class="dkp-empty">
           <span class="dkp-empty-icon">🔔</span>
@@ -219,7 +219,7 @@ export function generatePreviewForWindow(opts) {
       return container;
     }
 
-    const recent = events.slice(0, 2).map((ev) => {
+    const recent = cards.slice(0, 2).map(([ev]) => {
       const view = eventView(ev);
       return { view, timeStr: formatTime(view.when, undefined, '') };
     });
@@ -228,7 +228,7 @@ export function generatePreviewForWindow(opts) {
       <div class="dkp-head">
         <span class="dkp-head-title">${t('dock.recent_alerts', 'Recent alerts')}</span>
         <span class="dkp-head-count"
-          >${t('dock.alerts_total', '{count, plural, one {# in all} other {# in all}}', { count: events.length })}</span
+          >${t('dock.alerts_total', '{count, plural, one {# in all} other {# in all}}', { count: cards.length })}</span
         >
       </div>
       <div class="dkp-list">
@@ -412,8 +412,7 @@ export function hydrateDockTooltipPreview(tooltipEl, opts) {
     DockManager,
     hideDockTooltip,
     cancelHide,
-    bellEvents,
-    isEventChecked,
+    unreadCount,
   } = opts;
   let tooltip = tooltipEl || document.getElementById('dock-hover-tooltip');
   if (!tooltip) {
@@ -446,7 +445,7 @@ export function hydrateDockTooltipPreview(tooltipEl, opts) {
       badgeEl.textContent = t('ui.desktop', 'Desktop');
       badgeEl.className = 'dock-tooltip-status active';
     } else if (id === 'notif') {
-      const unread = bellEvents().filter((e) => !isEventChecked(e)).length;
+      const unread = unreadCount();
       badgeEl.textContent = (
         unread > 0
           ? t('dock.badge_unread', '{count} unread', { count: unread > 99 ? '99+' : unread })

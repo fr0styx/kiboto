@@ -7,7 +7,7 @@ import { api } from '../../api.js';
 import { state } from '../../state.js';
 import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { _dockPosition } from './dock-settings.js';
+import { _dockAutohide, _dockPosition } from './dock-settings.js';
 import { bringToFront } from './window-drag.js';
 import { saveOpenWindowsState } from './window-state.js';
 
@@ -17,17 +17,75 @@ const READER_KEY = 'kiboto_events_reader'; // gitleaks:allow (a storage key name
 // the person's own news (notifcv-d): a folder shared with them, files through their upload link
 let myNews = [];
 let myNewsAt = 0;
-let _signinActionableCount = 0;
+// their own sign-ins that need a look, as the server found them with the news; and whose all of this is
+let mySignins = null;
+let reader = '';
 const MY_NEWS_EVERY_MS = 60000;
+const PREFS_API = '/api/auth/me/preferences';
+const NEWS_READ_API = '/api/notifications/notifications/me/news/read';
+
+// "read up to here" by what the entries are about (their group, backend/event_groups.py), kept with the
+// account: a card marked read is read on every device, and a newer report makes a card again
+let readMarks = {};
+function takeMarks(marks, seen = 0) {
+  for (const [g, ts] of Object.entries(marks || {})) readMarks[g] = Math.max(readMarks[g] || 0, Number(ts) || 0);
+  lastReadEventTs = Math.max(lastReadEventTs, Number(seen) || 0);
+}
+
+// what was marked read and the account does not have yet: sent again with the next mark or look at the news
+let owed = { marks: {}, seen: 0, ids: [] };
+function saveMarks(more = {}, all = false) {
+  const now = (owed = {
+    ...owed,
+    ...more,
+    marks: { ...owed.marks, ...more.marks },
+    ids: [...owed.ids, ...(more.ids || [])],
+  });
+  const saved = (/** @type {() => void} */ done) => () => now === owed && done();
+  const failed = (/** @type {any} */ e) => console.warn('[Kiboto] read marks were not saved to the account', e);
+  const { marks, seen, ids } = now;
+  const cards = Object.entries(marks).slice(-100); // the server takes no more at a time
+  const prefs = { ...(seen && { events_seen: seen }), ...(cards.length && { events_read: Object.fromEntries(cards) }) };
+  if (seen || cards.length)
+    api.put(PREFS_API, prefs).then(
+      saved(() => Object.assign(owed, { marks: {}, seen: 0 })),
+      failed
+    );
+  if (ids.length)
+    api.post(NEWS_READ_API, all ? { all } : { ids: ids.slice(-200) }).then(
+      saved(() => Object.assign(owed, { ids: [] })),
+      failed
+    );
+}
+
+/** The person's own sign-ins that need a look and are not marked as theirs, here or on another device. */
+export function openSignins() {
+  const ok = globalThis.kibotoUser?.preferences?.activity?.ok || [];
+  const wrong = mySignins?.wrong_passwords;
+  return {
+    new_devices: (mySignins?.new_devices || []).filter((/** @type {any} */ d) => !ok.includes(d.key)),
+    wrong_passwords: wrong && !ok.includes(wrong.key) ? wrong : null,
+  };
+}
+const signinCount = () => openSignins().new_devices.length + (openSignins().wrong_passwords ? 1 : 0);
 
 /** Reads the person's own news for the bell (their account's only), at most once a minute unless `now`. */
 export function loadMyNews(now = false) {
   if (state.isLcdDirect || (!now && Date.now() - myNewsAt < MY_NEWS_EVERY_MS)) return Promise.resolve(myNews);
   myNewsAt = Date.now();
+  const asked = reader;
   return Promise.resolve()
     .then(() => api.get('/api/notifications/notifications/me/news'))
     .then((r) => {
-      myNews = (Array.isArray(r?.items) ? r.items : []).map((e) => ({ ...e, mine: true }));
+      if (asked !== reader) return myNews; // the answer for the person who was signed in before
+      mySignins = r?.signins || null;
+      myNews = (Array.isArray(r?.items) ? r.items : []).map((e) => ({
+        ...e,
+        mine: true,
+        read: e.read || owed.ids.includes(e.id),
+      }));
+      takeMarks(r?.events_read, r?.events_seen); // what was read on another device since
+      if (owed.seen || owed.ids.length || Object.keys(owed.marks).length) saveMarks();
       updateNotificationBadge();
       renderNotificationCenter();
       return myNews;
@@ -43,6 +101,25 @@ export function bellEvents(events = state.latestStats?.events, mine = myNews) {
     (a, b) => eventWhen(b) - eventWhen(a)
   );
 }
+
+/** Entries as cards: those about the same thing (`group`, given by the server) are one, the newest first.
+ *  Everything that counts what is unread counts these, so the numbers agree. */
+export function foldEvents(events) {
+  const cards = new Map();
+  for (const e of events) {
+    const key = e.group || getEventKey(e);
+    if (cards.has(key)) cards.get(key).push(e);
+    else cards.set(key, [e]);
+  }
+  return [...cards.values()];
+}
+
+/** The bell's cards, read or not, without what the person took out of it or put off. */
+export const bellCards = () => foldEvents(bellEvents().filter((e) => !hiddenFromBell(e)));
+const unreadCards = () => foldEvents(bellEvents().filter((e) => !isEventChecked(e) && !hiddenFromBell(e)));
+/** The number on the bell: the unread cards, with the person's own sign-ins that need a look, as the
+ *  panel counts them. */
+export const unreadCount = () => unreadCards().length + signinCount();
 
 // the Notification Center's apps (backend/services/notif_prefs.py APPS), by the place an entry leads to
 const APP_OF_LINK = { backup: 'backup', drives: 'drives', storage: 'drives', power: 'power', hardware: 'power' };
@@ -73,7 +150,17 @@ export function hiddenFromBell(e, choices = globalThis.kibotoUser?.preferences?.
   if (!choices) return false;
   const own = choices.kinds?.[subKindOf(e)]?.bell;
   if (typeof own === 'boolean' ? !own : choices.apps?.[appOfEvent(e)]?.bell === false) return true;
-  return Number(choices.snooze?.[getEventKey(e)] || 0) > Date.now() / 1000;
+  return putOffUntil(e, choices.snooze) > Date.now() / 1000;
+}
+
+/** Until when an entry is put off: by itself, or with its card ("<group>@<the newest report then>"). */
+function putOffUntil(e, snooze = {}) {
+  let until = Number(snooze[getEventKey(e)]) || 0;
+  for (const [key, to] of Object.entries(snooze)) {
+    const [group, at] = key.split('@');
+    if (e.group && group === e.group && eventWhen(e) <= Number(at)) until = Math.max(until, Number(to) || 0);
+  }
+  return until;
 }
 
 /** Read marks follow the person (SET-13): they were this browser's, so the next person on it
@@ -82,17 +169,17 @@ export function hiddenFromBell(e, choices = globalThis.kibotoUser?.preferences?.
 export function followReader(user) {
   const name = user?.username || '';
   if (!name) return;
+  if (reader && reader !== name) resetCheckedEventsState();
+  reader = name;
   try {
     if (localStorage.getItem(READER_KEY) !== name) {
       resetCheckedEventsState();
-      myNews = [];
       localStorage.setItem(READER_KEY, name);
     }
   } catch {
     /* private window */
   }
-  const seen = Number(user?.preferences?.events_seen) || 0;
-  if (seen > lastReadEventTs) lastReadEventTs = seen;
+  takeMarks(user?.preferences?.events_read, user?.preferences?.events_seen);
   updateNotificationBadge();
   loadMyNews(true);
 }
@@ -108,19 +195,15 @@ if (typeof window !== 'undefined') {
 export function markAllRead(events = state.latestStats?.events) {
   const list = [...(Array.isArray(events) ? events : []), ...myNews];
   if (!list.length) return 0;
-  if (myNews.some((e) => !e.read)) {
-    myNews.forEach((e) => (e.read = true));
-    api.post('/api/notifications/notifications/me/news/read', { all: true }).catch(() => {});
-  }
+  const ids = myNews.filter((e) => !e.read).map((e) => e.id); // sent again, they are these: not what came since
+  myNews.forEach((e) => (e.read = true));
   lastReadEventTs = Math.max(lastReadEventTs, ...list.map(eventWhen));
   try {
     localStorage.setItem('kiboto_last_read_event_ts_v2', lastReadEventTs.toString());
   } catch {
     /* private window */
   }
-  api
-    .put('/api/auth/me/preferences', { events_seen: lastReadEventTs })
-    .catch((e) => console.warn('[Kiboto] read marks were not saved to the account', e));
+  saveMarks({ seen: lastReadEventTs, ids }, true);
   return lastReadEventTs;
 }
 
@@ -137,10 +220,14 @@ try {
   checkedEventKeys = new Set();
 }
 
+/** Nothing of the person before stays on the page for the next one. */
 export function resetCheckedEventsState() {
+  myNews = [];
+  mySignins = null;
+  owed = { marks: {}, seen: 0, ids: [] };
   checkedEventKeys.clear();
+  readMarks = {};
   lastReadEventTs = 0;
-  _signinActionableCount = 0;
   try {
     localStorage.removeItem(CHECKED_EVENTS_KEY);
     localStorage.removeItem('kiboto_last_read_event_ts');
@@ -159,8 +246,8 @@ export function isEventChecked(e) {
   if (!e) return false;
   const key = getEventKey(e);
   if (checkedEventKeys.has(key) || (e.mine && e.read)) return true;
-  if (lastReadEventTs > 0 && eventWhen(e) && eventWhen(e) <= lastReadEventTs) return true;
-  return false;
+  const upTo = Math.max(lastReadEventTs, (!e.mine && readMarks[e.group]) || 0);
+  return Boolean(eventWhen(e) && eventWhen(e) <= upTo);
 }
 
 export function saveCheckedEvents() {
@@ -172,18 +259,25 @@ export function saveCheckedEvents() {
   }
 }
 
-export function markEventChecked(e, persist = true) {
-  if (!e) return;
-  const key = getEventKey(e);
-  checkedEventKeys.add(key);
-  if (e.mine && !e.read) {
-    e.read = true; // read on every device of the person
-    api.post('/api/notifications/notifications/me/news/read', { ids: [e.id] }).catch(() => {});
+/** Marks a card read, every entry of it, with the account. */
+export function markRead(events) {
+  const ids = [];
+  const marks = {};
+  for (const e of events) {
+    if (!e) continue;
+    checkedEventKeys.add(getEventKey(e));
+    if (e.mine && !e.read) {
+      e.read = true;
+      ids.push(e.id);
+    } else if (!e.mine && e.group && eventWhen(e) > (readMarks[e.group] || 0))
+      marks[e.group] = Math.max(marks[e.group] || 0, eventWhen(e));
   }
-  if (persist) {
-    saveCheckedEvents();
-  }
+  saveCheckedEvents();
+  takeMarks(marks);
+  if (ids.length || Object.keys(marks).length) saveMarks({ marks, ids });
 }
+
+export const markEventChecked = (e) => markRead([e]);
 
 export function showDockToast(msg, targetId = null) {
   if (typeof document !== 'undefined' && document.body?.classList?.contains('phone-shell')) return;
@@ -282,71 +376,81 @@ export function isActionableEvent(e) {
 export function updateNotificationBadge() {
   if (!state.latestStats) return; // a kid has no household entries, only their own news
 
-  const unread = bellEvents().filter((e) => !isEventChecked(e) && !hiddenFromBell(e));
-  const unreadCount = unread.length;
-  const totalWithSignins = unreadCount + _signinActionableCount;
-  const actionableCount = unread.filter(isActionableEvent).length + _signinActionableCount;
-  setAppBadge(unreadCount); // the installed app's icon shows it too (COMP-02)
-  KibotoEventBus.emit('notif:unread', unreadCount);
-  KibotoEventBus.emit('notif:counts', { total: totalWithSignins, actionable: actionableCount });
+  const unread = unreadCards();
+  const count = unread.length + signinCount();
+  const actionable = unread.filter((card) => card.some(isActionableEvent)).length + signinCount();
+  setAppBadge(count); // the installed app's icon shows it too (COMP-02)
+  KibotoEventBus.emit('notif:unread', count);
+  KibotoEventBus.emit('notif:counts', { total: count, actionable });
 
   const badge = document.getElementById('dock-notif-badge');
   if (!badge) return;
-  badge.dataset.total = String(totalWithSignins);
-  badge.dataset.actionable = String(actionableCount);
-  if (unreadCount > 0) {
-    badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+  badge.dataset.total = String(count);
+  badge.dataset.actionable = String(actionable);
+  if (count > 0) {
+    badge.textContent = count > 99 ? '99+' : String(count);
     badge.style.display = 'block';
   } else {
+    badge.textContent = '';
     badge.style.display = 'none';
   }
   // The badge is visual only; the count is part of the button's name for screen readers
   const btn = badge.closest('.dock-notif-btn');
   if (btn) {
+    btn.removeAttribute('data-i18n-aria-label'); // the page's translation would write the name without the number
     btn.setAttribute(
       'aria-label',
-      unreadCount > 0
-        ? t('dock.notifications_unread', 'Notifications, {count} unread', { count: unreadCount })
+      count > 0
+        ? t('dock.notifications_unread', 'Notifications, {count} unread', { count: count })
         : t('dock.notifications', 'Notifications')
     );
   }
 }
 
+const isShown = (panel) => Boolean(panel) && panel.style.display !== 'none' && panel.style.display !== '';
+const theBell = () => /** @type {HTMLElement | null} */ (document.querySelector('.dock-notif-btn'));
+
+// what belongs to the open panel although it is drawn outside it: the bell and its little window, the
+// notes and questions its buttons bring up, an entry opened from it
+const PANEL_KIN =
+  '#notif-center-panel, .dock-notif-btn, #dock-hover-tooltip[data-current-window-id="notif"], #global-toast-container, #top-toast-container, #confirm-toast-backdrop, #confirm-toast-modal, #event-detail-modal-overlay, [aria-modal="true"]';
+
+/** A press beside the open panel closes it, and still does what it was for there. */
+function onPressBeside(ev) {
+  const at = /** @type {Element} */ (ev.target);
+  if (document.body.classList.contains('phone-shell') || at.closest?.(PANEL_KIN)) return;
+  closeNotificationCenter({ focus: false });
+  // what was pressed gets the focus; where nothing takes it, the bell has it back
+  setTimeout(() => {
+    if (!_dockAutohide && (!document.activeElement || document.activeElement === document.body)) theBell()?.focus();
+  });
+}
+
+/** Closes the panel: its ×, Esc, the bell, a press beside it, a phone's way back. With `focus`, the bell
+ *  has the focus again (a phone has no bell). */
+export function closeNotificationCenter({ focus = true } = {}) {
+  const panel = document.getElementById('notif-center-panel');
+  document.removeEventListener('pointerdown', onPressBeside, true);
+  if (!isShown(panel)) return;
+  panel.classList.remove('is-open');
+  panel.style.display = 'none';
+  saveOpenWindowsState();
+  if (focus && !document.body.classList.contains('phone-shell')) theBell()?.focus();
+}
+
+/** The bell: opens the panel or closes it. Where it stands is the stylesheet's alone (65-index-markup.css,
+ *  a phone: notif-lazy.css), so it follows the browser window at every size. */
 window.toggleNotificationCenter = function () {
   const panel = document.getElementById('notif-center-panel');
   if (!panel) return;
-  if (panel.style.display === 'none' || panel.style.display === '') {
-    panel.style.display = 'flex';
-    panel.classList.add('is-open');
-
-    if (document.body.classList.contains('phone-shell')) {
-      // a phone: the Alerts tab's page, placed by its sheet (notif-lazy.css)
-      for (const k of ['position', 'left', 'top', 'width', 'height', 'right', 'bottom']) panel.style.removeProperty(k);
-    } else {
-      // a sheet along the right edge, from under the top to above the dock (the board)
-      const panelW = Math.min(412, window.innerWidth - 24);
-      const panelH = Math.max(320, window.innerHeight - 140);
-      const defaultLeft = Math.max(12, window.innerWidth - panelW - 12);
-      const defaultTop = 48;
-      panel.style.position = 'fixed';
-      panel.style.margin = '0';
-      panel.style.bottom = 'auto';
-      panel.style.right = 'auto';
-      panel.style.left = `${defaultLeft}px`;
-      panel.style.top = `${defaultTop}px`;
-      panel.style.width = `${panelW}px`;
-      panel.style.height = `${panelH}px`;
-    }
-
-    bringToFront(panel);
-    renderNotificationCenter();
-    loadMyNews(true);
-    saveOpenWindowsState();
-  } else {
-    panel.classList.remove('is-open');
-    panel.style.display = 'none';
-    saveOpenWindowsState();
-  }
+  if (isShown(panel)) return closeNotificationCenter();
+  panel.style.display = 'flex';
+  panel.classList.add('is-open');
+  document.addEventListener('pointerdown', onPressBeside, true);
+  bringToFront(panel);
+  renderNotificationCenter();
+  loadMyNews(true);
+  saveOpenWindowsState();
 };
 
 /** What the panel's code (components/notif-center/center.js, loaded when the bell opens) uses of this page. */
@@ -356,27 +460,17 @@ export const centerContext = {
   appOfEvent,
   getEventKey,
   isEventChecked,
-  markEventChecked,
+  foldEvents,
+  markRead,
   markAllRead: () => markAllRead(),
   updateNotificationBadge,
-  isActionableEvent,
-  reportCounts: (counts) => {
-    if (counts && typeof counts.signins === 'number') {
-      _signinActionableCount = Math.max(0, counts.signins);
-    }
-    KibotoEventBus.emit('notif:counts', counts);
-  },
+  openSignins,
+  loadMyNews,
   eventView,
+  eventWhen,
   eventPlace,
   openApp: (id) => KibotoEventBus.emit('app:open', { id }),
-  close: () => {
-    const panel = document.getElementById('notif-center-panel');
-    if (panel) {
-      panel.classList.remove('is-open');
-      panel.style.display = 'none';
-    }
-    saveOpenWindowsState();
-  },
+  close: (opts) => closeNotificationCenter(opts),
 };
 
 export const warmNotifCenter = () => import('../notif-center/center.js');
@@ -384,10 +478,10 @@ export const warmNotifCenter = () => import('../notif-center/center.js');
 /** Draws the panel: its code loads the first time the bell opens (never with the page). */
 export function renderNotificationCenter() {
   const panel = document.getElementById('notif-center-panel');
-  if (!panel || !state.latestStats) return Promise.resolve(false);
-  if (panel.style.display === 'none' || panel.style.display === '') return Promise.resolve(false);
+  if (!isShown(panel) || !state.latestStats) return Promise.resolve(false);
   return warmNotifCenter()
-    .then((m) => {
+    .then(async (m) => {
+      await m.readySignins(centerContext);
       m.renderCenter(panel, centerContext);
       return true;
     })
@@ -398,26 +492,13 @@ export function renderNotificationCenter() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const notifCloseBtn = document.getElementById('notif-close-btn');
-  if (notifCloseBtn) {
-    notifCloseBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const panel = document.getElementById('notif-center-panel');
-      if (panel) {
-        panel.classList.remove('is-open');
-        panel.style.display = 'none';
-        saveOpenWindowsState();
-      }
-    });
-  }
+  // never shown: what a phone's Back and tabs press to close a page (phone-shell.js closePage)
+  document.getElementById('notif-close-btn')?.addEventListener('click', () => closeNotificationCenter());
 
   KibotoEventBus.on('stats:updated', () => {
     updateNotificationBadge();
     loadMyNews();
-    const panel = document.getElementById('notif-center-panel');
-    if (panel && panel.style.display !== 'none') {
-      renderNotificationCenter();
-    }
+    renderNotificationCenter();
     const tooltip = document.getElementById('dock-hover-tooltip');
     if (tooltip && tooltip.classList.contains('visible') && tooltip.dataset.currentWindowId === 'notif') {
       const notifBtn = document.querySelector('.dock-notif-btn');

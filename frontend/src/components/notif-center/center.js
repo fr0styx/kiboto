@@ -1,6 +1,6 @@
 /**
  * The Notification Center's panel (notifcv-a), drawn into #notif-center-panel the first time the bell
- * opens: "Needs you" as cards with their own buttons (try a backup again, open Drive health, put a drive
+ * opens: "Needs you" as cards, one for each thing however often it was reported, with their own buttons (try a backup again, open Drive health, put a drive
  * warning off for a week, "This was me" or sign out a new device), what was read folded by app under
  * "Earlier, by app", the quiet strip ("Quiet now" until the person's quiet hours end), Mark all read,
  * the person's notification settings, and the way to Activity. On a phone it is the Alerts tab's page:
@@ -17,7 +17,7 @@ import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { loadTexts, t, getLanguage } from '../../i18n.js';
 import { showToast } from '../../toast.js';
-import { formatTime } from '../../format.js';
+import { formatDate, formatNumber, formatTime } from '../../format.js';
 import { backupAdvice } from '../backup-advice.js';
 import { wireTablists } from '../tab-a11y.js';
 import '../../styles/notif-lazy.css';
@@ -45,6 +45,7 @@ export const PATHS = {
   mail: 'M3 5h18v14H3z M3 6l9 7 9-7',
   check: 'M5 12l5 5L20 7',
   back: 'M15 6l-6 6 6 6',
+  close: 'M6 6l12 12 M18 6L6 18',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4',
 };
 
@@ -128,6 +129,19 @@ export function quietWords(choices) {
 }
 
 const time = (ts) => formatTime(new Date(Number(ts) * 1000), undefined, '');
+const sameDay = (ts, now) => new Date(ts * 1000).toDateString() === new Date(now).toDateString();
+/** When something was last reported: the time, with its day when that is not today. */
+export const whenOf = (ts, now = Date.now()) =>
+  !ts || sameDay(ts, now)
+    ? time(ts)
+    : formatDate(new Date(ts * 1000), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** Sentences in a row: a space between them, but none after a Chinese full stop. */
+const sentences = (/** @type {string[]} */ ...all) =>
+  all.filter(Boolean).reduce((said, next) => said + (/[。！？]$/.test(said) ? '' : ' ') + next);
+/** What a message says after its first sentence: what to do about it. */
+const afterFirst = (/** @type {string} */ text) =>
+  String(text || '').match(/(?:[.!?]\s+|[。！？]\s*)(\S.*)$/s)?.[1] || '';
 
 /** A tint by an entry's level: red for a problem, amber for a look. */
 const tintOf = (look, app) => (look === 'error' ? 'bad' : look === 'warning' ? 'warn' : APPS()[app]?.tint || 'ok');
@@ -145,14 +159,58 @@ export function mayRunBackups(user = /** @type {any} */ (globalThis).kibotoUser)
   return ['*', 'backup:write', 'backup:manage', 'system:config'].some((s) => scopes.includes(s));
 }
 
+/** The temperature an entry tells, or NaN: the highest of its spell, else the one read. */
+const degreesOf = (/** @type {any} */ e) => {
+  const p = e?.details?.params || {};
+  return parseFloat(p.max ?? p.temp ?? (String(p.value || '').includes('°C') ? p.value : ''));
+};
+
+/** How often what a card is about was reported. An alert of the processor or a fan used to be written twice,
+ *  as an event and as the alert ("Kiboto Alert: …"): of such a pair one counts. */
+export function timesOf(events) {
+  const once = events.filter((/** @type {any} */ e) => !/^Kiboto (Alert|Warning): /.test(e.title || ''));
+  return (once.length ? once : events).reduce((n, /** @type {any} */ e) => n + (Number(e.count) || 1), 0);
+}
+
+/** A card's words for what was reported more than once: { times: "42 times today", sub }. For heat, the
+ *  highest it got, then what the message advises. The first time, where it was today; else the pill has the day. */
+export function repeatWords(events, sub, now = Date.now()) {
+  const n = timesOf(events);
+  if (n < 2) return { times: '', sub };
+  const first = Math.min(...events.map((/** @type {any} */ e) => Number(e.ts) || 0));
+  const today = sameDay(first, now);
+  const highest = Math.max(...events.map(degreesOf).filter(Number.isFinite));
+  const levels = new Set(events.map((/** @type {any} */ e) => parseFloat(e.details?.params?.level)));
+  const [level] = levels;
+  const words = [sub];
+  if (Number.isFinite(highest)) {
+    const max = formatNumber(highest);
+    words[0] =
+      levels.size === 1 && level <= highest
+        ? t('notifc.heat_over', '{level} °C or more, {max} °C at the most.', { level: formatNumber(level), max })
+        : t('notifc.heat_max', 'The highest was {max} °C.', { max });
+    words.push(afterFirst(sub));
+  }
+  if (today) words.push(t('notifc.first_at', 'The first time was at {time}.', { time: time(first) }));
+  return {
+    times: today
+      ? t('notifc.times_today', '{n, plural, one {# time} other {# times}} today', { n })
+      : t('notifc.times_since', '{n, plural, one {# time} other {# times}} since {date}', {
+          n,
+          date: formatDate(new Date(first * 1000), { day: 'numeric', month: 'short' }),
+        }),
+    sub: sentences('', ...words).replaceAll(' °', '\u00a0°'), // a number and its unit stay on one line
+  };
+}
+
 /**
- * The cards of Needs you: the bell's unread entries (not put off) and the person's own sign-in items.
- * @param {any[]} events the bell's entries that need a look, newest first
- * @param {any} ctx the first-load helpers (isEventChecked, eventView, eventPlace, appOfEvent, getEventKey)
+ * The cards of Needs you: the bell's unread entries, one card for those about the same thing, and the
+ * person's own sign-in items.
+ * @param {any[]} events the bell's entries that need a look and are not put off, newest first
+ * @param {any} ctx the first-load helpers (isEventChecked, foldEvents, eventView, eventPlace, appOfEvent, getEventKey)
  * @param {any[]} signins attention items (my-activity.js attentionItems)
- * @param {any} choices myChoices()
  */
-export function needsCards(events, ctx, signins = [], choices = myChoices(), now = Date.now() / 1000) {
+export function needsCards(events, ctx, signins = []) {
   const apps = APPS();
   const out = [];
   for (const s of signins)
@@ -176,9 +234,8 @@ export function needsCards(events, ctx, signins = [], choices = myChoices(), now
               { act: 'password', label: t('actv.change_pw', 'Change password') },
             ],
     });
-  for (const e of events) {
-    const key = ctx.getEventKey(e);
-    if (ctx.isEventChecked(e) || Number(choices.snooze[key] || 0) > now) continue;
+  for (const all of ctx.foldEvents(events.filter((/** @type {any} */ e) => !ctx.isEventChecked(e)))) {
+    const e = all[0]; // the newest report speaks for the card
     const view = ctx.eventView(e);
     const app = ctx.appOfEvent(e);
     const place = ctx.eventPlace(e);
@@ -208,36 +265,46 @@ export function needsCards(events, ctx, signins = [], choices = myChoices(), now
             label: t('notifc.next_week', 'Remind me next week'),
             short: t('notifc.next_week_short', 'Next week'),
           }
-        : { act: 'read', label: t('notifc.mark_read', 'Mark read') }
+        : { act: 'read', label: t('notifc.mark_read', 'Mark read'), short: t('notifc.mark_read_short', 'Mark read') }
     );
-    const [title, sub] = wordsOf(e, view);
+    const [title, plain] = wordsOf(e, view);
+    const { times, sub } = repeatWords(all, plain);
+    const hot = String(e.kind || '').startsWith('cpu_hot.'); // the box looks after itself: a look, not a failure
     out.push({
-      key,
-      look: tintOf(view.look, app),
-      strong: view.look === 'error',
+      key: e.group || ctx.getEventKey(e),
+      look: hot ? 'warn' : tintOf(view.look, app),
+      strong: view.look === 'error' && !hot,
       icon: apps[app]?.icon || 'app',
       app: apps[app]?.name || place.name,
       title,
-      sub: advice && !String(sub).includes(advice.todo) ? `${sub} ${advice.todo}` : sub,
-      time: time(view.when),
+      times,
+      sub: advice && !String(sub).includes(advice.todo) ? sentences(sub, advice.todo) : sub,
+      time: whenOf(view.when),
       event: e,
+      events: all,
       acts: acts.slice(0, 2),
     });
   }
   return out.sort((a, b) => Number(Boolean(b.strong)) - Number(Boolean(a.strong))); // what failed comes first
 }
 
-/** Earlier, by app: what was read (or put off), in groups by app, the newest group first. */
-export function earlierGroups(events, ctx, choices = myChoices(), now = Date.now() / 1000) {
+/** Earlier, by app: what was read, repeats as one row, in groups by app, the newest group first. */
+export function earlierGroups(events, ctx) {
   const apps = APPS();
   const groups = new Map();
-  for (const e of events) {
-    const key = ctx.getEventKey(e);
-    if (!ctx.isEventChecked(e) && !(Number(choices.snooze[key] || 0) > now)) continue;
+  const read = events.filter((/** @type {any} */ e) => ctx.isEventChecked(e));
+  for (const all of ctx.foldEvents(read).slice(0, 50)) {
+    const e = all[0];
     const app = ctx.appOfEvent(e);
     if (!groups.has(app)) groups.set(app, { app, ...apps[app], items: [] });
     const view = ctx.eventView(e);
-    groups.get(app).items.push({ key, title: wordsOf(e, view)[0], time: time(view.when), event: e });
+    groups.get(app).items.push({
+      key: ctx.getEventKey(e),
+      title: wordsOf(e, view)[0],
+      times: repeatWords(all, '').times,
+      time: whenOf(view.when),
+      event: e,
+    });
   }
   return [...groups.values()];
 }
@@ -249,7 +316,7 @@ function cardHtml(c, phone) {
     html`<button type="button" class="ncx-btn${a.primary ? ' is-primary' : ''}${a.danger ? ' is-danger' : ''}" data-ncx-act="${a.act}" data-key="${c.key}"${a.job ? html` data-job="${a.job}"` : ''}>${phone ? a.short || a.label : a.label}</button>`;
   const body = html`<span class="ncx-ic is-${c.look}">${icon(c.icon)}</span>
     <span class="ncx-card-main">
-      <span class="ncx-card-title">${c.title}</span>
+      <span class="ncx-card-title">${c.title}${c.times ? html` <span class="ncx-times">${c.times}</span>` : ''}</span>
       <span class="ncx-card-sub"><b>${c.app}</b>${c.time ? html` · <span class="ncx-mono">${c.time}</span>` : ''}${c.sub ? html` · ${c.sub}` : ''}</span>
       <span class="ncx-acts">${acts.map(btn)}</span>
     </span>`;
@@ -277,7 +344,7 @@ function groupHtml(g, open) {
       open
         ? html`<ul class="ncx-grp-list">${g.items.map(
             (i) =>
-              html`<li><button type="button" class="ncx-grp-row" data-ncx-open="${i.key}"><span>${i.title}</span><span class="ncx-mono ncx-dim">${i.time}</span></button></li>`
+              html`<li><button type="button" class="ncx-grp-row" data-ncx-open="${i.key}"><span>${i.title}${i.times ? html` <span class="ncx-dim">· ${i.times}</span>` : ''}</span><span class="ncx-mono ncx-dim">${i.time}</span></button></li>`
           )}</ul>`
         : ''
     }
@@ -303,8 +370,11 @@ export function centerHtml({ cards, groups, choices, phone = false, part = 'need
         ${settingsBtn}</header>`
     : html`<header class="ncx-head"><h2 class="ncx-h" id="notif-center-title">${t('notifc.title', 'Notifications')}</h2>
         ${n ? html`<span class="ncx-pill">${t('notifc.need_you', 'Needs you: {n}', { n })}</span>` : ''}
-        <button type="button" class="ncx-sec ncx-push" data-ncx="read-all">${t('notif.mark_all_read', 'Mark all read')}</button>
-        ${settingsBtn}</header>`;
+        <span class="ncx-push"></span>${settingsBtn}
+        <button type="button" class="ncx-ico" data-ncx="close" title="${t('common.close', 'Close')}" data-i18n-title="common.close" aria-label="${t('common.close', 'Close')}" data-i18n-aria-label="common.close">${icon('close')}</button></header>`;
+  const readAll = cards.some((/** @type {any} */ c) => !c.signin)
+    ? html`<button type="button" class="ncx-link" data-ncx="read-all">${t('notif.mark_all_read', 'Mark all read')}</button>`
+    : '';
   const strip = phone
     ? html`<div class="ncx-quiet">${icon('moon', 'ncx-svg ncx-moon')}<span class="ncx-quiet-t">${qTitle}</span>
         <button type="button" class="ncx-link" data-ncx="quiet" aria-pressed="${quiet ? 'true' : 'false'}" title="${t('notifc.quiet_until', 'Quiet now until {time}', { time: until })}">${quiet ? t('notifc.quiet_stop', 'Not quiet') : t('notifc.quiet_now', 'Quiet now')}</button></div>`
@@ -317,7 +387,7 @@ export function centerHtml({ cards, groups, choices, phone = false, part = 'need
         <button type="button" role="tab" class="ncx-seg-btn" data-ncx-part="apps" aria-selected="${part === 'apps' ? 'true' : 'false'}">${t('notifc.by_app', 'By app')}</button></div>`
     : '';
   const needsPart = html`<section class="ncx-part" data-part="needs"${phone && part !== 'needs' ? html` hidden` : ''}>
-      ${phone ? '' : html`<h3 class="ncx-sh is-needs">${t('notifc.needs_you', 'Needs you')}</h3>`}${needs}
+      ${phone ? '' : html`<div class="ncx-shr"><h3 class="ncx-sh is-needs">${t('notifc.needs_you', 'Needs you')}</h3>${readAll}</div>`}${needs}
       ${phone && n ? html`<p class="ncx-hint">${t('notifc.swipe_hint', 'Swipe left for Snooze and Done; every row also opens on a tap.')}</p>` : ''}
     </section>`;
   const earlierPart = html`<section class="ncx-part" data-part="apps">
@@ -327,24 +397,21 @@ export function centerHtml({ cards, groups, choices, phone = false, part = 'need
   return html`${head}${strip}${tabs}<div class="ncx-body" data-scrollable="true">${needsPart}${earlierPart}</div>${foot}`;
 }
 
-// what the panel holds between draws: the phone's part, the open groups, the person's sign-in items
-const view = { part: 'needs', open: new Set(), signins: [], signinsAt: 0, sig: '' };
-const SIGNINS_EVERY_MS = 60000;
+// what the panel holds between draws: the phone's part, the open groups
+const view = { part: 'needs', open: new Set(), sig: '' };
+/** @type {any} Activity's words for a sign-in that needs a look; loaded when there is one */
+let activity = null;
 const isPhone = () => document.body.classList.contains('phone-shell');
 
-/** The person's own sign-in items that need a look (Activity's Needs a look), read at most once a minute. */
-async function loadSignins(redraw) {
-  if (Date.now() - view.signinsAt < SIGNINS_EVERY_MS) return;
-  view.signinsAt = Date.now();
-  try {
-    const [att, mine] = await Promise.all([api.get('/api/activity/mine/attention'), import('../my-activity.js')]);
-    const kid = mine.isKid();
-    view.signins = mine.attentionItems(att, mine.myPrefs().ok, { plain: kid }).map((i) => ({ ...i, icon: i.icon }));
-  } catch {
-    view.signins = [];
-  }
-  redraw();
+/** Before a draw: what the cards of the person's own sign-ins are made with, when there are any. */
+export async function readySignins(ctx) {
+  const { new_devices: devices, wrong_passwords: wrong } = ctx.openSignins();
+  if (!activity && (devices.length || wrong)) activity = await import('../my-activity.js').catch(() => null);
 }
+
+/** The person's own sign-ins that need a look (Activity's Needs a look), the ones the bell counts. */
+const signinItems = (ctx) =>
+  activity ? activity.attentionItems(ctx.openSignins(), [], { plain: activity.isKid() }) : [];
 
 /**
  * Draws the panel (again only when what it shows changed, so a hover or a press is not lost).
@@ -361,15 +428,15 @@ export function renderCenter(panel, ctx, opts = {}) {
   panel.classList.toggle('is-phone', phone);
   const choices = myChoices();
   const events = ctx.bellEvents().filter((e) => !ctx.hiddenFromBell(e, choices));
-  const cards = needsCards(events, ctx, view.signins, choices);
-  const groups = earlierGroups(events.slice(0, 50), ctx, choices);
+  const cards = needsCards(events, ctx, signinItems(ctx));
+  const groups = earlierGroups(events, ctx);
   const sig = JSON.stringify([
     getLanguage(),
     phone,
     view.part,
     [...view.open],
-    cards.map((c) => c.key + c.time),
-    groups.map((g) => g.app + g.items.length),
+    cards.map((c) => [c.key, c.time, c.title, c.times, c.sub, c.acts.length]),
+    groups.map((g) => [g.app, g.items.map((/** @type {any} */ i) => [i.key, i.times, i.time])]),
     choices.quiet,
   ]);
   wire(panel, ctx);
@@ -377,16 +444,12 @@ export function renderCenter(panel, ctx, opts = {}) {
   view.sig = sig;
   const focused = document.activeElement;
   const had = focused && mount.contains(focused) ? dataKey(focused) : null;
+  const at = cardsIn(mount).findIndex((li) => li.contains(focused));
   mount.innerHTML = centerHtml({ cards, groups, choices, phone, part: view.part, open: view.open });
   wireTablists(mount); // a phone's Needs you and By app by the arrow keys too
-  if (had !== null) refocus(mount, had);
+  if (had !== null) refocus(panel, mount, had, at);
   /** @type {any} */ (mount)._cards = cards;
   /** @type {any} */ (mount)._groups = groups;
-  const isAct = (c) =>
-    Boolean(c.signin) ||
-    (ctx.isActionableEvent ? ctx.isActionableEvent(c.event) : c.look === 'bad' || c.look === 'warn');
-  ctx.reportCounts?.({ total: cards.length, actionable: cards.filter(isAct).length, signins: view.signins.length });
-  loadSignins(() => renderCenter(panel, ctx));
 }
 
 /** A control's data-* words: the same control after a redraw has the same ones. */
@@ -396,13 +459,20 @@ const dataKey = (/** @type {Element} */ el) =>
     .map((a) => `${a.name}=${a.value}`)
     .join(' ');
 
-/** A redraw under a pressed button gives the focus back to it, or to the panel's first control when
- *  it went (a card marked read): before, focus fell to the page (A11-UX-13). */
-function refocus(/** @type {HTMLElement} */ mount, /** @type {string} */ key) {
+const cardsIn = (/** @type {HTMLElement} */ mount) =>
+  /** @type {HTMLElement[]} */ (Array.from(mount.querySelectorAll('li[data-key]')));
+
+/** A redraw under a pressed button gives the focus back to it. When it went with its card (marked read),
+ *  the card now in its place has the focus, or the panel when none is left: never another button, which a
+ *  second Enter would press. */
+function refocus(panel, mount, /** @type {string} */ key, /** @type {number} */ at) {
+  const cards = cardsIn(mount);
   const all = /** @type {HTMLElement[]} */ (
-    Array.from(mount.querySelectorAll('button:not([tabindex="-1"]), a[href], [tabindex="0"]'))
+    Array.from(mount.querySelectorAll('button:not([tabindex="-1"]), a[href], [tabindex="0"], li[data-key]'))
   );
-  (all.find((el) => dataKey(el) === key) || all[0])?.focus();
+  const to = all.find((el) => dataKey(el) === key) || (at < 0 ? null : cards[Math.min(at, cards.length - 1)]) || panel;
+  if (to === panel || cards.includes(to)) to.tabIndex = -1;
+  to.focus({ preventScroll: to === panel });
 }
 
 function findCard(panel, key) {
@@ -416,10 +486,13 @@ function findEvent(panel, key) {
   return findCard(panel, key)?.event || null;
 }
 
-/** Puts an entry off until `until` (seconds): it leaves Needs you until then. */
-async function putOff(key, until) {
-  const choices = myChoices();
-  await saveChoices({ snooze: { ...choices.snooze, [key]: until } });
+/** Puts a card off until `until` (seconds): what was reported up to now leaves Needs you until then, a
+ *  newer report is a card at once. */
+async function putOff(ctx, card, until) {
+  const e = card.event;
+  const key = e.group ? `${e.group}@${ctx.eventWhen(e)}` : ctx.getEventKey(e);
+  const kept = Object.entries(myChoices().snooze).filter(([k]) => !e.group || !k.startsWith(`${e.group}@`));
+  await saveChoices({ snooze: { ...Object.fromEntries(kept), [key]: until } });
 }
 
 /** "Quiet now" on (until the person's quiet hours end, 07:00 unless they chose otherwise) or off. */
@@ -441,19 +514,19 @@ async function onAct(panel, ctx, btn) {
   const card = findCard(panel, key);
   const redraw = () => renderCenter(panel, ctx, { force: true });
   const done = () => {
-    if (card?.event) ctx.markEventChecked(card.event);
+    if (card?.events) ctx.markRead(card.events);
     ctx.updateNotificationBadge();
     redraw();
   };
-  if (card?.signin) return signinAct(act, card.signin, redraw);
+  if (card?.signin) return signinAct(act, card.signin, ctx, redraw);
   if (act === 'open') {
     done();
-    ctx.close();
+    ctx.close({ focus: false }); // the page it opens takes the focus
     return card?.event ? ctx.eventPlace(card.event).open() : undefined;
   }
   if (act === 'read') return done();
-  if (act === 'week' || act === 'snooze') {
-    await putOff(key, Math.floor(Date.now() / 1000) + (act === 'week' ? 7 * 86400 : 3600)).catch(() =>
+  if (card && (act === 'week' || act === 'snooze')) {
+    await putOff(ctx, card, Math.floor(Date.now() / 1000) + (act === 'week' ? 7 * 86400 : 3600)).catch(() =>
       showToast(t('notifc.not_saved', 'That could not be saved. Try again.'), 'error')
     );
     ctx.updateNotificationBadge();
@@ -473,21 +546,20 @@ async function onAct(panel, ctx, btn) {
 }
 
 /** This was me, Sign it out, Change password: Activity's own steps for a sign-in that needs a look. */
-async function signinAct(act, item, redraw) {
+async function signinAct(act, item, ctx, redraw) {
   const mine = await import('../my-activity.js');
   if (act === 'ok') {
     const keys = String(item.key).split(' ').filter(Boolean);
     const keep = [...keys, ...mine.myPrefs().ok.filter((/** @type {string} */ k) => !keys.includes(k))].slice(0, 40);
-    view.signins = view.signins.filter((s) => s.key !== item.key);
+    const saved = mine.saveMyPrefs({ ok: keep }); // in the copy this page holds at once: the bell counts by it
+    ctx.updateNotificationBadge();
     redraw();
-    return mine.saveMyPrefs({ ok: keep }).catch(() => {});
+    return saved.catch(() => {});
   }
   if (act === 'signout')
     return mine
       .signOutSession(item.session || '', item.device || '', () => {
-        view.signinsAt = 0;
-        view.signins = view.signins.filter((s) => s.key !== item.key);
-        redraw();
+        ctx.loadMyNews(true);
       })
       .catch(() => showToast(t('users.sign_out_failed', 'That device could not be signed out. Try again.'), 'error'));
   if (act === 'password') return mine.goTo('password');
@@ -507,12 +579,14 @@ function wire(panel, ctx) {
       ctx.updateNotificationBadge();
       return redraw();
     }
+    // a hidden Dock would come up for the bell's focus, and stay, after a click with the mouse
+    if (what === 'close') return ctx.close({ focus: !(ev.detail && document.querySelector('.dock-autohide')) });
     if (what === 'settings') {
-      ctx.close();
+      ctx.close({ focus: false });
       return void openSettings();
     }
     if (what === 'activity') {
-      ctx.close();
+      ctx.close({ focus: false });
       return ctx.openApp('activity');
     }
     if (what === 'quiet-hours')
@@ -548,6 +622,10 @@ function wire(panel, ctx) {
     }
   });
   wireSwipe(panel);
+  // the browser window crossed into or out of the phone's layout with the panel open: drawn for it at once
+  new MutationObserver(() => {
+    if (panel.style.display !== 'none' && isPhone() !== panel.classList.contains('is-phone')) renderCenter(panel, ctx);
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 }
 
 /** A phone: a card dragged left shows Snooze and Done; let go past half of them and it stays open. */

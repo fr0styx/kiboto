@@ -693,11 +693,9 @@
   transform: translateY(2px);
 }
 
-/* The Notification Center: a sheet along the right edge (its content: notif-lazy.css) */
+/* The Notification Center: a sheet along the right edge (its place: 65-index-markup.css, its content: notif-lazy.css) */
 #notif-center-panel {
   box-sizing: border-box;
-  min-width: 0;
-  max-width: calc(100vw - 24px);
 }
 
 .event-detail-window {

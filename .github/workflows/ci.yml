@@ -1221,6 +1221,63 @@ jobs:
           # the release job reads it after the owner's approval, which may come days later
           retention-days: 30
 
+  # The finished system of the image-based install image (ADR 0027), which a release carries beside its
+  # usual install image. Built in a job that may neither sign nor write anything; the release job puts the
+  # image together, signs the list of its files and checks it. When this job fails the release goes out
+  # without that image (create-release's condition), and the run stays green: os-nightly.yml looks for the
+  # newest run of a commit that passed. What the release job goes by is the output, which only a job that got
+  # to its end has: with continue-on-error, "result" may say success for a job that failed.
+  finished-system:
+    name: Finished system for the install image (amd64)
+    needs: [native-bundle]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    # longer than its two long steps together, so that a slow one fails by itself: a job that reaches its
+    # own limit may end the run as cancelled, whatever continue-on-error says
+    timeout-minutes: 30  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
+    permissions:
+      contents: read
+    outputs:
+      built: ${{ steps.built.outputs.built }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Download the digest
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digest-full
+      - name: Download the native bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-bundle
+      - name: Build the finished system
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          d=$(cat digest.txt)
+          case "$d" in sha256:*) ;; *) echo "::error::bad digest file"; exit 1;; esac
+          bundle=$PWD/kiboto-native-amd64.tar.zst
+          sh scripts/os_image_root.sh "$bundle" "$(sha256sum "$bundle" | cut -d' ' -f1)" "${{ env.IMAGE }}@$d" "$PWD/finished-system" | tee -a "$GITHUB_STEP_SUMMARY"
+          # the upload follows a link, and would send what it leads to on to the job that signs
+          odd=$(find finished-system ! -type f ! -type d)
+          if [ -n "$odd" ]; then echo "::error::not a plain file: $odd"; exit 1; fi
+      - name: Upload the finished system
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: finished-system
+          path: finished-system/
+          if-no-files-found: error
+          compression-level: 0 # packed already
+          # the release job reads it after the owner's approval, which may come days later
+          retention-days: 30
+      - name: Built and uploaded
+        id: built
+        run: echo "built=yes" >> "$GITHUB_OUTPUT"
+
   check-image:
     name: Check image (amd64, ${{ matrix.variant }})
     needs: [build-image]
@@ -1677,10 +1734,16 @@ jobs:
 
   create-release:
     name: GitHub Release & Release Notes
-    needs: [publish-release, os-upgrade, os-secure-boot, native-bundle]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [publish-release, os-upgrade, os-secure-boot, native-bundle, finished-system]
+    # Each job that must have passed is named: without "cancelled()" GitHub would also ask it of
+    # finished-system, and a release does not wait for its second install image to be possible.
+    if: >-
+      ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v')
+      && needs.publish-release.result == 'success' && needs.os-upgrade.result == 'success'
+      && needs.os-secure-boot.result == 'success' && needs.native-bundle.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
+    # two install images of about 1.5 GB are made, checked and uploaded
+    timeout-minutes: 45  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     permissions:
       contents: write # create the GitHub release
       id-token: write # sign the release's checksums keyless (Sigstore), as the images are
@@ -1748,24 +1811,97 @@ jobs:
           cat install-image.log
           grep '^size: ' install-image.log | sed 's/^size: /- install image size: /' >> "$GITHUB_STEP_SUMMARY" || true
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # The image-based install image (ADR 0027), beside the one above. The machine it installs checks that
+      # this workflow signed the list of its files for this very version, so the list is signed here. This
+      # job can sign and publish, so nothing out of the finished system is run in it: the system's files are
+      # only packed, listed and compared (stick_signature.sh check), and the file gets its name when that
+      # passes. The machine's own check runs in promote.yml, which can only read. None of these steps can
+      # stop a release: each may fail and has a time limit, and together they fit in the job's.
+      - name: Download the finished system
+        id: system
+        if: needs.finished-system.outputs.built == 'yes' && steps.install_image.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: finished-system
+          path: finished-system
+      - name: Build the image-based install image
+        id: fast_image
+        if: steps.system.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          KIBOTO_OS_ROOT: finished-system
+          KIBOTO_NATIVE_BUNDLE: ${{ steps.bundle.outputs.url }}
+          KIBOTO_NATIVE_BUNDLE_SHA256: ${{ steps.bundle.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          trap 'rm -rf finished-system' EXIT  # room for the image and its copy
+          d=$(cat digest.txt)
+          KIBOTO_OS_RELEASE="$GITHUB_REF_NAME" KIBOTO_OFFLINE_DIR="$PWD/offline" \
+            sh scripts/build_os_image.sh "${{ env.IMAGE }}@$d" unsigned.iso
+          sh scripts/stick_signature.sh list unsigned.iso stick.sums
+      - name: Sign the list of its files
+        id: fast_sign
+        if: steps.fast_image.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: cosign sign-blob --yes --bundle stick.sums.sigstore.json stick.sums
+      - name: Put the signature on it, and check that and every file
+        id: fast_check
+        if: steps.fast_sign.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          trap 'rm -f unsigned.iso signed.iso' EXIT
+          sh scripts/stick_signature.sh add unsigned.iso stick.sums.sigstore.json signed.iso
+          rm -f unsigned.iso
+          sh scripts/stick_signature.sh check signed.iso "$GITHUB_REF_NAME" | tee -a "$GITHUB_STEP_SUMMARY"
+          mv signed.iso "kiboto-${GITHUB_REF_NAME}-install-fast.iso"
+      - name: Is there an image-based install image?
+        if: steps.fast_check.outcome != 'success'
+        run: echo "::warning title=No image-based install image::$GITHUB_REF_NAME goes out without its image-based install image; see the steps and the job before this one"
+
       # What a release carries can be checked: SHA256SUMS lists install.sh, the native bundle and the
-      # install image, and is signed keyless by this workflow (docs/KIBOTO_OS.md, "Check the
+      # install images, and is signed keyless by this workflow (docs/KIBOTO_OS.md, "Check the
       # download"). Kiboto's updater takes the bundle only with this signature, made for this tag.
       - name: Checksums of what the release carries
         env:
           BUNDLE: ${{ steps.bundle.outputs.name }}
         run: |
           files="install.sh $BUNDLE"
-          iso="kiboto-${GITHUB_REF_NAME}-install.iso"
-          if [ -f "$iso" ]; then files="$files $iso"; fi
+          for iso in "kiboto-${GITHUB_REF_NAME}-install.iso" "kiboto-${GITHUB_REF_NAME}-install-fast.iso"; do
+            if [ -f "$iso" ]; then files="$files $iso"; fi
+          done
           sha256sum $files > SHA256SUMS
           cat SHA256SUMS
 
-      - name: Install cosign
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-
       - name: Sign the checksums
         run: cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+
+      # Run again, this job makes that image anew, with another checksum, or fails to: one from the run before
+      # must not stay beside checksums it is not in. This step may stop the job, on a second run only, before
+      # anything on the release has changed.
+      - name: Take an earlier image-based install image off the release
+        if: github.run_attempt != '1'
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          iso="kiboto-${GITHUB_REF_NAME}-install-fast.iso"
+          if ! assets=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2> view.err); then
+            cat view.err
+            grep -q 'release not found' view.err  # the run before did not get that far
+            exit 0
+          fi
+          if grep -qxF "$iso" <<< "$assets"; then
+            gh release delete-asset "$GITHUB_REF_NAME" "$iso" --repo "$GITHUB_REPOSITORY" --yes
+          fi
 
       - name: Create Release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
@@ -1818,3 +1954,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run promote.yml --repo "$GITHUB_REPOSITORY" -f version="$GITHUB_REF_NAME" -f skip_soak=true
+
+      # Last, so that a slow upload holds nothing up. SHA256SUMS already names the file, so promote.yml's
+      # install from it knows to wait for it (verify-published).
+      - name: Attach the image-based install image
+        id: fast_upload
+        if: steps.fast_check.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" "kiboto-${GITHUB_REF_NAME}-install-fast.iso" --repo "$GITHUB_REPOSITORY" --clobber
+      # Not a reason to run the job again: that would set the release back to beta while it is being promoted
+      - name: Is the image-based install image on the release?
+        if: steps.fast_check.outcome == 'success' && steps.fast_upload.outcome != 'success'
+        run: echo "::warning title=Image-based install image not uploaded::the release $GITHUB_REF_NAME is fine without it, and the next release brings one. Do not run this job again for it, the promotion has started."

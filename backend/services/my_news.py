@@ -18,6 +18,7 @@ import time
 from typing import Any
 
 from backend.config import DATA_DIR, logger
+from backend.event_groups import group_of
 from backend.fsutil import atomic_write_json, json_locked, read_json
 
 FEED_FILE = os.path.join(DATA_DIR, "notification_mine.json")
@@ -82,6 +83,28 @@ def add(
     return str(item["id"])
 
 
+def _group(kind: str, line_id: str, words: dict[str, str], text: dict[str, Any]) -> str:
+    """What a line is about (event_groups): files that came into the same folder three times are one card.
+    An invitation is answered by itself, so each is its own."""
+    if kind == "calendar_invite":
+        return line_id
+    return group_of({**words, "kind": kind, "level": "info", "details": {"params": text.get("params")}})
+
+
+def read_marks(username: str) -> dict[str, Any]:
+    """What the person marked read in the bell, as their account keeps it: another device of theirs asks
+    here once a minute and follows."""
+    from backend.services import notif_prefs
+
+    user = notif_prefs.user_of(username) or {}
+    prefs = user.get("preferences") or {}
+    marks = prefs.get("events_read")
+    return {
+        "events_seen": float(prefs.get("events_seen") or 0),
+        "events_read": marks if isinstance(marks, dict) else {},
+    }
+
+
 def mine(username: str, now: float | None = None) -> list[dict[str, Any]]:
     """A person's own lines, newest first, as the bell draws an entry (its link, level and the
     message keys under details)."""
@@ -97,15 +120,16 @@ def mine(username: str, now: float | None = None) -> list[dict[str, Any]]:
             continue
         raw = i.get("text")
         text: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        words = {"title": str(i.get("title") or ""), "message": str(i.get("message") or "")}
         out.append(
             {
                 "id": str(i.get("id") or ""),
                 "ts": float(i.get("ts") or 0),
                 "level": "info",
                 "link": LINKS.get(kind, ""),
-                "title": str(i.get("title") or ""),
-                "message": str(i.get("message") or ""),
+                **words,
                 "read": bool(i.get("read")),
+                "group": _group(kind, str(i.get("id") or ""), words, text),
                 "details": {"alert": kind, **{k: text[k] for k in ("title_key", "msg_key", "params") if k in text}},
             }
         )

@@ -5,6 +5,104 @@ Description: The install stick is damaged or was changed
  .
  No disk was changed. Download the install image again, check it as the install guide says, and write
  the stick again.
+Description-de.UTF-8: Der Installationsstick ist beschädigt oder wurde verändert
+ Das Kiboto OS auf diesem Stick ist nicht das, mit dem er erstellt wurde. Deshalb wird es nicht
+ installiert.
+ .
+ Kein Datenträger wurde verändert. Laden Sie das Installationsabbild noch einmal herunter, prüfen Sie es
+ wie in der Installationsanleitung beschrieben, und schreiben Sie den Stick neu.
+Description-es.UTF-8: La memoria USB de instalación está dañada o se ha modificado
+ La copia de Kiboto OS de esta memoria no es la original, así que no se instala.
+ .
+ No se ha modificado ningún disco. Descarga de nuevo la imagen de instalación, compruébala como indica la
+ guía de instalación y vuelve a grabar la memoria.
+Description-fr.UTF-8: La clé d'installation est endommagée ou a été modifiée
+ La copie de Kiboto OS sur cette clé n'est pas celle d'origine : elle n'est donc pas installée.
+ .
+ Aucun disque n'a été modifié. Téléchargez à nouveau l'image d'installation, vérifiez-la comme l'indique
+ le guide d'installation, puis réécrivez la clé.
+Description-zh_CN.UTF-8: 安装 U 盘已损坏或被改动
+ 这个 U 盘上的 Kiboto OS 与制作时的不一致，因此不会安装。
+ .
+ 没有改动任何磁盘。请重新下载安装镜像，按安装指南检查后，重新写入 U 盘。
+
+Template: kiboto/not-signed
+Type: error
+Description: This is not a Kiboto release
+ The copy of Kiboto OS on this stick is not signed by Kiboto for version ${VERSION}, so it is not installed.
+ .
+ No disk was changed. Download the install image from Kiboto's release page, check it as the guide says,
+ and write the stick again.
+Description-de.UTF-8: Das ist keine von Kiboto veröffentlichte Version
+ Das Kiboto OS auf diesem Stick ist nicht von Kiboto für Version ${VERSION} signiert. Deshalb wird es nicht
+ installiert.
+ .
+ Kein Datenträger wurde verändert. Laden Sie das Installationsabbild von der Release-Seite von Kiboto
+ herunter, prüfen Sie es wie in der Anleitung beschrieben, und schreiben Sie den Stick neu.
+Description-es.UTF-8: Esta no es una versión publicada por Kiboto
+ La copia de Kiboto OS de esta memoria no está firmada por Kiboto para la versión ${VERSION}, así que no se
+ instala.
+ .
+ No se ha modificado ningún disco. Descarga la imagen de instalación de la página de versiones de Kiboto,
+ compruébala como indica la guía y vuelve a grabar la memoria.
+Description-fr.UTF-8: Ce n'est pas une version publiée par Kiboto
+ La copie de Kiboto OS sur cette clé n'est pas signée par Kiboto pour la version ${VERSION} : elle n'est donc
+ pas installée.
+ .
+ Aucun disque n'a été modifié. Téléchargez l'image d'installation depuis la page des versions de Kiboto,
+ vérifiez-la comme l'indique le guide, puis réécrivez la clé.
+Description-zh_CN.UTF-8: 这不是 Kiboto 发布的版本
+ 这个 U 盘上的 Kiboto OS 没有 Kiboto 对 ${VERSION} 版本的签名，因此不会安装。
+ .
+ 没有改动任何磁盘。请从 Kiboto 的发布页面下载安装镜像，按指南检查后，重新写入 U 盘。
+
+Template: kiboto/not-checked
+Type: error
+Description: Kiboto's signature could not be checked
+ Something on this machine or the stick stopped the check, so nothing is installed.
+ .
+ No disk was changed. Try another stick or another USB port.
+Description-de.UTF-8: Die Signatur von Kiboto konnte nicht geprüft werden
+ Etwas an diesem Gerät oder am Stick hat die Prüfung abgebrochen. Deshalb wird nichts installiert.
+ .
+ Kein Datenträger wurde verändert. Versuchen Sie es mit einem anderen Stick oder einem anderen
+ USB-Anschluss.
+Description-es.UTF-8: No se ha podido comprobar la firma de Kiboto
+ Algo en este equipo o en la memoria ha detenido la comprobación, así que no se instala nada.
+ .
+ No se ha modificado ningún disco. Prueba con otra memoria o con otro puerto USB.
+Description-fr.UTF-8: La signature de Kiboto n'a pas pu être vérifiée
+ Un problème sur cette machine ou sur la clé a interrompu la vérification : rien n'est donc installé.
+ .
+ Aucun disque n'a été modifié. Essayez une autre clé ou un autre port USB.
+Description-zh_CN.UTF-8: 无法检查 Kiboto 的签名
+ 这台机器或 U 盘的问题中断了检查，因此没有安装任何内容。
+ .
+ 没有改动任何磁盘。请换一个 U 盘或另一个 USB 接口再试。
+
+Template: kiboto/own-build
+Type: select
+Choices-C: stop, go
+Choices: Stop, Install anyway
+Choices-de.UTF-8: Abbrechen, Trotzdem installieren
+Choices-es.UTF-8: Detener, Instalar de todos modos
+Choices-fr.UTF-8: Arrêter, Installer quand même
+Choices-zh_CN.UTF-8: 停止, 仍然安装
+Default: stop
+Description: This install image was not made by Kiboto
+ Someone built this install image themselves. The stick is not damaged, but Kiboto cannot say what is in it.
+ Go on only if you made it, or trust the person who did.
+Description-de.UTF-8: Dieses Installationsabbild stammt nicht von Kiboto
+ Jemand hat dieses Installationsabbild selbst gebaut. Der Stick ist nicht beschädigt, aber Kiboto kann nicht sagen, was darauf ist.
+ Machen Sie nur weiter, wenn Sie es selbst gebaut haben oder der Person vertrauen, die es gebaut hat.
+Description-es.UTF-8: Esta imagen de instalación no la ha hecho Kiboto
+ Alguien ha creado esta imagen de instalación por su cuenta. La memoria no está dañada, pero Kiboto no puede decir qué contiene.
+ Continúa solo si la has hecho tú o confías en quien la hizo.
+Description-fr.UTF-8: Cette image d'installation n'a pas été faite par Kiboto
+ Quelqu'un a construit cette image d'installation lui-même. La clé n'est pas endommagée, mais Kiboto ne peut pas dire ce qu'elle
+ contient. Continuez seulement si vous l'avez faite, ou si vous faites confiance à la personne qui l'a faite.
+Description-zh_CN.UTF-8: 这个安装镜像不是 Kiboto 制作的
+ 这个安装镜像是由他人自行构建的。U 盘没有损坏，但 Kiboto 无法说明其中的内容。只有在它是你自己制作的，或者你信任制作者时，才继续。
 
 Template: kiboto/copy-damaged
 Type: error
@@ -14,3 +112,25 @@ Description: Kiboto OS did not arrive whole on the disk
  .
  Write the install image to another stick, start from it and install again. The disk was changed: this
  machine does not start from it yet.
+Description-de.UTF-8: Kiboto OS ist nicht vollständig auf dem Datenträger angekommen
+ Die Kopie auf dem Datenträger ist nicht dieselbe wie auf dem Installationsstick. Deshalb endet die
+ Installation hier. Der Stick oder der Datenträger ist möglicherweise defekt.
+ .
+ Schreiben Sie das Installationsabbild auf einen anderen Stick, starten Sie davon und installieren Sie
+ erneut. Der Datenträger wurde verändert: Dieses Gerät startet noch nicht davon.
+Description-es.UTF-8: Kiboto OS no ha llegado completo al disco
+ La copia del disco no es igual que la de la memoria USB de instalación, así que la instalación se detiene
+ aquí. Puede que la memoria o el disco estén fallando.
+ .
+ Graba la imagen de instalación en otra memoria, arranca desde ella e instala de nuevo. El disco se ha
+ modificado: este equipo todavía no arranca desde él.
+Description-fr.UTF-8: Kiboto OS n'est pas arrivé entier sur le disque
+ La copie sur le disque n'est pas la même que sur la clé d'installation : l'installation s'arrête donc ici.
+ La clé ou le disque est peut-être défaillant.
+ .
+ Écrivez l'image d'installation sur une autre clé, démarrez dessus et installez à nouveau. Le disque a été
+ modifié : cette machine ne démarre pas encore dessus.
+Description-zh_CN.UTF-8: Kiboto OS 没有完整写入磁盘
+ 磁盘上的副本与安装 U 盘上的不一致，因此安装到此停止。U 盘或磁盘可能有故障。
+ .
+ 请把安装镜像写入另一个 U 盘，从它启动并重新安装。磁盘已被改动：这台机器目前还不能从它启动。
