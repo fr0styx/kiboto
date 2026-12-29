@@ -155,8 +155,14 @@ def _key_sql(salt: bytes = _KDF_SALT) -> str:
 
 def ask_for_key() -> None:
     """Raises DataKeyError, its sentence for a person, while the data key can't be had (a security chip
-    in its own lock-out, a new board). Nothing where there is no key."""
-    if enabled():
+    in its own lock-out, a new board) or nobody can say whether there is one. Nothing where there is no key."""
+    from backend import machine_key
+
+    try:
+        on = enabled()
+    except machine_key.MachineKeyError as e:  # the root service stopped while it was asked
+        raise DataKeyError(str(e)) from None
+    if on:
         _key_sql()
 
 

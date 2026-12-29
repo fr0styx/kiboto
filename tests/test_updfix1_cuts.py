@@ -14,8 +14,9 @@ import tarfile
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
-from backend import db_crypto, fsutil, machine_key
+from backend import db_crypto, door, fsutil, machine_key
 from backend.api import system
 from backend.errors import ApiError
 from backend.services import data_snapshot, self_updater
@@ -48,6 +49,7 @@ def chip(key_box, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(self_updater, "write_update_result", lambda d, r, why="", **k: results.append((r, why)))
     monkeypatch.setattr(nu, "_room_for_an_update", lambda *_a: None)
     monkeypatch.setattr(nu, "_keep_a_copy", lambda *_a: None)
+    monkeypatch.setattr(door, "wait_open", lambda timeout: True)
 
     def run(cmd, timeout=60, cwd=None, env=None):
         ran.append(" ".join(cmd[:2]))
@@ -100,6 +102,46 @@ def test_going_back_is_refused_the_same_way(chip, capsys):
     chip.lock(False)
     nu._start_back_here(snapshot, chip.data, 8082, chip.prefix, chip.run)
     assert "systemd-run --unit" in chip.ran
+
+
+@needs_cipher
+def test_the_console_goes_back_with_the_root_service_down(chip, monkeypatch):
+    """What `kiboto revert` is for: an update broke the root service, and the cuts tried since locked the
+    chip. The copy is the web user's work, which then takes the encrypted chats as they are."""
+    snapshot, real = _snapshot_of(chip, "z"), os.stat
+    web = SimpleNamespace(st_uid=4242, st_gid=4242)
+    monkeypatch.setattr(nu.os, "stat", lambda p, *a, **k: web if p == chip.data else real(p, *a, **k))
+    monkeypatch.setattr(door, "wait_open", lambda timeout: False)
+    chip.lock()
+    assert nu.back_latest(chip.data, chip.prefix, chip.run) == 0 and "systemd-run --unit" in chip.ran
+    with monkeypatch.context() as m:  # as the web user: the key's folder is closed to it
+        m.setattr(machine_key, "_wanted_here", lambda: False)
+        copy = data_snapshot.take_snapshot(chip.data, protect=snapshot)
+    with open(os.path.join(copy, CHATS), "rb") as a, open(os.path.join(chip.data, CHATS), "rb") as b:
+        assert a.read() == b.read()
+    monkeypatch.setattr(door, "inside", lambda: True)  # the root service itself always asks
+    with pytest.raises(nu.UpdateFailed):
+        nu.data_key_first(chip.data)
+    monkeypatch.setattr(door, "inside", lambda: False)
+    web.st_uid = 0  # root's folder: root takes the copy itself, and needs the key
+    with pytest.raises(nu.UpdateFailed):
+        nu.data_key_first(chip.data)
+
+
+@needs_cipher
+def test_a_root_service_that_stops_while_it_is_asked_is_a_reason_too(chip, monkeypatch, page):
+    def lost(*_a, **_k):
+        raise door.DoorLost("the root service did not finish answering")
+
+    monkeypatch.setattr(machine_key, "active", lambda: True)
+    monkeypatch.setattr(door, "via", lost)
+    machine_key._cache.clear()
+    with pytest.raises(nu.UpdateFailed, match="did not finish answering"):
+        nu.data_key_first(chip.data)
+    monkeypatch.setattr(system.config, "DATA_DIR", chip.data)
+    with pytest.raises(HTTPException) as e:
+        _ask("update")
+    assert e.value.status_code == 502 and "did not finish answering" in e.value.detail and page == []
 
 
 @needs_cipher
@@ -200,6 +242,7 @@ def page(monkeypatch):
     done = []
     monkeypatch.setattr(boot_environments, "running_from_copy", lambda: False)
     monkeypatch.setattr(system.runtime, "managed_host", lambda: True)
+    monkeypatch.setattr(door, "wait_open", lambda timeout: True)
     monkeypatch.setattr(system, "machines_first", lambda *a, **k: done.append("machines"))
     monkeypatch.setattr(container_mutator, "pull_container_image", lambda *a, **k: done.append("download"))
     monkeypatch.setattr(system, "_update_target", _target)
@@ -237,6 +280,8 @@ def test_the_page_says_it_before_a_download_or_a_machine_is_shut_down(page, monk
         _ask(what)
     assert (e.value.status_code, e.value.error, e.value.detail) == (503, "data_key", why)
     assert e.value.text["msg_key"] == key and page == []
+    monkeypatch.setattr(system.runtime, "managed_host", lambda: False)
+    system._data_key_first()  # in a container the updater's own helper copies the data, and needs no key
 
 
 def test_the_root_services_refusal_is_said_the_same_and_never_means_try_the_image(page, monkeypatch):
@@ -325,6 +370,36 @@ def _cut_at(monkeypatch, step, places, work):
         except nu.UpdateFailed:
             pass
     return False
+
+
+def test_a_half_version_a_copy_names_is_not_offered(opt, tmp_path):
+    data = tmp_path / "data"
+    for n, name in enumerate("12"):
+        at = os.path.join(data_snapshot.snapshot_root(str(data)), f"2026120{n + 1}-000000-before-update")
+        os.makedirs(at)
+        with open(os.path.join(at, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump({"kind": "update", "from_release": name, "created_at": 1.0, "files": []}, f)
+    os.unlink(opt / "releases" / "1" / "venv")  # cut off while it was removed
+    offered = {v["tag"]: v["image_available"] for v in nu.versions_to_go_back_to(str(data), str(opt))}
+    assert offered == {"2": True, "1": False}
+    ran = []
+    with pytest.raises(nu.UpdateFailed, match="not available"):  # asked for by its copy all the same
+        nu._start_back_here("20261201-000000-before-update", str(data), 8082, str(opt), lambda c, **k: ran.append(c))
+    assert ran == []
+
+
+def test_an_older_version_with_a_wrong_password_leaves_nothing(opt, monkeypatch):
+    def wrong(*_a, **_k):
+        raise nu.release_floor.WrongPassword("The password is not right.")
+
+    monkeypatch.setattr(nu.release_floor, "allowed", wrong)
+    monkeypatch.setattr(nu.release_floor, "below_floor", lambda found: False)
+    monkeypatch.setattr(nu.release_floor, "running", lambda: (99, 0, 0))
+    Docker(monkeypatch)
+    before = sorted(_versions(opt))
+    with pytest.raises(nu.release_floor.WrongPassword):
+        nu.prepare("img", "9.9.9", str(opt), Runs(), older_ok=nu.release_floor.AdminWord("u1", "nope"))
+    assert sorted(_versions(opt)) == before
 
 
 @pytest.mark.parametrize("step", range(1, 13))

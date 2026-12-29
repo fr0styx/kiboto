@@ -154,6 +154,10 @@ Kiboto OS: when the machine's security chip has locked itself after a few power 
 
 Kiboto OS: a power cut while a new version is being unpacked, or while a failed one is being removed, no longer costs an older version you could go back to.
 
+Kiboto OS: a version that was cut off while it was being unpacked is not offered to go back to.
+
+Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

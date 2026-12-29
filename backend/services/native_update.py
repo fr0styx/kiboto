@@ -1397,6 +1397,7 @@ def versions_to_go_back_to(data_dir: str, prefix: str = PREFIX) -> list[dict[str
         name = _goes_back_to(snap, prefix)
         if not name:
             continue
+        rel = _release_named(name, prefix)
         out.append(
             {
                 "id": snap["id"],
@@ -1404,7 +1405,7 @@ def versions_to_go_back_to(data_dir: str, prefix: str = PREFIX) -> list[dict[str
                 "version": _shown(name),
                 "image": "",
                 "tag": name,
-                "image_available": bool(_release_named(name, prefix)),
+                "image_available": bool(rel) and not _unfinished(rel),
             }
         )
     return out
@@ -1585,7 +1586,8 @@ def _start_back_here(
     snap = next((s for s in list_snapshots(data_dir) if s["id"] == snapshot_id), None)
     chosen = _goes_back_to(snap, prefix) if snap else ""
     kept_rel = _release_named(chosen, prefix) if chosen else ""
-    if not snap or not kept_rel:  # only a version kept in root's releases, never the running one
+    # only a whole version kept in root's releases, never the running one
+    if not snap or not kept_rel or _unfinished(kept_rel):
         raise UpdateFailed("that earlier version is not available")
     kept = version_of(kept_rel)
     if release_floor.below_floor(kept) and not release_floor.allowed(
@@ -1667,10 +1669,19 @@ def _one_at_a_time(run: Any) -> None:
 
 def data_key_first(data_dir: str) -> None:
     """Before anything is downloaded or stopped: an update and going back both copy the data folder once
-    Kiboto is stopped, and without the data key that copy fails. UpdateFailed with that sentence alone."""
-    from backend import db_crypto
+    Kiboto is stopped, and without the data key that copy fails. UpdateFailed with that sentence alone.
+    The copy is the web user's work, which has the key from the root service. While that does not answer (an
+    update broke it: what `kiboto revert` is for) the copy takes the encrypted chats as they are, so a key
+    root itself could not open is no reason to refuse."""
+    from backend import db_crypto, door
     from backend.services import data_snapshot
 
+    try:
+        owner = os.stat(data_dir).st_uid
+    except OSError:
+        return  # no data folder, no chats: what follows says what is wrong
+    if owner != 0 and not (door.inside() or door.wait_open(timeout=5)):
+        return
     try:
         data_snapshot.ask_for_key(data_dir)
     except db_crypto.DataKeyError as e:

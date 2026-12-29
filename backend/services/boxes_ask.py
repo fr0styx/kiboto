@@ -127,7 +127,7 @@ def job(peer: str, job_id: str) -> dict[str, Any]:
     return {
         "state": str(out.get("state") or "")[:20],
         "error": str(out.get("why") or "")[:40],
-        "text": str(out.get("text") or "")[:200],
+        "text": str(out.get("text") or "")[: boxes_act.WHY_CHARS],
         "result": {k: v for k, v in result.items() if isinstance(v, (int, float, str)) and not isinstance(v, bool)},
     }
 
