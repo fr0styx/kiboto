@@ -350,17 +350,23 @@ def keys(typed: bytes) -> list[bytes]:
 def painted(st: dict[str, Any], console: str) -> bool:
     """Draws the page aside, with a limit. Why it was not drawn stands in the unit's log."""
 
-    def work() -> str:
+    def say(why: str) -> None:
+        print(f"the picture was not drawn: {why}", file=sys.stderr, flush=True)
+
+    def work() -> bool:
         try:
             screen_program.picture(st, console)
-        except (OSError, ValueError, TypeError, LookupError, ArithmeticError, AttributeError, ImportError) as e:
-            return f"{type(e).__name__}: {e}"  # anything else ends this process: "no answer", and text all the same
-        return ""
+            return True
+        finally:
+            e = sys.exc_info()[1]
+            if e is not None:
+                say(f"{type(e).__name__}: {e}")
 
-    why = checks.within(DRAW_SECS, work, "no answer in time")
-    if why:
-        print(f"the picture was not drawn: {why}", file=sys.stderr, flush=True)
-    return not why
+    begun = time.monotonic()
+    drawn = checks.within(DRAW_SECS, work, False)
+    if not drawn and time.monotonic() - begun >= DRAW_SECS:
+        say("no answer in time")
+    return drawn
 
 
 def ready_pictures() -> None:

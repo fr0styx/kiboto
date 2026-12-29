@@ -1143,7 +1143,9 @@ def test_a_picture_that_hangs_becomes_text(monkeypatch, capfdbinary):
     monkeypatch.setattr(main, "DRAW_SECS", 0.2)
     begun = time.monotonic()
     main.Paper([]).show(help_pages.menu())
-    assert time.monotonic() - begun < 20 and b"The page does not open\r\n" in capfdbinary.readouterr().out
+    said = capfdbinary.readouterr()
+    assert time.monotonic() - begun < 20 and b"The page does not open\r\n" in said.out
+    assert said.err == b"the picture was not drawn: no answer in time\n"
 
 
 def test_a_picture_is_drawn_aside(monkeypatch, capfd):
