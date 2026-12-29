@@ -13,6 +13,11 @@ from typing import Any, Optional
 
 from backend.config import HOST_DEV, HOST_PROC, HOST_SYS, logger
 from backend.ignored_errors import ignored
+from backend.logging_config import sanitize_string
+
+# an audit record in the kernel's log, after its time in any of dmesg's ways: it can hold the command somebody typed
+_AUDIT = re.compile(r"(?:\[[^\]]*\]|\d{4}-\S+)?\s*audit: type=")
+_RAW = re.compile(r"<(\d+)>")  # `dmesg -r`: how serious, and in the bits above three who wrote it, 0 for the kernel
 
 
 def get_categorized_dmesg(max_lines: int = 300) -> dict[str, Any]:
@@ -30,12 +35,31 @@ def get_categorized_dmesg(max_lines: int = 300) -> dict[str, Any]:
     )
 
 
+def kernels_own(printed: str) -> list[str]:
+    """The lines of what `dmesg --kernel` printed that may be shown: no audit records, and no secrets."""
+    lines = sanitize_string(printed.strip()).splitlines()
+    return [line for line in lines if not _AUDIT.match(line)]
+
+
+def _from_raw(printed: str) -> str:
+    """The kernel's own part of `dmesg -r`, as dmesg prints it without -r. A line without a number goes on
+    from the one before it."""
+    kept, own = [], False
+    for line in printed.splitlines():
+        head = _RAW.match(line)
+        own = int(head[1]) >> 3 == 0 if head else own
+        if own:
+            kept.append(line[head.end() :] if head else line)
+    return "\n".join(kept)
+
+
 def dmesg_here(max_lines: int = 300) -> dict[str, Any]:
     """
     Executes dmesg with a strict timeout and extracts hardware-critical alerts:
-    thermal throttling, PCIe AER, I/O errors, memory faults, and crash logs.
+    thermal throttling, PCIe AER, I/O errors, memory faults, and crash logs. Only what the kernel wrote
+    itself: programs can write into its log too.
     """
-    cmd = ["dmesg", "-T", "--level=emerg,alert,crit,err,warn"]
+    cmd = ["dmesg", "-k", "-T", "--level=emerg,alert,crit,err,warn"]
     lines: list[str] = []
     try:
         res = subprocess.run(
@@ -46,18 +70,18 @@ def dmesg_here(max_lines: int = 300) -> dict[str, Any]:
             check=False,
         )
         if res.returncode == 0 and res.stdout:
-            lines = res.stdout.strip().splitlines()
+            lines = kernels_own(res.stdout)
         else:
-            # Fallback to plain dmesg if -T or --level is not supported on busybox
+            # Fallback to all levels if there is none of these, or if -T or --level is not supported on busybox
             fallback = subprocess.run(
-                ["dmesg"],
+                ["dmesg", "-r"],
                 capture_output=True,
                 text=True,
                 timeout=2.0,
                 check=False,
             )
             if fallback.returncode == 0 and fallback.stdout:
-                lines = fallback.stdout.strip().splitlines()
+                lines = kernels_own(_from_raw(fallback.stdout))
     except subprocess.TimeoutExpired as e:
         logger.debug("[DIAGNOSTICS] dmesg collection skipped: %s", e)
         return {"available": False, "error": "dmesg timed out", "alerts": [], "recent_lines": []}

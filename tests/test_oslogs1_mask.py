@@ -1,5 +1,6 @@
 """What the diagnostics file, the log and "Services that failed" hide, and what they leave alone."""
 
+import json
 import time
 
 import pytest
@@ -120,38 +121,42 @@ def test_a_line_made_to_be_slow_is_not(piece):
     assert time.perf_counter() - began < 3  # a third of a second; it was minutes for some of these
 
 
-def _journal(line):
-    return lambda cmd: (
-        0,
-        f"2026-12-28T10:00:00+00:00 nas app[1]: {line}\n" if cmd[0].endswith("journalctl") else "[]",
-        "",
-    )
+def _journal(*lines):
+    """The machine's log with these errors of SSH, the newest last; a "kernel: " in front makes it the kernel's."""
+    printed = []
+    for n, line in enumerate(lines):
+        kernel = line.startswith("kernel: ")
+        own = {"_TRANSPORT": "stdout", "SYSLOG_IDENTIFIER": "sshd", "_SYSTEMD_UNIT": "ssh.service"}
+        said = {
+            **({"_TRANSPORT": "kernel", "SYSLOG_FACILITY": "0"} if kernel else own),
+            "__REALTIME_TIMESTAMP": str(1_767_000_000_000_000 + n),
+            "PRIORITY": "3",
+            "MESSAGE": line.removeprefix("kernel: "),
+        }
+        printed.insert(0, json.dumps(said, separators=(",", ":")))
+    return lambda cmd: (0, "\n".join(printed) if cmd[0] == "journalctl" else "[]", "")
 
 
 def test_a_secret_over_several_lines_is_hidden_in_services_that_failed():
     key = "-----BEGIN PRIVATE KEY-----\nHunter2abc\nHunter2def\n-----END PRIVATE KEY-----"
     split = '{"password":\n  "Hunter2 is-long"}'
     for text in (key, split):
-        errors = host_failed_units.get_failed_units_here(do=_journal(text))["boot_errors"]
+        errors = host_failed_units.get_failed_units_here(do=_journal(*text.split("\n")))["boot_errors"]
         assert errors and "Hunter2" not in " ".join(errors)
 
 
 def test_two_lines_with_begin_hide_nothing_that_happened_in_between():
     """SSH writes the name a stranger tries: with two of them the sign-ins between were gone from the page."""
-    text = "\n".join(
-        "2026-12-28T10:00:00+00:00 nas " + line
-        for line in (
-            "sshd[1]: Invalid user -----BEGIN A PRIVATE KEY----- from 198.51.100.7",
-            "sshd[2]: Accepted password for sam from 192.0.2.7",
-            "kernel: I/O error, dev sda, sector 5",
-            "sshd[3]: Invalid user -----BEGIN x from 198.51.100.7",
-            "sshd[4]: -----BEGIN PRIVATE KEY-----",
-            "sshd[4]: Hunter2abcdefghijklmnopqrstuvwxyz",
-            "sshd[4]: Hunter2short=",
-            "sshd[4]: -----END PRIVATE KEY-----",
-        )
+    do = _journal(
+        "Invalid user -----BEGIN A PRIVATE KEY----- from 198.51.100.7",
+        "Accepted password for sam from 192.0.2.7",
+        "kernel: I/O error, dev sda, sector 5",
+        "Invalid user -----BEGIN x from 198.51.100.7",
+        "-----BEGIN PRIVATE KEY-----",
+        "Hunter2abcdefghijklmnopqrstuvwxyz",
+        "Hunter2short=",
+        "-----END PRIVATE KEY-----",
     )
-    do = lambda cmd: (0, text if cmd[0].endswith("journalctl") else "[]", "")  # noqa: E731
     errors = host_failed_units.get_failed_units_here(do=do)["boot_errors"]
     shown = "\n".join(errors)
     assert "Accepted password for sam" in shown and "I/O error, dev sda" in shown

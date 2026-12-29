@@ -1695,7 +1695,7 @@
           "beside": "view",
           "linux": "view",
           "os": "yes",
-          "note": "Lists failed systemd units and recent error-level journal entries from the current boot via kiboto-door so admins can diagnose broken services without SSH. Tried on a virtual machine, not yet on real hardware."
+          "note": "Lists failed systemd units and the errors since the machine started, of the services Kiboto is made of, the failed units and the kernel, via kiboto-door, so admins can diagnose broken services without SSH. Sign-ins at the machine, commands people typed and other programs are left out, and known secrets are hidden. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "host_timers",
@@ -1743,7 +1743,7 @@
           "beside": "view",
           "linux": "yes",
           "os": "yes",
-          "note": "Shows kernel version, BIOS/UEFI firmware metadata, and filtered dmesg hardware errors (storage/NVMe/ZFS, memory/MCE, network, USB, thermal) through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+          "note": "Shows kernel version, BIOS/UEFI firmware metadata, and the kernel's own hardware errors from dmesg (storage/NVMe/ZFS, memory/MCE, network, USB, thermal) through the host door on Kiboto OS, without audit records and with known secrets hidden. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "support_bundle",
