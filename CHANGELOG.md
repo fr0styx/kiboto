@@ -166,6 +166,8 @@ Kiboto OS: type kiboto.local without :8082. The browser is sent on to the usual 
 
 Files and folders made in Kiboto on a ZFS pool keep their access rights when the power fails right afterwards: uploads, new folders, imported photos, files copied out of discs and virtual machines, and the folders of apps.
 
+Security hardening from code review.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 
