@@ -641,14 +641,23 @@ def prepare(
         rel = _named_by_its_build(rel)
         prepare_code(rel, run)
     except release_floor.WrongPassword:  # said as it is: the page asks again
-        shutil.rmtree(rel, ignore_errors=True)
+        _drop_failed(rel)
         raise
     except (UpdateFailed, OSError, tarfile.TarError, docker_client.DockerError, native_bundle.Refused) as e:
-        shutil.rmtree(rel, ignore_errors=True)
+        _drop_failed(rel)
         if isinstance(e, Damaged) and bundle is None:
             _forget(image)
         raise UpdateFailed(str(e)) from e
     return rel
+
+
+def _drop_failed(rel: str) -> None:
+    """A version that could not be made ready goes where it stands: often the disk is full, and moving it
+    aside first (remove_whole) could then fail and leave it. Its venv link goes first, so what a power cut
+    leaves of it counts as no version (_unfinished)."""
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(rel, "venv"))
+    shutil.rmtree(rel, ignore_errors=True)
 
 
 def _whole(rel: str) -> None:
@@ -860,11 +869,16 @@ def _in_the_owners_name(data_dir: str, what: list[str]) -> str:
 
     st = os.stat(data_dir)
     if os.geteuid() != 0 or st.st_uid == 0:
-        if what[0] == "take":
-            keep = what[4] if len(what) > 4 else None
-            return data_snapshot.take_snapshot(what[1], label=what[2], extra=json.loads(what[3]), protect=keep)
-        data_snapshot.SIGN_INS_SAID.clear()
-        data_snapshot.restore_snapshot(what[1], what[2])
+        try:
+            if what[0] == "take":
+                keep = what[4] if len(what) > 4 else None
+                return data_snapshot.take_snapshot(what[1], label=what[2], extra=json.loads(what[3]), protect=keep)
+            data_snapshot.SIGN_INS_SAID.clear()
+            data_snapshot.restore_snapshot(what[1], what[2])
+        except OSError:
+            raise
+        except data_snapshot.failures() as e:
+            raise OSError(str(e)) from e
         return "".join(data_snapshot.SIGN_INS_MARK + why for why in data_snapshot.SIGN_INS_SAID[:1])
     _hand_back(data_dir)  # what root left there earlier is the owner's to replace
     code_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -1005,10 +1019,17 @@ def _set_previous(prefix: str, rel: str) -> None:
         os.remove(path)
 
 
+def _unfinished(rel: str) -> bool:
+    """A folder in releases/ that is no version: never switched to (UNFINISHED: its helper was killed
+    before the switch), or cut off (a power cut) while it was unpacked or while _drop_failed removed it.
+    The link to its Python environment is made after the unpacking and goes first."""
+    return os.path.exists(os.path.join(rel, UNFINISHED)) or not os.path.lexists(os.path.join(rel, "venv"))
+
+
 def releases_to_prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> list[str]:
     """The version folders prune() removes: older than the newest `keep`, never the current or the
-    previous one. A folder never switched to (UNFINISHED: its helper was killed before the switch) is
-    not one of them: it goes, and takes no place of a real earlier version."""
+    previous one. An _unfinished() folder is not one of them: it goes, and takes no place of a real
+    earlier version."""
     root = os.path.join(prefix, "releases")
     current = os.path.realpath(os.path.join(prefix, "current"))
     previous = _previous(prefix)
@@ -1017,7 +1038,7 @@ def releases_to_prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> list[s
         rels = sorted((os.path.join(root, n) for n in os.listdir(root)), key=os.path.getmtime, reverse=True)
     except OSError:
         return []
-    half = [r for r in rels if os.path.exists(os.path.join(r, UNFINISHED)) and os.path.realpath(r) not in kept]
+    half = [r for r in rels if _unfinished(r) and os.path.realpath(r) not in kept]
     finished = [r for r in rels if r not in half]
     return [*half, *(r for r in finished[keep:] if os.path.realpath(r) not in kept)]
 
@@ -1371,11 +1392,10 @@ def versions_to_go_back_to(data_dir: str, prefix: str = PREFIX) -> list[dict[str
     with the data as it was before that update. Newest first."""
     from backend.services.data_snapshot import list_snapshots
 
-    current = os.path.basename(os.path.realpath(os.path.join(prefix, "current")))
     out = []
     for snap in list_snapshots(data_dir):
-        name = str(snap.get("from_release") or "")
-        if snap.get("kind") != "update" or not name or name == current or "/" in name:
+        name = _goes_back_to(snap, prefix)
+        if not name:
             continue
         out.append(
             {
@@ -1384,10 +1404,25 @@ def versions_to_go_back_to(data_dir: str, prefix: str = PREFIX) -> list[dict[str
                 "version": _shown(name),
                 "image": "",
                 "tag": name,
-                "image_available": bool(_release_named(name, prefix)),
+                "image_available": bool(_whole_way_back(snap, prefix)),
             }
         )
     return out
+
+
+def _goes_back_to(snap: dict[str, Any], prefix: str = PREFIX) -> str:
+    """The release an update's snapshot belongs to; "" for any other snapshot, and for the release
+    running now, which is no way back."""
+    name = str(snap.get("from_release") or "")
+    current = os.path.basename(os.path.realpath(os.path.join(prefix, "current")))
+    return name if snap.get("kind") == "update" and name != current and "/" not in name else ""
+
+
+def _whole_way_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
+    """The folder of the release this snapshot goes back to: kept in root's releases, and whole. Or ""."""
+    name = _goes_back_to(snap, prefix)
+    rel = _release_named(name, prefix) if name else ""
+    return rel if rel and not _unfinished(rel) else ""
 
 
 def _shown(name: str) -> str:
@@ -1411,9 +1446,15 @@ def _release_named(name: str, prefix: str = PREFIX) -> str:
     return rel if os.path.isdir(rel) else ""
 
 
+# the release root checked, given to the helper for going back in its environment: a helper from
+# before this was done takes no notice of it
+CHECKED_RELEASE = "KIBOTO_BACK_TO"
+
+
 def back(snapshot: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None) -> str:
     """The helper's work for going back: the release the snapshot belongs to and the data as it
-    was, together. The data of now is saved first. Returns "reverted" or "not_reverted"."""
+    was, together. The data of now is saved first. Only to the release that was checked
+    (CHECKED_RELEASE), when the caller named one. Returns "reverted" or "not_reverted"."""
     run = run or _run
     from backend.fsutil import read_small_file
 
@@ -1422,8 +1463,12 @@ def back(snapshot: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any
             json.loads(read_small_file(os.path.join(snapshot, "manifest.json"), 1 << 20) or b"{}").get("from_release")
             or ""
         )
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         name = ""
+    checked = os.environ.get(CHECKED_RELEASE, "")
+    if checked and name != checked:
+        _record(data_dir, "not_reverted", "the saved copy no longer belongs to the version that was chosen")
+        return "not_reverted"
     rel = _release_named(name, prefix)
     if not rel:
         _record(data_dir, "not_reverted", "the version to go back to is no longer here")
@@ -1542,13 +1587,27 @@ def _start_back_here(
 ) -> None:
     from backend.services.data_snapshot import list_snapshots
 
-    run = run or _run
     snap = next((s for s in list_snapshots(data_dir) if s["id"] == snapshot_id), None)
-    may = {v["id"] for v in versions_to_go_back_to(data_dir, prefix) if v["image_available"]}
-    if not snap or snapshot_id not in may:  # only a version kept in root's releases, never the running one
+    if not snap:
         raise UpdateFailed("that earlier version is not available")
-    kept_rel = _release_named(str(snap.get("from_release") or ""), prefix)
-    kept = version_of(kept_rel) if kept_rel else None
+    _begin_back(snap, data_dir, port, prefix, run, older_ok)
+
+
+def _begin_back(
+    snap: dict[str, Any],
+    data_dir: str,
+    port: int,
+    prefix: str = PREFIX,
+    run: Any = None,
+    older_ok: "bool | release_floor.AdminWord" = True,
+) -> None:
+    """Hands going back to `snap` to the helper. The list is not read again: everything here, and the
+    helper, goes by the release this one reading of the snapshot's note names."""
+    run = run or _run
+    kept_rel = _whole_way_back(snap, prefix)
+    if not kept_rel:  # only a version kept in root's releases, never the running one
+        raise UpdateFailed("that earlier version is not available")
+    kept = version_of(kept_rel)
     if release_floor.below_floor(kept) and not release_floor.allowed(
         older_ok
     ):  # a kept release with a known bug in the door
@@ -1558,10 +1617,10 @@ def _start_back_here(
     code_dir = _code_for_going_back(snap, prefix)
     with _update_lock(prefix) as lock:
         _one_at_a_time(run)
-        if kept_rel:
-            # a version from before this was done has nothing prepared. The page waits for this answer:
-            # what takes longer is prepared at that version's own start
-            prepare_code(kept_rel, run, limit=60)
+        data_key_first(data_dir)
+        # a version from before this was done has nothing prepared. The page waits for this answer:
+        # what takes longer is prepared at that version's own start
+        prepare_code(kept_rel, run, limit=60)
         code, said = run(
             [
                 "systemd-run",
@@ -1571,6 +1630,7 @@ def _start_back_here(
                 "--quiet",
                 f"--working-directory={code_dir}",
                 f"--setenv=DATA_DIR={data_dir}",
+                f"--setenv={CHECKED_RELEASE}={os.path.basename(kept_rel)}",
                 os.path.join(code_dir, "venv", "bin", "python"),
                 "-m",
                 "backend.services.native_update",
@@ -1581,6 +1641,8 @@ def _start_back_here(
             ],
             timeout=30,
         )
+        if code == 124:  # no answer in time: systemd may have the helper all the same
+            raise StillGettingReady("systemd did not answer in time")
         if code != 0:
             raise UpdateFailed(f"going back could not be handed over: {said}")
         _hand_over(lock)
@@ -1591,7 +1653,8 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
     being left, which may be the broken one (an error in its `back`, a damaged venv). The release
     being left only where the one gone back to has no venv, or is too old to go back the way this
     one does (before Kiboto without root and the console's revert, before its before-revert
-    snapshot kept the one being put back, or before today's sign-ins were kept)."""
+    snapshot kept the one being put back, before today's sign-ins were kept, or before it went only
+    to the release that was checked)."""
     current = os.path.realpath(os.path.join(prefix, "current"))
     rel = _release_named(str(snap.get("from_release") or ""), prefix)
     if not rel or not os.access(os.path.join(rel, "venv", "bin", "python"), os.X_OK):
@@ -1611,6 +1674,7 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
         and "protect=protect" in snap_code
         and '"recovery_pending"' in code
         and "signin_carry" in snap_code  # keeps today's passwords and people, not that day's
+        and CHECKED_RELEASE in code
     )
     return os.path.realpath(rel) if able else current
 
@@ -1621,6 +1685,27 @@ def _one_at_a_time(run: Any) -> None:
     said = package_work.debian_at_work(run)
     if said:
         raise UpdateBusy(said)
+
+
+def data_key_first(data_dir: str) -> None:
+    """Before anything is downloaded or stopped: an update and going back both copy the data folder once
+    Kiboto is stopped, and without the data key that copy fails. UpdateFailed with that sentence alone.
+    The copy is the web user's work, which has the key from the root service. While that does not answer (an
+    update broke it: what `kiboto revert` is for) the copy takes the encrypted chats as they are, so a key
+    root itself could not open is no reason to refuse."""
+    from backend import db_crypto, door
+    from backend.services import data_snapshot
+
+    try:
+        owner = os.stat(data_dir).st_uid
+    except OSError:
+        return  # no data folder, no chats: what follows says what is wrong
+    if owner != 0 and not (door.inside() or door.wait_open(timeout=5)):
+        return
+    try:
+        data_snapshot.ask_for_key(data_dir)
+    except db_crypto.DataKeyError as e:
+        raise UpdateFailed(str(e)) from None
 
 
 def _room_for_an_update(prefix: str = PREFIX, docker: str = "/var/lib/docker") -> None:
@@ -1693,8 +1778,9 @@ def _start_here(
     bundle: native_bundle.Published | None = None,
 ) -> str:
     run = run or _run
-    with _update_lock(prefix) as lock:  # UpdateBusy, before anything is made or recorded
+    with _update_lock(prefix) as lock:  # UpdateBusy or no data key: before anything is made or recorded
         _one_at_a_time(run)
+        data_key_first(data_dir)
         try:
             rel = _ready_and_handed(image, version, data_dir, port, prefix, run, unpack, older_ok, bundle)
         except UpdateFailed as e:
@@ -1802,6 +1888,8 @@ def main(argv: list[str]) -> int:
         return 0 if result == "reverted" else 1
     if len(argv) == 3 and argv[1] == "back-latest":  # `kiboto revert` at the console, as root (A5)
         return back_latest(argv[2])
+    if len(argv) == 4 and argv[1] == "back-shown":  # `kiboto revert --shown=...`, Help and repair's
+        return back_shown(argv[2], argv[3])
     if argv[1:] == ["finish"]:  # started by the door after a power cut in the middle of a switch
         result = finish()
         print(result or "nothing to finish")
@@ -1810,24 +1898,73 @@ def main(argv: list[str]) -> int:
     return 2
 
 
+def _newest_way_back(data_dir: str, prefix: str) -> dict[str, Any] | None:
+    """The snapshot the console goes back to, from one reading of the list. The same versions the page
+    offers: never the release running now (after a rolled-back update, or a revert, the newest snapshot
+    names it, and its data from before would replace today's), and only one still here and whole."""
+    from backend.services.data_snapshot import list_snapshots
+
+    return next((s for s in list_snapshots(data_dir) if _whole_way_back(s, prefix)), None)
+
+
+def _older_all_the_same(rel: str) -> bool:
+    """At the console: a version below the release floor only after a typed yes. True for any other."""
+    kept = version_of(rel)
+    if not release_floor.below_floor(kept):
+        return True
+    why = f"is older than {release_floor.shown()}" if kept else "does not say which version it is"
+    print(
+        f"Kiboto {_shown(os.path.basename(rel))} {why}: it may have security faults that were fixed since. "
+        "Type yes to go back to it all the same: ",
+        end="",
+        flush=True,
+    )
+    return sys.stdin.readline().strip().lower() == "yes"
+
+
 def back_latest(data_dir: str, prefix: str = PREFIX, run: Any = None) -> int:
     """At the console: back to the version before the last update, with its data, the way the
     page's Revert goes (that goes through the root service, which a broken update may lack)."""
     from backend import config
 
-    # the same versions the page offers: never the release running now (after a rolled-back update,
-    # or a revert, the newest snapshot names it, and its data from before would replace today's),
-    # and only one whose release folder is still here
-    snap = next((v for v in versions_to_go_back_to(data_dir, prefix) if v["image_available"]), None)
+    snap = _newest_way_back(data_dir, prefix)
     if not snap:
         print("There is no version from before an update to go back to.")
         return 1
+    if not _older_all_the_same(_whole_way_back(snap, prefix)):
+        print("Nothing was changed.")
+        return 1
     try:
-        _start_back_here(snap["id"], data_dir, int(config.PORT), prefix, run)
+        _begin_back(snap, data_dir, int(config.PORT), prefix, run)
     except UpdateFailed as e:
         print(f"Going back could not start: {e}")
         return 1
-    print(f"Going back to {snap['version']}: Kiboto restarts in a moment.")
+    print(f"Going back to {_shown(_goes_back_to(snap, prefix))}: Kiboto restarts in a moment.")
+    return 0
+
+
+NOT_BEGUN = 3  # back_shown: refused, nothing was changed
+
+
+def back_shown(data_dir: str, shown: str, prefix: str = PREFIX, run: Any = None) -> int:
+    """For Help and repair, which showed the release `shown` and asked an administrator's password: goes
+    back the way back_latest does, only if that is the release it goes to. The name never chooses one.
+    0: going back has begun. NOT_BEGUN: refused with nothing changed, the reason is the last line printed.
+    Any other ending: no answer, it may have begun."""
+    from backend import config
+
+    snap = _newest_way_back(data_dir, prefix)
+    if not snap or _goes_back_to(snap, prefix) != shown:
+        print("the version to go back to is not the one that was shown")
+        return NOT_BEGUN
+    try:
+        _begin_back(snap, data_dir, int(config.PORT), prefix, run)
+    except StillGettingReady as e:
+        print(e)
+        return 1
+    except UpdateFailed as e:
+        print(e)
+        return NOT_BEGUN
     return 0
 
 

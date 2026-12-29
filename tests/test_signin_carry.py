@@ -362,7 +362,7 @@ def test_the_result_says_when_they_could_not_be_kept(machine):
 
 
 def test_an_older_release_that_would_put_the_old_passwords_back_does_not_run_the_way_back(tmp_path):
-    code = 'def _root_for_older\n"back-latest"\n"recovery_pending"\n'
+    code = 'def _root_for_older\n"back-latest"\n"recovery_pending"\n"KIBOTO_BACK_TO"\n'
     for name in ("a", "b"):
         rel = tmp_path / "releases" / name
         (rel / "venv" / "bin").mkdir(parents=True)

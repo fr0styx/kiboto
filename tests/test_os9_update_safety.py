@@ -375,10 +375,12 @@ def test_a_copy_is_deleted_only_when_it_may_be(disk):
     with pytest.raises(SaidError, match="chosen for the next start"):
         disk.delete(NAME)
     disk.once["name"] = ""
-    (disk.data / be.STATUS_NAME).write_text(json.dumps({"promote": {"name": NAME, "at": time.time()}}))
+    pending = disk.top / be.STAGED / be.PENDING
+    pending.parent.mkdir(parents=True)
+    pending.write_text(json.dumps({"from": NAME, "at": time.time()}))
     with pytest.raises(SaidError, match="main system"):
         disk.delete(NAME, LAYOUT)
-    (disk.data / be.STATUS_NAME).write_text("{}")
+    pending.unlink()
     disk.once["refuse"] = ""
     with pytest.raises(SaidError, match="could not be deleted: ERROR: busy"):
         disk.delete(NAME)
@@ -436,7 +438,7 @@ def test_deleting_a_copy_asks_first(client, auth_headers, monkeypatch):
 def _release(
     prefix,
     name,
-    code='def _root_for_older():\n    pass\n# "back-latest" "recovery_pending"\n',
+    code='def _root_for_older():\n    pass\n# "back-latest" "recovery_pending" "KIBOTO_BACK_TO"\n',
     venv=True,
     snap="take_snapshot(a, protect=protect)\nsignin_carry.make()\n",
 ):

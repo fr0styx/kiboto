@@ -150,6 +150,14 @@ A new drive that gets the name of an old one has notifications of its own.
 
 On a phone held sideways, every choice for silencing an alert is in sight, and the buttons behind a swiped notification fit their words in every language.
 
+Kiboto OS: when the machine's security chip has locked itself after a few power cuts, an update or going back a version is refused at once with the reason, and Kiboto keeps running. Before, Kiboto stopped, could not copy its data and started again.
+
+Kiboto OS: a power cut while a new version is being unpacked, or while a failed one is being removed, no longer costs an older version you could go back to.
+
+Kiboto OS: a version that was cut off while it was being unpacked is not offered to go back to.
+
+Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
@@ -195,6 +203,12 @@ Files and folders made in Kiboto on a ZFS pool keep their access rights when the
 Security hardening from code review.
 
 Kiboto OS: security hardening from code review in how the root service writes files into Kiboto's data folder.
+
+Security hardening from code review: going back to an earlier version goes only to the version that was checked.
+
+Security hardening from code review: "kiboto revert" goes only to the version it names, and asks for a typed yes before one with known security faults.
+
+Security hardening from code review: today's passwords are always carried into a copy of the system that becomes the main one.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere

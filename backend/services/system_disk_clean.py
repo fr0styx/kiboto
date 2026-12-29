@@ -499,13 +499,13 @@ def _image_came(root: str, image_id: str) -> float:
 # --- looking and cleaning -------------------------------------------------------------------------
 
 
-def waits_for(layout: dict[str, Any], prefix: str, data_dir: str, run: Run, locked: bool = False) -> str:
+def waits_for(layout: dict[str, Any], prefix: str, run: Run, locked: bool = False) -> str:
     """Why nothing at all is removed now, or "": this start is from a copy of the system or one is to
     become the main system, an update runs, or the install medium's packages are still in use.
     `locked`: the caller holds Kiboto's update lock itself."""
     if layout.get("started_from_copy"):
         return "copy"
-    if boot_environments.noted_promote(data_dir):
+    if boot_environments.chosen_main_on(layout):
         return "promote"
     if os.path.lexists(boot_environments.OFFLINE_CACHE_DIR):
         return "offline"
@@ -545,7 +545,7 @@ def look(
     releases = _old_releases(info, prefix)
     room = sum((_room_of(sizes, p) for p in releases), Room())
     images = _old_images(info, _last_update(prefix, data_dir), at)
-    copies = boot_environments.copies_to_clean(info, data_dir=data_dir)
+    copies = boot_environments.copies_to_clean(info)
     items.append(
         {
             "id": "versions",
@@ -558,7 +558,7 @@ def look(
     )
     return {
         "disk": fill(info, run),
-        "waits": waits_for(info, prefix, data_dir, run),
+        "waits": waits_for(info, prefix, run),
         "items": items,
         "bytes": sum(i["bytes"] for i in items),
         "about": any(i["about"] for i in items),
@@ -617,7 +617,7 @@ def _clean_versions(
     count += len(native_update.forget_images(only=images)) if images else 0
     copies = 0
     if not package_work.debian_at_work(run):
-        for name in boot_environments.copies_to_clean(layout, data_dir=data_dir):
+        for name in boot_environments.copies_to_clean(layout):
             copies += boot_environments.delete_extra(name, layout, data_dir=data_dir)
     more = 0
     if images or copies:
@@ -653,7 +653,7 @@ def clean(
     tried = _last_update(prefix, data_dir)
     try:
         with native_update._update_lock(prefix):
-            waits = waits_for(info, prefix, data_dir, run, locked=True)
+            waits = waits_for(info, prefix, run, locked=True)
             if waits:
                 return {"waits": waits}
             return _clean(info, run, prefix, data_dir, at, tried)
