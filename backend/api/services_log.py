@@ -1,5 +1,5 @@
 """Services and logs (Settings, System): the services this machine runs, starting one again, and the
-system's log. Kiboto OS only; administrators only, and the log only for a person who is signed in."""
+log of Kiboto's parts. Kiboto OS only; administrators only, and the log only for a person who is signed in."""
 
 import asyncio
 import datetime
@@ -40,7 +40,7 @@ ADMIN = Depends(require_scope("system:config"))
 LOG = [ADMIN, Depends(_person), Depends(_kiboto_os)]
 
 Service = Annotated[
-    str, Query(max_length=220, description="A service's id, kernel, a failed unit, or empty: all listed and the kernel")
+    str, Query(max_length=220, description="A service's id, kernel, a failed unit, or empty: all of these")
 ]
 Level = Annotated[Literal["problems", "all"], Query(description="problems: warnings and worse, the same one once")]
 Since = Annotated[int, Query(ge=0, lt=1 << 53, description="The oldest time, in millionths of a second")]
@@ -102,10 +102,11 @@ async def get_machine_log(
     skip: Skip = 0,
     find: Find = "",
 ) -> dict[str, Any]:
-    """One look at the system's log, the newest first: up to 200 rows, about three seconds long. `ended` says
+    """One look at the log of Kiboto's parts, the newest first: up to 200 rows, about three seconds long. `ended` says
     whether everything since `since` was looked at; if not, ask again with the `before` and `skip` of the
-    answer. It holds the services of /system/machine/services, the kernel's own lines and, by its name, a unit
-    that has failed; not what other programs write, sign-ins at the machine or commands typed with sudo.
+    answer. It holds the services of /system/machine/services, the units that have failed and the kernel's own
+    lines; with SSH also sign-ins and the names that were tried. Not in it: what other programs write, sign-ins
+    at the machine, commands typed with sudo, and units that run what people typed or scheduled (`closed`).
     Passwords and keys that Kiboto recognizes are hidden."""
     _known(service)
     try:
@@ -118,7 +119,7 @@ async def get_machine_log(
         if "try again later" in str(e):
             raise ApiError(429, "The log is being read already. Try again in a moment.", "log_busy") from e
         logger.error("[Services] the log could not be read: %s", one_line(str(e)))
-        raise ApiError(502, "The system log could not be read.", "log_not_read") from e
+        raise ApiError(502, "The log could not be read.", "log_not_read") from e
 
 
 @router.get("/system/machine/log/file", dependencies=LOG)

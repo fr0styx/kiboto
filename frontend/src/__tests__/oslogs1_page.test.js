@@ -231,6 +231,24 @@ describe('the services', () => {
     expect(markup).toContain('data-svl-log="x"');
   });
 
+  it('says of a unit that runs what people typed only that it failed', async () => {
+    const typed = {
+      id: 'run-p1-i2.service',
+      unit: 'run-p1-i2.service',
+      description: '',
+      state: 'failed',
+      closed: true,
+    };
+    const markup = String(failedHtml(typed));
+    expect(words(markup)).toContain('run-p1-i2 has stopped');
+    expect(words(markup)).toContain('Kiboto does not show its log');
+    expect(markup).not.toContain('data-svl-log');
+    const open = { id: 'x.service', unit: 'x.service', description: 'Rotate', state: 'failed' };
+    await openLogs({ services: seen([service('docker')], { others: [typed, open] }) });
+    expect($('option[value="x.service"]').textContent).toContain('Rotate');
+    expect($('option[value="run-p1-i2.service"]')).toBeNull();
+  });
+
   it('gives no advice it is not sure of', () => {
     const text = words(failedHtml(service('smbd', { state: 'failed', why: { help: '', lines: [], since: 0 } })));
     expect(text).not.toMatch(/Another program|disk is full|drives are connected/);
@@ -548,6 +566,7 @@ describe('the log', () => {
     expect($('option[value="docker"]')).not.toBeNull();
     expect($('option[value="kernel"]')).not.toBeNull();
     expect($('.svl-hidden').textContent).toContain('commands typed with sudo');
+    expect($('.svl-hidden').textContent).toContain('names that were tried');
   });
 
   it('writes a line’s time as text, and shows no bars for the first minutes of a day', async () => {

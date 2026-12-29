@@ -156,8 +156,9 @@
   .svl-fail-words { flex-basis: calc(100% - 40px); }
   .svl-fail-acts { flex: 1 1 100%; flex-flow: row wrap; }
   .svl-fail-acts > button { flex: 1 0 auto; max-width: 100%; }
-  .svl-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .svl-bar > :is(.svl-find, .svl-seg) { grid-column: 1 / -1; }
+  .svl-bar > :is(.svl-find, .svl-seg) { flex: 1 1 100%; }
+  .svl-bar > .svl-select { flex: 1 1 calc(50% - 4px); }
+  .svl-bar > .svl-tool { flex: 1 1 max(50% - 4px, 7.5rem); max-width: 100%; } /* large text: one below the other */
   .svl-word { min-height: 44px; }
   .svl-select { max-width: none; }
   .svl-most, .svl-only { min-height: 44px; }

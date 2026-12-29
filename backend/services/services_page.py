@@ -3,6 +3,7 @@ stopped, and the log as a file. The log itself is read by the root service (jour
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import itertools
 import re
@@ -72,6 +73,15 @@ def _switched_on(service: str) -> bool | None:
     return None
 
 
+@contextlib.contextmanager
+def _or_without() -> Iterator[None]:
+    """The list is worth more than one service's reason, and so are the reasons of the others."""
+    try:
+        yield
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Services] why a service stopped could not be read: %s", one_line(str(e)))
+
+
 def look(with_log: bool) -> dict[str, Any]:
     """How the services are. The lines of the log only for a person who may read the log."""
     seen = host_services.list_services()
@@ -82,20 +92,18 @@ def look(with_log: bool) -> dict[str, Any]:
         on = _switched_on(row["id"])
         if on is not None:
             row["on"] = on
-    try:
-        for row in seen["services"]:
-            if row["state"] == "often" and time.monotonic() < until:
-                row["state"] = "stopping" if _stops_often(row["id"], row["since"], now) else "running"
-        bad = [s for s in [*seen["services"], *seen["others"]] if s["state"] in ("failed", "stopping")]
-        for row in bad[:WHY_AT_MOST] if with_log else []:
-            if time.monotonic() >= until:  # the rest without a reason: each has its button to the log
-                break
-            row["why"] = _why(row["id"], row["state"], row.get("changed", 0), now)
-    except (OSError, RuntimeError, ValueError) as e:  # the list is worth more than the reason
-        logger.warning("[Services] why a service stopped could not be read: %s", one_line(str(e)))
     for row in seen["services"]:
         if row["state"] == "often":
             row["state"] = "running"
+            with _or_without():
+                if time.monotonic() < until and _stops_often(row["id"], row["since"], now):
+                    row["state"] = "stopping"
+    bad = [s for s in [*seen["services"], *seen["others"]] if s["state"] in ("failed", "stopping")]
+    for row in [s for s in bad if not s.get("closed")][:WHY_AT_MOST] if with_log else []:
+        if time.monotonic() >= until:  # the rest without a reason: each has its button to the log
+            break
+        with _or_without():
+            row["why"] = _why(row["id"], row["state"], row.get("changed", 0), now)
     seen["failed_count"] = sum(1 for s in [*seen["services"], *seen["others"]] if s["state"] in ("failed", "stopping"))
     return seen
 
@@ -138,14 +146,15 @@ def as_file(
     something is given on, if only nothing: that is where the server notices that nobody waits any more."""
     asked = [
         f"{_clock(since, zone)} to {_clock(before, zone)}",
-        service or "all parts Kiboto is made of, and the kernel",
+        service or "all parts Kiboto is made of, what has failed, and the kernel",
         level,
     ]
     head = [
-        "Kiboto: the system's log",
+        "Kiboto: log of its parts and the kernel",
         f"Times: this machine's own ({datetime.datetime.now(zone).astimezone().strftime('%Z, UTC%z')})",
         f"Shown: {', '.join(asked)}{f', lines with: {find}' if find else ''}",
         "Passwords and keys that Kiboto recognizes are replaced by [REDACTED].",
+        "In it too: sign-ins over SSH, with the names that were tried.",
         "Not in it: what other programs wrote, sign-ins at the machine, commands typed with sudo.",
         "Names of people, addresses and file names are in it:",
         "read this file before you give it to someone.",

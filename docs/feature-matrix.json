@@ -1659,11 +1659,11 @@
         },
         {
           "id": "system_log",
-          "name": "The system's log: search, follow and save",
+          "name": "Logs of Kiboto's parts: search, follow and save",
           "beside": "no",
           "linux": "no",
           "os": "check",
-          "note": "Settings › System › Services and logs, for administrators on a machine set up for Kiboto. It shows today's problems folded to one row for the same message, or every line, of the services Kiboto is made of and the kernel, one or all, back to the oldest line. Other programs, sign-ins at the machine and commands typed with sudo are not in it. A word is looked for in the lines as they are shown, after passwords and keys that Kiboto recognizes were hidden. One look reads for about three seconds and says how far back it came. Live adds new lines every five seconds; a text file holds up to 50,000 lines. Helpers do not see it. Tried on a virtual machine, not yet on real hardware."
+          "note": "Settings › System › Services and logs, for administrators on a machine set up for Kiboto. It shows today's problems folded to one row for the same message, or every line, of the services Kiboto is made of, of what has failed and of the kernel, one or all, back to the oldest line; with SSH also sign-ins and the names that were tried. Other programs, sign-ins at the machine, commands typed with sudo, and the logs of failed units that run what people typed or scheduled are not in it. A word is looked for in the lines as they are shown, after passwords and keys that Kiboto recognizes were hidden. One look reads for about three seconds and says how far back it came. Live adds new lines every five seconds; a text file holds up to 50,000 lines. Helpers do not see it. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "host_boot_profile",

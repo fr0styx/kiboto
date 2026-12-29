@@ -21,7 +21,6 @@ import {
   from as fromWords,
   hour,
   midnight,
-  moment,
   partChoice,
   partName,
   sameDay,
@@ -103,7 +102,8 @@ const TIMES = {
 };
 
 // the server's rule (journal_log.fold): tests/fixtures/log_fold.json holds both to it. A short number that
-// belongs to a word stays, it names a thing: nvme0n1, sd12, tank2
+// belongs to a word stays, it names a thing: nvme0n1, sd12, tank2, and every one after "_" or after a letter with
+// a hyphen: backup_1, dm-0
 const NUMBERS = new RegExp(
   [
     '0x[0-9a-fA-F]+',
@@ -111,7 +111,7 @@ const NUMBERS = new RegExp(
     '(?<![A-Za-z0-9_])[0-9a-f]{8,}(?![A-Za-z0-9_])',
     '(?<=veth)[0-9a-f]+',
     '(?<=[0-9]T)[0-9]+',
-    '(?<![A-Za-z0-9])[0-9]+',
+    '(?<![A-Za-z0-9_])(?<![A-Za-z]-)[0-9]+',
     '(?<=[A-Za-z])[0-9]{4,}',
   ].join('|'),
   'g'
@@ -262,7 +262,7 @@ function footWords() {
     return folded() ? `${said} ${t('svl.once', 'The same message is shown once, at its last time.')}` : said;
   }
   if (folded())
-    return t('svl.looked_to', 'Looked back to {when}. This machine wrote a lot.', { when: moment(view.before) });
+    return t('svl.looked_to', 'Looked back to {when}. This machine wrote a lot.', { when: fromWords(view.before) });
   return view.find
     ? t('svl.more_with', 'There are more lines with “{word}” before this.', { word: view.find })
     : t('svl.more_lines', 'There are more lines before this.');
@@ -842,7 +842,7 @@ function askSave() {
 /* ---- the view ---- */
 
 function frame() {
-  const failed = (page.services?.others || []).map((s) => [s.id, s.description || s.unit]);
+  const failed = (page.services?.others || []).filter((s) => !s.closed).map((s) => [s.id, s.description || s.unit]);
   const parts = [
     ['', t('svl.all_parts', 'All parts')],
     ...(page.services?.services || Object.keys(PARTS).map((id) => ({ id }))).map((s) => [s.id, partChoice(s.id)]),
@@ -885,7 +885,7 @@ function frame() {
       'Passwords and keys that Kiboto recognizes are hidden. Names, addresses and file names are not.'
     )} ${t(
       'svl.listed',
-      'The log shows the parts under Services and the core (kernel), not other programs, sign-ins at the machine or commands typed with sudo.'
+      'The log shows the parts under Services, what has failed and the core (kernel); with SSH also sign-ins and the names that were tried. Other programs, sign-ins at the machine and commands typed with sudo are not in it.'
     )}</span></p>`;
 }
 

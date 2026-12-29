@@ -18,11 +18,15 @@ def block(unit, active="active", sub="running", **more):
 
 
 class Machine:
-    def __init__(self, *blocks, units=(), restart=(0, "", "")):
+    def __init__(self, *blocks, units=(), restart=(0, "", ""), transient=()):
+        self.transient = transient
         self.shown, self.units, self.restart, self.ran = "\n\n".join(blocks), list(units), restart, []
 
     def __call__(self, cmd):
         self.ran.append(cmd)
+        if "--property=Id,Transient" in cmd:
+            told = [f"Id={u}\nTransient={'yes' if u in self.transient else 'no'}" for u in cmd[cmd.index("--") + 1 :]]
+            return 0, "\n\n".join(told), ""
         if cmd[1] == "show":
             return 0, self.shown, ""
         if cmd[1] == "list-units":
@@ -92,6 +96,38 @@ def test_other_failed_parts_of_the_system_show_up():
     assert host_services._others(lambda _cmd: (0, "no json", "")) == ([], 0)
     with pytest.raises(RuntimeError):
         host_services.list_services_here(do=lambda cmd: (1, "", "dbus error"))
+
+
+def test_a_unit_that_runs_what_people_typed_says_only_that_it_failed():
+    """The description of a command started by systemd-run is the command itself."""
+    typed = "[systemd-run] /usr/bin/zebra --password-file x"
+    names = ("run-p1-i2.service", "backup.service", "cups.service", "cron.service")
+    units = [{"unit": u, "active": "failed", "sub": "failed", "description": typed} for u in names]
+    seen = host_services.list_services_here(do=Machine(units=units, transient=("backup.service",)))
+    assert {u["id"]: u["closed"] for u in seen["others"]} == dict(zip(names, (True, True, False, True), strict=True))
+    assert [u["id"] for u in seen["others"] if "zebra" in str(u)] == ["cups.service"] and seen["failed_count"] == 4
+    # when systemd does not say how they were made, none of them is shown
+    silent = host_services._others(lambda cmd: (0, json.dumps(units), "") if cmd[1] == "list-units" else (1, "", "x"))
+    assert all(u["closed"] and not u["description"] for u in silent[0])
+
+
+def test_one_without_a_reason_takes_none_from_the_others(page, monkeypatch):
+    units = [{"unit": f"{n}.service", "active": "failed"} for n in ("a", "cron", "b", "c")]
+    asked = page([row("no printer", n=1)], units=units)
+    read = journal_log.read
+
+    def refuses(service, *more):
+        if service == "a.service":
+            raise ValueError(journal_log.NO_SERVICE)
+        return read(service, *more)
+
+    monkeypatch.setattr(journal_log, "read", refuses)
+    others = services_page.look(True)["others"]
+    assert {o["id"]: "why" in o for o in others} == {
+        **{"a.service": False, "cron.service": False},
+        **{"b.service": True, "c.service": True},
+    }
+    assert "cron.service" not in [a[0] for a in asked]
 
 
 def test_starting_one_again():

@@ -150,11 +150,8 @@ export function dayWord(at, now = Date.now() * 1000) {
   return sameDay(at, now - 86400 * SECOND) ? t('svl.yesterday', 'Yesterday') : day(at);
 }
 
-/** "14:12" today, "12 December, 14:12" before. */
-export const moment = (at) => (sameDay(at, Date.now() * 1000) ? hour(at) : `${day(at)}, ${hour(at)}`);
-
-/** The same after "since": a language may want its own words around a time and a date ("desde las 14:12", "seit
- *  dem 12. Dezember, 14:12"). */
+/** "14:12" today, "12 December, 14:12" before, as it stands after "since": a language may want its own words around a
+ *  time and a date ("desde las 14:12", "seit dem 12. Dezember, 14:12"). */
 export const from = (at) =>
   sameDay(at, Date.now() * 1000)
     ? t('svl.from_time', '{time}', { time: hour(at) })
@@ -190,7 +187,7 @@ export function midnight(at) {
 export function whyOf(err) {
   const known = {
     log_busy: () => t('svl.err_busy', 'The log is being read already. Try again in a moment.'),
-    log_not_read: () => t('svl.err_not_read', 'The system’s log did not answer.'),
+    log_not_read: () => t('svl.err_not_read', 'The log did not answer.'),
     service_not_restarted: () => t('svl.err_not_started', 'Its log says why.'),
   }[err?.error];
   return known ? known() : serverSaid(err?.body, err instanceof Error ? err.message : String(err));

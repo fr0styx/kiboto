@@ -1857,7 +1857,7 @@ request and response schemas.
 | `POST` | `/api/v1/system/machine/key/replace` | `system:config` | Replaces the data key everywhere (E1): a new data key and a new recovery key; the encrypted pools' key boxes take it at once, and Kiboto… |
 | `POST` | `/api/v1/system/machine/key/unlock` | `system:config` | Opens the data key with the recovery key after a new board or a restored system, seals it to the machine as it is now, and starts Kiboto… |
 | `POST` | `/api/v1/system/machine/key/written-down` | `system:config` | The person has the recovery key: Kiboto forgets it |
-| `GET` | `/api/v1/system/machine/log` | `system:config` ⏱ | One look at the system's log, the newest first: up to 200 rows, about three seconds long |
+| `GET` | `/api/v1/system/machine/log` | `system:config` ⏱ | One look at the log of Kiboto's parts, the newest first: up to 200 rows, about three seconds long |
 | `GET` | `/api/v1/system/machine/log/file` | `system:config` | The same as a text file: at most 50,000 lines or 10 MB |
 | `GET` | `/api/v1/system/machine/logins` | any of `system:view`, `system:config` | Returns active host login sessions (`who`) and recent accepted/failed SSH auth events |
 | `GET` | `/api/v1/system/machine/modules` | any of `system:view`, `system:config` | Returns loaded Linux kernel modules and hardware drivers from `/proc/modules` |

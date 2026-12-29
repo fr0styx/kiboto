@@ -165095,17 +165095,17 @@
   },
   "/api/v1/system/machine/log": {
    "get": {
-    "description": "One look at the system's log, the newest first: up to 200 rows, about three seconds long. `ended` says\nwhether everything since `since` was looked at; if not, ask again with the `before` and `skip` of the\nanswer. It holds the services of /system/machine/services, the kernel's own lines and, by its name, a unit\nthat has failed; not what other programs write, sign-ins at the machine or commands typed with sudo.\nPasswords and keys that Kiboto recognizes are hidden.",
+    "description": "One look at the log of Kiboto's parts, the newest first: up to 200 rows, about three seconds long. `ended` says\nwhether everything since `since` was looked at; if not, ask again with the `before` and `skip` of the\nanswer. It holds the services of /system/machine/services, the units that have failed and the kernel's own\nlines; with SSH also sign-ins and the names that were tried. Not in it: what other programs write, sign-ins\nat the machine, commands typed with sudo, and units that run what people typed or scheduled (`closed`).\nPasswords and keys that Kiboto recognizes are hidden.",
     "operationId": "get_machine_log_api_v1_system_machine_log_get",
     "parameters": [
      {
-      "description": "A service's id, kernel, a failed unit, or empty: all listed and the kernel",
+      "description": "A service's id, kernel, a failed unit, or empty: all of these",
       "in": "query",
       "name": "service",
       "required": false,
       "schema": {
        "default": "",
-       "description": "A service's id, kernel, a failed unit, or empty: all listed and the kernel",
+       "description": "A service's id, kernel, a failed unit, or empty: all of these",
        "maxLength": 220,
        "title": "Service",
        "type": "string"
@@ -165214,7 +165214,7 @@
      "System"
     ],
     "x-rate-limit": {
-     "description": "Two looks at the system log run at once; a third is asked to try again in a moment."
+     "description": "Two looks at this log run at once; a third is asked to try again in a moment."
     },
     "x-required-scopes": [
      "system:config"
@@ -165227,13 +165227,13 @@
     "operationId": "get_machine_log_file_api_v1_system_machine_log_file_get",
     "parameters": [
      {
-      "description": "A service's id, kernel, a failed unit, or empty: all listed and the kernel",
+      "description": "A service's id, kernel, a failed unit, or empty: all of these",
       "in": "query",
       "name": "service",
       "required": false,
       "schema": {
        "default": "",
-       "description": "A service's id, kernel, a failed unit, or empty: all listed and the kernel",
+       "description": "A service's id, kernel, a failed unit, or empty: all of these",
        "maxLength": 220,
        "title": "Service",
        "type": "string"

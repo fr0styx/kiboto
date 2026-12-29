@@ -1,6 +1,6 @@
 /**
  * Settings › System › Services and logs (Kiboto OS, administrators): the services this machine runs, one
- * that stopped first with why and what helps, and the system's log (services-log.js).
+ * that stopped first with why and what helps, and the log (services-log.js).
  * Backed by GET /api/system/machine/services and POST /api/system/machine/services/{id}/restart.
  */
 import '../../styles/services-lazy.css';
@@ -111,11 +111,15 @@ export function failedHtml(s) {
   const lines = (s.why?.lines || []).map((l) => `${clock(l.at)}  ${l.text}`);
   const pools = s.id === 'kiboto-pools';
   const again = s.restartable || pools;
+  // it runs what people typed or scheduled: the server gives neither its log nor its description
+  const closed = s.closed
+    ? t('svl.closed', 'It runs what somebody typed or scheduled. Kiboto does not show its log.')
+    : '';
   return html`<section class="svl-fail" aria-label="${title}" data-svl-failed="${s.id}">
     ${icon(WARN)}
     <div class="svl-fail-words">
       <h3 class="svl-fail-title">${title}</h3>
-      <p data-svl-told="failed ${s.id}">${[since, PARTS[s.id]?.lost?.(more), helpOf(s)].filter(Boolean).join(' ')}</p>
+      <p data-svl-told="failed ${s.id}">${[since, PARTS[s.id]?.lost?.(more), helpOf(s), closed].filter(Boolean).join(' ')}</p>
       ${
         lines.length
           ? html`<pre class="svl-code" aria-label="${t('svl.last_lines', 'Its last error lines')}" tabindex="0">${lines.join('\n')}</pre>`
@@ -123,7 +127,11 @@ export function failedHtml(s) {
       }
     </div>
     <div class="svl-fail-acts">
-      <button type="button" class="btn-pill-toggle is-primary" data-svl-log="${s.id}">${t('svl.show_log', 'Show the log')}</button>
+      ${
+        s.closed
+          ? ''
+          : html`<button type="button" class="btn-pill-toggle is-primary" data-svl-log="${s.id}">${t('svl.show_log', 'Show the log')}</button>`
+      }
       ${
         again
           ? html`<button type="button" class="btn-pill-toggle" data-svl-restart="${pools ? 'kiboto' : s.id}">${pools ? t('svl.restart_kiboto', 'Restart Kiboto') : t('svl.restart', 'Restart')}</button>`
@@ -359,7 +367,7 @@ function mark(view) {
   if (line)
     line.textContent =
       view === 'logs'
-        ? t('svl.line_logs', 'What Kiboto’s parts and the core wrote down, newest first.')
+        ? t('svl.line_logs', 'What Kiboto’s parts, the core and whatever has failed wrote down, newest first.')
         : t('svl.line_services', 'The parts Kiboto is made of. Normally you never need this page.');
 }
 

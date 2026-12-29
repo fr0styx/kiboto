@@ -57,6 +57,11 @@ _SHOW = (
     "ConditionTimestamp,NRestarts,Result"
 )
 _UNIT = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.\\@-]{0,200}\.[a-z]{3,9}")
+# units that run what people typed or scheduled, or a sign-in: of these the page says that one failed, nothing more
+_PEOPLES = re.compile(
+    r"(?:run|session|user|cron|crond|atd|anacron|(?:serial-|container-|console-)?getty|autovt|debug-shell|rescue"
+    r"|emergency)[-@.].*|sshd?@.*|.*\.(?:scope|slice)"
+)
 
 
 def resolve_service(service_id: str) -> tuple[str, dict[str, Any]]:
@@ -133,8 +138,23 @@ def parse_systemctl_show(raw: str, now: float | None = None) -> list[dict[str, A
     return rows
 
 
+def is_peoples(unit: str) -> bool:
+    """Whether the unit runs what people do: its log and its description may hold what they typed."""
+    return _PEOPLES.fullmatch(unit) is not None
+
+
+def _made_from_files(units: list[str], do: Run) -> set[str]:
+    """Those of the units that come from a file. The others were made while the machine runs (systemd-run, under any
+    name, also Kiboto's own for a kept terminal session): their description is the command somebody gave."""
+    if not units:
+        return set()
+    _code, out, _err = do(["systemctl", "show", "--property=Id,Transient", "--", *units])
+    return {unit for unit, info in _blocks(out).items() if info.get("Transient") == "no"}
+
+
 def _others(do: Run) -> tuple[list[dict[str, Any]], int]:
-    """Units of the system that have failed and are not in the list, and how many of its services run."""
+    """Units of the system that have failed and are not in the list, and how many of its services run. `closed`: the
+    unit runs what people typed or scheduled, so neither its log nor its description may be shown."""
     ours = {meta["unit"] for meta in CORE_SERVICES.values()}
     code, out, _err = do(["systemctl", "list-units", "--no-pager", "--output=json"])
     try:
@@ -147,11 +167,22 @@ def _others(do: Run) -> tuple[list[dict[str, Any]], int]:
         if name in ours or not _UNIT.fullmatch(name):
             continue
         if unit.get("active") == "failed":
-            said = sanitize_string(str(unit.get("description") or ""))[:200]
-            failed.append({"id": name, "unit": name, "description": said, "state": "failed"})
+            failed.append(
+                {"id": name, "unit": name, "description": str(unit.get("description") or ""), "state": "failed"}
+            )
         elif name.endswith(".service") and unit.get("sub") == "running":
             running += 1
-    return failed[:20], running
+    failed = failed[:20]
+    from_files = _made_from_files([row["id"] for row in failed], do)
+    for row in failed:
+        row["closed"] = is_peoples(row["id"]) or row["id"] not in from_files
+        row["description"] = "" if row["closed"] else sanitize_string(row["description"])[:200]
+    return failed, running
+
+
+def failed_with_a_log(do: Run) -> list[str]:
+    """The units off the list that have failed right now and whose log may be shown."""
+    return [row["id"] for row in _others(do)[0] if not row["closed"]]
 
 
 def list_services_here(do: Run | None = None) -> dict[str, Any]:

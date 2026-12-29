@@ -1,14 +1,16 @@
-"""The system's log for the page Services and logs (Kiboto OS): one look at the journal, as root.
+"""The log of the page Services and logs (Kiboto OS): one look at the journal, as root.
 
 What it shows is a list, not the whole journal: the services Kiboto is made of (host_services.py), what
-systemd says about them, the kernel's own lines, and by its name a unit that has failed at that moment.
-What other programs write, sign-ins at the machine and commands typed with sudo are not in it. journalctl
-picks by that list, and `_Look.shown` looks at each line again.
+systemd says about them, the kernel's own lines, and the units that have failed at that moment, unless they run
+what people typed or scheduled. Of a service only its own lines count (`_PRINTS`, `_SENDS`): a shell of the
+Terminal app runs inside Kiboto's service, and an app may write through Docker's. What other programs write,
+sign-ins at the machine and commands typed with sudo are not in it. journalctl picks by that list, and
+`_Look.shown` looks at each line again.
 
 The host door (ADR 0006) runs `read_here` as its operation `machine.log_read`. It reads, and that
-is all it can do: the command is fixed, and only a unit from that list (or the failed one) and three
-numbers are put into it. The word somebody searches for is
-never in a command: it is compared here, with what is left of a line after its secrets are hidden
+is all it can do: the command is fixed, and only the units from that list, the names systemd itself gives
+for those that have failed, and three numbers are put into it. The name somebody asks for is only compared
+with these. The word somebody searches for is never in a command either: it is compared here, with what is left of a line after its secrets are hidden
 (logging_config.sanitize_string), so a search can't find a hidden password.
 
 A look ends after 200 rows, about three seconds or half a megabyte, whichever comes first, and
@@ -40,14 +42,43 @@ KERNEL = "kernel"  # Linux itself: no unit, its own way into the journal
 _KERNELS = {"_TRANSPORT": "kernel", "SYSLOG_FACILITY": "0"}
 _AUDIT = "audit: type="  # audit records in the kernel's log: they hold the commands people typed
 # these write down what somebody typed or who signed in, in whichever service they were started
-_PEOPLES = {"sudo", "sudo-rs", "doas", "pkexec", "su", "su-l", "runuser", "runuser-l", "login"}
+_PEOPLES = {"sudo", "sudo-rs", "sudoedit", "doas", "pkexec", "su", "su-l", "runuser", "runuser-l", "login"}
+# A service's own lines, by the name they stand under. What it prints comes with the name of its program in the unit
+# file; what it hands to the log itself, with the name it gives there. Everything else in it is somebody else's:
+# a program from the Terminal app, an app that logs through Docker, what is started over SSH.
+_PRINTS: dict[str, set[str]] = {
+    "kiboto": {"python"},
+    "kiboto-door": {"python", "sh", "timeout"},
+    "kiboto-screen": {"python"},
+    "smbd": {"smbd", "is-configured", "update-apparmor-samba-profile"},
+    "nmbd": {"nmbd", "is-configured"},
+    "nfs-server": {"exportfs", "rpc.nfsd", "nfsdctl", "sh"},
+    "docker": {"dockerd"},
+    "kiboto-pools": {"python"},
+    "zfs-zed": {"zed"},
+    "smartmontools": {"smartd"},
+    "kiboto-name": {"python"},
+    "systemd-resolved": {"systemd-resolved"},
+    "kiboto-firewall": {"python"},
+    "ssh": {"sshd"},
+    "systemd-timesyncd": {"systemd-timesyncd"},
+    "unattended-upgrades": {"unattended-upgrade-shutdown"},
+}
+_SENDS: dict[str, set[str]] = {
+    "smbd": {"smbd"},
+    "nmbd": {"nmbd"},
+    "nfs-server": {"exportfs", "rpc.nfsd", "nfsdctl"},
+    "zfs-zed": {"zed"},
+    "smartmontools": {"smartd"},
+    "systemd-resolved": {"systemd-resolved"},
+    "ssh": {"sshd", "sshd-session", "sshd-auth"},
+    "systemd-timesyncd": {"systemd-timesyncd"},
+    "unattended-upgrades": {"unattended-upgrade-shutdown", "unattended-upgrade"},
+}
 _BY_UNIT = {unit: part for part, unit in UNITS.items()}
 # these write their own word for how serious a line is, and the journal has them all as "info"
 _OWN_WORDS = ("kiboto.service", "kiboto-door.service", "kiboto-name.service", "kiboto-screen.service", "docker.service")
-# a unit's name as systemd takes it. Not what a person who signed in runs: a session is a scope, or user@1000.service
-_UNIT_NAME = re.compile(
-    r"(?!user@)[A-Za-z0-9][A-Za-z0-9:_.\\@-]{0,200}\.(?:service|socket|mount|swap|timer|path|target)"
-)
+_UNIT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.\\@-]{0,200}\.(?:service|socket|mount|swap|timer|path|target)")
 
 NO_SERVICE = "no such service"
 LEVELS = ("problems", "all")
@@ -74,7 +105,8 @@ _LEVEL_WORD = re.compile(
 )
 _MESSAGE_AT, _TIME_AT = '"MESSAGE":"', '"__REALTIME_TIMESTAMP":"'
 # What differs from one time to the next: times, counts, process numbers, addresses, long ids and the name of a
-# container's network card. A short number that belongs to a word stays, it names a thing: nvme0n1, sd12, tank2.
+# container's network card. A short number that belongs to a word stays, it names a thing: nvme0n1, sd12, tank2; so
+# does every number after "_" or after a letter with a hyphen: backup_1, dm-0.
 # services-log.js has the same rule, and tests/fixtures/log_fold.json holds both to it.
 _NUMBERS = re.compile(
     r"0x[0-9a-fA-F]+"
@@ -82,7 +114,7 @@ _NUMBERS = re.compile(
     r"|(?<![A-Za-z0-9_])[0-9a-f]{8,}(?![A-Za-z0-9_])"
     r"|(?<=veth)[0-9a-f]+"
     r"|(?<=[0-9]T)[0-9]+"
-    r"|(?<![A-Za-z0-9])[0-9]+"
+    r"|(?<![A-Za-z0-9_])(?<![A-Za-z]-)[0-9]+"
     r"|(?<=[A-Za-z])[0-9]{4,}"
 )
 
@@ -136,19 +168,35 @@ def _entry(line: str) -> dict[str, Any]:
 
 def may_ask(service: str) -> bool:
     """Whether this could be a service here; whether one off the list has failed, only the root service asks."""
-    return service in UNITS or service == KERNEL or _UNIT_NAME.fullmatch(service) is not None
+    if service in UNITS or service == KERNEL:
+        return True
+    return _UNIT_NAME.fullmatch(service) is not None and not host_services.is_peoples(service)
 
 
-def _unit_of(service: str, do: Run) -> str:
-    """The unit whose log is asked for: from the list, or one that has failed right now."""
+def _units_of(service: str, do: Run) -> list[str]:
+    """The units whose log is asked for: from the list, and what systemd says has failed right now. `service` itself
+    goes into no command."""
+    if service == KERNEL:
+        return []
     if service in UNITS:
-        return UNITS[service]
-    if not _UNIT_NAME.fullmatch(service):
+        return [UNITS[service]]
+    failed = [unit for unit in host_services.failed_with_a_log(do) if may_ask(unit)]
+    if not service:
+        return [*UNITS.values(), *failed]
+    if service not in failed:
         raise ValueError(NO_SERVICE)
-    _code, out, _err = do(["systemctl", "show", "--property=ActiveState", "--value", "--", service])
-    if out.strip() != "failed":
-        raise ValueError(NO_SERVICE)
-    return service
+    return [unit for unit in failed if unit == service]
+
+
+def _own(part: str, entry: dict[str, Any]) -> bool:
+    """Whether a line from inside a listed service is the service's own."""
+    name, program = _name(entry.get("SYSLOG_IDENTIFIER")), _name(entry.get("_COMM"))
+    if part == "ssh" and program and program not in _SENDS["ssh"]:
+        return False  # without systemd's sessions, what people start over SSH runs in its service
+    if entry.get("_TRANSPORT") == "stdout":
+        return name in _PRINTS[part]
+    # the second: systemd, just before the program runs ("Failed at step EXEC"), under the end of the program's name
+    return name in _SENDS.get(part, ()) or name in {f"({said[-8:]})" for said in _PRINTS[part]}
 
 
 def _matches(units: list[str], kernel: bool, level: str) -> list[str]:
@@ -238,16 +286,16 @@ class _Look:
 
     def shown(self, entry: dict[str, Any], unit: str, message: str) -> bool:
         """Whether the line is of what was asked for: journalctl picked it, and what it can't tell apart is here."""
-        way, program = entry.get("_TRANSPORT"), _name(entry.get("_COMM")) or _name(entry.get("SYSLOG_IDENTIFIER"))
-        if way == "audit" or program in _PEOPLES or entry.get("CONTAINER_ID"):  # the last: an app's own output
+        way, programs = entry.get("_TRANSPORT"), {_name(entry.get(n)) for n in ("_COMM", "SYSLOG_IDENTIFIER")}
+        if way == "audit" or programs & _PEOPLES or entry.get("CONTAINER_ID"):  # the last: an app's own output
             return False
         if "MESSAGE" not in entry:  # only passed as a line that is left out (read_here)
             return True
         if way == KERNEL:
-            return self.kernel and entry.get("SYSLOG_FACILITY") == "0" and not message.startswith(_AUDIT)
-        if entry.get("_SYSTEMD_UNIT") == UNITS["ssh"] and not program.startswith("sshd"):
-            return False  # without systemd's sessions, what people start over SSH runs in its service
-        return unit in self.units
+            return self.kernel and entry.get("SYSLOG_FACILITY") == "0" and not message.lstrip().startswith(_AUDIT)
+        if unit not in self.units:
+            return False
+        return entry.get("_PID") == "1" or unit not in _BY_UNIT or _own(_BY_UNIT[unit], entry)
 
     def take(self, entry: dict[str, Any]) -> None:
         at = _number(entry.get("__REALTIME_TIMESTAMP"))
@@ -300,7 +348,7 @@ def read_here(
     do = do or _journal
     if service and not may_ask(service):
         raise ValueError(NO_SERVICE)
-    units = list(UNITS.values()) if not service else [] if service == KERNEL else [_unit_of(service, do)]
+    units = _units_of(service, do)
     kernel = service in ("", KERNEL)
     picked = _matches(units, kernel, level)
     look = _Look(units, kernel, level, find, since, before, skip)
@@ -323,7 +371,7 @@ def read_here(
             ]
         )
         if code not in (0, CUT):  # journalctl's own words can hold a path or a piece of a line: not passed on
-            raise RuntimeError("The system log could not be read.")
+            raise RuntimeError("The log could not be read.")
         if isinstance(out, str):
             out = journal_blocks.Printed(raw := out.encode(), len(raw))
         return out, code == CUT

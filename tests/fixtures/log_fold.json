@@ -20,6 +20,17 @@
     ["process sshd[4711] ended after 30s", "process sshd[9] ended after 5s"],
     ["from 192.0.2.7 port 50122: timed out", "from 192.0.2.81 port 9: timed out"],
     ["[\u00e4\ud83d\udd0a7] of 3", "[\u00e4\ud83d\udd0a8] of 12"],
-    ["disk_1 is full", "disk_2 is full"]
+    ["disk_1 is full", "disk_1 is full"],
+    ["disk_2 is full"],
+    ["disk_10 is full"],
+    ["I/O error, dev dm-0, sector 7", "I/O error, dev dm-0, sector 991"],
+    ["I/O error, dev dm-1, sector 7"],
+    ["I/O error, dev dm-10, sector 7"],
+    ["pool 'backup_1' has 3 errors", "pool 'backup_1' has 4 errors"],
+    ["pool 'backup_2' has 3 errors"],
+    ["pool 'backup-1' has 3 errors", "pool 'backup-1' has 4 errors"],
+    ["pool 'backup-2' has 3 errors"],
+    ["loop 3 - 4 of 5", "loop 6 - 7 of 8"],
+    ["on 2026-12-28, line 7-9", "on 2027-01-02, line 1-12"]
   ]
 }

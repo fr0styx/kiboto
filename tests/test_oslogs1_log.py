@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import pathlib
+import re
 import sys
 import threading
 import time
@@ -21,8 +22,15 @@ NOW = 1_767_000_000 * S
 EVERYTHING = {"service": "", "level": "all", "since": 0, "before": NOW, "skip": 0, "find": ""}
 
 
+# the name a listed service's program has in its unit file: what it prints comes with that
+PRINTS = {"kiboto-door": "python", "kiboto-name": "python", "kiboto": "python", "docker": "dockerd", "ssh": "sshd"}
+
+
 def entry(at, text, unit="smbd.service", priority=6, **more):
-    return {"__REALTIME_TIMESTAMP": str(at), "MESSAGE": text, "_SYSTEMD_UNIT": unit, "PRIORITY": str(priority), **more}
+    own = PRINTS.get((unit or "").removesuffix(".service")) or ("smbd" if unit == "smbd.service" else None)
+    as_it_comes = {"_TRANSPORT": "stdout", "SYSLOG_IDENTIFIER": own} if own else {}
+    line = {"__REALTIME_TIMESTAMP": str(at), "MESSAGE": text, "_SYSTEMD_UNIT": unit, "PRIORITY": str(priority)}
+    return {**line, **as_it_comes, **more}
 
 
 def picked(cmd):
@@ -41,13 +49,18 @@ class Journal:
     """journalctl as it answers: newest first, from --until back to --since, --lines at most. With `all_of_it` it
     gives every line, whatever was asked for: the root service looks at each one again."""
 
-    def __init__(self, *entries, failed=(), all_of_it=False):
+    def __init__(self, *entries, failed=(), all_of_it=False, transient=()):
         self.entries, self.failed, self.asked, self.all_of_it = list(entries), failed, [], all_of_it
+        self.transient = transient
 
     def __call__(self, cmd):
         self.asked.append(cmd)
+        if cmd[:2] == ["systemctl", "list-units"]:
+            units = {"cups.service": "active", **dict.fromkeys(self.failed, "failed")}
+            return 0, json.dumps([{"unit": u, "active": a, "sub": "x", "description": u} for u, a in units.items()]), ""
         if cmd[0] == "systemctl":
-            return (0, "failed\n" if cmd[-1] in self.failed else "active\n", "")
+            said = [f"Id={u}\nTransient={'yes' if u in self.transient else 'no'}" for u in cmd[cmd.index("--") + 1 :]]
+            return 0, "\n\n".join(said), ""
         given = dict(a.lstrip("-").split("=", 1) for a in cmd[1:] if a.startswith("--") and "=" in a)
         since, until = (int(given[k][1:].replace(".", "")) for k in ("since", "until"))
         rows = [e for e in self.entries if since <= int(e["__REALTIME_TIMESTAMP"]) <= until]
@@ -112,7 +125,9 @@ def test_the_command_is_fixed_and_the_word_is_never_in_it():
     got = look(journal, service="smbd", find=word)
     assert [r["text"] for r in got["rows"]] == [f"said {word} once"]
     allowed = {"quiet", "reverse", "no-pager", "output", "output-fields", "since", "until", "lines"}
-    for cmd in journal.asked:
+    with pytest.raises(ValueError, match="no such service"):
+        look(journal, service="reboot-shadow.service")  # a name that is well formed goes into no command either
+    for cmd in (cmd for cmd in journal.asked if cmd[0] == "journalctl" or "reboot-shadow" in str(cmd)):
         assert cmd[0] == "journalctl"
         assert picked(cmd) == [{"_SYSTEMD_UNIT": {"smbd.service"}}, {"_PID": {"1"}, "UNIT": {"smbd.service"}}]
         assert {part.lstrip("-").split("=")[0] for part in cmd[1:] if part.startswith("-")} <= allowed
@@ -128,6 +143,30 @@ NOT_SHOWN = {
     "sudo that was gone already": {"unit": "docker.service", "SYSLOG_IDENTIFIER": "sudo"},
     "sudo over SSH without sessions": {"unit": "ssh.service", "_COMM": "sudo", "SYSLOG_IDENTIFIER": "sudo"},
     "a program over SSH without sessions": {"unit": "ssh.service", "_COMM": "backup", "SYSLOG_IDENTIFIER": "x"},
+    "a program over SSH with a name like SSH's": {"unit": "ssh.service", "_COMM": "sshd-x"},
+    "a program over SSH that calls itself sshd": {
+        **{"unit": "ssh.service", "_TRANSPORT": "syslog"},
+        **{"_COMM": "logger", "SYSLOG_IDENTIFIER": "sshd"},
+    },
+    "sudoedit": {"unit": "docker.service", "_COMM": "sudoedit"},
+    "sudo under another file name": {"unit": "cups.service", "_COMM": "s", "SYSLOG_IDENTIFIER": "sudo"},
+    "logger in the Terminal app": {
+        **{"unit": "kiboto.service", "_TRANSPORT": "syslog"},
+        **{"_COMM": "logger", "SYSLOG_IDENTIFIER": "sam"},
+    },
+    "crontab in the Terminal app": {
+        **{"unit": "kiboto.service", "_TRANSPORT": "syslog"},
+        **{"_COMM": "crontab", "SYSLOG_IDENTIFIER": "crontab"},
+    },
+    "a Python program in the Terminal app": {
+        **{"unit": "kiboto.service", "_TRANSPORT": "journal"},
+        **{"_COMM": "python", "SYSLOG_IDENTIFIER": "python"},
+    },
+    "systemd-cat in the Terminal app": {"unit": "kiboto.service", "_COMM": "cat", "SYSLOG_IDENTIFIER": "cat"},
+    "a file somebody opened in a shared folder": {
+        **{"unit": "smbd.service", "_TRANSPORT": "syslog"},
+        **{"_COMM": "smbd[192.0.2.7]", "SYSLOG_IDENTIFIER": "smbd_audit"},
+    },
     "su": {"unit": "kiboto-door.service", "_COMM": "su", "SYSLOG_IDENTIFIER": "su"},
     "cron": {"unit": "cron.service", "_COMM": "cron", "SYSLOG_IDENTIFIER": "CRON"},
     "a sign-in": {"unit": "session-3.scope", "_COMM": "login", "SYSLOG_IDENTIFIER": "login"},
@@ -140,7 +179,19 @@ NOT_SHOWN = {
     "an audit record of a service": {"unit": "ssh.service", "_TRANSPORT": "audit", "SYSLOG_IDENTIFIER": "sshd"},
     "a program in the kernel's log": {**KERNEL, "SYSLOG_FACILITY": "1"},
     "an app, through Docker": {"unit": "docker.service", "_COMM": "dockerd", "CONTAINER_ID": "0a1b2c3d4e5f"},
+    "an app, through Docker's syslog": {
+        **{"unit": "docker.service", "_TRANSPORT": "syslog"},
+        **{"_COMM": "dockerd", "SYSLOG_IDENTIFIER": "0a1b2c3d4e5f"},
+    },
+    "a session that has failed": {"unit": "session-9.scope"},
+    "a job of cron, which has failed": {"unit": "cron.service", "_COMM": "zebra"},
+    "a command by systemd-run that failed": {"unit": "run-p1-i2.service", "_COMM": "zebra"},
+    "a command by systemd-run under a name": {"unit": "backup.service", "_COMM": "zebra"},
+    "systemd about such a command": {"unit": "init.scope", "_PID": "1", "UNIT": "backup.service"},
 }
+
+
+FAILED = ("cups.service", "backup.service", "cron.service", "run-p1-i2.service", "session-9.scope")
 
 
 @pytest.mark.parametrize("all_of_it", [False, True])
@@ -150,22 +201,75 @@ def test_what_is_not_on_the_list_is_nowhere(kind, all_of_it, os_machine):
     text = f"audit: type=1123 audit(1767000000.1:7): pid=9 msg='{SUDO}'" if kind not in NOT_SHOWN else SUDO
     line = entry(NOW - 5, text, priority=3, **NOT_SHOWN.get(kind, KERNEL))
     ours = entry(NOW - 9, "zebra crossing", priority=3)
-    journal = Journal(line, ours, all_of_it=all_of_it)
+    state = {"failed": FAILED, "transient": ("backup.service",), "all_of_it": all_of_it}
+    journal = Journal(line, ours, **state)
     for level in ("all", "problems"):
         for find in ("", "zebra", "COMMAND"):
             seen = look(journal, level=level, find=find)
             assert [r["text"] for r in seen["rows"]] == ([] if find == "COMMAND" else ["zebra crossing"])
             assert sum(n for _slot, n in seen["slots"]) == (len(seen["rows"]) if level == "problems" else 0)
-        for service in ("smbd", "kernel", "ssh", "kiboto", "docker"):
+        for service in ("smbd", "kernel", "ssh", "kiboto", "docker", "cups.service"):
             assert not [r for r in look(journal, level=level, service=service)["rows"] if "COMMAND" in r["text"]]
-        os_machine(line, ours, all_of_it=all_of_it)
+        os_machine(line, ours, **state)
         file = "".join(services_page.as_file(level=level, **FILE))
         assert "zebra crossing" in file and "COMMAND" not in file
 
 
+SSHD = {"_TRANSPORT": "syslog", "_COMM": "sshd-session", "SYSLOG_IDENTIFIER": "sshd-session"}
+
+
+def test_every_listed_service_says_what_its_own_lines_look_like():
+    assert set(journal_log._PRINTS) == set(host_services.CORE_SERVICES) >= set(journal_log._SENDS)
+    for part, meta in host_services.CORE_SERVICES.items():
+        for name in journal_log._PRINTS[part]:
+            line = entry(NOW, "zebra", unit=meta["unit"], _TRANSPORT="stdout", SYSLOG_IDENTIFIER=name)
+            assert [r["part"] for r in look(Journal(line))["rows"]] == [part]
+        for name in journal_log._SENDS.get(part, ()):
+            line = entry(NOW, "zebra", unit=meta["unit"], _TRANSPORT="syslog", SYSLOG_IDENTIFIER=name)
+            assert [r["part"] for r in look(Journal(line))["rows"]] == [part]
+        # any other program in it, however it writes
+        for way in ("stdout", "syslog", "journal"):
+            line = entry(NOW, "zebra", unit=meta["unit"], _TRANSPORT=way, SYSLOG_IDENTIFIER="backup")
+            assert look(Journal(line))["rows"] == []
+
+
+@pytest.mark.parametrize("name", ["kiboto", "kiboto-door", "kiboto-pools", "kiboto-firewall", "kiboto-screen"])
+def test_the_names_are_those_of_the_programs_in_the_unit_files(name):
+    text = (pathlib.Path(__file__).parents[1] / "packaging" / f"{name}.service").read_text("utf-8")
+    started = re.findall(r"^Exec(?:Start|StartPre|StartPost|StopPost|Stop|Reload)=[-+@:!|]*(\S+)", text, re.M)
+    assert started and {os.path.basename(program) for program in started} == journal_log._PRINTS[name]
+
+
+def test_what_systemd_says_when_a_program_does_not_start_is_shown():
+    """It comes from the process that was to become the program, under the end of the program's name."""
+    text = "smbd.service: Failed at step EXEC spawning /usr/sbin/smbd: No such file or directory"
+    says = {"_TRANSPORT": "journal", "_COMM": "(smbd)", "SYSLOG_IDENTIFIER": "(smbd)"}
+    assert [r["text"] for r in look(Journal(entry(NOW, text, **says)))["rows"]] == [text]
+
+
+def test_all_parts_holds_what_has_failed():
+    """In the list, the search, the bars and the file; and the root service finds out itself what has failed."""
+    lines = [entry(NOW - 1, "no printer", unit="cups.service", priority=3), entry(NOW - 2, "zebra", priority=3)]
+    journal = Journal(*lines, failed=("cups.service",))
+    seen = look(journal, level="problems")
+    assert [(r["who"], r["text"]) for r in seen["rows"]] == [("cups.service", "no printer"), ("smbd", "zebra")]
+    assert sum(n for _slot, n in seen["slots"]) == 2
+    assert [r["text"] for r in look(journal, find="printer")["rows"]] == ["no printer"]
+    journal.failed = ()
+    assert [r["text"] for r in look(journal)["rows"]] == ["zebra"]
+
+
+def test_all_parts_are_there_when_systemd_does_not_answer():
+    class Silent(Journal):
+        def __call__(self, cmd):
+            return super().__call__(cmd) if cmd[0] == "journalctl" else (1, "", "Failed to connect to bus")
+
+    assert [r["text"] for r in look(Silent(entry(NOW, "zebra")))["rows"]] == ["zebra"]
+
+
 def test_every_way_into_the_list_is_shown():
     entries = [
-        entry(NOW - 1, "Accepted publickey", unit="ssh.service", _COMM="sshd-session"),
+        entry(NOW - 1, "Accepted publickey", unit="ssh.service", **SSHD),
         entry(NOW - 2, "Main process exited", unit="init.scope", _PID="1", UNIT="docker.service"),
         entry(NOW - 3, "I/O error, dev sda", **KERNEL),
         entry(NOW - 4, "opened", unit="smbd.service", _COMM="smbd"),
@@ -181,17 +285,45 @@ def test_the_root_service_picks_the_list_when_no_name_is_given(monkeypatch, reco
     monkeypatch.setattr(journal_log, "_journal", journal)
     assert through_the_door(service="", level="all")["ok"] and through_the_door(service="", level="problems")["ok"]
     listed = {meta["unit"] for meta in host_services.CORE_SERVICES.values()}
-    own, about, kernel = picked(journal.asked[0])
+    everything, problems = (cmd for cmd in journal.asked if cmd[0] == "journalctl")
+    own, about, kernel = picked(everything)
     assert own == {"_SYSTEMD_UNIT": listed} and about == {"_PID": {"1"}, "UNIT": listed}
     assert kernel == {"_TRANSPORT": {"kernel"}, "SYSLOG_FACILITY": {"0"}}
-    for way in picked(journal.asked[1]):
+    for way in picked(problems):
         assert way.get("PRIORITY") == set("01234") or way == {"_SYSTEMD_UNIT": set(journal_log._OWN_WORDS)}
 
 
-@pytest.mark.parametrize("name", ["session-3.scope", "user@1000.service", "user-1000.slice", "init.scope"])
+PEOPLES = [
+    *("session-3.scope", "user@1000.service", "user-1000.slice", "init.scope", "run-p1-i2.service", "run-r9.scope"),
+    *("cron.service", "crond.service", "atd.service", "anacron.service", "anacron.timer", "getty@tty1.service"),
+    *("serial-getty@ttyS0.service", "container-getty@1.service", "console-getty.service", "autovt@tty6.service"),
+    *("ssh@0-192.0.2.1:22-192.0.2.7:50122.service", "sshd@1.service", "debug-shell.service", "rescue.service"),
+]
+
+
+@pytest.mark.parametrize("name", PEOPLES)
 def test_what_a_person_runs_is_no_part_even_when_it_failed(name):
+    journal = Journal(entry(NOW - 5, SUDO, unit=name), failed=(name,), all_of_it=True)
     with pytest.raises(ValueError, match="no such service"):
-        look(Journal(entry(NOW - 5, SUDO, unit=name), failed=(name,)), service=name)
+        look(journal, service=name)
+    assert look(journal)["rows"] == [] and not [cmd for cmd in journal.asked if cmd[0] == "journalctl" and name in cmd]
+
+
+@pytest.mark.parametrize(
+    "name", ["kiboto-pools.service", "cups.service", "at-spi.service", "sshguard.service", "srv.mount"]
+)
+def test_other_units_are_not_taken_for_a_persons(name):
+    assert not host_services.is_peoples(name)
+
+
+def test_a_command_under_a_name_of_its_own_is_a_persons_too():
+    """`systemd-run --unit=backup`, and Kiboto's own unit for a kept terminal session: made while the machine runs."""
+    journal = Journal(entry(NOW - 5, SUDO, unit="backup.service"), failed=("backup.service",))
+    assert look(journal, service="backup.service")["rows"]
+    journal.transient = ("backup.service",)
+    with pytest.raises(ValueError, match="no such service"):
+        look(journal, service="backup.service")
+    assert look(journal)["rows"] == []
 
 
 def test_a_failed_unit_shows_its_own_lines_without_what_was_typed():
@@ -304,6 +436,7 @@ ROW = """
 NOW = __NOW__
 def row(n, size, **more):
     e = {"__REALTIME_TIMESTAMP": str(NOW - n * 1000000), "_SYSTEMD_UNIT": "smbd.service", "PRIORITY": "6"}
+    e |= {"_TRANSPORT": "stdout", "SYSLOG_IDENTIFIER": "smbd"}
     return json.dumps({**e, "MESSAGE": f"line {n} " + "x " * size, **more}, separators=(",", ":"))
 given = dict(a.lstrip("-").split("=", 1) for a in sys.argv[1:] if "=" in a)
 until, count = int(given["until"][1:].replace(".", "")), int(given["lines"])
@@ -385,12 +518,14 @@ def test_a_look_ends_after_three_seconds_and_says_how_far_it_came(monkeypatch):
 
     class Slow(Journal):
         def __call__(self, cmd):
-            clock[0] += 1.1
+            clock[0] += 1.1 if cmd[0] == "journalctl" else 0
             return super().__call__(cmd)
 
     journal = Slow(*[entry(NOW - i * S, "nothing of note") for i in range(9000)])
     seen = look(journal, find="zebra")
-    assert len(journal.asked) == 3 and seen["ended"] is False and seen["rows"] == []
+    assert (
+        [cmd[0] for cmd in journal.asked[-3:]] == ["journalctl"] * 3 and seen["ended"] is False and seen["rows"] == []
+    )
     assert seen["looked"] == 1000 + 1727 + 1000 or seen["looked"] >= 3000
     assert seen["before"] == NOW - (seen["looked"] - 1) * S
 
