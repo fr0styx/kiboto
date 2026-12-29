@@ -79,8 +79,11 @@ PREF_DEFAULTS: dict[str, Any] = {
     # a person who set this keeps their choice (only keys a person changed are stored)
     "notify_kiboto": False,
     "hidden": [],
+    "layer_colours": {},
     "view": "week",
 }
+LAYER_COLOUR_KEYS = frozenset({"holidays", "layer:birthdays", "layer:papers", "layer:tasks"})
+FEED_LAYER_RE = re.compile(r"^feed:[A-Za-z0-9._-]{1,75}$")
 # what one changed date of a repeating event may carry on its own ("This one")
 OWN_FIELDS = ("title", "date", "time", "end_date", "end_time", "location", "notes")
 # a calendar a friend's box shares with this one (Friends' Kiboto F8, services/fed_calendar.py)
@@ -827,7 +830,28 @@ def phones_on(store: dict[str, Any]) -> bool:
 
 
 def prefs_of(store: dict[str, Any], uid: str) -> dict[str, Any]:
-    return {**PREF_DEFAULTS, **((store.get("prefs") or {}).get(uid) or {})}
+    out = {**PREF_DEFAULTS, **((store.get("prefs") or {}).get(uid) or {})}
+    out["hidden"] = list(out.get("hidden") or [])
+    out["layer_colours"] = dict(out.get("layer_colours") or {})
+    return out
+
+
+def _valid_layer_colour_key(key: Any) -> bool:
+    return (
+        isinstance(key, str) and len(key) <= 80 and (key in LAYER_COLOUR_KEYS or FEED_LAYER_RE.match(key) is not None)
+    )
+
+
+def _valid_layer_colours(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and len(value) <= 200
+        and all(_valid_layer_colour_key(k) and isinstance(v, str) and v in COLOURS for k, v in value.items())
+    )
+
+
+def _valid_hidden(value: Any) -> bool:
+    return isinstance(value, list) and len(value) <= 200 and all(isinstance(v, str) and 0 < len(v) <= 80 for v in value)
 
 
 def checked_prefs(body: dict[str, Any]) -> dict[str, Any]:
@@ -842,7 +866,8 @@ def checked_prefs(body: dict[str, Any]) -> dict[str, Any]:
             "week_numbers": isinstance(value, bool),
             "remind_default": value == -1 or value in REMIND_CHOICES,
             "notify_kiboto": isinstance(value, bool),
-            "hidden": isinstance(value, list) and all(isinstance(v, str) for v in value) and len(value) <= 200,
+            "hidden": _valid_hidden(value),
+            "layer_colours": _valid_layer_colours(value),
             "view": value in ("day", "week", "month", "list"),
         }[key]
         if not ok:
