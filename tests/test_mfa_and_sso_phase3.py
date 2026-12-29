@@ -1,6 +1,4 @@
 import json
-import os
-import tempfile
 import time
 
 import pytest
@@ -29,20 +27,12 @@ from backend.users_db import (
 
 
 @pytest.fixture
-def test_env():
-    """Sets up a temporary SQLite users database and test client."""
-    old_db_path = getattr(config, "USERS_DB_PATH", None)
-    with tempfile.TemporaryDirectory() as tmpdir:
-        db_path = os.path.join(tmpdir, "test_users.db")
-        config.USERS_DB_PATH = db_path
-        init_users_db(db_path)
-
-        client = TestClient(app)
-        try:
-            yield {"client": client, "db_path": db_path}
-        finally:
-            if old_db_path:
-                config.USERS_DB_PATH = old_db_path
+def test_env(tmp_path, monkeypatch):
+    """Only point background readers at a database after its tables and journal are ready."""
+    db_path = str(tmp_path / "test_users.db")
+    init_users_db(db_path)
+    monkeypatch.setattr(config, "USERS_DB_PATH", db_path)
+    return {"client": TestClient(app), "db_path": db_path}
 
 
 def test_totp_core_generation_and_drift(monkeypatch):

@@ -21,6 +21,8 @@ def quiet(monkeypatch, tmp_path):
     homes = tmp_path / "homes"
     homes.mkdir()
     monkeypatch.setattr(us, "homes_root", lambda: str(homes))
+    # A real account of the same name can override homes_root with its own folder.
+    monkeypatch.setattr("backend.users_db.get_user_by_username", lambda name: None)
     monkeypatch.setattr(us, "_through_door", lambda: False)
     monkeypatch.setattr(us, "_serves_files", lambda: False)
     monkeypatch.setattr(us, "_btrfs", lambda args: False)
