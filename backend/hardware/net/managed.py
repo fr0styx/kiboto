@@ -544,9 +544,10 @@ def _link_of(netdev_text: str | None) -> str:
     return found.group(1) if found and _IFACE.match(found.group(1)) else ""
 
 
-def _write_files(files: dict[str, str | None], ifaces: list[str], do: Run) -> None:
+def _write_files(files: dict[str, str | None], ifaces: list[str], do: Run, pins: bool = True) -> None:
     """Writes each file (None removes it), lets networkd read them, and removes a bridge whose
-    file went: networkd makes a bridge from its file but never takes one away."""
+    file went: networkd makes a bridge from its file but never takes one away. `pins`: the ports
+    that get settings keep their names (pin)."""
     gone_links = []
     for path, text in files.items():
         if text is None:
@@ -560,12 +561,13 @@ def _write_files(files: dict[str, str | None], ifaces: list[str], do: Run) -> No
     for link in filter(None, gone_links):
         do(["ip", "link", "delete", link])
     _reload(ifaces, do)
-    pin([iface for iface in ifaces if files.get(file_for(iface))], do)  # a port Kiboto gave settings to
+    if pins:
+        pin([iface for iface in ifaces if files.get(file_for(iface))], do)  # a port Kiboto gave settings to
 
 
 def _put_back(trial: dict[str, Any], do: Run) -> None:
     before = trial.get("files") or {trial["path"]: trial.get("before")}  # a trial from before several files
-    _write_files(before, trial.get("ifaces") or [trial["iface"]], do)
+    _write_files(before, trial.get("ifaces") or [trial["iface"]], do, trial.get("pins") is not False)
 
 
 def settle(do: Run | None = None) -> bool:
@@ -612,6 +614,7 @@ def _begin(
     plain: str,
     do: Run | None = None,
     later: Callable[[float, Callable[[], None]], None] | None = None,
+    pins: bool = True,
 ) -> dict[str, Any]:
     """A trial of new files: arms the machine's own way back, then writes them a moment later."""
     do, later = do or run, later or after
@@ -628,6 +631,7 @@ def _begin(
             "started": time.time(),
             "timeout": timeout,
             "plain_url": plain,
+            "pins": pins,
         }
         record = _record()
         os.makedirs(os.path.dirname(record), mode=0o700, exist_ok=True)
@@ -663,7 +667,7 @@ def _begin(
         with _lock:
             if (_trial() or {}).get("id") != key:
                 return  # taken back in the meantime
-            _write_files(files, ifaces, do)
+            _write_files(files, ifaces, do, pins)
             logger.info("[Network] %s is on trial with new settings for %s s", ", ".join(ifaces), timeout)
 
     later(APPLY_DELAY, change)

@@ -160,6 +160,8 @@ The notification panel closes with ×, with Esc, or with a click beside it.
 
 Kiboto OS: Help and repair on the machine's own screen. When Kiboto's page does not open on your phone or computer, press H there (or Alt+F6): it looks for the reason in Kiboto itself, the system disk, the network and the firewall, says it in plain words, and can start Kiboto again or restart the machine. It works while Kiboto does not run, opens only from a key at the machine, and restarts nothing while an update is being installed.
 
+Kiboto OS: a machine shut out by a fixed address, a bond or a bridge that no longer fits can get its network back from its own screen. Help and repair asks for an administrator's password, lets the router give the machine an address, and brings the old settings back if no router answers.
+
 #### Security
 
 Files and folders made in Kiboto on a ZFS pool keep their access rights when the power fails right afterwards: uploads, new folders, imported photos, files copied out of discs and virtual machines, and the folders of apps.

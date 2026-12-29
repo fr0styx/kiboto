@@ -2,12 +2,13 @@
 
 H on the machine's own screen goes there, and Alt+F6 whatever else is broken. The login manager then starts
 autovt@tty6.service, a unit of Kiboto's own in place of a login prompt, and with it this program, as root.
-Only a key at the machine opens it: it has no port, no socket and no operation of the root service, and
-asks nobody for a password. What it may do is short, and stands in this file:
+Only a key at the machine opens it: it has no port, no socket and no operation of the root service. What it may
+do is short:
 
 - look for the fault (help_checks.py, which only reads);
 - start kiboto-door.service and kiboto.service again;
-- restart the machine, as Ctrl+Alt+Del does for anyone at the keyboard.
+- restart the machine, as Ctrl+Alt+Del does for anyone at the keyboard;
+- with a password (help_guard.py, a process of its own): put the network back to automatic.
 None of it while software is being changed.
 
 It ends when it is left, after three minutes without a key (ten on a page with a result) and when it fails:
@@ -28,9 +29,10 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from backend.hardware.net import automatic
 from backend.machine_screen import draw, help_pages, here
 from backend.services import help_checks as checks
-from backend.services import screen_program
+from backend.services import help_guard, screen_program
 
 CONSOLE, FIRST, LOGIN = "tty6", 1, screen_program.LOGIN
 IDLE_SECS, RESULT_SECS = 180.0, 600.0
@@ -44,8 +46,18 @@ HELD_SECS = screen_program.HELD_SECS
 SCREEN = "kiboto-screen.service"
 UP, DOWN, ESC = b"\033[A", b"\033[B", b"\033"
 ENTER = (b"\r", b"\n")
-# 1 and 2, and what those two keys give without Shift on a French or Belgian keyboard: & and é
-DIGITS = {b"1": 0, b"&": 0, b"2": 1, "é".encode(): 1, b"\xe9": 1}
+TAB, WIPE, RUBOUT = b"\t", b"\x15", (b"\x7f", b"\x08")
+# 1 to 3, and what those keys give without Shift on a French or Belgian keyboard: &, é and "
+DIGITS = {b"1": 0, b"&": 0, b"2": 1, "é".encode(): 1, b"\xe9": 1, b"3": 2, b'"': 2}
+FIELD_SECS = 60.0  # without a key for so long, what was typed as a password goes
+LEASE_STEP_SECS = 3.0
+KEYBOARD = "/etc/default/keyboard"
+LAYOUTS = {
+    "us": "US", "gb": "British", "de": "German", "at": "Austrian", "ch": "Swiss", "fr": "French", "be": "Belgian",
+    "es": "Spanish", "latam": "Latin American", "it": "Italian", "pt": "Portuguese", "br": "Brazilian", "nl": "Dutch",
+    "dk": "Danish", "se": "Swedish", "no": "Norwegian", "fi": "Finnish", "pl": "Polish", "cz": "Czech", "sk": "Slovak",
+    "hu": "Hungarian", "tr": "Turkish", "ru": "Russian", "ua": "Ukrainian", "gr": "Greek", "jp": "Japanese",
+}  # fmt: skip
 _KEY = re.compile(rb"[\xc2-\xf4][\x80-\xbf]+|\x1b\[\[?[0-9;]*[A-Za-z~]|\x1bO[A-Z]|[\s\S]")
 
 
@@ -53,7 +65,7 @@ def names(f: checks.Facts) -> None:
     vars(f).update(checks.aside(f, checks.look_at_names, checks.NAMES_SECS).answer() or {})
 
 
-def look(f: checks.Facts, wall: checks.Wall, step: Callable[..., bool]) -> bool:
+def look(f: checks.Facts, wall: Any, step: Callable[..., bool]) -> bool:
     """The four checks; `step` shows how far they are and says whether to go on, step(False) says only that.
     Each runs in a process of its own with a limit: a disk that hangs must not hang the page."""
 
@@ -121,6 +133,26 @@ def first_screen_there(run: Callable[..., tuple[int, str]] = checks.run) -> bool
     return run(["systemctl", "is-active", SCREEN])[1].strip() == "active"
 
 
+def near(f: checks.Facts) -> bool:
+    """The network alone, aside: whether a router gave this machine its address and answers."""
+    f.net, leased = "unknown", False
+
+    def work() -> list[Any]:
+        return [checks.look_at_lease(f), vars(f)]
+
+    said = checks.within(checks.NET_SECS, work)
+    if said:
+        leased = bool(said[0])
+        vars(f).update(said[1])
+    return leased
+
+
+def layout() -> str:
+    """The name of the keyboard's layout, "" where it is not known."""
+    found = re.search(r'^XKBLAYOUT="?([a-z]+)', checks.small(KEYBOARD, 4096), re.M)
+    return LAYOUTS.get(found.group(1), "") if found else ""
+
+
 class Help:
     """Which page is shown and what a key does there; everything outside goes through the functions given."""
 
@@ -138,13 +170,19 @@ class Help:
         start: Callable[[checks.Facts], object] = start_again,
         reboot: Callable[[], bool] = restart_machine,
         first_screen: Callable[[], bool] = first_screen_there,
+        guard: Callable[..., Any] = lambda _what, _limit, _password="": None,
+        near: Callable[[checks.Facts], bool] = near,
+        keyboard: str = "",
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], float] = time.time,
     ):
         self.look, self.draw, self.go, self.pressed = look, show, go, pressed
         self.again, self.busy, self.names = again, busy, names
         self.opens, self.start, self.reboot, self.first_screen = opens, start, reboot, first_screen
+        self.guard, self.near, self.keyboard = guard, near, keyboard
         self.clock, self.now = clock, now
+        self.wrong: int | None = None
+        self.secret, self.shown = bytearray(), False  # what is being typed as a password
         self.chosen = 0
         self.last: dict[bytes, float] = {}  # when Enter and R were last seen, also where they did nothing
         self.since, self.was = 0.0, ""  # when Kiboto was started again, and how it was before
@@ -203,14 +241,14 @@ class Help:
             self.result(help_pages.found(self.facts, self.now()))
 
     # --- the two things it does
-    def held_up(self) -> bool:
-        """Software is being changed: nothing is restarted, and the page says so."""
-        return self._held_up(self.busy() or "")
+    def held_up(self, network: bool = False) -> bool:
+        """Software is being changed: nothing is restarted, nor the network changed, and the page says so."""
+        return self._held_up(self.busy() or "", network)
 
-    def _held_up(self, busy: str) -> bool:
+    def _held_up(self, busy: str, network: bool = False) -> bool:
         self.facts.busy = busy
         if busy:
-            self.result({**help_pages.not_now(self.facts), "enter": "look"})
+            self.result({**help_pages.not_now(self.facts, network), "enter": "network" if network else "look"})
         return bool(busy)
 
     def restart_kiboto(self) -> None:
@@ -280,9 +318,130 @@ class Help:
         else:
             self.result(help_pages.found(f, now))
 
+    # --- the network back to automatic
+    def ask_network(self) -> None:
+        if self.held_up(network=True):
+            return
+        plan = self.guard("plan", 20) or {}
+        why = plan.get("why", "unknown")
+        if why:
+            self.near(self.facts)
+            self.result(help_pages.no_network(why, self.facts.address))
+        else:
+            self.page("ask_network", help_pages.ask_network(plan))
+
+    def network_begun(self, why: str) -> None:
+        self.since = self.clock()
+        if not why:
+            self.page("network", help_pages.network_at_work(0))
+        elif why == "failed":
+            self.undone(began=False)
+        else:
+            self.result(help_pages.no_network(why, self.facts.address))
+
+    def undone(self, began: bool) -> None:
+        self.names(self.facts)
+        self.result(help_pages.network_undone(self.facts, self.now(), began))
+
+    def network_step(self) -> None:
+        """Is there an address from the router, or is the time over? Without a word from here the machine itself
+        puts the settings back (automatic.TRIAL_SECS)."""
+        f, secs = self.facts, self.clock() - self.since
+        leased = self.near(f)
+        if leased and f.net in ("ok", "no_router"):
+            if not self.guard("keep", 30):
+                self.undone(began=True)
+            elif self.checked():
+                fine = help_pages.in_order(self.facts)
+                self.result((help_pages.network_done if fine else help_pages.found)(self.facts, self.now()))
+        elif secs >= automatic.WAIT_SECS:
+            self.guard("back", 60)
+            self.undone(began=True)
+        else:
+            self.page("network", help_pages.network_at_work(secs, f.address if leased else ""))
+
+    # --- a password
+    def ask_password(self, wrong: int | None = None) -> None:
+        self.forget()
+        wait = self.guard("waits", 10)
+        if wait is None:
+            self.undone(began=False)
+        elif wait:
+            self.result(help_pages.wait_for_password(wait))
+        else:
+            self.wrong = wrong
+            self.page("password", self.password_page(), FIELD_SECS)
+
+    def password_page(self, busy: bool = False) -> dict[str, Any]:
+        text = self.plain()
+        shown = text if self.shown and not busy else ""
+        return help_pages.password("Put it back", len(text), self.keyboard, shown, self.wrong, busy)
+
+    def plain(self) -> str:
+        try:
+            return self.secret.decode()
+        except UnicodeDecodeError:  # a console that does not send UTF-8
+            return self.secret.decode("latin-1")
+
+    def forget(self) -> None:
+        """What was typed goes: with Esc, after a minute, when somebody goes to another console."""
+        self.secret[:] = bytes(len(self.secret))
+        self.secret.clear()
+        self.shown = False
+
+    def away(self) -> None:
+        if self.where == "password":
+            self.forget()
+            self.st = self.password_page()
+
+    def letters(self, raw: bytes) -> None:
+        """What was typed into the field. Nothing is thrown away while a page is drawn: people type fast."""
+        self.key_at, self.idle = self.clock(), FIELD_SECS
+        for key in _KEY.findall(raw):
+            if key == ESC:
+                self.forget()
+                self.menu()
+                return
+            if key in ENTER:
+                if self.seen([key])[0] or not self.secret:
+                    continue
+                self.with_password()
+                return
+            if key == TAB:
+                self.shown = not self.shown
+            elif key in RUBOUT:
+                text = self.plain()[:-1].encode()
+                self.secret[:] = text
+            elif key == WIPE:
+                self.forget()
+            elif key[:1] >= b" " and len(self.secret) + len(key) <= help_guard.LONGEST:
+                self.secret += key
+        self.st = self.password_page()
+        self.show()
+
+    def with_password(self) -> None:
+        """Hands it over, with what it is for; whether it was right and what came of it comes back together."""
+        self.st = self.password_page(busy=True)
+        self.show()
+        text = self.plain()
+        self.forget()
+        said = self.guard("network", 90, text)
+        if not isinstance(said, dict):  # it may have begun: then it ends here, or by itself in two minutes
+            self.guard("back", 60)
+            self.undone(began=False)
+        elif "wait" in said:
+            self.result(help_pages.wait_for_password(said["wait"]))
+        elif "left" in said:
+            self.ask_password(said["left"])
+        else:
+            self.network_begun(str(said.get("why")))
+
     # --- keys
     def typed(self, raw: bytes) -> None:
         """What was read at once: once a key has changed the page, the rest was not meant for the new one."""
+        if self.where == "password":
+            self.letters(raw)
+            return
         for key in keys(raw):
             pages = self.pages
             self.key(key)
@@ -301,7 +460,7 @@ class Help:
 
     def key(self, key: bytes) -> None:
         self.key_at = self.clock()
-        if self.seen([key])[0] or self.where in ("waiting", "going"):
+        if self.seen([key])[0] or self.where in ("waiting", "going", "network"):
             return
         foot = self.st["foot"]
         if key == b"t":
@@ -316,14 +475,19 @@ class Help:
             self.find()
         elif key in ENTER and self.st.get("enter") == "restart":
             self.restart_kiboto()
+        elif key in ENTER and self.st.get("enter") == "network":
+            self.ask_network()
+        elif key in ENTER and self.where == "ask_network":
+            self.ask_password()
 
     def menu_key(self, key: bytes) -> None:
+        does = (self.find, self.ask_network, self.ask_machine)
         if key in (UP, DOWN):
-            self.chosen = 1 - self.chosen
+            self.chosen = (self.chosen + (1 if key == DOWN else -1)) % len(does)
             self.menu()
         elif key in ENTER or key in DIGITS:
             self.chosen = DIGITS.get(key, self.chosen)
-            self.ask_machine() if self.chosen else self.find()
+            does[self.chosen]()
 
     def tick(self) -> None:
         """Does what is due, also while a key is held down."""
@@ -333,12 +497,19 @@ class Help:
             self.step()
         elif self.where == "going":
             self.result(help_pages.going(False, late=True))
+        elif self.where == "network":
+            self.network_step()
+        elif self.where == "password" and self.idle == FIELD_SECS:
+            self.forget()  # the page itself stays as long as any other
+            self.idle, self.st = IDLE_SECS, self.password_page()
+            self.show()
         else:
             self.ended = True
 
     def wait(self) -> float:
         """The seconds until something is due."""
         due = {"waiting": self.page_at + STEP_SECS, "going": self.since + GOING_SECS}
+        due["network"] = self.page_at + LEASE_STEP_SECS
         return max(0.0, due.get(self.where, self.key_at + self.idle) - self.clock())
 
 
@@ -360,7 +531,8 @@ def painted(st: dict[str, Any], console: str) -> bool:
         finally:
             e = sys.exc_info()[1]
             if e is not None:
-                say(f"{type(e).__name__}: {e}")
+                typed = any(b["is"] == "field" for b in st.get("blocks", []))  # not what was in it
+                say(type(e).__name__ if typed else f"{type(e).__name__}: {e}")
 
     begun = time.monotonic()
     drawn = checks.within(DRAW_SECS, work, False)
@@ -391,7 +563,7 @@ class Paper:
             return
         self.picture = False
         text = help_pages.as_text(st, time.time())
-        os.write(1, b"\033[2J\033[H" + text.encode("ascii", "replace").replace(b"\n", b"\r\n"))
+        os.write(1, b"\033[2J\033[H" + text.encode("utf-8", "replace").replace(b"\n", b"\r\n"))
 
 
 def waiting_key() -> bytes:
@@ -406,7 +578,7 @@ def waiting_key() -> bytes:
 
 
 def main() -> int:
-    wall = checks.Wall()  # first of all: from here on this process cannot change the network
+    line = help_guard.Line()  # first of all: from here on this process cannot change the network
     screen_program.keyboard()
     os.write(1, b"\033[?25l\033[2J\033[H")
     time.sleep(0.2)  # the kernel draws its text first
@@ -417,7 +589,7 @@ def main() -> int:
         fcntl.ioctl(0, screen_program.VT_ACTIVATE, console)
 
     menu = Help(  # none of its questions may hold the page up
-        look=lambda f, step: look(f, wall, step),
+        look=lambda f, step: look(f, line, step),
         show=paper.show,
         go=go,
         pressed=waiting_key,
@@ -426,6 +598,8 @@ def main() -> int:
         start=start_aside,
         reboot=reboot_aside,
         first_screen=lambda: checks.within(checks.ASK_SECS, first_screen_there, False),
+        guard=line.ask,
+        keyboard=checks.within(checks.ASK_SECS, layout, ""),
     )
     with open(screen_program.IN_FRONT, "rb", buffering=0) as active:
         active.read()
@@ -439,6 +613,8 @@ def main() -> int:
                     active.seek(0)
                     active.read()
                     time.sleep(0.2)
+                    if screen_program.in_front() != CONSOLE:
+                        menu.away()
                     menu.show()
                 elif event & select.POLLIN:
                     menu.typed(os.read(0, 64))
