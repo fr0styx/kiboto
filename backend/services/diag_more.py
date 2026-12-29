@@ -55,7 +55,8 @@ kiboto_os.json            Kiboto OS only: the root service, the packages Kiboto 
 hardware_telemetry.json   temperatures, fans, UPS, the front screen
 storage_and_smart.json    drives, pools, mounts and SMART, read without waking sleeping drives
 kernel_telemetry.json     kernel messages and the processor's buses
-docker_diagnostics.json   apps: health, restarts, port clashes
+docker_diagnostics.json   apps: health, restarts, port clashes, and the last 50 lines that each app which
+                          crashed or keeps restarting wrote (up to 10 apps; they can hold names)
 container_manifests.json  each app's settings (secrets removed)
 vm_hypervisor.json        virtual machines and KVM
 network_topology.json     network cards, addresses, routes

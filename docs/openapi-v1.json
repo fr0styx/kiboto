@@ -165245,7 +165245,7 @@
   },
   "/api/v1/system/machine/failed-units": {
    "get": {
-    "description": "Returns failed systemd units and recent current-boot error journal lines.",
+    "description": "Returns failed systemd units and recent current-boot error journal lines. The lines and the units'\ndescriptions only for an administrator who is signed in; `errors_shown` says whether they are in it.",
     "operationId": "get_machine_failed_units_api_v1_system_machine_failed_units_get",
     "parameters": [
      {
@@ -165282,12 +165282,18 @@
      },
      "422": {
       "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
      }
     },
     "summary": "Get Machine Failed Units",
     "tags": [
      "System"
     ],
+    "x-rate-limit": {
+     "description": "The errors are read for one person at a time; who waits too long is asked to try again."
+    },
     "x-required-scopes": [
      "system:view",
      "system:config"
@@ -166090,7 +166096,7 @@
   },
   "/api/v1/system/machine/logins": {
    "get": {
-    "description": "Returns active host login sessions (`who`) and recent accepted/failed SSH auth events.",
+    "description": "Returns active host login sessions (`who`) and recent accepted/failed SSH auth events. For an administrator\nwho is signed in, not for an API token.",
     "operationId": "get_machine_logins_api_v1_system_machine_logins_get",
     "parameters": [
      {
@@ -166134,7 +166140,6 @@
      "System"
     ],
     "x-required-scopes": [
-     "system:view",
      "system:config"
     ]
    }

@@ -14,6 +14,7 @@ from backend.auth import (
     AuthenticatedPrincipal,
     client_ip,
     get_current_principal,
+    is_person_session,
     refuse_unless_person,
     require_scope,
 )
@@ -655,9 +656,14 @@ async def put_nvidia_driver(
     return await asyncio.to_thread(nvidia_driver.status)
 
 
-@router.get("/system/machine/logins", dependencies=[Depends(require_scope("system:view", "system:config"))])
-async def get_machine_logins(limit: int = Query(default=40, ge=1, le=100)) -> dict[str, Any]:
-    """Returns active host login sessions (`who`) and recent accepted/failed SSH auth events."""
+@router.get("/system/machine/logins", dependencies=[Depends(require_scope("system:config"))])
+async def get_machine_logins(
+    limit: int = Query(default=40, ge=1, le=100),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Returns active host login sessions (`who`) and recent accepted/failed SSH auth events. For an administrator
+    who is signed in, not for an API token."""
+    refuse_unless_person(principal)
     from backend.config import logger
     from backend.logging_config import one_line
     from backend.services import host_logins
@@ -968,13 +974,25 @@ async def get_machine_cpu_mitigations() -> dict[str, Any]:
 
 
 @router.get("/system/machine/failed-units", dependencies=[Depends(require_scope("system:view", "system:config"))])
-async def get_machine_failed_units(limit: int = Query(default=40, ge=5, le=100)) -> dict[str, Any]:
-    """Returns failed systemd units and recent current-boot error journal lines."""
+async def get_machine_failed_units(
+    limit: int = Query(default=40, ge=5, le=100), principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Returns failed systemd units and recent current-boot error journal lines. The lines and the units'
+    descriptions only for an administrator who is signed in; `errors_shown` says whether they are in it."""
     from backend.services import host_failed_units
 
-    res = await asyncio.to_thread(host_failed_units.collect, limit)
+    # the principal's own right: what a helper is lent for the settings pages does not open the log
+    with_log = principal.has_scope("system:config") and is_person_session(principal)
+    try:
+        res = await asyncio.to_thread(host_failed_units.collect, limit, with_log)
+    except (OSError, RuntimeError) as e:
+        if "try again later" in str(e):
+            raise ApiError(429, "The log is being read already. Try again in a moment.", "log_busy") from e
+        logger.error("[MachineAPI] Read failed units failed: %s", type(e).__name__)
+        raise HTTPException(status_code=500, detail="Could not read the failed units.") from e
     return {
         "available": bool(res.get("available")),
+        "errors_shown": with_log,
         "failed_count": int(res.get("failed_count", 0)),
         "units": [
             {

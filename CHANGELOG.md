@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Security:** Diagnostics — the errors since the start and the kernel's log keep to Kiboto's services, the units that failed and the kernel. Commands typed with sudo, sign-ins at the machine and other programs are no longer in them, and passwords and keys that Kiboto recognizes are hidden.
+
 - **Changes:** Health signal — re-send once after a Kiboto version upgrade so version adoption updates the same day instead of waiting up to a week, and keep schema-2 top-level usage details strictly validated in the receiver.
 
 - **Changes:** Health signal receiver — revamped the telemetry dashboard in the `kiboto.net` design system (light/dark mode, strict CSP without inline scripts, interactive 26-week charts, JSON export) and added stdlib RS256 Cloudflare Access JWT origin verification.

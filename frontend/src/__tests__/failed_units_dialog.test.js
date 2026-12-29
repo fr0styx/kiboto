@@ -37,6 +37,15 @@ describe('failed-units-dialog', () => {
     expect(filterFailedUnits(rows, 'zzz')).toEqual([]);
   });
 
+  it('says nothing about errors to someone who does not get them', async () => {
+    const units = [{ unit: 'smbd.service', active: 'failed', sub: 'failed', description: '' }];
+    api.get.mockResolvedValue({ available: true, errors_shown: false, failed_count: 1, units, boot_errors: [] });
+    const text = (await openFailedUnitsDialog()).textContent.replace(/\s+/g, ' ');
+    expect(text).toContain('Failed units: 1');
+    expect(text).toContain('smbd.service');
+    expect(text).not.toMatch(/boot errors?\b(?! journal)/);
+  });
+
   it('renders failed units, boot errors, sparse items, filters, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,

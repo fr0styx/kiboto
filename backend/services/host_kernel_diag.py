@@ -3,7 +3,8 @@
 Reads kernel release, DMI/BIOS/motherboard metadata from sysfs, Secure Boot / UEFI state,
 and recent kernel error or warning messages (`dmesg --time-format=iso`) with subsystem
 tagging (storage, memory/MCE, USB, network, thermal/PCIe). On Kiboto OS runs `dmesg`
-through the host door (`host.kernel_diag`) since `dmesg_restrict=1` requires root.
+through the host door (`host.kernel_diag`) since `dmesg_restrict=1` requires root. Only what the
+kernel wrote itself, without audit records and without secrets (kernel_telemetry.kernels_own).
 """
 
 import os
@@ -14,6 +15,7 @@ from typing import Any
 from backend import door, machine_key, runtime
 from backend.config import HOST_SYS
 from backend.fsutil import resolve_within
+from backend.hardware.kernel_telemetry import kernels_own
 
 Run = Callable[[list[str]], tuple[int, str, str]]
 
@@ -98,9 +100,9 @@ def collect_here(
     """Collects firmware/kernel metadata and recent dmesg error (or warning) entries."""
     do = do or machine_key.run
     levels = "warn,err,crit,alert,emerg" if include_warnings else "err,crit,alert,emerg"
-    code, out, err = do(["dmesg", f"--level={levels}", "--time-format=iso"])
+    code, out, err = do(["dmesg", "--kernel", f"--level={levels}", "--time-format=iso"])
     dmesg_available = code == 0
-    entries = parse_dmesg_iso(out, limit=limit) if dmesg_available else []
+    entries = parse_dmesg_iso("\n".join(kernels_own(out)), limit=limit) if dmesg_available else []
     dmesg_note = "" if dmesg_available else (err or out or "dmesg restricted or unavailable").strip()
     storage_errors = sum(1 for e in entries if e["subsystem"] == "storage")
     memory_errors = sum(1 for e in entries if e["subsystem"] == "memory")

@@ -199,10 +199,10 @@ def _own(part: str, entry: dict[str, Any]) -> bool:
     return name in _SENDS.get(part, ()) or name in {f"({said[-8:]})" for said in _PRINTS[part]}
 
 
-def _matches(units: list[str], kernel: bool, level: str) -> list[str]:
+def _matches(units: list[str], kernel: bool, level: str, worst: int = WARNING) -> list[str]:
     """What journalctl picks by itself: these units' lines, systemd's about them, and the kernel's own. For problems
     that is more than problems where a program writes its own word for them: how_serious() then looks at each line."""
-    serious = [f"PRIORITY={n}" for n in range(WARNING + 1)] if level == "problems" else []
+    serious = [f"PRIORITY={n}" for n in range(worst + 1)] if level == "problems" else []
     ways = []
     if units:
         ways.append([*serious, *[f"_SYSTEMD_UNIT={u}" for u in units]])
@@ -218,11 +218,11 @@ class _Look:
     """One look: what was found so far, and where the next one goes on."""
 
     def __init__(
-        self, units: list[str], kernel: bool, level: str, find: str, since: int, before: int, skip: int
+        self, units: list[str], kernel: bool, level: str, find: str, since: int, before: int, skip: int, worst: int
     ) -> None:
         self.units, self.kernel = frozenset(units), kernel
         self.folded, self.find = level == "problems", find.casefold()
-        self.since, self.before, self.skip = since, before, skip
+        self.since, self.before, self.skip, self.worst = since, before, skip, worst
         self.rows: list[dict[str, Any]] = []
         self.slots: dict[int, int] = {}
         self.looked = self.size = self._kept = 0
@@ -309,7 +309,7 @@ class _Look:
         if not self.folded and self.find and not self.found(message):  # most lines of a search end here
             return
         level = how_serious(_number(entry.get("PRIORITY"), INFO), unit, message)
-        if self.folded and (level > WARNING or (self.find and not self.found(message))):
+        if self.folded and (level > self.worst or (self.find and not self.found(message))):
             return
         part = KERNEL if entry.get("_TRANSPORT") == KERNEL else _BY_UNIT.get(unit, "")
         who = part or unit or _name(entry.get("SYSLOG_IDENTIFIER"))
@@ -334,9 +334,19 @@ class _Look:
 
 
 def read_here(
-    service: str, level: str, since: int, before: int, skip: int, find: str, do: Run | None = None
+    service: str,
+    level: str,
+    since: int,
+    before: int,
+    skip: int,
+    find: str,
+    do: Run | None = None,
+    worst: int = WARNING,
+    this_start: bool = False,
 ) -> dict[str, Any]:
-    """Rows of the journal, the newest first, between two times (in millionths of a second)."""
+    """Rows of the journal, the newest first, between two times (in millionths of a second). The last two are for
+    the root service itself (host_failed_units.py), its operation has no such arguments: problems from which level
+    on, and only since the machine started."""
     if level not in LEVELS:
         raise ValueError("level must be problems or all")
     if not 0 <= since <= before < 1 << 53:
@@ -350,8 +360,8 @@ def read_here(
         raise ValueError(NO_SERVICE)
     units = _units_of(service, do)
     kernel = service in ("", KERNEL)
-    picked = _matches(units, kernel, level)
-    look = _Look(units, kernel, level, find, since, before, skip)
+    picked = _matches(units, kernel, level, worst)
+    look = _Look(units, kernel, level, find, since, before, skip, worst)
     first = max(0, since - EARLIER)  # a line's secret may be known by the one before it
 
     def lines_of(count: int, fields: str) -> tuple[journal_blocks.Printed, bool]:
@@ -367,6 +377,7 @@ def read_here(
                 f"--since=@{first // 1_000_000}.{first % 1_000_000:06d}",
                 f"--until=@{look.before // 1_000_000}.{look.before % 1_000_000:06d}",
                 f"--lines={count}",
+                *(["--boot"] if this_start else []),
                 *picked,
             ]
         )

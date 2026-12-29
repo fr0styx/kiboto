@@ -154,6 +154,11 @@ def _made_from_files(units: list[str], do: Run) -> set[str]:
     return {unit for unit, info in _blocks(out).items() if made.items() <= info.items()}
 
 
+def with_a_log(units: list[str], do: Run) -> set[str]:
+    """Those of the units whose log and description may be shown: they do not run what people typed or scheduled."""
+    return {unit for unit in _made_from_files(units, do) if not is_peoples(unit)}
+
+
 def _others(do: Run) -> tuple[list[dict[str, Any]], int]:
     """Units of the system that have failed and are not in the list, and how many of its services run. `closed`: the
     unit runs what people typed or scheduled, so neither its log nor its description may be shown."""
@@ -175,9 +180,9 @@ def _others(do: Run) -> tuple[list[dict[str, Any]], int]:
         elif name.endswith(".service") and unit.get("sub") == "running":
             running += 1
     failed = failed[:20]
-    from_files = _made_from_files([row["id"] for row in failed], do)
+    open_ones = with_a_log([row["id"] for row in failed], do)
     for row in failed:
-        row["closed"] = is_peoples(row["id"]) or row["id"] not in from_files
+        row["closed"] = row["id"] not in open_ones
         row["description"] = "" if row["closed"] else sanitize_string(row["description"])[:200]
     return failed, running
 

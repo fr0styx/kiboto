@@ -362,9 +362,13 @@ where root acts (December 2026):
   the accounts database and kept in step when two-step sign-in is turned on, renewed or off, and
   when a recovery code is used. What the door cannot fix: a web process that has been taken over
   sees every password and code typed into it, and can use them while they are good.
-- Diagnostics (December 2026): `machine.failed_units`, `diagnostics.dmesg` and `host.kernel_diag`
-  give the web process the system's error journal and the kernel log, by design, for the
-  diagnostics pages. `machine.log_read` (Services and logs) reads the journal for
+- Diagnostics (December 2026): `machine.failed_units` gives the failed units and the errors since the
+  start, `diagnostics.dmesg` and `host.kernel_diag` the kernel's log, for the diagnostics pages, drive
+  health and the list of damaged files. They keep to the limits of `machine.log_read` below: the errors
+  are read the same way, and of the kernel's log only what the kernel wrote itself, without audit
+  records, all with known secrets hidden. The web process gives the errors, the units' descriptions and
+  the sign-ins of `machine.logins` only to an administrator who is signed in, not to a helper or an API
+  token. `machine.log_read` (Services and logs) reads the journal for
   administrators: of one service on the fixed list, of the kernel, of a unit that is failed at that
   moment, or, with no name, of all of these. The door finds out itself which units have failed. Of a
   listed service only its own lines count, by the names in `journal_log.py`: a shell of the Terminal

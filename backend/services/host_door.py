@@ -1981,7 +1981,7 @@ OPERATIONS: dict[str, Operation] = {
     "machine.timers": Operation(_machine_timers, {}, max_len=64),
     "machine.logins": Operation(_machine_logins, {"limit": NUMBER}, max_len=64),
     "machine.boot_profile": Operation(_machine_boot_profile, {"limit": NUMBER}, max_len=64),
-    "machine.failed_units": Operation(_machine_failed_units, {"limit": NUMBER}, max_len=64),
+    "machine.failed_units": Operation(_machine_failed_units, {"limit": NUMBER}, max_len=64, at_once=2),
     # the journal, read only: 200 rows, about 3 seconds and 512 kB a look; the word is never in a command, and
     # every row leaves without the secrets in it
     "machine.log_read": Operation(

@@ -3,6 +3,7 @@
  * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
+import { formatNumber } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 
@@ -69,11 +70,15 @@ export async function mountTool(host) {
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hfu.summary_label', 'Failed units:')}</strong>
-                ${t(
-                  'hfu.summary_counts',
-                  '{failed, plural, one {# failed unit} other {# failed units}} · {errs, plural, one {# boot error} other {# boot errors}}',
-                  { failed: Number(data.failed_count || 0), errs: bootErrors.length }
-                )}
+                ${
+                  data.errors_shown === false // a helper: "0 boot errors" would be untrue
+                    ? formatNumber(Number(data.failed_count || 0))
+                    : t(
+                        'hfu.summary_counts',
+                        '{failed, plural, one {# failed unit} other {# failed units}} · {errs, plural, one {# boot error} other {# boot errors}}',
+                        { failed: Number(data.failed_count || 0), errs: bootErrors.length }
+                      )
+                }
               </p>
             </div>
             <div class="cpool-box">
