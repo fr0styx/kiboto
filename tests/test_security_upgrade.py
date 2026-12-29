@@ -20,11 +20,12 @@ from backend.users_db import (
 @pytest.fixture
 def sandbox(monkeypatch, tmp_path):
     db = str(tmp_path / "users_upgrade.db")
+    # Finish the schema and WAL setup before any background reader can use this file.
+    init_users_db(db)
     monkeypatch.setattr(config, "USERS_DB_PATH", db)
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(config, "SESSIONS_FILE", str(tmp_path / "sessions.json"))
     monkeypatch.setattr(config, "WEBDAV_CONFIG_FILE", str(tmp_path / "webdav_config.json"))
-    init_users_db(db)
     return tmp_path, db
 
 
