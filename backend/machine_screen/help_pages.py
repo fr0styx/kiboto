@@ -17,8 +17,11 @@ BACK = [["Esc", "Back"]]
 LINE = ["T", "Command line; Alt+F6 comes back here"]
 AGAIN = ["Enter", "Look again"]
 PUT_BACK = ["Enter", "Put it back"]
+GO_ON = ["Enter", "Go on"]
+CHOOSE = "Press a number, or Up, Down and Enter"
 MAKE_ROOM = ["apt clean", "journalctl --vacuum-size=200M"]
 AUTOMATIC = "Put the network back to automatic"
+FORGOT = "I forgot the password"
 WHY, WRONG = "Why the page does not open", "What is wrong on this machine"
 CHANGING = "Kiboto is changing its own files"  # an update, going back or the clean-up of the system disk
 OFTEN = 3  # systemd started the root service again this often (help_checks.STOPS)
@@ -49,6 +52,7 @@ class Facts:
     network_set: bool = False  # something is set by hand here that the network can do without
     wall: str = "open"  # off, closed, unknown
     port: int = 8082
+    short: bool = False  # the address opens without the number too (backend/services/short_address.py)
     scheme: str = "https"
     name: str = ""
     version: str = ""
@@ -70,7 +74,7 @@ def field(dots: int, said: str, shown: str = "") -> Page:
 
 
 def _page(head: str, blocks: list[Page], foot: Page, **side: Any) -> Page:
-    out = {"mood": "look", "light": "a", "title": "", "sub": "", "stamp": "", "under": "", "bays": []}
+    out = {"mood": "look", "light": "a", "title": "", "sub": "", "stamp": "", "under": "", "bays": [], "secret": False}
     return {**out, "head": head, "blocks": blocks, "foot": foot, **side}
 
 
@@ -178,17 +182,22 @@ def _short(r: Page, f: Facts) -> str:
 
 
 # --- pages ---------------------------------------------------------------------------------------
+def choice(lines: list[tuple[str, str]], chosen: int) -> list[Page]:
+    return [row("sel" if i == chosen else "plain", *line, key=str(i + 1)) for i, line in enumerate(lines)]
+
+
 def menu(chosen: int = 0) -> Page:
     lines = [
         ("The page does not open", "Looks for the reason and says what to do"),
+        (FORGOT, "Gives an administrator a one-time password"),
         (AUTOMATIC, "Undoes a fixed address, bonds and VLANs"),
         ("Restart the machine", "Everyone loses the connection for a few minutes"),
     ]
     return _page(
         "Help and repair",
-        [row("sel" if i == chosen else "plain", *line, key=str(i + 1)) for i, line in enumerate(lines)],
-        {"say": "Press a number, or Up, Down and Enter", "right": BACK},
-        sub="Use this when Kiboto’s page does not open on your phone or computer.",
+        choice(lines, chosen),
+        {"say": CHOOSE, "right": BACK},
+        sub="For when Kiboto’s page does not open, or nobody can sign in.",
         under="None of these touch your files.",
     )
 
@@ -210,13 +219,19 @@ def looking(done: list[Page]) -> Page:
     )
 
 
+def _site(f: Facts, name: str) -> str:
+    """What to type for Kiboto's page, as the first screen says it."""
+    return name if f.short else f"{name}:{f.port}"
+
+
 def address(f: Facts) -> Page:
-    number = f"{f.address}:{f.port}"
-    name = f"{f.name}:{f.port}" if f.name else number
+    number = _site(f, f.address)
+    name = _site(f, f.name) if f.name else number
     return {
         "is": "address",
         "name": name,
         "or": number if name != number else "",
+        "then": f"The browser then shows :{f.port}." if f.short else "",
         "scan": qr.encode(f"{f.scheme}://{number}"),
     }
 
@@ -458,19 +473,21 @@ def restart_there() -> Page:
     )
 
 
-def not_now(f: Facts, network: bool = False) -> Page:
-    what = CHANGING if f.busy == "update" else "Debian is installing packages"
+def not_now(f: Facts, what: str = "") -> Page:
+    """`what` was asked for: "network", "forgot", or "" for a restart."""
+    cannot = {"network": "The network can’t be changed", "forgot": "No password can be reset"}
+    going_on = CHANGING if f.busy == "update" else "Debian is installing packages"
     return _page(
         "Not now",
         [
-            row("now", what),
+            row("now", going_on),
             card(
                 "Please wait, and leave the machine on",
-                f"{'The network can’t be changed' if network else 'Nothing can be restarted'} from here until that has finished.",
+                f"{cannot.get(what, 'Nothing can be restarted')} from here until that has finished.",
             ),
         ],
         {"left": BACK, "button": AGAIN},
-        title="Nothing was changed." if network else "Nothing was restarted.",
+        title="Nothing was changed." if what else "Nothing was restarted.",
     )
 
 
@@ -506,30 +523,35 @@ def _untouched(mood: str = "idle") -> Page:
     return {"mood": mood, "title": "Nothing has happened yet.", "sub": "Esc goes back and changes nothing."}
 
 
+def _wrong(name: str, left: int, hint: str) -> Page:
+    said = f"{words.count(left)} {'try' if left == 1 else 'tries'} left"
+    return row("warn", name, f"{said[0].upper()}{said[1:]}. {hint}")
+
+
 def password(
-    button: str, dots: int, keyboard: str, shown: str = "", wrong: int | None = None, busy: bool = False
+    button: str, dots: int, keyboard: str, shown: str = "", wrong: int | None = None, busy: bool = False, by: str = ""
 ) -> Page:
     """`wrong`: the last one was not right, and so many tries are left. No name is asked for, and none is shown."""
     layout = f"{keyboard} keyboard. " if keyboard else ""
     key = "Tab hides it again." if shown else "Tab shows what you type."
     blocks = [field(dots, "Checking it." if busy else f"{layout}{key}", shown)]
     if wrong is not None:
-        left = f"{words.count(wrong)} {'try' if wrong == 1 else 'tries'} left"
-        said = f"{left[0].upper()}{left[1:]}. Look at what you type with Tab: the keyboard may have another layout."
-        blocks.insert(0, row("warn", "That password is not right", said))
+        hint = "Look at what you type with Tab: the keyboard may have another layout."
+        blocks.insert(0, _wrong("That password is not right", wrong, hint))
     return _page(
         "Type a password",
         blocks,
         {} if busy else {"left": BACK, "button": ["Enter", button]},
         **({"title": "One moment."} if busy else _untouched("idle" if wrong is None else "unsure")),
-        under="An administrator’s password for Kiboto, or the password of root on this machine.",
+        under=by or "An administrator’s password for Kiboto, or the password of root on this machine.",
+        secret=True,
     )
 
 
-def wait_for_password(secs: float) -> Page:
+def wait_for_password(secs: float, code: bool = False) -> Page:
     minutes = max(1, -(-int(secs) // 60))
     return _page(
-        "Too many wrong passwords",
+        "Too many wrong tries" if code else "Too many wrong passwords",
         [
             row("warn", f"The next try is in {words.count(minutes)} minute{'s' if minutes > 1 else ''}"),
             card("Until then", "Looking for the reason and restarting need no password."),
@@ -663,6 +685,200 @@ def network_undone(f: Facts, now: float, began: bool = True) -> Page:
     )
 
 
+# --- a one-time password for an administrator ----------------------------------------------------
+ANOTHERS = "The password of root on this machine, or another administrator’s for Kiboto."
+SOMEBODY = "Use the password of root on this machine, or ask another administrator to type theirs."
+
+
+def begin_forgot() -> Page:
+    return _page(
+        "Get back in without the password",
+        [
+            card(
+                "Who can do this",
+                "Somebody with the password of root on this machine, or another administrator of Kiboto with theirs.",
+            ),
+            card(
+                "What comes",
+                "One administrator gets a one-time password, shown on this screen. "
+                "Files and encrypted folders stay as they are.",
+            ),
+        ],
+        {"left": BACK, "button": GO_ON},
+        **_untouched(),
+    )
+
+
+def code(typed: str, wrong: int | None = None, busy: bool = False) -> Page:
+    said = "Checking it." if busy else "Six numbers from the authenticator app, or one of the recovery codes."
+    blocks = [field(0, said, typed)]
+    if wrong is not None:
+        blocks.insert(0, _wrong("That code is not right", wrong, "Wait for the next code in the app."))
+    return _page(
+        "Type a code",
+        blocks,
+        {} if busy else {"left": BACK, "button": GO_ON},
+        **({"title": "One moment."} if busy else _untouched("idle" if wrong is None else "unsure")),
+        under="Your account asks for a second step, so this does too.",
+        secret=True,
+    )
+
+
+def who(names: list[str], chosen: int = 0, more: bool = False) -> Page:
+    under = "Other people get a new one from an administrator, in Kiboto."
+    return _page(
+        "Who gets a new password?",
+        choice([(name, "") for name in names], chosen),
+        {"say": CHOOSE, "right": BACK},
+        **_untouched(),
+        under=f"These are the first {words.count(len(names))} administrators. {under}" if more else under,
+    )
+
+
+def ask_forgot(name: str, second: bool) -> Page:
+    """`second`: they have a second sign-in step, and the next page asks about it."""
+    blocks = [
+        card(
+            "What goes",
+            f"The old password of {name}. Phones, computers and apps that are signed in as {name} have to sign in "
+            "again, and network drives may ask for the new one.",
+        ),
+        card("What stays", "All files, folders and settings."),
+    ]
+    if second:
+        blocks.append(
+            card(
+                "Next: the phone or security key",
+                f"The next page asks whether {name} lost it. A yes also takes away the authenticator, its recovery "
+                f"codes and all passkeys of {name}. Nobody else’s.",
+            )
+        )
+    return _page(
+        f"A one-time password for {name}?",
+        blocks,
+        {"left": BACK, "button": GO_ON if second else ["Enter", "Make it"]},
+        **_untouched(),
+    )
+
+
+def lost(name: str, chosen: int = 0) -> Page:
+    lines = [
+        ("No, it is still there", "Kiboto goes on asking for it after the password"),
+        ("Yes, it is lost", "Takes away the authenticator, its recovery codes and all passkeys"),
+    ]
+    return _page(
+        "Did you also lose your phone or security key?",
+        choice(lines, chosen),
+        {"say": CHOOSE, "right": BACK},
+        **_untouched(),
+        under=f"{name} signs in with a second step.",
+    )
+
+
+def making(name: str) -> Page:
+    return _page(
+        "Making a one-time password",
+        [row("now", f"Setting it for {name}")],
+        {},
+        title="One moment.",
+        sub="This page changes by itself.",
+    )
+
+
+def made(f: Facts, now: float, name: str, given: str, second: str, whole: bool) -> Page:
+    """The one-time password. `second`: "" they have no second step, "kept" or "gone". Not `whole`: root's own copy
+    of it was not written, or still has the second step."""
+    closes = "It is shown only once: it goes with Esc, on another screen, and after ten minutes."
+    blocks = [card("Write it down now", closes, typed=[given])]
+    if not whole:
+        blocks += [
+            row("warn", "One thing is missing", "Signing in works, but changes to the machine itself may be refused."),
+            card("What you can do", "Do this once more from the menu. The next password then counts everywhere."),
+        ]
+    else:
+        if second == "gone":
+            said = "Turn them on again in Security after signing in."
+            blocks.append(row("ok", "The second step and the passkeys are gone", said))
+        elif second:
+            blocks.append(row("ok", "The second step is as before", "Kiboto asks for it after the password."))
+        at = f"Open {_site(f, f.name) if f.name else 'Kiboto’s page'} and sign in with it."
+        blocks.append(card("Then sign in", f"{at} Kiboto asks for a password of your own."))
+    return _page(
+        f"One-time password for {name}",
+        blocks,
+        {"right": [["Esc", "I have written it down"]]},
+        mood="happy" if whole else "unsure",
+        light="g" if whole else "a",
+        title="It worked." if whole else "Almost.",
+        stamp=stamp(f, now),
+        secret=True,
+    )
+
+
+_NOT_MADE = {  # help_guard.Guard's words for it: head, row, what to do, title
+    "failed": (
+        "The password is as it was",
+        "No new password was made",
+        "Look for the reason with 1 in the menu: the system disk may be full or failing. Then try again.",
+        "It did not work.",
+    ),
+    "unknown": (
+        "No one-time password",
+        "It is not known whether the old password still counts",
+        "Look for the reason with 1 in the menu, then do this once more. The next one-time password counts either way.",
+        "It did not work.",
+    ),
+    "away": (
+        "The one-time password is gone from here",
+        "Somebody went to another screen",
+        "If nobody has written it down, do this once more from the menu.",
+        "It is shown only once.",
+    ),
+    "key": (
+        "This needs somebody else",
+        "Your account asks for a security key, and this screen can’t",
+        SOMEBODY,
+        "Nothing was changed.",
+    ),
+    "off": (
+        "This needs somebody else",
+        "Your account is not an active administrator in Kiboto",
+        SOMEBODY,
+        "Nothing was changed.",
+    ),
+    "own": (
+        "This needs somebody else",
+        "Nobody can take away their own second step here",
+        f"{SOMEBODY} With No instead, Kiboto goes on asking for it.",
+        "Nothing was changed.",
+    ),
+    "nobody": (
+        "Not from here",
+        "No administrator has a password of Kiboto’s own",
+        "They sign in through another service. Change the password there.",
+        "Nothing was changed.",
+    ),
+}
+
+
+def not_made(why: str) -> Page:
+    head, name, said, title = _NOT_MADE.get(why, _NOT_MADE["failed"])
+    return _page(head, [row("warn", name), card("What you can do", said)], {"right": BACK}, mood="unsure", title=title)
+
+
+def too_late() -> Page:
+    return _page(
+        "That took too long",
+        [
+            row("now", "Type the password again", "It counts for one minute."),
+            card("Why", "So that nobody can go on from here when you have left the machine."),
+        ],
+        {"left": BACK, "button": ["Enter", "Type it again"]},
+        title="Nothing has happened.",
+        sub="Everything is as it was.",
+    )
+
+
 # --- the same page as text -----------------------------------------------------------------------
 _PLAIN = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "…": "...", "–": "-"})
 LINES = 24
@@ -695,6 +911,7 @@ def as_text(st: Page, now: float, wide: int = 80) -> str:
             out += [pad + line for line in _wrap(b["words"], room - len(pad))] if b["words"] else []
         elif b["is"] == "address":
             out += ["", f"    {b['name']}", *([f"    or {b['or']}"] if b["or"] else [])]
+            out += [f"    {b['then']}"] if b["then"] else []
         elif b["is"] == "field":
             out += ["", f"    > {(b['shown'] or '*' * b['dots'])[8 - room :]}_", "", *(f"    {t}" for t in b["lines"])]
         elif b["is"] == "passed":

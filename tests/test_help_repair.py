@@ -638,6 +638,23 @@ def test_only_what_the_address_needs_is_read_of_the_settings(monkeypatch, tmp_pa
     assert checks.noted(str(note)) == {}
 
 
+def test_the_address_is_shown_as_the_first_screen_shows_it(monkeypatch):
+    for short, name, number, then in (
+        (True, "kiboto.local", "192.0.2.20", "The browser then shows :8082."),
+        (False, "kiboto.local:8082", "192.0.2.20:8082", ""),
+    ):
+        monkeypatch.setattr(here, "short_address", lambda is_=short: is_)
+        f = facts()
+        checks.look_at_names(f)
+        f.name = "kiboto.local"
+        said = help_pages.address(f)
+        assert (said["name"], said["or"], said["then"]) == (name, number, then)
+        assert said["scan"] == help_pages.qr.encode(f"{f.scheme}://{number}")
+        assert f"Open {name} and sign in" in str(help_pages.made(f, NOW, "alex", "x", "", True))
+        words = help_pages.as_text(help_pages.fine(f, NOW), NOW)
+        assert then in words and short == ("browser" in words)
+
+
 def test_a_fault_in_kibotos_settings_does_not_stop_it():
     """secret.key cannot be read, which stops Kiboto, its root service and `kiboto revert`: this program needs
     none of the settings."""
@@ -691,6 +708,7 @@ FAULTS["everything"]["copies"] = True
 def every_page():
     f, waited = facts(back="keeps"), facts(back="keeps", door=False, kiboto="silent")
     out = {name: help_pages.found(facts(**what), NOW) for name, what in FAULTS.items()}
+    out["without a number"] = help_pages.fine(facts(short=True), NOW)
     for name, what in FAULTS.items():
         out[f"{name}, failed"] = help_pages.failed(facts(back="all", **what), NOW, 240)
     for name, started, finishing in (("door", (True, False), False), ("two", (True, True), False)):
@@ -726,7 +744,23 @@ def network_pages(f):
     out |= {"field, long": help_pages.password("Put it back", 900, "German")}
     out |= {"field, shown": help_pages.password("Put it back", 40, "", "W" * 40)}
     out |= {"field, checked": help_pages.password("Put it back", 9, "German", busy=True)}
-    return out | {"field, waits": help_pages.wait_for_password(899)}
+    return out | {"field, waits": help_pages.wait_for_password(899)} | forgot_pages(f)
+
+
+def forgot_pages(f):
+    long, eight = "maximiliane.von-der-hohenweide", [f"administrator-{n}" for n in "abcdefgh"]
+    out = {"forgot": help_pages.begin_forgot(), "forgot, late": help_pages.too_late()}
+    out |= {"forgot, waits": help_pages.wait_for_password(20, code=True)}
+    out |= {"forgot, busy": help_pages.not_now(facts(busy="packages"), "forgot")}
+    out |= {f"code {wrong}": help_pages.code("123456", wrong) for wrong in (None, 1, 4)}
+    out |= {"code, long": help_pages.code("W" * 40), "code, checked": help_pages.code("1", busy=True)}
+    out |= {"who": help_pages.who(["alex", long]), "who, many": help_pages.who(eight, 7, more=True)}
+    out |= {f"sure {s}": help_pages.ask_forgot(long, s) for s in (True, False)}
+    out |= {"lost": help_pages.lost(long), "making": help_pages.making(long)}
+    given = "Kb-WMWMWMWMWMWMWMWM-7a"
+    for second in ("", "kept", "gone"):
+        out |= {f"made {second} {w}": help_pages.made(f, NOW, long, given, second, w) for w in (True, False)}
+    return out | {f"not made, {why}": help_pages.not_made(why) for why in help_pages._NOT_MADE}
 
 
 PAGES = every_page()
@@ -786,7 +820,7 @@ def test_nothing_is_said_that_was_not_found():
     assert PAGES["no cable"]["sub"] == ""  # the firewall was not checked: not "the others are fine"
     assert PAGES["router"]["sub"] == PAGES["full"]["sub"] == "The other checks are fine."
     assert not [b for b in PAGES["firewall"]["blocks"] if b.get("typed")]  # words only
-    for later in ("forgot", "version", "firewall", "support"):  # what this does not do yet is not offered
+    for later in ("version", "firewall", "support"):  # what this does not do yet is not offered
         assert later not in json.dumps([PAGES["menu"], PAGES["ask"]])
 
 
@@ -842,7 +876,7 @@ def rig():
 def test_nothing_is_restarted_without_being_asked(rig):
     rig.facts = facts(kiboto="stopped")
     assert rig.press(b"1") == help_pages.WHY and rig.did == []
-    assert rig.press(b"r", b"x", b"2", main.UP) == help_pages.WHY and rig.did == []
+    assert rig.press(b"r", b"x", b"3", main.UP) == help_pages.WHY and rig.did == []
     assert rig.press(main.ESC) == "Help and repair" and rig.went == []
     rig.press(main.ESC)
     assert rig.menu.ended and rig.went == [main.FIRST] and rig.did == []
@@ -938,7 +972,7 @@ def test_it_says_what_was_really_started(rig, was, sub, under):
     assert page["title"] == "It did not work." and sub in page["sub"] and under in page["under"]
 
 
-@pytest.mark.parametrize(("one", "two"), [("1", "3"), ("&", '"')])
+@pytest.mark.parametrize(("one", "two"), [("1", "4"), ("&", "'")])
 def test_the_menu_takes_the_keys_of_a_french_keyboard(rig, one, two):
     rig.menu.typed(two.encode())
     assert rig.shown[-1]["head"] == "Restart the machine?"
@@ -992,9 +1026,9 @@ def test_nothing_restarts_while_software_is_changed(rig, busy):
     rig.press(b"1")
     rig.busy = busy  # it began after the checks
     assert rig.press(b"\n") == "Not now"
-    assert rig.press(main.ESC, b"3") == "Not now"
+    assert rig.press(main.ESC, b"4") == "Not now"
     rig.busy = ""
-    assert rig.press(main.ESC, b"3") == "Restart the machine?"
+    assert rig.press(main.ESC, b"4") == "Restart the machine?"
     rig.busy = busy
     assert rig.press(b"r") == "Not now" and rig.did == []
 
@@ -1034,7 +1068,7 @@ def test_a_key_pressed_while_a_page_is_drawn_is_no_answer_to_it(rig):
 
 
 def test_the_rest_of_what_was_read_at_once_is_not_for_the_new_page(rig):
-    rig.menu.typed(b"3r")
+    rig.menu.typed(b"4r")
     assert rig.shown[-1]["head"] == "Restart the machine?" and rig.did == []
     rig.now += 1
     rig.menu.typed(b"r")
@@ -1056,7 +1090,7 @@ def test_what_waits_after_a_slow_drawing_is_dropped(rig):
         return typed
 
     rig.menu.draw, rig.menu.pressed = draw, pressed
-    rig.menu.typed(b"3")
+    rig.menu.typed(b"4")
     rig.now += 2
     rig.menu.typed(pressed())  # what the program reads next
     assert rig.shown[-1]["head"] == "Restart the machine?" and rig.did == []
@@ -1076,14 +1110,14 @@ def test_an_old_page_is_not_acted_on_unseen(rig):
 def test_restarting_is_said_before_it_is_asked_for(rig):
     seen = []
     rig.menu.reboot = lambda: seen.append(rig.shown[-1]["head"]) or False
-    assert rig.press(b"3", b"r") != "Restarting the machine" and seen == ["Restarting the machine"]
+    assert rig.press(b"4", b"r") != "Restarting the machine" and seen == ["Restarting the machine"]
     assert rig.press(main.ESC) == "Help and repair"
 
 
 def test_kiboto_is_left_alone_when_nobody_says_whether_software_is_changed(rig):
     rig.facts, rig.busy = facts(kiboto="stopped"), None
     assert rig.press(b"1", b"\r") == help_pages.WHY and rig.did == []  # it looked again
-    assert rig.press(main.ESC, b"3", b"r") == "Restarting the machine" and rig.did == ["reboot"]
+    assert rig.press(main.ESC, b"4", b"r") == "Restarting the machine" and rig.did == ["reboot"]
 
 
 def test_a_held_key_does_not_hold_up_the_wait(rig):
@@ -1097,7 +1131,7 @@ def test_a_held_key_does_not_hold_up_the_wait(rig):
 
 
 def test_a_restart_that_hangs_gives_the_keys_back(rig):
-    rig.press(b"3", b"r")
+    rig.press(b"4", b"r")
     assert rig.pass_(main.GOING_SECS - 5) == "Restarting the machine"
     assert rig.pass_(10) == "The restart did not begin" and "power button" in json.dumps(rig.shown[-1])
     assert rig.press(main.ESC) == "Help and repair" and rig.did == ["reboot"]
@@ -1110,12 +1144,12 @@ def test_what_a_restart_of_kiboto_cuts_short_is_said():
 
 def test_while_kiboto_answers_the_first_screen_restarts(rig):
     rig.opens = True
-    assert rig.press(b"3") == "Restart the machine" and rig.press(b"r") == "Restart the machine" and rig.did == []
+    assert rig.press(b"4") == "Restart the machine" and rig.press(b"r") == "Restart the machine" and rig.did == []
     rig.press(main.ESC)
     assert rig.went == [main.FIRST]
     rig = Rig()
     rig.opens, rig.menu.first_screen = True, lambda: False  # no such screen: it cannot send anyone there
-    assert rig.press(b"3") == "Restart the machine?"
+    assert rig.press(b"4") == "Restart the machine?"
 
 
 def test_it_closes_by_itself(rig):
@@ -1193,7 +1227,10 @@ def test_text_where_no_picture_can_be_drawn(monkeypatch, capfdbinary):
     assert capfdbinary.readouterr().out.count(b"The page does not open\r\n") == 2
     monkeypatch.setattr(main.screen_program, "in_front", lambda: "tty2")
     paper.show(help_pages.menu())
-    assert capfdbinary.readouterr().out == b""  # not over the login prompt
+    assert b"The page does not open" in capfdbinary.readouterr().out  # it takes the place of the one before it
+    monkeypatch.setattr(main, "painted", lambda *_a: tried.append("a picture"))
+    main.Paper([]).show(help_pages.menu())
+    assert len(tried) == 1 and capfdbinary.readouterr().out == b""  # a picture would be over another console
 
 
 # --- the unit and the start script ---------------------------------------------------------------

@@ -20,6 +20,7 @@ from tests.test_help_repair import Rig, _no_process_left_behind, facts  # noqa: 
 from tests.test_managed_network import box  # noqa: F401 (the fixture)
 
 RIGHT, WRONG = "a right one", "a wrong one"
+ALEX = guard.Who("u1", "alex")
 FIXED = "[Match]\nName=enp1s0\n\n[Network]\nAddress=198.51.100.8/24\nGateway=198.51.100.1\nDNS=192.0.2.53\n"
 
 
@@ -49,23 +50,23 @@ def admins(tmp_path, **them):
 
 def test_whose_password_it_is(places):
     admins(places, alex="sesame", sam="öffne dich")
-    assert guard.whose("sesame") == "alex" and guard.whose("öffne dich") == "sam"
-    assert guard.whose("roots own") == "root" and (places / "asked").read_text() == "root|nonull|root|chkexpiry|"
-    assert guard.whose("nobody's") == guard.whose("") == guard.whose("sesame\0") == ""
+    assert guard.whose("sesame") == ("alex", "alex") and guard.whose("öffne dich") == ("sam", "sam")
+    assert guard.whose("roots own") == ("", "root") and (places / "asked").read_text() == "root|nonull|root|chkexpiry|"
+    assert guard.whose("nobody's") is guard.whose("") is guard.whose("sesame\0") is None
 
 
 @pytest.mark.parametrize("said", [12, 13, 27])  # to be changed first, account expired, password expired
 def test_roots_password_that_no_longer_counts(places, said):
     (places / "expiry").write_text(str(said))
-    assert guard.whose("roots own") == ""
+    assert guard.whose("roots own") is None
 
 
 def test_without_the_administrators_copy_root_still_can(places, monkeypatch):
-    assert guard.whose("roots own") == "root"
+    assert guard.whose("roots own") == ("", "root")
     (places / "verifiers.json").write_text('{"admins": {"x": null, "y": {"hash": ""}, "z": {"hash": "sesame"}}}')
-    assert guard.whose("sesame") == ""
+    assert guard.whose("sesame") is None
     monkeypatch.setattr(guard, "CHKPWD", str(places / "gone"))
-    assert guard.whose("roots own") == ""
+    assert guard.whose("roots own") is None
 
 
 class Made(guard.Network):
@@ -85,7 +86,7 @@ class Made(guard.Network):
 @pytest.fixture
 def door(places):
     """The half that checks and acts, with a clock of its own."""
-    out = guard.Guard(lambda p: "alex" if p == RIGHT else "", Made())
+    out = guard.Guard(lambda p: ALEX if p == RIGHT else None, Made())
     out.at, out.wrote = 5000.0, []
     out.now, out.write = lambda: out.at, lambda *line: out.wrote.append(line)
     return out
@@ -96,7 +97,7 @@ def test_only_the_right_password_begins_it(door):
     assert door.answer({"do": "network"}) == {"left": 4}  # nothing typed is not a try
     assert door.answer({"do": "network", "password": "x" * 1025}) == {"left": 4}
     assert door.answer({"do": "network", "password": RIGHT}) == {"why": ""} and door.network.did == ["begin"]
-    assert door.answer({"do": "network"}) == {"left": 5} and door.network.did == ["begin"]  # once each
+    assert door.answer({"do": "network"}) == {"left": 4} and door.network.did == ["begin"]  # once each
     for other in ({"do": "reboot", "password": RIGHT}, {"do": "begin"}, {}, {"do": None}):
         assert door.answer(other) is None
     assert door.wrote == [("network", "", "wrong password"), ("network", "alex", "begun")]
@@ -108,13 +109,23 @@ def test_five_wrong_ones_and_it_waits(door):
         door.at += 60
     assert door.answer({"do": "network", "password": WRONG}) == {"wait": 660.0}
     assert door.answer({"do": "network", "password": RIGHT}) == {"wait": 660.0} and door.network.did == []
-    again = guard.Guard(lambda _p: "alex", Made(), lambda: door.at, lambda *_line: None)  # the menu opened anew
+    again = guard.Guard(lambda _p: ALEX, Made(), lambda: door.at, lambda *_line: None)  # the menu opened anew
     assert again.answer({"do": "network", "password": RIGHT}) == {"wait": 660.0}
     door.at -= 300  # a clock set back
     assert door.waits() > 0
     door.at += 300 + 661  # never locked for good
     assert door.waits() == 0 and door.answer({"do": "network", "password": RIGHT}) == {"why": ""}
     assert guard.tries(door.at) == []
+
+
+def test_a_right_one_does_not_free_the_wrong_ones_before_it(door):
+    """With a password somebody saw, the codes behind it could otherwise be guessed without end."""
+    for left in (4, 3):
+        door.answer({"do": "network", "password": WRONG})
+        assert door.answer({"do": "network", "password": RIGHT}) == {"why": ""}
+        assert door.answer({"do": "network"}) == {"left": left}
+    door.at += 901
+    assert door.answer({"do": "network"}) == {"left": 5}
 
 
 @pytest.mark.parametrize("back", [600, 890, 905, 3600, 10**9])
@@ -134,7 +145,7 @@ def test_a_clock_set_back_frees_no_try_and_holds_none_for_longer(door, back):
 def test_a_try_counts_before_it_is_checked(door):
     """Pulling the plug during the check gains nothing."""
     seen = []
-    door.whose = lambda _p: seen.append(len(guard.tries(door.at))) or ""
+    door.whose = lambda _p: seen.append(len(guard.tries(door.at)))
     door.answer({"do": "network", "password": WRONG})
     assert seen == [1]
     for folder in guard.TRIES_DIRS:  # when, and nothing else
@@ -189,7 +200,7 @@ def test_a_password_is_never_written_down(places, capfd):
 # --- between the two halves ----------------------------------------------------------------------
 def test_the_two_halves(places):
     limits = []
-    one = guard.Guard(lambda p: "alex" if p == RIGHT else "", Made(), write=lambda *_line: None)
+    one = guard.Guard(lambda p: ALEX if p == RIGHT else None, Made(), write=lambda *_line: None)
     line = guard.Line(one, limits.append)
     try:
         assert limits == [checks.CAP_DAC_READ_SEARCH]  # the menu can't change the network from here on
@@ -211,9 +222,9 @@ def test_what_it_starts_does_not_get_the_line(places):
     line = guard.Line(Starts(), lambda _c: None)
     try:
         assert not line.line.get_inheritable() and line.line.getsockname() == line.line.getpeername() == ""
-        assert line.ask("start", 20) == "root"
+        assert line.ask("start", 20) == ["", "root"]
         assert (places / "open").read_text() == ""
-        assert guard.whose("roots own") == "root" and (places / "open").read_text() == ""  # the menu's own side
+        assert guard.whose("roots own") == ("", "root") and (places / "open").read_text() == ""  # the menu's own side
     finally:
         line.line.close()
         os.waitpid(line.pid, 0)
@@ -535,7 +546,7 @@ class Desk(Rig):
         self.menu.near = lambda _f: self.leased
         self.menu.keyboard = "German"
 
-    def guard(self, what, _limit, password=""):
+    def guard(self, what, _limit, password="", **_more):
         self.asked.append((what, password) if password else what)
         return self.said[what]
 
@@ -556,7 +567,7 @@ def desk():
 
 @pytest.fixture
 def at_field(desk):
-    assert desk.press(b"2") == "Put the network back to automatic?"
+    assert desk.press(b"3") == "Put the network back to automatic?"
     assert desk.press(b"\r") == "Type a password" and desk.asked == ["plan", "waits"]
     return desk
 
@@ -605,7 +616,7 @@ def test_a_wrong_password(at_field):
     assert at_field.type_("no\r") == "Too many wrong passwords"
     assert at_field.shown[-1]["blocks"][0]["name"] == "The next try is in 12 minutes"
     at_field.said["waits"] = 30.0
-    at_field.press(main.ESC, b"2", b"\r")
+    at_field.press(main.ESC, b"3", b"\r")
     assert at_field.shown[-1]["blocks"][0]["name"] == "The next try is in one minute"
 
 
@@ -626,13 +637,13 @@ def test_what_else_can_come_of_it(at_field, said, head):
 @pytest.mark.parametrize("why", ["automatic", "other", "no_cable", "trial", "unknown"])
 def test_no_password_is_asked_for_nothing(desk, why):
     desk.said["plan"] = {"why": why} if why != "unknown" else None
-    desk.press(b"2", b"\r")
+    desk.press(b"3", b"\r")
     assert desk.shown[-1]["title"] == "Nothing was changed." and "waits" not in desk.asked
 
 
 def test_not_while_software_is_being_changed(desk):
     desk.busy = "update"
-    assert desk.press(b"2") == "Not now" and desk.asked == []
+    assert desk.press(b"3") == "Not now" and desk.asked == []
     assert desk.shown[-1]["title"] == "Nothing was changed." and "The network can’t" in json.dumps(
         desk.shown[-1], ensure_ascii=False
     )
@@ -673,7 +684,7 @@ def test_a_letter_in_two_parts(at_field):
 def test_nothing_typed_stays(at_field):
     at_field.type_("abc")
     assert at_field.type_(main.ESC) == "Help and repair" and at_field.menu.secret == b""
-    at_field.press(b"2", b"\r")
+    at_field.press(b"3", b"\r")
     at_field.type_("abc\t")
     at_field.pass_(60)  # a minute without a key
     assert at_field.menu.secret == b"" and at_field.field["shown"] == "" and at_field.field["dots"] == 0
