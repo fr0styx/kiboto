@@ -306,6 +306,7 @@ export const SUBPANE_MAP = {
   'mgmt-pane-apps': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-apps' }, // Apps (setui-b)
   'mgmt-pane-sys-time': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-time' },
   'mgmt-pane-sys-boot': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-boot' },
+  'mgmt-pane-sys-svclog': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-svclog' },
   'mgmt-pane-sys-disk': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-disk' },
   'mgmt-pane-sys-services': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-services' },
   'mgmt-pane-sys-diag': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-diag' },

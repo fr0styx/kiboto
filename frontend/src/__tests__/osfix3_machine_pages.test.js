@@ -25,7 +25,7 @@ const { syncSettingsNav, wireSettingsNav } = await import('../components/managem
 
 const MW = readFileSync(resolve(__dirname, '../windows/management-window.html'), 'utf8');
 const entry = (name) => /** @type {HTMLElement} */ (document.querySelector(`[data-settings-page="${name}"]`));
-const ONLY = ['security/ssh', 'hardware/cpu', 'system/boot', 'system/disk', 'system/diagnostics'];
+const ONLY = ['security/ssh', 'hardware/cpu', 'system/boot', 'system/disk', 'system/services', 'system/diagnostics'];
 
 beforeEach(() => {
   asked.length = 0;

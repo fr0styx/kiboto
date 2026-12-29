@@ -114,6 +114,7 @@ from backend.api.replication import router as replication_router
 from backend.api.samba import router as samba_router
 from backend.api.security import router as security_router
 from backend.api.security_hub import router as security_hub_router
+from backend.api.services_log import router as services_log_router
 from backend.api.setup import router as setup_router  # noqa: E402
 from backend.api.sftp import router as sftp_router
 from backend.api.snapshots import router as snapshots_router  # noqa: E402
@@ -244,6 +245,7 @@ api_router.include_router(photo_import_router)  # NFEAT-3
 api_router.include_router(photos_app_router)  # the Photos app
 api_router.include_router(fed_albums_router)  # albums shared with friends' boxes (ADR 0028 F9)
 api_router.include_router(nas_name_router)  # NFEAT-8
+api_router.include_router(services_log_router)  # Kiboto OS: its services and the log
 api_router.include_router(machine_router)  # a machine of its own: clock and SSH
 api_router.include_router(system_disk_router)  # Kiboto OS: what is on its disk, and the clean-up
 api_router.include_router(public_links_router)  # NFEAT-2
@@ -339,6 +341,7 @@ __all__ = [
     "photo_import_router",
     "photos_app_router",
     "machine_router",
+    "services_log_router",
     "system_disk_router",
     "nas_name_router",
     "public_links_router",

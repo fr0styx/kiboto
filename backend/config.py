@@ -7,10 +7,12 @@ import socket
 import stat
 import time
 
+from backend import journal_level
 from backend.ignored_errors import ignored
 from backend.settings import test_mode
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+journal_level.mark_lines(logging.getLogger())  # on Kiboto OS: errors as errors in the system's log
 logger = logging.getLogger("Kiboto")
 
 from backend import legacy_names

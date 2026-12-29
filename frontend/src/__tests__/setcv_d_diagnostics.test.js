@@ -22,6 +22,9 @@ vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 const support = vi.hoisted(() => ({ downloadDiagnosticsBundle: vi.fn(async () => {}) }));
 vi.mock('../components/management/system.js', () => support);
 
+const account = vi.hoisted(() => ({ admin: false }));
+vi.mock('../route-access.js', async (real) => ({ ...(await real()), canOpen: () => account.admin }));
+
 const dt = await import('../components/management/diag-tools.js');
 const { KibotoEventBus } = await import('../event-bus.js');
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -121,6 +124,23 @@ describe('the list', () => {
     expect(dt.VERDICTS.failed[1]({ available: false })).toBe('');
     expect(dt.VERDICTS.kernel[1]({ dmesg_available: true, entry_count: 0 })).toBe('None');
     await dt.readVerdicts(null); // no page: nothing read
+  });
+});
+
+describe('the services that failed', () => {
+  it('are a page of their own for an administrator, and stay a list here for a helper', async () => {
+    const go = vi.fn();
+    vi.stubGlobal('openManagementSection', go);
+    account.admin = true;
+    $('[data-diag-tool="failed"]', drawList()).click();
+    expect(go).toHaveBeenCalledWith('settings/system/services');
+    expect($('.dgs')).toBeNull();
+    account.admin = false;
+    answers = { '/api/system/machine/failed-units': { available: true, failed_count: 0, units: [], boot_errors: [] } };
+    $('[data-diag-tool="failed"]').click();
+    await vi.waitFor(() => expect($('[data-dgs-refresh]')?.hidden).toBe(false));
+    expect(go).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 });
 

@@ -1,0 +1,165 @@
+"""What the page Services and logs shows (Settings, System, on Kiboto OS): how the services are, why one
+stopped, and the log as a file. The log itself is read by the root service (journal_log.py)."""
+
+from __future__ import annotations
+
+import datetime
+import itertools
+import re
+import threading
+import time
+from collections.abc import Iterator
+from typing import Any
+
+from backend.config import logger
+from backend.logging_config import one_line
+from backend.services import host_services, journal_log
+
+SECOND = 1_000_000
+DAY = 86400
+WHY_LINES, WHY_AT_MOST = 3, 5  # the last lines of a service that stopped, and for how many services
+FILE_ROWS, FILE_BYTES = 50_000, 10_000_000
+BUSY_TRIES = 20
+WELL_AFTER = 60  # seconds
+_AGAIN = "Scheduled restart job"  # systemd's own words, always English
+
+# what helps, by the error's words: only where that is certain. The page says it (services-page.js)
+_HELP = (
+    ("port", re.compile(r"address (?:already|is already) in use|port is already allocated|EADDRINUSE", re.I)),
+    ("full", re.compile(r"no space left on device|disk quota exceeded|ENOSPC", re.I)),
+    ("pool", re.compile(r"cannot import '|no such pool available|pool .{1,80} (?:is missing|not found)", re.I)),
+)
+
+
+def _why(service: str, state: str, changed: int, now: float) -> dict[str, Any]:
+    """The last lines that say why it stopped, since when it does, and what helps."""
+    until = int(now * SECOND)
+    since = until - DAY * SECOND
+    if state == "failed" and changed:  # it failed once, maybe weeks ago: the minutes before that
+        since, until = (changed - 300) * SECOND, (changed + 5) * SECOND
+    rows = journal_log.read(service, "problems", max(0, since), until)["rows"]
+    lines = [{"at": r["at"], "text": r["text"][:300]} for r in rows[:WHY_LINES]][::-1]
+    told = " ".join(r["text"] for r in rows)
+    help_with = next((name for name, words in _HELP if words.search(told)), "")
+    begun = max(rows, key=lambda r: r["n"], default=None)
+    return {
+        "lines": lines,
+        "help": help_with,
+        "since": begun["first"] // SECOND if state == "stopping" and begun else changed,
+    }
+
+
+def _stops_often(service: str, up_since: int, now: float) -> bool:
+    """Whether systemd started it again and again in the last minutes, and it may stop again: one that has run
+    for twice as long as between those stops, and for a minute, is well again."""
+    until = int(now * SECOND)
+    found = journal_log.read(service, "all", until - host_services.OFTEN_SECS * SECOND, until, 0, _AGAIN)
+    at = [row["at"] // SECOND for row in found["rows"]]
+    if len(at) < host_services.OFTEN:
+        return False
+    between = max(abs(a - b) for a, b in itertools.pairwise(at[: host_services.OFTEN]))
+    return now - up_since <= max(WELL_AFTER, 2 * between)
+
+
+def look(with_log: bool) -> dict[str, Any]:
+    """How the services are. The lines of the log only for a person who may read the log."""
+    seen = host_services.list_services()
+    if not seen["managed"]:
+        return seen
+    seen["whole_log"] = journal_log.WHOLE_LOG
+    now = time.time()
+    try:
+        for row in seen["services"]:
+            if row["state"] == "often":
+                row["state"] = "stopping" if _stops_often(row["id"], row["since"], now) else "running"
+        bad = [s for s in [*seen["services"], *seen["others"]] if s["state"] in ("failed", "stopping")]
+        for row in bad[:WHY_AT_MOST] if with_log else []:
+            row["why"] = _why(row["id"], row["state"], row.get("changed", 0), now)
+    except (OSError, RuntimeError, ValueError) as e:  # the list is worth more than the reason
+        logger.warning("[Services] why a service stopped could not be read: %s", one_line(str(e)))
+    for row in seen["services"]:
+        if row["state"] == "often":
+            row["state"] = "running"
+    seen["failed_count"] = sum(1 for s in [*seen["services"], *seen["others"]] if s["state"] in ("failed", "stopping"))
+    return seen
+
+
+_FILES = threading.Lock()
+
+
+def _read(**asked: Any) -> dict[str, Any]:
+    """One look for a file. Only two looks run at once: all files together take one of them, look by look in
+    turns, so the other is always there for the page."""
+    for left in range(BUSY_TRIES, 0, -1):
+        try:
+            with _FILES:
+                return journal_log.read(**asked)
+        except RuntimeError as e:
+            if left == 1 or "try again later" not in str(e):
+                raise
+            time.sleep(0.5)
+    raise RuntimeError("not reached")
+
+
+def _clock(at: int, zone: datetime.tzinfo | None) -> str:
+    return datetime.datetime.fromtimestamp(at / SECOND, zone).strftime("%Y-%m-%d %H:%M:%S")
+
+
+_LEVEL = {0: "ERROR", 1: "ERROR", 2: "ERROR", 3: "ERROR", 4: "WARNING"}
+
+
+def _line(row: dict[str, Any], zone: datetime.tzinfo | None) -> str:
+    text = row["text"].replace("\n", "\n    ") or "(a line of more than 4,000 characters, left out)"
+    often = f"  ({row['n']} times, first {_clock(row['first'], zone)})" if row.get("n", 1) > 1 else ""
+    return f"{_clock(row['at'], zone)}  {_LEVEL.get(row['level'], 'note'):7}  {row['who']}: {text}{often}\n"
+
+
+def as_file(
+    *, service: str, level: str, since: int, before: int, find: str, zone: datetime.tzinfo | None = None
+) -> Iterator[str]:
+    """The log as text, the newest first: at most 50,000 lines or 10 MB. Problems are folded over the whole
+    time, so they come at the end of looking; everything else as it is read."""
+    asked = [f"{_clock(since, zone)} to {_clock(before, zone)}", service or "all parts", level]
+    head = [
+        "Kiboto: the system's log",
+        f"Times: this machine's own ({datetime.datetime.now(zone).astimezone().strftime('%Z, UTC%z')})",
+        f"Shown: {', '.join(asked)}{f', lines with: {find}' if find else ''}",
+        "Passwords and keys that Kiboto recognizes are replaced by [REDACTED].",
+        "Names of people, addresses, file names and the commands somebody typed are in it:",
+        "read this file before you give it to someone.",
+    ]
+    yield "\n".join(head) + "\n\n"
+    rows = size = 0
+    kept: dict[tuple[str, str], dict[str, Any]] = {}
+    skip = 0
+    while True:
+        try:
+            seen = _read(service=service, level=level, since=since, before=before, skip=skip, find=find)
+        except (OSError, RuntimeError, ValueError) as e:
+            logger.warning("[Services] the log for a file could not be read: %s", one_line(str(e)))
+            yield "\nThe rest could not be read.\n"
+            break
+        for row in seen["rows"]:
+            if level == "problems":
+                same = kept.get(key := journal_log.fold(row["who"], row["text"]))
+                if same:
+                    same["n"] += row["n"]
+                    same["first"] = min(same["first"], row["first"])
+                elif len(kept) < FILE_ROWS:
+                    kept[key] = row
+                continue
+            line = _line(row, zone)
+            rows, size = rows + 1, size + len(line.encode())
+            if rows > FILE_ROWS or size > FILE_BYTES:
+                yield f"\nThe file ends here, at {FILE_ROWS:,} lines or 10 MB. There are older lines.\n"
+                return
+            yield line
+        if seen["ended"] or (seen["before"], seen["skip"]) == (before, skip):
+            break
+        before, skip = seen["before"], seen["skip"]
+    for row in kept.values():
+        line = _line(row, zone)
+        size += len(line.encode())
+        if size > FILE_BYTES:
+            return
+        yield line

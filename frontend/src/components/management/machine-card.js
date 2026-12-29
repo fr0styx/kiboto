@@ -1,9 +1,8 @@
 /**
  * This machine, on a machine set up for Kiboto: its parts are drawn where each belongs in Settings
  * (setui-b): the system disk on System › About, SSH on Security, virtual machines on the home network
- * on Network, the services on System › Services and the Diagnostics list (diag-tools.js). Date and
- * time, CPU power mode and the boot copies draw their own pages (date-time.js, power-profile.js,
- * boot-copies.js). Where Kiboto is a guest (a container on another
+ * on Network, and the Diagnostics list (diag-tools.js). Date and time, CPU power mode, the boot copies
+ * and Services and logs draw their own pages (date-time.js, power-profile.js, boot-copies.js, services-page.js). Where Kiboto is a guest (a container on another
  * system) every part stays hidden, with the System pages that only hold them: all of that belongs to the host.
  */
 import { api } from '../../api.js';
@@ -87,7 +86,6 @@ export function machineParts(st) {
     ${typeof st.ssh_passwords === 'boolean' ? row('machine-ssh-passwords', '🔑', t('machine.ssh_passwords', 'Sign in over SSH with a password'), sshPasswordsStatus(st.ssh_passwords), st.ssh_passwords, Boolean(ssh.installed)) : ''}
     ${ssh.installed && typeof st.ssh_passwords === 'boolean' ? `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('ssha.card_hint', 'Sign in over SSH with a key, as an administrator account of its own (kibadmin), never as root.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-ssh-keys-btn">${escapeHtml(t('ssha.btn_label', 'SSH keys'))}</button></div>` : ''}${ERR}`,
     'machine-bridge-mount': `${row('machine-bridge', '🖧', t('machine.bridge', 'Virtual machines on the home network'), bridgeStatus(st.bridge), Boolean(st.bridge?.on), Boolean(st.bridge?.can))}${ERR}`,
-    'machine-services-mount': `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsvc.card_hint', 'Check background NAS services, view journal logs, or restart a service.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-services-btn">${escapeHtml(t('hsvc.btn_label', 'System services'))}</button></div>`,
     'machine-diag-mount': String(diagListHtml()),
   };
 }
@@ -146,10 +144,6 @@ export async function renderMachineCard(mount = document.getElementById('machine
     await renderMachineCard(mount);
   };
   wireDiagList(/** @type {HTMLElement | undefined} */ (shown.find((el) => el.id === 'machine-diag-mount')));
-  $('machine-services-btn')?.addEventListener('click', async () => {
-    const { openServicesDialog } = await import('./services-dialog.js');
-    openServicesDialog();
-  });
   $('machine-ssh-keys-btn')?.addEventListener('click', async () => {
     const { openSshKeysDialog } = await import('./ssh-admin-keys.js');
     openSshKeysDialog();

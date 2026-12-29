@@ -153,9 +153,7 @@ describe('a card has its styles on the page it is on', () => {
     const css = read('../styles/64-mgmt-panes.css');
     const list = /:is\(([^)]*)\) \.nsv-col-box \{/.exec(css)?.[1].split(', ') || [];
     const doc = new DOMParser().parseFromString(MW, 'text/html');
-    const homes = [
-      ...doc.querySelectorAll('[class*="nsv-"], #machine-ssh-mount, #hw-gpu-mount, #machine-services-mount'),
-    ];
+    const homes = [...doc.querySelectorAll('[class*="nsv-"], #machine-ssh-mount, #hw-gpu-mount')];
     expect(homes.length).toBeGreaterThan(20);
     for (const el of homes) expect(el.closest(list.join(',')), el.id || el.className).not.toBeNull();
   });

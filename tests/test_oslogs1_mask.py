@@ -1,11 +1,11 @@
-"""What the diagnostics file, the service log and "Services that failed" hide, and what they leave alone."""
+"""What the diagnostics file, the log and "Services that failed" hide, and what they leave alone."""
 
 import time
 
 import pytest
 
 from backend.logging_config import sanitize_string
-from backend.services import host_failed_units, host_services
+from backend.services import host_failed_units
 
 SECRET = "Hunter2 is-long"
 WORD = "Hunter2-is-long"
@@ -128,17 +128,10 @@ def _journal(line):
     )
 
 
-def test_the_log_of_a_service_hides_secrets_before_it_leaves_the_root_service():
-    lines = host_services.service_logs_here("docker", do=_journal('{"password": "Hunter2 is-long"}'))["lines"]
-    assert len(lines) == 1 and "Hunter2" not in lines[0] and "is-long" not in lines[0]
-
-
-def test_a_secret_over_several_lines_is_hidden_in_both_logs():
+def test_a_secret_over_several_lines_is_hidden_in_services_that_failed():
     key = "-----BEGIN PRIVATE KEY-----\nHunter2abc\nHunter2def\n-----END PRIVATE KEY-----"
     split = '{"password":\n  "Hunter2 is-long"}'
     for text in (key, split):
-        lines = host_services.service_logs_here("docker", do=_journal(text))["lines"]
-        assert lines and "Hunter2" not in " ".join(lines)
         errors = host_failed_units.get_failed_units_here(do=_journal(text))["boot_errors"]
         assert errors and "Hunter2" not in " ".join(errors)
 
@@ -159,23 +152,16 @@ def test_two_lines_with_begin_hide_nothing_that_happened_in_between():
         )
     )
     do = lambda cmd: (0, text if cmd[0].endswith("journalctl") else "[]", "")  # noqa: E731
-    logs = host_services.service_logs_here("docker", do=do)["lines"]
     errors = host_failed_units.get_failed_units_here(do=do)["boot_errors"]
-    for shown in ("\n".join(logs), "\n".join(errors)):
-        assert "Accepted password for sam" in shown and "I/O error, dev sda" in shown
-        assert "Hunter2" not in shown
+    shown = "\n".join(errors)
+    assert "Accepted password for sam" in shown and "I/O error, dev sda" in shown
+    assert "Hunter2" not in shown
 
 
 def test_a_question_for_a_passphrase_leaves_the_next_line_alone():
     text = "Enter passphrase:\n2026-12-28T10:00:00 nas kernel: I/O error, dev sda"
     assert sanitize_string(text) == text
     assert "Hunter2" not in sanitize_string("passphrase: Hunter2 is long\nnext")
-
-
-def test_an_error_of_the_log_reader_hides_secrets_too():
-    with pytest.raises(RuntimeError) as failed:
-        host_services.service_logs_here("docker", do=lambda _cmd: (1, "", "refused: password=Hunter2"))
-    assert "Hunter2" not in str(failed.value)
 
 
 def test_services_that_failed_hide_secrets_also_where_the_line_is_cut():

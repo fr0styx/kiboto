@@ -460,6 +460,27 @@ Kiboto, gives the sixth console its login prompt back. To do without it,
 run `ln -sf /dev/null /etc/systemd/system/autovt@tty6.service` and `systemctl daemon-reload` as root: updates
 leave it so, and the sixth console then stays empty.
 
+## Services and logs
+
+**Settings › System › Services and logs** is for administrators, for the day something does not work. Normally
+nobody needs it.
+
+- **Services** lists the parts Kiboto is made of. One that failed, or that starts and stops again and again,
+  stands first: since when, what does not work meanwhile, its last error lines, and what helps where the
+  error makes that certain. Restart asks first where somebody notices it, such as shared folders with devices
+  connected. The root service, the pools and the firewall have no Restart: restarting them would cut off more
+  than it repairs. Restarting Kiboto is there too.
+- **Logs** shows what the machine wrote down (systemd's journal). It starts with today's problems, the same
+  message once with how often it came; Everything shows each line. Choose a part and a time, look for a word, tap a
+  line to see what happened around it, or turn on Live. One look reads for about three seconds: on a
+  machine that wrote a lot, the page says how far back it came, and **Look further** goes on.
+- **Save…** makes a text file of what is shown, or of everything of that time (up to the newest 50,000 lines).
+
+Passwords, keys and tokens that Kiboto recognizes are replaced by `[REDACTED]` before a line leaves the root service, also
+in the file; a search cannot find them. A secret in a form nobody knows stays readable, and so do names, addresses,
+file names and the commands somebody typed: read the file before you give it to anyone. On the machine itself
+`journalctl` shows everything, to root.
+
 ## When a disk fills up
 
 Kiboto sends an alert when a pool or its own disk is nearly full. On a full pool, new files and

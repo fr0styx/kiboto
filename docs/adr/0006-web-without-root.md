@@ -364,7 +364,14 @@ where root acts (December 2026):
   sees every password and code typed into it, and can use them while they are good.
 - Diagnostics (December 2026): `machine.failed_units`, `diagnostics.dmesg` and `host.kernel_diag`
   give the web process the system's error journal and the kernel log, by design, for the
-  diagnostics pages. Anything a service or the kernel writes there is readable by the web process.
+  diagnostics pages. `machine.log_read` (Services and logs) reads the rest of the journal for
+  administrators: of one service on the fixed list, of the kernel, of a unit that is failed at that
+  moment, or of all. It runs `journalctl` only, with arguments it builds itself from a level, two times and that
+  service; a word to look for is compared in the door and is never part of a command. One look ends
+  after 200 rows, about three seconds or 512 kB, and two run at once. Secrets that `log_secrets.py`
+  knows are hidden in the door, before the word is compared, so that searching cannot find them
+  out; a private key printed line by line is hidden as a whole, wherever a page of rows begins. Anything
+  else a service or the kernel writes there is readable by the web process.
 - NFS (December 2026): the door serves every export with root squashed and an anonymous user and
   group from 1000 or the file server's own (nobody:users), whatever the web process's rules file
   says; the page refuses `no_root_squash` and system numbers, and older rules are switched.

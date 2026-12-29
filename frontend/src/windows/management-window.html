@@ -187,6 +187,9 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/disk" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-disk" data-route="machine" data-machine-only data-not-here hidden>
               <span class="mgmt-sidebar-text" data-i18n="machine.system_disk">System disk</span>
             </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/services" data-own-head data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-svclog" data-route="machine" data-machine-only data-not-here hidden>
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_svclog">Services and logs</span>
+            </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/tasks" data-own-head data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-services" data-route="machine">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_tasks">Scheduled tasks</span>
             </button>
@@ -3427,17 +3430,20 @@
                 <div id="system-disk-mount" hidden></div>
               </div>
             </div>
+            <div id="mgmt-pane-sys-svclog" class="mgmt-tab-pane">
+              <!-- Services and logs, its head too: drawn by management/services-page.js -->
+              <div class="mgmt-detail-body"><div id="services-logs-mount" hidden></div></div>
+            </div>
             <div id="mgmt-pane-sys-services" class="mgmt-tab-pane" style="display: none;">
               <!-- the SettingsSystem board's page head: "Settings" back to the Overview, the name, one line -->
               <header class="sth-head scx-head">
                 <div class="sth-head-text">
                   <button type="button" class="sth-crumb" id="scx-crumb" data-i18n="mgmt.title">Settings</button>
                   <h2 class="sth-title" data-i18n="setb.page_tasks">Scheduled tasks</h2>
-                  <p class="sth-line" data-i18n="setb.tasks_desc">Your own scripts that run on a schedule. On Kiboto OS, the services that run this Kiboto are here too.</p>
+                  <p class="sth-line" data-i18n="setb.tasks_desc">Your own scripts that run on a schedule.</p>
                 </div>
               </header>
               <div class="mgmt-detail-body">
-                <div class="nsv-col-box" id="machine-services-mount" hidden></div>
                 <!-- Your own scripts (Scheduled tasks): drawn by management/scripts-card.js -->
                 <div id="sec-scripts" class="sth-part" hidden></div>
               </div>

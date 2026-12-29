@@ -16,7 +16,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime, timezone
 from typing import Any, Optional
 
-from backend import legacy_names, log_secrets
+from backend import journal_level, legacy_names, log_secrets
 from backend import settings as _settings
 from backend.settings import test_mode
 
@@ -263,6 +263,7 @@ def setup_structured_logging():
         for handler in root_logger.handlers:
             if isinstance(handler, logging.StreamHandler) and not isinstance(handler, RingBufferHandler):
                 handler.setFormatter(json_formatter)
+        journal_level.mark_lines(root_logger)
 
     _LOGGING_CONFIGURED = True
 
