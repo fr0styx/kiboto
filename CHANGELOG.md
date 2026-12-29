@@ -182,6 +182,8 @@ Files and folders made in Kiboto on a ZFS pool keep their access rights when the
 
 Security hardening from code review.
 
+Kiboto OS: security hardening from code review in how the root service writes files into Kiboto's data folder.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

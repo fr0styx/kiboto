@@ -5,6 +5,7 @@ import os
 import secrets
 import socket
 import stat
+import tempfile
 import time
 
 from backend.ignored_errors import ignored
@@ -254,31 +255,32 @@ def _get_or_create_secret_key() -> str:
     return new_key
 
 
-def _hand_to_folder_owner(path: str, folder: str) -> None:
-    """A file root makes in a data folder that belongs to someone else goes to that folder's owner.
+def _hand_to_folder_owner(fd: int, folder: str) -> None:
+    """An open file root makes in a data folder that belongs to someone else goes to that folder's owner.
     On a machine Kiboto runs, the host door (root) imports this module first, and made secret.key
     root's own in the kiboto user's folder: Kiboto could not read it and never started (found by
-    the disaster drill on a fresh install, 25 Nov 2026)."""
+    the disaster drill on a fresh install, 25 Nov 2026). Never by name: that user can put another file
+    or a link there meanwhile."""
     if not hasattr(os, "geteuid") or os.geteuid() != 0:
         return
     st = os.stat(folder)
     if st.st_uid != 0:
-        os.chown(path, st.st_uid, st.st_gid)
+        os.fchown(fd, st.st_uid, st.st_gid)
 
 
 def _persist_key(key: str, replace: bool) -> None:
     """Written to a temporary file, synced, then put in place and the folder synced, so a power cut
     right after the first start can't leave an empty key behind (NARC-7). Never over a key that
-    exists, unless that file was empty (replace)."""
+    exists, unless that file was empty (replace). The temporary file is always a new one under a name
+    nobody can guess (mkstemp): root may write here, and the folder's owner could lay a link."""
     os.makedirs(DATA_DIR, exist_ok=True)
-    tmp = f"{SECRET_KEY_FILE}.tmp-{os.getpid()}"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd, tmp = tempfile.mkstemp(prefix=f"{os.path.basename(SECRET_KEY_FILE)}.tmp-", dir=DATA_DIR)
     try:
         with open(fd, "w", encoding="utf-8") as f:
             f.write(key)
             f.flush()
+            _hand_to_folder_owner(f.fileno(), DATA_DIR)
             os.fsync(f.fileno())
-        _hand_to_folder_owner(tmp, DATA_DIR)
         if replace:
             os.replace(tmp, SECRET_KEY_FILE)
         else:
