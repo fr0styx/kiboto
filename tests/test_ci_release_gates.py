@@ -215,6 +215,13 @@ def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
     assert run["env"]["COVERAGE_FILE"] == "cov-shards/shard-${{ matrix.shard }}.coverage"
     assert run["env"]["KIBOTO_PYTEST_SHARD"] == "${{ matrix.shard }}/6"
     assert run["env"]["KIBOTO_OWN_RCLONE_IN_CI"] == "1"  # restic and Kiboto's own rclone are there
+    assert '-m "not single_thread"' in run["run"]
+    solo = next(s for s in job["steps"] if "-m single_thread" in str(s.get("run", "")))
+    assert solo["if"] == "matrix.shard == 1" and solo["env"]["COVERAGE_FILE"] == "cov-shards/shard-1.coverage"
+    assert "KIBOTO_PYTEST_SHARD" not in solo["env"] and "scripts.pytest_shard" not in solo["run"]
+    assert "-o faulthandler_timeout=0" in solo["run"] and "timeout -k 10s 300s" in solo["run"]
+    assert "error:This process:DeprecationWarning" in solo["run"]
+    assert "--cov-append --cov=backend" in solo["run"] and " -n " not in solo["run"]
     setup = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert " restic " in setup and "packaging/rclone/fetch.sh amd64" in setup and "gpgv libjxl0.11" in setup
     assert " jq acl" in setup  # the jq and setfacl tests still run (they did on the Ubuntu runner)

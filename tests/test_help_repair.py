@@ -109,6 +109,7 @@ def test_list_is_the_only_thing_asked_of_the_firewall():
         assert not [w for w in words if isinstance(w, str) and re.match(r"(add|insert|delete|flush|replace) ", w)]
 
 
+@pytest.mark.single_thread
 def test_the_firewall_is_read_by_a_process_of_its_own():
     """The right to change the network leaves the process that reads the keys, and the other one has no keyboard."""
     kept = []
@@ -378,27 +379,40 @@ def test_what_is_started_again(kiboto, door, did):
 @pytest.fixture
 def port():
     """Something on the page's port that says the given parts, a moment apart."""
-    lines = []
+    threads = []
+    stop = threading.Event()
 
     def serve(*parts, every=0.02):
         line = socket.create_server(("127.0.0.1", 0))
-        lines.append(line)
+        number = line.getsockname()[1]
+        line.settimeout(0.1)
 
         def talk():
-            with contextlib.suppress(OSError):
-                while True:
-                    with line.accept()[0] as c:
-                        c.recv(1000)
+            # Closing a socket in another thread may leave accept() blocked on Linux.
+            with line:
+                while not stop.is_set():
+                    try:
+                        conn, _ = line.accept()
+                    except TimeoutError:
+                        continue
+                    with conn, contextlib.suppress(OSError):
+                        conn.settimeout(3)
+                        conn.recv(1000)
                         for part in parts:
-                            c.sendall(part)
-                            time.sleep(every)
+                            conn.sendall(part)
+                            if stop.wait(every):
+                                return
 
-        threading.Thread(target=talk, daemon=True).start()
-        return line.getsockname()[1]
+        thread = threading.Thread(target=talk)
+        threads.append(thread)
+        thread.start()
+        return number
 
     yield serve
-    for line in lines:
-        line.close()
+    stop.set()
+    for thread in threads:
+        thread.join(4)
+        assert not thread.is_alive()
 
 
 OWN = b'{"status":"%s","version":"2.1.0","build":"0123456789ab","checks":{'  # as every version begins it
@@ -443,6 +457,7 @@ def test_its_silence_counts_the_second_time(monkeypatch):
     assert checks.answers(8082, lambda _s: None) and not checks.answers(8082, lambda _s: None) and not said
 
 
+@pytest.mark.single_thread
 def test_what_hangs_is_left_behind():
     begun = time.monotonic()
     assert checks.within(0.2, lambda: time.sleep(30), "no answer") == "no answer"
@@ -462,6 +477,7 @@ def test_not_more_and_more_of_them(monkeypatch):
     assert checks.within(5, lambda: 1) is None
 
 
+@pytest.mark.single_thread
 def test_what_a_person_asked_for_is_done_all_the_same(monkeypatch):
     """However many questions a disk that hangs has left behind."""
     monkeypatch.setattr(checks.Aside, "left", [1] * 9)
@@ -481,6 +497,7 @@ class Closed:
         return 1, "No such file"
 
 
+@pytest.mark.single_thread
 def test_a_disk_that_hangs_does_not_hang_the_page(monkeypatch):
     monkeypatch.setattr(checks, "look_at_names", lambda f: setattr(f, "version", "2.2.0"))
     monkeypatch.setattr(checks, "answers", lambda _port: True)
@@ -498,6 +515,7 @@ def test_a_disk_that_hangs_does_not_hang_the_page(monkeypatch):
     assert page["foot"]["button"] == ["R", "Restart the machine"]
 
 
+@pytest.mark.single_thread
 def test_esc_within_a_check(monkeypatch):
     for name in ("look_at_names", "look_at_disk", "look_at_network"):
         monkeypatch.setattr(checks, name, lambda _f: None)
@@ -1290,6 +1308,7 @@ def test_keys_as_they_arrive(typed, keys):
     assert main.keys(typed) == keys
 
 
+@pytest.mark.single_thread
 def test_a_picture_that_hangs_becomes_text(monkeypatch, capfdbinary):
     monkeypatch.setattr(main.screen_program, "in_front", lambda: main.CONSOLE)
     monkeypatch.setattr(here, "screen_there", lambda: True)
@@ -1303,6 +1322,7 @@ def test_a_picture_that_hangs_becomes_text(monkeypatch, capfdbinary):
     assert said.err == b"the picture was not drawn: no answer in time\n"
 
 
+@pytest.mark.single_thread
 def test_a_picture_is_drawn_aside(monkeypatch, capfd):
     monkeypatch.setattr(main.screen_program, "picture", lambda _st, console: None if console == main.CONSOLE else 1 / 0)
     assert main.painted({}, main.CONSOLE) and capfd.readouterr() == ("", "")

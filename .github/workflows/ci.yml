@@ -345,11 +345,26 @@ jobs:
           set -o pipefail
           mkdir -p cov-shards
           VENV="$HOME/.cache/kb-deb13-venv"
-          if ! "$VENV/bin/python" -m pytest -p scripts.pytest_shard -n 4 --dist loadgroup -p no:cacheprovider -q -rfEs -o addopts= -o faulthandler_timeout=300 --cov=backend --cov=app --cov-report= --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast 2>&1 | tee /tmp/kb-unit-debian.log; then
+          if ! "$VENV/bin/python" -m pytest -p scripts.pytest_shard -m "not single_thread" -n 4 --dist loadgroup -p no:cacheprovider -q -rfEs -o addopts= -o faulthandler_timeout=300 --cov=backend --cov=app --cov-report= --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast 2>&1 | tee /tmp/kb-unit-debian.log; then
             body=$( (grep -E '^(FAILED|ERROR)|^E  ' /tmp/kb-unit-debian.log | tail -n 40) | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=Unit tests on Debian 13's Python (${{ matrix.shard }}/6)::$body"
             exit 1
           fi
+
+      # fork() must run without xdist workers or the faulthandler timer thread.
+      # Bound this process from outside and append its coverage to the same shard.
+      - name: Console and lock tests that fork
+        if: matrix.shard == 1
+        shell: bash
+        env:
+          TESTING: "1"
+          COVERAGE_CORE: sysmon
+          COVERAGE_FILE: cov-shards/shard-1.coverage
+        run: |
+          grep -rlZF --include="test_*.py" "pytest.mark.single_thread" tests > "$RUNNER_TEMP/fork-tests"
+          mapfile -d "" -t modules < "$RUNNER_TEMP/fork-tests"
+          test "${#modules[@]}" -gt 0
+          timeout -k 10s 300s "$HOME/.cache/kb-deb13-venv/bin/python" -m pytest -p no:cacheprovider -o addopts= -o faulthandler_timeout=0 -m single_thread -W "error:This process:DeprecationWarning" --cov-append --cov=backend --cov-report= -q -rfEs "${modules[@]}"
 
       # Coverage slows the search code far more than the yardstick it is measured against, so the
       # search speed gate (AI-16) runs on its own, without coverage, when nothing else is running. In

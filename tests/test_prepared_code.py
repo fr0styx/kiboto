@@ -210,6 +210,7 @@ def test_a_second_run_waits_and_then_has_nothing_to_do(release, monkeypatch):
     assert said == [[], []] and len(synced) == 2  # the code and its packages, once each
 
 
+@pytest.mark.single_thread
 def test_the_lock_ends_with_the_run_and_not_with_a_worker_left_behind(release):
     rel, _, _ = release
     with prepared_code._one_run(str(rel)):
