@@ -471,11 +471,17 @@ def _text(item: dict[str, Any], lang: str = "en") -> tuple[str, str]:
 DAMAGED_LIST = "drives/damaged"
 
 
-def _leads_to(item: dict[str, Any]) -> dict[str, Any]:
-    """The place an alert's entry opens, where it is not the storage page."""
-    if item.get("kind") in ("damaged_files", "scrub_errors"):
-        return {"text": {"link": DAMAGED_LIST}}
-    return {}
+def _what(item: dict[str, Any], kind: str = "") -> dict[str, Any]:
+    """What an alert's entry is about, and the place it opens where it is not the storage page. A new
+    problem and its daily reminder have other words (written here, in the household's language) and are one
+    thing: one card in the bell, and one to silence."""
+    text: dict[str, Any] = {
+        "kind": f"pool.{kind or item.get('kind')}",
+        "params": {"pool": str(item.get("subject") or ""), "id": str(item.get("id") or "")},
+    }
+    if not kind and item.get("kind") in ("damaged_files", "scrub_errors"):
+        text["link"] = DAMAGED_LIST
+    return {"text": text}
 
 
 def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]:
@@ -513,6 +519,7 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
                 level="warning",
                 event_type="storage",
                 dedup_key="pool:unreadable",
+                text={"kind": "pool.unreadable", "params": {}},
             )
             sent["new"].append("pool:unreadable")
         return sent
@@ -533,7 +540,7 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
                     level=item["level"],
                     event_type="storage",
                     dedup_key=pid,
-                    **_leads_to(item),
+                    **_what(item),
                 )
                 state[pid] = {"first": now, "last_sent": now, "level": item["level"], "title": title_en, "item": item}
                 sent["new"].append(pid)
@@ -544,7 +551,7 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
                     level="critical",
                     event_type="storage",
                     dedup_key=f"{pid}:reminder",
-                    **_leads_to(item),
+                    **_what(item),
                 )
                 prev.update(last_sent=now, level=item["level"])
                 sent["reminded"].append(pid)
@@ -561,6 +568,7 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
                 level="info",
                 event_type="storage",
                 dedup_key=f"{pid}:fixed",
+                **_what(gone.get("item") or {"id": pid}, "fixed"),
             )
             sent["fixed"].append(pid)
         if repr(sorted(state.items())) != before:

@@ -66,6 +66,7 @@ OWN_OR_SIGN_IN = {
     "/api/v1/notifications/notifications/me": "their own alert route",
     "/api/v1/notifications/notifications/me/test": "a test to their own phone and e-mail",
     "/api/v1/notifications/notifications/me/news/read": "marks their own bell lines read",
+    "/api/v1/notifications/notifications/me/silenced/{group}": "silences an alert for themselves alone",
     "/api/v1/network/speedtest/upload": "the speed of their own link to the NAS (the bytes are thrown away)",
     "/api/v1/push/subscribe": "their own phone",
     "/api/v1/push/unsubscribe": "their own phone",

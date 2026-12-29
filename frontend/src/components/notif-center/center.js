@@ -1,10 +1,10 @@
 /**
  * The Notification Center's panel (notifcv-a), drawn into #notif-center-panel the first time the bell
- * opens: "Needs you" as cards, one for each thing however often it was reported, with their own buttons (try a backup again, open Drive health, put a drive
- * warning off for a week, "This was me" or sign out a new device), what was read folded by app under
+ * opens: "Needs you" as cards, one for each thing however often it was reported, with their own buttons (try a backup again, open Drive health, silence
+ * it with the ••• (silence.js), "This was me" or sign out a new device), what was read folded by app under
  * "Earlier, by app", the quiet strip ("Quiet now" until the person's quiet hours end), Mark all read,
  * the person's notification settings, and the way to Activity. On a phone it is the Alerts tab's page:
- * Needs you and By app as two parts, round buttons, and a swipe left for Snooze and Done.
+ * Needs you and By app as two parts, round buttons, and a swipe left for Silence and Done.
  *
  * Loaded only when the bell opens. What it needs of the page's first-load code (the bell's list and
  * read marks, the entries' words, the routes) comes in `ctx` from components/dock/notifications.js,
@@ -20,39 +20,22 @@ import { showToast } from '../../toast.js';
 import { formatDate, formatNumber, formatTime } from '../../format.js';
 import { backupAdvice } from '../backup-advice.js';
 import { wireTablists } from '../tab-a11y.js';
+import { PATHS, icon } from './icons.js';
+import {
+  closeSilenceMenu,
+  markMenuButton,
+  openSilenceMenu,
+  sentences,
+  silenceButton,
+  silencedHtml,
+  silencedName,
+  silenceOf,
+} from './silence.js';
 import '../../styles/notif-lazy.css';
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
 await loadTexts('notif');
 
-/** Line icons of the board (24-px paths, drawn with the stroke). */
-export const PATHS = {
-  drive: 'M3 6h18v5H3z M3 13h18v5H3z M7 8.5h.01 M7 15.5h.01',
-  backup: 'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5',
-  app: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-  cal: 'M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4',
-  files: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-  phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2',
-  laptop: 'M4 5h16v10H4z M2 19h20',
-  update: 'M12 3v12 M7 10l5 5 5-5 M5 21h14',
-  kib: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z',
-  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
-  camera: 'M3 7h4l2-3h6l2 3h4v12H3z M12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
-  lock: 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4',
-  moon: 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',
-  sliders: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12 M16 4v4 M10 10v4 M18 16v4',
-  checks: 'M2 12l5 5L17 7 M12 15l2 2 8-10',
-  chevron: 'M6 9l6 6 6-6',
-  mail: 'M3 5h18v14H3z M3 6l9 7 9-7',
-  check: 'M5 12l5 5L20 7',
-  back: 'M15 6l-6 6 6 6',
-  close: 'M6 6l12 12 M18 6L6 18',
-  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4',
-};
-
-/** An inline line icon. */
-export function icon(name, cls = 'ncx-svg') {
-  return html`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name] || PATHS.app}"/></svg>`;
-}
+export { PATHS, icon };
 
 /** The apps of the bell and the For me table: their name, icon and tint (the server's notif_prefs.APPS). */
 export const APPS = () => ({
@@ -81,20 +64,12 @@ export function myChoices(user = /** @type {any} */ (globalThis).kibotoUser) {
     kinds: { ...(n.kinds || {}) },
     backup: n.backup === 'failed' ? 'failed' : 'all',
     lang: n.lang || '',
-    snooze: { ...(n.snooze || {}) },
   };
 }
 
 /** Saves the person's choices with their account (and in the copy this page holds); resolves the new ones. */
 export async function saveChoices(changes, user = /** @type {any} */ (globalThis).kibotoUser) {
   const next = { ...myChoices(user), ...changes };
-  // keep the put-off entries that still matter, at most 60
-  const now = Date.now() / 1000;
-  next.snooze = Object.fromEntries(
-    Object.entries(next.snooze || {})
-      .filter(([, until]) => Number(until) > now)
-      .slice(-60)
-  );
   await api.put('/api/auth/me/preferences', { notif: next });
   if (user) {
     const holder = user.preferences ? user : user.user?.preferences ? user.user : user;
@@ -136,9 +111,6 @@ export const whenOf = (ts, now = Date.now()) =>
     ? time(ts)
     : formatDate(new Date(ts * 1000), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-/** Sentences in a row: a space between them, but none after a Chinese full stop. */
-const sentences = (/** @type {string[]} */ ...all) =>
-  all.filter(Boolean).reduce((said, next) => said + (/[。！？]$/.test(said) ? '' : ' ') + next);
 /** What a message says after its first sentence: what to do about it. */
 const afterFirst = (/** @type {string} */ text) =>
   String(text || '').match(/(?:[.!?]\s+|[。！？]\s*)(\S.*)$/s)?.[1] || '';
@@ -206,7 +178,7 @@ export function repeatWords(events, sub, now = Date.now()) {
 /**
  * The cards of Needs you: the bell's unread entries, one card for those about the same thing, and the
  * person's own sign-in items.
- * @param {any[]} events the bell's entries that need a look and are not put off, newest first
+ * @param {any[]} events the bell's entries that need a look and are not silenced, newest first
  * @param {any} ctx the first-load helpers (isEventChecked, foldEvents, eventView, eventPlace, appOfEvent, getEventKey)
  * @param {any[]} signins attention items (my-activity.js attentionItems)
  */
@@ -223,6 +195,7 @@ export function needsCards(events, ctx, signins = []) {
       sub: s.sub,
       time: '',
       signin: s,
+      silence: silenceOf(null, s, s.title),
       acts:
         s.kind === 'device'
           ? [
@@ -258,15 +231,11 @@ export function needsCards(events, ctx, signins = []) {
         short: t('dock.open_app', 'Open'),
         primary: !acts.length,
       });
-    acts.push(
-      app === 'drives'
-        ? {
-            act: 'week',
-            label: t('notifc.next_week', 'Remind me next week'),
-            short: t('notifc.next_week_short', 'Next week'),
-          }
-        : { act: 'read', label: t('notifc.mark_read', 'Mark read'), short: t('notifc.mark_read_short', 'Mark read') }
-    );
+    acts.push({
+      act: 'read',
+      label: t('notifc.mark_read', 'Mark read'),
+      short: t('notifc.mark_read_short', 'Mark read'),
+    });
     const [title, plain] = wordsOf(e, view);
     const { times, sub } = repeatWords(all, plain);
     const hot = String(e.kind || '').startsWith('cpu_hot.'); // the box looks after itself: a look, not a failure
@@ -282,6 +251,7 @@ export function needsCards(events, ctx, signins = []) {
       time: whenOf(view.when),
       event: e,
       events: all,
+      silence: silenceOf(e, null, title),
       acts: acts.slice(0, 2),
     });
   }
@@ -310,21 +280,19 @@ export function earlierGroups(events, ctx) {
 }
 
 function cardHtml(c, phone) {
-  // a phone's Snooze is also a button on the card, not only under a swipe (A11-UX-13: 2.5.1)
-  const acts = phone ? [...c.acts, { act: 'snooze', label: t('notifc.snooze', 'Snooze') }] : c.acts;
   const btn = (a) =>
     html`<button type="button" class="ncx-btn${a.primary ? ' is-primary' : ''}${a.danger ? ' is-danger' : ''}" data-ncx-act="${a.act}" data-key="${c.key}"${a.job ? html` data-job="${a.job}"` : ''}>${phone ? a.short || a.label : a.label}</button>`;
   const body = html`<span class="ncx-ic is-${c.look}">${icon(c.icon)}</span>
     <span class="ncx-card-main">
       <span class="ncx-card-title">${c.title}${c.times ? html` <span class="ncx-times">${c.times}</span>` : ''}</span>
       <span class="ncx-card-sub"><b>${c.app}</b>${c.time ? html` · <span class="ncx-mono">${c.time}</span>` : ''}${c.sub ? html` · ${c.sub}` : ''}</span>
-      <span class="ncx-acts">${acts.map(btn)}</span>
-    </span>`;
+      <span class="ncx-acts">${c.acts.map(btn)}</span>
+    </span>${silenceButton(c)}`;
   if (!phone) return html`<li class="ncx-card${c.strong ? ' is-strong' : ''}" data-key="${c.key}">${body}</li>`;
-  // a phone: the card slides left over Snooze and Done
+  // a phone: the card slides left over Silence (its menu; the ••• does the same) and Done
   return html`<li class="ncx-card-wrap" data-key="${c.key}">
     <span class="ncx-swipe" aria-hidden="true">
-      <button type="button" class="ncx-swipe-btn" data-ncx-act="snooze" data-key="${c.key}" tabindex="-1">${icon('moon')}${t('notifc.snooze', 'Snooze')}</button>
+      ${silenceButton(c, true)}
       <button type="button" class="ncx-swipe-btn is-done" data-ncx-act="read" data-key="${c.key}" tabindex="-1">${icon('check')}${t('common.done', 'Done')}</button>
     </span>
     <div class="ncx-card${c.strong ? ' is-strong' : ''}">${body}</div>
@@ -352,7 +320,7 @@ function groupHtml(g, open) {
 }
 
 /** The panel's whole content. */
-export function centerHtml({ cards, groups, choices, phone = false, part = 'needs', open = new Set() }) {
+export function centerHtml({ cards, groups, choices, phone = false, part = 'needs', open = new Set(), silenced = [] }) {
   const n = cards.length;
   const [qTitle, qNote] = quietWords(choices);
   const quiet = quietNow(choices);
@@ -388,10 +356,10 @@ export function centerHtml({ cards, groups, choices, phone = false, part = 'need
     : '';
   const needsPart = html`<section class="ncx-part" data-part="needs"${phone && part !== 'needs' ? html` hidden` : ''}>
       ${phone ? '' : html`<div class="ncx-shr"><h3 class="ncx-sh is-needs">${t('notifc.needs_you', 'Needs you')}</h3>${readAll}</div>`}${needs}
-      ${phone && n ? html`<p class="ncx-hint">${t('notifc.swipe_hint', 'Swipe left for Snooze and Done; every row also opens on a tap.')}</p>` : ''}
+      ${phone && n ? html`<p class="ncx-hint">${t('notifc.swipe_hint', 'Swipe left for Silence and Done; every row also opens on a tap.')}</p>` : ''}
     </section>`;
   const earlierPart = html`<section class="ncx-part" data-part="apps">
-      <h3 class="ncx-sh">${t('notifc.earlier', 'Earlier, by app')}</h3>${earlier}</section>`;
+      <h3 class="ncx-sh">${t('notifc.earlier', 'Earlier, by app')}</h3>${earlier}${silencedHtml(silenced)}</section>`;
   const foot = html`<footer class="ncx-foot"><span class="ncx-note">${phone ? t('notifc.foot_phone', 'Everything that happened stays in History.') : t('notifc.foot', 'What you read moves to Earlier. Everything that happened stays in History.')}</span>
       <button type="button" class="ncx-link" data-ncx="activity">${t('notifc.open_activity', 'Open History ›')}</button></footer>`;
   return html`${head}${strip}${tabs}<div class="ncx-body" data-scrollable="true">${needsPart}${earlierPart}</div>${foot}`;
@@ -427,8 +395,12 @@ export function renderCenter(panel, ctx, opts = {}) {
   const phone = isPhone();
   panel.classList.toggle('is-phone', phone);
   const choices = myChoices();
-  const events = ctx.bellEvents().filter((e) => !ctx.hiddenFromBell(e, choices));
+  const events = ctx.bellEvents().filter((e) => !ctx.hiddenFromBell(e));
   const cards = needsCards(events, ctx, signinItems(ctx));
+  const silenced = Object.entries(ctx.silenced())
+    .map(([group, s]) => ({ ...s, group }))
+    .sort((a, b) => b.at - a.at)
+    .map((s) => ({ ...s, name: silencedName(s, ctx) }));
   const groups = earlierGroups(events, ctx);
   const sig = JSON.stringify([
     getLanguage(),
@@ -438,6 +410,7 @@ export function renderCenter(panel, ctx, opts = {}) {
     cards.map((c) => [c.key, c.time, c.title, c.times, c.sub, c.acts.length]),
     groups.map((g) => [g.app, g.items.map((/** @type {any} */ i) => [i.key, i.times, i.time])]),
     choices.quiet,
+    silenced.map((s) => [s.group, s.until]),
   ]);
   wire(panel, ctx);
   if (!opts.force && sig === view.sig && mount.childElementCount) return;
@@ -445,11 +418,12 @@ export function renderCenter(panel, ctx, opts = {}) {
   const focused = document.activeElement;
   const had = focused && mount.contains(focused) ? dataKey(focused) : null;
   const at = cardsIn(mount).findIndex((li) => li.contains(focused));
-  mount.innerHTML = centerHtml({ cards, groups, choices, phone, part: view.part, open: view.open });
+  mount.innerHTML = centerHtml({ cards, groups, choices, phone, part: view.part, open: view.open, silenced });
   wireTablists(mount); // a phone's Needs you and By app by the arrow keys too
   if (had !== null) refocus(panel, mount, had, at);
   /** @type {any} */ (mount)._cards = cards;
   /** @type {any} */ (mount)._groups = groups;
+  markMenuButton(panel);
 }
 
 /** A control's data-* words: the same control after a redraw has the same ones. */
@@ -486,13 +460,13 @@ function findEvent(panel, key) {
   return findCard(panel, key)?.event || null;
 }
 
-/** Puts a card off until `until` (seconds): what was reported up to now leaves Needs you until then, a
- *  newer report is a card at once. */
-async function putOff(ctx, card, until) {
-  const e = card.event;
-  const key = e.group ? `${e.group}@${ctx.eventWhen(e)}` : ctx.getEventKey(e);
-  const kept = Object.entries(myChoices().snooze).filter(([k]) => !e.group || !k.startsWith(`${e.group}@`));
-  await saveChoices({ snooze: { ...Object.fromEntries(kept), [key]: until } });
+/** Silences what a card is about for the time picked in its menu (services/my_silences.py). A household
+ *  alert leaves the bell; the person's own news is read, which keeps it under Earlier. */
+async function silenceCard(ctx, card, span) {
+  const { group } = card.silence;
+  const r = await api.put(`/api/notifications/notifications/me/silenced/${group}`, { span });
+  ctx.setSilenced(r?.silenced);
+  if (card.event?.mine) ctx.markRead(card.events);
 }
 
 /** "Quiet now" on (until the person's quiet hours end, 07:00 unless they chose otherwise) or off. */
@@ -518,6 +492,19 @@ async function onAct(panel, ctx, btn) {
     ctx.updateNotificationBadge();
     redraw();
   };
+  if (act === 'silence') {
+    if (!card?.silence) return;
+    return openSilenceMenu(panel, btn, card.silence, {
+      phone: isPhone(),
+      pick: (/** @type {string} */ span) =>
+        silenceCard(ctx, card, span)
+          .catch(() => showToast(t('notifc.not_saved', 'That could not be saved. Try again.'), 'error'))
+          .then(() => {
+            ctx.updateNotificationBadge();
+            redraw();
+          }),
+    });
+  }
   if (card?.signin) return signinAct(act, card.signin, ctx, redraw);
   if (act === 'open') {
     done();
@@ -525,13 +512,6 @@ async function onAct(panel, ctx, btn) {
     return card?.event ? ctx.eventPlace(card.event).open() : undefined;
   }
   if (act === 'read') return done();
-  if (card && (act === 'week' || act === 'snooze')) {
-    await putOff(ctx, card, Math.floor(Date.now() / 1000) + (act === 'week' ? 7 * 86400 : 3600)).catch(() =>
-      showToast(t('notifc.not_saved', 'That could not be saved. Try again.'), 'error')
-    );
-    ctx.updateNotificationBadge();
-    return redraw();
-  }
   if (act === 'retry') {
     btn.disabled = true;
     try {
@@ -585,6 +565,10 @@ function wire(panel, ctx) {
       ctx.close({ focus: false });
       return void openSettings();
     }
+    if (what === 'silenced') {
+      ctx.close({ focus: false });
+      return void openSettings('silenced');
+    }
     if (what === 'activity') {
       ctx.close({ focus: false });
       return ctx.openApp('activity');
@@ -622,13 +606,14 @@ function wire(panel, ctx) {
     }
   });
   wireSwipe(panel);
+  /** @type {any} */ (panel).pageBack = () => closeSilenceMenu(); // a phone's Back closes the menu first
   // the browser window crossed into or out of the phone's layout with the panel open: drawn for it at once
   new MutationObserver(() => {
     if (panel.style.display !== 'none' && isPhone() !== panel.classList.contains('is-phone')) renderCenter(panel, ctx);
   }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 }
 
-/** A phone: a card dragged left shows Snooze and Done; let go past half of them and it stays open. */
+/** A phone: a card dragged left shows Silence and Done; let go past half of them and it stays open. */
 export function wireSwipe(panel) {
   let start = null;
   let moveRaf = 0;
@@ -698,7 +683,7 @@ export function wireSwipe(panel) {
         start.card.setPointerCapture?.(start.pointerId);
       } catch (_) {}
     }
-    start.card.parentElement?.classList.add('is-dragging'); // shows Snooze and Done underneath
+    start.card.parentElement?.classList.add('is-dragging'); // shows Silence and Done underneath
     if (moveRaf) return;
     if (typeof requestAnimationFrame === 'function') moveRaf = requestAnimationFrame(applySwipeFrame);
     else applySwipeFrame();

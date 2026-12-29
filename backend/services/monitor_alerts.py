@@ -274,7 +274,9 @@ def check(
         minutes = _minutes(r)
         what = _step(key, level_of(value, warn, crit, SPEC[name]["below"]), now, minutes * 60)
         if what:
-            _tell(send, key, name, what, subject, value, crit if what == "crit" else warn, minutes)
+            _tell(
+                send, key, name, what, subject, value, crit if what == "crit" else warn, minutes, serials.get(dev, "")
+            )
             told.append((key, what))
     return told
 
@@ -288,9 +290,12 @@ def _tell(
     value: float,
     level: float | None,
     minutes: int,
+    serial: str = "",
 ) -> None:
     unit = SPEC[name]["unit"]
     params = {"name": subject, "value": _shown(value, unit), "level": _shown(level, unit), "minutes": minutes}
+    if serial:  # a new drive at this name is another drive
+        params["serial"] = serial
     ok = what == "ok"
     text_of = "alert.monlevel." + ("ok_msg" if ok else "msg")
     send(

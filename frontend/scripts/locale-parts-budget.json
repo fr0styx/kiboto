@@ -514,5 +514,9 @@
   "de-restartpage": 1000,
   "zh-restartpage": 900,
   "fr-restartpage": 1000,
-  "es-restartpage": 950
+  "es-restartpage": 950,
+  "de-notifsil": 700,
+  "zh-notifsil": 600,
+  "fr-notifsil": 690,
+  "es-notifsil": 600
 }

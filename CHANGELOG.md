@@ -40,6 +40,8 @@ The processor's heat alert comes once it has been at its limit for a minute, and
 
 Kiboto OS: R on the machine's own screen opens Help and repair while Kiboto does not answer.
 
+On a phone, Silence takes the place of Snooze, and what you silence on one device is silent on your others. What was snoozed before the update shows again.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -138,6 +140,8 @@ On a phone, the buttons on a notification no longer run over each other in Germa
 
 Kiboto OS: with the network cable out, the machine's own screen showed the address of an app's private network as the one to open. It says that there is no network now.
 
+A new drive that gets the name of an old one has notifications of its own.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
@@ -159,6 +163,10 @@ Notifications: the same alert about the same app, drive, pool or job is one card
 The notification panel closes with ×, with Esc, or with a click beside it.
 
 Kiboto OS: Help and repair on the machine's own screen. When Kiboto's page does not open on your phone or computer, press H there (or Alt+F6): it looks for the reason in Kiboto itself, the system disk, the network and the firewall, says it in plain words, and can start Kiboto again or restart the machine. It works while Kiboto does not run, opens only from a key at the machine, and restarts nothing while an update is being installed.
+
+The ••• on a notification silences that alert, only for you: for a day, a week or until you turn it back on (on a phone for an hour too). It covers one app, drive or pool, and if it gets worse you still hear of it. A failing drive, a pool that lost a copy, a strange sign-in and a power cut can be silent for a week at most.
+
+Notification settings list what you silenced, how often it came since, and a button to be told again.
 
 #### Security
 

@@ -8,7 +8,8 @@ The choices live with the account (preferences["notif"]), so they follow the per
 Someone who never saved choices keeps what Kiboto did before: their pushes about their own account,
 calendar and files, the household's pushes when they are an administrator, and the kinds their own
 alert route names (notifications.get_route). A failing drive, a power cut and a strange sign-in
-always get through quiet hours and the daily summary.
+always get through quiet hours and the daily summary. What a person silenced (silences.py) goes to
+neither their phone nor their e-mail, quiet hours or not.
 
 What waits for the morning is kept in notification_held.json (at most HELD_MAX per person) and sent
 by notif_held.flush from the scheduler. This module sends nothing itself.
@@ -273,7 +274,9 @@ def hold(username: str, item: dict[str, Any]) -> int:
     data = read_json(HELD_FILE, {}) or {}
     people = data.setdefault("people", {})
     items = [i for i in people.get(username) or [] if isinstance(i, dict)]
-    items.append({k: item.get(k) for k in ("title", "body", "level", "url", "via", "to", "until", "at", "kind")})
+    items.append(
+        {k: item.get(k) for k in ("title", "body", "level", "url", "via", "to", "until", "at", "kind", "mark")}
+    )
     people[username] = items[-HELD_MAX:]
     atomic_write_json(HELD_FILE, data)
     return len(people[username])
@@ -310,16 +313,28 @@ def waiting(username: str) -> int:
     return len((data.get("people") or {}).get(username) or [])
 
 
-def push_audience(users: list[str], kind: str, level: str, message: dict[str, Any], explicit: bool) -> list[str]:
+def push_audience(
+    users: list[str],
+    kind: str,
+    level: str,
+    message: dict[str, Any],
+    explicit: bool,
+    mark: dict[str, Any] | None = None,
+) -> list[str]:
     """Who gets a push now (web_push.notify with a kind): each person's Phone tick and quiet time;
     what waits is held. `explicit`: the sender named these people (a reminder, a sign-in, their
     space); else they are everyone with a phone app, and the household's alert goes to those who
-    may get it: administrators unless they chose otherwise, and others who ticked it."""
+    may get it: administrators unless they chose otherwise, and others who ticked it. Nobody who
+    silenced what it is about (`mark`) gets it."""
+    from backend.services import silences
+
     now = time.time()
     app = app_of(kind)
     out = []
     for name in users:
         user = user_of(name)
+        if silences.holds(user, mark, now):
+            continue
         prefs = saved(user)
         if prefs is None:
             if explicit or (user or {}).get("role_id") in ADMIN_ROLES:
@@ -331,7 +346,9 @@ def push_audience(users: list[str], kind: str, level: str, message: dict[str, An
         if what == "send":
             out.append(name)
         elif what == "hold":
-            hold(name, {**message, "via": "push", "kind": kind, "at": now, "until": release_at(prefs, now)})
+            hold(
+                name, {**message, "via": "push", "kind": kind, "mark": mark, "at": now, "until": release_at(prefs, now)}
+            )
     return out
 
 

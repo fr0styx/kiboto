@@ -30,6 +30,9 @@ BOX = """() => {
 
 def _resize(page, w, h):
     page.set_viewport_size({"width": w, "height": h})
+    if w < 600:  # the phone's layout, which a busy machine takes longer to switch to
+        page.wait_for_selector("body.phone-shell", state="attached", timeout=15000)
+        page.wait_for_selector("#notif-center-panel.is-phone", state="attached", timeout=15000)
     page.wait_for_timeout(700)  # the layout's own switch, and the Dock's glide
     return page.evaluate(BOX)
 

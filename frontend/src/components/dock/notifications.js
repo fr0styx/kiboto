@@ -58,13 +58,16 @@ function saveMarks(more = {}, all = false) {
     );
 }
 
-/** The person's own sign-ins that need a look and are not marked as theirs, here or on another device. */
+/** The person's own sign-ins that need a look: not marked as theirs, here or on another device, nor silenced. */
 export function openSignins() {
+  const quiet = silenced();
   const ok = globalThis.kibotoUser?.preferences?.activity?.ok || [];
   const wrong = mySignins?.wrong_passwords;
   return {
-    new_devices: (mySignins?.new_devices || []).filter((/** @type {any} */ d) => !ok.includes(d.key)),
-    wrong_passwords: wrong && !ok.includes(wrong.key) ? wrong : null,
+    new_devices: (quiet['signin.device'] ? [] : mySignins?.new_devices || []).filter(
+      (/** @type {any} */ d) => !ok.includes(d.key)
+    ),
+    wrong_passwords: wrong && !quiet['signin.wrong'] && !ok.includes(wrong.key) ? wrong : null,
   };
 }
 const signinCount = () => openSignins().new_devices.length + (openSignins().wrong_passwords ? 1 : 0);
@@ -85,6 +88,7 @@ export function loadMyNews(now = false) {
         read: e.read || owed.ids.includes(e.id),
       }));
       takeMarks(r?.events_read, r?.events_seen); // what was read on another device since
+      setSilenced(r?.silenced);
       if (owed.seen || owed.ids.length || Object.keys(owed.marks).length) saveMarks();
       updateNotificationBadge();
       renderNotificationCenter();
@@ -114,7 +118,7 @@ export function foldEvents(events) {
   return [...cards.values()];
 }
 
-/** The bell's cards, read or not, without what the person took out of it or put off. */
+/** The bell's cards, read or not, without what the person took out of it or silenced. */
 export const bellCards = () => foldEvents(bellEvents().filter((e) => !hiddenFromBell(e)));
 const unreadCards = () => foldEvents(bellEvents().filter((e) => !isEventChecked(e) && !hiddenFromBell(e)));
 /** The number on the bell: the unread cards, with the person's own sign-ins that need a look, as the
@@ -145,22 +149,26 @@ const SUBKIND_OF = new Map([
 export const subKindOf = (e) => SUBKIND_OF.get(e?.details?.alert) || SUBKIND_OF.get(e?.kind) || '';
 
 /** Whether the person took an app or one of its kinds out of their bell (a kind's own tick wins, as
- *  notif_prefs.channel_on), or put this entry off for now (notifcv-a, notifcv-c). */
+ *  notif_prefs.channel_on), or silenced what this entry is about (notifui-2). What got worse than what
+ *  was silenced shows, as the server sends it (services/silences.py); their own silenced news is read. */
 export function hiddenFromBell(e, choices = globalThis.kibotoUser?.preferences?.notif) {
+  const silence = e.mine ? null : silenced()[e.group];
+  if (silence && (e.level !== 'critical' || silence.rank > 2)) return true;
   if (!choices) return false;
   const own = choices.kinds?.[subKindOf(e)]?.bell;
-  if (typeof own === 'boolean' ? !own : choices.apps?.[appOfEvent(e)]?.bell === false) return true;
-  return putOffUntil(e, choices.snooze) > Date.now() / 1000;
+  return typeof own === 'boolean' ? !own : choices.apps?.[appOfEvent(e)]?.bell === false;
 }
 
-/** Until when an entry is put off: by itself, or with its card ("<group>@<the newest report then>"). */
-function putOffUntil(e, snooze = {}) {
-  let until = Number(snooze[getEventKey(e)]) || 0;
-  for (const [key, to] of Object.entries(snooze)) {
-    const [group, at] = key.split('@');
-    if (e.group && group === e.group && eventWhen(e) <= Number(at)) until = Math.max(until, Number(to) || 0);
-  }
-  return until;
+/** What the person silenced and still is, by an entry's group; kept with the account. */
+const silenced = () =>
+  Object.fromEntries(
+    Object.entries(globalThis.kibotoUser?.preferences?.silenced || {}).filter(
+      ([, s]) => !s.until || s.until * 1000 > Date.now()
+    )
+  );
+function setSilenced(map) {
+  const user = globalThis.kibotoUser;
+  if (user && map) user.preferences = { ...user.preferences, silenced: map };
 }
 
 /** Read marks follow the person (SET-13): they were this browser's, so the next person on it
@@ -432,6 +440,7 @@ export function closeNotificationCenter({ focus = true } = {}) {
   const panel = document.getElementById('notif-center-panel');
   document.removeEventListener('pointerdown', onPressBeside, true);
   if (!isShown(panel)) return;
+  /** @type {any} */ (panel).pageBack?.(); // an open menu of a card goes with it
   panel.classList.remove('is-open');
   panel.style.display = 'none';
   saveOpenWindowsState();
@@ -456,7 +465,9 @@ window.toggleNotificationCenter = function () {
 /** What the panel's code (components/notif-center/center.js, loaded when the bell opens) uses of this page. */
 export const centerContext = {
   bellEvents: () => bellEvents(),
-  hiddenFromBell: (e, choices) => hiddenFromBell(e, choices),
+  hiddenFromBell: (e) => hiddenFromBell(e),
+  silenced,
+  setSilenced,
   appOfEvent,
   getEventKey,
   isEventChecked,

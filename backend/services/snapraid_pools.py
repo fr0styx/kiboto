@@ -295,6 +295,7 @@ def _tell(name: str, st: dict[str, Any], send: Any) -> None:
             level="warning",
             event_type="storage",
             dedup_key=f"media-held-{name}-{run_id}",
+            text={"kind": "media_held", "params": {"pool": name}},
         )
         _note(name, told=run_id)
     elif st.get("status") == "error" and saved.get("told") != run_id:
@@ -305,6 +306,7 @@ def _tell(name: str, st: dict[str, Any], send: Any) -> None:
             level="warning",
             event_type="storage",
             dedup_key=f"media-failed-{name}-{run_id}",
+            text={"kind": "media_failed", "params": {"pool": name}},
         )
         _note(name, told=run_id)
 

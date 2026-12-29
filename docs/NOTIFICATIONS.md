@@ -58,4 +58,13 @@ job, with how often and when it was last reported. Two apps are two cards. **Mar
 the whole card on all your devices; if it is reported again after that, the card is back. The
 bell's number counts these cards, and your own sign-ins that need a look.
 
+**•••** on a card silences that alert: for a day, for a week or until you turn it back on (on a
+phone for an hour too). The menu says which alert it is, for example only for that one app or
+drive. A silenced alert is not counted and comes neither to your phone nor by e-mail; it stays in
+History. It is silent only for you: everybody else and the household's channels get it as before.
+If it gets worse, it comes through. A failing drive, a pool that lost a copy, a strange sign-in and
+a power cut can be silent for a week at most. **Silenced for me**, at the end of **For me** in the
+notification settings, lists what is silenced, with **Tell me again**. Silencing changes nothing
+about the fans, about switching off when too hot or about the safe shutdown.
+
 The panel closes with ×, with Esc, with the bell, or with a click beside it.

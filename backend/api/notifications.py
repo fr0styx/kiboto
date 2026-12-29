@@ -1,7 +1,7 @@
 import time
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field, model_validator
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
@@ -237,6 +237,7 @@ class MyNewsItem(BaseModel):
     message: str
     read: bool
     group: str = Field(description="What it is about: lines with the same one are one card")
+    about: str = Field(default="", description="The folder it is about")
     details: MyNewsDetails
 
 
@@ -245,11 +246,23 @@ class MySignins(BaseModel):
     wrong_passwords: dict[str, Any] | None = None
 
 
+class SilenceOut(BaseModel):
+    at: float = Field(description="When it was silenced")
+    until: float = Field(description="Until when; 0: until the person turns it back on")
+    rank: int = Field(description="How serious what was silenced is: 0 news, 1 warning, 2 error, 3 critical")
+    week: bool = Field(description="An alert that can be silent for a week at most")
+    title: str = Field(description='Its English name ("" for the person\'s own sign-ins)')
+    text: dict[str, Any] = Field(default={}, description="The message key and values of that name")
+    about: str = Field(default="", description='The one it is about ("Jellyfin"), where the kind has several')
+    exact: bool = Field(default=False, description="Only the same alert word for word")
+
+
 class MyNewsOut(BaseModel):
     items: list[MyNewsItem] = Field(description="The person's own news of the last 30 days, newest first")
     events_seen: float = Field(description="Everything in the bell reported up to then is read (Mark all read)")
     events_read: dict[str, float] = Field(description="Cards marked read: an entry's group to its newest read report")
     signins: MySignins = Field(description="The person's own sign-ins that need a look and are not marked as theirs")
+    silenced: dict[str, SilenceOut] = Field(description="What the person silenced, by an entry's group")
 
 
 class MyNewsReadIn(BaseModel):
@@ -264,16 +277,17 @@ class MyNewsReadOut(BaseModel):
 @router.get("/notifications/me/news", response_model=MyNewsOut)
 def my_news_list(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> MyNewsOut:
     """The person's own news in their bell (notifcv-d): a folder shared with them, files that came in
-    through their upload link; what they marked read in the bell, on whichever device; and their own sign-ins
-    that need a look, which the bell counts. Only the caller's own: there is no way to name another person."""
-    from backend.services import activity_timeline, my_news, notif_prefs
+    through their upload link; what they marked read or silenced in the bell, on whichever device; and their own
+    sign-ins that need a look, which the bell counts. Only the caller's own: there is no way to name another person."""
+    from backend.services import activity_timeline, my_news, notif_prefs, silences
 
     refuse_unless_person(principal)
     prefs = my_news.read_marks(principal.username)
-    signins = activity_timeline.attention_left(notif_prefs.user_of(principal.username) or {}, time.time())
+    user = notif_prefs.user_of(principal.username) or {}
     return MyNewsOut(
         items=[MyNewsItem.model_validate(i) for i in my_news.mine(principal.username)],
-        signins=MySignins.model_validate(signins),
+        signins=MySignins.model_validate(activity_timeline.attention_left(user, time.time())),
+        silenced=_silenced(silences.of(user)),
         **prefs,
     )
 
@@ -287,6 +301,70 @@ def my_news_read(
 
     refuse_unless_person(principal)
     return MyNewsReadOut(changed=my_news.mark_read(principal.username, None if req.all else req.ids))
+
+
+def _silenced(kept: dict[str, dict[str, Any]]) -> dict[str, SilenceOut]:
+    return {group: SilenceOut.model_validate(s) for group, s in kept.items()}
+
+
+class SilenceListed(SilenceOut):
+    group: str = Field(description="What it is about: an entry's group, signin.device or signin.wrong")
+    since: int | None = Field(description="How often it was reported since; none for the person's own sign-ins")
+
+
+class SilencedOut(BaseModel):
+    silenced: dict[str, SilenceOut]
+
+
+class SilencedListOut(BaseModel):
+    items: list[SilenceListed] = Field(description="What the person silenced, the newest first")
+
+
+class SilenceIn(BaseModel):
+    span: Literal["hour", "day", "week", "ever"] = Field(description='How long; "ever": until it is turned back on')
+
+
+SilenceGroup = Annotated[str, Path(pattern=r"^([0-9a-f]{16}|signin\.(device|wrong))$")]
+
+
+@router.get("/notifications/me/silenced", response_model=SilencedListOut)
+def my_silences(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> SilencedListOut:
+    """What the person silenced in their bell (Settings › For me › Silenced for me). Only the caller's own."""
+    from backend.services import my_silences
+
+    refuse_unless_person(principal)
+    return SilencedListOut(items=[SilenceListed.model_validate(s) for s in my_silences.listed(principal.username)])
+
+
+@router.put("/notifications/me/silenced/{group}", response_model=SilencedOut)
+def silence_mine(
+    group: SilenceGroup, req: SilenceIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> SilencedOut:
+    """Silences what a card in the person's bell is about, for them alone: not counted, no push, no e-mail;
+    it stays in History, and comes through when it gets worse. A failing drive, trouble with a pool, a
+    strange sign-in and a power cut: for a week at most."""
+    from backend.services import my_silences
+
+    refuse_unless_person(principal)
+    try:
+        return SilencedOut(silenced=_silenced(my_silences.silence(principal.username, group, req.span)))
+    except LookupError:
+        raise HTTPException(status_code=404, detail="That alert is not in your notifications.") from None
+    except my_silences.TooLong:
+        raise HTTPException(status_code=400, detail="This alert can be silent for a week at most.") from None
+    except my_silences.TooMany as e:
+        raise HTTPException(status_code=400, detail=f"{e} silenced alerts are the most there can be.") from None
+
+
+@router.delete("/notifications/me/silenced/{group}", response_model=SilencedOut)
+def tell_me_again(
+    group: SilenceGroup, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> SilencedOut:
+    """Ends one of the person's silences: the alert counts and is sent to them again."""
+    from backend.services import my_silences
+
+    refuse_unless_person(principal)
+    return SilencedOut(silenced=_silenced(my_silences.tell_again(principal.username, group)))
 
 
 class FrigateEventsIn(BaseModel):

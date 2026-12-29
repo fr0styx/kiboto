@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1835 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1838 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1177,6 +1177,9 @@ request and response schemas.
 | `PUT` | `/api/v1/notifications/notifications/me` | signed in | Put My Alerts |
 | `GET` | `/api/v1/notifications/notifications/me/news` | signed in | The person's own news in their bell (notifcv-d): a folder shared with them, files that came in through their upload link; what they marke… |
 | `POST` | `/api/v1/notifications/notifications/me/news/read` | signed in | Marks the person's own news read: the lines named, or all (Mark all read) |
+| `GET` | `/api/v1/notifications/notifications/me/silenced` | signed in | What the person silenced in their bell (Settings › For me › Silenced for me) |
+| `DELETE` | `/api/v1/notifications/notifications/me/silenced/{group}` | signed in | Ends one of the person's silences: the alert counts and is sent to them again |
+| `PUT` | `/api/v1/notifications/notifications/me/silenced/{group}` | signed in | Silences what a card in the person's bell is about, for them alone: not counted, no push, no e-mail; it stays in History, and comes throu… |
 | `POST` | `/api/v1/notifications/notifications/me/test` | signed in | Notification Center › Settings › Send me a test: a test to the person's own phones with the Kiboto app, their ntfy topic and their e-mail… |
 | `POST` | `/api/v1/notifications/test` | `system:config` | Dispatch an immediate test alert across all configured channels, in the language of who sent it (else the household's) |
 | `POST` | `/api/v1/notifications/test-channel` | `system:config` | Test a specific notification channel with latency telemetry and detailed diagnostic feedback |
