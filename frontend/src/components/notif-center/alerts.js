@@ -267,12 +267,12 @@ function ownRow(/** @type {any} */ o, /** @type {any} */ data) {
     <span class="nal-acts">${o.on ? tag(o.where === 'history' ? 'hist' : 'need') : ''}<button type="button" class="ncx-ico" data-nal="own-edit" title="${change}" aria-label="${change}">${ico('pen')}</button>${sw('own-on', o.on, o.name)}</span></div></li>`;
 }
 
-/** "Send alerts" is off and nobody is told all the same: no phone, and nobody at an address of their own. */
+/** Nobody is told: "Send alerts" is off or no service is set up, no phone, nobody at an address of their own. */
 const nobodyTold = (/** @type {any} */ told) => !!told && !told.services && !told.phones && !told.people;
 const openHouse = () =>
   html`<button type="button" class="ncs-link" data-ncs-house>${t('nalt.open_house', 'Open Household')}</button>`;
 
-/** One line above the rows while the household's e-mail and services are off, and who is told all the same. */
+/** One line above the rows while no e-mail and no other service is told, and who is told all the same. */
 function sendingHtml(/** @type {any} */ told) {
   if (!told || told.services) return '';
   return html`<p class="ncx-note nal-sending${nobodyTold(told) ? ' is-nobody' : ''}">${ico('belloff')}<span>${alertSentence({ enabled: false, told })[0]} ${openHouse()}</span></p>`;
@@ -282,18 +282,21 @@ function alwaysHtml(/** @type {any[]} */ always, /** @type {any} */ told) {
   const item = (/** @type {any} */ w, more = /** @type {any} */ ('')) =>
     html`<li>${ico(ALWAYS[w.id][0])}<span>${ALWAYS[w.id][1]()}</span>${more}</li>`;
   const known = always.filter((w) => ALWAYS[w.id]);
-  if (nobodyTold(told))
-    return html`<div class="nal-always">
-    <div class="ncs-sil-head"><h4 class="ncs-h nal-warn">${t('nalt.nobody', 'Nobody hears of these now either')}</h4><span class="ncx-note">${t('nalt.nobody_note', 'Your data or your home may be at risk.')} ${openHouse()}</span></div>
-    <ul class="nal-always-l">${known.map((w) => item(w))}</ul>
-  </div>`;
-  const all = known.filter((w) => w.send);
-  const quiet = known.filter((w) => !w.send);
+  const heard = known.filter((w) => w.reaches !== false);
+  const unheard = known.filter((w) => w.reaches === false); // its switch would change nothing
+  const all = heard.filter((w) => w.send);
+  const quiet = heard.filter((w) => !w.send);
   return html`<div class="nal-always">
     ${
       all.length
         ? html`<div class="ncs-sil-head"><h4 class="ncs-h">${t('nalt.always', 'These always tell you')}</h4><span class="ncx-note">${t('nalt.always_note', 'Your data or your home may be at risk. You can silence one for yourself, for a week at most.')}</span></div>
     <ul class="nal-always-l">${all.map((w) => item(w))}</ul>`
+        : ''
+    }
+    ${
+      unheard.length
+        ? html`<div class="ncs-sil-head"><h4 class="ncs-h nal-warn">${nobodyTold(told) ? t('nalt.nobody', 'Nobody hears of these now either') : t('nalt.nobody_some', 'Nobody hears of these now')}</h4><span class="ncx-note">${t('nalt.nobody_note', 'Your data or your home may be at risk.')} ${openHouse()}</span></div>
+    <ul class="nal-always-l is-unheard">${unheard.map((w) => item(w))}</ul>`
         : ''
     }
     ${

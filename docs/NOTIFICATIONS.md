@@ -63,10 +63,16 @@ e-mail. How long is asked only for readings; a failed backup happens once and is
   stopped fan stay in History even then, so what went wrong can still be found.
 - **Only write in History**: it is written down, not counted, and nobody gets a push or an e-mail.
 
+What still stands when an alert is turned on again, or goes from History back to Needs you, is told again.
+
 Five always tell you: a drive is failing, a pool lost a copy or was not found, a strange sign-in, a
 power cut, and so much heat that Kiboto switches itself off. They have no switch here; a person can
 silence one for themselves, for a week at most. If their pushes and e-mails were switched off
 before, that stays, and the page says so with **Send it to phones and by e-mail**.
+
+The page asks what sending asks: if one of the five would get to nobody now (no service set up, no
+administrator's phone, nobody who ticked that kind for their own address), it stands under **Nobody
+hears of these now**.
 
 **My own alerts** are for the readings Kiboto has: the processor's temperature and load, a drive's
 temperature, memory, how full a pool is and a fan's speed. **New alert** asks for the reading, over

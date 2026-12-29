@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from backend import event_groups, event_store, state
+from backend import event_groups, event_store, state, users_db
 from backend.services import (
     drive_alerts,
     known_devices,
@@ -66,9 +66,11 @@ def home(monkeypatch, tmp_path, log):  # noqa: F811
     made = []
 
     def person(name, role="superadmin", notif=None, email=""):
-        user = get_user_by_username(name) or create_user(name, name[3:].title(), PASSWORD, role_id=role)
+        user = get_user_by_username(name)
+        if user is None:
+            user = create_user(name, name[3:].title(), PASSWORD, role_id=role)
+            made.append(user["id"])
         update_user_profile(user["id"], preferences={"notif": notif} if notif else {}, email=email, status="active")
-        made.append(user["id"])
 
     person("ns_sam", notif={"apps": {"apps": {"phone": True, "email": True}}}, email="sam@example.org")
     notifications.set_route("ns_sam", ntfy_topic="sam-phone")
@@ -76,8 +78,10 @@ def home(monkeypatch, tmp_path, log):  # noqa: F811
     person("ns_jo")
     person("ns_kim", role="kid")
     yield type("Home", (), {"sent": sent, "clock": clock, "cfg": cfg, "person": staticmethod(person)})
+    with users_db.users_db_session() as conn:  # an administrator left behind would be the household's first one
+        conn.executemany("DELETE FROM users WHERE id = ?", [(uid,) for uid in made])
     for uid in made:
-        update_user_profile(uid, preferences={}, status="active")
+        users_db._evict_user_caches(uid)
 
 
 def _app_crashed(app="Jellyfin", level="error"):

@@ -1539,6 +1539,7 @@ body:not(.phone-shell) dialog.drive-guide::backdrop {
 .people-group-h { margin-top: 24px; }
 /* How often: the weekly report's checkbox at the size of the others (the field rule made it 36px) */
 .digest-row input[type="checkbox"] { min-height: 0; width: 16px; height: 16px; padding: 0; }
+body.phone-shell .digest-row :is(select, input[type="number"]) { min-height: 44px; }
 /* the Front panel card on top of the Hardware page; its On/Off rows inside the Lights and Front
    screen sections stay for the Hardware panel (the sections move into it), not twice on the page */
 #mgmt-sec-hardware > .front-panel { margin: 0 0 16px; }

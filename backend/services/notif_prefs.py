@@ -315,6 +315,32 @@ def waiting(username: str) -> int:
     return len((data.get("people") or {}).get(username) or [])
 
 
+def push_choices(
+    users: list[str], kind: str, level: str, now: float, explicit: bool = False, mark: dict[str, Any] | None = None
+) -> dict[str, dict[str, Any] | None]:
+    """Whose phone an alert is for, by their role and their own choices: {name: None when it goes now, else the
+    choices it waits for}. push_audience sends by it, and who_gets (notifications) answers by it."""
+    from backend.services import silences
+
+    app = app_of(kind)
+    out: dict[str, dict[str, Any] | None] = {}
+    for name in users:
+        user = user_of(name)
+        if silences.holds(user, mark, now):
+            continue
+        prefs = saved(user)
+        if prefs is None:
+            if explicit or (user or {}).get("role_id") in ADMIN_ROLES:
+                out[name] = None
+            continue
+        if not explicit and not may_get(user, kind):
+            continue
+        what = decide(prefs, app, "phone", kind, level, now)
+        if what != "drop":
+            out[name] = prefs if what == "hold" else None
+    return out
+
+
 def push_audience(
     users: list[str],
     kind: str,
@@ -328,26 +354,12 @@ def push_audience(
     space); else they are everyone with a phone app, and the household's alert goes to those who
     may get it: administrators unless they chose otherwise, and others who ticked it. Nobody who
     silenced what it is about (`mark`) gets it."""
-    from backend.services import silences
-
     now = time.time()
-    app = app_of(kind)
     out = []
-    for name in users:
-        user = user_of(name)
-        if silences.holds(user, mark, now):
-            continue
-        prefs = saved(user)
+    for name, prefs in push_choices(users, kind, level, now, explicit, mark).items():
         if prefs is None:
-            if explicit or (user or {}).get("role_id") in ADMIN_ROLES:
-                out.append(name)
-            continue
-        if not explicit and not may_get(user, kind):
-            continue
-        what = decide(prefs, app, "phone", kind, level, now)
-        if what == "send":
             out.append(name)
-        elif what == "hold":
+        else:
             hold(
                 name, {**message, "via": "push", "kind": kind, "mark": mark, "at": now, "until": release_at(prefs, now)}
             )

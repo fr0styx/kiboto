@@ -36,6 +36,7 @@ from tests.test_set13_event_store import log  # noqa: F401  (the event log on a 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 API = "/api/notifications/alerts"
 MONITOR = "/api/monitor/alert-levels"
+NOTIFY = web_push.notify
 DISKS = [{"dev": "sda", "name": "HDD 1", "temp": 40}, {"dev": "sdb", "name": "HDD 2", "temp": 41}]
 
 
@@ -65,6 +66,8 @@ def house(monkeypatch, tmp_path, log):  # noqa: F811
     monkeypatch.setattr(
         web_push, "subscriptions", lambda username=None: [{"user": "sam", "endpoint": "https://p.test/1"}]
     )
+    # whose phone it is: an administrator's
+    monkeypatch.setattr(notif_prefs, "user_of", lambda name: {"username": name, "role_id": "superadmin", "status": "active"})  # fmt: skip
     monkeypatch.setattr(web_push, "notify", lambda title, *a, **k: sent.append(("push", title)) or {"sam": 201})
     settings = {"enabled": True, "unraid_notify": False, "ntfy_enabled": True, "ntfy_topic": "house"}
     (tmp_path / "NOTIFICATIONS_FILE.json").write_text(json.dumps(settings))
@@ -632,15 +635,6 @@ def test_a_new_kiboto_and_one_from_before_the_update_send_what_they_sent(house):
     assert _reaches(house) == ["push"]
 
 
-def test_who_is_told_counts_only_phones_that_get_pushes(house, monkeypatch):
-    notifications.save_notification_config({"enabled": False})
-    who = lambda: notifications.who_is_told(notifications.load_notification_config())  # noqa: E731
-    monkeypatch.setattr(web_push, "subscriptions", lambda username=None: [{"user": "sam", "paused": True}])
-    assert who() == {"services": False, "phones": False, "people": False}
-    notifications.set_route("sam", email="sam@example.org")
-    assert who()["people"]
-
-
 def test_a_kinds_switch_that_was_not_sent_stays_as_it_is(house, config_client):
     """Household no longer sends them: they are on Alerts, and a save there must not turn them on again."""
     notifications.save_notification_config({"notify_on_ups": False})
@@ -699,6 +693,238 @@ def test_the_word_that_the_switch_was_set_by_hand_is_not_kept(house, config_clie
         assert "switched_by_hand" not in said
     c.post(CONFIG, json={**answer, "enabled": False})
     assert _reaches(house) == ["push"]
+
+
+# --- the smaller points of that review (notifui-4) ------------------------------------------------
+@pytest.fixture
+def docker(monkeypatch):
+    """Looks at an app that crashed, or at a Docker that does not answer."""
+    from backend.services import app_watch
+
+    monkeypatch.setattr(app_watch, "_TOLD", {})
+    monkeypatch.setattr(app_watch, "_DOCKER", {"misses": 0, "told": False})
+
+    def look(what, times=3):
+        for _ in range(times):
+            app_watch.look(
+                [{"name": "jellyfin", "condition": "crashed", "needs_look": True}],
+                {"available": True, "answering": what == "app_trouble"},
+            )
+
+    return look
+
+
+@pytest.mark.parametrize("alert", ["app_trouble", "docker_down"])
+def test_an_app_or_docker_still_down_is_told_when_its_alert_is_wanted_again(house, docker, alert):
+    alert_page.change(alert, {"where": "history"})
+    docker(alert)
+    assert pushed(house) == [] and [level for _, level in entries()] == ["info"]
+    alert_page.change(alert, {"where": "tell"})
+    docker(alert)
+    assert len(pushed(house)) == 1  # and once
+    alert_page.change(alert, {"on": False})
+    house.clock["t"] += 3600
+    docker(alert)
+    assert len(pushed(house)) == 1
+    alert_page.change(alert, {"on": True})
+    docker(alert)
+    assert len(pushed(house)) == 2
+
+
+def test_saving_on_brings_the_phones_back_also_when_it_was_on(house, config_client):
+    """A Kiboto from before the update that turned "Send alerts" on again left the phones off."""
+    notifications.save_notification_config({"enabled": True, "push_enabled": False})
+    form = config_client.get(CONFIG).json()
+    config_client.post(CONFIG, json={**form, "enabled": True, "switched_by_hand": True})
+    assert _reaches(house) == ["push", "ntfy"]
+
+
+WHAT = {
+    "drive_failing": ("drive_verdict", "smart", "critical"),
+    "pool_trouble": ("pool.degraded", "storage", "critical"),
+    "signin": ("security", "security", "warning"),
+    "power_cut": ("ups_shutdown_now", "ups", "critical"),
+    "too_hot": ("heat_warn", "temp", "critical"),
+}
+TICKED = {"apps": {app: {"phone": False, "email": True} for app in ("drives", "power", "signins")}}
+NIGHT = {"quiet": {"on": True, "start": "00:00", "end": "23:59"}, "apps": {"power": {"phone": True}}}
+FIVE = set(WHAT)
+
+
+@pytest.fixture
+def people(house, monkeypatch):
+    """A household of three (an administrator, a member, a kid) with the real choices, and what got to them."""
+    from backend.services import silences
+
+    who = {"sam": ("superadmin", None), "mia": ("member", None), "kim": ("kid", None)}
+    phones, routes, got = [], {}, []
+
+    def user_of(name):
+        role, notif = who.get(name, ("", None))
+        account = {"username": name, "role_id": role, "email": f"{name}@example.org", "status": "active"}
+        return {**account, "preferences": {"notif": notif}} if role else None
+
+    monkeypatch.setattr(web_push, "notify", NOTIFY)
+    monkeypatch.setattr(web_push, "subscriptions", lambda username=None: [dict(p) for p in phones])
+    monkeypatch.setattr(web_push, "roles", lambda: {name: role for name, (role, _) in who.items()})
+    monkeypatch.setattr(web_push, "send", lambda sub, msg, **k: got.append(f"phone:{sub['user']}") or 201)
+    monkeypatch.setattr(notifications, "_dispatch_ntfy", lambda c, *a: c["ntfy_topic"] and got.append("ntfy") or True)
+    monkeypatch.setattr(notifications, "_dispatch_apprise", lambda c, *a: got.append(f"mail:{c['email_to']}") or True)
+    monkeypatch.setattr(notif_prefs, "user_of", user_of)
+    monkeypatch.setattr(notif_prefs, "hold", lambda name, item: got.append(f"later:{name}"))
+    monkeypatch.setattr(notif_prefs, "people_with_choices", lambda: [n for n, (_, notif) in who.items() if notif])
+    monkeypatch.setattr(notif_prefs, "may_get", lambda user, kind: (user or {}).get("role_id") == "superadmin")
+    monkeypatch.setattr(notifications, "may_receive", lambda name, kind: who[name][0] == "superadmin")
+    monkeypatch.setattr(notifications, "get_routes", lambda: routes)
+    monkeypatch.setattr(silences, "quiet_for", lambda name, mark: False)
+    notifications.save_notification_config({"enabled": False, "ntfy_topic": "", "smtp_host": "mail.example.org"})
+    return type("People", (), {"who": who, "phones": phones, "routes": routes, "got": got})
+
+
+def _phone(name, **more):
+    return {"user": name, "endpoint": f"https://p.test/{name}", **more}
+
+
+def _own_address(*kinds, **more):
+    return {"email": "sam@own.example.org", "events": list(kinds), "min_level": "warning", **more}
+
+
+@pytest.mark.parametrize(
+    "phones, route, choices, saved, reached",
+    [
+        ([], None, None, {}, set()),
+        ([_phone("sam")], None, None, {}, FIVE),
+        ([_phone("sam", paused=True)], None, None, {}, set()),
+        ([_phone("kim", linked_by="sam")], None, None, {}, set()),
+        ([_phone("mia")], None, None, {}, set()),
+        ([_phone("sam")], None, None, {"push_enabled": False}, set()),
+        ([_phone("sam")], None, {"apps": {"drives": {"phone": False}}}, {}, {"signin", "power_cut", "too_hot"}),
+        ([_phone("sam")], None, NIGHT, {}, FIVE),  # the heat waits for the end of the quiet time, and comes
+        ([], _own_address("ups", "security", "backup"), None, {}, {"signin", "power_cut"}),
+        ([], _own_address("ups", "security", min_level="critical"), None, {}, {"power_cut"}),
+        ([], _own_address("smart", "storage", "ups", "temp", "security"), None, {}, FIVE),
+        ([], _own_address("smart", "ups"), None, {"smtp_host": ""}, set()),
+        ([], _own_address("smart", "ups"), {"apps": {}}, {}, set()),  # choices saved, and E-mail not ticked
+        ([], None, TICKED, {}, FIVE),  # at the account's address
+        ([], None, TICKED, {"push_enabled": False}, set()),
+        ([], None, None, {"enabled": True}, set()),  # "Send alerts" is on, and there is nowhere to send to
+        ([], None, None, {"enabled": True, "ntfy_topic": "house"}, FIVE),
+    ],
+)
+def test_the_page_says_of_each_of_the_five_what_is_sent(house, people, phones, route, choices, saved, reached):
+    """The page's word and the sending, side by side."""
+    people.phones[:] = phones
+    if route:
+        people.routes["sam"] = route
+    people.who["sam"] = ("superadmin", choices)
+    notifications.save_notification_config({"push_enabled": True, **saved})
+    page = alert_page.page()
+    assert {w["id"] for w in page["always"] if w["reaches"]} == reached
+    assert not people.got  # to ask sends nothing and keeps nothing for later
+    arrived = set()
+    for i, (name, kind, level) in WHAT.items():
+        people.got.clear()
+        told(name, title=i, level=level, event_type=kind, dedup_key=i)
+        arrived |= {i} if people.got else set()
+    assert arrived == reached
+    assert any(page["sending"].values()) or not reached
+    assert set(page["always"][0]) == {"id", "send", "reaches"}  # who it is stays on the server
+
+
+def test_what_is_told_to_somebody_at_all_is_not_nobody(house, people):
+    """An own address that only gets backups: somebody is told, and none of the five gets there."""
+    people.routes["sam"] = _own_address("backup")
+    page = alert_page.page()
+    assert page["sending"] == {"services": False, "phones": False, "people": True}
+    assert not any(w["reaches"] for w in page["always"])
+
+
+def test_the_five_are_asked_about_as_they_are_sent():
+    assert {i: (kind, level) for i, (_, kind, level) in WHAT.items()} == alert_choices.ALWAYS_SENT
+    assert set(alert_choices.ALWAYS_SENT) == set(alert_choices.ALWAYS)
+
+
+def test_sending_is_on_and_no_service_is_set_up(house, monkeypatch):
+    monkeypatch.setattr(notifications, "_find_unraid_notify", lambda: None)
+    services = lambda: notifications.who_is_told(notifications.load_notification_config())["services"]  # noqa: E731
+    assert services() is True
+    notifications.save_notification_config({"ntfy_topic": ""})
+    assert services() is False
+    notifications.save_notification_config({"email_enabled": True, "smtp_host": "mail.example.org"})
+    assert services() is True
+    notifications.save_notification_config({"email_enabled": False, "unraid_notify": True})
+    assert services() is False
+    monkeypatch.setattr(notifications, "_find_unraid_notify", lambda: "/usr/local/emhttp/webGui/scripts/notify")
+    assert services() is True
+
+
+def test_a_clock_that_is_set_back_starts_a_readings_minutes_afresh():
+    track = {}
+    assert ma.step("r", "warn", 10_000, 60, track) == "" and ma.step("r", "warn", 1000, 60, track) == ""
+    assert ma.step("r", "warn", 1030, 60, track) == "" and ma.step("r", "warn", 1060, 60, track) == "warn"
+
+
+def test_a_reminder_does_not_wait_for_a_time_that_was_never_there():
+    track = {}
+    at = lambda now: ma.step("r", "crit", now, 0, track, remind_s=600)  # noqa: E731
+    assert at(10_000) == "crit" and at(10_300) == ""
+    assert at(1000) == "crit" and at(1300) == "" and at(1600) == "crit"
+
+
+def test_only_a_full_pool_is_told_again_every_day(house):
+    alert_page.change("cpu_temp", {"levels": {"warn": 80, "crit": 90, "minutes": 1}})
+    make(level=90, minutes=1)
+    _run(house, (3, 95))
+    assert len(pushed(house)) == 2
+    house.clock["t"] += 3 * 86400
+    _run(house, (3, 95))
+    assert len(pushed(house)) == 2
+
+
+def test_what_was_told_about_the_pools_is_written_when_it_changes_only(house, monkeypatch, tmp_path):
+    monkeypatch.setattr(ma, "_told_file", lambda: str(tmp_path / "told.json"))
+    alert_page.change("pool_full", {"levels": {"warn": 70, "crit": 80, "minutes": 1}})
+    written, write = [], ma.atomic_write_json
+    monkeypatch.setattr(ma, "atomic_write_json", lambda path, data: written.append(data) or write(path, data))
+    for used in [85] * 20 + [50] * 20:
+        ma.check(stats(), now=house.clock["t"], pools=[{"name": "media", "size": 100, "used": used}], force=True)
+        house.clock["t"] += 30
+    assert [len(kept) for kept in written] == [1, 0]
+
+
+def test_a_time_ahead_of_the_clock_holds_no_alert_back(house):
+    now = house.clock["t"]
+    later = {"last_sent": now + 7200, "last_level": "warning"}
+    notifications._alert_history.update(k=dict(later), f=dict(later))
+    assert notifications.held_back("k", "warning", 1800, now) is False
+    notifications._logged["f"] = {"at": now + 7200, "urgent": False}
+    assert notifications._again_too_soon(notifications._logged["f"], False, 1800, now) is False
+    told("drive_verdict", title="Failing", event_type="smart", dedup_key="f")
+    assert pushed(house) == ["Failing"] and len(entries()) == 1
+
+
+def test_an_alert_waiting_to_be_sent_does_not_wait_for_a_time_far_ahead(house):
+    now = house.clock["t"]
+    item = {"message": "m", "level": "warning", "event_type": "smart", "attempts": 1}
+    waits = [{**item, "title": "due soon", "next_try": now + 3600}, {**item, "title": "far", "next_try": now + 9e6}]
+    pathlib.Path(notifications.OUTBOX_FILE).write_text(json.dumps({"items": waits}))
+    assert notifications.retry_outbox(now)["sent"] == ["far"]
+    assert [i["title"] for i in notifications._outbox()] == ["due soon"]
+
+
+def test_words_in_a_file_changed_by_hand_turn_nothing_off(house):
+    by_hand = {"rules": {"drive_hot": {"history": "false"}, "cpu_temp": {"off": "false"}, "fan_stop": "off"}}
+    house.levels.write_text(json.dumps(by_hand))
+    config = json.loads(pathlib.Path(notifications.NOTIFICATIONS_FILE).read_text())
+    pathlib.Path(notifications.NOTIFICATIONS_FILE).write_text(
+        json.dumps({**config, "cooldown_seconds": "half an hour"})
+    )
+    assert not monitor_levels.turned_off(monitor_levels.saved(), "cpu_temp")
+    assert alert_choices.place_of(alert_text("cpu_hot.crit")) == "tell"
+    for _ in range(2):
+        told("cpu_hot.crit", title="Hot", event_type="temp", dedup_key="f")
+        house.clock["t"] += 7200
+    assert pushed(house) == ["Hot"] * 2
 
 
 # --- counting ------------------------------------------------------------------------------------

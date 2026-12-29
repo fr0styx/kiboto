@@ -115,6 +115,14 @@ ALWAYS: dict[str, tuple[str, ...]] = {
     "power_cut": ("notify_on_ups",),
     "too_hot": ("notify_on_temp",),
 }
+# as what each of them is sent: its kind and how serious it is
+ALWAYS_SENT: dict[str, tuple[str, str]] = {
+    "drive_failing": ("smart", "critical"),
+    "pool_trouble": ("storage", "critical"),
+    "signin": ("security", "warning"),
+    "power_cut": ("ups", "critical"),
+    "too_hot": ("temp", "critical"),
+}
 _BACK_TO_NORMAL = ("app_well", "docker_back", "pool.fixed")  # part of the alert before it, not another one
 
 

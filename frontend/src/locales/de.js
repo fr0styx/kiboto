@@ -16812,6 +16812,7 @@ export default {
   "nalt.always_note": "Ihre Daten oder Ihr Zuhause könnten in Gefahr sein. Für sich selbst können Sie eine stumm schalten, höchstens eine Woche.",
   "nalt.nobody": "Auch davon erfährt jetzt niemand",
   "nalt.nobody_note": "Ihre Daten oder Ihr Zuhause könnten in Gefahr sein.",
+  "nalt.nobody_some": "Davon erfährt jetzt niemand",
   "nalt.quiet_title": "Nur unter „Braucht Sie“",
   "nalt.quiet_note": "Telefon und E-Mail wurden dafür ausgeschaltet.",
   "nalt.send_too": "Aufs Telefon und per E-Mail senden",

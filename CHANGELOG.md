@@ -162,6 +162,10 @@ On a phone, the switches in the notification settings keep their shape, and held
 
 **Installing Kiboto OS on a machine that starts by BIOS:** the boot loader now goes to the disk Kiboto is installed on. Before, it went to the machine's first disk, which could be one of a pool's.
 
+An app that stopped, or Docker not answering, is told again when you turn its alert on again and it is still so.
+
+Notification settings on a phone: the fields under “How often” are as high as the other ones.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
