@@ -21,6 +21,10 @@ def _common() -> frozenset[str]:
         return frozenset()
 
 
+def is_common(password: str) -> bool:
+    return password.lower() in _common()
+
+
 def password_problem(password: str) -> str | None:
     """Why this password can't be used, in a sentence; None when it can. The sentence also says
     how it was made (SaidText), so the page shows the reason in the reader's language (OS9-UI-18)."""
@@ -30,7 +34,7 @@ def password_problem(password: str) -> str | None:
         return SaidText(f"Password must be at least {n} characters.", "pw_too_short", n=n)
     if pw.lower() == "admin":
         return SaidText("Please choose a password other than the default.", "pw_default")
-    if pw.lower() in _common():
+    if is_common(pw):
         return SaidText(
             "That password is one of the 10,000 most used ones, so it is guessed first. Please choose another.",
             "pw_common",

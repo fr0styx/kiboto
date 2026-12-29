@@ -544,6 +544,7 @@ def test_a_releases_image_takes_no_keys_and_no_answers(tmp_path):
         ({"KIBOTO_OS_RELEASE": "v2.1.7", "KIBOTO_ROOT_KEYS": "k"}, "no keys"),
         ({"KIBOTO_OS_RELEASE": "v2.1.7", "KIBOTO_EXTRA_PRESEED": "k"}, "no keys"),
         ({"KIBOTO_OS_RELEASE": "v2.1.7", "KIBOTO_EXTRA_ARGS": "k"}, "no keys"),
+        ({"KIBOTO_OS_RELEASE": "v2.1.7", "KIBOTO_OWN_PRESEED": "k"}, "no keys"),
     ):
         out = _sh(ROOT / "scripts/build_os_image.sh", image, tmp_path / "out.iso", env={**base, **more})
         assert out.returncode == 1 and said in out.stderr, more

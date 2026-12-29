@@ -666,7 +666,7 @@ def test_the_picture_is_drawn_by_a_child(machine, short, monkeypatch, capfd):
     fb = short / "fb"
     fb.write_bytes(b"")
     monkeypatch.setattr(here, "FB", str(fb))
-    monkeypatch.setattr(main, "_look", lambda fd: (1280, 800, (1280 * 4, 32, False)))
+    monkeypatch.setattr(here, "look_of", lambda fd: (1280, 800, (1280 * 4, 32, False)))
     monkeypatch.setattr(main, "in_front", lambda: "tty1")
     st = main.page(dict(KIBOTO), "", {}, "")
     assert main.paint(st) is True and fb.stat().st_size == 1280 * 800 * 4
