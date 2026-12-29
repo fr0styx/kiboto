@@ -37,7 +37,7 @@ LAST_RUN = "last_run.json"  # the build that last ran on this data folder (OPS-4
 RECENT_SNAPSHOT_SECS = 3600
 INCLUDE_DIRS = ("rclone", "samba", "sftp", "nfs", "stacks")
 # the calendar's and the contacts' sync marks are this machine's (A11-REL-12)
-SKIP_PREFIXES = ("rag_index.db", "calendar_sync.mark", "contacts_sync.mark")
+SKIP_PREFIXES = ("shared_links.json", "rag_index.db", "calendar_sync.mark", "contacts_sync.mark")
 SKIP_SUFFIXES = (".png", ".bmp", ".jpg", ".py", ".tmp", "-wal", "-shm", ".lock")
 MANIFEST = "manifest.json"
 SIGN_INS_SAID: list[str] = []  # why the last restore could not keep today's sign-ins; empty when it did
@@ -403,6 +403,10 @@ def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
         kept = signin_carry.kept_files(data_dir) | records_carry.kept_files(data_dir) | set(shared)
     restored = []
     for item in files:
+        # Link grants and counters belong to the current installation. Absence
+        # counts too. Even an old snapshot or undo must not recreate the registry.
+        if item.rstrip("/") == "shared_links.json":
+            continue
         if item == signin_carry.USERS_DB and accounts_in:
             restored.append(item)
             continue
