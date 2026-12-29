@@ -33,6 +33,7 @@ from backend.os_installer.phone import Door, Phones
 STEP_SECS, DOOR_SECS = 0.5, 3.0
 REST_SECS = 0.15
 DONE_SECS = 10
+TAKEN_SECS = 5.0
 KDSETMODE, KD_TEXT, KD_GRAPHICS = 0x4B3A, 0, 1
 VT_ACTIVATE = 0x5606
 LOG = 4  # the console where Debian's installer writes its log
@@ -83,17 +84,23 @@ class Core:
         look: Callable[[str], list[Disk]] = disks.look,
         guard: Any = disks,
         hash_of: Callable[[str], str] = hashed,
+        there: Callable[[], str] = disks.there,
         keyboard: Callable[[str], None] = lambda _layout: None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.folder, self.stick, self.clock = folder, stick, clock
         self.look, self.guard, self.hash_of, self.keyboard = look, guard, hash_of, keyboard
+        self.there = there
+        self.paint: Callable[[], None] = lambda: None  # shows the page now, before something that takes a while
         self.talk = Talk(clock)
         self.held = -1
         self.chosen: Disk | None = None
         self.disk: list[Any] = []  # its letter, id, serial number and size
         self.found: queue.Queue[list[Disk]] = queue.Queue()
-        self.looking = False
+        self.looker: threading.Thread | None = None
+        self.seen_there = ""  # the disks' names when the last look began
+        self.anew = False  # what the look at work finds is out of date already
+        self.on_disk = False  # whether the disk page was up a moment ago
         self.gone_on = False  # the installer has the answers
         self.until = 0.0  # when the machine restarts by itself
         self.details = False  # for the screen
@@ -103,6 +110,7 @@ class Core:
     def do(self, what: str) -> None:
         if what == "look":
             self.let_go()
+            self.anew = self.looker is not None
             self.begin_look()
         elif what == "erase":
             self.erase()
@@ -124,9 +132,9 @@ class Core:
         self.folder.write("end", f"{how}\n")
 
     def begin_look(self) -> None:
-        if self.looking:
+        if self.looker:
             return
-        self.looking = True
+        self.seen_there = self.there()
 
         def work() -> None:
             seen: list[Disk] = []
@@ -137,11 +145,15 @@ class Core:
             finally:  # whatever it was: then no disk is offered
                 self.found.put(seen)
 
-        threading.Thread(target=work, daemon=True).start()
+        self.looker = threading.Thread(target=work, daemon=True)
+        self.looker.start()
 
     def erase(self) -> None:
         """The last page was confirmed. The disk is looked at once more, kept open and the others closed for
         writing before the installer hears of it."""
+        self.paint()
+        if self.looker:  # no other look goes on beside this one, nor while the installer writes
+            self.looker.join(disks.DISK_SECS + 5)
         s, one = self.talk.s, pages.chosen(self.talk.s)
         wrong = given.problems(s.a)
         if one is None or one.why or wrong or one.sum != s.a.shown:
@@ -167,6 +179,7 @@ class Core:
 
     def right(self, one: Disk) -> bool:
         """The chosen disk is as it was shown and the only one that can be written to; else the page says why."""
+        self.paint()
         why = self.guard.still(one, self.held, self.stick)
         if not why:
             try:
@@ -188,45 +201,74 @@ class Core:
             os.close(self.held)
             self.held = -1
         self.chosen = None
-        for dev in self.folder.text("shut").split():
+        for dev in f"{self.folder.text('shut')} {self.folder.text('shut-later')}".split():
             try:
                 self.guard.free([dev])
             except OSError:  # it is not there any more, or stays closed: it is shown as it is
                 say(f"{dev} stays read-only")
         self.folder.clear("shut")
+        self.folder.clear("shut-later")
 
     def begin(self) -> None:
         """At its start. When it was started again while Debian's installer is at work it only shows that, and
         a disk that is still to be written to is asked about again (question)."""
         said = self.folder.text("said")
+        if said and not self._taken():
+            say("it ended before the installer had the answers: the questions begin again")
+            self.folder.clear("said")
+            said = ""
         if said:
             s = self.talk.s
             s.a.language, s.a.keyboard, s.a.name, *self.disk = json.loads(said)
+            s.a.disk = self.disk[1]
             s.where = "work"
         else:
             self.let_go()  # what it had closed before it ended
         self.begin_look()
+
+    def _taken(self) -> bool:
+        """Whether the installer has the answers, or finds them. It takes them away a moment before it says so."""
+        end = time.monotonic() + TAKEN_SECS
+        while not self.folder.text("answers") and not self.folder.text("used"):
+            if time.monotonic() > end:
+                return False
+            time.sleep(0.05)
+        return True
 
     # --- what happens around it
     def tick(self) -> None:
         """Looks what is new."""
         s = self.talk.s
         if not self.found.empty():
-            found = self.found.get()
-            self.looking = False
-            self.talk.disks(found)
+            found, self.looker = self.found.get(), None
+            if self.anew:
+                self.anew = False
+                self.begin_look()
+            else:
+                self.talk.disks(found)
             say(f"disks: {len(found)}, of which can be used: {sum(not d.why for d in found)}")
         for mark in self.folder.marks():
             self.mark(mark[0], mark[1] if len(mark) > 1 else "")
         n, about = self.folder.ask()
         if n:
             self.question(n, about)
+        self.watch()
         if s.where == "done":
             left = max(0, int(self.until - self.clock() + 0.99))
             if self.until and left != s.left:
                 s.left = left
             if self.until and not left:
                 self.end("restart")
+
+    def watch(self) -> None:
+        """While there are questions: the disks are looked at again when their page is opened, and when one
+        came or went. A driver can be loaded later than this program starts."""
+        s = self.talk.s
+        opened = s.where == "disk" and not self.on_disk and s.disks is not None
+        self.on_disk = s.where == "disk"
+        self.phones.screen()
+        if s.where in pages.ORDER and not self.looker and (opened or self.there() != self.seen_there):
+            self.begin_look()
 
     def question(self, n: str, about: str) -> None:
         """Debian's partitioner is about to write. Later writes are the installer's own way with the same disk
@@ -391,6 +433,7 @@ def load_keys(layout: str) -> None:
 
 def run(core: Core, console: Console, door: Door | None = None) -> int:
     core.begin()
+    core.paint = lambda: console.show(pages.page(core.talk.s))
     next_door, shown = 0.0, ""
     while True:
         if core.talk.s.where != shown:
@@ -399,7 +442,7 @@ def run(core: Core, console: Console, door: Door | None = None) -> int:
         if door and time.monotonic() >= next_door:
             door.tick()
             next_door = time.monotonic() + DOOR_SECS
-        console.show(pages.page(core.talk.s))
+        core.paint()
         both = [console.fd, *([door.fileno()] if door and door.fileno() >= 0 else [])]
         ready = select.select(both, [], [], STEP_SECS)[0]
         if console.fd in ready:

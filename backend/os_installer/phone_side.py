@@ -14,7 +14,19 @@ from backend.os_installer import pages, words
 from backend.os_installer.pages import State, t
 
 View = dict[str, Any]
-FIELDS = {"language", "keyboard", "disk", "encrypt", "passphrase", "passphrase2", "name", "password", "password2", "do"}
+FIELDS = {
+    "language",
+    "keyboard",
+    "disk",
+    "encrypt",
+    "passphrase",
+    "passphrase2",
+    "name",
+    "password",
+    "password2",
+    "sum",
+    "do",
+}
 LONGEST = 128
 
 
@@ -65,7 +77,7 @@ def view(s: State, wrong: bool = False) -> View:
             "is": "work",
             "pct": p["pct"],
             "now": now,
-            "card": [t(s, "ph_leave"), t(s, "ph_leave_sub")],
+            "card": [t(s, "ph_leave"), t(s, "ph_leave_sub", name=s.a.name)],
             "back": "",
             "again": 5,
         }
@@ -81,7 +93,11 @@ def view(s: State, wrong: bool = False) -> View:
             else p["blocks"][0]["say"] + " " + t(s, "stop_changed")
         )
         out = {**v, "is": "word", "mood": "happy" if happy else "unsure", "sub": sub, "back": ""}
-        return {**out, "link": [t(s, "ph_open"), f"http://{s.a.name}.local/"]} if happy else {**out, "again": 5}
+        return (
+            {**out, "link": [t(s, "ph_open"), f"http://{s.a.name}.local/"]}
+            if happy
+            else {**out, **_there(s), "again": 5}
+        )
     v["blocks"] = [b for b in p["blocks"] if b["is"] != "phone"]
     if s.where == "language":
         for b in v["blocks"]:
@@ -112,9 +128,16 @@ def view(s: State, wrong: bool = False) -> View:
                 for f in b["items"]
             ]
     if s.where == "disk" and not any(r["id"] for r in pages.rows(s)):
-        return v
+        return {**v, **_there(s)}
     danger = s.where == "check"
+    # an older page of the same phone can show another disk: the last one sends back which it was
+    v["sum"] = s.a.shown if danger else ""
     return {**v, "next": [t(s, "erase") if danger else t(s, "next"), "dng" if danger else "pri"]}
+
+
+def _there(s: State) -> View:
+    """Where it goes on when the phone has no more to choose."""
+    return {"card": [t(s, "ph_off_head"), t(s, "ph_go_on")]}
 
 
 def _under(f: View) -> list[str]:
@@ -137,9 +160,14 @@ def take(s: State, form: dict[str, str]) -> str:
         return "back"
     if do != s.where:
         return "stale"
-    return {"language": _language, "disk": _disk, "name": _name}.get(
-        do, lambda _s, _f: "next" if do in ("check", "own") else "stale"
+    return {"language": _language, "disk": _disk, "name": _name, "check": _check}.get(
+        do, lambda _s, _f: "next" if do == "own" else "stale"
     )(s, form)
+
+
+def _check(s: State, form: dict[str, str]) -> str:
+    """Only for the disk that stood on the page the button was on."""
+    return "next" if s.a.shown and form.get("sum") == s.a.shown else "stale"
 
 
 def _language(s: State, form: dict[str, str]) -> str:

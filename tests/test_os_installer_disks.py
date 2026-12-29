@@ -3,10 +3,12 @@
 A machine is a folder here: its /sys and /dev/disk/by-id, and image files for disks. What wipefs, blkid and
 sfdisk say is given by the test, or comes from the real tools on real file systems where they are installed."""
 
+import itertools
 import json
 import os
 import shutil
 import subprocess
+import threading
 
 import pytest
 
@@ -67,12 +69,12 @@ class Machine:
             return (0, f"TYPE={own[0][0]}\nLABEL={own[0][1]}\n") if own else (2, "")
         return 0, json.dumps({"partitiontable": {"label": "gpt", "partitions": self.tables.get(dev, [])}})
 
-    def part(self, dev, n, kind="0FC63DAF-8483-4772-8E79-3D69D8477DE4", marks=(), size=8192):
+    def part(self, dev, n, kind="0FC63DAF-8483-4772-8E79-3D69D8477DE4", marks=(), size=8192, start=40):
         node = f"{dev}{n}"
         with open(node, "wb") as f:
             f.truncate(size * 512)
         self.marks[dev] = [("gpt", "")]
-        self.tables.setdefault(dev, []).append({"node": node, "size": size, "type": kind})
+        self.tables.setdefault(dev, []).append({"node": node, "start": start, "size": size, "type": kind})
         self.marks[node] = list(marks)
         return node
 
@@ -85,8 +87,21 @@ def machine(tmp_path, monkeypatch):
     m = Machine(tmp_path, monkeypatch)
     # an image file is as large as its test needs, not as large as the disk it stands for
     real = disks._blank
-    monkeypatch.setattr(disks, "_blank", lambda dev, _size: real(dev, os.path.getsize(dev)))
+
+    def blank(dev, size, known=()):
+        less = size - (small := os.path.getsize(dev))
+        moved = [(a - less, b - less) if b == size else (a, min(b, small)) for a, b in known]
+        return real(dev, small, moved)
+
+    monkeypatch.setattr(disks, "_blank", blank)
     return m
+
+
+def fill(path, at, what, size=0):
+    with open(path, "r+b") as f:
+        f.truncate(max(size, os.path.getsize(path)))
+        f.seek(at)
+        f.write(what)
 
 
 def test_an_empty_ssd_is_the_best_choice_and_named_by_its_serial_number(machine):
@@ -170,18 +185,102 @@ def test_an_encrypted_disk_and_an_unknown_one_are_refused(machine):
     assert (seen["sda"].why, seen["sdb"].why) == ("locked", "unknown")
 
 
-@pytest.mark.parametrize("at", [0, 512 * 1024, (2 << 20) + 4096, (4 << 20) - 5])
+MIB = 1 << 20
+
+
+@pytest.mark.parametrize("at", [0, MIB + 512, 16 * MIB - 5, 84 * MIB, 100 * MIB - 5])
 def test_a_disk_without_marks_that_is_not_empty_is_refused(machine, at):
+    """The first and last 16 MiB are read whole: an old pool's mark behind a wiped table is often at 1 MiB."""
     dev = machine.disk("sda")
-    with open(dev, "r+b") as f:
-        f.seek(at // 4096 * 4096 if (1 << 20) < at < (3 << 20) else at)
-        f.write(b"data")
-    if (1 << 20) < at < (3 << 20):  # between the ends only some places are looked at
-        step = (4 << 20) // 63 // 4096 * 4096
-        with open(dev, "r+b") as f:
-            f.seek(step * 33)
-            f.write(b"data")
+    fill(dev, at, b"data", size=100 * MIB)
     assert machine.look()["sda"].why == "unknown"
+
+
+def test_between_the_ends_about_a_thousand_places_are_read(machine, tmp_path, monkeypatch):
+    dev = machine.disk("sda")
+    fill(dev, 0, b"", size=8 << 30)  # no space is taken: a file with a hole
+    read, real = [], os.pread
+    monkeypatch.setattr(disks.os, "pread", lambda fd, n, at: read.append((at, n)) or real(fd, n, at))
+    assert machine.look()["sda"].has == "empty"
+    places = [at for at, n in read if n == 4096]
+    assert 950 < len(places) < 1050
+    assert max(b - a for a, b in itertools.pairwise(places)) < 10 * MIB
+    fill(dev, places[500], b"x")
+    assert machine.look()["sda"].why == "unknown"
+
+
+def test_a_new_table_over_an_old_pool_is_not_called_empty(machine):
+    """Another system's "initialize disk" writes a table over the pool's mark and leaves its data."""
+    reserved = "E3C9E316-0B5C-4DB8-817D-F92DF00215AE"
+    a, b, c = (machine.disk(f"sd{x}", serial=x) for x in "abc")
+    machine.part(a, 1, kind=reserved, size=32 * 2048)
+    fill(a, 40 * MIB, b"x" * MIB, size=64 * MIB)
+    machine.part(b, 1, size=8192)  # beside an empty part
+    fill(b, 6 * MIB, b"x", size=64 * MIB)
+    machine.marks[c], machine.tables[c] = [("gpt", "")], []  # no part at all
+    fill(c, 17 * 1024, b"x")
+    assert [d.why for d in machine.look().values()] == ["unknown"] * 3
+
+
+def test_the_tables_own_sectors_and_empty_parts_are_nothing(machine):
+    a, b = machine.disk("sda", serial="A"), machine.disk("sdb", serial="B")
+    machine.part(a, 1)
+    fill(a, 0, b"x" * 34 * 512, size=64 * MIB)  # GPT: its first sectors and its last
+    fill(a, 64 * MIB - 33 * 512, b"x" * 33 * 512)
+    machine.part(b, 1, kind="83")
+    machine.marks[b] = [("dos", "")]
+    machine.says["sfdisk", b] = (0, json.dumps({"partitiontable": {"label": "dos", "partitions": machine.tables[b]}}))
+    fill(b, 0, b"x" * 512)
+    seen = machine.look()
+    assert [(d.why, d.has) for d in seen.values()] == [("", "parts")] * 2
+    fill(b, 512, b"x")
+    assert machine.look()["sdb"].why == "unknown"
+
+
+def test_a_small_part_is_read_too(machine):
+    dev = machine.disk("sda")
+    node = machine.part(dev, 1, size=1024)
+    assert machine.look()["sda"].has == "parts"
+    fill(node, 500 * 1024, b"x")
+    assert machine.look()["sda"].why == "unknown"
+
+
+@pytest.mark.parametrize("kind", sorted(disks.SPREAD))
+def test_a_volume_over_several_disks_is_refused_also_when_its_files_can_be_read(machine, kind):
+    machine.part(machine.disk("sda"), 1, kind=kind.removeprefix("0x"), marks=[("ntfs", "Family")])
+    assert machine.look()["sda"].why == "pool"
+
+
+def test_a_disk_that_hangs_holds_up_no_other(machine, monkeypatch):
+    slow, go_on = machine.disk("sda", serial="A"), threading.Event()
+    machine.disk("sdb", serial="B")
+    machine.disk("sdc", serial="C")
+    monkeypatch.setattr(disks, "DISK_SECS", 0.3)
+    real = machine.run
+
+    def run(cmd):
+        if cmd[-1] == slow:
+            go_on.wait(20)
+        if cmd[-1].endswith("sdc"):
+            raise ValueError("what nobody thought of")
+        return real(cmd)
+
+    machine.run = run
+    try:
+        assert [d.why for d in machine.look().values()] == ["silent", "", "silent"]
+    finally:
+        go_on.set()
+
+
+def test_a_disk_that_comes_or_goes_is_seen_without_reading_one(machine):
+    first = disks.there()
+    machine.disk("sda", link="")
+    second = disks.there()
+    (machine.dev / "disk/by-id/ata-Maker_S1").symlink_to(machine.dev / "sda")  # udev knows it a moment later
+    third = disks.there()
+    assert len({first, second, third}) == 3
+    machine.disk("loop0", serial="L", link="")
+    assert disks.there() == third
 
 
 def test_a_part_without_a_file_system_that_is_not_empty_is_refused(machine):

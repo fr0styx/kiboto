@@ -464,7 +464,7 @@ docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" create -q -f qcow2
 INSTALL_MORE=""
 if [ "$OWN" = 1 ]; then
   docker run --rm -v "$WORK":/vm --entrypoint cp "$IMAGE" /vm/before.qcow2 /vm/other.qcow2
-  INSTALL_MORE="-serial unix:/vm/own.sock,server,nowait -drive file=/vm/other.qcow2,if=none,id=other,format=qcow2 -device virtio-blk-pci,drive=other,serial=KBOTHER5M8N"
+  INSTALL_MORE="-serial unix:/vm/own.sock,server,nowait -drive file=/vm/other.qcow2,if=none,id=other,format=qcow2 -device ide-hd,drive=other,bus=ide.1,serial=KBOTHER5M8N"
 fi
 vm "-serial file:/vm/install.log -serial file:/vm/syslog.log $INSTALL_MORE -no-reboot -cdrom /vm/kiboto.iso -boot d $START -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
 if [ "$OWN" = 1 ]; then

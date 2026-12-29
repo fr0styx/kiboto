@@ -83,12 +83,13 @@ class Bench:
             Guard(),
             [],
         )
+        self.names = "sda sdb sdc sdd"
         self.folder = handover.Folder(str(folder))
         self.core = self.new()
 
     def new(self):
         core = program.Core(self.folder.__class__(self.folder.path), "/dev/sdz", look=lambda _s: list(self.found), guard=self.guard,
-                            hash_of=lambda _p: HASH, keyboard=self.layouts.append, clock=lambda: self.now)  # fmt: skip
+                            there=lambda: self.names, hash_of=lambda _p: HASH, keyboard=self.layouts.append, clock=lambda: self.now)  # fmt: skip
         core.begin()
         self.looked(core)
         return core
@@ -96,7 +97,7 @@ class Bench:
     def looked(self, core):
         for _ in range(200):
             core.tick()
-            if not core.looking:
+            if not core.looker:
                 return
             time.sleep(0.01)
 
@@ -189,14 +190,83 @@ def test_a_key_meant_for_the_page_before_does_not_erase(bench):
     assert bench.s.where == "work"
 
 
+def third():
+    return Disk("/dev/sdq", "ata-Three", "3333", "Maker Three", 250 * GB, sum="three")
+
+
 def test_the_only_empty_ssd_is_chosen_ahead_two_are_not(bench):
     assert bench.s.a.disk == ssd().id
-    two = [ssd(), Disk("/dev/sdq", "ata-Three", "3333", "Maker Three", 250 * GB, sum="three")]
-    bench.core.talk.disks(two)
-    assert bench.s.a.disk == ssd().id  # what was chosen stays
-    bench.s.a.disk = ""
-    bench.core.talk.disks(two)
+    bench.core.talk.disks([ssd(), third()])  # one more came: now it is for a person to choose
     assert bench.s.a.disk == ""
+    bench.core.talk.disks([ssd()])
+    assert bench.s.a.disk == ssd().id
+
+
+def test_a_disk_that_comes_later_is_shown_and_a_choice_stays_only_for_the_same_disk(bench):
+    """A driver can be loaded after this program started, and a disk can be put in or pulled."""
+    bench.found, bench.names = [windows()], "sdb"
+    bench.core = bench.new()
+    bench.press("enter")
+    assert [d.id for d in bench.s.disks] == [windows().id]
+    bench.found, bench.names = [windows(), ssd()], "sda sdb"
+    bench.looked(bench.core)
+    assert bench.s.a.disk == ssd().id
+    bench.s.focus = f"disk:{windows().id}"
+    bench.press("enter")
+    bench.s.focus = "encrypt"
+    bench.press("enter")
+    bench.type("harb")
+    bench.found, bench.names = [windows(), ssd(), third()], "sda sdb sdq"
+    bench.looked(bench.core)
+    assert len(bench.s.disks) == 3
+    assert (bench.s.a.disk, bench.s.focus, bench.s.a.passphrase) == (windows().id, "passphrase", "harb")
+    bench.s.where = "check"
+    bench.found, bench.names = [dataclasses.replace(windows(), sum="else"), ssd(), third()], "sda sdb sdq sdr"
+    bench.looked(bench.core)
+    assert (bench.s.where, bench.s.a.disk) == ("disk", "")
+
+
+def test_the_disks_are_looked_at_again_when_their_page_opens(bench):
+    bench.found = [dataclasses.replace(ssd(), has="files", sum="new"), windows()]  # no name came or went
+    bench.press("enter")
+    assert bench.s.disks[0].sum == "new"
+    assert bench.s.a.disk == ""
+    looks = []
+    bench.core.look = lambda _stick: looks.append(1) or list(bench.found)
+    for _ in range(5):
+        bench.core.tick()
+        time.sleep(0.02)
+    assert not looks  # and not all the time
+
+
+def test_look_again_takes_nothing_from_a_look_that_was_at_work(bench):
+    slow, go_on = [ssd()], threading.Event()
+    bench.core.look = lambda _stick: (go_on.wait(10), list(slow))[1]
+    bench.core.begin_look()
+    bench.core.look = lambda _stick: [windows()]
+    bench.core.do("look")
+    go_on.set()
+    bench.looked(bench.core)
+    assert [d.id for d in bench.s.disks] == [windows().id]
+
+
+def test_what_a_late_look_finds_changes_no_answer_that_was_given(bench):
+    bench.to_check()
+    bench.press("tab", "enter")
+    assert bench.s.where == "work"
+    bench.core.talk.disks([windows()])
+    assert pages.chosen(bench.s).id == ssd().id
+
+
+def test_the_page_is_shown_before_the_last_look_which_takes_a_while(bench):
+    bench.to_check()
+    shown = []
+    bench.core.paint = lambda: shown.append(bench.s.where)
+    real = bench.guard.still
+    bench.guard.still = lambda *a: shown.append("looks") or real(*a)
+    bench.press("tab", "enter")
+    assert shown[0] == "work"
+    assert shown.index("work") < shown.index("looks")
 
 
 def test_a_disk_that_cannot_be_used_cannot_be_reached(bench):
@@ -330,12 +400,36 @@ def test_it_ends_before_the_answers_and_begins_anew(bench):
     assert not bench.folder.text("yes")
 
 
+def test_it_ends_between_its_own_note_and_the_answers(bench, monkeypatch):
+    """Else it would show "Installing" for ever, while the installer waits for answers that never come."""
+    monkeypatch.setattr(program, "TAKEN_SECS", 0.1)
+    bench.to_check()
+    bench.press("tab", "enter")
+    os.unlink(os.path.join(bench.folder.path, "answers"))
+    bench.core = bench.new()
+    assert bench.s.where == "language"
+    assert not bench.folder.text("said")
+    assert "/dev/sdb" in bench.guard.freed
+
+
+def test_a_disk_that_the_installer_closed_later_is_opened_again_too(bench):
+    bench.to_check()
+    bench.guard.why = "marks"
+    bench.press("tab", "enter")
+    bench.folder.write("shut-later", "/dev/sdq\n/dev/sdr\n")
+    bench.press("enter")
+    assert {"/dev/sdq", "/dev/sdr"} <= set(bench.guard.freed)
+    assert not bench.folder.text("shut-later")
+
+
 def test_it_ends_after_the_answers_and_never_says_yes(bench):
     bench.to_check()
     bench.press("tab", "enter")
     os.unlink(os.path.join(bench.folder.path, "answers"))  # the installer took them
+    bench.folder.write("used", "/dev/sda 1111AAAA\n")
     bench.core = bench.new()
     assert bench.s.where == "work"
+    assert pages.chosen(bench.s).id == ssd().id
     bench.folder.write("ask", "1 /dev/sda 1111AAAA\n")
     bench.core.tick()
     assert (bench.s.where, bench.s.why) == ("stopped", "again")
@@ -548,7 +642,7 @@ def test_a_phone_goes_the_whole_way(bench):
     talk.phone({"do": "disk", "disk": ssd().id, "encrypt": "1", "passphrase": PASSWORD, "passphrase2": PASSWORD})
     talk.phone({"do": "name", "name": "den", "password": PASSWORD, "password2": PASSWORD})
     assert bench.s.where == "check"
-    what, wrong = talk.phone({"do": "check"})
+    what, wrong = talk.phone({"do": "check", "sum": phone_side.view(bench.s)["sum"]})
     assert (what, wrong) == ("erase", False)
     bench.core.do(what)
     assert bench.answers()["name"] == "den"
@@ -557,9 +651,12 @@ def test_a_phone_goes_the_whole_way(bench):
 # --- the steps inside Debian's installer: own.sh itself
 
 LIBRARY = """
-db_set() { printf '%s=%s\\n' "$1" "$2" >> "$KIBOTO_INSTALLER_ROOT/debconf"; }
+db_set() {
+  if grep -qsx "$1" "$KIBOTO_INSTALLER_ROOT/unknown"; then return 10; fi
+  printf '%s=%s\\n' "$1" "$2" >> "$KIBOTO_INSTALLER_ROOT/debconf"
+}
 db_fset() { :; }
-db_register() { :; }
+db_register() { echo "registered $2" >> "$KIBOTO_INSTALLER_ROOT/debconf"; : > "$KIBOTO_INSTALLER_ROOT/unknown"; }
 """
 
 
@@ -658,6 +755,7 @@ def test_partitioning_waits_for_whole_answers(installer):
     said = (installer.root / "debconf").read_text()
     assert "partman-auto/disk=/dev/sda\n" in said
     assert "partman-auto/method=regular\n" in said
+    assert "grub-installer/bootdev=/dev/sda\n" in said  # not the machine's first disk
     assert "passwd/root-password-crypted=" + HASH in said
     assert "passphrase" not in said
     assert not installer.folder.text("answers")  # used up
@@ -693,6 +791,50 @@ def test_a_passphrase_of_any_signs_arrives_as_typed(installer, passphrase):
     assert "partman-auto/method=crypto\n" in said
     assert "some_device_crypto" in said
     assert passphrase not in installer.said.read_text()  # nor into the log or another program's arguments
+
+
+def test_a_passphrase_is_never_kept_under_a_question_made_up_for_it(installer):
+    (installer.root / "unknown").write_text("partman-crypto/passphrase\n")
+    give(installer.folder, encrypt=True, passphrase="more than twelve signs")
+    p = installer("answers")
+    assert until(lambda: "failed installer" in installer.folder.text("marks"))
+    assert waits(p, 0.5)
+    assert "more than" not in (installer.root / "debconf").read_text()
+    assert not installer.folder.text("used")
+
+
+def test_another_question_that_is_not_there_yet_is_made(installer):
+    (installer.root / "unknown").write_text("partman-auto/disk\n")
+    give(installer.folder)
+    assert installer("answers", wait=True).returncode == 0
+    said = (installer.root / "debconf").read_text()
+    assert "registered partman-auto/disk\npartman-auto/disk=/dev/sda\n" in said
+
+
+@pytest.mark.parametrize(
+    ("more", "asks"),
+    [([], True), (["/dev/mapper/sda3_crypt", "/dev/mapper/kiboto--vg-root"], True), (["/dev/sdb"], False)],
+)
+def test_the_write_is_refused_when_the_partitioner_has_another_disk(installer, more, asks):
+    give(installer.folder)
+    installer("answers", wait=True)
+    for dev in ("/dev/sda", *more):
+        at = installer.root / "var/lib/partman/devices" / dev.replace("/", "=")
+        at.mkdir(parents=True)
+        (at / "device").write_text(dev)
+    p = installer("guard")
+    if asks:
+        assert until(lambda: installer.folder.text("ask") == "1 /dev/sda 1111AAAA\n")
+    else:
+        assert until(lambda: "failed installer" in installer.folder.text("marks"))
+        assert not installer.folder.text("ask")
+    assert waits(p, 0.5)
+
+
+def test_a_disk_that_appears_is_noted_so_that_it_can_be_opened_again(installer):
+    installer("shut", "sdq", wait=True)
+    assert installer.folder.text("shut-later") == "/dev/sdq\n"
+    assert "--setro /dev/sdq" in installer.said.read_text()
 
 
 def test_the_partitioner_only_sees_the_chosen_disk(installer):
@@ -986,14 +1128,19 @@ def test_a_serial_line_of_80_by_24_always_shows_the_marked_line_and_the_keys(ben
             assert rows[-1] == as_text.plain(p["keys"])
 
 
-def test_the_check_in_a_virtual_machine_finds_its_way_through_the_pages(tmp_path):
-    """scripts/own_questions.py against the program itself, over a socket that stands for the serial line."""
+@pytest.mark.parametrize("built", ["", "at once", "during the questions"])
+def test_the_check_in_a_virtual_machine_finds_its_way_through_the_pages(tmp_path, built):
+    """scripts/own_questions.py against the program itself, over a socket that stands for the serial line. The
+    image it runs with is never a release: "Kiboto did not make this install image" is answered on the way."""
     import pty
     import select
     import socket
 
     folder = tmp_path / "own"
     folder.mkdir()
+    (folder / "marks").write_text("checked 14\n" if built == "at once" else "")
+    if built == "during the questions":
+        threading.Timer(6, lambda: (folder / "marks").write_text("checked 14\n")).start()
     pid, fd = pty.fork()
     if not pid:
         os.chdir(ROOT)
@@ -1030,6 +1177,8 @@ def test_the_check_in_a_virtual_machine_finds_its_way_through_the_pages(tmp_path
         os.unlink(at)
     assert run.returncode == 0, run.stdout + run.stderr
     assert "Maker Two, 500 GB" in run.stdout
+    assert run.stdout.count("Install anyway") == bool(built)
+    assert (folder / "accept").exists() == bool(built)
     assert PASSWORD not in run.stdout + run.stderr
     said = (folder / "answers").read_text()
     assert "\ndisk /dev/sdb\nserial 2222BBBB\nencrypt yes\n" in said

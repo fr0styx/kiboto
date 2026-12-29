@@ -175,6 +175,15 @@ answer() {
   db_set "$1" "$2" || { db_register debian-installer/dummy "$1"; db_set "$1" "$2"; }
   db_fset "$1" seen true || true
 }
+# One that is a secret: only to a question that Debian has. One made up for it would be kept as plain text
+secret() {
+  if ! db_set "$1" "$2"; then
+    say "Debian's installer has no question $1: nothing is written"
+    mark failed installer
+    forever
+  fi
+  db_fset "$1" seen true || true
+}
 
 # One line for each answer, each exactly once, and "whole yes" as the last. Anything else is no answer
 take() {
@@ -256,8 +265,8 @@ answers() {
   if [ "$encrypt" = yes ]; then
     answer partman-auto/method crypto
     answer partman-auto/init_automatically_partition some_device_crypto
-    answer partman-crypto/passphrase "$passphrase"
-    answer partman-crypto/passphrase-again "$passphrase"
+    secret partman-crypto/passphrase "$passphrase"
+    secret partman-crypto/passphrase-again "$passphrase"
   else
     answer partman-auto/method regular
     answer partman-auto/init_automatically_partition some_device
@@ -266,7 +275,8 @@ answers() {
   for yes in partman/confirm partman/confirm_nooverwrite partman-lvm/confirm partman-lvm/confirm_nooverwrite; do answer "$yes" true; done
   answer partman/choose_partition finish
   answer partman-auto-lvm/guided_size max
-  answer passwd/root-password-crypted "$root"
+  answer grub-installer/bootdev "$disk"  # a machine that starts by BIOS would else get it on its first disk
+  secret passwd/root-password-crypted "$root"
   root="" passphrase=""
   answer netcfg/get_hostname "$name"
   answer netcfg/hostname "$name"
@@ -282,7 +292,7 @@ answers() {
   say "the questions are answered: the system goes on $disk"
 }
 
-# The other disks stay out of it. They are read-only in the kernel already (backend/os_installer/disks.py);
+# The other disks stay out of it. They are switched to read-only already (backend/os_installer/disks.py);
 # this keeps them so when one is taken out and put back in or a new one appears, keeps the partitioner from
 # listing them, and leaves RAID arrays and volume groups on them stopped.
 only_this() {
@@ -307,6 +317,7 @@ only_this() {
 shut() {  # by udev: a disk that was not there when the question was answered
   case ${1:-} in "" | *[!a-z0-9]*) return 1 ;; esac
   [ "/dev/$1" != "$(stick)" ] || return 0
+  echo "/dev/$1" >> "$D/shut-later"  # known before it is done, as with the others: the program opens them again
   chroot "$SYSTEM" /usr/sbin/blockdev --setro "/dev/$1" && say "$1 appeared after the question: it is read-only"
 }
 
@@ -315,6 +326,19 @@ shut() {  # by udev: a disk that was not there when the question was answered
 # for "look at the disks again": partitioning begins at its start.
 guard() {
   [ -e "$D/used" ] || { say "refused: the partitioner wants to write without an answer"; forever; }
+  # what the partitioner itself says it works on: the chosen disk and, with encryption, what lies on it
+  used=$(cat "$D/used")
+  for one in "$I"/var/lib/partman/devices/*/device; do
+    [ -e "$one" ] || continue
+    dev=$(cat "$one")
+    case $dev in
+      "${used%% *}" | /dev/mapper/*) ;;
+      *)
+        say "refused: the partitioner has another disk than the chosen one: $dev"
+        mark failed installer
+        forever ;;
+    esac
+  done
   n=$(cat "$D/number" 2>/dev/null) || n=0
   n=$((n + 1))
   echo "$n" > "$D/number"
@@ -323,7 +347,8 @@ guard() {
   while :; do
     if whole yes "$n"; then mark written; say "the disk is as it was shown"; return 0; fi
     if whole no "$n"; then
-      rm -f "$D/used"
+      rm -f "$D/used" "$I/etc/udev/rules.d/01-kiboto-own.rules"  # disks that come now are not closed any more
+      udevadm control --reload 2>/dev/null || true
       say "stopped before anything was written, as chosen"
       begin_anew
       return 1

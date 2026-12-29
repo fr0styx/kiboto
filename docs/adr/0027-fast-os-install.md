@@ -792,29 +792,47 @@ source does not exist. Both are for Wi-Fi cards of about 2005. Left out for its 
 ### Kiboto's own questions, as a Preview
 
 The image-based install has the parts for a much shorter conversation: nothing is fetched, and Debian's
-packages are not chosen one by one. This adds a second face to the same install stick, the entry
-"Preview: Kiboto asks the questions itself": four questions in Kiboto's own look. "Install Kiboto" with Debian's pages stays, stays the first
-entry, and stays the way for speech and braille. The Preview is only on sticks with the system image.
+packages are not chosen one by one. This adds a second face to the same install stick, the entry "Preview:
+Kiboto asks the questions itself": four questions in Kiboto's own look. "Install Kiboto" with Debian's pages
+stays, stays the first entry, and stays the way for speech and braille. The Preview is only on sticks with
+the system image.
 
 **It stays Debian's installer.** The entry starts the same signed kernel and the same initial system as the
 others, so Secure Boot needs nothing new. Debian's partitioner, its encryption, its boot loader step and
-Kiboto's own `copy.sh` and `late.sh` do all of the writing. What is new only asks, checks and shows: a program
-from the system image on the stick, which this entry opens read-only before the disk is chosen. It draws with
-the code that draws the machine's own screen (`backend/machine_screen`), without a browser, and
+Kiboto's own `copy.sh` and `late.sh` do all of the writing. What is new only asks, checks and shows: a
+program from the system image on the stick, which this entry opens read-only before the disk is chosen. It
+draws with the code that draws the machine's own screen (`backend/machine_screen`), without a browser, and
 asks the same questions as text where no picture can be drawn. So there is one installer with two faces, not
 two installers, and what lands on the disk is compared with the other entry's result.
 
+**Before the stick is checked.** This program starts with the installer, as root and out of the system on
+the stick, while the check above only comes when partitioning starts. So here a part of the system runs
+before its checksum was made. That doesn't weaken the refusal of a damaged stick. The check is made by the
+installer's own script against the checksum built into the installer. It is the first step of partitioning,
+before any answer is taken over, and the program has no way to answer for it. Until it has passed, the
+partitioner has no disk. A damaged system can keep the questions from coming up or make them end early, and
+then the installer waits. Against somebody who changes the stick on purpose this entry protects as little as
+the other ones, whose scripts also run from the stick before the check: that is what the check of the
+download is for.
+
 **The disk.** The program refuses in every doubt and says why. It takes only a whole, fixed disk of 16 GB or
-more with a serial number of its own. It never takes the stick, a disk in use, a disk that is locked, a disk of
-a pool (ZFS, btrfs, RAID, LVM and others, by their marks and by the kinds of their partitions) or a disk with
-content it doesn't know. "Install Kiboto" can still erase those, with Debian's own questions. Four things keep
-the answer true until the first write:
+more with a serial number of its own. It never takes the stick, a disk in use, a disk that is locked, a disk
+of a pool (ZFS, btrfs, RAID, LVM and others, by their marks and by the kinds of their partitions) or a disk
+with content it doesn't know. "Install Kiboto" can still erase those, with Debian's own questions. Where it
+finds no mark, it reads the first and the last 16 MiB and about a thousand places between; a disk with
+something there is refused too. Even so it says "nothing recognized on it" and never "empty", because it did
+not read all of it. The disks are read again when their page opens and whenever one is added or pulled, and
+a choice only stays while that disk reads the same. Four things keep the answer true until the first write:
 
 1. The program keeps the chosen disk open, so the kernel can't give its letter to another one.
-2. Every other disk is switched to read-only in the kernel, also one that appears later.
-3. Right before Debian's partitioner writes, it says which disk it was given. That has to be the one from the page,
-   and the disk is read again: its serial number, size and every mark on it have to be as they were shown. If not,
-   the partitioner stays stopped and the page says what changed.
+2. Every other disk is switched to read-only in the kernel, also one that appears later. This stops a
+   program that opens such a disk or a part of it to write. It is no lock: root can switch it back, and what
+   had the disk open before is not stopped. So the partitioner is also given a list with only the chosen
+   disk.
+3. Right before Debian's partitioner writes, it says which disk it was given. That has to be the one from
+   the page, it has to be the only one the partitioner works on, and the disk is read again: its serial
+   number, size and every mark on it have to be as they were shown. If not, the partitioner stays stopped
+   and the page says what changed.
 4. The partitioner gets no answer at all until the last page was confirmed. If the program ends early, the
    partitioner waits; it never goes on with half of the answers.
 
@@ -823,16 +841,23 @@ needed. A stick has no certificate a browser trusts, so the limits are written d
 
 - The page is served over TLS with a certificate made at that start. Someone who only listens on the network
   learns that a Kiboto is being installed, and nothing of the answers, the code or the passwords.
-- Someone who can change the traffic of the home network can put himself in between, because nothing on the phone
-  can tell the two certificates apart. Comparing words or colours made from the certificate would not help: the
-  one in between shows the right ones. The page therefore says next to the picture to scan that on a network
-  shared with strangers the questions belong at the machine.
-- A code of six characters stands on the machine's screen. It is typed by hand and is never part of an address.
-  After five wrong tries there is a new one, and after three of those phones are off until a key is pressed at
-  the machine. One phone at a time; any key at the machine takes the questions back.
-- The phone's pages run as a process without rights, which gets finished pages and hands back what was typed. A
-  disk only counts when the machine's program offered it, and everything is checked again there.
+- Someone who can change the traffic of the home network can put himself in between, because nothing on the
+  phone can tell the two certificates apart. Comparing words or colours made from the certificate would not
+  help: the one in between shows the right ones. The page therefore says next to the picture to scan that on
+  a network shared with strangers the questions belong at the machine.
+- A code of six characters stands on the machine's screen. It is typed by hand and is never part of an
+  address. After five wrong tries there is a new one, and after three of those phones are off until F2 is
+  pressed at the machine. A code only counts while it stands on the screen. One phone at a time; any key at
+  the machine takes the questions back.
+- The last button carries the disk that stood beside it. If another one was chosen since, on a second page
+  of the same phone or at the machine, nothing is erased and the page comes again with the disk as it is
+  now.
+- The phone's pages run as a process without rights, which gets finished pages and hands back what was
+  typed. A disk only counts when the machine's program offered it, and everything is checked again there.
 - Only addresses of the home network are answered.
+
+**The boot loader** is given the chosen disk by name. Debian's own default is the machine's first disk,
+which on a machine that starts by BIOS can be one of a pool.
 
 Not part of it: skipping the restart, a second copy on another disk, and encryption that opens by itself.
 

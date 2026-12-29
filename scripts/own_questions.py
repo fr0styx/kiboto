@@ -22,6 +22,7 @@ HEADS = {
     "work": "Installing Kiboto",
     "done": "Kiboto is installed",
 }
+SETTLE_SECS = 1.5  # a key right after the page comes does not count
 
 
 class Line:
@@ -30,6 +31,7 @@ class Line:
         self.socket.connect(path)
         self.socket.settimeout(0.3)
         self.got = ""
+        self.asked = False  # about an image that somebody built
 
     def rows(self) -> list[str]:
         """The page as it stands: the program writes a whole one each time, from the top left."""
@@ -44,10 +46,25 @@ class Line:
         whole = [page for page in self.got.split("\x1b[H")[1:] if page.endswith("\x1b[J") or "\x1b[J" in page]
         return [re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", row) for row in whole[-1].split("\r\n")] if whole else []
 
+    def asked_first(self, rows: list[str]) -> bool:
+        """The check of the install stick ends at some moment, and an image that Kiboto did not publish is asked
+        about then, before the next page: that is answered here, once."""
+        if self.asked or HEADS["own"] not in " ".join(rows):
+            return False
+        self.asked = True
+        print(f"           {HEADS['own']}: Install anyway", flush=True)
+        time.sleep(SETTLE_SECS)
+        self.press("Install anyway")
+        time.sleep(SETTLE_SECS)
+        return True
+
     def wait(self, words: str, secs: float) -> list[str]:
         end = time.monotonic() + secs
         while True:
             rows = self.rows()
+            if words != HEADS["own"] and self.asked_first(rows):
+                end = time.monotonic() + secs
+                continue
             if words in " ".join(" ".join(rows).split()):
                 return rows
             if time.monotonic() > end:
@@ -65,7 +82,10 @@ class Line:
     def to(self, words: str) -> None:
         """Tab until the marked line has these words."""
         for _ in range(40):
-            marked = next((r for r in self.rows() if r.startswith("> ")), "")
+            rows = self.rows()
+            if self.asked_first(rows):
+                continue
+            marked = next((r for r in rows if r.startswith("> ")), "")
             if words in marked:
                 return
             self.type("\t")
@@ -128,7 +148,7 @@ def answer(line: Line, disk: str, password: str, passphrase: str = "", until: st
         raise SystemExit("FAILED: the last page names another disk")
     if until == "check":
         return
-    time.sleep(1.5)  # a key right after the page comes does not count
+    time.sleep(SETTLE_SECS)
     line.press("Erase this disk and install")
     page("work", 30)
     if until == "done":

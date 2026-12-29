@@ -65,15 +65,23 @@ class Phones:
         self.there = False  # whether a phone can reach the page at all
 
     def fresh(self) -> None:
-        """A new code. Whoever answered from a phone is out."""
+        """A new code, unless phones are turned off. Whoever answered from a phone is out."""
         self.token, self.tries, self.wrong = "", 0, False
         s = self.talk.s
-        s.phone, s.phone_off, s.code = False, False, new_code() if self.there else ""
+        s.phone, s.code = False, new_code() if self.there and not s.phone_off else ""
 
     def allow(self) -> None:
         """A key at the machine asks for a code: the count of wrong ones begins anew too."""
-        self.rounds = 0
+        self.rounds, self.talk.s.phone_off = 0, False
         self.fresh()
+
+    def screen(self) -> None:
+        """A code counts only while the machine's screen shows it: on the first page. Back there it is another."""
+        s = self.talk.s
+        if s.where != "language":
+            s.code = ""
+        elif self.there and not (s.code or s.phone or s.phone_off):
+            self.fresh()
 
     def _let_in(self, token: object) -> bool:
         return bool(self.token) and isinstance(token, str) and hmac.compare_digest(token.encode(), self.token.encode())
@@ -95,7 +103,7 @@ class Phones:
             return {"view": phone_side.word(lang, "off")}
         if s.phone:
             return {"view": phone_side.word(lang, "other")}
-        if s.where not in ("language", "disk", "name", "check"):
+        if s.where != "language" or not s.code:
             return {"view": phone_side.word(lang, "taken")}
         if "code" not in asked:
             return {"view": phone_side.ask_code(lang)}
@@ -104,7 +112,7 @@ class Phones:
     def _code(self, typed: object, lang: str) -> dict[str, Any]:
         s = self.talk.s
         said = "".join(ch for ch in typed.upper() if ch.isascii() and ch.isalnum()) if isinstance(typed, str) else ""
-        if s.code and hmac.compare_digest(said, s.code):
+        if hmac.compare_digest(said, s.code):
             self.token, s.code, s.phone, self.rounds = secrets.token_urlsafe(32), "", True, 0
             self.talk.go(s.where)
             return {"token": self.token, "again": True}
@@ -165,6 +173,8 @@ class Door:
             [sys.executable, "-I", "-c", code, *self.at, *map(str, self.ports)],
             pass_fds=[theirs.fileno()],
             stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,  # this program's own is the machine's screen
+            start_new_session=True,
         )
         theirs.close()
 
@@ -191,10 +201,10 @@ class Door:
                 line, self.rest = self.rest.split(b"\n", 1)
                 try:
                     asked = json.loads(line)
-                except ValueError:
+                except (ValueError, RecursionError):
                     asked = None
                 self.ours.sendall(json.dumps(self.phones.answer(asked)).encode() + b"\n")
-        except OSError:
+        except (OSError, ValueError):  # it is gone, or sent what no browser sends
             self.say("the phone's part ended and starts again")
             self.close()
 

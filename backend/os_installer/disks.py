@@ -3,7 +3,7 @@
 Erasing can't be taken back, so every doubt is a reason to refuse: a mark that is not known, two programs that
 do not agree, a disk without a serial number of its own. A disk is known by its serial number and never by its
 letter, which can lead to another disk at the next look. Everything here only reads, with one exception:
-`shut` switches the other disks to read-only in the kernel for as long as the machine is on.
+`shut` switches the other disks to read-only for as long as the machine is on.
 
 Three looks at a disk go before the first write: when it is shown, when the question about it is answered, and
 once more right before Debian's partitioner writes (`still`, called from its commit step). Between the first
@@ -19,12 +19,16 @@ import os
 import re
 import stat
 import subprocess
+import threading
+import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 LEAST = 16 * 10**9
-LOOK_SECS = 20.0
+LOOK_SECS = 20.0  # for one program that looks
+DISK_SECS = 60.0  # for everything about the disks, which are looked at side by side
+ENDS, PLACES = 16 << 20, 1000  # of a disk without a mark: what is read whole at its ends, and places between
 BLKROSET, BLKROGET, BLKGETSIZE64 = 0x125D, 0x125E, 0x80081272
 SYS, DEV = "/sys", "/dev"
 _WHOLE = re.compile(r"sd[a-z]+|vd[a-z]+|nvme\d+n\d+|mmcblk\d+|xvd[a-z]+")
@@ -49,6 +53,14 @@ POOL_KINDS = {
     "ca7d7ccb-63ed-4c53-861c-1742536059cc",  # LUKS
     "0xfd", "0x8e",
 }  # fmt: skip
+# a volume over several disks, as Windows makes them: also when its files can be read from this one
+SPREAD = {
+    "5808c8aa-7e8f-42e0-85d2-e1e90434cfb3",  # dynamic disk, what it knows of the others
+    "af9b60a0-1431-4f62-bc68-3311714a69ad",  # dynamic disk, data
+    "e75caf8f-f680-4cee-afa3-b001e56efc2d",  # Storage Spaces
+    "0x42",
+}
+EXTENDED = ("0x5", "0xf", "0x85")
 Run = Callable[[list[str]], tuple[int, str]]
 
 
@@ -72,7 +84,7 @@ class Disk:
     size: int = 0
     place: str = ""  # SATA 2, M.2
     spins: bool = False
-    has: str = "empty"  # empty, windows, files, parts
+    has: str = "empty"  # empty (nothing recognized), windows, files, parts (a table, nothing recognized)
     label: str = ""  # the name of what is on it
     why: str = ""  # why it can't be used: words.why_<...>; "" when it can
     sum: str = field(default="", repr=False)  # everything looked at, to see whether it changed
@@ -161,32 +173,53 @@ def _marks(dev: str, run: Run) -> list[dict[str, str]] | None:
     return found
 
 
-def _blank(dev: str, size: int) -> bool | None:
-    """Whether a disk without any mark is empty: its first and last MiB and 62 places between are all zeros."""
+def _blank(dev: str, size: int, known: list[tuple[int, int]] | None = None) -> bool | None:
+    """Whether there are only zeros where nothing is known to be: in the first and last 16 MiB and at about a
+    thousand places between. That is no proof that a disk is empty, and no page says so. `known`: from where to
+    where something was looked at already, or is the table's own."""
+    free, at = [], 0
+    for start, end in sorted(known or []):
+        if start > at:
+            free.append((at, start))
+        at = max(at, end)
+    free += [(at, size)] if at < size else []
+    step = max(4096, sum(end - start for start, end in free) // PLACES // 4096 * 4096)
     try:
         fd = os.open(dev, os.O_RDONLY | os.O_CLOEXEC)
     except OSError:
         return None
     try:
-        one = 1 << 20
-        if any(os.pread(fd, one, at) != bytes(one) for at in (0, max(0, size - one))):
-            return False
-        step = max(4096, size // 63 // 4096 * 4096)
-        return not any(any(os.pread(fd, 4096, at)) for at in range(step, size - 4096, step))
+        for start, end in free:
+            if not _zeros(fd, start, min(end, start + ENDS)) or not _zeros(fd, max(start, end - ENDS), end):
+                return False
+        between = (range(start + ENDS, end - ENDS, step) for start, end in free)
+        return all(_zeros(fd, place, place + 4096) for places in between for place in places)
     except OSError:
         return None
     finally:
         os.close(fd)
 
 
-def _parts(dev: str, run: Run) -> tuple[str, list[dict[str, Any]]] | None:
-    """(kind of table, its parts); None when it can't be read."""
+def _zeros(fd: int, start: int, end: int) -> bool:
+    """OSError when the disk ends before it should."""
+    while start < end:
+        got = os.pread(fd, min(1 << 20, end - start), start)
+        if not got:
+            raise OSError("less than it says")
+        if any(got):
+            return False
+        start += len(got)
+    return True
+
+
+def _parts(dev: str, run: Run) -> tuple[str, list[dict[str, Any]], int] | None:
+    """(kind of table, its parts, the size of a sector); None when it can't be read."""
     code, said = run(["sfdisk", "--json", dev])
     if code != 0:
         return None
     try:
         table = json.loads(said)["partitiontable"]
-        return str(table.get("label", "")), list(table.get("partitions", []))
+        return str(table.get("label", "")), list(table.get("partitions", [])), int(table.get("sectorsize", 512))
     except (ValueError, KeyError, TypeError):
         return None
 
@@ -206,12 +239,17 @@ def _on(disk: Disk, run: Run) -> list[Any]:
     others = [m for m in marks if m["type"] not in TABLES]
     kinds: list[tuple[str, dict[str, str]]] = [(m["type"], m) for m in others]
     windows = unread = False
+    known: list[tuple[int, int]] = []
     if tables:
         read = _parts(disk.dev, run)
         if read is None:
             disk.why = "unknown"
             return seen
         seen.append(read)
+        # the table's own: its first sector, and with GPT its entries behind it and once more at the end
+        sector = read[2]
+        own = 2 * sector + 128 * 128 if read[0] == "gpt" else sector
+        known = [(0, own), (disk.size - own, disk.size)] if read[0] == "gpt" else [(0, own)]
         for part in read[1]:
             of = str(part.get("type", "")).lower()
             of = of if "-" in of else f"0x{of}"
@@ -222,17 +260,18 @@ def _on(disk: Disk, run: Run) -> list[Any]:
             seen.append(inside)
             windows = windows or of == "e3c9e316-0b5c-4db8-817d-f92df00215ae"
             kinds += [(m["type"], m) for m in inside if m["type"] not in TABLES]
-            if of in POOL_KINDS and not inside:
+            start, size = int(part.get("start", 0)) * sector, int(part.get("size", 0)) * sector
+            if of in SPREAD or (of in POOL_KINDS and not inside):
                 disk.why = "pool"
             elif any(m["type"] in TABLES for m in inside) and not any(m["type"] in FILES for m in inside):
-                unread = unread or of not in ("0x5", "0xf", "0x85")  # a part that is a table of its own
+                unread = unread or of not in EXTENDED  # a part that is a table of its own
             elif not inside and of not in QUIET:
-                size = int(part.get("size", 0)) * 512
-                blank = _blank(str(part["node"]), size) if size > 1 << 20 else True
+                blank = _blank(str(part["node"]), size)
                 if blank is None:
                     disk.why = "silent"
                     return seen
                 unread = unread or not blank
+                known.append((start, start + size))
     pools = [m for kind, m in kinds if pool_mark(kind)]
     if pools or disk.why:
         disk.why, disk.label = "pool", next((m["label"] for m in pools if m["label"]), "")
@@ -243,10 +282,9 @@ def _on(disk: Disk, run: Run) -> list[Any]:
     elif kinds:
         disk.has = "windows" if windows or any(k == "BitLocker" for k, _m in kinds) else "files"
         disk.label = next((m["label"] for k, m in kinds if m["label"] and k != "swap"), "")
-    elif tables:
-        disk.has = "parts"
-    else:
-        blank = _blank(disk.dev, disk.size)
+    else:  # nothing recognized. A new table over an old pool leaves its data where it was
+        disk.has = "parts" if tables else "empty"
+        blank = _blank(disk.dev, disk.size, known)
         seen.append(blank)
         disk.why = "" if blank else "silent" if blank is None else "unknown"
     # what Kiboto's installation leaves: one of several parts holds a btrfs without a name, or is encrypted
@@ -257,12 +295,22 @@ def _on(disk: Disk, run: Run) -> list[Any]:
 
 
 def look(stick: str = "", run: Run = run) -> list[Disk]:
-    """Every whole disk of the machine, in the order of their places. `stick`: the disk installed from."""
-    names = sorted(os.listdir(f"{SYS}/block") if os.path.isdir(f"{SYS}/block") else [])
-    names = [n for n in names if _WHOLE.fullmatch(n) and _read(f"{SYS}/block/{n}/size") not in ("", "0")]
+    """Every whole disk of the machine, in the order of their places. `stick`: the disk installed from. A disk
+    that is not done in time does not answer; the others are not held up by it."""
+    names = [n for n in _names() if _read(f"{SYS}/block/{n}/size") not in ("", "0")]
     ids = _ids()
     serials = {n: _serial(n) for n in names}
-    out = []
+    made: dict[str, tuple[Disk, list[Any]]] = {}
+
+    def one(d: Disk, name: str) -> None:
+        try:
+            made[name] = d, _judged(d, name, stick, list(serials.values()), run)
+        except (OSError, ValueError, TypeError, LookupError):
+            d.why = "silent"  # something about it could not be read
+            made[name] = d, []
+
+    out: list[tuple[str, Disk]] = []
+    at_work = []
     for name in names:
         dev = f"{DEV}/{name}"
         d = Disk(dev, serial=serials[name], place=_place(name))
@@ -272,9 +320,29 @@ def look(stick: str = "", run: Run = run) -> list[Disk]:
         d.spins = _read(f"{SYS}/block/{name}/queue/rotational") == "1"
         own = ids.get(os.path.realpath(dev), [])
         d.id = own[0] if own else ""
-        seen = _judged(d, name, stick, list(serials.values()), run)
+        out.append((name, d))
+        at_work.append(threading.Thread(target=one, args=(replace(d), name), daemon=True))
+        at_work[-1].start()
+    end = time.monotonic() + DISK_SECS
+    for thread in at_work:
+        thread.join(max(0.0, end - time.monotonic()))
+    done = [made.get(name, (replace(d, why="silent"), [])) for name, d in out]
+    for d, seen in done:
         d.sum = sum_of(d, seen)
-        out.append(d)
+    return _in_order([d for d, _seen in done])
+
+
+def _names() -> list[str]:
+    found = os.listdir(f"{SYS}/block") if os.path.isdir(f"{SYS}/block") else []
+    return sorted(n for n in found if _WHOLE.fullmatch(n))
+
+
+def there() -> str:
+    """The names of the disks and what udev knows of them, to see that one came or went. Reads no disk."""
+    return json.dumps([_names(), _ids()], sort_keys=True)
+
+
+def _in_order(out: list[Disk]) -> list[Disk]:
     return sorted(out, key=lambda d: (d.place == "USB", _natural(d.place), _natural(d.dev)))
 
 
@@ -368,8 +436,9 @@ def others(chosen: Disk, among: list[Disk], stick: str = "") -> list[str]:
 
 
 def shut(devs: list[str]) -> None:
-    """These disks become read-only in the kernel until the machine restarts: nothing that runs in the
-    installer can write to one of them, nor to a part of it. OSError when one can't be switched."""
+    """These disks become read-only until the machine restarts: a program can't open one of them, or a part of
+    it, for writing. (The kernel's own RAID, LVM or a mounted file system would only be warned: nothing of that
+    is started on them here.) OSError when one can't be switched."""
     for dev in devs:
         _read_only(dev, True)
 

@@ -146,7 +146,8 @@ def test_after_the_last_page_a_phone_may_only_watch(bench):
     assert [b["name"] for b in machine["blocks"] if b["is"] == "gone"] == [
         "Maker One, 250 GB"
     ]  # whoever stands there sees which disk
-    bench.phones.answer({"token": token, "form": {"do": "check"}})
+    shown = bench.phones.answer({"token": token})["view"]["sum"]
+    bench.phones.answer({"token": token, "form": {"do": "check", "sum": shown}})
     assert bench.s.where == "work"
     assert bench.answers()["root"] == HASH
     assert bench.phones.answer({"token": token})["view"]["is"] == "work"
@@ -154,6 +155,126 @@ def test_after_the_last_page_a_phone_may_only_watch(bench):
     for do in ("check", "disk", "work", "back", "erase"):
         bench.phones.answer({"token": token, "form": {"do": do, "disk": windows().id}})
     assert repr(bench.s) == before
+
+
+def test_the_last_button_counts_only_for_the_disk_that_stood_beside_it(bench):
+    """Two pages of one phone: an old one must not erase what was chosen on the other."""
+    bench.s.phone = True
+    talk, name = bench.core.talk, {"do": "name", "name": "den", "password": PASSWORD, "password2": PASSWORD}
+    talk.go("disk")
+    talk.phone({"do": "disk", "disk": ssd().id})
+    talk.phone(name)
+    old = phone_side.view(bench.s)["sum"]
+    talk.phone({"do": "back"})
+    talk.phone({"do": "back"})
+    talk.phone({"do": "disk", "disk": windows().id})
+    talk.phone(name)
+    for said in ({"sum": old}, {"sum": ""}, {}):
+        assert talk.phone({"do": "check", **said}) == ("", False)
+        assert bench.s.where == "check"
+    assert talk.phone({"do": "check", "sum": phone_side.view(bench.s)["sum"]}) == ("erase", False)
+
+
+@pytest.mark.parametrize("where", ["disk", "name", "check"])
+def test_a_code_counts_only_while_the_machine_shows_it(bench, where):
+    code = bench.s.code
+    bench.core.talk.go(where)
+    assert "token" not in bench.phones.answer({"code": code})  # even before the program's next round
+    bench.core.tick()
+    assert bench.s.code == ""
+    assert bench.phones.answer({"code": code})["view"]["head"] == "The questions are being answered at the machine now."
+    bench.core.talk.go("language")
+    bench.core.tick()
+    assert len(bench.s.code) == phone.SIGNS
+    assert bench.s.code != code
+    assert not bench.s.phone
+
+
+def test_f2_goes_to_the_page_with_the_code_also_from_a_phone(bench):
+    token = let_in(bench)
+    bench.core.talk.go("check")
+    bench.press("f2")
+    assert (bench.s.where, bench.s.phone, len(bench.s.code)) == ("language", False, phone.SIGNS)
+    assert bench.phones.answer({"token": token})["view"]["is"] == "code"
+
+
+def test_phones_stay_off_until_a_key_is_pressed_at_the_machine(bench):
+    for _ in range(phone.TRIES * phone.ROUNDS):
+        bench.phones.answer({"code": wrong_code(bench.s.code)})
+    bench.phones.fresh()  # as with another address, or when the process began anew
+    bench.core.tick()
+    assert (bench.s.phone_off, bench.s.code) == (True, "")
+    bench.press("f2")
+    assert (bench.s.phone_off, len(bench.s.code)) == (False, phone.SIGNS)
+
+
+def test_the_process_without_rights_does_not_hold_the_machines_screen(bench, monkeypatch):
+    seen = {}
+
+    class Started:
+        def __init__(self, _cmd, **more):
+            seen.update(more)
+
+    monkeypatch.setattr(phone.subprocess, "Popen", Started)
+    door = phone.Door(bench.phones, print, lambda: ("", ""))
+    door.open()
+    door.ours.close()
+    assert seen["stdin"] == seen["stdout"] == phone.subprocess.DEVNULL
+    assert seen["start_new_session"] is True
+
+
+@pytest.mark.parametrize("said", [b'{"token": "\\ud800"}\n', b"[" * 60000 + b"\n"])
+def test_words_no_browser_sends_do_not_end_the_program(bench, said):
+    let_in(bench)
+    door = phone.Door(bench.phones, print, lambda: ("", ""))
+    door.ours, theirs = socket.socketpair()
+    door.ours.settimeout(1)
+    threading.Thread(target=theirs.sendall, args=(said,), daemon=True).start()
+    end = time.monotonic() + 5
+    while door.ours and time.monotonic() < end:
+        door.read()
+        if said.startswith(b"["):
+            theirs.settimeout(0.05)
+            try:
+                if theirs.recv(9):
+                    break  # it was answered like any other strange word
+            except TimeoutError:
+                pass
+    door.close()
+    theirs.close()
+    assert bench.s.where == "language"
+
+
+@pytest.mark.parametrize("where", ["stopped", "stuck", "refused", "disk"])
+def test_a_phone_that_can_go_no_further_is_sent_to_the_machine(bench, where):
+    bench.s.where, bench.s.stick = where, "11"
+    if where == "disk":
+        bench.s.disks = [pool(0)]
+    page = phone_pages.html(phone_side.view(bench.s))
+    assert "Go on at the machine" in page
+    assert "Its screen says what to do next." in page
+
+
+def test_the_page_while_it_installs_promises_nothing_it_cannot_keep(bench):
+    bench.s.where, bench.s.a.name = "work", "den"
+    page = phone_pages.html(phone_side.view(bench.s))
+    assert "You can close this page" in page
+    assert "den.local" in page
+
+
+def test_a_phone_in_chinese_leaves_the_machines_screen_readable(bench):
+    bench.s.a.language, bench.s.a.name, bench.s.phone = "zh", "den", True
+    for where in ("language", "disk", "name", "check"):
+        bench.s.where = where
+        for by_phone in (True, False):
+            bench.s.phone = by_phone
+            shown = pages.page(bench.s)
+            assert shown["lang"] == "en"
+            assert not re.search("[\u3000-\u9fff\uff00-\uffef]", json.dumps(shown, ensure_ascii=False)), where
+        assert phone_side.view(bench.s)["lang"] == "zh"
+    assert "Chinese · English (US)" in json.dumps(pages.page(bench.s), ensure_ascii=False)
+    bench.s.chinese = True
+    assert pages.page(bench.s)["lang"] == "zh"
 
 
 # --- the pages
@@ -291,6 +412,8 @@ def test_the_whole_way_over_the_network(wire, bench, capfd):
     assert "Maker Two, 500 GB" in last
     assert PASSWORD not in last
     wire.ask("POST", body={"do": "check"})
+    assert bench.s.where == "check"  # not without saying which disk
+    wire.ask("POST", body={"do": "check", "sum": re.search(r'name="sum" value="([^"]+)"', last)[1]})
     assert bench.answers()["disk"] == "/dev/sdb"
     assert "Installing Kiboto" in wire.ask().text
     out = capfd.readouterr()

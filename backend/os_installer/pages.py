@@ -5,7 +5,7 @@ back, next [words, kind], notes for the text form, and focus: which of its place
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from backend.machine_screen import qr
@@ -40,10 +40,16 @@ class State:
     why: str = ""  # why it stopped
     stick: str = ""  # how the check of the install stick ended: ok, 11 to 14 (installer.sh); "" while it runs
     erased: bool = False
+    screen: bool = False  # these are the machine's own pages, not a phone's
+
+    @property
+    def lang(self) -> str:
+        """What this page is written in. A phone can choose a language that the machine's screen can't draw."""
+        return "en" if self.a.language == "zh" and self.screen and not self.chinese else self.a.language
 
 
 def t(s: State, key: str, **more: object) -> str:
-    return words.say(key, s.a.language, **more)
+    return words.say(key, s.lang, **more)
 
 
 def spoken(s: State) -> list[tuple[str, str]]:
@@ -108,7 +114,7 @@ def _page(s: State, head: str, sub: str, cap: str, mood: str, blocks: list[Page]
     net = ["net", t(s, "net_cable")] if s.address else ["net", t(s, "net_none")]
     base = {"step": 0, "back": "", "next": None, "keys": t(s, "keys"), "light": "a", "pct": None}
     return {**base, "head": head, "sub": sub, "cap": cap, "mood": mood, "bays": bays(s), "net": net,
-            "blocks": blocks, "focus": s.focus, "lang": s.a.language, **more}  # fmt: skip
+            "blocks": blocks, "focus": s.focus, "lang": s.lang, **more}  # fmt: skip
 
 
 def language(s: State) -> Page:
@@ -150,7 +156,7 @@ def language(s: State) -> Page:
 
 
 def _row(s: State, g: list[Disk]) -> Page:
-    d, lang = g[0], s.a.language
+    d, lang = g[0], s.lang
     many = f"{len(g)} × " if len(g) > 1 else ""
     places = " · ".join(dict.fromkeys(x.place for x in g if x.place))
     under = where_is(d, lang) if len(g) == 1 else [[places, False]]
@@ -300,7 +306,7 @@ def name(s: State) -> Page:
 
 
 def _others(s: State, most: int) -> list[list[str]]:
-    one, lang = chosen(s), s.a.language
+    one, lang = chosen(s), s.lang
     rest = groups([d for d in s.disks or [] if d is not one and d.why != "stick"])
     out = [[(f"{len(g)} × " if len(g) > 1 else "") + disk_name(g[0], lang), on_it(g[0], lang)] for g in rest]
     if len(out) > most:
@@ -309,7 +315,7 @@ def _others(s: State, most: int) -> list[list[str]]:
 
 
 def gone(s: State, one: Disk) -> Page:
-    lang = s.a.language
+    lang = s.lang
     has = t(s, "nothing_on_it") if one.has == "empty" else t(s, "all_goes", has=on_it(one, lang))
     return {
         "head": t(s, "gone"),
@@ -320,10 +326,11 @@ def gone(s: State, one: Disk) -> Page:
 
 
 def check(s: State) -> Page:
-    one, lang = chosen(s), s.a.language
+    one, lang = chosen(s), s.lang
     if one is None:
         return disk(s)
-    language_is = f"{dict(words.LANGUAGES)[lang]} · {words.KEYBOARDS[s.a.keyboard]}"
+    spoken_is = dict(words.LANGUAGES)[lang] if lang == s.a.language else "Chinese"
+    language_is = f"{spoken_is} · {words.KEYBOARDS[s.a.keyboard]}"
     rows = [
         ["language", t(s, "row_lang"), language_is],
         ["disk", t(s, "row_crypt"), t(s, "crypt_on" if s.a.encrypt else "crypt_off")],
@@ -376,7 +383,7 @@ def done(s: State) -> Page:
 
 def stopped(s: State) -> Page:
     """Right before the first write the disk was not as it was shown."""
-    one, lang = chosen(s), s.a.language
+    one, lang = chosen(s), s.lang
     why = (
         t(s, f"stop_{s.why}")
         if s.why in ("gone", "other", "marks", "others", "again")
@@ -442,6 +449,7 @@ PAGES = {"language": language, "disk": disk, "name": name, "check": check, "work
 
 def page(s: State) -> Page:
     """What the machine's own screen shows."""
+    s = replace(s, screen=True)
     return phone_there(s) if s.phone and s.where in ORDER else PAGES[s.where](s)
 
 

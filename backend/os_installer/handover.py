@@ -11,7 +11,8 @@ written (it is written under another name and then given its own).
     accept    to the check of the stick: go on with an install image somebody built
     end       to the last step: restart or off
     said      from the program to itself, when it has to be started again: what was chosen, without a password
-    shut      the same: the disks it made read-only"""
+    shut      the same: the disks it made read-only
+    shut-later  the disks own.sh made read-only because they appeared after that"""
 
 from __future__ import annotations
 

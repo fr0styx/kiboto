@@ -26,7 +26,7 @@ input[type=radio]:checked{border-color:#33cdb8;background:radial-gradient(#33cdb
 .row{display:flex;gap:12px;align-items:center}.row+.row{border-top:1px solid #1f5650;margin-top:12px;padding-top:12px}
 .sw{appearance:none;-webkit-appearance:none;width:52px;height:30px;border-radius:15px;background:radial-gradient(circle at 15px,#dcebe8 11px,transparent 11.5px),#3b625d;margin:0;flex-shrink:0;cursor:pointer}
 .sw:checked{background:radial-gradient(circle at 37px,#04201c 11px,transparent 11.5px),#33cdb8}
-.more{display:none}form:has(.sw:checked) .more{display:block}
+.more{display:none}form:has(.sw:checked) .more{display:block}@supports not selector(:has(a)){.more{display:block}}
 label.f{display:block;font-size:16px;font-weight:700;margin-top:18px}
 .inp{display:block;width:100%;height:54px;border-radius:13px;border:2px solid #4c7f79;background:#0a2522;color:#e6efef;padding:0 16px;font:19px K,sans-serif;margin-top:7px}
 .inp:focus{border-color:#f6b44c;outline:none}.code{font:600 30px M,monospace;letter-spacing:.42em;text-align:center;text-transform:uppercase;height:64px;padding:0 0 0 .42em}
@@ -234,6 +234,8 @@ def html(v: dict[str, Any]) -> str:
         foot += f'<button class="btn {e(look)}" name="do" value="{e(v["do"])}">{e(words)}</button>'
     if v.get("back"):
         foot += f'<button class="btn" name="do" value="back" formnovalidate>{e(v["back"])}</button>'
+    if v.get("sum"):
+        foot += f'<input type="hidden" name="sum" value="{e(v["sum"])}">'
     # a page that asks nothing looks again by itself
     again = f'<meta http-equiv="refresh" content="{int(v["again"])};url=/">' if v.get("again") else ""
     return (

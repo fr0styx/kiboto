@@ -29,6 +29,7 @@ class Talk:
         self.shown = clock()
         self.after = ""  # the page that waits behind the question about an install image somebody built
         self.accepted = False
+        self.picked = False  # a person chose the disk
 
     # --- where it stands
     def go(self, where: str) -> None:
@@ -53,13 +54,21 @@ class Talk:
         return first if first in there else there[0] if there else ""
 
     def disks(self, found: list[pages.Disk]) -> None:
-        """What the look at the disks found. Only an empty SSD is chosen ahead, and only when it is the only one."""
+        """What a look at the disks found. Only an SSD on which nothing was recognized is chosen ahead, and only
+        when it is the only one. What a person chose stays, as long as the disk is exactly as it was shown."""
         s = self.s
+        first, before = s.disks is None, s.a.shown
+        if s.where not in ORDER and (s.where != "own" or self.after == "work"):
+            s.disks = found if first else s.disks  # to be shown: the choice is made
+            return
         s.disks = found
-        best = [d for d in found if d.best]
-        if pages.chosen(s) is None:
+        one, best = pages.chosen(s), [d for d in found if d.best]
+        if one is None or one.why or one.sum != s.a.shown or not self.picked:
+            self.picked = False
             s.a.disk, s.a.shown = (best[0].id, best[0].sum) if len(best) == 1 else ("", "")
-        if s.where == "disk":
+        if s.where in ("name", "check") and s.a.shown != before:
+            self.go("disk")  # the disk of these answers changed or went
+        elif s.where == "disk" and (first or s.focus not in pages.places(pages.page(s))):
             s.focus = self._first()
 
     def checked(self, how: str) -> None:
@@ -78,7 +87,7 @@ class Talk:
         """Back to the disks, which are read afresh; nothing was erased."""
         s = self.s
         s.a.disk = s.a.shown = s.why = ""
-        s.disks = None
+        s.disks, self.picked = None, False
         self.go("disk")
         return "look"
 
@@ -117,12 +126,14 @@ class Talk:
     def press(self, key: str) -> str:
         """key: a sign as typed, or tab, shift-tab, up, down, left, right, enter, esc, wipe (backspace), clear, f2, f3."""
         s = self.s
+        if key == "f2" and s.where in ORDER:  # to the page with the code, the only place where it counts
+            s.phone = False
+            self.go("language")
+            return "code"
         if s.phone and s.where in ORDER:
             s.phone = False
             self.go(s.where)
             return "mine"
-        if key == "f2":
-            return "code" if s.where in ORDER else ""
         if s.where == "work":
             return "details" if key in ("d", "D") else ""
         there = pages.places(pages.page(s))
@@ -179,7 +190,7 @@ class Talk:
             return "keyboard" if s.a.keyboard != before else ""
         if kind == "disk":
             one = next(d for d in s.disks or [] if d.id == which)
-            s.a.disk, s.a.shown = one.id, one.sum
+            s.a.disk, s.a.shown, self.picked = one.id, one.sum, True
             s.focus = "next" if not s.a.encrypt else "encrypt"
         elif kind == "change":
             self.go(which)
@@ -227,6 +238,8 @@ class Talk:
             return "", True
         before = s.a.keyboard
         how = phone_side.take(s, said)
+        if how == "next" and said["do"] == "disk":
+            self.picked = True
         if how == "back":
             self.back()
         elif how == "next":
