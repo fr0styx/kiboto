@@ -122,7 +122,8 @@ which can neither sign nor write. The release job puts the image together, signs
 against the list (`scripts/stick_signature.sh check`). It runs nothing out of the finished system, because
 this job can sign and publish. Only an image that passes is listed in `SHA256SUMS`; it is uploaded last,
 after the promotion was started. When any of this fails, the release goes out without that image, with a
-warning on the run, and the run stays green.
+warning on the run, and the run stays green. When only its upload fails, leave it at that: the promotion has
+started by then, and running the job again would set the release back to beta. The next release brings one.
 
 One step of it can stop the release job, and only when the job is run again: an image-based install image of
 the run before is taken off the release first, since its checksum is no longer the listed one. If it cannot

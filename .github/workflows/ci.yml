@@ -1261,6 +1261,9 @@ jobs:
           case "$d" in sha256:*) ;; *) echo "::error::bad digest file"; exit 1;; esac
           bundle=$PWD/kiboto-native-amd64.tar.zst
           sh scripts/os_image_root.sh "$bundle" "$(sha256sum "$bundle" | cut -d' ' -f1)" "${{ env.IMAGE }}@$d" "$PWD/finished-system" | tee -a "$GITHUB_STEP_SUMMARY"
+          # the upload follows a link, and would send what it leads to on to the job that signs
+          odd=$(find finished-system ! -type f ! -type d)
+          if [ -n "$odd" ]; then echo "::error::not a plain file: $odd"; exit 1; fi
       - name: Upload the finished system
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1962,6 +1965,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$GITHUB_REF_NAME" "kiboto-${GITHUB_REF_NAME}-install-fast.iso" --repo "$GITHUB_REPOSITORY" --clobber
+      # Not a reason to run the job again: that would set the release back to beta while it is being promoted
       - name: Is the image-based install image on the release?
         if: steps.fast_check.outcome == 'success' && steps.fast_upload.outcome != 'success'
-        run: echo "::warning title=Image-based install image not uploaded::$GITHUB_REF_NAME lists it in SHA256SUMS, but it could not be uploaded. Run this job again to build and attach it."
+        run: echo "::warning title=Image-based install image not uploaded::the release $GITHUB_REF_NAME is fine without it, and the next release brings one. Do not run this job again for it, the promotion has started."

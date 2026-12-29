@@ -41,6 +41,7 @@ is() { printf '%s' "$2" | tr '\n' ' ' | grep -Eqx "$1"; }
 root=${KIBOTO_OS_ROOT:-}
 for f in filesystem.squashfs filesystem.sums filesystem.packages filesystem.built filesystem.record live-installer.udeb; do
   [ -s "$root/$f" ] || die "KIBOTO_OS_ROOT ($root) has no $f: make it with scripts/os_image_root.sh"
+  if [ -L "$root/$f" ] || [ ! -f "$root/$f" ]; then die "$root/$f is not a plain file"; fi
 done
 release=${KIBOTO_OS_RELEASE:-own}
 if [ "$release" != own ]; then

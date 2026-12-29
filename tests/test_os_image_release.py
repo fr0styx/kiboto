@@ -57,6 +57,29 @@ def test_the_system_is_built_where_nothing_can_be_signed():
     assert upload["name"] == "finished-system"
 
 
+@pytest.mark.parametrize("odd", ["", "link", "pipe", "folder"])
+def test_nothing_but_plain_files_goes_on_to_the_job_that_signs(tmp_path, odd):
+    steps = _jobs()["finished-system"]["steps"]
+    names = [s["name"] for s in steps]
+    assert names.index("Build the finished system") < names.index("Upload the finished system")
+    makes = {
+        "": "",
+        "link": 'ln -s "$HOME" "$5/filesystem.record"',
+        "pipe": 'mkfifo "$5/pipe"',
+        "folder": 'mv "$5" real; ln -s real "$5"',
+    }[odd]
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name, does in (("sh", f'mkdir -p "$5"; echo x > "$5/filesystem.built"\n{makes}'), ("sha256sum", "echo 0")):
+        (tools / name).write_text(f"#!/bin/bash\n{does}\n")
+        (tools / name).chmod(0o755)
+    (tmp_path / "digest.txt").write_text("sha256:0")
+    env = os.environ | {"PATH": f"{tools}:{os.environ['PATH']}", "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")}
+    run = steps[names.index("Build the finished system")]["run"].replace("${{ env.IMAGE }}", "image")
+    done = subprocess.run(["bash", "-e", "-c", run], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert done.returncode == (1 if odd else 0) and ("not a plain file" in done.stdout) == bool(odd), done.stderr
+
+
 def test_a_failed_extra_leaves_the_release_run_green():
     job = _jobs()["finished-system"]
     assert job["continue-on-error"] is True
@@ -239,6 +262,10 @@ def test_a_failed_upload_is_said_and_fails_nothing(tmp_path):
     outcomes, _ = _run(tmp_path, "fast_upload")
     assert outcomes["fast_upload"] == "failure"
     assert outcomes["Is the image-based install image on the release?"] == "success"
+    # by then the promotion has started: a second run would set the release back to beta
+    steps = _jobs()["create-release"]["steps"]
+    said = next(s["run"] for s in steps if s["name"] == "Is the image-based install image on the release?")
+    assert "is fine without it" in said and "Run this job again" not in said and "Do not run this job again" in said
 
 
 # --- run again -----------------------------------------------------------------------------------------
