@@ -458,11 +458,32 @@ def test_the_build_fails_closed_and_records_what_went_in():
 def test_network_firmware_is_in_with_its_licences_and_three_packages_are_not():
     text = (ROOT / "packaging/image/os-image/firmware").read_text(encoding="utf-8")
     listed = " ".join(line.split("#")[0] for line in text.splitlines()).split()
-    assert {"firmware-realtek", "firmware-iwlwifi", "firmware-bnx2x"} <= set(listed)
+    expected = {
+        "atmel-firmware",
+        "firmware-atheros",
+        "firmware-bnx2",
+        "firmware-bnx2x",
+        "firmware-brcm80211",
+        "firmware-cavium",
+        "firmware-intel-misc",
+        "firmware-iwlwifi",
+        "firmware-libertas",
+        "firmware-mediatek",
+        "firmware-misc-nonfree",
+        "firmware-myricom",
+        "firmware-netxen",
+        "firmware-qlogic",
+        "firmware-realtek",
+        "firmware-ti-connectivity",
+    }
+    assert set(listed) == expected
     for left_out in ("firmware-ipw2x00", "firmware-zd1211", "firmware-netronome"):
         assert left_out not in listed and left_out in text
     sh = (ROOT / "scripts" / "os_image_root.sh").read_text(encoding="utf-8")
     assert "without its licence" in sh
+    check = (ROOT / "scripts" / "iso_install_check.sh").read_text(encoding="utf-8")
+    assert "every network firmware package and its copyright file are installed" in check
+    assert "packaging/image/os-image/firmware" in check
 
 
 def test_nothing_of_one_machine_may_be_in_the_system():

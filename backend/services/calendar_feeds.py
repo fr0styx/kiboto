@@ -240,3 +240,28 @@ def next_refresh(now: float) -> tuple[int, float | None]:
     if not feeds:
         return 0, None
     return len(feeds), max(min(_last(f) + EVERY_SECS for f in feeds), now)
+
+
+def update_meta(
+    store: dict[str, Any],
+    feed: dict[str, Any],
+    *,
+    name: str | None = None,
+    color: str | None = None,
+    enabled: bool | None = None,
+) -> dict[str, Any]:
+    """Updates a feed's display name, colour, or enabled flag in place and refreshes cached events."""
+    feed_id = str(feed.get("id") or "")
+    if name is not None:
+        feed["name"] = name
+        for ev in store.get("feed_events", []):
+            if ev.get("feed_id") == feed_id:
+                ev["feed_name"] = name
+    if color is not None:
+        feed["color"] = color
+        for ev in store.get("feed_events", []):
+            if ev.get("feed_id") == feed_id:
+                ev["feed_color"] = color
+    if enabled is not None:
+        feed["enabled"] = bool(enabled)
+    return feed

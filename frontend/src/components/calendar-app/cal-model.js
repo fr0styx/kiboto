@@ -10,6 +10,18 @@ import { currentLocale } from '../../format.js';
 export const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** The calendars' colours: the theme's own tokens (calendar-app-lazy.css .calc-<name>). */
 export const COLOURS = ['teal', 'slate', 'amber', 'violet', 'green', 'coral', 'blue'];
+export const LAYER_IDS = /** @type {const} */ ({
+  BIRTHDAYS: 'layer:birthdays',
+  PAPERS: 'layer:papers',
+  TASKS: 'layer:tasks',
+  HOLIDAYS: 'holidays',
+});
+export const LAYER_DEFAULT_COLOURS = /** @type {Record<string, string>} */ ({
+  'layer:birthdays': 'coral',
+  'layer:papers': 'violet',
+  'layer:tasks': 'blue',
+  holidays: 'slate',
+});
 /** Reminder choices in minutes before the start, as the server accepts them. */
 export const REMIND_CHOICES = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080];
 export const WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
@@ -310,10 +322,21 @@ export function faceClass(id) {
   return colourClass(['teal', 'amber', 'violet', 'green', 'blue', 'coral'][h % 6]);
 }
 
-/** A calendar's name to show: My calendar and Family are kept nameless and named in the person's language. */
+/** Resolves a layer's colour, preferring the user's saved `prefs.layer_colours` override. */
+export function layerColour(state, id, fallback = 'slate') {
+  const custom = state?.data?.prefs?.layer_colours?.[id];
+  if (COLOURS.includes(custom)) return custom;
+  return COLOURS.includes(fallback) ? fallback : 'slate';
+}
+
+/** A calendar or built-in layer's name to show in the person's language. */
 export function calName(cal) {
   if (!cal) return '';
   if (cal.main) return t('calx.my_calendar', 'My calendar');
   if (cal.family) return t('calx.family', 'Family');
+  if (cal.kind === 'holidays' || cal.id === LAYER_IDS.HOLIDAYS) return t('calx.holidays', 'Public holidays');
+  if (cal.id === LAYER_IDS.BIRTHDAYS) return t('calx.layer_birthdays', 'Birthdays');
+  if (cal.id === LAYER_IDS.PAPERS) return t('calx.layer_papers', 'Paper expiries');
+  if (cal.id === LAYER_IDS.TASKS) return t('calx.layer_tasks', 'Due tasks');
   return cal.name || '';
 }

@@ -151,6 +151,32 @@ The first says each file you have is the one the release made; the second that `
 made by this repository's release workflow for a version tag, which waits for the maintainer's
 approval.
 
+### Who checks what
+
+- **The download (`SHA256SUMS` and `SHA256SUMS.sigstore.json`):** Checked by you before you write
+  the USB stick. This is what proves the image came from this project's signed release workflow
+  and was not altered.
+- **The normal install image (`kiboto-<version>-install.iso`):** Debian's official netinst base is
+  checked against Debian's CD signing key when Kiboto builds the image. Every Debian package added
+  during setup is checked on your machine against Debian's signed package lists, and Kiboto's own
+  files are checked against the release checksum.
+- **The image-based install image (`kiboto-<version>-install-fast.iso`, carried beside the normal
+  image on releases and not yet the default):** Kiboto's build checks every Debian package in the
+  finished system (`live/filesystem.squashfs`, including network card firmware from Debian's
+  `non-free-firmware`) against Debian's signed package lists and records every package and
+  checksum in `kiboto/system.record`. Before changing a disk, your machine checks Kiboto's
+  Sigstore signature on `kiboto/stick.sums` (`kiboto/stick.sums.sigstore.json`) for that release
+  version and verifies every file in `kiboto/` and `live/`; after copying, it checks every file on
+  the disk against `live/filesystem.sums`. Packages that vary per machine (boot loader, encryption
+  and processor microcode) are still checked on your machine against Debian's signed lists.
+- **What the stick check does and does not stop:** Checking the stick during setup catches a
+  damaged or half-written USB stick, accidental changes, or an unofficial build. It does **not**
+  protect against someone who changes the stick on purpose, because the installer scripts on the
+  stick run before the check; checking `SHA256SUMS` before writing the stick is what protects
+  against tampering.
+- **Updates after the install:** Checked on your machine against Debian's and Kiboto's signatures,
+  the same on both install images.
+
 ## Install on a Debian you set up yourself
 
 You need a fresh, minimal Debian 13 on the machine's own system disk: in the Debian installer,

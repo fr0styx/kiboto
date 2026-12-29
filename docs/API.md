@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1866 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1867 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -263,6 +263,7 @@ request and response schemas.
 | `GET` | `/api/v1/calendar/feeds` | signed in | Lists the caller's external calendar feeds and their sync status |
 | `POST` | `/api/v1/calendar/feeds` | any of `system:config`, `shares:user_write` | Adds a new calendar provider feed (e.g |
 | `DELETE` | `/api/v1/calendar/feeds/{feed_id}` | any of `system:config`, `shares:user_write` | Removes one of the caller's calendar feeds and cleans up its cached events |
+| `PATCH` | `/api/v1/calendar/feeds/{feed_id}` | any of `system:config`, `shares:user_write` | Renames, recolours, or toggles one of the caller's subscribed calendar feeds in place |
 | `GET` | `/api/v1/calendar/files/{file_id}` | any of `shares:read`, `storage:read`, `system:view` | Opens a file attached to an event the person sees: their own rights to it are checked now, on the server (403 calendar_file_no_access: th… |
 | `GET` | `/api/v1/calendar/friends` | signed in | Whether Friends' Kiboto is on, the friends' boxes, the calendars the person may share and how they are shared; for administrators also th… |
 | `PATCH` | `/api/v1/calendar/friends/incoming/{cal_id}` | `system:config` | Who here sees a friend's calendar (some people or everyone at home; kids look only, guests never), whether they may change it (the lower… |

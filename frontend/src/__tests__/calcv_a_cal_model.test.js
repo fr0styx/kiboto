@@ -1,7 +1,17 @@
 /** Calendar's sums (calcv-a): weeks and months, the days a view asks for, where events sit in a day, repeats and reminders in words. */
 import { describe, it, expect } from 'vitest';
 import * as M from '../components/calendar-app/cal-model.js';
-import { calSub, changeable, entriesOf, feedColour, weekLine } from '../components/calendar-app/cal-views.js';
+import {
+  calSub,
+  calendarsOf,
+  canDeleteLayer,
+  canRecolourLayer,
+  canRenameLayer,
+  changeable,
+  entriesOf,
+  feedColour,
+  weekLine,
+} from '../components/calendar-app/cal-views.js';
 
 Object.defineProperty(navigator, 'language', { value: 'en-GB', configurable: true });
 
@@ -178,5 +188,83 @@ describe('what the views draw from', () => {
     expect(changeable(state).map((c) => c.id)).toEqual(['a', 's']);
     state.hidden = new Set(['holidays']);
     expect(entriesOf(state).some((e) => e.kind === 'holiday')).toBe(false);
+  });
+
+  it('registers built-in overlay layers, respects layer_colours, and hides overlays cleanly', () => {
+    const state = {
+      data: {
+        calendars: [
+          { id: 'a', kind: 'personal', main: true, colour: 'teal', can_change: true },
+          { id: 'w', kind: 'personal', name: 'Work', colour: 'blue', can_change: true },
+        ],
+        events: [],
+        tasks: [
+          { id: 't1', calendar: 'a', title: 'Pay tax', due: '2026-12-10', done: false },
+          { id: 't2', calendar: 'a', title: 'Done one', due: '2026-12-10', done: true },
+          { id: 't3', calendar: 'w', title: 'Hidden cal task', due: '2026-12-10', done: false },
+        ],
+        layers: {
+          birthdays: [
+            {
+              id: 'b1',
+              contact_id: 'c1',
+              book: 'contacts',
+              card_name: 'a.vcf',
+              name: 'Ada',
+              date: '2026-12-10',
+              age: 30,
+            },
+            {
+              id: 'b2',
+              contact_id: 'c2',
+              book: 'household',
+              card_name: 'b.vcf',
+              name: 'Bob',
+              date: '2026-12-11',
+              age: null,
+            },
+          ],
+          papers: [{ id: 'p1', paper_id: 'pp1', title: 'Passport', sender: 'Gov', category: 'ID', date: '2026-12-12' }],
+        },
+        prefs: { layer_colours: { 'layer:birthdays': 'amber', holidays: 'coral' } },
+        me: { id: 'u1', kind: 'adult' },
+      },
+      feedList: [{ id: 'f1', name: 'School', color: 'green' }],
+      feeds: [],
+      holidays: { '2026-12-25': [{ name: 'Christmas' }] },
+      hidden: new Set(['w']),
+    };
+    const cals = calendarsOf(state);
+    expect(cals.get(M.LAYER_IDS.BIRTHDAYS)?.colour).toBe('amber');
+    expect(cals.get(M.LAYER_IDS.PAPERS)?.colour).toBe('violet');
+    expect(cals.get(M.LAYER_IDS.TASKS)?.colour).toBe('blue');
+    expect(cals.get(M.LAYER_IDS.HOLIDAYS)?.colour).toBe('coral');
+    expect(M.calName(cals.get(M.LAYER_IDS.BIRTHDAYS))).toBe('Birthdays');
+    expect(M.calName(cals.get(M.LAYER_IDS.PAPERS))).toBe('Paper expiries');
+    expect(M.calName(cals.get(M.LAYER_IDS.TASKS))).toBe('Due tasks');
+    expect(calSub(cals.get(M.LAYER_IDS.BIRTHDAYS), state)).toBe('From Contacts');
+    expect(calSub(cals.get(M.LAYER_IDS.PAPERS), state)).toBe('From Papers');
+    expect(calSub(cals.get(M.LAYER_IDS.TASKS), state)).toBe('Task due dates');
+    expect(M.layerColour(state, 'layer:birthdays', 'coral')).toBe('amber');
+    expect(M.layerColour(state, 'missing', 'nope')).toBe('slate');
+
+    expect(canRecolourLayer(cals.get(M.LAYER_IDS.BIRTHDAYS))).toBe(true);
+    expect(canRenameLayer(cals.get('w'))).toBe(true);
+    expect(canRenameLayer(cals.get('a'))).toBe(false);
+    expect(canRenameLayer(cals.get('feed:f1'))).toBe(true);
+    expect(canDeleteLayer(cals.get('w'))).toBe(true);
+    expect(canDeleteLayer(cals.get('a'))).toBe(false);
+
+    const entries = entriesOf(state).map((e) => `${e.kind}:${e.title}:${e.colour}`);
+    expect(entries).toEqual([
+      'holiday:Christmas:coral',
+      'birthday:Ada (30):amber',
+      'birthday:Bob:amber',
+      'paper:Passport:violet',
+      'task:Pay tax:blue',
+    ]);
+
+    state.hidden = new Set(['w', M.LAYER_IDS.BIRTHDAYS, M.LAYER_IDS.PAPERS, M.LAYER_IDS.TASKS]);
+    expect(entriesOf(state).map((e) => e.kind)).toEqual(['holiday']);
   });
 });
