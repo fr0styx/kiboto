@@ -231,11 +231,12 @@ def pool_mark(kind: str) -> bool:
     return kind in ("btrfs", "bcache", "bcachefs", "ceph_bluestore", "stratis", "drbd") or kind.endswith("_member")
 
 
-def _windows(parts: set[str], marks: set[str]) -> bool:
+def _windows(parts: set[str], marks: set[str], active: set[str]) -> bool:
     """Whether a Windows is on these partitions. Its reserved partition and BitLocker are also on disks that
-    only hold somebody's files, so they say it only beside a partition to start from. The same rule as the
-    second system disk's page has."""
-    return bool(parts & RESCUE) or (ESP in parts and (RESERVED in parts or "BitLocker" in marks))
+    only hold somebody's files, so they say it only beside a partition to start from. An old one, started by
+    BIOS, is an active partition with NTFS ("active": the marks in such ones). The same rule as the second
+    system disk's page has."""
+    return bool(parts & RESCUE) or "ntfs" in active or (ESP in parts and (RESERVED in parts or "BitLocker" in marks))
 
 
 def _on(disk: Disk, run: Run) -> list[Any]:
@@ -248,7 +249,7 @@ def _on(disk: Disk, run: Run) -> list[Any]:
     tables = [m for m in marks if m["type"] in TABLES]
     others = [m for m in marks if m["type"] not in TABLES]
     kinds: list[tuple[str, dict[str, str]]] = [(m["type"], m) for m in others]
-    unread, of_parts = False, set()
+    unread, of_parts, active = False, set(), set()
     known: list[tuple[int, int]] = []
     if tables:
         read = _parts(disk.dev, run)
@@ -269,6 +270,8 @@ def _on(disk: Disk, run: Run) -> list[Any]:
                 return seen
             seen.append(inside)
             of_parts.add(of)
+            if part.get("bootable"):
+                active |= {m["type"] for m in inside}
             kinds += [(m["type"], m) for m in inside if m["type"] not in TABLES]
             start, size = int(part.get("start", 0)) * sector, int(part.get("size", 0)) * sector
             if of in SPREAD or (of in POOL_KINDS and not inside):
@@ -283,7 +286,7 @@ def _on(disk: Disk, run: Run) -> list[Any]:
                 unread = unread or not blank
                 known.append((start, start + size))
     pools = [m for kind, m in kinds if pool_mark(kind)]
-    windows = _windows(of_parts, {kind for kind, _m in kinds})
+    windows = _windows(of_parts, {kind for kind, _m in kinds}, active)
     if pools or disk.why:
         disk.why, disk.label = "pool", next((m["label"] for m in pools if m["label"]), "")
     elif any(kind == "crypto_LUKS" for kind, _m in kinds):

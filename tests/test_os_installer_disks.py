@@ -73,12 +73,12 @@ class Machine:
             return (0, f"TYPE={own[0][0]}\nLABEL={own[0][1]}\n") if own else (2, "")
         return 0, json.dumps({"partitiontable": {"label": "gpt", "partitions": self.tables.get(dev, [])}})
 
-    def part(self, dev, n, kind="0FC63DAF-8483-4772-8E79-3D69D8477DE4", marks=(), size=8192, start=40):
+    def part(self, dev, n, kind="0FC63DAF-8483-4772-8E79-3D69D8477DE4", marks=(), size=8192, start=40, **more):
         node = f"{dev}{n}"
         with open(node, "wb") as f:
             f.truncate(size * 512)
         self.marks[dev] = [("gpt", "")]
-        self.tables.setdefault(dev, []).append({"node": node, "start": start, "size": size, "type": kind})
+        self.tables.setdefault(dev, []).append({"node": node, "start": start, "size": size, "type": kind, **more})
         self.marks[node] = list(marks)
         return node
 
@@ -144,6 +144,9 @@ def test_a_spinning_or_used_disk_is_never_the_best_choice(machine):
         ("windows", "Data", [("vfat", ESP, ""), ("", RESERVED, ""), ("ntfs", DATA, "Data")]),
         ("windows", "", [("vfat", ESP, ""), ("BitLocker", DATA, "")]),
         ("windows", "", [("ntfs", "7", ""), ("ntfs", "27", "")]),
+        ("windows", "Old PC", [("ntfs", "7", "Old PC", True)]),
+        ("files", "Films", [("exfat", "7", "Films", True)]),
+        ("files", "STICK", [("vfat", "c", "STICK", True)]),
         ("windows", "", [("ntfs", RESCUE, "")]),
         ("windows", "", [("", RESCUE, "")]),
         ("files", "root", [("vfat", ESP, ""), ("ext4", LINUX, "root")]),
@@ -154,8 +157,8 @@ def test_a_spinning_or_used_disk_is_never_the_best_choice(machine):
 def test_photos_are_never_called_windows_and_always_count_as_something(machine, has, name, parts):
     """The same table as the second system disk's page (test_sysdisk1_pick.py), so both say the same."""
     dev = machine.disk("sda")
-    for n, (fs, kind, label) in enumerate(parts, 1):
-        machine.part(dev, n, marks=[(fs, label)] if fs else [], kind=kind)
+    for n, (fs, kind, label, *active) in enumerate(parts, 1):
+        machine.part(dev, n, marks=[(fs, label)] if fs else [], kind=kind, **({"bootable": True} if active else {}))
     d = machine.look()["sda"]
     assert (d.why, d.has, d.label, d.best) == ("", has, name, has == "empty")
 
