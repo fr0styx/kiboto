@@ -11,7 +11,7 @@ import { isAdministrator } from '../../admin-only.js';
 import { fold, tier } from '../search-match.js';
 import { PAGES, TABS, words } from '../spotlight-pages.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { APP_SETTINGS, DRAWN, SYNONYMS } from './settings-extra.js';
+import { APP_SETTINGS, DRAWN, OS_ONLY, SYNONYMS } from './settings-extra.js';
 import { appSetEntries, mayFindSet, openAppSet } from './app-settings-list.js';
 
 const ADMIN = 1;
@@ -45,7 +45,7 @@ const localWords = (key, english) => [...new Set([...words(t(key, english)), ...
 
 /** Every entry of the index, in the current language. */
 export function settingsEntries() {
-  const drawn = DRAWN.filter(([id]) => mounts[id]).map(([id, key, en, dk, den]) => [
+  const drawn = DRAWN.filter(([id]) => mounts[id]).map(([id, key, en, dk, den, own = 0]) => [
     's',
     key,
     en,
@@ -53,7 +53,7 @@ export function settingsEntries() {
     den,
     mounts[id][0],
     `#${id}`,
-    mounts[id][1],
+    mounts[id][1] | Number(own),
   ]);
   const pageWords = Object.fromEntries(PAGES.map((p) => [p[1], [p[3], p[4]]]));
   const tabWords = Object.fromEntries(TABS.map((p) => [p[1], [p[4], p[5]]]));
@@ -145,14 +145,15 @@ function liveTab(pane, doc) {
 }
 
 /**
- * Whether this person may find an entry: their rights (the page's place, administrators' cards), and
- * a tab this machine does not show.
+ * Whether this person may find an entry: their rights (the page's place, administrators' cards), a
+ * tab this machine does not show, and a setting only Kiboto OS has (time-zone-prefs.js notes the edition).
  * @param {SettingsEntry} item
  */
 export function mayFind(item, user = currentUser(), doc = document) {
   if (item.set) return mayFindSet(item, user);
   if (item.route && !canOpen(item.route, user)) return false;
   if (item.flags & ADMIN && !isAdministrator(user)) return false;
+  if (item.flags & OS_ONLY && doc.documentElement.dataset.edition !== 'os') return false;
   if (item.flags & HIDDEN_TAB) {
     const tab = /** @type {HTMLElement | null} */ (liveTab(item.pane, doc));
     if (tab && tab.hidden && !tab.hasAttribute('data-in-app')) return false; // in the Front screen app (frontcv-a)

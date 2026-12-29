@@ -182,7 +182,7 @@ def _items() -> tuple[list[dict[str, Any]], bool]:
 def state(now: float | None = None) -> dict[str, Any]:
     """Everything the picture needs from Kiboto."""
     from backend import first_run, machine_key
-    from backend.services import backup_verdict, pool_alerts, pool_numbers
+    from backend.services import backup_verdict, pool_alerts, pool_numbers, short_address
     from backend.tls_names import scheme
 
     now = time.time() if now is None else now
@@ -218,6 +218,7 @@ def state(now: float | None = None) -> dict[str, Any]:
         "boxes": boxes(code, copy, float(_or(0, machine_key.recovery_changed_at) or 0)),
         "address": _or("", _address),
         "port": int(getattr(config.SETTINGS, "port", 8082) or 8082),
+        "short": _or(False, short_address.works),  # the address opens Kiboto without the number
         "scheme": scheme(),
         "stay_lit": bool(code),  # the code stays readable until it is used
         "note": "The restart did not start. Open Kiboto to see more." if failed else "",

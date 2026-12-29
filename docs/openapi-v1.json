@@ -80037,6 +80037,19 @@
     "title": "SheetTabPayload",
     "type": "object"
    },
+   "ShortAddressUpdate": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "ShortAddressUpdate",
+    "type": "object"
+   },
    "SlidesControl": {
     "properties": {
      "action": {
@@ -138989,7 +139002,7 @@
   },
   "/api/v1/network/nas-name": {
    "get": {
-    "description": "Whether the NAS answers to <name>.local, the name, the older names that still answer and the\nweb address.",
+    "description": "Whether the NAS answers to <name>.local, the name, the older names that still answer and the\nweb address. `short`, on Kiboto OS: whether that name opens Kiboto without a number behind it, and\nthe apps that use the short address instead.",
     "operationId": "get_nas_name_api_v1_network_nas_name_get",
     "responses": {
      "200": {
@@ -139705,6 +139718,52 @@
     "summary": "Post Remote Access Publish",
     "tags": [
      "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/short-address": {
+   "put": {
+    "description": "Kiboto OS: this machine's name opens Kiboto without a number behind it, on or off, from the home\nnetwork and the tailnet only. An app that uses port 80 or 443 keeps it, and the address with the\nnumber always works. The answer is the one of GET /network/nas-name.",
+    "operationId": "put_short_address_api_v1_network_short_address_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ShortAddressUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Short Address Api V1 Network Short Address Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Short Address",
+    "tags": [
+     "Network"
     ],
     "x-required-scopes": [
      "system:config"

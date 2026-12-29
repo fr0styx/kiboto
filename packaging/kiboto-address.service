@@ -1,0 +1,61 @@
+# Kiboto's page at this machine's name alone, without the number behind it: one rule in the machine's
+# own firewall hands new connections to ports 80 and 443 over to Kiboto's web port. No program listens
+# there and none stays: the rule is loaded and this ends. The visitor's own address is not touched, so
+# Kiboto's sign-in limits and its rules for the home network judge the same address as on its own port.
+# - only from the home networks and the tailnet, never from the internet;
+# - only to this machine's own addresses, and not from containers or light machines;
+# - a program or app that listens on 80 or 443 always gets its visitors ("socket"), and a port Docker
+#   or Kiboto's sign-in gate forwards never comes here (both work earlier than priority -95).
+# On for a first install of Kiboto OS, never switched on by an update (it is not among
+# native_update.UNITS); the switch is in Settings, Home network.
+# It comes and goes with kiboto.service, and only a version that sends these visitors on to the address
+# with the number gets them (web_front.py). An older one, after going back a version, would run its page
+# at an address an app may take later (docs/adr/0025-page-key.md): the rule then stays away.
+[Unit]
+Description=Kiboto: the short address (this machine's name without a number after it)
+Documentation=https://github.com/fr0styx/kiboto/blob/main/docs/NETWORK.md
+After=nftables.service
+PartOf=kiboto.service
+ConditionPathExists=/opt/kiboto/current/backend/services/short_address.py
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PORT=8082
+EnvironmentFile=-/etc/kiboto/kiboto.env
+DynamicUser=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+RestrictNamespaces=yes
+SystemCallFilter=@system-service
+StandardInput=data
+StandardInputText=table ip kiboto_address
+StandardInputText=delete table ip kiboto_address
+StandardInputText=table ip kiboto_address {
+StandardInputText=  chain prerouting {
+StandardInputText=    type nat hook prerouting priority -95; policy accept;
+StandardInputText=    tcp dport != { 80, 443 } return
+StandardInputText=    fib daddr type != local return
+StandardInputText=    iifname { "docker0", "br-*", "lxcbr0" } return
+StandardInputText=    ip saddr != { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 } return
+StandardInputText=    socket wildcard { 0, 1 } return
+StandardInputText=    meta l4proto tcp redirect to :$web
+StandardInputText=  }
+StandardInputText=}
+# a plain number and nothing else: nft also takes 0, "8082-8090" and names ("ssh") as a port to go to
+ExecStartPre=/bin/sh -c 'case $$PORT in ""|0*|*[!0-9]*) echo "PORT in kiboto.env is no port number: no short address" >&2; exit 1 ;; esac'
+ExecStart=/usr/sbin/nft -D web=${PORT} -f -
+ExecStop=-/usr/sbin/nft delete table ip kiboto_address
+TimeoutStartSec=30
+
+[Install]
+WantedBy=kiboto.service

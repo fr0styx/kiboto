@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1835 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1836 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1035,6 +1035,7 @@ request and response schemas.
 | `GET` | `/api/v1/network/public-links` | `system:view` | Whether share links work from the internet, their address, and a Tailscale approval to open |
 | `PUT` | `/api/v1/network/public-links` | `system:config` | Turns public share links on (confirmed first: 428 until then) or off |
 | `POST` | `/api/v1/network/public-links/close-port` | `system:config` | Takes the share links' port off the internet with everything it carries there, or a port that publishes Kiboto's own page |
+| `PUT` | `/api/v1/network/short-address` | `system:config` | Kiboto OS: this machine's name opens Kiboto without a number behind it, on or off, from the home network and the tailnet only |
 
 ### Network & Switching
 

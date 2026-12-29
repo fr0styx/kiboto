@@ -986,6 +986,20 @@ def _samba_engine_of_its_own(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _short_address_of_its_own(monkeypatch, tmp_path):
+    """What uses ports 80 and 443 is remembered for a moment, and is the test machine's own otherwise."""
+    from backend import web_front
+    from backend.machine_screen import here
+    from backend.services import short_address
+
+    monkeypatch.setattr(short_address, "UNIT_DIR", str(tmp_path / "kb-units"))
+    monkeypatch.setattr(short_address, "PROC_NET", str(tmp_path / "kb-proc-net"))
+    monkeypatch.setattr(short_address, "_seen", {})
+    monkeypatch.setattr(web_front, "_app_at", [None])
+    monkeypatch.setattr(here, "SHORT_ON", str(tmp_path / "kb-units" / "on"))
+
+
+@pytest.fixture(autouse=True)
 def _a_pool_record_of_its_own(monkeypatch, tmp_path):
     """Each test starts with no recorded pools: the record is a file in the data folder, which the
     whole run shares."""

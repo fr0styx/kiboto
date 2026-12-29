@@ -1446,6 +1446,14 @@ def _btrfs_maint(name: str) -> Callable[..., Any]:
     return run
 
 
+def _address_short(on: bool) -> bool:
+    """Kiboto at this machine's name without a number: the one rule, on or off. The service file is this
+    version's own (short_address.SOURCE, root's), so no address, port or rule comes with the request."""
+    from backend.services import short_address
+
+    return short_address.set_here(on)
+
+
 def _block_topology(**kw: Any) -> Any:
     """Read-only lsblk partition & block topology tree via host door."""
     from backend.hardware import block_topology
@@ -1847,6 +1855,7 @@ OPERATIONS: dict[str, Operation] = {
     "firewall.keep": Operation(_firewall("keep_trial"), {}),
     "firewall.back": Operation(_firewall("back_from_trial"), {}),
     "firewall.trial": Operation(_firewall("trial_status"), {}),
+    "address.short": Operation(_address_short, {"on": ON}, at_once=1),
     # accounts and file servers (samba_host checks the names; the door checks the numbers)
     "samba.point_here": Operation(_samba_point_here, {}),
     "samba.reload": Operation(_samba("reload"), {"changed": (dict, type(None)), "numbers": MAP}),
@@ -2714,6 +2723,18 @@ def firewall_at_start(sleep=time.sleep, settle: float = 60.0) -> bool:
         return False
 
 
+def short_address_at_start() -> bool:
+    """Where the short address is on, its rule is there: loaded again when someone's own firewall took
+    it away, with this version's text. It never switches it on (short_address.keep_here)."""
+    from backend.services import short_address
+
+    try:
+        return short_address.keep_here()
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Door] The short address was not checked at start: %s", e)
+        return False
+
+
 def settle_at_start() -> list[str]:
     """What a restart cut short, before the door serves: an update or going back the machine
     stopped in the middle of (handed to a helper that finishes it or goes back), and a trial of
@@ -2847,6 +2868,7 @@ def main() -> int:
     samba_logs_at_start()
     people_accounts_at_start()
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
+    threading.Thread(target=short_address_at_start, name="ShortAddress", daemon=True).start()
     from backend.services import machine_forwarding
 
     threading.Thread(target=machine_forwarding.watch, name="MachineForwarding", daemon=True).start()

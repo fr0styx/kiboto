@@ -182,6 +182,9 @@ is on the machine's own screen and in its SSH greeting until you have chosen you
 address from another computer, enter the code, and choose the administrator's password. Setup then
 helps you make a pool from the other drives; the system disk is never offered.
 
+On a new machine the address needs no number: `kiboto.local` opens Kiboto, and the address bar then
+shows `kiboto.local:8082` ([The address without a number](NETWORK.md#the-address-without-a-number-kiboto-os)).
+
 Write down the recovery key under Settings → Storage → Drive care (`#/settings/storage/care`): with it
 a new system disk can open the encrypted AI chats and search index again, and the encrypted pools
 that unlock by themselves. Without it, a new system disk can't open the AI chats or the search index
@@ -263,7 +266,7 @@ quarter of an hour, because an internet provider changes it now and then.
 
 Turning the firewall on while you are connected from outside the home network is refused unless
 this page is ticked, so you cannot shut yourself out. Kiboto keeps one table of its own
-(`inet kiboto`) and leaves every other rule on the machine alone, Docker's included (but for the
+(`inet kiboto`; the short address has its own small one, `ip kiboto_address`) and leaves every other rule on the machine alone, Docker's included (but for the
 lines for machines below); the page shows the exact rules under **Show the rules**.
 
 Docker sets the machine's forwarding policy (iptables' `FORWARD` chain) to drop, and with it frames
