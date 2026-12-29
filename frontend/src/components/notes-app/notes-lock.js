@@ -22,6 +22,7 @@ const EARLY_MS = 5000;
  * What the lock may do in the Notes window.
  * @typedef {{ notebook: () => any, rerender: () => void, reload: () => Promise<void>,
  *   toast: (msg: string, kind?: string) => void, beforeLeave: () => Promise<boolean | void>,
+ *   onRelock?: (nbId: string) => void,
  *   isDirty?: () => boolean }} LockCtx
  */
 
@@ -91,6 +92,22 @@ export function createUrl(nb) {
 
 export function exportNotebookUrl(nbId) {
   return `${base(nbId)}/export.zip`;
+}
+
+/** Where a note's inline images are uploaded or listed. @param {any} note */
+export function imageListUrl(note) {
+  if (note && note.locked) return `${base(note.notebook_id)}/notes/${encodeURIComponent(note.id)}/images`;
+  return `/api/notes/${encodeURIComponent(note.id)}/images`;
+}
+
+/** Where a note's inline image is uploaded. @param {any} note */
+export function imageUploadUrl(note) {
+  return imageListUrl(note);
+}
+
+/** Where a note's inline image is deleted. @param {any} note @param {string} assetId */
+export function imageDeleteUrl(note, assetId) {
+  return `${imageListUrl(note)}/${encodeURIComponent(assetId)}`;
 }
 
 function remember(nbId, untilSecs, onRelock) {
@@ -381,6 +398,7 @@ export async function lockNow(nbId, ctx) {
   if (ctx.notebook()?.id === nbId) await ctx.beforeLeave();
   await api.post(`${base(nbId)}/close`, {}).catch(() => {});
   remember(nbId, 0, null);
+  ctx.onRelock?.(nbId);
   if (form?.notebookId === nbId) form = null;
   await ctx.reload();
 }

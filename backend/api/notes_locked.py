@@ -22,7 +22,7 @@ from backend.rate_limit import count_failure, failed_tries, rate_limit
 from backend.services import notes_locked as nl
 from backend.services import notes_store as ns
 
-from .notes import WRITE, ChecklistBulk, ChecklistToggle, NoteCreate, NoteUpdate, who_or_403
+from .notes import WRITE, ChecklistBulk, ChecklistToggle, NoteCreate, NoteUpdate, read_multipart_image, who_or_403
 
 router = APIRouter(prefix="/notes/locked", tags=["Notes"])
 
@@ -248,3 +248,68 @@ async def export_locked_note(
     note = await _run(lambda: nl.get_note(who, session, notebook_id, note_id))
     filename = ns.safe_markdown_filename(note["title"], note["id"])
     return _download(ns.render_note_markdown(note), filename, "text/markdown; charset=utf-8")
+
+
+@router.post("/{notebook_id}/notes/{note_id}/images", status_code=201, dependencies=[WRITE])
+async def upload_locked_note_image(
+    notebook_id: str,
+    note_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Uploads, sanitizes, and AES-GCM-encrypts an inline image for a note in an open locked notebook."""
+    who, session = who_or_403(principal), _session(request)
+    raw_bytes, filename, part_ct, alt = await read_multipart_image(request)
+    asset = await _run(
+        lambda: nl.create_image(
+            who, session, notebook_id, note_id, raw_bytes, filename=filename, content_type=part_ct, alt=alt
+        )
+    )
+    return {"asset": asset}
+
+
+@router.get("/{notebook_id}/notes/{note_id}/images")
+async def list_locked_note_images(
+    notebook_id: str,
+    note_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Lists inline images attached to a note in an open locked notebook."""
+    who, session = who_or_403(principal), _session(request)
+    assets = await _run(lambda: nl.list_images(who, session, notebook_id, note_id))
+    return {"assets": assets}
+
+
+@router.get("/{notebook_id}/images/{asset_id}")
+async def get_locked_note_image(
+    notebook_id: str,
+    asset_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Response:
+    """Decrypts and serves an inline image of an open locked notebook (never cached)."""
+    who, session = who_or_403(principal), _session(request)
+    data, meta = await _run(lambda: nl.get_image(who, session, notebook_id, asset_id))
+    return Response(
+        content=data,
+        media_type=str(meta.get("mime_type") or "image/webp"),
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'",
+        },
+    )
+
+
+@router.delete("/{notebook_id}/notes/{note_id}/images/{asset_id}", dependencies=[WRITE])
+async def delete_locked_note_image(
+    notebook_id: str,
+    note_id: str,
+    asset_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, str]:
+    """Permanently deletes an encrypted inline image from a note in an open locked notebook."""
+    who, session = who_or_403(principal), _session(request)
+    return await _run(lambda: nl.delete_image(who, session, notebook_id, note_id, asset_id))
