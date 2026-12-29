@@ -100,9 +100,10 @@ export function loadMyNews(now = false) {
 
 /** What the bell shows: the entries that ask for attention and the person's own news, the newest
  *  report first (SET-13). It listed everything, so a made zip and an emptied Recycle Bin counted
- *  as unread. The whole log is one click away, in the Event Log. */
+ *  as unread. The whole log is one click away, in the Event Log. An entry the server marks (`bell`) shows
+ *  too, under its app: it tells how something ended and asks for nothing, so it never counts as unread. */
 export function bellEvents(events = state.latestStats?.events, mine = myNews) {
-  return [...(Array.isArray(events) ? events : []).filter(needsALook), ...mine].sort(
+  return [...(Array.isArray(events) ? events : []).filter((e) => needsALook(e) || e.details?.bell), ...mine].sort(
     (a, b) => eventWhen(b) - eventWhen(a)
   );
 }
@@ -269,7 +270,7 @@ export function getEventKey(e) {
 export function isEventChecked(e) {
   if (!e) return false;
   const key = getEventKey(e);
-  if (checkedEventKeys.has(key) || (e.mine && e.read)) return true;
+  if (checkedEventKeys.has(key) || (e.mine && e.read) || (e.details?.bell && !needsALook(e))) return true;
   const upTo = Math.max(lastReadEventTs, (!e.mine && readMarks[e.group]) || 0);
   return Boolean(eventWhen(e) && eventWhen(e) <= upTo);
 }

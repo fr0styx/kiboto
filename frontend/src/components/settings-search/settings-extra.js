@@ -107,6 +107,7 @@ export const DRAWN = [
   ['conn-snmp-card', 'snmp.title', 'SNMP for monitoring tools', '', ''],
   ['pool-copy-card', 'pcopy.title', 'Settings copy on your pools', '', ''],
   ['host-set-card', 'hset.title', 'Kernel, ZFS and Docker', '', ''],
+  ['host-set-card', 'nrs.auto', 'Restart when an update needs it', '', ''], // night-restart.js draws it there
   ['machine-card', 'machine.clock', 'Set the clock from the internet', '', ''],
   ['account-data-mount', 'udata.title', 'Your data', '', ''],
   [
@@ -170,6 +171,7 @@ export const DRAWN = [
 export const AROUND = [
   'backup-verdict-mount',
   'restore-staged-card',
+  'night-restart-card', // "Restart to finish", while an update waits for a restart
   'machine-diag-mount', // read-only inspectors (System › Diagnostics)
 ];
 

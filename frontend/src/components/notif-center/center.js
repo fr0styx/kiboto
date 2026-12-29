@@ -131,6 +131,10 @@ export function mayRunBackups(user = /** @type {any} */ (globalThis).kibotoUser)
   return ['*', 'backup:write', 'backup:manage', 'system:config'].some((s) => scopes.includes(s));
 }
 
+/** Whether the person may restart this machine (the scope POST /api/system/night-restart checks). */
+const mayRestart = (user = /** @type {any} */ (globalThis).kibotoUser) =>
+  (user?.scopes || user?.user?.scopes || []).some((/** @type {string} */ s) => ['*', 'system:power'].includes(s));
+
 /** The temperature an entry tells, or NaN: the highest of its spell, else the one read. */
 const degreesOf = (/** @type {any} */ e) => {
   const p = e?.details?.params || {};
@@ -224,6 +228,15 @@ export function needsCards(events, ctx, signins = []) {
         primary: true,
         job: String(job),
       });
+    const night = String(e.kind || '').startsWith('update_night_'); // a restart at 03:00 (night-restart.js)
+    // told beforehand: whoever may restart this machine can call it off here
+    const callOff = e.kind === 'update_night_planned' && mayRestart();
+    if (callOff)
+      acts.push({
+        act: 'night-off',
+        label: t('notifc.night_off', 'Don’t restart tonight'),
+        short: t('notifc.night_off_short', 'Not tonight'),
+      });
     if (!acts.some((a) => a.act === 'open'))
       acts.push({
         act: 'open',
@@ -243,7 +256,7 @@ export function needsCards(events, ctx, signins = []) {
       key: e.group || ctx.getEventKey(e),
       look: hot ? 'warn' : tintOf(view.look, app),
       strong: view.look === 'error' && !hot,
-      icon: apps[app]?.icon || 'app',
+      icon: night ? 'moon' : apps[app]?.icon || 'app',
       app: apps[app]?.name || place.name,
       title,
       times,
@@ -527,6 +540,23 @@ async function onAct(panel, ctx, btn) {
     return card?.event ? ctx.eventPlace(card.event).open() : undefined;
   }
   if (act === 'read') return done();
+  if (act === 'night-off') {
+    if (btn.getAttribute('aria-disabled')) return;
+    btn.setAttribute('aria-disabled', 'true'); // disabled it would lose the focus, and done() moves that on
+    try {
+      await api.post('/api/system/night-restart', { tonight: false });
+      document.dispatchEvent(new CustomEvent('kiboto:night-restart')); // Updates may be open behind this
+      showToast(t('notifc.night_is_off', 'This machine does not restart tonight.'), 'success');
+      done();
+    } catch (err) {
+      btn.removeAttribute('aria-disabled');
+      showToast(
+        /** @type {any} */ (err)?.message || t('notifc.not_saved', 'That could not be saved. Try again.'),
+        'error'
+      );
+    }
+    return;
+  }
   if (act === 'retry') {
     btn.disabled = true;
     try {

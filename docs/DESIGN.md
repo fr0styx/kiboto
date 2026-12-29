@@ -148,7 +148,9 @@ Phone boards are drawn at 390 × 844 (the desktop ones at 1280 × 820).
   choose it.
 - **Never draw a button the server will refuse.** Gate each action by the same permission the
   route checks, so kids, guests and helpers only see what they can do.
-- **Kiboto never restarts the machine by itself.**
+- **Kiboto never restarts the machine by itself**, with one exception a person chooses: the restart an
+  update needs, at 03:00, planned for one night or switched on for every time (Kiboto OS, off by
+  default). It is announced in the bell and can be called off.
 
 ## 10. Size budgets and checks
 

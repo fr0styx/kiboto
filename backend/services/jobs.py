@@ -184,6 +184,15 @@ class JobManager:
             history = [j for j in reversed(self._history) if visible(j)]
         return {"active": sorted(active, key=lambda j: j.get("started_at") or 0, reverse=True), "history": history}
 
+    def under_way(self) -> "list[Job]":
+        """Every job that is not finished, of everyone. Unlike list(), a source that cannot be read
+        raises: for a caller that must not take "could not look" for "nothing runs"."""
+        with self._lock:
+            jobs = [r.job for r in self._jobs.values()]
+        for lister, _cancel in list(SOURCES.values()):
+            jobs.extend(lister())
+        return [j for j in jobs if j.status in ACTIVE]
+
     def cancel(self, job_id: str, owner: str | None = None, everyone: bool = False) -> bool:
         with self._lock:
             reg = self._jobs.get(job_id)

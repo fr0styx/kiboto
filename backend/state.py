@@ -524,6 +524,19 @@ def add_event(level, title, message, details=None):
     return entry["id"]
 
 
+def settle_events(kind: str) -> int:
+    """What entries of this kind asked to look at is over (a restart that was planned and called off): they
+    stay in the log as they were written, and the bell no longer shows them. Returns how many there were."""
+    with Z_STATE.lock:
+        over = [e for e in Z_STATE.event_log if e.get("kind") == kind and e.get("level") == "warning"]
+        for e in over:
+            _event_unsaved[e["id"]] = {**e, "level": "info"}
+        Z_STATE.event_log = [_event_unsaved[e["id"]] if e in over else e for e in Z_STATE.event_log]
+    if over:
+        _persist_events_soon(EVENT_FLUSH_SECS)
+    return len(over)
+
+
 def _record_damaged_file(path: str, dest: str) -> None:
     add_event(
         "error",

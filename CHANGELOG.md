@@ -48,6 +48,10 @@ On a phone, Silence takes the place of Snooze, and what you silence on one devic
 
 What to tell me about, in the household's notification settings, moved to Alerts. What you chose there and in Monitor's Alert levels keeps counting.
 
+Kiboto OS, Updates: one card at the top says that a restart finishes the updates, instead of a button in two places, and the switch for Debian's security fixes looks like the other switches.
+
+Notifications: the reminder that updates wait for a restart says what waits in plain words, not as package names. Updates and Security still name the packages.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -236,6 +240,16 @@ Kiboto OS: Help and repair on the machine's own screen can go back to the versio
 Kiboto OS: when the firewall does not count the machine's network as home, Help and repair on the machine's own screen can let Kiboto's page in, with a password: only that page, only from that network, until the next restart. At the next sign-in Kiboto asks which network is home.
 
 Kiboto OS: when the system disk is full and Kiboto's page no longer opens, Help and repair on the machine's own screen can make room, with a password. It removes downloaded update packages that are no longer needed and old system logs, nothing else, and says what came free.
+
+Kiboto OS, Updates: when an update needs a restart, Tonight at 03:00 stands beside Restart now. Until then the page says it is planned, and it can be called off there.
+
+Kiboto OS, Updates: Restart when an update needs it, off by default. Kiboto then plans the restart for 03:00 by itself and says so in the bell at least three hours before.
+
+A restart at night waits for running backups, copies, drive checks and installations until 05:00, and shuts virtual and light machines down cleanly first. If one does not stop, nothing is restarted, the others start again and a note names it. It is not offered where the machine would wait for a passphrase or another step by a person.
+
+Notifications: a restart planned for the night can be called off right on its card with Don't restart tonight, and the bell tells how it ended: restarted, or not and why.
+
+Kiboto OS, Updates: the restart at night also waits for files that other devices send to Kiboto, a Mac's backup or an open file in a shared folder, moving files between fast and slow storage, two-way sync and machines being restored or made. Copies over NFS, SFTP and iSCSI can't be seen, and the card says so where one of them is on.
 
 #### Security
 

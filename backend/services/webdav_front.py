@@ -90,6 +90,7 @@ class Gate:
     wait: Callable[..., int] = field(default=_no_wait)
     user_failed: Callable[..., Any] = field(default=_nothing)
     home: Callable[[Request], bool | None] = field(default=_home_unknown)
+    around: Callable[[Any], Any] = field(default=lambda app: app)  # what Kiboto puts around the front of this port
 
 
 def internal_port(public: int) -> int:
@@ -316,7 +317,11 @@ class Front:
             raise
         sock.listen(128)
         config = uvicorn.Config(
-            front_app(internal, gate), log_level="warning", access_log=False, lifespan="off", proxy_headers=False
+            gate.around(front_app(internal, gate)),
+            log_level="warning",
+            access_log=False,
+            lifespan="off",
+            proxy_headers=False,
         )
         self._server = QuietServer(config)  # wakes once a second when idle (hwidle-1)
         self._thread = threading.Thread(

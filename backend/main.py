@@ -1195,7 +1195,9 @@ async def lifespan(app: FastAPI):
     ddns_task = asyncio.create_task(ddns_loop())  # Dynamic DNS, runs only while it is on (audit A8)
     from backend.api.power_schedule import power_schedule_loop
 
-    power_task = asyncio.create_task(power_schedule_loop())  # scheduled power, does nothing while off (audit A10)
+    power_task = asyncio.create_task(
+        power_schedule_loop(start_vm_in_turn)
+    )  # and a restart at night; both off by default
     from backend.api.https import renew_loop, start_tls
 
     start_tls(app)  # HTTPS beside HTTP once a certificate exists (audit A9)
@@ -1390,6 +1392,10 @@ async def csp_report(request: Request):
         record_report(json.loads(body or b"{}"))
     return Response(status_code=204)
 
+
+from backend.incoming import Incoming  # noqa: E402
+
+app.add_middleware(Incoming)  # whether another device sends files now (a restart at night waits)
 
 # Request correlation ID and metrics (outermost of the three)
 app.add_middleware(CorrelationId)

@@ -1645,4 +1645,46 @@ describe('security-app', () => {
       mockUser = { role_id: 'admin', scopes: ['system:config'] };
     }
   });
+
+  it('offers the restart at 03:00 beside it, and says so once it is planned', async () => {
+    const s = sampleSummary();
+    s.overview.updates = { ...s.overview.updates, restart_needed: true, restart_packages: ['linux-image-amd64'] };
+    let phase = 'offer';
+    apiGet.mockImplementation(async (url) =>
+      url === '/api/system/night-restart' ? { needed: true, phase, tonight: true } : s
+    );
+    apiPost.mockResolvedValue({ needed: true, phase: 'planned', tonight: true });
+    restartHere = async () => ({ machines: 0 });
+    mockUser = { role_id: 'admin', scopes: ['system:config', 'system:power'] };
+    try {
+      await openSecurityApp();
+      const win = document.getElementById(WIN_ID);
+      const night = () => win.querySelector('.sechub-need [data-sh-action-url="#action:restart-tonight"]');
+      await vi.waitFor(() => expect(night()).not.toBeNull());
+      const row = night().closest('.sechub-need');
+      expect([...row.querySelectorAll('.sechub-need-acts button')].map((b) => b.textContent.trim())).toEqual([
+        'Tonight at 03:00',
+        'Restart now',
+      ]);
+      apiPost.mockRejectedValueOnce(new Error('It cannot be done that night.'));
+      night().click();
+      await vi.waitFor(() => expect(night()).not.toBeNull());
+      night().click();
+      await vi.waitFor(() => expect(night()).toBeNull());
+      expect(apiPost).toHaveBeenLastCalledWith('/api/system/night-restart', { tonight: true });
+      const said = 'Restarts at 03:00. You can call it off in Settings, Updates.';
+      expect(win.querySelector('.sechub-needs').textContent).toContain(said);
+      const left = [...win.querySelectorAll('.sechub-need')].find((r) => r.textContent.includes(said));
+      const buttons = [...left.querySelectorAll('.sechub-need-acts button')];
+      expect(buttons.map((b) => b.textContent.trim())).toEqual(['Open Updates', 'Restart now']);
+      expect(document.activeElement).toBe(buttons[0]);
+      phase = 'called_off'; // in the bell or in Updates, while Security is open
+      document.dispatchEvent(new CustomEvent('kiboto:night-restart'));
+      await vi.waitFor(() => expect(night()).not.toBeNull());
+      expect(win.querySelector('.sechub-needs').textContent).not.toContain(said);
+    } finally {
+      restartHere = async () => null;
+      mockUser = { role_id: 'admin', scopes: ['system:config'] };
+    }
+  });
 });

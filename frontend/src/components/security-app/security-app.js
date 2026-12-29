@@ -237,6 +237,8 @@ function actionUrlLabel(url) {
       return t('sechub.open_restart', 'Open Restart');
     case '#action:restart-now':
       return t('sechub.restart_now', 'Restart now');
+    case '#action:restart-tonight':
+      return t('sechub.restart_tonight', 'Tonight at 03:00');
     case '#action:open-https-guide':
       return t('sechub.open_https_guide', 'HTTPS setup guide');
     case '#tab:ransomware':
@@ -249,14 +251,50 @@ function actionUrlLabel(url) {
 /** The restart itself for who may do it, where it works from here (asked first, as on System > Restart);
  * else only the page, which says why not. */
 let _restartHere = false;
+/** @type {{ phase?: string, tonight?: boolean }} how it stands with a restart at 03:00 (night-restart.js) */
+let _night = {};
+const nightPlanned = () => ['planned', 'waiting'].includes(_night.phase || '');
+const nightUrl = () => {
+  if (nightPlanned()) return '#action:open-updates'; // it is called off there
+  return ['offer', 'called_off'].includes(_night.phase || '') && _night.tonight ? '#action:restart-tonight' : '';
+};
+const nightText = () =>
+  _night.phase === 'waiting'
+    ? t('nrs.t_waiting', 'Waiting to restart')
+    : t('sechub.restart_planned', 'Restarts at 03:00. You can call it off in Settings, Updates.');
 const restartUrl = () => (_restartHere ? '#action:restart-now' : '#action:open-restart');
+
+async function restartTonight() {
+  try {
+    _night = await api.post('/api/system/night-restart', { tonight: true });
+    showToast(nightText(), 'success');
+    document.dispatchEvent(new CustomEvent('kiboto:night-restart', { detail: WIN_ID })); // Updates may be open behind this
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : String(e), 'error');
+    return;
+  }
+  _summaryStamp += 1;
+  renderAll();
+  // the button that was pressed is gone: its entry's first one has the focus
+  const mine = Array.from(document.querySelectorAll('.sechub-need-acts')).find((acts) =>
+    acts.querySelector(`[data-sh-action-url="${restartUrl()}"]`)
+  );
+  mine?.querySelector('button')?.focus();
+}
+
+// planned or called off in the bell or in Updates while Security is open
+document.addEventListener('kiboto:night-restart', (e) => {
+  if (/** @type {CustomEvent} */ (e).detail !== WIN_ID && isOpen()) void lookAtRestart();
+});
 
 async function lookAtRestart() {
   if (!_data?.overview?.updates?.restart_needed) return;
   const m = await import('../management/power-switch.js');
   const can = Boolean(await m.restartHere().catch(() => null));
-  if (can === _restartHere || !isOpen()) return;
+  const night = can ? await api.get('/api/system/night-restart').catch(() => null) : null; // Kiboto OS only
+  if ((can === _restartHere && night?.phase === _night.phase) || !isOpen()) return;
   _restartHere = can;
+  _night = night || {};
   _summaryStamp += 1;
   renderAll();
 }
@@ -310,6 +348,9 @@ function openActionUrl(url) {
       return;
     case '#action:restart-now':
       void import('../management/power-switch.js').then((m) => m.askRestart());
+      return;
+    case '#action:restart-tonight':
+      void restartTonight();
       return;
     case '#action:open-https-guide': {
       const w = /** @type {any} */ (window);
@@ -609,8 +650,11 @@ function buildNeedsList() {
       icon: 'alert',
       title: t('sechub.updates_restart_title', 'Restart to finish security updates'),
       why: pkgs || t('sechub.updates_title', 'OS Security Updates'),
-      todo: t('sechub.todo_updates_restart', 'Restart this machine at a convenient time, so it uses the new versions.'),
+      todo: nightPlanned()
+        ? nightText()
+        : t('sechub.todo_updates_restart', 'Restart this machine at a convenient time, so it uses the new versions.'),
       actionUrl: restartUrl(),
+      firstUrl: nightUrl(),
       jump: '',
       actionLabel: actionUrlLabel(restartUrl()),
     });
@@ -1258,6 +1302,13 @@ function renderOverviewTab() {
                 </p>
               </div>
               <div class="sechub-need-acts">
+                ${
+                  item.firstUrl
+                    ? html`<button type="button" class="sechub-btn" data-sh-action-url="${item.firstUrl}">
+                        ${actionUrlLabel(item.firstUrl)}
+                      </button>`
+                    : ''
+                }
                 ${
                   item.fix
                     ? html`<button

@@ -98,6 +98,24 @@ def next_wake(now: dt.datetime, wake_at: str) -> dt.datetime:
     return w if w > now + dt.timedelta(minutes=10) else w + dt.timedelta(days=1)
 
 
+def next_off(now: dt.datetime) -> dict[str, Any] | None:
+    """The next time within a day this machine switches off, {"at", "off_at", "wake_at"}, or None. An off
+    time put back for running work counts at its new time."""
+    st = state()
+    if not st["enabled"]:
+        return None
+    h, m = (int(x) for x in st["off_at"].split(":"))
+    for day in (0, 1):
+        due = now.replace(hour=h, minute=m, second=0, microsecond=0) + dt.timedelta(days=day)
+        evening = due if due.hour >= 12 else due - dt.timedelta(days=1)
+        if evening.weekday() not in st["days"] or st.get("last_off") == evening.date().isoformat():
+            continue
+        due += dt.timedelta(minutes=0 if day else int(st.get("postponed_min") or 0))
+        if due + dt.timedelta(minutes=5) >= now:
+            return {"at": due, "off_at": st["off_at"], "wake_at": st["wake_at"]}
+    return None
+
+
 def set_wake(when: dt.datetime, path: str) -> bool:
     """Sets the wake-up clock and says whether it took: here when this process may write the
     file, else through the host door."""

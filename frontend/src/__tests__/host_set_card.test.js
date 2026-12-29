@@ -14,6 +14,7 @@ vi.mock('../api.js', () => ({
     },
     get: async (url) => {
       if (url === '/api/system/power-actions') return { reboot: { ok: true }, machines: 2 };
+      if (url === '/api/system/night-restart') return { needed: state.restart_needed, phase: 'offer', what: [] };
       if (state instanceof Error) throw state;
       return state;
     },
@@ -61,7 +62,7 @@ beforeEach(() => {
     last: null,
   };
   answer = { ...state, move: [], last: { result: 'moved' } };
-  document.body.innerHTML = '<div id="host-set-card" hidden></div>';
+  document.body.innerHTML = '<section id="night-restart-card" hidden></section><div id="host-set-card" hidden></div>';
 });
 
 describe('Kernel, ZFS and Docker', () => {
@@ -188,18 +189,18 @@ describe('the security fixes switch (B6d)', () => {
     state = { ...state, security: { on: true } };
     answer = { ...state, security: { on: false } };
     await renderHostSetCard();
-    const sw = /** @type {HTMLButtonElement} */ (el('hset-security'));
-    expect(sw.getAttribute('aria-pressed')).toBe('true');
-    expect(el('hset-security-label').textContent).toContain("Install Debian's security fixes by themselves");
+    const sw = /** @type {HTMLInputElement} */ (el('hset-security'));
+    expect(sw.checked && sw.getAttribute('role') === 'switch').toBe(true);
+    expect(sw.labels[0].textContent).toContain("Install Debian's security fixes by themselves");
     sw.click();
     await flush();
     expect(puts).toEqual([['/api/system/host-set/security', { on: false }]]);
-    expect(el('hset-security').getAttribute('aria-pressed')).toBe('false');
+    expect(el('hset-security').checked).toBe(false);
     answer = { error: 'cancelled' };
-    /** @type {HTMLButtonElement} */ (el('hset-security')).click();
+    /** @type {HTMLInputElement} */ (el('hset-security')).click();
     await flush();
     expect(el('hset-error').hidden).toBe(true);
-    expect(el('hset-security').disabled).toBe(false);
+    expect(el('hset-security').disabled || el('hset-security').checked).toBe(false);
   });
 
   it('is not there where the server says nothing about security fixes', async () => {
@@ -242,8 +243,8 @@ describe('Debian updates by name, and the restart beside its notice', () => {
     ]) {
       state = st;
       await renderHostSetCard();
-      expect(mount().querySelector('[data-hset-restart]')).toBeNull();
-      expect(mount().querySelector('.hset-restart')).toBeNull();
+      await flush();
+      expect(document.getElementById('night-restart-card').hidden).toBe(true);
       expect(mount().textContent).not.toContain('Restart this machine'); // nor asks for one
     }
   });
@@ -265,26 +266,21 @@ describe('Debian updates by name, and the restart beside its notice', () => {
     expect(said).toContain('nfs-common');
   });
 
-  it('puts Restart now beside each notice, for who may restart', async () => {
+  it('has one card for the restart, for who may restart, and none when nothing waits', async () => {
+    const card = () => document.getElementById('night-restart-card');
     scopes = ['system:power'];
     state = { ...state, move: [], restart_needed: true, debian: { ...debian, restart_needed: true } };
     await renderHostSetCard();
-    const buttons = mount().querySelectorAll('[data-hset-restart]');
-    expect(buttons).toHaveLength(2);
-    expect(buttons[0].closest('.fw-head').textContent).toContain('Restart this machine to finish');
-    expect(buttons[1].closest('.hset-restart').textContent).toContain('Restart this machine to finish them');
-    /** @type {any} */ (buttons[1]).click();
+    await vi.waitFor(() => expect(card().querySelectorAll('[data-nrs="now"]')).toHaveLength(1));
+    expect(mount().textContent).toContain('Installed updates take effect with the next restart');
+    /** @type {any} */ (card().querySelector('[data-nrs="now"]')).click();
     await vi.waitFor(() => expect(askPower).toHaveBeenCalledWith('reboot', { machines: 2 }));
     scopes = ['system:config'];
     await renderHostSetCard();
-    expect(mount().querySelectorAll('[data-hset-restart]')).toHaveLength(0);
-    expect(mount().textContent).toContain('Restart this machine to finish them');
-  });
-
-  it('shows no restart button when nothing waits for one', async () => {
-    scopes = ['system:power'];
-    state = { ...state, move: [], debian };
+    await vi.waitFor(() => expect(card().querySelector('button')).toBeNull());
+    expect(card().hidden).toBe(false);
+    state = { ...state, restart_needed: false, debian };
     await renderHostSetCard();
-    expect(mount().querySelector('[data-hset-restart]')).toBeNull();
+    await vi.waitFor(() => expect(card().hidden).toBe(true));
   });
 });

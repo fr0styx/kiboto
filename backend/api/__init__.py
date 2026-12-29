@@ -92,6 +92,7 @@ from backend.api.nas_name import router as nas_name_router
 from backend.api.navidrome_phone import router as navidrome_phone_router
 from backend.api.netboot import router as netboot_router
 from backend.api.network import router as network_router
+from backend.api.night_restart import router as night_restart_router
 from backend.api.notes import router as notes_router
 from backend.api.notes_locked import router as notes_locked_router
 from backend.api.notification_alerts import router as notification_alerts_router
@@ -380,6 +381,7 @@ api_router.include_router(update_watch_router)  # the daily update check (Settin
 api_router.include_router(ddns_router)  # Dynamic DNS, off by default (audit A8)
 api_router.include_router(firewall_router)  # host firewall, off by default (audit A13)
 api_router.include_router(power_schedule_router)  # scheduled power off and wake-up, off by default (audit A10)
+api_router.include_router(night_restart_router)  # a restart at 03:00 when an update needs one (Kiboto OS)
 api_router.include_router(heat_shutdown_router)  # switch off when too hot, off by default (hardware extra)
 api_router.include_router(https_router)  # HTTPS at home via ACME over DNS, off by default (audit A9)
 api_router.include_router(speedtest_router)  # speed between a device and the NAS (re-audit R2)

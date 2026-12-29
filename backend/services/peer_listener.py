@@ -18,6 +18,7 @@ import time
 from typing import Any
 
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
@@ -134,16 +135,18 @@ def app() -> Starlette:
     """Only POST /fed/v1/call and /fed/v1/pair, friends' backups (/fed/v1/backup/..., F4) and shared
     folders (the WebSocket /fed/v1/fold/<ticket>, F6); everything else is 404 (or 405 for those paths
     with another method)."""
+    from backend.incoming import Incoming
     from backend.services import fed_backup_proxy, fed_folders_dav
 
     return Starlette(
+        middleware=[Middleware(Incoming)],
         routes=[
             Route(peer_link.CALL_PATH, _call, methods=["POST"]),
             Route(fed_pairing.PAIR_PATH, _pair, methods=["POST"]),
             *fed_backup_proxy.routes(_guarded),
             *fed_folders_dav.routes(lambda host: from_tailnet(host) or from_tunnel(host)),  # shared folders (F6)
             Route("/{rest:path}", _nothing, methods=ALL_METHODS),
-        ]
+        ],
     )
 
 

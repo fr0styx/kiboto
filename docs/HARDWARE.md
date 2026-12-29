@@ -62,7 +62,7 @@ sudo apt-get update
 sudo apt-get install -y nvidia-kernel-dkms nvidia-driver firmware-misc-nonfree
 ```
 
-- **Restart.** The driver loads at the next start. Kiboto never restarts the NAS by itself:
+- **Restart.** The driver loads at the next start. Kiboto does not restart the NAS for it:
   restart it from the power menu when nobody is using it. The page then says the card runs on
   NVIDIA's driver.
 - **Secure Boot.** DKMS signs the driver with the machine's own key, the one Kiboto enrolled
