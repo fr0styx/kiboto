@@ -36,7 +36,9 @@ export async function detectServerZone(user) {
     api
       .get('/api/system/about')
       .then((about) => {
-        if (about && typeof about.edition === 'string') brandBadge.hidden = about.edition !== 'os';
+        if (!about || typeof about.edition !== 'string') return;
+        brandBadge.hidden = about.edition !== 'os';
+        document.documentElement.dataset.edition = about.edition; // settings search: what only Kiboto OS has
       })
       .catch(() => {});
   }

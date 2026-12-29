@@ -1634,6 +1634,14 @@
           "note": "The name given in the first setup also becomes the machine's address at home (Beach House answers at beach-house.local); the old address keeps answering unless another machine at home has it, and a name chosen before is never changed. Every name is asked for on the network first: with one that is taken Kiboto answers at the name with -2, and the page shows that address. On Kiboto OS, until the first sign-in to Kiboto's page, the install's root password signs in over SSH only from the home network: private, CGNAT, link-local and ULA addresses, and global IPv6 addresses inside a prefix the machine's own network card is on (followed every five minutes). Other addresses need a key. Tried in tests, not yet on a virtual machine."
         },
         {
+          "id": "short_address",
+          "name": "Open Kiboto by its name, without :8082",
+          "beside": "host",
+          "linux": "host",
+          "os": "check",
+          "note": "Typing kiboto.local or the machine's address opens Kiboto: ports 80 and 443 send the browser on to the address with :8082, which the address bar then shows. From the home network and the tailnet only, never the internet. An app that uses one of the ports keeps it, and Settings and the machine's screen say so. On from the start on new installs of Kiboto OS, off on existing machines until an administrator turns it on under Settings, Network, Home network. Tried on a virtual machine, not yet on real hardware."
+        },
+        {
           "id": "ntp_sync",
           "name": "Clock sync (NTP) status and custom time servers",
           "beside": "host",

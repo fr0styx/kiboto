@@ -696,6 +696,23 @@ body.phone-shell .upd-held-go { min-height: 44px; width: 100%; justify-content: 
 #network-services-grid .nsv-row-3 .nsv-ic { box-sizing: border-box; width: 34px; height: 34px; padding: 8px; border-radius: 8px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
 #network-services-grid .nsv-row-3 > .sth-switch { margin-top: 4px; }
 #network-services-grid .dlna-warn { border-left-width: 3px; }
+/* the name without a number (Kiboto OS), under the name it belongs to: the board's inset row */
+#network-services-grid .sadr { display: flex; flex-direction: column; gap: 6px; margin-inline-start: 44px; padding-top: 10px; border-top: 1px solid var(--kb-line-10); }
+#network-services-grid .sadr[hidden] { display: none; }
+#network-services-grid #nas-name-card:has(.sadr:not([hidden])) { grid-row: span 2; }
+.sadr .nsv-ic { display: none; }
+.sadr-status { display: flex; align-items: baseline; gap: 6px; }
+.sadr-status > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.sadr-dot { flex: none; }
+.sadr-dot.is-on { background: var(--ok2); }
+.sadr-dot.is-wait { background: var(--kb-text-warn); }
+/* on a phone a row as the one above it, with its own picture */
+body.phone-shell #network-services-grid .sadr { gap: 0; margin-inline-start: 0; }
+body.phone-shell .sadr .nsv-ic { display: block; }
+body.phone-shell .sadr > .nsv-row-3 { padding-bottom: 4px; }
+body.phone-shell .sadr > :not(.nsv-row-3) { margin-inline-start: 44px; }
+body.phone-shell .sadr > .dlna-warn { margin-block: 8px 6px; }
+body.phone-shell .sadr .net-link { padding-block: 12px; margin-block: -12px; }
 /* on a phone a bigger switch with room around it, a finger's width to hit */
 body.phone-shell #network-services-grid .nsv-row-3 > input.sth-switch { width: 48px; height: 28px; border-radius: 14px; margin: 8px 0; }
 body.phone-shell #network-services-grid .nsv-row-3 > input.sth-switch::after { width: 22px; height: 22px; border-radius: 11px; }

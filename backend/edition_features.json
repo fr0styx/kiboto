@@ -746,6 +746,11 @@
    "linux": "check",
    "os": "yes"
   },
+  "short_address": {
+   "beside": "host",
+   "linux": "host",
+   "os": "check"
+  },
   "smb_sessions": {
    "beside": "host",
    "linux": "no",

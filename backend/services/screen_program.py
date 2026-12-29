@@ -148,7 +148,8 @@ def page(st: dict[str, Any] | None, phase: str, last: dict[str, Any], note: str)
     card, ip = here.network()
     net = here.network_row(card)
     known = st or last
-    port = known.get("port", 8082)
+    short = known.get("short") if known else here.short_address()  # before Kiboto said so: as it looks here
+    after = "" if short else f":{known.get('port', 8082)}"
     name = known.get("address", f"{os.uname().nodename.split('.')[0].lower()}.local")
     out: dict[str, Any] = {"boxes": [], "note": note, "lead": AT_HOME}
     if st:
@@ -169,9 +170,11 @@ def page(st: dict[str, Any] | None, phase: str, last: dict[str, Any], note: str)
             out["rows"].append(["warn", "Storage and backup", "Not known while Kiboto is off"])
     out["keys"] = [["H", "Help and repair"], *([["R", "Restart"]] if st else [])]
     out["bays"] = known.get("bays") or here.drives()
-    number = f"{ip}:{port}" if ip else ""
-    out["name"] = f"{name}:{port}" if name and ip else number or "No network yet"
+    number = f"{ip}{after}" if ip else ""
+    out["name"] = f"{name}{after}" if name and ip else number or "No network yet"
     out["or_address"] = number if out["name"] != number else ""
+    # the page itself is always at the address with the number (web_front.with_number)
+    out["then"] = f"The browser then shows :{known.get('port', 8082)}." if short and ip else ""
     out["scan"] = qr.encode(f"{known.get('scheme', 'http')}://{number}") if number else None
     return out
 
