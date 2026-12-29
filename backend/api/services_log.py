@@ -114,11 +114,11 @@ async def get_machine_log(
     except ValueError as e:
         if str(e) == journal_log.NO_SERVICE:
             raise HTTPException(status_code=404, detail="No such service") from e
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=400, detail="Invalid log request") from e
     except (OSError, RuntimeError) as e:
         if "try again later" in str(e):
             raise ApiError(429, "The log is being read already. Try again in a moment.", "log_busy") from e
-        logger.error("[Services] the log could not be read: %s", one_line(str(e)))
+        logger.error("[Services] the log could not be read")
         raise ApiError(502, "The log could not be read.", "log_not_read") from e
 
 
