@@ -39,8 +39,9 @@ FILES = {"ext2", "ext3", "ext4", "xfs", "ntfs", "exfat", "vfat", "hfs", "hfsplus
 FILES |= {"iso9660", "udf", "squashfs", "swap", "swsuspend", "BitLocker", "ReFS", "ufs", "minix", "nilfs2", "exfs"}
 TABLES = {"gpt", "dos", "PMBR", "atari", "mac", "sun", "bsd", "sgi"}
 # kinds of partition (GPT) that hold nothing of a person's when no file system is in them
+RESERVED = "e3c9e316-0b5c-4db8-817d-f92df00215ae"  # Microsoft's
 QUIET = {
-    "e3c9e316-0b5c-4db8-817d-f92df00215ae",  # Microsoft reserved
+    RESERVED,
     "21686148-6449-6e6f-744e-656564454649",  # BIOS boot
 }
 # and kinds that say "part of a pool", also when nothing readable is inside any more
@@ -61,6 +62,8 @@ SPREAD = {
     "0x42",
 }
 EXTENDED = ("0x5", "0xf", "0x85")
+ESP = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"  # to start from, by UEFI
+RESCUE = {"de94bba4-06d1-4d40-a16a-bfd50179d6ac", "0x27"}  # Windows' own recovery
 Run = Callable[[list[str]], tuple[int, str]]
 
 
@@ -228,6 +231,13 @@ def pool_mark(kind: str) -> bool:
     return kind in ("btrfs", "bcache", "bcachefs", "ceph_bluestore", "stratis", "drbd") or kind.endswith("_member")
 
 
+def _windows(parts: set[str], marks: set[str]) -> bool:
+    """Whether a Windows is on these partitions. Its reserved partition and BitLocker are also on disks that
+    only hold somebody's files, so they say it only beside a partition to start from. The same rule as the
+    second system disk's page has."""
+    return bool(parts & RESCUE) or (ESP in parts and (RESERVED in parts or "BitLocker" in marks))
+
+
 def _on(disk: Disk, run: Run) -> list[Any]:
     """Fills in what is on the disk, or why it can't be used. The answer is everything that was seen."""
     marks = _marks(disk.dev, run)
@@ -238,7 +248,7 @@ def _on(disk: Disk, run: Run) -> list[Any]:
     tables = [m for m in marks if m["type"] in TABLES]
     others = [m for m in marks if m["type"] not in TABLES]
     kinds: list[tuple[str, dict[str, str]]] = [(m["type"], m) for m in others]
-    windows = unread = False
+    unread, of_parts = False, set()
     known: list[tuple[int, int]] = []
     if tables:
         read = _parts(disk.dev, run)
@@ -258,7 +268,7 @@ def _on(disk: Disk, run: Run) -> list[Any]:
                 disk.why = "silent"
                 return seen
             seen.append(inside)
-            windows = windows or of == "e3c9e316-0b5c-4db8-817d-f92df00215ae"
+            of_parts.add(of)
             kinds += [(m["type"], m) for m in inside if m["type"] not in TABLES]
             start, size = int(part.get("start", 0)) * sector, int(part.get("size", 0)) * sector
             if of in SPREAD or (of in POOL_KINDS and not inside):
@@ -273,6 +283,7 @@ def _on(disk: Disk, run: Run) -> list[Any]:
                 unread = unread or not blank
                 known.append((start, start + size))
     pools = [m for kind, m in kinds if pool_mark(kind)]
+    windows = _windows(of_parts, {kind for kind, _m in kinds})
     if pools or disk.why:
         disk.why, disk.label = "pool", next((m["label"] for m in pools if m["label"]), "")
     elif any(kind == "crypto_LUKS" for kind, _m in kinds):
@@ -280,10 +291,10 @@ def _on(disk: Disk, run: Run) -> list[Any]:
     elif unread or any(kind not in FILES for kind, _m in kinds):
         disk.why = "unknown"
     elif kinds:
-        disk.has = "windows" if windows or any(k == "BitLocker" for k, _m in kinds) else "files"
+        disk.has = "windows" if windows else "files"
         disk.label = next((m["label"] for k, m in kinds if m["label"] and k != "swap"), "")
     else:  # nothing recognized. A new table over an old pool leaves its data where it was
-        disk.has = "parts" if tables else "empty"
+        disk.has = "windows" if windows else "parts" if tables else "empty"
         blank = _blank(disk.dev, disk.size, known)
         seen.append(blank)
         disk.why = "" if blank else "silent" if blank is None else "unknown"

@@ -16,6 +16,10 @@ from backend.os_installer import disks
 
 GB = 10**9
 
+ESP, RESERVED = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "E3C9E316-0B5C-4DB8-817D-F92DF00215AE"
+RESCUE, DATA = "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC", "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"
+LINUX = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
+
 
 class Machine:
     def __init__(self, tmp, monkeypatch):
@@ -121,11 +125,45 @@ def test_a_spinning_or_used_disk_is_never_the_best_choice(machine):
     machine.disk("sda", serial="A", spins="1")
     dev = machine.disk("sdb", serial="B")
     machine.part(dev, 1, marks=[("ntfs", "Windows")], kind="EBD0A0A2-B9E5-4433-87C0-68B6B72699C7")
-    machine.part(dev, 2, kind="E3C9E316-0B5C-4DB8-817D-F92DF00215AE")
+    machine.part(dev, 2, kind=RESERVED)
+    machine.part(dev, 3, marks=[("vfat", "")], kind=ESP)
     seen = machine.look()
     assert not seen["sda"].best
     assert not seen["sda"].why
     assert (seen["sdb"].has, seen["sdb"].why, seen["sdb"].best) == ("windows", "", False)
+
+
+@pytest.mark.parametrize(
+    ("has", "name", "parts"),
+    [
+        ("files", "Family photos", [("exfat", DATA, "Family photos")]),
+        ("files", "Family photos", [("ntfs", "7", "Family photos")]),
+        ("files", "Films", [("", RESERVED, ""), ("ntfs", DATA, "Films")]),  # Windows prepares any disk so
+        ("files", "", [("BitLocker", DATA, "")]),
+        ("files", "", [("", RESERVED, ""), ("BitLocker", DATA, "")]),
+        ("windows", "Data", [("vfat", ESP, ""), ("", RESERVED, ""), ("ntfs", DATA, "Data")]),
+        ("windows", "", [("vfat", ESP, ""), ("BitLocker", DATA, "")]),
+        ("windows", "", [("ntfs", "7", ""), ("ntfs", "27", "")]),
+        ("windows", "", [("ntfs", RESCUE, "")]),
+        ("windows", "", [("", RESCUE, "")]),
+        ("files", "root", [("vfat", ESP, ""), ("ext4", LINUX, "root")]),
+        ("parts", "", [("", LINUX, "")]),
+        ("parts", "", [("", RESERVED, "")]),
+    ],
+)
+def test_photos_are_never_called_windows_and_always_count_as_something(machine, has, name, parts):
+    """The same table as the second system disk's page (test_sysdisk1_pick.py), so both say the same."""
+    dev = machine.disk("sda")
+    for n, (fs, kind, label) in enumerate(parts, 1):
+        machine.part(dev, n, marks=[(fs, label)] if fs else [], kind=kind)
+    d = machine.look()["sda"]
+    assert (d.why, d.has, d.label, d.best) == ("", has, name, has == "empty")
+
+
+def test_a_whole_disk_under_bitlocker_holds_data(machine):
+    machine.marks[machine.disk("sda")] = [("BitLocker", "")]
+    d = machine.look()["sda"]
+    assert (d.why, d.has, d.best) == ("", "files", False)
 
 
 @pytest.mark.parametrize(
