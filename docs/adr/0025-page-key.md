@@ -159,7 +159,10 @@ So nothing of Kiboto is served at the short address. `web_front.RedirectToHttps`
 layer, answers each request that came in on 80 or 443 with a 307 to the same name, path and query at
 the web port: no page, no API answer, no cookie, no HSTS, `Cache-Control: no-store`; WebSockets are
 closed. Which port a connection came in on is asked of the kernel (`SO_ORIGINAL_DST`), never read from
-a header. The visible `:8082` in the address bar is the price, and it is wanted. Serving the page there
+a header. So on Kiboto OS the web port is always opened by `web_front.listen`, also with built-in HTTPS
+off or without a certificate (80 then redirects to `http://`, 443 is closed): uvicorn's own listener
+cannot tell. If the kernel cannot say where a visitor was going (the connection's record is gone; not
+seen), the page is served as at the web port. The visible `:8082` in the address bar is the price, and it is wanted. Serving the page there
 "because it looks nicer" gives a household app the second half of a sign-in.
 `tests/test_osaddr1_short_address.py` asks every route of the API there and fails if one answers.
 

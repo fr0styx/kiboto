@@ -19,7 +19,9 @@ Nothing of Kiboto is served there: every request is sent on to the address with 
 page, its sign-in and what the browser keeps for it stay at that one address. An app may take 80 or
 443 at any time, and its pages could then read what the browser kept for the address without a
 number (the page key, ADR 0025). While an app uses only 80, what came to 443 is closed, so a browser
-that tries https first goes on to the app.
+that tries https first goes on to the app. So on Kiboto OS this listener takes the port also without a
+certificate (built-in HTTPS switched off, or none could be made): uvicorn's own would not know which
+address a visitor asked for, and would serve the page at 80.
 
 A connection that starts with "CONNECT " goes to `on_connect` instead (Remote Viewer reaching a
 machine's SPICE, ADR 0031: services/spice_gate.py); uvicorn refused CONNECT before."""
@@ -38,6 +40,7 @@ from typing import Any
 from urllib.parse import quote
 
 from backend.config import logger
+from backend.ignored_errors import ignored
 
 PEEK_SECS = 30.0  # a browser may open a connection ahead of time and send nothing for a while
 # connections waiting for their first byte: past MAX_WAITING the port stops accepting (the kernel's
@@ -165,6 +168,16 @@ def _marked(make: Callable[..., asyncio.Protocol], address: str) -> Callable[...
     return made
 
 
+def _app_has_it(app_at: Callable[[int, str], bool], port: int, address: str) -> bool:
+    """Whether an app has this port. Whatever goes wrong while looking counts as "no app": the visitor
+    is then sent on to the address with the number, which opens Kiboto whoever has the port."""
+    try:
+        return app_at(port, address)
+    except (ArithmeticError, AttributeError, ImportError, LookupError, OSError, RuntimeError, TypeError, ValueError):
+        ignored("backend.web_front._app_has_it")
+        return False
+
+
 class DualListener:
     """The web port: accepts, looks at the first byte, hands the connection to uvicorn's protocol
     with or without TLS. Has close() and wait_closed() as uvicorn expects of its servers."""
@@ -246,27 +259,25 @@ class DualListener:
         loop = asyncio.get_running_loop()
         conn.setblocking(False)
         app_at = _app_at[0]
-        asked, address = asked_for(conn) if app_at is not None else (0, "")
-        if app_at is not None and asked == 443 and app_at(80, address):
-            if self._slots is not None:
-                self._slots.release()
-            conn.close()  # the app has the short address: a browser that tried https first goes on to it
-            return
-        make = _marked(self.create_protocol, address) if asked else self.create_protocol
         wait = PEEK_SECS if self._waiting < BUSY_WAITING else PEEK_BUSY_SECS
         self._waiting += 1
         try:
+            asked, address = asked_for(conn) if app_at is not None else (0, "")
+            if app_at is not None and asked == 443 and _app_has_it(app_at, 80, address):
+                conn.close()  # the app has the short address: a browser that tried https first goes on to it
+                return
             first = await asyncio.wait_for(self._peek(conn), wait)
         except (TimeoutError, OSError):
             conn.close()
             return
-        finally:
+        finally:  # whatever went wrong: 256 places never given back, and the port takes nobody
             self._waiting -= 1
             if self._slots is not None:
                 self._slots.release()
         if not first:
             conn.close()
             return
+        make = _marked(self.create_protocol, address) if asked else self.create_protocol
         there = None if asked else self.on_connect  # not at the short address: no viewer is ever sent to it
         if first == CONNECT[:1] and there is not None and await self._says_connect(conn):
             await there(conn)  # never a general proxy: it reads its ticket and nothing else

@@ -48,7 +48,8 @@ for each address and port, among them the key that goes with a sign-in
 ([ADR 0025](adr/0025-page-key.md)). An app may take port 80 or 443 tomorrow, and its pages would then
 be at that same address and could read what the browser kept there. So nothing of Kiboto is ever served
 at it: every request, whatever it asks for, is answered with the same address and `:8082`, in an
-answer the browser does not keep. Please leave it that way.
+answer the browser does not keep. Please leave it that way. With built-in HTTPS off, or while no
+certificate can be made, port 80 leads to `http://` and `:8082`, and 443 is closed.
 
 ## HTTPS
 

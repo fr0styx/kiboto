@@ -96,7 +96,7 @@ async function change(s, on) {
 
 /** Draws the row; without a state (Kiboto Companion, an older server) there is none. */
 export function renderShortAddress(s) {
-  const row = document.getElementById('short-address-row');
+  const row = document.getElementById('short-address-mount');
   if (!row) return;
   row.hidden = !s;
   row.innerHTML = s ? rowHtml(s) : '';

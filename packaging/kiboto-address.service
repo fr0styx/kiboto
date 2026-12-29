@@ -51,6 +51,8 @@ StandardInputText=    socket wildcard { 0, 1 } return
 StandardInputText=    meta l4proto tcp redirect to :$web
 StandardInputText=  }
 StandardInputText=}
+# a plain number and nothing else: nft also takes 0, "8082-8090" and names ("ssh") as a port to go to
+ExecStartPre=/bin/sh -c 'case $$PORT in ""|0*|*[!0-9]*) echo "PORT in kiboto.env is no port number: no short address" >&2; exit 1 ;; esac'
 ExecStart=/usr/sbin/nft -D web=${PORT} -f -
 ExecStop=-/usr/sbin/nft delete table ip kiboto_address
 TimeoutStartSec=30

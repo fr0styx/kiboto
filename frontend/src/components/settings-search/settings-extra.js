@@ -5,7 +5,10 @@
  * empty mount of the markup is named here, under DRAWN or AROUND, or a test fails.
  */
 
-// a card code draws into a mount: [mount id, name key, English name, description key, English description]
+/** An entry's flag: only Kiboto OS has this setting (settings-index.js mayFind). */
+export const OS_ONLY = 8;
+
+// a card code draws into a mount: [mount id, name key, English name, description key, English description, flags]
 export const DRAWN = [
   ['firewall-card', 'fw.title', 'Firewall', '', ''],
   ['recovery-key-card', 'rkey.title', 'Recovery key', '', ''],
@@ -24,7 +27,7 @@ export const DRAWN = [
     'actlog.alerts_desc',
     'Chosen kinds of activity send an alert through your notification channels. A sign-in from a new device always does.',
   ],
-  ['short-address-row', 'sadr.title', 'Open it without a number', '', ''], // Kiboto OS
+  ['short-address-mount', 'sadr.title', 'Open it without a number', '', '', OS_ONLY],
   ['cast-card', 'cast.set_title', 'Find TVs and speakers on the home network', '', ''],
   ['dlna-card', 'dlna.title', 'TVs and consoles at home (DLNA)', '', ''],
   ['ddns-card', 'ddns.title', 'A name for your home address (Dynamic DNS)', '', ''],

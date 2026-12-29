@@ -2,6 +2,7 @@
 rule and its switch, who gets on it (an app always first), and where the number still has to stand."""
 
 import asyncio
+import contextlib
 import os
 import re
 import shlex
@@ -9,6 +10,8 @@ import shutil
 import socket
 import struct
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -16,7 +19,7 @@ import pytest
 from backend import runtime, web_front
 from backend.machine_screen import here
 from backend.services import host_door, native_update, short_address
-from tests.test_builtin_https import _get, _scope, port, tls_on  # noqa: F401 - fixtures
+from tests.test_builtin_https import _app, _get, _scope, port, tls_on  # noqa: F401 - fixtures
 
 ROOT = Path(__file__).resolve().parent.parent
 UNIT_TEXT = (ROOT / "packaging" / "kiboto-address.service").read_text()
@@ -253,6 +256,20 @@ def test_kiboto_on_port_80_itself_has_nothing_to_switch(machine, monkeypatch):
     assert short_address.look() is None and short_address.busy(80) is False
 
 
+@pytest.mark.parametrize(
+    ("said", "loads"),
+    [("8082", True), ("80", True), ("", False), ("0", False), ("08082", False), ("abc", False), ("ssh", False)]
+    + [(p, False) for p in ("8082-8090", "8082 8083", "8082; accept", "$x", "-1", "8082\n8083")],
+)
+def test_only_a_plain_number_is_ever_handed_to_the_firewall(said, loads):
+    """nft reads "ssh" as 22, takes a range and 0 too: visitors would go to another program's port."""
+    line = next(row for row in UNIT_TEXT.splitlines() if row.startswith("ExecStartPre="))
+    assert UNIT_TEXT.index(line) < UNIT_TEXT.index("ExecStart=/usr/sbin/nft")
+    cmd = shlex.split(line.removeprefix("ExecStartPre=").replace("$$", "$"))  # as systemd reads it
+    done = subprocess.run(cmd, env={"PORT": said}, capture_output=True, text=True, check=False)
+    assert (done.returncode == 0) is loads and ("no port number" in done.stderr) is not loads
+
+
 # --- a visit to the short address ------------------------------------------------------------------
 
 
@@ -464,6 +481,110 @@ def test_a_machines_screen_is_not_reached_there(monkeypatch, came_to, viewer):
     assert reached == ["viewer" if viewer else "page"]
 
 
+def test_an_error_while_looking_for_an_app_never_closes_the_port(monkeypatch, request):
+    """It counts as "no app", and the waiting place is given back: 256 lost ones and nobody gets in."""
+    monkeypatch.setattr(web_front, "MAX_WAITING", 2)
+    p, ca = request.getfixturevalue("port")
+
+    raises = [AttributeError("an answer nobody expected")]
+
+    def broken(number, address):  # noqa: ARG001
+        raise raises[0]
+
+    web_front.set_short_address(broken)
+    monkeypatch.setattr(web_front, "asked_for", lambda conn: (443, HOME))
+    for _ in range(4):
+        assert _get(p, tls_ca=ca).startswith(b"HTTP/1.1 307")
+    raises[0] = Exception("one nobody named: that visitor is lost, the place is not")
+    for _ in range(4):
+        with pytest.raises(OSError):
+            _get(p, tls_ca=ca)
+    raises[0] = KeyError(80)
+    assert _get(p, tls_ca=ca).startswith(b"HTTP/1.1 307")
+
+
+@pytest.fixture
+def kiboto_starts(monkeypatch):
+    """Kiboto's own server class, started as main() starts it: (server, thread, port)."""
+    import uvicorn
+
+    from backend import main
+
+    monkeypatch.setattr(web_front, "CONTEXTS", web_front.Contexts())
+    monkeypatch.setattr(short_address, "busy", lambda number, address="": False)
+    started = []
+
+    def go(number=0):
+        cfg = uvicorn.Config(
+            web_front.RedirectToHttps(_app), host="127.0.0.1", port=number, lifespan="off", log_level="warning"
+        )
+        server = main.ZettServer(cfg)
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        until = time.monotonic() + 10
+        while not server.started and thread.is_alive() and time.monotonic() < until:
+            time.sleep(0.02)
+        started.append((server, thread))
+        return server, thread, server.servers[0].sockets[0].getsockname()[1] if server.started else 0
+
+    yield go
+    for server, thread in started:
+        server.should_exit = True
+        thread.join(5)
+
+
+def _no_https(monkeypatch, why):
+    from backend.services import local_tls
+
+    monkeypatch.setattr(local_tls, "enabled", lambda: why != "switched off")
+    monkeypatch.setattr(local_tls, "ensure", lambda *_a, **_kw: {"changed": False, "error": "Read-only file system"})
+
+
+@pytest.mark.parametrize("why", ["switched off", "no certificate"])
+def test_without_https_nothing_is_served_at_the_short_address_either(monkeypatch, kiboto_starts, why):
+    """uvicorn's own listener does not know where a visitor was going: it would serve the page at 80."""
+    _no_https(monkeypatch, why)
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    came_to = [80]
+    monkeypatch.setattr(web_front, "asked_for", lambda conn: (came_to[0], HOME) if came_to[0] else (0, ""))
+    server, thread, p = kiboto_starts()
+    for came_to[0] in (80, 443):
+        got = _get(p)
+        assert got.startswith(b"HTTP/1.1 307") and f"location: http://kiboto.local:{p}/\r\n".encode() in got
+    came_to[0] = 0  # the web port, as before: also what a proxy in front asks
+    assert _get(p).startswith(b"HTTP/1.1 200") and web_front.serving_tls() is False
+    with socket.create_connection(("127.0.0.1", p), timeout=5) as s:  # https asked for and none to give
+        s.sendall(b"\x16\x03\x01\x00\x05hello")
+        with contextlib.suppress(ConnectionResetError):
+            assert s.recv(100) == b""
+    assert server.servers[0].on_connect is None  # Remote Viewer needs HTTPS: CONNECT is refused, as before
+    server.should_exit = True
+    thread.join(5)
+    assert not thread.is_alive()
+    with pytest.raises(OSError):
+        socket.create_connection(("127.0.0.1", p), timeout=2).close()
+
+
+def test_the_container_edition_without_https_starts_as_before(monkeypatch, kiboto_starts):
+    _no_https(monkeypatch, "switched off")
+    monkeypatch.setattr(runtime, "managed_host", lambda: False)
+    monkeypatch.setattr(web_front, "asked_for", lambda conn: pytest.fail("looked at"))
+    server, _thread, p = kiboto_starts()
+    assert not isinstance(server.servers[0], web_front.DualListener) and web_front._app_at == [None]
+    assert _get(p).startswith(b"HTTP/1.1 200")
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")  # its sys.exit
+def test_without_https_a_taken_web_port_is_said_and_ends_the_start(monkeypatch, kiboto_starts, caplog):
+    _no_https(monkeypatch, "switched off")
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        server, thread, _p = kiboto_starts(taken.getsockname()[1])
+        thread.join(5)
+        assert server.started is False and not thread.is_alive()
+    assert "could not be opened" in caplog.text
+
+
 # --- Settings --------------------------------------------------------------------------------------
 
 
@@ -617,23 +738,27 @@ def test_the_installer_switches_it_on_for_a_first_install_only(new_machine):
     _, asked = new_machine(f"src={src}\n{part}")
     assert "enable -q --now kiboto-address.service" in asked
     assert (new_machine.units / short_address.UNIT).read_text() == UNIT_TEXT
+    # that run then gave up (Kiboto did not answer in time), and an administrator turned the address off:
+    # the next run leaves it off
+    (new_machine.units / short_address.UNIT).unlink()
+    _, asked = new_machine(f"src={src}\n{part}")
+    assert asked == "" and list(new_machine.units.iterdir()) == []
     assert text.index("kiboto-address.service") < text.index("systemctl start kiboto.service")
 
 
 def test_people_are_told_the_address_that_opens(new_machine):
-    new_machine.etc.mkdir()
     ask = 'echo "at$(address_number)"'
-    assert new_machine(ask, ("address_number",))[0] == "at:8082\n"
-    (new_machine.etc / "first-install").write_text("")
     assert new_machine(ask, ("address_number",))[0] == "at\n"
     assert new_machine(ask, ("address_number",), INACTIVE="3")[0] == "at:8082\n"
 
 
-def test_both_ways_to_install_mark_and_clear_it():
+def test_both_ways_to_install_mark_it_and_the_service_clears_it():
     text = (ROOT / "packaging" / "install.sh").read_text()
     runs = text[text.index('case "${1:-}" in\n  --from)') :]
     assert runs.count("must_be_fresh; mark_first_install; mark_started_if_new") == 2
-    assert runs.count('rm -f "$ETC/first-install"\n    rm -f "$ETC/install-started" ;;') == 2
+    assert runs.count('service "$PREFIX/current"; wait_up;') == 2
+    service = _installer("service")
+    assert service.index("enable -q --now kiboto-address.service") < service.index('rm -f "$ETC/first-install"')
 
 
 def test_uninstall_takes_it_away():

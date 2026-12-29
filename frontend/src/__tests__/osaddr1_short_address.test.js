@@ -26,13 +26,13 @@ describe('the address without a number (osaddr-1)', () => {
       <div id="nas-name-status"></div><input type="checkbox" role="switch" id="nas-name-toggle" />
       <input id="nas-name-input" /><button id="nas-name-save"></button>
       <a id="nas-name-link" hidden></a><div id="nas-name-old" hidden></div>
-      <div class="sadr" id="short-address-row" hidden></div></div>`;
+      <div class="sadr" id="short-address-mount" hidden></div></div>`;
   });
   afterEach(() => vi.restoreAllMocks());
 
   it('says what opens Kiboto and what the address bar shows then', () => {
     renderShortAddress(ON);
-    expect(q('#short-address-row').hidden).toBe(false);
+    expect(q('#short-address-mount').hidden).toBe(false);
     expect(q('#sadr-toggle').checked).toBe(true);
     expect(words('#sadr-status')).toBe('On: kiboto.local opens this Kiboto');
     expect(q('#sadr-status a').getAttribute('href')).toBe('https://kiboto.local');
@@ -88,11 +88,11 @@ describe('the address without a number (osaddr-1)', () => {
     };
     const get = vi.spyOn(api, 'get').mockResolvedValue({ ...st, short: ON });
     await loadNasNameCard();
-    expect(q('#short-address-row').hidden).toBe(false);
+    expect(q('#short-address-mount').hidden).toBe(false);
     expect(q('#nas-name-link').hidden).toBe(true); // the row has the address
     get.mockResolvedValue({ ...st, short: null });
     await loadNasNameCard();
-    expect(q('#short-address-row').hidden).toBe(true);
+    expect(q('#short-address-mount').hidden).toBe(true);
     expect(q('#nas-name-link').hidden).toBe(false);
   });
 });

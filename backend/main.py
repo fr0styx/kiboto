@@ -1680,11 +1680,14 @@ class ZettServer(QuietServer):
 
     async def startup(self, sockets=None):
         """The web port takes HTTPS and plain HTTP (backend/web_front.py): uvicorn's own protocol,
-        handed each connection with or without TLS. Without built-in HTTPS, uvicorn's own start."""
+        handed each connection with or without TLS. Without built-in HTTPS, uvicorn's own start; but on
+        Kiboto OS never that: it would serve the page to who came to port 80 (ADR 0025)."""
         from backend import runtime, web_front
         from backend.api.https import load_front
 
-        if sockets is not None or not await asyncio.to_thread(load_front):
+        tls = sockets is None and await asyncio.to_thread(load_front)
+        kiboto_os = runtime.managed_host()
+        if sockets is not None or not (tls or kiboto_os):
             await super().startup(sockets)
             return
         await self.lifespan.startup()
@@ -1704,12 +1707,12 @@ class ZettServer(QuietServer):
             sys.exit(3)
         from backend.services import short_address, spice_gate
 
-        if runtime.managed_host():  # Kiboto OS: also what came to 80 and 443 without a number
+        if kiboto_os:  # also what came to 80 and 443 without a number
             web_front.set_short_address(short_address.busy)
-        # Remote Viewer reaches a machine's SPICE through this port (ADR 0031)
-        front = web_front.listen(sock, create_protocol, spice_gate.connect_handler)
+        # Remote Viewer reaches a machine's SPICE through this port (ADR 0031), with HTTPS only
+        front = web_front.listen(sock, create_protocol, spice_gate.connect_handler if tls else None)
         self.servers = [front]  # type: ignore[list-item,assignment]
-        logger.info("Kiboto answers HTTPS and HTTP on :%s", config.port)
+        logger.info("Kiboto answers %s on :%s", "HTTPS and HTTP" if tls else "HTTP only", config.port)
         self.started = True
 
 

@@ -373,8 +373,8 @@ mark_started() { mkdir -p "$ETC"; : > "$ETC/install-started"; }
 mark_started_if_new() { already_managed || mark_started; }
 
 # A first install, and no other run: no Kiboto was ever finished here and none of its data is here. The
-# mark stays through a run that stopped halfway and goes with the install's own. What is on from the
-# start on new machines only (service() below: the short address) asks for it; an update never makes it
+# mark stays through a run that stopped before service() and goes there, once what is on from the start
+# on new machines only (the short address) is on; an update never makes it
 mark_first_install() {
   [ -e "$ETC/managed" ] && return 0
   [ -n "$(ls -A "$DATA" 2>/dev/null)" ] && return 0
@@ -983,6 +983,7 @@ service() {
     systemctl daemon-reload
     systemctl enable -q --now kiboto-address.service || say "  The short address did not start. The address with :8082 works."
   fi
+  rm -f "$ETC/first-install"  # once: a second run, when this one stops below, leaves the switch as it is then
   # Kiboto stopped while the door starts: the door's unit hands the data folder to the user
   # kiboto then (web_user default), which it skips while Kiboto runs
   systemctl stop kiboto.service 2>/dev/null || true
@@ -990,9 +991,9 @@ service() {
   systemctl start kiboto.service
 }
 
-# What stands behind the address people are told: nothing on a new machine, whose short address is on
+# What stands behind the address people are told: nothing where the short address is on
 address_number() {
-  if [ -e "$ETC/first-install" ] && systemctl is-active -q kiboto-address.service; then return 0; fi
+  if systemctl is-active -q kiboto-address.service; then return 0; fi
   printf ':8082'
 }
 
@@ -1271,7 +1272,6 @@ case "${1:-}" in
     must_be_this_machine; hand_off_if_managed --from "$2"; must_be_fresh; mark_first_install; mark_started_if_new; stay_on_debian13
     hold_debian_jobs; initramfs_later; packages; docker_setup; mark_started; code "$2"
     service "$PREFIX/current"; wait_up; network_to_networkd; stick_done; say_where; initramfs_now; release_debian_jobs
-    rm -f "$ETC/first-install"
     rm -f "$ETC/install-started" ;;
   --image | "")
     image=${2:-$KIBOTO_IMAGE}
@@ -1284,7 +1284,6 @@ case "${1:-}" in
     # Kiboto runs from the files copied out of the image: the image itself (about 1.9 GB) can go
     docker rmi "$image" >/dev/null 2>&1 || true
     release_debian_jobs
-    rm -f "$ETC/first-install"
     rm -f "$ETC/install-started" ;;
   --uninstall) uninstall "${2:-}" ;;
   *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
