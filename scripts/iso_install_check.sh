@@ -651,6 +651,8 @@ check "update-initramfs is Debian's again and builds on its own" "grep -qx updat
 
 if [ -n "$FAST" ]; then
   check "dpkg finds nothing half installed, and apt nothing missing" "test -z \"\$(dpkg --audit)\" && apt-get check"
+  fw_pkgs=$(sed 's/#.*//' "$HERE/packaging/image/os-image/firmware" | tr '\n' ' ' | xargs)
+  check "every network firmware package and its copyright file are installed" "for p in $fw_pkgs; do dpkg-query -W -f='\${Status}\n' \"\$p\" 2>/dev/null | grep -qx 'install ok installed' && test -s \"/usr/share/doc/\$p/copyright\" || exit 1; done"
   check "the machine's own ids were made, and none is blank" "grep -Eqx '[0-9a-f]{32}' /etc/machine-id && test -s /etc/ssh/ssh_host_ed25519_key && grep -Eq ':uuid:[0-9a-f-]{36}\$' /etc/nvme/hostnqn && ! grep -q '00000000-0000' /etc/nvme/hostnqn /etc/nvme/hostid"
   check "the installer checked every file of Kiboto on the install stick, once" "test \"\$(grep -c '$STICK' /var/log/installer/syslog)\" = 1"
   if [ -z "$FILE" ]; then

@@ -572,3 +572,21 @@ def test_each_way_to_spoil_an_image_has_its_refusal_and_the_right_page():
         ["sh", ROOT / "scripts/os_image_tamper.sh", __file__, "nothing", os.devnull], capture_output=True
     )
     assert out.returncode == 1
+
+
+def test_install_guide_says_who_checks_what():
+    guide = (ROOT / "docs/KIBOTO_OS.md").read_text(encoding="utf-8")
+    assert "### Who checks what" in guide
+    section = guide[guide.index("### Who checks what") : guide.index("## Install on a Debian you set up yourself")]
+    for phrase in (
+        "SHA256SUMS",
+        "kiboto/system.record",
+        "kiboto/stick.sums",
+        "live/filesystem.sums",
+        "non-free-firmware",
+        "does **not**",
+        "changes the stick on purpose",
+        "Debian's and Kiboto's signatures",
+    ):
+        assert phrase in section, phrase
+    assert "rewrites the whole stick" not in guide

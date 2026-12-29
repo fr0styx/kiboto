@@ -425,7 +425,7 @@ The stick is read twice, for that checksum and for the copy, and a failing stick
 the second time. The files on the disk are therefore checked against a list of their checksums made when
 the system was built, by the new system's own `sha256sum`, before the install goes on.
 
-For the install guide (`docs/KIBOTO_OS.md`), once a release installs this way and not before:
+In the install guide (`docs/KIBOTO_OS.md`, under *Check the download → Who checks what*, covering both `install.iso` and the side-by-side `install-fast.iso`):
 
 > Kiboto OS comes as a finished system. When we build it, every Debian package in it is checked against
 > Debian's signature. Before the installer changes a disk, your machine checks that the copy on the stick
