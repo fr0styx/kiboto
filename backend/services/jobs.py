@@ -510,10 +510,10 @@ def _reindex() -> list[Job]:
 
 
 def _cloud_syncs() -> list[Job]:
-    from backend.services.rclone_engine import get_rclone_engine
+    from backend.services.rclone_engine import existing_sync_jobs
 
     out = []
-    for j in get_rclone_engine().get_sync_jobs():
+    for j in existing_sync_jobs():
         raw = str(j.get("status") or "running")
         status = {
             "running": "running",

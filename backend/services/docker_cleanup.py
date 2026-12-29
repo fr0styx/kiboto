@@ -293,11 +293,12 @@ def get_docker_system_df(timeout: float = 15.0) -> dict[str, Any]:
     total_volumes_size = 0
     unused_volumes_size = 0
     unused_volumes_count = 0
+    protected, _ = _protect_volumes()
     for v in volumes:
         ud = v.get("UsageData") or {}
         vsize = ud.get("Size", 0)
         total_volumes_size += vsize
-        if ud.get("RefCount", 0) <= 0:
+        if not protected and ud.get("RefCount", 0) <= 0:
             unused_volumes_count += 1
             unused_volumes_size += vsize
 
@@ -343,6 +344,26 @@ def get_docker_system_df(timeout: float = 15.0) -> dict[str, Any]:
         "total_reclaimable_bytes": total_reclaimable,
         "total_reclaimable_human": _format_bytes(total_reclaimable),
     }
+
+
+def _protect_volumes() -> tuple[int, str]:
+    """Docker's sweep has no per-volume exclusions. A 64-hex name alone cannot prove anonymity."""
+    from backend.services import apps_kept
+
+    try:
+        if apps_kept.volumes():
+            return 409, "A settings reset kept app data here. No volumes were removed."
+    except (OSError, apps_kept.Unreadable) as e:
+        logger.warning("[Docker Prune] no volume is removed: %s", e)
+        return 503, "Kiboto could not check the app data kept by a reset. No volumes were removed."
+    return 0, ""
+
+
+def _prune_volumes(timeout: float) -> tuple[int, dict[str, Any]]:
+    status, why = _protect_volumes()
+    if status:
+        return status, {"message": why}
+    return _docker_request("POST", "/volumes/prune", timeout=timeout)
 
 
 def prune_docker_system(
@@ -407,7 +428,7 @@ def prune_docker_system(
     # 3. Prune volumes
     if prune_volumes:
         try:
-            status, res = _docker_request("POST", "/volumes/prune", timeout=timeout)
+            status, res = _prune_volumes(timeout)
             if status == 200:
                 v_del = res.get("VolumesDeleted") or []
                 volumes_deleted.extend(v_del)
@@ -727,7 +748,9 @@ def _run_prune_job(job: dict[str, Any], opts: dict[str, Any]) -> None:
                 continue
             path, timeout, field = calls[step]
             _update(job, message=f"Removing {names[step]}…")
-            status, res = _docker_request("POST", path, timeout=timeout)
+            status, res = (
+                _prune_volumes(timeout) if step == "volumes" else _docker_request("POST", path, timeout=timeout)
+            )
             if status != 200:
                 raise RuntimeError(res.get("message") or f"HTTP {status}")
             count = len(res.get(field) or [])

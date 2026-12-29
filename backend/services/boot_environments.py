@@ -964,6 +964,21 @@ def refresh_list(
     return True
 
 
+def names_on_disk(*, layout: dict[str, Any] | None = None, run_fn: Run | None = None, top: str = TOP) -> list[str]:
+    """Root: the copies there really are, not the list the page has. Raises when the disk can't be read."""
+    info = detect_root_layout() if layout is None else layout
+    if info.get("root_fs") != "btrfs" or not info.get("root_source"):
+        return []
+    runner = run_fn or _default_run
+    with _acquire_top_lock():
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", str(info["root_source"]), top])
+        try:
+            return [str(c["name"]) for c in _copies(top)]
+        finally:
+            runner(["umount", top])
+
+
 def _drop_staged(top: str, runner: Run, btrfs: str) -> None:
     if os.path.isdir(os.path.join(top, STAGED)):
         runner([btrfs, "subvolume", "delete", os.path.join(top, STAGED)])
@@ -1173,6 +1188,25 @@ def promote_preview(
         finally:
             runner(["umount", top])
     return {"name": name, "made_at": copy["made_at"], **seen, "folders": folders}
+
+
+def write_menu(run_fn: Run | None = None, top: str = TOP, grub_script_path: str = GRUB_SCRIPT) -> None:
+    """Root: the menu's list of copies written again, with the start partition that is in use now (the
+    choice "start once" is read from it, by its id). Not while a copy is to become the main system."""
+    info = detect_root_layout()
+    runner = run_fn or _default_run
+    if not info.get("menu_entries") or PROMOTE_ID in _read_first(grub_script_path):
+        return
+    root = str(info["root_source"])
+    with _acquire_top_lock():
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", root, top])
+        try:
+            disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
+            _write(grub_script_path, grub_script(top, disk, _copies(top), esp_uuid(runner)), 0o755)
+        finally:
+            runner(["umount", top])
+    runner(["update-grub"])
 
 
 def _undo_promote(info: dict[str, Any], runner: Run, top: str, esp: str, grub_script_path: str, data_dir: str) -> bool:

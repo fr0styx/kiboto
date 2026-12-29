@@ -77361,6 +77361,47 @@
     "title": "RescanMediaResponse",
     "type": "object"
    },
+   "ResetIn": {
+    "properties": {
+     "copied": {
+      "description": "The pools the list named a fresh copy of the settings on",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Copied",
+      "type": "array"
+     },
+     "current_password": {
+      "description": "Your own password",
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "seen": {
+      "description": "The `mark` of the list the person was shown",
+      "pattern": "^[0-9a-f]{128}$",
+      "title": "Seen",
+      "type": "string"
+     },
+     "without_copy": {
+      "const": false,
+      "default": false,
+      "description": "A fresh verified copy is required",
+      "title": "Without Copy",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "current_password",
+     "seen",
+     "copied"
+    ],
+    "title": "ResetIn",
+    "type": "object"
+   },
    "ResizeVmDiskResponse": {
     "additionalProperties": true,
     "description": "POST /vms/{vm_id}/disk/resize",
@@ -83875,6 +83916,62 @@
      "enabled"
     ],
     "title": "SyslogIn",
+    "type": "object"
+   },
+   "SystemDiskToAdd": {
+    "properties": {
+     "current_password": {
+      "description": "Your own password",
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "disk": {
+      "description": "The disk's serial number",
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Disk",
+      "type": "string"
+     },
+     "seen": {
+      "description": "The picture of the disk the person saw",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Seen",
+      "type": "string"
+     }
+    },
+    "required": [
+     "disk",
+     "seen",
+     "current_password"
+    ],
+    "title": "SystemDiskToAdd",
+    "type": "object"
+   },
+   "SystemDiskToRemove": {
+    "properties": {
+     "current_password": {
+      "description": "Your own password",
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "disk": {
+      "description": "The disk's serial number",
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Disk",
+      "type": "string"
+     }
+    },
+    "required": [
+     "disk",
+     "current_password"
+    ],
+    "title": "SystemDiskToRemove",
     "type": "object"
    },
    "SystemNetworkTopologyResponse": {
@@ -164099,6 +164196,36 @@
     ]
    }
   },
+  "/api/v1/system/disk/apps": {
+   "get": {
+    "description": "What apps of before a reset still keep and no app of today uses. `more`: it also has a folder on a\nstorage pool, whose size is not added up.",
+    "operationId": "get_kept_apps_api_v1_system_disk_apps_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Kept Apps Api V1 System Disk Apps Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Kept Apps",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/disk/by-itself": {
    "put": {
     "description": "Turns the clean-up that runs by itself on or off.",
@@ -164172,6 +164299,107 @@
     ]
    }
   },
+  "/api/v1/system/disk/pair": {
+   "get": {
+    "description": "The disk or disks that hold Kiboto and how they are, the work on them that runs or was not\nfinished, and every other disk: what is on it, and why it can't be used (`why`), if so. Wakes no\ndrive.",
+    "operationId": "get_system_disks_api_v1_system_disk_pair_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get System Disks Api V1 System Disk Pair Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get System Disks",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk/pair/add": {
+   "post": {
+    "description": "Erases this disk and makes it the second system disk, or puts it in the place of one that failed.\nAn administrator's own sign-in and password; root checks the password and the disk itself, and\nrefuses one that belongs to a pool, holds the system, is in use, or is not as it was shown. Answers\nonce the work has begun: GET /system/disk/pair says how far it is.",
+    "operationId": "add_system_disk_api_v1_system_disk_pair_add_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SystemDiskToAdd"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Add System Disk Api V1 System Disk Pair Add Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Add System Disk",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk/pair/leave": {
+   "post": {
+    "description": "Goes on with the system disk that works, after the other one failed or adding one was not\nfinished. Erases nothing, and refuses while both work. Confirmed first.",
+    "operationId": "leave_system_disk_api_v1_system_disk_pair_leave_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Leave System Disk Api V1 System Disk Pair Leave Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Leave System Disk",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/disk/pair/measure": {
    "get": {
     "description": "How many bytes moving Kiboto OS would copy, excluding saved versions of the system.",
@@ -164199,6 +164427,131 @@
      }
     },
     "summary": "Measure System Disk",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk/pair/move": {
+   "post": {
+    "description": "Erases this disk, copies Kiboto to it and restarts the machine from it by itself. The disk Kiboto\nis on now stays as it is, and takes over when the new one doesn't start. An administrator's own\nsign-in and password, and the same refusals as for adding a disk.",
+    "operationId": "move_system_disk_api_v1_system_disk_pair_move_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SystemDiskToAdd"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Move System Disk Api V1 System Disk Pair Move Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Move System Disk",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk/pair/remove": {
+   "post": {
+    "description": "Takes one of two system disks away and empties it; Kiboto goes on with the other one. Refused\nunless both work. An administrator's own sign-in and password, as for adding one.",
+    "operationId": "remove_system_disk_api_v1_system_disk_pair_remove_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SystemDiskToRemove"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Remove System Disk Api V1 System Disk Pair Remove Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Remove System Disk",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk/pair/stop": {
+   "post": {
+    "description": "Stops a move before restart. Only a verified incomplete copy may be cleared, after confirmation.",
+    "operationId": "stop_system_disk_api_v1_system_disk_pair_stop_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SystemDiskToRemove"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Stop System Disk Api V1 System Disk Pair Stop Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Stop System Disk",
     "x-required-scopes": [
      "system:config"
     ]
@@ -167601,6 +167954,135 @@
     "tags": [
      "System & Storage"
     ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/reset": {
+   "get": {
+    "description": "What \"Settings to new\" would remove, what stays, what is kept closed for root only, names nobody\nknows, and what earlier resets kept. Changes nothing.",
+    "operationId": "get_system_reset_api_v1_system_reset_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get System Reset Api V1 System Reset Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get System Reset",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Sets the settings to new and restarts the machine. People, the list of apps, settings and history\ngo; files, pools, virtual machines and what apps keep stay. An administrator's own sign-in and\npassword, checked by root. Refused while other work runs (409 busy_jobs), when something is no longer\nas the list showed it (409), or without a fresh verified copy of the settings.",
+    "operationId": "reset_settings_api_v1_system_reset_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ResetIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Reset Settings Api V1 System Reset Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Reset Settings",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/reset/cancel": {
+   "post": {
+    "description": "Takes back a reset that waits for the restart: everything stays as it is.",
+    "operationId": "cancel_reset_api_v1_system_reset_cancel_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Cancel Reset Api V1 System Reset Cancel Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Cancel Reset",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/reset/copy": {
+   "post": {
+    "description": "Copies the settings to every storage pool that is awake and reads each copy back. `failed` names\nthe pools without a good one.",
+    "operationId": "copy_settings_before_reset_api_v1_system_reset_copy_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Copy Settings Before Reset Api V1 System Reset Copy Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Copy Settings Before Reset",
     "x-required-scopes": [
      "system:config"
     ]

@@ -739,6 +739,12 @@ def _packages(name: str) -> Callable[[], Any]:
             except (OSError, ValueError) as e:
                 logger.warning("[Door] the list of copies of the system could not be read again: %s", e)
             boot_pictures.refresh_apart()  # this version and the newest copy, on the boot menu
+            from backend.services import system_disk_home
+
+            try:
+                system_disk_home.at_start()  # nothing without a second system disk or a move
+            except (OSError, ValueError, RuntimeError) as e:
+                logger.warning("[Door] the second system disk could not be looked after: %s", e)
             return native_update.add_missing_tools(current)
         if name == "security":
             from backend.services import security_updates
@@ -1641,12 +1647,6 @@ def _boot_promote_copy(name: str, user_id: str, password: str) -> dict[str, Any]
     return boot_environments.promote_copy(name, data_dir=DATA_DIR, older_ok=older_ok)
 
 
-def _measure_system_disk() -> dict[str, int]:
-    from backend.services import system_disk_measure
-
-    return system_disk_measure.measure_here()
-
-
 def _system_disk(step: str) -> Callable[..., Any]:
     """The system disk's clean-up (system_disk_clean): look at what would go, or remove it."""
 
@@ -1656,6 +1656,71 @@ def _system_disk(step: str) -> Callable[..., Any]:
         return system_disk_clean.look() if step == "look" else system_disk_clean.clean()
 
     return run
+
+
+def _measure_system_disk() -> dict[str, int]:
+    from backend.services import system_disk_measure
+
+    return system_disk_measure.measure_here()
+
+
+def _sys_disks(name: str) -> Callable[..., Any]:
+    """Two system disks (system_disk_pair), or moving to another (system_disk_home). The caller names a disk by its serial number; which disks
+    may be erased, and the administrator's password, are checked there."""
+
+    def run(**kw: Any) -> dict[str, Any]:
+        from backend.services import system_disk_home, system_disk_pair
+
+        own = system_disk_home if name in ("move_here", "stop_here") else system_disk_pair
+        return getattr(own, name)(**kw)
+
+    return run
+
+
+def _reset(name: str) -> Callable[..., Any]:
+    """Reset, "Settings to new" (system_reset). The caller hands on a password. What goes is a fixed list there."""
+
+    def run(**kw: Any) -> Any:
+        from backend.services import system_reset
+
+        return getattr(system_reset, name)(**kw)
+
+    return run
+
+
+def watch_move_at_start() -> None:
+    """Arm the one-boot trial from the root service even if the web process cannot start."""
+    from backend import runtime
+    from backend.services import system_disk_home, system_disk_start
+
+    if not runtime.managed_host():
+        return
+    try:
+        if (system_disk_start.state().get("moved") or {}).get("trying"):
+            system_disk_home.at_start()
+    except (OSError, ValueError, RuntimeError) as e:
+        logger.warning("[Door] the move trial could not be started: %s", e)
+
+
+def reset_at_start() -> None:
+    """The first start with new settings: is it well? Then what went is deleted, else it all comes back."""
+    import subprocess
+
+    from backend import runtime
+    from backend.services import system_reset
+
+    if not runtime.managed_host():
+        return
+    if system_reset.state().get("phase") not in ("trying", "clearing"):
+        return
+
+    def settle() -> None:
+        try:
+            system_reset.clear_until_done()
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):  # retry at the next start
+            logger.exception("[Door] the reset could not be finished")
+
+    threading.Thread(target=settle, daemon=True, name="settings-reset").start()
 
 
 def _boot_bring_back(name: str) -> dict[str, Any]:
@@ -2389,9 +2454,43 @@ OPERATIONS: dict[str, Operation] = {
     "boot.delete_copy": Operation(_boot_delete_copy, {"name": TEXT}, max_len=96),
     "boot.bring_back": Operation(_boot_bring_back, {"name": TEXT}, max_len=96),
     # the system disk's clean-up takes no argument: what goes is a fixed list, worked out here
-    "sysdisks.measure": Operation(_measure_system_disk, {}, at_once=1),
     "system_disk.look": Operation(_system_disk("look"), {}, at_once=2),
     "system_disk.clean": Operation(_system_disk("clean"), {}, at_once=1),
+    # a second system disk: look, erase one disk and copy the system to it (an administrator's password,
+    # checked here), take one of two that work away and empty it (the same password), go on with the disk
+    # that works, and keep both the same
+    "sysdisks.look": Operation(_sys_disks("look_here"), {}, at_once=2),
+    "sysdisks.add": Operation(
+        _sys_disks("add_here"),
+        {"disk": TEXT, "seen": TEXT, "user_id": TEXT, "password": TEXT},
+        max_len=256,
+        at_once=1,
+    ),
+    "sysdisks.remove": Operation(
+        _sys_disks("remove_here"), {"disk": TEXT, "user_id": TEXT, "password": TEXT}, max_len=256, at_once=1
+    ),
+    "sysdisks.leave": Operation(_sys_disks("leave_here"), {}, at_once=1),
+    "sysdisks.check": Operation(_sys_disks("check_here"), {}, at_once=1),
+    # moving to another disk: erase the chosen disk and copy Kiboto to it (the same password), and stop
+    # before the restart, which empties the new disk again
+    "sysdisks.move": Operation(
+        _sys_disks("move_here"),
+        {"disk": TEXT, "seen": TEXT, "user_id": TEXT, "password": TEXT},
+        max_len=256,
+        at_once=1,
+    ),
+    # reads only: how much a move would copy, for the question before it
+    "sysdisks.measure": Operation(_measure_system_disk, {}, at_once=1),
+    "sysdisks.stop": Operation(
+        _sys_disks("stop_here"), {"disk": TEXT, "user_id": TEXT, "password": TEXT}, max_len=256, at_once=1
+    ),
+    # reset, "Settings to new": what goes (reads only), do it at the next start (an administrator's
+    # password, checked here), or take that back
+    "sysreset.look": Operation(_reset("look_here"), {}, at_once=1),
+    "sysreset.ask": Operation(
+        _reset("ask_here"), {"user_id": TEXT, "password": TEXT, "seen": TEXT}, max_len=256, at_once=1
+    ),
+    "sysreset.cancel": Operation(_reset("cancel_here"), {}, at_once=1),
     # light machines (LXC containers, administrators only in the web process): made from the signed
     # image list, unprivileged, in units of their own
     "lxc.create": Operation(_lxc("create_here"), {"spec": MAP, "pool": TEXT, "serial": TEXT}, max_len=1024, at_once=2),
@@ -2897,6 +2996,8 @@ def main() -> int:
     _places_at_start()
     _worm_at_start()
     settle_at_start()
+    watch_move_at_start()
+    reset_at_start()
     samba_private_at_start()
     samba_logs_at_start()
     people_accounts_at_start()

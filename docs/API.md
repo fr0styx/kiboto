@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1853 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1864 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1229,9 +1229,20 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/system/disk` | `system:config` | How full the system disk is, what a clean-up would remove now and how much that frees, and what the last one did |
+| `GET` | `/api/v1/system/disk/apps` | `system:config` | What apps of before a reset still keep and no app of today uses |
 | `PUT` | `/api/v1/system/disk/by-itself` | `system:config` | Turns the clean-up that runs by itself on or off |
 | `POST` | `/api/v1/system/disk/clean` | `system:config` | Removes update packages that are installed already, old system logs and old versions |
+| `GET` | `/api/v1/system/disk/pair` | `system:config` | The disk or disks that hold Kiboto and how they are, the work on them that runs or was not finished, and every other disk: what is on it,… |
+| `POST` | `/api/v1/system/disk/pair/add` | `system:config` | Erases this disk and makes it the second system disk, or puts it in the place of one that failed |
+| `POST` | `/api/v1/system/disk/pair/leave` | `system:config` | Goes on with the system disk that works, after the other one failed or adding one was not finished |
 | `GET` | `/api/v1/system/disk/pair/measure` | `system:config` | How many bytes moving Kiboto OS would copy, excluding saved versions of the system |
+| `POST` | `/api/v1/system/disk/pair/move` | `system:config` | Erases this disk, copies Kiboto to it and restarts the machine from it by itself |
+| `POST` | `/api/v1/system/disk/pair/remove` | `system:config` | Takes one of two system disks away and empties it; Kiboto goes on with the other one |
+| `POST` | `/api/v1/system/disk/pair/stop` | `system:config` | Stops a move before restart |
+| `GET` | `/api/v1/system/reset` | `system:config` | What "Settings to new" would remove, what stays, what is kept closed for root only, names nobody knows, and what earlier resets kept |
+| `POST` | `/api/v1/system/reset` | `system:config` | Sets the settings to new and restarts the machine |
+| `POST` | `/api/v1/system/reset/cancel` | `system:config` | Takes back a reset that waits for the restart: everything stays as it is |
+| `POST` | `/api/v1/system/reset/copy` | `system:config` | Copies the settings to every storage pool that is awake and reads each copy back |
 
 ### Papers
 
