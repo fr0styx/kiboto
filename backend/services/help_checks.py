@@ -478,6 +478,7 @@ def look_at_wall(f: Facts, wall: Any) -> None:
 def look_at_names(f: Facts) -> None:
     said = settings()
     f.port = int(said["PORT"]) if said.get("PORT", "").isdigit() else 8082
+    f.short = here.short_address()
     f.scheme = "http" if said.get("KIBOTO_BUILTIN_HTTPS", "").lower() in ("0", "false", "no", "off") else "https"
     note = noted(os.path.join(DATA, "nas_name.json"))
     name = str(note.get("name") or said.get("KIBOTO_NAS_NAME") or "kiboto").lower()

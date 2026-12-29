@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
+from backend import fsutil
 from backend.services import app_catalog
 
 NAME = "uptime-kuma"
@@ -55,7 +56,11 @@ def _install(docker, tmp_path, **kw):
 
 def test_a_download_that_fails_leaves_the_old_app_untouched(tmp_path):
     docker = Docker(image_present=False)
-    with patch.object(app_catalog.os.path, "exists", side_effect=lambda p: not str(p).endswith("docker.sock")):
+    with (
+        patch.object(app_catalog.os.path, "exists", side_effect=lambda p: not str(p).endswith("docker.sock")),
+        # which folders are Kiboto's own is remembered: found with every file "there", it was wrong for later tests
+        patch.object(fsutil, "_PROTECTED", None),
+    ):
         events = _install(docker, tmp_path)
     assert events[-1]["step"] == "error"
     assert not docker.asked("DELETE"), docker.calls
