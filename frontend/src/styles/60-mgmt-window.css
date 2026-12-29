@@ -238,6 +238,9 @@
 .mgmt-home-tile[data-tone="ok"] .mgmt-home-kind { color: var(--kb-text-ok); }
 .mgmt-home-big { color: var(--kb-text-strong); font-size: var(--kb-fs-title, 15px); }
 .mgmt-home-act { align-self: flex-start; margin-top: auto; }
+/* Let translated actions fit inside their own tile without changing phone hit areas. */
+body:not(.phone-shell) .mgmt-home-tile .mgmt-home-act { min-width: 0; max-width: 100%; height: auto; white-space: normal; }
+body:not(.phone-shell) .mgmt-home-act-tx { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 .mgmt-home-rows, .mgmt-home-changes { display: flex; flex-direction: column; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); overflow: hidden; margin: 0; padding: 0; list-style: none; }
 .mgmt-home-row, .mgmt-home-change { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 14px; border: 0; border-top: 1px solid var(--kb-line-8); background: transparent; color: inherit; text-align: start; cursor: pointer; font: inherit; }
 .mgmt-home-set > .mgmt-home-row:first-child, .mgmt-home-changes > li:first-child > .mgmt-home-change { border-top: 0; }

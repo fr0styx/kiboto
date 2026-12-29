@@ -73,14 +73,14 @@ body.theme-light .mgmt-home-row-ic {
   color: var(--role-primary-text);
 }
 
-/* Secondary pill buttons: crisp elevated white Apple/Stripe buttons instead of flat muddy grey slabs */
-body.theme-light .btn-pill-toggle:not(.active):not(.is-primary):not(.is-danger):not(.is-ghost):not([aria-pressed="true"]) {
+/* The full-tile button on phones sits over its label. Keep that hit area transparent. */
+body.theme-light .btn-pill-toggle:not(.active):not(:where(.phone-shell .mgmt-home-act)):not(.is-primary):not(.is-danger):not(.is-ghost):not([aria-pressed="true"]) {
   background: var(--role-n0);
   border-color: var(--kb-stroke-3);
   color: var(--role-n11);
   box-shadow: var(--kb-elev-1);
 }
-body.theme-light .btn-pill-toggle:not(.active):not(.is-primary):not(.is-danger):not(.is-ghost):not([aria-pressed="true"]):hover {
+body.theme-light .btn-pill-toggle:not(.active):not(:where(.phone-shell .mgmt-home-act)):not(.is-primary):not(.is-danger):not(.is-ghost):not([aria-pressed="true"]):hover {
   background: var(--role-n1);
   border-color: var(--kb-stroke-4);
 }

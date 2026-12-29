@@ -152,6 +152,31 @@ describe('the sidebar as the board draws it', () => {
 });
 
 describe('the Overview as the board draws it', () => {
+  it('keeps light secondary button paint off the phone tile, including hover', () => {
+    const css = readFileSync(resolve(__dirname, '../styles/light-lazy.css'), 'utf8');
+    const selectors = css
+      .split('\n')
+      .filter((line) => line.startsWith('body.theme-light .btn-pill-toggle:not(.active)'));
+    expect(selectors.length).toBeGreaterThanOrEqual(2);
+    const view = document.implementation.createHTMLDocument();
+    const action = view.createElement('button');
+    action.className = 'btn-pill-toggle mgmt-home-act';
+    view.body.append(action);
+    for (const line of selectors) {
+      const selector = line
+        .split('{')[0]
+        .trim()
+        .replace(/:hover$/, '');
+      view.body.className = 'theme-light';
+      expect(action.matches(selector)).toBe(true);
+      view.body.classList.add('phone-shell');
+      expect(action.matches(selector)).toBe(false);
+      action.classList.remove('mgmt-home-act');
+      expect(action.matches(selector)).toBe(true);
+      action.classList.add('mgmt-home-act');
+    }
+  });
+
   it('the account card says on how many devices the person is signed in', () => {
     expect(sh.devicesLine([{ user_agent: 'a' }, { user_agent: 'a' }, { user_agent: 'b' }])).toBe(
       'signed in on 2 devices'
