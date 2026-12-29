@@ -249,6 +249,25 @@ def _put(**kw):
     return step
 
 
+def test_unseen_changes_do_not_wake_the_front_screen_for_a_redraw(monkeypatch):
+    steps = [_put(docker=[{"status": f"up {i}s"}], events=[{"title": str(i)}]) for i in range(8)]
+    steps.append(_put(lcd={"held": "warning", "warning": "Backup failed"}))
+    drawn, _waits = _drive_lcd(monkeypatch, steps)
+    assert drawn == [0, 8]
+
+
+def test_formatted_network_rates_are_still_numbers_to_the_screen(monkeypatch):
+    def rate(n):
+        speed = f"{n} KB/s"
+        return _put(
+            net={"rx": speed, "rx_bytes_sec": n * 1024, "tx_bytes_sec": 300, "interfaces": {"eth0": {"rx": speed}}}
+        )
+
+    steps = [rate(i) for i in range(7)] + [rate(2048), rate(3072)]
+    drawn, _waits = _drive_lcd(monkeypatch, steps)
+    assert drawn == [0, 1, 6, 7, 8]  # a new interface, ten quiet seconds, busy rates at once
+
+
 def test_a_screen_lit_again_is_drawn_at_once(monkeypatch):
     """Dark, the panel is cleared: a press that lights it a moment later must not find it black for ten seconds."""
     same = lambda state: None  # noqa: E731
