@@ -212,6 +212,8 @@ Kiboto OS: security hardening from code review in how the root service writes fi
 
 Security hardening from code review: going back to an earlier version goes only to the version that was checked.
 
+Security hardening from code review: a new shared folder on btrfs or ZFS is made in the very folder Kiboto's root service holds open.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 

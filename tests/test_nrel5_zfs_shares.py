@@ -8,6 +8,7 @@ import time
 import pytest
 
 from backend.hardware.pal import generic_linux as gl
+from backend.hardware.pal import held_places
 
 
 def test_mount_lookups(tmp_path):
@@ -45,6 +46,7 @@ class FakeZfs:
         self.datasets = {"tank": str(pool)}
         self.snaps = {}  # full name -> (creation, label, held)
         self.calls = []
+        self.mounted = []  # (dataset, the folder it was mounted on)
         self.fail = set()
 
     def __call__(self, cmd):
@@ -60,9 +62,10 @@ class FakeZfs:
         if verb in self.fail:
             return 1, "", f"cannot {verb}: permission denied"
         if verb == "create":
-            mnt = f"{self.datasets[cmd[2].rsplit('/', 1)[0]]}/{cmd[2].rsplit('/', 1)[1]}"
-            (self.pool / cmd[2].rsplit("/", 1)[1]).mkdir()
-            self.datasets[cmd[2]] = mnt
+            up, name = cmd[-1].rsplit("/", 1)
+            self.datasets[cmd[-1]] = f"{self.datasets[up]}/{name}"
+            if "-u" not in cmd:  # else the caller made the folder and mounts it there itself
+                (self.pool / name).mkdir()
         elif verb == "snapshot":
             self.snaps[cmd[-1]] = [str(1793700000 + len(self.snaps)), cmd[3].split("=", 1)[1], False]
         elif verb == "hold":
@@ -96,6 +99,10 @@ class FakeZfs:
         return 0, "", ""
 
 
+def _ino(fd):
+    return os.fstat(fd).st_ino
+
+
 @pytest.fixture
 def zfs(tmp_path, monkeypatch):
     pool = tmp_path / "tank"
@@ -106,6 +113,10 @@ def zfs(tmp_path, monkeypatch):
     monkeypatch.setattr(gl, "fs_of", lambda path: "zfs")
     monkeypatch.setattr(gl, "zfs_mounts", lambda: {**fake.datasets, "other": "/elsewhere"})
     monkeypatch.setattr(gl, "zfs_dataset_at", lambda path: next((d for d, m in fake.datasets.items() if m == path), ""))
+    top = pool.stat().st_ino
+    monkeypatch.setattr(held_places, "mount_of", lambda fd: held_places.Mount("zfs", "tank", "/"))
+    monkeypatch.setattr(held_places, "dataset_at", lambda fd: "tank" if os.fstat(fd).st_ino == top else "")
+    monkeypatch.setattr(held_places.fd_mounts, "mount_on", lambda ds, fd, *_a: fake.mounted.append((ds, _ino(fd))))
     monkeypatch.setattr(
         "backend.hardware.pal.base.storage_tools", lambda: {"btrfs": False, "zfs": True, "mdadm": False}
     )
@@ -115,7 +126,8 @@ def zfs(tmp_path, monkeypatch):
 def test_a_new_share_on_zfs_is_a_dataset(zfs):
     a, fake, pool = zfs
     assert a._make_share_dir(str(pool / "photos")) == "dataset"
-    assert fake.calls == [["zfs", "create", "tank/photos"]]
+    assert fake.calls == [["zfs", "create", "-u", "tank/photos"]]
+    assert fake.mounted == [("tank/photos", (pool / "photos").stat().st_ino)]  # on the folder made for it
     assert a._make_share_dir(str(pool / "photos")) == "folder"  # already there: left alone
     assert len(fake.calls) == 1
 
@@ -125,6 +137,50 @@ def test_a_failed_dataset_becomes_a_plain_folder(zfs):
     fake.fail.add("create")
     assert a._make_share_dir(str(pool / "docs")) == "folder"
     assert (pool / "docs").is_dir()
+
+
+def test_a_dataset_that_does_not_mount_leaves_a_plain_folder_and_no_dataset(zfs, monkeypatch):
+    a, fake, pool = zfs
+
+    def refuse(*_a):
+        raise OSError("busy")
+
+    monkeypatch.setattr(held_places.fd_mounts, "mount_on", refuse)
+    monkeypatch.setattr("shutil.rmtree", lambda *_a, **_k: None)  # never mounted, so its folder stays
+    assert a._make_share_dir(str(pool / "docs")) == "folder"
+    assert (pool / "docs").is_dir() and "tank/docs" not in fake.datasets
+
+
+@pytest.mark.parametrize("fs", ["zfs", "btrfs"])
+def test_a_folder_swapped_for_a_link_while_the_share_is_made_gets_nothing_elsewhere(zfs, monkeypatch, tmp_path, fs):
+    """The web user puts a link in the parent's place after root opened it: nothing is made or mounted
+    behind the link, and root says no."""
+    a, fake, pool = zfs
+    other, aside = tmp_path / "etc", tmp_path / "aside"
+    other.mkdir()
+    real, made = gl._make_share_dir_in, []
+
+    def swapped(adapter, full, parent, pfd):
+        pool.rename(aside)
+        pool.symlink_to(other)
+        return real(adapter, full, parent, pfd)
+
+    def btrfs(cmd):
+        made.append(cmd)
+        return 1, "", "no"
+
+    monkeypatch.setattr(gl, "_make_share_dir_in", swapped)
+    monkeypatch.setattr(held_places, "mount_of", lambda fd: held_places.Mount(fs, "tank", "/"))
+    monkeypatch.setattr(held_places.fsutil, "held_path", lambda fd, path: f"/proc/self/fd/{fd}")
+    if fs == "btrfs":
+        monkeypatch.setattr(a, "_run_cmd", btrfs)
+    with pytest.raises(ValueError, match="changed while it was made"):
+        a._make_share_dir(str(pool / "photos"))
+    assert list(other.iterdir()) == []
+    if fs == "zfs":
+        assert fake.mounted == [("tank/photos", (aside / "photos").stat().st_ino)]
+    else:  # btrfs is told the folder root holds, not its name
+        assert made and all(c[-1].startswith("/proc/self/fd/") for c in made)
 
 
 def test_snapshots_are_offered_on_a_zfs_pool(zfs):
