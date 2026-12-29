@@ -178,6 +178,11 @@ d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 d-i passwd/root-password-crypted password $crypted
 ANSWERS
+# The test's second disk has a partition table but no EFI partition. Debian then
+# asks whether a BIOS installation must still boot. Only this VM has no other OS.
+if [ "$UEFI" = 1 ]; then
+  printf '%s\n' 'd-i partman-efi/non_efi_system boolean true' >> "$WORK/answers.cfg"
+fi
 # the encrypted entry: a passphrase for this run, typed at each start (small letters, the same on every
 # keyboard layout, and without c and e: a round typed while the boot menu shows would open GRUB's
 # command line or its editor with them), and yes to the questions that entry leaves to the person
@@ -458,8 +463,9 @@ docker run --rm -v "$WORK":/vm --entrypoint sh "$IMAGE" -ec '
   rm -f /vm/pool*.raw; truncate -s 255M /vm/pool-part.raw; mkfs.btrfs -q -L pool /vm/pool-part.raw
   python3 /vm/pool.py; rm /vm/pool-part.raw; cp /vm/pool.raw /vm/pool-before.raw' >/dev/null \
   || { say "FAILED: the machine's other disk, with a pool on it, could not be made"; exit 1; }
-# (a release from before Kiboto named the boot loader's disk would write there: it is checked without)
-if grep -qs '^boot_disk() {' "$SRC/packaging/image/boot-files.sh"; then
+# (a release from before Kiboto named the boot loader's disk would write there: it is checked without. Its
+# answers count too: with this checkout's tools an older one gets a boot-files.sh that it never calls)
+if grep -qs '^boot_disk() {' "$SRC/packaging/image/boot-files.sh" && grep -qs 'boot-files.sh hooks' "$SRC/packaging/image/preseed.cfg"; then
   POOL_DISK="-drive file=/vm/pool.raw,if=none,id=pool,format=raw -device ide-hd,drive=pool,bus=ide.0,serial=KBPOOL1"
 else POOL_DISK=""; fi
 vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d $START $POOL_DISK -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
@@ -480,7 +486,10 @@ took "**Debian's installer, to its restart**" "$(since "$T1")"
 # the other disk: the installer saw it, and it is as it was. Where the boot loader went is in its log
 [ -z "$POOL_DISK" ] || grep -q "\[sda\]" "$WORK/syslog.log" \
   || { say "FAILED: the installer did not see the machine's other disk (sda): nothing is proven about it"; exit 1; }
-say "  the boot loader went to: $(sed -n "s/.*grub-installer: info: Installing grub on '\([^']*\)'.*/\1/p" "$WORK/syslog.log" | tail -1)"
+if [ "$UEFI" != 1 ]; then  # with UEFI the boot loader is a file on the EFI partition, and no disk is chosen for it
+  loader=$(sed -n "s/.*grub-installer: info: Installing grub on '\([^']*\)'.*/\1/p" "$WORK/syslog.log" | tail -1)
+  say "  the boot loader went to: ${loader:-not in the log}"
+fi
 same() { cmp -s "$@" "$WORK/pool-before.raw" "$WORK/pool.raw"; }
 if [ -z "$POOL_DISK" ]; then say "  this release's installer was checked without another disk in the machine"
 elif same; then say "  ok      the other disk, which holds a pool, is as it was, byte for byte"
@@ -490,6 +499,7 @@ else
   grep "grub-installer: info: \(Installing\|Running\)" "$WORK/syslog.log" | tail -5
   exit 1
 fi
+if [ "$UEFI" != 1 ] && [ "$loader" != /dev/vda ]; then say "FAILED: the boot loader did not go to the system's disk (/dev/vda)"; exit 1; fi
 rm -f "$WORK/pool.raw" "$WORK/pool-before.raw"
 
 # without the network from here on (KB_ISO_OFFLINE): the container has none, so nothing the machine
