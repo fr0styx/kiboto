@@ -1,6 +1,7 @@
 """A release makes the image-based install image beside its usual one (ADR 0027): the finished system is
-built where nothing can be signed, the release job signs the list of the image's files and runs the
-installing machine's own check on it, and a failure anywhere leaves the release as it was."""
+built where nothing can be signed, the release job signs the list of the image's files and checks it
+without running anything that is on it (test_stick_signature.py), and a failure anywhere leaves the release
+as it was."""
 
 import os
 import re
@@ -11,7 +12,6 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECK = ROOT / "scripts" / "os_image_selfcheck.sh"
 SIGNATURE = ROOT / "scripts" / "stick_signature.sh"
 TAG = "v9.9.9"
 ISO, FAST = f"kiboto-{TAG}-install.iso", f"kiboto-{TAG}-install-fast.iso"
@@ -27,7 +27,9 @@ def _holds(condition: str, context: dict) -> bool:
     text = text.replace("&&", " and ").replace("||", " or ")
     text = re.sub(r"!(?!=)", " not ", text)
     text = re.sub(r"\b(needs|steps)\.([\w-]+)\.(result|outcome)", r"\1('\2')", text)
+    text = re.sub(r"\bneeds\.([\w-]+)\.outputs\.(\w+)", r"output('\1', '\2')", text)
     text = text.replace("github.ref", "ref").replace("github.event_name", "event")
+    text = text.replace("github.run_attempt", "attempt")
     names = {"startsWith": str.startswith, **context, "cancelled": lambda: context.get("cancelled", False)}
     return bool(eval(text, {"__builtins__": {}}, names))  # noqa: S307 - this repository's own workflow
 
@@ -53,6 +55,36 @@ def test_the_system_is_built_where_nothing_can_be_signed():
     upload = steps["Upload the finished system"]["with"]
     assert upload["if-no-files-found"] == "error" and upload["retention-days"] == 30
     assert upload["name"] == "finished-system"
+
+
+def test_a_failed_extra_leaves_the_release_run_green():
+    job = _jobs()["finished-system"]
+    assert job["continue-on-error"] is True
+    # "result" may then say success for a job that failed: what counts is said by its last step
+    last = job["steps"][-1]
+    assert job["outputs"] == {"built": "${{ steps.built.outputs.built }}"} and last["id"] == "built"
+    assert last["run"] == 'echo "built=yes" >> "$GITHUB_OUTPUT"' and "if" not in last
+    assert job["steps"][-2]["name"] == "Upload the finished system"
+    assert not [s["name"] for s in job["steps"] if s.get("continue-on-error")]
+    release = next(s for s in _jobs()["create-release"]["steps"] if s.get("id") == "system")
+    assert "needs.finished-system.outputs.built == 'yes'" in release["if"] and ".result" not in release["if"]
+
+
+def test_every_long_step_ends_before_its_job_does():
+    job = _jobs()["finished-system"]
+    steps = [s for s in job["steps"] if s["name"] in ("Build the finished system", "Upload the finished system")]
+    assert len(steps) == 2 and sum(s["timeout-minutes"] for s in steps) + 5 <= job["timeout-minutes"]
+    job = _jobs()["create-release"]
+    ours = [s for s in job["steps"] if s.get("id") in ("system", *MADE, "fast_upload")]
+    assert len(ours) == 5 and all(s["continue-on-error"] is True for s in ours)
+    # the job was done in 10 minutes before
+    assert sum(s["timeout-minutes"] for s in ours) + 10 <= job["timeout-minutes"]
+
+
+def test_the_job_that_can_sign_runs_nothing_out_of_the_system():
+    text = yaml.safe_dump(_jobs()["create-release"])
+    for word in ("chroot", "unsquashfs", "selfcheck", "mount", "sudo sh", "os-image.sh", "stick.py"):
+        assert word not in text, word
 
 
 NEEDED = ("publish-release", "os-upgrade", "os-secure-boot", "native-bundle")
@@ -91,21 +123,34 @@ TOOLS = {
     # build_os_image.sh and the scripts around it, by the name the step calls them with
     "sh": """case $1 in
   scripts/build_os_image.sh) echo "build $KIBOTO_OS_RELEASE $2 $3" >> "$LOG"; [ "$BREAK" != fast_image ] || exit 1; echo image > "$3" ;;
-  scripts/stick_signature.sh) echo "signature $2" >> "$LOG"; if [ "$2" = list ]; then echo list > "$4"; else [ -s "$4" ] && echo signed > "$5"; fi ;;
+  scripts/stick_signature.sh) echo "signature $2 $4" >> "$LOG"
+    case $2 in
+      list) echo list > "$4" ;;
+      add) [ -s "$4" ] && echo signed > "$5" ;;
+      check) [ "$BREAK" != fast_check ] && [ ! -e unsigned.iso ] && [ ! -e finished-system ] && [ -s "$3" ] && echo ok ;;
+    esac ;;
   *) exit 9 ;;
 esac""",
     "cosign": """echo "cosign $*" >> "$LOG"; [ "$BREAK $5" != "fast_sign stick.sums" ] || exit 1
 [ "$1 $2 $3 $5" = "sign-blob --yes --bundle stick.sums" ] || [ "$5" = SHA256SUMS ] || exit 9
 echo signature > "$4\"""",
-    "sudo": """echo "selfcheck $3 $4" >> "$LOG"; [ "$BREAK" != fast_check ] || exit 1; echo ok""",
-    "gh": 'echo "gh $*" >> "$LOG"',
+    "gh": """echo "gh $*" >> "$LOG"
+case "$2 $BREAK" in
+  "view no-release") echo "release not found" >&2; exit 1 ;;
+  "view no-answer") echo "HTTP 502" >&2; exit 1 ;;
+  "view"*) printf '%s\\n' $ON_IT ;;
+  "upload fast_upload") case $4 in *-fast.iso) exit 1 ;; esac ;;
+  "delete-asset no-delete") exit 1 ;;
+esac""",
     "sha256sum": 'for f in "$@"; do echo "0  $f"; done',
 }
 
 
-def _run(tmp_path: Path, broken: str = "", system: str = "success", image: str = "success") -> tuple[dict, str]:
+def _run(
+    tmp_path: Path, broken: str = "", built: str = "yes", image: str = "success", attempt: str = "1", on_it: str = ""
+) -> tuple[dict, str]:
     """The steps of the image-based image, the checksums and the uploads as GitHub would run them, with
-    stand-ins for the tools. `broken`: the step that fails."""
+    stand-ins for the tools. `broken`: the step that fails; `on_it`: the files on the release."""
     job = _jobs()["create-release"]
     tools = tmp_path / "tools"
     tools.mkdir()
@@ -125,21 +170,29 @@ def _run(tmp_path: Path, broken: str = "", system: str = "success", image: str =
         "GITHUB_REPOSITORY": "fr0styx/kiboto",
         "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
         "BUNDLE": "bundle",
+        "ON_IT": on_it,
     }
     outcomes = {"install_image": image}
     names = [s.get("name") for s in job["steps"]]
     for step in job["steps"][names.index("Download the finished system") :]:
         condition = step.get("if", "")
-        context = {"needs": lambda _: system, "steps": lambda n: outcomes.get(n, "skipped")}
+        context = {
+            "output": lambda job, name: built if (job, name) == ("finished-system", "built") else "",
+            "steps": lambda n: outcomes.get(n, "skipped"),
+            "attempt": attempt,
+        }
         key = step.get("id") or step["name"]
         if condition and not _holds(condition, context):
             outcomes[key] = "skipped"
             continue
         if step["name"] in ("Create Release", "The release carries the install image", "Make it the latest release"):
+            with log.open("a") as f:
+                f.write(step["name"] + "\n")
             outcomes[key] = "success"
             continue
         if "uses" in step:
             assert step["name"] == "Download the finished system"
+            (tmp_path / "finished-system").mkdir()
             outcomes[key] = "failure" if broken == "system" else "success"
         else:
             run = step["run"].replace("${{ env.IMAGE }}", "ghcr.io/fr0styx/kiboto")
@@ -155,13 +208,21 @@ def test_the_image_is_signed_checked_and_only_then_listed_and_published(tmp_path
     assert [outcomes[s] for s in MADE] == ["success"] * 3
     lines = log.splitlines()
     assert lines[0] == f"build {TAG} ghcr.io/fr0styx/kiboto@sha256:{'a' * 64} unsigned.iso"
-    order = [
-        next(i for i, x in enumerate(lines) if x.startswith(w)) for w in ("signature list", "cosign", "signature add")
-    ]
-    assert order == sorted(order) and lines[order[2] + 1].startswith("selfcheck") and lines[order[2] + 1].endswith(TAG)
+    wanted = (
+        "signature list",
+        "cosign",
+        "signature add",
+        f"signature check {TAG}",
+        "Create Release",
+        "Make it the latest release",
+        f"gh release upload {TAG} {FAST}",  # last: a slow upload holds nothing up
+    )
+    order = [next(i for i, x in enumerate(lines) if x.startswith(w)) for w in wanted]
+    assert order == sorted(order) and order[-1] == len(lines) - 1
     assert (tmp_path / "SHA256SUMS").read_text().splitlines()[-2:] == [f"0  {ISO}", f"0  {FAST}"]
     assert (tmp_path / FAST).read_text() == "signed\n"
-    assert [x for x in lines if x.startswith("gh release upload") and FAST in x]
+    # what is used up is gone, for room
+    assert not [n for n in ("finished-system", "unsigned.iso", "signed.iso") if (tmp_path / n).exists()]
     assert outcomes["Is there an image-based install image?"] == "skipped"
 
 
@@ -174,81 +235,45 @@ def test_whatever_fails_the_release_goes_out_as_before(tmp_path, broken):
     assert outcomes["Is there an image-based install image?"] == "success"  # it says so
 
 
-@pytest.mark.parametrize("more", [{"system": "failure"}, {"system": "cancelled"}, {"image": "failure"}])
+def test_a_failed_upload_is_said_and_fails_nothing(tmp_path):
+    outcomes, _ = _run(tmp_path, "fast_upload")
+    assert outcomes["fast_upload"] == "failure"
+    assert outcomes["Is the image-based install image on the release?"] == "success"
+
+
+# --- run again -----------------------------------------------------------------------------------------
+
+EARLIER = "Take an earlier image-based install image off the release"
+
+
+@pytest.mark.parametrize("broken", ["", "fast_image"])
+def test_an_earlier_image_never_stays_beside_new_checksums(tmp_path, broken):
+    outcomes, log = _run(tmp_path, broken, attempt="2", on_it=f"install.sh {ISO} {FAST} SHA256SUMS")
+    assert outcomes[EARLIER] == "success"
+    lines = log.splitlines()
+    gone = lines.index(f"gh release delete-asset {TAG} {FAST} --repo fr0styx/kiboto --yes")
+    assert gone < lines.index("Create Release") and len([x for x in lines if "delete-asset" in x]) == 1
+
+
+@pytest.mark.parametrize(("broken", "attempt", "on_it"), [("", "1", FAST), ("", "2", ISO), ("no-release", "2", "")])
+def test_only_that_file_is_taken_off_and_only_on_a_second_run(tmp_path, broken, attempt, on_it):
+    outcomes, log = _run(tmp_path, broken, attempt=attempt, on_it=on_it)
+    assert "delete-asset" not in log and "Create Release" in log
+    assert outcomes[EARLIER] == ("skipped" if attempt == "1" else "success")
+
+
+@pytest.mark.parametrize("broken", ["no-answer", "no-delete"])
+def test_one_that_cannot_be_taken_off_stops_before_the_release_is_touched(tmp_path, broken):
+    with pytest.raises(AssertionError, match="stops the release"):
+        _run(tmp_path, broken, attempt="2", on_it=FAST)
+    assert "Create Release" not in (tmp_path / "log").read_text()
+
+
+@pytest.mark.parametrize("more", [{"built": ""}, {"image": "failure"}])
 def test_without_the_system_or_the_usual_image_nothing_more_is_signed(tmp_path, more):
     outcomes, log = _run(tmp_path, **more)
     assert {outcomes[s] for s in ("system", *MADE)} == {"skipped"}
     assert "stick.sums" not in log and not (tmp_path / FAST).exists()
-
-
-# --- the machine's own check, before anything is published ----------------------------------------------
-
-
-def _image(tmp_path: Path, *, says: str = TAG, ends: int = 0, marks: bool = True) -> dict[str, str]:
-    """Stand-ins for root, the mount and the installer's part of the image; its check ends with `ends`."""
-    tools, part = tmp_path / "bin", tmp_path / "part/usr/lib/kiboto"
-    tools.mkdir()
-    part.mkdir(parents=True)
-    (part / "release").write_text(says + "\n")
-    (part / "filesystem.sha256").write_text("a" * 64 + "\n")
-    mark = 'mkdir -p "$KIBOTO_INSTALLER_ROOT/var/lib"; cp "$KIBOTO_INSTALLER_ROOT/usr/lib/kiboto/filesystem.sha256" "$KIBOTO_INSTALLER_ROOT/var/lib/kiboto-checked"'
-    (part / "os-image.sh").write_text(
-        f'[ "$1" = before ] && [ -d "$KIBOTO_MEDIUM/kiboto" ] || exit 9\n{mark if marks else ":"}\nexit {ends}\n'
-    )
-    for name, does in (
-        ("id", "echo 0"),
-        (
-            "mount",
-            f'for at in "$@"; do :; done; mkdir -p "$at/kiboto"; echo x | gzip > "$at/kiboto/brand.cpio.gz"; echo "$at" > "{tmp_path}/at"',
-        ),
-        ("umount", 'rm -rf "$1/kiboto"'),
-        # the parts one after the other: unpacked at the first call, no more at the second
-        ("cpio", f'[ ! -e usr ] || exit 2; cp -R "{tmp_path}/part/usr" .'),
-        (
-            "rm",
-            'for a in "$@"; do [ "$a" != --one-file-system ] || { shift; continue; }; done; exec /bin/rm -rf "${@: -1}"',
-        ),
-    ):
-        (tools / name).write_text(f"#!/bin/bash\n{does}\n")
-        (tools / name).chmod(0o755)
-    (tmp_path / "image.iso").write_text("x")
-    return os.environ | {"PATH": f"{tools}:{os.environ['PATH']}"}
-
-
-def _selfcheck(tmp_path: Path, env: dict[str, str], release: str = TAG):
-    return subprocess.run(["sh", CHECK, tmp_path / "image.iso", release], env=env, capture_output=True, text=True)
-
-
-def test_an_image_a_machine_takes_passes_and_leaves_nothing_behind(tmp_path):
-    out = _selfcheck(tmp_path, _image(tmp_path))
-    assert out.returncode == 0 and out.stdout.endswith(f"a machine installs from this image: {TAG}, signed\n"), (
-        out.stderr
-    )
-    assert not Path((tmp_path / "at").read_text().strip()).exists()
-
-
-@pytest.mark.parametrize(
-    ("image", "said"),
-    [
-        ({"ends": 11}, "refuse to install from this image (11)"),
-        ({"ends": 12}, "(12)"),
-        ({"ends": 13}, "(13)"),
-        ({"ends": 14}, "(14)"),  # whole, but no release: a person would be asked
-        ({"marks": False}, "left no answer"),
-        ({"says": "own"}, f"says it is own, not {TAG}"),
-        ({"says": "v9.9.8"}, "says it is v9.9.8"),
-    ],
-)
-def test_an_image_a_machine_would_refuse_is_not_published(tmp_path, image, said):
-    out = _selfcheck(tmp_path, _image(tmp_path, **image))
-    assert out.returncode == 1 and said in out.stderr and "installs from this image" not in out.stdout
-
-
-def test_the_self_check_needs_root_and_an_image(tmp_path):
-    env = _image(tmp_path)
-    (tmp_path / "bin/id").write_text("#!/bin/sh\necho 1000\n")
-    assert "root is needed" in _selfcheck(tmp_path, env).stderr
-    assert subprocess.run(["sh", CHECK, tmp_path / "none.iso", TAG], capture_output=True).returncode == 2
 
 
 def test_the_signature_step_never_writes_half_an_image(tmp_path):
