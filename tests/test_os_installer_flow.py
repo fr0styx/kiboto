@@ -1081,3 +1081,14 @@ def test_a_later_write_to_another_disk_gets_no_answer_either(bench):
     bench.core.tick()
     assert bench.s.where == "stuck"
     assert bench.folder.text("yes") == "1\n"
+
+
+def test_as_text_the_pages_read_as_sentences_and_name_nothing_to_scan():
+    s = pages.State(a=Answers(), disks=[ssd()], where="language", address="192.0.2.20", code="K7P4QX")
+    page = " ".join(as_text.text(pages.page(s), 80, 24))
+    assert "Open 192.0.2.20 at home, then type K7P4QX." in page
+    assert "Scan" not in page
+    s.a.disk, s.where, s.why = s.disks[0].id, "stopped", "other"
+    page = " ".join(" ".join(as_text.text(pages.page(s), 80, 24)).split())
+    assert "The chosen disk: " in page
+    assert ". Another disk is in its place now." in page

@@ -124,7 +124,14 @@ def language(s: State) -> Page:
     ]
     if s.phone_off:
         blocks.append(
-            {"is": "phone", "head": t(s, "phone_head"), "say": [[t(s, "phone_off"), ""]], "note": "", "scan": None}
+            {
+                "is": "phone",
+                "head": t(s, "phone_head"),
+                "say": [[t(s, "phone_off"), ""]],
+                "note": "",
+                "scan": None,
+                "text": t(s, "phone_off"),
+            }
         )
     elif s.address and s.code:
         said = t(s, "phone_scan", address="\0a\0", code="\0c\0").split("\0")
@@ -135,6 +142,7 @@ def language(s: State) -> Page:
                 "head": t(s, "phone_head"),
                 "say": [put.get(part, [part, ""]) for part in said if part],
                 "note": t(s, "phone_warns"),
+                "text": t(s, "phone_open", address=s.address, code=s.code),  # where there is no picture to scan
                 "scan": qr.encode(f"https://{s.address}/"),  # never with the code: an address is kept and shown
             }
         )

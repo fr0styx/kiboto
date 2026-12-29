@@ -48,7 +48,7 @@ def _rows(b: dict[str, Any], p: dict[str, Any]) -> list[tuple[str, str]]:
     if kind == "phone":
         return [
             ("", b["head"]),
-            ("", "".join(part for part, _k in b["say"])),
+            ("", b["text"]),
             *([("", b["note"])] if b["note"] else []),
         ]
     if kind == "disks":
@@ -93,7 +93,8 @@ def _rows(b: dict[str, Any], p: dict[str, Any]) -> list[tuple[str, str]]:
     if kind == "open":
         return [("", b["lead"]), ("", f"   {b['name']}   {b['or']}"), ("", b["then"])]
     if kind == "warned":
-        return [("", " ".join(x for x in (b["head"], b["name"], _spans(b["under"]), b["say"]) if x))]
+        which = ", ".join(x for x in (b["name"], _spans(b["under"])) if x)
+        return [("", " ".join(x for x in (f"{b['head']}: {which}." if which else b["head"], b["say"]) if x))]
     return [("", b["words"])]
 
 
