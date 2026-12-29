@@ -912,4 +912,35 @@ describe('contacts-app', () => {
     const detailImg = win.querySelector('.ct-detail-head .ct-avatar img');
     expect(detailImg?.getAttribute('src')).toBe('/api/contacts/contacts/ada.vcf/photo?v=abc123&s=256?kv=sig');
   });
+
+  it('renders Open in Maps link, inline Copied feedback, and local QR vCard share card', async () => {
+    const ov = makeSampleOverview();
+    ov.contacts[0].addresses = [
+      { type: 'home', street: '42 Maple St', city: 'Portland', region: 'OR', postal: '97201', country: 'US' },
+    ];
+    apiGet.mockResolvedValue(ov);
+    await openContactsApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    const mapLink = /** @type {HTMLAnchorElement | null} */ (win.querySelector('.ct-map-link'));
+    expect(mapLink).toBeTruthy();
+    expect(mapLink?.getAttribute('href')).toContain('https://www.openstreetmap.org/search?query=');
+    expect(mapLink?.getAttribute('href')).toContain('42%20Maple%20St');
+    expect(mapLink?.getAttribute('rel')).toBe('noopener noreferrer');
+
+    const copyBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('.ct-copy-btn'));
+    expect(copyBtn).toBeTruthy();
+    copyBtn?.click();
+    await vi.waitFor(() => expect(copyBtn?.classList.contains('is-copied')).toBe(true));
+    expect(copyBtn?.querySelector('span')?.textContent).toBe('Copied');
+
+    const qrBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ct-act="toggle-qr"]'));
+    expect(qrBtn).toBeTruthy();
+    qrBtn?.click();
+    expect(win.querySelector('.ct-vcard-qr-card')).toBeTruthy();
+    expect(win.querySelector('[data-ct-vcard-qr]')).toBeTruthy();
+
+    win.querySelector('[data-ct-act="close-qr"]')?.click();
+    expect(win.querySelector('.ct-vcard-qr-card')).toBeNull();
+  });
 });

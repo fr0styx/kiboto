@@ -17,6 +17,7 @@ import { fileAppActions } from './fm-file-apps.js';
  * @typedef {{
  *   item?: any, count?: number, mayWrite?: boolean, links?: boolean, inBin?: boolean, inImage?: boolean,
  *   canTab?: boolean, canMany?: boolean, canIndex?: boolean, canSync?: boolean, canEdit?: boolean, canApps?: boolean,
+ *   canTerminal?: boolean, canKib?: boolean,
  *   user?: any, favorite?: boolean, compact?: boolean, disc?: boolean, mod?: string,
  * }} MenuContext
  */
@@ -87,6 +88,8 @@ function folderList(c) {
       ],
     ]),
     more: [
+      c.canTerminal && entry('open-terminal', '💻', t('fmmenu.open_terminal', 'Open in Terminal here')),
+      c.canKib && entry('ask-kib-here', '✨', t('fmmenu.ask_kib_folder', 'Ask Kib about this folder')),
       c.canSync && entry('sync-folder', '🔄', t('fmmenu.sync_folder', 'Sync this folder…')),
       c.canIndex && entry('text-index', '🔎', t('fmmenu.text_index', 'Text search for this folder…')),
     ].filter(Boolean),
@@ -168,7 +171,13 @@ export function actionList(c) {
     more: [
       one && entry('versions', '🕘', t('fm.versions_menu', 'Earlier versions…')),
       one && !dir && entry('checksum', '🛡️', t('fmmenu.checksum', 'Checksum (SHA-256)')),
-      one && entry('ask-kib', '✨', t('fm.ask_kib', 'Ask Kib about this')),
+      one &&
+        entry(
+          'ask-kib',
+          '✨',
+          dir ? t('fmmenu.ask_kib_folder', 'Ask Kib about this folder') : t('fm.ask_kib', 'Ask Kib about this')
+        ),
+      one && dir && c.canTerminal && entry('open-terminal', '💻', t('fmmenu.open_terminal', 'Open in Terminal here')),
       one &&
         (dir || /\.zip$/i.test(name)) &&
         entry('photo-import', '🏠', t('fm.ctx_photo_import', 'Bring photos home…')),

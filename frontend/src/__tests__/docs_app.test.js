@@ -1964,4 +1964,57 @@ describe('zero-RAM Office import UI', () => {
     expect(retryFd.get('overwrite')).toBe('1');
     expect(document.querySelector('[data-docapp-import-warnings="1"]')?.textContent).toContain('truncated');
   });
+
+  it('shows formula autocomplete tooltip when typing = in formula bar and inserts on Tab', async () => {
+    apiGet.mockImplementation(async (url) => {
+      if (url.startsWith('/api/docs/open?')) {
+        return {
+          path: '/shares/Docs/calc.ksheet.json',
+          name: 'calc.ksheet.json',
+          kind: 'sheet',
+          writable: true,
+          etag: 'e-s',
+          sheet: {
+            format: 'ksheet',
+            delimiter: ',',
+            rows: [
+              ['A', '10'],
+              ['B', '20'],
+            ],
+            sheets: [
+              {
+                name: 'Sheet 1',
+                rows: [
+                  ['A', '10'],
+                  ['B', '20'],
+                ],
+                formats: {},
+                col_widths: {},
+                freeze_header: false,
+              },
+            ],
+            active_sheet: 0,
+          },
+        };
+      }
+      return { recent: [], templates: [], files: [] };
+    });
+
+    await openDocsApp({ path: '/shares/Docs/calc.ksheet.json' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const fx = /** @type {HTMLInputElement} */ (win.querySelector('#docapp-fx-input'));
+    expect(fx).toBeTruthy();
+
+    fx.value = '=VL';
+    fx.setSelectionRange(3, 3);
+    fx.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const ac = /** @type {HTMLElement} */ (win.querySelector('#docapp-fx-ac'));
+    expect(ac.hidden).toBe(false);
+    expect(ac.textContent).toContain('VLOOKUP(');
+
+    fx.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(fx.value).toBe('=VLOOKUP(');
+    expect(ac.hidden).toBe(true);
+  });
 });

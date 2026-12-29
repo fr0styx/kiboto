@@ -22,6 +22,7 @@ import {
   colIndexToLetter,
   evaluateSheet,
   isSummaryFormulaRow,
+  matchFormulaCompletions,
   rewriteFormulaForColDelete,
   rewriteFormulaForRowDelete,
   rewriteFormulaForRowRemap,
@@ -245,6 +246,10 @@ let _findTimerId = null;
 let _previewTimerId = null;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let _sheetEvalTimerId = null;
+/** @type {{ prefix: string, replaceStart: number, replaceEnd: number, items: Array<{ name: string, signature: string, description: string }> } | null} */
+let _fxAcState = null;
+let _fxAcIdx = 0;
+let _fxAcInputId = '';
 /** @type {any} */
 let _pendingDraft = null;
 /** @type {(() => void) | null} */
@@ -5024,6 +5029,13 @@ function renderSheetWorkspace() {
       <span class="docapp-fx-val" id="docapp-fx-val">
         ${selEval && selEval.isFormula ? `= ${formatCellDisplay(selEval, selFmt)}` : ''}
       </span>
+      <div
+        id="docapp-fx-ac"
+        class="docapp-fx-ac"
+        role="listbox"
+        aria-label="${t('docapp.formula_suggestions', 'Formula suggestions')}"
+        hidden
+      ></div>
     </div>
 
     <div class="docapp-sheet-stage">
@@ -6417,6 +6429,79 @@ function bindEvents(win) {
     if (fxVal) fxVal.textContent = ev && ev.isFormula ? `= ${formatCellDisplay(ev, fmt)}` : '';
   };
 
+  const closeFormulaAc = () => {
+    _fxAcState = null;
+    _fxAcIdx = 0;
+    _fxAcInputId = '';
+    const box = document.getElementById('docapp-fx-ac');
+    if (box) {
+      box.hidden = true;
+      box.innerHTML = '';
+    }
+  };
+
+  const renderFormulaAc = () => {
+    const box = document.getElementById('docapp-fx-ac');
+    if (!box) return;
+    if (!_fxAcState || !_fxAcState.items.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    if (_fxAcIdx >= _fxAcState.items.length) _fxAcIdx = 0;
+    box.innerHTML = _fxAcState.items
+      .map(
+        (fn, idx) => html`<button
+          type="button"
+          role="option"
+          aria-selected="${idx === _fxAcIdx ? 'true' : 'false'}"
+          class="docapp-fx-ac-item${idx === _fxAcIdx ? ' is-active' : ''}"
+          data-docapp-fx-pick="${fn.name}"
+        >
+          <span class="docapp-fx-ac-sig">${fn.signature}</span>
+          <span class="docapp-fx-ac-desc">${fn.description}</span>
+        </button>`
+      )
+      .join('');
+    box.hidden = false;
+  };
+
+  const updateFormulaAc = (inputEl) => {
+    if (!inputEl || !_doc || _doc.kind !== 'sheet' || !_doc.writable) {
+      closeFormulaAc();
+      return;
+    }
+    const match = matchFormulaCompletions(inputEl.value, inputEl.selectionStart ?? inputEl.value.length);
+    if (!match) {
+      closeFormulaAc();
+      return;
+    }
+    _fxAcState = match;
+    _fxAcIdx = 0;
+    _fxAcInputId = inputEl.id;
+    renderFormulaAc();
+  };
+
+  const acceptFormulaAc = (fnName) => {
+    if (!_fxAcState || !fnName) return false;
+    const inputEl = /** @type {HTMLInputElement | null} */ (document.getElementById(_fxAcInputId || 'docapp-fx-input'));
+    if (!inputEl) {
+      closeFormulaAc();
+      return false;
+    }
+    const before = inputEl.value.slice(0, _fxAcState.replaceStart);
+    const after = inputEl.value.slice(_fxAcState.replaceEnd);
+    const inserted = `${fnName}(`;
+    const nextVal = `${before}${inserted}${after}`;
+    const caret = before.length + inserted.length;
+    inputEl.value = nextVal;
+    inputEl.setSelectionRange?.(caret, caret);
+    closeFormulaAc();
+    inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+    inputEl.focus();
+    return true;
+  };
+
   const scheduleSheetEval = (refreshGrid) => {
     if (_sheetEvalTimerId !== null) clearTimeout(_sheetEvalTimerId);
     _sheetEvalTimerId = setTimeout(() => {
@@ -6542,6 +6627,7 @@ function bindEvents(win) {
       updateSheetCell(_selRow, _selCol, el.value);
       syncDirtyUi(win, { deferHeavy: true });
       scheduleSheetEval(true);
+      updateFormulaAc(el);
     } else if (el.id === 'docapp-active-cell' && _doc?.writable) {
       maybePushTypingUndo();
       const r = parseInt(el.getAttribute('data-cell-r') || '0', 10) || 0;
@@ -6551,6 +6637,16 @@ function bindEvents(win) {
       if (fx && fx.value !== el.value) fx.value = el.value;
       syncDirtyUi(win, { deferHeavy: true });
       scheduleSheetEval(false);
+      updateFormulaAc(el);
+    }
+  });
+
+  win.addEventListener('mousedown', (e) => {
+    const pick = /** @type {HTMLElement | null} */ (e.target)?.closest?.('[data-docapp-fx-pick]');
+    if (pick) {
+      e.preventDefault();
+      const fnName = pick.getAttribute('data-docapp-fx-pick') || '';
+      acceptFormulaAc(fnName);
     }
   });
 
@@ -6745,8 +6841,38 @@ function bindEvents(win) {
       return;
     }
 
+    if ((target?.id === 'docapp-fx-input' || target?.id === 'docapp-active-cell') && _fxAcState?.items?.length) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        _fxAcIdx = (_fxAcIdx + 1) % _fxAcState.items.length;
+        renderFormulaAc();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        _fxAcIdx = (_fxAcIdx - 1 + _fxAcState.items.length) % _fxAcState.items.length;
+        renderFormulaAc();
+        return;
+      }
+      if (e.key === 'Tab' || e.key === 'Enter') {
+        const picked = _fxAcState.items[_fxAcIdx];
+        if (picked) {
+          e.preventDefault();
+          acceptFormulaAc(picked.name);
+          return;
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeFormulaAc();
+        return;
+      }
+    }
+
     if (target?.id === 'docapp-fx-input' && e.key === 'Enter') {
       e.preventDefault();
+      closeFormulaAc();
       _editingCell = false;
       renderAll();
       return;

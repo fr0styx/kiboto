@@ -89,19 +89,29 @@ const DIRECTIONS = [
 /** @type {ReadonlyArray<{ id: string, label: () => string, patterns: readonly string[] }>} */
 const IGNORE_PRESETS = [
   {
+    id: 'macos',
+    label: () => t('sy.preset_macos', 'macOS'),
+    patterns: ['.DS_Store', '._*', '.Spotlight-V100'],
+  },
+  {
+    id: 'windows',
+    label: () => t('sy.preset_windows', 'Windows'),
+    patterns: ['Thumbs.db', 'desktop.ini'],
+  },
+  {
     id: 'os',
     label: () => t('sy.preset_os_junk', 'OS junk'),
     patterns: ['.DS_Store', 'Thumbs.db', 'desktop.ini', '._*'],
   },
   {
-    id: 'temp',
-    label: () => t('sy.preset_temp', 'Temp files'),
-    patterns: ['*.tmp', '*.part', '*.crdownload', '~$*'],
-  },
-  {
     id: 'dev',
     label: () => t('sy.preset_dev', 'Dev build dirs'),
     patterns: ['node_modules/**', '.git/**', '__pycache__/**', 'dist/**'],
+  },
+  {
+    id: 'temp',
+    label: () => t('sy.preset_temp', 'Temp files'),
+    patterns: ['*.tmp', '~*', '*.part', '*.crdownload', '~$*'],
   },
 ];
 
@@ -130,6 +140,14 @@ let _historyLoaded = false;
 let _historyLoading = false;
 let _historySeq = 0;
 let _historyPairFilter = '';
+/** @type {any} */
+let _phoneBackup = null;
+let _phoneBackupLoaded = false;
+/** @type {any} */
+let _friendsFolders = null;
+let _friendsLoaded = false;
+let _extrasLoading = false;
+let _extrasSeq = 0;
 // while a pair runs: the overview again every few seconds, for its speed (later-sync)
 let _speedTimer = 0;
 let _deviceSheetSeq = 0;
@@ -1501,13 +1519,173 @@ function renderDevicesTab() {
           </div>
         </div>
       </section>
+
+      ${renderPhoneBackupSection()}
+      ${renderFriendsSyncSection()}
     </div>
     ${renderRail('cloud')}
   </div>`;
 }
 
+function renderPhoneBackupSection() {
+  const pb = _phoneBackup;
+  const url = String(pb?.url || pb?.detected || '').trim();
+  const done = Boolean(pb?.phone_done);
+  const statusLabel = !_phoneBackupLoaded
+    ? t('sy.loading', 'Loading…')
+    : !url
+      ? t('sy.pb_not_set', 'Not configured')
+      : done
+        ? t('sy.pb_active', 'Backing up')
+        : t('sy.pb_ready', 'Ready to connect');
+  const tone = url && done ? 'is-ok' : url ? 'is-info' : 'is-muted';
+
+  return html`<section class="sy-card sy-card--padded" id="sy-phone-backup-card">
+    <div class="sy-card-head">
+      <div>
+        <h2>${t('sy.pb_title', 'Phone photo backup')}</h2>
+        <p class="sy-muted">${t('sy.pb_desc', 'Automatically backs up photos and videos from your phone to Kiboto via Immich.')}</p>
+      </div>
+      <div class="sy-card-head-acts">
+        <span class="sy-status-line ${tone}">
+          <span class="sy-status-dot" aria-hidden="true"></span>
+          <span class="sy-status-words">${statusLabel}</span>
+        </span>
+        <button type="button" class="sy-btn" data-sy-act="open-phone-backup-settings">
+          ${t('sy.pb_setup_btn', 'Open phone backup')}
+        </button>
+      </div>
+    </div>
+    ${
+      url
+        ? html`<div class="sy-copy-row">
+              <span class="sy-copy-label">${t('sy.pb_server_url', 'Immich URL')}</span>
+              <code class="sy-code sy-code--wide">${url}</code>
+              <button type="button" class="sy-btn" data-sy-copy="${url}">${t('sy.copy', 'Copy')}</button>
+            </div>
+            <p class="sy-muted sy-pb-hint">
+              ${
+                pb?.sso
+                  ? t('sy.pb_sso_hint', 'Sign-in with Kiboto is enabled — tap “Sign in with Kiboto” in the Immich app.')
+                  : t(
+                      'sy.pb_manual_hint',
+                      'Open the Immich mobile app, enter this server URL, and turn on automatic backup.'
+                    )
+              }
+            </p>`
+        : html`<p class="sy-muted">${t('sy.pb_empty', 'Install Immich from the app catalog or set its address in Backups to back up phones here.')}</p>`
+    }
+  </section>`;
+}
+
+function renderFriendsSyncSection() {
+  const ff = _friendsFolders;
+  const incoming = Array.isArray(ff?.incoming) ? ff.incoming : [];
+  const syncPairs = incoming.filter((/** @type {any} */ f) => Boolean(f?.sync));
+  const sharedOut = Array.isArray(ff?.shares) ? ff.shares : [];
+  const isOn = Boolean(ff?.on);
+  const statusLabel = !_friendsLoaded
+    ? t('sy.loading', 'Loading…')
+    : !isOn
+      ? t('sy.friends_off', 'Off')
+      : t('sy.friends_pair_count', '{n, plural, one {# synced folder} other {# synced folders}}', {
+          n: syncPairs.length,
+        });
+  const tone = isOn && syncPairs.length > 0 ? 'is-ok' : 'is-muted';
+
+  return html`<section class="sy-card sy-card--padded" id="sy-friends-sync-card">
+    <div class="sy-card-head">
+      <div>
+        <h2>${t('sy.friends_title', 'Friends Sync pairs')}</h2>
+        <p class="sy-muted">${t('sy.friends_desc', 'Folders kept in step with paired friends’ Kibotos over your private tunnel.')}</p>
+      </div>
+      <div class="sy-card-head-acts">
+        <span class="sy-status-line ${tone}">
+          <span class="sy-status-dot" aria-hidden="true"></span>
+          <span class="sy-status-words">${statusLabel}</span>
+        </span>
+        <button type="button" class="sy-btn" data-sy-act="open-friends-settings">
+          ${t('sy.friends_manage_btn', 'Manage Friends Sync')}
+        </button>
+      </div>
+    </div>
+    ${
+      !_friendsLoaded
+        ? html`<p class="sy-muted">${t('sy.loading', 'Loading…')}</p>`
+        : !isOn
+          ? html`<p class="sy-muted">${t('sy.friends_disabled_hint', 'Friends’ Kiboto is turned off. Enable it in Away from home to sync shared folders with friends.')}</p>`
+          : syncPairs.length
+            ? html`<ul class="sy-friends-list">
+                ${syncPairs.map((/** @type {any} */ item) => {
+                  const s = item.sync || {};
+                  const fid = String(item.id || '');
+                  const running = _busyIds.has(`fedsync:${fid}`);
+                  const dirLabel =
+                    s.direction === 'pull'
+                      ? t('sy.friends_dir_pull', 'One-way copy here')
+                      : t('sy.friends_dir_two', 'Two-way sync');
+                  const target = s.sub ? `${s.target} › ${s.sub}` : String(s.target || '');
+                  const disabled = running || Boolean(s.stopped);
+                  const tip = s.stopped
+                    ? t('sy.friends_stopped_tip', 'Stopped — review in Friends settings')
+                    : running
+                      ? t('sy.tip_running', 'Sync is running…')
+                      : t('sy.friends_run_tip', 'Run this Friends Sync pair now');
+                  return html`<li class="sy-friends-row" data-friend-sync-id="${fid}">
+                    <div class="sy-friends-meta">
+                      <strong>${item.folder || item.name || fid}</strong>
+                      <span class="sy-muted">${item.box || ''} · ${dirLabel}${target ? ` · ${target}` : ''}</span>
+                    </div>
+                    <button
+                      type="button"
+                      class="sy-btn"
+                      data-sy-friend-run="${fid}"
+                      title="${tip}"
+                      ${disabled ? raw('disabled') : raw('')}
+                    >
+                      ${running ? t('sy.running', 'Syncing…') : t('sy.run_now', 'Sync now')}
+                    </button>
+                  </li>`;
+                })}
+              </ul>`
+            : html`<p class="sy-muted">
+                ${
+                  sharedOut.length
+                    ? t(
+                        'sy.friends_no_incoming_sync',
+                        'Sharing {n, plural, one {# folder} other {# folders}} out; no incoming folder sync pairs set up yet.',
+                        { n: sharedOut.length }
+                      )
+                    : t(
+                        'sy.friends_none',
+                        'No Friends Sync pairs yet. Share or accept a folder in Friends’ Kiboto to keep it in step here.'
+                      )
+                }
+              </p>`
+    }
+  </section>`;
+}
+
+/** Picks the resolution keeping the most recently modified copy (`keep_nas` on tie). */
+export function newerResolutionFor(c) {
+  const nasMtime = Number(c?.nas_version?.mtime || 0);
+  const otherMtime = Number(c?.other_version?.mtime || 0);
+  return otherMtime > nasMtime ? 'keep_device' : 'keep_nas';
+}
+
 function renderConflictsTab() {
   const conflicts = Array.isArray(_overview?.conflicts) ? _overview.conflicts : [];
+  const canResolve = Boolean(_overview?.capabilities?.can_resolve_conflicts);
+  const bulkBusy = _busyIds.has('conflicts-bulk-newer');
+  const bulkDisabled = bulkBusy || !canResolve || !conflicts.length;
+  const bulkTip = !canResolve
+    ? t('sy.tip_no_resolve', 'You do not have permission to resolve conflicts.')
+    : bulkBusy
+      ? t('sy.tip_resolving', 'Resolving conflict…')
+      : t(
+          'sy.keep_newer_all_tip',
+          'Resolve every pending conflict by keeping whichever copy was modified more recently.'
+        );
 
   return html`<div class="sy-canvas">
     <div class="sy-main">
@@ -1518,9 +1696,20 @@ function renderConflictsTab() {
               <p class="sy-muted">${t('sy.no_conflicts_plain', 'When a file is changed on Kiboto and somewhere else before they sync, it shows here so you can pick a copy.')}</p>
             </section>`
           : html`<section class="sy-needs-group">
-              <div class="sy-needs-head">
-                <h2>${t('sy.conflicts_heading', 'Pending sync conflicts')}</h2>
-                <span class="sy-count">${formatNumber(conflicts.length)}</span>
+              <div class="sy-needs-head sy-needs-head--actions">
+                <div class="sy-needs-head-left">
+                  <h2>${t('sy.conflicts_heading', 'Pending sync conflicts')}</h2>
+                  <span class="sy-count">${formatNumber(conflicts.length)}</span>
+                </div>
+                <button
+                  type="button"
+                  class="sy-btn is-primary"
+                  data-sy-act="resolve-all-newer"
+                  title="${bulkTip}"
+                  ${bulkDisabled ? raw('disabled') : raw('')}
+                >
+                  ${bulkBusy ? t('sy.tip_resolving', 'Resolving conflict…') : t('sy.keep_newer_all', 'Keep newer for all')}
+                </button>
               </div>
               <p class="sy-muted">${t('sy.conflicts_plain', 'Look at each copy’s size and when it was changed, then keep one of them or both.')}</p>
               ${conflicts.map((/** @type {any} */ c) => renderConflictCard(c, true))}
@@ -2354,6 +2543,9 @@ function setTab(tab, focusTab = false) {
   if (_activeTab === 'cloud' && !_historyLoaded && !_historyLoading) {
     void loadHistory(_historyPairFilter);
   }
+  if (_activeTab === 'devices' && !_extrasLoading && (!_phoneBackupLoaded || !_friendsLoaded)) {
+    void loadDevicesExtras();
+  }
   if (focusTab) {
     const btn = document.getElementById(`sy-tab-${_activeTab}`);
     btn?.focus();
@@ -2869,6 +3061,45 @@ async function loadHistory(pairId = '') {
   }
 }
 
+async function loadDevicesExtras() {
+  if (_extrasLoading) return;
+  const seq = ++_extrasSeq;
+  _extrasLoading = true;
+  try {
+    const [pbRes, ffRes] = await Promise.allSettled([api.get('/api/immich'), api.get('/api/federation/folders')]);
+    if (seq !== _extrasSeq || !isOpen()) return;
+    _phoneBackup = pbRes.status === 'fulfilled' && pbRes.value && typeof pbRes.value === 'object' ? pbRes.value : null;
+    _phoneBackupLoaded = true;
+    _friendsFolders =
+      ffRes.status === 'fulfilled' && ffRes.value && typeof ffRes.value === 'object' ? ffRes.value : null;
+    _friendsLoaded = true;
+  } finally {
+    if (seq === _extrasSeq) {
+      _extrasLoading = false;
+      if (isOpen() && _activeTab === 'devices') renderPanels();
+    }
+  }
+}
+
+async function triggerFriendSyncRun(folderId) {
+  const key = `fedsync:${folderId}`;
+  if (!folderId || _busyIds.has(key)) return;
+  _busyIds.add(key);
+  renderPanels();
+  try {
+    await api.post(`/api/federation/folders/in/${encodeURIComponent(folderId)}/sync/run`, {});
+    if (!isOpen()) return;
+    showToast(t('sy.friends_run_started', 'Friends sync started.'), 'success');
+    await loadDevicesExtras();
+  } catch (err) {
+    if (!isOpen()) return;
+    showToast((err && /** @type {any} */ (err).message) || t('sy.run_failed', 'Could not start sync.'), 'error');
+  } finally {
+    _busyIds.delete(key);
+    if (isOpen() && _activeTab === 'devices') renderPanels();
+  }
+}
+
 async function loadOverview({ skipHistory = false, keepCachedOnError = false } = {}) {
   const seq = ++_overviewSeq;
   const prevOverview = _overview;
@@ -3249,10 +3480,88 @@ function hideWindow(win, how) {
   else d.minimize?.(DOCK_ID);
 }
 
+async function executeResolveAllNewer() {
+  const conflicts = Array.isArray(_overview?.conflicts) ? [..._overview.conflicts] : [];
+  if (!conflicts.length || _busyIds.has('conflicts-bulk-newer')) return;
+  _busyIds.add('conflicts-bulk-newer');
+  renderPanels();
+  let ok = 0;
+  let failed = 0;
+  try {
+    for (const c of conflicts) {
+      const cid = String(c?.id || '');
+      if (!cid) continue;
+      try {
+        await api.post('/api/sync-hub/conflicts/resolve', {
+          conflict_id: cid,
+          resolution: newerResolutionFor(c),
+        });
+        ok += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    if (!isOpen()) return;
+    if (failed === 0) {
+      showToast(
+        t(
+          'sy.keep_newer_done',
+          'Resolved {n, plural, one {# conflict} other {# conflicts}} by keeping the newer copy.',
+          {
+            n: ok,
+          }
+        ),
+        'success'
+      );
+    } else {
+      showToast(
+        t(
+          'sy.keep_newer_partial',
+          'Resolved {ok} of {total, plural, one {# conflict} other {# conflicts}} ({failed} failed).',
+          {
+            ok,
+            total: ok + failed,
+            failed,
+          }
+        ),
+        'warn'
+      );
+    }
+    await loadOverview();
+  } finally {
+    _busyIds.delete('conflicts-bulk-newer');
+    if (isOpen()) renderPanels();
+  }
+}
+
+function confirmResolveAllNewer() {
+  const conflicts = Array.isArray(_overview?.conflicts) ? _overview.conflicts : [];
+  if (!conflicts.length) return;
+  showDangerConfirm(
+    t('sy.keep_newer_confirm_title', 'Keep newer copy for all conflicts?'),
+    t(
+      'sy.keep_newer_confirm_msg',
+      'This resolves {n, plural, one {# pending conflict} other {# pending conflicts}} by keeping whichever copy was modified more recently.',
+      { n: conflicts.length }
+    ),
+    () => {
+      void executeResolveAllNewer();
+    },
+    null,
+    { confirmText: t('sy.keep_newer_all', 'Keep newer for all'), allowHtml: false }
+  );
+}
+
 export function closeSyncApp() {
   clearPhoneHeader();
   const win = document.getElementById(WIN_ID);
   _overviewSeq += 1;
+  _extrasSeq += 1;
+  _phoneBackup = null;
+  _phoneBackupLoaded = false;
+  _friendsFolders = null;
+  _friendsLoaded = false;
+  _extrasLoading = false;
   _historySeq += 1;
   _deviceSheetSeq += 1;
   _testRemoteSeq += 1;
@@ -3600,8 +3909,22 @@ function wireEvents(win) {
 
     const actEl = /** @type {HTMLElement | null} */ (target.closest('[data-sy-act]'));
     const act = actEl?.getAttribute('data-sy-act');
+    const friendRunEl = /** @type {HTMLElement | null} */ (target.closest('[data-sy-friend-run]'));
+    if (friendRunEl) {
+      const fid = friendRunEl.getAttribute('data-sy-friend-run') || '';
+      if (fid) void triggerFriendSyncRun(fid);
+      return;
+    }
+
     if (act === 'refresh') {
       void loadOverview();
+      if (_activeTab === 'devices') void loadDevicesExtras();
+    } else if (act === 'resolve-all-newer') {
+      confirmResolveAllNewer();
+    } else if (act === 'open-phone-backup-settings') {
+      /** @type {any} */ (window).openManagementSection?.('mgmt-pane-backups');
+    } else if (act === 'open-friends-settings') {
+      /** @type {any} */ (window).openManagementSection?.('mgmt-pane-remote-access');
     } else if (act === 'sync-all') {
       void triggerSyncAll();
     } else if (act === 'toggle-pause-all') {

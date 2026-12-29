@@ -1237,4 +1237,72 @@ describe('papers-app', () => {
     /** @type {HTMLButtonElement} */ (win2.querySelector('[data-ppr-act="run-ocr"]')).click();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Vision model busy', 'error'));
   });
+
+  it('supports keyboard triage shortcuts (j/k, /, t, ?, Enter, a, Esc) while ignoring text inputs', async () => {
+    const p1 = {
+      id: 'p-1',
+      title: 'Electric Bill',
+      status: 'inbox',
+      can_edit: true,
+      mime: 'application/pdf',
+      page_count: 2,
+      original_filename: 'electric.pdf',
+      tags: ['utilities'],
+    };
+    const p2 = {
+      id: 'p-2',
+      title: 'Water Bill',
+      status: 'inbox',
+      can_edit: true,
+      mime: 'application/pdf',
+      page_count: 1,
+      original_filename: 'water.pdf',
+      tags: [],
+    };
+    apiGet.mockImplementation(async (url) => {
+      if (url.startsWith('/api/papers/p-2')) return { paper: p2 };
+      if (url.startsWith('/api/papers/p-1')) return { paper: p1 };
+      if (url.startsWith('/api/papers')) {
+        return {
+          items: [p1, p2],
+          counts: { all: 2, inbox: 2, filed: 0, expiring: 0, duplicates: 0 },
+          facets: { years: ['2026'], tags: ['utilities'], senders: [] },
+          settings: { auto_file_enabled: false, default_scope: 'personal', can_write_household: true },
+        };
+      }
+      return {};
+    });
+    apiPost.mockResolvedValue({ paper: { ...p2, status: 'filed', display_path: 'Papers/2026/Water.pdf' } });
+
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // '?' opens shortcuts popover and Escape closes it
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    expect(win.querySelector('.ppr-keys-pop')).toBeTruthy();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(win.querySelector('.ppr-keys-pop')).toBeNull();
+
+    // 'j' moves to p-2, 'k' moves back to p-1, then 'j' again
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('/api/papers/p-2')));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+
+    // '/' focuses #ppr-search; typing 'j' inside search input must NOT trigger navigation
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
+    const searchEl = /** @type {HTMLInputElement} */ (win.querySelector('#ppr-search'));
+    expect(document.activeElement).toBe(searchEl);
+    searchEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(apiPost).not.toHaveBeenCalled();
+
+    // Blur search, then 't' focuses tags input, 'a' approves/files inbox item
+    searchEl.blur();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }));
+    expect(document.activeElement?.id).toBe('ppr-f-tags');
+    /** @type {HTMLElement} */ (document.activeElement).blur();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/papers/p-2/file', expect.any(Object)));
+  });
 });

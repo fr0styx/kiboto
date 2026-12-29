@@ -209,3 +209,5 @@ body.mobile-mode .fm-split-side, body.phone-shell .fm-split-side { display: none
 /* System: the folder's own name beside the name that says what it is */
 .fm-side-hint { margin-inline-start: auto; flex-shrink: 0; font-family: var(--font-mono); font-size: var(--kb-fs-xs); color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .fm-ftree-chev, .fm-side-chev { transition: none; } }
+.fm-crumb-divider { height: 1px; margin: 4px 6px; background: var(--kb-line-10); }
+.fm-crumb-actions-btn { margin-left: 2px; font-weight: 700; }
