@@ -398,6 +398,7 @@ other.
 | Debian's base system | Kiboto's build, as part of Debian's netinst image, whose signature it checks; Debian's installer trusts the packages on its own medium | Kiboto's build, each package, against lists Debian signed; what went in is written down with its checksum |
 | The packages Kiboto adds | the machine being installed, each one, against lists Debian signed | Kiboto's build, as the base system |
 | The finished system | does not exist | the machine being installed: as a whole before it touches a disk, and each file once it is on the disk |
+| Everything Kiboto put on the stick (its `kiboto` and `live` folders) | nobody, file by file | the machine being installed, before it touches a disk: each file against a list on the stick, and for a release that Kiboto's build service signed the list for exactly that version |
 | The few packages one machine needs and another does not (boot loader, encryption, microcode) | from Debian's medium: as its base system; from Kiboto's offline folder or the network: the machine, against the signed lists | the same |
 | Kiboto's own files | the machine, against the checksum its install script names | Kiboto's build, against the same checksum, then as part of the finished system |
 | The install image itself | the person, as the install guide says | the same |
@@ -410,11 +411,15 @@ from the machine to the build is the check of the packages Kiboto adds. The buil
 it stops when a list is not signed by Debian, when a package is not the one the list names, and when a
 package in the system is in none of the lists.
 
-The machine's check is a checksum built into the installer on the same stick. It finds a damaged stick,
-and a system changed or swapped by itself. It cannot find a stick rewritten as a whole, installer
-included; as today, that is what the signed checksum of the install image is for, which the person checks
-after the download. A signature of its own on the finished system belongs to the release workflow and is
-not part of the prototype; it must be there before this can be the normal install (below).
+The machine's check starts with a checksum built into the installer on the same stick, and goes on with
+Kiboto's signature ("The signature on the stick's files" below). It finds a damaged stick, a file changed,
+added or taken away by accident, a system of another version, and an image that is not a Kiboto release.
+
+**It does not protect against somebody who changes the stick on purpose.** The installer and the check come
+from that same stick, and two scripts of its `kiboto` folder run before the check does (`boot-files.sh` and
+`stick-source.sh`, at the installer's start): one changed file is enough to get round it. As today, what
+protects against that is the signed checksum of the install image, which the person checks after the download
+and before the stick is written.
 
 The stick is read twice, for that checksum and for the copy, and a failing stick can read differently
 the second time. The files on the disk are therefore checked against a list of their checksums made when
@@ -671,13 +676,47 @@ released, and no required check depends on it.
   first start.
 - **The mirror** was left out (decision 1 of 27 Dec).
 
+#### The signature on the stick's files
+
+`kiboto/stick.sums` lists the files Kiboto put on the stick with their checksums, as `sha256sum` writes
+them (`scripts/stick_sums.sh`). Before partitioning, the installer (`packaging/image/os-image/installer.sh`,
+`stick.py`) checks, in this order:
+
+1. The finished system against the checksum built into the installer.
+2. The machine's clock. When it is before the day the image was made, it is set to that day: the keys the
+   signature is checked against are only valid from their own day on, and an empty battery puts many boards
+   years back. It is never set back, and the machine's own clock is not written.
+3. The system, which has just passed, is opened from the stick read-only, and Kiboto's own code in it checks
+   the signature of the list: `native_bundle.verify_sums`, the check of every update. It must be Kiboto's
+   `ci.yml`, for exactly the version the installer was built for. It needs no network and no new program.
+4. Every file of the stick's `kiboto` and `live` folders against the list. One that is missing, changed or
+   not on the list is refused, and so is a stick whose `kiboto` or `live` is itself a link. The start menus,
+   Debian's kernel and installer, and Debian's packages and lists (`pool`, `dists`, `.disk`) are on the list
+   too, for a check from another computer, and are not compared here: some programs that write sticks change
+   such files.
+
+- **Every doubt is a refusal:** a tool that is missing, an error, a time limit (30 minutes) or no clear answer
+  counts as "not checked", and no disk is touched. The page says which it was: the stick is damaged or was
+  changed, it is not a Kiboto release, or the check could not be made. Each is in the five languages.
+- **An image somebody built themselves** has no signature. The build notes that in the installer
+  (`KIBOTO_OS_RELEASE` not set), the list is still checked, and the installer asks: Stop, which is the default,
+  or Install anyway. For an install without questions, `kiboto/own-build=go` in the start menu or
+  `d-i kiboto/own-build select go` in the preseed answers it. The answer opens nothing on a release's image.
+- **Once per install:** partman runs its first steps again after it has set up encryption. The disk has been
+  written by then, so the check is not made again; the copy on the disk is checked file by file as before.
+- **The checksum comes first** because the checker comes out of the system it checks. It protects against a
+  mix-up in Kiboto's build, a damaged or half-written stick, and an image that is not a release. It does not
+  protect against somebody who changes the stick on purpose, even a single file ("Who checks what" above):
+  checking the download does.
+
 Checked in virtual machines with `iso_install_check.sh`, every check as for a release: plain (BIOS),
 encrypted (BIOS and UEFI), start-up copies (UEFI: a copy is kept, started once from the boot menu and left
 again), without the outside network, and encrypted without it. Also checked: `dpkg --audit` and `apt-get check` are clean, and no file or
-folder is open for everyone to write to. With one byte of the system on the stick changed
-(`KB_ISO_TAMPER=1`), the installer refuses before partitioning, and a disk that held data is the same
-afterwards, byte for byte. The build was tried with a key that is not Debian's and with one byte of one
-package changed on the way: it stopped both times.
+folder is open for everyone to write to. With the stick changed in
+each of the ways `scripts/os_image_tamper.sh` knows (`KB_ISO_TAMPER=all`), the installer refuses before
+partitioning with the right page, and a disk that held data is the same afterwards, byte for byte. The
+build was tried with a key that is not Debian's and with one byte of one package changed on the way: it
+stopped both times.
 
 Tried by hand on such machines: a first start without the network, cut off once while Kiboto's files were
 put in place and once more after Kiboto had started, finished at the third; a German keyboard with y and
@@ -734,11 +773,13 @@ source does not exist. Both are for Wi-Fi cards of about 2005. Left out for its 
 
 **Before it can replace the release's install image:**
 
-- The finished system is built and signed in the release workflow, and the machine checks Kiboto's
-  signature on it before it touches a disk (decision 3).
+- The finished system is built, and the list of the stick's files signed, in the release workflow
+  (decision 3). The machine's check of that signature is built (above).
 - `install.sh` takes the unpacked bundle itself. Today `scripts/os_image_installer.sh` adds that block to
   the image's copy of the script, so that the release's stays as it is.
-- The refusal of a changed stick is shown in all five languages. Now it is in English.
+- The installer's language. Its pages about the stick are there in all five languages, but the start menu's
+  answers set English for the installer's own questions, as on the release's install image, so a person sees
+  them in English.
 - An install on real machines: network cards that need firmware, NVMe disks, Secure Boot, and a stick at
   the speed of a real one.
 - The pinned day moves with each release, and Kiboto's build runs on a container named by its digest.

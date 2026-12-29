@@ -15,6 +15,7 @@ IMAGE = "ghcr.io/fr0styx/kiboto@sha256:" + "a" * 64
 SUM = "b" * 64
 LIST = "e" * 64
 STEPS = ROOT / "packaging" / "image" / "os-image" / "installer.sh"
+NOW = 1798500000  # 28 Dec 2026, the clock of the machine that installs
 
 
 def _sh(*args, **kw):
@@ -136,6 +137,23 @@ def _steps_env(tmp_path: Path) -> dict[str, str]:
         tool = tools / name
         tool.write_text(f'#!/bin/sh\necho "{name} $*" >> "{tmp_path}/calls"\n')
         tool.chmod(0o755)
+    # the installer's own programs that must never run for real here: the clock, mounts, kernel modules.
+    # The system "opened" from the stick is a folder, with the stick in it as a link
+    for name, does in (
+        (
+            "date",
+            f'case $* in +%s) cat "{tmp_path}/now" ;; "-u -s @"*) echo "${{3#@}}" > "{tmp_path}/now" ;; *) exit 9 ;; esac',
+        ),
+        ("modprobe", ":"),
+        (
+            "mount",
+            'case $1 in --bind) case $3 in */stick) rmdir "$3" && ln -s "$2" "$3" ;; esac ;; -t) mkdir -p "$6/tmp" "$6/dev" ;; esac',
+        ),
+        ("umount", 'case $1 in */kiboto-system) rm -rf "$1" ;; */stick) rm -f "$1" ;; *) [ -d "$1" ] ;; esac'),
+    ):
+        (tools / name).write_text(f"#!/bin/sh\n{does}\n")
+        (tools / name).chmod(0o755)
+    (tmp_path / "now").write_text(f"{NOW}\n")
     if not Path("/usr/bin/sha256sum").exists():  # a Mac
         (tools / "sha256sum").write_text('#!/bin/sh\nexec shasum -a 256 "$@"\n')
         (tools / "sha256sum").chmod(0o755)
@@ -162,6 +180,12 @@ def _stick(tmp_path: Path) -> tuple[dict[str, str], Path]:
     system = tmp_path / "cdrom/live/filesystem.squashfs"
     system.write_bytes(b"the system")
     (tmp_path / "di/usr/lib/kiboto/filesystem.sha256").write_text(hashlib.sha256(b"the system").hexdigest() + "\n")
+    # what the check asks the system on the stick is tried in test_os_image_stick.py; here it finds all well
+    (tmp_path / "di/usr/lib/kiboto/filesystem.sums.sha256").write_text(LIST + "\n")
+    (tmp_path / "di/usr/lib/kiboto/release").write_text("v2.1.7\n")
+    (tmp_path / "di/usr/lib/kiboto/made").write_text(f"{NOW - 86400}\n")
+    (tmp_path / "di/usr/lib/kiboto/stick.py").write_text("")
+    (tmp_path / "bin/chroot").write_text("#!/bin/sh\necho 'signed for v2.1.7: every file is as it was made'\n")
     return env, system
 
 
@@ -171,12 +195,12 @@ def test_a_changed_system_is_refused_before_a_disk_is_touched(tmp_path):
     right = want.read_text()
     system.write_bytes(b"the systen")
     out = _sh(STEPS, "before", env=env)
-    assert out.returncode == 1 and "refused" in out.stdout and "no disk was changed" in out.stdout
+    assert out.returncode == 11 and "refused" in out.stdout and "no disk was changed" in out.stdout
     system.unlink()
-    assert _sh(STEPS, "before", env=env).returncode == 1  # no system, or no checksum: refused as well
+    assert _sh(STEPS, "before", env=env).returncode == 11  # no system, or no checksum: refused as well
     want.write_text("")
     system.write_bytes(b"")
-    assert _sh(STEPS, "before", env=env).returncode == 1
+    assert _sh(STEPS, "before", env=env).returncode == 11
     want.write_text(right)
     system.write_bytes(b"the system")
     assert _sh(STEPS, "before", env=env).returncode == 0  # the next try, with a good stick
@@ -184,7 +208,7 @@ def test_a_changed_system_is_refused_before_a_disk_is_touched(tmp_path):
     # partman runs its init.d in order and stops at the first that fails; Debian's own begin at 01
     assert '"$rd/usr/lib/partman/init.d/00kiboto-copy"' in build and '[ -x "$rd/usr/lib/partman' in build
     refused = (ROOT / "packaging/image/os-image/refused.sh").read_text(encoding="utf-8")
-    assert refused.index("os-image.sh before && exit 0") < refused.index("exit 1")
+    assert refused.index('sh "$STEPS" before && exit 0') < refused.index("exit 1")
     # /lib is a link to usr/lib in the installer: a folder of that name in a later archive replaces it
     assert "$rd/lib/" not in build and "$rd/sbin/" not in build and "$rd/bin/" not in build
 
@@ -199,7 +223,7 @@ def test_no_disk_was_changed_is_only_said_while_it_is_true(tmp_path):
     # live-installer's own question, after partitioning, never says it
     (tmp_path / "di/var/lib/kiboto-checked").unlink()
     out = _sh(STEPS, "checked", env=env)
-    assert out.returncode == 1 and "refused" in out.stdout and "disk" not in out.stdout
+    assert out.returncode == 11 and "refused" in out.stdout and "disk" not in out.stdout
 
 
 def _copied(tmp_path: Path) -> tuple[dict[str, str], Path]:
@@ -383,6 +407,8 @@ def test_debians_lists_must_be_those_of_the_pinned_moment(tmp_path):
         date = "import sys; from email.utils import parsedate_to_datetime as p; print(int(p(sys.argv[3].replace('UTC', '+0000')).timestamp()))"
         (tmp_path / "bin/date").write_text(f'#!/bin/sh\nexec "{sys.executable}" -c "{date}" "$@"\n')
         (tmp_path / "bin/date").chmod(0o755)
+    else:
+        (tmp_path / "bin/date").unlink()  # the machine's own, not the installer tests' pretend clock
     pinned = 1798329600  # 27 Dec 2026, 00:00 UTC
     good = "Date: Sat, 26 Dec 2026 20:00:00 UTC", "Valid-Until: Sat, 02 Jan 2027 20:00:00 UTC"
     for codename, made, until, ok in (
@@ -494,7 +520,7 @@ def test_releases_build_and_check_their_image_as_before():
         assert "os-image" not in (ROOT / "scripts" / name).read_text(encoding="utf-8"), name
     check = (ROOT / "scripts" / "iso_install_check.sh").read_text(encoding="utf-8")
     assert "BUILDER=build_release_image.sh" in check
-    assert 'if [ -n "${KB_ISO_ROOT:-}" ]; then BUILDER=build_os_image.sh; fi' in check
+    assert 'if [ -n "${KB_ISO_ROOT:-}" ]; then\n  BUILDER=build_os_image.sh\n' in check
 
 
 def test_the_changed_stick_is_tried_on_the_image_based_one_only():

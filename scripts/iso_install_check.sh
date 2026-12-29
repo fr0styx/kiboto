@@ -36,19 +36,23 @@
 #                 for this, scripts/offline_signature.sh), and every check must still pass.
 #   KB_ISO_ROOT   the folder scripts/os_image_root.sh made: the image-based install image is built from it
 #                 (scripts/build_os_image.sh, a prototype: ADR 0027 option 7) and checked in place of the
-#                 release's, with every check the same and six more: dpkg --audit with apt-get check, the
-#                 machine's own ids, the copy on the disk checked file by file, Kiboto's unpacked bundle
-#                 gone once Kiboto runs, no file or folder open for everyone to write to, and the
-#                 start-up look written whole, with nothing of it still waiting
+#                 release's, with every check the same and seven more: dpkg --audit with apt-get check, the
+#                 machine's own ids, every file of Kiboto on the stick checked (once), the copy on the disk
+#                 checked file by file, Kiboto's unpacked bundle gone once Kiboto runs, no file or folder
+#                 open for everyone to write to, and the start-up look written whole, with nothing of it
+#                 still waiting
 #   KB_ISO_FACTS  a file to write what this machine is made of and starts from to (names and checksums:
 #                 scripts/os_image_compare.py)
 #   KB_ISO_SAME_AS such a file of another machine: this one must be the same, but for what that script names
 #   KB_ISO_DISK   the system disk: plain (the default, the first menu entry) or luks (the encrypted entry's
 #                 answers, on the first entry so that it starts by itself; its passphrase is typed at
 #                 each start, through the virtual keyboard)
-#   KB_ISO_TAMPER=1 one byte of the finished system on the install image (KB_ISO_ROOT) is changed, and the
-#                 disk holds data already: the installer must refuse before it writes to the disk, which
-#                 must be the same afterwards, byte for byte. Nothing else is checked then.
+#   KB_ISO_TAMPER the install image (KB_ISO_ROOT) is spoiled in these ways, one after the other (cases of
+#                 scripts/os_image_tamper.sh, or all), and the disk holds data already: each time the
+#                 installer must refuse, on the right page, before it writes to the disk, which must be the
+#                 same afterwards, byte for byte. Nothing else is checked then.
+#                 (An install image made here is one of our own, not Kiboto's release: the start menu
+#                 answers the installer's question about that, but in the case that tries the question.)
 #   KB_ISO_UEFI=1 the machine starts with UEFI firmware (OVMF, of the Kiboto image) instead of a BIOS
 #   KB_ISO_COPIES=1 last, a copy of the system is kept as before an update, started once from its entry in
 #                 the boot menu, and left again with the next start (the choice for one start is kept on
@@ -96,7 +100,13 @@ fi
 failed=0
 DISK=${KB_ISO_DISK:-plain}
 case $DISK in plain | luks) ;; *) echo "KB_ISO_DISK is plain or luks" >&2; exit 2 ;; esac
-if [ "${KB_ISO_TAMPER:-0}" = 1 ] && [ -z "${KB_ISO_ROOT:-}" ]; then echo "KB_ISO_TAMPER is for the image-based install image (KB_ISO_ROOT)" >&2; exit 2; fi
+TAMPER=${KB_ISO_TAMPER:-}
+case $TAMPER in
+  0) TAMPER="" ;;
+  1) TAMPER=system ;;
+  all) TAMPER="system late added missing ask unsigned list signature version other-list" ;;
+esac
+if [ -n "$TAMPER" ] && [ -z "${KB_ISO_ROOT:-}" ]; then echo "KB_ISO_TAMPER is for the image-based install image (KB_ISO_ROOT)" >&2; exit 2; fi
 COPIES=${KB_ISO_COPIES:-0}
 UEFI=${KB_ISO_UEFI:-$COPIES}
 if [ "$COPIES" = 1 ] && { [ "$DISK" = luks ] || [ "$UEFI" != 1 ]; }; then
@@ -104,7 +114,11 @@ if [ "$COPIES" = 1 ] && { [ "$DISK" = luks ] || [ "$UEFI" != 1 ]; }; then
   exit 2
 fi
 BUILDER=build_release_image.sh
-if [ -n "${KB_ISO_ROOT:-}" ]; then BUILDER=build_os_image.sh; fi
+KERNEL_ARGS="console=ttyS0,115200"
+if [ -n "${KB_ISO_ROOT:-}" ]; then
+  BUILDER=build_os_image.sh
+  KERNEL_ARGS="$KERNEL_ARGS kiboto/own-build=go"
+fi
 
 say() { printf '%s\n' "$*"; }
 stage() { printf '\n== %s (%s s)\n' "$*" "$(( $(date +%s) - T0 ))"; }
@@ -186,7 +200,7 @@ if [ "$OFFLINE_RUN" = 1 ]; then
     || { say "FAILED: the image's signature could not be put on the stick"; exit 1; }
 fi
 build() {
-  KIBOTO_ROOT_KEYS="$1/id_ed25519.pub" KIBOTO_EXTRA_PRESEED="$1/answers.cfg" KIBOTO_EXTRA_ARGS="console=ttyS0,115200" \
+  KIBOTO_ROOT_KEYS="$1/id_ed25519.pub" KIBOTO_EXTRA_PRESEED="$1/answers.cfg" KIBOTO_EXTRA_ARGS="$KERNEL_ARGS" \
     KIBOTO_OFFLINE_DIR="$OFFLINE" KIBOTO_OFFLINE_POOL="$POOL" KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" \
     KIBOTO_OS_ROOT="${KB_ISO_ROOT:-}" sh "$2/scripts/$BUILDER" "$IMAGE" "$1/kiboto.iso"
 }
@@ -246,11 +260,11 @@ if command -v xorriso >/dev/null && command -v gpg >/dev/null && command -v cpio
   build "$WORK" "$SRC" | grep -E "$SHOWN" || true
 else
   # shellcheck disable=SC2086
-  docker run --rm -v "$SRC":/src:ro -v "$WORK":/work ${KB_ISO_ROOT:+-v "$KB_ISO_ROOT:/osroot:ro" -e KIBOTO_OS_ROOT=/osroot} -e BUILDER="$BUILDER" \
+  docker run --rm -v "$SRC":/src:ro -v "$WORK":/work ${KB_ISO_ROOT:+-v "$KB_ISO_ROOT:/osroot:ro" -e KIBOTO_OS_ROOT=/osroot} -e BUILDER="$BUILDER" -e KIBOTO_EXTRA_ARGS="$KERNEL_ARGS" \
     -e IMAGE="$IMAGE" -e KIBOTO_OFFLINE_DIR=/work/offline -e KIBOTO_OFFLINE_POOL="$POOL" \
     -e KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" -e KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" debian:13 sh -c "
     apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends xorriso cpio gnupg curl ca-certificates dirmngr >/dev/null
-    KIBOTO_ROOT_KEYS=/work/id_ed25519.pub KIBOTO_EXTRA_PRESEED=/work/answers.cfg KIBOTO_EXTRA_ARGS='console=ttyS0,115200' \
+    KIBOTO_ROOT_KEYS=/work/id_ed25519.pub KIBOTO_EXTRA_PRESEED=/work/answers.cfg \
       sh /src/scripts/\$BUILDER \"\$IMAGE\" /work/kiboto.iso" | grep -E "$SHOWN" || true
 fi
 [ -s "$WORK/kiboto.iso" ] || { say "FAILED: the install image was not built"; exit 1; }
@@ -300,44 +314,81 @@ TYPE
 
 took "The install image, built" "$(since "$T0")"
 if [ "$UEFI" = 1 ]; then docker run --rm -v "$WORK":/vm --entrypoint cp "$IMAGE" /usr/share/OVMF/OVMF_VARS_4M.fd /vm/vars.fd; fi
-if [ "${KB_ISO_TAMPER:-0}" = 1 ]; then
-  stage "One byte of the system on the install image changed: the installer must refuse it"
-  cat > "$WORK/tamper.py" <<'TAMPER'
-import mmap, os
-size = os.path.getsize("/root.squashfs")
-with open("/root.squashfs", "rb") as f:
-    head = f.read(4096)
-    f.seek(size // 2)
-    was = f.read(1)
-with open("/vm/kiboto.iso", "r+b") as f, mmap.mmap(f.fileno(), 0) as iso:
-    at = iso.find(head)
-    assert at > 0 and iso[at + size // 2 : at + size // 2 + 1] == was, "the system is not on the install image"
-    iso[at + size // 2] ^= 1
-# a disk with something on it: a pattern at its start, in its middle and at its end
+# The install image spoiled in one way ($1): what the installer must say in its log and on its screen, and
+# that the disk stays as it was
+refused() {
+  damaged="The install stick is damaged or was changed"
+  unsigned="This is not a Kiboto release"
+  case $1 in
+    system) log="refused: the system on the install stick is not the one" page=$damaged ;;
+    late) log="refused: changed on the install stick: .*kiboto/late.sh" page=$damaged ;;
+    added) log="refused: on the install stick, and not of this install image: .*kiboto/slipped_in_keys" page=$damaged ;;
+    missing) log="refused: missing on the install stick: .*kiboto/check.sh" page=$damaged ;;
+    ask) log="this install image was not made by Kiboto" page="This install image was not made by Kiboto" ;;
+    unsigned) log="refused: the list of the stick's files has no signature" page=$unsigned ;;
+    list | signature) log="refused: the checksums of v2.1.6 are not signed by Kiboto's build service" page=$unsigned ;;
+    version) log="refused: the checksums of v2.1.7 are not signed by Kiboto's build service.*refs/tags/v2.1.6" page=$unsigned ;;
+    other-list) log="refused: the list of the stick's files is not of this install image" page=$damaged ;;
+    *) say "  FAILED  no such case: $1"; return 1 ;;
+  esac
+  if command -v xorriso >/dev/null && command -v cpio >/dev/null; then
+    sh "$HERE/scripts/os_image_tamper.sh" "$WORK/kiboto.iso" "$1" "$WORK/spoiled.iso" "$WORK/release"
+  else
+    docker run --rm -v "$HERE":/src:ro -v "$WORK":/work debian:13 sh -c "
+      apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends xorriso cpio >/dev/null 2>&1
+      sh /src/scripts/os_image_tamper.sh /work/kiboto.iso $1 /work/spoiled.iso /work/release"
+  fi || { say "  FAILED  the install image could not be spoiled this way"; return 1; }
+  docker run --rm -v "$WORK":/vm --entrypoint sh "$IMAGE" -c "cp /vm/before.qcow2 /vm/disk.qcow2; rm -f /vm/install.log /vm/syslog.log"
+  vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/spoiled.iso -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
+  i=0
+  until grep -q "iboto: $log" "$WORK/syslog.log" 2>/dev/null; do
+    i=$((i + 1))
+    if [ "$i" -gt 150 ]; then say "  FAILED  the installer did not say in 5 minutes: $log"; installer_log; return 1; fi
+    sleep 2
+  done
+  sleep 60  # it must stay there, with every other answer given
+  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  bad=0
+  say "  ok      it says: $(grep -o "iboto: $log.*" "$WORK/syslog.log" | head -1 | cut -c8-240)"
+  # the page, on the installer's screen: words without what places and colours them
+  if tr -d '\r' < "$WORK/install.log" | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\x1b[()][A-Z0-9]//g' | tr -s '\n ' '  ' | grep -aqF "$page"; then
+    say "  ok      its page: $page"
+  else say "  FAILED  not on its screen: $page"; bad=1; fi
+  if [ "$1" != ask ]; then
+    if grep -q "iboto: no disk was changed" "$WORK/syslog.log"; then say "  ok      it says that no disk was changed"; else say "  FAILED  it does not say that no disk was changed"; bad=1; fi
+  fi
+  if grep -q "main-menu.*'live-installer' selected" "$WORK/syslog.log"; then say "  FAILED  the installer went on to the copy"; bad=1; else say "  ok      it went no further"; fi
+  if docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" compare /vm/before.qcow2 /vm/disk.qcow2 | grep -q "Images are identical"; then
+    say "  ok      the disk is as it was, byte for byte"
+  else say "  FAILED  the disk was changed"; bad=1; fi
+  return "$bad"
+}
+if [ -n "$TAMPER" ]; then
+  # a disk with something on it: a pattern at its start, in its middle and at its end
+  cat > "$WORK/before.py" <<'BEFORE'
 with open("/vm/before.raw", "wb") as f:
     f.truncate(24 << 30)
     for place in (0, 1 << 30, 12 << 30, (24 << 30) - (1 << 20)):
         f.seek(place)
         f.write(b"what a person kept on this disk " * 32768)
-TAMPER
-  docker run --rm -v "$WORK":/vm -v "$KB_ISO_ROOT/filesystem.squashfs:/root.squashfs:ro" --entrypoint python3 "$IMAGE" /vm/tamper.py
-  docker run --rm -v "$WORK":/vm --entrypoint sh "$IMAGE" -c "qemu-img convert -O qcow2 /vm/before.raw /vm/before.qcow2 && cp /vm/before.qcow2 /vm/disk.qcow2 && rm /vm/before.raw"
-  vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
-  i=0
-  until grep -q "Kiboto: refused\|kiboto: refused" "$WORK/syslog.log" 2>/dev/null; do
-    i=$((i + 1))
-    [ "$i" -gt 150 ] && { say "  FAILED  the installer did not refuse in 5 minutes"; installer_log; exit 1; }
-    sleep 2
+BEFORE
+  docker run --rm -v "$WORK":/vm --entrypoint sh "$IMAGE" -c "python3 /vm/before.py && qemu-img convert -O qcow2 /vm/before.raw /vm/before.qcow2 && rm /vm/before.raw"
+  # a real release's signed list, for the cases of a release's image
+  mkdir -p "$WORK/release"
+  case " $TAMPER " in
+    *" list "* | *" signature "* | *" version "* | *" other-list "*)
+      for f in SHA256SUMS SHA256SUMS.sigstore.json; do
+        curl -fsSL --retry 3 -o "$WORK/release/$f" "https://github.com/fr0styx/kiboto/releases/download/v2.1.6/$f"
+      done ;;
+  esac
+  for one in $TAMPER; do
+    stage "The install image spoiled ($one): the installer must refuse it"
+    refused "$one" || failed=$((failed + 1))
   done
-  sleep 60  # it must stay there, with every answer given
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
-  say "  ok      the installer $(grep -o 'refused: .*' "$WORK/syslog.log" | head -1)"
-  if grep -q "iboto: no disk was changed" "$WORK/syslog.log"; then say "  ok      it says that no disk was changed"; else say "  FAILED  it does not say that no disk was changed"; failed=1; fi
-  if grep -q "main-menu.*'live-installer' selected" "$WORK/syslog.log"; then say "  FAILED  the installer went on to the copy"; failed=1; else say "  ok      it went no further"; fi
-  if docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" compare /vm/before.qcow2 /vm/disk.qcow2 | grep -q "Images are identical"; then
-    say "  ok      the disk is as it was, byte for byte"
-  else say "  FAILED  the disk was changed"; failed=1; fi
-  exit "$failed"
+  stage "The spoiled install images"
+  if [ "$failed" != 0 ]; then say "FAILED: $failed of the spoiled install images"; exit 1; fi
+  say "Every spoiled install image was refused, and no disk was touched ($TAMPER)"
+  exit 0
 fi
 stage "Debian's installer, with no questions"
 T1=$(date +%s)
@@ -459,6 +510,7 @@ check "update-initramfs is Debian's again and builds on its own" "grep -qx updat
 if [ -n "${KB_ISO_ROOT:-}" ]; then
   check "dpkg finds nothing half installed, and apt nothing missing" "test -z \"\$(dpkg --audit)\" && apt-get check"
   check "the machine's own ids were made, and none is blank" "grep -Eqx '[0-9a-f]{32}' /etc/machine-id && test -s /etc/ssh/ssh_host_ed25519_key && grep -Eq ':uuid:[0-9a-f-]{36}\$' /etc/nvme/hostnqn && ! grep -q '00000000-0000' /etc/nvme/hostnqn /etc/nvme/hostid"
+  check "the installer checked every file of Kiboto on the install stick, once" "test \"\$(grep -c 'kiboto: whole: every file of Kiboto on the install stick is as it was made' /var/log/installer/syslog)\" = 1 && grep -q 'kiboto: going on with an install image that Kiboto did not make, as chosen' /var/log/installer/syslog"
   check "the installer checked the copy on the disk, file by file" "grep -q 'every file of the system is on the disk as it was built' /var/log/installer/syslog && ! grep -q 'iboto: refused' /var/log/installer/syslog"
   check "Kiboto's unpacked bundle was removed once Kiboto ran" "test ! -e /var/cache/kiboto/image-bundle && test ! -e /var/cache/kiboto/image-bundle.copy"
   check "nothing of the system may be written by everyone" "test -z \"\$(find /etc /boot /usr /opt /root /srv /var -xdev ! -type l -perm -0002 ! \\( -type d -perm -1000 \\) -print -quit)\""

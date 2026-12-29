@@ -16,6 +16,15 @@
 # The offline folder keeps, of Debian's packages, those the finished system does not hold at that very
 # version: what one machine needs and another does not (its boot loader, encryption, RAID, microcode),
 # systemd-resolved, and whatever is newer than the system. It has Debian's own signed lists as before.
+#   kiboto/stick.sums          the checksum of every file in the kiboto and live folders, and of what the
+#                              stick starts from and Debian's packages (scripts/stick_sums.sh): the
+#                              machine checks the two folders against it before it touches a disk
+#                              (os-image/stick.py)
+# KIBOTO_OS_RELEASE=v2.1.7 makes it that release's image: the machine then installs from it only when
+# Kiboto's build service has signed kiboto/stick.sums for that version, and there is no way round. The
+# signature is not made here; without it (kiboto/stick.sums.sigstore.json) such an image installs nowhere.
+# A release's image holds no key and no answer of somebody's: those are for an image of one's own.
+# Without KIBOTO_OS_RELEASE it is such an image, and the installer says so and asks before it goes on.
 # KIBOTO_NATIVE_BUNDLE and KIBOTO_NATIVE_BUNDLE_SHA256 name the bundle, as for the release's.
 # KIBOTO_OFFLINE_DIR's other files (the image's signature) go along; the bundle itself does not.
 # Needs what build_release_image.sh needs, and cpio.
@@ -30,6 +39,13 @@ root=${KIBOTO_OS_ROOT:-}
 for f in filesystem.squashfs filesystem.sums filesystem.packages filesystem.built filesystem.record live-installer.udeb; do
   [ -s "$root/$f" ] || die "KIBOTO_OS_ROOT ($root) has no $f: make it with scripts/os_image_root.sh"
 done
+release=${KIBOTO_OS_RELEASE:-own}
+if [ "$release" != own ]; then
+  # tr: a second line in it makes it none
+  printf '%s' "$release" | tr '\n' ' ' | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || die "KIBOTO_OS_RELEASE is a version like v2.1.7, not $release"
+  [ -z "${KIBOTO_ROOT_KEYS:-}${KIBOTO_EXTRA_PRESEED:-}${KIBOTO_EXTRA_ARGS:-}" ] \
+    || die "a release's install image carries no keys and no answers (KIBOTO_ROOT_KEYS, KIBOTO_EXTRA_PRESEED, KIBOTO_EXTRA_ARGS)"
+fi
 for t in xorriso cpio gzip; do command -v "$t" >/dev/null 2>&1 || die "$t is missing"; done
 built() { sed -n "s/^$1=//p" "$root/filesystem.built"; }
 bundle=${KIBOTO_NATIVE_BUNDLE:-} sum=${KIBOTO_NATIVE_BUNDLE_SHA256:-}
@@ -61,15 +77,24 @@ if [ "${KIBOTO_OFFLINE_POOL:-1}" != 0 ]; then
 fi
 KIBOTO_OFFLINE_DIR=$offline KIBOTO_OFFLINE_POOL=0 sh "$here/scripts/build_release_image.sh" "$image" "$work/base.iso"
 
-xorriso -osirrox on -indev "$work/base.iso" -extract /kiboto/brand.cpio.gz "$work/brand.cpio.gz" \
-  -extract /kiboto/install.sh "$work/stamped.sh" -extract /kiboto/NOTICE.txt "$work/release-notice.txt" >/dev/null 2>&1
-sh "$here/scripts/os_image_installer.sh" "$work/stamped.sh" "$(built READY_SHA256)" > "$work/install.sh"
+# the install image's files as they will be, but for the system: what stick_sums.sh lists
+stick=$work/stick
+mkdir "$stick"
+xorriso -osirrox on -indev "$work/base.iso" -extract /kiboto "$stick/kiboto" -extract /boot "$stick/boot" -extract /EFI "$stick/EFI" \
+  -extract /isolinux "$stick/isolinux" -extract /install.amd "$stick/install.amd" \
+  -extract /pool "$stick/pool" -extract /dists "$stick/dists" -extract /.disk "$stick/.disk" >/dev/null 2>&1
+chmod -R u+w "$stick"
+mv "$stick/kiboto/brand.cpio.gz" "$work/brand.cpio.gz"
+mv "$stick/kiboto/install.sh" "$work/stamped.sh"
+mv "$stick/kiboto/NOTICE.txt" "$work/release-notice.txt"
+sh "$here/scripts/os_image_installer.sh" "$work/stamped.sh" "$(built READY_SHA256)" > "$stick/kiboto/install.sh"
 # Debian's image is named as on the release's
 debian=$(sed -n "s/^This image is Debian's official installer image \(.*\), unchanged, with Kiboto's files\$/\1/p" "$work/release-notice.txt")
 version=$(sed -n 's/^  - the source images for Debian \([^:]*\): .*/\1/p' "$work/release-notice.txt")
 [ -n "$debian" ] && [ -n "$version" ] || die "NOTICE.txt changed: it no longer says which Debian image this is"
 sed -e "s|@DEBIAN_IMAGE@|$debian|g" -e "s|@DEBIAN_VERSION@|$version|g" -e "s|@SNAPSHOT@|$(built SNAPSHOT)|g" \
-  "$here/packaging/image/os-image/NOTICE.txt" > "$work/NOTICE.txt"
+  "$here/packaging/image/os-image/NOTICE.txt" > "$stick/kiboto/NOTICE.txt"
+cp "$root/filesystem.record" "$stick/kiboto/system.record"
 gzip -dc "$work/brand.cpio.gz" 2>/dev/null | cpio -t --quiet 2>/dev/null | grep -q logo_debian.png || die "Kiboto's part of the installer's initrd is not on the install image"
 
 # the kernel unpacks one archive after the other: Kiboto's look, then these steps
@@ -77,6 +102,9 @@ gzip -dc "$work/brand.cpio.gz" 2>/dev/null | cpio -t --quiet 2>/dev/null | grep 
 rd=$work/rd
 mkdir -p "$rd/usr/lib/kiboto" "$rd/usr/lib/debian-installer-startup.d" "$rd/usr/lib/live-installer"
 cp "$here/packaging/image/os-image/installer.sh" "$rd/usr/lib/kiboto/os-image.sh"
+cp "$here/packaging/image/os-image/stick.py" "$rd/usr/lib/kiboto/stick.py"
+printf '%s\n' "$release" > "$rd/usr/lib/kiboto/release"
+date +%s > "$rd/usr/lib/kiboto/made"  # a machine whose clock is before this is set to it
 cp "$root/live-installer.udeb" "$rd/usr/lib/kiboto/live-installer.udeb"
 built SHA256 > "$rd/usr/lib/kiboto/filesystem.sha256"
 built SUMS_SHA256 > "$rd/usr/lib/kiboto/filesystem.sums.sha256"
@@ -97,16 +125,21 @@ chmod 755 "$rd/usr/lib/debian-installer-startup.d/S95kiboto-os-image" "$rd/usr/l
 [ -x "$rd/usr/lib/partman/init.d/00kiboto-copy" ] || die "the check before partitioning cannot run"
 [ "$(ls -A "$rd")" = usr ] || die "the installer steps must lie under usr/"
 (cd "$rd" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet) | gzip -9n >> "$work/brand.cpio.gz"
+mv "$work/brand.cpio.gz" "$stick/kiboto/brand.cpio.gz"
+sh "$here/scripts/stick_sums.sh" "$stick" "$(built SHA256)" "$(built SUMS_SHA256)" > "$work/stick.sums" || die "the stick's files could not be listed"
 
 rm -f "$out"
 xorriso -indev "$work/base.iso" -outdev "$out" \
   -map "$root/filesystem.squashfs" /live/filesystem.squashfs \
   -map "$root/filesystem.sums" /live/filesystem.sums \
-  -map "$work/brand.cpio.gz" /kiboto/brand.cpio.gz \
-  -map "$work/NOTICE.txt" /kiboto/NOTICE.txt \
-  -map "$work/install.sh" /kiboto/install.sh \
-  -map "$root/filesystem.record" /kiboto/system.record \
+  -map "$stick/kiboto/brand.cpio.gz" /kiboto/brand.cpio.gz \
+  -map "$stick/kiboto/NOTICE.txt" /kiboto/NOTICE.txt \
+  -map "$stick/kiboto/install.sh" /kiboto/install.sh \
+  -map "$stick/kiboto/system.record" /kiboto/system.record \
+  -map "$work/stick.sums" /kiboto/stick.sums \
   -boot_image any replay >/dev/null 2>&1
 mb() { du -sm "$1" | cut -f1; }
 echo "size: install image $(mb "$out") MB, the finished system $(mb "$root/filesystem.squashfs") MB, offline folder $(mb "$offline") MB"
 echo "built $out: Debian as of $(built SNAPSHOT)"
+if [ "$release" = own ]; then echo "an image of your own: its installer says that Kiboto did not make it, and asks"
+else echo "for $release: it installs nowhere until kiboto/stick.sums on it is signed"; fi
