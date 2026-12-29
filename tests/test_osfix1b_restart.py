@@ -125,7 +125,8 @@ def test_package_work_holds_the_machine_and_anyway_does_not_help(
     for body in ({}, {"anyway": True}):
         r = client.post(f"/api/system/{action}", headers=auth_headers, json=body)
         assert r.status_code == 409 and r.json()["error"] == "package_work"
-        assert r.json()["text"]["msg_key"] == "srv.power_waits"
+        why = "srv.power_waits" if what == "debian_at_work" else "srv.kiboto_changing"
+        assert r.json()["text"]["msg_key"] == why
     assert power == []  # no virtual machine was closed either
 
 

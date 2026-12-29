@@ -2082,7 +2082,7 @@ async def add_zfs(
     try:
         started = await asyncio.to_thread(zfs_add.start)
     except ValueError as e:  # a Kiboto update or other package work runs, or a start from a copy
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise ApiError(409, str(e), "conflict", text=getattr(e, "text", None)) from e
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
     if started == "started":

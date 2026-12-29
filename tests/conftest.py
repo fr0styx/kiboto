@@ -1962,3 +1962,11 @@ def _fresh_machine_screen(monkeypatch):
     monkeypatch.setattr(machine_screen, "_restart_now", lambda power: None)
     monkeypatch.setattr(machine_screen, "RESTART", {"failed_at": 0.0})
     monkeypatch.setattr(machine_screen, "_COPY", {})
+
+
+@pytest.fixture(autouse=True)
+def _fresh_system_disk(monkeypatch):
+    """The system disk's clean-up (Kiboto OS): what a full disk did not take is each test's own."""
+    from backend.services import system_disk_care
+
+    monkeypatch.setattr(system_disk_care, "_UNSAVED", {})

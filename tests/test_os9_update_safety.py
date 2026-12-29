@@ -194,7 +194,7 @@ def test_a_kiboto_update_is_seen_running(tmp_path):
     p = _holder(prefix / "update.lock", "flock")
     try:
         assert package_work.update_running(str(prefix)) is True
-        with pytest.raises(ValueError, match="Kiboto update"):
+        with pytest.raises(ValueError, match="Kiboto is changing its own files"):
             package_work.refuse_while_updating(str(prefix))
     finally:
         _let_go(p)
@@ -214,9 +214,9 @@ def test_debians_work_is_refused_while_kiboto_updates(monkeypatch):
 
     monkeypatch.setattr(package_work, "update_running", lambda prefix="": True)
     monkeypatch.setattr(runtime, "managed_host", lambda: True)
-    with pytest.raises(ValueError, match="Kiboto update"):
+    with pytest.raises(ValueError, match="Kiboto is changing its own files"):
         host_set._start_here(lambda cmd, timeout=60: (3, "inactive"))
-    with pytest.raises(ValueError, match="Kiboto update"):
+    with pytest.raises(ValueError, match="Kiboto is changing its own files"):
         debian_updates._start_here(lambda cmd, timeout=120: (3, "inactive"))
 
 
@@ -233,7 +233,7 @@ def test_the_routes_say_it_as_busy(client, auth_headers, monkeypatch):
     monkeypatch.setattr(door, "via", refused)
     for path in ("/api/system/host-set/apply", "/api/system/host-set/debian"):
         r = client.post(path, headers=auth_headers)
-        assert r.status_code == 409 and "Kiboto update" in r.text
+        assert r.status_code == 409 and package_work.UPDATE_SAID in r.text
 
 
 def _box(tmp_path):

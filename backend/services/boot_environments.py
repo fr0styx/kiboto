@@ -23,6 +23,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 from collections.abc import Callable
@@ -288,6 +289,46 @@ def _zfs_snapshot(
         runner([zfs_bin, "destroy", old["target"]])
         pruned.append(old["name"])
     return {"ok": True, "name": name, "target": target, "fs": "zfs", "pruned": pruned}
+
+
+def _settle(top: str, runner: Run) -> None:
+    """After a copy was deleted: waits until btrfs gave its room back, which it does in the background
+    and which counts as free only once written down. On a full disk the boot menu's file needs that
+    room. At most a minute, and never a reason to fail: the copy is gone either way."""
+    btrfs = shutil.which("btrfs") or "/usr/bin/btrfs"
+    for cmd in (["timeout", "60", btrfs, "subvolume", "sync", top], [btrfs, "filesystem", "sync", top]):
+        try:
+            runner(cmd)
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.info("[Boot envs] the freed room is counted later: %s", e)
+
+
+PACKAGE_FOLDERS = ("var/cache/apt/archives", "var/cache/apt/archives/partial")
+
+
+def _leave_out_packages(copy: str) -> int:
+    """The update packages Debian downloaded leave a copy just made (only that one): apt's hook makes
+    the copy after the download, so it held on to every package, and clearing them out of the running
+    system freed nothing until the copy went. apt downloads one again if it is ever needed there. No
+    link inside the copy is followed: it would lead into the running system."""
+    from backend.services.dir_fds import open_dir_nofollow
+
+    gone = 0
+    for place in PACKAGE_FOLDERS:
+        try:
+            folder = open_dir_nofollow(copy, place)
+        except OSError:
+            continue
+        try:
+            for name in os.listdir(folder):
+                if name.endswith(".deb") and stat.S_ISREG(os.stat(name, dir_fd=folder, follow_symlinks=False).st_mode):
+                    os.unlink(name, dir_fd=folder)
+                    gone += 1
+        except OSError as e:  # the copy is whole either way
+            logger.info("[Boot envs] update packages stay in the copy: %s", e)
+        finally:
+            os.close(folder)
+    return gone
 
 
 # --- btrfs system disk: writable copies beside @rootfs, with menu entries -------------------------
@@ -622,6 +663,7 @@ def _btrfs_copy(
             os.makedirs(os.path.join(copy, "etc", "kiboto"), exist_ok=True)
             mark = {"name": name, "made_at": made, "kind": kind, "before": before, "nested": left_out}
             _write(os.path.join(copy, MARK), json.dumps(mark))
+            _leave_out_packages(copy)
             pruned = []
             # the copy chosen to start once is kept until that start; a choice noted before this start
             # was used then (or GRUB cleared it) and keeps nothing any longer
@@ -1326,6 +1368,7 @@ def delete_copy(
                 if "not empty" in why.lower():  # one the list did not show: said plainly, never raw
                     raise SaidError(*_HOLDS_UNKNOWN) from e
                 raise SaidError(f"The copy could not be deleted: {why}", "boot_delete_failed", why=why) from e
+            _settle(top, runner)
             kept = _copies_seen(top, runner)
             if info.get("menu_entries"):
                 disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
@@ -1341,6 +1384,60 @@ def delete_copy(
     save_list(data_dir, kept)
     logger.warning("[Boot envs] deleted the copy %s", name)
     return {"ok": True, "deleted": name}
+
+
+def copies_to_clean(
+    layout: dict[str, Any],
+    *,
+    run_fn: Run | None = None,
+    esp: str = ESP,
+    top: str = TOP,
+    data_dir: str = "",
+) -> list[str]:
+    """Root: the copies beyond the ones that are kept (to_prune), for the system disk's clean-up. They
+    go at every new copy already, so there is one only where that failed. Never the copy chosen for the
+    next start, nor one that holds a private folder; none at all while this start is from a copy or one
+    is becoming the main system, or when the disk can't be looked at."""
+    runner = run_fn or _default_run
+    source = str(layout.get("root_source") or "")
+    if not source or layout.get("started_from_copy") or noted_promote(data_dir):
+        return []
+    if layout.get("root_fs") == "zfs":
+        return [c["name"] for c in to_prune(_zfs_copies(source, runner))]
+    if layout.get("root_fs") != "btrfs" or layout.get("root_subvol") != "@rootfs":
+        return []
+    try:
+        chosen = {noted_once(data_dir), once_choice(runner, esp)}
+        with _acquire_top_lock():
+            os.makedirs(top, mode=0o700, exist_ok=True)
+            runner(["mount", "-o", "subvolid=5", source, top])
+            try:
+                if os.path.lexists(os.path.join(top, STAGED)):
+                    return []
+                extra = [c["name"] for c in to_prune(_copies(top), once=max(chosen))]
+                return [n for n in extra if n not in chosen and not boot_nested.nested(top, n, runner)]
+            finally:
+                runner(["umount", top])
+    except (OSError, subprocess.SubprocessError) as e:
+        logger.warning("[Boot envs] the copies could not be looked at for the clean-up: %s", e)
+        return []
+
+
+def delete_extra(name: str, layout: dict[str, Any], *, run_fn: Run | None = None, data_dir: str = "") -> bool:
+    """Root: deletes one of copies_to_clean(), under delete_copy's own rules; False when it stays."""
+    runner = run_fn or _default_run
+    try:
+        if layout.get("root_fs") == "zfs":
+            source = str(layout.get("root_source") or "")
+            if name not in [c["name"] for c in to_prune(_zfs_copies(source, runner))]:
+                return False
+            runner([shutil.which("zfs") or "/usr/sbin/zfs", "destroy", f"{source}@{name}"])
+            return True
+        delete_copy(name, layout=layout, run_fn=runner, data_dir=data_dir)
+        return True
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        logger.info("[Boot envs] the copy %s stays: %s", name, e)
+        return False
 
 
 def cancel_once(run_fn: Run | None = None, esp: str = ESP, data_dir: str = "") -> dict[str, Any]:

@@ -134,6 +134,7 @@ ACTIONS: dict[str, str] = {
     "network.snmp": "Let monitoring tools read how the NAS is doing over SNMP v3 on {target}. Only someone with the user name and both passwords gets an answer",
     "system.host_set": "Bring the kernel, ZFS and Docker of {target} to the versions this Kiboto was tested with. Apps keep running; a new kernel takes effect at the next restart",
     "system.boot_delete": "Delete the copy of the system {target}. Starting from it is no longer possible; the space it holds on to comes free",
+    "system.disk_clean": "Remove installed update packages, old system logs and old versions from the system disk. They do not come back; files, apps, settings and the versions to go back to stay",
     "system.boot_promote": "Make the copy of the system {target} the main system at the next start. The accounts, what each may open and the settings go back to how they were then, and everyone signs in again",
     "system.boot_bring_back": "Move the private folders the copy of the system {target} holds into the running system, each into its empty place",
     "system.debian_updates": "Install Debian's waiting updates on {target}. A copy of the system is kept first, ZFS stays at its tested version, and Kiboto does not restart the machine",

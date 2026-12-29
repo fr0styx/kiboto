@@ -1,5 +1,5 @@
 {
-  "important": 3056,
+  "important": 3053,
   "buttonClasses": 58,
   "inlineStyles": 606,
   "emojiIcons": 2,
@@ -27,8 +27,8 @@
     "frontend/src/styles/20-backup-buttons.css": 55,
     "frontend/src/styles/21-lcd-carousel.css": 11,
     "frontend/src/styles/22-window-snap.css": 2,
-    "frontend/src/styles/23-mobile-stacked.css": 875,
-    "frontend/src/styles/24-tablet-bottom-sheet.css": 857,
+    "frontend/src/styles/23-mobile-stacked.css": 873,
+    "frontend/src/styles/24-tablet-bottom-sheet.css": 856,
     "frontend/src/styles/25-mobile-ergonomics.css": 290,
     "frontend/src/styles/26-desktop-widgets.css": 23,
     "frontend/src/styles/27-chassis-twin.css": 2,

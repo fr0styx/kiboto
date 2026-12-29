@@ -540,7 +540,7 @@ def test_no_restart_is_suggested_while_software_is_changed(monkeypatch, tmp_path
     assert main.without_kiboto() == main.UPDATING
     (tmp_path / "apt-daily-upgrade.service").rmdir()
     monkeypatch.setattr(package_work, "update_at_work", lambda: True)
-    assert main.without_kiboto() == main.UPDATING
+    assert main.without_kiboto() == f"Not now: {package_work.UPDATE_SAID}"
 
 
 def test_what_is_logged_names_no_code(rig, capsys):

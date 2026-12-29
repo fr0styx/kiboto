@@ -20,6 +20,7 @@ PUT_BACK = ["Enter", "Put it back"]
 MAKE_ROOM = ["apt clean", "journalctl --vacuum-size=200M"]
 AUTOMATIC = "Put the network back to automatic"
 WHY, WRONG = "Why the page does not open", "What is wrong on this machine"
+CHANGING = "Kiboto is changing its own files"  # an update, going back or the clean-up of the system disk
 OFTEN = 3  # systemd started the root service again this often (help_checks.STOPS)
 
 
@@ -86,9 +87,7 @@ def _room(f: Facts) -> str:
 def kiboto_row(f: Facts) -> Page:
     if f.busy and f.kiboto != "answers":
         if f.busy == "update":
-            return row(
-                "now", "An update is being installed", "Kiboto’s page is away while it runs, and comes back by itself."
-            )
+            return row("now", CHANGING, "Its page may be away until that has finished.")
         return row("now", "Debian is installing packages", "Kiboto’s page may be away until that has finished.")
     if f.kiboto == "answers":
         fail = "The page opens, but changes to the machine fail."
@@ -248,11 +247,10 @@ def _advice(f: Facts) -> tuple[Page, Page, str]:
     """What to do about the first fault that stands in the way of the others: (card, foot, what Enter does)."""
     plain = {"left": BACK, "button": AGAIN}
     if f.busy and f.kiboto != "answers":
-        what = "the update" if f.busy == "update" else "that"
         return (
             card(
                 "Please wait, and leave the machine on",
-                f"Nothing can be restarted from here until {what} has finished.",
+                "Nothing can be restarted from here until that has finished.",
             ),
             plain,
             "look",
@@ -461,7 +459,7 @@ def restart_there() -> Page:
 
 
 def not_now(f: Facts, network: bool = False) -> Page:
-    what = "An update is being installed" if f.busy == "update" else "Debian is installing packages"
+    what = CHANGING if f.busy == "update" else "Debian is installing packages"
     return _page(
         "Not now",
         [

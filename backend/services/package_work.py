@@ -4,9 +4,10 @@ A Kiboto update keeps a copy of the whole system and may install packages the ne
 Debian's updates, the move of the held set (kernel, ZFS, Docker) and Debian's daily security fixes
 change packages for many minutes. A copy taken while dpkg is half way through starts later with
 "dpkg was interrupted" and maybe no ZFS module, the moment it is needed most. So a Kiboto update is
-refused while any of them runs, and they are refused while a Kiboto update or going back runs.
+refused while any of them runs, and they are refused while a Kiboto update or going back runs, or the
+clean-up of the system disk, which holds the same lock.
 
-Imports nothing of Kiboto's: native_update, host_set and debian_updates all ask it.
+Imports nothing of Kiboto's when loaded: native_update, host_set and debian_updates all ask it.
 """
 
 from __future__ import annotations
@@ -36,7 +37,9 @@ UNITS = (
     ("kiboto-zfs-add", "ZFS is being added"),  # zfs_add.UNIT
 )
 DPKG_SAID = "Debian's package manager is changing packages"
-UPDATE_SAID = "A Kiboto update or going back is running; try again when it has finished"
+# said for an update, going back and the clean-up of the system disk: all three hold the update's lock
+UPDATE_SAID = "Kiboto is changing its own files. Try again in a few minutes."
+UPDATE_KEY = "kiboto_changing"  # gitleaks:allow (a text key)
 RUNNING = ("active", "activating", "deactivating", "reloading")
 
 
@@ -136,9 +139,11 @@ def update_running(prefix: str = "", now: float | None = None) -> bool:
 
 
 def refuse_while_updating(prefix: str = "") -> None:
-    """For Debian's package work: a refusal in plain words while a Kiboto update runs."""
+    """For Debian's package work: a refusal in plain words while Kiboto's update lock is held."""
     if update_running(prefix):
-        raise ValueError(UPDATE_SAID)
+        from backend.errors import SaidError  # here: Help and repair reads this file without the rest of Kiboto
+
+        raise SaidError(UPDATE_SAID, UPDATE_KEY)
 
 
 @contextlib.contextmanager

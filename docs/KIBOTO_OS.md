@@ -377,6 +377,15 @@ before it starts the copy. A machine installed on a Debian you set up yourself, 
 disk, has no copies; going back to the version before is under Updates, or `sudo kiboto revert` at
 the console when the page does not open.
 
+## Room on the system disk
+
+**Settings → System → System disk** shows how full the disk Kiboto and Debian are on is, and what a
+clean-up would remove: update packages that are installed already, old system logs, and versions beyond
+the ones kept for going back. The size beside each is what really comes free; what a copy of the system
+still holds is said apart, since that room returns only with the copy. Files, apps and settings are never
+part of it. It removes nothing while an update runs, or while the machine was started from a copy. Once
+the disk is 85 % full it runs by itself (the switch is on the same page) and says in a note what went.
+
 ## The machine's own screen
 
 With a screen connected, a machine installed from the USB image shows where to open Kiboto (with a

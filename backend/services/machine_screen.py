@@ -27,7 +27,7 @@ from typing import Any, NamedTuple
 from backend import config, runtime
 from backend.config import logger
 from backend.machine_screen import here, words
-from backend.services import web_user
+from backend.services import package_work, web_user
 
 FOLDER = web_user.SCREEN_RUN_DIR
 BEFORE = "screen"  # in DATA_DIR: where the first version of this screen asked
@@ -262,6 +262,8 @@ def restart(power: Power) -> dict[str, Any]:
         power.in_the_way()
     except ApiError as e:
         if e.error == "package_work":
+            if e.detail == package_work.UPDATE_SAID:
+                return {"ok": False, "why": f"Not now: {e.detail}"}
             return {"ok": False, "why": "Not now: updates are being installed. Try again in a few minutes."}
         return {"ok": False, "why": "Not now: Kiboto is still working, for example on a copy. Open Kiboto to see it."}
     add_event("warning", "System", "Restart asked for at the machine's own screen", event_text("reboot_screen"))

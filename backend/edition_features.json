@@ -781,6 +781,11 @@
    "linux": "check",
    "os": "check"
   },
+  "system_disk_cleanup": {
+   "beside": "no",
+   "linux": "no",
+   "os": "check"
+  },
   "system_monitor": {
    "beside": "yes",
    "linux": "yes",
