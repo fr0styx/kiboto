@@ -44,6 +44,8 @@ Kiboto OS: a new copy to start from no longer holds the downloaded update packag
 
 On a phone, Silence takes the place of Snooze, and what you silence on one device is silent on your others. What was snoozed before the update shows again.
 
+What to tell me about, in the household's notification settings, moved to Alerts. What you chose there and in Monitor's Alert levels keeps counting.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -154,6 +156,10 @@ Security hardening from code review: when machines, installer images or an app m
 
 Security hardening from code review: the root service no longer sets up the folder and settings of the file server, it only reads the list of shared folders, and knows a new one at once.
 
+A reading with your own levels that went to and fro between warning and critical was never told about.
+
+On a phone, the switches in the notification settings keep their shape, and held sideways the settings get the room instead of the buttons above them.
+
 **Installing Kiboto OS on a machine that starts by BIOS:** the boot loader now goes to the disk Kiboto is installed on. Before, it went to the machine's first disk, which could be one of a pool's.
 
 #### New
@@ -191,6 +197,10 @@ Kiboto OS: an administrator who forgot their password can get a one-time passwor
 The ••• on a notification silences that alert, only for you: for a day, a week or until you turn it back on (on a phone for an hour too). It covers one app, drive or pool, and if it gets worse you still hear of it. A failing drive, a pool that lost a copy, a strange sign-in and a power cut can be silent for a week at most.
 
 Notification settings list what you silenced, how often it came since, and a button to be told again.
+
+Notification settings have a page Alerts for administrators: each of Kiboto's alerts with a switch, from which level and for at least how long it tells you, whether it shows in Needs you or is only written in History, and whether it goes to phones and by e-mail.
+
+Make your own alerts from the processor's temperature and load, a drive's temperature, memory, how full a pool is or a fan's speed: over or under a level, for at least as long as you choose. Where Kiboto keeps the reading, it says how often the alert would have told you in the last days.
 
 #### Security
 

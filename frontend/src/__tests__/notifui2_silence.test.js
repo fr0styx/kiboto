@@ -231,7 +231,7 @@ describe('what is silenced', () => {
     expect(api.delete).toHaveBeenCalledWith(`${SILENCED}/${JELLY}`);
     expect(w.kibotoUser.preferences.silenced).toEqual({});
     delete answers[SILENCED];
-    await settings.drawSilenced($('#ncs-me'));
+    await settings.drawSilenced($('#ncs-alerts'));
     expect($('.ncs-silenced').textContent).toContain('The list could not be read.');
   });
 
