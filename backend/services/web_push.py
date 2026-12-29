@@ -315,7 +315,11 @@ def notify(
     elif users is None:
         from backend.users_db import list_users
 
-        users = [u["username"] for u in list_users() if u.get("role_id") in ("superadmin", "admin")]
+        users = [
+            u["username"]
+            for u in list_users()
+            if u.get("status", "active") == "active" and u.get("role_id") in ("superadmin", "admin")
+        ]
     out: dict[str, int] = {}
     for sub in _devices_of(users, kind):
         try:

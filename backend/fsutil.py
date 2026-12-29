@@ -324,6 +324,21 @@ def read_small_file(path: str, limit: int = 1 << 20) -> bytes | None:
         os.close(fd)
 
 
+def first_bytes(path: str, count: int) -> bytes | None:
+    """The first bytes of a plain file of any size, read as read_small_file reads; None for anything else."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    try:
+        return os.read(fd, count) if stat.S_ISREG(os.fstat(fd).st_mode) else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
 READ_JSON_MAX = 32 * 1024 * 1024
 
 

@@ -326,6 +326,10 @@ def push_choices(
     out: dict[str, dict[str, Any] | None] = {}
     for name in users:
         user = user_of(name)
+        # The default audience is decided before checking saved preferences. A linked
+        # device does not keep an administrator's access after the account is disabled.
+        if user and user.get("status", "active") != "active":
+            continue
         if silences.holds(user, mark, now):
             continue
         prefs = saved(user)

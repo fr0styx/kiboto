@@ -1012,3 +1012,18 @@ def test_the_root_service_goes_by_them_before_it_does_anything(monkeypatch):
     with pytest.raises(Reached):
         host_door.main()
     assert state._event_place is alert_choices.place_of
+
+
+@pytest.mark.parametrize("prefs", [None, {"seeded": True}, {"apps": {}}])
+def test_a_linked_phone_of_a_disabled_admin_is_not_a_destination(people, monkeypatch, prefs):
+    people.phones.append(_phone("sam"))
+    people.who["sam"] = ("superadmin", prefs)
+    notifications.save_notification_config({"push_enabled": True})
+    lookup = notif_prefs.user_of
+    monkeypatch.setattr(notif_prefs, "user_of", lambda name: {**lookup(name), "status": "disabled"})
+    assert not any(row["reaches"] for row in alert_page.page()["always"])
+    for _, kind, level in WHAT.values():
+        assert not web_push.notify("Test", "Test", kind=kind, level=level)
+    assert not people.got
+    monkeypatch.setattr(notif_prefs, "user_of", lookup)
+    assert web_push.reaches_a_phone("security", "warning")

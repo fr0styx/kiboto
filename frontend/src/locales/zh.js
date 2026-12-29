@@ -23211,6 +23211,7 @@ export default {
   "sysdisk.wait_kiboto": "Kiboto 正在更改自己的文件。请过几分钟再试。",
   "sysdisk.wait_copy": "本次是从系统副本启动的，因此不会删除任何内容。请先重启，回到当前系统。",
   "sysdisk.wait_promote": "下次启动时，一个副本将成为主系统。之后才能开始清理。",
+  "sysdisk.wait_disk": "刚才无法读取系统盘，因此没有删除任何内容。请稍后再试。",
   "sysdisk.wait_offline": "安装时的软件包仍然需要。稍后才能开始清理。",
   "sysdisk.drive_nvme": "NVMe 固态硬盘，{size}",
   "sysdisk.drive_ssd": "固态硬盘，{size}",
