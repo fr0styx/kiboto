@@ -2,7 +2,7 @@
 Cloud, Rocky Linux, AlmaLinux, Alpine, Arch and openSUSE Leap, each started with cloud-init's
 NoCloud seed disc (vm_cloudinit) like the Ubuntu and Debian ones.
 
-Every address and checksum was read from the project's own download server on 20 Dec 2026: the
+Every address and checksum was read from the project's own download server in December 2026: the
 image's build is in its file name (never a "latest" or "current" alias), and checksum_url is the
 signed or published checksum file the pinned checksum is in. family is the package manager the
 image's first start uses (vm_cloud_recipes), as in the catalog's other entries.
@@ -151,7 +151,7 @@ MORE_CLOUD_IMAGES: list[dict[str, Any]] = [
         "id": "opensuse-leap-161-cloud",
         "name": "openSUSE Leap 16.1 cloud image",
         "distribution": "openSUSE",
-        "version": "16.1 (Build3.49)",
+        "version": "16.1 (Build4.15)",
         "kind": "cloud",
         "category": "linux",
         "section": "server",
@@ -162,13 +162,13 @@ MORE_CLOUD_IMAGES: list[dict[str, Any]] = [
         "kernel": "Linux",
         "description": f"openSUSE Leap {_READY}",
         # the redirector picks a mirror, and a few refuse Kiboto: openSUSE's own server then
-        "download_url": _LEAP + "Leap-16.1-Minimal-VM.x86_64-Cloud-Build3.49.qcow2",
-        "mirror_urls": [_LEAP_CONTENT + "Leap-16.1-Minimal-VM.x86_64-Cloud-Build3.49.qcow2"],
-        "filename": "Leap-16.1-Minimal-VM.x86_64-Cloud-Build3.49.qcow2",
-        "size_bytes": 342416896,
-        "size_formatted": "about 325 MB",
-        "sha256": "e7b4451d32e7f00a96af0e97ab6d2cd09dc1b46ef197d5ab6ae0440b7eefe8bb",
-        "checksum_url": _LEAP + "Leap-16.1-Minimal-VM.x86_64-Cloud-Build3.49.qcow2.sha256",
+        "download_url": _LEAP + "Leap-16.1-Minimal-VM.x86_64-Cloud-Build4.15.qcow2",
+        "mirror_urls": [_LEAP_CONTENT + "Leap-16.1-Minimal-VM.x86_64-Cloud-Build4.15.qcow2"],
+        "filename": "Leap-16.1-Minimal-VM.x86_64-Cloud-Build4.15.qcow2",
+        "size_bytes": 343408640,
+        "size_formatted": "about 328 MB",
+        "sha256": "676271de2bbdf4844edf577fb9e6614e3fb08e5756a36ede2075b08e5647236a",
+        "checksum_url": _LEAP + "Leap-16.1-Minimal-VM.x86_64-Cloud-Build4.15.qcow2.sha256",
         "recommended_specs": dict(_SPECS),
     },
 ]

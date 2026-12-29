@@ -50,6 +50,7 @@ HOSTS = (
     "keyserver.ubuntu.com",
     "releases.ubuntu.com",
     "download.fedoraproject.org",
+    "dl.fedoraproject.org",
     "dl-cdn.alpinelinux.org",
     "geo.mirror.pkgbuild.com",
 )
@@ -143,7 +144,7 @@ RECIPES: dict[str, dict[str, Any]] = {
         "marks": ("boot/x86_64/loader/linux", "boot/x86_64/loader/initrd", "LiveOS/squashfs.img"),
         "check": {
             "how": "clearsigned",
-            "list": "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-45-1.4-x86_64-CHECKSUM",
+            "list": "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-45-1.4-x86_64-CHECKSUM",
             "key": FEDORA_45_SIGNER,
         },
     },

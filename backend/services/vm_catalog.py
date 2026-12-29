@@ -366,13 +366,14 @@ CATALOG: list[dict[str, Any]] = [
         "description": "Fedora with the GNOME desktop and the newest software.",
         "download_url": "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso",
         "mirror_urls": [
-            "https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso"
+            "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso",
+            "https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso",
         ],
         "filename": "Fedora-Workstation-Live-45-1.4.x86_64.iso",
         "size_bytes": 2925092864,
         "size_formatted": "2.7 GB",
         "sha256": "68338c6bfe4f0d64151f2e47efe9f44a8855ad05b460e56b844fb3fa2c9a3beb",
-        "checksum_url": "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-45-1.4-x86_64-CHECKSUM",
+        "checksum_url": "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-45-1.4-x86_64-CHECKSUM",
         "recommended_specs": {"min_vcpus": 2, "min_ram_gb": 4.0, "min_disk_gb": 25, "recommended_bus": "virtio"},
     },
     {

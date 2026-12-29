@@ -80,6 +80,30 @@ def test_every_download_is_https_and_pinned_to_the_vendors_checksum(entry):
         assert entry["unpack"] in ("xz", "gz", "bz2") and entry["filename"].endswith("." + entry["unpack"])
 
 
+def test_fedora_has_a_direct_release_when_the_selected_mirror_refuses():
+    entry = vm_catalog.entry("fedora-45-workstation")
+    direct = "https://dl.fedoraproject.org/pub/fedora/linux/releases/"
+    assert entry["checksum_url"].startswith(direct)
+
+    def probe(url):
+        if url.startswith(direct) and url.endswith("/" + entry["filename"]):
+            return 200, entry["size_bytes"]
+        return 403, 0
+
+    result = checker.check_entry(entry, probe, lambda _: entry["sha256"])
+    assert not result["problems"]
+    assert result["notes"]
+
+
+def test_leap_cloud_build_and_pin_move_together():
+    entry = vm_catalog.entry("opensuse-leap-161-cloud")
+    build = entry["version"].split("(")[1].rstrip(")")
+    assert entry["filename"].endswith(f"-{build}.qcow2")
+    assert entry["checksum_url"] == entry["download_url"] + ".sha256"
+    for url in [entry["download_url"], *entry["mirror_urls"]]:
+        assert url.endswith("/" + entry["filename"])
+
+
 def test_ids_files_and_shelves():
     ids = [e["id"] for e in vm_catalog.CATALOG]
     assert len(ids) == len(set(ids))
