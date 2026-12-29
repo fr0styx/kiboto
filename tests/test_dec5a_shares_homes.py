@@ -38,6 +38,7 @@ def engines(monkeypatch):
     monkeypatch.setattr(samba_engine, "_forget_activity", lambda *a, **_kw: None)
     nfs = nfs_engine.NfsEngine.__new__(nfs_engine.NfsEngine)
     nfs._exports = {}
+    nfs._read_failed = False  # stand-in for a successfully read, empty export list
     nfs._save_exports = lambda: None
     nfs.apply_exports = lambda *a, **_kw: True
     monkeypatch.setattr(samba_engine, "get_samba_engine", lambda: smb)
