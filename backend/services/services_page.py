@@ -12,6 +12,8 @@ import time
 from collections.abc import Iterator
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 from backend.config import logger
 from backend.services import firewall, host_services, journal_log, security_updates
 
@@ -128,13 +130,31 @@ def look(with_log: bool) -> dict[str, Any]:
 _FILES = threading.Lock()
 
 
-def _read(**asked: Any) -> dict[str, Any] | None:
+class _ExportRow(BaseModel):
+    """Only these fields of a journal entry belong in a text download."""
+
+    at: int = Field(ge=0, le=253402214399 * SECOND)
+    level: int
+    who: str = Field(max_length=200)
+    text: str
+    n: int = Field(default=1, ge=1)
+    first: int = Field(default=0, ge=0, le=253402214399 * SECOND)
+
+
+class _ExportPage(BaseModel):
+    rows: list[_ExportRow] = Field(max_length=journal_log.MAX_ROWS)
+    ended: bool
+    before: int = Field(ge=0, le=253402214399 * SECOND)
+    skip: int = Field(ge=0)
+
+
+def _read(**asked: Any) -> _ExportPage | None:
     """One look for a file. Only two looks run at once: all files together take one of them, look by look in
     turns, so the other is always there for the page."""
     for left in range(BUSY_TRIES, 0, -1):
         try:
             with _FILES:
-                return journal_log.read(**asked)
+                return _ExportPage.model_validate(journal_log.read(**asked), strict=True)
         except (OSError, RuntimeError, ValueError) as e:
             if isinstance(e, RuntimeError) and left > 1 and "try again later" in str(e):
                 time.sleep(0.5)
@@ -153,10 +173,10 @@ def _clock(at: int, zone: datetime.tzinfo | None) -> str:
 _LEVEL = {0: "ERROR", 1: "ERROR", 2: "ERROR", 3: "ERROR", 4: "WARNING"}
 
 
-def _line(row: dict[str, Any], zone: datetime.tzinfo | None) -> str:
-    text = row["text"].replace("\n", "\n    ") or "(a line of more than 4,000 characters, left out)"
-    often = f"  ({row['n']} times, first {_clock(row['first'], zone)})" if row.get("n", 1) > 1 else ""
-    return f"{_clock(row['at'], zone)}  {_LEVEL.get(row['level'], 'note'):7}  {row['who']}: {text}{often}\n"
+def _line(row: _ExportRow, zone: datetime.tzinfo | None) -> str:
+    text = row.text.replace("\n", "\n    ") or "(a line of more than 4,000 characters, left out)"
+    often = f"  ({row.n} times, first {_clock(row.first, zone)})" if row.n > 1 else ""
+    return f"{_clock(row.at, zone)}  {_LEVEL.get(row.level, 'note'):7}  {row.who}: {text}{often}\n"
 
 
 def as_file(
@@ -182,19 +202,19 @@ def as_file(
     ]
     yield "\n".join(head) + "\n\n"
     rows = size = 0
-    kept: dict[tuple[str, str], dict[str, Any]] = {}
+    kept: dict[tuple[str, str], _ExportRow] = {}
     skip, until, late = 0, time.monotonic() + FILE_SECONDS, ""
     while True:
         seen = _read(service=service, level=level, since=since, before=before, skip=skip, find=find)
         if seen is None:
             yield "\nThe rest could not be read.\n"
             break
-        for row in seen["rows"]:
+        for row in seen.rows:
             if level == "problems":
-                same = kept.get(key := journal_log.fold(row["who"], row["text"]))
+                same = kept.get(key := journal_log.fold(row.who, row.text))
                 if same:
-                    same["n"] += row["n"]
-                    same["first"] = min(same["first"], row["first"])
+                    same.n += row.n
+                    same.first = min(same.first, row.first)
                 elif len(kept) < FILE_ROWS:
                     kept[key] = row
                 continue
@@ -204,9 +224,9 @@ def as_file(
                 yield f"\nThe file ends here, at {FILE_ROWS:,} lines or 10 MB. There are older lines.\n"
                 return
             yield line
-        if seen["ended"] or (seen["before"], seen["skip"]) == (before, skip):
+        if seen.ended or (seen.before, seen.skip) == (before, skip):
             break
-        before, skip = seen["before"], seen["skip"]
+        before, skip = seen.before, seen.skip
         yield ""
         if time.monotonic() >= until:
             minutes = f"{FILE_SECONDS // 60} minutes of looking"
