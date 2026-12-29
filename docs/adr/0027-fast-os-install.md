@@ -789,6 +789,52 @@ source does not exist. Both are for Wi-Fi cards of about 2005. Left out for its 
 - The pinned day moves with each release, and Kiboto's build runs on a container named by its digest.
 - It passes on a few releases next to the current install image (delivery plan, item 7).
 
+### Kiboto's own questions, as a Preview
+
+The image-based install has the parts for a much shorter conversation: nothing is fetched, and Debian's
+packages are not chosen one by one. This adds a second face to the same install stick, "Install Kiboto,
+Preview": four questions in Kiboto's own look. "Install Kiboto" with Debian's pages stays, stays the first
+entry, and stays the way for speech and braille. The Preview is only on sticks with the system image.
+
+**It stays Debian's installer.** The entry starts the same signed kernel and the same initial system as the
+others, so Secure Boot needs nothing new. Debian's partitioner, its encryption, its boot loader step and
+Kiboto's own `copy.sh` and `late.sh` do all of the writing. What is new only asks, checks and shows: a program
+from the system image on the stick, which this entry opens read-only before the disk is chosen. It draws with
+the code that draws the machine's own screen (`backend/machine_screen`), without a browser, and
+asks the same questions as text where no picture can be drawn. So there is one installer with two faces, not
+two installers, and what lands on the disk is compared with the other entry's result.
+
+**The disk.** The program refuses in every doubt and says why. It takes only a whole, fixed disk of 16 GB or
+more with a serial number of its own. It never takes the stick, a disk in use, a disk that is locked, a disk of
+a pool (ZFS, btrfs, RAID, LVM and others, by their marks and by the kinds of their partitions) or a disk with
+content it doesn't know. "Install Kiboto" can still erase those, with Debian's own questions. Four things keep
+the answer true until the first write:
+
+1. The program keeps the chosen disk open, so the kernel can't give its letter to another one.
+2. Every other disk is switched to read-only in the kernel, also one that appears later.
+3. Right before Debian's partitioner writes, the disk is read again. Its serial number, size and every mark on
+   it have to be as they were on the page. If not, the partitioner stays stopped and the page says what changed.
+4. The partitioner gets no answer at all until the last page was confirmed. If the program ends early, the
+   partitioner waits; it never goes on with half of the answers.
+
+**The phone.** The same questions can be answered from a phone at home, offered on the first page and never
+needed. A stick has no certificate a browser trusts, so the limits are written down here:
+
+- The page is served over TLS with a certificate made at that start. Someone who only listens on the network
+  learns that a Kiboto is being installed, and nothing of the answers, the code or the passwords.
+- Someone who can change the traffic of the home network can put himself in between, because nothing on the phone
+  can tell the two certificates apart. Comparing words or colours made from the certificate would not help: the
+  one in between shows the right ones. The page therefore says next to the picture to scan that on a network
+  shared with strangers the questions belong at the machine.
+- A code of six characters stands on the machine's screen. It is typed by hand and is never part of an address.
+  After five wrong tries there is a new one, and after three of those phones are off until a key is pressed at
+  the machine. One phone at a time; any key at the machine takes the questions back.
+- The phone's pages run as a process without rights, which gets finished pages and hands back what was typed. A
+  disk only counts when the machine's program offered it, and everything is checked again there.
+- Only addresses of the home network are answered.
+
+Not part of it: skipping the restart, a second copy on another disk, and encryption that opens by itself.
+
 ## Delivery plan (small batches, each shippable alone)
 
 1. **Measure in CI.**
