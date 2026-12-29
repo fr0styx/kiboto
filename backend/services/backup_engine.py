@@ -703,11 +703,36 @@ def _sides(path: str) -> list[str]:
     return [path + suffix for suffix in ("-wal", "-shm") if path.endswith(".db") and os.path.lexists(path + suffix)]
 
 
+def _move_restore_file(source: str, dest: str, root: str) -> None:
+    """Use held folders for papers on both the forward move and any rollback."""
+    from backend import held_files
+    from backend.fsutil import make_dirs, single_name
+
+    src_rel, dst_rel = (os.path.relpath(path, root) for path in (source, dest))
+    if not (_paper(src_rel) or _paper(dst_rel)):
+        make_dirs(os.path.dirname(dest))
+        os.replace(source, dest)
+        return
+    folder, leaf = os.path.split(src_rel)
+    out, name = os.path.split(dst_rel)
+    src_fd = held_files.open_folder(root, folder)
+    try:
+        info = os.stat(single_name(leaf), dir_fd=src_fd, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise OSError(errno.EINVAL, "Invalid paper file")
+        dest_fd = held_files.open_folder(root, out, hand=lambda *_: None, mode_in=lambda _: 0o700)
+        try:
+            os.replace(single_name(leaf), single_name(name), src_dir_fd=src_fd, dst_dir_fd=dest_fd)
+        finally:
+            os.close(dest_fd)
+    finally:
+        os.close(src_fd)
+
+
 def _move_all(plan: list[tuple[str, str, str]], staged: str) -> list[str]:
     """Each staged file into its place, what it replaces kept aside first (a database with its -wal
     and -shm); on any failure every file goes back where it was, and RestoreNotApplied names it."""
-    from backend.fsutil import make_dirs
-
+    root = os.path.dirname(staged)
     done: list[tuple[str, str, list[tuple[str, str]]]] = []  # (src, dst, [(kept, original)])
     kept_root = os.path.join(staged, _KEPT)
     for rel, src, dst in plan:
@@ -725,26 +750,24 @@ def _move_all(plan: list[tuple[str, str, str]], staged: str) -> list[str]:
                     os.close(fd)
             for original in ([dst] if os.path.lexists(dst) else []) + _sides(dst):
                 aside = os.path.join(kept_root, os.path.relpath(original, os.path.dirname(dst)) + "." + str(len(done)))
-                make_dirs(os.path.dirname(aside))
-                os.replace(original, aside)
+                _move_restore_file(original, aside, root)
                 kept.append((aside, original))
-            make_dirs(os.path.dirname(dst))
-            os.replace(src, dst)
+            _move_restore_file(src, dst, root)
             done.append((src, dst, kept))
         except OSError as e:
             done.append(("", "", kept))  # what was set aside for this file goes back too
-            _put_back(done)
+            _put_back(done, root)
             raise RestoreNotApplied(f"{rel} could not be put in place ({e.strerror or e})") from e
     return [rel for rel, _src, _dst in plan]
 
 
-def _put_back(done: list[tuple[str, str, list[tuple[str, str]]]]) -> None:
+def _put_back(done: list[tuple[str, str, list[tuple[str, str]]]], root: str) -> None:
     for src, dst, kept in reversed(done):
         try:
             if src:
-                os.replace(dst, src)  # back into the staged folder: the next start tries again
+                _move_restore_file(dst, src, root)  # back into the staged folder: the next start tries again
             for aside, original in kept:
-                os.replace(aside, original)
+                _move_restore_file(aside, original, root)
         except OSError:
             logger.error("[BACKUP] %r could not be put back after a failed restore", dst, exc_info=True)
 

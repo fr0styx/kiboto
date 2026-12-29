@@ -93,3 +93,39 @@ def test_category_named_like_system_cache_survives_but_unrelated_files_do_not(fo
     assert (restored / category / "return.jpg").read_bytes() == b"keep"
     assert [p.name for p in (restored / category).iterdir()] == ["return.jpg"]
     assert not (restored / "backups/skip.pdf").exists()
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("existing", [False, True])
+def test_staged_papers_refuse_linked_destination_and_undo_prior_replacements(folder, tmp_path, nested, existing):
+    src = io.BytesIO()
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr("papers_inbox/good.jpg", b"next")
+        z.writestr("papers_filed/Papers/return.png", b"paper")
+    src.seek(0)
+    engine.restore_backup_archive(src, staged=True, snapshot=False)
+    earlier = folder / "papers_inbox/good.jpg"
+    earlier.parent.mkdir()
+    earlier.write_bytes(b"previous")
+    outside = tmp_path.parent / (tmp_path.name + "-outside")
+    outside.mkdir()
+    link = folder / "papers_filed"
+    if nested:
+        link.mkdir()
+        link = link / "Papers"
+    link.symlink_to(outside, target_is_directory=True)
+    destination = folder / "papers_filed/Papers/return.png"
+    if existing:
+        destination.parent.mkdir(exist_ok=True)
+        destination.write_bytes(b"preserved")
+    with pytest.raises(engine.RestoreNotApplied):
+        engine.apply_staged_restore(str(folder))
+    assert earlier.read_bytes() == b"previous"
+    if existing:
+        assert destination.read_bytes() == b"preserved"
+    else:
+        assert not destination.exists()
+    link.unlink()
+    engine.apply_staged_restore(str(folder))
+    assert earlier.read_bytes() == b"next"
+    assert destination.read_bytes() == b"paper"
