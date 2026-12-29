@@ -35,8 +35,21 @@ const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinit
 const shown = (v) => formatNumber(Number(v), { maximumFractionDigits: 1 });
 const withUnit = (v, unit) => `${shown(v)} ${unit}`;
 
-/** The line under a reading's name: Kiboto's own levels, or what the reading is about. */
+// what Kiboto tells by itself while a reading is off here
+const BUILT_IN = ['cpu_temp', 'drive_temp', 'pool_full'];
+
+/** The line under a reading's name: Kiboto's own levels, or what the reading is about; for one that is off here,
+ *  that Kiboto's own alert about it tells all the same. */
 function aboutLine(r) {
+  const about = aboutWords(r);
+  return !r.on && !r.off && !r.history && BUILT_IN.includes(r.id)
+    ? `${about} · ${t('monal.kiboto_tells', 'Kiboto still tells you')}`
+    : about;
+}
+
+function aboutWords(r) {
+  if (r.off) return t('monal.turned_off', 'Turned off in Notifications › Alerts');
+  if (r.on && r.history) return t('monal.history_only', 'Only written in History (Notifications › Alerts)');
   if (r.id === 'drive_temp') return t('monal.drive_sub', 'Each drive has its own levels');
   if (r.id === 'fan')
     return t('monal.fan_sub', 'Alerts when a fan turns slower. A stopped fan is always told at once.');
@@ -179,6 +192,13 @@ export function viewHtml(data, error = '') {
           'monal.foot',
           'Alerts go to the administrators through Notifications. While a reading is on, its built-in alert leaves it to these levels.'
         )}
+        ${
+          data?.can_change !== false
+            ? html`<button type="button" class="mon-link" data-mal-act="alerts">
+                ${t('monal.all_alerts', 'All alerts')} →
+              </button>`
+            : ''
+        }
       </p>
       <p class="mal-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
       <div class="mal-foot-acts">
@@ -300,6 +320,10 @@ export function mountView(host, data, hooks = {}) {
       }
       return;
     }
+    if (act === 'alerts') {
+      import('../notif-center/settings.js').then((m) => m.openNotifSettings('alerts')).catch(() => {});
+      return;
+    }
     if (busy || !alive()) return;
     if (act === 'save') {
       const { body, error } = readForm(host, current);
@@ -319,7 +343,7 @@ export function mountView(host, data, hooks = {}) {
     } else if (act === 'reset') {
       showConfirmToast(
         t('monal.reset_title', 'Back to defaults?'),
-        t('monal.reset_msg', "Every reading goes off again, with Kiboto's own levels."),
+        t('monal.reset_msg', "Every reading goes off again, with Kiboto's own levels. Your own alerts stay."),
         async () => {
           if (busy || !alive()) return;
           setBusy(true);

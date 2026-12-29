@@ -534,6 +534,19 @@ def _as_first_told(prev: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]
     return {**item, "serial": stored["serial"], "listed": stored["listed"]}
 
 
+def tell_full_again() -> None:
+    """A full pool was only written in History, and is wanted in Needs you now: the next check tells it anew."""
+    from backend.services.notifications import forget_written
+
+    with locked_json(_state_file()):
+        state = read_json(_state_file(), {}) or {}
+        full = [pid for pid, s in state.items() if ((s or {}).get("item") or {}).get("kind") == "pool_full"]
+        if full:
+            atomic_write_json(_state_file(), {k: v for k, v in state.items() if k not in full})
+    for pid in full:
+        forget_written(pid)
+
+
 def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]:
     """Every CHECK_EVERY_S from the scheduler: new problems alert, critical ones are repeated
     daily, fixed ones get a short note. Returns what was sent, by kind of message."""

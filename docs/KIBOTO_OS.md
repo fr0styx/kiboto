@@ -295,8 +295,8 @@ Kiboto updates itself from Settings → System → Updates, as it does elsewhere
 running one and switched to; if it does not start, the machine goes back to the version before and
 says so. Running `install.sh` again on a machine Kiboto already runs does the same: it hands the
 version to Kiboto's updater and says how it ended. `--force` reinstalls instead, without the copy
-of Kiboto's data first (for a machine whose root service no longer runs). "Revert" goes back to the version before the last update, with the settings as they were
-then. Who may sign in stays as it is today: passwords, second steps, passkeys and API tokens, the
+of Kiboto's data first (for a machine whose root service no longer runs). "Revert" goes back to the version before the last update, and restores the saved settings.
+A settings file first made since then can stay. Who may sign in stays as it is today: passwords, second steps, passkeys and API tokens, the
 people added or removed since and the accounts switched off since; the same goes for an update that
 did not hold. If today's accounts cannot be read, that day's come back, and `sudo kiboto
 update-status` says so: change again any password you changed since. ZFS (and the kernel and Docker while the automatic security fixes are off) moves only when a
@@ -465,9 +465,9 @@ changing the network or the firewall and going back a version do.
 - **4, Restart the machine**, closes virtual machines and apps and starts everything again. While Kiboto
   answers, it points to R on the first screen, where Kiboto also waits for a copy or a backup.
 - **5, Go back to the version before**, is there when the version from before the last update is still kept,
-  and names it and the day of its settings. The page says first what is lost: settings, shared folders,
-  calendar, contacts, photo albums and chats with Kib are as they were that day, and nothing brings back what
-  was added since. Files, photos, people and passwords stay. Apps and virtual machines run on. Virtual
+  and names it and the day of its settings. The page explains which changes you may lose. Kiboto restores saved settings, shared folders,
+  calendar, contacts, photo albums and chats with Kib from that day. A settings file first made since
+  then can stay. Files, photos, people and passwords stay. Apps and virtual machines run on. Virtual
   machines have the settings of that day and keep today's disks. One made since then stays on the list, one
   whose memory is saved in its disk stays as it is today, and one deleted since then is on the list again,
   switched off. An encrypted folder that was no longer shared is shared again, locked. The page also says when

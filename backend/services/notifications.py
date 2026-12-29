@@ -37,8 +37,8 @@ def close_notification_client() -> None:
 
 from backend import secret_box
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, json_locked, read_json
-from backend.services import silences
+from backend.fsutil import atomic_write_json, json_locked, locked_json, read_json
+from backend.services import alert_choices, silences
 
 COOLDOWN_S = 1800  # between two alerts of the same key, unless the settings say otherwise
 NOTIFICATIONS_FILE = os.path.join(DATA_DIR, "notifications.json")
@@ -48,6 +48,9 @@ SECRET_FIELDS = {"smtp_pass", "telegram_bot_token", "ntfy_token", "discord_webho
 
 DEFAULT_NOTIFICATION_CONFIG: dict[str, Any] = {
     "enabled": False,
+    # pushes to phones with Kiboto: they go also where no service was ever set up, so only a person who turns
+    # "Send alerts" off stops them with it (switch_sending)
+    "push_enabled": True,
     # Host fallback
     "unraid_notify": True,
     # Discord
@@ -137,6 +140,7 @@ DRIVE_ALERT_KINDS = (
     ("drive_verdict_", "drive_alert_verdict"),
     ("smart_failure_", "drive_alert_check"),
     ("drive_temp_", "drive_alert_hot"),
+    ("monlevel:drive_temp:", "drive_alert_hot"),  # the same alert, at levels of the household's own
     ("drive_life_", "drive_alert_life"),
     ("drive_list_", "drive_alert_list"),
 )
@@ -247,6 +251,45 @@ def save_notification_config(cfg: dict[str, Any]) -> None:
     # is not reset to its default)
     merged = {**existing, **unmask_notification_config(cfg, existing)}
     atomic_write_json(NOTIFICATIONS_FILE, secret_box.seal_fields(merged, SECRET_FIELDS))
+
+
+def switch_sending(on: bool, by_hand: bool) -> dict[str, bool]:
+    """What the switch "Send alerts" (`enabled`) changes for phones, to be saved with it. It was only about e-mail
+    and the other services, and is off on every Kiboto that never set one up, whose phones get their pushes all the
+    same. So a saved "off" says nothing about them: only somebody who turns the switch itself from on to off
+    (`by_hand`, which its page says and no saved form holds) stops them. Turned on, they are told again."""
+    was = bool(load_notification_config().get("enabled", False))
+    if on and not was:
+        return {"push_enabled": True}
+    return {"push_enabled": False} if was and not on and by_hand else {}
+
+
+def nobody_is_told(cfg: dict[str, Any]) -> bool:
+    """Whether "Send alerts" was turned off for phones too: then nothing leaves Kiboto, to nobody."""
+    return not cfg.get("enabled", False) and not cfg.get("push_enabled", True)
+
+
+def who_is_told(cfg: dict[str, Any]) -> dict[str, bool]:
+    """Who an alert can reach: {services: "Send alerts" is on, phones: one is signed up and gets pushes, people:
+    somebody has an address of their own}."""
+    from backend.services import web_push
+
+    off = nobody_is_told(cfg)
+    return {
+        "services": bool(cfg.get("enabled", False)),
+        "phones": not off
+        and bool(cfg.get("push_enabled", True))
+        and any(not s.get("paused") for s in web_push.subscriptions()),
+        "people": not off and any(r.get("ntfy_topic") or r.get("email") for r in get_routes().values()),
+    }
+
+
+def turn_on(switches: list[str]) -> None:
+    """Turns switches of the saved settings on and writes nothing else: a level nobody chose stays the one the
+    collector uses without a saved one, so the light bar does not change with a push that is switched on."""
+    with locked_json(NOTIFICATIONS_FILE):
+        saved = read_json(NOTIFICATIONS_FILE, {}) or {}
+        atomic_write_json(NOTIFICATIONS_FILE, {**saved, **dict.fromkeys(switches, True)})
 
 
 def build_apprise_urls(cfg: dict[str, Any]) -> list[str]:
@@ -511,6 +554,7 @@ def send_notification(
     url: str = "/",
     entry: dict[str, Any] | None = None,
     mark: dict[str, Any] | None = None,
+    ways: dict[str, bool] | None = None,
 ) -> dict[str, Any]:
     """
     Dispatch a notification to all configured channels with rate limiting and deduplication.
@@ -527,6 +571,10 @@ def send_notification(
     and everybody else do. A caller that wrote the entry itself, with another level or text than it
     sends, names it in `entry` ({level, details}), so that both are the same alert; `mark` is for one
     that has no entry at all.
+
+    What the household chose for the alert (alert_choices.py) comes first: turned off it is neither written nor
+    sent, and History only is only written. `ways` ({phone, email}) are the switches of an alert the household
+    made itself: they decide instead of the switch for its kind. Everything that is not a phone goes by `email`.
     """
     if isinstance(title, dict):
         d = title
@@ -544,10 +592,22 @@ def send_notification(
     else:
         camera = ""
     cfg = load_notification_config()
+    about = (entry or {}).get("details") or text
+    try:
+        place, may_send = alert_choices.place_of(about), alert_choices.may_send(about)
+    except CHOICE_ERRORS:  # whatever is wrong with the choices, no alert is lost over it
+        ignored("backend.services.notifications: the household's choice for an alert; it is told")
+        place, may_send = alert_choices.TELL, True
+    if place == alert_choices.OFF:
+        return {"dispatched": False, "reason": "turned off"}
     if record:
         _record_in_log(str(title), str(message), level, event_type, dedup_key, text, cfg)
-    if not deliver:
+    if not deliver or place == alert_choices.HISTORY:
         return {"dispatched": False, "reason": "recorded only"}
+    if not may_send:
+        return {"dispatched": False, "reason": "not sent"}
+    if nobody_is_told(cfg):
+        return {"dispatched": False, "reason": "disabled"}
     english = (str(title), str(message))
     mark = mark or silences.mark_of(entry or _log_entry(*english, level, event_type, text))
     if text:
@@ -562,6 +622,9 @@ def send_notification(
             push_on = bool(web_push.subscriptions())
         except Exception:
             logger.debug("notifications: push unavailable", exc_info=True)
+    if ways is not None:
+        push_on = push_on and ways["phone"]
+        cfg = {**cfg, "enabled": bool(cfg.get("enabled", False) and ways["email"])}
     shared_off = not cfg.get("enabled", False) and not push_on
 
     # Subsystem-specific event toggles
@@ -575,7 +638,7 @@ def send_notification(
         "backup": "notify_on_backup",
     }
     toggle_key = type_toggle_map.get(event_type)
-    if toggle_key and not cfg.get(toggle_key, True):
+    if ways is None and toggle_key and not cfg.get(toggle_key, True):
         return {"dispatched": False, "reason": f"{event_type}_disabled"}
     kind_off = drive_alert_off(cfg, dedup_key)
     if kind_off:
@@ -595,7 +658,7 @@ def send_notification(
                 "alert",
                 "error",
             )
-            if elapsed < cooldown and not is_escalation:
+            if abs(elapsed) < cooldown and not is_escalation:  # from further ahead: the clock was set back
                 return {"dispatched": False, "reason": "cooldown"}
         if _queued(dedup_key):
             return {"dispatched": False, "reason": "queued"}  # already waiting for a retry
@@ -609,12 +672,12 @@ def send_notification(
         return {"dispatched": bool(sent), "reason": "" if sent else "nobody", "channels": []}
 
     # Each person's own alerts (Batch 6), whether or not the shared channels are on (REL-6)
-    _route_to_people(cfg, *english, level, event_type, text=text, mark=mark)
+    _route_to_people(cfg, *english, level, event_type, text=text, mark=mark, own=ways)
     if shared_off:
         return {"dispatched": False, "reason": "disabled"}
 
     # Daily digest: only urgent alerts go out now
-    if cfg.get("digest_mode") == "daily" and level not in URGENT_LEVELS:
+    if cfg.get("digest_mode") == "daily" and level not in URGENT_LEVELS and (ways is None or ways["email"]):
         _queue_for_digest(str(title), str(message), level, event_type, now)
         return {"dispatched": False, "reason": "digest"}
 
@@ -623,7 +686,7 @@ def send_notification(
         if dedup_key:
             _alert_history[dedup_key] = {"last_sent": now, "last_level": level}
     elif res["channels"]:
-        _enqueue(str(title), str(message), level, event_type, dedup_key, now, mark)  # every channel failed
+        _enqueue(str(title), str(message), level, event_type, dedup_key, now, mark, ways)  # every channel failed
         res["reason"] = "queued for retry"
     return res
 
@@ -651,7 +714,7 @@ _logged: dict[str, dict[str, Any]] = {}  # dedup key -> when and how seriously i
 
 def _again_too_soon(prev: dict[str, Any] | None, urgent: bool, wait: float, now: float) -> bool:
     """Whether an entry of the same alert is newer than the wait between two, and not a milder one."""
-    return bool(prev and now - prev["at"] < wait and (prev["urgent"] or not urgent))
+    return bool(prev and abs(now - prev["at"]) < wait and (prev["urgent"] or not urgent))
 
 
 def held_back(dedup_key: str, level: str, wait: float, now: float) -> bool:
@@ -660,7 +723,14 @@ def held_back(dedup_key: str, level: str, wait: float, now: float) -> bool:
     if _again_too_soon(_logged.get(dedup_key), level in ("critical", "alert", "error"), wait, now):
         return True
     sent = (_alert_history.get(dedup_key) or {}).get("last_sent")
-    return bool(sent) and now - float(sent) < wait
+    return bool(sent) and abs(now - float(sent)) < wait
+
+
+def forget_written(start: str) -> None:
+    """An alert whose keys begin like this was only written in History, and is wanted in Needs you now: its next
+    entry is not one that comes too soon after that."""
+    for key in [k for k in list(_logged) if k.startswith(start)]:
+        _logged.pop(key, None)
 
 
 def _log_entry(title: str, message: str, level: str, event_type: str, text: dict[str, Any] | None) -> dict[str, Any]:
@@ -906,7 +976,14 @@ def _queued(dedup_key: str) -> bool:
 
 @json_locked(lambda *a, **k: OUTBOX_FILE)
 def _enqueue(
-    title: str, message: str, level: str, event_type: str, dedup_key: str, now: float, mark: Any = None
+    title: str,
+    message: str,
+    level: str,
+    event_type: str,
+    dedup_key: str,
+    now: float,
+    mark: Any = None,
+    ways: dict[str, bool] | None = None,
 ) -> None:
     items = _outbox()
     items.append(
@@ -920,6 +997,7 @@ def _enqueue(
             "first_at": now,
             "next_try": now + RETRY_DELAYS[0],
             "mark": {**mark, "reported": now} if mark else None,
+            **({"ways": ways} if ways else {}),
         }
     )
     atomic_write_json(OUTBOX_FILE, {"items": items[-OUTBOX_MAX:]})
@@ -948,12 +1026,13 @@ def retry_outbox(now: float | None = None) -> dict[str, list[str]]:
         if float(item.get("next_try") or 0) > now:
             keep.append(item)
             continue
+        ways: dict[str, bool] = item.get("ways") or {}
         res = _dispatch_shared(
-            cfg,
+            {**cfg, "enabled": bool(cfg.get("enabled", False) and ways.get("email", True))},
             item["title"],
             item["message"],
             item.get("level", "normal"),
-            push_on,
+            push_on and ways.get("phone", True),
             kind=item.get("event_type") or "",
             mark=item.get("mark"),
         )
@@ -1213,12 +1292,13 @@ def _route_to_people(
     text: dict[str, Any] | None = None,
     camera: str | None = None,
     mark: dict[str, Any] | None = None,
+    own: dict[str, bool] | None = None,
 ) -> list[str]:
     """Sends an alert to everyone who asked for this kind, at this level or above, each in their own
     language when the alert has its text keys (OS10-UI-8); title and message are the English. Who
     saved choices in the Notification Center gets it as those say (notif_prefs.ways): their Phone
     and E-mail ticks, and what their quiet time or daily summary holds waits for them. Who silenced what it is about
-    (`mark`, silences.py) gets nothing."""
+    (`mark`, silences.py) gets nothing. `own`: an own alert's switches; an ntfy topic is a phone."""
     from backend.services import notif_prefs
 
     sent = []
@@ -1236,7 +1316,9 @@ def _route_to_people(
             ways = {"ntfy": (r.get("ntfy_topic") or "", "send"), "email": (r.get("email") or "", "send")}
         elif not any(to and what != "drop" for to, what in ways.values()):
             continue
-        if not may_receive(username, event_type) or silences.quiet_for(username, mark):
+        if own is not None:
+            ways = {k: v for k, v in ways.items() if own["email" if k == "email" else "phone"]}
+        if not ways or not may_receive(username, event_type) or silences.quiet_for(username, mark):
             continue
         if camera is not None and not _may_see_camera(username, camera):
             continue
@@ -1398,5 +1480,6 @@ def _disk_alert_text(*args: Any, **kwargs: Any) -> Any:
 
 
 from backend.hardware import disks as _disks_for_notif  # noqa: E402
+from backend.state import CHOICE_ERRORS
 
 _disks_for_notif.register_notification_hooks(_disk_notify_dispatch, _disk_alert_text)

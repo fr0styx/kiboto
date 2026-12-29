@@ -445,6 +445,21 @@ _HISTORY_RANGES = {
 _HISTORY_NUMBERS = ("cpu_temp", "cpu_util", "mem_pct", "net_rx", "net_tx", "disk_read", "disk_write")
 
 
+def stored_readings(column: str, since: int) -> list[tuple[int, Any]]:
+    """(ts, value) of each stored reading since a moment, oldest first; the value of disks_json is the list of the
+    drives. None when they cannot be read."""
+    if column not in ("cpu_temp", "cpu_util", "mem_pct", "disks_json"):
+        return []
+    try:
+        with db_read_session() as conn:
+            sql = f"SELECT ts, {column} FROM metrics WHERE ts >= ? ORDER BY ts ASC"  # noqa: S608 - from the list above
+            rows = conn.execute(sql, (since,)).fetchall()
+    except (sqlite3.Error, OSError):
+        logger.debug("[DB] the stored readings could not be read", exc_info=True)
+        return []
+    return [(ts, _json_list(value) if column == "disks_json" else value) for ts, value in rows]
+
+
 def _json_list(text: Any) -> list:
     if not text:
         return []

@@ -24,9 +24,15 @@ export async function fetchAndRenderNotificationConfig() {
   }
 }
 
+/** Who is told whatever the services do: a phone that is signed up, somebody's own address (`told`, from the server). */
+const toldAnyway = (cfg = {}) => [
+  ...(cfg.told?.phones ? [t('ntf.dest_phones', 'phones with Kiboto')] : []),
+  ...(cfg.told?.people ? [t('ntf.dest_people', 'people with an address of their own')] : []),
+];
+
 /** The channels alerts really go to: switched on and set up (the same test as their badges). */
 export function alertDestinations(cfg = {}) {
-  const out = [];
+  const out = toldAnyway(cfg);
   if (cfg.email_enabled && cfg.smtp_host) out.push(t('ntf.dest_email', 'e-mail'));
   if (cfg.telegram_enabled && cfg.telegram_bot_token && cfg.telegram_chat_id) out.push('Telegram');
   if (cfg.discord_enabled && cfg.discord_webhook_url) out.push('Discord');
@@ -38,16 +44,25 @@ export function alertDestinations(cfg = {}) {
 
 /** [sentence, warn] for the Send alerts card (SET-23): true, and amber when nobody would be told. */
 export function alertSentence(cfg = {}) {
-  if (!cfg.enabled) return [t('ntf.sentence_off', 'Alerts are off: nobody is told when something breaks.'), true];
-  const where = alertDestinations(cfg);
+  const where = cfg.enabled ? alertDestinations(cfg) : toldAnyway(cfg);
   if (!where.length)
-    return [t('ntf.sentence_nobody', 'Nobody is told when something breaks yet: choose where alerts go below.'), true];
+    return cfg.enabled
+      ? [t('ntf.sentence_nobody', 'Nobody is told when something breaks yet: choose where alerts go below.'), true]
+      : [
+          t(
+            'ntf.sentence_off',
+            'Nobody is told when something breaks, not even about a failing drive. Alerts are only in Needs you and History.'
+          ),
+          true,
+        ];
   let list = where.join(', ');
   try {
     list = new Intl.ListFormat(document.documentElement.lang || 'en', { type: 'conjunction' }).format(where);
   } catch {
     /* an old browser: commas */
   }
+  if (!cfg.enabled)
+    return [t('ntf.sentence_only', 'Only {where} are told: e-mail and other services are off.', { where: list }), true];
   return [t('ntf.sentence_to', 'Alerts go to {where}.', { where: list }), false];
 }
 
@@ -87,6 +102,8 @@ export function renderNotificationConfigUI() {
     sentence.textContent = text;
     sentence.classList.toggle('is-warn', warn);
   }
+  const warns = document.getElementById('notif-master-off-note');
+  if (warns) warns.hidden = !cfg.enabled; // what turning it off does, said before
   if (masterBadge) {
     masterBadge.textContent = cfg.enabled ? t('notif.badge.active', 'Active') : t('notif.badge.disabled', 'Disabled');
     masterBadge.classList.add('kib-pill');
@@ -118,18 +135,6 @@ export function renderNotificationConfigUI() {
     t('ntf.url_count', '{count, plural, one {# URL} other {# URLs}}', { count: rawCount })
   );
 
-  // Event trigger checkboxes
-  const setChk = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.checked = val !== false;
-  };
-  setChk('notif-toggle-ups', cfg.notify_on_ups);
-  setChk('notif-toggle-container', cfg.notify_on_container);
-  setChk('notif-toggle-temp', cfg.notify_on_temp);
-  setChk('notif-toggle-fan', cfg.notify_on_fan);
-  setChk('notif-toggle-copy', cfg.notify_on_copy);
-  setChk('notif-toggle-backup', cfg.notify_on_backup);
-
   // Thresholds
   const setVal = (id, val) => {
     const el = document.getElementById(id);
@@ -143,12 +148,6 @@ export function renderNotificationConfigUI() {
 // the top of the page, and leaving the page lost the change without a word
 export const SAVED_AT_ONCE = [
   'notif-master-enabled',
-  'notif-toggle-ups',
-  'notif-toggle-container',
-  'notif-toggle-temp',
-  'notif-toggle-fan',
-  'notif-toggle-copy',
-  'notif-toggle-backup',
   'notif-input-cpu-temp',
   'notif-input-cooldown',
   'notif-digest-mode',
@@ -158,6 +157,7 @@ export const SAVED_AT_ONCE = [
   'notif-language',
 ];
 let _saveTimer = null;
+let _switched = false; // "Send alerts" itself was used: only then does "off" also stop the phones
 
 /** Each field saves the settings when it changes; numbers once typing has paused. */
 export function installSaveAtOnce(root = document, wait = 500) {
@@ -166,6 +166,7 @@ export function installSaveAtOnce(root = document, wait = 500) {
     if (!el || el.dataset.savesAtOnce) continue;
     el.dataset.savesAtOnce = '1';
     el.addEventListener('change', () => {
+      if (id === 'notif-master-enabled') _switched = true;
       clearTimeout(_saveTimer);
       _saveTimer = setTimeout(() => saveNotificationsConfig({ quiet: true }), wait);
     });
@@ -180,14 +181,11 @@ export async function saveNotificationsConfig({ quiet = false, base = null } = {
   const cfg = { ...(base || _notificationConfig || {}) };
 
   cfg.enabled = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-master-enabled'))?.checked);
-  cfg.notify_on_ups = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-ups'))?.checked);
-  cfg.notify_on_container = !!(
-    /** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-container'))?.checked
-  );
-  cfg.notify_on_temp = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-temp'))?.checked);
-  cfg.notify_on_fan = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-fan'))?.checked);
-  cfg.notify_on_copy = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-copy'))?.checked);
-  cfg.notify_on_backup = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-backup'))?.checked);
+  if (_switched) cfg.switched_by_hand = true;
+  _switched = false;
+  // the switches for each kind of alert are on Alerts since notifui-3: not sent from here, where they may be
+  // older than what was chosen there since; the server keeps them as saved
+  for (const key of Object.keys(cfg)) if (key.startsWith('notify_on_')) delete cfg[key];
 
   const cpu = parseInt(/** @type {HTMLInputElement} */ (document.getElementById('notif-input-cpu-temp'))?.value, 10);
   if (!isNaN(cpu)) cfg.cpu_temp_threshold = Math.max(40, Math.min(105, cpu));
