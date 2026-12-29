@@ -6,7 +6,8 @@ import json
 
 import pytest
 
-from backend.services import host_door, host_failed_units, journal_log
+from backend.services import helper_accounts, host_door, host_failed_units, host_logins, journal_log
+from tests.test_actlog_change_record import _signed_in
 from tests.test_oslogs1_log import NOW, SUDO, Journal, S, entry
 
 LATER = NOW - 5 * S
@@ -79,7 +80,7 @@ def test_api_machine_failed_units_ok(client, auth_headers, monkeypatch: pytest.M
     monkeypatch.setattr(
         host_failed_units,
         "collect",
-        lambda limit=40: {
+        lambda limit=40, with_log=False: {
             "available": True,
             "failed_count": 1,
             "units": [
@@ -144,6 +145,60 @@ def test_a_log_that_can_not_be_read_leaves_the_units(monkeypatch):
     monkeypatch.setattr(journal_log, "read_here", broken)
     got = host_failed_units.get_failed_units_here(do=Failed(failed=("cups.service",)))
     assert got["failed_count"] == 1 and got["boot_errors"] == []
+
+
+def _people(client, auth_headers):
+    """The administrator, an ordinary person, a helper and an API token with every right."""
+    from backend.users_db import create_scoped_api_token, create_user_session, get_user_by_username
+
+    raw, _meta = create_scoped_api_token(get_user_by_username("admin")["id"], "a script", scopes=["*"])
+    made = helper_accounts.add("Den Fixer", "24h", made_by="admin")["helper"]
+    helper = create_user_session(made["id"], made["username"], ip="192.0.2.10", user_agent="Firefox/133.0")
+    client.cookies.clear()
+    return {
+        "admin": auth_headers,
+        "person": _signed_in(client, "sam")[1],
+        "helper": {"Authorization": f"Bearer {helper}"},
+        "token": {"Authorization": f"Bearer {raw}"},
+    }
+
+
+def test_the_errors_and_descriptions_are_only_for_an_administrator_who_is_signed_in(client, auth_headers, monkeypatch):
+    journal = Failed(entry(LATER, "Invalid user zebra", priority=3), failed=("cups.service",))
+    real, looked = host_failed_units.get_failed_units_here, []
+    monkeypatch.setattr(host_failed_units, "get_failed_units_here", lambda limit, **k: real(limit, do=journal, **k))
+    monkeypatch.setattr(
+        host_failed_units.door, "via", lambda op, _here, limit: looked.append(op) or real(limit, do=journal)
+    )
+    for who, headers in _people(client, auth_headers).items():
+        r = client.get("/api/system/machine/failed-units", headers=headers)
+        assert r.status_code == 200, who
+        said = r.json()
+        assert said["failed_count"] == 1 and said["units"][0]["unit"] == "cups.service"
+        assert said["errors_shown"] is (who == "admin") and ("zebra" in r.text) is (who == "admin"), who
+    assert looked == ["machine.failed_units"]  # the root service is not even asked for the others
+
+
+def test_who_signed_in_is_only_for_an_administrator_who_is_signed_in(client, auth_headers, monkeypatch):
+    seen = {"available": True, "active_sessions": [], "recent_events": []}
+    monkeypatch.setattr(host_logins, "get_logins", lambda limit=40: seen)
+    got = {
+        who: client.get("/api/system/machine/logins", headers=headers).status_code
+        for who, headers in _people(client, auth_headers).items()
+    }
+    assert got == {"admin": 200, "person": 403, "helper": 403, "token": 403}
+
+
+def test_a_second_look_waits_a_moment_and_then_says_that_it_is_busy(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(host_failed_units, "WAIT", 0.01)
+    with host_failed_units._ONE:
+        r = client.get("/api/system/machine/failed-units", headers=auth_headers)
+    assert r.status_code == 429 and r.json()["error"] == "log_busy"
+    monkeypatch.setattr(host_failed_units.door, "via", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("/zebra")))
+    r = client.get("/api/system/machine/failed-units", headers=auth_headers)
+    assert r.status_code == 500 and "zebra" not in r.text
+    assert host_failed_units._ONE.acquire(blocking=False)  # given back after a fault
+    host_failed_units._ONE.release()
 
 
 def test_the_root_services_question_for_the_log_got_no_new_arguments():

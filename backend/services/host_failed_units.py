@@ -7,6 +7,9 @@ services and errors in one view without opening SSH.
 The errors keep to what Services and logs may show (journal_log.py): the own lines of the services
 Kiboto is made of, of the units that have failed, and of the kernel, without the secrets in them. A
 unit that runs what people typed or scheduled is named and no more: its description can be the command.
+
+Who may not read the log gets the names of the failed units, which systemd tells everybody, and no more:
+neither the root service nor the log is asked then.
 """
 
 from __future__ import annotations
@@ -25,6 +28,8 @@ from backend.services import host_services, journal_log
 
 Run = Callable[[list[str]], tuple[int, str, str]]
 _ONE = threading.Lock()  # a look at the log takes root up to three seconds: one page after the other
+WAIT = 5  # seconds for the one before it
+BUSY = "The errors are being read already: try again later"
 
 
 def parse_failed_units_json(raw: str) -> list[dict[str, str]]:
@@ -69,8 +74,8 @@ def _errors(cap: int, do: Run | None) -> list[str]:
     return lines
 
 
-def get_failed_units_here(limit: int = 40, do: Run | None = None) -> dict[str, Any]:
-    """The failed units, and the errors since the machine started."""
+def get_failed_units_here(limit: int = 40, do: Run | None = None, with_log: bool = True) -> dict[str, Any]:
+    """The failed units, and the errors since the machine started. Without the log only the units' names."""
     if do is None and not shutil.which("systemctl"):
         return {"available": False, "failed_count": 0, "units": [], "boot_errors": []}
 
@@ -85,7 +90,7 @@ def get_failed_units_here(limit: int = 40, do: Run | None = None) -> dict[str, A
         return {"available": False, "failed_count": 0, "units": [], "boot_errors": []}
 
     units = parse_failed_units_json(out)
-    open_ones = host_services.with_a_log([u["unit"] for u in units], runner)
+    open_ones = host_services.with_a_log([u["unit"] for u in units], runner) if with_log else set()
     for unit in units:
         unit["description"] = sanitize_string(unit["description"])[:200] if unit["unit"] in open_ones else ""
 
@@ -93,12 +98,18 @@ def get_failed_units_here(limit: int = 40, do: Run | None = None) -> dict[str, A
         "available": True,
         "failed_count": len(units),
         "units": units,
-        "boot_errors": _errors(cap, do),
+        "boot_errors": _errors(cap, do) if with_log else [],
     }
 
 
-def collect(limit: int = 40) -> dict[str, Any]:
+def collect(limit: int = 40, with_log: bool = False) -> dict[str, Any]:
     """Fetches failed systemd units and boot error journal entries (via host door on Kiboto OS)."""
     cap = max(5, min(100, int(limit)))
-    with _ONE:
+    if not with_log:
+        return get_failed_units_here(cap, with_log=False)
+    if not _ONE.acquire(timeout=WAIT):
+        raise RuntimeError(BUSY)
+    try:
         return door.via("machine.failed_units", get_failed_units_here, limit=cap)
+    finally:
+        _ONE.release()

@@ -54,6 +54,7 @@ function drawList() {
 
 describe('the list', () => {
   it('has the six groups in the board order, then 12 more folded under For experts', () => {
+    account.admin = true;
     const mount = drawList();
     expect([...mount.querySelectorAll('.dgx-group-h')].map((h) => h.textContent)).toEqual([
       'Space and files',
@@ -71,6 +72,14 @@ describe('the list', () => {
     expect($('[data-diag-tool="space"]', mount).textContent).toContain('For one shared folder');
     expect($('[data-diag-tool="sched"]', experts).textContent).toContain('Scheduled jobs');
     expect(gets).toEqual([]); // drawing the list reads nothing
+  });
+
+  it('lists who signed in from a terminal only for an administrator', () => {
+    account.admin = false;
+    expect($('[data-diag-tool="logins"]', drawList())).toBeNull();
+    account.admin = true;
+    expect($('[data-diag-tool="logins"]', drawList())).not.toBeNull();
+    account.admin = false;
   });
 
   it('lists Where the space goes only for someone who may add up a folder (storage:admin)', () => {

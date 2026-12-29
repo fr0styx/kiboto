@@ -136,7 +136,9 @@ function row(id) {
 
 /** The Diagnostics page's list: the groups, then For experts folded. */
 export function diagListHtml(user = /** @type {any} */ (globalThis).kibotoUser) {
-  const ids = Object.keys(TOOLS).filter((id) => id !== 'space' || maySeeSpace(user));
+  // who signed in is for administrators only, like the log (the server refuses a helper)
+  const may = { space: () => maySeeSpace(user), logins: () => canOpen('machine', user) };
+  const ids = Object.keys(TOOLS).filter((id) => may[id]?.() ?? true);
   const experts = ids.filter((id) => !TOOLS[id][0]);
   const groups = GROUPS.map(([g, name]) => {
     const mine = ids.filter((id) => TOOLS[id][0] === g);

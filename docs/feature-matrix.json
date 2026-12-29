@@ -1695,7 +1695,7 @@
           "beside": "view",
           "linux": "view",
           "os": "yes",
-          "note": "Lists failed systemd units and the errors since the machine started, of the services Kiboto is made of, the failed units and the kernel, via kiboto-door, so admins can diagnose broken services without SSH. Sign-ins at the machine, commands people typed and other programs are left out, and known secrets are hidden. Tried on a virtual machine, not yet on real hardware."
+          "note": "Lists failed systemd units and the errors since the machine started, of the services Kiboto is made of, the failed units and the kernel, via kiboto-door, so admins can diagnose broken services without SSH. Sign-ins at the machine, commands people typed and other programs are left out, and known secrets are hidden. The errors and the units' descriptions are only for administrators who are signed in; others with a view of the system see the names of the failed units. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "host_timers",
@@ -1719,7 +1719,7 @@
           "beside": "no",
           "linux": "view",
           "os": "yes",
-          "note": "Shows currently active host TTY/SSH login sessions and recent accepted or failed SSH authentication attempts from the systemd journal through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+          "note": "Shows currently active host TTY/SSH login sessions and recent accepted or failed SSH authentication attempts from the systemd journal through the host door on Kiboto OS. Only for administrators who are signed in, not for helpers or API tokens. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "login_people_list",

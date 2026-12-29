@@ -91,7 +91,11 @@ def _name_the_machines(rows: list[dict[str, Any]]) -> None:
         return
     from backend.services import vm_qemu
 
-    names = {str(vm.get("id")): str(vm.get("name") or "") for vm in vm_qemu.load_vms()}
+    names = {}
+    try:
+        names = {str(vm["id"]): str(vm.get("name") or "").strip() for vm in vm_qemu.load_vms()}
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as e:  # a damaged list: the ids
+        logger.warning("[Services] the names of the machines could not be read: %s", type(e).__name__)
     for row in rows:
         if row["id"] in ids:
             row["machine"] = names.get(ids[row["id"]]) or ids[row["id"]]

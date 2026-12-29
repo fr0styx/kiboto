@@ -134,6 +134,9 @@ def test_a_virtual_machine_that_crashed_is_named_for_who_may_read_the_log(page, 
 
     monkeypatch.setattr(vm_qemu, "load_vms", broken)
     assert len(services_page.look(True)["others"]) == 5
+    for damaged in ({"a": 1}, [1], None, [{"id": "ab12", "name": "  "}]):  # the page stays, with the machine's id
+        monkeypatch.setattr(vm_qemu, "load_vms", lambda damaged=damaged: damaged)
+        assert services_page.look(True)["others"][0]["machine"] == "ab12"
 
 
 def test_one_without_a_reason_takes_none_from_the_others(page, monkeypatch):
