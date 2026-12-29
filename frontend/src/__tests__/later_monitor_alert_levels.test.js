@@ -67,6 +67,16 @@ describe('the alert levels view', () => {
     expect(violations).toEqual([]);
   });
 
+  it('says what Notifications › Alerts chose for a reading, and opens it (notifui-3)', () => {
+    const host = document.getElementById('host');
+    levels.mountView(host, PAGE({ cpu_temp: { off: true }, memory: { on: true, history: true } }));
+    const row = (id) => host.querySelector(`[data-mal-row="${id}"]`).textContent;
+    expect(row('cpu_temp')).toContain('Turned off in Notifications › Alerts');
+    expect(row('memory')).toContain('Only written in History');
+    expect(row('pool_full')).not.toContain('Notifications ›');
+    expect(host.querySelector('[data-mal-act="alerts"]')).not.toBeNull();
+  });
+
   it('escapes drive serials and reading ids in input attributes (XSS regression)', () => {
     const host = document.getElementById('host');
     const evilSerial = '"><img src=x onerror=alert(1)>';

@@ -126,7 +126,10 @@ def update_notifications(req: NotificationConfigModel):
     _check_mail_host(req.smtp_host)
 
     data = req.model_dump()
-    save_notification_config(data)
+    # the switches for a kind of alert are changed on Alerts too (notification_alerts.py): one that was not sent
+    # stays as it is
+    kept = [k for k in data if k.startswith("notify_on_") and k not in req.model_fields_set]
+    save_notification_config({k: v for k, v in data.items() if k not in kept})
     return {"status": "ok", "config": mask_notification_config(load_notification_config())}
 
 

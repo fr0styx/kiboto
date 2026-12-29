@@ -37,8 +37,8 @@ def close_notification_client() -> None:
 
 from backend import secret_box
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, json_locked, read_json
-from backend.services import silences
+from backend.fsutil import atomic_write_json, json_locked, locked_json, read_json
+from backend.services import alert_choices, silences
 
 COOLDOWN_S = 1800  # between two alerts of the same key, unless the settings say otherwise
 NOTIFICATIONS_FILE = os.path.join(DATA_DIR, "notifications.json")
@@ -247,6 +247,14 @@ def save_notification_config(cfg: dict[str, Any]) -> None:
     # is not reset to its default)
     merged = {**existing, **unmask_notification_config(cfg, existing)}
     atomic_write_json(NOTIFICATIONS_FILE, secret_box.seal_fields(merged, SECRET_FIELDS))
+
+
+def turn_on(switches: list[str]) -> None:
+    """Turns switches of the saved settings on and writes nothing else: a level nobody chose stays the one the
+    collector uses without a saved one, so the light bar does not change with a push that is switched on."""
+    with locked_json(NOTIFICATIONS_FILE):
+        saved = read_json(NOTIFICATIONS_FILE, {}) or {}
+        atomic_write_json(NOTIFICATIONS_FILE, {**saved, **dict.fromkeys(switches, True)})
 
 
 def build_apprise_urls(cfg: dict[str, Any]) -> list[str]:
@@ -511,6 +519,7 @@ def send_notification(
     url: str = "/",
     entry: dict[str, Any] | None = None,
     mark: dict[str, Any] | None = None,
+    ways: dict[str, bool] | None = None,
 ) -> dict[str, Any]:
     """
     Dispatch a notification to all configured channels with rate limiting and deduplication.
@@ -527,6 +536,10 @@ def send_notification(
     and everybody else do. A caller that wrote the entry itself, with another level or text than it
     sends, names it in `entry` ({level, details}), so that both are the same alert; `mark` is for one
     that has no entry at all.
+
+    What the household chose for the alert (alert_choices.py) comes first: turned off it is neither written nor
+    sent, and History only is only written. `ways` ({phone, email}) are the switches of an alert the household
+    made itself: they decide instead of the switch for its kind. Everything that is not a phone goes by `email`.
     """
     if isinstance(title, dict):
         d = title
@@ -544,10 +557,16 @@ def send_notification(
     else:
         camera = ""
     cfg = load_notification_config()
+    about = (entry or {}).get("details") or text
+    place = alert_choices.place_of(about)
+    if place == alert_choices.OFF:
+        return {"dispatched": False, "reason": "turned off"}
     if record:
         _record_in_log(str(title), str(message), level, event_type, dedup_key, text, cfg)
-    if not deliver:
+    if not deliver or place == alert_choices.HISTORY:
         return {"dispatched": False, "reason": "recorded only"}
+    if not alert_choices.may_send(about):
+        return {"dispatched": False, "reason": "not sent"}
     english = (str(title), str(message))
     mark = mark or silences.mark_of(entry or _log_entry(*english, level, event_type, text))
     if text:
@@ -562,6 +581,9 @@ def send_notification(
             push_on = bool(web_push.subscriptions())
         except Exception:
             logger.debug("notifications: push unavailable", exc_info=True)
+    if ways is not None:
+        push_on = push_on and ways["phone"]
+        cfg = {**cfg, "enabled": bool(cfg.get("enabled", False) and ways["email"])}
     shared_off = not cfg.get("enabled", False) and not push_on
 
     # Subsystem-specific event toggles
@@ -575,7 +597,7 @@ def send_notification(
         "backup": "notify_on_backup",
     }
     toggle_key = type_toggle_map.get(event_type)
-    if toggle_key and not cfg.get(toggle_key, True):
+    if ways is None and toggle_key and not cfg.get(toggle_key, True):
         return {"dispatched": False, "reason": f"{event_type}_disabled"}
     kind_off = drive_alert_off(cfg, dedup_key)
     if kind_off:
@@ -609,12 +631,12 @@ def send_notification(
         return {"dispatched": bool(sent), "reason": "" if sent else "nobody", "channels": []}
 
     # Each person's own alerts (Batch 6), whether or not the shared channels are on (REL-6)
-    _route_to_people(cfg, *english, level, event_type, text=text, mark=mark)
+    _route_to_people(cfg, *english, level, event_type, text=text, mark=mark, own=ways)
     if shared_off:
         return {"dispatched": False, "reason": "disabled"}
 
     # Daily digest: only urgent alerts go out now
-    if cfg.get("digest_mode") == "daily" and level not in URGENT_LEVELS:
+    if cfg.get("digest_mode") == "daily" and level not in URGENT_LEVELS and (ways is None or ways["email"]):
         _queue_for_digest(str(title), str(message), level, event_type, now)
         return {"dispatched": False, "reason": "digest"}
 
@@ -623,7 +645,7 @@ def send_notification(
         if dedup_key:
             _alert_history[dedup_key] = {"last_sent": now, "last_level": level}
     elif res["channels"]:
-        _enqueue(str(title), str(message), level, event_type, dedup_key, now, mark)  # every channel failed
+        _enqueue(str(title), str(message), level, event_type, dedup_key, now, mark, ways)  # every channel failed
         res["reason"] = "queued for retry"
     return res
 
@@ -906,7 +928,14 @@ def _queued(dedup_key: str) -> bool:
 
 @json_locked(lambda *a, **k: OUTBOX_FILE)
 def _enqueue(
-    title: str, message: str, level: str, event_type: str, dedup_key: str, now: float, mark: Any = None
+    title: str,
+    message: str,
+    level: str,
+    event_type: str,
+    dedup_key: str,
+    now: float,
+    mark: Any = None,
+    ways: dict[str, bool] | None = None,
 ) -> None:
     items = _outbox()
     items.append(
@@ -920,6 +949,7 @@ def _enqueue(
             "first_at": now,
             "next_try": now + RETRY_DELAYS[0],
             "mark": {**mark, "reported": now} if mark else None,
+            **({"ways": ways} if ways else {}),
         }
     )
     atomic_write_json(OUTBOX_FILE, {"items": items[-OUTBOX_MAX:]})
@@ -948,12 +978,13 @@ def retry_outbox(now: float | None = None) -> dict[str, list[str]]:
         if float(item.get("next_try") or 0) > now:
             keep.append(item)
             continue
+        ways: dict[str, bool] = item.get("ways") or {}
         res = _dispatch_shared(
-            cfg,
+            {**cfg, "enabled": bool(cfg.get("enabled", False) and ways.get("email", True))},
             item["title"],
             item["message"],
             item.get("level", "normal"),
-            push_on,
+            push_on and ways.get("phone", True),
             kind=item.get("event_type") or "",
             mark=item.get("mark"),
         )
@@ -1213,12 +1244,13 @@ def _route_to_people(
     text: dict[str, Any] | None = None,
     camera: str | None = None,
     mark: dict[str, Any] | None = None,
+    own: dict[str, bool] | None = None,
 ) -> list[str]:
     """Sends an alert to everyone who asked for this kind, at this level or above, each in their own
     language when the alert has its text keys (OS10-UI-8); title and message are the English. Who
     saved choices in the Notification Center gets it as those say (notif_prefs.ways): their Phone
     and E-mail ticks, and what their quiet time or daily summary holds waits for them. Who silenced what it is about
-    (`mark`, silences.py) gets nothing."""
+    (`mark`, silences.py) gets nothing. `own`: an own alert's switches; an ntfy topic is a phone."""
     from backend.services import notif_prefs
 
     sent = []
@@ -1236,7 +1268,9 @@ def _route_to_people(
             ways = {"ntfy": (r.get("ntfy_topic") or "", "send"), "email": (r.get("email") or "", "send")}
         elif not any(to and what != "drop" for to, what in ways.values()):
             continue
-        if not may_receive(username, event_type) or silences.quiet_for(username, mark):
+        if own is not None:
+            ways = {k: v for k, v in ways.items() if own["email" if k == "email" else "phone"]}
+        if not ways or not may_receive(username, event_type) or silences.quiet_for(username, mark):
             continue
         if camera is not None and not _may_see_camera(username, camera):
             continue

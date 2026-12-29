@@ -2870,6 +2870,10 @@ def watch_unfinished_updates(every: float = 60.0, rounds: int = 0) -> None:
 
 def main() -> int:
     os.environ[door.IN_DOOR] = "1"  # an operation run here does not ask the door again
+    from backend import state
+    from backend.services import alert_choices
+
+    state.place_events(alert_choices.place_of)  # an entry written here goes where the household wants it too
     try:
         from backend.services import web_user
 

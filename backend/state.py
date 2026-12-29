@@ -2,6 +2,7 @@ import json
 import os
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -460,6 +461,21 @@ def _repeated_entry(level, title, message, now: int) -> dict[str, Any] | None:
     return None
 
 
+def _told(_details: Any) -> str:
+    return "tell"
+
+
+_event_place: Callable[[Any], str] = _told
+
+
+def place_events(ask: Callable[[Any], str]) -> None:
+    """Who says where the household wants an entry, by its details: "tell" (as it is written), "history" (a plain
+    line nothing counts) or "off" (not written). This module knows no services, so the programs that write the log
+    set services.alert_choices.place_of here before anything else (backend.main, services.host_door)."""
+    global _event_place
+    _event_place = ask
+
+
 def add_event(level, title, message, details=None):
     """Adds an entry to the event log. Every entry has an id, and where its text has a name, a
     kind and the place that deals with it (SET-13). A repeat is counted on its entry, not dropped:
@@ -467,6 +483,11 @@ def add_event(level, title, message, details=None):
     global _event_next_id
     from backend import event_groups, event_store
 
+    place = _event_place(details)
+    if place == "off":
+        return 0
+    if place == "history" and level in ("warning", "warn", "error", "critical", "alert"):
+        level, details = "info", {**(details or {}), "history_only": True}
     now = int(time.time())
     with Z_STATE.lock:
         old = _repeated_entry(level, title, message, now)

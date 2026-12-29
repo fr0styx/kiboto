@@ -1,0 +1,90 @@
+/* Notification settings › Alerts (notifui-3): Kiboto's alerts, the household's own and the dialog for one of them.
+   Beside notif-lazy.css, whose cards, switches and buttons it uses; loaded with notif-center/alerts.js. */
+.nal-card { gap: 4px; content-visibility: visible; }
+.nal-list { margin: 0; padding: 0; list-style: none; }
+.nal-row { display: flex; align-items: center; gap: 12px; min-height: 52px; box-sizing: border-box; padding: 6px 0; }
+.nal-item + .nal-item { border-top: 1px solid var(--kb-line-6); }
+.nal-item.is-open { margin: 4px 0 6px; padding: 0 14px 10px; border: 1px solid var(--brand); border-radius: 12px; background: color-mix(in srgb, var(--brand) 7%, transparent); }
+.nal-item.is-open + .nal-item { border-top: 0; }
+.nal-ic { flex: none; display: flex; color: var(--kb-text-muted); }
+.nal-item.is-open .nal-ic { color: var(--lt-ink-brand, var(--brand)); }
+.nal-t { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.nal-row.is-off .nal-t > b { color: var(--kb-text-muted); }
+.nal-acts { flex: none; display: flex; align-items: center; gap: 10px; }
+.nal-tag { padding: 3px 10px; border-radius: 8px; background: var(--kb-glaze-8); color: var(--kb-text-soft); font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; }
+.nal-tag.is-need { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.nal-tag.is-news { background: color-mix(in srgb, var(--ss-aurora-4) 16%, transparent); color: var(--ss-aurora-4); }
+body.theme-light .nal-tag.is-news { color: var(--kb-text-ok); }
+.nal-more { align-self: flex-start; padding: 0; }
+
+.nal-edit { display: flex; flex-direction: column; gap: 10px; padding-top: 2px; }
+.nal-edit p, .nal-box p { margin: 0; }
+.nal-say { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--kb-fs-sm); color: var(--kb-text); }
+.nal-bit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nal-drive { flex: 0 0 120px; overflow-wrap: anywhere; }
+.nal-num { position: relative; display: inline-flex; align-items: center; }
+.nal-num input { width: 92px; padding-right: 40px; appearance: textfield; font-variant-numeric: tabular-nums; }
+.nal-num input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.nal-num small { position: absolute; right: 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); pointer-events: none; }
+:is(.nal-edit, .nal-dlg) :is(input, select) { min-height: 36px; box-sizing: border-box; padding-left: 10px; border: 1px solid var(--kb-line-18); border-radius: 8px; background: var(--kb-glaze-3); color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); }
+.nal-dlg [aria-invalid="true"] { border-color: var(--crit); }
+.nal-seg { margin: 0; }
+.nal-seg .ncx-seg-btn { flex: 1 1 auto; min-height: 32px; padding: 0 12px; }
+.nal-seg .ncx-seg-btn[aria-checked="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
+.nal-ck { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--kb-fs-sm); color: var(--kb-text); }
+.ncs .ncx-sw:disabled { opacity: 0.5; cursor: not-allowed; }
+.nal-err { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--crit); }
+
+.nal-always { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--kb-line-6); }
+.nal-always .ncs-h { font-size: var(--kb-fs-sm); }
+.ncs .nal-warn { margin-top: 4px; color: var(--warn); }
+.nal-always-l { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 0; padding: 0; list-style: none; font-size: var(--kb-fs-sm); color: var(--kb-text); }
+.nal-always-l li { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.nal-always-l li > .ncx-svg { color: var(--kb-text-muted); }
+.nal-own-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.nal-own-head .ncx-btn { gap: 6px; }
+
+.nal-dlg { width: min(560px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); box-sizing: border-box; margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--kb-line-18); border-radius: 14px; background: var(--card); color: var(--kb-text); }
+.nal-dlg::backdrop { background: rgba(var(--kb-scrim-rgb), 0.5); }
+.nal-dh { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 18px; border-bottom: 1px solid var(--kb-line-8); background: var(--card); }
+.nal-dh h2 { margin: 0; font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); }
+.nal-dh .ncx-ico { border-color: transparent; }
+.nal-db { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px 18px; }
+.nal-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted); }
+.nal-f > :is(input, select), .nal-f .nal-num, .nal-f .nal-num input { width: 100%; }
+.nal-f > .nal-seg { align-self: flex-start; }
+.nal-f3 { display: grid; grid-template-columns: 1fr 1fr 1.3fr; align-items: end; gap: 10px; }
+.nal-cks { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.nal-box { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--brand) 45%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--brand) 7%, transparent); font-size: var(--kb-fs-sm); line-height: 1.45; color: var(--kb-text); }
+.nal-box[hidden] { display: none; }
+/* Save stays in reach on a low screen: the fields scroll between the title and this line */
+.nal-dacts { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin: 8px -18px -18px; padding: 12px 18px 16px; background: var(--card); }
+/* a soft edge: what is under it goes on */
+.nal-dacts::before { content: ''; position: absolute; inset: auto 0 100%; height: 22px; background: linear-gradient(to top, var(--card), transparent); pointer-events: none; }
+.nal-dacts .ncx-grow { flex: 1; }
+.nal-say > .ncx-grow { flex: 1; }
+
+/* narrow: the tag, the pencil and the switch on a line of their own under the name */
+@container ncs-body (max-width: 560px) {
+  .nal-row { flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; }
+  .nal-t { flex-basis: calc(100% - 40px); }
+  .nal-acts { width: 100%; box-sizing: border-box; padding-left: 28px; }
+  .nal-tag { margin-right: auto; }
+  .nal-acts > .ncx-ico:first-child { margin-left: auto; }
+  .nal-item.is-open { padding-inline: 12px; }
+  .nal-own-head { flex-wrap: wrap; }
+  .nal-own-head .ncx-btn { width: 100%; }
+  .nal-edit .nal-seg, .nal-edit .nal-say > .ncx-sec { width: 100%; }
+  .nal-edit .nal-say > .ncx-grow { display: none; }
+  .nal-drive { flex-basis: 100%; }
+}
+:root body.phone-shell :is(.nal-edit, .nal-dlg) :is(input, select, .ncx-sec, .ncx-btn),
+:root body.phone-shell :is(.nal-own-head .ncx-btn, .nal-more, .nal-always .ncx-sec, .nal-seg .ncx-seg-btn) { min-height: 44px; }
+:root body.phone-shell :is(.nal-acts, .nal-dlg) .ncx-ico { width: 44px; height: 44px; }
+:root body.phone-shell :is(.nal-acts, .nal-ck) { min-height: 44px; }
+:root body.phone-shell .nal-f3 { grid-template-columns: 1fr 1fr; }
+:root body.phone-shell .nal-f3 > :last-child { grid-column: 1 / -1; }
+:root body.phone-shell .nal-f > .nal-seg { align-self: stretch; }
+:root body.theme-oled:not(.theme-light) .nal-seg .ncx-seg-btn[aria-checked="true"] { background: var(--card); }
+body.theme-light :is(.nal-dlg, .nal-dh, .nal-dacts) { background: var(--role-n0); }
+body.theme-light .nal-dacts::before { background: linear-gradient(to top, var(--role-n0), transparent); }

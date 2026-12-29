@@ -27,8 +27,7 @@ you choose).
 ## What you are told about
 
 Alerts come for backups, disk health, storage pools, temperatures, fans, copies and imports,
-apps, and everything else, each from a level you choose: everything, warnings and up, or
-only critical. A weekly health report can arrive on Sunday mornings, and a drive report on
+apps, and everything else; administrators choose under **Alerts** which of them tell the household. A weekly health report can arrive on Sunday mornings, and a drive report on
 the 1st of each month.
 
 **How often**: each alert as it happens, or one message a day at a time you pick. Critical
@@ -43,6 +42,38 @@ again, they make it longer: a processor that is hot more than half of the time i
 one that is hot now and then is not. A second time within 30 minutes of the first waits until
 those are over, and is told then if it is still hot. The fans, switching off when too hot and
 the light bar do not wait for any of this.
+
+## Choosing the alerts
+
+**Alerts**, between **For me** and **Household** in the notification settings, is for
+administrators and holds for the whole household.
+
+**Kiboto's alerts** lists what Kiboto tells about, with a switch for each. The pencil opens the
+rest: from which level, a second level from which it is critical, for at least how long, whether it
+shows in **Needs you** or is only written in **History**, and whether it also goes to phones and by
+e-mail. How long is asked only for readings; a failed backup happens once and is told each time.
+**Use Kiboto's own** puts one back.
+
+- **Off**: nobody hears of it, and it is not written down. A failed backup, a failed card copy and a
+  stopped fan stay in History even then, so what went wrong can still be found.
+- **Only write in History**: it is written down, not counted, and nobody gets a push or an e-mail.
+
+Five always tell you: a drive is failing, a pool lost a copy or was not found, a strange sign-in, a
+power cut, and so much heat that Kiboto switches itself off. They have no switch here; a person can
+silence one for themselves, for a week at most. If their pushes and e-mails were switched off
+before, that stays, and the page says so with **Send it to phones and by e-mail**.
+
+**My own alerts** are for the readings Kiboto has: the processor's temperature and load, a drive's
+temperature, memory, how full a pool is and a fan's speed. **New alert** asks for the reading, over
+or under which level and for at least how long, where it shows, and a name; a sentence says what will
+happen. For readings Kiboto keeps, it also says how often this would have told you in the last
+days. There can be 20. They are told to administrators.
+
+The levels are the same ones as in **Monitor → Alert levels**: what is changed in one place shows in
+the other. **Back to defaults** there puts back the levels, not your own alerts.
+
+Nothing on this page changes the fans, switching off when too hot, the light bar or the safe
+shutdown.
 
 ## My alerts
 
@@ -63,8 +94,8 @@ phone for an hour too). The menu says which alert it is, for example only for th
 drive. A silenced alert is not counted and comes neither to your phone nor by e-mail; it stays in
 History. It is silent only for you: everybody else and the household's channels get it as before.
 If it gets worse, it comes through. A failing drive, a pool that lost a copy, a strange sign-in and
-a power cut can be silent for a week at most. **Silenced for me**, at the end of **For me** in the
-notification settings, lists what is silenced, with **Tell me again**; up to 60 alerts can be silent
+a power cut can be silent for a week at most. **Silenced for me**, in the notification settings at
+the end of **Alerts** for administrators and of **For me** for everybody else, lists what is silenced, with **Tell me again**; up to 60 alerts can be silent
 at a time. Silencing changes nothing about the fans, about switching off when too hot or about the
 safe shutdown.
 

@@ -118,18 +118,6 @@ export function renderNotificationConfigUI() {
     t('ntf.url_count', '{count, plural, one {# URL} other {# URLs}}', { count: rawCount })
   );
 
-  // Event trigger checkboxes
-  const setChk = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.checked = val !== false;
-  };
-  setChk('notif-toggle-ups', cfg.notify_on_ups);
-  setChk('notif-toggle-container', cfg.notify_on_container);
-  setChk('notif-toggle-temp', cfg.notify_on_temp);
-  setChk('notif-toggle-fan', cfg.notify_on_fan);
-  setChk('notif-toggle-copy', cfg.notify_on_copy);
-  setChk('notif-toggle-backup', cfg.notify_on_backup);
-
   // Thresholds
   const setVal = (id, val) => {
     const el = document.getElementById(id);
@@ -143,12 +131,6 @@ export function renderNotificationConfigUI() {
 // the top of the page, and leaving the page lost the change without a word
 export const SAVED_AT_ONCE = [
   'notif-master-enabled',
-  'notif-toggle-ups',
-  'notif-toggle-container',
-  'notif-toggle-temp',
-  'notif-toggle-fan',
-  'notif-toggle-copy',
-  'notif-toggle-backup',
   'notif-input-cpu-temp',
   'notif-input-cooldown',
   'notif-digest-mode',
@@ -180,14 +162,9 @@ export async function saveNotificationsConfig({ quiet = false, base = null } = {
   const cfg = { ...(base || _notificationConfig || {}) };
 
   cfg.enabled = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-master-enabled'))?.checked);
-  cfg.notify_on_ups = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-ups'))?.checked);
-  cfg.notify_on_container = !!(
-    /** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-container'))?.checked
-  );
-  cfg.notify_on_temp = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-temp'))?.checked);
-  cfg.notify_on_fan = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-fan'))?.checked);
-  cfg.notify_on_copy = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-copy'))?.checked);
-  cfg.notify_on_backup = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-backup'))?.checked);
+  // the switches for each kind of alert are on Alerts since notifui-3: not sent from here, where they may be
+  // older than what was chosen there since; the server keeps them as saved
+  for (const key of Object.keys(cfg)) if (key.startsWith('notify_on_')) delete cfg[key];
 
   const cpu = parseInt(/** @type {HTMLInputElement} */ (document.getElementById('notif-input-cpu-temp'))?.value, 10);
   if (!isNaN(cpu)) cfg.cpu_temp_threshold = Math.max(40, Math.min(105, cpu));

@@ -9,11 +9,18 @@ these levels (monitor_levels.owns), so one crossing is told once.
 
 The readings are the live stats the collector already has, and the pools' fullness the pool
 check's cached sizes: nothing here reads a drive or wakes one.
+
+notifui-3: Notification settings › Alerts shows and changes the same levels (set_levels, forget_levels), and
+holds the household's own alerts on these readings (`own`): one level each, over or under it, for as long as
+they say, with a name of their own. They are checked here with the others and tell the administrators, or only
+write in History; their own switches decide about phones and e-mail. What the household turned off
+(alert_choices.py) is not checked at all, and starts afresh when it is on again.
 """
 
 from __future__ import annotations
 
 import math
+import secrets
 import time
 from collections.abc import Callable
 from typing import Any
@@ -25,6 +32,11 @@ MINUTES_DEFAULT = 5
 MINUTES_MAX = 120
 CHECK_EVERY_S = 15.0
 MAX_DRIVES = 64
+OWN_MAX = 20  # own alerts of the household
+NAME_MAX = 60
+# how long the built-in alert waits: the processor a minute (stats_collector.CPU_HOLD_S), a drive and a pool not at
+# all; the others have no built-in alert, only these levels
+KIBOTO_MINUTES = {"cpu_temp": 1, "drive_temp": 0, "pool_full": 0, "cpu_load": 5, "memory": 5, "fan": 5}
 
 # what each reading is: its unit, whether low is the bad side, and the range a level may take
 SPEC: dict[str, dict[str, Any]] = {
@@ -74,6 +86,8 @@ TITLES: dict[str, dict[str, str]] = {
         "ok": "Fan {name} is back to a normal speed",
     },
 }
+OWN_NOW = "It is at {value}; the level is {level}."
+OWN_OK_NOW = "It is back within its level: now {value}."
 MESSAGE = "It has been at {value} for {minutes} min; the level is {level}."
 OK_MESSAGE = "It has been back within its levels for {minutes} min: now {value}."
 
@@ -153,6 +167,11 @@ def _levels(r: dict[str, Any], kiboto: tuple[float | None, float | None]) -> tup
     )
 
 
+def _in_force(cfg: dict[str, Any], name: str) -> bool:
+    """Whether these levels tell anybody: the reading is on, and its alert not turned off for the household."""
+    return bool(monitor_levels.reading_of(cfg, name).get("on")) and not monitor_levels.turned_off(cfg, name)
+
+
 def _minutes(r: dict[str, Any]) -> int:
     m = r.get("minutes")
     return int(m) if isinstance(m, int) and not isinstance(m, bool) and 1 <= m <= MINUTES_MAX else MINUTES_DEFAULT
@@ -168,13 +187,18 @@ def level_of(value: float, warn: float | None, crit: float | None, below: bool) 
     return ""
 
 
-def _step(key: str, level: str, now: float, hold_s: float) -> str:
+def step(key: str, level: str, now: float, hold_s: float, track: dict[str, dict[str, Any]] | None = None) -> str:
     """'warn', 'crit' or 'ok' when a reading has held a new level for hold_s, else ''. Each level is
-    told once; going from critical down to warning is not told, back within the levels is."""
-    t = _track.setdefault(key, {"sent": "", "seen": "", "since": now})
+    told once; going from critical down to warning is not told, back within the levels is. A reading at its
+    critical level is past its warning level too: one that goes to and fro between the two is told as a
+    warning once it was past that for hold_s."""
+    t = (_track if track is None else track).setdefault(key, {"sent": "", "seen": "", "since": now, "past": now})
     if level != t["seen"]:
+        if not t["seen"] or not level:
+            t["past"] = now
         t["seen"], t["since"] = level, now
-    if level == t["sent"] or now - t["since"] < hold_s:
+    since = t["past"] if level == "warn" and not t["sent"] else t["since"]
+    if level == t["sent"] or now - since < hold_s:
         return ""
     before, t["sent"] = t["sent"], level
     if not level:
@@ -250,18 +274,26 @@ def check(
         return []
     _last["at"] = now
     cfg = monitor_levels.saved()
-    on = {n for n in SPEC if monitor_levels.reading_of(cfg, n).get("on")}
-    for key in [k for k in _track if k.split(":", 1)[0] not in on]:
+    on = {n for n in SPEC if _in_force(cfg, n)}
+    own = [o for o in monitor_levels.own(cfg) if o.get("on") and o.get("reading") in SPEC]
+    kept = on | {_own_key(o) for o in own}
+    for key in [k for k in _track if k.split(":", 1)[0] not in kept]:
         _track.pop(key)  # a reading switched off starts afresh when it is on again
-    if not on:
+    if not on and not own:
         return []
     if send is None:
         from backend.services.notifications import send_notification as send
     kiboto = kiboto_levels()
     drives_saved = _dict(cfg.get("drives"))
-    serials, own_limits = _drive_ids() if "drive_temp" in on else ({}, {})
+    wanted = on | {str(o["reading"]) for o in own}
+    serials, own_limits = _drive_ids() if "drive_temp" in wanted else ({}, {})
     told = []
-    for key, name, subject, value, dev in readings(stats, on, pools):
+    for key, name, subject, value, dev in readings(stats, wanted, pools):
+        for o in own:
+            if o["reading"] == name and o.get("target") in (None, "", _target_of(name, subject, dev, serials)):
+                told += _check_own(send, o, key, subject, value, now, serials.get(dev, ""))
+        if name not in on:
+            continue
         r = monitor_levels.reading_of(cfg, name)
         if name == "drive_temp":
             saved_drive = drives_saved.get(serials.get(dev) or dev) or drives_saved.get(dev)
@@ -272,7 +304,7 @@ def check(
         else:
             warn, crit = _levels(r, kiboto[name])
         minutes = _minutes(r)
-        what = _step(key, level_of(value, warn, crit, SPEC[name]["below"]), now, minutes * 60)
+        what = step(key, level_of(value, warn, crit, SPEC[name]["below"]), now, minutes * 60)
         if what:
             _tell(
                 send, key, name, what, subject, value, crit if what == "crit" else warn, minutes, serials.get(dev, "")
@@ -312,6 +344,170 @@ def _tell(
     )
 
 
+# --- the household's own alerts ---------------------------------------------------------------
+def _own_key(o: dict[str, Any]) -> str:
+    """Where an own alert's state is kept: another level or time is another alert, which starts afresh."""
+    return f"own/{o.get('id')}/{o.get('reading')}/{bool(o.get('below'))}/{o.get('level')}/{o.get('minutes')}"
+
+
+def _target_of(name: str, subject: str, dev: str, serials: dict[str, str]) -> str:
+    """What an own alert about one drive, pool or fan names it by (a drive: its serial number)."""
+    return (serials.get(dev) or dev) if name == "drive_temp" else subject
+
+
+def _check_own(
+    send: Callable[..., Any], o: dict[str, Any], key: str, subject: str, value: float, now: float, serial: str
+) -> list[tuple[str, str]]:
+    level = _num(o.get("level"))
+    minutes = o.get("minutes")
+    minutes = minutes if isinstance(minutes, int) and 0 <= minutes <= MINUTES_MAX else MINUTES_DEFAULT
+    here = level_of(value, level, None, bool(o.get("below")))
+    what = step(f"{_own_key(o)}:{key}", here, now, minutes * 60)
+    if not what:
+        return []
+    _tell_own(send, o, key, what, subject, value, level, minutes, serial)
+    return [(f"own:{o.get('id')}:{key}", what)]
+
+
+def _tell_own(
+    send: Callable[..., Any],
+    o: dict[str, Any],
+    key: str,
+    what: str,
+    subject: str,
+    value: float,
+    level: float | None,
+    minutes: int,
+    serial: str,
+) -> None:
+    """An own alert, in the person's words: its name, and the drive, pool or fan where it is about any of them.
+    Nothing but its own switches keeps it from phones and e-mail."""
+    name = str(o.get("name") or "")
+    unit = SPEC[o["reading"]]["unit"]
+    params = {
+        "name": f"{name}: {subject}" if subject and not o.get("target") else name,
+        "own": str(o.get("id")),
+        "value": _shown(value, unit),
+        "level": _shown(level, unit),
+        "minutes": minutes,
+    }
+    if serial:  # a new drive at this name is another drive
+        params["serial"] = serial
+    ok = what == "ok"
+    if minutes:
+        msg_key, msg = ("alert.monlevel.ok_msg", OK_MESSAGE) if ok else ("alert.monlevel.msg", MESSAGE)
+    else:
+        msg_key, msg = ("alert.own.ok_msg", OWN_OK_NOW) if ok else ("alert.own.msg", OWN_NOW)
+    history = o.get("where") == "history"
+    send(
+        title=("{name}: back to normal" if ok else "{name}").format(name=params["name"]),
+        message=msg.format(**params),
+        level="info" if ok or history else "warning",
+        event_type=_KIND.get(o["reading"], "system"),
+        dedup_key=f"own:{o.get('id')}:{key}:{what}",
+        deliver=not history,
+        ways={"phone": o.get("push") is not False, "email": bool(o.get("email"))},
+        text={"title_key": "alert.own.ok" if ok else "alert.own.title", "msg_key": msg_key, "params": params},
+    )
+
+
+def own_page(cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """The own alerts as the page shows them; one with a reading this version does not know is left out."""
+    return [
+        {
+            "id": str(o.get("id")),
+            "on": bool(o.get("on")),
+            "name": str(o.get("name") or ""),
+            "reading": o["reading"],
+            "target": str(o.get("target") or ""),
+            "target_name": str(o.get("target_name") or ""),
+            "below": bool(o.get("below")),
+            "level": _num(o.get("level")),
+            "minutes": o.get("minutes") if isinstance(o.get("minutes"), int) else MINUTES_DEFAULT,
+            "where": "history" if o.get("where") == "history" else "tell",
+            "push": o.get("push") is not False,
+            "email": bool(o.get("email")),
+        }
+        for o in monitor_levels.own(cfg)
+        if o.get("reading") in SPEC
+    ]
+
+
+def targets(drives: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
+    """What an own alert can be about where there are several: the drives, the pools and the fans there are."""
+    from backend.state import Z_STATE
+
+    fans = sorted(set(Z_STATE.known_active_fans or ()))
+    pools = [str(p.get("name") or "") for p in _pools(None)]
+    return {
+        "drive_temp": [{"id": d["id"], "name": d["name"]} for d in drives],
+        "pool_full": [{"id": n, "name": n} for n in pools if n],
+        "fan": [{"id": str(i + 1), "name": str(i + 1)} for i in fans],
+    }
+
+
+def _own_checked(body: dict[str, Any], was: dict[str, Any]) -> dict[str, Any]:
+    """An own alert as it is kept, or LevelError."""
+    o = {**was, **{k: v for k, v in body.items() if v is not None}}
+    name = " ".join(str(o.get("name") or "").split())
+    if not name or len(name) > NAME_MAX or not name.isprintable():
+        raise LevelError(f"Give the alert a name of at most {NAME_MAX} characters")
+    reading = o.get("reading")
+    if reading not in SPEC:
+        raise LevelError("There is no such reading")
+    level, _ = _checked_pair(reading, o.get("level"), None)
+    if level is None:
+        raise LevelError("Give the alert a level")
+    minutes = o.get("minutes", MINUTES_DEFAULT)
+    least = 0 if KIBOTO_MINUTES[reading] == 0 else 1  # a pool and a drive change slowly: at once is fine
+    if not isinstance(minutes, int) or isinstance(minutes, bool) or not least <= minutes <= MINUTES_MAX:
+        raise LevelError(f"Minutes must be between {least} and {MINUTES_MAX}")
+    target = str(o.get("target") or "") if reading in ("drive_temp", "pool_full", "fan") else ""
+    target_name = str(o.get("target_name") or "") if target else ""
+    if any(len(v) > 128 or not v.isprintable() for v in (target, target_name) if v):
+        raise LevelError("What the alert is about is not valid")
+    return {
+        "id": o["id"],
+        "on": o.get("on") is not False,
+        "name": name,
+        "reading": reading,
+        "target": target,
+        "target_name": target_name or target,
+        "below": bool(o["below"]) if isinstance(o.get("below"), bool) else bool(SPEC[reading]["below"]),
+        "level": level,
+        "minutes": minutes,
+        "where": "history" if o.get("where") == "history" else "tell",
+        "push": o.get("push") is not False,
+        "email": bool(o.get("email")),
+    }
+
+
+def save_own(own_id: str, body: dict[str, Any]) -> str:
+    """Makes an own alert ("" as its id) or changes one; what is not sent stays. Returns its id."""
+    path = monitor_levels.settings_file()
+    with locked_json(path):
+        cur = _dict(read_json(path, {}))
+        all_own = monitor_levels.own(cur)
+        at = next((i for i, o in enumerate(all_own) if own_id and o.get("id") == own_id), None)
+        if own_id and at is None:
+            raise LevelError("This alert is not there any more")
+        if at is None and len(all_own) >= OWN_MAX:
+            raise LevelError(f"There can be {OWN_MAX} alerts of your own at most")
+        made = _own_checked(body, all_own[at] if at is not None else {"id": secrets.token_hex(4)})
+        all_own = [made if i == at else o for i, o in enumerate(all_own)] if at is not None else [*all_own, made]
+        atomic_write_json(path, {**cur, "own": all_own})
+    return str(made["id"])
+
+
+def delete_own(own_id: str) -> None:
+    path = monitor_levels.settings_file()
+    with locked_json(path):
+        cur = _dict(read_json(path, {}))
+        left = [o for o in monitor_levels.own(cur) if o.get("id") != own_id]
+        cur.pop("own", None)
+        atomic_write_json(path, {**cur, "own": left} if left else cur)
+
+
 # --- what the Monitor shows, and saving ---------------------------------------------------------
 def page(stats: dict[str, Any] | None = None) -> dict[str, Any]:
     """Each reading with its switch, levels, minutes and Kiboto's own levels, and each drive the live
@@ -332,7 +528,10 @@ def page(stats: dict[str, Any] | None = None) -> dict[str, Any]:
         rows.append(
             {
                 "id": name,
-                "on": bool(r.get("on")),
+                "on": _in_force(cfg, name),
+                # what the household chose for this alert in Notification settings › Alerts
+                "off": monitor_levels.turned_off(cfg, name),
+                "history": _history_only(cfg, name),
                 "warn": warn,
                 "crit": crit,
                 "minutes": _minutes(r),
@@ -368,6 +567,11 @@ def page(stats: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"readings": rows, "drives": drives, "minutes_default": MINUTES_DEFAULT, "minutes_max": MINUTES_MAX}
 
 
+def _history_only(cfg: dict[str, Any], name: str) -> bool:
+    rule = monitor_levels.rules(cfg).get("fan_slow" if name == "fan" else name)
+    return isinstance(rule, dict) and bool(rule.get("history"))
+
+
 def _checked_pair(name: str, warn: Any, crit: Any) -> tuple[float | None, float | None]:
     spec = SPEC[name]
     pair = []
@@ -384,41 +588,115 @@ def _checked_pair(name: str, warn: Any, crit: Any) -> tuple[float | None, float 
     return w, c
 
 
+def _checked_reading(name: str, r: dict[str, Any]) -> dict[str, Any]:
+    minutes = r.get("minutes", MINUTES_DEFAULT)
+    if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= MINUTES_MAX:
+        raise LevelError(f"Minutes must be between 1 and {MINUTES_MAX}")
+    warn, crit = _checked_pair(name, r.get("warn"), r.get("crit"))
+    if r.get("on") and name != "drive_temp" and warn is None and crit is None:
+        raise LevelError(f"Give {name} a warning or critical level before turning it on")
+    return {"on": bool(r.get("on")), "warn": warn, "crit": crit, "minutes": minutes}
+
+
+def _with_drives(drives_now: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    out = dict(drives_now)
+    for ident, d in changes.items():
+        ident = str(ident)
+        if not ident or len(ident) > 64 or not ident.isprintable():
+            raise LevelError("A drive's name is not valid")
+        if d is None:
+            out.pop(ident, None)  # back to Kiboto's levels for it
+            continue
+        if not isinstance(d, dict):
+            raise LevelError("A drive's levels are not valid")
+        warn, crit = _checked_pair("drive_temp", d.get("warn"), d.get("crit"))
+        out[ident] = {"warn": warn, "crit": crit}
+    if len(out) > MAX_DRIVES:
+        raise LevelError(f"Levels can be kept for {MAX_DRIVES} drives at most")
+    return out
+
+
 def save(body: dict[str, Any]) -> None:
     """Keeps an administrator's levels: {"readings": {name: {on, warn, crit, minutes}}, "drives":
-    {id: {warn, crit}}, "reset": bool}. Reset forgets them all: every reading off, Kiboto's levels."""
+    {id: {warn, crit}}, "reset": bool}. Reset forgets the levels: every reading off, Kiboto's levels.
+
+    This is what Monitor › Alert levels sends, an older copy of that page and an API token too. None of them
+    needs to know of the own alerts and the choices in the same file: those stay as they are. A reading
+    whose alert is turned off is shown as off; sent back as off, it changes nothing about that, and turned on it
+    is on again, there and in Notification settings › Alerts."""
     path = monitor_levels.settings_file()
     with locked_json(path):
+        cur = _dict(read_json(path, {}))
+        others = {k: v for k, v in cur.items() if k not in ("readings", "drives")}
         if body.get("reset"):
-            atomic_write_json(path, {})
+            atomic_write_json(path, others)
             return
-        cur = read_json(path, {}) or {}
-        readings_now = dict(cur.get("readings") or {}) if isinstance(cur.get("readings"), dict) else {}
-        drives_now = dict(cur.get("drives") or {}) if isinstance(cur.get("drives"), dict) else {}
+        readings_now = dict(_dict(cur.get("readings")))
+        rules = dict(monitor_levels.rules(cur))
         for name, r in (body.get("readings") or {}).items():
             if name not in SPEC or not isinstance(r, dict):
                 raise LevelError(f"There is no reading called {str(name)[:40]}")
-            minutes = r.get("minutes", MINUTES_DEFAULT)
-            if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= MINUTES_MAX:
-                raise LevelError(f"Minutes must be between 1 and {MINUTES_MAX}")
-            warn, crit = _checked_pair(name, r.get("warn"), r.get("crit"))
-            if r.get("on") and name != "drive_temp" and warn is None and crit is None:
-                raise LevelError(f"Give {name} a warning or critical level before turning it on")
-            readings_now[name] = {"on": bool(r.get("on")), "warn": warn, "crit": crit, "minutes": minutes}
-        for ident, d in (body.get("drives") or {}).items():
-            ident = str(ident)
-            if not ident or len(ident) > 64 or not ident.isprintable():
-                raise LevelError("A drive's name is not valid")
-            if d is None:
-                drives_now.pop(ident, None)  # back to Kiboto's levels for it
-                continue
-            if not isinstance(d, dict):
-                raise LevelError("A drive's levels are not valid")
-            warn, crit = _checked_pair("drive_temp", d.get("warn"), d.get("crit"))
-            drives_now[ident] = {"warn": warn, "crit": crit}
-        if len(drives_now) > MAX_DRIVES:
-            raise LevelError(f"Levels can be kept for {MAX_DRIVES} drives at most")
-        atomic_write_json(path, {"readings": readings_now, "drives": drives_now})
+            new = _checked_reading(name, r)
+            if monitor_levels.turned_off(cur, name):
+                if new["on"]:
+                    rules[name] = {k: v for k, v in rules[name].items() if k != "off"}
+                else:
+                    new["on"] = bool(monitor_levels.reading_of(cur, name).get("on"))
+            readings_now[name] = new
+        drives_now = _with_drives(_dict(cur.get("drives")), body.get("drives") or {})
+        rules = {k: v for k, v in rules.items() if v}
+        others = {k: v for k, v in others.items() if k != "rules"} | ({"rules": rules} if rules else {})
+        atomic_write_json(path, {**others, "readings": readings_now, "drives": drives_now})
+
+
+def set_levels(
+    name: str,
+    levels: dict[str, Any] | None = None,
+    drives: dict[str, Any] | None = None,
+    own: bool = False,
+    on: bool | None = None,
+) -> None:
+    """One reading's change from Notification settings › Alerts. `own`: the reading leaves the built-in alert and
+    goes by these levels from now on; `on`: its switch, for a reading that has no built-in alert."""
+    path = monitor_levels.settings_file()
+    with locked_json(path):
+        cur = _dict(read_json(path, {}))
+        r = dict(monitor_levels.reading_of(cur, name))
+        kiboto = kiboto_levels()[name]
+        if levels is not None or drives is not None:
+            if own and not r.get("on"):  # from Kiboto's own levels, not from ones left here long ago
+                r = {"on": True, "minutes": max(1, KIBOTO_MINUTES[name])}
+            warn, crit = _levels(r, kiboto)
+            r = {"warn": warn, "crit": crit, "minutes": _minutes(r), **r, **(levels or {})}
+        if on is not None:
+            r["on"] = on
+        warn, crit = _levels(r, kiboto)
+        checked = _checked_reading(name, {"on": bool(r.get("on")), "warn": warn, "crit": crit, "minutes": _minutes(r)})
+        if levels is not None and "minutes" in levels:
+            checked = _checked_reading(name, {**checked, "minutes": levels["minutes"]})
+        new = {
+            **_dict(cur),
+            "readings": {**_dict(cur.get("readings")), name: {k: checked[k] for k in ("on", *r) if k in checked}},
+        }
+        if drives is not None:
+            new["drives"] = _with_drives(_dict(cur.get("drives")), drives)
+        atomic_write_json(path, new)
+
+
+def forget_levels(name: str) -> None:
+    """Use Kiboto's own: the reading's levels and minutes go (a drive's own too); a reading that has no built-in
+    alert keeps its switch."""
+    path = monitor_levels.settings_file()
+    with locked_json(path):
+        cur = _dict(read_json(path, {}))
+        readings_now = dict(_dict(cur.get("readings")))
+        was = readings_now.pop(name, None)
+        if name in ("cpu_load", "memory") and isinstance(was, dict) and was.get("on"):
+            readings_now[name] = {"on": True}
+        new = {**cur, "readings": readings_now}
+        if name == "drive_temp":
+            new["drives"] = {}
+        atomic_write_json(path, new)
 
 
 def reset_state() -> None:
