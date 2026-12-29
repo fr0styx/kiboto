@@ -87,6 +87,25 @@ describe('Back and Escape close Settings', () => {
     expect(dock.windows.w).toBeUndefined();
   });
 
+  it('Escape belongs to a real <dialog>, which closes itself and leaves the window behind it', () => {
+    document.body.innerHTML =
+      '<div id="w" class="os-window"><button id="bw">w</button></div><dialog id="d"><button id="bd">d</button></dialog>';
+    const dock = { windows: {}, closeWindow: vi.fn() };
+    installWindowFocus(dock);
+    dock.windows.w = { el: document.getElementById('w') };
+    const dialog = /** @type {HTMLDialogElement} */ (document.getElementById('d'));
+    dialog.setAttribute('open', '');
+    dialog.style.display = 'block';
+    const press = (id) =>
+      document.getElementById(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    press('bd');
+    expect(dock.closeWindow).not.toHaveBeenCalled();
+    dialog.removeAttribute('open');
+    dialog.style.display = 'none';
+    press('bw');
+    expect(dock.closeWindow).toHaveBeenCalledWith('w');
+  });
+
   it('Escape still belongs to a question that is open', () => {
     document.body.innerHTML =
       '<div id="w" class="os-window"><button id="bw">w</button></div><div role="dialog" aria-modal="true" id="q"></div>';

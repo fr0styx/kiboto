@@ -190,9 +190,9 @@ def adopt_missing(mountinfo: str = "/proc/self/mountinfo") -> dict[str, str]:
 
 def set_place(kind: str, path: str) -> str:
     """A place moved by the door itself (system_disk_move: the machines from the data folder to a
-    pool). Only a place that passes the check; returns it."""
+    pool). Only a place that passes the check and is reached by no link; returns it."""
     real = checked(kind, path)
-    if not real:
+    if not real or real != os.path.normpath(path):
         raise ValueError(f"{path} is not a place for {kind}")
     with _lock:
         _save({**(_load() or {}), kind: real})
