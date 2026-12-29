@@ -1121,6 +1121,28 @@ def _update_busy(detail: str, e: Exception) -> Exception:
     return ApiError(409, detail, "conflict", text=text)
 
 
+def _update_failed(detail: str, e: Exception) -> Exception:
+    """502 with why, or 503 with that sentence alone, in the reader's language, while this machine can't
+    open its data key. Never 502 then: from the native bundle that means "try the image"."""
+    from backend.errors import ApiError, data_key_text
+
+    if (text := data_key_text(str(e))) is not None:
+        return ApiError(503, str(e), "data_key", text=text)
+    return HTTPException(status_code=502, detail=detail)
+
+
+def _data_key_first() -> None:
+    """Kiboto OS: asked before a download, and before machines are shut down. The root service asks again."""
+    if not runtime.managed_host():
+        return
+    from backend.services import native_update
+
+    try:
+        native_update.data_key_first(config.DATA_DIR)
+    except native_update.UpdateFailed as e:
+        raise _update_failed(str(e), e) from e
+
+
 def nothing_in_the_way(anyway: bool = False, whole_machine: bool = True) -> None:
     """For a restart or shutdown a person asks for, before anything is stopped. Refused while packages are
     being changed (409 package_work): turned off in the middle, the machine may come back without its
@@ -2091,7 +2113,7 @@ async def _apply_natively(
     except native_update.UpdateFailed as e:
         if (asked := release_floor.refused_by_root(e)) is not None:
             return asked
-        raise HTTPException(status_code=502, detail=f"The update was not applied: {e}") from e
+        raise _update_failed(f"The update was not applied: {e}", e) from e
     return {
         "status": "restarting",
         "channel": channel,
@@ -2287,6 +2309,7 @@ async def post_apply_system_update(
         from backend.errors import ApiError
 
         raise _busy_error(busy)
+    await asyncio.to_thread(_data_key_first)
     target_img = await _update_target(req, channel)
     if not isinstance(target_img, str):
         return target_img
@@ -2497,6 +2520,7 @@ async def post_revert_system_update(
     if runtime.managed_host():
         from backend.services import native_update
 
+        await asyncio.to_thread(_data_key_first)
         await asyncio.to_thread(machines_first)
         from backend.services import release_floor
 
@@ -2520,7 +2544,7 @@ async def post_revert_system_update(
         except native_update.UpdateFailed as e:
             if (asked := release_floor.refused_by_root(e)) is not None:
                 return asked
-            raise HTTPException(status_code=502, detail=f"Could not go back: {e}") from e
+            raise _update_failed(f"Could not go back: {e}", e) from e
         add_event(
             "warning",
             "Updates",

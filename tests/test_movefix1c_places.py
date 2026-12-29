@@ -653,3 +653,62 @@ def test_the_kernels_own_rename_never_replaces(tmp_path):
         with pytest.raises(FileExistsError):
             dir_fds._rename_noreplace("b", a.fd, b.fd)
     assert (tmp_path / "dst" / "a").read_text() == "mine" and (tmp_path / "dst" / "b").read_text() == "theirs"
+
+
+@pytest.mark.parametrize("case", ["absent", "underneath", "wrong", "query", "mounted", "plain"])
+def test_a_dataset_must_be_mounted_before_any_disks_are_put_under_it(tmp_path, monkeypatch, case):
+    sub = tmp_path / "vm-1"
+    if case != "absent":
+        sub.mkdir()
+    monkeypatch.setattr(held_places, "mount_of", lambda fd: held_places.Mount("zfs", "tank/vms", "/"))
+    with mv.opened(str(tmp_path)) as parent:
+
+        def where(fd):
+            if fd == parent.fd:
+                return "tank/vms"
+            return {"wrong": "tank/other", "mounted": "tank/vms/vm-1"}.get(case, "")
+
+        def query(cmd):
+            assert cmd[0:2] == ["zfs", "list"] and cmd[-1] == "tank/vms"
+            return int(case == "query"), "tank/vms\n" + ("" if case == "plain" else "tank/vms/vm-1\n"), ""
+
+        monkeypatch.setattr(held_places, "dataset_at", where)
+        monkeypatch.setattr(mv, "_ask", query)
+        if case in ("mounted", "plain"):
+            mv._check_mounts(parent, ["vm-1"])
+        else:
+            with pytest.raises(mv.MoveRefused, match="source stays"):
+                mv._check_mounts(parent, ["vm-1"])
+
+
+def test_a_move_cannot_fill_a_folder_when_the_dataset_failed_to_mount(box, monkeypatch):  # noqa: F811
+    pool = _real(box.pool)
+    monkeypatch.setattr(held_places, "mount_of", lambda fd: held_places.Mount("zfs", "tank", "/"))
+    monkeypatch.setattr(
+        held_places, "dataset_at", lambda fd: "tank" if os.fstat(fd).st_ino == box.pool.stat().st_ino else ""
+    )
+    monkeypatch.setattr(mv, "_make", lambda up, name: os.mkdir(name, dir_fd=up.fd))
+    monkeypatch.setattr(
+        mv, "_ask", lambda cmd: (0, "tank\ntank/vms\n" if (box.pool / "vms").exists() else "tank\n", "")
+    )
+    with pytest.raises(mv.MoveRefused, match="not mounted"):
+        mv.copy_here("vms", "vms", pool)
+    assert not (box.pool / "vms" / "vm-1" / "disk.qcow2").exists()
+
+
+@pytest.mark.parametrize("failure", ["unknown", "unmounted"])
+def test_a_lost_mount_after_the_copy_keeps_the_original_disk(box, monkeypatch, failure):  # noqa: F811
+    pool = _real(box.pool)
+    source = mv.pair("vms", "vms", pool)[0]
+    disk = os.path.join(source, "vm-1", "disk.qcow2")
+    mv.copy_here("vms", "vms", pool)
+    fs = "zfs" if failure == "unmounted" else ""
+    monkeypatch.setattr(held_places, "mount_of", lambda fd: held_places.Mount(fs, "tank", "/"))
+    monkeypatch.setattr(
+        held_places, "dataset_at", lambda fd: "tank" if os.fstat(fd).st_ino == box.pool.stat().st_ino else ""
+    )
+    monkeypatch.setattr(mv, "_ask", lambda cmd: (0, "tank\ntank/vms\n", ""))
+    with pytest.raises(mv.MoveRefused, match="source stays"):
+        mv.drop_compared("vms", "vms", pool)
+    with open(disk, "rb") as kept:
+        assert kept.read() == b"QFI\xfbchild"

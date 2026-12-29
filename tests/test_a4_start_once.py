@@ -50,7 +50,7 @@ def machine(tmp_path):
         elif cmd[0].endswith("grub-editenv"):
             path, action = cmd[1], cmd[2]
             if action == "create":
-                Path(path).write_text("# GRUB Environment Block\n")
+                Path(path).write_bytes(b"# GRUB Environment Block\n".ljust(1024, b"#"))
             elif action == "set":
                 k, _, v = cmd[3].partition("=")
                 env[k] = v

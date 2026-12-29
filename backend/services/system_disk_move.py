@@ -697,6 +697,32 @@ def _is_machine(src: Folder, entry: str) -> bool:
         return False
 
 
+def _check_mounts(parent: Folder, names: list[str]) -> None:
+    """A failed or interrupted ZFS mount can leave a plain folder where the dataset will
+    appear at the next boot. Never put disks under it, or accept that copy as complete."""
+    fs = held_places.mount_of(parent.fd).fstype
+    if not fs:
+        raise MoveRefused("Kiboto could not check the mounted folder. The source stays.")
+    if fs != "zfs":
+        return
+    above = held_places.dataset_at(parent.fd)
+    if not above:
+        return  # only a dataset root can have a child dataset made by this move
+    code, result, _ = _ask(["zfs", "list", "-H", "-o", "name", "-t", "filesystem", "-d", "1", above])
+    children = set(result.splitlines())
+    if code or above not in children:
+        raise MoveRefused("Kiboto could not check the ZFS folders. The source stays.")
+    for name in names:
+        expected = f"{above}/{name}"
+        if expected not in children:
+            continue
+        if parent.is_folder(name):
+            with parent.child(name) as child:
+                if held_places.dataset_at(child.fd) == expected:
+                    continue
+        raise MoveRefused(f"{expected} is not mounted in its folder. The source stays.")
+
+
 def _copy_machines(src: Folder, up: Folder, name: str) -> list[str]:
     """The machines' folder copied in place on the pool, each machine's folder made as a new
     machine's is (a subvolume or dataset of its own); the note beside it says it is not done until
@@ -707,6 +733,7 @@ def _copy_machines(src: Folder, up: Folder, name: str) -> list[str]:
         stays = _drop_new("vms", src, up, name)
         if isinstance(stays, str) and _noted(up, name):  # not just its empty folder
             raise MoveRefused(stays)
+    _check_mounts(up, [name])
     _must_be_free(up, name)
     made, place = up.lstat(name) is None, os.path.join(up.where, name)
     record = move_made.Made(place="")
@@ -718,17 +745,21 @@ def _copy_machines(src: Folder, up: Folder, name: str) -> list[str]:
     _note(up, name, False)
     if made:  # as a new machine's place makes it (vm_places)
         _make(up, name)
+        _check_mounts(up, [name])
         record.place = _id_of(up, name)
         move_made.keep(place, record)
     with up.child(name) as dst:
+        entries = src.names()
+        _check_mounts(dst, entries)
         was = _roots_alone(dst)
-        for entry in src.names():
+        for entry in entries:
             if _HALT.is_set():
                 raise MoveRefused("The copy was stopped.")
             if _is_machine(src, entry):
                 record.inside[entry] = ""  # cut off before its id is known: gone again while it is empty
                 move_made.keep(place, record)
                 _make(dst, entry)
+                _check_mounts(dst, [entry])
                 record.inside[entry] = _id_of(dst, entry)
                 move_made.keep(place, record)
                 with src.child(entry) as machine:
@@ -930,6 +961,8 @@ def _way_in(kind: str, pool: str, dst: str, make: bool) -> Folder | None:
                         _make(above, part)
                     else:
                         os.mkdir(part, 0o755, dir_fd=above.fd)
+                if kind == "isos" and make:
+                    _check_mounts(above, [part])
                 here = above.child(part)
         return here
     except Swapped:
@@ -1112,6 +1145,9 @@ def _drop_old(kind: str, name: str, pool: str, compare: bool = False) -> bool | 
             with holder.child(os.path.basename(src)) as source, up.child(base) as copy:
                 if same(os.fstat(source.fd), os.fstat(copy.fd)):
                     raise MoveRefused("The copy is not a folder of its own on the pool: the source stays.")
+                if kind == "vms":
+                    _check_mounts(up, [base])
+                    _check_mounts(copy, source.names())
                 if compare:
                     # MoveRefused unless it is the source's, whole; an app may have written more there since
                     same_tree(source, copy, _skip(kind, doc), extra=False)
@@ -1146,6 +1182,7 @@ def place_here(pool: str) -> str:
     _plain_way(pool, dst)
     top = opened(pool)
     with top:
+        _check_mounts(top, ["vms"])
         if not top.is_folder("vms"):
             raise MoveRefused("The machines are not on the pool yet.")
     if door.inside():

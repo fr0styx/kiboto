@@ -46,6 +46,7 @@ def test_handing_back_never_follows_a_link_put_in_the_snapshots(tmp_path, monkey
 def test_going_back_only_to_a_kept_release_that_is_not_running(tmp_path, monkeypatch):
     rel = tmp_path / "releases"
     (rel / "2.1.2-a").mkdir(parents=True)
+    (rel / "2.1.2-a" / "venv").symlink_to(tmp_path)
     (rel / "2.1.3-b").mkdir()
     (tmp_path / "current").symlink_to(rel / "2.1.3-b")
     snaps = [
