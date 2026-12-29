@@ -157,8 +157,8 @@ BUILT = {"SNAPSHOT": "20261201T000000Z", "IMAGE": "image"} | dict.fromkeys(
 )
 
 
-def _build(tmp_path: Path, values: dict[str, str]) -> str:
-    """What build_os_image.sh stops with, given a folder that says these values."""
+def _build(tmp_path: Path, values: dict[str, str], link: str = "") -> str:
+    """What build_os_image.sh stops with, given a folder that says these values. `link`: a file that is one."""
     root, tools = tmp_path / "root", tmp_path / "bin"
     for folder in (root, tools):
         folder.mkdir(exist_ok=True)
@@ -167,6 +167,9 @@ def _build(tmp_path: Path, values: dict[str, str]) -> str:
     for name in FOLDER:
         (root / name).write_text("x")
     (root / "filesystem.built").write_text("".join(f"{k}={v}\n" for k, v in values.items()))
+    if link:
+        (root / link).rename(tmp_path / "elsewhere")
+        (root / link).symlink_to(tmp_path / "elsewhere")
     env = os.environ | {
         "PATH": f"{tools}:{os.environ['PATH']}",
         "KIBOTO_OS_ROOT": str(root),
@@ -197,6 +200,11 @@ def test_a_value_that_is_not_what_it_should_be_stops_the_build(tmp_path, name, v
     assert "filesystem.squashfs is not the one that was built" in _build(tmp_path, BUILT)
     said = _build(tmp_path, BUILT | {name: value})
     assert "filesystem.built" in said and name in said, said
+
+
+@pytest.mark.parametrize("name", FOLDER)
+def test_a_link_in_the_finished_systems_folder_is_not_followed(tmp_path, name):
+    assert f"{name} is not a plain file" in _build(tmp_path, BUILT, link=name)
 
 
 @pytest.mark.parametrize("value", ["a" * 63 + '"', "$(touch crossed)".ljust(64, "x"), "a" * 64 + "\nx", "A" * 64])
