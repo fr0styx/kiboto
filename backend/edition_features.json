@@ -301,6 +301,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "help_repair": {
+   "beside": "no",
+   "linux": "no",
+   "os": "check"
+  },
   "helper_accounts": {
    "beside": "check",
    "linux": "check",

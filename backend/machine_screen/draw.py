@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 BRAND = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "packaging/brand")
 GROUND, SIDE, INK, MUTED, TEAL, AMBER = "#0d2e2b", "#0a2522", "#e6efef", "#a9c7c2", "#33cdb8", "#f6b44c"
 CARD, KEY, LINE, QR_INK = "#123b37", "#1d524c", "#1f5650", (10, 31, 29)
+CHOSEN, ON_TEAL = "#14463f", "#04201c"  # the chosen line of a menu; words on teal
 # a drive in its bay: ground, bar, light, words (kind: drive, sys = Kiboto's own, free)
 BAYS = {
     "drive": ("#0c4a45", "#176c63", "#4fd8c4", "#cfeae5"),
@@ -147,15 +148,18 @@ def _bays(p: Page, x: float, y: float, bays: list[list[str]]) -> None:
             p.text(bx + w / 2, by + 50, words, size, ink, 700, anchor="m")
 
 
-def _machine(p: Page, st: dict[str, Any]) -> None:
+def _machine(p: Page, st: dict[str, Any], lines: list[str]) -> None:
     p.d.rectangle((0, 0, p.s(440) - 1, p.im.height), SIDE)
     p.pic("lockup", 48, 44, 172)
     top = 85 + (p.h - 85 - 36 - 402) / 2
     p.pic(f"m-{st['mood']}-{st['light']}", 48, top, 340)
     _bays(p, 48, top, st["bays"])
-    p.text(48, top + 366, p.fit(st["title"], 372, 20, 700), 20, INK, 700)
-    for i, line in enumerate(p.wrap(st["sub"], 372, 20)[:3]):
-        p.text(48, top + 395 + 29 * i, line, 20, MUTED)
+    y = top + 366
+    if st["title"]:
+        p.text(48, y, p.fit(st["title"], 372, 20, 700), 20, INK, 700)
+        y += 29
+    for i, line in enumerate([part for text in lines if text for part in p.wrap(text, 372, 20)][:4]):
+        p.text(48, y + 29 * i, line, 20, MUTED)
 
 
 def _box(p: Page, x: float, y: float, w: float, box: dict[str, Any], limit: float) -> float:
@@ -172,23 +176,31 @@ def _box(p: Page, x: float, y: float, w: float, box: dict[str, Any], limit: floa
     return y + high + 16
 
 
-def _key(p: Page, x: float, y: float, key: str, words: str) -> None:
+def _key_wide(p: Page, key: str, words: str = "") -> float:
     w = max(27, p.width(key, 15, 600, True) + 18)
+    return w + 9 + p.width(words, 18) if words else w
+
+
+def _key(p: Page, x: float, y: float, key: str, words: str = "") -> float:
+    """A key and what it does; where the next one begins."""
+    w = _key_wide(p, key)
     p.rect(x, y - 19, w, 26, 7, KEY)
     p.text(x + w / 2, y, key, 15, INK, 600, True, "m")
-    p.text(x + w + 9, y, words, 18)
+    if words:
+        p.text(x + w + 9, y, words, 18)
+    return x + _key_wide(p, key, words) + 28
 
 
 def page(st: dict[str, Any], w: int, h: int) -> Image.Image:
     """The whole picture. st: title, sub, mood (happy, idle, unsure), light (g, a), bays [words, kind],
-    lead, name, or_address, scan (rows), rows [icon, name, words], boxes, note, restart."""
+    lead, name, or_address, scan (rows), rows [icon, name, words], boxes, note, keys [key, words]."""
     p = Page(w, h)
     x, y, right = (40, 84, p.w - 40) if p.small else (500, 62, p.w - 64)
     if p.small:
         p.pic("lockup", 40, 28, 130)
         p.text(right, 52, p.fit(st["title"], right - 200, 18, 700), 18, INK, 700, anchor="r")
     else:
-        _machine(p, st)
+        _machine(p, st, [st["sub"]])
     p.text(x, y + 22, st["lead"], 21, MUTED)
     size = 60
     while size > 30 and p.width(st["name"], size, 800) > right - x:
@@ -213,8 +225,136 @@ def page(st: dict[str, Any], w: int, h: int) -> Image.Image:
     if st["note"]:
         p.text(x, p.h - 47, p.fit(st["note"], right - x, 18, 600), 18, AMBER, 600)
     else:
-        _key(p, x, p.h - 47, "R", "Restart")
+        at = x
+        for key, words in st["keys"]:
+            at = _key(p, at, p.h - 47, key, words)
         _key(p, right - p.width("Command line", 18) - 36, p.h - 47, "T", "Command line")
+    return p.im
+
+
+# --- Help and repair (help_pages.py says what stands on a page) -------------------------------------
+def _row(p: Page, x: float, y: float, w: float, b: dict[str, Any]) -> float:
+    """One check, or one line of the menu; where the next block begins."""
+    kind = b["kind"]
+    lines = p.wrap(b["words"], w - 98, 16)[:2] if b["words"] else []
+    high = 72 + 23 * (len(lines) - 1) if lines else 52
+    p.rect(x, y, w, high, 16, CHOSEN if kind == "sel" else CARD, {"warn": AMBER, "sel": TEAL}.get(kind, LINE), 2)
+    if b["key"]:
+        p.rect(x + 20, y + high / 2 - 14, 28, 28, 7, TEAL if kind == "sel" else KEY)
+        p.text(x + 34, y + high / 2 + 5, b["key"], 15, ON_TEAL if kind == "sel" else INK, 600, True, "m")
+        p.pic("i-next", x + w - 40, y + high / 2 - 10, 20)
+    icon = {"ok": "i-check", "warn": "i-warn", "now": "i-clock"}.get(kind)
+    if icon:
+        p.pic(icon, x + 20, y + high / 2 - 13, 26)
+    at = y + (31 if lines else 32.5)
+    p.text(x + 64, at, p.fit(b["name"], w - 98, 19, 700), 19, MUTED if kind == "later" else INK, 700)
+    for i, line in enumerate(lines):
+        p.text(x + 64, at + 24 + 23 * i, line, 16, MUTED)
+    return y + high + 9
+
+
+def _card(p: Page, x: float, y: float, w: float, b: dict[str, Any]) -> float:
+    lines = [part for text in b["lines"] for part in p.wrap(text, w - 44, 17)]
+    high = 60 + 25 * len(lines) + 46 * len(b["typed"])
+    p.rect(x, y, w, high, 18, CARD, LINE, 1)
+    p.text(x + 21, y + 37, p.fit(b["head"], w - 44, 19, 700), 19, INK, 700)
+    at = y + 46
+    for line in lines:
+        p.text(x + 21, at + 18, line, 17, MUTED)
+        at += 25
+    for typed in b["typed"]:  # whole, or it is no use: smaller where the room is short
+        p.rect(x + 21, at + 5, w - 42, 36, 9, SIDE)
+        size = 17.0
+        while size > 9 and p.width(typed, size, 400, True) > w - 68:
+            size -= 0.5
+        p.text(x + 34, at + 29, typed, size, INK, 400, True)
+        at += 46
+    return y + high + 14
+
+
+def _address(p: Page, x: float, y: float, w: float, b: dict[str, Any]) -> float:
+    wide = p.scan(b["scan"], x, y, 190)
+    left, room = x + wide + 28, w - wide - 28
+    size = 44
+    while size > 22 and p.width(b["name"], size, 800) > room:
+        size -= 2
+    p.text(left, y + wide / 2 - 2, p.fit(b["name"], room, size, 800), size, INK, 800)
+    if b["or"]:
+        at = p.text(left, y + wide / 2 + 34, "or ", 19, MUTED)
+        p.text(at, y + wide / 2 + 34, b["or"], 19, INK, 400, True)
+    return y + wide + 20
+
+
+def _passed(p: Page, x: float, y: float, w: float, b: dict[str, Any]) -> float:
+    """The checks that were fine, two to a line."""
+    for i, name in enumerate(b["items"]):
+        left, top = x + (i % 2) * (w / 2), y + (i // 2) * 34
+        p.pic("i-check", left, top + 2, 22)
+        p.text(left + 32, top + 19, p.fit(name, w / 2 - 40, 17), 17)
+    return y + 34 * ((len(b["items"]) + 1) // 2) + 12
+
+
+_BLOCKS = {"row": _row, "card": _card, "address": _address, "passed": _passed}
+
+
+def _button(p: Page, right: float, y: float, key: str, words: str) -> None:
+    """What one key starts, as the button it would be on a page."""
+    w, top = p.width(words, 18, 700) + 52, p.h - 92
+    p.rect(right - w - 6, top - 6, w + 12, 64, 20, AMBER)
+    p.rect(right - w - 3, top - 3, w + 6, 58, 17, GROUND)
+    p.rect(right - w, top, w, 52, 14, TEAL)
+    p.text(right - w / 2, top + 32, words, 18, ON_TEAL, 700, anchor="m")
+    _key(p, right - w - 20 - _key_wide(p, key), y, key)
+
+
+def _tight(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """For a small screen: the checks that were fine on a line or two, below the others; and where three or
+    more things are wrong, only the first in more than its name."""
+    good = [b for b in blocks if b.get("kind") == "ok"]
+    rest = [b for b in blocks if b not in good]
+    wrong = [b for b in rest if b.get("kind") == "warn"]
+    if len(wrong) > 2:
+        rest = [{**b, "words": ""} if b in wrong[1:] else b for b in rest]
+    at = max((i + 1 for i, b in enumerate(rest) if b["is"] == "row"), default=0)
+    return [*rest[:at], {"is": "passed", "items": [b["name"] for b in good]}, *rest[at:]] if good else rest
+
+
+def help_page(st: dict[str, Any], w: int, h: int, tight: bool = False) -> Image.Image:
+    """A page of Help and repair. st: as help_pages._page makes it, with the bays."""
+    p = Page(w, h)
+    x, y, right = (40, 84, p.w - 40) if p.small else (500, 56, p.w - 64)
+    if p.small:
+        p.pic("lockup", 40, 28, 130)
+        p.text(right, 52, st["stamp"], 18, MUTED, anchor="r")
+    else:
+        _machine(p, st, [st["sub"], st["stamp"]])
+    size = 40
+    while size > 24 and p.width(st["head"], size, 800) > right - x:
+        size -= 1
+    p.text(x, y + 36, p.fit(st["head"], right - x, size, 800), size, INK, 800)
+    y += 45
+    for line in p.wrap(st["under"], right - x, 19) if st["under"] else []:
+        p.text(x, y + 29, line, 19, MUTED)
+        y += 27
+    y += 14 if tight else 34 if st["under"] else 25
+    foot = st["foot"]
+    button = foot.get("button")
+    for b in _tight(st["blocks"]) if tight else st["blocks"]:
+        y = _BLOCKS[b["is"]](p, x, y, right - x, b)
+    if y - 9 > p.h - (98 if button else 78) and not tight:
+        return help_page(st, w, h, True)
+    base = p.h - (60 if button else 47)
+    if "say" in foot:
+        p.text(x, base, p.fit(foot["say"], right - x - 110, 18), 18, MUTED)
+    at = x
+    for key, words in foot.get("left", []):
+        at = _key(p, at, base, key, words)
+    if button:
+        _button(p, right, base, *button)
+    at = right
+    for key, words in foot.get("right", []):
+        at -= _key_wide(p, key, words)
+        _key(p, at, base, key, words)
     return p.im
 
 

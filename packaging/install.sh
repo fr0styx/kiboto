@@ -1159,6 +1159,9 @@ uninstall() {
   systemctl disable -q --now kiboto-screen.timer 2>/dev/null || true
   systemctl stop kiboto-screen.service 2>/dev/null || true
   rm -f /etc/systemd/system/kiboto-screen.service /etc/systemd/system/kiboto-screen.timer /etc/udev/rules.d/70-kiboto-screen.rules
+  # and Help and repair: the sixth console has a login prompt again
+  systemctl stop autovt@tty6.service 2>/dev/null || true
+  rm -f /etc/systemd/system/autovt@tty6.service /usr/lib/kiboto/help.sh
   # its user owns no file; an account someone made with that name stays
   case $(getent passwd kiboto-screen) in *:/nonexistent:/usr/sbin/nologin) userdel kiboto-screen 2>/dev/null || true ;; esac
   systemctl disable -q --now kiboto.service kiboto-pools.service kiboto-door.service kiboto-firewall.service 2>/dev/null || true

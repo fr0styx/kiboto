@@ -38,6 +38,8 @@ Kiboto OS: the screen that unlocks an encrypted system disk names the keyboard l
 
 The processor's heat alert comes once it has been at its limit for a minute, and once for each time that happens. The fans, switching off when too hot and the light bar react at once, as before.
 
+Kiboto OS: R on the machine's own screen opens Help and repair while Kiboto does not answer.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -134,6 +136,8 @@ In a narrow window with the Dock at the left or the top, the Dock no longer cove
 
 On a phone, the buttons on a notification no longer run over each other in German, Spanish and French, and a phone held sideways shows more of the notifications.
 
+Kiboto OS: with the network cable out, the machine's own screen showed the address of an app's private network as the one to open. It says that there is no network now.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
@@ -153,6 +157,8 @@ The little window above the Dock is one short row: the app's icon as in the Dock
 Notifications: the same alert about the same app, drive, pool or job is one card that says how often it came, and the numbers on the bell, on the phone and in the browser tab count cards. Mark read reads the whole card on all your devices.
 
 The notification panel closes with ×, with Esc, or with a click beside it.
+
+Kiboto OS: Help and repair on the machine's own screen. When Kiboto's page does not open on your phone or computer, press H there (or Alt+F6): it looks for the reason in Kiboto itself, the system disk, the network and the firewall, says it in plain words, and can start Kiboto again or restart the machine. It works while Kiboto does not run, opens only from a key at the machine, and restarts nothing while an update is being installed.
 
 #### Security
 
