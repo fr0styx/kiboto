@@ -142,6 +142,15 @@ screen and VM log for 30 days, including on failure. Check the screen if text re
 missed the prompt. Promotion is separate and still tests a full installation using a rebuilt
 image with answers supplied for the VM.
 
+**Install from the published file**, a job of the promotion run, installs from the very files on the
+release page, the image-based one too when the release lists it, with the answers given from outside the
+image. It checks the signature of `SHA256SUMS` first, and waits up to 15 minutes for an image that is listed
+but not uploaded yet. It is also the first time that the installing machine's own check is run on the signed
+image: the release job, which can sign, does not run it. The promotion does not wait for this job yet, so
+look at it after a release: red means that the file people download is missing or does not install. When it
+is the image-based one, take it off the release (`gh release delete-asset vX.Y.Z
+kiboto-vX.Y.Z-install-fast.iso`).
+
 ## Stopping a release
 
 Set the repository variable `HOLD_RELEASES` (Settings > Secrets and variables > Actions >

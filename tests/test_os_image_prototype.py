@@ -637,5 +637,5 @@ def test_the_two_machines_are_compared_in_the_run_that_compares_their_times():
         check.index("b.delete_copy(") < check.index('"python3 - facts"')
         and "KB_ISO_ROOT" not in (check[check.index("b.delete_copy(") : check.index('"python3 - facts"')])
     )
-    own = check[check.index('if [ -n "${KB_ISO_ROOT:-}" ]; then\n  check') :]
+    own = check[check.index('if [ -n "$FAST" ]; then\n  check') :]
     assert "ls /var/lib/kiboto-brand/todo" in own[: own.index("\nfi\n")]
