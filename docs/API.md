@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1852 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1853 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1231,6 +1231,7 @@ request and response schemas.
 | `GET` | `/api/v1/system/disk` | `system:config` | How full the system disk is, what a clean-up would remove now and how much that frees, and what the last one did |
 | `PUT` | `/api/v1/system/disk/by-itself` | `system:config` | Turns the clean-up that runs by itself on or off |
 | `POST` | `/api/v1/system/disk/clean` | `system:config` | Removes update packages that are installed already, old system logs and old versions |
+| `GET` | `/api/v1/system/disk/pair/measure` | `system:config` | How many bytes moving Kiboto OS would copy, excluding saved versions of the system |
 
 ### Papers
 

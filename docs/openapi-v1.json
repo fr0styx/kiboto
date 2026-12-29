@@ -164172,6 +164172,38 @@
     ]
    }
   },
+  "/api/v1/system/disk/pair/measure": {
+   "get": {
+    "description": "How many bytes moving Kiboto OS would copy, excluding saved versions of the system.",
+    "operationId": "measure_system_disk_api_v1_system_disk_pair_measure_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "integer"
+         },
+         "title": "Response Measure System Disk Api V1 System Disk Pair Measure Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Measure System Disk",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/disks": {
    "get": {
     "description": "Compatibility endpoint returning physical disks discovered via HAL.",

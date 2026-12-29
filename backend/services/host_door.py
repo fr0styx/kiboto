@@ -1641,6 +1641,12 @@ def _boot_promote_copy(name: str, user_id: str, password: str) -> dict[str, Any]
     return boot_environments.promote_copy(name, data_dir=DATA_DIR, older_ok=older_ok)
 
 
+def _measure_system_disk() -> dict[str, int]:
+    from backend.services import system_disk_measure
+
+    return system_disk_measure.measure_here()
+
+
 def _system_disk(step: str) -> Callable[..., Any]:
     """The system disk's clean-up (system_disk_clean): look at what would go, or remove it."""
 
@@ -2383,6 +2389,7 @@ OPERATIONS: dict[str, Operation] = {
     "boot.delete_copy": Operation(_boot_delete_copy, {"name": TEXT}, max_len=96),
     "boot.bring_back": Operation(_boot_bring_back, {"name": TEXT}, max_len=96),
     # the system disk's clean-up takes no argument: what goes is a fixed list, worked out here
+    "sysdisks.measure": Operation(_measure_system_disk, {}, at_once=1),
     "system_disk.look": Operation(_system_disk("look"), {}, at_once=2),
     "system_disk.clean": Operation(_system_disk("clean"), {}, at_once=1),
     # light machines (LXC containers, administrators only in the web process): made from the signed
