@@ -50,7 +50,7 @@ from typing import Any
 
 from backend import door
 from backend.config import DATA_DIR
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, atomic_write_text, read_json
 from backend.services import headscale_state
 
 LXC_BRIDGE = "lxcbr0"  # machine_forwarding.LXC_BRIDGE: light machines' own private network
@@ -368,11 +368,7 @@ def _mark(network: str) -> None:
             os.remove(LET_IN_FILE)
         return
     os.makedirs(os.path.dirname(LET_IN_FILE), mode=0o755, exist_ok=True)
-    part = f"{LET_IN_FILE}.part"
-    with open(part, "w", encoding="ascii") as f:
-        f.write(network + "\n")
-    os.chmod(part, 0o644)
-    os.replace(part, LET_IN_FILE)
+    atomic_write_text(LET_IN_FILE, network + "\n", mode=0o644)  # no secret: Kiboto's page says it too
 
 
 def home_question(st: dict[str, Any] | None = None) -> dict[str, Any]:

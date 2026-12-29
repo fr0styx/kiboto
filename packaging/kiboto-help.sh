@@ -48,7 +48,8 @@ fi
 
          $type
 
-     Settings, and with some versions people and passwords, go back to that day.
+     Settings go back to that day. With some versions people, passwords, virtual
+     machines and the list of encrypted folders do too.
 TEXT
 printf '\n\n  Enter   Back\n'
 read -r _

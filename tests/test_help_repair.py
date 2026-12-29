@@ -1440,7 +1440,8 @@ def test_the_version_in_use_then_the_one_before_then_words(script):
     (before / "venv/bin/python").unlink()
     code, said = script()
     assert code == 0 and "Ctrl+Alt+Del" in said and "kiboto revert" in said and "sign in as root" in said
-    assert "with some versions people and passwords, go back to that day" in said
+    words = "With some versions people, passwords, virtual machines and the list of encrypted folders do too."
+    assert words in " ".join(said.split())
     (script.opt / "previous").unlink()
     assert "kiboto revert" not in script()[1]
     assert said.isascii() and max(map(len, said.splitlines())) <= 80
