@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend import door, machine_key, runtime
+from backend.logging_config import sanitize_string
 
 Run = Callable[[list[str]], tuple[int, str, str]]
 
@@ -138,8 +139,8 @@ def service_logs_here(service_id: str, lines: int = 80, do: Run | None = None) -
     do = do or machine_key.run
     code, out, err = do(["journalctl", "-u", meta["unit"], "-n", str(cap), "--no-pager", "-o", "short-iso"])
     if code != 0:
-        raise RuntimeError((err or out or f"journalctl failed for {meta['unit']}").strip())
-    log_lines = [ln for ln in out.splitlines() if ln.strip()]
+        raise RuntimeError(sanitize_string((err or out or f"journalctl failed for {meta['unit']}").strip()))
+    log_lines = [sanitize_string(ln) for ln in out.splitlines() if ln.strip()]  # before they leave the root service
     return {
         "id": key,
         "unit": meta["unit"],

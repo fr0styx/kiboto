@@ -16,7 +16,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime, timezone
 from typing import Any, Optional
 
-from backend import legacy_names
+from backend import legacy_names, log_secrets
 from backend import settings as _settings
 from backend.settings import test_mode
 
@@ -31,7 +31,7 @@ SENSITIVE_KEY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 URL_SECRET_PATTERN = re.compile(
-    r"(https?://[^/\s]+/[^\s]*?(?:token|secret|key|password)=)[^\s&]+",
+    r"(https?://[^/\s]+/(?:(?!https?://)\S)*?(?:token|secret|key|password)=)[^\s&]+",
     re.IGNORECASE,
 )
 DISCORD_WEBHOOK_PATTERN = re.compile(
@@ -48,7 +48,7 @@ PASSWORD_HASH_PATTERN = re.compile(
 WIFI_PSK_PATTERN = re.compile(r"((?:psk|wpa_passphrase)\s*[:=]\s*['\"]?)[^'\",\s&]+(['\"]?)", re.IGNORECASE)
 ZAT_TOKEN_PATTERN = re.compile(r"zat_[A-Za-z0-9_-]{16,}")
 PRIVATE_KEY_BLOCK = re.compile(
-    r"-----BEGIN[ A-Z0-9_-]+PRIVATE KEY-----[\s\S]*?-----END[ A-Z0-9_-]+PRIVATE KEY-----",
+    r"-----BEGIN[ A-Z0-9_]{1,40}PRIVATE KEY-----(?:(?!-----BEGIN)[\s\S])*?-----END[ A-Z0-9_]{1,40}PRIVATE KEY-----",
     re.MULTILINE,
 )
 APPRISE_URL_PATTERN = re.compile(
@@ -63,11 +63,13 @@ WIREGUARD_KEY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 ENV_VAR_PAIR_PATTERN = re.compile(
-    r"^([A-Za-z0-9_]*?(?:pass(?:word)?|token|secret|auth|bearer|key|jwt|credential|cert|api_key|webhook|psk|claim)[A-Za-z0-9_]*?)=(.*)$",
+    r"^(?=[A-Za-z0-9_]{0,200}?(?:pass|token|secret|auth|bearer|key|jwt|credential|cert|webhook|psk|claim))([A-Za-z0-9_]+)=(.*)$",
     re.IGNORECASE,
 )
+# not a JSON value (log_secrets reads those), nor Samba's "Current token: uid=0, gid=0"
 KEY_VALUE_IN_TEXT_PATTERN = re.compile(
-    r"((?:token|secret|pass(?:word|wd)?|api_key|private_key|psk|[a-z0-9]+_key)\s*[:=]\s*['\"]?)[^'\",\s&]+(['\"]?)",
+    r"((?:token|secret|(?<!by)(?<!com)pass(?:word|wd)?|api[_-]?key|psk|(?<=[a-z0-9])_key)\s*[:=]\s*"
+    r"(?!\{\s*\\*['\"]|uid=)['\"]?)[^'\",\s&]+(['\"]?)",
     re.IGNORECASE,
 )
 
@@ -91,12 +93,14 @@ def sanitize_string(text: str) -> str:
     text = DISCORD_WEBHOOK_PATTERN.sub(r"\1[REDACTED_WEBHOOK]", text)
     text = SLACK_WEBHOOK_PATTERN.sub("https://hooks.slack.com/services/[REDACTED_WEBHOOK]", text)
     text = TELEGRAM_BOT_PATTERN.sub("bot[REDACTED_BOT_TOKEN]", text)
-    text = APPRISE_URL_PATTERN.sub(r"\1[REDACTED]", text)
-    text = CREDENTIAL_URL_PATTERN.sub(r"\1[REDACTED]\2", text)
+    if "://" in text:
+        text = APPRISE_URL_PATTERN.sub(r"\1[REDACTED]", text)
+        text = CREDENTIAL_URL_PATTERN.sub(r"\1[REDACTED]\2", text)
     text = AWS_KEY_PATTERN.sub("[REDACTED_AWS_KEY]", text)
     text = BEARER_PATTERN.sub("Bearer [REDACTED]", text)
     text = ZAT_TOKEN_PATTERN.sub("zat_[REDACTED]", text)
     text = URL_SECRET_PATTERN.sub(r"\1[REDACTED]", text)
+    text = log_secrets.hide(text)
 
     # Handle multiline string with KEY=VALUE lines
     if "\n" in text:
