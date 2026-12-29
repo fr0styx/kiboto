@@ -7,7 +7,8 @@ new version already migrated. Snapshots live in data/backups/pre-update/; the
 newest KEEP are kept.
 
 Going back keeps today's sign-ins (services/signin_carry): that day's passwords, and people and
-passkeys removed since, do not come back with the settings.
+passkeys removed since, do not come back with the settings. It also keeps what is true of today's
+disks (services/records_carry): which folders are encrypted, and where machines' disk files are.
 
 Not included: the AI search index (rag_index.db, rebuildable and large),
 caches, and the backups folder itself.
@@ -373,9 +374,10 @@ def _sign_ins_first(snapshot_dir: str, data_dir: str) -> bool:
 
 def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
     """Copies a snapshot back over data_dir. Run only while Kiboto is stopped. Today's sign-ins stay
-    (signin_carry; SIGN_INS_SAID says why when they could not), but for a snapshot of a moment ago that
-    undoes going back ("revert"): that one is today's data as it was, put back whole."""
-    from backend.services import signin_carry
+    (signin_carry; SIGN_INS_SAID says why when they could not), and so does what is true of today's disks
+    (records_carry), but for a snapshot of a moment ago that undoes going back ("revert"): that one is
+    today's data as it was, put back whole."""
+    from backend.services import records_carry, signin_carry
 
     SIGN_INS_SAID.clear()
     with open(os.path.join(snapshot_dir, MANIFEST), encoding="utf-8") as f:
@@ -389,8 +391,11 @@ def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
         if name in ("", ".", "..", "lxc") or "/" in name:
             raise ValueError(f"the snapshot lists {item!r}, which is not a file of the data folder")
     earlier = manifest.get("kind") != "revert"
-    kept = signin_carry.kept_files(data_dir) if earlier else set()
+    kept = signin_carry.kept_files(data_dir) | records_carry.kept_files(data_dir) if earlier else set()
+    machines = records_carry.machines(snapshot_dir, data_dir) if earlier and records_carry.VMS in files else None
     accounts_in = earlier and signin_carry.USERS_DB in files and _sign_ins_first(snapshot_dir, data_dir)
+    if earlier:
+        records_carry.back_on_the_lists(snapshot_dir, data_dir)
     restored = []
     for item in files:
         if item == signin_carry.USERS_DB and accounts_in:
@@ -407,8 +412,12 @@ def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
         elif dst not in kept:
             tmp = dst + ".restore-tmp"
             shutil.copy2(src, tmp)
+            if item == records_carry.VMS and machines is not None:
+                atomic_write_json(tmp, machines)
             _put_file(tmp, dst)
         restored.append(item)
+    if earlier:
+        records_carry.share_the_encrypted_ones(data_dir, manifest)
     logger.warning("[Snapshot] Restored %s item(s) from %s", len(restored), snapshot_dir)
     return restored
 

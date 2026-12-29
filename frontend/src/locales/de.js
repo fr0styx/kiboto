@@ -23069,6 +23069,7 @@ export default {
   "sysdisk.wait_kiboto": "Kiboto ändert gerade seine eigenen Dateien. Versuchen Sie es in ein paar Minuten noch einmal.",
   "sysdisk.wait_copy": "Dieser Start läuft von einer Kopie des Systems, daher wird nichts entfernt. Starten Sie zuerst neu, um zum aktuellen System zurückzukehren.",
   "sysdisk.wait_promote": "Beim nächsten Start wird eine Kopie zum Hauptsystem. Danach kann das Aufräumen beginnen.",
+  "sysdisk.wait_disk": "Die Systemfestplatte konnte gerade nicht gelesen werden, daher wird nichts entfernt. Versuchen Sie es später noch einmal.",
   "sysdisk.wait_offline": "Die Pakete der Installation werden noch gebraucht. Das Aufräumen kann später beginnen.",
   "sysdisk.drive_nvme": "NVMe-SSD, {size}",
   "sysdisk.drive_ssd": "SSD mit {size}",

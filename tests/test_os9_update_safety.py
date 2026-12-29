@@ -348,7 +348,7 @@ def disk(tmp_path, monkeypatch):
         )
 
     (esp / be.ONCE_ENV).parent.mkdir(parents=True)
-    (esp / be.ONCE_ENV).write_text("# GRUB Environment Block\n")
+    (esp / be.ONCE_ENV).write_bytes(b"# GRUB Environment Block\n".ljust(1024, b"#"))
     return types.SimpleNamespace(
         top=top, data=data, calls=calls, once=once, delete=delete, run=run, grub=tmp_path / "42_kiboto"
     )

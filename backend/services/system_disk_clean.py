@@ -501,12 +501,17 @@ def _image_came(root: str, image_id: str) -> float:
 
 def waits_for(layout: dict[str, Any], prefix: str, run: Run, locked: bool = False) -> str:
     """Why nothing at all is removed now, or "": this start is from a copy of the system or one is to
-    become the main system, an update runs, or the install medium's packages are still in use.
+    become the main system (or the disk can't be read to know that), an update runs, or the install
+    medium's packages are still in use.
     `locked`: the caller holds Kiboto's update lock itself."""
     if layout.get("started_from_copy"):
         return "copy"
-    if boot_environments.chosen_main_on(layout):
-        return "promote"
+    try:
+        if boot_environments.chosen_main_on(layout):
+            return "promote"
+    except (OSError, subprocess.SubprocessError) as e:
+        logger.warning("[System disk] the copies of the system could not be looked at, nothing is removed: %s", e)
+        return "disk"
     if os.path.lexists(boot_environments.OFFLINE_CACHE_DIR):
         return "offline"
     if not locked and package_work.update_running(prefix):

@@ -1621,11 +1621,12 @@ def _begin_back(
         # a version from before this was done has nothing prepared. The page waits for this answer:
         # what takes longer is prepared at that version's own start
         prepare_code(kept_rel, run, limit=60)
+        unit = f"kiboto-revert-{int(time.time())}"
         code, said = run(
             [
                 "systemd-run",
                 "--unit",
-                f"kiboto-revert-{int(time.time())}",
+                unit,
                 "--collect",
                 "--quiet",
                 f"--working-directory={code_dir}",
@@ -1641,11 +1642,24 @@ def _begin_back(
             ],
             timeout=30,
         )
-        if code == 124:  # no answer in time: systemd may have the helper all the same
-            raise StillGettingReady("systemd did not answer in time")
+        if code != 0 and code != 127 and not _surely_no_unit(unit, run):
+            _hand_over(lock)  # it may come for the lock: nothing else begins before it had the time to
+            raise StillGettingReady(f"it is not known whether going back began: {said}")
         if code != 0:
             raise UpdateFailed(f"going back could not be handed over: {said}")
         _hand_over(lock)
+
+
+def _surely_no_unit(unit: str, run: Any) -> bool:
+    """After systemd-run failed: systemd itself says it knows no such unit. systemd-run gives up waiting
+    for its answer before we do (25 s) and ends as with any refusal, and systemd may start the helper all
+    the same. Asked twice: a request it still had before the first question is done by the second."""
+    for pause in (0, 2):
+        time.sleep(pause)
+        code, said = run(["systemctl", "show", "--property=LoadState", "--value", f"{unit}.service"], timeout=10)
+        if code != 0 or said.strip() != "not-found":
+            return False
+    return True
 
 
 def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
@@ -1936,6 +1950,9 @@ def back_latest(data_dir: str, prefix: str = PREFIX, run: Any = None) -> int:
         return 1
     try:
         _begin_back(snap, data_dir, int(config.PORT), prefix, run)
+    except StillGettingReady as e:
+        print(f"{str(e)[:1].upper()}{str(e)[1:]}. `kiboto update-status` says how it ended, if it did.")
+        return 1
     except UpdateFailed as e:
         print(f"Going back could not start: {e}")
         return 1

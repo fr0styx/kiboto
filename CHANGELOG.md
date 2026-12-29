@@ -158,6 +158,10 @@ Kiboto OS: a version that was cut off while it was being unpacked is not offered
 
 Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
 
+A damaged choice for the next start (after a power cut) no longer keeps every older copy of the system on the disk.
+
+Going back a version keeps today's encrypted folders and the places of virtual machines' disks. A machine whose disks were moved since that day starts from them.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

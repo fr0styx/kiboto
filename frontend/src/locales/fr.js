@@ -23069,6 +23069,7 @@ export default {
   "sysdisk.wait_kiboto": "Kiboto modifie ses propres fichiers. Réessayez dans quelques minutes.",
   "sysdisk.wait_copy": "Ce démarrage se fait depuis une copie du système, donc rien n’est supprimé. Redémarrez d’abord pour revenir au système actuel.",
   "sysdisk.wait_promote": "Une copie devient le système principal au prochain démarrage. Le nettoyage pourra commencer ensuite.",
+  "sysdisk.wait_disk": "Le disque système n’a pas pu être lu à l’instant, donc rien n’est supprimé. Réessayez plus tard.",
   "sysdisk.wait_offline": "Les paquets de l’installation sont encore nécessaires. Le nettoyage pourra commencer plus tard.",
   "sysdisk.drive_nvme": "SSD NVMe, {size}",
   "sysdisk.drive_ssd": "Disque SSD, {size}",
