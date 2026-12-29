@@ -204,6 +204,10 @@ Kiboto OS: security hardening from code review in how the root service writes fi
 
 Security hardening from code review: going back to an earlier version goes only to the version that was checked.
 
+Security hardening from code review: "kiboto revert" goes only to the version it names, and asks for a typed yes before one with known security faults.
+
+Security hardening from code review: today's passwords are always carried into a copy of the system that becomes the main one.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 
