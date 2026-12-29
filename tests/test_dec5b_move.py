@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from backend import config, places
+from backend.services import held_tree, move_made
 from backend.services import system_disk_move as mv
 
 REAL_RUN = mv._run  # the box replaces it with a pretend copy
@@ -68,6 +69,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "POOL_PATH", str(storage))
     monkeypatch.setattr(runtime, "managed_host", lambda: True)
     monkeypatch.setattr(mv, "_pools_here", lambda: [os.path.realpath(pool)])
+    monkeypatch.setattr(move_made, "PATH", str(tmp_path / "root" / "move-made.json"))
     from backend.services import apps_place
 
     # the apps' pool (STORAGE-7): apps move only there
@@ -110,9 +112,9 @@ def box(tmp_path, monkeypatch):
         if cmd[0] == "cp":
             _cp(cmd[-2], cmd[-1])
 
-    def make(path):
-        os.mkdir(path)
-        made.append(path)
+    def make(up, name):
+        os.mkdir(name, dir_fd=up.fd)
+        made.append(os.path.join(up.where, name))
         return "subvolume"
 
     monkeypatch.setattr(mv, "_run", run)
@@ -136,6 +138,46 @@ def _cp(src, dst):
 
 def _real(p):
     return os.path.realpath(str(p))
+
+
+def _open(p):
+    """A folder held open, as the move holds the ones it works in."""
+    return held_tree.opened(_real(p))
+
+
+def _same_tree(a, b):
+    with _open(a) as x, _open(b) as y:
+        return mv.same_tree(x, y)
+
+
+def _changed(kind, src, dst):
+    with _open(src) as x, _open(dst) as y, _open(os.path.dirname(dst)) as up:
+        return mv.changed_since_copy(kind, x, y, mv._noted(up, os.path.basename(dst)))
+
+
+def _note(dst, done, changed=None):
+    with _open(os.path.dirname(dst)) as up:
+        mv._note(up, os.path.basename(dst), done, changed)
+
+
+def _noted(dst):
+    with _open(os.path.dirname(dst)) as up:
+        return mv._noted(up, os.path.basename(dst))
+
+
+def _compose(folder, olds, new):
+    with _open(folder) as copy:
+        return mv._rewrite_compose(copy, olds, new)
+
+
+def _stamp(path):
+    with _open(os.path.dirname(path)) as top:
+        return mv._stamp(top, os.path.basename(path))
+
+
+def _bring(src, up):
+    with _open(src) as x, _open(up) as top, _open(os.path.join(up, "isos")) as dst:
+        return mv._bring_images(x, top, "isos", dst)
 
 
 def test_the_plan_names_each_thing_and_the_room_it_needs(box):
@@ -253,7 +295,7 @@ def test_the_source_goes_only_once_its_copy_is_proven(box):
         mv.drop_here("app", "jellyfin", pool, "old")  # no copy on the pool yet
     os.makedirs(f"{pool}/appdata/jellyfin")
     (box.pool / "appdata" / "jellyfin" / "other").write_text("not a copy")
-    assert mv.drop_here("app", "jellyfin", pool, "new") is False  # not an exact copy: it stays
+    assert mv.drop_here("app", "jellyfin", pool, "new").startswith("The copy at ")  # not an exact copy: it stays
     assert (box.pool / "appdata" / "jellyfin" / "other").exists()
     with pytest.raises(mv.MoveRefused):
         mv.copy_here("app", "jellyfin", pool)  # the place is taken
@@ -285,19 +327,19 @@ def test_the_compare_finds_every_difference(tmp_path):
     (a / "f").write_text("1")
     os.symlink("f", a / "l")
     shutil.copytree(a, b, symlinks=True)
-    assert mv.same_tree(str(a), str(b)) == 1
+    assert _same_tree(a, b) == 1
     os.remove(b / "l")
     os.symlink("d", b / "l")
     with pytest.raises(mv.MoveRefused, match="points elsewhere"):
-        mv.same_tree(str(a), str(b))
+        _same_tree(a, b)
     os.remove(b / "l")
     with pytest.raises(mv.MoveRefused, match="missing"):
-        mv.same_tree(str(a), str(b))
+        _same_tree(a, b)
     os.symlink("f", b / "l")
     shutil.rmtree(b / "d")
     (b / "d").write_text("")
     with pytest.raises(mv.MoveRefused, match="kind"):
-        mv.same_tree(str(a), str(b))
+        _same_tree(a, b)
 
 
 def test_it_starts_only_when_asked_and_when_it_fits(box, monkeypatch):
@@ -400,7 +442,7 @@ def test_each_machine_gets_a_place_of_its_own_and_the_copy_takes_no_acl_from_the
     assert box.made == [f"{pool}/vms", f"{pool}/vms/vm-1"]  # the machines' folder and each machine's
     note = json.loads(Path(mv.mark_of(f"{pool}/vms")).read_text())
     assert {k: note[k] for k in ("done", "changed")} == {"done": True, "changed": ["vm-1/disk.qcow2"]}
-    assert note["seen"] == {"vm-1/disk.qcow2": mv._stamp(str(box.vm / "disk.qcow2"))}  # the source as it was
+    assert note["seen"] == {"vm-1/disk.qcow2": _stamp(box.vm / "disk.qcow2")}  # the source as it was
 
 
 def test_the_compare_checks_owners_rights_and_acls(tmp_path, monkeypatch):
@@ -411,12 +453,12 @@ def test_the_compare_checks_owners_rights_and_acls(tmp_path, monkeypatch):
     os.chmod(b / "disk", 0o600)
     os.chmod(a / "disk", 0o660)
     with pytest.raises(mv.MoveRefused, match="rights"):
-        mv.same_tree(str(a), str(b))
+        _same_tree(a, b)
     os.chmod(b / "disk", 0o660)
-    monkeypatch.setattr(mv, "_acl", lambda p, n: b"acl" if str(p).startswith(str(b)) and n == mv.ACLS[0] else None)
+    monkeypatch.setattr(mv, "_acl", lambda p, n: b"acl" if _real(p).startswith(_real(b)) and n == mv.ACLS[0] else None)
     with pytest.raises(mv.MoveRefused, match="rights"):
-        mv.same_tree(str(a), str(b))
-    assert mv.same_tree(str(a), str(a)) == 1
+        _same_tree(a, b)
+    assert _same_tree(a, a) == 1
 
 
 @pytest.mark.skipif(not hasattr(os, "getxattr") or not shutil.which("setfacl"), reason="Linux ACL tools")
@@ -433,9 +475,10 @@ def test_a_real_default_acl_on_the_pool_is_not_carried_into_the_copy(tmp_path):
     copy = pool / "vms"
     copy.mkdir()
     subprocess.run(["cp", "-a", "--", str(src / "vm-1"), str(copy / "vm-1")], check=True)
-    mv.unshare_acls(str(src), str(copy))
+    with _open(src) as x, _open(copy) as y:
+        mv.unshare_acls(x, y)
     assert mv._rights(str(copy / "vm-1" / "disk.qcow2")) == mv._rights(str(src / "vm-1" / "disk.qcow2"))
-    assert mv.same_tree(str(src), str(copy)) == 4
+    assert _same_tree(src, copy) == 4
 
 
 def test_a_running_machine_stops_the_whole_move_before_anything_moves(box, monkeypatch):
@@ -473,11 +516,11 @@ def test_only_the_files_the_move_may_change_are_left_out_of_the_compare(box):
     new = f"{pool}/appdata/jellyfin"
     shutil.copytree(box.app, new)
     (box.pool / "appdata" / "jellyfin" / "config.xml").write_text("someone else's")
-    mv._note(new, True, ["config.xml", "docker-compose.yml"])
-    assert mv._skip("app", new) == frozenset({"docker-compose.yml"})
-    assert mv.drop_here("app", "jellyfin", pool, "new") is False  # config.xml differs: it stays
-    mv._note(new, False)
-    assert mv._skip("app", new) == frozenset()
+    _note(new, True, ["config.xml", "docker-compose.yml"])
+    assert mv._skip("app", _noted(new)) == frozenset({"docker-compose.yml"})
+    assert mv.drop_here("app", "jellyfin", pool, "new").endswith("config.xml differs in the copy.")  # it stays
+    _note(new, False)
+    assert mv._skip("app", _noted(new)) == frozenset()
 
 
 def test_a_cut_off_machines_copy_is_removed_only_when_all_it_holds_came_from_the_source(box):
@@ -485,18 +528,19 @@ def test_a_cut_off_machines_copy_is_removed_only_when_all_it_holds_came_from_the
     dst = f"{pool}/vms"
     os.makedirs(f"{dst}/vm-1")
     (box.pool / "vms" / "vm-1" / "disk.qcow2").write_bytes(b"QFI")  # half copied
-    mv._note(dst, False)
+    _note(dst, False)
     assert mv.drop_here("vms", "vms", pool, "new") is True and not os.path.exists(dst)
     os.makedirs(f"{dst}/vm-9")
-    mv._note(dst, False)
-    assert mv.drop_here("vms", "vms", pool, "new") is False and os.path.isdir(f"{dst}/vm-9")  # not from here
+    _note(dst, False)
+    said = mv.drop_here("vms", "vms", pool, "new")
+    assert said.endswith("holds something the source has not: vm-9") and os.path.isdir(f"{dst}/vm-9")
     with pytest.raises(mv.MoveRefused, match="not on the pool"):
         mv.drop_here("vms", "vms", pool, "old")  # not done: the source stays
     shutil.rmtree(dst)
     os.makedirs(f"{dst}/vm-1")
-    mv._note(dst, False)
+    _note(dst, False)
     mv.copy_here("vms", "vms", pool)  # a copy cut off before is removed first, then made again
-    assert os.path.isfile(f"{dst}/vm-1/disk.qcow2") and mv._noted(dst)["done"] is True
+    assert os.path.isfile(f"{dst}/vm-1/disk.qcow2") and _noted(dst)["done"] is True
 
 
 def test_a_copy_that_fails_removes_what_it_made(box, monkeypatch):
@@ -623,12 +667,12 @@ def test_the_compose_rewrite_takes_either_form_of_the_old_path_and_nothing_longe
         "- /mnt/storage/appdata/denx:/c\n- '/var/lib/kiboto/storage/appdata/den'\n"
     )
     olds = ["/var/lib/kiboto/storage/appdata/den", "/mnt/storage/appdata/den"]
-    assert mv._rewrite_compose(str(tmp_path), olds, "/mnt/storage/tank/appdata/den") == ["docker-compose.yml"]
+    assert _compose(tmp_path, olds, "/mnt/storage/tank/appdata/den") == ["docker-compose.yml"]
     assert (tmp_path / "docker-compose.yml").read_text() == (
         "- /mnt/storage/tank/appdata/den:/a\n- /mnt/storage/tank/appdata/den/x:/b\n"
         "- /mnt/storage/appdata/denx:/c\n- '/mnt/storage/tank/appdata/den'\n"
     )
-    assert mv._rewrite_compose(str(tmp_path), olds, "/elsewhere") == []  # nothing left to change
+    assert _compose(tmp_path, olds, "/elsewhere") == []  # nothing left to change
 
 
 def test_an_app_folder_is_found_by_either_path_docker_holds(box, monkeypatch, tmp_path):
@@ -678,12 +722,12 @@ def test_a_compose_rewrite_that_fails_leaves_no_new_file_behind(tmp_path, monkey
     (tmp_path / "compose.yml").write_text("- /mnt/storage/appdata/den:/a\n")
     os.chmod(tmp_path / "compose.yml", 0o640)
 
-    def refuse(a, b):
+    def refuse(a, b, **_at):
         raise OSError("disk full")
 
     monkeypatch.setattr(mv.os, "replace", refuse)
     with pytest.raises(OSError, match="disk full"):
-        mv._rewrite_compose(str(tmp_path), ["/mnt/storage/appdata/den"], "/mnt/storage/tank/appdata/den")
+        _compose(tmp_path, ["/mnt/storage/appdata/den"], "/mnt/storage/tank/appdata/den")
     assert sorted(os.listdir(tmp_path)) == ["compose.yml"]
     assert (tmp_path / "compose.yml").read_text() == "- /mnt/storage/appdata/den:/a\n"
 
@@ -691,7 +735,7 @@ def test_a_compose_rewrite_that_fails_leaves_no_new_file_behind(tmp_path, monkey
 def test_the_rewritten_compose_file_keeps_its_mode(tmp_path):
     (tmp_path / "compose.yml").write_text("- /mnt/storage/appdata/den:/a\n")
     os.chmod(tmp_path / "compose.yml", 0o640)
-    mv._rewrite_compose(str(tmp_path), ["/mnt/storage/appdata/den"], "/mnt/storage/tank/appdata/den")
+    _compose(tmp_path, ["/mnt/storage/appdata/den"], "/mnt/storage/tank/appdata/den")
     assert oct(os.stat(tmp_path / "compose.yml").st_mode & 0o777) == "0o640"
     assert (tmp_path / "compose.yml").read_text() == "- /mnt/storage/tank/appdata/den:/a\n"
 
@@ -767,7 +811,9 @@ def test_backing_file_names_are_followed_only_inside_the_copy(tmp_path, monkeypa
     monkeypatch.setattr(vm_tools, "header_refs", header_refs)
     ran = []
     monkeypatch.setattr(mv, "_run", lambda cmd, stoppable=True: ran.append(cmd))
-    assert sorted(mv._rebase(copy, src, "/new")) == ["vm-1/good.qcow2", "vm-1/raw-ref.qcow2"]
+    with _open(copy) as folder:
+        renamed = mv._rebase(folder, src, "/new")
+    assert sorted(renamed) == ["vm-1/good.qcow2", "vm-1/raw-ref.qcow2"]
     assert [(c[c.index("-F") + 1], c[-2]) for c in sorted(ran, key=lambda c: c[-1])] == [
         ("qcow2", "/new/vm-1/base.qcow2"),
         ("raw", "/new/vm-1/raw.img"),
@@ -894,20 +940,20 @@ def test_the_recheck_finds_a_file_written_after_the_copy(box):
     pool = _real(box.pool)
     mv.copy_here("vms", "vms", pool)
     dst = f"{pool}/vms"
-    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == ""
+    assert _changed("vms", box.data / "vms", dst) == ""
     base = box.vm / "base.qcow2"
     st = os.stat(base)
     os.utime(base, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))  # written meanwhile, same size
-    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == "vm-1/base.qcow2"
+    assert _changed("vms", box.data / "vms", dst) == "vm-1/base.qcow2"
     with pytest.raises(mv.MoveRefused, match="changed after it was copied"):
         mv.drop_here("vms", "vms", pool, "old")
     assert base.is_file()
     os.utime(base, ns=(st.st_atime_ns, st.st_mtime_ns))
     os.remove(f"{dst}/vm-1/base.qcow2")
     os.symlink("elsewhere", f"{dst}/vm-1/base.qcow2")
-    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == "vm-1/base.qcow2"  # another kind
+    assert _changed("vms", box.data / "vms", dst) == "vm-1/base.qcow2"  # another kind
     os.remove(f"{dst}/vm-1/base.qcow2")
-    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == "vm-1/base.qcow2"  # missing
+    assert _changed("vms", box.data / "vms", dst) == "vm-1/base.qcow2"  # missing
 
 
 def test_a_file_the_move_changed_is_held_to_how_it_was_when_copied(box):
@@ -916,13 +962,13 @@ def test_a_file_the_move_changed_is_held_to_how_it_was_when_copied(box):
     dst, disk = f"{pool}/vms", box.vm / "disk.qcow2"
     with open(f"{dst}/vm-1/disk.qcow2", "ab") as f:  # the backing file's new name, as qemu-img writes it
         f.write(b"/new/place")
-    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == ""
+    assert _changed("vms", box.data / "vms", dst) == ""
     disk.write_bytes(b"QFI\xfbchild+snapshot")  # a snapshot taken at the source meanwhile
-    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == "vm-1/disk.qcow2"
+    assert _changed("vms", box.data / "vms", dst) == "vm-1/disk.qcow2"
     note = json.loads(Path(mv.mark_of(dst)).read_text())
     note.pop("seen")  # a note written before sizes were kept: that file is left out, as before
     Path(mv.mark_of(dst)).write_text(json.dumps(note))
-    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == ""
+    assert _changed("vms", box.data / "vms", dst) == ""
 
 
 def test_links_compare_by_where_they_point(tmp_path):
@@ -931,10 +977,10 @@ def test_links_compare_by_where_they_point(tmp_path):
     b.mkdir()
     os.symlink("one", a / "l")
     os.symlink("two", b / "l")
-    assert mv.changed_since_copy("app", str(a), str(b)) == "l"
+    assert _changed("app", a, b) == "l"
     os.remove(b / "l")
     os.symlink("one", b / "l")
-    assert mv.changed_since_copy("app", str(a), str(b)) == ""
+    assert _changed("app", a, b) == ""
 
 
 def test_a_file_system_with_whole_seconds_counts_as_the_same_time():
@@ -1057,8 +1103,8 @@ def test_images_are_not_brought_while_another_copy_runs(box):
     with mv._COPYING, pytest.raises(mv.MoveRefused, match="under way"):
         mv.drop_here("isos", "storage", pool, "old")
     assert (box.storage / "isos" / "new.iso").is_file()
-    assert mv._bring_images(str(box.storage / "isos"), f"{pool}/vms/isos") == ["new.iso"]
-    assert mv._bring_images(str(box.storage / "isos"), f"{pool}/vms/isos") == []  # nothing left to bring
+    assert _bring(box.storage / "isos", f"{pool}/vms") == ["new.iso"]
+    assert _bring(box.storage / "isos", f"{pool}/vms") == []  # nothing left to bring
 
 
 def test_a_folder_of_images_is_brought_whole(box):
