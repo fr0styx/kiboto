@@ -275,14 +275,13 @@ def test_running_from_a_copy_is_asked_once(monkeypatch):
     assert be.running_from_copy() is False
 
 
-def _six_copies(tmp_path, monkeypatch, noted_at):
+def _six_copies(tmp_path, monkeypatch, chosen):
     top = _disk(tmp_path)
     layout = be.detect_root_layout(mounts_text=MOUNTS, mdstat_text="")
     made = []
-    monkeypatch.setattr(be, "_booted_at", lambda: 5000.0)
     for i in range(6):
-        if i == 5:  # the oldest copy was chosen to start once, at noted_at
-            monkeypatch.setattr(be, "_read_status", lambda d: {"once": {"name": made[0], "at": noted_at}})
+        if i == 5:  # what GRUB has as the choice for the next start
+            monkeypatch.setattr(be, "once_choice", lambda *_a: chosen(made))
         res = be.create_pre_upgrade_snapshot(
             f"2.1.{i}",
             layout=layout,
@@ -295,11 +294,21 @@ def _six_copies(tmp_path, monkeypatch, noted_at):
     return made, sorted(p.name for p in top.iterdir() if p.name.startswith("@kiboto-pre-"))
 
 
-def test_a_start_once_choice_from_before_this_start_keeps_nothing(tmp_path, monkeypatch):
-    made, left = _six_copies(tmp_path, monkeypatch, noted_at=100.0)  # noted before this start: used
+def test_without_a_start_once_choice_the_oldest_copy_goes(tmp_path, monkeypatch):
+    note = {"once": {"name": "@kiboto-pre-2.1.0-20251130-030000", "at": 9e9}, "promote": {"name": "x", "at": 9e9}}
+    monkeypatch.setattr(be, "_read_status", lambda d: dict(note))  # the page's list decides nothing here
+    made, left = _six_copies(tmp_path, monkeypatch, lambda made: "")
     assert made[0] not in left and len(left) == 5
 
 
 def test_a_start_once_choice_not_used_yet_keeps_its_copy(tmp_path, monkeypatch):
-    made, left = _six_copies(tmp_path, monkeypatch, noted_at=9000.0)  # noted since this start
+    made, left = _six_copies(tmp_path, monkeypatch, lambda made: made[0])
     assert made[0] in left and made[1] not in left
+
+
+def test_no_copy_goes_while_the_start_once_choice_can_not_be_read(tmp_path, monkeypatch):
+    def broken(made):
+        raise subprocess.CalledProcessError(1, "grub-editenv")
+
+    made, left = _six_copies(tmp_path, monkeypatch, broken)
+    assert left == sorted(made)

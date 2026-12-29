@@ -370,3 +370,26 @@ def test_the_log_says_dataset_on_zfs_and_subvolume_on_btrfs(monkeypatch, caplog,
     with caplog.at_level("WARNING"):
         assert snapshot_service._convert_quietly("photos", "/pool/tank/photos", pal) == old
     assert f"photos is a {said} now" in caplog.text
+
+
+@pytest.mark.parametrize("already_there", [True, False])
+def test_share_creation_race_or_io_failure_does_not_replace_a_folder(zfs, monkeypatch, already_there, caplog):
+    adapter, fake, pool = zfs
+    target = pool / "docs"
+
+    def unavailable(run, pfd, parent, name):
+        assert name == "docs" and _ino(pfd) == pool.stat().st_ino
+        if already_there:
+            target.mkdir()
+            (target / "note").write_bytes(b"keep this")
+            raise FileExistsError
+        raise OSError("volume unavailable")
+
+    monkeypatch.setattr(held_places, "make", unavailable)
+    if already_there:
+        assert adapter._make_share_dir(str(target)) == "folder"
+        assert (target / "note").read_bytes() == b"keep this"
+    else:
+        assert adapter._make_share_dir(str(target)) == "folder"  # pre-creation is best effort
+        assert not target.exists() and "volume unavailable" in caplog.text
+    assert not fake.calls and not fake.mounted

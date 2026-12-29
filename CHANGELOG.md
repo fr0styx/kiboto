@@ -162,6 +162,16 @@ On a phone, the switches in the notification settings keep their shape, and held
 
 **Installing Kiboto OS on a machine that starts by BIOS:** the boot loader now goes to the disk Kiboto is installed on. Before, it went to the machine's first disk, which could be one of a pool's.
 
+Kiboto OS: when the machine's security chip has locked itself after a few power cuts, an update or going back a version is refused at once with the reason, and Kiboto keeps running. Before, Kiboto stopped, could not copy its data and started again.
+
+Kiboto OS: a power cut while a new version is being unpacked, or while a failed one is being removed, no longer costs an older version you could go back to.
+
+Kiboto OS: a version that was cut off while it was being unpacked is not offered to go back to.
+
+Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
+
+A damaged choice for the next start (after a power cut) no longer keeps every older copy of the system on the disk.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
@@ -211,6 +221,10 @@ Security hardening from code review.
 Kiboto OS: security hardening from code review in how the root service writes files into Kiboto's data folder.
 
 Security hardening from code review: going back to an earlier version goes only to the version that was checked.
+
+Security hardening from code review: "kiboto revert" goes only to the version it names, and asks for a typed yes before one with known security faults.
+
+Security hardening from code review: today's passwords are always carried into a copy of the system that becomes the main one.
 
 Security hardening from code review: a new shared folder on btrfs or ZFS is made in the very folder Kiboto's root service holds open.
 

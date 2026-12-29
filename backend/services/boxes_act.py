@@ -83,6 +83,9 @@ _acts: dict[str, list[float]] = {}  # peer -> its actions in the last minute
 _refusals: dict[str, list[float]] = {}  # peer -> its refusals in the last REFUSALS_TOLD seconds
 
 
+WHY_CHARS = 400  # why it could not be done, as the asking box shows it: whole sentences
+
+
 class Refused(RuntimeError):
     """An action that could not be done here; `key` names why for the console box."""
 
@@ -477,7 +480,7 @@ def _run(job: dict[str, Any], person: dict[str, Any], actor: dict[str, str]) -> 
         logger.warning("[Boxes] %s from another box failed: %s", job["op"], type(e).__name__, exc_info=True)
         state, key, text = "failed", "failed", ""  # what went wrong stays in this box's log
     with _lock:
-        job.update(state=state, why=key, text=text[:200], ended=time.time(), result=result)
+        job.update(state=state, why=key, text=text[:WHY_CHARS], ended=time.time(), result=result)
     rec = peer_link.link(job["peer"]) or {}
     pub = str(rec.get("box_pub") or "")
     details = {

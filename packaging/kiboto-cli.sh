@@ -2,6 +2,7 @@
 # kiboto: Kiboto OS commands for the console, root only (packaging/install.sh puts it in /usr/local/sbin).
 #   kiboto reset-admin [--user NAME] [--clear-2fa]   a locked-out administrator gets a one-time password
 #   kiboto revert                                    back to the version before the last update, with its data
+#   kiboto revert --shown=NAME                       the same for Help and repair, only if that is release NAME
 #   kiboto update-status                             how the last update or revert ended
 set -eu
 DATA=/var/lib/kiboto
@@ -28,6 +29,12 @@ if [ "$cmd" = revert ]; then
   # run by the version before the last update, which ran here before: the version being left may be
   # the broken one (an error in its way back, a damaged venv); itself only where the other cannot
   back=$CODE
+  # Help and repair names the version it showed: the running version's code compares it with the one it
+  # goes back to itself (an earlier version's may not know the name, and would go without a look at it)
+  case "${1:-}" in
+    --shown=?*) exec env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$back/venv/bin/python" -m backend.services.native_update back-shown "$DATA" "${1#--shown=}" ;;
+    ?*) usage ;;
+  esac
   prev=$(cat /opt/kiboto/previous 2>/dev/null || true)
   case "$prev" in
     *..*) ;;
