@@ -102,6 +102,10 @@ VM_MAX_FILE_BYTES = 16 * 1024 * 1024
 
 MAX_RESTORE_BYTES = 256 * 1024 * 1024
 MAX_MEMBER_COUNT = 1000
+# A separate, bounded allowance for the app's own documents. Settings keep
+# their original file limit and all contents share the same byte limit.
+MAX_PAPER_COUNT = 25_000
+_PAPER_TYPES = (".pdf", ".jpg", ".jpeg", ".png", ".webp", ".txt")
 MANIFEST_NAME = "kiboto-backup.json"
 FORMAT_VERSION = 2
 ENCRYPTED_MAGIC = b"KIBOBAK2"
@@ -120,11 +124,48 @@ ICLOUD_DIR, ICLOUD_SESSION = "icloud", "session"
 HEADSCALE_DIR = os.path.basename(headscale_state.HOME)
 
 
+def _paper(rel: str) -> bool:
+    parts = rel.split(os.sep)
+    if len(parts) < 2 or parts[0] not in ("papers_inbox", "papers_filed"):
+        return False
+    return (
+        not any(not part or part.startswith(".") for part in parts[1:])
+        and (parts[0] == "papers_filed" or len(parts) == 2)
+        and parts[-1].lower().endswith(_PAPER_TYPES)
+    )
+
+
+def _extract_document(z: zipfile.ZipFile, member: zipfile.ZipInfo, root: str) -> None:
+    """As with an upload, keep the document private and stay under the data folder."""
+    from backend import held_files
+    from backend.fsutil import single_name
+
+    folder, name = os.path.split(member.filename)
+    fd = held_files.open_folder(root, folder, hand=lambda *_: None, mode_in=lambda _: 0o700)
+    try:
+        held_files.write(fd, single_name(name), z.read(member), 0o600, lambda _: None)
+    finally:
+        os.close(fd)
+
+
+def _too_many(members: list[zipfile.ZipInfo]) -> bool:
+    if len(members) <= min(MAX_MEMBER_COUNT, MAX_PAPER_COUNT):
+        return False
+    if len(members) > MAX_MEMBER_COUNT + MAX_PAPER_COUNT:
+        return True
+    documents = sum(_paper(m.filename) for m in members)
+    return documents > MAX_PAPER_COUNT or len(members) - documents > MAX_MEMBER_COUNT
+
+
 def _wanted(rel_path: str, size: int) -> bool:
     parts = rel_path.split(os.sep)
     name = parts[-1]
     if parts[0] == HEADSCALE_DIR and len(parts) > 1:
         return len(parts) == 2 and name in headscale_state.IN_BACKUP
+    # A category is chosen by a person. It can share a name with an
+    # excluded system folder. Only managed documents belong here.
+    if parts[0] in ("papers_inbox", "papers_filed") and len(parts) > 1:
+        return _paper(rel_path)
     if any(p in HEAVY_BACKUP_DIRS for p in parts[:-1]) or rel_path.startswith(HEAVY_BACKUP_PATHS):
         return False
     if parts[0] == ICLOUD_DIR and len(parts) > 3 and parts[2] == ICLOUD_SESSION:
@@ -313,7 +354,7 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
 # made quietly. These come back by themselves: which paths were opened (tiering) and uploads in progress.
 DROPPABLE = ("tiering_opens.db", "uploads.db")
 TOO_LARGE = (
-    "The settings backup would be larger than a restore takes (256 MB or 1,000 files), so it was not made. "
+    "The settings backup would be larger than a restore takes (256 MB, 1,000 settings or 25,000 papers), so it was not made. "
     "A conversation history or another database in the data folder has grown too large."
 )
 
@@ -324,11 +365,13 @@ class BackupTooLarge(ValueError):
 
 def _over_restore_limits(spool: Any) -> bool:
     """Whether the zip in `spool` is more than restore_from_zip takes: its files' size or count."""
+    # The encrypted reader also bounds the encoded ZIP, including directory entries.
+    spool_size = spool.seek(0, os.SEEK_END)
     spool.seek(0)
     with zipfile.ZipFile(spool, "r") as z:
         members = z.infolist()
     spool.seek(0)
-    return len(members) > MAX_MEMBER_COUNT or sum(m.file_size for m in members) > MAX_RESTORE_BYTES
+    return _too_many(members) or sum(m.file_size for m in members) > MAX_RESTORE_BYTES or spool_size > MAX_RESTORE_BYTES
 
 
 def _settings_zip(passphrase: str, sealed_rclone: bool, schema: dict, version: str, skip: tuple[str, ...]) -> Any:
@@ -340,7 +383,10 @@ def _settings_zip(passphrase: str, sealed_rclone: bool, schema: dict, version: s
     wallpapers: list[tuple[str, str]] = []  # written last, into the room left (see OWN_WALLPAPERS)
     with zipfile.ZipFile(spool, "w", zipfile.ZIP_DEFLATED) as z:
         for root, dirs, names in os.walk(DATA_DIR):
-            dirs[:] = [d for d in dirs if d not in HEAVY_BACKUP_DIRS and not os.path.islink(os.path.join(root, d))]
+            filing = os.path.relpath(root, DATA_DIR).split(os.sep, 1)[0] == "papers_filed"
+            dirs[:] = [
+                d for d in dirs if (filing or d not in HEAVY_BACKUP_DIRS) and not os.path.islink(os.path.join(root, d))
+            ]
             for name in names:
                 file_path = os.path.join(root, name)
                 try:
@@ -375,7 +421,8 @@ def _settings_zip(passphrase: str, sealed_rclone: bool, schema: dict, version: s
                         logger.debug(f"[BACKUP] Snapshot of {rel_path} fell back to a copy: {e}")
                 _add_file(z, file_path, rel_path)
                 files.append(rel_path)
-        room = max(0, MAX_MEMBER_COUNT - len(files) - 1)  # the manifest is one more member
+        settings = sum(not _paper(name) for name in files)
+        room = max(0, MAX_MEMBER_COUNT - settings - 1)  # the manifest is one more member
         for file_path, rel_path in wallpapers[:room]:
             _add_file(z, file_path, rel_path)
             files.append(rel_path)
@@ -656,11 +703,36 @@ def _sides(path: str) -> list[str]:
     return [path + suffix for suffix in ("-wal", "-shm") if path.endswith(".db") and os.path.lexists(path + suffix)]
 
 
+def _move_restore_file(source: str, dest: str, root: str) -> None:
+    """Use held folders for papers on both the forward move and any rollback."""
+    from backend import held_files
+    from backend.fsutil import make_dirs, single_name
+
+    src_rel, dst_rel = (os.path.relpath(path, root) for path in (source, dest))
+    if not (_paper(src_rel) or _paper(dst_rel)):
+        make_dirs(os.path.dirname(dest))
+        os.replace(source, dest)
+        return
+    folder, leaf = os.path.split(src_rel)
+    out, name = os.path.split(dst_rel)
+    src_fd = held_files.open_folder(root, folder)
+    try:
+        info = os.stat(single_name(leaf), dir_fd=src_fd, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise OSError(errno.EINVAL, "Invalid paper file")
+        dest_fd = held_files.open_folder(root, out, hand=lambda *_: None, mode_in=lambda _: 0o700)
+        try:
+            os.replace(single_name(leaf), single_name(name), src_dir_fd=src_fd, dst_dir_fd=dest_fd)
+        finally:
+            os.close(dest_fd)
+    finally:
+        os.close(src_fd)
+
+
 def _move_all(plan: list[tuple[str, str, str]], staged: str) -> list[str]:
     """Each staged file into its place, what it replaces kept aside first (a database with its -wal
     and -shm); on any failure every file goes back where it was, and RestoreNotApplied names it."""
-    from backend.fsutil import make_dirs
-
+    root = os.path.dirname(staged)
     done: list[tuple[str, str, list[tuple[str, str]]]] = []  # (src, dst, [(kept, original)])
     kept_root = os.path.join(staged, _KEPT)
     for rel, src, dst in plan:
@@ -678,26 +750,24 @@ def _move_all(plan: list[tuple[str, str, str]], staged: str) -> list[str]:
                     os.close(fd)
             for original in ([dst] if os.path.lexists(dst) else []) + _sides(dst):
                 aside = os.path.join(kept_root, os.path.relpath(original, os.path.dirname(dst)) + "." + str(len(done)))
-                make_dirs(os.path.dirname(aside))
-                os.replace(original, aside)
+                _move_restore_file(original, aside, root)
                 kept.append((aside, original))
-            make_dirs(os.path.dirname(dst))
-            os.replace(src, dst)
+            _move_restore_file(src, dst, root)
             done.append((src, dst, kept))
         except OSError as e:
             done.append(("", "", kept))  # what was set aside for this file goes back too
-            _put_back(done)
+            _put_back(done, root)
             raise RestoreNotApplied(f"{rel} could not be put in place ({e.strerror or e})") from e
     return [rel for rel, _src, _dst in plan]
 
 
-def _put_back(done: list[tuple[str, str, list[tuple[str, str]]]]) -> None:
+def _put_back(done: list[tuple[str, str, list[tuple[str, str]]]], root: str) -> None:
     for src, dst, kept in reversed(done):
         try:
             if src:
-                os.replace(dst, src)  # back into the staged folder: the next start tries again
+                _move_restore_file(dst, src, root)  # back into the staged folder: the next start tries again
             for aside, original in kept:
-                os.replace(aside, original)
+                _move_restore_file(aside, original, root)
         except OSError:
             logger.error("[BACKUP] %r could not be put back after a failed restore", dst, exc_info=True)
 
@@ -843,8 +913,10 @@ def restore_backup_archive(
 
     with zipfile.ZipFile(archive_file, "r") as z:
         members = z.infolist()
-        if len(members) > MAX_MEMBER_COUNT:
-            raise ValueError(f"Backup archive exceeds maximum allowable file count ({MAX_MEMBER_COUNT})")
+        if _too_many(members):
+            raise ValueError(
+                f"Backup archive exceeds maximum allowable file count ({MAX_MEMBER_COUNT} settings or {MAX_PAPER_COUNT} papers)"
+            )
 
         total_size = 0
         selected = []
@@ -889,7 +961,10 @@ def restore_backup_archive(
             done = False
             try:
                 for member in selected:
-                    _extract_setting(z, member, stage_dir)
+                    if _paper(member.filename):
+                        _extract_document(z, member, stage_dir)
+                    else:
+                        _extract_setting(z, member, stage_dir)
                 atomic_write_json(os.path.join(stage_dir, STAGED_MANIFEST), [m.filename for m in selected])
                 done = True
             finally:
@@ -903,7 +978,10 @@ def restore_backup_archive(
             for suffix in ("-wal", "-shm"):
                 if member.filename.endswith(".db") and os.path.exists(dst + suffix):
                     os.remove(dst + suffix)
-            _extract_setting(z, member, target_dir)
+            if _paper(member.filename):
+                _extract_document(z, member, target_dir)
+            else:
+                _extract_setting(z, member, target_dir)
 
     if any(m.filename == "users.db" for m in selected):
         try:
