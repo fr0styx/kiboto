@@ -601,6 +601,8 @@ async def _stream_office_multipart(
                 raise ApiError(413, "Office file exceeds the 25 MB import limit.", "file_too_large")
             parser.feed(chunk)
         tmp_fh.flush()
+        if parser._state != "done":
+            raise HTTPException(status_code=400, detail="Incomplete multipart upload.")
         if not parser.file_seen or parser.file_bytes == 0:
             raise HTTPException(status_code=400, detail="An Office file upload is required.")
         succeeded = True

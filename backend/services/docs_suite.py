@@ -243,13 +243,21 @@ def office_target_filename(source_name: str, target_name: str | None = None) -> 
             if raw_low.endswith(oext):
                 raw_target = raw_target[: -len(oext)].strip()
                 break
+        if kind == "sheet":
+            for sext in (".csv", ".tsv"):
+                if raw_target.lower().endswith(sext):
+                    raw_target = raw_target[: -len(sext)].strip()
+                    break
         stem = raw_target
     else:
         base = os.path.basename(str(source_name or "").strip())
         stem = base[: -len(ext)].strip() if ext and base.lower().endswith(ext) else base
         if not stem or stem.startswith("."):
             stem = "Imported"
-    return ensure_extension(stem, kind), kind
+    result = ensure_extension(stem, kind)
+    if kind == "sheet" and not result.lower().endswith(".ksheet.json"):
+        raise HTTPException(status_code=400, detail="Imported spreadsheets must use the .ksheet.json format.")
+    return result, kind
 
 
 def list_templates(kind: DocKind | None = None) -> list[TemplateMeta]:

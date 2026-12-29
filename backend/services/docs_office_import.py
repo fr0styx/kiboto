@@ -81,9 +81,10 @@ class OfficeImportResult:
 class _ArchiveBudget:
     """Shared decompressed byte budget across all members read from one ZIP archive."""
 
-    def __init__(self, cap: int = MAX_ARCHIVE_UNCOMPRESSED) -> None:
+    def __init__(self, cap: int = MAX_ARCHIVE_UNCOMPRESSED, *, archive_size: int | None = None) -> None:
         self.cap = cap
         self.used = 0
+        self.archive_size = max(0, int(archive_size)) if archive_size is not None else None
 
     def consume(self, n: int) -> None:
         self.used += n
@@ -109,7 +110,10 @@ class _BoundedMemberStream:
         max_ratio: int = MAX_COMPRESSION_RATIO,
     ) -> None:
         self._raw = raw_stream
-        self._compress_size = max(0, int(compress_size))
+        raw_comp = max(0, int(compress_size))
+        if archive_budget.archive_size is not None:
+            raw_comp = min(raw_comp, archive_budget.archive_size)
+        self._compress_size = raw_comp
         self._budget = archive_budget
         self._member_cap = member_cap
         self._max_ratio = max_ratio
@@ -403,7 +407,14 @@ def _validate_zip_archive(zf: zipfile.ZipFile) -> int:
                 status_code=400,
                 code="office_encrypted",
             )
-        low = info.filename.lower()
+        norm_member = info.filename.replace("\\", "/")
+        if norm_member.startswith("/") or ".." in norm_member.split("/"):
+            raise OfficeImportError(
+                "Office archive contains an unsafe member path.",
+                status_code=400,
+                code="office_unsafe_path",
+            )
+        low = norm_member.lower()
         if not info.is_dir() and low.startswith(_MEDIA_PREFIXES):
             media_count += 1
     return media_count
@@ -927,19 +938,25 @@ def _materialize_sparse_sheet(
     *,
     remaining_cells: int,
     warnings: list[str],
-) -> tuple[dict[str, Any], int]:
+) -> tuple[dict[str, Any] | None, int]:
+    if remaining_cells < 1:
+        warnings.append(f'Sheet "{name}" was skipped (cell limit reached).')
+        return None, 0
     if not sparse:
-        empty_rows = [["" for _ in range(svc.DEFAULT_SHEET_COLS)] for _ in range(svc.DEFAULT_SHEET_ROWS)]
-        return {"name": name, "rows": empty_rows, "freeze_header": False, "formats": {}}, len(empty_rows) * len(
-            empty_rows[0]
-        )
+        empty_cols = min(svc.DEFAULT_SHEET_COLS, remaining_cells)
+        empty_row_count = min(svc.DEFAULT_SHEET_ROWS, max(1, remaining_cells // empty_cols))
+        empty_rows = [["" for _ in range(empty_cols)] for _ in range(empty_row_count)]
+        return {"name": name, "rows": empty_rows, "freeze_header": False, "formats": {}}, empty_row_count * empty_cols
 
     max_row = min(max(sparse.keys()), svc.MAX_SHEET_ROWS - 1)
     max_col = min(max((max(cols.keys()) for cols in sparse.values() if cols), default=0), svc.MAX_SHEET_COLS - 1)
     row_count = max_row + 1
     col_count = max_col + 1
+    if remaining_cells < col_count:
+        warnings.append(f'Sheet "{name}" was skipped (cell limit reached).')
+        return None, 0
     if row_count * col_count > remaining_cells:
-        allowed_rows = max(1, remaining_cells // col_count)
+        allowed_rows = remaining_cells // col_count
         if allowed_rows < row_count:
             row_count = allowed_rows
             warnings.append(f'Sheet "{name}" was truncated to stay within the {svc.MAX_TOTAL_SHEET_CELLS} cell limit.')
@@ -1096,6 +1113,8 @@ def _convert_xlsx(zf: zipfile.ZipFile, budget: _ArchiveBudget, media_files: int)
             remaining_cells=remaining,
             warnings=warnings,
         )
+        if sheet_tab is None:
+            break
         sheets_out.append(sheet_tab)
         total_cells_used += cells_used
 
@@ -1660,8 +1679,8 @@ def _convert_ods(zf: zipfile.ZipFile, budget: _ArchiveBudget, media_files: int) 
                 elem.clear()
             elif tag == "spreadsheet":
                 in_spreadsheet = False
-            elif in_spreadsheet and tag == "table-row" and cur_table_el is not None:
-                if skip_current_sheet:
+            elif in_spreadsheet and tag == "table-row":
+                if skip_current_sheet or cur_table_el is None:
                     _detach(cur_table_el, elem)
                     continue
                 rep_rows_raw = _attr(elem, "number-rows-repeated", "1")
@@ -1694,11 +1713,12 @@ def _convert_ods(zf: zipfile.ZipFile, budget: _ArchiveBudget, media_files: int) 
                         cur_sheet_name,
                         cur_sparse,
                         cur_formats,
-                        remaining_cells=max(1, remaining),
+                        remaining_cells=remaining,
                         warnings=warnings,
                     )
-                    sheets_out.append(sheet_tab)
-                    total_cells_used += cells_used
+                    if sheet_tab is not None:
+                        sheets_out.append(sheet_tab)
+                        total_cells_used += cells_used
                 cur_table_el = None
                 elem.clear()
 
@@ -1861,6 +1881,20 @@ def convert_office_stream(fileobj: IO[bytes], source_name: str) -> OfficeImportR
     if not ext:
         raise OfficeImportError("Unsupported Office file type.", status_code=415, code="unsupported_office_type")
 
+    archive_size: int | None = None
+    try:
+        fileobj.seek(0, os.SEEK_END)
+        archive_size = fileobj.tell()
+        fileobj.seek(0)
+    except (OSError, ValueError):
+        ignored("docs_office_import.stream.size")
+    if archive_size is not None and archive_size > MAX_OFFICE_INPUT_BYTES:
+        raise OfficeImportError(
+            "Office file exceeds the 25 MB import limit.",
+            status_code=413,
+            code="file_too_large",
+        )
+
     try:
         zf = zipfile.ZipFile(fileobj, "r")
     except (zipfile.BadZipFile, OSError, ValueError) as exc:
@@ -1872,7 +1906,7 @@ def convert_office_stream(fileobj: IO[bytes], source_name: str) -> OfficeImportR
 
     with zf:
         media_files = _validate_zip_archive(zf)
-        budget = _ArchiveBudget(MAX_ARCHIVE_UNCOMPRESSED)
+        budget = _ArchiveBudget(MAX_ARCHIVE_UNCOMPRESSED, archive_size=archive_size)
         if ext == ".docx":
             return _convert_docx(zf, budget, media_files)
         if ext == ".xlsx":

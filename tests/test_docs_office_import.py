@@ -778,3 +778,82 @@ def test_multipart_parser_tiny_chunks_and_custom_names(sandbox: Path):
         assert any("trimmed" in w for w in warnings)
     finally:
         svc.MAX_DOC_BYTES = orig_max
+
+
+def test_sheet_office_target_enforces_ksheet_json(sandbox: Path):
+    assert svc.office_target_filename("Budget.xlsx", "Budget.csv") == ("Budget.ksheet.json", "sheet")
+    assert svc.office_target_filename("Budget.xlsx", "Budget.tsv") == ("Budget.ksheet.json", "sheet")
+    assert svc.office_target_filename("Budget.ods", "Ledger.ksheet.json") == ("Ledger.ksheet.json", "sheet")
+
+    client = _make_client(_person())
+    src = sandbox / "Finances.xlsx"
+    src.write_bytes(_make_sample_xlsx())
+    r = client.post("/api/docs/import-path", json={"source_path": str(src), "target_name": "Export.csv"})
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "Export.ksheet.json"
+    assert (sandbox / "Export.ksheet.json").is_file()
+    assert not (sandbox / "Export.csv").exists()
+
+
+def test_spoofed_compress_size_and_unsafe_zip_paths_rejected():
+    # Spoofed compress_size larger than actual archive_size cannot bypass 100x ratio guard
+    budget = imp._ArchiveBudget(cap=10_000_000, archive_size=400)
+    with pytest.raises(imp.OfficeImportError) as exc:
+        imp._BoundedMemberStream(
+            io.BytesIO(b"A" * 100_000),
+            compress_size=99_999_999,
+            declared_size=100_000,
+            archive_budget=budget,
+        )
+    assert exc.value.code == "office_zip_bomb"
+    assert exc.value.status_code == 413
+
+    # Unsafe member paths: leading '/' and '..' segments
+    for bad_path in ("/etc/passwd", "../escape.xml", "word/../../evil.xml"):
+        raw = _zip_bytes({bad_path: "x"})
+        with pytest.raises(imp.OfficeImportError) as exc2:
+            imp.convert_office_stream(io.BytesIO(raw), "bad.docx")
+        assert exc2.value.code == "office_unsafe_path"
+        assert exc2.value.status_code == 400
+
+
+def test_multi_sheet_cell_budget_truncates_or_skips_cleanly(monkeypatch: pytest.MonkeyPatch):
+    # First sheet has 5x3 = 15 cells, second sheet is empty; with cap=17 only 2 cells remain (<72)
+    monkeypatch.setattr(svc, "MAX_TOTAL_SHEET_CELLS", 17)
+    res = imp.convert_office_stream(io.BytesIO(_make_sample_xlsx()), "budget.xlsx")
+    data = json.loads(res.content)
+    total = sum(len(s["rows"]) * len(s["rows"][0]) for s in data["sheets"])
+    assert total <= 17
+
+    # When remaining_cells < col_count for a non-empty sheet, skip cleanly with warning instead of 413
+    warnings: list[str] = []
+    tab, used = imp._materialize_sparse_sheet(
+        "Wide",
+        {0: {0: "a", 1: "b", 2: "c", 3: "d"}},
+        {},
+        remaining_cells=2,
+        warnings=warnings,
+    )
+    assert tab is None
+    assert used == 0
+    assert any("skipped" in w for w in warnings)
+
+
+def test_truncated_multipart_upload_returns_400(sandbox: Path):
+    client = _make_client(_person())
+    boundary = "----TruncatedBoundary"
+    incomplete_body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="folder"\r\n\r\n{sandbox}\r\n'
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="a.docx"\r\n'
+        f"Content-Type: application/octet-stream\r\n\r\n"
+        f"PK\x03\x04partial"
+    ).encode()
+    r = client.post(
+        "/api/docs/import",
+        content=incomplete_body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    assert r.status_code == 400
+    assert "Incomplete multipart upload" in r.text

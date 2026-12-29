@@ -3467,6 +3467,11 @@ function renderSidebar() {
                 type="button"
                 class="docapp-btn docapp-import-btn"
                 data-docapp-act="import-office"
+                title="${
+                  _officeUploading
+                    ? t('docapp.import_office_importing', 'Importing...')
+                    : t('docapp.import_office_btn', 'Import Office file')
+                }"
                 ${_officeUploading ? raw('disabled') : raw('')}
               >
                 ${svgIcon('upload', 'docapp-svg-sm')}
@@ -3638,6 +3643,11 @@ function renderOfficeImportCard() {
                 type="button"
                 class="docapp-btn is-danger"
                 data-docapp-act="office-import-overwrite"
+                title="${
+                  imp.busy
+                    ? t('docapp.import_office_importing', 'Importing...')
+                    : t('docapp.import_office_overwrite', 'Overwrite & Open')
+                }"
                 ${imp.busy ? raw('disabled') : raw('')}
               >
                 ${t('docapp.import_office_overwrite', 'Overwrite & Open')}
@@ -3653,6 +3663,11 @@ function renderOfficeImportCard() {
                 type="button"
                 class="docapp-btn is-primary"
                 data-docapp-act="office-import-wake"
+                title="${
+                  imp.busy
+                    ? t('docapp.import_office_importing', 'Importing...')
+                    : t('docapp.import_office_wake', 'Wake & Import')
+                }"
                 ${imp.busy ? raw('disabled') : raw('')}
               >
                 ${t('docapp.import_office_wake', 'Wake & Import')}
@@ -3666,6 +3681,13 @@ function renderOfficeImportCard() {
           type="button"
           class="docapp-btn is-primary"
           data-docapp-act="office-import-confirm"
+          title="${
+            !allowImport
+              ? t('docapp.import_office_readonly', 'You have read-only access and cannot import new files.')
+              : imp.busy
+                ? t('docapp.import_office_importing', 'Importing...')
+                : t('docapp.import_office_cta', 'Import & Open')
+          }"
           ${imp.busy || !allowImport ? raw('disabled') : raw('')}
         >
           ${
@@ -4069,6 +4091,12 @@ function renderHome() {
               type="button"
               class="docapp-btn docapp-home-import-btn"
               data-docapp-act="import-office"
+              aria-label="${t('docapp.import_office_btn', 'Import Office file')}"
+              title="${
+                _officeUploading
+                  ? t('docapp.import_office_importing', 'Importing...')
+                  : t('docapp.import_office_btn', 'Import Office file')
+              }"
               ${_officeUploading ? raw('disabled') : raw('')}
             >
               ${svgIcon('upload', 'docapp-svg-sm')}
