@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1835 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1838 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1213,6 +1213,14 @@ request and response schemas.
 | `POST` | `/api/v1/offsite/repos/{repo_id}/snapshots/{snapshot_id}/restore` | any of `backup:manage`, `system:config` | Starts the restore as a job (REL-16); never over the live files |
 | `DELETE` | `/api/v1/offsite/restore-state` | `*` | Closes a whole-box restore; apps no longer wait for it |
 | `GET` | `/api/v1/offsite/restore-state` | any of `backup:read`, `backup:manage`, `system:config` | Where a whole-box restore stands: none, files_pending, apps_pending, apps_running or done |
+
+### Other
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/system/disk` | `system:config` | How full the system disk is, what a clean-up would remove now and how much that frees, and what the last one did |
+| `PUT` | `/api/v1/system/disk/by-itself` | `system:config` | Turns the clean-up that runs by itself on or off |
+| `POST` | `/api/v1/system/disk/clean` | `system:config` | Removes update packages that are installed already, old system logs and old versions |
 
 ### Papers
 

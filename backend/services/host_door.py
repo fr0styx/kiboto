@@ -13,6 +13,7 @@ callers do the work themselves where it does not."""
 
 from __future__ import annotations
 
+import contextlib
 import grp
 import json
 import os
@@ -22,6 +23,7 @@ import select
 import socket
 import stat
 import struct
+import syslog
 import threading
 import time
 from collections.abc import Callable
@@ -1629,6 +1631,17 @@ def _boot_promote_copy(name: str, user_id: str, password: str) -> dict[str, Any]
     return boot_environments.promote_copy(name, data_dir=DATA_DIR, older_ok=older_ok)
 
 
+def _system_disk(step: str) -> Callable[..., Any]:
+    """The system disk's clean-up (system_disk_clean): look at what would go, or remove it."""
+
+    def run() -> dict[str, Any]:
+        from backend.services import system_disk_clean
+
+        return system_disk_clean.look() if step == "look" else system_disk_clean.clean()
+
+    return run
+
+
 def _boot_bring_back(name: str) -> dict[str, Any]:
     """The private folders a copy still holds go back into the running system (no rollback)."""
     from backend.services import boot_environments
@@ -2357,6 +2370,9 @@ OPERATIONS: dict[str, Operation] = {
     "boot.promote_preview": Operation(_boot_promote_preview, {"name": TEXT}, max_len=96),
     "boot.delete_copy": Operation(_boot_delete_copy, {"name": TEXT}, max_len=96),
     "boot.bring_back": Operation(_boot_bring_back, {"name": TEXT}, max_len=96),
+    # the system disk's clean-up takes no argument: what goes is a fixed list, worked out here
+    "system_disk.look": Operation(_system_disk("look"), {}, at_once=2),
+    "system_disk.clean": Operation(_system_disk("clean"), {}, at_once=1),
     # light machines (LXC containers, administrators only in the web process): made from the signed
     # image list, unprivileged, in units of their own
     "lxc.create": Operation(_lxc("create_here"), {"spec": MAP, "pool": TEXT, "serial": TEXT}, max_len=1024, at_once=2),
@@ -2506,7 +2522,10 @@ def _audit(uid: int, op: str, outcome: str, why: str) -> None:
         with os.fdopen(_audit_file(AUDIT), "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError as e:
+        # a full disk must not stop what makes room on it: the line goes to the system's journal
         logger.warning("[Door] the audit line was not written: %s", e)
+        with contextlib.suppress(OSError):
+            syslog.syslog(syslog.LOG_AUTHPRIV | syslog.LOG_WARNING, f"kiboto-door audit {line}")
 
 
 def _audit_file(path: str) -> int:

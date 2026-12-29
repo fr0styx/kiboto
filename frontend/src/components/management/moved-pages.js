@@ -30,6 +30,10 @@ export const PAGE_LOADERS = {
     renderMachineCard();
     import('./boot-copies.js').then((m) => m.renderBootCopies()).catch(() => {});
   },
+  'mgmt-pane-sys-disk': () => {
+    renderMachineCard();
+    import('./system-disk.js').then((m) => m.renderSystemDisk()).catch(() => {});
+  },
   // the four cheap verdict lines are read only when Diagnostics itself opens (setcv-d)
   'mgmt-pane-sys-diag': () =>
     renderMachineCard()

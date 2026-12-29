@@ -288,7 +288,7 @@ def test_a_switch_cut_off_after_the_version_changed_stays_when_it_holds(box, mon
     monkeypatch.setattr(nu, "healthy", lambda port, **k: (True, "ok for 20 s"))
     monkeypatch.setattr(nu, "door_runs", lambda rel: (True, ""))
     monkeypatch.setattr(nu, "prune", lambda prefix: None)
-    monkeypatch.setattr(nu, "forget_images", lambda: [])
+    monkeypatch.setattr(nu, "forget_images", lambda **_kw: [])
     assert nu.finish(box.prefix, box.run) == "updated"
     assert box.results == [("updated", "ok for 20 s")] and nu._marked(box.prefix) is None
 

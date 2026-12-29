@@ -184,6 +184,9 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/boot" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-boot" data-route="machine" data-machine-only data-not-here hidden>
               <span class="mgmt-sidebar-text" data-i18n="setb.page_boot">Start from before an update</span>
             </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/disk" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-disk" data-route="machine" data-machine-only data-not-here hidden>
+              <span class="mgmt-sidebar-text" data-i18n="machine.system_disk">System disk</span>
+            </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/tasks" data-own-head data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-services" data-route="machine">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_tasks">Scheduled tasks</span>
             </button>
@@ -3411,6 +3414,15 @@
               </div>
               <div class="mgmt-detail-body">
                 <div id="machine-boot-mount" hidden></div>
+              </div>
+            </div>
+            <div id="mgmt-pane-sys-disk" class="mgmt-tab-pane">
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-disk"/></svg> <span data-i18n="machine.system_disk">System disk</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.disk_desc">Where Kiboto and Debian live. Shared folders are on your pools, not here.</div>
+              </div>
+              <div class="mgmt-detail-body">
+                <div id="system-disk-mount" hidden></div>
               </div>
             </div>
             <div id="mgmt-pane-sys-services" class="mgmt-tab-pane" style="display: none;">

@@ -670,10 +670,8 @@ def _image_repo(ref: str) -> str:
     return f"{head}/{tail.split(':', 1)[0]}" if head else tail.split(":", 1)[0]
 
 
-def forget_images() -> list[str]:
-    """After an update held: Kiboto's images left in Docker go (about 1.9 GB each). A machine Kiboto
-    runs uses the files copied out of them, and going back uses the versions kept on disk, never an
-    image. One a container still uses is left (Docker refuses). Returns the image ids removed."""
+def own_images() -> list[dict[str, Any]]:
+    """Kiboto's own images in Docker: {id, size in bytes}. [] when Docker does not answer."""
     from backend.services.image_signature import IMAGE_REPOS
 
     try:
@@ -681,12 +679,24 @@ def forget_images() -> list[str]:
     except docker_client.DockerError as e:
         logger.warning("[Update] Kiboto's old images could not be listed: %s", e)
         return []
-    gone = []
+    own = []
     for img in images if status == 200 and isinstance(images, list) else []:
         refs = [*(img.get("RepoTags") or []), *(img.get("RepoDigests") or [])]
-        if not any(_image_repo(str(r)) in IMAGE_REPOS for r in refs):
+        if any(_image_repo(str(r)) in IMAGE_REPOS for r in refs):
+            own.append({"id": str(img.get("Id") or ""), "size": int(img.get("Size") or 0)})
+    return own
+
+
+def forget_images(only: set[str] | None = None) -> list[str]:
+    """After an update held: Kiboto's images left in Docker go (about 1.9 GB each). A machine Kiboto
+    runs uses the files copied out of them, and going back uses the versions kept on disk, never an
+    image. One a container still uses is left (Docker refuses). `only`: these ids and no others (the
+    system disk's clean-up). Returns the image ids removed."""
+    gone = []
+    for img in own_images():
+        image_id = img["id"]
+        if only is not None and image_id not in only:
             continue
-        image_id = str(img.get("Id") or "")
         try:
             st, said = docker_client.request("DELETE", f"/images/{image_id}?noprune=false")
         except docker_client.DockerError as e:
@@ -993,11 +1003,10 @@ def _set_previous(prefix: str, rel: str) -> None:
         os.remove(path)
 
 
-def prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> None:
-    """Removes versions older than the newest `keep`, never the current or the previous one. A
-    folder never switched to (UNFINISHED: its helper was killed before the switch) is not one of
-    them: it goes, and takes no place of a real earlier version. Called by the helper, which holds
-    the update lock, so no version is being made ready meanwhile."""
+def releases_to_prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> list[str]:
+    """The version folders prune() removes: older than the newest `keep`, never the current or the
+    previous one. A folder never switched to (UNFINISHED: its helper was killed before the switch) is
+    not one of them: it goes, and takes no place of a real earlier version."""
     root = os.path.join(prefix, "releases")
     current = os.path.realpath(os.path.join(prefix, "current"))
     previous = _previous(prefix)
@@ -1005,22 +1014,24 @@ def prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> None:
     try:
         rels = sorted((os.path.join(root, n) for n in os.listdir(root)), key=os.path.getmtime, reverse=True)
     except OSError:
-        return
-    finished = []
-    for rel in rels:
-        if os.path.exists(os.path.join(rel, UNFINISHED)) and os.path.realpath(rel) not in kept:
-            shutil.rmtree(rel, ignore_errors=True)
-        else:
-            finished.append(rel)
-    for old in finished[keep:]:
-        if os.path.realpath(old) not in kept:
-            shutil.rmtree(old, ignore_errors=True)
+        return []
+    half = [r for r in rels if os.path.exists(os.path.join(r, UNFINISHED)) and os.path.realpath(r) not in kept]
+    finished = [r for r in rels if r not in half]
+    return [*half, *(r for r in finished[keep:] if os.path.realpath(r) not in kept)]
+
+
+def prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> None:
+    """Removes releases_to_prune(), then the Python environments no version uses any more. Called by
+    the helper, which holds the update lock, so no version is being made ready meanwhile."""
+    for rel in releases_to_prune(prefix, keep):
+        shutil.rmtree(rel, ignore_errors=True)
     prune_venvs(prefix)
 
 
-def prune_venvs(prefix: str = PREFIX) -> list[str]:
-    """Removes the Python environments no kept version uses (about 460 MB each). One that is not
-    finished (no .ready in it) is left: it may be being made for a version right now."""
+def venvs_to_prune(prefix: str = PREFIX, without: list[str] | None = None) -> list[str]:
+    """The Python environments no kept version uses (about 460 MB each), `without` being versions about
+    to go. One that is not finished (no .ready in it) is left: it may be being made for a version right
+    now."""
     root, venvs = os.path.join(prefix, "releases"), os.path.join(prefix, "venvs")
     try:
         names = os.listdir(venvs)
@@ -1029,15 +1040,21 @@ def prune_venvs(prefix: str = PREFIX) -> list[str]:
     used = set()
     for rel in os.listdir(root) if os.path.isdir(root) else []:
         link = os.path.join(root, rel, "venv")
-        if os.path.islink(link):
+        if os.path.islink(link) and os.path.join(root, rel) not in (without or []):
             used.add(os.path.realpath(link))
+    return [
+        venv
+        for venv in (os.path.join(venvs, name) for name in names)
+        if os.path.realpath(venv) not in used and os.path.exists(os.path.join(venv, ".ready"))
+    ]
+
+
+def prune_venvs(prefix: str = PREFIX) -> list[str]:
+    """Removes venvs_to_prune(); returns their names."""
     gone = []
-    for name in names:
-        venv = os.path.join(venvs, name)
-        if os.path.realpath(venv) in used or not os.path.exists(os.path.join(venv, ".ready")):
-            continue
+    for venv in venvs_to_prune(prefix):
         shutil.rmtree(venv, ignore_errors=True)
-        gone.append(name)
+        gone.append(os.path.basename(venv))
     if gone:
         logger.info("[Update] Removed %d Python environment(s) no kept version uses", len(gone))
     return gone

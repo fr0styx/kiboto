@@ -817,6 +817,28 @@ def _maybe_watch_data_space(now: float) -> None:
         logger.debug("[Scheduler] data disk space check failed", exc_info=True)
 
 
+SYSTEM_DISK = {"at": 0.0}
+
+
+def _maybe_clean_system_disk(now: float) -> None:
+    """Kiboto OS: every ten minutes, whether its system disk is so full that the clean-up runs by
+    itself (system_disk_care.tick), in a thread of its own (a deleted copy frees its room slowly)."""
+    if now - SYSTEM_DISK["at"] < DATA_SPACE_EVERY_SECS or not _managed_host():
+        return
+    SYSTEM_DISK["at"] = now
+    on_its_own("system disk", _clean_system_disk)
+
+
+def _clean_system_disk() -> None:
+    from backend.door import DoorError
+    from backend.services import system_disk_care
+
+    try:
+        system_disk_care.tick()
+    except (OSError, ValueError, RuntimeError, DoorError):  # tried again in ten minutes
+        logger.warning("[System disk] the clean-up by itself did not run", exc_info=True)
+
+
 def _maybe_run_weakness_feed(now: float) -> None:
     try:
         from backend.services import weakness_feed
@@ -843,6 +865,7 @@ def _run_watchers(now: float) -> None:
     _maybe_run_weakness_feed(now)
     _maybe_scan_apps(now)
     _maybe_watch_data_space(now)
+    _maybe_clean_system_disk(now)
     _watch_apps()
     _maybe_sweep_bins(now)
     _maybe_warn_quotas(now)

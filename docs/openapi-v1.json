@@ -4842,6 +4842,20 @@
     "title": "ButtonConfigRequest",
     "type": "object"
    },
+   "ByItself": {
+    "properties": {
+     "on": {
+      "description": "Clean up by itself once the disk is 85 % full",
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "ByItself",
+    "type": "object"
+   },
    "CalendarFeedModel": {
     "properties": {
      "color": {
@@ -162873,6 +162887,109 @@
     "tags": [
      "System Diagnostics"
     ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk": {
+   "get": {
+    "description": "How full the system disk is, what a clean-up would remove now and how much that frees, and what\nthe last one did.",
+    "operationId": "get_system_disk_api_v1_system_disk_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get System Disk Api V1 System Disk Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get System Disk",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk/by-itself": {
+   "put": {
+    "description": "Turns the clean-up that runs by itself on or off.",
+    "operationId": "set_system_disk_by_itself_api_v1_system_disk_by_itself_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ByItself"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set System Disk By Itself Api V1 System Disk By Itself Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set System Disk By Itself",
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/disk/clean": {
+   "post": {
+    "description": "Removes update packages that are installed already, old system logs and old versions. Files, apps,\nsettings and the versions to go back to are never part of it. Confirmed first. `waits` says why\nnothing was removed: an update runs, or the machine was started from a copy of the system.",
+    "operationId": "clean_system_disk_api_v1_system_disk_clean_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Clean System Disk Api V1 System Disk Clean Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Clean System Disk",
     "x-required-scopes": [
      "system:config"
     ]

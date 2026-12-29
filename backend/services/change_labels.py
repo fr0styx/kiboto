@@ -371,6 +371,8 @@ SUBJECTS: dict[str, tuple[str, str]] = {
     "/api/remotes": ("s_remote_dest", "Changed a backup destination"),
     "/api/backup": ("s_backup", "Changed backups"),
     "/api/system/machine/boot-environments": ("s_boot_copies", "Changed the copies from before updates"),
+    "/api/system/disk/clean": ("s_disk_clean", "Cleaned up the system disk"),
+    "/api/system/disk": ("s_disk", "Changed the system disk's clean-up"),
     "/api/system/machine": ("s_machine", "Changed the machine's system settings"),
     "/api/system/host-set": ("s_os_updates", "Changed system updates"),
     "/api/system/updates": ("s_updates", "Changed Kiboto updates"),

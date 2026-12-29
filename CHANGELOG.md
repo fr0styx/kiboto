@@ -40,6 +40,8 @@ The processor's heat alert comes once it has been at its limit for a minute, and
 
 Kiboto OS: R on the machine's own screen opens Help and repair while Kiboto does not answer.
 
+Kiboto OS: a new copy to start from no longer holds the downloaded update packages, so clearing them out frees their room at once.
+
 #### Fixed
 
 A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
@@ -159,6 +161,10 @@ Notifications: the same alert about the same app, drive, pool or job is one card
 The notification panel closes with ×, with Esc, or with a click beside it.
 
 Kiboto OS: Help and repair on the machine's own screen. When Kiboto's page does not open on your phone or computer, press H there (or Alt+F6): it looks for the reason in Kiboto itself, the system disk, the network and the firewall, says it in plain words, and can start Kiboto again or restart the machine. It works while Kiboto does not run, opens only from a key at the machine, and restarts nothing while an update is being installed.
+
+Kiboto OS: Settings, System, System disk shows how full the disk Kiboto and Debian are on is, and cleans up installed update packages, old system logs and old versions. The page says what really comes free. Files, apps, settings and the versions to go back to are never part of it.
+
+Kiboto OS: once the system disk is 85 % full, that clean-up runs by itself and leaves a note saying what went. It also works on a disk with no room left.
 
 #### Security
 

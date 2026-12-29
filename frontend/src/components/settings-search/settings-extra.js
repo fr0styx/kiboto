@@ -75,6 +75,7 @@ export const DRAWN = [
   ['hw-gpu-mount', 'nvd.use', "Use NVIDIA's own driver (closed-source)", '', ''],
   ['machine-services-mount', 'hsvc.btn_label', 'System services', '', ''],
   ['machine-boot-mount', 'hbe.btn_label', 'Copies before updates', '', ''],
+  ['system-disk-mount', 'sysdisk.clean_disk', 'Clean up the system disk', '', ''],
   [
     'apps-list-mount',
     'setb.open_settings',
