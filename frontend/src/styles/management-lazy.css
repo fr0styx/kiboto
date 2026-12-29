@@ -550,7 +550,9 @@ body.phone-shell .offsite-usb-row { min-height: 44px; }
 #notif-master-sentence { margin: 0; }
 #notif-master-sentence.is-warn { color: var(--kb-text-warn); font-weight: 600; }
 /* Notifications in the report's order (SET-23): channel rows, More and Fine-tune folded */
-.nt-send .nt-inline--wide { gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.nt-send { flex-wrap: wrap; gap: 8px 12px; }
+.nt-send > :first-child { flex: 1 1 18rem; min-width: 0; }
+.nt-send .nt-inline--wide { flex: 0 1 auto; gap: 10px; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; }
 .nt-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .nt-rows .nt-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px; padding: 10px 14px; }
 .nt-rows .nt-row .nt-card-actions { margin-top: 0; }

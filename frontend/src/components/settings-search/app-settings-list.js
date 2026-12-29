@@ -79,7 +79,7 @@ export const APPS = {
     route: '',
     name: ['notifc.title', 'Notifications'],
     house: ADMIN,
-    gets: ['/api/notifications/config'],
+    gets: ['/api/notifications/config', '/api/notifications/alerts'],
   },
   kib: {
     route: '',
@@ -97,10 +97,10 @@ export const APPS = {
 };
 
 /**
- * The settings: [app, part (me | house), name key, English, the control's selector in the app, where its
+ * The settings: [app, part (me | house, or alerts: Notifications' own part for administrators), name key, English, the control's selector in the app, where its
  * value is (`p:` the person's preferences, `g<n>:` the n-th of the app's reads; `|x` the value when
  * none is saved), how it is shown (b0/b1 a switch off/on by default, a map of values, d h n % k, or a
- * fixed [key, English]), more words, rights beyond the part's, the card's name where the setting's own
+ * fixed [key, English]), more words (or a list of them and of [key, English]), rights beyond the part's, the card's name where the setting's own
  * is short].
  * @type {any[][]}
  */
@@ -859,12 +859,39 @@ export const APP_SETS = [
   ],
   [
     'notif',
-    'house',
-    'mw.configuration_backup_and_snapshot_status',
-    'A backup finished or failed',
-    '#notif-toggle-backup',
-    'g0:notify_on_backup',
-    'b1',
+    'alerts',
+    'nalt.kiboto',
+    'Kiboto’s alerts',
+    '#nal-h',
+    'g1:alerts.length',
+    NUM,
+    [
+      'cpu, temperature, silence, turn off',
+      ['nalt.a_cpu_temp', 'The processor gets too hot'],
+      ['nalt.a_drive_temp', 'A drive gets too hot'],
+      ['nalt.a_fan_stop', 'A fan stops'],
+      ['nalt.a_app_trouble', 'An app stops or keeps restarting'],
+      ['nalt.a_backup_ok', 'A backup finished'],
+      ['nalt.a_backup_failed', 'A backup failed'],
+      ['nalt.a_pool_full', 'A pool is filling up'],
+      ['nalt.a_docker_down', 'Docker stops answering'],
+      ['nalt.a_copy_failed', 'A card copy failed'],
+      ['nalt.a_copy_ok', 'A card copy finished'],
+      ['nalt.a_app_updates', 'New versions of apps'],
+      ['nalt.a_memory', 'Memory is nearly full'],
+      ['nalt.a_cpu_load', 'The processor is busy'],
+      ['nalt.a_fan_slow', 'A fan turns slowly'],
+    ],
+  ],
+  [
+    'notif',
+    'alerts',
+    'nalt.own',
+    'My own alerts',
+    '#nal-own-h',
+    'g1:own.length',
+    NUM,
+    'custom, trigger, rule, level, new alert',
   ],
   [
     'notif',
@@ -965,7 +992,7 @@ export const APP_SETS = [
 /** The rights a setting needs, each list one of whose rights is enough. */
 export function needOf(app, part, extra) {
   const a = APPS[app];
-  return [a.need, part === 'house' ? a.house : null, extra].filter((n) => n && n.length);
+  return [a.need, part === 'me' ? null : a.house, extra].filter((n) => n && n.length);
 }
 
 /** Whether this person may find a setting (and see its value): known, the app's place, its part. */
@@ -973,7 +1000,7 @@ export function mayFindSet(item, user) {
   if (!user || !item.set) return false; // nobody is known yet: nothing of an app's own is offered
   const role = String(user.role_id || '');
   const a = APPS[item.set.app];
-  if (a.out?.includes(role) || (item.set.part === 'house' && a.houseOut?.includes(role))) return false;
+  if (a.out?.includes(role) || (item.set.part !== 'me' && a.houseOut?.includes(role))) return false;
   if (a.route && !canOpen(a.route, user)) return false;
   return item.need.every((any) => any.some((s) => hasScope(user.scopes, s)));
 }
@@ -984,16 +1011,23 @@ export function mayFindSet(item, user) {
  */
 export function appSetEntries(english) {
   const words = (s) =>
-    String(s || '')
-      .split(',')
-      .map((w) => w.trim())
-      .filter(Boolean);
+    Array.isArray(s)
+      ? s.flatMap((w) => (Array.isArray(w) ? [t(w[0], w[1])] : words(w)))
+      : String(s || '')
+          .split(',')
+          .map((w) => w.trim())
+          .filter(Boolean);
   const apps = t('setx.apps', 'Apps');
   const settings = t('mgmt.title', 'Settings');
   return APP_SETS.map(([app, part, key, en, sel, src, show, more, need, card]) => {
     const a = APPS[app];
     const name = t(a.name[0], a.name[1]);
-    const partName = a.one ? '' : part === 'me' ? t('setb.for_me', 'For me') : t('setb.household', 'Household');
+    const parts = {
+      me: ['setb.for_me', 'For me'],
+      house: ['setb.household', 'Household'],
+      alerts: ['notifc.alerts', 'Alerts'],
+    };
+    const partName = a.one ? '' : t(parts[part][0], parts[part][1]);
     return {
       id: `aset|${app}|${key}`,
       kind: /** @type {'a'} */ ('a'),
@@ -1119,8 +1153,7 @@ function openApp(app, part) {
   const house = part === 'house';
   if (app === 'calendar')
     return import('../calendar-app/calendar-app.js').then((m) => m.openCalendarApp({ view: 'settings' }));
-  if (app === 'notif')
-    return import('../notif-center/settings.js').then((m) => m.openNotifSettings(house ? 'house' : 'me'));
+  if (app === 'notif') return import('../notif-center/settings.js').then((m) => m.openNotifSettings(part));
   if (app === 'photos')
     return import('../photos-app/photos-app.js').then((m) => m.openPhotos({ settings: house ? 'household' : 'me' }));
   KibotoEventBus.emit('app:open', { id: app, view: 'settings' });

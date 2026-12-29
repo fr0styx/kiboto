@@ -70,6 +70,8 @@ def test_nothing_is_on_and_nothing_is_told_until_an_admin_turns_a_reading_on(lev
     assert cpu == {
         "id": "cpu_temp",
         "on": False,
+        "off": False,
+        "history": False,
         "warn": 75.0,
         "crit": 85.0,
         "minutes": 5,
