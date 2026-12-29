@@ -3,6 +3,7 @@ and the picture device, all read from /proc and /sys. No socket is opened and no
 
 from __future__ import annotations
 
+import fcntl
 import glob
 import os
 import re
@@ -14,6 +15,7 @@ from backend.machine_screen import words
 
 PROC, SYS = "/proc", "/sys"
 FB = "/dev/fb0"
+FBIOGET_VSCREENINFO, FBIOGET_FSCREENINFO = 0x4600, 0x4602
 LEAST = (640, 480)  # a smaller one is a front panel, not a screen for people
 SHORT_ON = "/etc/systemd/system/kiboto.service.wants/kiboto-address.service"
 APPS = ("docker", "br-", "veth", "virbr", "lxc", "tap", "vnet", "kb-", "tailscale", "wg", "lo")
@@ -193,6 +195,17 @@ def uptime() -> float:
         return float(_read(f"{PROC}/uptime").split()[0])
     except (IndexError, ValueError):
         return 0.0
+
+
+def look_of(fd: int) -> tuple[int, int, tuple[int, int, bool]]:
+    """(width, height, (bytes per row, bits per pixel, red first)) of what the screen shows."""
+    var = fcntl.ioctl(fd, FBIOGET_VSCREENINFO, bytes(160))
+    fix = fcntl.ioctl(fd, FBIOGET_FSCREENINFO, bytes(128))
+    w, h, _xv, _yv, _xo, _yo, bpp, _gray, red = struct.unpack_from("@9I", var)
+    stride = struct.unpack_from("@16sLIIIIHHHI", fix)[-1]
+    if bpp not in (16, 24, 32) or w * (bpp // 8) > stride:
+        raise ValueError(f"a screen of {w}x{h} with {bpp} bits cannot be drawn on")
+    return w, h, (stride, bpp, red == 0 and bpp != 16)
 
 
 def screen_there() -> bool:

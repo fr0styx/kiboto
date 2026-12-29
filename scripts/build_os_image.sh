@@ -27,6 +27,8 @@
 # Without KIBOTO_OS_RELEASE it is such an image, and the installer says so and asks before it goes on.
 # KIBOTO_NATIVE_BUNDLE and KIBOTO_NATIVE_BUNDLE_SHA256 name the bundle, as for the release's.
 # KIBOTO_OFFLINE_DIR's other files (the image's signature) go along; the bundle itself does not.
+# It has one entry more in its start menu, a preview: the same install with Kiboto's own questions
+# (packaging/image/os-image/own.sh, backend/os_installer).
 # Needs what build_release_image.sh needs, and cpio.
 set -eu
 umask 022
@@ -46,8 +48,8 @@ done
 release=${KIBOTO_OS_RELEASE:-own}
 if [ "$release" != own ]; then
   is 'v[0-9]+\.[0-9]+\.[0-9]+' "$release" || die "KIBOTO_OS_RELEASE is a version like v2.1.7, not $release"
-  [ -z "${KIBOTO_ROOT_KEYS:-}${KIBOTO_EXTRA_PRESEED:-}${KIBOTO_EXTRA_ARGS:-}" ] \
-    || die "a release's install image carries no keys and no answers (KIBOTO_ROOT_KEYS, KIBOTO_EXTRA_PRESEED, KIBOTO_EXTRA_ARGS)"
+  [ -z "${KIBOTO_ROOT_KEYS:-}${KIBOTO_EXTRA_PRESEED:-}${KIBOTO_EXTRA_ARGS:-}${KIBOTO_OWN_PRESEED:-}" ] \
+    || die "a release's install image carries no keys and no answers (KIBOTO_ROOT_KEYS, KIBOTO_EXTRA_PRESEED, KIBOTO_EXTRA_ARGS, KIBOTO_OWN_PRESEED)"
 fi
 for t in xorriso cpio gzip; do command -v "$t" >/dev/null 2>&1 || die "$t is missing"; done
 built() { sed -n "s/^$1=//p" "$root/filesystem.built"; }
@@ -82,7 +84,7 @@ if [ "${KIBOTO_OFFLINE_POOL:-1}" != 0 ]; then
   done < "$work/debs"
   echo "Debian's packages beside the finished system: $kept files ($left left out: the system holds them)"
 fi
-KIBOTO_OFFLINE_DIR=$offline KIBOTO_OFFLINE_POOL=0 sh "$here/scripts/build_release_image.sh" "$image" "$work/base.iso"
+KIBOTO_OWN_QUESTIONS=1 KIBOTO_OFFLINE_DIR=$offline KIBOTO_OFFLINE_POOL=0 sh "$here/scripts/build_release_image.sh" "$image" "$work/base.iso"
 
 # the install image's files as they will be, but for the system: what stick_sums.sh lists
 stick=$work/stick
@@ -120,6 +122,16 @@ printf '#!/bin/sh\nexec sh /usr/lib/kiboto/os-image.sh start\n' > "$rd/usr/lib/d
 mkdir -p "$rd/usr/lib/partman/init.d"
 cp "$here/packaging/image/os-image/refused.sh" "$rd/usr/lib/partman/init.d/00kiboto-copy"
 cp "$here/packaging/image/os-image/refused.templates" "$rd/usr/lib/kiboto/os-image.templates"
+# Kiboto's own questions (own.sh), for the entry of the start menu that asks for them: the answers go in
+# right after that check, and the disk is looked at once more before each write of the partitioner
+cp "$here/packaging/image/os-image/own.sh" "$rd/usr/lib/kiboto/own.sh"
+mkdir -p "$rd/usr/lib/partman/commit.d" "$rd/usr/lib/finish-install.d" "$rd/usr/sbin"
+printf '#!/bin/sh\nexec sh /usr/lib/kiboto/own.sh partman "$@"\n' > "$rd/usr/sbin/partman"  # found before Debian's in usr/bin
+printf '#!/bin/sh\nexec sh /usr/lib/kiboto/own.sh answers\n' > "$rd/usr/lib/partman/init.d/00kiboto-own"
+printf '#!/bin/sh\nexec sh /usr/lib/kiboto/own.sh guard\n' > "$rd/usr/lib/partman/commit.d/00kiboto-own"
+printf '#!/bin/sh\nexec sh /usr/lib/kiboto/own.sh end\n' > "$rd/usr/lib/finish-install.d/96kiboto-own"
+chmod 755 "$rd/usr/sbin/partman" "$rd/usr/lib/partman/init.d/00kiboto-own" "$rd/usr/lib/partman/commit.d/00kiboto-own" "$rd/usr/lib/finish-install.d/96kiboto-own"
+is '[1-9][0-9]*' "$(built SIZE_KB)" && built SIZE_KB > "$rd/usr/lib/kiboto/filesystem.kb"  # for the page's bar
 # live-installer reads every file of this folder, in the order of their names, before it copies: this one
 # is the last. An exit in it stops the installer
 cp "$here/packaging/image/os-image/copy.sh" "$rd/usr/lib/live-installer/zz-kiboto"
@@ -130,6 +142,7 @@ chmod 755 "$rd/usr/lib/debian-installer-startup.d/S95kiboto-os-image" "$rd/usr/l
   "$rd/usr/lib/finish-install.d/06kiboto-os-image"
 # partman passes over a step it cannot run: without this one a changed system would only be found later
 [ -x "$rd/usr/lib/partman/init.d/00kiboto-copy" ] || die "the check before partitioning cannot run"
+[ -x "$rd/usr/lib/partman/commit.d/00kiboto-own" ] || die "the look at the disk before a write cannot run"
 [ "$(ls -A "$rd")" = usr ] || die "the installer steps must lie under usr/"
 (cd "$rd" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet) | gzip -9n >> "$work/brand.cpio.gz"
 mv "$work/brand.cpio.gz" "$stick/kiboto/brand.cpio.gz"

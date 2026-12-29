@@ -13,7 +13,7 @@ on:
       installs:
         description: "Which installs to check: all (each in a job of its own), or one"
         type: choice
-        options: [all, plain, luks, luks-uefi, copies, offline, luks-offline, tamper]
+        options: [all, plain, luks, luks-uefi, copies, offline, luks-offline, own, own-luks, tamper]
         default: all
       compare:
         description: "All but tamper: install from the release's kind of image first, on the same runner, to compare the time and the machine"
@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        install: ${{ fromJSON(inputs.installs == 'all' && '["plain","luks","luks-uefi","copies","offline","luks-offline","tamper"]' || format('["{0}"]', inputs.installs)) }}
+        install: ${{ fromJSON(inputs.installs == 'all' && '["plain","luks","luks-uefi","copies","offline","luks-offline","own","own-luks","tamper"]' || format('["{0}"]', inputs.installs)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -83,6 +83,8 @@ jobs:
             copies) set -- KB_ISO_COPIES=1 ;;
             offline) set -- KB_ISO_OFFLINE=1 ;;
             luks-offline) set -- KB_ISO_DISK=luks KB_ISO_UEFI=1 KB_ISO_OFFLINE=1 ;;
+            own) set -- KB_ISO_OWN=1 ;;
+            own-luks) set -- KB_ISO_OWN=1 KB_ISO_DISK=luks KB_ISO_UEFI=1 ;;
             tamper) set -- KB_ISO_TAMPER=all ;;
             *) echo "no such install: $INSTALL"; exit 1 ;;
           esac
@@ -90,8 +92,9 @@ jobs:
           case $COMPARE-$INSTALL in
             true-tamper) ;;  # nothing is installed
             true-*)
+              # the release's kind has no such entry: the same install by Debian's own pages is compared
               printf '\n### %s, from the kind of image a release has\n' "$INSTALL" | tee -a "$GITHUB_STEP_SUMMARY"
-              check KB_ISO_FACTS="$RUNNER_TEMP/release.facts" "$@"
+              check KB_ISO_FACTS="$RUNNER_TEMP/release.facts" "$@" KB_ISO_OWN=0
               set -- KB_ISO_SAME_AS="$RUNNER_TEMP/release.facts" "$@" ;;
           esac
           printf '\n### %s, image-based\n' "$INSTALL" | tee -a "$GITHUB_STEP_SUMMARY"

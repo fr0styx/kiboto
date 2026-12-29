@@ -792,8 +792,8 @@ source does not exist. Both are for Wi-Fi cards of about 2005. Left out for its 
 ### Kiboto's own questions, as a Preview
 
 The image-based install has the parts for a much shorter conversation: nothing is fetched, and Debian's
-packages are not chosen one by one. This adds a second face to the same install stick, "Install Kiboto,
-Preview": four questions in Kiboto's own look. "Install Kiboto" with Debian's pages stays, stays the first
+packages are not chosen one by one. This adds a second face to the same install stick, the entry
+"Preview: Kiboto asks the questions itself": four questions in Kiboto's own look. "Install Kiboto" with Debian's pages stays, stays the first
 entry, and stays the way for speech and braille. The Preview is only on sticks with the system image.
 
 **It stays Debian's installer.** The entry starts the same signed kernel and the same initial system as the
@@ -812,8 +812,9 @@ the answer true until the first write:
 
 1. The program keeps the chosen disk open, so the kernel can't give its letter to another one.
 2. Every other disk is switched to read-only in the kernel, also one that appears later.
-3. Right before Debian's partitioner writes, the disk is read again. Its serial number, size and every mark on
-   it have to be as they were on the page. If not, the partitioner stays stopped and the page says what changed.
+3. Right before Debian's partitioner writes, it says which disk it was given. That has to be the one from the page,
+   and the disk is read again: its serial number, size and every mark on it have to be as they were shown. If not,
+   the partitioner stays stopped and the page says what changed.
 4. The partitioner gets no answer at all until the last page was confirmed. If the program ends early, the
    partitioner waits; it never goes on with half of the answers.
 

@@ -15,7 +15,8 @@
 # sends its screen to the serial console). KIBOTO_OFFLINE_DIR=<folder> goes on the image as kiboto/offline,
 # for the first start: Debian's packages with their signed lists (scripts/offline_pool.sh), which the
 # installer offers before Debian's servers (stick-source.sh), and Kiboto's native bundle with its
-# signature. Needs xorriso, cpio and gzip.
+# signature. KIBOTO_OWN_QUESTIONS=1 adds the entry "Preview" with Kiboto's own questions, for an image whose
+# installer has them (scripts/build_os_image.sh). Needs xorriso, cpio and gzip.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 brand=$(cd "$here/../brand" && pwd)
@@ -33,6 +34,12 @@ fi
 cp "$here/preseed.cfg" "$work/preseed.cfg"
 [ -n "$extra" ] && cat "$extra" >> "$work/preseed.cfg"
 cp "$here/preseed-mirror-luks.cfg" "$work/preseed-mirror-luks.cfg"
+own=""
+if [ "${KIBOTO_OWN_QUESTIONS:-0}" = 1 ]; then
+  cat "$work/preseed.cfg" "$here/os-image/preseed-own.cfg" > "$work/preseed-own.cfg"
+  [ -n "${KIBOTO_OWN_PRESEED:-}" ] && cat "$KIBOTO_OWN_PRESEED" >> "$work/preseed-own.cfg"  # a check's, never a release's
+  own="-map $work/preseed-own.cfg /kiboto/preseed-own.cfg"
+fi
 cp "$here/late.sh" "$work/late.sh"
 cp "$here/boot-files.sh" "$work/boot-files.sh"
 cp "$here/stick-source.sh" "$work/stick-source.sh"
@@ -65,6 +72,8 @@ cp "$brand/fonts/AtkinsonHyperlegibleNext.ttf" "$rd/usr/share/fonts/truetype/kib
 
 args="auto=true priority=high preseed/file=/cdrom/kiboto/preseed.cfg${KIBOTO_EXTRA_ARGS:+ $KIBOTO_EXTRA_ARGS}"
 mirror_args="auto=true priority=high preseed/file=/cdrom/kiboto/preseed-mirror-luks.cfg${KIBOTO_EXTRA_ARGS:+ $KIBOTO_EXTRA_ARGS}"
+# Kiboto's program draws on the screen itself: Debian's own pages stay plain, without a picture mode of theirs
+own_args="auto=true priority=critical DEBIAN_FRONTEND=newt fb=false kiboto/face=own preseed/file=/cdrom/kiboto/preseed-own.cfg${KIBOTO_EXTRA_ARGS:+ $KIBOTO_EXTRA_ARGS}"
 initrds="/install.amd/gtk/initrd.gz /kiboto/brand.cpio.gz"
 
 # UEFI: Debian's start (fonts, screen mode, the beep), Kiboto's menu, then Debian's whole menu under
@@ -85,6 +94,7 @@ entry() {  # entry <hotkey> <label> <kernel args>
   # not e or c: GRUB keeps those for its entry editor and command line, so the hotkey never fired
   entry l "Install Kiboto with an encrypted system disk" "$mirror_args"
   entry s "Install Kiboto with speech (screen reader)" "$args speakup.synth=soft"
+  if [ -n "$own" ]; then entry p "Preview: Kiboto asks the questions itself" "$own_args"; fi
   printf "submenu --hotkey=m 'More options: rescue, expert, high contrast' {\n    set theme=/boot/grub/theme/kiboto-more\n"
   entry h "Install Kiboto with high contrast" "$args theme=dark"
   cat "$work/grub.debian"
@@ -101,6 +111,7 @@ bios() {  # bios <label name> <menu label> <kernel args> [default]
   bios kiboto "^Install Kiboto" "$args" default
   bios kibotocrypt "Install Kiboto with an ^encrypted system disk" "$mirror_args"
   bios kibotospeech "Install Kiboto with ^speech (screen reader)" "$args speakup.synth=soft"
+  if [ -n "$own" ]; then bios kibotoown "^Preview: Kiboto asks the questions itself" "$own_args"; fi
 } > "$work/kiboto.cfg"
 {
   printf 'menu hshift 4\nmenu width 70\n\nmenu title Install Kiboto OS\ninclude stdmenu.cfg\ninclude kiboto.cfg\n'
@@ -123,7 +134,7 @@ offline=""
 [ -n "${KIBOTO_OFFLINE_DIR:-}" ] && [ -d "${KIBOTO_OFFLINE_DIR:-}" ] && offline="-map $KIBOTO_OFFLINE_DIR /kiboto/offline"
 rm -f "$out"
 # shellcheck disable=SC2086
-xorriso -indev "$iso" -outdev "$out" $keys $offline \
+xorriso -indev "$iso" -outdev "$out" $keys $offline $own \
   -map "$here/../../scripts/usb_check.sh" /kiboto/check.sh \
   -map "$work/preseed.cfg" /kiboto/preseed.cfg \
   -map "$work/preseed-mirror-luks.cfg" /kiboto/preseed-mirror-luks.cfg \

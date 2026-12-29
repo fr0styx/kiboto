@@ -234,6 +234,15 @@ def _no_system_disk_lookup(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _the_installer_reads_no_real_disk(monkeypatch):
+    """Kiboto's own installer reads every disk of the machine, in a thread of its own (os_installer/program.py):
+    a test gives it the disks it needs."""
+    program = sys.modules.get("backend.os_installer.program")
+    if program is not None:
+        monkeypatch.setitem(program.Core.__init__.__kwdefaults__, "look", lambda _stick: [])
+
+
+@pytest.fixture(autouse=True)
 def _no_restore_note(monkeypatch):
     """Why an earlier test's restore could not keep the sign-ins is never told in this one's result."""
     from backend.services import data_snapshot
