@@ -61134,6 +61134,34 @@
     "title": "PaperMetadataUpdate",
     "type": "object"
    },
+   "PaperOcrRequest": {
+    "properties": {
+     "force": {
+      "default": false,
+      "title": "Force",
+      "type": "boolean"
+     },
+     "max_pages": {
+      "default": 12,
+      "maximum": 24.0,
+      "minimum": 1.0,
+      "title": "Max Pages",
+      "type": "integer"
+     },
+     "no_wake": {
+      "default": false,
+      "title": "No Wake",
+      "type": "boolean"
+     },
+     "reextract_meta": {
+      "default": true,
+      "title": "Reextract Meta",
+      "type": "boolean"
+     }
+    },
+    "title": "PaperOcrRequest",
+    "type": "object"
+   },
    "PaperReprocessRequest": {
     "properties": {
      "reread_file": {
@@ -141672,6 +141700,49 @@
     ]
    }
   },
+  "/api/v1/notes/images/{asset_id}": {
+   "get": {
+    "description": "Serves a sanitized WebP inline note image (ACL-checked, ETag/304, nosniff, CSP none).",
+    "operationId": "get_note_image_api_v1_notes_images__asset_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "asset_id",
+      "required": true,
+      "schema": {
+       "title": "Asset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Note Image",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
   "/api/v1/notes/import": {
    "post": {
     "description": "Imports up to 50 `.md`/`.markdown`/`.txt` files via multipart/form-data into a writable notebook.",
@@ -141827,6 +141898,58 @@
      }
     },
     "summary": "Export Locked Notebook",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/images/{asset_id}": {
+   "get": {
+    "description": "Decrypts and serves an inline image of an open locked notebook (never cached).",
+    "operationId": "get_locked_note_image_api_v1_notes_locked__notebook_id__images__asset_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "asset_id",
+      "required": true,
+      "schema": {
+       "title": "Asset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Locked Note Image",
     "tags": [
      "Notes"
     ]
@@ -142381,6 +142504,191 @@
     "summary": "Export Locked Note",
     "tags": [
      "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/notes/{note_id}/images": {
+   "get": {
+    "description": "Lists inline images attached to a note in an open locked notebook.",
+    "operationId": "list_locked_note_images_api_v1_notes_locked__notebook_id__notes__note_id__images_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Locked Note Images Api V1 Notes Locked  Notebook Id  Notes  Note Id  Images Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "List Locked Note Images",
+    "tags": [
+     "Notes"
+    ]
+   },
+   "post": {
+    "description": "Uploads, sanitizes, and AES-GCM-encrypts an inline image for a note in an open locked notebook.",
+    "operationId": "upload_locked_note_image_api_v1_notes_locked__notebook_id__notes__note_id__images_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Upload Locked Note Image Api V1 Notes Locked  Notebook Id  Notes  Note Id  Images Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Upload Locked Note Image",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/locked/{notebook_id}/notes/{note_id}/images/{asset_id}": {
+   "delete": {
+    "description": "Permanently deletes an encrypted inline image from a note in an open locked notebook.",
+    "operationId": "delete_locked_note_image_api_v1_notes_locked__notebook_id__notes__note_id__images__asset_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "asset_id",
+      "required": true,
+      "schema": {
+       "title": "Asset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Delete Locked Note Image Api V1 Notes Locked  Notebook Id  Notes  Note Id  Images  Asset Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Locked Note Image",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
     ]
    }
   },
@@ -143455,6 +143763,164 @@
     "summary": "Export Note Markdown",
     "tags": [
      "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/{note_id}/images": {
+   "get": {
+    "description": "Lists inline image assets attached to a readable note.",
+    "operationId": "list_note_images_api_v1_notes__note_id__images_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Note Images Api V1 Notes  Note Id  Images Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "List Note Images",
+    "tags": [
+     "Notes"
+    ]
+   },
+   "post": {
+    "description": "Uploads, sanitizes (EXIF-stripped WebP), and attaches an inline image to a note.",
+    "operationId": "upload_note_image_api_v1_notes__note_id__images_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Upload Note Image Api V1 Notes  Note Id  Images Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Upload Note Image",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/{note_id}/images/{asset_id}": {
+   "delete": {
+    "description": "Deletes an inline image attached to an editable note.",
+    "operationId": "delete_note_image_api_v1_notes__note_id__images__asset_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "asset_id",
+      "required": true,
+      "schema": {
+       "title": "Asset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Delete Note Image Api V1 Notes  Note Id  Images  Asset Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Note Image",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
     ]
    }
   },
@@ -147709,6 +148175,165 @@
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}/ocr": {
+   "post": {
+    "description": "Runs local Vision OCR on a PDF or image paper, updates FTS5, and fills missing metadata.",
+    "operationId": "ocr_paper_api_v1_papers__paper_id__ocr_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PaperOcrRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Ocr Paper Api V1 Papers  Paper Id  Ocr Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Ocr Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}/page/{page_no}": {
+   "get": {
+    "description": "Serves a system-disk cached WebP preview for a single document page (400px or 1200px) without waking drives.",
+    "operationId": "get_paper_page_api_v1_papers__paper_id__page__page_no__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "page_no",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Page No",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "w",
+      "required": false,
+      "schema": {
+       "default": 400,
+       "maximum": 4000,
+       "minimum": 1,
+       "title": "W",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "no_wake",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "No Wake",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "header",
+      "name": "if-none-match",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "If-None-Match"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Paper Page",
+    "tags": [
+     "Papers"
     ]
    }
   },

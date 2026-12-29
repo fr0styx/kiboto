@@ -26,8 +26,10 @@ import base64
 import hashlib
 import io
 import json
+import re
 import secrets
 import sqlite3
+import struct
 import threading
 import time
 import zipfile
@@ -45,6 +47,7 @@ OPEN_FOR_S = 15 * 60
 MIN_PASSPHRASE = 8
 MAX_PASSPHRASE = 1024
 _SEALED_V = "v1"
+_ASSET_MAGIC = b"KBLA1"
 # (session hash, notebook id) -> (key, open until, owner_id)
 _OPEN: dict[tuple[str, str], tuple[bytes, float, str]] = {}
 _OPEN_LOCK = threading.Lock()
@@ -86,6 +89,88 @@ def _unseal(key: bytes, notebook_id: str, note_id: str, text: str) -> dict[str, 
     except (InvalidTag, ValueError, TypeError):
         raise Refused(500, "locked_note_damaged", "A note in this notebook can't be read: it is damaged.") from None
     return content if isinstance(content, dict) else {}
+
+
+def _asset_aad(notebook_id: str, note_id: str, asset_id: str) -> bytes:
+    return f"kiboto-locked-asset\x1f{_SEALED_V}\x1f{notebook_id}\x1f{note_id}\x1f{asset_id}".encode()
+
+
+def _seal_asset(
+    key: bytes,
+    notebook_id: str,
+    note_id: str,
+    asset_id: str,
+    webp_bytes: bytes,
+    meta: dict[str, Any],
+) -> bytes:
+    hdr = json.dumps(
+        {
+            "mime_type": str(meta.get("mime_type") or "image/webp"),
+            "width": int(meta.get("width") or 0),
+            "height": int(meta.get("height") or 0),
+            "filename": str(meta.get("filename") or "image.webp"),
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    plaintext = struct.pack(">I", len(hdr)) + hdr + webp_bytes
+    nonce = secrets.token_bytes(12)
+    ciphertext = AESGCM(key).encrypt(nonce, plaintext, _asset_aad(notebook_id, note_id, asset_id))
+    return _ASSET_MAGIC + nonce + ciphertext
+
+
+def _unseal_asset(
+    key: bytes,
+    notebook_id: str,
+    note_id: str,
+    asset_id: str,
+    blob: bytes,
+) -> tuple[bytes, dict[str, Any]]:
+    try:
+        if len(blob) < len(_ASSET_MAGIC) + 12 + 16 + 4 or blob[: len(_ASSET_MAGIC)] != _ASSET_MAGIC:
+            raise ValueError("not a sealed asset")
+        nonce = blob[len(_ASSET_MAGIC) : len(_ASSET_MAGIC) + 12]
+        ct = blob[len(_ASSET_MAGIC) + 12 :]
+        pt = AESGCM(key).decrypt(nonce, ct, _asset_aad(notebook_id, note_id, asset_id))
+        if len(pt) < 4:
+            raise ValueError("truncated asset header")
+        hlen = struct.unpack(">I", pt[:4])[0]
+        if hlen > len(pt) - 4:
+            raise ValueError("invalid asset header length")
+        meta = json.loads(pt[4 : 4 + hlen].decode("utf-8"))
+        if not isinstance(meta, dict):
+            meta = {}
+        return pt[4 + hlen :], meta
+    except (InvalidTag, ValueError, TypeError, struct.error):
+        raise Refused(500, "locked_asset_damaged", "An image in this notebook can't be read: it is damaged.") from None
+
+
+def _rewrite_urls_to_locked(body: str, notebook_id: str, asset_ids: set[str]) -> str:
+    if not asset_ids or "/api/notes/images/" not in body:
+        return body
+
+    def _sub(match: re.Match[str]) -> str:
+        aid = match.group(1).lower()
+        if aid in asset_ids:
+            return f"/api/notes/locked/{notebook_id}/images/{aid}"
+        return match.group(0)
+
+    return re.sub(r"/api/notes/images/([a-f0-9]{16,32})", _sub, body, flags=re.IGNORECASE)
+
+
+def _rewrite_urls_to_plain(body: str, notebook_id: str, asset_ids: set[str]) -> str:
+    prefix = f"/api/notes/locked/{notebook_id}/images/"
+    if not asset_ids or prefix not in body:
+        return body
+    pattern = re.escape(prefix) + r"([a-f0-9]{16,32})"
+
+    def _sub(match: re.Match[str]) -> str:
+        aid = match.group(1).lower()
+        if aid in asset_ids:
+            return f"/api/notes/images/{aid}"
+        return match.group(0)
+
+    return re.sub(pattern, _sub, body, flags=re.IGNORECASE)
 
 
 def _check_passphrase(passphrase: str) -> str:
@@ -179,7 +264,7 @@ def _key(who: Who, session: str, notebook_id: str) -> tuple[bytes, sqlite3.Row]:
     return got[0], nb
 
 
-def _note_out(nb: sqlite3.Row, row: sqlite3.Row, content: dict[str, Any]) -> dict[str, Any]:
+def _note_out(nb: sqlite3.Row, row: sqlite3.Row, content: dict[str, Any], *, asset_count: int = 0) -> dict[str, Any]:
     body = str(content.get("body") or "")
     done, total = ns.checklist_stats(body)
     return {
@@ -204,6 +289,7 @@ def _note_out(nb: sqlite3.Row, row: sqlite3.Row, content: dict[str, Any]) -> dic
         "locked": True,
         "backlink_count": 0,
         "match_snippet": "",
+        "asset_count": int(asset_count),
     }
 
 
@@ -229,41 +315,92 @@ def lock(who: Who, session: str, notebook_id: str, passphrase: str) -> dict[str,
     key = fk.new_folder_key()
     box = fk.create_password_only(_box_id(notebook_id), key, secret)  # the slow part, before the write lock
     now = _now()
-    with ns.writing() as conn:
-        nb = _own_notebook(conn, who, notebook_id)
-        locked = ns.locked_notebook_ids(conn)
-        if notebook_id in locked:
-            raise Refused(409, "notebook_locked", "This notebook is already locked.")
-        if int(nb["mirror_enabled"]):
-            raise Refused(
-                409, "notebook_mirrored", "This notebook is copied into a shared folder. Turn that copy off first."
-            )
-        others = conn.execute(
-            "SELECT id FROM notebooks WHERE scope = ? AND owner_id = ? AND id != ?", (ns.MINE, who.uid, notebook_id)
-        ).fetchall()
-        made = ""
-        if not [r for r in others if str(r["id"]) not in locked]:
-            made = ns.add_open_notebook(conn, who)  # new notes need an open notebook: an empty one, no helper to make
-        taken = ns.take_out_notes(conn, notebook_id)
-        for n in taken:
-            content = {k: n[k] for k in ("title", "body", "tags", "pinned", "created_by", "updated_by")}
+    migrated_plain_ids: list[str] = []
+    written_locked_ids: list[str] = []
+    committed = False
+    try:
+        with ns.writing() as conn:
+            nb = _own_notebook(conn, who, notebook_id)
+            locked = ns.locked_notebook_ids(conn)
+            if notebook_id in locked:
+                raise Refused(409, "notebook_locked", "This notebook is already locked.")
+            if int(nb["mirror_enabled"]):
+                raise Refused(
+                    409, "notebook_mirrored", "This notebook is copied into a shared folder. Turn that copy off first."
+                )
+            others = conn.execute(
+                "SELECT id FROM notebooks WHERE scope = ? AND owner_id = ? AND id != ?", (ns.MINE, who.uid, notebook_id)
+            ).fetchall()
+            made = ""
+            if not [r for r in others if str(r["id"]) not in locked]:
+                made = ns.add_open_notebook(
+                    conn, who
+                )  # new notes need an open notebook: an empty one, no helper to make
+            taken = ns.take_out_notes(conn, notebook_id)
+            migrated_set: set[str] = set()
+            for n in taken:
+                nid = str(n["id"])
+                a_rows = conn.execute("SELECT * FROM note_assets WHERE note_id = ?", (nid,)).fetchall()
+                for ar in a_rows:
+                    aid = str(ar["id"])
+                    try:
+                        raw_webp = ns.read_asset_bytes(aid, locked=False)
+                    except Refused:
+                        conn.execute("DELETE FROM note_assets WHERE id = ?", (aid,))
+                        continue
+                    sealed_blob = _seal_asset(
+                        key,
+                        notebook_id,
+                        nid,
+                        aid,
+                        raw_webp,
+                        {
+                            "mime_type": str(ar["mime_type"] or "image/webp"),
+                            "width": int(ar["width"] or 0),
+                            "height": int(ar["height"] or 0),
+                            "filename": str(ar["filename"] or "image.webp"),
+                        },
+                    )
+                    ns.atomic_write_bytes(ns.asset_file_path(aid, locked=True), sealed_blob)
+                    written_locked_ids.append(aid)
+                    conn.execute(
+                        """INSERT INTO locked_note_assets (id, notebook_id, note_id, size_bytes, created_at)
+                           VALUES (?, ?, ?, ?, ?)""",
+                        (aid, notebook_id, nid, len(raw_webp), float(ar["created_at"])),
+                    )
+                    conn.execute("DELETE FROM note_assets WHERE id = ?", (aid,))
+                    migrated_plain_ids.append(aid)
+                    migrated_set.add(aid)
+            for n in taken:
+                body = _rewrite_urls_to_locked(str(n["body"]), notebook_id, migrated_set)
+                content = {
+                    **{k: n[k] for k in ("title", "tags", "pinned", "created_by", "updated_by")},
+                    "body": body,
+                }
+                conn.execute(
+                    """INSERT INTO locked_notes (id, notebook_id, owner_id, sealed, etag, created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        n["id"],
+                        notebook_id,
+                        who.uid,
+                        _seal(key, notebook_id, n["id"], content),
+                        _new_etag(),
+                        n["created_at"],
+                        n["updated_at"],
+                    ),
+                )
             conn.execute(
-                """INSERT INTO locked_notes (id, notebook_id, owner_id, sealed, etag, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    n["id"],
-                    notebook_id,
-                    who.uid,
-                    _seal(key, notebook_id, n["id"], content),
-                    _new_etag(),
-                    n["created_at"],
-                    n["updated_at"],
-                ),
+                "INSERT INTO notebook_locks (notebook_id, owner_id, box, locked_at) VALUES (?, ?, ?, ?)",
+                (notebook_id, who.uid, box, now),
             )
-        conn.execute(
-            "INSERT INTO notebook_locks (notebook_id, owner_id, box, locked_at) VALUES (?, ?, ?, ?)",
-            (notebook_id, who.uid, box, now),
-        )
+        committed = True
+    finally:
+        if not committed:
+            for aid in written_locked_ids:
+                ns.unlink_asset_file(aid, locked=True)
+    for aid in migrated_plain_ids:
+        ns.unlink_asset_file(aid, locked=False)
     ns.scrub()  # the plain words are gone from the file too, not only from its tables
     for n in taken:  # anything that indexed the plain note lets it go
         ns.index_note_for_rag({"id": n["id"], "scope": ns.MINE, "owner_id": who.uid, "deleted_at": now})
@@ -299,22 +436,83 @@ def remove_lock(who: Who, session: str, notebook_id: str, passphrase: str) -> di
         _own_notebook(conn, who, notebook_id)
         key = _unwrap(conn, notebook_id, passphrase)
     rag_restored: list[dict[str, Any]] = []
-    with ns.writing() as conn:
-        nb = _own_notebook(conn, who, notebook_id)
-        rows = conn.execute("SELECT * FROM locked_notes WHERE notebook_id = ?", (notebook_id,)).fetchall()
-        plain = []
-        for r in rows:
-            content = _unseal(key, notebook_id, str(r["id"]), str(r["sealed"]))
-            plain.append({**content, "id": str(r["id"]), "created_at": r["created_at"], "updated_at": r["updated_at"]})
-        ns.put_back_notes(conn, nb, plain)
-        conn.execute("DELETE FROM locked_notes WHERE notebook_id = ?", (notebook_id,))
-        conn.execute("DELETE FROM notebook_locks WHERE notebook_id = ?", (notebook_id,))
-        nb_name = str(nb["name"])
-        for r in conn.execute(
-            "SELECT * FROM notes WHERE notebook_id = ? AND deleted_at IS NULL",
-            (notebook_id,),
-        ).fetchall():
-            rag_restored.append(ns._note_dict(r, who, nb_name))
+    migrated_locked_ids: list[str] = []
+    written_plain_ids: list[str] = []
+    committed = False
+    try:
+        with ns.writing() as conn:
+            nb = _own_notebook(conn, who, notebook_id)
+            rows = conn.execute("SELECT * FROM locked_notes WHERE notebook_id = ?", (notebook_id,)).fetchall()
+            asset_rows = conn.execute(
+                "SELECT * FROM locked_note_assets WHERE notebook_id = ?", (notebook_id,)
+            ).fetchall()
+            migrated_set: set[str] = set()
+            scope, owner = str(nb["scope"]), str(nb["owner_id"])
+            for ar in asset_rows:
+                aid = str(ar["id"])
+                nid = str(ar["note_id"])
+                try:
+                    enc_blob = ns.read_asset_bytes(aid, locked=True)
+                except Refused:
+                    conn.execute("DELETE FROM locked_note_assets WHERE id = ?", (aid,))
+                    continue
+                webp_bytes, meta = _unseal_asset(key, notebook_id, nid, aid, enc_blob)
+                ns.atomic_write_bytes(ns.asset_file_path(aid, locked=False), webp_bytes)
+                written_plain_ids.append(aid)
+                conn.execute(
+                    """INSERT INTO note_assets (
+                        id, note_id, notebook_id, scope, owner_id, uploaded_by, filename, mime_type,
+                        size_bytes, width, height, sha256, created_at
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        aid,
+                        nid,
+                        notebook_id,
+                        scope,
+                        owner,
+                        owner,
+                        str(meta.get("filename") or "image.webp"),
+                        str(meta.get("mime_type") or "image/webp"),
+                        len(webp_bytes),
+                        int(meta.get("width") or 0),
+                        int(meta.get("height") or 0),
+                        hashlib.sha256(webp_bytes).hexdigest(),
+                        float(ar["created_at"]),
+                    ),
+                )
+                conn.execute("DELETE FROM locked_note_assets WHERE id = ?", (aid,))
+                migrated_locked_ids.append(aid)
+                migrated_set.add(aid)
+            plain = []
+            for r in rows:
+                content = _unseal(key, notebook_id, str(r["id"]), str(r["sealed"]))
+                body = _rewrite_urls_to_plain(str(content.get("body") or ""), notebook_id, migrated_set)
+                plain.append(
+                    {
+                        **content,
+                        "body": body,
+                        "id": str(r["id"]),
+                        "created_at": r["created_at"],
+                        "updated_at": r["updated_at"],
+                    }
+                )
+            ns.put_back_notes(conn, nb, plain)
+            conn.execute("DELETE FROM locked_notes WHERE notebook_id = ?", (notebook_id,))
+            conn.execute("DELETE FROM locked_note_assets WHERE notebook_id = ?", (notebook_id,))
+            conn.execute("DELETE FROM notebook_locks WHERE notebook_id = ?", (notebook_id,))
+            nb_name = str(nb["name"])
+            for r in conn.execute(
+                "SELECT * FROM notes WHERE notebook_id = ? AND deleted_at IS NULL",
+                (notebook_id,),
+            ).fetchall():
+                rag_restored.append(ns._note_dict(r, who, nb_name))
+        committed = True
+    finally:
+        if not committed:
+            for aid in written_plain_ids:
+                ns.unlink_asset_file(aid, locked=False)
+    for aid in migrated_locked_ids:
+        ns.unlink_asset_file(aid, locked=True)
     _forget_everywhere(notebook_id)
     for note in rag_restored:
         ns.index_note_for_rag(note)
@@ -335,7 +533,17 @@ def list_notes(who: Who, session: str, notebook_id: str) -> dict[str, Any]:
     key, nb = _key(who, session, notebook_id)
     with ns.reading() as conn:
         rows = conn.execute("SELECT * FROM locked_notes WHERE notebook_id = ?", (notebook_id,)).fetchall()
-    notes = [_note_out(nb, r, _unseal(key, notebook_id, str(r["id"]), str(r["sealed"]))) for r in rows]
+        ac_rows = conn.execute(
+            "SELECT note_id, COUNT(*) AS cnt FROM locked_note_assets WHERE notebook_id = ? GROUP BY note_id",
+            (notebook_id,),
+        ).fetchall()
+    counts = {str(r["note_id"]): int(r["cnt"]) for r in ac_rows}
+    notes = [
+        _note_out(
+            nb, r, _unseal(key, notebook_id, str(r["id"]), str(r["sealed"])), asset_count=counts.get(str(r["id"]), 0)
+        )
+        for r in rows
+    ]
     notes.sort(key=lambda n: (not n["pinned"], -n["updated_at"]))
     return {"notes": notes, "open_until": open_until(session, [notebook_id]).get(notebook_id)}
 
@@ -344,7 +552,13 @@ def get_note(who: Who, session: str, notebook_id: str, note_id: str) -> dict[str
     key, nb = _key(who, session, notebook_id)
     with ns.reading() as conn:
         row = _row(conn, notebook_id, note_id)
-    return _note_out(nb, row, _unseal(key, notebook_id, note_id, str(row["sealed"])))
+        ac = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM locked_note_assets WHERE notebook_id = ? AND note_id = ?",
+            (notebook_id, note_id),
+        ).fetchone()
+    return _note_out(
+        nb, row, _unseal(key, notebook_id, note_id, str(row["sealed"])), asset_count=int(ac["cnt"] if ac else 0)
+    )
 
 
 def _content(title: str, body: str, tags: list[str] | None, pinned: bool, who: Who, made_by: str) -> dict[str, Any]:
@@ -456,19 +670,32 @@ def bulk_checklist(who: Who, session: str, notebook_id: str, note_id: str, actio
 def delete_note(who: Who, session: str, notebook_id: str, note_id: str) -> dict[str, str]:
     """Deletes a locked note for good: sealed, it can't wait in Recently Deleted with the plain ones."""
     _key(who, session, notebook_id)
+    asset_ids: list[str] = []
     with ns.writing() as conn:
         _row(conn, notebook_id, note_id)
+        asset_ids = [
+            str(r["id"])
+            for r in conn.execute(
+                "SELECT id FROM locked_note_assets WHERE note_id = ? AND notebook_id = ?",
+                (note_id, notebook_id),
+            ).fetchall()
+        ]
+        conn.execute("DELETE FROM locked_note_assets WHERE note_id = ? AND notebook_id = ?", (note_id, notebook_id))
         conn.execute("DELETE FROM locked_notes WHERE id = ? AND notebook_id = ?", (note_id, notebook_id))
+    for aid in asset_ids:
+        ns.unlink_asset_file(aid, locked=True)
     return {"status": "ok"}
 
 
 def export_zip(who: Who, session: str, notebook_id: str) -> tuple[bytes, str]:
-    """The open notebook's notes as .md files in a .zip, as the plain notebooks export."""
+    """The open notebook's notes as .md files (and decrypted assets/<id>.webp) in a .zip."""
+    key, _nb = _key(who, session, notebook_id)
     listing = list_notes(who, session, notebook_id)["notes"]
-    name = listing[0]["notebook_name"] if listing else ""
-    if not name:
-        with ns.reading() as conn:
-            name = str(_own_notebook(conn, who, notebook_id)["name"])
+    with ns.reading() as conn:
+        asset_rows = conn.execute(
+            "SELECT id, note_id FROM locked_note_assets WHERE notebook_id = ? ORDER BY created_at ASC",
+            (notebook_id,),
+        ).fetchall()
     buf = io.BytesIO()
     used: set[str] = set()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -478,4 +705,161 @@ def export_zip(who: Who, session: str, notebook_id: str) -> tuple[bytes, str]:
                 arc = f"{arc[:-3]}-{secrets.token_hex(3)}.md"
             used.add(arc)
             zf.writestr(arc, ns.render_note_markdown(note).encode("utf-8"))
+        for ar in asset_rows:
+            aid = str(ar["id"])
+            nid = str(ar["note_id"])
+            try:
+                enc_blob = ns.read_asset_bytes(aid, locked=True)
+            except Refused:
+                continue
+            webp_bytes, _meta = _unseal_asset(key, notebook_id, nid, aid, enc_blob)
+            zf.writestr(f"assets/{aid}.webp", webp_bytes)
     return buf.getvalue(), "kiboto-notes-locked.zip"
+
+
+# --- Encrypted inline images of an open locked notebook --------------------------------------------
+
+
+def create_image(
+    who: Who,
+    session: str,
+    notebook_id: str,
+    note_id: str,
+    raw_bytes: bytes,
+    *,
+    filename: str = "",
+    content_type: str = "",
+    alt: str = "",
+) -> dict[str, Any]:
+    """Sanitizes and encrypts an inline WebP image under the open notebook's AES-256-GCM key."""
+    key, _nb = _key(who, session, notebook_id)
+    with ns.reading() as conn:
+        _box(conn, notebook_id)
+        _row(conn, notebook_id, note_id)
+    webp_bytes, width, height, _sha256_hex, clean_name = ns.sanitize_note_image(
+        raw_bytes, filename=filename, content_type=content_type
+    )
+    asset_id = secrets.token_hex(12)
+    now = _now()
+    sealed_blob = _seal_asset(
+        key,
+        notebook_id,
+        note_id,
+        asset_id,
+        webp_bytes,
+        {"mime_type": "image/webp", "width": width, "height": height, "filename": clean_name},
+    )
+    wrote_file = False
+    committed = False
+    try:
+        with ns.writing() as conn:
+            _box(conn, notebook_id)
+            _row(conn, notebook_id, note_id)
+            per_note = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM locked_note_assets WHERE note_id = ?", (note_id,)
+            ).fetchone()
+            if int(per_note["cnt"] if per_note else 0) >= ns.MAX_IMAGES_PER_NOTE:
+                raise Refused(507, "note_images_limit", f"A note can have at most {ns.MAX_IMAGES_PER_NOTE} images.")
+            if ns.assets_count_for_user(conn, who.uid) >= ns.MAX_ASSETS_PER_USER:
+                raise Refused(507, "notes_assets_quota", "Image storage limit reached. Delete old images first.")
+            ns.atomic_write_bytes(ns.asset_file_path(asset_id, locked=True), sealed_blob)
+            wrote_file = True
+            conn.execute(
+                """INSERT INTO locked_note_assets (id, notebook_id, note_id, size_bytes, created_at)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (asset_id, notebook_id, note_id, len(webp_bytes), now),
+            )
+        committed = True
+    finally:
+        if wrote_file and not committed:
+            ns.unlink_asset_file(asset_id, locked=True)
+    url = f"/api/notes/locked/{notebook_id}/images/{asset_id}"
+    clean_alt = ns.safe_alt_text(alt, clean_name)
+    return {
+        "id": asset_id,
+        "note_id": note_id,
+        "notebook_id": notebook_id,
+        "filename": clean_name,
+        "mime_type": "image/webp",
+        "size_bytes": len(webp_bytes),
+        "width": width,
+        "height": height,
+        "created_at": now,
+        "url": url,
+        "markdown": f"![{clean_alt}]({url})",
+        "locked": True,
+    }
+
+
+def list_images(who: Who, session: str, notebook_id: str, note_id: str) -> list[dict[str, Any]]:
+    """Lists image assets attached to a note in an open locked notebook (no plaintext metadata in SQLite)."""
+    _key(who, session, notebook_id)
+    with ns.reading() as conn:
+        _row(conn, notebook_id, note_id)
+        rows = conn.execute(
+            """SELECT id, notebook_id, note_id, size_bytes, created_at
+               FROM locked_note_assets
+               WHERE notebook_id = ? AND note_id = ?
+               ORDER BY created_at ASC""",
+            (notebook_id, note_id),
+        ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        aid = str(r["id"])
+        url = f"/api/notes/locked/{notebook_id}/images/{aid}"
+        out.append(
+            {
+                "id": aid,
+                "note_id": note_id,
+                "notebook_id": notebook_id,
+                "size_bytes": int(r["size_bytes"] or 0),
+                "created_at": float(r["created_at"]),
+                "url": url,
+                "markdown": f"![image]({url})",
+                "locked": True,
+            }
+        )
+    return out
+
+
+def get_image(who: Who, session: str, notebook_id: str, asset_id: str) -> tuple[bytes, dict[str, Any]]:
+    """Decrypts and returns an encrypted inline image for an open locked notebook."""
+    key, _nb = _key(who, session, notebook_id)
+    aid = ns.validate_asset_id(asset_id)
+    with ns.reading() as conn:
+        row = conn.execute(
+            "SELECT id, notebook_id, note_id, size_bytes, created_at FROM locked_note_assets WHERE id = ? AND notebook_id = ?",
+            (aid, notebook_id),
+        ).fetchone()
+    if not row:
+        raise Refused(404, "asset_not_found", "Image not found.")
+    note_id = str(row["note_id"])
+    enc_blob = ns.read_asset_bytes(aid, locked=True)
+    webp_bytes, meta = _unseal_asset(key, notebook_id, note_id, aid, enc_blob)
+    return webp_bytes, {
+        **meta,
+        "id": aid,
+        "note_id": note_id,
+        "notebook_id": notebook_id,
+        "mime_type": str(meta.get("mime_type") or "image/webp"),
+    }
+
+
+def delete_image(who: Who, session: str, notebook_id: str, note_id: str, asset_id: str) -> dict[str, str]:
+    """Permanently deletes an encrypted inline image from an open locked notebook."""
+    _key(who, session, notebook_id)
+    aid = ns.validate_asset_id(asset_id)
+    with ns.writing() as conn:
+        _row(conn, notebook_id, note_id)
+        existing = conn.execute(
+            "SELECT id FROM locked_note_assets WHERE id = ? AND notebook_id = ? AND note_id = ?",
+            (aid, notebook_id, note_id),
+        ).fetchone()
+        if not existing:
+            raise Refused(404, "asset_not_found", "Image not found.")
+        conn.execute(
+            "DELETE FROM locked_note_assets WHERE id = ? AND notebook_id = ? AND note_id = ?",
+            (aid, notebook_id, note_id),
+        )
+    ns.unlink_asset_file(aid, locked=True)
+    return {"status": "ok"}

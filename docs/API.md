@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1867 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1877 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1132,9 +1132,11 @@ request and response schemas.
 | `DELETE` | `/api/v1/notes/deleted/{note_id}` | any of `system:config`, `shares:user_write` | Permanently purges one note from Recently Deleted |
 | `POST` | `/api/v1/notes/deleted/{note_id}/restore` | any of `system:config`, `shares:user_write` | Restores a soft-deleted note from Recently Deleted |
 | `GET` | `/api/v1/notes/export.zip` | signed in | Exports all active readable notes as a structured `.zip` archive of `.md` files |
+| `GET` | `/api/v1/notes/images/{asset_id}` | signed in | Serves a sanitized WebP inline note image (ACL-checked, ETag/304, nosniff, CSP none) |
 | `POST` | `/api/v1/notes/import` | any of `system:config`, `shares:user_write` | Imports up to 50 `.md`/`.markdown`/`.txt` files via multipart/form-data into a writable notebook |
 | `POST` | `/api/v1/notes/locked/{notebook_id}/close` | signed in | Locks an open notebook again now |
 | `GET` | `/api/v1/notes/locked/{notebook_id}/export.zip` | signed in | The open notebook's notes as .md files in a .zip, readable without the passphrase |
+| `GET` | `/api/v1/notes/locked/{notebook_id}/images/{asset_id}` | signed in | Decrypts and serves an inline image of an open locked notebook (never cached) |
 | `POST` | `/api/v1/notes/locked/{notebook_id}/lock` | any of `system:config`, `shares:user_write` ⏱ | Locks one of your own notebooks with a passphrase |
 | `GET` | `/api/v1/notes/locked/{notebook_id}/notes` | signed in | The notes of an open locked notebook (423 while it is locked) |
 | `POST` | `/api/v1/notes/locked/{notebook_id}/notes` | any of `system:config`, `shares:user_write` | Writes a new note into an open locked notebook |
@@ -1144,6 +1146,9 @@ request and response schemas.
 | `POST` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}/checklist` | any of `system:config`, `shares:user_write` | Ticks or clears one checklist line of a locked note |
 | `POST` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}/checklist/bulk` | any of `system:config`, `shares:user_write` | Ticks, clears or removes the done lines of a locked note's checklist |
 | `GET` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}/export.md` | signed in | One note of an open locked notebook as a Markdown file |
+| `GET` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}/images` | signed in | Lists inline images attached to a note in an open locked notebook |
+| `POST` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}/images` | any of `system:config`, `shares:user_write` | Uploads, sanitizes, and AES-GCM-encrypts an inline image for a note in an open locked notebook |
+| `DELETE` | `/api/v1/notes/locked/{notebook_id}/notes/{note_id}/images/{asset_id}` | any of `system:config`, `shares:user_write` | Permanently deletes an encrypted inline image from a note in an open locked notebook |
 | `POST` | `/api/v1/notes/locked/{notebook_id}/open` | signed in ⏱ | Opens a locked notebook for 15 minutes in this sign-in |
 | `POST` | `/api/v1/notes/locked/{notebook_id}/remove` | any of `system:config`, `shares:user_write` ⏱ | Takes the lock off with the passphrase: the notes become plain notes again |
 | `POST` | `/api/v1/notes/notebooks` | any of `system:config`, `shares:user_write` | Creates a personal (`My Notes`) or shared (`Household`) notebook |
@@ -1163,6 +1168,9 @@ request and response schemas.
 | `POST` | `/api/v1/notes/{note_id}/checklist/bulk` | any of `system:config`, `shares:user_write` | Applies a fence-safe bulk checklist transform (saving a revision snapshot first) |
 | `POST` | `/api/v1/notes/{note_id}/duplicate` | any of `system:config`, `shares:user_write` | Duplicates a readable note (read-only Household notes copy into the caller's personal notebook) |
 | `GET` | `/api/v1/notes/{note_id}/export.md` | signed in | Exports a single note as a Markdown `.md` file download |
+| `GET` | `/api/v1/notes/{note_id}/images` | signed in | Lists inline image assets attached to a readable note |
+| `POST` | `/api/v1/notes/{note_id}/images` | any of `system:config`, `shares:user_write` | Uploads, sanitizes (EXIF-stripped WebP), and attaches an inline image to a note |
+| `DELETE` | `/api/v1/notes/{note_id}/images/{asset_id}` | any of `system:config`, `shares:user_write` | Deletes an inline image attached to an editable note |
 | `GET` | `/api/v1/notes/{note_id}/links` | signed in | Returns outgoing `[[links]]` and privacy-filtered incoming backlinks for a note |
 | `GET` | `/api/v1/notes/{note_id}/revisions` | signed in | Lists automatic revision snapshots (up to 20) for a note |
 | `GET` | `/api/v1/notes/{note_id}/revisions/{rev_id}/diff` | signed in | Returns a line-by-line diff comparing a saved revision snapshot against the current note |
@@ -1281,6 +1289,8 @@ request and response schemas.
 | `POST` | `/api/v1/papers/{paper_id}/assign-asn` | any of `system:config`, `shares:user_write` | Atomically assigns the next Archive Serial Number (MAX(asn)+1) within the paper's scope |
 | `GET` | `/api/v1/papers/{paper_id}/download` | signed in | Streams the stored document binary with safe Content-Disposition, nosniff, and sha256 ETag/304 |
 | `POST` | `/api/v1/papers/{paper_id}/file` | any of `system:config`, `shares:user_write` | 1-click Accept & File: applies optional edits and archives the file into Papers/<YYYY>/<Category>/ |
+| `POST` | `/api/v1/papers/{paper_id}/ocr` | any of `system:config`, `shares:user_write` | Runs local Vision OCR on a PDF or image paper, updates FTS5, and fills missing metadata |
+| `GET` | `/api/v1/papers/{paper_id}/page/{page_no}` | signed in | Serves a system-disk cached WebP preview for a single document page (400px or 1200px) without waking drives |
 | `POST` | `/api/v1/papers/{paper_id}/reprocess` | any of `system:config`, `shares:user_write` | Re-runs metadata extraction and enabled rules (default reread_file=False avoids waking storage pools) |
 | `POST` | `/api/v1/papers/{paper_id}/rotate` | any of `system:config`, `shares:user_write` | Rotates all pages of a PDF paper clockwise by 90, 180, or 270 degrees |
 | `POST` | `/api/v1/papers/{paper_id}/split` | any of `system:config`, `shares:user_write` | Extracts a 1-based page range (e.g |

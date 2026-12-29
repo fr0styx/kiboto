@@ -12,6 +12,7 @@ import io
 import os
 import re
 import tempfile
+import time
 from typing import Any
 
 from backend import owned
@@ -22,6 +23,12 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
 MAX_TXT_EXTRACT_BYTES = 2 * 1024 * 1024
 MAX_OCR_STORE_CHARS = 120_000
 MAX_PDF_EXTRACT_PAGES = 100
+DEFAULT_OCR_PAGES = 12
+MAX_OCR_PAGES = 24
+OCR_SPARSE_CHARS = 25
+OCR_IMAGE_LONG_SIDE = 1600
+PREVIEW_WIDTH_THUMB = 400
+PREVIEW_WIDTH_FULL = 1200
 
 ALLOWED_MIME_BY_EXT: dict[str, str] = {
     ".pdf": "application/pdf",
@@ -296,6 +303,14 @@ _AMOUNT_PLAIN_RE = re.compile(
 
 class PdfToolsUnavailable(RuntimeError):
     """Raised when PDF manipulation is requested without a working PDF backend."""
+
+
+class OcrUnavailable(RuntimeError):
+    """Raised when local OCR is requested without a configured local vision model."""
+
+
+class PageOutOfRange(LookupError):
+    """Raised when a requested preview page does not exist in the document."""
 
 
 def sanitize_segment(name: str, fallback: str = "General") -> str:
@@ -793,3 +808,249 @@ def split_pdf(src_path: str, pages_spec: str, output_path: str) -> tuple[int, in
                 src.close()
     _atomic_write_bytes(output_path, out_bytes)
     return len(indices), len(out_bytes)
+
+
+def _is_testing_env() -> bool:
+    return os.environ.get("TESTING") == "1" or os.environ.get("KIBOTO_TEST_MODE") == "1"
+
+
+def _vision_config_and_host() -> tuple[dict[str, Any], str]:
+    """Reads local AI vision config on the system disk without waking storage pools.
+    Never performs network host discovery in TESTING mode."""
+    from backend.fsutil import read_json
+    from backend.services import rag_embeddings, rag_engine
+
+    saved = read_json(rag_engine.RAG_CONFIG_PATH, {})
+    cfg: dict[str, Any] = dict(saved) if isinstance(saved, dict) else {}
+    ep = str(cfg.get("vision_endpoint") or "").strip().rstrip("/")
+    if ep:
+        return cfg, ep
+    if _is_testing_env():
+        env_h = str(os.environ.get("OLLAMA_HOST") or cfg.get("ollama_host") or "").strip().rstrip("/")
+        if env_h and not env_h.startswith(("http://", "https://")):
+            env_h = f"http://{env_h}"
+        return cfg, env_h or "http://127.0.0.1:11434"
+    return cfg, rag_embeddings._resolve_ollama_host()
+
+
+def ocr_engine_status() -> dict[str, Any]:
+    """Detects whether a local Vision OCR model is configured without waking HDDs or probing in TESTING=1."""
+    from backend.services import vision_queue
+
+    try:
+        cfg, host = _vision_config_and_host()
+    except (OSError, ValueError, RuntimeError, TypeError):
+        ignored("papers_processor.ocr_engine_status.config")
+        return {"ocr_available": False, "ocr_engine": None, "ocr_model": None}
+
+    model: str | None = None
+    picker = vision_queue.pick_model
+    is_default_picker = getattr(picker, "__module__", "") == "backend.services.vision_queue"
+    if _is_testing_env() and not cfg.get("vision_model") and is_default_picker:
+        hit = vision_queue._MODEL_CACHE.get(host)
+        if hit and time.time() - hit[0] < 600:
+            model = hit[1]
+    else:
+        try:
+            model = picker(cfg, host)
+        except (OSError, ValueError, RuntimeError, TypeError):
+            ignored("papers_processor.ocr_engine_status.pick_model")
+            model = None
+
+    if model:
+        return {"ocr_available": True, "ocr_engine": "vision", "ocr_model": str(model)}
+    return {"ocr_available": False, "ocr_engine": None, "ocr_model": None}
+
+
+def _image_to_ocr_jpeg(file_path: str, max_side: int = OCR_IMAGE_LONG_SIDE) -> bytes:
+    from PIL import Image, ImageOps
+
+    with Image.open(file_path) as raw_im:
+        im = ImageOps.exif_transpose(raw_im) or raw_im
+        if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+            rgba = im.convert("RGBA")
+            bg = Image.new("RGB", rgba.size, (255, 255, 255))
+            bg.paste(rgba, mask=rgba.split()[-1])
+            im = bg
+        else:
+            im = im.convert("RGB")
+        im.thumbnail((max_side, max_side))
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=88)
+        return buf.getvalue()
+
+
+def ocr_document(
+    file_path: str,
+    ext: str,
+    *,
+    max_pages: int = DEFAULT_OCR_PAGES,
+    force: bool = False,
+) -> tuple[str, int, str]:
+    """Runs local Vision OCR on a PDF (sparse/scanned pages or all pages when force=True) or image.
+
+    Returns (text, ocr_pages_processed, ocr_engine). Never makes external network calls.
+    """
+    ext_l = (ext or "").lower()
+    if ext_l not in (".pdf", ".png", ".jpg", ".jpeg", ".webp"):
+        raise ValueError("Local OCR is only supported for PDF and image documents.")
+
+    status = ocr_engine_status()
+    model = status.get("ocr_model")
+    if not status.get("ocr_available") or not model:
+        raise OcrUnavailable("No local vision model is configured for OCR. Configure one in Settings > AI.")
+
+    from backend.services import vision_queue
+
+    _cfg, host = _vision_config_and_host()
+
+    if ext_l == ".pdf":
+        try:
+            import pypdfium2 as pdfium
+
+            from backend.services.rag_documents import PDFIUM_LOCK
+        except ImportError as exc:
+            raise PdfToolsUnavailable("PDF OCR requires pypdfium2.") from exc
+
+        limit = max(1, min(int(max_pages or DEFAULT_OCR_PAGES), MAX_OCR_PAGES))
+        pdf_err = getattr(pdfium, "PdfiumError", RuntimeError)
+        embedded_by_page: dict[int, str] = {}
+        jpegs_to_ocr: dict[int, bytes] = {}
+        page_count = 0
+
+        with PDFIUM_LOCK:
+            doc = None
+            try:
+                doc = pdfium.PdfDocument(file_path)
+                page_count = min(len(doc), limit)
+                for idx in range(page_count):
+                    page = doc[idx]
+                    try:
+                        textpage = page.get_textpage()
+                        try:
+                            embedded = (textpage.get_text_range() or "").strip()
+                        finally:
+                            textpage.close()
+                        embedded_by_page[idx] = embedded
+                        if force or len(embedded) < OCR_SPARSE_CHARS:
+                            w_pt, h_pt = page.get_size()
+                            scale = min(4.0, float(OCR_IMAGE_LONG_SIDE) / max(float(w_pt), float(h_pt), 1.0))
+                            bitmap = page.render(scale=scale)  # pyright: ignore[reportArgumentType]
+                            try:
+                                pil_img = bitmap.to_pil().convert("RGB")
+                                pil_img.thumbnail((OCR_IMAGE_LONG_SIDE, OCR_IMAGE_LONG_SIDE))
+                                buf = io.BytesIO()
+                                pil_img.save(buf, format="JPEG", quality=88)
+                                jpegs_to_ocr[idx] = buf.getvalue()
+                            finally:
+                                bitmap.close()
+                    finally:
+                        page.close()
+            except pdf_err as exc:
+                raise ValueError("Invalid or corrupt PDF document.") from exc
+            finally:
+                if doc is not None:
+                    doc.close()
+
+        ocr_pages = 0
+        parts: list[str] = []
+        for idx in range(page_count):
+            if idx in jpegs_to_ocr:
+                part = vision_queue.ocr_image_bytes(jpegs_to_ocr[idx], str(model), host).strip()
+                ocr_pages += 1
+                chosen = part or embedded_by_page.get(idx, "")
+            else:
+                chosen = embedded_by_page.get(idx, "")
+            if chosen:
+                parts.append(chosen)
+        return "\n\n".join(parts)[:MAX_OCR_STORE_CHARS], ocr_pages, "vision"
+
+    from PIL import Image
+
+    try:
+        jpeg_bytes = _image_to_ocr_jpeg(file_path, max_side=OCR_IMAGE_LONG_SIDE)
+    except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as exc:
+        raise ValueError("Invalid or unreadable image document.") from exc
+    text = vision_queue.ocr_image_bytes(jpeg_bytes, str(model), host).strip()
+    return text[:MAX_OCR_STORE_CHARS], 1, "vision"
+
+
+def normalize_preview_width(width: int) -> int:
+    """Clamps preview widths strictly to 400 (thumbnail) or 1200 (lightbox) pixels."""
+    return PREVIEW_WIDTH_FULL if int(width) >= 800 else PREVIEW_WIDTH_THUMB
+
+
+def render_page_webp(file_path: str, ext: str, *, page_no: int = 1, width: int = PREVIEW_WIDTH_THUMB) -> bytes:
+    """Renders one document page or image as a WebP preview (max width 400 or 1200)."""
+    from PIL import Image, ImageOps
+
+    ext_l = (ext or "").lower()
+    if ext_l == ".txt":
+        raise ValueError("Page preview is not available for plain text files.")
+    if ext_l not in (".pdf", ".png", ".jpg", ".jpeg", ".webp"):
+        raise ValueError("Page preview is not available for this file type.")
+    if page_no < 1:
+        raise PageOutOfRange("Page number must be at least 1.")
+
+    target_w = normalize_preview_width(width)
+    max_h = target_w * 3
+
+    if ext_l == ".pdf":
+        try:
+            import pypdfium2 as pdfium
+
+            from backend.services.rag_documents import PDFIUM_LOCK
+        except ImportError as exc:
+            raise PdfToolsUnavailable("PDF previews require pypdfium2.") from exc
+
+        pdf_err = getattr(pdfium, "PdfiumError", RuntimeError)
+        with PDFIUM_LOCK:
+            doc = None
+            try:
+                doc = pdfium.PdfDocument(file_path)
+                total = len(doc)
+                if page_no > total:
+                    raise PageOutOfRange(f"Page {page_no} is outside 1-{total}.")
+                page = doc[page_no - 1]
+                try:
+                    w_pt, h_pt = page.get_size()
+                    if w_pt <= 0 or h_pt <= 0:
+                        raise ValueError("Invalid PDF page dimensions.")
+                    scale = min(4.0, float(target_w) / float(w_pt), float(max_h) / float(h_pt))
+                    bitmap = page.render(scale=scale)  # pyright: ignore[reportArgumentType]
+                    try:
+                        pil_img = bitmap.to_pil().convert("RGB")
+                    finally:
+                        bitmap.close()
+                finally:
+                    page.close()
+            except pdf_err as exc:
+                raise ValueError("Invalid or corrupt PDF document.") from exc
+            finally:
+                if doc is not None:
+                    doc.close()
+        if pil_img.width > target_w or pil_img.height > max_h:
+            pil_img.thumbnail((target_w, max_h))
+        buf = io.BytesIO()
+        pil_img.save(buf, format="WEBP", quality=82, method=4)
+        return buf.getvalue()
+
+    if page_no != 1:
+        raise PageOutOfRange("Image documents only have 1 page.")
+    try:
+        with Image.open(file_path) as raw_im:
+            im = ImageOps.exif_transpose(raw_im) or raw_im
+            if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+                rgba = im.convert("RGBA")
+                bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                bg.paste(rgba, mask=rgba.split()[-1])
+                im = bg
+            else:
+                im = im.convert("RGB")
+            if im.width > target_w or im.height > max_h:
+                im.thumbnail((target_w, max_h))
+            buf = io.BytesIO()
+            im.save(buf, format="WEBP", quality=82, method=4)
+            return buf.getvalue()
+    except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as exc:
+        raise ValueError("Invalid or unreadable image document.") from exc

@@ -19,7 +19,7 @@ from email import policy as email_policy
 from email.parser import BytesParser
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -124,6 +124,13 @@ class PaperExportZipRequest(BaseModel):
 
 class PaperReprocessRequest(BaseModel):
     reread_file: bool = False
+
+
+class PaperOcrRequest(BaseModel):
+    force: bool = False
+    max_pages: int = Field(default=12, ge=1, le=24)
+    reextract_meta: bool = True
+    no_wake: bool = False
 
 
 class PaperRotateRequest(BaseModel):
@@ -912,6 +919,68 @@ async def split_paper(
     def _run() -> dict[str, Any]:
         try:
             return {"paper": store.split_paper(who, paper_id, req.pages, req.title, principal=principal)}
+        except store.PapersError as exc:
+            raise _map_err(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.post("/{paper_id}/ocr", dependencies=[WRITE])
+async def ocr_paper(
+    paper_id: str,
+    req: PaperOcrRequest | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Runs local Vision OCR on a PDF or image paper, updates FTS5, and fills missing metadata."""
+    who = _who_or_403(principal)
+    opts = req or PaperOcrRequest()
+
+    def _run() -> dict[str, Any]:
+        try:
+            return store.ocr_paper(
+                who,
+                paper_id,
+                force=opts.force,
+                max_pages=opts.max_pages,
+                reextract_meta=opts.reextract_meta,
+                no_wake=opts.no_wake,
+                principal=principal,
+            )
+        except store.PapersError as exc:
+            raise _map_err(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.get("/{paper_id}/page/{page_no}", response_model=None)
+async def get_paper_page(
+    paper_id: str,
+    page_no: Annotated[int, Path(ge=1)],
+    w: Annotated[int, Query(ge=1, le=4000)] = 400,
+    no_wake: Annotated[bool, Query()] = False,
+    if_none_match: Annotated[str | None, Header()] = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Response:
+    """Serves a system-disk cached WebP preview for a single document page (400px or 1200px) without waking drives."""
+    who = _who_or_403(principal)
+
+    def _run() -> Response:
+        try:
+            meta = store.get_page_preview_meta(who, paper_id, page_no, w)
+            headers = {
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, max-age=86400",
+                "Content-Security-Policy": "default-src 'none'",
+            }
+            etag = str(meta.get("etag") or "")
+            if etag:
+                headers["ETag"] = etag
+            if etag and if_none_match and etag in if_none_match:
+                return Response(status_code=304, headers=headers)
+            cache_path, raw_bytes = store.render_or_get_page_preview(meta, no_wake=no_wake, principal=principal)
+            if cache_path:
+                return FileResponse(path=cache_path, media_type="image/webp", headers=headers)
+            return Response(content=raw_bytes or b"", media_type="image/webp", headers=headers)
         except store.PapersError as exc:
             raise _map_err(exc) from exc
 

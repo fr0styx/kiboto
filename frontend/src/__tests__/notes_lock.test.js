@@ -446,4 +446,115 @@ describe('locked notebooks in Notes', () => {
     expect(document.getElementById('nt-body-input')).toBeNull();
     expect(win.querySelector('[data-ntl-open-form="nb-lk"]')).not.toBeNull();
   });
+
+  it('hydrates locked inline images via same-origin fetch and revokes blob URLs on note switch, relock, and session lock', async () => {
+    const assetId = 'a1b2c3d4e5f60718293a4b5c';
+    const lockedImgUrl = `/api/notes/locked/nb-lk/images/${assetId}`;
+    const noteWithImg = {
+      ...lockedNote,
+      body: `Secret chart\n![Chart](${lockedImgUrl})`,
+      asset_count: 1,
+    };
+    const secondNote = {
+      ...lockedNote,
+      id: 'ln-2',
+      title: 'Other note',
+      body: 'No pictures here',
+      asset_count: 0,
+    };
+
+    const createdUrls = [];
+    const revokedUrls = [];
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => {
+      const u = `blob:locked-${createdUrls.length + 1}`;
+      createdUrls.push(u);
+      return u;
+    });
+    URL.revokeObjectURL = vi.fn((u) => {
+      revokedUrls.push(u);
+    });
+    const origFetch = globalThis.fetch;
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      blob: async () => new Blob([new Uint8Array([82, 73, 70, 70])], { type: 'image/webp' }),
+    }));
+    globalThis.fetch = /** @type {any} */ (fetchMock);
+
+    try {
+      let unlocked = true;
+      apiGet.mockImplementation((url) => {
+        if (url === '/api/notes/locked/nb-lk/notes') {
+          if (!unlocked) return Promise.reject(fail(423));
+          return Promise.resolve({ notes: [noteWithImg, secondNote], open_until: nowSecs() + 900 });
+        }
+        if (url === '/api/notes/locked/nb-lk/notes/ln-1/images') {
+          return Promise.resolve({
+            assets: [{ id: assetId, url: lockedImgUrl, size_bytes: 512, locked: true }],
+          });
+        }
+        return Promise.resolve(overview());
+      });
+      apiPost.mockResolvedValue({ status: 'ok' });
+
+      const win = await openDiary();
+      await vi.waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith(lockedImgUrl, expect.objectContaining({ credentials: 'same-origin' }))
+      );
+      await vi.waitFor(() => {
+        const img = /** @type {HTMLImageElement | null} */ (
+          win.querySelector(`img[data-nt-locked-img="${lockedImgUrl}"]`)
+        );
+        expect(img?.getAttribute('src')).toBe('blob:locked-1');
+      });
+
+      // 1. Switching to another note immediately revokes the locked blob URL
+      win.querySelector('[data-nt-select="ln-2"]').click();
+      await vi.waitFor(() => expect(revokedUrls).toContain('blob:locked-1'));
+
+      // 2. Switching back re-hydrates, and auth:locked revokes immediately
+      win.querySelector('[data-nt-select="ln-1"]').click();
+      await vi.waitFor(() => expect(createdUrls.length).toBe(2));
+      unlocked = false;
+      KibotoEventBus.emit('auth:locked');
+      expect(revokedUrls).toContain('blob:locked-2');
+
+      // 3. Re-open, upload a locked image, and verify manual relock revokes immediately
+      unlocked = true;
+      apiPost.mockResolvedValueOnce({ open_until: nowSecs() + 900 });
+      const passInput = /** @type {HTMLInputElement} */ (document.getElementById('ntl-open-pass'));
+      passInput.value = 'correct horse battery';
+      submit(win.querySelector('[data-ntl-open-form="nb-lk"]'));
+      await vi.waitFor(() => expect(createdUrls.length).toBe(3));
+
+      const uploadedId = 'ffeeddccbbaa998877665544';
+      const uploadedUrl = `/api/notes/locked/nb-lk/images/${uploadedId}`;
+      apiPost.mockResolvedValueOnce({
+        asset: {
+          id: uploadedId,
+          url: uploadedUrl,
+          markdown: `![new](${uploadedUrl})`,
+          locked: true,
+        },
+      });
+      const imgInput = /** @type {HTMLInputElement} */ (document.getElementById('nt-image-input'));
+      const pngFile = new File([new Uint8Array([137, 80, 78, 71])], 'new.png', { type: 'image/png' });
+      Object.defineProperty(imgInput, 'files', { value: [pngFile], configurable: true });
+      imgInput.dispatchEvent(new Event('change', { bubbles: true }));
+      await vi.waitFor(() =>
+        expect(apiPost).toHaveBeenCalledWith('/api/notes/locked/nb-lk/notes/ln-1/images', expect.any(FormData))
+      );
+
+      // Manual relock via Lock now revokes all locked blob URLs immediately
+      unlocked = false;
+      apiPost.mockResolvedValueOnce({ status: 'ok' });
+      click(win.querySelector('[data-nt-act="ntl-lock-now"]'));
+      await vi.waitFor(() => expect(revokedUrls).toContain('blob:locked-3'));
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+      globalThis.fetch = origFetch;
+    }
+  });
 });

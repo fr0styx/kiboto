@@ -317,12 +317,15 @@ os.kill(os.getpid(), 9)
         try:
             with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
                 stat = f.read()
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             return
         if stat.rsplit(")", 1)[-1].split(None, 1)[0] == "Z":
             return
         time.sleep(0.1)
-    os.kill(pid, 9)
+    try:
+        os.kill(pid, 9)
+    except ProcessLookupError:
+        return
     pytest.fail("it is still there")
 
 
