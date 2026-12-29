@@ -1371,11 +1371,10 @@ def versions_to_go_back_to(data_dir: str, prefix: str = PREFIX) -> list[dict[str
     with the data as it was before that update. Newest first."""
     from backend.services.data_snapshot import list_snapshots
 
-    current = os.path.basename(os.path.realpath(os.path.join(prefix, "current")))
     out = []
     for snap in list_snapshots(data_dir):
-        name = str(snap.get("from_release") or "")
-        if snap.get("kind") != "update" or not name or name == current or "/" in name:
+        name = _goes_back_to(snap, prefix)
+        if not name:
             continue
         out.append(
             {
@@ -1388,6 +1387,14 @@ def versions_to_go_back_to(data_dir: str, prefix: str = PREFIX) -> list[dict[str
             }
         )
     return out
+
+
+def _goes_back_to(snap: dict[str, Any], prefix: str = PREFIX) -> str:
+    """The release an update's snapshot belongs to; "" for any other snapshot, and for the release
+    running now, which is no way back."""
+    name = str(snap.get("from_release") or "")
+    current = os.path.basename(os.path.realpath(os.path.join(prefix, "current")))
+    return name if snap.get("kind") == "update" and name != current and "/" not in name else ""
 
 
 def _shown(name: str) -> str:
@@ -1411,9 +1418,15 @@ def _release_named(name: str, prefix: str = PREFIX) -> str:
     return rel if os.path.isdir(rel) else ""
 
 
+# the release root checked, given to the helper for going back in its environment: a helper from
+# before this was done takes no notice of it
+CHECKED_RELEASE = "KIBOTO_BACK_TO"
+
+
 def back(snapshot: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None) -> str:
     """The helper's work for going back: the release the snapshot belongs to and the data as it
-    was, together. The data of now is saved first. Returns "reverted" or "not_reverted"."""
+    was, together. The data of now is saved first. Only to the release that was checked
+    (CHECKED_RELEASE), when the caller named one. Returns "reverted" or "not_reverted"."""
     run = run or _run
     from backend.fsutil import read_small_file
 
@@ -1422,8 +1435,12 @@ def back(snapshot: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any
             json.loads(read_small_file(os.path.join(snapshot, "manifest.json"), 1 << 20) or b"{}").get("from_release")
             or ""
         )
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         name = ""
+    checked = os.environ.get(CHECKED_RELEASE, "")
+    if checked and name != checked:
+        _record(data_dir, "not_reverted", "the saved copy no longer belongs to the version that was chosen")
+        return "not_reverted"
     rel = _release_named(name, prefix)
     if not rel:
         _record(data_dir, "not_reverted", "the version to go back to is no longer here")
@@ -1543,12 +1560,13 @@ def _start_back_here(
     from backend.services.data_snapshot import list_snapshots
 
     run = run or _run
+    # read once: everything below, and the helper, goes by the release this one reading names
     snap = next((s for s in list_snapshots(data_dir) if s["id"] == snapshot_id), None)
-    may = {v["id"] for v in versions_to_go_back_to(data_dir, prefix) if v["image_available"]}
-    if not snap or snapshot_id not in may:  # only a version kept in root's releases, never the running one
+    chosen = _goes_back_to(snap, prefix) if snap else ""
+    kept_rel = _release_named(chosen, prefix) if chosen else ""
+    if not snap or not kept_rel:  # only a version kept in root's releases, never the running one
         raise UpdateFailed("that earlier version is not available")
-    kept_rel = _release_named(str(snap.get("from_release") or ""), prefix)
-    kept = version_of(kept_rel) if kept_rel else None
+    kept = version_of(kept_rel)
     if release_floor.below_floor(kept) and not release_floor.allowed(
         older_ok
     ):  # a kept release with a known bug in the door
@@ -1558,10 +1576,9 @@ def _start_back_here(
     code_dir = _code_for_going_back(snap, prefix)
     with _update_lock(prefix) as lock:
         _one_at_a_time(run)
-        if kept_rel:
-            # a version from before this was done has nothing prepared. The page waits for this answer:
-            # what takes longer is prepared at that version's own start
-            prepare_code(kept_rel, run, limit=60)
+        # a version from before this was done has nothing prepared. The page waits for this answer:
+        # what takes longer is prepared at that version's own start
+        prepare_code(kept_rel, run, limit=60)
         code, said = run(
             [
                 "systemd-run",
@@ -1571,6 +1588,7 @@ def _start_back_here(
                 "--quiet",
                 f"--working-directory={code_dir}",
                 f"--setenv=DATA_DIR={data_dir}",
+                f"--setenv={CHECKED_RELEASE}={chosen}",
                 os.path.join(code_dir, "venv", "bin", "python"),
                 "-m",
                 "backend.services.native_update",
@@ -1591,7 +1609,8 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
     being left, which may be the broken one (an error in its `back`, a damaged venv). The release
     being left only where the one gone back to has no venv, or is too old to go back the way this
     one does (before Kiboto without root and the console's revert, before its before-revert
-    snapshot kept the one being put back, or before today's sign-ins were kept)."""
+    snapshot kept the one being put back, before today's sign-ins were kept, or before it went only
+    to the release that was checked)."""
     current = os.path.realpath(os.path.join(prefix, "current"))
     rel = _release_named(str(snap.get("from_release") or ""), prefix)
     if not rel or not os.access(os.path.join(rel, "venv", "bin", "python"), os.X_OK):
@@ -1611,6 +1630,7 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
         and "protect=protect" in snap_code
         and '"recovery_pending"' in code
         and "signin_carry" in snap_code  # keeps today's passwords and people, not that day's
+        and CHECKED_RELEASE in code
     )
     return os.path.realpath(rel) if able else current
 

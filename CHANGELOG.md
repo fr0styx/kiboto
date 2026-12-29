@@ -194,6 +194,8 @@ Security hardening from code review.
 
 Kiboto OS: security hardening from code review in how the root service writes files into Kiboto's data folder.
 
+Security hardening from code review: going back to an earlier version goes only to the version that was checked.
+
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
 
