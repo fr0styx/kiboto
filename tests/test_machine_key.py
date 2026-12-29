@@ -270,7 +270,9 @@ def test_the_machine_restarts_kiboto_only_where_it_runs_it(box, monkeypatch):
     seen = []
     monkeypatch.setattr(host_basics, "run", lambda cmd, timeout=20: (seen.append(cmd), (0, ""))[1])
     assert host_basics.restart_kiboto() is True
-    assert seen == [["systemd-run", "--quiet", "--collect", "--on-active=2", "systemctl", "restart", "kiboto.service"]]
+    # with the accuracy: a timer of systemd may else wait for up to a minute more
+    timer = ["--timer-property=AccuracySec=100ms", "--on-active=2"]
+    assert seen == [["systemd-run", "--quiet", "--collect", *timer, "systemctl", "restart", "kiboto.service"]]
     monkeypatch.setattr(host_basics, "run", lambda cmd, timeout=20: (1, "no"))
     assert host_basics.restart_kiboto() is False
     monkeypatch.setattr(runtime, "MANAGED_MARK", "/nonexistent/managed")

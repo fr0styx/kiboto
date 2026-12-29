@@ -77,7 +77,7 @@ export const DRAWN = [
   ['machine-bridge-mount', 'machine.bridge', 'Virtual machines on the home network', '', ''],
   ['machine-power-mount', 'pp.btn_label', 'Power mode', '', ''],
   ['hw-gpu-mount', 'nvd.use', "Use NVIDIA's own driver (closed-source)", '', ''],
-  ['machine-services-mount', 'hsvc.btn_label', 'System services', '', ''],
+  ['services-logs-mount', 'svl.search', 'Restart a service, read the logs of Kiboto’s parts', '', ''],
   ['machine-boot-mount', 'hbe.btn_label', 'Copies before updates', '', ''],
   ['system-disk-mount', 'sysdisk.clean_disk', 'Clean up the system disk', '', ''],
   [

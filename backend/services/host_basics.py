@@ -324,9 +324,9 @@ def restart_kiboto(delay: int = 2, do: Run | None = None) -> bool:
 def restart_here(delay: int = 2, do: Run | None = None) -> bool:
     do = do or run
     delay = max(1, min(30, int(delay)))
-    code, said = do(
-        ["systemd-run", "--quiet", "--collect", f"--on-active={delay}", "systemctl", "restart", "kiboto.service"]
-    )
+    # without the accuracy, systemd may let a timer wait for up to a minute more
+    timer = ["--timer-property=AccuracySec=100ms", f"--on-active={delay}"]
+    code, said = do(["systemd-run", "--quiet", "--collect", *timer, "systemctl", "restart", "kiboto.service"])
     if code != 0:
         logger.warning("[Machine] Kiboto could not be restarted by the machine: %s", said)
     return code == 0

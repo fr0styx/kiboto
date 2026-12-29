@@ -23,11 +23,14 @@ from collections.abc import Callable
 from typing import Any, ClassVar
 
 from backend.hardware.net import automatic
-from backend.machine_screen import here
+from backend.machine_screen import here, words
 from backend.machine_screen.help_pages import Facts
-from backend.services import package_work
+from backend.services import package_work, release_floor
 
 PREFIX = "/opt/kiboto"
+COMMAND, CLI = "/usr/local/sbin/kiboto", "packaging/kiboto-cli.sh"
+FIRST_WITH_ENCRYPTED = (2, 1, 6)  # records_carry.FIRST_WITH_ENCRYPTED
+UNFINISHED = ".not-switched-to"  # native_update.UNFINISHED: a version folder never switched to
 DATA = "/var/lib/kiboto"
 ENV_FILE = "/etc/kiboto/kiboto.env"
 WEB, DOOR = "kiboto.service", "kiboto-door.service"
@@ -40,6 +43,8 @@ SETTLED_SECS = 15.0  # the root service has run for so long after a start: it st
 NAMES_SECS, KIBOTO_SECS, DISK_SECS, NET_SECS, FILES_SECS = 2.0, 12.0, 4.0, 12.0, 3.0
 ASK_SECS, PAGE_SECS, WALL_SECS = 4.0, 5.0, 3.0
 NFT_LIST = ("nft", "-j", "list", "table", "inet", "kiboto")  # the only thing ever asked of the firewall
+LET_IN = "/run/kiboto-firewall/let-in"  # firewall.LET_IN_FILE
+WIDEST, NARROWEST = 16, 30  # and the networks it takes
 CAP_DAC_READ_SEARCH, CAP_NET_ADMIN = 1 << 2, 1 << 12
 # How Kiboto's own answer begins, in every version for Kiboto OS: another program's "status" is not enough
 _HEALTH = re.compile(
@@ -47,6 +52,9 @@ _HEALTH = re.compile(
     rb'\{"status": ?"(?:ok|starting|degraded)", ?"version": ?"[^"]*", ?"build": ?"'
 )
 HEALTH_BYTES = 8192  # the head and that beginning are far shorter
+SIGN_INS_SAID = "today's sign-ins could not be kept"  # how signin_carry.WHY begins
+_RELEASE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,99}$")  # native_update._RELEASE_NAME
+_VERSION = re.compile(r"^(\d+\.\d+\.\d+)(?:-([0-9a-f]{7}))?(?=-|$)")
 _NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 
@@ -442,7 +450,7 @@ def lets_in(rules: str, card: str, network: str, port: int) -> str:
     "unknown". Walks the input chain as the kernel does for a new connection."""
     try:
         found = json.loads(rules)["nftables"]
-        source = str(next(ipaddress.ip_network(network).hosts()))
+        source = str(next(iter(ipaddress.ip_network(network).hosts())))  # for a /32 some versions give a list
         packet = {"payload.ip.saddr": source, "payload.tcp.dport": port, "payload.udp.dport": None, "ct.state": "new"}
         packet |= {"meta.iifname": card, "meta.iif": card, "payload.ip.protocol": "tcp", "meta.l4proto": "tcp"}
         packet |= {"payload.ip6.saddr": None, "meta.nfproto": "ipv4"}
@@ -470,8 +478,21 @@ def look_at_wall(f: Facts, wall: Any) -> None:
         f.wall = "off" if "No such file" in said else "unknown"  # no table of Kiboto's: it holds nobody up
     elif f.network:
         f.wall = lets_in(said, f.card, f.network, f.port)
+        opened = small(LET_IN, 64).strip()
+        f.let_in = f.wall == "open" and opened == f.network
+        f.may_let_in = f.wall == "closed" and _may_let_in(f.network)
     else:
         f.wall = "unknown"
+
+
+def _may_let_in(network: str) -> bool:
+    """Whether Kiboto's page can be let in from it (firewall.let_page_in decides)."""
+    try:
+        net = ipaddress.IPv4Network(network)
+    except ValueError:
+        return False
+    odd = net.is_loopback or net.is_link_local or net.is_multicast or net.is_unspecified
+    return WIDEST <= net.prefixlen <= NARROWEST and not odd
 
 
 # --- names, version, the way back ----------------------------------------------------------------
@@ -501,18 +522,37 @@ def look_at_files(f: Facts) -> None:
 
 
 def look_at_way_back(f: Facts) -> None:
-    """Whether `kiboto revert` has a version to go back to, and what it does with people and passwords:
-    the version before runs it (packaging/kiboto-cli.sh), and an older one puts that day's back."""
+    """The version `kiboto revert` goes back to (native_update._newest_way_back: the newest one kept whole from before
+    an update that is not the current one). `back` is what the typed command does with people and passwords: the
+    version before runs that one (packaging/kiboto-cli.sh), and an older one puts that day's back."""
     root, current = f"{PREFIX}/releases", os.path.realpath(f"{PREFIX}/current")
-    before = f"{DATA}/backups/pre-update"
+    kept = f"{DATA}/backups/pre-update"
+    f.cut = os.path.lexists(f"{PREFIX}/{package_work.SWITCHING}") and not package_work.update_at_work(PREFIX)
+    f.current = os.path.basename(current)
     try:
-        notes = [noted(os.path.join(before, n, "manifest.json")) for n in sorted(os.listdir(before))[-20:]]
+        copies = [os.path.join(kept, n) for n in sorted(os.listdir(kept), reverse=True)[:1000]]
     except OSError:
-        notes = []
-    names = [str(n.get("from_release") or "") for n in notes if n.get("kind") == "update"]
-    names = [n for n in names if re.match(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,99}$", n)]
-    if not any(os.path.isdir(f"{root}/{n}") and f"{root}/{n}" != current for n in names):
+        copies = []
+    for copy in copies:
+        note = noted(os.path.join(copy, "manifest.json"))
+        name = str(note.get("from_release") or "")
+        if note.get("kind") != "update" or not _RELEASE.match(name) or name == os.path.basename(current):
+            continue
+        whole = os.path.lexists(f"{root}/{name}/venv") and not os.path.lexists(f"{root}/{name}/{UNFINISHED}")
+        if whole:  # one cut off while it was unpacked is none (native_update._unfinished)
+            break
+    else:
         return
+    f.before, f.before_day = name, _day(note.get("created_at"))
+    f.old = release_floor.below_floor(release_floor.version_from_text(small(f"{root}/{name}/backend/__init__.py")))
+    shown, now = _VERSION.match(name), _VERSION.match(os.path.basename(current))
+    f.before_version = shown.group(1) if shown else name[:24]
+    of = tuple(int(n) for n in shown.group(1).split(".")) if shown else FIRST_WITH_ENCRYPTED
+    f.sealed = of < FIRST_WITH_ENCRYPTED and _encrypted()
+    if shown and shown.group(2) and now and now.group(1) == shown.group(1):
+        f.before_version += f" ({shown.group(2)})"  # two builds of one version
+    f.version = f.version or (now.group(1) if now else "")
+    f.before_helps, f.typed = has_menu(name), typed_line(f.current)
     code = os.path.realpath(small(f"{PREFIX}/previous", 4096).strip() or current)
     knows = '"back-latest"' in small(f"{code}/backend/services/native_update.py")
     if (
@@ -521,4 +561,55 @@ def look_at_way_back(f: Facts) -> None:
         or not os.access(f"{code}/venv/bin/python", os.X_OK)
     ):
         code = current
-    f.back = "keeps" if "signin_carry" in small(f"{code}/backend/services/data_snapshot.py") else "all"
+    # a command that knows records_carry says itself what the version before would lose, before it begins
+    asks = "records_carry" in small(COMMAND if f.typed == "kiboto revert" else f"{current}/{CLI}")
+    does = small(f"{code}/backend/services/data_snapshot.py")
+    f.back = "keeps" if asks or "signin_carry" in does else "all"
+    f.machines = not asks and "records_carry" not in does
+    f.unlisted = f.machines and _encrypted(copy)
+
+
+def _encrypted(copy: str = "") -> bool:
+    """Whether a shared folder is encrypted, and, with that day's `copy`, whether that has such a list too: only then
+    does an older version put one back. Else the list stays today's (records_carry.KEEP)."""
+    records = (("encrypted_shares.json", "shares"), ("encrypted_shares_zfs.json", "folders"))
+    return any(noted(f"{DATA}/{n}").get(key) and (not copy or os.path.lexists(f"{copy}/{n}")) for n, key in records)
+
+
+def has_menu(release: str) -> bool:
+    return os.path.exists(f"{PREFIX}/releases/{release}/backend/services/help_program.py")
+
+
+def typed_line(release: str) -> str:
+    """What to type to go back from `release`, the current one. The installed command is as old as the machine's first
+    version: it may be missing, not know `revert`, or leave it to the version in use alone. "" where none does it."""
+    if f"{PREFIX}/previous" in small(COMMAND):
+        return "kiboto revert"
+    return f"sh {PREFIX}/current/{CLI} revert" if "revert" in small(f"{PREFIX}/releases/{release}/{CLI}") else ""
+
+
+def version_of(release: str) -> str:
+    """A release's folder's name as a person reads it: 2.1.6 (4d5e6f7)."""
+    said = _VERSION.match(release)
+    return release[:24] if not said else said.group(1) + (f" ({said.group(2)})" if said.group(2) else "")
+
+
+def _day(at: Any) -> str:
+    """14 December, with its year when that is not this one."""
+    try:
+        when, year = float(at), time.localtime().tm_year
+        said, of = words.day(when), time.localtime(when).tm_year
+    except (TypeError, ValueError, OverflowError, OSError):
+        return "that day"
+    return said if of == year else f"{said} {of}"
+
+
+def switch() -> dict[str, Any]:
+    """How far going back is, by what only root can write: the lock, the switch's own record and the current
+    version. The recorded result is the web process's to write: it only ever adds a warning."""
+    busy = package_work.update_at_work(PREFIX)  # first: the record goes before the lock
+    path = f"{PREFIX}/{package_work.SWITCHING}"
+    marked, of = os.path.lexists(path), os.path.realpath(f"{PREFIX}/current")
+    current = os.path.basename(of) if os.path.isdir(of) else ""  # the link is gone, or leads nowhere
+    said = f"{noted(path).get('sign_ins') or ''} {noted(f'{DATA}/update_result.json').get('reason') or ''}"
+    return {"busy": busy, "marked": marked, "current": current, "people": SIGN_INS_SAID in said}

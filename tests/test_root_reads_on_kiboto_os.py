@@ -1,6 +1,8 @@
 """Kiboto OS: what only root may read (the pools that could be imported, the kernel's log) is read
 in the host door; the web process got "permission denied" and showed nothing."""
 
+import subprocess
+
 from backend import door
 from backend.hardware import kernel_telemetry
 from backend.hardware.pal import generic_linux as gl
@@ -44,9 +46,43 @@ def test_the_door_keeps_the_length_in_bounds(monkeypatch):
     assert seen == [1000, 1]
 
 
-def test_dmesg_and_machine_key_errors_return_static_strings(monkeypatch):
-    import subprocess
+def test_only_the_kernels_own_lines_come_without_audit_records_and_secrets(monkeypatch):
+    said = {
+        "-k": "[Sat Dec 12 03:10:12 2026] I/O error, dev sda, sector 5\n"
+        "[Sat Dec 12 03:10:13 2026] audit: type=1123 audit(1767000000.1:7): msg='COMMAND=/usr/bin/zebra'\n"
+        "[Sat Dec 12 03:10:14 2026] cifs: mount failed, password=Hunter2-is-long\n",
+        "-r": "<6>[    1.000000] Linux version 6.12\n<30>[    2.000000] systemd[1]: zebra\n more zebra\n"
+        "<4>[    3.000000] ata1.00: failed command\n goes on\n<5>[    4.000000] audit: type=1400 zebra\n",
+    }
+    asked = []
 
+    def run(cmd, **_kw):
+        asked.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, said[cmd[1]], "")
+
+    monkeypatch.setattr(kernel_telemetry.subprocess, "run", run)
+    got = kernel_telemetry.dmesg_here()
+    assert [line[27:47] for line in got["recent_lines"]] == ["I/O error, dev sda, ", "cifs: mount failed, "]
+    assert "Hunter2" not in str(got) and "zebra" not in str(got) and len(asked) == 1
+    said["-k"] = ""  # nothing serious, or a dmesg that knows neither -k nor -T: all levels, sorted out here
+    got = kernel_telemetry.dmesg_here()
+    assert got["recent_lines"] == [
+        "[    1.000000] Linux version 6.12",
+        "[    3.000000] ata1.00: failed command",
+        " goes on",
+    ]
+
+
+def test_what_hides_secrets_leaves_the_kernels_words_about_drives_alone():
+    """Drive health and the list of damaged files read these lines word by word."""
+    from tests.test_drive_health_rebuild import TestSignals
+    from tests.test_mkt_b_damaged_files import KERNEL
+
+    for lines in (KERNEL, TestSignals.LINES):
+        assert kernel_telemetry.kernels_own("\n".join(lines)) == [line for line in lines if line.strip()]
+
+
+def test_dmesg_and_machine_key_errors_return_static_strings(monkeypatch):
     from backend import machine_key
 
     def raise_err(exc):

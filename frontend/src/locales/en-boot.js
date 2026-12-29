@@ -129,7 +129,6 @@ export default {
   "hpci.summary_counts": "{total, plural, one {# endpoint} other {# endpoints}} · {down, plural, one {# downgraded} other {# downgraded}}",
   "hpr.summary_counts": "{total, plural, one {# process} other {# processes}} · {running, plural, one {# running} other {# running}} · {zombies, plural, one {# zombie} other {# zombies}}",
   "hpr.threads_count": "{n, plural, one {# thread} other {# threads}}",
-  "hsvc.summary_values": "{active, plural, one {# running} other {# running}} of {total} · {failed, plural, one {# failed} other {# failed}}",
   "hsy.summary_counts": "{total, plural, one {# parameter read} other {# parameters read}} · {attn, plural, one {# advisory} other {# advisories}}",
   "htm.summary_counts": "{scheduled, plural, one {# upcoming} other {# upcoming}} · {total, plural, one {# total timer} other {# total timers}}",
   "htz.summary_counts": "{zones, plural, one {# zone} other {# zones}} · {cool, plural, one {# cooling device} other {# cooling devices}} · {throt} throttling",

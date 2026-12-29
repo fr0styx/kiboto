@@ -115,6 +115,31 @@ def _typed(line: str, low: str) -> str:
     return line
 
 
+# what a line has in it somewhere, in small letters, when sanitize_string could find anything to hide there
+_SIGNS = (
+    *("pass", "secret", "token", "cred", "auth", "jwt", "psk", "otp", "cookie", "key", "bearer", "basic", "cert"),
+    *("claim", "webhook", "sess", "sid=", "_portal=", "_state=", "://", "eyj", "gho_", "ghp_", "ghr_", "ghs_"),
+    *("ghu_", "github_pat", "akia", "abia", "acca", "asia", "bot", "zat_", "$argon2", "$2", "$6", "obscure", "_pwd="),
+    *("ads", "rpc", "useradd", "usermod"),  # what "net" and "user" below stand for, which are in every other line
+    *(word for word, _program, _argument in _ARGUMENTS if word not in ("net", "user")),
+)
+
+
+_WAITS = re.compile(rf"{_NAME}[\w.-]{{0,24}}(?:{_QUOTE})?\s{{0,8}}(?::|=>?)\s{{0,8}}\Z", re.I)
+
+
+def waits_for_value(line: str) -> bool:
+    """Whether a line ends with a secret's name, so that the next line is its value."""
+    return _WAITS.search(line[-120:]) is not None
+
+
+def may_hold(text: str) -> bool:
+    """Whether there could be a secret in it: a quick look, right far more often than needed, never wrong
+    the other way (a test holds it against everything the mask is tried with)."""
+    low = text.lower()
+    return any(sign in low for sign in _SIGNS)
+
+
 def hide(text: str) -> str:
     """The text with those secrets replaced. Most lines hold none: each pattern waits for its own sign."""
     low = text.lower()

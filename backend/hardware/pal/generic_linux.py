@@ -26,6 +26,7 @@ from backend.hardware import findmnt_said, fs_quota
 from backend.hardware.pal import base as pal_base
 from backend.hardware.pal import (
     btrfs_space,
+    held_places,
     media_pool_rules,
     pool_probe,
     pool_registry,
@@ -784,28 +785,20 @@ def _no_link_on_the_way(path: str) -> None:
 
 
 def _make_share_dir_in(adapter, full_path: str, parent: str, pfd: int) -> str:
-    """_make_share_dir's work, with the parent already held open as pfd."""
-    from backend.hardware.pal.base import storage_tools
-
-    fs = "" if os.path.exists(full_path) else fs_of(parent)
-    if fs == "btrfs" and storage_tools()["btrfs"]:
-        code, _, err = adapter._run_cmd(["btrfs", "subvolume", "create", full_path])
-        if code == 0:
-            return "subvolume"
-        logger.warning("[PAL] %s: no btrfs subvolume (%s); a plain folder instead", full_path, err)
-    elif fs == "zfs" and storage_tools()["zfs"] and zfs_dataset_at(parent):
-        # a dataset of its own, mounted at the share's path by inheritance, so it can be snapshotted
-        child = f"{zfs_dataset_at(parent)}/{os.path.basename(full_path.rstrip('/'))}"
-        code, _, err = adapter._run_cmd(["zfs", "create", child])
-        if code == 0 and os.path.isdir(full_path):
-            return "dataset"
-        logger.warning("[PAL] %s: no ZFS dataset (%s); a plain folder instead", full_path, err)
+    """_make_share_dir's work in the parent held open as pfd: a btrfs subvolume or ZFS dataset (so it can be
+    snapshotted) is made in that very folder, and a dataset mounted there, never by the folder's name."""
+    name = os.path.basename(full_path.rstrip("/"))
     try:
-        os.mkdir(os.path.basename(full_path.rstrip("/")), 0o755, dir_fd=pfd)
-    except FileExistsError:
+        os.stat(name, dir_fd=pfd, follow_symlinks=False)
+    except FileNotFoundError:
+        try:
+            return held_places.make(adapter._run_cmd, pfd, parent, name)
+        except FileExistsError:
+            logger.debug("[PAL] %s was made by someone else meanwhile: left as it is", full_path)
+        except OSError as e:
+            logger.warning("[PAL] Could not pre-create share dir %s: %s", full_path, e)
+    else:
         logger.debug("[PAL] %s is there already: left as it is", full_path)
-    except OSError as e:
-        logger.warning("[PAL] Could not pre-create share dir %s: %s", full_path, e)
     return "folder"
 
 

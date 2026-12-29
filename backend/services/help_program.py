@@ -8,8 +8,9 @@ do is short:
 - look for the fault (help_checks.py, which only reads);
 - start kiboto-door.service and kiboto.service again;
 - restart the machine, as Ctrl+Alt+Del does for anyone at the keyboard;
-- with a password (help_guard.py, a process of its own): put the network back to automatic, or give an
-  administrator a one-time password.
+- with a password (help_guard.py, a process of its own): put the network back to automatic, give an
+  administrator a one-time password, go back to the version before, let Kiboto's page past the firewall
+  until the next restart, or remove old update packages and system logs from a full system disk.
 None of it while software is being changed.
 
 It ends when it is left, after three minutes without a key (ten on a page with a result) and when it fails:
@@ -41,12 +42,18 @@ WAIT_SECS, FINISH_SECS = 240.0, 600.0  # as long as an update waits for Kiboto; 
 LAST_SECS = 1200.0  # and no longer than this, whatever systemd still waits for
 GOING_SECS = 120.0  # a restart ends this program within seconds: if it still runs then, the restart hangs
 STEP_SECS = 5.0
+BACK_SECS = 900.0  # going back, and returning when that version does not start, take no longer
+ROOM_SECS = 900.0  # removing old packages and logs takes no longer, on a slow disk either
+BEGIN_SECS = 60.0  # without a word from what begins it, it may still begin for so long
 DRAW_SECS = 5.0  # a picture takes a tenth of a second; one that needs a disk that hangs becomes text
 OLD_SECS = 60.0  # a page shown for longer says how it was: before anything is started, it looks again
 HELD_SECS = screen_program.HELD_SECS
 SCREEN = "kiboto-screen.service"
 UP, DOWN, ESC = b"\033[A", b"\033[B", b"\033"
 ENTER = (b"\r", b"\n")
+# the pages before a password, and what it is then for
+WALL = ("let_in", "close")
+ASKED = {"ask_network": "network", "ask_version": "version", "begin": "forgot"}
 TAB, WIPE, RUBOUT = b"\t", b"\x15", (b"\x7f", b"\x08")
 # 1 to 8, and what those keys give without Shift on a French or Belgian keyboard
 _ON = ("1&", "2é", '3"', "4'", "5(", "6-§", "7è", "8_!")
@@ -66,6 +73,22 @@ _KEY = re.compile(rb"[\xc2-\xf4][\x80-\xbf]+|\x1b\[\[?[0-9;]*[A-Za-z~]|\x1bO[A-Z
 
 def names(f: checks.Facts) -> None:
     vars(f).update(checks.aside(f, checks.look_at_names, checks.NAMES_SECS).answer() or {})
+
+
+def before(f: checks.Facts) -> None:
+    """The version to go back to, as it is now."""
+    new = checks.Facts()
+    f.back, f.before, f.before_version, f.before_day = new.back, new.before, new.before_version, new.before_day
+    f.before_helps, f.cut, f.current = new.before_helps, new.cut, new.current
+    f.old, f.sealed, f.typed = new.old, new.sealed, new.typed
+    f.machines, f.unlisted = new.machines, new.unlisted
+    vars(f).update(checks.aside(f, checks.look_at_way_back, checks.FILES_SECS).answer() or {})
+
+
+def room(f: checks.Facts) -> None:
+    """Whether the system disk takes something more."""
+    found = checks.aside(f, checks.look_at_disk, checks.DISK_SECS).answer()
+    vars(f).update({"disk": "silent"} if found is None else found)
 
 
 def look(f: checks.Facts, wall: Any, step: Callable[..., bool]) -> bool:
@@ -175,6 +198,9 @@ class Help:
         first_screen: Callable[[], bool] = first_screen_there,
         guard: Callable[..., Any] = lambda _what, _limit, _password="": None,
         near: Callable[[checks.Facts], bool] = near,
+        before: Callable[[checks.Facts], object] = before,
+        room: Callable[[checks.Facts], object] = room,
+        switch: Callable[[], dict[str, Any] | None] = checks.switch,
         keyboard: str = "",
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], float] = time.time,
@@ -183,10 +209,13 @@ class Help:
         self.again, self.busy, self.names = again, busy, names
         self.opens, self.start, self.reboot, self.first_screen = opens, start, reboot, first_screen
         self.guard, self.near, self.keyboard = guard, near, keyboard
+        self.before, self.room, self.switch = before, room, switch
         self.clock, self.now = clock, now
         self.wrong: int | None = None
         self.secret, self.shown = bytearray(), False  # what is being typed as a password
-        self.what = "network"  # what the password is for, or "forgot"; "code" is the code after that one
+        # what the password is for: this, "version", "room", "let_in", "close" or "forgot"; "code" is the code after
+        # that one
+        self.what = "network"
         self.until = 0.0  # so long the password that was right counts, for a one-time password alone
         self.people: list[list[Any]] = []  # whom that can be for: id, name, whether they have a second sign-in step
         self.more = False  # and there are others
@@ -199,6 +228,9 @@ class Help:
         self.pages = 0
         self.facts = checks.Facts()
         self.ended = False
+        self.begun, self.there_at, self.people_too = False, 0.0, False  # going back: seen at work, that version since
+        self.moved = False  # the machine has another version now, and with it another menu or none
+        self.where = ""
         self.menu()
 
     # --- pages
@@ -207,7 +239,7 @@ class Help:
         self.where, self.st, self.idle = where, st, idle
         self.pages += 1
         self.show()
-        if where != "looking":  # there Esc counts, and nothing else (checked)
+        if where not in ("looking", "going_back"):  # there Esc counts, and nothing else (checked)
             self.seen(keys(self.pressed()))
         self.key_at = self.page_at = self.clock()
 
@@ -215,8 +247,14 @@ class Help:
         self.draw(self.st)
 
     def menu(self) -> None:
+        if self.moved:
+            self.leave()
+            return
         self.drop()
-        self.page("menu", help_pages.menu(self.chosen))
+        if self.where != "menu":
+            self.before(self.facts)
+        self.chosen = min(self.chosen, 4 if self.facts.back else 3)
+        self.page("menu", help_pages.menu(self.chosen, self.facts))
 
     def result(self, st: dict[str, Any]) -> None:
         self.page("result", st, RESULT_SECS)
@@ -370,6 +408,133 @@ class Help:
         else:
             self.page("network", help_pages.network_at_work(secs, f.address if leased else ""))
 
+    # --- the version before
+    def ask_version(self) -> None:
+        if self.held_up("version"):
+            return
+        f = self.facts
+        self.names(f)
+        self.before(f)
+        f.disk = "ok"
+        self.room(f)
+        if f.cut:
+            self.result(help_pages.version_cut_off())
+        elif not f.back:
+            self.result(help_pages.no_version())
+        elif f.disk != "ok":
+            self.result(help_pages.version_no_disk(f))
+        else:
+            self.page("ask_version", help_pages.ask_version(f))
+
+    def version_begun(self, why: str) -> None:
+        """Without an answer it may have begun: what root's files say decides."""
+        if why == "disk":
+            self.room(self.facts)
+        if why == "disk" and self.facts.disk != "ok":
+            self.result(help_pages.version_no_disk(self.facts))
+            return
+        if why in ("chip", "key"):
+            self.result(help_pages.version_locked(why == "chip"))
+            return
+        if why in ("failed", "disk"):
+            if not self.held_up("version"):
+                self.result(help_pages.version_not_begun(self.facts))
+            return
+        self.since, self.there_at, self.people_too = self.clock(), 0.0, False
+        self.begun = not why
+        self.page("going_back", help_pages.going_back(self.facts, False, 0))
+
+    def version_step(self) -> None:
+        """How far it is. That it worked is said only when that version is the current one and nothing is at work."""
+        f, now = self.facts, self.clock()
+        said = self.switch() or {"busy": True, "marked": True, "current": "", "people": False}  # a disk that hangs
+        self.begun = self.begun or said["busy"]
+        there = said["current"] == f.before
+        self.people_too = self.people_too or (there and said["people"])
+        self.there_at = (self.there_at or now) if there else 0.0
+        begins = not self.begun and said["current"] == f.current and now - self.since < BEGIN_SECS
+        if said["busy"] or (begins and not said["marked"]):
+            late = now - self.since >= BACK_SECS
+            self.page("going_back", help_pages.going_back(f, there, now - (self.there_at or now), late))
+            return
+        self.names(f)
+        if said["marked"]:
+            self.result(help_pages.half_back(f, self.now()))
+        elif there:
+            self.arrived()
+        elif said["current"] != f.current:
+            runs = said["current"]
+            self.moved = bool(runs)  # and this menu is not that version's
+            words = checks.version_of(runs), checks.has_menu(runs), checks.typed_line(runs)
+            self.result(help_pages.another_version(f, self.now(), *words))
+        elif self.begun:
+            self.result(help_pages.not_gone_back(f, self.now()))
+        else:
+            self.result({**help_pages.version_no_answer(f), "enter": "look"})
+
+    def arrived(self) -> None:
+        """That version runs. This menu is the other one's: when it is left, the next is that version's own."""
+        gone, self.moved = self.facts, True
+        if not self.checked():
+            return
+        f = self.facts
+        f.before_version, f.before_day = gone.before_version, gone.before_day
+        page = help_pages.gone_back(f, self.now(), self.people_too)
+        self.result(page if f.kiboto == "answers" else help_pages.found(f, self.now()))
+
+    # --- the firewall, and room on the system disk: asked for on the page that names the fault
+    def ask_for(self, what: str) -> None:
+        if not self.held_up(what):
+            self.what = what
+            self.ask_password()
+
+    def room_begun(self, why: str) -> None:
+        if why:
+            self.room_done({})
+            return
+        self.since = self.clock()
+        self.page("room", help_pages.making_room(0))
+
+    def room_step(self) -> None:
+        said, secs = self.guard("cleaned", 10), self.clock() - self.since
+        if said is None and secs < ROOM_SECS:
+            self.page("room", help_pages.making_room(secs))
+        else:
+            self.room_done(said if isinstance(said, dict) else {}, late=said is None)
+
+    def room_done(self, said: dict[str, Any], late: bool = False) -> None:
+        """Whether there is room is asked of the disk; the answer only says what went."""
+        f, now, why = self.facts, self.now(), str(said.get("waits") or "")
+        self.names(f)
+        f.disk = "ok"
+        self.room(f)
+        if f.disk == "ok":
+            self.result({**help_pages.room_made(f, now, said), "enter": "look"})
+        elif f.disk != "full":
+            self.find()
+        elif late:
+            self.result({**help_pages.room_takes_long(f, now), "enter": "look"})
+        elif why in ("kiboto", "debian"):
+            self._held_up("update" if why == "kiboto" else "packages", "room")
+        elif said.get("items"):
+            self.result(help_pages.still_full(f, now, said))
+        else:
+            self.result(help_pages.no_room_made(f, now, why))
+
+    def wall_done(self) -> None:
+        """What the page says comes from the rules as they are now, not from what was asked for."""
+        if not self.checked():
+            return
+        f, now = self.facts, self.now()
+        if self.what == "let_in" and f.let_in:
+            self.result(help_pages.page_let_in(f, now) if help_pages.in_order(f) else help_pages.found(f, now))
+        elif self.what == "close" and f.wall == "closed":
+            self.result(help_pages.page_closed(f, now))
+        elif f.wall == ("closed" if self.what == "let_in" else "open"):
+            self.result(help_pages.wall_not_changed(f, now))
+        else:
+            self.result(help_pages.found(f, now))
+
     # --- a one-time password for an administrator
     def ask_forgot(self) -> None:
         if not self.held_up("forgot"):
@@ -468,12 +633,18 @@ class Help:
             self.wrong = wrong
             self.page("password", self.password_page(), FIELD_SECS)
 
-    def no_answer(self) -> None:
+    def no_answer(self, begun: bool = False) -> None:
         """The other half said nothing. A change to the network may have begun: it ends here, or by itself in two
-        minutes. No password has been made yet."""
+        minutes. Going back too, if that was asked for (`begun`). No password has been made yet."""
         if self.what == "network":
             self.guard("back", 60)
             self.undone(began=False)
+        elif self.what == "version":
+            self.version_begun("unknown" if begun else "failed")
+        elif self.what in WALL:
+            self.wall_done()
+        elif self.what == "room":  # it may have begun: then its end is still to come
+            self.room_begun("" if begun else "failed")
         else:
             self.not_made("failed")
 
@@ -486,8 +657,12 @@ class Help:
         if self.what == "code":
             return help_pages.code(text, self.wrong, busy)
         shown = text if self.shown and not busy else ""
-        button, by = ("Put it back", "") if self.what == "network" else ("Go on", help_pages.ANOTHERS)
-        return help_pages.password(button, len(text), self.keyboard, shown, self.wrong, busy, by)
+        does = {"network": "Put it back", "version": "Go back", "let_in": "Let it in", "close": "Close it again"}
+        does["room"] = "Make room"
+        button, by = does.get(self.what, "Go on"), "" if self.what in does else help_pages.ANOTHERS
+        return help_pages.password(
+            button, len(text), self.keyboard, shown, self.wrong, busy, by, self.what == "version"
+        )
 
     def plain(self) -> str:
         try:
@@ -542,15 +717,26 @@ class Help:
         self.show()
         text = self.plain()
         self.forget()
-        said = self.guard(self.what, 90, text)
+        if self.what == "version":
+            said = self.guard("version", help_guard.REVERT_SECS + 40, text, shown=self.facts.before)
+        elif self.what == "let_in":
+            said = self.guard("let_in", 90, text, network=self.facts.network)
+        else:
+            said = self.guard(self.what, 90, text)
         if not isinstance(said, dict):
-            self.no_answer()
+            self.no_answer(begun=True)
         elif "wait" in said:
             self.wait_for_it(said["wait"])
         elif "left" in said:
             self.ask_password(said["left"])
         elif self.what == "network":
             self.network_begun(str(said.get("why")))
+        elif self.what == "version":
+            self.version_begun(str(said.get("why")))
+        elif self.what in WALL:
+            self.wall_done()
+        elif self.what == "room":
+            self.room_begun(str(said.get("why")))
         else:
             self.may_go_on(said)
 
@@ -580,13 +766,13 @@ class Help:
 
     def key(self, key: bytes) -> None:
         self.key_at = self.clock()
-        if self.seen([key])[0] or self.where in ("waiting", "going", "network", "making"):
+        if self.seen([key])[0] or self.where in ("waiting", "going", "network", "making", "room"):
             return
         foot = self.st["foot"]
         if key == b"t":
             self.go(LOGIN)
         elif key == ESC:
-            self.leave() if self.where in ("menu", "there") else self.menu()
+            self.leave() if self.where in ("menu", "there", "going_back") else self.menu()
         elif self.where == "menu":
             self.menu_key(key)
         elif key == b"r" and any("R" in k for k in (foot.get("button", []), *foot.get("left", []))):
@@ -597,16 +783,21 @@ class Help:
             self.restart_kiboto()
         elif key in ENTER and self.st.get("enter") == "network":
             self.ask_network()
+        elif key in ENTER and self.st.get("enter") in (*WALL, "room"):
+            self.ask_for(self.st["enter"])
         elif key in ENTER and self.st.get("enter") == "forgot":
             self.ask_forgot()
-        elif key in ENTER and (self.where in ("ask_network", "begin") or self.st.get("enter") == "again"):
-            self.what = "network" if self.where == "ask_network" else "forgot"
+        elif key in ENTER and self.st.get("enter") == "version":
+            self.ask_version()
+        elif key in ENTER and (self.where in ASKED or self.st.get("enter") == "again"):
+            self.what = ASKED.get(self.where, "forgot")
             self.ask_password()
         elif self.where in ("who", "sure", "lost"):
             self.step_key(key)
 
     def menu_key(self, key: bytes) -> None:
-        does = (self.find, self.ask_forgot, self.ask_network, self.ask_machine)
+        does = [self.find, self.ask_forgot, self.ask_network, self.ask_machine]
+        does += [self.ask_version] if self.facts.back else []
         if key in (UP, DOWN):
             self.chosen = (self.chosen + (1 if key == DOWN else -1)) % len(does)
             self.menu()
@@ -624,6 +815,10 @@ class Help:
             self.result(help_pages.going(False, late=True))
         elif self.where == "network":
             self.network_step()
+        elif self.where == "going_back":
+            self.version_step()
+        elif self.where == "room":
+            self.room_step()
         elif self.where == "password" and self.idle == FIELD_SECS:
             self.forget()  # the page itself stays as long as any other
             self.idle, self.st = IDLE_SECS, self.password_page()
@@ -634,7 +829,8 @@ class Help:
     def wait(self) -> float:
         """The seconds until something is due."""
         due = {"waiting": self.page_at + STEP_SECS, "going": self.since + GOING_SECS}
-        due["network"] = self.page_at + LEASE_STEP_SECS
+        due["network"], due["going_back"] = self.page_at + LEASE_STEP_SECS, self.page_at + STEP_SECS
+        due["room"] = self.page_at + STEP_SECS
         due["made"] = self.page_at + RESULT_SECS  # whatever is pressed meanwhile
         at = due.get(self.where, self.key_at + self.idle)
         return max(0.0, (min(at, self.until) if self.until else at) - self.clock())
@@ -725,6 +921,7 @@ def main() -> int:
         reboot=reboot_aside,
         first_screen=lambda: checks.within(checks.ASK_SECS, first_screen_there, False),
         guard=line.ask,
+        switch=lambda: checks.within(checks.ASK_SECS, checks.switch),
         keyboard=checks.within(checks.ASK_SECS, layout, ""),
     )
     with open(screen_program.IN_FRONT, "rb", buffering=0) as active:

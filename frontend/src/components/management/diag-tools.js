@@ -13,6 +13,7 @@ import '../../styles/diag-tools-lazy.css';
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { canOpen, currentUser } from '../../route-access.js';
 import { formatNumber } from '../../format.js';
 import { KibotoEventBus } from '../../event-bus.js';
 
@@ -120,11 +121,14 @@ export function maySeeSpace(user = /** @type {any} */ (globalThis).kibotoUser) {
   return ['*', 'storage:*', 'storage:admin'].some((s) => scopes.includes(s));
 }
 
+/** The services have a page of their own, with what helps and the log; a helper has only the list here. */
+const hasPage = (id) => id === 'failed' && canOpen('machine', currentUser());
+
 function row(id) {
   const [, name] = TOOLS[id];
   const static_ = id === 'space' ? t('dgt.v_space', 'For one shared folder') : '';
   return html`<li>
-    <button type="button" class="dgx-row" data-diag-tool="${id}" aria-haspopup="dialog">
+    <button type="button" class="dgx-row" data-diag-tool="${id}" aria-haspopup="${hasPage(id) ? 'false' : 'dialog'}">
       <span class="dgx-name">${name()}</span><span class="dgx-verdict" data-dgx-verdict="${id}">${static_}</span>
     </button>
   </li>`;
@@ -132,7 +136,9 @@ function row(id) {
 
 /** The Diagnostics page's list: the groups, then For experts folded. */
 export function diagListHtml(user = /** @type {any} */ (globalThis).kibotoUser) {
-  const ids = Object.keys(TOOLS).filter((id) => id !== 'space' || maySeeSpace(user));
+  // who signed in is for administrators only, like the log (the server refuses a helper)
+  const may = { space: () => maySeeSpace(user), logins: () => canOpen('machine', user) };
+  const ids = Object.keys(TOOLS).filter((id) => may[id]?.() ?? true);
   const experts = ids.filter((id) => !TOOLS[id][0]);
   const groups = GROUPS.map(([g, name]) => {
     const mine = ids.filter((id) => TOOLS[id][0] === g);
@@ -276,7 +282,9 @@ export function wireDiagList(mount) {
   mount.dataset.dgxWired = '1';
   mount.addEventListener('click', (e) => {
     const btn = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-diag-tool]'));
-    if (btn) openDiagTool(btn.dataset.diagTool || '', { from: btn });
+    if (!btn) return;
+    if (hasPage(btn.dataset.diagTool)) /** @type {any} */ (window).openManagementSection?.('settings/system/services');
+    else openDiagTool(btn.dataset.diagTool || '', { from: btn });
   });
   const support = document.getElementById('dgx-support-file');
   if (support && !support.dataset.dgxWired) {

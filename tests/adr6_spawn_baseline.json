@@ -45,6 +45,7 @@
  "backend/services/host_set.py": 1,
  "backend/services/host_terminal.py": 1,
  "backend/services/intro_prints.py": 1,
+ "backend/services/journal_log.py": 1,
  "backend/services/native_update.py": 2,
  "backend/services/nfs_engine.py": 1,
  "backend/services/notifications.py": 1,

@@ -362,9 +362,31 @@ where root acts (December 2026):
   the accounts database and kept in step when two-step sign-in is turned on, renewed or off, and
   when a recovery code is used. What the door cannot fix: a web process that has been taken over
   sees every password and code typed into it, and can use them while they are good.
-- Diagnostics (December 2026): `machine.failed_units`, `diagnostics.dmesg` and `host.kernel_diag`
-  give the web process the system's error journal and the kernel log, by design, for the
-  diagnostics pages. Anything a service or the kernel writes there is readable by the web process.
+- Diagnostics (December 2026): `machine.failed_units` gives the failed units and the errors since the
+  start, `diagnostics.dmesg` and `host.kernel_diag` the kernel's log, for the diagnostics pages, drive
+  health and the list of damaged files. They keep to the limits of `machine.log_read` below: the errors
+  are read the same way, and of the kernel's log only what the kernel wrote itself, without audit
+  records, all with known secrets hidden. The web process gives the errors, the units' descriptions and
+  the sign-ins of `machine.logins` only to an administrator who is signed in, not to a helper or an API
+  token. `machine.log_read` (Services and logs) reads the journal for
+  administrators: of one service on the fixed list, of the kernel, of a unit that is failed at that
+  moment, or, with no name, of all of these. The door finds out itself which units have failed. Of a
+  listed service only its own lines count, by the names in `journal_log.py`: a shell of the Terminal
+  app runs inside `kiboto.service`, and apps may log through Docker. The door leaves out everything
+  else, whatever it is asked: other programs, sessions and what is typed in them, lines of `sudo`,
+  `su` and `login` wherever they were started, audit records (also in the kernel's log), what a
+  program writes into the kernel's log, and an app's output in Docker's lines. A failed unit that runs
+  what people typed or scheduled (`cron`, `getty@`, `ssh@`, a scope, anything made with `systemd-run`)
+  gives neither its log nor its description, which may be the command itself. Of a virtual machine that
+  crashed the page gives its name, which Kiboto knows without the door. It runs `journalctl`
+  and asks `systemctl` which units have failed, with arguments it builds itself from its own list, the
+  names systemd gives, a level and two times; the service's name and the word to look for are compared
+  in the door and are never part of a command. One look ends
+  after 200 rows, about three seconds or 512 kB, and two run at once. Secrets that `log_secrets.py`
+  knows are hidden in the door, before the word is compared, so that searching cannot find them
+  out; a private key printed line by line is hidden as a whole, wherever a page of rows begins. Anything
+  else these services, the failed units or the kernel write there is readable by the web process: with
+  SSH that includes sign-ins and the names that were tried.
 - NFS (December 2026): the door serves every export with root squashed and an anonymous user and
   group from 1000 or the file server's own (nobody:users), whatever the web process's rules file
   says; the page refuses `no_root_squash` and system numbers, and older rules are switched.
@@ -397,7 +419,24 @@ where root acts (December 2026):
   not for people), changes nothing where the accounts have another name for it or no administrator,
   and root's copy takes the new password for that id alone, and only if it has it already. It alone
   remembers whose password was right, for one minute (and one more after the code), and for one
-  reset. Nobody takes away their own second step (`may_clear`). The child
+  reset. Nobody takes away their own second step (`may_clear`). To go back a version the child runs
+  `kiboto revert` the same way, with the running version's code. The version the page named goes along
+  only to be compared with the one that command takes itself: it chooses none, and when they differ
+  nothing begins. Whether it
+  worked is read from what only root can write (the link to the current version, the update's lock
+  and the switch's record), never from the recorded result, which the web process can write. When
+  the version that runs afterwards is another than the one named, the page says so. To let Kiboto's
+  page past the firewall the child runs `backend.services.help_aside let-in` with the network the page
+  named, which has to be one the machine's own ports are on: that leaves root's mark in
+  `/run/kiboto-firewall`, gone after a restart, and loads the same rules with one line more, this page
+  from that network. The door reads the mark whenever it loads the rules, counts it only while the
+  machine is on that network, and removes it when the machine has moved to another, when the owner has
+  said which networks are home, or with the firewall off. The web process can read it, to say so, and
+  not write it. That command reads the web process' files as the door does, and has an end before the
+  screen stops waiting: what the screen calls not done does not happen later. For a full system disk
+  the child runs `backend.services.help_aside room`, which takes no name and no path: the same code as
+  the door's `system_disk.clean`, but update packages and old logs alone. Both run with a key made up
+  for that run: Kiboto's own is neither read nor made. The child
   (`backend/services/help_guard.py`) lists Kiboto's firewall table (the kernel shows rules to nobody
   without it), and checks a password and makes the change in one request, so the parent cannot ask
   for the change without one. The two talk over a socket pair with no name. Tries are written down

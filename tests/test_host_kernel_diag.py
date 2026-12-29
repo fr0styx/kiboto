@@ -50,6 +50,17 @@ def test_collect_here_and_door(monkeypatch, tmp_path):
     )
     assert denied["dmesg_available"] is False and "permitted" in denied["dmesg_note"]
 
+    asked = []
+    shown = "2026-11-28T19:35:02,770155-04:00 nvme0n1: I/O Cmd(0x02) @ LBA 100\n"
+    audit = "2026-11-28T19:35:03,770155-04:00 audit: type=1123 audit(1767000000.1:7): msg='COMMAND=/usr/bin/zebra'\n"
+    secret = "2026-11-28T19:35:04,770155-04:00 cifs: mount failed, password=Hunter2-is-long\n"
+    only = host_kernel_diag.collect_here(
+        do=lambda cmd: asked.append(cmd) or (0, shown + audit + secret, ""), sys_roots=(str(tmp_path),)
+    )
+    assert "--kernel" in asked[0]  # not what programs write into the kernel's log
+    assert [e["message"][:13] for e in only["entries"]] == ["cifs: mount f", "nvme0n1: I/O "]
+    assert "Hunter2" not in str(only) and "zebra" not in str(only)
+
     assert "host.kernel_diag" in host_door.OPERATIONS
     monkeypatch.setattr(host_kernel_diag.runtime, "managed_host", lambda: True)
     monkeypatch.setattr(host_kernel_diag.door, "via", lambda op, fn, **kw: {"op": op, **kw})

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Security:** Diagnostics — the errors since the start and the kernel's log keep to Kiboto's services, the units that failed and the kernel. Commands typed with sudo, sign-ins at the machine and other programs are no longer in them, and passwords and keys that Kiboto recognizes are hidden.
+
 - **Changes:** Health signal — re-send once after a Kiboto version upgrade so version adoption updates the same day instead of waiting up to a week, and keep schema-2 top-level usage details strictly validated in the receiver.
 
 - **Changes:** Health signal receiver — revamped the telemetry dashboard in the `kiboto.net` design system (light/dark mode, strict CSP without inline scripts, interactive 26-week charts, JSON export) and added stdlib RS256 Cloudflare Access JWT origin verification.
@@ -165,18 +167,29 @@ A reading with your own levels that went to and fro between warning and critical
 On a phone, the switches in the notification settings keep their shape, and held sideways the settings get the room instead of the buttons above them.
 
 **Installing Kiboto OS on a machine that starts by BIOS:** the boot loader now goes to the disk Kiboto is installed on. Before, it went to the machine's first disk, which could be one of a pool's.
-
 Kiboto OS: when the machine's security chip has locked itself after a few power cuts, an update or going back a version is refused at once with the reason, and Kiboto keeps running. Before, Kiboto stopped, could not copy its data and started again.
 
 Kiboto OS: a power cut while a new version is being unpacked, or while a failed one is being removed, no longer costs an older version you could go back to.
 
 Kiboto OS: a version that was cut off while it was being unpacked is not offered to go back to.
 
+Kiboto OS: Restart Kiboto begins at once. It could take up to a minute before anything happened.
+
 Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
 
 A damaged choice for the next start (after a power cut) no longer keeps every older copy of the system on the disk.
 
+Going back a version keeps today's encrypted folders and the places of virtual machines' disks. A machine whose disks were moved since that day starts from them.
+
+Going back a version keeps virtual machines that were made since, and the state of machines that were saved as they are.
+
+Going back a version no longer opens a folder that was encrypted since to guests, Time Machine or NFS clients of that day.
+
+Container edition: going back to 2.1.6 or older keeps today's passwords, encrypted folders and machines' disks too.
+
 #### New
+
+Kiboto OS: Settings › System › Services and logs shows whether each part of the machine runs, puts one that failed or keeps stopping first with what helps, and lets administrators search, follow and save the log of these services and of the kernel. Passwords and keys that Kiboto recognizes are hidden in it.
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
 
@@ -216,6 +229,12 @@ Notification settings have a page Alerts for administrators: each of Kiboto's al
 
 Make your own alerts from the processor's temperature and load, a drive's temperature, memory, how full a pool is or a fan's speed: over or under a level, for at least as long as you choose. Where Kiboto keeps the reading, it says how often the alert would have told you in the last days.
 
+Kiboto OS: Help and repair on the machine's own screen can go back to the version from before the last update. It says first what is lost, asks for a password, and shows how far it is; if that version does not start, today's comes back.
+
+Kiboto OS: when the firewall does not count the machine's network as home, Help and repair on the machine's own screen can let Kiboto's page in, with a password: only that page, only from that network, until the next restart. At the next sign-in Kiboto asks which network is home.
+
+Kiboto OS: when the system disk is full and Kiboto's page no longer opens, Help and repair on the machine's own screen can make room, with a password. It removes downloaded update packages that are no longer needed and old system logs, nothing else, and says what came free.
+
 Kiboto OS, Updates: when an update needs a restart, Tonight at 03:00 stands beside Restart now. Until then the page says it is planned, and it can be called off there.
 
 Kiboto OS, Updates: Restart when an update needs it, off by default. Kiboto then plans the restart for 03:00 by itself and says so in the bell at least three hours before.
@@ -239,6 +258,8 @@ Security hardening from code review: going back to an earlier version goes only 
 Security hardening from code review: "kiboto revert" goes only to the version it names, and asks for a typed yes before one with known security faults.
 
 Security hardening from code review: today's passwords are always carried into a copy of the system that becomes the main one.
+
+Security hardening from code review: a new shared folder on btrfs or ZFS is made in the very folder Kiboto's root service holds open.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere

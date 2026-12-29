@@ -36,7 +36,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const mount = () => /** @type {HTMLElement} */ (document.getElementById('machine-card'));
 const el = (id) => /** @type {HTMLButtonElement} */ (document.getElementById(id));
 const errIn = (part) => /** @type {HTMLElement} */ (document.querySelector(`#${part} [data-machine-error]`));
-const PARTS = ['machine-ssh-mount', 'machine-bridge-mount', 'machine-services-mount', 'machine-diag-mount'];
+const PARTS = ['machine-ssh-mount', 'machine-bridge-mount', 'machine-diag-mount'];
 
 beforeEach(() => {
   puts.length = 0;
@@ -207,6 +207,5 @@ describe('This machine', () => {
     expect(details.tagName).toBe('DIV'); // the page is the diagnostics: the groups are open
     expect(details.querySelectorAll('[data-diag-tool]').length).toBe(24); // 23 tools + the space analyzer
     expect(details.querySelectorAll('details [data-diag-tool]').length).toBe(12); // For experts, folded
-    expect(document.querySelector('#machine-services-btn')?.closest('#machine-diag-details')).toBeNull();
   });
 });

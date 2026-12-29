@@ -375,7 +375,10 @@ def test_an_older_release_that_would_put_the_old_passwords_back_does_not_run_the
     snap_code.write_text("protect=protect")
     pick = lambda: os.path.basename(nu._code_for_going_back({"from_release": "a"}, str(tmp_path)))  # noqa: E731
     assert pick() == "b"
-    snap_code.write_text("protect=protect signin_carry")
+    for lacks_the_other in ("signin_carry", "records_carry"):  # records_carry: which folders are encrypted today
+        snap_code.write_text(f"protect=protect {lacks_the_other}")
+        assert pick() == "b"
+    snap_code.write_text("protect=protect signin_carry records_carry")
     assert pick() == "a"
 
 
