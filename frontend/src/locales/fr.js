@@ -23030,7 +23030,7 @@ export default {
   "setb.disk_desc": "Kiboto et Debian sont ici. Les dossiers partagés sont sur vos pools, pas ici.",
   "sysdisk.about": "environ {size}",
   "sysdisk.wait_debian": "Les mises à jour de Debian sont en cours d’installation. Le nettoyage pourra commencer quand elles seront terminées.",
-  "sysdisk.wait_kiboto": "Kiboto est en cours de mise à jour. Le nettoyage pourra commencer ensuite.",
+  "sysdisk.wait_kiboto": "Kiboto modifie ses propres fichiers. Réessayez dans quelques minutes.",
   "sysdisk.wait_copy": "Ce démarrage se fait depuis une copie du système, donc rien n’est supprimé. Redémarrez d’abord pour revenir au système actuel.",
   "sysdisk.wait_promote": "Une copie devient le système principal au prochain démarrage. Le nettoyage pourra commencer ensuite.",
   "sysdisk.wait_offline": "Les paquets de l’installation sont encore nécessaires. Le nettoyage pourra commencer plus tard.",
@@ -23122,4 +23122,5 @@ export default {
   "alert.system_disk_full.msg": "{freed} Go ont été libérés : {value}. Kiboto ne peut rien supprimer de plus de lui-même.",
   "alert.system_disk_full.nothing": "Il ne restait rien que Kiboto puisse supprimer de lui-même.",
   "sysdisk.running": "Nettoyage en cours. Sur un disque très plein, cela peut prendre quelques minutes.",
+  "srv.kiboto_changing": "Kiboto modifie ses propres fichiers. Réessayez dans quelques minutes.",
 };

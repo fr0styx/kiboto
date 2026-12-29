@@ -19,6 +19,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import subprocess
@@ -77,7 +78,7 @@ LOCK = "update.lock"
 SWITCHING = "switching.json"  # an update or going back between stopping Kiboto and its result
 RESTORING = "restoring.json"  # paired with SWITCHING in kiboto.service while a copy can be incomplete
 HANDOVER_SECS = 120
-BUSY = "an update or going back is already running; try again when it has finished"
+BUSY = package_work.UPDATE_SAID  # the clean-up of the system disk holds the lock as well
 UPDATE_ROOM_BYTES = 4 * 10**9  # free on the system disk before an update: ~1.9 GB image, 1 GB release, venv, copies
 FINISH_UNIT = "kiboto-update-finish"
 FINISH_WAIT_SECS = 900  # at a machine's start Kiboto comes after the network and the door
@@ -120,7 +121,8 @@ def _handed(note: str, now: float) -> bool:
 
 @contextlib.contextmanager
 def _update_lock(prefix: str) -> Any:
-    """Held while a version is made ready and handed over; UpdateBusy when another one runs."""
+    """Held while a version is made ready and handed over, and by the clean-up of the system disk;
+    UpdateBusy when someone else has it."""
     fd = _open_lock(prefix)
     try:
         if not _try_lock(fd) or _handed(_note(fd), time.time()) or os.path.exists(os.path.join(prefix, SWITCHING)):
@@ -1020,11 +1022,48 @@ def releases_to_prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> list[s
     return [*half, *(r for r in finished[keep:] if os.path.realpath(r) not in kept)]
 
 
+def left_aside(prefix: str = PREFIX) -> list[str]:
+    """What an interrupted update or removal left in the download folder. Only under the update's lock
+    is none of it in use."""
+    folder = os.path.join(prefix, native_bundle.DOWNLOADS)
+    try:
+        return [] if os.path.islink(folder) else [os.path.join(folder, n) for n in sorted(os.listdir(folder))]
+    except OSError:
+        return []
+
+
+def remove_whole(path: str, prefix: str = PREFIX) -> bool:
+    """Removes a version, a Python environment or something left_aside(). A folder is renamed into the
+    download folder first and emptied there: cut off half way (a power cut), what is left of it is no
+    version any more, and the next prune() or clean-up takes the rest. Emptied in its place it had the
+    newest date of all, took the place of a good version and was offered to go back to. When it can't be
+    renamed it stays whole. Whether it is gone."""
+    folder = os.path.join(prefix, native_bundle.DOWNLOADS)
+    aside = path
+    if os.path.dirname(path) != folder:
+        aside = os.path.join(folder, f"old-{secrets.token_hex(4)}-{os.path.basename(path)}")
+        try:
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+            if os.path.islink(folder):
+                raise OSError(f"{folder} is a link")
+            os.rename(path, aside)
+        except OSError as e:
+            logger.warning("[Update] %s stays: it could not be moved aside (%s)", path, e)
+            return False
+    if os.path.isdir(aside) and not os.path.islink(aside):
+        shutil.rmtree(aside, ignore_errors=True)
+    else:
+        with contextlib.suppress(OSError):  # it stays, and the next run tries again
+            os.unlink(aside)
+    return not os.path.lexists(aside)
+
+
 def prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> None:
-    """Removes releases_to_prune(), then the Python environments no version uses any more. Called by
-    the helper, which holds the update lock, so no version is being made ready meanwhile."""
-    for rel in releases_to_prune(prefix, keep):
-        shutil.rmtree(rel, ignore_errors=True)
+    """Removes what an interrupted update or removal left, releases_to_prune(), then the Python
+    environments no version uses any more. Called by the helper, which holds the update lock, so no
+    version is being made ready meanwhile."""
+    for path in (*left_aside(prefix), *releases_to_prune(prefix, keep)):
+        remove_whole(path, prefix)
     prune_venvs(prefix)
 
 
@@ -1053,8 +1092,8 @@ def prune_venvs(prefix: str = PREFIX) -> list[str]:
     """Removes venvs_to_prune(); returns their names."""
     gone = []
     for venv in venvs_to_prune(prefix):
-        shutil.rmtree(venv, ignore_errors=True)
-        gone.append(os.path.basename(venv))
+        if remove_whole(venv, prefix):
+            gone.append(os.path.basename(venv))
     if gone:
         logger.info("[Update] Removed %d Python environment(s) no kept version uses", len(gone))
     return gone
@@ -1086,7 +1125,7 @@ def apply(rel: str, data_dir: str, port: int, image: str = "", prefix: str = PRE
     held = _take_over(prefix)
     if held is None:
         if os.path.realpath(rel) != os.path.realpath(os.path.join(prefix, "current")):
-            shutil.rmtree(rel, ignore_errors=True)
+            remove_whole(rel, prefix)
         _record(data_dir, "not_applied", BUSY, to_image=image)
         return "not_applied"
     try:
@@ -1247,7 +1286,7 @@ def _drop_never_used(m: dict[str, Any], prefix: str) -> None:
         and rel != os.path.realpath(os.path.join(prefix, "current"))
         and rel != (os.path.realpath(previous) if previous else "")
     ):
-        shutil.rmtree(rel, ignore_errors=True)
+        remove_whole(rel, prefix)
 
 
 def after_cut_off(prefix: str = PREFIX, run: Any = None) -> bool:
@@ -1706,7 +1745,7 @@ def _ready_and_handed(
         timeout=30,
     )
     if code != 0:
-        shutil.rmtree(rel, ignore_errors=True)
+        remove_whole(rel, prefix)
         raise UpdateFailed(f"the update could not be handed over: {said}")
     return rel
 

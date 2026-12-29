@@ -102,7 +102,9 @@ def without_kiboto() -> str:
     the keyboard may, unless software is being changed."""
     from backend.services import package_work
 
-    if package_work.update_at_work() or package_work.debian_at_work(units_at_work):
+    if package_work.update_at_work():
+        return f"Not now: {package_work.UPDATE_SAID}"
+    if package_work.debian_at_work(units_at_work):
         return UPDATING
     return WITHOUT_KIBOTO
 

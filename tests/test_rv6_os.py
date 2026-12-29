@@ -53,7 +53,7 @@ def box(tmp_path, monkeypatch):
 
 # --- one update at a time (item 1) ---------------------------------------------------------------------
 def test_a_second_update_is_refused_while_one_is_made_ready(tmp_path):
-    with nu._update_lock(str(tmp_path)), pytest.raises(nu.UpdateBusy, match="already running"):
+    with nu._update_lock(str(tmp_path)), pytest.raises(nu.UpdateBusy, match="changing its own files"):
         nu.start("img", "9.9.9", "/var/lib/kiboto", 8082, str(tmp_path), lambda *a, **k: (0, ""))
 
 
@@ -182,7 +182,7 @@ def test_the_door_client_says_a_lost_answer_apart(monkeypatch, tmp_path):
 def test_the_update_route_says_still_getting_ready_and_busy(monkeypatch):
     import asyncio
 
-    from fastapi import HTTPException
+    from starlette.exceptions import HTTPException
 
     from backend.api import system
 

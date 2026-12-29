@@ -23030,7 +23030,7 @@ export default {
   "setb.disk_desc": "Hier liegen Kiboto und Debian. Freigegebene Ordner sind auf Ihren Pools, nicht hier.",
   "sysdisk.about": "etwa {size}",
   "sysdisk.wait_debian": "Debians Updates werden gerade installiert. Das Aufräumen kann beginnen, wenn sie fertig sind.",
-  "sysdisk.wait_kiboto": "Kiboto wird gerade aktualisiert. Danach kann das Aufräumen beginnen.",
+  "sysdisk.wait_kiboto": "Kiboto ändert gerade seine eigenen Dateien. Versuchen Sie es in ein paar Minuten noch einmal.",
   "sysdisk.wait_copy": "Dieser Start läuft von einer Kopie des Systems, daher wird nichts entfernt. Starten Sie zuerst neu, um zum aktuellen System zurückzukehren.",
   "sysdisk.wait_promote": "Beim nächsten Start wird eine Kopie zum Hauptsystem. Danach kann das Aufräumen beginnen.",
   "sysdisk.wait_offline": "Die Pakete der Installation werden noch gebraucht. Das Aufräumen kann später beginnen.",
@@ -23122,4 +23122,5 @@ export default {
   "alert.system_disk_full.msg": "{freed} GB wurden frei: {value}. Mehr darf Kiboto nicht von selbst entfernen.",
   "alert.system_disk_full.nothing": "Es war nichts mehr da, was Kiboto von selbst entfernen darf.",
   "sysdisk.running": "Wird aufgeräumt. Auf einer sehr vollen Festplatte kann das einige Minuten dauern.",
+  "srv.kiboto_changing": "Kiboto ändert gerade seine eigenen Dateien. Versuchen Sie es in ein paar Minuten noch einmal.",
 };

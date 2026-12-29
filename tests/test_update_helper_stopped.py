@@ -223,7 +223,7 @@ def test_busy_in_the_root_service_is_busy_here(monkeypatch, call):
         raise door.DoorError(nu.BUSY, "runtime").as_error()
 
     monkeypatch.setattr(door, "via", refused)
-    with pytest.raises(nu.UpdateBusy, match="already running"):
+    with pytest.raises(nu.UpdateBusy, match="changing its own files"):
         if call == "start":
             nu.start("img", "9.9.9", "/var/lib/kiboto", 8082)
         else:
@@ -243,7 +243,7 @@ def test_another_failure_in_the_root_service_stays_a_failure(monkeypatch):
 def test_a_second_update_through_the_root_service_is_answered_409(monkeypatch):
     import asyncio
 
-    from fastapi import HTTPException
+    from starlette.exceptions import HTTPException
 
     from backend.api import system
 
@@ -251,7 +251,7 @@ def test_a_second_update_through_the_root_service_is_answered_409(monkeypatch):
     monkeypatch.setattr(door, "via", lambda op, here, **a: (_ for _ in ()).throw(RuntimeError(nu.BUSY)))
     with pytest.raises(HTTPException) as e:
         asyncio.run(system._apply_natively("img", "9.9.9", "stable", None))
-    assert e.value.status_code == 409
+    assert e.value.status_code == 409 and e.value.text["msg_key"] == "srv.kiboto_changing"
 
 
 # --- bug: a release folder never switched to -------------------------------------------------------

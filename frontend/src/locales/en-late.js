@@ -1413,6 +1413,7 @@ export default {
   "srv.iscsi_not_found": "That disk is no longer on the list.",
   "srv.iscsi_too_many": "There can be up to {value} disks.",
   "srv.iscsi_user_taken": "Another disk uses that user name with another password. Choose another user name, or use the same password.",
+  "srv.kiboto_changing": "Kiboto is changing its own files. Try again in a few minutes.",
   "srv.lxc_accounts": "Check the saved user and group ranges for the light machines. Their disks are unchanged.",
   "srv.lxc_disk": "Kiboto could not verify the disk for {name}. Check the data mount. The disk is unchanged.",
   "srv.lxc_mount": "Check that /app/data is on persistent storage. It holds the light machine disks.",

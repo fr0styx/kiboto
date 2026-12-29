@@ -359,7 +359,7 @@ async def apply_host_set(
     try:
         started = await asyncio.to_thread(host_set.start)
     except ValueError as e:  # a Kiboto update runs: one at a time (package_work)
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise ApiError(409, str(e), "conflict", text=getattr(e, "text", None)) from e
     if not started:
         raise HTTPException(status_code=409, detail="There is nothing to bring up to date, or it is already running.")
     return await asyncio.to_thread(host_set.status)
@@ -383,7 +383,7 @@ async def install_debian_updates(
     try:
         started = await asyncio.to_thread(debian_updates.start)
     except ValueError as e:  # a Kiboto update runs: one at a time (package_work)
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise ApiError(409, str(e), "conflict", text=getattr(e, "text", None)) from e
     if not started:
         raise ApiError(
             409,
@@ -733,7 +733,7 @@ async def put_nvidia_driver(
     try:
         started = await asyncio.to_thread(nvidia_driver.start, req.on)
     except ValueError as e:  # a Kiboto update runs, a start from a copy, or no card
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise ApiError(409, str(e), "conflict", text=getattr(e, "text", None)) from e
     if not started:
         raise HTTPException(status_code=409, detail="NVIDIA's driver is being installed or removed already.")
     log_security_event(

@@ -37,7 +37,7 @@ export function waitSaid(why) {
   const said = {
     debian: () =>
       t('sysdisk.wait_debian', 'Debian’s updates are being installed. The clean-up can start when they are finished.'),
-    kiboto: () => t('sysdisk.wait_kiboto', 'Kiboto is being updated. The clean-up can start when that is finished.'),
+    kiboto: () => t('sysdisk.wait_kiboto', 'Kiboto is changing its own files. Try again in a few minutes.'),
     copy: () =>
       t(
         'sysdisk.wait_copy',
@@ -220,7 +220,7 @@ const cleaning = () => t('sysdisk.running', 'Cleaning up. On a very full disk th
 
 function roomCard(seen) {
   const any = (seen.items || []).some((i) => i.count);
-  const wait = waitSaid(seen.waits);
+  const wait = seen.running ? '' : waitSaid(seen.waits); // a clean-up that runs holds the update's lock itself
   let body;
   if (seen.done) body = named(seen.done.items, t('sysdisk.removed', 'Removed'));
   else if (any) body = listed(seen);

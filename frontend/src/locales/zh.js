@@ -23030,7 +23030,7 @@ export default {
   "setb.disk_desc": "Kiboto 和 Debian 所在的位置。共享文件夹在你的存储池上，不在这里。",
   "sysdisk.about": "约 {size}",
   "sysdisk.wait_debian": "正在安装 Debian 的更新。更新完成后才能开始清理。",
-  "sysdisk.wait_kiboto": "Kiboto 正在更新。更新完成后才能开始清理。",
+  "sysdisk.wait_kiboto": "Kiboto 正在更改自己的文件。请过几分钟再试。",
   "sysdisk.wait_copy": "本次是从系统副本启动的，因此不会删除任何内容。请先重启，回到当前系统。",
   "sysdisk.wait_promote": "下次启动时，一个副本将成为主系统。之后才能开始清理。",
   "sysdisk.wait_offline": "安装时的软件包仍然需要。稍后才能开始清理。",
@@ -23122,4 +23122,5 @@ export default {
   "alert.system_disk_full.msg": "腾出了 {freed} GB：{value}。Kiboto 能自行删除的只有这些。",
   "alert.system_disk_full.nothing": "已经没有 Kiboto 可以自行删除的内容了。",
   "sysdisk.running": "正在清理。磁盘非常满时可能需要几分钟。",
+  "srv.kiboto_changing": "Kiboto 正在更改自己的文件。请过几分钟再试。",
 };

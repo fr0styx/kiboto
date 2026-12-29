@@ -21,7 +21,6 @@ import fcntl
 import json
 import os
 import re
-import shutil
 import stat
 import struct
 import subprocess
@@ -34,7 +33,7 @@ from typing import Any
 
 from backend import machine_key, runtime
 from backend.config import DATA_DIR, logger
-from backend.services import boot_environments, docker_client, native_update, package_work
+from backend.services import boot_environments, docker_client, native_update, package_work, web_user
 from backend.services.dir_fds import open_dir_nofollow
 
 PACKAGES = "/var/cache/apt/archives"
@@ -237,12 +236,17 @@ class Found:
 
     folder: int
     name: str
+    st: os.stat_result  # as it was listed
     room: Room
     first: float = 0.0
     last: float = 0.0
 
     def remove(self) -> bool:
         try:
+            now = os.stat(self.name, dir_fd=self.folder, follow_symlinks=False)
+            if (now.st_dev, now.st_ino) != (self.st.st_dev, self.st.st_ino):
+                logger.info("[System disk] %s stays: it is another file by now", self.name)  # logs turned over
+                return False
             os.unlink(self.name, dir_fd=self.folder)
         except OSError as e:
             logger.info("[System disk] %s stays: %s", self.name, e)
@@ -322,7 +326,7 @@ def _packages(layout: dict[str, Any], sizes: Sizes, now: float, run: Run) -> Ite
                 continue
             for name, st in _plain_files(folder, lambda n: n.endswith(".deb")):
                 if _package_goes(name, st, installed, now, run):
-                    found.append(Found(folder, name, sizes.of(name, folder, st)))
+                    found.append(Found(folder, name, st, sizes.of(name, folder, st)))
         yield found
 
 
@@ -401,7 +405,7 @@ def _old_journal(folder: int, sizes: Sizes, now: float, started: float) -> list[
         if last >= now - OLD_DAYS * DAY and taken <= LOG_ROOM:
             break
         taken -= st.st_blocks * 512
-        out.append(Found(folder, name, sizes.of(name, folder, st), first, last))
+        out.append(Found(folder, name, st, sizes.of(name, folder, st), first, last))
     return out
 
 
@@ -424,7 +428,7 @@ def _logs(layout: dict[str, Any], sizes: Sizes, now: float) -> Iterator[list[Fou
                 continue
             for name, st in _plain_files(folder, lambda n, names=names: bool(names.match(n))):
                 if now - st.st_mtime > OLD_DAYS * DAY:
-                    found.append(Found(folder, name, sizes.of(name, folder, st), st.st_mtime, st.st_mtime))
+                    found.append(Found(folder, name, st, sizes.of(name, folder, st), st.st_mtime, st.st_mtime))
         yield found
 
 
@@ -433,16 +437,12 @@ def _logs(layout: dict[str, Any], sizes: Sizes, now: float) -> Iterator[list[Fou
 
 def _old_releases(layout: dict[str, Any], prefix: str) -> list[str]:
     """Kiboto versions beyond the ones to go back to, the Python environments only they used, and
-    what an interrupted update left in its download folder."""
+    what an interrupted update or removal left in the download folder."""
     if not _on_system_disk(prefix, layout):
         return []
     releases = native_update.releases_to_prune(prefix)
-    left = os.path.join(prefix, native_update.native_bundle.DOWNLOADS)
-    try:
-        left_over = [] if os.path.islink(left) else [os.path.join(left, n) for n in sorted(os.listdir(left))]
-    except OSError:
-        left_over = []
-    return [*releases, *native_update.venvs_to_prune(prefix, without=releases), *left_over]
+    venvs = native_update.venvs_to_prune(prefix, without=releases)
+    return [*native_update.left_aside(prefix), *releases, *venvs]
 
 
 def _touched(path: str) -> float:
@@ -603,14 +603,12 @@ def _clean_versions(
     layout: dict[str, Any], sizes: Sizes, prefix: str, data_dir: str, now: float, tried: float, run: Run
 ) -> dict[str, Any]:
     room, count = Room(), 0
+    venvs = os.path.join(prefix, "venvs")
     for path in _old_releases(layout, prefix):
+        if os.path.dirname(path) == venvs and path not in native_update.venvs_to_prune(prefix):
+            continue  # its version could not be removed and needs it
         frees = _room_of(sizes, path)
-        if os.path.isdir(path) and not os.path.islink(path):
-            shutil.rmtree(path, ignore_errors=True)
-        else:
-            with contextlib.suppress(OSError):
-                os.unlink(path)
-        if not os.path.lexists(path):
+        if native_update.remove_whole(path, prefix):
             room, count = room + frees, count + 1
     # the room these two free is known only by looking at the disk before and after
     settle(layout, run)
@@ -698,13 +696,20 @@ def _clean(layout: dict[str, Any], run: Run, prefix: str, data_dir: str, now: fl
 
 
 def _note(result: dict[str, Any]) -> None:
-    """The result where the web process can read it even when the disk stays full."""
+    """The result where the web process can read it even when the disk stays full: root's file, for its
+    group alone."""
     part = RESULT + ".part"
+    group = web_user._web_gid()
     try:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(part)
-        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
+            if group:
+                os.fchown(fd, -1, group)
+                os.fchmod(fd, 0o640)
+            else:
+                logger.warning("[System disk] the result stays root's alone: there is no group %s", web_user.USER)
             json.dump(result, f)
         os.replace(part, RESULT)
     except OSError as e:

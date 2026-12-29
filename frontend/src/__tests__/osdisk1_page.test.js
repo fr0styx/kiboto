@@ -165,6 +165,14 @@ describe('the clean-up', () => {
     expect(/** @type {HTMLButtonElement} */ (mount().querySelector('#sdk-clean')).disabled).toBe(false);
   });
 
+  it('says a clean-up runs, not that it has to wait for itself, and one sentence for everything else', () => {
+    const busy = 'Kiboto is changing its own files. Try again in a few minutes.';
+    const running = words(String(systemDiskHtml(seen({ waits: 'kiboto', running: true }))));
+    expect(running).toContain('Cleaning up.');
+    expect(running).not.toContain(busy);
+    expect(words(String(systemDiskHtml(seen({ waits: 'kiboto' }))))).toContain(busy);
+  });
+
   it('escapes what the server names', () => {
     const bad = seen({ drive: { ...seen().drive, label: '<img src=x>', label_key: 'none-such' } });
     expect(String(systemDiskHtml(bad))).not.toContain('<img');

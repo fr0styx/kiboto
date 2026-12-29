@@ -23030,7 +23030,7 @@ export default {
   "setb.disk_desc": "Aquí viven Kiboto y Debian. Las carpetas compartidas están en tus pools, no aquí.",
   "sysdisk.about": "unos {size}",
   "sysdisk.wait_debian": "Se están instalando las actualizaciones de Debian. La limpieza puede empezar cuando terminen.",
-  "sysdisk.wait_kiboto": "Kiboto se está actualizando. La limpieza puede empezar cuando termine.",
+  "sysdisk.wait_kiboto": "Kiboto está cambiando sus propios archivos. Inténtalo de nuevo en unos minutos.",
   "sysdisk.wait_copy": "Este arranque es desde una copia del sistema, así que no se elimina nada. Reinicia primero para volver al sistema actual.",
   "sysdisk.wait_promote": "Una copia pasa a ser el sistema principal en el próximo arranque. Después puede empezar la limpieza.",
   "sysdisk.wait_offline": "Los paquetes de la instalación aún hacen falta. La limpieza puede empezar más tarde.",
@@ -23122,4 +23122,5 @@ export default {
   "alert.system_disk_full.msg": "Se liberaron {freed} GB: {value}. Kiboto no puede eliminar nada más por su cuenta.",
   "alert.system_disk_full.nothing": "No quedaba nada que Kiboto pueda eliminar por su cuenta.",
   "sysdisk.running": "Limpiando. En un disco muy lleno puede tardar unos minutos.",
+  "srv.kiboto_changing": "Kiboto está cambiando sus propios archivos. Inténtalo de nuevo en unos minutos.",
 };
