@@ -453,15 +453,19 @@ changing the network and going back a version do.
   again; the next such change takes its place, and it goes when the menu puts the settings back.
 - **4, Restart the machine**, closes virtual machines and apps and starts everything again. While Kiboto
   answers, it points to R on the first screen, where Kiboto also waits for a copy or a backup.
-- **5, Go back to the version before**, is there when the version from before the last update is still kept, and
-  names it and the day of its settings. The page says first what is lost: settings, shared folders, virtual
-  machines, calendar, contacts, photo albums and chats with Kib are as they were that day, and nothing brings
-  back what was added since. Files, photos, people and passwords stay, but 2.1.6 and older put that day's people
-  and passwords back too, which the page then says. Apps and virtual machines run on; a virtual machine made since
-  that day runs on too, but Kiboto does not list it any more (its disk stays on the pool). It asks for a password, then does
-  what `kiboto revert` does, and shows how far it is; it goes on without the screen. If that version does not
-  start, today's comes back with today's settings. On a full system disk it does not begin. Afterwards Kiboto does
-  not update itself: the newer version waits under Updates.
+- **5, Go back to the version before**, is there when the version from before the last update is still kept,
+  and names it and the day of its settings. The page says first what is lost: settings, shared folders,
+  virtual machines, calendar, contacts, photo albums and chats with Kib are as they were that day, and nothing
+  brings back what was added since. Files, photos, people and passwords stay. Apps and virtual machines run
+  on; a virtual machine made since that day runs on too, but Kiboto does not list it any more (its disk stays
+  on the pool). Where virtual machines were moved to another place, or shared folders encrypted, since that
+  day, the page says that too: Kiboto can't start the machines or unlock the folders any more, and their files
+  stay on the pool. It also says when that version is older than the lowest one Kiboto installs without a
+  password. It asks for a password and then goes back to the version it named, or to none; it shows how far it
+  is, and goes on without the screen. This version does that work itself: where it is too broken for that,
+  `sudo kiboto revert` at the console stays. If that version does not start, today's comes back with today's
+  settings. On a full system disk it does not begin. Afterwards Kiboto does not update itself: the newer
+  version waits under Updates.
 
 The password is that of an administrator of Kiboto, or root's on this machine; one password allows one change.
 Kiboto's check of the administrators' passwords is one that root keeps, so it works while Kiboto is down. Tab
@@ -484,7 +488,7 @@ network: it lists the firewall's rules, checks the password and makes the change
 password. The menu can write Kiboto's own network files, its records of the change and of wrong passwords, and
 the line in the log, and nothing else. For a one-time password the second process has systemd run Kiboto's own
 programs beside it: one that says which administrators are turned on and checks the code, and `kiboto
-reset-admin`; to go back a version, `kiboto revert`, which is given no name and no file. The menu itself sees neither the accounts nor anybody's second step. If the version of
+reset-admin`; to go back a version, `kiboto revert`, which gets the version it named only to compare it. The menu itself sees neither the accounts nor anybody's second step. If the version of
 Kiboto in use cannot even start it, the version before is tried, and after that a page of text says what you can
 do. It comes and goes with the machine's own screen; going back to a version without it, or uninstalling
 Kiboto, gives the sixth console its login prompt back. To do without it,

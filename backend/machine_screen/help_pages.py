@@ -57,11 +57,17 @@ class Facts:
     scheme: str = "https"
     name: str = ""
     version: str = ""
-    back: str = ""  # `kiboto revert` can go back: "keeps" today's people and passwords, or takes "all" back
+    back: str = (
+        ""  # there is a version to go back to; `kiboto revert` "keeps" today's people and passwords, or takes "all"
+    )
     before: str = ""  # to this release (its folder's name), and how it is said: 2.1.6
     before_version: str = ""
     before_day: str = "that day"  # whose settings come back
     before_helps: bool = True  # that version has Help and repair too
+    current: str = ""  # the release it runs now, by its folder's name
+    old: bool = False  # that version is below the lowest one installed without a password (release_floor)
+    moved: bool = False  # virtual machines were moved since that day: that day's list has their old places
+    sealed: bool = False  # shared folders were encrypted since that day: that day's record lacks them
     cut: bool = False  # an update or going back was cut off and is neither finished nor undone
 
 
@@ -385,10 +391,7 @@ def worked(f: Facts, now: float) -> Page:
 def way_back(f: Facts) -> list[Page]:
     if not f.back:
         return []
-    after = {
-        "keeps": "Settings go back to that day; files, people and passwords stay as they are.",
-        "all": "Settings, people and passwords go back to that day; files stay as they are.",
-    }[f.back]
+    after = "Settings go back to that day; files, people and passwords stay as they are."
     return [card("If that does not help: the version before", f"Press Esc, then 5 in the menu. {after}")]
 
 
@@ -889,29 +892,35 @@ def too_late() -> Page:
 
 
 # --- back to the version before -------------------------------------------------------------------
+def _records_lost(f: Facts) -> list[Page]:
+    """Two of that day's records that do not know what was changed since."""
+    if f.moved and f.sealed:
+        said = "Kiboto can’t start the machines or unlock the folders any more. Their files are safe."
+        return [row("warn", "Machines moved and folders encrypted since then", said)]
+    if f.moved:
+        said = "Kiboto looks for their disks in the old place. The disks are safe."
+        return [row("warn", "Virtual machines moved since then do not start again", said)]
+    if f.sealed:
+        said = "It can’t unlock them any more. Their files stay on the pool."
+        return [row("warn", "Kiboto forgets the folders encrypted since then", said)]
+    return []
+
+
 def ask_version(f: Facts) -> Page:
     """What goes comes first: that cannot be undone from here, nor in Kiboto."""
-    people = f.back == "all"
-    blocks = [
-        row(
-            "warn",
-            f"What was added since {f.before_day} is gone",
-            "Settings, shared folders, virtual machines, calendar, contacts, photo albums and chats with Kib are as they were that day.",
-        )
-    ]
-    if people:
-        blocks.append(
-            row(
-                "warn",
-                "People and passwords go back too",
-                "Changed passwords are the old ones again, and removed people are back.",
-            )
-        )
+    lost = "Settings, shared folders, virtual machines, calendar, contacts, photo albums and chats with Kib are as they were that day."
+    blocks = [row("warn", f"What was added since {f.before_day} is gone", lost)]
+    if f.old:
+        old = "It may have security faults that were fixed since."
+        blocks.append(row("warn", f"Kiboto {f.before_version} is an old version", old))
+    blocks += _records_lost(f)
     goes = "" if f.before_helps else f" Kiboto {f.before_version} does not have this menu."
     # a virtual machine made since runs on too, but Kiboto does not list it any more
-    stays = "All files and photos." if people else "All files and photos, people and passwords."
     blocks += [
-        card("Stays as it is today", f"{stays} Apps and virtual machines that run now keep running."),
+        card(
+            "Stays as it is today",
+            "All files and photos, people and passwords. Apps and virtual machines that run now keep running.",
+        ),
         card(
             "Meanwhile",
             f"Kiboto’s page is away for a few minutes. A copy or a backup running now is cut short.{goes}",
@@ -989,6 +998,23 @@ def not_gone_back(f: Facts, now: float) -> Page:
     )
 
 
+def another_version(f: Facts, now: float, runs: str) -> Page:
+    """Neither the version that was asked for nor the one from before: `runs`."""
+    said = "If a password does not work, try the one of an earlier day. If Kiboto’s page opens, a newer version waits in Settings, System, Updates."
+    page = _no_version(
+        "Another version runs now",
+        row(
+            "warn",
+            f"This machine has Kiboto {runs}, not {f.before_version}",
+            "Its settings can be those of another day too.",
+        ),
+        said,
+        "This is not what was asked for.",
+        stamp=stamp(f, now),
+    )
+    return {**page, "foot": {"right": [["Esc", "Back to the first screen"]]}}
+
+
 def half_back(f: Facts, now: float) -> Page:
     return _no_version(
         "This stopped halfway",
@@ -1003,9 +1029,49 @@ def half_back(f: Facts, now: float) -> Page:
     )
 
 
-def version_not_begun() -> Page:
-    said = "Look for the reason with 1 in the menu, then try this once more."
+def version_not_begun(f: Facts) -> Page:
+    """The typed command is run by the version before, where that one can: the way out when this one is broken."""
+    said = "Look for the reason with 1 in the menu, then try this once more. If this stays, press T, sign in as root and type this line."
+    if f.back == "all":
+        said += " It puts the people and passwords of that day back too."
+    return _page(
+        "Going back could not start",
+        [row("ok", "Kiboto is as it was"), card("What you can do", said, typed=["kiboto revert"])],
+        {"left": [*BACK, LINE]},
+        mood="unsure",
+        title="Nothing was changed.",
+    )
+
+
+def version_locked(waits: bool) -> Page:
+    """Without the data key the chats could not be saved first."""
+    said = (
+        "The security chip doesn’t open Kiboto’s key just now. After a few power cuts it locks itself, for minutes to a"
+        " few hours, and then opens by itself. Leave the machine on, and try again later."
+        if waits
+        else "The security chip or the system disk is not the one Kiboto’s key was made for. In Kiboto, type the recovery"
+        " key under Settings, Storage, Drive care. Then try again."
+    )
     return _no_version("Going back could not start", row("ok", "Kiboto is as it was"), said)
+
+
+def version_no_answer() -> Page:
+    """It may have begun, and be at work still. Or this version is too broken to begin it."""
+    return _page(
+        "No answer",
+        [
+            row("warn", "It is not known whether going back began"),
+            card(
+                "What you can do",
+                "Leave the machine on, and look again in a few minutes. If nothing has changed by then, press T, sign in as"
+                " root and type this line. Alt+F6 comes back here.",
+                typed=["kiboto revert"],
+            ),
+        ],
+        {"left": [*BACK, ["T", "Command line"]], "button": AGAIN},
+        mood="unsure",
+        title="No answer.",
+    )
 
 
 def version_cut_off() -> Page:

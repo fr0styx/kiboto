@@ -48,6 +48,9 @@ KIBOTO = ("/bin/sh", f"{RELEASE}/packaging/kiboto-cli.sh")
 RESET, REVERT = (*KIBOTO, "reset-admin"), (*KIBOTO, "revert")
 LONGEST = 1024
 REVERT_SECS = 140.0  # it may first prepare that version's code for a minute
+NOT_BEGUN = 3  # native_update.NOT_BEGUN: refused, nothing was changed
+# in machine_key.CHIP_WAITS and LOCKED, which need Kiboto's settings
+NO_KEY = {"chip": "After a few power cuts it locks itself", "key": "Type the recovery key"}
 RIGHTS = checks.CAP_DAC_READ_SEARCH | checks.CAP_NET_ADMIN
 
 
@@ -262,19 +265,27 @@ def one_time_password(who: Who, lost: bool) -> Made | str:
 
 # --- the version before --------------------------------------------------------------------------
 def back_a_version(shown: str) -> str:
-    """`kiboto revert`, which takes no name: it goes to the version the page showed, or it does not begin. "" when it
-    began, "failed" when nothing was changed, "unknown" without an answer in time."""
+    """`kiboto revert`, done by the version that runs. It takes the version it finds itself, and only compares that with
+    the one the page showed. "" when it began; when nothing was changed "failed", "disk" (it takes nothing more), "chip"
+    (the security chip has locked itself for a while) or "key" (it is another chip or disk); "unknown" when it may
+    have begun."""
     f = checks.Facts()
     checks.look_at_way_back(f)
     if not f.back or f.cut or f.before != shown:
         return "failed"
+    room = checks.aside(f, checks.look_at_disk, checks.DISK_SECS).answer()
+    if room is None or room.get("disk", "ok") != "ok":  # it filled up while the password was typed
+        return "disk"
     try:
-        code, out, _ = _outside([*REVERT], b"", REVERT_SECS)
+        code, out, _ = _outside([*REVERT, f"--shown={shown}"], b"", REVERT_SECS)
     except (OSError, subprocess.SubprocessError):
         return "unknown"
     if code:
-        print(f"going back did not begin: {_plain(out)[-200:]}", file=sys.stderr, flush=True)
-    return "failed" if code else ""
+        print(f"going back did not begin ({code}): {_plain(out)[-200:]}", file=sys.stderr, flush=True)
+    if code != NOT_BEGUN:
+        return "unknown" if code else ""
+    why = out.strip().rpartition("\n")[2]
+    return next((k for k, said in NO_KEY.items() if said in why), "failed")
 
 
 class Allowed(NamedTuple):

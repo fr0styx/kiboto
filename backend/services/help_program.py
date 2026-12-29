@@ -76,7 +76,8 @@ def before(f: checks.Facts) -> None:
     """The version to go back to, as it is now."""
     new = checks.Facts()
     f.back, f.before, f.before_version, f.before_day = new.back, new.before, new.before_version, new.before_day
-    f.before_helps, f.cut = new.before_helps, new.cut
+    f.before_helps, f.cut, f.current = new.before_helps, new.cut, new.current
+    f.old, f.moved, f.sealed = new.old, new.moved, new.sealed
     vars(f).update(checks.aside(f, checks.look_at_way_back, checks.FILES_SECS).answer() or {})
 
 
@@ -421,11 +422,19 @@ class Help:
 
     def version_begun(self, why: str) -> None:
         """Without an answer it may have begun: what root's files say decides."""
-        if why == "failed":
-            if not self.held_up("version"):
-                self.result(help_pages.version_not_begun())
+        if why == "disk":
+            self.room(self.facts)
+        if why == "disk" and self.facts.disk != "ok":
+            self.result(help_pages.version_no_disk(self.facts))
             return
-        self.since, self.there_at, self.people_too = self.clock(), 0.0, self.facts.back == "all"
+        if why in ("chip", "key"):
+            self.result(help_pages.version_locked(why == "chip"))
+            return
+        if why in ("failed", "disk"):
+            if not self.held_up("version"):
+                self.result(help_pages.version_not_begun(self.facts))
+            return
+        self.since, self.there_at, self.people_too = self.clock(), 0.0, False
         self.begun = not why
         self.page("going_back", help_pages.going_back(self.facts, False, 0))
 
@@ -437,7 +446,7 @@ class Help:
         there = said["current"] == f.before
         self.people_too = self.people_too or (there and said["people"])
         self.there_at = (self.there_at or now) if there else 0.0
-        begins = not self.begun and not there and now - self.since < BEGIN_SECS
+        begins = not self.begun and said["current"] == f.current and now - self.since < BEGIN_SECS
         if said["busy"] or (begins and not said["marked"]):
             late = now - self.since >= BACK_SECS
             self.page("going_back", help_pages.going_back(f, there, now - (self.there_at or now), late))
@@ -447,10 +456,13 @@ class Help:
             self.result(help_pages.half_back(f, self.now()))
         elif there:
             self.arrived()
+        elif said["current"] != f.current:
+            self.moved = True  # and this menu is not that version's
+            self.result(help_pages.another_version(f, self.now(), checks.version_of(said["current"])))
         elif self.begun:
             self.result(help_pages.not_gone_back(f, self.now()))
         else:
-            self.result(help_pages.version_not_begun())
+            self.result({**help_pages.version_no_answer(), "enter": "look"})
 
     def arrived(self) -> None:
         """That version runs. This menu is the other one's: when it is left, the next is that version's own."""

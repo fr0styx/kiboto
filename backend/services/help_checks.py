@@ -25,9 +25,10 @@ from typing import Any, ClassVar
 from backend.hardware.net import automatic
 from backend.machine_screen import here, words
 from backend.machine_screen.help_pages import Facts
-from backend.services import package_work
+from backend.services import package_work, release_floor
 
 PREFIX = "/opt/kiboto"
+UNFINISHED = ".not-switched-to"  # native_update.UNFINISHED: a version folder never switched to
 DATA = "/var/lib/kiboto"
 ENV_FILE = "/etc/kiboto/kiboto.env"
 WEB, DOOR = "kiboto.service", "kiboto-door.service"
@@ -504,25 +505,30 @@ def look_at_files(f: Facts) -> None:
 
 
 def look_at_way_back(f: Facts) -> None:
-    """The version `kiboto revert` goes back to (native_update.back_latest: the newest one kept from before an update
-    that is not the current one), and what it does with people and passwords: the version before runs it
-    (packaging/kiboto-cli.sh), and an older one puts that day's back."""
+    """The version `kiboto revert` goes back to (native_update._newest_way_back: the newest one kept whole from before
+    an update that is not the current one). `back` is what the typed command does with people and passwords: the
+    version before runs that one (packaging/kiboto-cli.sh), and an older one puts that day's back."""
     root, current = f"{PREFIX}/releases", os.path.realpath(f"{PREFIX}/current")
     kept = f"{DATA}/backups/pre-update"
     f.cut = os.path.lexists(f"{PREFIX}/{package_work.SWITCHING}") and not package_work.update_at_work(PREFIX)
+    f.current = os.path.basename(current)
     try:
-        notes = [noted(os.path.join(kept, n, "manifest.json")) for n in sorted(os.listdir(kept), reverse=True)[:20]]
+        copies = [os.path.join(kept, n) for n in sorted(os.listdir(kept), reverse=True)[:20]]
     except OSError:
-        notes = []
-    for note in notes:
+        copies = []
+    for copy in copies:
+        note = noted(os.path.join(copy, "manifest.json"))
         name = str(note.get("from_release") or "")
         if note.get("kind") != "update" or not _RELEASE.match(name) or name == os.path.basename(current):
             continue
-        if os.path.isdir(f"{root}/{name}"):
+        whole = os.path.lexists(f"{root}/{name}/venv") and not os.path.lexists(f"{root}/{name}/{UNFINISHED}")
+        if whole:  # one cut off while it was unpacked is none (native_update._unfinished)
             break
     else:
         return
     f.before, f.before_day = name, _day(note.get("created_at"))
+    f.moved, f.sealed = _moved_since(copy), _sealed_since(copy)
+    f.old = release_floor.below_floor(release_floor.version_from_text(small(f"{root}/{name}/backend/__init__.py")))
     shown, now = _VERSION.match(name), _VERSION.match(os.path.basename(current))
     f.before_version = shown.group(1) if shown else name[:24]
     if shown and shown.group(2) and now and now.group(1) == shown.group(1):
@@ -538,6 +544,50 @@ def look_at_way_back(f: Facts) -> None:
     ):
         code = current
     f.back = "keeps" if "signin_carry" in small(f"{code}/backend/services/data_snapshot.py") else "all"
+
+
+def _disks(folder: str) -> set[tuple[str, str]]:
+    """(machine, disk) of the virtual machines' list in this folder."""
+    try:
+        machines = json.loads(small(f"{folder}/vms.json", 8 << 20) or "[]")
+    except (ValueError, RecursionError):
+        return set()
+    out = set()
+    for one in machines if isinstance(machines, list) else []:
+        if isinstance(one, dict):
+            more = one.get("secondary_disks")
+            disks = [one.get("disk_path"), *(d.get("path") for d in more or [] if isinstance(d, dict))]
+            out |= {(str(one.get("id")), d) for d in disks if isinstance(d, str) and d}
+    return out
+
+
+def _moved_since(copy: str) -> bool:
+    """Whether a disk of a virtual machine lies in another folder now than that day's list says."""
+    then, now = _disks(copy), _disks(DATA)
+    names = {(one, os.path.basename(path)) for one, path in now - then}
+    return any((one, os.path.basename(path)) in names for one, path in then - now)
+
+
+def _sealed_since(copy: str) -> bool:
+    """Whether a shared folder is encrypted now that is not in that day's record. Where that day had no such
+    record, today's stays: only what is in the copy is put back."""
+
+    def ids(folder: str, name: str, key: str) -> set[str]:
+        found = noted(f"{folder}/{name}").get(key)
+        return (
+            {str(v.get("id") or k) for k, v in found.items() if isinstance(v, dict)}
+            if isinstance(found, dict)
+            else set()
+        )
+
+    records = (("encrypted_shares.json", "shares"), ("encrypted_shares_zfs.json", "folders"))
+    return any(os.path.lexists(f"{copy}/{n}") and ids(DATA, n, key) - ids(copy, n, key) for n, key in records)
+
+
+def version_of(release: str) -> str:
+    """A release's folder's name as a person reads it: 2.1.6 (4d5e6f7)."""
+    said = _VERSION.match(release)
+    return release[:24] if not said else said.group(1) + (f" ({said.group(2)})" if said.group(2) else "")
 
 
 def _day(at: Any) -> str:

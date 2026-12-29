@@ -603,11 +603,14 @@ def test_what_going_back_does_with_people_and_passwords(monkeypatch, tmp_path):
     (shot / "manifest.json").write_text(json.dumps({"kind": "update", "from_release": "2.1.6-old"}))
     (prefix / "previous").write_text(f"{prefix}/releases/2.1.6-old\n")
     checks.look_at_way_back(f)
-    assert f.back == "all" and "people and passwords go back" in help_pages.way_back(f)[0]["lines"][0]
+    assert f.back == "all" and "passwords stay" in help_pages.way_back(f)[0]["lines"][0]  # the menu does it itself
+    assert "people and passwords of that day back too" in str(
+        help_pages.version_not_begun(f)
+    )  # the typed line does not
     assert "5 in the menu" in help_pages.way_back(f)[0]["lines"][0] and help_pages.menu(0, f)["blocks"][4]["key"] == "5"
     (prefix / "releases/2.1.6-old/backend/services/data_snapshot.py").write_text("signin_carry")
     checks.look_at_way_back(f)
-    assert f.back == "keeps"
+    assert f.back == "keeps" and "that day" not in str(help_pages.version_not_begun(f))
     # one that does not know the command leaves it to the version in use, which keeps them too
     (prefix / "releases/2.1.6-old/backend/services/native_update.py").write_text("")
     (prefix / "releases/2.1.6-old/backend/services/data_snapshot.py").write_text("")
@@ -766,7 +769,12 @@ def forgot_pages(f):
 
 def version_pages():
     out = {"version, none": help_pages.no_version(), "version, cut": help_pages.version_cut_off()}
-    out |= {"version, not begun": help_pages.version_not_begun()}
+    out |= {
+        "version, not begun": help_pages.version_not_begun(facts(back="all")),
+        "version, no answer": help_pages.version_no_answer(),
+        "version, chip waits": help_pages.version_locked(True),
+        "version, another chip": help_pages.version_locked(False),
+    }
     for disk in ("full", "readonly", "unreadable", "silent"):
         out |= {f"version, disk {disk}": help_pages.version_no_disk(facts(disk=disk))}
     out |= {f"version, {b}": help_pages.not_now(facts(busy=b), "version") for b in ("update", "packages")}
@@ -775,12 +783,15 @@ def version_pages():
         for back, helps in (("keeps", True), ("all", False)):
             f = facts(**{"back": back, "before_helps": helps, **more})
             out |= {f"menu 5{name}": help_pages.menu(4, f), f"version, ask {back}{name}": help_pages.ask_version(f)}
+            worst = facts(**{**vars(f), "old": True, "moved": True, "sealed": True})
+            out |= {f"version, ask {back}{name}, moved and encrypted": help_pages.ask_version(worst)}
             out |= {f"version, done {back}{name}": help_pages.gone_back(f, NOW, back == "all")}
         for there, secs, late in ((False, 0, False), (True, 40, False), (True, 899, True), (False, 0, True)):
             out |= {f"version, works {there} {late}{name}": help_pages.going_back(f, there, secs, late)}
         out |= {
             f"version, not{name}": help_pages.not_gone_back(f, NOW),
             f"version, half{name}": help_pages.half_back(f, NOW),
+            f"version, another{name}": help_pages.another_version(f, NOW, "2.10.14 (7a8b9c0)"),
         }
     return out
 
