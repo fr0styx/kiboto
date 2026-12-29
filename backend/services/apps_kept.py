@@ -94,7 +94,14 @@ def _noted(file: str = "") -> list[dict[str, Any]]:
             or not isinstance(row.get("volumes"), list)
             or not isinstance(row.get("folders"), list)
             or not all(isinstance(v, str) and _VOLUME.fullmatch(v) for v in row["volumes"])
-            or not all(isinstance(p, str) and os.path.isabs(p) for p in row["folders"])
+            or not all(
+                isinstance(p, str)
+                and os.path.isabs(p)
+                and "\x00" not in p
+                and os.path.normpath(p) == p
+                and ".." not in p.split("/")
+                for p in row["folders"]
+            )
         ):
             raise Unreadable("The list of what apps kept can't be read.")
     return rows

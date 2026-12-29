@@ -37,7 +37,7 @@ from typing import Any
 from backend import runtime
 from backend.config import PORT, logger
 from backend.errors import SaidError
-from backend.fsutil import atomic_write_json, read_json, read_small_file
+from backend.fsutil import atomic_write_json, locked_json, read_json, read_small_file
 from backend.services import apps_kept, boot_environments, native_update, system_disk_clean
 from backend.services import system_reset_list as rl
 from backend.services.system_disk_pick import Run, run_tool
@@ -736,11 +736,12 @@ def _put_new(doc: dict[str, Any], at: Places) -> None:
     write("share_access.json", {"default_level": "none", "role_defaults": {}, "shares": {}})
     for name, part in NAMES_IN.items():
         path = os.path.join(at.data, name)
-        have = read_json(path, {}) if os.path.isfile(path) and not os.path.islink(path) else None
-        if not isinstance(have, dict) or (new := _nobody_in(have, part)) == have:
-            continue
-        _keep_as_it_was(path, name, doc, at)
-        write(name, new)
+        with locked_json(path):
+            have = read_json(path, {}) if os.path.isfile(path) and not os.path.islink(path) else None
+            if not isinstance(have, dict) or (new := _nobody_in(have, part)) == have:
+                continue
+            _keep_as_it_was(path, name, doc, at)
+            write(name, new)
     text = _read(at.exports)
     if EXPORTS_MARK in text:  # where the NFS server has no folder for more lists, Kiboto adds to this one
         _keep_as_it_was(at.exports, EXPORTS, doc, at)

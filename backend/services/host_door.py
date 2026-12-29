@@ -1706,8 +1706,11 @@ def reset_at_start() -> None:
     """The first start with new settings: is it well? Then what went is deleted, else it all comes back."""
     import subprocess
 
+    from backend import runtime
     from backend.services import system_reset
 
+    if not runtime.managed_host():
+        return
     if system_reset.state().get("phase") not in ("trying", "clearing"):
         return
 

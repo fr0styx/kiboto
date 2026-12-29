@@ -269,6 +269,36 @@ const ACTIONS = {
     'Remove installed update packages, old system logs and old versions from the system disk? They do not come back. Files, apps, settings and the versions to go back to stay.',
     false,
   ],
+  'system.disk_add': [
+    'Add second system disk',
+    'Erase the disk with the serial number {target} and use it as the second system disk? Everything on it goes and does not come back.',
+    true,
+  ],
+  'system.disk_remove': [
+    'Remove system disk',
+    'Take the disk with the serial number {target} away from the system and empty it? Kiboto goes on with the other one.',
+    true,
+  ],
+  'system.disk_move': [
+    'Move Kiboto to this disk',
+    'Erase the disk with the serial number {target}, copy Kiboto to it and restart the machine from it? Everything on that disk goes and does not come back; the disk Kiboto is on now stays as it is.',
+    true,
+  ],
+  'system.disk_stop': [
+    'Stop moving Kiboto',
+    'Stop moving Kiboto to {target}? Erase the unfinished copy on that disk if it is safe. Keep the original system disk.',
+    true,
+  ],
+  'system.reset': [
+    'Reset settings',
+    'Set the settings of this machine to new and restart it? People, the list of apps, settings, history and saved versions of the system go; files on the storage pools stay.',
+    true,
+  ],
+  'system.disk_leave': [
+    'Continue with one disk',
+    'Go on with the system disk that works? Kiboto stops asking for a second one; nothing is erased.',
+    false,
+  ],
   'system.boot_promote': [
     'Make permanent',
     'Make this copy of the system ({target}) the main system at the next start? The accounts, what each may open and the settings go back to how they were then, and everyone signs in again.',
