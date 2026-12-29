@@ -113,7 +113,7 @@ def keep_current(rel: str, run: Run | None = None, user: Callable[[], str] | Non
 def remove(run: Run | None = None) -> bool:
     """The screen gone and the login prompt back on the first console. False when it was not there."""
     run = run or udev_rules._run
-    there = [p for p in _places().values() if os.path.lexists(p)]
+    there = [p for p in _places().values() if os.path.lexists(p) and not _masked(p)]
     if not there:
         return False
     run(["systemctl", "disable", "-q", "--now", TIMER])

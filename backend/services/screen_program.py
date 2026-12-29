@@ -195,23 +195,27 @@ def in_front() -> str:
         return ""
 
 
+def picture(st: dict[str, Any], console: str) -> None:
+    """Draws a page and writes it on the screen, in one go: the kernel does not show single lines of it."""
+    from backend.machine_screen import draw
+
+    with open(here.FB, "r+b", buffering=0) as fb:
+        w, h, look = _look(fb.fileno())
+    data = draw.raw((draw.help_page if "blocks" in st else draw.page)(st, w, h), look)
+    if in_front() == console:  # not over the login prompt someone went to meanwhile
+        with open(here.FB, "r+b", buffering=0) as fb:
+            fb.write(data)
+
+
 def paint(st: dict[str, Any], console: str = CONSOLE) -> bool:
-    """Draws in a child process, so that the drawing library's memory goes when the picture is there.
-    The picture is written in one go: the kernel does not show single lines of it."""
+    """Draws in a child process, so that the drawing library's memory goes when the picture is there."""
     pid = os.fork()
     if pid:
         return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
     code = 3
     try:
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
-        from backend.machine_screen import draw
-
-        with open(here.FB, "r+b", buffering=0) as fb:
-            w, h, look = _look(fb.fileno())
-        data = draw.raw((draw.help_page if "blocks" in st else draw.page)(st, w, h), look)
-        if in_front() == console:  # not over the login prompt someone went to meanwhile
-            with open(here.FB, "r+b", buffering=0) as fb:
-                fb.write(data)
+        picture(st, console)
         code = 0
     finally:  # a child must end here, whatever happened; the parent reads its code
         e = sys.exc_info()[1]

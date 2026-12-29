@@ -91,10 +91,10 @@ class Aside:
 
     left: ClassVar[list[int]] = []  # told to end and not gone yet: a process that waits for a disk cannot end
 
-    def __init__(self, work: Callable[[], Any], limit: float) -> None:
+    def __init__(self, work: Callable[[], Any], limit: float, always: bool = False) -> None:
         self.end, self.pid = time.monotonic() + limit, 0
         Aside.left[:] = [pid for pid in Aside.left if not _gone(pid)]
-        if len(Aside.left) >= 6:
+        if len(Aside.left) >= 6 and not always:
             return  # nothing answers here: no more of them
         self.pipe, theirs = os.pipe()
         self.pid = os.fork()
@@ -147,9 +147,10 @@ def _gone(pid: int) -> bool:
         return True
 
 
-def within(limit: float, work: Callable[[], Any], otherwise: Any = None) -> Any:
-    """What `work` returns, asked aside; `otherwise` when it does not answer in time."""
-    said = Aside(work, limit).answer()
+def within(limit: float, work: Callable[[], Any], otherwise: Any = None, always: bool = False) -> Any:
+    """What `work` returns, asked aside; `otherwise` when it does not answer in time. `always`: also when
+    much was left behind, for what a person asked to be done."""
+    said = Aside(work, limit, always).answer()
     return otherwise if said is None else said
 
 
@@ -299,11 +300,22 @@ def _state(found: dict[str, str], moment: float) -> tuple[str, int]:
     return ("starting" if _waits(found) else "stopped"), again
 
 
-def busy(ask: Callable[..., tuple[int, str]] = run) -> str:
-    """ "update" or "packages" while software is being changed: nothing may be restarted then."""
+def busy(ask: Callable[..., tuple[int, str]] = run) -> str | None:
+    """ "update" or "packages" while software is being changed: nothing may be restarted then. None when
+    systemd does not say whether Debian's updates run."""
     if package_work.update_at_work(PREFIX):
         return "update"
-    return "packages" if package_work.debian_at_work(lambda cmd, timeout=0: ask(cmd, timeout=ASK_SECS)) else ""
+    said = ""
+
+    def units(cmd: list[str], timeout: float = 0) -> tuple[int, str]:
+        nonlocal said
+        code, said = ask(cmd, timeout=ASK_SECS)
+        return code, said
+
+    if package_work.debian_at_work(units):
+        return "packages"
+    states = said.splitlines()  # a word for each unit, or it is no answer
+    return "" if len(states) == len(package_work.UNITS) and all(len(s.split()) == 1 for s in states) else None
 
 
 def ask_systemd(ask: Callable[..., tuple[int, str]] = run) -> dict[str, Any]:
@@ -315,12 +327,14 @@ def ask_systemd(ask: Callable[..., tuple[int, str]] = run) -> dict[str, Any]:
 def judge(f: Facts, said: dict[str, Any] | None, opens: bool) -> None:
     """What that and the page's answer mean."""
     found = (said or {}).get("services")
-    f.busy = (said or {}).get("busy", "")
+    f.busy = (said or {}).get("busy") or ""
     f.known = bool(found)
     if not found:  # not "stopped": nothing may be restarted for it
         f.kiboto, f.door, f.door_starting, f.door_settled = ("answers" if opens else "unknown"), True, False, False
         return
     web, f.stops = _state(found[WEB], STARTING_SECS)
+    # something else may answer on Kiboto's port: only a running service counts
+    opens = opens and found[WEB]["ActiveState"] in ("active", "reloading", "deactivating")
     door, f.door_stops = _state(found[DOOR], MOMENT_SECS)
     if door == "stopping" and _waits(found[DOOR]):
         door = "starting"  # it is being started again

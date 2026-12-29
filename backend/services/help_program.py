@@ -38,6 +38,8 @@ WAIT_SECS, FINISH_SECS = 240.0, 600.0  # as long as an update waits for Kiboto; 
 LAST_SECS = 1200.0  # and no longer than this, whatever systemd still waits for
 GOING_SECS = 120.0  # a restart ends this program within seconds: if it still runs then, the restart hangs
 STEP_SECS = 5.0
+DRAW_SECS = 5.0  # a picture takes a tenth of a second; one that needs a disk that hangs becomes text
+OLD_SECS = 60.0  # a page shown for longer says how it was: before anything is started, it looks again
 HELD_SECS = screen_program.HELD_SECS
 SCREEN = "kiboto-screen.service"
 UP, DOWN, ESC = b"\033[A", b"\033[B", b"\033"
@@ -94,17 +96,25 @@ def to_start(f: checks.Facts) -> tuple[bool, bool]:
 
 
 def start_again(f: checks.Facts, run: Callable[..., tuple[int, str]] = checks.run) -> None:
-    """Starts what does not run."""
+    """Starts what does not run. "start" leaves a root service that came back by itself as it is."""
     door, web = to_start(f)
     run(["systemctl", "reset-failed", checks.WEB, checks.DOOR])
     if door:
-        run(["systemctl", "--no-block", "restart", checks.DOOR])
+        run(["systemctl", "--no-block", "restart" if f.kiboto == "unfinished" else "start", checks.DOOR])
     if web:
         run(["systemctl", "--no-block", "restart", checks.WEB])
 
 
 def restart_machine(run: Callable[..., tuple[int, str]] = checks.run) -> bool:
     return run(["systemctl", "--no-block", "reboot"])[0] == 0
+
+
+def start_aside(f: checks.Facts) -> None:
+    checks.within(60, lambda: start_again(f), always=True)
+
+
+def reboot_aside() -> bool:
+    return checks.within(25, lambda: restart_machine(), False, always=True)
 
 
 def first_screen_there(run: Callable[..., tuple[int, str]] = checks.run) -> bool:
@@ -122,7 +132,7 @@ class Help:
         go: Callable[[int], object],
         pressed: Callable[[], bytes] = lambda: b"",
         again: Callable[[checks.Facts], object] = checks.look_again,
-        busy: Callable[[], str] = checks.busy,
+        busy: Callable[[], str | None] = checks.busy,
         opens: Callable[[int], bool] = checks.page_opens,
         names: Callable[[checks.Facts], object] = names,
         start: Callable[[checks.Facts], object] = start_again,
@@ -195,13 +205,27 @@ class Help:
     # --- the two things it does
     def held_up(self) -> bool:
         """Software is being changed: nothing is restarted, and the page says so."""
-        self.facts.busy = self.busy()
-        if self.facts.busy:
+        return self._held_up(self.busy() or "")
+
+    def _held_up(self, busy: str) -> bool:
+        self.facts.busy = busy
+        if busy:
             self.result({**help_pages.not_now(self.facts), "enter": "look"})
-        return bool(self.facts.busy)
+        return bool(busy)
 
     def restart_kiboto(self) -> None:
-        if self.held_up():
+        if self.clock() - self.page_at >= OLD_SECS:
+            was = (self.facts.kiboto, *to_start(self.facts))
+            if not self.checked():
+                return
+            if (self.facts.kiboto, *to_start(self.facts)) != was or not self.facts.known:
+                self.result(help_pages.found(self.facts, self.now()))
+                return
+        busy = self.busy()
+        if busy is None:  # no answer: Kiboto is left as it is. The machine may still be restarted, as with
+            self.find()  # Ctrl+Alt+Del: with a disk that hangs nothing else is left
+            return
+        if self._held_up(busy):
             return
         self.started = to_start(self.facts)
         self.start(self.facts)
@@ -220,9 +244,11 @@ class Help:
     def restart_machine(self) -> None:
         if self.held_up():
             return
+        self.page("going", help_pages.going(True), RESULT_SECS)  # first: with a slow disk the asking takes a while
         ok = self.reboot()
         self.since = self.clock()
-        self.page("going" if ok else "result", help_pages.going(ok), RESULT_SECS)
+        if not ok:
+            self.result(help_pages.going(False))
 
     def step(self) -> None:
         """While Kiboto starts: is it there, or is the time over?"""
@@ -319,11 +345,24 @@ def keys(typed: bytes) -> list[bytes]:
     return [k if len(k) > 1 else k.lower() for k in _KEY.findall(typed)]
 
 
+def painted(st: dict[str, Any], console: str) -> bool:
+    """Draws the page aside, with a limit."""
+    return checks.within(DRAW_SECS, lambda: screen_program.picture(st, console) or True, False)
+
+
+def ready_pictures() -> None:
+    """Reads what the pages are drawn with once, while the disk answers: the kernel then has it in memory."""
+    for folder in ("screen", "fonts"):
+        for name in os.listdir(f"{draw.BRAND}/{folder}"):
+            with open(f"{draw.BRAND}/{folder}/{name}", "rb") as f:
+                f.read()
+
+
 class Paper:
     """The page on the console: a picture, or text where no picture can be drawn."""
 
-    def __init__(self, bays: list[list[str]], paint: Callable[..., bool] = screen_program.paint) -> None:
-        self.bays, self.paint = bays, paint
+    def __init__(self, bays: list[list[str]], paint: Callable[..., bool] | None = None) -> None:
+        self.bays, self.paint = bays, paint or painted
         self.picture = os.path.exists(here.FB) and here.screen_there()
 
     def show(self, st: dict[str, Any]) -> None:
@@ -352,6 +391,7 @@ def main() -> int:
     screen_program.keyboard()
     os.write(1, b"\033[?25l\033[2J\033[H")
     time.sleep(0.2)  # the kernel draws its text first
+    checks.within(DRAW_SECS, ready_pictures)
     paper = Paper(here.drives())
 
     def go(console: int) -> None:
@@ -362,10 +402,10 @@ def main() -> int:
         show=paper.show,
         go=go,
         pressed=waiting_key,
-        busy=lambda: checks.within(2 * checks.ASK_SECS, checks.busy, ""),
+        busy=lambda: checks.within(2 * checks.ASK_SECS, checks.busy),
         opens=lambda port: checks.within(checks.PAGE_SECS + 1, lambda: checks.page_opens(port), False),
-        start=lambda f: checks.within(60, lambda: start_again(f)),
-        reboot=lambda: checks.within(25, restart_machine, False),
+        start=start_aside,
+        reboot=reboot_aside,
         first_screen=lambda: checks.within(checks.ASK_SECS, first_screen_there, False),
     )
     with open(screen_program.IN_FRONT, "rb", buffering=0) as active:

@@ -142,6 +142,10 @@ def test_a_menu_turned_off_for_good_stays_off(machine):
     (machine.units / screen_unit.HELP).unlink()
     (machine.units / screen_unit.HELP).symlink_to(os.devnull)
     assert machine.keep() == "kept" and (machine.units / screen_unit.HELP).is_symlink()
+    screen_unit.remove(
+        lambda cmd: machine.did.append(" ".join(cmd)) or 0
+    )  # a desktop came: the screen goes, and what the administrator said stays
+    assert (machine.units / screen_unit.HELP).is_symlink() and not (machine.units / screen_unit.UNIT).exists()
 
 
 STOP, START = "systemctl stop kiboto-screen.service", f"/bin/sh {PACKAGING}/kiboto-screen.sh door"

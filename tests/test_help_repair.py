@@ -181,6 +181,7 @@ def test_what_kibotos_silence_means(systemd):
     assert systemd.look().kiboto == "unfinished"
     systemd.door = {"ActiveState": "failed"}
     systemd.opens = True
+    systemd.web = {"ActiveState": "active", "NRestarts": "0", **started(9000)}
     f = systemd.look()
     assert (f.kiboto, f.door) == ("answers", False) and not help_pages.in_order(f)
 
@@ -255,6 +256,19 @@ def test_a_root_service_on_its_way_is_not_started_again(systemd):
     assert help_pages.found(f, NOW)["enter"] == "look"
 
 
+@pytest.mark.parametrize("web", [{"ActiveState": "inactive"}, {"ActiveState": "failed"}, LOOPS[0]])
+def test_something_else_on_kibotos_port_is_not_kiboto(systemd, web):
+    systemd.web = web
+    assert systemd.look().kiboto in ("stopped", "stops") and not help_pages.in_order(systemd.look())
+
+
+def test_no_word_on_debians_updates_is_not_a_no(systemd):
+    assert checks.busy(systemd.run) == ""
+    for said in ((127, "Command timed out after 4 seconds"), (1, "Failed to connect to bus: No such file"), (0, "")):
+        assert checks.busy(lambda cmd, timeout=0, said=said: said) is None
+    assert checks.busy(lambda cmd, timeout=0: (3, "inactive\n" * 3 + "active\n")) == "packages"
+
+
 def test_the_exit_code_of_is_active_does_not_hide_its_answer():
     """Debian's security fixes run in a unit that is "activating" to its end: is-active then says 3."""
     ask = lambda cmd, timeout=0: checks.run(["sh", "-c", "echo activating; exit 3"])  # noqa: E731
@@ -294,17 +308,18 @@ def test_dpkgs_lock_is_seen_where_the_system_is_read_only(monkeypatch):
 @pytest.mark.parametrize(
     ("kiboto", "door", "did"),
     [
-        ("stopped", True, ["kiboto.service"]),
-        ("stops", False, ["kiboto-door.service", "kiboto.service"]),
-        ("silent", True, ["kiboto.service"]),
-        ("answers", False, ["kiboto-door.service"]),
-        ("unfinished", True, ["kiboto-door.service"]),  # it finishes the switch and starts Kiboto itself
+        ("stopped", True, ["restart kiboto.service"]),
+        ("stops", False, ["start kiboto-door.service", "restart kiboto.service"]),
+        ("silent", True, ["restart kiboto.service"]),
+        # "start": where it came back by itself meanwhile, it keeps the encrypted and cloud folders open
+        ("answers", False, ["start kiboto-door.service"]),
+        ("unfinished", True, ["restart kiboto-door.service"]),  # it finishes the switch and starts Kiboto itself
     ],
 )
 def test_what_is_started_again(kiboto, door, did):
     said = []
     main.start_again(facts(kiboto=kiboto, door=door), lambda cmd: said.append(cmd) or (0, ""))
-    assert [c[-1] for c in said if "restart" in c] == did
+    assert [" ".join(c[2:]) for c in said if c[1] == "--no-block"] == did
     named = {w for c in said for w in c if w.endswith(".service")}
     assert named <= {"kiboto.service", "kiboto-door.service"}
 
@@ -373,6 +388,20 @@ def test_not_more_and_more_of_them(monkeypatch):
     monkeypatch.setattr(checks.Aside, "left", [1] * 6)
     monkeypatch.setattr(checks.os, "fork", lambda: pytest.fail("another one"))
     assert checks.within(5, lambda: 1) is None
+
+
+def test_what_a_person_asked_for_is_done_all_the_same(monkeypatch):
+    """However many questions a disk that hangs has left behind."""
+    monkeypatch.setattr(checks.Aside, "left", [1] * 9)
+    monkeypatch.setattr(checks, "_gone", lambda pid: pid != 1)
+    monkeypatch.setattr(main, "restart_machine", lambda: True)
+    assert main.reboot_aside() is True
+    read, write = os.pipe()
+    monkeypatch.setattr(main, "start_again", lambda f: os.write(write, f.kiboto.encode()))
+    main.start_aside(facts(kiboto="silent"))
+    os.close(write)
+    with open(read, "rb") as f:
+        assert f.read() == b"silent"
 
 
 class Closed:
@@ -915,6 +944,59 @@ def test_a_key_pressed_while_a_page_is_drawn_is_no_answer_to_it(rig):
     assert rig.press(b"\r") == "Restarting Kiboto"
 
 
+def test_the_rest_of_what_was_read_at_once_is_not_for_the_new_page(rig):
+    rig.menu.typed(b"2r")
+    assert rig.shown[-1]["head"] == "Restart the machine?" and rig.did == []
+    rig.now += 1
+    rig.menu.typed(b"r")
+    assert rig.did == ["reboot"]
+
+
+def test_what_waits_after_a_slow_drawing_is_dropped(rig):
+    """On a slow screen a page takes so long that a key typed meanwhile no longer looks like one held down."""
+    waiting = []
+
+    def draw(page):
+        rig.shown.append(page)
+        rig.now += 2
+        waiting.append(b"r")
+
+    def pressed():
+        typed = b"".join(waiting)
+        waiting.clear()
+        return typed
+
+    rig.menu.draw, rig.menu.pressed = draw, pressed
+    rig.menu.typed(b"2")
+    rig.now += 2
+    rig.menu.typed(pressed())  # what the program reads next
+    assert rig.shown[-1]["head"] == "Restart the machine?" and rig.did == []
+
+
+def test_an_old_page_is_not_acted_on_unseen(rig):
+    rig.facts = facts(door=False)
+    rig.press(b"1")
+    rig.facts = facts()  # the root service came back while the page stood there
+    assert rig.press(b"\r", after=500) == "Kiboto answers on this machine" and rig.did == []
+    rig.press(main.ESC)
+    rig.facts = facts(kiboto="stopped")
+    rig.press(b"1")
+    assert rig.press(b"\r", after=500) == "Restarting Kiboto" and rig.did == ["start stopped"]  # still so
+
+
+def test_restarting_is_said_before_it_is_asked_for(rig):
+    seen = []
+    rig.menu.reboot = lambda: seen.append(rig.shown[-1]["head"]) or False
+    assert rig.press(b"2", b"r") != "Restarting the machine" and seen == ["Restarting the machine"]
+    assert rig.press(main.ESC) == "Help and repair"
+
+
+def test_kiboto_is_left_alone_when_nobody_says_whether_software_is_changed(rig):
+    rig.facts, rig.busy = facts(kiboto="stopped"), None
+    assert rig.press(b"1", b"\r") == help_pages.WHY and rig.did == []  # it looked again
+    assert rig.press(main.ESC, b"2", b"r") == "Restarting the machine" and rig.did == ["reboot"]
+
+
 def test_a_held_key_does_not_hold_up_the_wait(rig):
     rig.facts = facts(kiboto="stopped")
     rig.press(b"1", b"\n")
@@ -978,6 +1060,32 @@ def test_back_while_it_looks_and_the_command_line(rig):
 )
 def test_keys_as_they_arrive(typed, keys):
     assert main.keys(typed) == keys
+
+
+def test_a_picture_that_hangs_becomes_text(monkeypatch, capfdbinary):
+    monkeypatch.setattr(main.screen_program, "in_front", lambda: main.CONSOLE)
+    monkeypatch.setattr(here, "screen_there", lambda: True)
+    monkeypatch.setattr(main.os.path, "exists", lambda _p: True)
+    monkeypatch.setattr(main.screen_program, "picture", lambda _st, _console: time.sleep(60))
+    monkeypatch.setattr(main, "DRAW_SECS", 0.2)
+    begun = time.monotonic()
+    main.Paper([]).show(help_pages.menu())
+    assert time.monotonic() - begun < 20 and b"The page does not open\r\n" in capfdbinary.readouterr().out
+
+
+def test_a_picture_is_drawn_aside(monkeypatch):
+    monkeypatch.setattr(main.screen_program, "picture", lambda _st, console: None if console == main.CONSOLE else 1 / 0)
+    assert main.painted({}, main.CONSOLE) and not main.painted({}, "tty2")
+
+
+def test_the_pictures_are_read_while_the_disk_answers(monkeypatch):
+    """All a page may need, of the folders draw.py takes it from."""
+    read, real = [], open
+    monkeypatch.setattr(
+        main, "open", lambda path, *a: read.append(os.path.basename(path)) or real(path, *a), raising=False
+    )
+    main.ready_pictures()
+    assert {"i-check.png", "i-warn.png", "m-unsure-a.png", "AtkinsonHyperlegibleNext.ttf"} <= set(read)
 
 
 def test_text_where_no_picture_can_be_drawn(monkeypatch, capfdbinary):
