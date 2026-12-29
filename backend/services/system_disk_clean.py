@@ -764,7 +764,11 @@ def main(argv: list[str]) -> int:
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
         logger.error("[System disk] no room was made: %s", e)
         return 1
-    print(json.dumps(said), flush=True)
+    try:
+        print(json.dumps(said), flush=True)
+    except BrokenPipeError:  # the menu that asked has ended meanwhile, and would have written it down
+        logger.warning("[System disk] Room was made for Help and repair, which has ended: %s", json.dumps(said))
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # else Python tries again at its end
     return 0
 
 

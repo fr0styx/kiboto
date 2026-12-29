@@ -10,7 +10,7 @@ import sys
 import pytest
 
 from backend.machine_screen import help_pages
-from backend.services import boot_environments, native_update, package_work
+from backend.services import boot_environments, help_aside, native_update, package_work
 from backend.services import help_checks as checks
 from backend.services import help_guard as guard
 from backend.services import help_program as main
@@ -123,6 +123,70 @@ def test_the_command(monkeypatch, capsys):
     assert sdc.main(["x", "room"]) == 1 and capsys.readouterr().out == ""
 
 
+def test_what_went_is_written_down_when_the_menu_has_ended(tmp_path):
+    """Nobody reads the answer any more: it goes to the journal, by way of the command's own errors."""
+    code = "import sys; from backend.services import system_disk_clean as s; s.make_room = lambda: {'bytes': 7}; "
+    code += "raise SystemExit(s.main(['x', 'room']))"
+    read, write = os.pipe()
+    os.close(read)
+    env = {**os.environ, "DATA_DIR": str(tmp_path), "SECRET_KEY": "x"}
+    done = subprocess.run([sys.executable, "-c", code], stdout=write, stderr=subprocess.PIPE, env=env, text=True)
+    os.close(write)
+    assert done.returncode == 0 and '{"bytes": 7}' in done.stderr and "BrokenPipe" not in done.stderr
+
+
+# --- Kiboto's key --------------------------------------------------------------------------------
+def _aside(data, *words):
+    """The step as systemd-run starts it, on a machine with no key in its settings: (code, out, err)."""
+    env = {"PATH": os.environ["PATH"], "HOME": str(data.parent), "DATA_DIR": str(data)}
+    cmd = [sys.executable, "-c", LOOK, *words]
+    done = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=guard.RELEASE, timeout=60)
+    return done.returncode, done.stdout, done.stderr
+
+
+# as help_aside, but the step itself only says what it was given
+LOOK = """
+import importlib, os, sys
+from backend.services import help_aside
+real = importlib.import_module
+def load(name, *more, **how):
+    step = real(name, *more, **how)
+    if not name.startswith("backend."):  # another package loads a part of its own
+        return step
+    from backend import config
+    step.main = lambda argv: print(name, argv[1:], len(config.SECRET_KEY), "SECRET_KEY" in os.environ)
+    load.key = config.SECRET_KEY
+    return step
+importlib.import_module = load
+help_aside.main(["x", *sys.argv[1:]])
+print(load.key, file=open(os.environ["DATA_DIR"] + ".seen", "w"))
+"""
+
+
+@pytest.mark.parametrize("words", [("room",), ("let-in", "203.0.113.0/28"), ("close",)])
+@pytest.mark.parametrize("key", ["missing", "empty"])
+def test_kibotos_key_is_neither_needed_nor_touched(tmp_path, words, key):
+    data = tmp_path / "data"
+    data.mkdir()
+    if key == "empty":
+        (data / "secret.key").write_text("")
+    before = {p.name: p.stat().st_ino for p in data.iterdir()}
+    data.chmod(0o500)  # it takes no new file, as a full disk
+    code, out, err = _aside(data, *words)
+    data.chmod(0o700)
+    module = "system_disk_clean" if words == ("room",) else "firewall"
+    assert (code, out) == (0, f"backend.services.{module} {list(words)} 64 False\n"), err
+    assert {p.name: p.stat().st_ino for p in data.iterdir()} == before
+    assert key == "missing" or (data / "secret.key").read_text() == ""
+    made_up = (tmp_path / "data.seen").read_text().strip()
+    assert len(made_up) == 64 and made_up not in out + err
+
+
+def test_nothing_else_runs_aside():
+    for words in ((), ("versions",), ("load",), ("back",), ("backend.services.native_update",)):
+        assert help_aside.main(["x", *words]) == 2
+
+
 # --- the half that checks and acts ---------------------------------------------------------------
 def started(text, code=0):
     """Popen, with a program of the test's own in place of systemd-run."""
@@ -159,7 +223,7 @@ def test_what_is_run():
     room = guard.Room(start)
     room.begin()
     cmd = start.asked[0]
-    assert cmd[0] == "systemd-run" and cmd[-3:] == ["-m", "backend.services.system_disk_clean", "room"]
+    assert cmd[0] == "systemd-run" and cmd[-3:] == ["-m", "backend.services.help_aside", "room"]
     assert f"--property=EnvironmentFile=-{checks.ENV_FILE}" in cmd
     _end(room)
 
@@ -282,7 +346,16 @@ def test_no_word_ever_comes(desk):
     desk.press(b"\r")
     desk.type_("secret\r")
     desk.after = {"disk": "full"}
-    assert desk.pass_(main.ROOM_SECS) == "Making room did not work"
+    assert desk.pass_(main.ROOM_SECS) == "Making room takes longer than usual"
+    page = desk.shown[-1]
+    assert page["title"] == "It may still be at work." and "did not" not in str(page) and "1 in the menu" in str(page)
+    assert desk.press(b"\r") == help_pages.WHY  # look again; asking once more joins the one that runs
+
+
+def test_no_word_but_there_is_room(desk):
+    desk.press(b"\r")
+    desk.type_("secret\r")
+    assert desk.pass_(main.ROOM_SECS) == "The system disk has room again"
 
 
 def test_no_key_counts_while_it_is_at_work(desk):

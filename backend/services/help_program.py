@@ -500,9 +500,9 @@ class Help:
         if said is None and secs < ROOM_SECS:
             self.page("room", help_pages.making_room(secs))
         else:
-            self.room_done(said if isinstance(said, dict) else {})
+            self.room_done(said if isinstance(said, dict) else {}, late=said is None)
 
-    def room_done(self, said: dict[str, Any]) -> None:
+    def room_done(self, said: dict[str, Any], late: bool = False) -> None:
         """Whether there is room is asked of the disk; the answer only says what went."""
         f, now, why = self.facts, self.now(), str(said.get("waits") or "")
         self.names(f)
@@ -512,6 +512,8 @@ class Help:
             self.result({**help_pages.room_made(f, now, said), "enter": "look"})
         elif f.disk != "full":
             self.find()
+        elif late:
+            self.result({**help_pages.room_takes_long(f, now), "enter": "look"})
         elif why in ("kiboto", "debian"):
             self._held_up("update" if why == "kiboto" else "packages", "room")
         elif said.get("items"):

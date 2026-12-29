@@ -395,6 +395,22 @@ def still_full(f: Facts, now: float, said: Page) -> Page:
     )
 
 
+def room_takes_long(f: Facts, now: float) -> Page:
+    """No word came in all that time: it may still remove files, and what it has removed is gone."""
+    how = "If so, it goes on by itself. Leave the machine on and look again later, with Enter here or with 1 in the menu: that shows whether the system disk has room."
+    return _page(
+        "Making room takes longer than usual",
+        [
+            row("warn", "The system disk is still full", f"{_size(f.free)} free so far"),
+            card("What you can do", how),
+        ],
+        {"left": BACK, "button": AGAIN},
+        mood="unsure",
+        title="It may still be at work.",
+        stamp=stamp(f, now),
+    )
+
+
 def no_room_made(f: Facts, now: float, why: str = "") -> Page:
     """`why`: system_disk_clean.waits_for, but for an update or Debian at work (not_now); "" without an answer."""
     restart = "Restart the machine with 4 in the menu, then try this again."
