@@ -254,3 +254,9 @@ it('keeps exclusions visible before and after verifying a settings backup', asyn
     expect(root.querySelector('b')).toBeNull();
   }
 });
+
+it('shows the server refusal detail instead of masking it with the generic fallback', async () => {
+  api.get.mockRejectedValue({ body: { detail: 'Wrong password.' } });
+  await click('disks');
+  expect(root.querySelector('[role=alert]')?.textContent).toBe('Wrong password.');
+});

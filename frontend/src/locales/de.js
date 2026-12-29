@@ -23501,7 +23501,7 @@ export default {
   "sysdisk.manage_password": "Ihr Administratorpasswort",
   "sysdisk.manage_cancel": "Abbrechen",
   "sysdisk.manage_working": "Wird geprüft…",
-  "sysdisk.manage_error": "Ergebnis unklar. Aktualisiere die Ansicht vor einem neuen Versuch.",
+  "sysdisk.manage_error": "Ergebnis unklar. Aktualisieren Sie die Ansicht vor einem neuen Versuch.",
   "sysdisk.manage_new": "Einstellungen zurücksetzen",
   "sysdisk.manage_resetinfo": "Prüfen Sie zuerst, was sich auf diesem Gerät ändert.",
   "sysdisk.manage_preview": "Zurücksetzen prüfen",

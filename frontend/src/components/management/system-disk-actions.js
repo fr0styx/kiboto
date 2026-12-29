@@ -46,7 +46,7 @@ function optionsFor(data, disk, member) {
     disk.on_it?.what === 'twin' ||
     !Array.isArray(data.others) ||
     data.others.filter((d) => d.id === disk.id).length !== 1 ||
-    data.disks.some((d) => d.id === disk.id)
+    data.disks?.some((d) => d.id === disk.id)
   )
     return [];
   if (data.state === 'one' && data.disks.length === 1 && active(data.disks[0])) return ['add', 'move'];
@@ -210,10 +210,9 @@ export function mountDiskActions(root) {
     } catch (err) {
       selected = null;
       copied = [];
-      const why = serverSaid(
-        err?.body,
-        t('sysdisk.manage_error', 'Could not confirm the result. Refresh before trying again.')
-      );
+      const why =
+        serverSaid(err?.body, err?.body?.detail || err?.message || '') ||
+        t('sysdisk.manage_error', 'Could not confirm the result. Refresh before trying again.');
       render(html`<p role="alert">${why}</p>${button('close', t('sysdisk.manage_back', 'Back'))}`);
     } finally {
       locked = false;
