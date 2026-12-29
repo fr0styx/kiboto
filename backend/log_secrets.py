@@ -35,7 +35,7 @@ _JSON_NUMBER = re.compile(
 # password="a b": a quote with a blank behind it closes something else (msg="Enter password:" user="sam")
 _QUOTED = re.compile(rf"({_NAME}\s{{0,8}}[:=]\s{{0,8}})({_QUOTE})(?![\s,;}}\])]){_until(chr(92) + '2')}", re.I)
 # people use several words for one, so all of the line
-_PASSPHRASE = re.compile(r"(passphrase\s{0,8}:\s{0,8})(?![\s\"'\\])[^\r\n]+", re.I)
+_PASSPHRASE = re.compile(r"(passphrase[ \t]{0,8}:[ \t]{0,8})(?![\s\"'\\])[^\r\n]+", re.I)
 _PASSPHRASE_SET = re.compile(r"(passphrase=)(?![\"'\\])[^\s&,]+", re.I)
 _COOKIE_HEADER = re.compile(r"((?:set-)?cookie:\s{0,8})(?=[\w.$-]{1,64}=)[^\r\n]+", re.I)
 _COOKIE_NAMED = re.compile(
@@ -85,6 +85,21 @@ _ARGUMENTS: tuple[tuple[str, re.Pattern[str], re.Pattern[str]], ...] = tuple(
     )
 )
 _GITHUB_STARTS = ("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_")
+
+
+_KEY_ROW = re.compile(r"[A-Za-z0-9+/=]{24}")
+
+
+def key_block(found: re.Match[str]) -> str:
+    """What stands for a private key in a log: the key is gone, ordinary lines between its two ends stay.
+    Anyone can make a program write "-----BEGIN" twice, and must not hide with it what happened in between.
+    A line is ordinary when its message has a blank in it and nothing as long as a row of a key."""
+    kept = [
+        line
+        for line in found[0].split("\n")[1:-1]
+        if " " in (line.partition(": ")[2] or line).strip() and not _KEY_ROW.search(line)
+    ]
+    return "\n".join(["[REDACTED_PRIVATE_KEY_BLOCK]", *kept, ""] if kept else ["[REDACTED_PRIVATE_KEY_BLOCK]"])
 
 
 def _typed(line: str, low: str) -> str:

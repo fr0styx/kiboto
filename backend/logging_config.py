@@ -86,7 +86,7 @@ def sanitize_string(text: str) -> str:
     if not text or not isinstance(text, str):
         return str(text or "")
 
-    text = PRIVATE_KEY_BLOCK.sub("[REDACTED_PRIVATE_KEY_BLOCK]", text)
+    text = PRIVATE_KEY_BLOCK.sub(log_secrets.key_block, text)
     text = PASSWORD_HASH_PATTERN.sub("[REDACTED_PASSWORD_HASH]", text)
     text = BASIC_AUTH_PATTERN.sub("Basic [REDACTED_BASIC_AUTH]", text)
     text = WIREGUARD_KEY_PATTERN.sub(r"\1[REDACTED_KEY]", text)

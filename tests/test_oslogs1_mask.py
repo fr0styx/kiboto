@@ -103,6 +103,7 @@ def test_the_user_of_a_command_and_the_rest_of_a_setting_stay_readable():
         "passphrase:",
         "eyJaaaaaa.",
         "eyJ-",
+        "-----BEGIN A PRIVATE KEY-----\n",
         "--a-",
         "curl -u a:",
         "authorization: token ",
@@ -140,6 +141,35 @@ def test_a_secret_over_several_lines_is_hidden_in_both_logs():
         assert lines and "Hunter2" not in " ".join(lines)
         errors = host_failed_units.get_failed_units_here(do=_journal(text))["boot_errors"]
         assert errors and "Hunter2" not in " ".join(errors)
+
+
+def test_two_lines_with_begin_hide_nothing_that_happened_in_between():
+    """SSH writes the name a stranger tries: with two of them the sign-ins between were gone from the page."""
+    text = "\n".join(
+        "2026-12-28T10:00:00+00:00 nas " + line
+        for line in (
+            "sshd[1]: Invalid user -----BEGIN A PRIVATE KEY----- from 198.51.100.7",
+            "sshd[2]: Accepted password for sam from 192.0.2.7",
+            "kernel: I/O error, dev sda, sector 5",
+            "sshd[3]: Invalid user -----BEGIN x from 198.51.100.7",
+            "sshd[4]: -----BEGIN PRIVATE KEY-----",
+            "sshd[4]: Hunter2abcdefghijklmnopqrstuvwxyz",
+            "sshd[4]: Hunter2short=",
+            "sshd[4]: -----END PRIVATE KEY-----",
+        )
+    )
+    do = lambda cmd: (0, text if cmd[0].endswith("journalctl") else "[]", "")  # noqa: E731
+    logs = host_services.service_logs_here("docker", do=do)["lines"]
+    errors = host_failed_units.get_failed_units_here(do=do)["boot_errors"]
+    for shown in ("\n".join(logs), "\n".join(errors)):
+        assert "Accepted password for sam" in shown and "I/O error, dev sda" in shown
+        assert "Hunter2" not in shown
+
+
+def test_a_question_for_a_passphrase_leaves_the_next_line_alone():
+    text = "Enter passphrase:\n2026-12-28T10:00:00 nas kernel: I/O error, dev sda"
+    assert sanitize_string(text) == text
+    assert "Hunter2" not in sanitize_string("passphrase: Hunter2 is long\nnext")
 
 
 def test_an_error_of_the_log_reader_hides_secrets_too():
