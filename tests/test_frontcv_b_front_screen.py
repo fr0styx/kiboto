@@ -145,7 +145,7 @@ def test_the_main_colours_match_the_theme_palettes():
     assert set(fs.LOOK_SCREEN) == set(themes)
 
 
-def test_same_as_appearance_follows_the_first_administrators_look(client, auth_headers, monkeypatch):
+def test_same_as_appearance_follows_the_first_administrators_look(first_admin_db, client, auth_headers, monkeypatch):
     r = client.put(
         "/api/auth/me/preferences", json={"look": {"theme": "heather", "mode": "dark"}}, headers=auth_headers
     )
