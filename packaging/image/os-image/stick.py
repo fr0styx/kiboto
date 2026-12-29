@@ -6,8 +6,9 @@ the finished system, opened read-only from the stick after its checksum was foun
 kiboto/stick.sums names the files with their checksums. For a release, Kiboto's build service must have
 signed it for exactly that version (backend.services.native_bundle.verify_sums, the check of every
 update). Then each file of the stick's kiboto and live folders must be on the list and be as the list
-says, and none may be missing. The list's other lines (the start menu and what it starts) are for a
-check from another computer: some programs that write sticks change those files.
+says, and none may be missing. The list's other lines (the start menu and what it starts, Debian's
+packages and lists) are for a check from another computer: some programs that write sticks change those
+files.
 
 The last line it prints says what it found. Exit status 0: all is well; 11: the stick is not as it was
 made; 12: not signed for this version; anything else: the check could not be made. An image somebody built
@@ -65,6 +66,11 @@ def on_the_stick(stick: str) -> set[str]:
 
     found = set()
     for folder in FOLDERS:
+        # os.walk follows a link it is started with: what counts would then lie somewhere else
+        if not os.path.lexists(os.path.join(stick, folder)):
+            raise Refused(DAMAGED, f"missing on the install stick: {folder!r}")
+        if not stat.S_ISDIR(os.lstat(os.path.join(stick, folder)).st_mode):
+            raise Refused(DAMAGED, f"{folder!r} on the install stick is not a folder")
         for at, folders, files in os.walk(os.path.join(stick, folder), onerror=stop):
             for name in files + [d for d in folders if os.path.islink(os.path.join(at, d))]:
                 path = os.path.join(at, name)
