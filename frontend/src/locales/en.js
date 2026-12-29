@@ -23069,6 +23069,7 @@ export default {
   "sysdisk.wait_kiboto": "Kiboto is changing its own files. Try again in a few minutes.",
   "sysdisk.wait_copy": "This start is from a copy of the system, so nothing is removed. Restart to return to the current system first.",
   "sysdisk.wait_promote": "A copy becomes the main system at the next start. The clean-up can start after that.",
+  "sysdisk.wait_disk": "The system disk could not be read just now, so nothing is removed. Try again later.",
   "sysdisk.wait_offline": "The packages from the installation are still needed. The clean-up can start later.",
   "sysdisk.drive_nvme": "NVMe SSD, {size}",
   "sysdisk.drive_ssd": "SSD, {size}",

@@ -45,6 +45,8 @@ export function waitSaid(why) {
       ),
     promote: () =>
       t('sysdisk.wait_promote', 'A copy becomes the main system at the next start. The clean-up can start after that.'),
+    disk: () =>
+      t('sysdisk.wait_disk', 'The system disk could not be read just now, so nothing is removed. Try again later.'),
     offline: () =>
       t('sysdisk.wait_offline', 'The packages from the installation are still needed. The clean-up can start later.'),
   };

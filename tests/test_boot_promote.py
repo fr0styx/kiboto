@@ -30,6 +30,7 @@ _ASKED = {
 
 COPY = "@kiboto-pre-2.1.1-20261201-010203"
 OLD = "@kiboto-pre-packages-20261130-010203"
+BLOCK = b"# GRUB Environment Block\n".ljust(1024, b"#")  # what grub-editenv makes
 LAYOUT = {"root_fs": "btrfs", "root_source": "/dev/vda2", "root_subvol": "@rootfs", "menu_entries": True}
 
 
@@ -78,7 +79,8 @@ def disk(tmp_path, monkeypatch):
             elif cmd[2] == "unset":
                 env.pop(cmd[3], None)
             elif cmd[2] == "create":
-                Path(cmd[1]).write_text("", encoding="utf-8")
+                Path(cmd[1]).write_bytes(BLOCK)
+                env.clear()
             return SimpleNamespace(returncode=0, stdout="".join(f"{k}={v}\n" for k, v in env.items()), stderr="")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
@@ -215,7 +217,7 @@ def test_cancelling_the_next_start_drops_the_staged_copy(disk, monkeypatch):
     _promote(disk)
     monkeypatch.setattr(be, "_default_run", disk.run)
     (disk.esp / be.ONCE_ENV).parent.mkdir(parents=True, exist_ok=True)
-    (disk.esp / be.ONCE_ENV).write_text("", encoding="utf-8")
+    (disk.esp / be.ONCE_ENV).write_bytes(BLOCK)
     be.cancel_once(run_fn=disk.run, esp=str(disk.esp), data_dir=str(disk.data))
     assert not (disk.top / be.STAGED).exists()
     assert "kiboto-promote" not in disk.grub.read_text(encoding="utf-8")
@@ -755,12 +757,86 @@ def test_the_pages_note_decides_nothing_about_a_copy_to_become_the_main_system(d
     assert not (disk.top / OLD).exists()
 
 
-def test_a_system_disk_that_can_not_be_read_names_no_copy(disk):
+def test_a_system_disk_that_can_not_be_read_does_not_say_that_none_is_chosen(disk):
     def broken(cmd):
         raise subprocess.CalledProcessError(32, cmd)
 
-    assert be.chosen_main_on(dict(LAYOUT), broken) == ""
+    with pytest.raises(subprocess.CalledProcessError):
+        be.chosen_main_on(dict(LAYOUT), broken)
     assert be.chosen_main_on({**LAYOUT, "root_fs": "ext4"}, broken) == ""
+
+
+def test_a_clock_set_after_the_click_changes_nothing(disk, chosen, tmp_path, monkeypatch):
+    """The note names the start it was written in; the clock counts only for notes that don't."""
+    start = tmp_path / "boot_id"
+    start.write_text("this-start\n")
+    monkeypatch.setattr(be, "BOOT_ID", str(start))
+    _promote(disk)
+    assert json.loads((disk.top / be.STAGED / be.PENDING).read_text())["boot"] == "this-start"
+    monkeypatch.setattr(be, "_booted_at", lambda *a, **k: time.time() + 3000)  # the clock was put forward
+    assert _at_shutdown(disk)["promote"] == COPY and _read(chosen)[0] == "hash-changed-later"
+    start.write_text("the-next-start\n")  # that start did not take it
+    monkeypatch.setattr(be, "_booted_at", lambda *a, **k: 0.0)
+    assert be.chosen_main(str(disk.top)) == ""
+
+
+# --- the file of the choice for the next start -----------------------------------------------------------
+def _choice(disk, raw):
+    env = disk.esp / be.ONCE_ENV
+    env.parent.mkdir(parents=True, exist_ok=True)
+    env.write_bytes(raw)
+    real = disk.run
+
+    def run(cmd):  # as grub-editenv 2.12 does with a file that is no whole block
+        if cmd[0].endswith("grub-editenv") and cmd[2] != "create" and len(env.read_bytes()) < 1024:
+            raise subprocess.CalledProcessError(1, cmd, stderr="grub-editenv: error: invalid environment block.")
+        return real(cmd)
+
+    return env, {"layout": dict(LAYOUT), "run_fn": run, "top": str(disk.top), "esp": str(disk.esp)}, run
+
+
+@pytest.mark.parametrize("raw", [b"", BLOCK[:600], b"\0" * 1024])
+def test_a_damaged_choice_is_no_choice_and_the_file_is_made_anew(disk, raw):
+    env, ask, run = _choice(disk, raw)
+    more = {"grub_script_path": str(disk.grub), "data_dir": str(disk.data)}
+    assert be.once_choice(run, esp=str(disk.esp)) == "" and env.read_bytes() == BLOCK
+    for act in (
+        lambda: be.start_once(OLD, **ask, **more),
+        lambda: be.cancel_once(run_fn=run, esp=str(disk.esp), data_dir=str(disk.data)),
+        lambda: be.promote_copy(OLD, **ask, **more),
+        lambda: be.cancel_once(run_fn=run, esp=str(disk.esp), data_dir=str(disk.data)),
+        lambda: be.delete_copy(OLD, **ask, **more),
+    ):
+        env.write_bytes(raw)
+        assert act()["ok"] and env.read_bytes() == BLOCK
+    assert disk.env == {} and not (disk.top / OLD).exists()
+
+
+def test_a_choice_that_can_not_be_read_is_not_taken_for_none(disk, monkeypatch):
+    env, _ask, run = _choice(disk, BLOCK)
+
+    def unreadable(path):
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(be, "_damaged", unreadable)
+    with pytest.raises(OSError):
+        be.once_choice(run, esp=str(disk.esp))
+    assert env.read_bytes() == BLOCK
+
+
+def test_the_choice_is_taken_back_first_whatever_the_system_disk_says(disk):
+    _env, _ask, run = _choice(disk, BLOCK)
+    disk.env[be.ONCE_VAR] = "kiboto-be-" + OLD
+    be._note(str(disk.data), "once", {"name": OLD, "at": 9e9})
+
+    def no_mount(cmd):
+        if cmd[0] == "mount":
+            raise subprocess.CalledProcessError(32, cmd)
+        return run(cmd)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        be.cancel_once(run_fn=no_mount, esp=str(disk.esp), data_dir=str(disk.data))
+    assert disk.env == {} and be.noted_once(str(disk.data), booted_at=0) == ""
 
 
 def test_only_a_machine_going_down_carries_not_a_restart_of_the_service(monkeypatch, disk):
@@ -797,5 +873,6 @@ def test_only_a_machine_going_down_carries_not_a_restart_of_the_service(monkeypa
 def test_the_door_unit_carries_after_it_stopped():
     text = (Path(__file__).resolve().parent.parent / "packaging" / "kiboto-door.service").read_text(encoding="utf-8")
     assert (
-        "ExecStopPost=-/opt/kiboto/current/venv/bin/python -m backend.services.boot_environments carry-at-stop" in text
+        "ExecStopPost=-/usr/bin/timeout -k 10 60 "  # a disk that hangs never holds up the shutdown
+        "/opt/kiboto/current/venv/bin/python -m backend.services.boot_environments carry-at-stop\n" in text
     )

@@ -479,13 +479,14 @@ def test_going_back_is_handed_to_a_helper(finished, tmp_path, monkeypatch):
             "20261122-171952-before-update", finished["data"], 8082, finished["prefix"], lambda c, timeout=60: (0, "")
         )
     nu._let_go(nu._take_over(finished["prefix"]))
+    monkeypatch.setattr(nu.time, "sleep", lambda s: None)
     with pytest.raises(nu.UpdateFailed, match="could not be handed over"):
         nu.start_back(
             "20261122-171952-before-update",
             finished["data"],
             8082,
             finished["prefix"],
-            lambda cmd, timeout=60: (1, "no"),
+            lambda cmd, timeout=60: (0, "not-found") if cmd[0] == "systemctl" else (1, "no"),
         )
 
 

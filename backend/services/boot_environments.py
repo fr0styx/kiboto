@@ -42,6 +42,7 @@ COPY_ROOM_BYTES = 2 * 10**9  # below this free on the system disk no new copy is
 TOP = "/run/kiboto-boot-envs"  # the btrfs top level, mounted only while root works on it
 TOP_LOCK = "/run/kiboto-boot-envs.lock"
 GRUB_DEFAULT_FILE = "/etc/default/grub"
+BOOT_ID = "/proc/sys/kernel/random/boot_id"
 
 
 def _kernel_cmdline(default_grub: str | None = None) -> str:
@@ -122,6 +123,7 @@ OFFLINE_CACHE_DIR = "/var/cache/kiboto/offline"
 ESP = "/boot/efi"
 ONCE_ENV = "EFI/kiboto/grubenv"
 ONCE_VAR = "kiboto_once"
+_BLOCK, _BLOCK_BYTES = b"# GRUB Environment Block\n", 1024  # what such a file begins with, and its size
 ONCE_MARK = "# kiboto: start once"
 _SAFE_TAG_RE = re.compile(r"^[a-zA-Z0-9._-]{1,48}$")
 Run = Callable[[list[str]], subprocess.CompletedProcess[str]]
@@ -834,29 +836,35 @@ def chosen_main(top: str, booted_at: float | None = None) -> str:
     raw = None if os.path.islink(staged) else read_small_file(os.path.join(staged, PENDING), 1 << 16)
     try:
         note = json.loads(raw or b"{}")
-        name, at = str(note.get("from") or ""), float(note.get("at") or 0)
+        name, at, start = str(note.get("from") or ""), float(note.get("at") or 0), str(note.get("boot") or "")
     except (ValueError, TypeError, AttributeError, RecursionError):
         return ""
-    boot = _booted_at() if booted_at is None else booted_at
-    return name if _COPY_NAME.fullmatch(name) and at > boot else ""
+    if not _COPY_NAME.fullmatch(name):
+        return ""
+    this = _this_start()
+    if start and this:  # by the start's own id: a clock set meanwhile changes nothing
+        return name if start == this else ""
+    return name if at > (_booted_at() if booted_at is None else booted_at) else ""
+
+
+def _this_start() -> str:
+    """The kernel's own id of this start of the machine, new at every one; "" where there is none."""
+    return _read_first(BOOT_ID).strip()
 
 
 def chosen_main_on(layout: dict[str, Any], run_fn: Run | None = None, top: str = "") -> str:
-    """Root: chosen_main() of this machine's system disk; "" where copies can't become the main system."""
+    """Root: chosen_main() of this machine's system disk; "" where copies can't become the main system.
+    OSError or SubprocessError when the disk can't be read: whether one is chosen is not known then."""
     if layout.get("root_fs") != "btrfs" or not layout.get("root_source") or layout.get("started_from_copy"):
         return ""
     runner, top = run_fn or _default_run, top or TOP
-    try:
-        with _acquire_top_lock():
-            os.makedirs(top, mode=0o700, exist_ok=True)
-            runner(["mount", "-o", "subvolid=5", str(layout["root_source"]), top])
-            try:
-                return chosen_main(top)
-            finally:
-                runner(["umount", top])
-    except (OSError, subprocess.SubprocessError) as e:
-        logger.warning("[Boot envs] the system disk could not be read for a copy to become the main system: %s", e)
-        return ""
+    with _acquire_top_lock():
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", str(layout["root_source"]), top])
+        try:
+            return chosen_main(top)
+        finally:
+            runner(["umount", top])
 
 
 def _note(data_dir: str, key: str, value: dict[str, Any] | None) -> None:
@@ -1054,7 +1062,8 @@ def promote_copy(
                     os.remove(wants)
                 os.symlink("/" + FINISH_UNIT, wants)
                 os.makedirs(os.path.join(staged, "etc", "kiboto"), exist_ok=True)
-                _write(os.path.join(staged, PENDING), json.dumps({"from": name, "backup": backup, "at": time.time()}))
+                chosen = {"from": name, "backup": backup, "at": time.time(), "boot": _this_start()}
+                _write(os.path.join(staged, PENDING), json.dumps(chosen))
                 _write(os.path.join(staged, MAIN_SINCE.lstrip("/")), f"{made}\n")
                 # this system's menu: an entry that starts the staged copy, chosen for the next start
                 _write(
@@ -1072,11 +1081,7 @@ def promote_copy(
     # re-entrant, so a failed menu update waited on itself for ever
     try:
         runner(["update-grub"])
-        env = os.path.join(esp, ONCE_ENV)
-        if not os.path.isfile(env):
-            os.makedirs(os.path.dirname(env), exist_ok=True)
-            _editenv(runner, env, "create")
-        res = _editenv(runner, env, "set", f"{ONCE_VAR}={PROMOTE_ID}")
+        res = _editenv(runner, _choice_file(runner, esp), "set", f"{ONCE_VAR}={PROMOTE_ID}")
         if res.returncode != 0:
             raise SaidError(
                 "The choice could not be saved: " + (res.stderr or res.stdout or "").strip()[:200],
@@ -1195,11 +1200,7 @@ def _undo_promote(info: dict[str, Any], runner: Run, top: str, esp: str, grub_sc
             runner(["update-grub"])
         except (OSError, subprocess.SubprocessError):
             logger.warning("[Boot envs] update-grub failed after taking back a copy made permanent", exc_info=True)
-    env = os.path.join(esp, ONCE_ENV)
-    if os.path.isfile(env):
-        out = _editenv(runner, env, "list").stdout or ""
-        if f"{ONCE_VAR}={PROMOTE_ID}" in out:
-            _editenv(runner, env, "unset", ONCE_VAR)
+    _clear_choice(runner, esp, only=PROMOTE_ID)
     _note(data_dir, "promote", None)
     return found
 
@@ -1253,12 +1254,46 @@ def _editenv(runner: Run, env: str, *args: str) -> subprocess.CompletedProcess[s
     return runner([editenv, env, *args])
 
 
-def once_choice(runner: Run | None = None, esp: str = ESP) -> str:
-    """The copy chosen for the next start only ("" when none)."""
+def _damaged(env: str) -> bool:
+    """The file of the choice is no whole environment block, as after a power cut (often empty): neither
+    GRUB nor grub-editenv can use it. OSError when it can't be read at all."""
+    with open(env, "rb") as f:
+        raw = f.read(_BLOCK_BYTES)
+    return len(raw) < _BLOCK_BYTES or not raw.startswith(_BLOCK)
+
+
+def _choice_file(runner: Run, esp: str) -> str:
+    """Where the choice for the next start is kept, made (anew) when it is not there or damaged."""
     env = os.path.join(esp, ONCE_ENV)
+    if not os.path.isfile(env) or _damaged(env):
+        os.makedirs(os.path.dirname(env), exist_ok=True)
+        _editenv(runner, env, "create")
+    return env
+
+
+def _clear_choice(runner: Run, esp: str, only: str = "") -> None:
+    """Nothing chosen for the next start any more (`only` when that is what was)."""
+    if not os.path.isfile(os.path.join(esp, ONCE_ENV)):
+        return
+    env = _choice_file(runner, esp)
+    if not only or f"{ONCE_VAR}={only}" in (_editenv(runner, env, "list").stdout or ""):
+        _editenv(runner, env, "unset", ONCE_VAR)
+
+
+def once_choice(runner: Run | None = None, esp: str = ESP) -> str:
+    """Root: the copy chosen for the next start only ("" when none). A damaged file holds no choice and is
+    made anew. OSError or SubprocessError when it can't be read: the choice is not known then."""
+    env, runner = os.path.join(esp, ONCE_ENV), runner or _default_run
     if not os.path.isfile(env):
         return ""
-    out = _editenv(runner or _default_run, env, "list").stdout or ""
+    if _damaged(env):
+        logger.warning("[Boot envs] the file of the choice for the next start was damaged: nothing was chosen")
+        try:
+            _choice_file(runner, esp)
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.warning("[Boot envs] it could not be made anew: %s", e)
+        return ""
+    out = _editenv(runner, env, "list").stdout or ""
     m = re.search(rf"^{ONCE_VAR}=kiboto-be-(@{re.escape(BOOT_ENV_PREFIX)}[A-Za-z0-9._-]+)$", out, re.M)
     return m.group(1) if m else ""
 
@@ -1328,11 +1363,7 @@ def start_once(
         runner(["umount", top])
     if menu_written:
         runner(["update-grub"])
-    env = os.path.join(esp, ONCE_ENV)
-    if not os.path.isfile(env):
-        os.makedirs(os.path.dirname(env), exist_ok=True)
-        _editenv(runner, env, "create")
-    res = _editenv(runner, env, "set", f"{ONCE_VAR}=kiboto-be-{name}")
+    res = _editenv(runner, _choice_file(runner, esp), "set", f"{ONCE_VAR}=kiboto-be-{name}")
     if res.returncode != 0:
         why = (res.stderr or res.stdout or "").strip()[:200]
         raise SaidError(f"The choice could not be saved: {why}", "boot_once_not_saved", why=why)
@@ -1474,18 +1505,15 @@ def delete_extra(name: str, layout: dict[str, Any], *, run_fn: Run | None = None
 
 def cancel_once(run_fn: Run | None = None, esp: str = ESP, data_dir: str = "") -> dict[str, Any]:
     """Root: the next start is the usual system after all (a copy chosen to become the main system
-    included: its staged copy and menu entry go)."""
+    included: its staged copy and menu entry go). GRUB's choice first: it alone decides the next start,
+    and needs no look at the system disk."""
     runner = run_fn or _default_run
+    _clear_choice(runner, esp)
+    if _read_status(data_dir).get("once"):
+        _note(data_dir, "once", None)
     info = detect_root_layout()
     if not info.get("started_from_copy"):  # looked for on the disk, whatever the page's list says
         _undo_promote(info, runner, TOP, esp, GRUB_SCRIPT, data_dir)
-    env = os.path.join(esp, ONCE_ENV)
-    if os.path.isfile(env):
-        _editenv(runner, env, "unset", ONCE_VAR)
-    status = _read_status(data_dir)
-    if status.get("once"):
-        status.pop("once")
-        _write(_status_file(data_dir), json.dumps(status, indent=1))
     return {"ok": True, "once": ""}
 
 

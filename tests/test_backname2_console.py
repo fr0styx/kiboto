@@ -18,6 +18,7 @@ CLI = Path(__file__).resolve().parent.parent / "packaging" / "kiboto-cli.sh"
 def console(box, monkeypatch):  # noqa: F811
     monkeypatch.setattr(package_work, "debian_at_work", lambda run: "")
     monkeypatch.setattr(nu, "data_key_first", lambda data_dir: None)
+    monkeypatch.setattr(nu.time, "sleep", lambda s: None)
     box.revert = lambda run=None: nu.back_latest(str(box.data), str(box.prefix), run or box.run)
     box.shown = lambda name, run=None: nu.back_shown(str(box.data), name, str(box.prefix), run or box.run)
     box.handed = lambda: [c for c in box.ran if c[0] == "systemd-run"]
@@ -97,12 +98,27 @@ def test_help_and_repair_asked_the_password_so_an_older_version_is_not_asked_abo
 
 
 def test_its_three_answers(console, capsys, monkeypatch):
-    def answers(code):
-        return lambda cmd, timeout=60, **k: (code, "said so") if cmd[0] == "systemd-run" else (0, "")
+    def answers(code, *units):
+        said = {"systemd-run": iter([(code, "said so")]), "systemctl": iter(units)}
+        return lambda cmd, timeout=60, **k: next(said[cmd[0]]) if cmd[0] in said else (0, "")
 
-    assert console.shown(KEPT, answers(1)) == 3 and "could not be handed over: said so" in capsys.readouterr().out
-    assert console.shown(KEPT, answers(124)) == 1  # systemd may have started the helper all the same
-    assert "did not answer in time" in capsys.readouterr().out
+    def lock(text=None):
+        path = console.prefix / nu.LOCK
+        return path.read_text() if text is None else path.write_text(text)
+
+    none, there, gave_up = (0, "not-found\n"), (0, "loaded\n"), (1, "Failed to get properties: Connection timed out")
+    assert console.shown(KEPT, answers(127)) == 3  # there is no systemd-run at all
+    for code in (1, 124):  # systemd says twice that it knows no such unit
+        assert console.shown(KEPT, answers(code, none, none)) == 3 and lock() == ""
+        assert "could not be handed over: said so" in capsys.readouterr().out
+        for units in ((there,), (gave_up,), (none, there), (none, gave_up)):
+            assert console.shown(KEPT, answers(code, *units)) == 1
+            assert "it is not known whether going back began" in capsys.readouterr().out
+            assert lock().startswith("handed ")  # no update begins beside a helper that may come
+            assert console.shown(KEPT) == 3 and nu.BUSY in capsys.readouterr().out
+            lock("")
+    assert console.revert(answers(1, there)) == 1 and "It is not known whether" in capsys.readouterr().out
+    lock("")
     monkeypatch.setattr(package_work, "debian_at_work", lambda run: "Debian's packages are being changed.")
     assert console.shown(KEPT) == 3 and capsys.readouterr().out == "Debian's packages are being changed.\n"
     monkeypatch.setattr(nu, "_begin_back", lambda *a: (_ for _ in ()).throw(OSError("no room")))
