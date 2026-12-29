@@ -2,7 +2,10 @@
 
 import json
 import os
+import shlex
 import stat
+import subprocess
+import sys
 import time
 
 import pytest
@@ -114,6 +117,20 @@ def test_five_wrong_ones_and_it_waits(door):
     assert guard.tries(door.at) == []
 
 
+@pytest.mark.parametrize("back", [600, 890, 905, 3600, 10**9])
+def test_a_clock_set_back_frees_no_try_and_holds_none_for_longer(door, back):
+    door.at = 2e9
+    for _ in range(5):
+        door.answer({"do": "network", "password": WRONG})
+        door.at += 1
+    door.at -= back  # or it was far ahead, and is right now
+    assert door.waits() == 900 and door.answer({"do": "network", "password": RIGHT}) == {"wait": 900}
+    door.at += 899
+    assert door.waits() == 1 and door.network.did == []
+    door.at += 1
+    assert door.waits() == 0 and door.answer({"do": "network", "password": RIGHT}) == {"why": ""}
+
+
 def test_a_try_counts_before_it_is_checked(door):
     """Pulling the plug during the check gains nothing."""
     seen = []
@@ -200,6 +217,22 @@ def test_what_it_starts_does_not_get_the_line(places):
     finally:
         line.line.close()
         os.waitpid(line.pid, 0)
+
+
+def test_what_was_typed_is_gone_after_the_answer(monkeypatch):
+    held, asked = [], iter([{"do": "network", "password": "sesame"}, {"do": "waits"}])
+
+    def read(_line):
+        held.append(sys._getframe(1).f_locals.get("asked"))
+        try:
+            return next(asked)
+        except StopIteration:
+            raise ConnectionResetError from None
+
+    monkeypatch.setattr(guard, "_read", read)
+    monkeypatch.setattr(guard, "_send", lambda *_said: None)
+    guard.serve(None, type("G", (), {"answer": lambda _self, _asked: None})())
+    assert held == [None, None, None]
 
 
 def test_a_late_answer_is_not_taken_for_the_next():
@@ -321,19 +354,139 @@ def test_when_there_is_nothing_to_begin(net, tmp_path):
     assert not net.asked("systemd-run") and not os.path.exists(automatic.KEPT)
 
 
-def test_somebody_elses_trial_is_left_alone(net):
+def test_somebody_elses_trial_is_left_alone(net, monkeypatch):
     write(net, ONE)
     managed.start_trial({"interface": "enp1s0", "mode": "dhcp"}, net, net.later)
+    assert net.net.plan() == {"why": "trial"}
+    assert net.net.begin() == "trial" and managed.trial_status() and names(net) == ONE
+    monkeypatch.setattr(net.net, "plan", lambda: {"why": ""})  # begun after the look at it
     assert net.net.begin() == "trial" and managed.trial_status() and names(net) == ONE
 
 
+def older(by):
+    """The trial's record, as if it had begun so many seconds before."""
+    with open(managed._record(), encoding="utf-8") as f:
+        trial = json.load(f)
+    managed.atomic_write_json(managed._record(), {**trial, "started": trial["started"] - by})
+
+
+@pytest.mark.parametrize("by", [86400, 0, -86400])  # over long ago; only the timer is gone; the clock was set back
+def test_a_trial_that_a_power_cut_ended(net, by):
+    """Kiboto and its root service do not start, so nobody has put it back. What it had put away goes with it."""
+    write(net, BOND)
+    assert net.net.begin() == "" and "05-kiboto-bond0.netdev" not in names(net)
+    older(by)
+    net.timer = False
+    plan = net.net.plan()
+    assert plan["why"] == "" and plan["address"] == "198.51.100.8" and plan["bonds"] == 1
+    assert net.net.begin() == "" and set(names(net)) == {"05-kiboto-enp1s0.network", "05-kiboto-enp2s0.network"}
+    with open(automatic.KEPT, encoding="utf-8") as f:
+        assert json.load(f)["files"] == BOND
+    assert net.net.end(keep=False) and names(net) == BOND
+
+
+def test_a_fixed_address_that_a_power_cut_ended(net):
+    managed.start_trial({"interface": "enp1s0", "mode": "static", "ip_address": "198.51.100.8",
+                         "netmask": "255.255.255.0", "gateway": ""}, net, net.later)  # fmt: skip
+    net.a_moment_passes()
+    assert net.net.plan() == {"why": "trial"}
+    older(86400)
+    net.timer = False
+    assert net.net.plan()["why"] == "" and net.net.plan()["address"] == "198.51.100.8"
+    assert net.net.begin() == "" and "198.51.100.8" not in "".join(names(net).values())
+
+
+# --- the machine's own way back, when the key cannot be read --------------------------------------
+@pytest.fixture
+def no_key(tmp_path, monkeypatch):
+    folder = tmp_path / "data"
+    folder.mkdir(exist_ok=True)
+    (folder / "secret.key").write_text("a" * 5000)  # not a key, for root neither
+    monkeypatch.setattr(managed, "DATA_DIR", str(folder))
+    return folder
+
+
+def started(cmd, **more):
+    env = {k: v for k, v in os.environ.items() if k not in ("SECRET_KEY", "DATA_DIR")}
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return subprocess.run(cmd, env={**env, **more}, cwd=here, capture_output=True, text=True, timeout=60, check=False)
+
+
+def test_the_way_back_without_the_key(net, no_key, tmp_path):
+    write(net, ONE)
+    assert net.net.begin() == "" and names(net) != ONE
+    cmd = net.asked("systemd-run")[0]
+    given = dict(cmd[i + 1].split("=", 1) for i, word in enumerate(cmd) if word == "--setenv")
+    program = cmd[cmd.index(sys.executable) :]
+    assert program[1:] == ["-m", "backend.hardware.net.managed", "revert"]
+    without = started(program, DATA_DIR=given["DATA_DIR"])
+    assert without.returncode != 0 and "Cannot read" in without.stderr  # so it needs one
+    done = started(program, **given)
+    assert done.returncode == 0, done.stderr
+    # the same run, with this test's folders in place of the machine's
+    (no_key / "network_trial.json").write_text((tmp_path / managed._record()).read_text())
+    places = f"m.DIR, m.SYS_NET, m.run = {str(net.folder)!r}, {managed.SYS_NET!r}, lambda *_a: (0, '')"
+    where = f"m._record = lambda: {str(no_key / 'network_trial.json')!r}"
+    code = f"from backend.hardware.net import managed as m; {places}; {where}; raise SystemExit(m.main(['', 'revert']))"
+    done = started([sys.executable, "-c", code], **given)
+    assert done.returncode == 0, done.stderr
+    assert names(net) == ONE and not (no_key / "network_trial.json").exists()
+    assert (no_key / "secret.key").read_text() == "a" * 5000
+
+
+def test_at_a_start_it_is_put_back_before_the_root_service(net, no_key, tmp_path):
+    """The root service does not start without the key, so its unit does it first, and only when there is a trial."""
+    with open("packaging/kiboto-door.service", encoding="utf-8") as f:
+        line = next(x for x in f if "managed settle" in x).strip()
+    record = "/var/lib/kiboto-door/network_trial.json"
+    python = "/opt/kiboto/current/venv/bin/python"
+    assert line.startswith("ExecStartPre=-/bin/sh -c ") and record in line and python in line
+    shell = shlex.split(line.removeprefix("ExecStartPre=-"))
+    trial, ran = tmp_path / "trial", tmp_path / "ran"
+    fake = tmp_path / "python"
+    fake.write_text(f'#!/bin/sh\necho "$SECRET_KEY|$*" > {ran}\n')
+    fake.chmod(0o755)
+    key = tmp_path / "uuid"
+    key.write_text("made-up\n")
+    text = shell[2].replace(record, str(trial)).replace(python, str(fake)).replace("$$", "$")
+    text = text.replace("/proc/sys/kernel/random/uuid", str(key))
+    assert started(["/bin/sh", "-c", text]).returncode == 0 and not ran.exists()
+    trial.write_text("{}")
+    started(["/bin/sh", "-c", text])
+    assert ran.read_text() == "made-up|-m backend.hardware.net.managed settle\n"
+    write(net, ONE)
+    net.net.begin()
+    assert managed.main(["", "settle"]) == 0 and names(net) != ONE  # it still runs
+    net.timer = False
+    assert managed.main(["", "settle"]) == 0 and names(net) == ONE and managed.trial_status() is None
+    assert managed.main(["", "else"]) == 2
+
+
+def test_a_port_or_a_file_that_cannot_be_used(net, tmp_path):
+    write(net, ONE)
+    odd = tmp_path / "sys/eth0:odd name"
+    (odd / "device").mkdir(parents=True)
+    (odd / "carrier").write_text("1\n")
+    assert net.net.begin() == "" and net.net.end(keep=True)  # that port gets no file, the others do
+    assert set(names(net)) == {"05-kiboto-enp1s0.network", "05-kiboto-enp2s0.network"}
+    with open(automatic.KEPT, encoding="utf-8") as f:
+        kept = f.read()
+    write(net, ONE)
+    (net.folder / "05-kiboto-x.network").write_bytes(b"# \xe9\n[Match]\nName=x\n")
+    assert net.net.plan()["why"] == "" and net.net.begin() == "failed"  # not "somebody else is trying a change"
+    with open(automatic.KEPT, encoding="utf-8") as f:
+        assert f.read() == kept
+    assert managed.trial_status() is None and not net.timer
+
+
 @pytest.mark.parametrize("fails", ["systemd-run", "keeping", "half"])
-def test_what_does_not_begin_leaves_everything_as_it_was(net, monkeypatch, fails):
+def test_what_does_not_begin_leaves_everything_as_it_was(net, tmp_path, monkeypatch, fails):
     write(net, ONE)
     if fails == "systemd-run":
         net.refuse = ("systemd-run",)
     elif fails == "keeping":
-        monkeypatch.setattr(automatic, "KEPT", "/nowhere/before.json")
+        (tmp_path / "a file").write_text("")  # where the folder should be: root cannot write there either
+        monkeypatch.setattr(automatic, "KEPT", str(tmp_path / "a file/before.json"))
     else:
         real, calls = managed.atomic_write_text, []
 

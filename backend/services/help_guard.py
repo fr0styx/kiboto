@@ -11,6 +11,7 @@ each is written down before it is checked, so pulling the plug gains nothing."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import secrets
@@ -20,6 +21,7 @@ import struct
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
@@ -39,13 +41,18 @@ RIGHTS = checks.CAP_DAC_READ_SEARCH | checks.CAP_NET_ADMIN
 
 # --- the password --------------------------------------------------------------------------------
 def tries(now: float) -> list[float]:
-    """When a password was tried that was not right, in the last 15 minutes. A clock set back does not free them,
-    and one that was far ahead does not hold them."""
-    kept: set[float] = set()
+    """When a password was tried that was not right, in the last 15 minutes. One that lies ahead of the clock, which
+    was set back, counts as tried now: that frees none, and holds none for longer than 15 minutes."""
+    kept: Counter[float] = Counter()
     for folder in TRIES_DIRS:
         said = checks.noted(os.path.join(folder, TRIES_FILE)).get("at")
-        kept |= {float(t) for t in said if isinstance(t, (int, float))} if isinstance(said, list) else set()
-    return sorted(t for t in kept if abs(now - t) < WAIT_SECS)
+        kept |= Counter(float(t) for t in said if isinstance(t, (int, float))) if isinstance(said, list) else Counter()
+    at = sorted(t for t in kept.elements() if now - t < WAIT_SECS)
+    if at and at[-1] > now:
+        at = [min(t, now) for t in at]
+        with contextlib.suppress(OSError):  # then the next question counts them from then
+            _keep_tries(at)
+    return at
 
 
 def _keep_tries(at: list[float]) -> None:
@@ -140,7 +147,8 @@ class Network:
     def plan(self) -> dict[str, Any]:
         """What would go, or why it can't begin (automatic.plan). Only reads."""
         managed = self.load()
-        return automatic.plan(managed.networkd_runs(), managed.trial_status() is not None)
+        before = managed.cut_off()
+        return automatic.plan(managed.networkd_runs(), not before and managed.trial_status() is not None, before)
 
     def begin(self) -> str:
         """ "" when it began, else why it did not, or "failed" with everything as before."""
@@ -150,12 +158,10 @@ class Network:
             return why
         try:
             self.key = automatic.begin(managed)
-        except ValueError:  # somebody else's change began in between, and it is not to be undone here
+        except managed.Busy:  # somebody else's change began in between, and it is not to be undone here
             return "trial"
-        except (OSError, RuntimeError) as e:
+        except (OSError, RuntimeError, ValueError) as e:
             print(f"the network was not changed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
-            managed.go_back(None)  # where it got halfway
-            automatic.forget()
             return "failed"
         return ""
 
@@ -299,4 +305,5 @@ def serve(line: socket.socket, guard: Guard) -> None:
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
             print(f"{asked.get('do')}: {type(e).__name__}", file=sys.stderr, flush=True)
             said = None
+        asked = None  # what was typed does not wait here for the next question
         _send(line, said)

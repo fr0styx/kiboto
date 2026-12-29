@@ -15,6 +15,7 @@ import json
 import os
 import re
 import time
+from collections.abc import Callable
 from typing import Any
 
 DIR = "/etc/systemd/network"
@@ -23,6 +24,7 @@ SYS_NET = "/sys/class/net"
 LEASES = "/run/systemd/netif/leases"
 KEPT = "/var/lib/kiboto-door/network-before.json"  # the files as they were, for root
 MOST = 65536
+_PORT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}")  # as managed.py takes them; no file is made for another
 WAIT_SECS = 90  # for a router that answers
 TRIAL_SECS = 120  # the machine's own way back, should this program be gone by then
 
@@ -61,7 +63,7 @@ def _set_elsewhere() -> bool:
 def connected() -> list[str]:
     """The machine's own wired ports with a cable in and something at its other end."""
     out = []
-    for port in sorted(os.listdir(SYS_NET)) if os.path.isdir(SYS_NET) else []:
+    for port in filter(_PORT.fullmatch, sorted(os.listdir(SYS_NET)) if os.path.isdir(SYS_NET) else []):
         base = os.path.join(SYS_NET, port)
         wireless = os.path.isdir(f"{base}/wireless") or os.path.exists(f"{base}/phy80211")
         if os.path.exists(f"{base}/device") and not wireless and _text(f"{base}/carrier").strip() == "1":
@@ -93,14 +95,18 @@ def by_hand() -> bool:
     return any(_found(ours()).values()) or _set_elsewhere()
 
 
-def plan(runs: bool, tried: bool) -> dict[str, Any]:
+def plan(runs: bool, tried: bool, before: dict[str, str | None] | None = None) -> dict[str, Any]:
     """What would go, or in `why` the reason not to begin: "other" (another program runs the network), "trial" (a
-    change is being tried), "automatic", "no_cable". `runs`: networkd runs it; `tried`: a trial's record is there."""
+    change is being tried), "automatic", "no_cable". `runs`: networkd runs it; `tried`: a trial is running. `before`:
+    the files from before one that was cut off, by path; they come back first (begin)."""
     if not runs:
         return {"why": "other"}
     if tried:
         return {"why": "trial"}
-    found = _found(ours())
+    back = {os.path.basename(path): text for path, text in (before or {}).items()}
+    found = _found({name: text for name, text in {**ours(), **back}.items() if text})
+    if back and not any(found.values()):
+        found = _found(ours())  # what is being taken back was the fixed address
     if not any(found.values()):
         if not _set_elsewhere():
             return {"why": "automatic"}
@@ -115,17 +121,31 @@ def leased(address: str) -> bool:
 
 
 def begin(managed: Any) -> str:
-    """Begins the trial, now; its key. Raises when there is nothing to do or it could not begin."""
+    """Begins the trial, now; its key. Raises when there is nothing to do or it could not begin, with everything as
+    it was: managed.Busy when another change is being tried."""
+    managed.settle()  # one that was cut off: what it had put away counts as set by hand too
     files, ports = ours(), connected()
     if not ports:
         raise RuntimeError("No port has a cable in.")
     new: dict[str, str | None] = {os.path.join(managed.DIR, name): None for name in files}
     for port in ports:
         new[managed.file_for(port)] = managed.network_file({"iface": port, "mode": "dhcp", "dns": []})
-    if files:
-        managed.atomic_write_text(KEPT, json.dumps({"at": round(time.time()), "files": files}), mode=0o600)
-    trial = managed._begin(new, ports, TRIAL_SECS, "", None, lambda _secs, change: change(), pins=False)
-    return str(trial["canary_id"])
+
+    def at_once(_secs: float, change: Callable[[], None]) -> None:
+        """The way back is there. What was kept of an earlier change goes only now."""
+        kept = False
+        try:
+            if files:
+                managed.atomic_write_text(KEPT, json.dumps({"at": round(time.time()), "files": files}), mode=0o600)
+                kept = True
+            change()
+        except (OSError, ValueError):
+            managed.go_back(None)  # where it got halfway
+            if kept:
+                forget()
+            raise
+
+    return str(managed._begin(new, ports, TRIAL_SECS, "", None, at_once, pins=False)["canary_id"])
 
 
 def forget() -> None:
