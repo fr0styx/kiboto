@@ -162,6 +162,14 @@ On a phone, the switches in the notification settings keep their shape, and held
 
 **Installing Kiboto OS on a machine that starts by BIOS:** the boot loader now goes to the disk Kiboto is installed on. Before, it went to the machine's first disk, which could be one of a pool's.
 
+Kiboto OS: when the machine's security chip has locked itself after a few power cuts, an update or going back a version is refused at once with the reason, and Kiboto keeps running. Before, Kiboto stopped, could not copy its data and started again.
+
+Kiboto OS: a power cut while a new version is being unpacked, or while a failed one is being removed, no longer costs an older version you could go back to.
+
+Kiboto OS: a version that was cut off while it was being unpacked is not offered to go back to.
+
+Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

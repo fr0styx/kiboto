@@ -66,6 +66,7 @@ def test_going_back_is_refused_while_an_update_is_made_ready(tmp_path, monkeypat
         lambda d: [{"id": "s1", "path": "/snap/s1", "kind": "update", "from_release": "a"}],
     )
     (tmp_path / "releases" / "a").mkdir(parents=True)
+    (tmp_path / "releases" / "a" / "venv").symlink_to(tmp_path)
     ran = []
     with nu._update_lock(str(tmp_path)), pytest.raises(nu.UpdateBusy):
         nu.start_back("s1", "/d", 8082, str(tmp_path), lambda cmd, timeout=30: ran.append(cmd) or (0, ""))

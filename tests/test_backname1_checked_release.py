@@ -25,6 +25,7 @@ class Box:
             rel = self.prefix / "releases" / name
             (rel / "backend").mkdir(parents=True)
             (rel / "backend" / "__init__.py").write_text(f'__version__ = "{name.split("-")[0]}"\n')
+            (rel / "venv").symlink_to(folder)
         (self.prefix / "current").symlink_to(self.prefix / "releases" / NOW)
         self.note(NEWER, from_release=KEPT)
         self.note(OLDER, from_release=OLD)
@@ -134,6 +135,7 @@ def test_a_helper_asked_by_an_older_kiboto_goes_by_the_note(box):
 
 def test_an_older_versions_helper_runs_only_when_it_knows_the_check(box):
     rel = box.prefix / "releases" / KEPT
+    (rel / "venv").unlink()
     (rel / "venv" / "bin").mkdir(parents=True)
     (rel / "venv" / "bin" / "python").write_text("")
     (rel / "venv" / "bin" / "python").chmod(0o755)
