@@ -77,7 +77,8 @@ def before(f: checks.Facts) -> None:
     new = checks.Facts()
     f.back, f.before, f.before_version, f.before_day = new.back, new.before, new.before_version, new.before_day
     f.before_helps, f.cut, f.current = new.before_helps, new.cut, new.current
-    f.old, f.sealed, f.typed, f.unlisted = new.old, new.sealed, new.typed, new.unlisted
+    f.old, f.sealed, f.typed = new.old, new.sealed, new.typed
+    f.machines, f.unlisted = new.machines, new.unlisted
     vars(f).update(checks.aside(f, checks.look_at_way_back, checks.FILES_SECS).answer() or {})
 
 

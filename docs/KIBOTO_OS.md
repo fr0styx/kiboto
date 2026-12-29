@@ -334,11 +334,11 @@ If the page does not come back after an update, use the machine's console (its o
 `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and `sudo kiboto revert` goes back
 to the version before the last update, with its settings as they were then and today's people and passwords. (The
 version before does this work itself. 2.1.6 and older put the people and passwords of that day back too, and that
-day's lists of encrypted folders and of virtual machines: a folder encrypted since then can't be opened any more, a
-machine made since then is off the list, and one moved since then looks for its disk at the old place.) It says which
-version it goes to. From the next version on it also asks for a typed `yes` before one older than the lowest version
-Kiboto installs without a password: such a version may have security faults that were fixed since. (2.1.6 and older do
-not ask.)
+day's lists of encrypted folders and of virtual machines: a shared folder encrypted since then can't be opened any
+more, one encrypted inside a shared folder has to be added again with its password, a machine made since then is off
+the list, and one moved since then looks for its disk at the old place.) It says which version it goes to. From the
+next version on it also asks for a typed `yes` before one older than the lowest version Kiboto installs without a
+password: such a version may have security faults that were fixed since. (2.1.6 and older do not ask.)
 The command in `/usr/local/sbin` is the one the machine was first installed with. On a machine first installed with 2.1.3
 or older it is missing, or cannot go back when the version in use is broken: type
 `sudo sh /opt/kiboto/current/packaging/kiboto-cli.sh revert` there.
@@ -465,14 +465,15 @@ changing the network and going back a version do.
   was added since. Files, photos, people and passwords stay. Apps and virtual machines run on. Virtual
   machines have the settings of that day and keep today's disks. One made since then stays on the list, one
   whose memory is saved in its disk stays as it is today, and one deleted since then is on the list again,
-  switched off. The page also says when that version is older than the lowest one Kiboto installs without a
-  password, and when it is from before encrypted shared folders (2.1.5 and older): it can't open them, and
-  they open again after the next update. With 2.1.2 and older the tokens of apps and phones go: those have to
-  sign in again. It asks for a password and then goes back to the version it named, or to none; it shows how
-  far it is, and goes on without the screen. This version does that work itself: where it is too broken for
-  that, `kiboto revert` at the console stays, and the page gives the line that works on this machine. If that
-  version does not start, today's comes back with today's settings. On a full system disk it does not begin.
-  Afterwards Kiboto does not update itself: the newer version waits under Updates.
+  switched off. An encrypted folder that was no longer shared is shared again, locked. The page also says when
+  that version is older than the lowest one Kiboto installs without a password, and when it is from before
+  encrypted shared folders (2.1.5 and older): it can't open them, and they open again after the next update.
+  With 2.1.2 and older the tokens of apps and phones go: those have to sign in again. It asks for a password
+  and then goes back to the version it named, or to none; it shows how far it is, and goes on without the
+  screen. This version does that work itself: where it is too broken for that, `kiboto revert` at the console
+  stays, and the page gives the line that works on this machine. If that version does not start, today's comes
+  back with today's settings. On a full system disk it does not begin. Afterwards Kiboto does not update
+  itself: the newer version waits under Updates.
 
 The password is that of an administrator of Kiboto, or root's on this machine; one password allows one change.
 Kiboto's check of the administrators' passwords is one that root keeps, so it works while Kiboto is down. Tab

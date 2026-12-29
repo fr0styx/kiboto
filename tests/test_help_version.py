@@ -217,7 +217,7 @@ def test_a_damaged_file_does_not_hide_the_way_back(machine, odd):
 def test_nothing_of_an_earlier_look_is_left(machine, monkeypatch):
     """The disk does not answer: no version is offered, with nothing said about it."""
     f = machine.look()
-    f.old = f.sealed = f.cut = f.unlisted = True
+    f.old = f.sealed = f.cut = f.machines = f.unlisted = True
     f.typed = "x"
 
     class Silent:
@@ -495,22 +495,31 @@ def test_the_typed_line_and_folders_encrypted_since(machine, name, key):
     machine.command.write_text(f"{machine.prefix}/previous")
     record, then = machine.data / f"{name}.json", machine.data / "backups/pre-update/20261214T090000" / f"{name}.json"
     record.write_text(json.dumps({key: {"private": {"id": "a1"}}}))
-    assert not machine.look().unlisted  # that day had no list: today's stays
+    assert not machine.look().unlisted and machine.look().machines  # that day had no list: today's stays
     then.write_text(json.dumps({key: {}}))
     old = machine.prefix / "releases" / OLD / "backend/services/data_snapshot.py"
     for keeps, back, words in (
-        ("", "all", "puts back that day’s people, passwords and list of encrypted folders: one encrypted since"),
-        ("signin_carry", "keeps", "puts back that day’s list of encrypted folders: one encrypted since"),
+        (
+            "",
+            "all",
+            "puts back that day’s people, passwords, virtual machines and list of encrypted folders: one encrypted since",
+        ),
+        (
+            "signin_carry",
+            "keeps",
+            "puts back that day’s virtual machines and list of encrypted folders: one encrypted since",
+        ),
         ("signin_carry records_carry", "keeps", ""),
     ):
         old.write_text(keeps)
         f = machine.look()
-        assert (f.back, f.unlisted) == (back, bool(words))
+        assert (f.back, f.machines, f.unlisted) == (back, bool(words), bool(words))
         for page in (help_pages.version_not_begun(f), help_pages.version_no_answer(f)):
             assert words in str(page) and ("can’t be opened any more" in str(page)) == bool(words)
     old.write_text("")
     machine.command.write_text(f"{machine.prefix}/previous records_carry")
-    assert (machine.look().back, machine.look().unlisted) == ("keeps", False)
+    f = machine.look()
+    assert (f.back, f.machines, f.unlisted) == ("keeps", False, False)
     machine.command.unlink()  # then it is the command of the version in use
     own = machine.prefix / "releases" / NEW / "packaging/kiboto-cli.sh"
     own.parent.mkdir()
@@ -590,9 +599,14 @@ def test_a_right_password_takes_its_time_here(back):
 
 @pytest.mark.parametrize("page", [help_pages.version_not_begun, help_pages.version_no_answer])
 def test_what_the_typed_line_puts_back(page):
-    """The version before runs it, and an older one puts that day's people and passwords back."""
-    for back in ("all", "keeps"):
-        assert ("people and passwords of that day back too" in str(page(facts(back=back)))) == (back == "all")
+    """The version before runs it, and an older one puts that day's back: what stays when the menu does it."""
+    for on, words in (
+        ({"back": "keeps"}, ""),
+        ({"back": "keeps", "machines": True}, "It puts back that day’s virtual machines."),
+        ({"back": "all", "machines": True}, "It puts back that day’s people, passwords and virtual machines."),
+    ):
+        said = str(page(facts(**on)))
+        assert words in said and ("puts back" in said) == bool(words) and "encrypted" not in said
 
 
 def test_no_word_from_what_begins_it(back):

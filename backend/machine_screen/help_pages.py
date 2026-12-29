@@ -60,7 +60,8 @@ class Facts:
     # there is a version to go back to; the typed line "keeps" today's people and passwords, or takes "all" back
     back: str = ""
     typed: str = "kiboto revert"  # that line (help_checks.typed_line)
-    unlisted: bool = False  # it puts that day's list of encrypted folders back too
+    machines: bool = False  # it puts that day's list of virtual machines back too,
+    unlisted: bool = False  # and that of encrypted folders
     before: str = ""  # to this release (its folder's name), and how it is said: 2.1.6
     before_version: str = ""
     before_day: str = "that day"  # whose settings come back
@@ -1041,12 +1042,14 @@ def _by_hand(f: Facts, when: str, line: str, after: str = "") -> Page:
     """The typed command, with what it puts back; where none works (help_checks.typed_line) another try."""
     if not f.typed:
         return card("What you can do", f"{when}, restart the machine and try once more.")
-    lost = " It puts the people and passwords of that day back too." if f.back == "all" else ""
-    if f.unlisted:
-        back = "people, passwords and list" if lost else "list"
-        lost = (
-            f" It puts back that day’s {back} of encrypted folders: one encrypted since then can’t be opened any more."
-        )
+    back = ["people", "passwords"] * (f.back == "all") + ["virtual machines"] * f.machines
+    back += ["list of encrypted folders"] * f.unlisted
+    lost = ""
+    if back:
+        *most, last = back
+        said = f"{', '.join(most)} and {last}" if most else last
+        gone = ": one encrypted since then can’t be opened any more" if f.unlisted else ""
+        lost = f" It puts back that day’s {said}{gone}."
     return card("What you can do", f"{when}, press T, sign in as root and type {line}.{lost}{after}", typed=[f.typed])
 
 

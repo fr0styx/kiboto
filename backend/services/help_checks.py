@@ -550,7 +550,8 @@ def look_at_way_back(f: Facts) -> None:
     asks = "records_carry" in small(COMMAND if f.typed == "kiboto revert" else f"{current}/{CLI}")
     does = small(f"{code}/backend/services/data_snapshot.py")
     f.back = "keeps" if asks or "signin_carry" in does else "all"
-    f.unlisted = not asks and "records_carry" not in does and _encrypted(copy)
+    f.machines = not asks and "records_carry" not in does
+    f.unlisted = f.machines and _encrypted(copy)
 
 
 def _encrypted(copy: str = "") -> bool:

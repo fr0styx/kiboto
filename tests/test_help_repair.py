@@ -606,11 +606,14 @@ def test_what_going_back_does_with_people_and_passwords(monkeypatch, tmp_path):
     (prefix / "previous").write_text(f"{prefix}/releases/2.1.6-old\n")
     checks.look_at_way_back(f)
     assert f.back == "all" and "passwords stay" in help_pages.way_back(f)[0]["lines"][0]  # the menu does it itself
-    assert "people and passwords of that day back too" in str(
+    assert "puts back that day’s people, passwords and virtual machines." in str(
         help_pages.version_not_begun(f)
     )  # the typed line does not
     assert "5 in the menu" in help_pages.way_back(f)[0]["lines"][0] and help_pages.menu(0, f)["blocks"][4]["key"] == "5"
     (prefix / "releases/2.1.6-old/backend/services/data_snapshot.py").write_text("signin_carry")
+    checks.look_at_way_back(f)
+    assert f.back == "keeps" and "puts back that day’s virtual machines." in str(help_pages.version_not_begun(f))
+    (prefix / "releases/2.1.6-old/backend/services/data_snapshot.py").write_text("signin_carry records_carry")
     checks.look_at_way_back(f)
     assert f.back == "keeps" and "that day" not in str(help_pages.version_not_begun(f))
     # one that does not know the command leaves it to the version in use, which keeps them too
@@ -778,7 +781,9 @@ def version_pages():
         "version, not begun": help_pages.version_not_begun(facts(back="all")),
         "version, not begun, an old command": help_pages.version_not_begun(facts(back="all", typed=LONG_LINE)),
         "version, not begun, no command": help_pages.version_not_begun(facts(back="all", typed="")),
-        "version, not begun, folders": help_pages.version_not_begun(facts(back="all", typed=LONG_LINE, unlisted=True)),
+        "version, not begun, folders": help_pages.version_not_begun(
+            facts(back="all", typed=LONG_LINE, machines=True, unlisted=True)
+        ),
         "version, no answer": help_pages.version_no_answer(facts(version="2.2.0", before_version="2.1.6")),
         "version, no answer, no command": help_pages.version_no_answer(
             facts(version="2.2.0", before_version="2.1.6", typed="")
@@ -789,6 +794,7 @@ def version_pages():
                 before_version="2.10.14 (7a8b9c0)",
                 back="all",
                 typed=LONG_LINE,
+                machines=True,
                 unlisted=True,
                 before_helps=False,
             )
