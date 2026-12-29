@@ -161,7 +161,6 @@ A reading with your own levels that went to and fro between warning and critical
 On a phone, the switches in the notification settings keep their shape, and held sideways the settings get the room instead of the buttons above them.
 
 **Installing Kiboto OS on a machine that starts by BIOS:** the boot loader now goes to the disk Kiboto is installed on. Before, it went to the machine's first disk, which could be one of a pool's.
-
 Kiboto OS: when the machine's security chip has locked itself after a few power cuts, an update or going back a version is refused at once with the reason, and Kiboto keeps running. Before, Kiboto stopped, could not copy its data and started again.
 
 Kiboto OS: a power cut while a new version is being unpacked, or while a failed one is being removed, no longer costs an older version you could go back to.
@@ -171,6 +170,14 @@ Kiboto OS: a version that was cut off while it was being unpacked is not offered
 Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
 
 A damaged choice for the next start (after a power cut) no longer keeps every older copy of the system on the disk.
+
+Going back a version keeps today's encrypted folders and the places of virtual machines' disks. A machine whose disks were moved since that day starts from them.
+
+Going back a version keeps virtual machines that were made since, and the state of machines that were saved as they are.
+
+Going back a version no longer opens a folder that was encrypted since to guests, Time Machine or NFS clients of that day.
+
+Container edition: going back to 2.1.6 or older keeps today's passwords, encrypted folders and machines' disks too.
 
 #### New
 

@@ -89,8 +89,9 @@ def spawn_self_updater(
 ) -> bool:
     """
     Recreate the main container, preserving its mounts, networks, ports and devices.
-    A revert with light machines uses the running version's helper to protect the
-    disks even when the requested image predates the safeguards.
+    A revert uses the running version's helper: it keeps today's sign-ins, encrypted folders and
+    machines' disks, and guards light machines, even when the requested image predates that.
+    When that helper can't be started nothing is reverted (its image is there as long as Kiboto runs).
     """
     try:
         # 1. Clean up any stale updater container
@@ -129,8 +130,9 @@ def spawn_self_updater(
             return False
 
         helper_image = target_image
-        if verified_data and restore_snapshot_id:
-            # Only the helper stays current. --image above still selects the requested release.
+        if restore_snapshot_id:
+            # Only the helper stays current: an older one would put that day's passwords and lists of encrypted
+            # folders back (data_snapshot). --image above still selects the requested release.
             status, info = _docker_request("GET", f"/containers/{container_name}/json")
             if status != 200 or not isinstance(info, dict) or not info.get("Image"):
                 logger.error("[SelfUpdater] Cannot identify the current image for a protected revert.")
