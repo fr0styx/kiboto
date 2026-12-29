@@ -288,7 +288,7 @@ def _disks(p: Sheet, x: float, y: float, w: float, b: dict[str, Any], focus: str
         _spans(p, x + 60, y + 57, r["under"], room, 16, MUTED)
         y += 87
     for words, color in ((b["more"], INK), (b["say"], MUTED)):
-        for line in p.wrap(words, w, 16)[:2] if words else []:
+        for line in p.wrap(words, w, 16)[:3] if words else []:
             p.text(x, y + 11, line, 16, color)
             y += 22
     return y + 5

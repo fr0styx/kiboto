@@ -230,6 +230,8 @@ def more(s: State, n: int) -> str:
 
 def other_way(s: State) -> str:
     """What this installer refuses and Debian's does: a disk of an earlier Kiboto, of a pool or a locked one."""
+    if ours := [d.serial[-4:] for d in s.disks or [] if d.ours]:
+        return t(s, "disk_ours", ends=", ".join(ours[:3]))
     return t(s, "disk_other_way") if any(d.why in ("pool", "locked", "unknown") for d in s.disks or []) else ""
 
 

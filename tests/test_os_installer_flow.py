@@ -433,7 +433,7 @@ def test_an_error_of_the_installer_is_shown(bench):
 
 
 def test_every_word_is_there_in_every_language():
-    fill = {"address": "a", "code": "c", "name": "n", "n": 1, "serial": "s", "has": "h", "why": "w"}
+    fill = {"address": "a", "code": "c", "name": "n", "n": 1, "serial": "s", "has": "h", "why": "w", "ends": "e"}
     for key, all_of in words._W.items():
         assert len(all_of) == len(words.LANGUAGES), key
         assert all(all_of), key
@@ -1092,3 +1092,17 @@ def test_as_text_the_pages_read_as_sentences_and_name_nothing_to_scan():
     page = " ".join(" ".join(as_text.text(pages.page(s), 80, 24)).split())
     assert "The chosen disk: " in page
     assert ". Another disk is in its place now." in page
+
+
+@pytest.mark.parametrize("lang", ["en", "de", "es", "fr", "zh"])
+def test_a_disk_cut_off_while_installing_is_explained_and_not_offered(lang):
+    cut = dataclasses.replace(ssd(), why="pool", ours=True)
+    s = pages.State(a=Answers(language=lang), disks=[cut], where="disk")
+    page = pages.page(s)
+    said = page["blocks"][0]
+    assert not said["rows"][0]["id"]
+    assert "AAAA" in said["say"]
+    assert "Install Kiboto" in said["say"]
+    if lang == "en":
+        assert "an installation that was cut off" in said["say"]
+        assert "erases the whole disk" in said["say"]

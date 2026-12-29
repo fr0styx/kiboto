@@ -143,6 +143,25 @@ def test_a_pool_beside_a_file_system_still_refuses(machine):
     assert machine.look()["sda"].why == "pool"
 
 
+def test_a_refused_disk_that_may_be_an_installation_that_was_cut_off_is_marked(machine):
+    """Never offered, only explained: power that went while installing leaves such a disk."""
+    esp = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
+    for name, mark in (
+        ("sda", ("btrfs", "")),
+        ("sdb", ("crypto_LUKS", "")),
+        ("sdc", ("btrfs", "tank")),
+        ("sdd", ("zfs_member", "")),
+    ):
+        dev = machine.disk(name, serial=name)
+        machine.part(dev, 1, kind=esp, marks=[("vfat", "")])
+        machine.part(dev, 2, marks=[mark])
+    whole = machine.disk("sde", serial="sde")
+    machine.marks[whole] = [("btrfs", "")]
+    seen = machine.look()
+    assert {n: d.ours for n, d in seen.items()} == {"sda": True, "sdb": True, "sdc": False, "sdd": False, "sde": False}
+    assert [d.why for d in seen.values()] == ["pool", "locked", "pool", "pool", "pool"]
+
+
 def test_an_encrypted_disk_and_an_unknown_one_are_refused(machine):
     a, b = machine.disk("sda", serial="A"), machine.disk("sdb", serial="B")
     machine.marks[a] = [("crypto_LUKS", "")]

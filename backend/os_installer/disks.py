@@ -76,6 +76,7 @@ class Disk:
     label: str = ""  # the name of what is on it
     why: str = ""  # why it can't be used: words.why_<...>; "" when it can
     sum: str = field(default="", repr=False)  # everything looked at, to see whether it changed
+    ours: bool = False  # refused, but it may be Kiboto's own: installed earlier, or an installation cut off
 
     @property
     def best(self) -> bool:
@@ -248,6 +249,10 @@ def _on(disk: Disk, run: Run) -> list[Any]:
         blank = _blank(disk.dev, disk.size)
         seen.append(blank)
         disk.why = "" if blank else "silent" if blank is None else "unknown"
+    # what Kiboto's installation leaves: one of several parts holds a btrfs without a name, or is encrypted
+    disk.ours = len(seen) > 3 and (
+        (disk.why == "pool" and not disk.label and {m["type"] for m in pools} == {"btrfs"}) or disk.why == "locked"
+    )
     return seen
 
 
