@@ -47,6 +47,10 @@ from backend.services.calendar_store import Who
 DB_PATH = os.path.join(DATA_DIR, "papers.db")
 INBOX_DIR = os.path.join(DATA_DIR, "papers_inbox")
 FILED_FALLBACK_DIR = os.path.join(DATA_DIR, "papers_filed")
+_DEFAULT_THUMBS_DIR = os.path.join(DATA_DIR, "papers_thumbs")
+THUMBS_DIR = _DEFAULT_THUMBS_DIR
+MAX_THUMBS_CACHE_BYTES = 200 * 1024 * 1024
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 DEFAULT_AUTO_FILE_THRESHOLD = 0.85
 MAX_PAPERS_PER_USER = 25_000
@@ -578,6 +582,7 @@ def get_settings(who: Who) -> dict[str, Any]:
             "SELECT auto_file_enabled, auto_file_threshold, default_scope, share_root FROM papers_settings WHERE user_id = ?",
             (who.uid,),
         ).fetchone()
+    ocr_st = proc.ocr_engine_status()
     if row is None:
         return {
             "auto_file_enabled": False,
@@ -587,6 +592,7 @@ def get_settings(who: Who) -> dict[str, Any]:
             "categories": list(proc.CATEGORIES),
             "pdf_tools_available": proc.pdf_tools_available(),
             "can_write_household": can_write_scope(who, "household"),
+            **ocr_st,
         }
     return {
         "auto_file_enabled": bool(row["auto_file_enabled"]),
@@ -596,6 +602,7 @@ def get_settings(who: Who) -> dict[str, Any]:
         "categories": list(proc.CATEGORIES),
         "pdf_tools_available": proc.pdf_tools_available(),
         "can_write_household": can_write_scope(who, "household"),
+        **ocr_st,
     }
 
 
@@ -1976,6 +1983,7 @@ def upload_paper(
     rule_auto_file = False
     try:
         ocr_text, page_count = proc.extract_text_and_pages(inbox_path, ext)
+        _pregenerate_page1_thumb(inbox_path, ext, sha256)
         meta = proc.extract_metadata(ocr_text, safe_name, ext)
         now = time.time()
         title = (title_override or "").strip()[:160] or str(meta["title"])
@@ -2603,6 +2611,7 @@ def rotate_paper(who: Who, paper_id: str, angle: int, *, principal: Any = None) 
         raise PapersError(400, str(exc)) from exc
 
     new_sha = _sha256_file(path)
+    _pregenerate_page1_thumb(path, ".pdf", new_sha)
     with _WRITE_LOCK, _db(write=True) as conn:
         conn.execute(
             "UPDATE papers SET page_count = ?, size_bytes = ?, sha256 = ?, updated_at = ? WHERE id = ?",
@@ -2826,3 +2835,364 @@ def _insert_derived_pdf(
             except OSError:
                 ignored("papers_store.insert_derived_pdf.cleanup")
     return get_paper(who, paper_id)
+
+
+# --- System-Disk Page Preview Cache & Local OCR ---------------------------------------------------
+
+
+def _thumbs_dir() -> str:
+    """Returns the system-disk page preview cache directory, isolating automatically when DB_PATH is overridden in tests."""
+    if THUMBS_DIR != _DEFAULT_THUMBS_DIR:
+        return THUMBS_DIR
+    db_dir = os.path.dirname(os.path.abspath(DB_PATH))
+    if db_dir != os.path.abspath(DATA_DIR):
+        return os.path.join(db_dir, "papers_thumbs")
+    return THUMBS_DIR
+
+
+def _thumb_cache_path(sha256: str, page_no: int, width: int) -> str | None:
+    clean_sha = str(sha256 or "").strip().lower()
+    if not _SHA256_RE.match(clean_sha):
+        return None
+    tdir = _thumbs_dir()
+    os.makedirs(tdir, exist_ok=True)
+    candidate = os.path.join(tdir, f"{clean_sha}_p{int(page_no)}_{int(width)}.webp")
+    return resolve_within(candidate, [tdir])
+
+
+def _prune_thumbs_cache(tdir: str, keep_path: str = "", max_bytes: int = MAX_THUMBS_CACHE_BYTES) -> None:
+    """Evicts oldest cached WebP previews by mtime whenever cache size exceeds max_bytes."""
+    try:
+        entries: list[tuple[float, int, str]] = []
+        total = 0
+        with os.scandir(tdir) as it:
+            for entry in it:
+                if not entry.name.endswith(".webp") or entry.is_symlink():
+                    continue
+                try:
+                    st = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                entries.append((st.st_mtime, st.st_size, entry.path))
+                total += st.st_size
+        if total <= max_bytes:
+            return
+        keep_abs = os.path.abspath(keep_path) if keep_path else ""
+        entries.sort(key=lambda item: item[0])
+        for _mtime, size, path in entries:
+            if total <= max_bytes:
+                break
+            if keep_abs and os.path.abspath(path) == keep_abs:
+                continue
+            try:
+                os.unlink(path)
+                total -= size
+            except OSError:
+                ignored("papers_store.prune_thumbs_cache.unlink")
+    except OSError:
+        ignored("papers_store.prune_thumbs_cache.scan")
+
+
+def _write_thumb_cache(cache_path: str, data: bytes, *, max_bytes: int = MAX_THUMBS_CACHE_BYTES) -> None:
+    tdir = os.path.dirname(os.path.abspath(cache_path))
+    os.makedirs(tdir, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".thumb-", suffix=".tmp", dir=tdir)
+    replaced = False
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, cache_path)
+        replaced = True
+    finally:
+        if not replaced:
+            try:
+                if os.path.lexists(tmp_path):
+                    os.unlink(tmp_path)
+            except OSError:
+                ignored("papers_store.write_thumb_cache.cleanup")
+    _prune_thumbs_cache(tdir, keep_path=cache_path, max_bytes=max_bytes)
+
+
+def _pregenerate_page1_thumb(file_path: str, ext: str, sha256: str) -> None:
+    """Non-fatally pre-generates the page-1 400px WebP thumbnail while the file is on the system disk."""
+    ext_l = (ext or "").lower()
+    if ext_l == ".txt":
+        return
+    try:
+        cache_path = _thumb_cache_path(sha256, 1, proc.PREVIEW_WIDTH_THUMB)
+        if not cache_path or os.path.isfile(cache_path):
+            return
+        data = proc.render_page_webp(file_path, ext_l, page_no=1, width=proc.PREVIEW_WIDTH_THUMB)
+        _write_thumb_cache(cache_path, data)
+    except (OSError, ValueError, RuntimeError, LookupError):
+        ignored("papers_store.pregenerate_page1_thumb")
+
+
+def get_page_preview_meta(who: Who, paper_id: str, page_no: int, width: int) -> dict[str, Any]:
+    """Resolves paper preview metadata strictly from SQLite (zero pool/HDD wakes)."""
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    if page_no < 1:
+        raise PapersError(400, "Page number must be at least 1.")
+    with _db(write=False) as conn:
+        row = conn.execute(
+            "SELECT owner_id, scope, stored_path, original_filename, mime_type, page_count, sha256 FROM papers WHERE id = ?",
+            (paper_id,),
+        ).fetchone()
+    if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
+        raise PapersError(404, "Paper not found.")
+    orig_name = str(row["original_filename"] or "")
+    ext = os.path.splitext(orig_name)[1].lower()
+    mime_l = str(row["mime_type"] or "").lower()
+    if ext == ".txt" or mime_l.startswith("text/"):
+        raise PapersError(400, "Page preview is not available for plain text files.")
+    if not ext:
+        ext = ".pdf" if mime_l == "application/pdf" else ".png"
+    is_pdf = ext == ".pdf" or mime_l == "application/pdf"
+    page_count = int(row["page_count"] or 0)
+    if not is_pdf and page_no > 1:
+        raise PapersError(404, "Page not found.")
+    if is_pdf and page_count > 0 and page_no > page_count:
+        raise PapersError(404, "Page not found.")
+
+    norm_w = proc.normalize_preview_width(width)
+    sha256 = str(row["sha256"] or "").strip().lower()
+    etag = f'"{sha256}-p{page_no}-{norm_w}"' if _SHA256_RE.match(sha256) else ""
+    cache_path = _thumb_cache_path(sha256, page_no, norm_w) if etag else None
+    return {
+        "stored_path": str(row["stored_path"] or ""),
+        "ext": ext,
+        "sha256": sha256,
+        "page_no": int(page_no),
+        "width": norm_w,
+        "etag": etag,
+        "cache_path": cache_path,
+    }
+
+
+def render_or_get_page_preview(
+    meta: dict[str, Any],
+    *,
+    no_wake: bool = False,
+    principal: Any = None,
+) -> tuple[str | None, bytes | None]:
+    """Serves a cached system-disk WebP preview without waking pool drives, rendering on cache miss."""
+    cache_path = meta.get("cache_path")
+    if isinstance(cache_path, str) and cache_path and os.path.isfile(cache_path) and not os.path.islink(cache_path):
+        try:
+            st = os.stat(cache_path)
+            if time.time() - st.st_mtime > 60:
+                os.utime(cache_path, None)
+        except OSError:
+            ignored("papers_store.render_or_get_page_preview.utime")
+        return cache_path, None
+
+    stored_path = str(meta.get("stored_path") or "")
+    if no_wake and stored_path and not _is_internal_papers_dir(stored_path):
+        from backend.services.standby_paths import asleep_by_words, raise_drive_asleep
+
+        if asleep_by_words(stored_path):
+            raise_drive_asleep(stored_path)
+
+    path = _verified_stored_path(stored_path, principal=principal, write=False)
+    try:
+        webp = proc.render_page_webp(
+            path,
+            str(meta.get("ext") or ".pdf"),
+            page_no=int(meta["page_no"]),
+            width=int(meta["width"]),
+        )
+    except proc.PageOutOfRange as exc:
+        raise PapersError(404, str(exc)) from exc
+    except proc.PdfToolsUnavailable as exc:
+        raise PapersError(501, str(exc)) from exc
+    except ValueError as exc:
+        raise PapersError(400, str(exc)) from exc
+
+    if isinstance(cache_path, str) and cache_path:
+        try:
+            _write_thumb_cache(cache_path, webp)
+            return cache_path, None
+        except OSError:
+            ignored("papers_store.render_or_get_page_preview.cache_write")
+    return None, webp
+
+
+def _build_ocr_record(
+    conn: sqlite3.Connection,
+    who: Who,
+    paper_id: str,
+    row: sqlite3.Row,
+    orig_name: str,
+    ext: str,
+    final_ocr: str,
+    *,
+    reextract_meta: bool,
+) -> dict[str, Any]:
+    """Builds the updated paper record after OCR, preserving non-empty user-edited fields."""
+    existing_sender = str(row["sender"] or "")
+    existing_category = str(row["category"] or "General")
+    existing_tags = _parse_tags(row["tags"])
+    existing_scope = str(row["scope"])
+    existing_conf = float(row["confidence"] or 0.0)
+    record: dict[str, Any] = {
+        "id": paper_id,
+        "owner_id": str(row["owner_id"]),
+        "scope": existing_scope,
+        "title": str(row["title"] or ""),
+        "original_filename": orig_name,
+        "sender": existing_sender,
+        "doc_date": str(row["doc_date"] or ""),
+        "amount": float(row["amount"]) if row["amount"] is not None else None,
+        "currency": str(row["currency"] or ""),
+        "category": existing_category,
+        "expiry_date": str(row["expiry_date"] or ""),
+        "tags": list(existing_tags),
+        "notes": str(row["notes"] or ""),
+        "ocr_text": final_ocr,
+        "confidence": existing_conf,
+        "asn": int(row["asn"]) if row["asn"] is not None else None,
+        "custom_fields": _parse_custom_fields(row["custom_fields"]),
+    }
+    if not reextract_meta:
+        return record
+
+    meta = proc.extract_metadata(final_ocr, orig_name, ext)
+    if not record["title"]:
+        record["title"] = str(meta["title"])
+    if not record["sender"]:
+        record["sender"] = str(meta["sender"] or "")
+    if not record["doc_date"]:
+        record["doc_date"] = str(meta["doc_date"] or "")
+    if record["amount"] is None and meta["amount"] is not None:
+        record["amount"] = meta["amount"]
+    if not record["currency"]:
+        record["currency"] = str(meta["currency"] or "")
+    if record["category"] == "General" and meta["category"] != "General":
+        record["category"] = str(meta["category"])
+    if not record["expiry_date"]:
+        record["expiry_date"] = str(meta["expiry_date"] or "")
+    merged_tags = list(existing_tags)
+    for tag in _parse_tags(meta["tags"]):
+        if tag not in merged_tags and len(merged_tags) < 20:
+            merged_tags.append(tag)
+    record["tags"] = merged_tags
+    record["confidence"] = max(existing_conf, float(meta["confidence"]))
+
+    rules = _load_enabled_rules(conn, who.uid)
+    if rules:
+        _apply_rules_to_record(rules, record, who)
+        if existing_sender:
+            record["sender"] = existing_sender
+        if existing_category != "General":
+            record["category"] = existing_category
+    if record["scope"] != existing_scope and record["asn"] is not None:
+        try:
+            _check_asn_unique(
+                conn,
+                owner_id=record["owner_id"],
+                scope=record["scope"],
+                asn=record["asn"],
+                exclude_id=paper_id,
+            )
+        except PapersError:
+            record["scope"] = existing_scope
+    return record
+
+
+def ocr_paper(
+    who: Who,
+    paper_id: str,
+    *,
+    force: bool = False,
+    max_pages: int = proc.DEFAULT_OCR_PAGES,
+    reextract_meta: bool = True,
+    no_wake: bool = False,
+    principal: Any = None,
+) -> dict[str, Any]:
+    """Runs local Vision OCR on a PDF or image paper, updates FTS5, and optionally fills missing metadata."""
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+
+    with _db(write=False) as conn:
+        pre_row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+    if pre_row is None or not can_read_paper(who, str(pre_row["owner_id"]), str(pre_row["scope"])):
+        raise PapersError(404, "Paper not found.")
+    if not can_write_paper(who, str(pre_row["owner_id"]), str(pre_row["scope"])):
+        raise PapersError(403, "You have read-only access to this paper.")
+
+    orig_name = str(pre_row["original_filename"] or "")
+    ext = os.path.splitext(orig_name)[1].lower()
+    mime_l = str(pre_row["mime_type"] or "").lower()
+    if ext == ".txt" or mime_l.startswith("text/"):
+        raise PapersError(400, "Local OCR is only supported for PDF and image documents.")
+    if not ext:
+        ext = ".pdf" if mime_l == "application/pdf" else ".png"
+
+    ocr_st = proc.ocr_engine_status()
+    if not ocr_st.get("ocr_available"):
+        msg = "No local vision model is configured for OCR. Configure one in Settings > AI."
+        raise PapersError(503, msg, error="ocr_unavailable", extra={"message": msg})
+
+    stored_path = str(pre_row["stored_path"] or "")
+    if no_wake and stored_path and not _is_internal_papers_dir(stored_path):
+        from backend.services.standby_paths import asleep_by_words, raise_drive_asleep
+
+        if asleep_by_words(stored_path):
+            raise_drive_asleep(stored_path)
+
+    path = _verified_stored_path(stored_path, principal=principal, write=False)
+    try:
+        ocr_text, ocr_pages, ocr_engine = proc.ocr_document(path, ext, max_pages=max_pages, force=force)
+    except proc.OcrUnavailable as exc:
+        msg = str(exc)
+        raise PapersError(503, msg, error="ocr_unavailable", extra={"message": msg}) from exc
+    except proc.PdfToolsUnavailable as exc:
+        raise PapersError(501, str(exc)) from exc
+    except ValueError as exc:
+        raise PapersError(400, str(exc)) from exc
+
+    with _WRITE_LOCK, _db(write=True) as conn:
+        row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
+            raise PapersError(404, "Paper not found.")
+        if not can_write_paper(who, str(row["owner_id"]), str(row["scope"])):
+            raise PapersError(403, "You have read-only access to this paper.")
+
+        final_ocr = ocr_text if ocr_text.strip() else str(row["ocr_text"] or "")
+        record = _build_ocr_record(conn, who, paper_id, row, orig_name, ext, final_ocr, reextract_meta=reextract_meta)
+        suggested = proc.suggest_filing_path(record["category"], record["doc_date"], orig_name, ext)
+        conn.execute(
+            """UPDATE papers SET
+                   title = ?, scope = ?, sender = ?, doc_date = ?, amount = ?, currency = ?, category = ?,
+                   expiry_date = ?, tags = ?, ocr_text = ?, confidence = ?, suggested_path = ?, updated_at = ?
+               WHERE id = ?""",
+            (
+                record["title"],
+                record["scope"],
+                record["sender"],
+                record["doc_date"],
+                record["amount"],
+                record["currency"],
+                record["category"],
+                record["expiry_date"],
+                json.dumps(record["tags"]),
+                final_ocr,
+                record["confidence"],
+                suggested,
+                time.time(),
+                paper_id,
+            ),
+        )
+        _sync_fts(conn, record)
+        updated = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        dups = _find_duplicates(conn, who, str(updated["sha256"] or ""), exclude_id=paper_id) if updated else []
+    if updated is None:
+        raise PapersError(404, "Paper not found.")
+    return {
+        "paper": _row_to_dict(updated, who, include_ocr=True, duplicates=dups),
+        "ocr_pages": ocr_pages,
+        "ocr_engine": ocr_engine,
+    }

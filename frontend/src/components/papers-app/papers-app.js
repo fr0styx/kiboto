@@ -123,6 +123,10 @@ const SVG_PATHS = {
   arrowUp: '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>',
   arrowDown: '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>',
+  next: '<polyline points="9 18 15 12 9 6"/>',
+  external:
+    '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+  sparkles: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>',
 };
 
 function iconSvg(name) {
@@ -185,6 +189,9 @@ let _settings = {
   default_scope: 'personal',
   pdf_tools_available: true,
   can_write_household: true,
+  ocr_available: false,
+  ocr_engine: null,
+  ocr_model: null,
 };
 let _selectedId = '';
 /** @type {any} */
@@ -195,6 +202,17 @@ let _cfDraftPaperId = '';
 let _editingOcr = false;
 /** @type {string | null} */
 let _ocrDraft = null;
+let _ocrRunning = false;
+let _previewOpen = false;
+let _previewPage = 1;
+/** @type {'fit' | '100' | '150'} */
+let _previewZoom = 'fit';
+/** @type {0 | 90 | 180 | 270} */
+let _previewRot = 0;
+let _previewDrawerOpen = false;
+let _previewOcrSearch = '';
+/** @type {(() => void) | null} */
+let _stopLightboxKeys = null;
 /** @type {Set<string>} */
 let _mergeIds = new Set();
 let _total = 0;
@@ -1075,6 +1093,305 @@ async function handleReprocess() {
     _busy = false;
     if (isOpen()) renderDetail();
   }
+}
+
+function resetPreviewState() {
+  _previewOpen = false;
+  _previewPage = 1;
+  _previewZoom = 'fit';
+  _previewRot = 0;
+  _previewDrawerOpen = false;
+  _previewOcrSearch = '';
+}
+
+function paperSupportsPreview(p) {
+  if (!p) return false;
+  const mime = String(p.mime_type || '').toLowerCase();
+  if (mime.startsWith('text/')) return false;
+  return Boolean(p.is_pdf || mime.startsWith('image/'));
+}
+
+async function handleRunOcr() {
+  const paper = activePaper();
+  if (!paper || !paper.can_edit || _busy || _ocrRunning || !_settings.ocr_available) return;
+  if (!paperSupportsPreview(paper)) return;
+  const existingText = (typeof paper.ocr_text === 'string' ? paper.ocr_text : paper.ocr_preview || '').trim();
+  _busy = true;
+  _ocrRunning = true;
+  _errorMsg = '';
+  renderDetail();
+  renderLightbox();
+  try {
+    const res = await api.post(`/api/papers/${encodeURIComponent(paper.id)}/ocr`, {
+      force: Boolean(existingText),
+      max_pages: 12,
+      reextract_meta: true,
+      no_wake: false,
+    });
+    if (!isOpen()) return;
+    _selectedDetail = res?.paper || _selectedDetail;
+    _cfDraftPaperId = '';
+    syncCfDraftFromPaper(_selectedDetail);
+    showToast(t('ppr.ocr_done', 'Local OCR complete'), 'success');
+    await loadList();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.ocr_failed', 'Local OCR failed.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
+  } finally {
+    _busy = false;
+    _ocrRunning = false;
+    if (isOpen()) {
+      renderDetail();
+      renderLightbox();
+    }
+  }
+}
+
+async function handleCopyOcr() {
+  const paper = activePaper();
+  if (!paper) return;
+  const text = typeof paper.ocr_text === 'string' ? paper.ocr_text : paper.ocr_preview || '';
+  if (!text.trim()) return;
+  try {
+    await navigator.clipboard?.writeText?.(text);
+    showToast(t('ppr.ocr_copied', 'Text copied'), 'success');
+  } catch {
+    showToast(t('ppr.save_failed', 'Could not save changes.'), 'error');
+  }
+}
+
+function renderHighlightedOcr(text, query) {
+  const clean = String(text || '');
+  const q = String(query || '').trim();
+  if (!q) return { nodes: html`${clean}`, count: 0 };
+  const lower = clean.toLowerCase();
+  const qLower = q.toLowerCase();
+  /** @type {any[]} */
+  const parts = [];
+  let pos = 0;
+  let count = 0;
+  let idx = lower.indexOf(qLower, pos);
+  while (idx !== -1) {
+    if (idx > pos) parts.push(html`${clean.slice(pos, idx)}`);
+    parts.push(html`<mark class="ppr-ocr-mark">${clean.slice(idx, idx + q.length)}</mark>`);
+    count += 1;
+    pos = idx + q.length;
+    idx = lower.indexOf(qLower, pos);
+  }
+  if (pos < clean.length) parts.push(html`${clean.slice(pos)}`);
+  return { nodes: parts, count };
+}
+
+function renderLightbox() {
+  const win = document.getElementById(WIN_ID);
+  const host = win?.querySelector('#ppr-lightbox-host');
+  if (!host) return;
+  const p = activePaper();
+  if (!_previewOpen || !p || !paperSupportsPreview(p)) {
+    host.innerHTML = '';
+    return;
+  }
+  const totalPages = Math.max(1, Number(p.page_count || 1));
+  if (_previewPage > totalPages) _previewPage = totalPages;
+  if (_previewPage < 1) _previewPage = 1;
+  const pageUrl = signedUrl(`/api/papers/${encodeURIComponent(p.id)}/page/${_previewPage}?w=1200`, SHORT_URL_SECS);
+  const previewPath = `/api/papers/${encodeURIComponent(p.id)}/download?inline=1`;
+  const ocrText = typeof p.ocr_text === 'string' ? p.ocr_text : p.ocr_preview || '';
+  const hasOcr = Boolean(ocrText.trim());
+  const canEdit = Boolean(p.can_edit);
+  const ocrUnavailable = !_settings.ocr_available;
+  const ocrDisabled = !canEdit || _busy || _ocrRunning || ocrUnavailable;
+  const ocrBtnLabel = _ocrRunning
+    ? t('ppr.ocr_running', 'Running OCR…')
+    : hasOcr
+      ? t('ppr.ocr_rerun_btn', 'Re-run OCR')
+      : t('ppr.ocr_run_btn', 'Run local OCR');
+  const ocrBtnTitle = ocrUnavailable
+    ? t('ppr.ocr_unavailable_hint', 'Configure a local vision model in Settings › AI to enable OCR')
+    : t('ppr.ocr_run_title', 'Extract text locally using your configured vision model');
+  const hl = renderHighlightedOcr(ocrText, _previewOcrSearch);
+
+  host.innerHTML = html`<div
+    class="ppr-lightbox"
+    id="ppr-lightbox"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ppr-lb-title"
+  >
+    <div class="ppr-lb-bar">
+      <h2 class="ppr-lb-title" id="ppr-lb-title">${p.title}</h2>
+      <div class="ppr-lb-controls">
+        <div class="ppr-lb-group" role="group" aria-label="${t('ppr.preview_open_btn', 'Open document preview')}">
+          <button
+            type="button"
+            class="ppr-lb-btn"
+            data-ppr-act="lb-prev"
+            aria-label="${t('ppr.preview_prev', 'Previous page')}"
+            title="${t('ppr.preview_prev', 'Previous page')}"
+            ${_previewPage <= 1 ? raw('disabled') : raw('')}
+          >
+            ${iconSvg('back')}
+          </button>
+          <span class="ppr-lb-page-label">
+            ${t('ppr.preview_page_of', 'Page {page} of {total}', {
+              page: formatNumber(_previewPage),
+              total: formatNumber(totalPages),
+            })}
+          </span>
+          <button
+            type="button"
+            class="ppr-lb-btn"
+            data-ppr-act="lb-next"
+            aria-label="${t('ppr.preview_next', 'Next page')}"
+            title="${t('ppr.preview_next', 'Next page')}"
+            ${_previewPage >= totalPages ? raw('disabled') : raw('')}
+          >
+            ${iconSvg('next')}
+          </button>
+        </div>
+
+        <div class="ppr-lb-group" role="group" aria-label="${t('ppr.preview_zoom_fit', 'Fit')}">
+          <button
+            type="button"
+            class="ppr-lb-btn"
+            data-ppr-lb-zoom="fit"
+            aria-pressed="${_previewZoom === 'fit' ? 'true' : 'false'}"
+          >
+            ${t('ppr.preview_zoom_fit', 'Fit')}
+          </button>
+          <button
+            type="button"
+            class="ppr-lb-btn"
+            data-ppr-lb-zoom="100"
+            aria-pressed="${_previewZoom === '100' ? 'true' : 'false'}"
+          >
+            ${t('ppr.preview_zoom_actual', '100%')}
+          </button>
+          <button
+            type="button"
+            class="ppr-lb-btn"
+            data-ppr-lb-zoom="150"
+            aria-pressed="${_previewZoom === '150' ? 'true' : 'false'}"
+          >
+            ${t('ppr.preview_zoom_large', '150%')}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="ppr-lb-btn"
+          data-ppr-act="lb-rotate"
+          aria-label="${t('ppr.preview_rotate_view', 'Rotate 90°')}"
+          title="${t('ppr.preview_rotate_view', 'Rotate 90°')}"
+        >
+          ${iconSvg('rotate')}
+          <span>${t('ppr.preview_rotate_view', 'Rotate 90°')}</span>
+        </button>
+
+        <a
+          class="ppr-lb-btn"
+          href="#"
+          data-ppr-signed-path="${previewPath}"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="${t('ppr.preview_new_tab', 'Open in new tab')}"
+        >
+          ${iconSvg('external')}
+          <span>${t('ppr.preview_new_tab', 'Open in new tab')}</span>
+        </a>
+
+        <button
+          type="button"
+          class="ppr-lb-btn"
+          data-ppr-act="lb-toggle-ocr"
+          aria-expanded="${_previewDrawerOpen ? 'true' : 'false'}"
+        >
+          ${iconSvg('file')}
+          <span>${t('ppr.preview_ocr_drawer', 'OCR text')}</span>
+        </button>
+
+        <button
+          type="button"
+          class="ppr-lb-btn"
+          data-ppr-act="lb-close"
+          aria-label="${t('ppr.preview_close', 'Close preview')}"
+          title="${t('ppr.preview_close', 'Close preview')}"
+        >
+          ${iconSvg('x')}
+        </button>
+      </div>
+    </div>
+
+    <div class="ppr-lb-body">
+      <div class="ppr-lb-stage">
+        <img
+          class="ppr-lb-img"
+          src="${pageUrl}"
+          data-zoom="${_previewZoom}"
+          data-rot="${_previewRot}"
+          alt="${t('ppr.preview_page_alt', 'Page {page} preview of {title}', { page: _previewPage, title: p.title })}"
+          decoding="async"
+        />
+      </div>
+      ${
+        _previewDrawerOpen
+          ? html`<aside class="ppr-lb-drawer" aria-label="${t('ppr.preview_ocr_drawer', 'OCR text')}">
+              <div class="ppr-lb-drawer-head">
+                <h3 class="ppr-lb-drawer-title">${t('ppr.preview_ocr_drawer', 'OCR text')}</h3>
+                <span class="ppr-lb-ocr-matches" id="ppr-lb-ocr-matches">
+                  ${
+                    _previewOcrSearch.trim()
+                      ? t('ppr.preview_matches', '{count, plural, one {# match} other {# matches}}', {
+                          count: hl.count,
+                        })
+                      : ''
+                  }
+                </span>
+              </div>
+              <input
+                type="search"
+                id="ppr-lb-ocr-search"
+                class="ppr-input"
+                value="${_previewOcrSearch}"
+                placeholder="${t('ppr.preview_search_ph', 'Search extracted text…')}"
+                aria-label="${t('ppr.preview_search_ph', 'Search extracted text…')}"
+              />
+              <div class="ppr-lb-drawer-actions">
+                <button
+                  type="button"
+                  class="ppr-btn is-sm"
+                  data-ppr-act="lb-copy-ocr"
+                  ${!hasOcr ? raw('disabled') : raw('')}
+                >
+                  ${iconSvg('copy')}
+                  <span>${t('ppr.ocr_copy_btn', 'Copy text')}</span>
+                </button>
+                <button
+                  type="button"
+                  class="ppr-btn is-sm"
+                  data-ppr-act="run-ocr"
+                  title="${ocrBtnTitle}"
+                  ${ocrDisabled ? raw('disabled') : raw('')}
+                >
+                  ${_ocrRunning ? html`<span class="ppr-spinner" aria-hidden="true"></span>` : iconSvg('sparkles')}
+                  <span>${ocrBtnLabel}</span>
+                </button>
+              </div>
+              ${
+                ocrUnavailable
+                  ? html`<p class="ppr-ocr-hint">${t('ppr.ocr_unavailable_hint', 'Configure a local vision model in Settings › AI to enable OCR')}</p>`
+                  : ''
+              }
+              <pre class="ppr-lb-ocr-pre" id="ppr-lb-ocr-pre">${
+                hasOcr ? hl.nodes : t('ppr.ocr_empty', 'No extracted text stored for this document.')
+              }</pre>
+            </aside>`
+          : ''
+      }
+    </div>
+  </div>`;
 }
 
 function handleDeletePaper() {
@@ -2977,6 +3294,34 @@ function renderDetail() {
     </div>
 
     ${
+      isImageOrPdf
+        ? html`<div class="ppr-preview-wrap">
+            <button
+              type="button"
+              class="ppr-preview-card"
+              data-ppr-act="open-preview"
+              aria-label="${t('ppr.preview_open_btn', 'Open document preview')}"
+            >
+              <img
+                class="ppr-preview-img"
+                src="${signedUrl(`/api/papers/${encodeURIComponent(p.id)}/page/1?w=400`, SHORT_URL_SECS)}"
+                alt="${t('ppr.preview_page_alt', 'Page {page} preview of {title}', { page: 1, title: p.title })}"
+                loading="lazy"
+                decoding="async"
+              />
+              ${
+                p.page_count > 0
+                  ? html`<span class="ppr-preview-badge">
+                      ${t('ppr.page_count', '{count, plural, one {# page} other {# pages}}', { count: p.page_count })}
+                    </span>`
+                  : ''
+              }
+            </button>
+          </div>`
+        : ''
+    }
+
+    ${
       dups.length
         ? html`<div class="ppr-dup-box" role="status">
             <p class="ppr-dup-box-title">${t('ppr.dup_inspector_heading', 'Matching copies')}</p>
@@ -3361,7 +3706,36 @@ function renderDetail() {
         >
           ${t('ppr.reprocess_btn', 'Re-extract details')}
         </button>
+        ${
+          isImageOrPdf
+            ? html`<button
+                type="button"
+                class="ppr-btn is-sm"
+                data-ppr-act="run-ocr"
+                title="${
+                  !_settings.ocr_available
+                    ? t('ppr.ocr_unavailable_hint', 'Configure a local vision model in Settings › AI to enable OCR')
+                    : editReason || t('ppr.ocr_run_title', 'Extract text locally using your configured vision model')
+                }"
+                ${editBlocked || _ocrRunning || !_settings.ocr_available ? raw('disabled') : raw('')}
+              >
+                ${_ocrRunning ? html`<span class="ppr-spinner" aria-hidden="true"></span>` : ''}
+                <span>${
+                  _ocrRunning
+                    ? t('ppr.ocr_running', 'Running OCR…')
+                    : ocrText.trim()
+                      ? t('ppr.ocr_rerun_btn', 'Re-run OCR')
+                      : t('ppr.ocr_run_btn', 'Run local OCR')
+                }</span>
+              </button>`
+            : ''
+        }
       </div>
+      ${
+        isImageOrPdf && !_settings.ocr_available
+          ? html`<p class="ppr-ocr-hint">${t('ppr.ocr_unavailable_hint', 'Configure a local vision model in Settings › AI to enable OCR')}</p>`
+          : ''
+      }
       ${
         _editingOcr
           ? html`<textarea
@@ -3389,6 +3763,7 @@ function renderAll() {
   renderBanners();
   renderList();
   renderDetail();
+  renderLightbox();
   syncPhoneHeader();
 }
 
@@ -3549,12 +3924,20 @@ function wireEvents(win) {
       return;
     }
 
+    const zoomVal = target.closest('[data-ppr-lb-zoom]')?.getAttribute('data-ppr-lb-zoom');
+    if (zoomVal === 'fit' || zoomVal === '100' || zoomVal === '150') {
+      _previewZoom = zoomVal;
+      renderLightbox();
+      return;
+    }
+
     const selectId = target.closest('[data-ppr-select]')?.getAttribute('data-ppr-select');
     if (selectId) {
       _selectedId = selectId;
       _cfDraftPaperId = '';
       _editingOcr = false;
       _ocrDraft = null;
+      resetPreviewState();
       _inspectorOpen = true;
       _errorMsg = '';
       syncWindowClasses();
@@ -3701,6 +4084,40 @@ function wireEvents(win) {
       void handleSaveOcr();
     } else if (act === 'reprocess') {
       void handleReprocess();
+    } else if (act === 'run-ocr') {
+      void handleRunOcr();
+    } else if (act === 'open-preview') {
+      const p = activePaper();
+      if (p && paperSupportsPreview(p)) {
+        _previewOpen = true;
+        _previewPage = 1;
+        _previewZoom = 'fit';
+        _previewRot = 0;
+        renderLightbox();
+      }
+    } else if (act === 'lb-close') {
+      _previewOpen = false;
+      renderLightbox();
+    } else if (act === 'lb-prev') {
+      if (_previewPage > 1) {
+        _previewPage -= 1;
+        renderLightbox();
+      }
+    } else if (act === 'lb-next') {
+      const p = activePaper();
+      const totalPages = Math.max(1, Number(p?.page_count || 1));
+      if (_previewPage < totalPages) {
+        _previewPage += 1;
+        renderLightbox();
+      }
+    } else if (act === 'lb-rotate') {
+      _previewRot = /** @type {0 | 90 | 180 | 270} */ ((_previewRot + 90) % 360);
+      renderLightbox();
+    } else if (act === 'lb-toggle-ocr') {
+      _previewDrawerOpen = !_previewDrawerOpen;
+      renderLightbox();
+    } else if (act === 'lb-copy-ocr') {
+      void handleCopyOcr();
     } else if (act === 'delete') {
       handleDeletePaper();
     } else if (act === 'rotate-pdf') {
@@ -3761,6 +4178,25 @@ function wireEvents(win) {
 
   win.addEventListener('input', (ev) => {
     if (_tab === 'mail') _mailMod?.onInput(ev.target, win);
+    const inp = /** @type {HTMLInputElement | null} */ (ev.target);
+    if (inp?.id === 'ppr-lb-ocr-search') {
+      _previewOcrSearch = inp.value;
+      const p = activePaper();
+      const ocrText = typeof p?.ocr_text === 'string' ? p.ocr_text : p?.ocr_preview || '';
+      const pre = win.querySelector('#ppr-lb-ocr-pre');
+      const matchesEl = win.querySelector('#ppr-lb-ocr-matches');
+      if (pre && ocrText.trim()) {
+        const hl = renderHighlightedOcr(ocrText, _previewOcrSearch);
+        pre.innerHTML = html`${hl.nodes}`;
+        if (matchesEl) {
+          matchesEl.textContent = _previewOcrSearch.trim()
+            ? t('ppr.preview_matches', '{count, plural, one {# match} other {# matches}}', { count: hl.count })
+            : '';
+        }
+      } else if (matchesEl) {
+        matchesEl.textContent = '';
+      }
+    }
   });
 
   win.addEventListener('change', (ev) => {
@@ -4012,6 +4448,7 @@ function ensureWindow() {
           aria-label="${t('ppr.detail_label', 'Document details')}"
         ></section>
       </div>
+      <div class="ppr-lightbox-host" id="ppr-lightbox-host"></div>
     </div>`
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
@@ -4032,7 +4469,40 @@ function ensureWindow() {
   const mainEl = /** @type {HTMLElement | null} */ (win.querySelector('.ppr-main'));
   // the papers list is its own compact rows on a phone (board PapersPhone); other tables become cards
   if (mainEl) _stopCardTables = attachMobileCardTables(mainEl, 'table.kb-datatable:not(.ppr-table)');
+  const onLightboxKey = (ev) => {
+    if (!_previewOpen || !isOpen()) return;
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      _previewOpen = false;
+      renderLightbox();
+      return;
+    }
+    const tag = /** @type {HTMLElement | null} */ (document.activeElement)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (ev.key === 'ArrowLeft' && _previewPage > 1) {
+      ev.preventDefault();
+      _previewPage -= 1;
+      renderLightbox();
+    } else if (ev.key === 'ArrowRight') {
+      const p = activePaper();
+      const totalPages = Math.max(1, Number(p?.page_count || 1));
+      if (_previewPage < totalPages) {
+        ev.preventDefault();
+        _previewPage += 1;
+        renderLightbox();
+      }
+    }
+  };
+  document.addEventListener('keydown', onLightboxKey);
+  _stopLightboxKeys = () => document.removeEventListener('keydown', onLightboxKey);
+
   /** @type {any} */ (win).pageBack = () => {
+    if (_previewOpen) {
+      _previewOpen = false;
+      renderLightbox();
+      return true;
+    }
     if (_sidebarOpen) {
       _sidebarOpen = false;
       syncWindowClasses();
@@ -4095,6 +4565,10 @@ export function closePapersApp() {
     _stopCardTables();
     _stopCardTables = null;
   }
+  if (_stopLightboxKeys) {
+    _stopLightboxKeys();
+    _stopLightboxKeys = null;
+  }
   _reqSeq += 1;
   _detailSeq += 1;
   _tab = 'inbox';
@@ -4130,6 +4604,9 @@ export function closePapersApp() {
     default_scope: 'personal',
     pdf_tools_available: true,
     can_write_household: true,
+    ocr_available: false,
+    ocr_engine: null,
+    ocr_model: null,
   };
   _selectedId = '';
   _selectedDetail = null;
@@ -4137,6 +4614,8 @@ export function closePapersApp() {
   _cfDraftPaperId = '';
   _editingOcr = false;
   _ocrDraft = null;
+  _ocrRunning = false;
+  resetPreviewState();
   _mergeIds = new Set();
   _uploading = false;
   _dragOver = false;

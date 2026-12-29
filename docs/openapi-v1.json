@@ -60902,6 +60902,34 @@
     "title": "PaperMetadataUpdate",
     "type": "object"
    },
+   "PaperOcrRequest": {
+    "properties": {
+     "force": {
+      "default": false,
+      "title": "Force",
+      "type": "boolean"
+     },
+     "max_pages": {
+      "default": 12,
+      "maximum": 24.0,
+      "minimum": 1.0,
+      "title": "Max Pages",
+      "type": "integer"
+     },
+     "no_wake": {
+      "default": false,
+      "title": "No Wake",
+      "type": "boolean"
+     },
+     "reextract_meta": {
+      "default": true,
+      "title": "Reextract Meta",
+      "type": "boolean"
+     }
+    },
+    "title": "PaperOcrRequest",
+    "type": "object"
+   },
    "PaperReprocessRequest": {
     "properties": {
      "reread_file": {
@@ -147290,6 +147318,165 @@
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}/ocr": {
+   "post": {
+    "description": "Runs local Vision OCR on a PDF or image paper, updates FTS5, and fills missing metadata.",
+    "operationId": "ocr_paper_api_v1_papers__paper_id__ocr_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PaperOcrRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Ocr Paper Api V1 Papers  Paper Id  Ocr Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Ocr Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}/page/{page_no}": {
+   "get": {
+    "description": "Serves a system-disk cached WebP preview for a single document page (400px or 1200px) without waking drives.",
+    "operationId": "get_paper_page_api_v1_papers__paper_id__page__page_no__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "page_no",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Page No",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "w",
+      "required": false,
+      "schema": {
+       "default": 400,
+       "maximum": 4000,
+       "minimum": 1,
+       "title": "W",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "no_wake",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "No Wake",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "header",
+      "name": "if-none-match",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "If-None-Match"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Paper Page",
+    "tags": [
+     "Papers"
     ]
    }
   },
