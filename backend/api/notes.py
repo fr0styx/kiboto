@@ -340,6 +340,64 @@ async def delete_note_template(
 
 
 _IMPORT_MULTIPART_OVERHEAD = 2 * 1024 * 1024
+_IMAGE_MULTIPART_OVERHEAD = 256 * 1024
+
+
+def _etag_matches(if_none_match: str, etag: str) -> bool:
+    raw = str(if_none_match or "").strip()
+    if not raw:
+        return False
+    if raw == "*":
+        return True
+    target = etag.strip()
+    for token in raw.split(","):
+        cand = token.strip()
+        if cand.startswith("W/"):
+            cand = cand[2:].strip()
+        if cand == target:
+            return True
+    return False
+
+
+async def read_multipart_image(request: Request) -> tuple[bytes, str, str, str]:
+    """Reads and parses a single multipart/form-data image upload (`file` + optional `alt`) via stdlib."""
+    ctype = str(request.headers.get("content-type") or "")
+    if not ctype.lower().startswith("multipart/form-data"):
+        raise HTTPException(status_code=400, detail="Expected multipart/form-data upload.")
+    limit = ns.MAX_IMAGE_UPLOAD_BYTES + _IMAGE_MULTIPART_OVERHEAD
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        if not chunk:
+            continue
+        total += len(chunk)
+        if total > limit:
+            raise ApiError(413, "Image exceeds the 10 MB size limit.", "image_too_large")
+        chunks.append(chunk)
+    raw_body = b"".join(chunks)
+    header_block = f"Content-Type: {ctype}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin-1", errors="ignore")
+    msg = BytesParser(policy=email_policy.default).parsebytes(header_block + raw_body)
+    if not msg.is_multipart():
+        raise HTTPException(status_code=400, detail="Invalid multipart upload.")
+    file_bytes: bytes | None = None
+    filename = "image"
+    part_ct = ""
+    alt = ""
+    for part in msg.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        payload = part.get_payload(decode=True)
+        raw = payload if isinstance(payload, bytes) else b""
+        if name == "file":
+            file_bytes = raw
+            filename = str(part.get_filename() or "image")
+            part_ct = str(part.get_content_type() or "")
+        elif name == "alt":
+            alt = raw.decode("utf-8", errors="ignore").strip()[:200]
+    if file_bytes is None:
+        raise HTTPException(status_code=400, detail="No image file uploaded.")
+    if len(file_bytes) > ns.MAX_IMAGE_UPLOAD_BYTES:
+        raise ApiError(413, "Image exceeds the 10 MB size limit.", "image_too_large")
+    return file_bytes, filename, part_ct, alt
 
 
 def _parse_multipart_import(
@@ -494,6 +552,34 @@ async def create_note(
             raise _map_refused(exc) from exc
 
     return await asyncio.to_thread(_run)
+
+
+@router.get("/images/{asset_id}")
+async def get_note_image(
+    asset_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Response:
+    """Serves a sanitized WebP inline note image (ACL-checked, ETag/304, nosniff, CSP none)."""
+    who = _who_or_403(principal)
+
+    def _run() -> tuple[bytes, dict[str, Any]]:
+        try:
+            return ns.get_note_image(who, asset_id)
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    data, meta = await asyncio.to_thread(_run)
+    etag = f'"{meta["sha256"]}"'
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "private, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+    }
+    if _etag_matches(request.headers.get("if-none-match", ""), etag):
+        return Response(status_code=304, headers=headers)
+    return Response(content=data, media_type=str(meta.get("mime_type") or "image/webp"), headers=headers)
 
 
 @router.get("/{note_id}")
@@ -717,3 +803,58 @@ async def export_note_markdown(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.post("/{note_id}/images", status_code=201, dependencies=[WRITE])
+async def upload_note_image(
+    note_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Uploads, sanitizes (EXIF-stripped WebP), and attaches an inline image to a note."""
+    who = _who_or_403(principal)
+    raw_bytes, filename, part_ct, alt = await read_multipart_image(request)
+
+    def _run() -> dict[str, Any]:
+        try:
+            asset = ns.create_note_image(who, note_id, raw_bytes, filename=filename, content_type=part_ct, alt=alt)
+            return {"asset": asset}
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.get("/{note_id}/images")
+async def list_note_images(
+    note_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Lists inline image assets attached to a readable note."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            return {"assets": ns.list_note_images(who, note_id)}
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.delete("/{note_id}/images/{asset_id}", dependencies=[WRITE])
+async def delete_note_image(
+    note_id: str,
+    asset_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, str]:
+    """Deletes an inline image attached to an editable note."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, str]:
+        try:
+            return ns.delete_note_image(who, note_id, asset_id)
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)

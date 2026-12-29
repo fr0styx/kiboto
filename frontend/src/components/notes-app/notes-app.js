@@ -6,7 +6,8 @@
  * and optional per-notebook `.md` folder mirroring.
  * Loaded lazily on first open (0 B first-load budget).
  */
-import { api } from '../../api.js';
+import * as apiMod from '../../api.js';
+const { api } = apiMod;
 import { invalidateSwrPrefix, readSwr, writeSwr, isSwrSame, sanitizeNotesSwr } from '../../app-swr.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
@@ -33,6 +34,13 @@ const AUTOSAVE_MS = 650;
 const SEARCH_DEBOUNCE_MS = 220;
 const PREVIEW_DEBOUNCE_MS = 100;
 const SAFE_LINK_RE = /^https?:\/\//i;
+const SAFE_NOTE_IMG_RE = /^\/api\/notes\/(?:images\/[a-f0-9]{16,32}|locked\/[a-zA-Z0-9_-]+\/images\/[a-f0-9]{16,32})$/i;
+const LOCKED_NOTE_IMG_RE = /^\/api\/notes\/locked\/[a-zA-Z0-9_-]+\/images\/[a-f0-9]{16,32}$/i;
+const NOTE_IMG_REF_IN_TEXT_RE =
+  /\/api\/notes\/(?:images\/[a-f0-9]{16,32}|locked\/[a-zA-Z0-9_-]+\/images\/[a-f0-9]{16,32})/i;
+const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
+const IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|gif|heic|heif|svg|svgz)$/i;
+const SVG_EXT_RE = /\.svgz?$/i;
 const CHECKLIST_LINE_RE = /^(\s*[-*+]\s+\[)([ xX])(\]\s*)(.*)$/;
 
 const ICON_PATHS = {
@@ -66,6 +74,8 @@ const ICON_PATHS = {
   template: 'M4 4h16v16H4zM4 9h16M9 9v11',
   diff: 'M9 6h6M12 3v6M9 18h6M4 12h16',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  image:
+    'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8.5 10a1.5 1.5 0 1 0 0 .01M21 15l-5-5-6 6-2-2-5 5',
 };
 
 /**
@@ -151,6 +161,110 @@ let _bodyLoadFailedId = '';
 const _noteBodies = new Map();
 /** @type {Map<string, Promise<{ ok: boolean, body?: string, etag?: string, error?: any }>>} */
 const _inflightBodies = new Map();
+/** @type {Map<string, string>} locked image API URL -> revoked-on-lock Object URL */
+const _lockedBlobUrls = new Map();
+/** @type {Map<string, Promise<string>>} */
+const _lockedBlobInflight = new Map();
+let _lockedHydrateSeq = 0;
+/** @type {any[]} */
+let _noteAssets = [];
+let _noteAssetsId = '';
+let _noteAssetsSeq = 0;
+/** @type {{ src: string, alt: string, locked: boolean } | null} */
+let _lightbox = null;
+let _uploadingImages = 0;
+
+function requestPageHeaders() {
+  try {
+    const fn = /** @type {any} */ (apiMod).pageHeaders;
+    return typeof fn === 'function' ? fn() : {};
+  } catch {
+    return {};
+  }
+}
+
+function revokeLockedImageUrls() {
+  _lockedHydrateSeq += 1;
+  _lockedBlobInflight.clear();
+  for (const blobUrl of _lockedBlobUrls.values()) {
+    try {
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      /* ignore */
+    }
+  }
+  _lockedBlobUrls.clear();
+  const win = document.getElementById(WIN_ID);
+  if (win) {
+    for (const img of win.querySelectorAll('img[data-nt-locked-img]')) {
+      img.removeAttribute('src');
+    }
+  }
+  if (_lightbox?.locked) {
+    _lightbox = null;
+    renderLightbox();
+  }
+}
+
+/** @param {string} rawUrl @param {number} seq @param {string} draftId */
+function fetchLockedImageBlobUrl(rawUrl, seq, draftId) {
+  const cached = _lockedBlobUrls.get(rawUrl);
+  if (cached) return Promise.resolve(cached);
+  const inflight = _lockedBlobInflight.get(rawUrl);
+  if (inflight) return inflight;
+  const p = (async () => {
+    try {
+      const res = await fetch(rawUrl, {
+        credentials: 'same-origin',
+        headers: requestPageHeaders(),
+      });
+      if (!res.ok) return '';
+      const blob = await res.blob();
+      if (seq !== _lockedHydrateSeq || !isOpen() || !_draft || _draft.id !== draftId) {
+        return '';
+      }
+      const objUrl = URL.createObjectURL(blob);
+      _lockedBlobUrls.set(rawUrl, objUrl);
+      return objUrl;
+    } catch {
+      return '';
+    } finally {
+      _lockedBlobInflight.delete(rawUrl);
+    }
+  })();
+  _lockedBlobInflight.set(rawUrl, p);
+  return p;
+}
+
+/** @param {Element | null} [root] */
+function hydrateLockedImages(root = null) {
+  const container = root || document.getElementById('nt-detail-pane');
+  if (!container || !_draft) return;
+  const imgs = Array.from(container.querySelectorAll('img[data-nt-locked-img]'));
+  if (!imgs.length) return;
+  const seq = _lockedHydrateSeq;
+  const draftId = _draft.id;
+  for (const el of imgs) {
+    const img = /** @type {HTMLImageElement} */ (el);
+    const rawUrl = img.getAttribute('data-nt-locked-img') || '';
+    if (!LOCKED_NOTE_IMG_RE.test(rawUrl)) continue;
+    const cached = _lockedBlobUrls.get(rawUrl);
+    if (cached) {
+      if (img.src !== cached) img.src = cached;
+      continue;
+    }
+    void fetchLockedImageBlobUrl(rawUrl, seq, draftId).then((objUrl) => {
+      if (!objUrl || seq !== _lockedHydrateSeq || !isOpen() || !_draft || _draft.id !== draftId) return;
+      const win = document.getElementById(WIN_ID);
+      if (!win) return;
+      for (const node of win.querySelectorAll('img[data-nt-locked-img]')) {
+        if (node.getAttribute('data-nt-locked-img') === rawUrl) {
+          /** @type {HTMLImageElement} */ (node).src = objUrl;
+        }
+      }
+    });
+  }
+}
 
 function rememberNoteBody(note) {
   if (!note || note.locked || typeof note.body !== 'string' || !note.id) return;
@@ -254,7 +368,11 @@ function unbindBeforeUnload() {
 
 function wipeLockedOnSessionLock() {
   lk.reset();
+  revokeLockedImageUrls();
   if (_draft?.locked) {
+    _noteAssets = [];
+    _noteAssetsId = '';
+    _noteAssetsSeq += 1;
     clearTimers();
     _draft = null;
     _dirty = false;
@@ -747,9 +865,19 @@ function renderInlineMarkdown(text, opts = {}) {
   });
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt, url) => {
     const rawUrl = String(url || '').replace(/&amp;/g, '&');
+    if (SAFE_NOTE_IMG_RE.test(rawUrl)) {
+      if (LOCKED_NOTE_IMG_RE.test(rawUrl)) {
+        return stash(
+          `<img class="nt-md-img nt-md-img-locked" data-nt-locked-img="${escText(rawUrl)}" data-nt-lightbox="1" alt="${alt}" loading="lazy" decoding="async" />`
+        );
+      }
+      return stash(
+        `<img class="nt-md-img" src="${escText(signedUrl(rawUrl))}" data-nt-lightbox="1" alt="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
+      );
+    }
     if (!SAFE_LINK_RE.test(rawUrl)) return alt;
     return stash(
-      `<img class="nt-md-img" src="${escText(rawUrl)}" alt="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
+      `<img class="nt-md-img" src="${escText(rawUrl)}" alt="${alt}" data-nt-lightbox="1" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
     );
   });
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, url) => {
@@ -1048,7 +1176,16 @@ function currentSectionLabel() {
 }
 
 function syncDraftFromNote(note) {
+  const prevId = _draft?.id || '';
+  const nextId = note?.id || '';
+  const switched = prevId !== nextId || Boolean(_draft?.locked) !== Boolean(note?.locked);
   _wikiAc = null;
+  if (switched) {
+    revokeLockedImageUrls();
+    _noteAssets = [];
+    _noteAssetsId = '';
+    _noteAssetsSeq += 1;
+  }
   if (!note) {
     _draft = null;
     _dirty = false;
@@ -1070,10 +1207,15 @@ function syncDraftFromNote(note) {
     body_loaded: bodyLoaded,
     updated_at: note.updated_at,
     backlink_count: Number(note.backlink_count || 0),
+    asset_count: Number(note.asset_count || 0),
     locked: Boolean(note.locked),
   };
   _dirty = false;
   _justSaved = false;
+  const hasImages = _draft.asset_count > 0 || NOTE_IMG_REF_IN_TEXT_RE.test(_draft.body || '');
+  if (bodyLoaded && hasImages && _noteAssetsId !== _draft.id) {
+    void loadNoteAssets(_draft);
+  }
 }
 
 async function hydrateAndSyncNote(note, { expectedSeq = null } = {}) {
@@ -1664,6 +1806,248 @@ async function handleImportFiles(fileList) {
     _importTargetNbId = '';
     if (isOpen()) renderAll();
   }
+}
+
+/** @param {any} note */
+async function loadNoteAssets(note) {
+  if (!note || !note.id) return;
+  const targetId = String(note.id);
+  const seq = ++_noteAssetsSeq;
+  try {
+    const res = await api.get(lk.imageListUrl(note));
+    if (!isOpen() || seq !== _noteAssetsSeq || !_draft || _draft.id !== targetId) return;
+    _noteAssets = Array.isArray(res?.assets) ? res.assets : [];
+    _noteAssetsId = targetId;
+    renderAssetsStripOnly();
+  } catch {
+    if (seq === _noteAssetsSeq && _draft?.id === targetId) {
+      _noteAssets = [];
+      _noteAssetsId = targetId;
+      renderAssetsStripOnly();
+    }
+  }
+}
+
+/** @param {FileList | File[] | null | undefined} rawFiles @param {DataTransferItemList | null | undefined} [items] */
+function extractImageFiles(rawFiles, items = null) {
+  /** @type {File[]} */
+  const out = [];
+  if (items && items.length) {
+    for (const item of Array.from(items)) {
+      if (item.kind !== 'file') continue;
+      const file = item.getAsFile?.();
+      if (!file) continue;
+      const type = String(file.type || item.type || '').toLowerCase();
+      if (type.startsWith('image/') || IMAGE_EXT_RE.test(file.name || '')) out.push(file);
+    }
+  }
+  if (!out.length && rawFiles && rawFiles.length) {
+    for (const file of Array.from(rawFiles)) {
+      const type = String(file.type || '').toLowerCase();
+      if (type.startsWith('image/') || IMAGE_EXT_RE.test(file.name || '')) out.push(file);
+    }
+  }
+  return out;
+}
+
+/** @param {string} needle @param {string} replacement */
+function replaceDraftPlaceholder(needle, replacement) {
+  if (!_draft) return;
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+  const cur = ta ? ta.value : String(_draft.body || '');
+  const idx = cur.indexOf(needle);
+  const next = idx >= 0 ? `${cur.slice(0, idx)}${replacement}${cur.slice(idx + needle.length)}` : cur;
+  _draft.body = next;
+  if (ta) {
+    ta.value = next;
+    if (idx >= 0) {
+      const pos = idx + replacement.length;
+      ta.selectionStart = ta.selectionEnd = pos;
+    }
+  }
+}
+
+/** @param {FileList | File[]} fileList */
+async function uploadNoteImages(fileList) {
+  if (!_draft || !_draft.can_edit || !_draft.body_loaded) return;
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  for (const file of files) {
+    const lowName = String(file.name || '').toLowerCase();
+    const lowType = String(file.type || '').toLowerCase();
+    if (SVG_EXT_RE.test(lowName) || lowType.includes('svg')) {
+      showToast(t('nt.image_svg_rejected', 'SVG images are not supported.'));
+      continue;
+    }
+    if (Number(file.size || 0) > MAX_IMAGE_UPLOAD_BYTES) {
+      showToast(t('nt.image_too_large', 'Image must be 10 MB or smaller.'));
+      continue;
+    }
+    if (!_draft || !_draft.can_edit) break;
+    const targetNote = { id: _draft.id, notebook_id: _draft.notebook_id, locked: Boolean(_draft.locked) };
+    const tok = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const placeholder = `![${t('nt.image_uploading', 'Uploading image…')}](uploading:${tok})`;
+    const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+    const srcBody = ta ? ta.value : String(_draft.body || '');
+    const start = ta ? (ta.selectionStart ?? srcBody.length) : srcBody.length;
+    const end = ta ? (ta.selectionEnd ?? start) : srcBody.length;
+    const lead = start > 0 && srcBody[start - 1] !== '\n' ? '\n' : '';
+    const trail = end < srcBody.length && srcBody[end] !== '\n' ? '\n' : '';
+    const inserted = `${lead}${placeholder}${trail}`;
+    const withPlaceholder = `${srcBody.slice(0, start)}${inserted}${srcBody.slice(end)}`;
+    _draft.body = withPlaceholder;
+    if (ta) {
+      ta.value = withPlaceholder;
+      ta.selectionStart = ta.selectionEnd = start + inserted.length;
+    }
+    renderPreviewOnly();
+
+    const fd = new FormData();
+    fd.append('file', file, file.name || 'image.png');
+    const stem = String(file.name || '')
+      .replace(/\.[^.]+$/, '')
+      .trim();
+    if (stem) fd.append('alt', stem.slice(0, 120));
+
+    _uploadingImages += 1;
+    try {
+      const res = await api.post(lk.imageUploadUrl(targetNote), fd);
+      if (!isOpen() || !_draft || _draft.id !== targetNote.id) continue;
+      const asset = res?.asset;
+      if (asset && asset.markdown) {
+        replaceDraftPlaceholder(placeholder, asset.markdown);
+        if (!_noteAssets.some((a) => a.id === asset.id)) {
+          _noteAssets = [..._noteAssets, asset];
+        }
+        _noteAssetsId = targetNote.id;
+        _draft.asset_count = _noteAssets.length;
+        _dirty = true;
+        _justSaved = false;
+        renderPreviewOnly();
+        renderAssetsStripOnly();
+        renderFooterOnly();
+        renderStatusText();
+        scheduleAutosave();
+      } else {
+        replaceDraftPlaceholder(inserted, '');
+        renderPreviewOnly();
+      }
+    } catch (err) {
+      if (isOpen() && _draft && _draft.id === targetNote.id) {
+        replaceDraftPlaceholder(inserted, '');
+        renderPreviewOnly();
+      }
+      showToast((err && err.message) || t('nt.image_upload_failed', 'Could not upload image.'));
+    } finally {
+      _uploadingImages = Math.max(0, _uploadingImages - 1);
+    }
+  }
+}
+
+/** @param {string} assetId */
+async function deleteNoteAsset(assetId) {
+  if (!_draft || !_draft.can_edit || !assetId) return;
+  const targetNote = { id: _draft.id, notebook_id: _draft.notebook_id, locked: Boolean(_draft.locked) };
+  const asset = _noteAssets.find((a) => a.id === assetId);
+  try {
+    await api.delete(lk.imageDeleteUrl(targetNote, assetId));
+    if (!isOpen() || !_draft || _draft.id !== targetNote.id) return;
+    _noteAssets = _noteAssets.filter((a) => a.id !== assetId);
+    _draft.asset_count = _noteAssets.length;
+    if (asset?.url) {
+      const escapedUrl = String(asset.url).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const refRe = new RegExp(`!?\\[[^\\]]*\\]\\(${escapedUrl}\\)\\n?`, 'g');
+      const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+      const cur = ta ? ta.value : String(_draft.body || '');
+      const next = cur.replace(refRe, '');
+      if (next !== cur) {
+        _draft.body = next;
+        if (ta) ta.value = next;
+        _dirty = true;
+        _justSaved = false;
+        scheduleAutosave();
+      }
+      const oldBlob = _lockedBlobUrls.get(asset.url);
+      if (oldBlob) {
+        try {
+          URL.revokeObjectURL(oldBlob);
+        } catch {
+          /* ignore */
+        }
+        _lockedBlobUrls.delete(asset.url);
+      }
+    }
+    renderAssetsStripOnly();
+    renderPreviewOnly();
+    renderFooterOnly();
+  } catch (err) {
+    showToast((err && err.message) || t('nt.image_delete_failed', 'Could not remove image.'));
+  }
+}
+
+function renderAssetsStripMarkup() {
+  if (!_draft || !_noteAssets.length) return '';
+  const canEdit = Boolean(_draft.can_edit);
+  return html`${_noteAssets.map((a) => {
+    const rawUrl = String(a.url || '');
+    const isLk = Boolean(a.locked) || LOCKED_NOTE_IMG_RE.test(rawUrl);
+    const alt = String(a.filename || t('nt.image_short', 'Image'));
+    const imgMarkup = isLk
+      ? html`<img class="nt-asset-thumb" data-nt-locked-img="${rawUrl}" alt="${alt}" loading="lazy" decoding="async" />`
+      : html`<img class="nt-asset-thumb" src="${signedUrl(rawUrl)}" alt="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`;
+    return html`<div class="nt-asset-chip" data-nt-asset-id="${a.id}">
+      <button type="button" class="nt-asset-thumb-btn" data-nt-asset-view="${a.id}" aria-label="${t('nt.image_preview', 'Image preview')}: ${alt}">
+        ${imgMarkup}
+      </button>
+      ${
+        canEdit
+          ? html`<button type="button" class="nt-asset-del" data-nt-asset-del="${a.id}" title="${t('nt.remove_image', 'Remove image')}" aria-label="${t('nt.remove_image', 'Remove image')}">
+              ${ntIcon('x', 'nt-svg-xs')}
+            </button>`
+          : ''
+      }
+    </div>`;
+  })}`;
+}
+
+function renderAssetsStripOnly() {
+  const el = document.getElementById('nt-assets-strip');
+  if (!el) return;
+  el.innerHTML = renderAssetsStripMarkup();
+  hydrateLockedImages(el);
+}
+
+/** @param {string} src @param {string} alt @param {boolean} locked */
+function openLightbox(src, alt, locked) {
+  if (!src) return;
+  _lightbox = { src, alt: alt || t('nt.image_preview', 'Image preview'), locked: Boolean(locked) };
+  renderLightbox();
+}
+
+function closeLightbox() {
+  if (!_lightbox) return;
+  _lightbox = null;
+  renderLightbox();
+}
+
+function renderLightbox() {
+  const slot = document.getElementById('nt-lightbox-slot');
+  if (!slot) return;
+  if (!_lightbox) {
+    slot.innerHTML = '';
+    return;
+  }
+  slot.innerHTML = html`<div id="nt-lightbox" class="nt-lightbox" role="dialog" aria-modal="true" aria-label="${t('nt.image_preview', 'Image preview')}">
+    <div class="nt-lightbox-card">
+      <img class="nt-lightbox-img" src="${_lightbox.src}" alt="${_lightbox.alt}" decoding="async" referrerpolicy="no-referrer" />
+      <div class="nt-lightbox-bar">
+        <span>${_lightbox.alt}</span>
+        <button type="button" class="nt-lightbox-close" data-nt-act="close-lightbox" aria-label="${t('nt.close', 'Close')}">
+          ${t('nt.close', 'Close')}
+        </button>
+      </div>
+    </div>
+  </div>`;
 }
 
 async function openWikiNoteById(noteId) {
@@ -2417,6 +2801,7 @@ function renderPreviewOnly() {
   const pane = document.getElementById('nt-preview-pane');
   if (!pane || !_draft) return;
   pane.innerHTML = html`${raw(renderNotePreviewHtml(_draft.body || '', Boolean(_draft.can_edit)))}`;
+  hydrateLockedImages(pane);
 }
 
 function renderDrawerOnly() {
@@ -3896,6 +4281,10 @@ function renderDetail() {
                     ${ntIcon('table', 'nt-svg-xs')}
                     <span>${t('nt.fmt_table', 'Table')}</span>
                   </button>
+                  <button type="button" class="nt-fmt-btn" data-nt-act="insert-image" title="${t('nt.insert_image', 'Insert image')}">
+                    ${ntIcon('image', 'nt-svg-xs')}
+                    <span>${t('nt.image_short', 'Image')}</span>
+                  </button>
                 </div>`
               : ''
           }
@@ -3905,7 +4294,7 @@ function renderDetail() {
         <div class="${gridCls}">
           ${
             showEditor
-              ? html`<div class="nt-editor-pane">
+              ? html`<div id="nt-editor" class="nt-editor-pane">
                   <textarea
                     id="nt-body-input"
                     class="nt-textarea"
@@ -3923,6 +4312,7 @@ function renderDetail() {
               : ''
           }
         </div>
+        <div id="nt-assets-strip" class="nt-assets-strip" role="region" aria-label="${t('nt.images_attached', 'Attached images')}">${renderAssetsStripMarkup()}</div>
         ${
           showEditor && canEdit
             ? html`<div class="nt-kbd-bar" role="toolbar" aria-label="${t('nt.fmt_bar', 'Formatting')}">
@@ -3935,6 +4325,7 @@ function renderDetail() {
                 <button type="button" class="nt-kbd-key" data-nt-fmt="wikilink" title="${t('nt.links_title', 'Links & Backlinks')}" aria-label="${t('nt.links_title', 'Links & Backlinks')}">[[ ]]</button>
                 <button type="button" class="nt-kbd-key" data-nt-fmt="code" title="${t('nt.fmt_code', 'Code')}" aria-label="${t('nt.fmt_code', 'Code')}">&lt;/&gt;</button>
                 <button type="button" class="nt-kbd-key" data-nt-fmt="table" title="${t('nt.fmt_table', 'Table')}" aria-label="${t('nt.fmt_table', 'Table')}">${t('nt.fmt_table', 'Table')}</button>
+                <button type="button" class="nt-kbd-key" data-nt-act="insert-image" title="${t('nt.insert_image', 'Insert image')}" aria-label="${t('nt.insert_image', 'Insert image')}">${ntIcon('image', 'nt-svg-s')}</button>
                 <button type="button" class="nt-kbd-key" data-nt-kbd="undo" title="${t('nt.kbd_undo', 'Undo')}" aria-label="${t('nt.kbd_undo', 'Undo')}">${t('nt.kbd_undo', 'Undo')}</button>
                 <button type="button" class="nt-kbd-key${_focusMode ? ' is-active' : ''}" data-nt-act="toggle-focus" aria-pressed="${_focusMode ? 'true' : 'false'}" title="${t('nt.focus_mode', 'Focus')}">${t('nt.focus_mode', 'Focus')}</button>
               </div>`
@@ -3947,6 +4338,7 @@ function renderDetail() {
   `;
   _overflowBar?.destroy();
   _overflowBar = attachMobileOverflowBar(/** @type {HTMLElement | null} */ (el.querySelector('.nt-toolbar-right')));
+  hydrateLockedImages(el);
 }
 
 function renderAll() {
@@ -4035,7 +4427,16 @@ function ensureWindow() {
           aria-label="${t('nt.import_md', 'Import .md')}"
           multiple
         />
+        <input
+          type="file"
+          id="nt-image-input"
+          class="nt-sr-only"
+          accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.png,.jpg,.jpeg,.webp,.gif,.heic,.heif"
+          aria-label="${t('nt.insert_image', 'Insert image')}"
+          multiple
+        />
       </div>
+      <div id="nt-lightbox-slot"></div>
     </div>`
   );
   win = document.getElementById(WIN_ID);
@@ -4043,6 +4444,10 @@ function ensureWindow() {
   const header = win.querySelector('.os-window-header');
   if (header) makeDraggable?.(win, header, DOCK_ID);
   /** @type {any} */ (win).pageBack = () => {
+    if (_lightbox) {
+      closeLightbox();
+      return true;
+    }
     if (_focusMode) {
       _focusMode = false;
       syncChromeFromState();
@@ -4084,9 +4489,16 @@ function lockCtx() {
     isDirty: () => Boolean(_dirty && _draft && _draft.can_edit),
     beforeLeave: async () => {
       if (_dirty && !(await saveDraftNow({ silent: true }))) return false;
+      revokeLockedImageUrls();
       _selectedId = '';
       syncDraftFromNote(null);
       return true;
+    },
+    onRelock: () => {
+      revokeLockedImageUrls();
+      _noteAssets = [];
+      _noteAssetsId = '';
+      _noteAssetsSeq += 1;
     },
   };
 }
@@ -4193,6 +4605,12 @@ function bindWindowEvents(win) {
       target.value = '';
       return;
     }
+    if (target.id === 'nt-image-input') {
+      const files = target.files;
+      if (files && files.length) void uploadNoteImages(files);
+      target.value = '';
+      return;
+    }
     if (target.id === 'nt-mirror-enabled' && _mirrorForm) {
       _mirrorForm.enabled = target.checked;
       return;
@@ -4209,6 +4627,11 @@ function bindWindowEvents(win) {
     if (target instanceof HTMLTextAreaElement && target.id === 'nt-body-input') {
       handleBodyKeydown(e, target);
       if (e.defaultPrevented) return;
+    }
+    if (e.key === 'Escape' && _lightbox) {
+      e.preventDefault();
+      closeLightbox();
+      return;
     }
     const openMore = /** @type {HTMLDetailsElement | null} */ (win.querySelector('#nt-more-menu[open]'));
     if (e.key === 'Escape' && openMore) {
@@ -4250,6 +4673,50 @@ function bindWindowEvents(win) {
       e.preventDefault();
       commitTagInput(target);
     }
+  });
+
+  win.addEventListener('paste', (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target || (!target.closest('#nt-editor') && target.id !== 'nt-body-input')) return;
+    if (!_draft || !_draft.can_edit) return;
+    const ce = /** @type {ClipboardEvent} */ (e);
+    const files = extractImageFiles(ce.clipboardData?.files, ce.clipboardData?.items);
+    if (!files.length) return;
+    e.preventDefault();
+    void uploadNoteImages(files);
+  });
+
+  win.addEventListener('dragover', (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const editor = target?.closest('#nt-editor');
+    if (!editor || !_draft || !_draft.can_edit) return;
+    const de = /** @type {DragEvent} */ (e);
+    const types = Array.from(de.dataTransfer?.types || []);
+    if (!types.includes('Files') && !de.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    editor.classList.add('is-drag-over');
+  });
+
+  win.addEventListener('dragleave', (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const editor = target?.closest('#nt-editor');
+    if (!editor) return;
+    const rel = /** @type {DragEvent} */ (e).relatedTarget;
+    if (rel instanceof Node && editor.contains(rel)) return;
+    editor.classList.remove('is-drag-over');
+  });
+
+  win.addEventListener('drop', (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const editor = target?.closest('#nt-editor');
+    if (!editor) return;
+    editor.classList.remove('is-drag-over');
+    if (!_draft || !_draft.can_edit) return;
+    const de = /** @type {DragEvent} */ (e);
+    const files = extractImageFiles(de.dataTransfer?.files, de.dataTransfer?.items);
+    if (!files.length) return;
+    e.preventDefault();
+    void uploadNoteImages(files);
   });
 
   win.addEventListener('mousedown', (e) => {
@@ -4446,6 +4913,34 @@ function bindWindowEvents(win) {
       }
       return;
     }
+    if (target.id === 'nt-lightbox') {
+      closeLightbox();
+      return;
+    }
+
+    const assetDelId = target.closest('[data-nt-asset-del]')?.getAttribute('data-nt-asset-del');
+    if (assetDelId) {
+      void deleteNoteAsset(assetDelId);
+      return;
+    }
+
+    const assetViewId = target.closest('[data-nt-asset-view]')?.getAttribute('data-nt-asset-view');
+    if (assetViewId) {
+      const chip = target.closest('.nt-asset-chip');
+      const imgEl = /** @type {HTMLImageElement | null} */ (chip?.querySelector('img.nt-asset-thumb') || null);
+      const asset = _noteAssets.find((a) => a.id === assetViewId);
+      const srcUrl = imgEl?.getAttribute('src') || (asset && !asset.locked ? signedUrl(asset.url) : '');
+      if (srcUrl) openLightbox(srcUrl, asset?.filename || imgEl?.alt || '', Boolean(asset?.locked || _draft?.locked));
+      return;
+    }
+
+    const mdImg = target.closest('img.nt-md-img[data-nt-lightbox]');
+    if (mdImg instanceof HTMLImageElement) {
+      const srcUrl = mdImg.getAttribute('src') || '';
+      if (srcUrl) openLightbox(srcUrl, mdImg.alt || '', mdImg.hasAttribute('data-nt-locked-img'));
+      return;
+    }
+
     const fmtBtn = target.closest('[data-nt-fmt]')?.getAttribute('data-nt-fmt');
     if (
       fmtBtn === 'heading' ||
@@ -4704,6 +5199,10 @@ function bindWindowEvents(win) {
       void syncMirrorNow();
     } else if (act === 'add-check' && _draft && _draft.can_edit) {
       applyMarkdownFormat('checklist');
+    } else if (act === 'insert-image' && _draft && _draft.can_edit) {
+      /** @type {HTMLInputElement | null} */ (document.getElementById('nt-image-input'))?.click();
+    } else if (act === 'close-lightbox') {
+      closeLightbox();
     } else if (act === 'pin') {
       void togglePinCurrent();
     } else if (act === 'toggle-history') {
@@ -4954,6 +5453,12 @@ export function closeNotesApp(opts = {}) {
   _outlineOpen = false;
   _focusMode = false;
   _importTargetNbId = '';
+  revokeLockedImageUrls();
+  _noteAssets = [];
+  _noteAssetsId = '';
+  _noteAssetsSeq += 1;
+  _lightbox = null;
+  _uploadingImages = 0;
   lk.reset();
   const win = document.getElementById(WIN_ID);
   dm()?.unregister?.(DOCK_ID);

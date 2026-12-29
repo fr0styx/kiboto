@@ -17,9 +17,12 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import tempfile
+from email import policy as email_policy
+from email.parser import BytesHeaderParser
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from backend.api.files.common import changed, parent_of, record_activity
@@ -29,6 +32,9 @@ from backend.auth import (
     refuse_unless_person,
     require_scope,
 )
+from backend.errors import ApiError
+from backend.ignored_errors import ignored
+from backend.services import docs_office_import as office_imp
 from backend.services import docs_suite as svc
 
 router = APIRouter(prefix="/docs", tags=["Docs"])
@@ -175,6 +181,20 @@ class ExportCsvResponse(BaseModel):
     csv: str
     row_count: int
     col_count: int
+
+
+class DocImportPathRequest(BaseModel):
+    source_path: str = Field(..., min_length=1, max_length=4096)
+    target_folder: str | None = Field(default=None, max_length=4096)
+    target_name: str | None = Field(default=None, max_length=255)
+    overwrite: bool = False
+    no_wake: bool = False
+
+
+class DocImportResponse(DocOpenResponse):
+    imported_from: str = ""
+    warnings: list[str] = Field(default_factory=list)
+    stats: dict[str, Any] = Field(default_factory=dict)
 
 
 def _person_or_403(principal: AuthenticatedPrincipal) -> AuthenticatedPrincipal:
@@ -416,3 +436,283 @@ async def get_docs_engine(
     _person_or_403(principal)
     info = await asyncio.to_thread(svc.detect_office_engine)
     return EngineStatusResponse(**info)
+
+
+_IMPORT_MULTIPART_OVERHEAD = 256 * 1024
+_MAX_PART_HEADER_BYTES = 16 * 1024
+_MAX_FIELD_BYTES = 8 * 1024
+_TRUTHY_STRS = frozenset({"1", "true", "yes", "on"})
+
+
+def _extract_multipart_boundary(content_type: str) -> bytes:
+    header_bytes = f"Content-Type: {content_type}\r\n\r\n".encode("latin-1", errors="ignore")
+    msg = BytesHeaderParser(policy=email_policy.default).parsebytes(header_bytes)
+    if msg.get_content_type().lower() != "multipart/form-data":
+        raise HTTPException(status_code=400, detail="Expected multipart/form-data upload.")
+    boundary = msg.get_param("boundary")
+    if not isinstance(boundary, str) or not boundary.strip():
+        raise HTTPException(status_code=400, detail="Missing multipart boundary.")
+    return boundary.strip().encode("latin-1", errors="ignore")
+
+
+class _OfficeMultipartParser:
+    """Incremental multipart/form-data parser that streams the uploaded file directly to disk."""
+
+    def __init__(self, boundary: bytes, out_fh: Any) -> None:
+        self._delim = b"--" + boundary
+        self._out_fh = out_fh
+        self.file_seen = False
+        self.file_name = ""
+        self.file_bytes = 0
+        self.fields: dict[str, str] = {}
+        self._state = "preamble"
+        self._buf = bytearray()
+        self._cur_field = ""
+        self._cur_is_file = False
+        self._cur_field_buf = bytearray()
+
+    def _flush_body(self, data: bytes | bytearray) -> None:
+        if not data:
+            return
+        if self._cur_is_file:
+            self.file_bytes += len(data)
+            if self.file_bytes > office_imp.MAX_OFFICE_INPUT_BYTES:
+                raise ApiError(413, "Office file exceeds the 25 MB import limit.", "file_too_large")
+            self._out_fh.write(data)
+        elif self._cur_field in ("folder", "name", "overwrite"):
+            if len(self._cur_field_buf) + len(data) > _MAX_FIELD_BYTES:
+                raise HTTPException(status_code=400, detail="Multipart form field is too large.")
+            self._cur_field_buf.extend(data)
+
+    def _finish_part(self) -> None:
+        if not self._cur_is_file and self._cur_field in ("folder", "name", "overwrite"):
+            self.fields[self._cur_field] = self._cur_field_buf.decode("utf-8", errors="ignore").strip()
+            self._cur_field_buf.clear()
+
+    def _consume_after_delim(self, pos: int) -> bool:
+        after = pos + len(self._delim)
+        if len(self._buf) < after + 2:
+            return False
+        tail2 = bytes(self._buf[after : after + 2])
+        if tail2 == b"--":
+            del self._buf[: after + 2]
+            self._state = "done"
+            return True
+        if tail2 == b"\r\n":
+            del self._buf[: after + 2]
+            self._state = "headers"
+            return True
+        if tail2[:1] == b"\n":
+            del self._buf[: after + 1]
+            self._state = "headers"
+            return True
+        raise HTTPException(status_code=400, detail="Malformed multipart boundary.")
+
+    def _parse_headers(self) -> bool:
+        sep_len = 4
+        hdr_end = self._buf.find(b"\r\n\r\n")
+        if hdr_end < 0:
+            hdr_end = self._buf.find(b"\n\n")
+            sep_len = 2
+        if hdr_end < 0:
+            if len(self._buf) > _MAX_PART_HEADER_BYTES:
+                raise HTTPException(status_code=400, detail="Multipart part headers are too large.")
+            return False
+        raw_hdr = bytes(self._buf[:hdr_end]) + b"\r\n\r\n"
+        del self._buf[: hdr_end + sep_len]
+        hdr_msg = BytesHeaderParser(policy=email_policy.default).parsebytes(raw_hdr)
+        part_name = str(hdr_msg.get_param("name", header="content-disposition") or "").strip()
+        self._cur_field = part_name
+        self._cur_field_buf.clear()
+        if part_name == "file" and not self.file_seen:
+            self._cur_is_file = True
+            self.file_seen = True
+            self.file_name = str(hdr_msg.get_filename() or "").strip()
+        else:
+            self._cur_is_file = False
+        self._state = "body"
+        return True
+
+    def feed(self, chunk: bytes) -> None:
+        if self._state == "done":
+            return
+        self._buf.extend(chunk)
+        while self._state != "done":
+            if self._state == "preamble":
+                idx = self._buf.find(self._delim)
+                if idx < 0:
+                    keep = len(self._delim) + 4
+                    if len(self._buf) > keep:
+                        del self._buf[:-keep]
+                    break
+                if not self._consume_after_delim(idx):
+                    break
+            elif self._state == "headers":
+                if not self._parse_headers():
+                    break
+            else:
+                idx = self._buf.find(self._delim)
+                if idx >= 0:
+                    body_end = idx
+                    if body_end >= 2 and self._buf[body_end - 2 : body_end] == b"\r\n":
+                        body_end -= 2
+                    elif body_end >= 1 and self._buf[body_end - 1 : body_end] == b"\n":
+                        body_end -= 1
+                    self._flush_body(self._buf[:body_end])
+                    self._finish_part()
+                    if not self._consume_after_delim(idx):
+                        del self._buf[:idx]
+                        self._state = "preamble"
+                        break
+                else:
+                    keep = len(self._delim) + 4
+                    if len(self._buf) > keep:
+                        self._flush_body(self._buf[:-keep])
+                        del self._buf[:-keep]
+                    break
+
+
+async def _stream_office_multipart(
+    request: Request,
+    *,
+    default_folder: str | None,
+    default_name: str | None,
+    default_overwrite: bool,
+) -> tuple[str, str, str, str | None, bool]:
+    """Streams a multipart/form-data Office upload directly to a bounded temp file without RAM buffering."""
+    ctype = str(request.headers.get("content-type") or "")
+    boundary = _extract_multipart_boundary(ctype)
+    max_total = office_imp.MAX_OFFICE_INPUT_BYTES + _IMPORT_MULTIPART_OVERHEAD
+    cl_raw = str(request.headers.get("content-length") or "").strip()
+    if cl_raw.isdigit() and int(cl_raw) > max_total:
+        raise ApiError(413, "Office file exceeds the 25 MB import limit.", "file_too_large")
+
+    tmp_fd, tmp_path = tempfile.mkstemp(prefix="kiboto-office-", suffix=".bin")
+    tmp_fh = os.fdopen(tmp_fd, "wb")
+    parser = _OfficeMultipartParser(boundary, tmp_fh)
+    total_bytes = 0
+    succeeded = False
+    try:
+        async for chunk in request.stream():
+            if not chunk:
+                continue
+            total_bytes += len(chunk)
+            if total_bytes > max_total:
+                raise ApiError(413, "Office file exceeds the 25 MB import limit.", "file_too_large")
+            parser.feed(chunk)
+        tmp_fh.flush()
+        if parser._state != "done":
+            raise HTTPException(status_code=400, detail="Incomplete multipart upload.")
+        if not parser.file_seen or parser.file_bytes == 0:
+            raise HTTPException(status_code=400, detail="An Office file upload is required.")
+        succeeded = True
+    finally:
+        try:
+            tmp_fh.close()
+        except OSError:
+            ignored("docs_app.import.close_tmp")
+        if not succeeded:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                ignored("docs_app.import.unlink_tmp")
+
+    folder = parser.fields.get("folder") or (default_folder or "").strip()
+    target_name = parser.fields.get("name") or (default_name.strip() if default_name else None)
+    if "overwrite" in parser.fields:
+        overwrite = parser.fields["overwrite"].lower() in _TRUTHY_STRS
+    else:
+        overwrite = default_overwrite
+    return tmp_path, parser.file_name, folder, target_name, overwrite
+
+
+def _import_file_sync(
+    tmp_path: str,
+    source_name: str,
+    folder: str,
+    target_name: str | None,
+    overwrite: bool,
+    principal: AuthenticatedPrincipal,
+) -> DocImportResponse:
+    doc, existed, warnings, stats = office_imp.import_office_from_file(
+        tmp_path,
+        source_name,
+        folder,
+        principal,
+        target_name=target_name,
+        overwrite=overwrite,
+    )
+    record_activity("write" if existed else "new_file", doc["path"], principal)
+    dirs = changed([parent_of(doc["path"])], principal)
+    return DocImportResponse(
+        status="ok",
+        dirs=dirs,
+        imported_from=source_name,
+        warnings=warnings,
+        stats=stats,
+        **doc,
+    )
+
+
+def _import_path_sync(req: DocImportPathRequest, principal: AuthenticatedPrincipal) -> DocImportResponse:
+    doc, existed, imported_from, warnings, stats = office_imp.import_office_from_path(
+        req.source_path,
+        principal,
+        target_folder=req.target_folder,
+        target_name=req.target_name,
+        overwrite=req.overwrite,
+        no_wake=req.no_wake,
+    )
+    record_activity("write" if existed else "new_file", doc["path"], principal)
+    dirs = changed([parent_of(doc["path"])], principal)
+    return DocImportResponse(
+        status="ok",
+        dirs=dirs,
+        imported_from=imported_from,
+        warnings=warnings,
+        stats=stats,
+        **doc,
+    )
+
+
+@router.post("/import", dependencies=[WRITE], response_model=DocImportResponse)
+async def post_docs_import(
+    request: Request,
+    folder: str | None = Query(default=None, max_length=4096),
+    name: str | None = Query(default=None, max_length=255),
+    overwrite: bool = Query(default=False),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> DocImportResponse:
+    """Streams an uploaded Office file (.docx/.xlsx/.pptx/.odt/.ods/.odp) and converts it into a native Docs file."""
+    _person_or_403(principal)
+    tmp_path, source_name, dest_folder, target_name, do_overwrite = await _stream_office_multipart(
+        request,
+        default_folder=folder,
+        default_name=name,
+        default_overwrite=overwrite,
+    )
+    try:
+        return await asyncio.to_thread(
+            _import_file_sync,
+            tmp_path,
+            source_name,
+            dest_folder,
+            target_name,
+            do_overwrite,
+            principal,
+        )
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            ignored("docs_app.import.cleanup")
+
+
+@router.post("/import-path", dependencies=[WRITE], response_model=DocImportResponse)
+async def post_docs_import_path(
+    req: DocImportPathRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> DocImportResponse:
+    """Imports an existing Office file from a share into a native Docs file beside it without altering the original."""
+    _person_or_403(principal)
+    return await asyncio.to_thread(_import_path_sync, req, principal)
