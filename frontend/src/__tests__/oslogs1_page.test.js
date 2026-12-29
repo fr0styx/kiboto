@@ -213,7 +213,7 @@ describe('the services', () => {
     expect(text.indexOf('Name on the network keeps stopping')).toBe(0);
     expect(text).toMatch(/started again 24 times/);
     expect(text).toContain('Address already in use');
-    expect(text).toContain('this then comes back by itself');
+    expect(text).toContain('Stop that app, then restart this');
     expect(text).not.toContain('Everything is running');
   });
 
@@ -240,13 +240,30 @@ describe('the services', () => {
       closed: true,
     };
     const markup = String(failedHtml(typed));
-    expect(words(markup)).toContain('run-p1-i2 has stopped');
-    expect(words(markup)).toContain('Kiboto does not show its log');
-    expect(markup).not.toContain('data-svl-log');
+    expect(words(markup)).toContain('A command or sign-in has failed');
+    expect(words(markup)).toMatch(/Kiboto does not show its log.*\(run-p1-i2\)$/);
+    expect(markup).not.toMatch(/data-svl-log|svl-fail-acts/); // no empty box where the buttons would be
     const open = { id: 'x.service', unit: 'x.service', description: 'Rotate', state: 'failed' };
     await openLogs({ services: seen([service('docker')], { others: [typed, open] }) });
     expect($('option[value="x.service"]').textContent).toContain('Rotate');
     expect($('option[value="run-p1-i2.service"]')).toBeNull();
+  });
+
+  it('names a virtual machine that crashed, its helper, and what runs scheduled commands', () => {
+    const said = (id, more = {}) =>
+      words(failedHtml({ id, unit: id, description: '', state: 'failed', closed: true, ...more }));
+    const homelab = { machine: 'Homelab <1>' };
+    expect(said('kiboto-vm-ab12.service', homelab)).toBe(
+      'Virtual machine Homelab <1> has stopped Start it again in the Machines app.'
+    );
+    for (const helper of ['tpm', 'fs0'])
+      expect(said(`kiboto-vm-ab12-${helper}.service`, homelab)).toMatch(
+        /^A helper of the virtual machine Homelab <1> has/
+      );
+    expect(said('kiboto-vm-ab12.service')).toContain('Virtual machine ab12 has stopped');
+    expect(said('cron.service')).toMatch(/^The scheduler for commands has stopped .*usually helps.*\(cron\)$/);
+    for (const other of ['user@1000.service', 'session-3.scope', 'backup.service'])
+      expect(said(other)).toMatch(/^A command or sign-in has failed Kiboto itself does not need it\./);
   });
 
   it('gives no advice it is not sure of', () => {
@@ -522,7 +539,7 @@ describe('the log', () => {
     expect(voice.textContent).toBe('No problems since midnight');
     answers = [said([line('x')])];
     $('[data-svl-do="wider"]').click();
-    await vi.waitFor(() => expect(voice.textContent).toContain('That is everything since yesterday.'));
+    await vi.waitFor(() => expect(voice.textContent).toContain('That is everything of this time.'));
     expect($('#svl-said')).toBe(voice);
     $('#svl-live').click();
     await vi.waitFor(() => expect(voice.textContent).toBe(''));

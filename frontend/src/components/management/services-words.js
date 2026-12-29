@@ -78,7 +78,7 @@ export const PARTS = {
     lost: () => t('svl.l_resolved', 'Addresses on the internet may not be found, so updates and apps can fail.'),
   },
   'kiboto-firewall': {
-    name: () => t('svl.n_firewall', 'Firewall'),
+    name: () => t('fw.title', 'Firewall'),
     note: () => t('svl.d_firewall', 'On since the start'),
     lost: () => t('svl.l_firewall', 'The rules you set for the network may not apply.'),
     off: () => t('svl.firewall_off', 'Turned off under Security'),
@@ -89,7 +89,7 @@ export const PARTS = {
     lost: () => t('svl.l_ssh', 'Nobody can sign in over SSH.'),
   },
   'systemd-timesyncd': {
-    name: () => t('svl.n_clock', 'Clock'),
+    name: () => t('widget.clock', 'Clock'),
     note: () => t('svl.d_clock', 'Set from the internet'),
     lost: () => t('svl.l_clock', 'The clock may slowly go wrong.'),
   },
@@ -105,12 +105,12 @@ export const PARTS = {
 export const COLUMNS = [
   [
     ['core', () => 'Kiboto'],
-    ['shares', () => t('svl.g_shares', 'Shared folders')],
+    ['shares', () => t('mgmt.sidebar_shared_folders', 'Shared folders')],
     ['system', () => t('svl.g_system', 'System')],
   ],
   [
     ['apps', () => t('svl.g_apps', 'Apps')],
-    ['network', () => t('svl.g_network', 'Network')],
+    ['network', () => t('mgmt.sidebar_network', 'Network')],
     ['storage', () => t('svl.g_drives', 'Drives')],
   ],
 ];
@@ -147,7 +147,7 @@ export const sameDay = (a, b) => formatDate(ms(a)) === formatDate(ms(b));
 /** "Today", "Yesterday" or the date. */
 export function dayWord(at, now = Date.now() * 1000) {
   if (sameDay(at, now)) return t('svl.today', 'Today');
-  return sameDay(at, now - 86400 * SECOND) ? t('svl.yesterday', 'Yesterday') : day(at);
+  return sameDay(at, now - 86400 * SECOND) ? t('act.yesterday', 'Yesterday') : day(at);
 }
 
 /** "14:12" today, "12 December, 14:12" before, as it stands after "since": a language may want its own words around a

@@ -373,7 +373,8 @@ where root acts (December 2026):
   `su` and `login` wherever they were started, audit records (also in the kernel's log), what a
   program writes into the kernel's log, and an app's output in Docker's lines. A failed unit that runs
   what people typed or scheduled (`cron`, `getty@`, `ssh@`, a scope, anything made with `systemd-run`)
-  gives neither its log nor its description, which may be the command itself. It runs `journalctl`
+  gives neither its log nor its description, which may be the command itself. Of a virtual machine that
+  crashed the page gives its name, which Kiboto knows without the door. It runs `journalctl`
   and asks `systemctl` which units have failed, with arguments it builds itself from its own list, the
   names systemd gives, a level and two times; the service's name and the word to look for are compared
   in the door and are never part of a command. One look ends

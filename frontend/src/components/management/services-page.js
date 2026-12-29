@@ -77,28 +77,60 @@ function row(s) {
 function helpOf(s) {
   const help = s.why?.help;
   if (help === 'port')
-    return s.state === 'stopping'
-      ? t(
-          'svl.help_port_itself',
-          'Another program uses its port, often an app added shortly before. Stop that app: this then comes back by itself.'
-        )
-      : t(
-          'svl.help_port',
-          'Another program uses its port, often an app added shortly before. Stop that app, then restart this.'
-        );
+    return t(
+      'svl.help_port',
+      'Another program uses its port, often an app added shortly before. Stop that app, then restart this.'
+    );
   if (help === 'full') return t('svl.help_full', 'The system disk is full. Make room on it, then restart this.');
   if (help === 'pool' || s.id === 'kiboto-pools')
     return t('svl.help_pool', 'Check that all its drives are connected. Restarting Kiboto looks for the pool again.');
   return '';
 }
 
+/** A unit whose log and description the server keeps to itself, because they may hold what somebody typed: its title,
+ *  and what a person can do. null for all others. */
+function closedWords(s) {
+  if (!s.closed) return null;
+  const stopped = (name) => t('svl.has_stopped', '{name} has stopped', { name });
+  const [, id, helper] = /^kiboto-vm-(.+?)(-tpm|-fs\d+)?\.service$/.exec(s.id) || [];
+  if (id) {
+    const name = s.machine || id;
+    return {
+      title: stopped(
+        helper
+          ? t('svl.vm_part', 'A helper of the virtual machine {name}', { name })
+          : t('svl.vm', 'Virtual machine {name}', { name })
+      ),
+      // a restart from inside the machine leaves its helpers as they are: they start with its process
+      text: helper
+        ? t('svl.vm_part_help', 'Turn it off in the Machines app, then start it again.')
+        : t('svl.vm_help', 'Start it again in the Machines app.'),
+    };
+  }
+  const hidden = t('svl.closed', 'Kiboto does not show its log, because it can hold what somebody typed. ({unit})', {
+    unit: partName(s.id, s.unit),
+  });
+  if (/^(cron|crond|cronie|fcron|incrond?|atd|anacron)\.service$/.test(s.id))
+    return {
+      title: stopped(t('svl.jobs', 'The scheduler for commands')),
+      text: `${t('svl.jobs_help', 'Restarting the machine usually helps.')} ${hidden}`,
+    };
+  return {
+    title: t('svl.typed', 'A command or sign-in has failed'),
+    text: `${t('svl.typed_help', 'Kiboto itself does not need it.')} ${hidden}`,
+  };
+}
+
 /** One service that stopped or keeps stopping: what is missing, what helps, its last lines. */
 export function failedHtml(s) {
   const name = s.description || partName(s.id, s.unit);
   const often = s.state === 'stopping';
-  const title = often
-    ? t('svl.keeps_stopping', '{name} keeps stopping', { name })
-    : t('svl.has_stopped', '{name} has stopped', { name });
+  const closed = closedWords(s);
+  const title = closed
+    ? closed.title
+    : often
+      ? t('svl.keeps_stopping', '{name} keeps stopping', { name })
+      : t('svl.has_stopped', '{name} has stopped', { name });
   const at = s.why?.since || s.changed;
   const when = at ? from(at * 1e6) : '';
   let since = '';
@@ -111,33 +143,29 @@ export function failedHtml(s) {
   const lines = (s.why?.lines || []).map((l) => `${clock(l.at)}  ${l.text}`);
   const pools = s.id === 'kiboto-pools';
   const again = s.restartable || pools;
-  // it runs what people typed or scheduled: the server gives neither its log nor its description
-  const closed = s.closed
-    ? t('svl.closed', 'It runs what somebody typed or scheduled. Kiboto does not show its log.')
-    : '';
   return html`<section class="svl-fail" aria-label="${title}" data-svl-failed="${s.id}">
     ${icon(WARN)}
     <div class="svl-fail-words">
       <h3 class="svl-fail-title">${title}</h3>
-      <p data-svl-told="failed ${s.id}">${[since, PARTS[s.id]?.lost?.(more), helpOf(s), closed].filter(Boolean).join(' ')}</p>
+      <p data-svl-told="failed ${s.id}">${[since, PARTS[s.id]?.lost?.(more), helpOf(s), closed?.text].filter(Boolean).join(' ')}</p>
       ${
         lines.length
           ? html`<pre class="svl-code" aria-label="${t('svl.last_lines', 'Its last error lines')}" tabindex="0">${lines.join('\n')}</pre>`
           : ''
       }
     </div>
-    <div class="svl-fail-acts">
-      ${
-        s.closed
-          ? ''
-          : html`<button type="button" class="btn-pill-toggle is-primary" data-svl-log="${s.id}">${t('svl.show_log', 'Show the log')}</button>`
-      }
+    ${
+      closed
+        ? ''
+        : html`<div class="svl-fail-acts">
+      <button type="button" class="btn-pill-toggle is-primary" data-svl-log="${s.id}">${t('svl.show_log', 'Show the log')}</button>
       ${
         again
           ? html`<button type="button" class="btn-pill-toggle" data-svl-restart="${pools ? 'kiboto' : s.id}">${pools ? t('svl.restart_kiboto', 'Restart Kiboto') : t('svl.restart', 'Restart')}</button>`
           : ''
       }
-    </div>
+    </div>`
+    }
   </section>`;
 }
 

@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from backend.services import host_door, host_services, journal_log, services_page
+from backend.services import host_door, host_services, journal_log, services_page, vm_qemu
 
 NOW = 1_767_000_000
 
@@ -18,14 +18,16 @@ def block(unit, active="active", sub="running", **more):
 
 
 class Machine:
-    def __init__(self, *blocks, units=(), restart=(0, "", ""), transient=()):
-        self.transient = transient
+    def __init__(self, *blocks, units=(), restart=(0, "", ""), transient=(), gone=()):
+        self.transient, self.gone = transient, gone
         self.shown, self.units, self.restart, self.ran = "\n\n".join(blocks), list(units), restart, []
 
     def __call__(self, cmd):
         self.ran.append(cmd)
-        if "--property=Id,Transient" in cmd:
-            told = [f"Id={u}\nTransient={'yes' if u in self.transient else 'no'}" for u in cmd[cmd.index("--") + 1 :]]
+        if "--property=Id,Transient,LoadState" in cmd:
+            how = {u: ("yes", "loaded") for u in self.transient} | {u: ("no", "not-found") for u in self.gone}
+            names = cmd[cmd.index("--") + 1 :]
+            told = ["Id={}\nTransient={}\nLoadState={}".format(u, *how.get(u, ("no", "loaded"))) for u in names]
             return 0, "\n\n".join(told), ""
         if cmd[1] == "show":
             return 0, self.shown, ""
@@ -109,6 +111,29 @@ def test_a_unit_that_runs_what_people_typed_says_only_that_it_failed():
     # when systemd does not say how they were made, none of them is shown
     silent = host_services._others(lambda cmd: (0, json.dumps(units), "") if cmd[1] == "list-units" else (1, "", "x"))
     assert all(u["closed"] and not u["description"] for u in silent[0])
+
+
+def test_a_command_that_is_gone_when_systemd_is_asked_again_is_not_shown():
+    """systemd says of a unit it does not know that nobody made it while the machine runs: its description, which is
+    the command, stood on the page for one look."""
+    units = [{"unit": u, "active": "failed", "description": "zebra --all"} for u in ("backup.service", "cups.service")]
+    seen = host_services.list_services_here(do=Machine(units=units, gone=("backup.service",)))["others"]
+    assert [(u["closed"], u["description"]) for u in seen] == [(True, ""), (False, "zebra --all")]
+
+
+def test_a_virtual_machine_that_crashed_is_named_for_who_may_read_the_log(page, monkeypatch):
+    names = ["kiboto-vm-ab12.service", "kiboto-vm-ab12-tpm.service", "kiboto-vm-ab12-fs0.service", "cron.service"]
+    names.append("kiboto-vm-gone.service")
+    page([], units=[{"unit": n, "active": "failed"} for n in names])
+    monkeypatch.setattr(vm_qemu, "load_vms", lambda: [{"id": "ab12", "name": "Homelab"}, {"id": "cd34", "name": "X"}])
+    assert [o.get("machine") for o in services_page.look(True)["others"]] == [*["Homelab"] * 3, None, "gone"]
+    assert not [o for o in services_page.look(False)["others"] if "machine" in o]
+
+    def broken():
+        raise OSError("the list can't be read")
+
+    monkeypatch.setattr(vm_qemu, "load_vms", broken)
+    assert len(services_page.look(True)["others"]) == 5
 
 
 def test_one_without_a_reason_takes_none_from_the_others(page, monkeypatch):

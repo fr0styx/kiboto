@@ -53,50 +53,38 @@ const WAVES =
   'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14';
 
 /**
- * The times to choose from: id -> [its name, since when, "no problems ...", the next larger one].
- * @type {Record<string, { name: () => string, since: () => number, none: () => string, all: () => string, wider: string }>}
+ * The times to choose from: id -> its name, since when, the next larger one.
+ * @type {Record<string, { name: () => string, since: () => number, wider: string }>}
  */
 const TIMES = {
   hour: {
     name: () => t('svl.t_hour', 'Last hour'),
     since: () => now() - 3600 * SECOND,
-    none: () => t('svl.none_hour', 'No problems in the last hour'),
-    all: () => t('svl.all_hour', 'That is everything of the last hour.'),
     wider: 'today',
   },
   today: {
     name: () => t('svl.today', 'Today'),
     since: () => midnight(now()),
-    none: () => t('svl.none_today', 'No problems since midnight'),
-    all: () => t('svl.all_today', 'That is everything since midnight.'),
     wider: 'yesterday',
   },
   yesterday: {
     name: () => t('svl.t_yesterday', 'Since yesterday'),
     since: () => midnight(midnight(now()) - DAY / 2),
-    none: () => t('svl.none_yesterday', 'No problems since yesterday'),
-    all: () => t('svl.all_yesterday', 'That is everything since yesterday.'),
     wider: 'week',
   },
   week: {
     name: () => t('svl.t_week', 'Last 7 days'),
     since: () => now() - 7 * DAY,
-    none: () => t('svl.none_week', 'No problems in the last 7 days'),
-    all: () => t('svl.all_week', 'That is everything of the last 7 days.'),
     wider: 'month',
   },
   month: {
     name: () => t('svl.t_month', 'Last 30 days'),
     since: () => now() - 30 * DAY,
-    none: () => t('svl.none_month', 'No problems in the last 30 days'),
-    all: () => t('svl.all_month', 'That is everything of the last 30 days.'),
     wider: 'ever',
   },
   ever: {
     name: () => t('svl.t_ever', 'All the log has'),
     since: () => 0,
-    none: () => t('svl.none_ever', 'No problems in the log'),
-    all: () => t('svl.all_ever', 'That is everything the log has.'),
     wider: '',
   },
 };
@@ -215,7 +203,7 @@ const times = (n) => t('svl.times', '{n, plural, one {# time} other {# times}}',
 
 /** How serious, as a word: the colour alone says nothing. */
 function levelTag(level) {
-  if (level <= 3) return html`<span class="svl-tag" data-tone="crit">${t('svl.error', 'Error')}</span>`;
+  if (level <= 3) return html`<span class="svl-tag" data-tone="crit">${t('ui.error', 'Error')}</span>`;
   if (level === 4) return html`<span class="svl-tag" data-tone="warn">${t('svl.warning', 'Warning')}</span>`;
   return html`<span class="svl-tag">${t('svl.note', 'Note')}</span>`;
 }
@@ -258,7 +246,10 @@ function footWords() {
   if (live)
     return t('svl.live_foot', 'The list keeps the newest {value} lines while it is live.', { value: LIVE_ROWS });
   if (view.ended) {
-    const said = view.only ? t('svl.all_only', 'That is everything of this time.') : TIMES[view.time].all();
+    const said =
+      !view.only && view.time === 'today'
+        ? t('svl.all_today', 'That is everything since midnight.')
+        : t('svl.all_only', 'That is everything of this time.');
     return folded() ? `${said} ${t('svl.once', 'The same message is shown once, at its last time.')}` : said;
   }
   if (folded())
@@ -303,9 +294,14 @@ function emptyHtml() {
     </div>`;
   }
   if (!word) {
-    const none = folded() && !view.only;
+    let title = t('svl.no_lines', 'Nothing was written in this time');
+    if (folded() && !view.only)
+      title =
+        view.time === 'today'
+          ? t('svl.none_today', 'No problems since midnight')
+          : t('svl.none_time', 'No problems in this time');
     return html`<div class="svl-empty">
-      <strong>${none ? TIMES[view.time].none() : t('svl.no_lines', 'Nothing was written in this time')}</strong>
+      <strong>${title}</strong>
       <div class="svl-acts">${folded() ? button('all', t('svl.show_all', 'Show everything')) : ''}${widerButton()}</div>
     </div>`;
   }
@@ -714,7 +710,7 @@ export async function openLine(row, from = null) {
       </section>
     </div>
     <footer class="svl-sheet-foot">
-      <button type="button" class="btn-pill-toggle" data-line="copy">${t('svl.copy', 'Copy')}</button>
+      <button type="button" class="btn-pill-toggle" data-line="copy">${t('act.copy', 'Copy')}</button>
       ${known ? html`<button type="button" class="btn-pill-toggle" data-line="only">${t('svl.only_part', 'Only this part')}</button>` : ''}
       ${known && row.part !== 'kernel' ? html`<button type="button" class="btn-pill-toggle is-primary" data-line="service">${t('svl.to_service', 'To the service')}</button>` : ''}
     </footer>`);
@@ -729,7 +725,7 @@ export async function openLine(row, from = null) {
   on('[data-line="copy"]', async () => {
     try {
       await copyText(`${day(row.at)}, ${clock(row.at)}  ${name}: ${textOf(row)}${again ? ` (${times(row.n)})` : ''}`);
-      showToast(t('svl.copied', 'Copied.'), 'success');
+      showToast(t('fc.copied', 'Copied.'), 'success');
     } catch {
       showToast(t('svl.not_copied', 'The line could not be copied.'), 'error');
     }

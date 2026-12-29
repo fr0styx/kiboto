@@ -59,8 +59,8 @@ _SHOW = (
 _UNIT = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.\\@-]{0,200}\.[a-z]{3,9}")
 # units that run what people typed or scheduled, or a sign-in: of these the page says that one failed, nothing more
 _PEOPLES = re.compile(
-    r"(?:run|session|user|cron|crond|atd|anacron|(?:serial-|container-|console-)?getty|autovt|debug-shell|rescue"
-    r"|emergency)[-@.].*|sshd?@.*|.*\.(?:scope|slice)"
+    r"(?:run|session|user|cron|crond|cronie|fcron|incrond?|atd|anacron|(?:serial-|container-|console-)?getty|autovt"
+    r"|tmux|debug-shell|rescue|emergency|dropbear|xrdp-sesman|polkitd?|auditd)[-@.].*|sshd?@.*|.*\.(?:scope|slice)"
 )
 
 
@@ -145,11 +145,13 @@ def is_peoples(unit: str) -> bool:
 
 def _made_from_files(units: list[str], do: Run) -> set[str]:
     """Those of the units that come from a file. The others were made while the machine runs (systemd-run, under any
-    name, also Kiboto's own for a kept terminal session): their description is the command somebody gave."""
+    name, also Kiboto's own for a kept terminal session): their description is the command somebody gave. Of one
+    that is gone by now systemd says "not-found", and that nobody made it: it does not count either."""
     if not units:
         return set()
-    _code, out, _err = do(["systemctl", "show", "--property=Id,Transient", "--", *units])
-    return {unit for unit, info in _blocks(out).items() if info.get("Transient") == "no"}
+    _code, out, _err = do(["systemctl", "show", "--property=Id,Transient,LoadState", "--", *units])
+    made = {"Transient": "no", "LoadState": "loaded"}
+    return {unit for unit, info in _blocks(out).items() if made.items() <= info.items()}
 
 
 def _others(do: Run) -> tuple[list[dict[str, Any]], int]:

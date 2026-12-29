@@ -26,6 +26,8 @@ BUSY_TRIES = 20
 WELL_AFTER = 60  # seconds
 _AGAIN = "Scheduled restart job"  # systemd's own words, always English
 
+_VM_UNIT = re.compile(r"kiboto-vm-(.+?)(?:-tpm|-fs[0-9]+)?\.service")  # vm_unit.py, vm_virtiofs.py
+
 # what helps, by the error's words: only where that is certain. The page says it (services-page.js)
 _HELP = (
     ("port", re.compile(r"address (?:already|is already) in use|port is already allocated|EADDRINUSE", re.I)),
@@ -82,6 +84,19 @@ def _or_without() -> Iterator[None]:
         logger.warning("[Services] why a service stopped could not be read: %s", one_line(str(e)))
 
 
+def _name_the_machines(rows: list[dict[str, Any]]) -> None:
+    """A virtual machine that crashed leaves its unit, and those of its helpers, failed: the page says which machine."""
+    ids = {row["id"]: found[1] for row in rows if (found := _VM_UNIT.fullmatch(row["id"]))}
+    if not ids:
+        return
+    from backend.services import vm_qemu
+
+    names = {str(vm.get("id")): str(vm.get("name") or "") for vm in vm_qemu.load_vms()}
+    for row in rows:
+        if row["id"] in ids:
+            row["machine"] = names.get(ids[row["id"]]) or ids[row["id"]]
+
+
 def look(with_log: bool) -> dict[str, Any]:
     """How the services are. The lines of the log only for a person who may read the log."""
     seen = host_services.list_services()
@@ -98,6 +113,9 @@ def look(with_log: bool) -> dict[str, Any]:
             with _or_without():
                 if time.monotonic() < until and _stops_often(row["id"], row["since"], now):
                     row["state"] = "stopping"
+    if with_log:
+        with _or_without():
+            _name_the_machines(seen["others"])
     bad = [s for s in [*seen["services"], *seen["others"]] if s["state"] in ("failed", "stopping")]
     for row in [s for s in bad if not s.get("closed")][:WHY_AT_MOST] if with_log else []:
         if time.monotonic() >= until:  # the rest without a reason: each has its button to the log

@@ -59,7 +59,9 @@ class Journal:
             units = {"cups.service": "active", **dict.fromkeys(self.failed, "failed")}
             return 0, json.dumps([{"unit": u, "active": a, "sub": "x", "description": u} for u, a in units.items()]), ""
         if cmd[0] == "systemctl":
-            said = [f"Id={u}\nTransient={'yes' if u in self.transient else 'no'}" for u in cmd[cmd.index("--") + 1 :]]
+            made = {True: "yes", False: "no"}
+            names = cmd[cmd.index("--") + 1 :]
+            said = [f"Id={u}\nTransient={made[u in self.transient]}\nLoadState=loaded" for u in names]
             return 0, "\n\n".join(said), ""
         given = dict(a.lstrip("-").split("=", 1) for a in cmd[1:] if a.startswith("--") and "=" in a)
         since, until = (int(given[k][1:].replace(".", "")) for k in ("since", "until"))
@@ -298,6 +300,8 @@ PEOPLES = [
     *("cron.service", "crond.service", "atd.service", "anacron.service", "anacron.timer", "getty@tty1.service"),
     *("serial-getty@ttyS0.service", "container-getty@1.service", "console-getty.service", "autovt@tty6.service"),
     *("ssh@0-192.0.2.1:22-192.0.2.7:50122.service", "sshd@1.service", "debug-shell.service", "rescue.service"),
+    *("cronie.service", "fcron.service", "incron.service", "dropbear.service", "dropbear@1.service"),
+    *("xrdp-sesman.service", "polkit.service", "auditd.service", "tmux@sam.service"),
 ]
 
 
