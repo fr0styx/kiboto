@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import difflib
+import errno
 import hashlib
 import io
 import json
@@ -26,6 +27,9 @@ import os
 import re
 import secrets
 import sqlite3
+import stat
+import struct
+import tempfile
 import threading
 import time
 import uuid
@@ -72,6 +76,16 @@ MAX_WIKI_LINKS_PER_NOTE = 200
 MAX_DIFF_ROWS = 400
 MAX_DIFF_SLICE = 2_000
 DIFF_CONTEXT_LINES = 2
+MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 40_000_000
+MAX_IMAGE_DIM = 2048
+MAX_IMAGES_PER_NOTE = 30
+MAX_ASSETS_PER_USER = 500
+IMAGE_WEBP_QUALITY = 85
+_ALLOWED_IMAGE_FORMATS = frozenset({"PNG", "JPEG", "MPO", "WEBP", "GIF", "HEIF", "HEIC"})
+_ASSET_ID_RE = re.compile(r"^[a-f0-9]{16,32}$")
+_HEIF_LOCK = threading.Lock()
+_HEIF_READY = False
 _SNIPPET_START = "\x02"
 _SNIPPET_END = "\x03"
 
@@ -186,6 +200,34 @@ SCHEMA = (
     "CREATE INDEX IF NOT EXISTS idx_notes_scope_owner_list ON notes (scope, owner_id, deleted_at, pinned DESC, updated_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_notes_owner_deleted ON notes (owner_id, deleted_at)",
     "CREATE INDEX IF NOT EXISTS idx_locked_notes_owner ON locked_notes (owner_id)",
+    """CREATE TABLE IF NOT EXISTS note_assets (
+        id TEXT PRIMARY KEY,
+        note_id TEXT NOT NULL,
+        notebook_id TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        owner_id TEXT NOT NULL,
+        uploaded_by TEXT NOT NULL DEFAULT '',
+        filename TEXT NOT NULL DEFAULT '',
+        mime_type TEXT NOT NULL DEFAULT 'image/webp',
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        width INTEGER NOT NULL DEFAULT 0,
+        height INTEGER NOT NULL DEFAULT 0,
+        sha256 TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_note_assets_note ON note_assets (note_id, created_at ASC)",
+    "CREATE INDEX IF NOT EXISTS idx_note_assets_notebook ON note_assets (notebook_id)",
+    "CREATE INDEX IF NOT EXISTS idx_note_assets_owner ON note_assets (owner_id)",
+    "CREATE INDEX IF NOT EXISTS idx_note_assets_uploaded_by ON note_assets (uploaded_by)",
+    """CREATE TABLE IF NOT EXISTS locked_note_assets (
+        id TEXT PRIMARY KEY,
+        notebook_id TEXT NOT NULL,
+        note_id TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_locked_note_assets_note ON locked_note_assets (note_id, created_at ASC)",
+    "CREATE INDEX IF NOT EXISTS idx_locked_note_assets_notebook ON locked_note_assets (notebook_id)",
 )
 _SCHEMA_LOCK = threading.Lock()
 _SCHEMA_READY: set[tuple[str, int]] = set()
@@ -225,6 +267,10 @@ def _ensure_schema(path: str) -> None:
         try:
             for stmt in SCHEMA:
                 conn.execute(stmt)
+            asset_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(note_assets)").fetchall()}
+            if asset_cols and "uploaded_by" not in asset_cols:
+                conn.execute("ALTER TABLE note_assets ADD COLUMN uploaded_by TEXT NOT NULL DEFAULT ''")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_note_assets_uploaded_by ON note_assets (uploaded_by)")
             conn.commit()
             if fresh:
                 try:
@@ -487,6 +533,7 @@ def _note_dict(
     notebook_name: str = "",
     *,
     include_body: bool = True,
+    asset_count: int = 0,
 ) -> dict[str, Any]:
     scope = str(row["scope"])
     owner_id = str(row["owner_id"])
@@ -516,6 +563,7 @@ def _note_dict(
         "created_at": float(row["created_at"]),
         "updated_at": float(row["updated_at"]),
         "deleted_at": float(row["deleted_at"]) if row["deleted_at"] is not None else None,
+        "asset_count": int(asset_count),
     }
     if include_body:
         out["body"] = body
@@ -578,11 +626,15 @@ def _sync_links(conn: sqlite3.Connection, note_id: str, body: str, active: bool)
 def _prune_expired_deleted(conn: sqlite3.Connection, now: float | None = None) -> int:
     cutoff = (now if now is not None else time.time()) - KEEP_DELETED_S
     rows = conn.execute("SELECT id FROM notes WHERE deleted_at IS NOT NULL AND deleted_at < ?", (cutoff,)).fetchall()
+    asset_ids: list[str] = []
     for row in rows:
         nid = str(row["id"])
+        asset_ids.extend(_delete_plain_assets_for_note(conn, nid))
         conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (nid,))
         conn.execute("DELETE FROM note_links WHERE source_note_id = ?", (nid,))
         conn.execute("DELETE FROM notes WHERE id = ?", (nid,))
+    for aid in asset_ids:
+        unlink_asset_file(aid, locked=False)
     return len(rows)
 
 
@@ -1183,6 +1235,34 @@ def _backlink_counts(conn: sqlite3.Connection, who: Who, all_active: list[sqlite
     return counts
 
 
+def _asset_counts_by_note(conn: sqlite3.Connection) -> dict[str, int]:
+    return {
+        str(ar["note_id"]): int(ar["cnt"])
+        for ar in conn.execute("SELECT note_id, COUNT(*) AS cnt FROM note_assets GROUP BY note_id").fetchall()
+    }
+
+
+def _overview_meta(
+    who: Who,
+    all_active: list[sqlite3.Row],
+    nb_rows: list[sqlite3.Row],
+    nb_counts: dict[str, int],
+    locked_counts: dict[str, int],
+    tag_counts: dict[str, int],
+) -> tuple[list[dict[str, str]], list[dict[str, Any]], list[dict[str, Any]]]:
+    link_targets = [
+        {"id": str(r["id"]), "title": str(r["title"] or ""), "scope": str(r["scope"])}
+        for r in all_active
+        if str(r["title"] or "").strip()
+    ]
+    notebooks_out = [_notebook_dict(r, who, nb_counts.get(str(r["id"]), 0)) for r in nb_rows]
+    for nb_out in notebooks_out:
+        if nb_out["id"] in locked_counts:
+            nb_out["locked"], nb_out["note_count"] = True, locked_counts[nb_out["id"]]
+    tags_out = [{"name": k, "count": v} for k, v in sorted(tag_counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    return link_targets, notebooks_out, tags_out
+
+
 def overview(
     who: Who,
     *,
@@ -1291,6 +1371,7 @@ def overview(
             matched_pairs = _search_notes_with_snippets(conn, who, q_clean)
         else:
             matched_pairs = [(r, "") for r in all_active]
+        asset_counts = _asset_counts_by_note(conn)
 
     tag_filter = str(tag or "").strip().lstrip("#").lower()
     notes_out: list[dict[str, Any]] = []
@@ -1301,23 +1382,23 @@ def overview(
             continue
         if pinned and not int(row["pinned"]):
             continue
-        item = _note_dict(row, who, nb_names.get(str(row["notebook_id"]), ""), include_body=include_body)
+        nid = str(row["id"])
+        item = _note_dict(
+            row,
+            who,
+            nb_names.get(str(row["notebook_id"]), ""),
+            include_body=include_body,
+            asset_count=asset_counts.get(nid, 0),
+        )
         if tag_filter and tag_filter not in item["tags"]:
             continue
         item["backlink_count"] = bl_counts.get(item["id"], 0)
         item["match_snippet"] = snip
         notes_out.append(item)
 
-    link_targets = [
-        {"id": str(r["id"]), "title": str(r["title"] or ""), "scope": str(r["scope"])}
-        for r in all_active
-        if str(r["title"] or "").strip()
-    ]
-    notebooks_out = [_notebook_dict(r, who, nb_counts.get(str(r["id"]), 0)) for r in nb_rows]
-    for nb_out in notebooks_out:
-        if nb_out["id"] in locked_counts:
-            nb_out["locked"], nb_out["note_count"] = True, locked_counts[nb_out["id"]]
-    tags_out = [{"name": k, "count": v} for k, v in sorted(tag_counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    link_targets, notebooks_out, tags_out = _overview_meta(
+        who, all_active, nb_rows, nb_counts, locked_counts, tag_counts
+    )
     return {
         "notebooks": notebooks_out,
         "notes": notes_out,
@@ -1408,6 +1489,7 @@ def delete_notebook(who: Who, notebook_id: str, principal: Any = None) -> dict[s
     _require_person(who)
     to_remove: list[tuple[str, str]] = []
     rag_notes: list[dict[str, Any]] = []
+    locked_asset_ids: list[str] = []
     with _rw() as conn:
         row = conn.execute("SELECT * FROM notebooks WHERE id = ?", (notebook_id,)).fetchone()
         if not row or not can_read(who, str(row["scope"]), str(row["owner_id"])):
@@ -1450,8 +1532,16 @@ def delete_notebook(who: Who, notebook_id: str, principal: Any = None) -> dict[s
             )
         conn.execute("DELETE FROM notebooks WHERE id = ?", (notebook_id,))
         # a locked notebook's notes go with it for good: sealed, they can't wait in Recently Deleted
+        locked_asset_ids = [
+            str(ar["id"])
+            for ar in conn.execute("SELECT id FROM locked_note_assets WHERE notebook_id = ?", (notebook_id,)).fetchall()
+        ]
+        conn.execute("DELETE FROM locked_note_assets WHERE notebook_id = ?", (notebook_id,))
         gone_locked = conn.execute("DELETE FROM locked_notes WHERE notebook_id = ?", (notebook_id,)).rowcount
         conn.execute("DELETE FROM notebook_locks WHERE notebook_id = ?", (notebook_id,))
+
+    for aid in locked_asset_ids:
+        unlink_asset_file(aid, locked=True)
 
     for hook in list(_DELETE_NOTEBOOK_HOOKS):
         try:
@@ -1640,7 +1730,8 @@ def get_note(who: Who, note_id: str) -> dict[str, Any]:
             raise Refused(404, "note_not_found", "Note not found.")
         nb = conn.execute("SELECT name FROM notebooks WHERE id = ?", (row["notebook_id"],)).fetchone()
         nb_name = str(nb["name"]) if nb else str(row["notebook_name"] or "")
-    return _note_dict(row, who, nb_name)
+        ac_row = conn.execute("SELECT COUNT(*) AS cnt FROM note_assets WHERE note_id = ?", (note_id,)).fetchone()
+    return _note_dict(row, who, nb_name, asset_count=int(ac_row["cnt"] if ac_row else 0))
 
 
 def update_note(
@@ -1746,10 +1837,16 @@ def update_note(
                 note_id,
             ),
         )
+        if new_nb_id != str(row["notebook_id"]) or new_scope != cur_scope or new_owner != cur_owner:
+            conn.execute(
+                "UPDATE note_assets SET notebook_id = ?, scope = ?, owner_id = ? WHERE note_id = ?",
+                (new_nb_id, new_scope, new_owner, note_id),
+            )
         _sync_fts(conn, note_id, new_title, new_body, new_tags, True)
         _sync_links(conn, note_id, new_body, True)
         updated = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-        note_out = _note_dict(updated, who, new_nb_name)
+        ac_row = conn.execute("SELECT COUNT(*) AS cnt FROM note_assets WHERE note_id = ?", (note_id,)).fetchone()
+        note_out = _note_dict(updated, who, new_nb_name, asset_count=int(ac_row["cnt"] if ac_row else 0))
 
     if old_mirror_info[0] and bool(old_mirror_info[0].get("mirror_enabled")) and principal is not None:
         try:
@@ -2009,10 +2106,12 @@ def restore_deleted(who: Who, note_id: str, principal: Any = None) -> dict[str, 
                WHERE id = ?""",
             (target_nb_id, target_nb_name, now, who.uid, note_id),
         )
+        conn.execute("UPDATE note_assets SET notebook_id = ? WHERE note_id = ?", (target_nb_id, note_id))
         _sync_fts(conn, note_id, str(row["title"] or ""), str(row["body"] or ""), [str(t) for t in tags], True)
         _sync_links(conn, note_id, str(row["body"] or ""), True)
         restored = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-        note_out = _note_dict(restored, who, target_nb_name)
+        ac_row = conn.execute("SELECT COUNT(*) AS cnt FROM note_assets WHERE note_id = ?", (note_id,)).fetchone()
+        note_out = _note_dict(restored, who, target_nb_name, asset_count=int(ac_row["cnt"] if ac_row else 0))
 
     if nb_dict:
         mirrored = _mirror_note_if_enabled(nb_dict, note_out, "", principal)
@@ -2025,6 +2124,8 @@ def restore_deleted(who: Who, note_id: str, principal: Any = None) -> dict[str, 
 
 def purge_deleted(who: Who, note_id: str | None = None) -> int:
     _require_person(who)
+    asset_ids: list[str] = []
+    removed = 0
     with _rw() as conn:
         _prune_expired_deleted(conn)
         if note_id is not None:
@@ -2033,29 +2134,34 @@ def purge_deleted(who: Who, note_id: str | None = None) -> int:
                 raise Refused(404, "note_not_found", "Deleted note not found.")
             if not can_write(who, str(row["scope"]), str(row["owner_id"])):
                 raise Refused(403, "note_forbidden", "You cannot permanently delete this note.")
+            asset_ids.extend(_delete_plain_assets_for_note(conn, note_id))
             conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (note_id,))
             conn.execute("DELETE FROM note_links WHERE source_note_id = ?", (note_id,))
             cur = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
-            return int(cur.rowcount)
-
-        if can_write(who, HOUSEHOLD, ""):
-            rows = conn.execute(
-                """SELECT id FROM notes
-                   WHERE deleted_at IS NOT NULL
-                     AND ((scope = ? AND owner_id = ?) OR scope = ?)""",
-                (MINE, who.uid, HOUSEHOLD),
-            ).fetchall()
+            removed = int(cur.rowcount)
         else:
-            rows = conn.execute(
-                "SELECT id FROM notes WHERE deleted_at IS NOT NULL AND scope = ? AND owner_id = ?",
-                (MINE, who.uid),
-            ).fetchall()
-        for r in rows:
-            nid = str(r["id"])
-            conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (nid,))
-            conn.execute("DELETE FROM note_links WHERE source_note_id = ?", (nid,))
-            conn.execute("DELETE FROM notes WHERE id = ?", (nid,))
-        return len(rows)
+            if can_write(who, HOUSEHOLD, ""):
+                rows = conn.execute(
+                    """SELECT id FROM notes
+                       WHERE deleted_at IS NOT NULL
+                         AND ((scope = ? AND owner_id = ?) OR scope = ?)""",
+                    (MINE, who.uid, HOUSEHOLD),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id FROM notes WHERE deleted_at IS NOT NULL AND scope = ? AND owner_id = ?",
+                    (MINE, who.uid),
+                ).fetchall()
+            for r in rows:
+                nid = str(r["id"])
+                asset_ids.extend(_delete_plain_assets_for_note(conn, nid))
+                conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (nid,))
+                conn.execute("DELETE FROM note_links WHERE source_note_id = ?", (nid,))
+                conn.execute("DELETE FROM notes WHERE id = ?", (nid,))
+            removed = len(rows)
+    for aid in asset_ids:
+        unlink_asset_file(aid, locked=False)
+    return removed
 
 
 # --- Wiki Links & Backlinks -----------------------------------------------------------------------
@@ -2826,3 +2932,378 @@ def notes_created_by(conn: sqlite3.Connection, uid: str) -> int:
     row = conn.execute("SELECT COUNT(*) AS cnt FROM notes WHERE created_by = ?", (uid,)).fetchone()
     locked = conn.execute("SELECT COUNT(*) AS cnt FROM locked_notes WHERE owner_id = ?", (uid,)).fetchone()
     return int(row["cnt"] if row else 0) + int(locked["cnt"] if locked else 0)
+
+
+# --- Inline Note Images (system-disk WebP assets, zero HDD/pool wakes) -----------------------------
+
+
+def assets_dir() -> str:
+    """System-disk folder for plain note image assets (sibling of notes.db)."""
+    return os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "notes_assets")
+
+
+def locked_assets_dir() -> str:
+    """System-disk folder for AES-GCM encrypted locked-notebook image assets."""
+    return os.path.join(assets_dir(), "locked")
+
+
+def _ensure_private_dir(path: str) -> str:
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        ignored("notes_store._ensure_private_dir.chmod")
+    return path
+
+
+def validate_asset_id(asset_id: str) -> str:
+    aid = str(asset_id or "").strip().lower()
+    if not _ASSET_ID_RE.match(aid):
+        raise Refused(404, "asset_not_found", "Image not found.")
+    return aid
+
+
+def asset_file_path(asset_id: str, *, locked: bool = False) -> str:
+    aid = validate_asset_id(asset_id)
+    base = locked_assets_dir() if locked else assets_dir()
+    name = f"{aid}.enc" if locked else f"{aid}.webp"
+    if os.path.islink(base):
+        raise Refused(404, "asset_not_found", "Image not found.")
+    try:
+        candidate = child_path(base, name)
+    except ValueError:
+        raise Refused(404, "asset_not_found", "Image not found.") from None
+    if not no_link_below(base, candidate):
+        raise Refused(404, "asset_not_found", "Image not found.")
+    resolved = resolve_within(candidate, base)
+    if not resolved:
+        raise Refused(404, "asset_not_found", "Image not found.")
+    return resolved
+
+
+def read_asset_bytes(asset_id: str, *, locked: bool = False) -> bytes:
+    """Reads an asset file safely via O_NOFOLLOW + S_ISREG, refusing symlinks or non-regular files."""
+    path = asset_file_path(asset_id, locked=locked)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        raise Refused(404, "asset_not_found", "Image not found.") from None
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOENT, errno.ENOTDIR):
+            raise Refused(404, "asset_not_found", "Image not found.") from None
+        raise
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise Refused(404, "asset_not_found", "Image not found.")
+        with os.fdopen(fd, "rb") as fh:
+            fd = -1
+            return fh.read()
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def atomic_write_bytes(path: str, data: bytes) -> None:
+    folder = _ensure_private_dir(os.path.dirname(path))
+    if os.path.islink(folder):
+        raise Refused(400, "invalid_asset_path", "Invalid image storage path.")
+    candidate = child_path(folder, os.path.basename(path))
+    if not no_link_below(folder, candidate):
+        raise Refused(400, "invalid_asset_path", "Invalid image storage path.")
+    target = resolve_within(candidate, folder)
+    if not target:
+        raise Refused(400, "invalid_asset_path", "Invalid image storage path.")
+    fd, tmp_path = tempfile.mkstemp(prefix=".asset-", suffix=".tmp", dir=folder)
+    replaced = False
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, target)
+        replaced = True
+    finally:
+        if not replaced:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                ignored("notes_store.atomic_write_bytes.cleanup")
+
+
+def unlink_asset_file(asset_id: str, *, locked: bool = False) -> None:
+    try:
+        path = asset_file_path(asset_id, locked=locked)
+    except Refused:
+        return
+    if os.path.islink(path):
+        return
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        return
+    except OSError:
+        ignored("notes_store.unlink_asset_file")
+
+
+def _delete_plain_assets_for_note(conn: sqlite3.Connection, note_id: str) -> list[str]:
+    rows = conn.execute("SELECT id FROM note_assets WHERE note_id = ?", (note_id,)).fetchall()
+    if not rows:
+        return []
+    conn.execute("DELETE FROM note_assets WHERE note_id = ?", (note_id,))
+    return [str(r["id"]) for r in rows]
+
+
+def _register_heif() -> None:
+    global _HEIF_READY
+    if _HEIF_READY:
+        return
+    with _HEIF_LOCK:
+        if _HEIF_READY:
+            return
+        try:
+            import pillow_heif
+
+            pillow_heif.register_heif_opener()
+        except ImportError:
+            ignored("notes_store._register_heif.import")
+        _HEIF_READY = True
+
+
+def safe_asset_filename(filename: str) -> str:
+    base = os.path.basename(str(filename or "").replace("\\", "/")).strip()
+    stem = os.path.splitext(base)[0] if base else ""
+    cleaned = _SLUG_BAD_RE.sub("-", stem).strip(".-_")[:80]
+    return f"{cleaned or 'image'}.webp"
+
+
+def safe_alt_text(alt: str, fallback: str = "image") -> str:
+    raw = str(alt or "").replace("\r", " ").replace("\n", " ").strip()
+    if not raw:
+        raw = os.path.splitext(os.path.basename(str(fallback or "image")))[0]
+    cleaned = re.sub(r"[\[\]()<>]+", " ", raw)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()[:120]
+    return cleaned or "image"
+
+
+def _looks_like_svg(raw_bytes: bytes, filename: str, content_type: str) -> bool:
+    low_name = str(filename or "").strip().lower()
+    if low_name.endswith(".svg") or low_name.endswith(".svgz"):
+        return True
+    if "svg" in str(content_type or "").lower():
+        return True
+    head = raw_bytes[:512].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    if head.startswith(b"<svg") or b"<!doctype svg" in head:
+        return True
+    return head.startswith(b"<?xml") and b"<svg" in head
+
+
+def sanitize_note_image(
+    raw_bytes: bytes,
+    *,
+    filename: str = "",
+    content_type: str = "",
+) -> tuple[bytes, int, int, str, str]:
+    """Validates, EXIF-transposes, metadata-strips, resizes (<=2048px), and encodes to WebP q=85."""
+    if not raw_bytes:
+        raise Refused(400, "image_empty", "Image file is empty.")
+    if len(raw_bytes) > MAX_IMAGE_UPLOAD_BYTES:
+        raise Refused(413, "image_too_large", "Image exceeds the 10 MB size limit.")
+    if _looks_like_svg(raw_bytes, filename, content_type):
+        raise Refused(400, "image_svg_rejected", "SVG images are not allowed in Notes.")
+
+    _register_heif()
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as opened:
+            fmt = str(opened.format or "").upper()
+            if fmt not in _ALLOWED_IMAGE_FORMATS:
+                raise Refused(
+                    400,
+                    "image_unsupported",
+                    "Unsupported image format. Use PNG, JPEG, WebP, GIF, or HEIC.",
+                )
+            w0, h0 = opened.size
+            if w0 <= 0 or h0 <= 0 or w0 * h0 > MAX_IMAGE_PIXELS:
+                raise Refused(400, "image_too_many_pixels", "Image dimensions are too large.")
+            opened.load()
+            oriented = ImageOps.exif_transpose(opened)
+            has_alpha = oriented.mode in ("RGBA", "LA", "PA") or (
+                oriented.mode == "P" and "transparency" in oriented.info
+            )
+            converted = oriented.convert("RGBA" if has_alpha else "RGB")
+            if max(converted.width, converted.height) > MAX_IMAGE_DIM:
+                converted.thumbnail((MAX_IMAGE_DIM, MAX_IMAGE_DIM), Image.Resampling.LANCZOS)
+            # Reconstruct from raw pixel bytes so zero EXIF/GPS/XMP/ICC metadata survives.
+            clean = Image.frombytes(converted.mode, converted.size, converted.tobytes())
+            out_buf = io.BytesIO()
+            clean.save(out_buf, format="WEBP", quality=IMAGE_WEBP_QUALITY, method=4)
+            webp_bytes = out_buf.getvalue()
+            width, height = clean.size
+    except Refused:
+        raise
+    except Image.DecompressionBombError:
+        raise Refused(400, "image_too_many_pixels", "Image dimensions are too large.") from None
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, struct.error):
+        raise Refused(400, "image_invalid", "Uploaded file is not a valid image.") from None
+
+    sha256_hex = hashlib.sha256(webp_bytes).hexdigest()
+    return webp_bytes, int(width), int(height), sha256_hex, safe_asset_filename(filename)
+
+
+def assets_count_for_user(conn: sqlite3.Connection, uid: str) -> int:
+    """Total plain + locked image assets owned or uploaded by `uid` (counts Household uploads too)."""
+    r1 = conn.execute(
+        "SELECT COUNT(*) AS cnt FROM note_assets WHERE owner_id = ? OR uploaded_by = ?",
+        (uid, uid),
+    ).fetchone()
+    r2 = conn.execute(
+        """SELECT COUNT(*) AS cnt
+           FROM locked_note_assets a
+           JOIN notebooks n ON n.id = a.notebook_id
+           WHERE n.owner_id = ?""",
+        (uid,),
+    ).fetchone()
+    return int(r1["cnt"] if r1 else 0) + int(r2["cnt"] if r2 else 0)
+
+
+def _asset_dict(row: sqlite3.Row, *, alt: str = "") -> dict[str, Any]:
+    aid = str(row["id"])
+    fname = str(row["filename"] or "image.webp")
+    url = f"/api/notes/images/{aid}"
+    clean_alt = safe_alt_text(alt, fname)
+    return {
+        "id": aid,
+        "note_id": str(row["note_id"]),
+        "notebook_id": str(row["notebook_id"]),
+        "filename": fname,
+        "mime_type": str(row["mime_type"] or "image/webp"),
+        "size_bytes": int(row["size_bytes"] or 0),
+        "width": int(row["width"] or 0),
+        "height": int(row["height"] or 0),
+        "sha256": str(row["sha256"] or ""),
+        "created_at": float(row["created_at"]),
+        "url": url,
+        "markdown": f"![{clean_alt}]({url})",
+    }
+
+
+def create_note_image(
+    who: Who,
+    note_id: str,
+    raw_bytes: bytes,
+    *,
+    filename: str = "",
+    content_type: str = "",
+    alt: str = "",
+) -> dict[str, Any]:
+    """Sanitizes and stores an inline WebP image for an active editable note on the system disk."""
+    _require_person(who)
+    with _ro() as conn:
+        pre = conn.execute("SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL", (note_id,)).fetchone()
+        if not pre or not can_read(who, str(pre["scope"]), str(pre["owner_id"])):
+            raise Refused(404, "note_not_found", "Note not found.")
+        if not can_write(who, str(pre["scope"]), str(pre["owner_id"])):
+            raise Refused(403, "note_forbidden", "You do not have permission to edit this note.")
+        _refuse_locked(conn, str(pre["notebook_id"]))
+
+    webp_bytes, width, height, sha256_hex, clean_name = sanitize_note_image(
+        raw_bytes, filename=filename, content_type=content_type
+    )
+    asset_id = secrets.token_hex(12)
+    now = time.time()
+    wrote_file = False
+    committed = False
+    try:
+        with _rw() as conn:
+            row = conn.execute("SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL", (note_id,)).fetchone()
+            if not row or not can_read(who, str(row["scope"]), str(row["owner_id"])):
+                raise Refused(404, "note_not_found", "Note not found.")
+            if not can_write(who, str(row["scope"]), str(row["owner_id"])):
+                raise Refused(403, "note_forbidden", "You do not have permission to edit this note.")
+            nb_id = str(row["notebook_id"])
+            _refuse_locked(conn, nb_id)
+            per_note = conn.execute("SELECT COUNT(*) AS cnt FROM note_assets WHERE note_id = ?", (note_id,)).fetchone()
+            if int(per_note["cnt"] if per_note else 0) >= MAX_IMAGES_PER_NOTE:
+                raise Refused(507, "note_images_limit", f"A note can have at most {MAX_IMAGES_PER_NOTE} images.")
+            if assets_count_for_user(conn, who.uid) >= MAX_ASSETS_PER_USER:
+                raise Refused(507, "notes_assets_quota", "Image storage limit reached. Delete old images first.")
+            target = asset_file_path(asset_id, locked=False)
+            atomic_write_bytes(target, webp_bytes)
+            wrote_file = True
+            conn.execute(
+                """INSERT INTO note_assets (
+                    id, note_id, notebook_id, scope, owner_id, uploaded_by, filename, mime_type,
+                    size_bytes, width, height, sha256, created_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, 'image/webp', ?, ?, ?, ?, ?)""",
+                (
+                    asset_id,
+                    note_id,
+                    nb_id,
+                    str(row["scope"]),
+                    str(row["owner_id"]),
+                    who.uid,
+                    clean_name,
+                    len(webp_bytes),
+                    width,
+                    height,
+                    sha256_hex,
+                    now,
+                ),
+            )
+            saved = conn.execute("SELECT * FROM note_assets WHERE id = ?", (asset_id,)).fetchone()
+        committed = True
+    finally:
+        if wrote_file and not committed:
+            unlink_asset_file(asset_id, locked=False)
+    return _asset_dict(saved, alt=alt)
+
+
+def list_note_images(who: Who, note_id: str) -> list[dict[str, Any]]:
+    _require_person(who)
+    with _ro() as conn:
+        row = conn.execute("SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL", (note_id,)).fetchone()
+        if not row or not can_read(who, str(row["scope"]), str(row["owner_id"])):
+            raise Refused(404, "note_not_found", "Note not found.")
+        rows = conn.execute(
+            "SELECT * FROM note_assets WHERE note_id = ? ORDER BY created_at ASC",
+            (note_id,),
+        ).fetchall()
+    return [_asset_dict(r) for r in rows]
+
+
+def get_note_image(who: Who, asset_id: str) -> tuple[bytes, dict[str, Any]]:
+    _require_person(who)
+    aid = validate_asset_id(asset_id)
+    with _ro() as conn:
+        row = conn.execute("SELECT * FROM note_assets WHERE id = ?", (aid,)).fetchone()
+        if not row or not can_read(who, str(row["scope"]), str(row["owner_id"])):
+            raise Refused(404, "asset_not_found", "Image not found.")
+        meta = _asset_dict(row)
+    data = read_asset_bytes(aid, locked=False)
+    return data, meta
+
+
+def delete_note_image(who: Who, note_id: str, asset_id: str) -> dict[str, str]:
+    _require_person(who)
+    aid = validate_asset_id(asset_id)
+    with _rw() as conn:
+        note = conn.execute("SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL", (note_id,)).fetchone()
+        if not note or not can_read(who, str(note["scope"]), str(note["owner_id"])):
+            raise Refused(404, "note_not_found", "Note not found.")
+        if not can_write(who, str(note["scope"]), str(note["owner_id"])):
+            raise Refused(403, "note_forbidden", "You do not have permission to edit this note.")
+        _refuse_locked(conn, str(note["notebook_id"]))
+        existing = conn.execute(
+            "SELECT id FROM note_assets WHERE id = ? AND note_id = ?",
+            (aid, note_id),
+        ).fetchone()
+        if not existing:
+            raise Refused(404, "asset_not_found", "Image not found.")
+        conn.execute("DELETE FROM note_assets WHERE id = ? AND note_id = ?", (aid, note_id))
+    unlink_asset_file(aid, locked=False)
+    return {"status": "ok"}

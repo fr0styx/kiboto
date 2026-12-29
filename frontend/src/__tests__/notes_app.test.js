@@ -1368,4 +1368,148 @@ More lines`;
     expect(callsA).toBe(1);
     expect(/** @type {HTMLTextAreaElement | null} */ (win.querySelector('textarea.nt-textarea'))?.value).toBe(bodyA);
   });
+
+  it('renders plain and locked note inline image URLs safely and rejects unsafe URLs', () => {
+    const plainUrl = '/api/notes/images/abcdef0123456789abcdef01';
+    const lockedUrl = '/api/notes/locked/nb-lk_1/images/0123456789abcdef01234567';
+    const md = [
+      `![Plain](${plainUrl})`,
+      `![Secret](${lockedUrl})`,
+      '![Bad1](/api/notes/images/not-hex)',
+      '![Bad2](data:image/svg+xml;base64,PHN2Zz4=)',
+      '![Bad3](javascript:alert(1))',
+    ].join('\n');
+    const out = renderNotePreviewHtml(md, true);
+    expect(out).toContain(`src="${plainUrl}?kv=sig"`);
+    expect(out).toContain(`data-nt-locked-img="${lockedUrl}"`);
+    expect(out).not.toContain('src="/api/notes/locked/');
+    expect(out).not.toContain('not-hex');
+    expect(out).not.toContain('data:image/svg');
+    expect(out).not.toContain('javascript:');
+  });
+
+  it('supports Insert image (desktop + mobile), paste, drag-and-drop, strip delete, and lightbox', async () => {
+    const ov = sampleOverview();
+    const asset1 = {
+      id: 'abcdef0123456789abcdef01',
+      note_id: 'n-1',
+      notebook_id: 'nb-p1',
+      filename: 'diagram.webp',
+      mime_type: 'image/webp',
+      size_bytes: 2048,
+      width: 640,
+      height: 480,
+      url: '/api/notes/images/abcdef0123456789abcdef01',
+      markdown: '![diagram](/api/notes/images/abcdef0123456789abcdef01)',
+    };
+    const asset2 = {
+      id: '11223344556677889900aabb',
+      note_id: 'n-1',
+      notebook_id: 'nb-p1',
+      filename: 'paste.webp',
+      mime_type: 'image/webp',
+      size_bytes: 1024,
+      width: 320,
+      height: 240,
+      url: '/api/notes/images/11223344556677889900aabb',
+      markdown: '![paste](/api/notes/images/11223344556677889900aabb)',
+    };
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/notes/n-1/images') return Promise.resolve({ assets: [] });
+      return Promise.resolve(structuredClone(ov));
+    });
+    apiPost.mockResolvedValueOnce({ asset: asset1 });
+    apiPut.mockResolvedValue({ note: { ...ov.notes[0], etag: '"e2"' } });
+    apiDelete.mockResolvedValue({ status: 'ok' });
+
+    await openNotesApp();
+    const win = document.getElementById(WIN_ID);
+    expect(win.querySelector('.nt-fmt-bar [data-nt-act="insert-image"]')).not.toBeNull();
+    expect(win.querySelector('.nt-kbd-bar [data-nt-act="insert-image"]')).not.toBeNull();
+
+    // Click Insert image triggers hidden file input; uploading via change event inserts Markdown & strip chip
+    const imgInput = /** @type {HTMLInputElement} */ (document.getElementById('nt-image-input'));
+    const clickSpy = vi.spyOn(imgInput, 'click');
+    win.querySelector('.nt-fmt-bar [data-nt-act="insert-image"]').click();
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+
+    const pngFile = new File([new Uint8Array([137, 80, 78, 71])], 'diagram.png', { type: 'image/png' });
+    Object.defineProperty(imgInput, 'files', { value: [pngFile], configurable: true });
+    imgInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/notes/n-1/images', expect.any(FormData)));
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input')).value).toContain(
+        asset1.markdown
+      )
+    );
+    expect(win.querySelector(`[data-nt-asset-id="${asset1.id}"]`)).not.toBeNull();
+
+    // Reject SVG and oversized (>10 MB) client-side with toast
+    const svgFile = new File(['<svg/>'], 'evil.svg', { type: 'image/svg+xml' });
+    Object.defineProperty(imgInput, 'files', { value: [svgFile], configurable: true });
+    imgInput.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(showToast).toHaveBeenCalledWith('SVG images are not supported.');
+
+    const hugeFile = { name: 'huge.png', type: 'image/png', size: 11 * 1024 * 1024 };
+    Object.defineProperty(imgInput, 'files', { value: [hugeFile], configurable: true });
+    imgInput.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(showToast).toHaveBeenCalledWith('Image must be 10 MB or smaller.');
+
+    // Clipboard paste on #nt-editor uploads image
+    apiPost.mockResolvedValueOnce({ asset: asset2 });
+    const editor = document.getElementById('nt-editor');
+    const pasteEv = new Event('paste', { bubbles: true, cancelable: true });
+    const pasteFile = new File([new Uint8Array([1, 2, 3])], 'paste.png', { type: 'image/png' });
+    Object.defineProperty(pasteEv, 'clipboardData', {
+      value: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => pasteFile }], files: [pasteFile] },
+    });
+    editor.dispatchEvent(pasteEv);
+    expect(pasteEv.defaultPrevented).toBe(true);
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input')).value).toContain(
+        asset2.markdown
+      )
+    );
+
+    // Dragover / dragleave / drop on #nt-editor handles error rollback cleanly
+    const dragOverEv = new Event('dragover', { bubbles: true, cancelable: true });
+    Object.defineProperty(dragOverEv, 'dataTransfer', { value: { types: ['Files'], files: [pasteFile] } });
+    editor.dispatchEvent(dragOverEv);
+    expect(editor.classList.contains('is-drag-over')).toBe(true);
+    editor.dispatchEvent(new Event('dragleave', { bubbles: true }));
+    expect(editor.classList.contains('is-drag-over')).toBe(false);
+
+    apiPost.mockRejectedValueOnce(new Error('Upload refused'));
+    const dropEv = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEv, 'dataTransfer', { value: { types: ['Files'], files: [pasteFile] } });
+    editor.dispatchEvent(dropEv);
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Upload refused'));
+    expect(/** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input')).value).not.toContain(
+      'uploading:'
+    );
+
+    // Lightbox opens from preview image & strip thumbnail, passes axe-core, and closes on Escape / button
+    const prevImg = /** @type {HTMLImageElement} */ (win.querySelector('#nt-preview-pane img.nt-md-img'));
+    expect(prevImg).not.toBeNull();
+    prevImg.click();
+    expect(document.getElementById('nt-lightbox')).not.toBeNull();
+    const axeRes = await axe.run(win);
+    expect(axeRes.violations).toEqual([]);
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.getElementById('nt-lightbox')).toBeNull();
+
+    // Open via strip thumb, close via close button
+    win.querySelector(`[data-nt-asset-view="${asset1.id}"]`).click();
+    expect(document.getElementById('nt-lightbox')).not.toBeNull();
+    win.querySelector('[data-nt-act="close-lightbox"]').click();
+    expect(document.getElementById('nt-lightbox')).toBeNull();
+
+    // Delete asset from strip removes chip and strips its Markdown from the body
+    win.querySelector(`[data-nt-asset-del="${asset1.id}"]`).click();
+    await vi.waitFor(() => expect(apiDelete).toHaveBeenCalledWith(`/api/notes/n-1/images/${asset1.id}`));
+    await vi.waitFor(() => expect(win.querySelector(`[data-nt-asset-id="${asset1.id}"]`)).toBeNull());
+    expect(/** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input')).value).not.toContain(
+      asset1.url
+    );
+  });
 });
