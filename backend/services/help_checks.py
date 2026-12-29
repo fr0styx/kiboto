@@ -23,7 +23,7 @@ from collections.abc import Callable
 from typing import Any, ClassVar
 
 from backend.hardware.net import automatic
-from backend.machine_screen import here
+from backend.machine_screen import here, words
 from backend.machine_screen.help_pages import Facts
 from backend.services import package_work
 
@@ -47,6 +47,9 @@ _HEALTH = re.compile(
     rb'\{"status": ?"(?:ok|starting|degraded)", ?"version": ?"[^"]*", ?"build": ?"'
 )
 HEALTH_BYTES = 8192  # the head and that beginning are far shorter
+SIGN_INS_SAID = "today's sign-ins could not be kept"  # how signin_carry.WHY begins
+_RELEASE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,99}$")  # native_update._RELEASE_NAME
+_VERSION = re.compile(r"^(\d+\.\d+\.\d+)(?:-([0-9a-f]{7}))?(?=-|$)")
 _NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 
@@ -501,18 +504,31 @@ def look_at_files(f: Facts) -> None:
 
 
 def look_at_way_back(f: Facts) -> None:
-    """Whether `kiboto revert` has a version to go back to, and what it does with people and passwords:
-    the version before runs it (packaging/kiboto-cli.sh), and an older one puts that day's back."""
+    """The version `kiboto revert` goes back to (native_update.back_latest: the newest one kept from before an update
+    that is not the current one), and what it does with people and passwords: the version before runs it
+    (packaging/kiboto-cli.sh), and an older one puts that day's back."""
     root, current = f"{PREFIX}/releases", os.path.realpath(f"{PREFIX}/current")
-    before = f"{DATA}/backups/pre-update"
+    kept = f"{DATA}/backups/pre-update"
+    f.cut = os.path.lexists(f"{PREFIX}/{package_work.SWITCHING}") and not package_work.update_at_work(PREFIX)
     try:
-        notes = [noted(os.path.join(before, n, "manifest.json")) for n in sorted(os.listdir(before))[-20:]]
+        notes = [noted(os.path.join(kept, n, "manifest.json")) for n in sorted(os.listdir(kept), reverse=True)[:20]]
     except OSError:
         notes = []
-    names = [str(n.get("from_release") or "") for n in notes if n.get("kind") == "update"]
-    names = [n for n in names if re.match(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,99}$", n)]
-    if not any(os.path.isdir(f"{root}/{n}") and f"{root}/{n}" != current for n in names):
+    for note in notes:
+        name = str(note.get("from_release") or "")
+        if note.get("kind") != "update" or not _RELEASE.match(name) or name == os.path.basename(current):
+            continue
+        if os.path.isdir(f"{root}/{name}"):
+            break
+    else:
         return
+    f.before, f.before_day = name, _day(note.get("created_at"))
+    shown, now = _VERSION.match(name), _VERSION.match(os.path.basename(current))
+    f.before_version = shown.group(1) if shown else name[:24]
+    if shown and shown.group(2) and now and now.group(1) == shown.group(1):
+        f.before_version += f" ({shown.group(2)})"  # two builds of one version
+    f.version = f.version or (now.group(1) if now else "")
+    f.before_helps = os.path.exists(f"{root}/{name}/backend/services/help_program.py")
     code = os.path.realpath(small(f"{PREFIX}/previous", 4096).strip() or current)
     knows = '"back-latest"' in small(f"{code}/backend/services/native_update.py")
     if (
@@ -522,3 +538,23 @@ def look_at_way_back(f: Facts) -> None:
     ):
         code = current
     f.back = "keeps" if "signin_carry" in small(f"{code}/backend/services/data_snapshot.py") else "all"
+
+
+def _day(at: Any) -> str:
+    """14 December, with its year when that is not this one."""
+    try:
+        when, year = float(at), time.localtime().tm_year
+        said, of = words.day(when), time.localtime(when).tm_year
+    except (TypeError, ValueError, OverflowError, OSError):
+        return "that day"
+    return said if of == year else f"{said} {of}"
+
+
+def switch() -> dict[str, Any]:
+    """How far going back is, by what only root can write: the lock, the switch's own record and the current
+    version. The recorded result is the web process's to write: it only ever adds a warning."""
+    busy = package_work.update_at_work(PREFIX)  # first: the record goes before the lock
+    path = f"{PREFIX}/{package_work.SWITCHING}"
+    marked, current = os.path.lexists(path), os.path.basename(os.path.realpath(f"{PREFIX}/current"))
+    said = f"{noted(path).get('sign_ins') or ''} {noted(f'{DATA}/update_result.json').get('reason') or ''}"
+    return {"busy": busy, "marked": marked, "current": current, "people": SIGN_INS_SAID in said}

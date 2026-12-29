@@ -397,7 +397,13 @@ where root acts (December 2026):
   not for people), changes nothing where the accounts have another name for it or no administrator,
   and root's copy takes the new password for that id alone, and only if it has it already. It alone
   remembers whose password was right, for one minute (and one more after the code), and for one
-  reset. Nobody takes away their own second step (`may_clear`). The child
+  reset. Nobody takes away their own second step (`may_clear`). To go back a version the child runs
+  `kiboto revert` the same way, which takes no version and no file; the version the page named is only
+  compared with the one that command would take, and when they differ nothing begins. Whether it
+  worked is read from what only root can write (the link to the current version, the update's lock
+  and the switch's record), never from the recorded result, which the web process can write. The
+  notes that name the kept versions are the web process's too: they can choose among root's own
+  releases, as they can for `kiboto revert`, and nothing else. The child
   (`backend/services/help_guard.py`) lists Kiboto's firewall table (the kernel shows rules to nobody
   without it), and checks a password and makes the change in one request, so the parent cannot ask
   for the change without one. The two talk over a socket pair with no name. Tries are written down

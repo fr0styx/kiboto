@@ -44,8 +44,10 @@ MOST_ADMINS = 8
 ALLOWED_SECS = 60.0
 RELEASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 # the `kiboto` command as this release has it: an update does not renew the one in /usr/local/sbin
-RESET = ("/bin/sh", f"{RELEASE}/packaging/kiboto-cli.sh", "reset-admin")
+KIBOTO = ("/bin/sh", f"{RELEASE}/packaging/kiboto-cli.sh")
+RESET, REVERT = (*KIBOTO, "reset-admin"), (*KIBOTO, "revert")
 LONGEST = 1024
+REVERT_SECS = 140.0  # it may first prepare that version's code for a minute
 RIGHTS = checks.CAP_DAC_READ_SEARCH | checks.CAP_NET_ADMIN
 
 
@@ -258,6 +260,23 @@ def one_time_password(who: Who, lost: bool) -> Made | str:
     return Made(found.group(1), code == 0 and not re.search(r"^The root service", wrong, re.M))
 
 
+# --- the version before --------------------------------------------------------------------------
+def back_a_version(shown: str) -> str:
+    """`kiboto revert`, which takes no name: it goes to the version the page showed, or it does not begin. "" when it
+    began, "failed" when nothing was changed, "unknown" without an answer in time."""
+    f = checks.Facts()
+    checks.look_at_way_back(f)
+    if not f.back or f.cut or f.before != shown:
+        return "failed"
+    try:
+        code, out, _ = _outside([*REVERT], b"", REVERT_SECS)
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    if code:
+        print(f"going back did not begin: {_plain(out)[-200:]}", file=sys.stderr, flush=True)
+    return "failed" if code else ""
+
+
 class Allowed(NamedTuple):
     """What is remembered between the pages of a reset."""
 
@@ -278,7 +297,9 @@ class Guard:
         accounts: Callable[[dict[str, Any]], Any] = ask_accounts,
         make: Callable[[Who, bool], Made | str] = one_time_password,
         clock: Callable[[], float] = time.monotonic,
+        go_back: Callable[[str], str] = back_a_version,
     ) -> None:
+        self.go_back = go_back
         self.whose, self.network, self.now, self.write = whose, network or Network(), now, write
         self.accounts, self.make, self.clock = accounts, make, clock
         self.who = Who("", "")
@@ -305,6 +326,8 @@ class Guard:
             return self.code(typed)
         if what == "reset":
             return self.reset(str(asked.get("who") or ""), asked.get("lost") is True)
+        if what == "version":
+            return self.version(typed, str(asked.get("shown") or ""))
         if what == "drop":
             self.allowed = None
             return True
@@ -350,6 +373,16 @@ class Guard:
             return no
         why = self.does[what]()
         self.write(what, self.who.name, why or "begun")
+        return {"why": why}
+
+    def version(self, password: str, shown: str) -> dict[str, Any]:
+        """As with_password; `shown` is the version the page named, which only has to be the same."""
+        no = self._password("version", password)
+        if no:
+            return no
+        why = self.go_back(shown)
+        said = {"": "begun", "unknown": "no answer"}.get(why, "refused")
+        self.write("version", self.who.name, f"{said}: back to {shown}")
         return {"why": why}
 
     # --- a one-time password: a password, perhaps a code, then for whom

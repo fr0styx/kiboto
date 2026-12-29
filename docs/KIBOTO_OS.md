@@ -334,7 +334,7 @@ If the page does not come back after an update, use the machine's console (its o
 as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and
 `sudo kiboto revert` goes back to the version before the last update, with its settings as they were then and today's
 people and passwords. (The version before does this work itself, and 2.1.6 and older put the people and passwords of that
-day back too.)
+day back too.) With a monitor and a keyboard, **5** in [Help and repair](#help-and-repair) does the same.
 
 Debian's security fixes are installed by themselves every day (Debian's `unattended-upgrades`, set
 to Debian's security archive only, in `/etc/apt/apt.conf.d/52kiboto-security`), the kernel included.
@@ -419,8 +419,8 @@ front panel that Kiboto draws on keep the screen they have.
 ### Help and repair
 
 **H** on the machine's own screen, or **Alt+F6** at any time, opens a small menu on the sixth console. It
-works when Kiboto does not run. Looking and restarting need no password, a new password for an administrator
-and changing the network do.
+works when Kiboto does not run. Looking and restarting need no password; a new password for an administrator,
+changing the network and going back a version do.
 
 - **1, The page does not open**, looks at four things: whether Kiboto and its root service run, whether the system
   disk has room and can be written, whether a cable is in and the router answers, and whether the
@@ -446,6 +446,15 @@ and changing the network do.
   again; the next such change takes its place, and it goes when the menu puts the settings back.
 - **4, Restart the machine**, closes virtual machines and apps and starts everything again. While Kiboto
   answers, it points to R on the first screen, where Kiboto also waits for a copy or a backup.
+- **5, Go back to the version before**, is there when the version from before the last update is still kept, and
+  names it and the day of its settings. The page says first what is lost: settings, shared folders, virtual
+  machines, calendar, contacts, photo albums and chats with Kib are as they were that day, and nothing brings
+  back what was added since. Files, photos, people and passwords stay, but 2.1.6 and older put that day's people
+  and passwords back too, which the page then says. Apps and virtual machines run on; a virtual machine made since
+  that day runs on too, but Kiboto does not list it any more (its disk stays on the pool). It asks for a password, then does
+  what `kiboto revert` does, and shows how far it is; it goes on without the screen. If that version does not
+  start, today's comes back with today's settings. On a full system disk it does not begin. Afterwards Kiboto does
+  not update itself: the newer version waits under Updates.
 
 The password is that of an administrator of Kiboto, or root's on this machine; one password allows one change.
 Kiboto's check of the administrators' passwords is one that root keeps, so it works while Kiboto is down. Tab
@@ -454,7 +463,7 @@ minutes it waits; a right one in between does not free the others. What was type
 it is never written down. Each change, and each wrong password, is one line in the root service's log
 (`/var/lib/kiboto/door-audit.log`), a change with the name of whose password it was.
 
-Nothing is restarted, no password is made and the network not changed, while an update or Debian's packages are being installed. After an update that was cut
+Nothing is restarted or changed while an update or Debian's packages are being installed, or while the system disk is cleaned up. After an update that was cut
 off, Enter lets Kiboto finish it or go back to the version before. For a full disk
 it shows the lines to type after signing in as root. **Esc** goes back, **T** opens the
 login prompt. The menu closes after three minutes without a key, a result after ten. A photo of a result
@@ -468,7 +477,7 @@ network: it lists the firewall's rules, checks the password and makes the change
 password. The menu can write Kiboto's own network files, its records of the change and of wrong passwords, and
 the line in the log, and nothing else. For a one-time password the second process has systemd run Kiboto's own
 programs beside it: one that says which administrators are turned on and checks the code, and `kiboto
-reset-admin`. The menu itself sees neither the accounts nor anybody's second step. If the version of
+reset-admin`; to go back a version, `kiboto revert`, which is given no name and no file. The menu itself sees neither the accounts nor anybody's second step. If the version of
 Kiboto in use cannot even start it, the version before is tried, and after that a page of text says what you can
 do. It comes and goes with the machine's own screen; going back to a version without it, or uninstalling
 Kiboto, gives the sixth console its login prompt back. To do without it,
