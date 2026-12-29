@@ -1178,13 +1178,21 @@ def _whole_on_the_pool(kind: str, source: Folder, up: Folder, copy: Folder, doc:
 def place_here(pool: str) -> str:
     """The door's operation: its own record of the machines' place is the pool's vms folder."""
     pool = _pool_here(pool)
-    _src, dst = pair("vms", "vms", pool)
+    src, dst = pair("vms", "vms", pool)
     _plain_way(pool, dst)
     top = opened(pool)
     with top:
         _check_mounts(top, ["vms"])
         if not top.is_folder("vms"):
             raise MoveRefused("The machines are not on the pool yet.")
+        # A machine's own dataset may have gone away since copy_here, even when
+        # the parent is mounted. Check before either record points at the copy.
+        holder = _holder_of(src)
+        if holder is not None:
+            with holder:
+                if holder.is_folder("vms"):
+                    with holder.child("vms") as source, top.child("vms") as copy:
+                        _check_mounts(copy, source.names())
     if door.inside():
         from backend import door_places
 

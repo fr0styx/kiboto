@@ -712,3 +712,17 @@ def test_a_lost_mount_after_the_copy_keeps_the_original_disk(box, monkeypatch, f
         mv.drop_compared("vms", "vms", pool)
     with open(disk, "rb") as kept:
         assert kept.read() == b"QFI\xfbchild"
+
+
+def test_an_unmounted_machine_does_not_become_the_new_place(box, monkeypatch):  # noqa: F811
+    pool = _real(box.pool)
+    mv.copy_here("vms", "vms", pool)
+    mounts = {box.pool.stat().st_ino: "tank", (box.pool / "vms").stat().st_ino: "tank/vms"}
+    monkeypatch.setattr(held_places, "mount_of", lambda fd: held_places.Mount("zfs", "tank", "/"))
+    monkeypatch.setattr(held_places, "dataset_at", lambda fd: mounts.get(os.fstat(fd).st_ino, ""))
+    monkeypatch.setattr(mv, "_ask", lambda cmd: (0, "tank\ntank/vms\ntank/vms/vm-1\n", ""))
+    with pytest.raises(mv.MoveRefused, match="vm-1 is not mounted"):
+        mv.place_here(pool)
+    assert (box.vm / "disk.qcow2").read_bytes() == b"QFI\xfbchild"
+    mounts[(box.pool / "vms" / "vm-1").stat().st_ino] = "tank/vms/vm-1"
+    assert mv.place_here(pool) == f"{pool}/vms"
