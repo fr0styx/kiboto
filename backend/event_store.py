@@ -223,6 +223,17 @@ def reported_since(kind: str, since: float, most: int = 5000) -> list[dict[str, 
         return []
 
 
+def since(moment: float, most: int = 5000) -> list[dict[str, Any]]:
+    """The entries reported since a moment, the newest first (none when the store cannot be read)."""
+    sql = "SELECT " + _COLUMNS + " FROM events WHERE last_ts >= ? ORDER BY last_ts DESC LIMIT ?"
+    try:
+        with _open() as conn:
+            return [_entry(r) for r in conn.execute(sql, (int(moment), most)).fetchall()]
+    except (sqlite3.Error, OSError):
+        _failed("read")
+        return []
+
+
 def last_id() -> int:
     """The highest id in the store; 0 when it is empty or cannot be read."""
     try:

@@ -128,6 +128,11 @@ def _forget_cpu_hold() -> None:
     _cpu_held.update(runs={}, at=0.0)
 
 
+def tell_cpu_again() -> None:
+    """What was told about the processor is forgotten: one that stays hot is due again."""
+    _alerted["cpu"] = ""
+
+
 def _run_of(name: str, on: bool, now: float, passed: float) -> dict:
     """How long the CPU has been at a level: {"held": seconds, "on": at it now, "off": since when not}.
     The time at the level counts up and the time under it counts down again, so a level held for more than
@@ -288,6 +293,7 @@ def _check_health(bad, cpu_temp, ctrl_cpu_fan, fans, has_crit, now, all_disks=No
     # an administrator's own CPU levels in Monitor tell it instead, once (later-monitor)
     if monitor_levels.owns("cpu_temp"):
         _forget_cpu_hold()
+        tell_cpu_again()  # when it is Kiboto's own again, or on again, a processor that is still hot is told
     else:
         wait = notif_cfg.get("cooldown_seconds", COOLDOWN_S)
         due, highest = _cpu_alert_due(
@@ -311,7 +317,9 @@ def _check_health(bad, cpu_temp, ctrl_cpu_fan, fans, has_crit, now, all_disks=No
         # the warning level set under Notifications is the one the verdict and the alerts use
         drive_health.set_hdd_warn(notif_cfg.get("hdd_temp_threshold"))
         serials = drive_serials_by_dev()
-        if not monitor_levels.owns("drive_temp"):  # else Monitor's own drive levels tell it (later-monitor)
+        if monitor_levels.owns("drive_temp"):  # Monitor's own drive levels tell it, or nobody (later-monitor)
+            drive_alerts.forget_temperatures()
+        else:
             drive_alerts.check_temperatures(
                 all_disks or bad,
                 notif_cfg.get("hdd_temp_threshold", 50),

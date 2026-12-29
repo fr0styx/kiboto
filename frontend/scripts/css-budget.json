@@ -1,9 +1,9 @@
 {
   "important": 3053,
   "buttonClasses": 58,
-  "inlineStyles": 606,
+  "inlineStyles": 605,
   "emojiIcons": 2,
-  "colours": 1834,
+  "colours": 1833,
   "primitiveUses": 77,
   "importantPerFile": {
     "frontend/index.html": 29,
@@ -148,6 +148,6 @@
     "frontend/src/toast.js": 27,
     "frontend/src/utils.js": 1,
     "frontend/src/windows/drawer.html": 103,
-    "frontend/src/windows/management-window.html": 18
+    "frontend/src/windows/management-window.html": 17
   }
 }
