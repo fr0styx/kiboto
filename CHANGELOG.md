@@ -162,6 +162,12 @@ A damaged choice for the next start (after a power cut) no longer keeps every ol
 
 Going back a version keeps today's encrypted folders and the places of virtual machines' disks. A machine whose disks were moved since that day starts from them.
 
+Going back a version keeps virtual machines that were made since, and the state of machines that were saved as they are.
+
+Going back a version no longer opens a folder that was encrypted since to guests, Time Machine or NFS clients of that day.
+
+Container edition: going back to 2.1.6 or older keeps today's passwords, encrypted folders and machines' disks too.
+
 #### New
 
 Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.

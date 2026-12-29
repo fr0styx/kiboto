@@ -1,5 +1,7 @@
 """Going back a version keeps what is true of today's disks: encrypted folders and machines' disk files."""
 
+import ast
+import glob
 import json
 import os
 from types import SimpleNamespace
@@ -14,6 +16,7 @@ from backend.services import (
     folder_zfs_state,
     records_carry,
     self_updater,
+    vm_save,
 )
 from tests.test_revert_update import FakeDocker
 
@@ -76,9 +79,10 @@ def test_a_machine_keeps_the_disks_it_has_today(box):
             {"name": "data", "path": f"{POOL}/vms/m1/data.qcow2", "bus": "virtio", "format": "raw"},
         ],
     )
-    box.write("vms.json", [{"id": "m3", "name": "Made since"}, now])
+    since = {"id": "m3", "name": "Made since", "disk_path": f"{POOL}/m3/disk.qcow2", "disk_base": f"{POOL}/b.qcow2"}
+    box.write("vms.json", [since, now])
     box.back(day)
-    one, two = box.read("vms.json")
+    one, two, three = box.read("vms.json")
     assert one == {
         # its settings are that day's
         **{"id": "m1", "name": "Windows", "memory_mb": 4096},
@@ -92,8 +96,84 @@ def test_a_machine_keeps_the_disks_it_has_today(box):
         ],
     }
     assert two == {"id": "m2", "name": "Gone since", "disk_path": "/vms/m2/disk.qcow2"}
+    assert three == since  # a linked copy off the list could lose its base (vm_clone.prune_bases)
     box.back(day)  # done again, as after a power cut
-    assert box.read("vms.json") == [one, two]
+    assert box.read("vms.json") == [one, two, three]
+
+
+@pytest.mark.parametrize("since", [vm_save.saved_fields(), {"loadvm_next_start": "before-tests", "state": "stopped"}])
+def test_a_machine_whose_memory_is_saved_in_its_disk_goes_on_from_it(box, since):
+    """ "Save them as they are" writes it just before going back; with that day's hardware it could not be loaded."""
+    box.write("vms.json", [_machine(ram_gb=4, state="running")])
+    day = box.copy()
+    now = _machine(ram_gb=8, disk_path=f"{POOL}/m1.qcow2", **since)
+    box.write("vms.json", [now])
+    box.back(day)
+    assert box.read("vms.json") == [now]
+
+
+def test_a_snapshot_that_waited_that_day_is_not_loaded_onto_todays_disk(box):
+    ran = {"start_again": True, "vnc_port": 5901, "state": "running", "save_left": True}
+    box.write("vms.json", [_machine(loadvm_next_start="before-tests", **ran), {**_machine(**ran), "id": "gone"}])
+    day = box.copy()
+    box.write("vms.json", [_machine(loadvm_next_start=None, state="stopped", vnc_port=5907)])
+    box.back(day)
+    one, gone = box.read("vms.json")
+    assert one == _machine(loadvm_next_start=None, state="stopped", vnc_port=5907)
+    assert gone == {**_machine(state="stopped"), "id": "gone"}  # not started by itself, and gets a port of its own
+
+
+# what goes back of a machine: its settings
+THAT_DAY = {
+    *("id", "name", "description", "created_at", "preset", "os_family", "catalog_id", "cloud_image_id"),
+    *("vcpus", "sockets", "cores", "threads", "cpu_affinity", "ram_gb", "memory_give_back", "override_active"),
+    *("machine", "firmware", "secure_boot", "tpm_enabled", "boot_order", "windows_speed", "tablet_input"),
+    *("disk_bus", "video_adapter", "display_adapter", "clipboard_channel", "screen_scale", "keyboard_layout"),
+    *("bridge", "network_mode", "mac", "nic_model", "nic_vlan", "more_nics", "ssh_port"),
+    *("usb_passthrough", "pci_passthrough", "host_shares", "folder_sharing"),
+    *("autostart", "autostart_order", "autostart_delay_s", "starts_first"),
+    "secondary_disks",  # which there are and how they are attached; the file of each is today's (_EXTRA_DISK)
+}
+
+
+def _machine_fields():
+    """Every field of a machine the code makes, reads or writes by name, with where."""
+    from backend.api import vms
+    from backend.services import vm_household
+
+    found = dict.fromkeys(vms._new_vm_record(vms.VmCreateRequest(name="new")), "a new machine")
+    found |= dict.fromkeys(("screen_scale", "keyboard_layout"), "vm_household.for_new_screen")
+    assert set(vm_household.for_new_screen()) <= set(found)
+    for path in [*glob.glob("backend/**/vm*.py", recursive=True), "backend/main.py"]:
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        more = {"vm_presets.py": "out", "vm_clone.py": "new"}.get(os.path.basename(path), "")
+        names = {"vm", "target_vm", "new_vm", more} - {""}
+        for n in ast.walk(tree):
+            keys = []
+            if isinstance(n, ast.Subscript) and getattr(n.value, "id", "") in names:
+                keys = [n.slice]
+            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.args:
+                if n.func.attr in ("get", "pop", "setdefault"):
+                    keys = n.args[:1] if getattr(n.func.value, "id", "") in names else []
+                elif n.func.attr == "save_fields":
+                    for a in [*n.args, *(k.value for k in n.keywords)]:
+                        keys += a.keys if isinstance(a, ast.Dict) else a.elts if isinstance(a, ast.Tuple) else []
+            for k in keys:
+                if isinstance(k, ast.Constant) and isinstance(k.value, str):
+                    found.setdefault(k.value, f"{path}:{n.lineno}")
+    return found
+
+
+def test_every_field_of_a_machine_is_of_today_or_of_that_day():
+    """A new field: does it say what is in the machine's disk files (_DISKS) or how its last run went (_RUN)?
+    Then it stays as it is today when a version is gone back to. Is it a setting? Then it goes back, and
+    belongs in THAT_DAY."""
+    today = {*records_carry._DISKS, *records_carry._RUN}
+    assert not today & THAT_DAY and len(today) == len([*records_carry._DISKS, *records_carry._RUN])
+    found = _machine_fields()
+    assert {"loadvm_next_start", "save_left", "start_again", "unattend"} <= set(found)
+    assert {k: v for k, v in found.items() if k not in today | THAT_DAY} == {}
 
 
 def test_two_extra_disks_of_one_name_are_known_by_their_files(box):
@@ -106,6 +186,47 @@ def test_two_extra_disks_of_one_name_are_known_by_their_files(box):
         f"{POOL}/m1/a.qcow2",
         f"{POOL}/m1/b.qcow2",
     ]
+
+
+def test_a_file_is_never_two_extra_disks(box):
+    """`data` was removed since, and `old`, whose file is called data.qcow2, got its name."""
+    box.write(
+        "vms.json",
+        [_machine(secondary_disks=[{"name": "data", "path": "/v/a.qcow2"}, {"name": "old", "path": "/v/data.qcow2"}])],
+    )
+    day = box.copy()
+    box.write("vms.json", [_machine(secondary_disks=[{"name": "data", "path": "/v/data.qcow2", "size_gb": 9}])])
+    box.back(day)
+    assert box.read("vms.json")[0]["secondary_disks"] == [
+        {"name": "data", "path": "/v/a.qcow2"},
+        {"name": "old", "path": "/v/data.qcow2", "size_gb": 9},
+    ]
+    box.write("vms.json", [_machine(disk_path="/v/a.qcow2", secondary_disks=[])])
+    box.back(day)
+    assert [d["name"] for d in box.read("vms.json")[0]["secondary_disks"]] == ["old"]
+
+
+@pytest.mark.parametrize("odd", [5, True, "x", {"a": 1}, [5, {"path": ["x"], "name": {"a": 1}}]])
+def test_odd_extra_disks_do_not_stop_going_back(box, odd):
+    then = _machine(secondary_disks=[{"name": "d", "path": "/v/a"}])
+    box.write("vms.json", [then])
+    day = box.copy()
+    box.write("vms.json", [_machine(secondary_disks=odd)])
+    box.back(day)
+    assert box.read("vms.json") == [then]
+    box.write("vms.json", [_machine(secondary_disks=odd)])
+    day = box.copy()
+    box.write("vms.json", [then])
+    box.back(day)
+    assert box.read("vms.json") == [_machine(secondary_disks=odd)]
+
+
+def test_a_damaged_list_of_that_day_leaves_todays_machines(box):
+    box.write("vms.json", "{")
+    day = box.copy()
+    box.write("vms.json", [_machine()])
+    box.back(day)
+    assert box.read("vms.json") == [_machine()]
 
 
 @pytest.mark.parametrize("today", ["{", "[" * 100_000, '{"id": "m1"}', '[1, null, {"id": null}]', None])
@@ -163,6 +284,7 @@ def _encrypted_since(box):
         },
         "folder_conversions.json": {"version": 1, "shares": {"docs": {"state": "done", "old": f"{POOL}/docs"}}},
         "vm_disk_jobs_under_way.json": {},
+        "encrypted_folders.json": {"folders": {"taxes": {"id": "e", "path": f"{POOL}/media/taxes"}}},
     }
     for name, what in today.items():
         box.write(name, what)
@@ -188,6 +310,48 @@ def test_a_folder_encrypted_since_is_shared_as_the_encrypted_one(box):
     assert box.read("nfs/exports.json") == [{"name": "zdocs", "path": f"{POOL}/zdocs-encrypted", "clients": "*"}]
 
 
+def test_nothing_an_encrypted_folder_is_refused_comes_back(box):
+    """Guests and Time Machine: Kiboto asks to turn them off before it encrypts a folder. NFS asks for no
+    password, so who may mount it is what it is today; off ZFS an encrypted folder has no NFS and no snapshots."""
+    day, _today = _encrypted_since(box)
+    opened = {"guest_ok": True, "timemachine": True, "recycle_bin": True}
+    zpath = f"{POOL}/zdocs-encrypted"
+    then = [
+        {**PLAIN[0], **opened},
+        {**PLAIN[1], **opened},
+        {"name": "was-named", "path": zpath + "/", **opened},  # known by its folder
+        {"name": "inside", "path": f"{POOL}/secret/inside", **opened},
+    ]
+    exports = [
+        {"name": n, "path": f"{POOL}/{n}", "clients": "*", "squash": "all_squash"} for n in ("docs", "media", "zdocs")
+    ]
+    plans = {n: {"share": n, "every": "hourly"} for n in ("docs", "media", "zdocs")}
+    for name, what in {
+        "samba/shares.json": then,
+        "nfs/exports.json": exports,
+        "snapshot_schedules.json": {"schedules": plans},
+    }.items():
+        with open(os.path.join(day, name), "w") as f:
+            json.dump(what, f)
+    with open(os.path.join(day, "manifest.json")) as f:
+        said = json.load(f)
+    with open(os.path.join(day, "manifest.json"), "w") as f:
+        json.dump({**said, "files": [*said["files"], "snapshot_schedules.json"]}, f)
+    todays = {"name": "zdocs", "path": zpath, "clients": "10.0.0.7", "squash": "root_squash"}
+    for theirs, there in (([todays], [exports[1], todays]), ([], [exports[1]])):
+        box.write("nfs/exports.json", theirs)
+        for _twice in range(2):
+            box.back(day)
+            closed = {"guest_ok": False, "timemachine": False}
+            assert box.read("samba/shares.json") == [
+                {**then[0], **closed, "previous_versions": False, "path": f"{POOL}/docs-encrypted"},
+                then[1],
+                {**then[2], **closed, "path": zpath},
+            ]
+            assert box.read("nfs/exports.json") == there
+            assert set(box.read("snapshot_schedules.json")["schedules"]) == {"media", "zdocs"}
+
+
 @pytest.mark.parametrize("was, there", [("2.1.5-ab12-20261214", False), ("2.1.6-ab12-20261227", True), ("?", True)])
 def test_a_version_older_than_encrypted_folders_is_not_sent_to_one(box, was, there):
     """It would write into the locked folder's empty place as if it were a plain one."""
@@ -199,6 +363,20 @@ def test_a_version_older_than_encrypted_folders_is_not_sent_to_one(box, was, the
         json.dump({**said, "from_release": was}, f)
     box.back(day)
     assert (box.read("samba/shares.json")[0]["path"] == f"{POOL}/docs-encrypted") is there
+    with open(os.path.join(day, "samba", "shares.json"), "w") as f:  # a plain folder was at an encrypted place
+        json.dump([{"name": "secret", "path": f"{POOL}/secret"}, PLAIN[1]], f)
+    box.back(day)
+    assert [r["name"] for r in box.read("samba/shares.json")] == (["secret", "media"] if there else ["media"])
+
+
+def test_who_may_mount_a_folder_encrypted_that_day_already_goes_back(box):
+    zfs = {"folders": {f"{POOL}/z": {"share": "z", "name": "z", "id": "z", "dataset": "tank/z"}}}
+    box.write("encrypted_shares_zfs.json", zfs)
+    box.write("nfs/exports.json", [{"name": "z", "path": f"{POOL}/z", "clients": "10.0.0.7"}])
+    day = box.copy()
+    box.write("nfs/exports.json", [])
+    box.back(day)
+    assert box.read("nfs/exports.json")[0]["clients"] == "10.0.0.7"
 
 
 def test_a_folder_in_the_lists_but_not_among_that_days_shares_stays_an_encrypted_one(box, monkeypatch):
@@ -275,6 +453,42 @@ def test_a_folder_encrypted_again_under_the_same_name_is_todays(box, tmp_path):
     assert box.read("samba/shares.json")[0]["path"] == kept + "-2"
 
 
+def test_encrypted_folders_no_longer_shared_come_back_while_their_pool_is_away(box, tmp_path):
+    day, kept, zkept, _place = _no_longer_shared_since(box, tmp_path)
+    os.rename(tmp_path / "pool", tmp_path / "away")
+    os.makedirs(tmp_path / "pool")  # where it is mounted, empty
+    box.back(day)
+    assert set(box.read("encrypted_shares.json")["shares"]) >= {"new", "kept"}
+    assert set(box.read("encrypted_shares_zfs.json")["folders"]) == {zkept}
+
+
+def test_a_damaged_list_of_today_is_not_written_over(box, tmp_path):
+    day, _kept, zkept, _place = _no_longer_shared_since(box, tmp_path)
+    box.write("encrypted_shares.json", '{"version": 1, "shares": {"new": {"id"')
+    box.back(day)
+    assert (box.data / "encrypted_shares.json").read_text() == '{"version": 1, "shares": {"new": {"id"'
+    assert set(box.read("encrypted_shares_zfs.json")["folders"]) == {zkept}
+
+
+@pytest.mark.parametrize("path", ["/a\0b", "/" + "x" * 5000, "relative", 5])
+def test_odd_folders_do_not_stop_going_back(box, path):
+    lists = {
+        "encrypted_shares.json": {"shares": {"docs": {"path": path}}},
+        "encrypted_shares_zfs.json": {"folders": {str(path): {"share": "media"}}},
+        "samba/shares.json": [{"name": "docs", "path": path}, *PLAIN[1:]],
+    }
+    for name, what in lists.items():
+        box.write(name, what)
+    day = box.copy()
+    for name in lists:
+        box.write(name, {})
+    box.back(day)
+    for name, what in lists.items():
+        box.write(name, what)
+    box.back(day)
+    assert PLAIN[2] in box.read("samba/shares.json")
+
+
 @pytest.mark.parametrize(
     "odd", ["{", "[]", '{"shares": [], "folders": 3}', '{"shares": {"docs": 1, "media": {"path": 5}}}']
 )
@@ -305,4 +519,15 @@ def test_the_container_editions_going_back_keeps_them_too(box, monkeypatch):
 def test_every_file_kept_is_one_a_copy_holds():
     for name in (*records_carry.KEEP, records_carry.VMS):
         assert data_snapshot._wanted_file(name) and os.sep not in name
-    assert {s.split("/")[0] for s in records_carry._SHARED} <= set(data_snapshot.INCLUDE_DIRS)
+    assert {s.split("/")[0] for s in (records_carry.SMB, records_carry.NFS)} <= set(data_snapshot.INCLUDE_DIRS)
+    assert data_snapshot._wanted_file(records_carry.SCHEDULES)
+
+
+def test_the_container_editions_helper_is_the_running_versions(monkeypatch):
+    """The one of the version gone back to would put that day's passwords and lists of encrypted folders back."""
+    fake = FakeDocker()
+    monkeypatch.setattr(self_updater, "_docker_request", fake)
+    monkeypatch.setattr(self_updater, "_data_mount_source", lambda name: "/host/data")
+    assert self_updater.spawn_self_updater("sha256:old", "kiboto-toolkit", 2.5, "saved")
+    made = next(body for _, path, body in fake.calls if path == "/containers/create?name=kiboto-self-updater")
+    assert made["Image"] == "sha256:new" and made["Cmd"][made["Cmd"].index("--image") + 1] == "sha256:old"
