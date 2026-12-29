@@ -353,8 +353,8 @@ def painted(st: dict[str, Any], console: str) -> bool:
     def work() -> str:
         try:
             screen_program.picture(st, console)
-        except Exception as e:
-            return f"{type(e).__name__}: {e}"
+        except (OSError, ValueError, TypeError, LookupError, ArithmeticError, AttributeError, ImportError) as e:
+            return f"{type(e).__name__}: {e}"  # anything else ends this process: "no answer", and text all the same
         return ""
 
     why = checks.within(DRAW_SECS, work, "no answer in time")
