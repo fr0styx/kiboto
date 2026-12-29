@@ -111,7 +111,7 @@ def snapshot_if_build_changed(data_dir: str, build: str | None = None) -> str | 
         recent = [
             s
             for s in list_snapshots(data_dir)
-            if s.get("to_build") == build and now - float(s.get("created_at") or 0) < RECENT_SNAPSHOT_SECS
+            if s.get("to_build") == build and 0 <= now - float(s.get("created_at") or 0) < RECENT_SNAPSHOT_SECS
         ]
         if not recent:
             taken = take_snapshot(
@@ -225,7 +225,7 @@ def take_snapshot(
     finally:
         if copied < 0:
             shutil.rmtree(dest, ignore_errors=True)  # never a half-made copy that looks like a way back
-    _prune(root, protect, keep)
+    _prune(root, protect, keep, dest)
     logger.info("[Snapshot] Saved %s item(s) to %s", copied, dest)
     return dest
 
@@ -262,18 +262,25 @@ def _fill(dest: str, root: str, data_dir: str, label: str, extra: dict[str, Any]
         # a restore leaves these in place, so nothing is lost by not copying them
         logger.info("[Snapshot] Left out %s file(s) that aren't Kiboto's: %s", len(left_out), ", ".join(left_out))
     manifest = {"created_at": time.time(), "label": label, "files": files, "left_out": left_out, **(extra or {})}
+    # A local name is only a display label. Both the time zone and the
+    # real-time clock can go backwards during setup. Keep a per-root order.
+    previous = _copies(root)
+    manifest["sequence"] = 1 + max((item.get("sequence", 0) for item in previous), default=0)
     atomic_write_json(os.path.join(dest, MANIFEST), manifest, indent=2)
     return len(files)
 
 
-def _prune(root: str, protect: str | None = None, keep_count: int = KEEP) -> None:
+def _prune(root: str, protect: str | None, keep_count: int, latest: str) -> None:
     keep = {os.path.basename(os.path.normpath(protect))} if protect else set()
-    snaps = sorted(d for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)))
-    stable = [d for d in snaps if (read_json(os.path.join(root, d, MANIFEST), {}) or {}).get("stable")]
+    copies = _copies(root)
+    stable = next((s for s in copies if s.get("stable")), None)
     if stable:
-        keep.add(stable[-1])  # always one way back to the last Stable build (OPS-5)
-    for old in [d for d in snaps if d not in keep][:-keep_count]:
-        shutil.rmtree(os.path.join(root, old), ignore_errors=True)
+        keep.add(stable["id"])  # always one way back to the last Stable build (OPS-5)
+    ordinary = [snap for snap in copies if snap["id"] not in keep]
+    if keep_count > 0:
+        for old in ordinary[keep_count:]:
+            if old["path"] != latest:
+                shutil.rmtree(old["path"], ignore_errors=True)
 
 
 _NOTED_TEXT = (
@@ -286,6 +293,9 @@ def _noted(meta: dict[str, Any]) -> dict[str, Any]:
     """What a copy's note may say: the fields take_snapshot and its callers write, each of its own
     kind. The note lies in the web user's folder and root reads it, so anything else in it is dropped."""
     out: dict[str, Any] = {k: meta[k] for k in _NOTED_TEXT if isinstance(meta.get(k), str)}
+    sequence = meta.get("sequence")
+    if isinstance(sequence, int) and not isinstance(sequence, bool) and 0 < sequence < 2**63:
+        out["sequence"] = sequence
     made = meta.get("created_at")
     if isinstance(made, (int, float)) and not isinstance(made, bool) and 0 <= made < 1e12:
         out["created_at"] = made
@@ -299,12 +309,18 @@ def _noted(meta: dict[str, Any]) -> dict[str, Any]:
 
 def list_snapshots(data_dir: str) -> list[dict[str, Any]]:
     """The copies, newest first: `id` and `path` are the folder's own, the rest is what its note says."""
-    root = snapshot_root(data_dir)
+    return _copies(snapshot_root(data_dir))
+
+
+def _copies(root: str) -> list[dict[str, Any]]:
+    """Order complete copies. Leave unfinished folders out of retention entirely."""
     if not os.path.isdir(root):
         return []
     out = []
     for d in sorted(os.listdir(root), reverse=True):
         path = os.path.join(root, d)
+        if os.path.islink(path):
+            continue
         raw = read_small_file(os.path.join(path, MANIFEST), 1 << 20)  # root reads this too (the host door)
         try:
             meta = json.loads(raw) if raw is not None else None
@@ -313,6 +329,8 @@ def list_snapshots(data_dir: str) -> list[dict[str, Any]]:
         if not isinstance(meta, dict):
             continue
         out.append({**_noted(meta), "id": d, "path": path})
+    # Preserve the legacy order for copies made before sequence numbers.
+    out.sort(key=lambda item: item.get("sequence", 0), reverse=True)
     return out
 
 
