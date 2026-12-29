@@ -70,11 +70,21 @@ def id_of(run: _Run, fd: int, where: str) -> str:
     return f"subvolume:{number}" if number else "folder"
 
 
+def _child_name(pfd: int, name: str) -> str:
+    """Validate one direct child of the held folder. Never resolve a link or reopen a parent by path."""
+    # child_path rejects bad names before normalizing and checks containment. Only
+    # the leaf goes to the kernel, relative to the original open directory.
+    child = fsutil.child_path(f"/proc/self/fd/{pfd}", name)
+    return os.path.basename(child)
+
+
 def destroy(run: _Run, dataset: str, pfd: int, name: str, snapshots: bool = True) -> None:
     """`dataset`, which the caller made and which is mounted on the folder `name` in the one held by
     `pfd`, destroyed, with the `snapshots` taken of it since. One made under it by somebody else stays,
     and so does `dataset` then (RuntimeError). Its snapshots go only once it is unmounted: one still in
     use stays with all of them."""
+    # Validate the recovery mount point before making any change to the dataset.
+    name = _child_name(pfd, name)
     code, _, err = run(["zfs", "destroy", dataset])
     if code == 0:
         return
@@ -103,6 +113,7 @@ def make(run: _Run, pfd: int, parent: str, name: str) -> str:
     """A folder `name` in the folder held by `pfd`: a btrfs subvolume or ZFS dataset of its own where
     that can be, as a shared folder's (generic_linux), else a plain folder. Its kind. FileExistsError
     when something is there. `parent` is the held folder's path, for the log."""
+    name = _child_name(pfd, name)
     fs = mount_of(pfd).fstype
     if fs == "btrfs":
         code, _, err = run(["btrfs", "subvolume", "create", os.path.join(fsutil.held_path(pfd, parent), name)])
@@ -141,7 +152,7 @@ def _dataset(run: _Run, pfd: int, name: str, dataset: str) -> None:
 
 def _mount(pfd: int, name: str, dataset: str) -> None:
     """`dataset` mounted on the empty folder `name`, root's own, in the folder held by `pfd`."""
-    fd = os.open(name, _DIR, dir_fd=pfd)
+    fd = os.open(_child_name(pfd, name), _DIR, dir_fd=pfd)
     try:
         if os.fstat(fd).st_uid != os.geteuid() or os.listdir(fd):
             raise OSError("the folder made for it was replaced")

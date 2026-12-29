@@ -393,3 +393,32 @@ def test_share_creation_race_or_io_failure_does_not_replace_a_folder(zfs, monkey
         assert adapter._make_share_dir(str(target)) == "folder"  # pre-creation is best effort
         assert not target.exists() and "volume unavailable" in caplog.text
     assert not fake.calls and not fake.mounted
+
+
+@pytest.mark.parametrize("name", ["", ".", "..", "a/b", "/folder", "a/", "a\x00b"])
+def test_held_places_require_one_name_before_any_operation(tmp_path, monkeypatch, name):
+    def unexpected(*_args, **_kw):
+        pytest.fail("an invalid name reached a filesystem operation")
+
+    monkeypatch.setattr(held_places, "mount_of", unexpected)
+    with pytest.raises(ValueError):
+        held_places.make(unexpected, -1, str(tmp_path), name)
+    with pytest.raises(ValueError):
+        held_places.destroy(unexpected, "pool/child", -1, name)
+    with monkeypatch.context() as patch:
+        patch.setattr(held_places.os, "open", unexpected)
+        with pytest.raises(ValueError):
+            held_places._mount(-1, name, "pool/child")
+
+
+def test_held_place_keeps_the_original_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(held_places, "mount_of", lambda fd: held_places.Mount("ext4", "", ""))
+    fd = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        name = "Family photos 旅行.2026"
+        assert held_places.make(lambda cmd: pytest.fail(str(cmd)), fd, str(tmp_path), name) == "folder"
+        assert (tmp_path / name).is_dir()
+        with pytest.raises(FileExistsError):
+            held_places.make(lambda cmd: pytest.fail(str(cmd)), fd, str(tmp_path), name)
+    finally:
+        os.close(fd)
