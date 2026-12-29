@@ -65,10 +65,12 @@ def test_the_root_service_keeps_it_when_it_loads_the_rules_again(machine):
 
 
 def test_the_mark_is_roots_and_in_memory(machine):
-    firewall.let_page_in(NET, machine)
     folder = os.path.dirname(firewall.LET_IN_FILE)
-    assert oct(os.stat(folder).st_mode & 0o022) == oct(os.stat(firewall.LET_IN_FILE).st_mode & 0o022) == "0o0"
-    assert os.stat(firewall.LET_IN_FILE).st_mode & 0o004 and os.listdir(folder) == ["let-in"]
+    for _ in range(2):  # the second time over the first one's
+        firewall.let_page_in(NET, machine)
+        assert os.stat(folder).st_mode & 0o022 == 0
+        assert os.stat(firewall.LET_IN_FILE).st_mode & 0o777 == 0o644 and os.listdir(folder) == ["let-in"]
+        assert os.stat(firewall.LET_IN_FILE).st_uid == os.geteuid()
 
 
 def test_it_is_in_memory():
