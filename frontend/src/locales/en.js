@@ -16725,6 +16725,8 @@ export default {
   "notifc.sil_unread": "The list could not be read. Open this page again.",
   "notifc.sil_since": "Since then: {n}",
   "notifc.sil_again": "Tell me again",
+  "notifc.sil_full": "Your list of silenced alerts is full. Turn one back on first: Settings, Silenced for me.",
+  "notifc.sil_full_open": "Open the list",
   "calx.look_only_why": "You can look at this event but not change it.",
   "calx.repeat": "Repeat",
   "calx.rep_none": "Does not repeat",

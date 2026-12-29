@@ -8,7 +8,10 @@ counted, and goes neither to their phones nor to their own ntfy topic or e-mail.
 household's shared channels and History get it as before. Nothing here is read by what protects the
 machine (fans, switching off when too hot, the safe shutdown).
 
-An alert that is more serious than what was silenced comes through (`rank`). A failing drive, trouble
+An alert that is more serious than what was silenced comes through (`rank`): what was silenced is the
+card as it stood, so its newest report, not the worst there ever was. What had been reported by then went
+with the card, however serious (`covers`; the page decides alike: dock/notifications.js, and
+tests/silence_cases.json holds both to it). A failing drive, trouble
 with a pool, a strange sign-in and a power cut are silent for WEEK at most (event_groups.week_at_most);
 that is checked when a silence is made and again at every send. When a silence ends, what is still unread
 is back in the bell as its one card.
@@ -34,6 +37,9 @@ WEEK = 7 * DAY
 # a person's own sign-ins that need a look: every new device, or every row of wrong passwords, of their account
 NEW_DEVICE, WRONG_PASSWORDS = "signin.device", "signin.wrong"
 SIGNINS = (NEW_DEVICE, WRONG_PASSWORDS)
+# how far in the future a silence may have been made: clocks differ by moments. One made while the clock ran
+# days ahead would last days too long, so it does not hold (dock/notifications.js has the same)
+AHEAD = 5 * 60
 
 
 def mark_of(entry: dict[str, Any]) -> dict[str, Any]:
@@ -65,12 +71,20 @@ def number(value: Any) -> float:
 
 
 def _runs(silence: dict[str, Any], now: float, week: bool = False) -> bool:
-    """Whether a silence holds now; `week`: a week after it was made it does not, whatever it says."""
-    until = number(silence.get("until"))
-    if week or silence.get("week"):
-        end = number(silence.get("at")) + WEEK
-        until = min(until, end) if until else end
+    """Whether a silence holds now; `week`: a week after it was made it does not, whatever it says. The
+    longest time with an end is a week too, so an end further away than that is not one that was picked."""
+    at, until = number(silence.get("at")), number(silence.get("until"))
+    if at > now + AHEAD:
+        return False
+    if week or silence.get("week") or until:
+        until = min(until or at + WEEK, at + WEEK)
     return not until or now < until
+
+
+def covers(silence: dict[str, Any], rank: float, reported: float = 0) -> bool:
+    """Whether what was silenced includes a report of this rank: it is no worse than the card was, or it
+    had been reported (whole seconds, as the log has them) before the card was silenced."""
+    return rank <= number(silence.get("rank")) or 0 < reported < int(number(silence.get("at")))
 
 
 def of(user: dict[str, Any] | None, now: float | None = None) -> dict[str, dict[str, Any]]:
@@ -80,11 +94,12 @@ def of(user: dict[str, Any] | None, now: float | None = None) -> dict[str, dict[
 
 
 def holds(user: dict[str, Any] | None, mark: dict[str, Any] | None, now: float | None = None) -> bool:
-    """Whether this account silenced what a message is about, and the message is no worse than that."""
+    """Whether this account silenced what a message is about. One that waited (for the morning, for another
+    try) says in its mark when it was `reported`."""
     if not mark:
         return False
     silence = _saved(user).get(str(mark.get("group") or ""))
-    if not silence or number(mark.get("rank")) > number(silence.get("rank")):
+    if not silence or not covers(silence, number(mark.get("rank")), number(mark.get("reported"))):
         return False
     if mark.get("only") and mark["only"] != str((user or {}).get("username") or "").lower():
         return False

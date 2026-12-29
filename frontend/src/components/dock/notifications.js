@@ -4,6 +4,7 @@
 import { eventPlace, eventView, eventWhen, needsALook } from '../../event-view.js';
 import { setAppBadge } from '../../pwa-badge.js';
 import { api } from '../../api.js';
+import { serverNow } from '../../signed-url.js';
 import { state } from '../../state.js';
 import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
@@ -149,23 +150,38 @@ const SUBKIND_OF = new Map([
 export const subKindOf = (e) => SUBKIND_OF.get(e?.details?.alert) || SUBKIND_OF.get(e?.kind) || '';
 
 /** Whether the person took an app or one of its kinds out of their bell (a kind's own tick wins, as
- *  notif_prefs.channel_on), or silenced what this entry is about (notifui-2). What got worse than what
- *  was silenced shows, as the server sends it (services/silences.py); their own silenced news is read. */
+ *  notif_prefs.channel_on), or silenced what this entry is about (notifui-2); their own silenced news
+ *  is read. */
 export function hiddenFromBell(e, choices = globalThis.kibotoUser?.preferences?.notif) {
   const silence = e.mine ? null : silenced()[e.group];
-  if (silence && (e.level !== 'critical' || silence.rank > 2)) return true;
+  if (silence && covers(silence, e)) return true;
   if (!choices) return false;
   const own = choices.kinds?.[subKindOf(e)]?.bell;
   return typeof own === 'boolean' ? !own : choices.apps?.[appOfEvent(e)]?.bell === false;
 }
 
+// a silence as the server judges it (services/silences.py covers, _runs; tests/silence_cases.json holds both to it)
+const RANKS = { warning: 1, warn: 1, error: 2, critical: 3, alert: 3 };
+const WEEK_S = 7 * 86400;
+const AHEAD_S = 300;
+/** Whether a silence includes an entry: no worse than the card was, or reported before the card was silenced. */
+function covers(silence, e) {
+  const when = eventWhen(e);
+  return (RANKS[e.level] || 0) <= silence.rank || (when > 0 && when < Math.floor(silence.at));
+}
+/** Whether it holds now: not one made while a clock ran ahead, and none with an end for more than a week. */
+function runs({ at, until, week }, now) {
+  if (at > now + AHEAD_S) return false;
+  const end = week || until ? Math.min(until || Infinity, at + WEEK_S) : 0;
+  return !end || now < end;
+}
 /** What the person silenced and still is, by an entry's group; kept with the account. */
-const silenced = () =>
-  Object.fromEntries(
-    Object.entries(globalThis.kibotoUser?.preferences?.silenced || {}).filter(
-      ([, s]) => !s.until || s.until * 1000 > Date.now()
-    )
+const silenced = () => {
+  const now = serverNow() / 1000;
+  return Object.fromEntries(
+    Object.entries(globalThis.kibotoUser?.preferences?.silenced || {}).filter(([, s]) => runs(s, now))
   );
+};
 function setSilenced(map) {
   const user = globalThis.kibotoUser;
   if (user && map) user.preferences = { ...user.preferences, silenced: map };

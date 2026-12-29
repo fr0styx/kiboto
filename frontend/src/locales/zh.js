@@ -16725,6 +16725,8 @@ export default {
   "notifc.sil_unread": "无法读取列表。请重新打开此页面。",
   "notifc.sil_since": "此后：{n} 次",
   "notifc.sil_again": "重新通知我",
+  "notifc.sil_full": "已静音的通知列表已满。请先重新开启一项：设置中的“我已静音的通知”。",
+  "notifc.sil_full_open": "打开列表",
   "calx.look_only_why": "你可以查看这个活动，但不能更改。",
   "calx.repeat": "重复",
   "calx.rep_none": "不重复",

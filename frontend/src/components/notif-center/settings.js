@@ -601,6 +601,7 @@ function watchBell() {
  */
 export async function openNotifSettings(view = '') {
   const win = ensureWindow();
+  const show = view === 'silenced' ? showSilenced(win) : null;
   const d = dm();
   if (d) {
     if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, '#i-bell', t('notifc.settings', 'Notification settings'));
@@ -617,18 +618,45 @@ export async function openNotifSettings(view = '') {
   } else {
     await showView(win, view);
   }
-  if (view === 'silenced') {
-    const card = /** @type {HTMLElement | null} */ (win.querySelector('.ncs-silenced'));
-    const show = () => {
-      card?.scrollIntoView({ block: 'start' });
-      /** @type {HTMLElement | null} */ (card?.querySelector('#ncs-sil-h'))?.focus({ preventScroll: true });
-    };
-    show();
-    // the cards above it and its list come a moment later and move it; not under a person who went elsewhere
-    await /** @type {any} */ (win.querySelector('#ncs-me'))?._drawn;
-    if (document.activeElement === document.body || card?.contains(document.activeElement)) show();
-  }
+  await show?.();
   return win;
+}
+
+/** The next frame; a page in the background has none. */
+const nextFrame = () => new Promise((done) => (requestAnimationFrame(done), setTimeout(done, 100)));
+
+/**
+ * Brings what is silenced in sight, with the focus on its heading: at once, and again when the cards above it
+ * and its list are there. That takes a few frames: the window puts the focus on its own first button with the
+ * next one (window-focus.js), and a card not drawn yet counts with a guessed height (content-visibility).
+ * Not again once the person pressed something: they went elsewhere.
+ * @param {HTMLElement} win
+ */
+function showSilenced(win) {
+  let left = false;
+  const leave = (/** @type {Event} */ ev) => {
+    left ||= !(/** @type {KeyboardEvent} */ (ev).repeat); // Enter held down on Change is not another key
+  };
+  const show = () => {
+    const card = win.querySelector('.ncs-silenced'); // asked for each time: the page may have been drawn again
+    if (left || !card) return;
+    card.scrollIntoView({ block: 'start' });
+    /** @type {HTMLElement | null} */ (card.querySelector('#ncs-sil-h'))?.focus({ preventScroll: true });
+  };
+  for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, leave, true);
+  return async () => {
+    show();
+    await /** @type {any} */ (win.querySelector('#ncs-me'))?._drawn;
+    for (let same = 0, last = '', n = 0; same < 3 && n < 40; n++) {
+      await nextFrame();
+      show();
+      const body = win.querySelector('.ncs-body');
+      const now = `${body?.scrollTop} ${body?.scrollHeight} ${body?.clientHeight}`;
+      same = now === last ? same + 1 : 0;
+      last = now;
+    }
+    for (const kind of ['pointerdown', 'keydown']) document.removeEventListener(kind, leave, true);
+  };
 }
 
 setStateHooks(DOCK_ID, {

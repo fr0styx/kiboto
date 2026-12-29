@@ -274,6 +274,8 @@ def hold(username: str, item: dict[str, Any]) -> int:
     data = read_json(HELD_FILE, {}) or {}
     people = data.setdefault("people", {})
     items = [i for i in people.get(username) or [] if isinstance(i, dict)]
+    if item.get("mark"):  # for a silence made while it waits (silences.covers)
+        item = {**item, "mark": {"reported": item.get("at"), **item["mark"]}}
     items.append(
         {k: item.get(k) for k in ("title", "body", "level", "url", "via", "to", "until", "at", "kind", "mark")}
     )

@@ -31,6 +31,9 @@ export function noteServerDate(value, now = Date.now()) {
   if (Number.isFinite(at)) _clockSkewMs = at - now;
 }
 
+/** The time on the server's clock, in ms: for what the server dated (a silence, an alert). */
+export const serverNow = () => Date.now() + _clockSkewMs;
+
 /**
  * `url` signed for the browser to load by itself, when it is one of Kiboto's /api addresses and the
  * page holds a key (else as it was). A picture, film or live stream is signed for 12 to 24 hours

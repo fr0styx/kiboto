@@ -143,8 +143,9 @@ export function menuHtml(/** @type {any} */ s, phone = false) {
     'notifc.sil_cap',
     'A week at most for a failing drive, a pool that lost a copy, a strange sign-in and a power cut.'
   );
-  return html`<div class="ncx-menu" role="menu" aria-label="${heading}">
-    <div class="ncx-menu-h"><b>${heading}</b>${scope ? html`<span class="ncx-note">${scope}</span>` : ''}</div>
+  // the menu itself can have the focus: a press on its heading leaves it in the menu, where Esc closes that alone
+  return html`<div class="ncx-menu" role="menu" tabindex="-1" aria-label="${heading}"${scope ? html` aria-describedby="ncx-menu-scope"` : ''}>
+    <div class="ncx-menu-h"><b>${heading}</b>${scope ? html`<span id="ncx-menu-scope" class="ncx-note">${scope}</span>` : ''}</div>
     ${phone ? item('hour', 'clock', t('notifc.sil_hour', 'For an hour')) : ''}
     ${item('day', 'clock', t('notifc.sil_day', 'For a day'))}
     ${item('week', 'clock', t('notifc.sil_week', 'For a week'), s.week ? note : '')}
@@ -229,7 +230,7 @@ export function openSilenceMenu(panel, btn, what, { phone, pick }) {
   });
   host.addEventListener('keydown', (ev) => {
     const i = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
-    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[ev.key];
+    const to = { ArrowDown: i + 1, ArrowUp: Math.max(i, 0) - 1, Home: 0, End: items.length - 1 }[ev.key];
     if (to !== undefined) items[(to + items.length) % items.length].focus();
     else if (ev.key === 'Escape' || ev.key === 'Tab') closeSilenceMenu();
     else return;

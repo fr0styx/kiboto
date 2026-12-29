@@ -16,7 +16,7 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { loadTexts, t, getLanguage } from '../../i18n.js';
-import { showToast } from '../../toast.js';
+import { showActionToast, showToast } from '../../toast.js';
 import { formatDate, formatNumber, formatTime } from '../../format.js';
 import { backupAdvice } from '../backup-advice.js';
 import { wireTablists } from '../tab-a11y.js';
@@ -469,6 +469,21 @@ async function silenceCard(ctx, card, span) {
   if (card.event?.mine) ctx.markRead(card.events);
 }
 
+/** Why an alert was not silenced: there can be only so many at a time (the server's 409), and where they are. */
+function notSilenced(ctx, err) {
+  if (err?.status !== 409) return showToast(t('notifc.not_saved', 'That could not be saved. Try again.'), 'error');
+  showActionToast(
+    t('notifc.sil_full', 'Your list of silenced alerts is full. Turn one back on first: Settings, Silenced for me.'),
+    t('notifc.sil_full_open', 'Open the list'),
+    () => {
+      ctx.close({ focus: false });
+      return openSettings('silenced');
+    },
+    10000,
+    'error'
+  );
+}
+
 /** "Quiet now" on (until the person's quiet hours end, 07:00 unless they chose otherwise) or off. */
 export async function toggleQuietNow(choices = myChoices()) {
   const on = !quietNow(choices);
@@ -498,7 +513,7 @@ async function onAct(panel, ctx, btn) {
       phone: isPhone(),
       pick: (/** @type {string} */ span) =>
         silenceCard(ctx, card, span)
-          .catch(() => showToast(t('notifc.not_saved', 'That could not be saved. Try again.'), 'error'))
+          .catch((err) => notSilenced(ctx, err))
           .then(() => {
             ctx.updateNotificationBadge();
             redraw();

@@ -52,6 +52,14 @@ def _when(entry: dict[str, Any]) -> float:
     return silences.number(entry.get("last_ts") or entry.get("ts"))
 
 
+def _as_shown(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """The report that speaks for the card: the newest of those the bell shows (what asks for a look, or a
+    person's own news). How bad it was before is over: a drive that is "replace soon" again was
+    silenced as that, and "replace now" is worse."""
+    look = [e for e in entries if event_groups.rank_of(e.get("level"))]
+    return max(look or entries, key=_when)
+
+
 def _make(user: dict[str, Any], group: str, span: str, now: float) -> dict[str, Any]:
     if group in silences.SIGNINS:
         silence: dict[str, Any] = {"rank": 0, "week": True, "title": "", "text": {}}
@@ -59,9 +67,9 @@ def _make(user: dict[str, Any], group: str, span: str, now: float) -> dict[str, 
         entries = _of_the_household(user, group) or _of_their_own(user, group)
         if not entries:
             raise LookupError(group)
-        newest = max(entries, key=_when)
+        newest = _as_shown(entries)
         silence = {
-            "rank": max(event_groups.rank_of(e.get("level")) for e in entries),
+            "rank": event_groups.rank_of(newest.get("level")),
             "week": any(event_groups.week_at_most(e) for e in entries),
             **_words(newest),
             **event_groups.about(newest),

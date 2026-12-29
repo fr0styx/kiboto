@@ -919,7 +919,7 @@ def _enqueue(
             "attempts": 1,
             "first_at": now,
             "next_try": now + RETRY_DELAYS[0],
-            "mark": mark,
+            "mark": {**mark, "reported": now} if mark else None,
         }
     )
     atomic_write_json(OUTBOX_FILE, {"items": items[-OUTBOX_MAX:]})

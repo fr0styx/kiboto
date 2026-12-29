@@ -104,6 +104,11 @@ body.theme-light .ncx-menu { background: var(--role-n0); }
 .ncx-menu-host.is-sheet { position: absolute; inset: 0; z-index: 5; background: rgba(var(--kb-scrim-rgb), 0.5); }
 .ncx-menu-host.is-sheet .ncx-menu { inset: auto 8px 8px; width: auto; }
 .ncx-menu-host.is-sheet .ncx-mi { min-height: 48px; padding-block: 13px; }
+/* a phone held sideways: two and two, so that all the choices are in sight */
+@media (orientation: landscape) and (max-height: 480px) {
+  .ncx-menu-host.is-sheet .ncx-menu { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  .ncx-menu-h { grid-column: 1 / -1; }
+}
 .ncx-silenced { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 4px 4px 8px; }
 .ncx-silenced .ncx-gic { --ncx-tint: var(--ss-aurora-3); }
 .ncx-empty { margin: 4px 0 8px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
@@ -144,7 +149,8 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
 .ncx-card-wrap.is-open > .ncx-card { transform: translateX(-152px); }
 .ncx-swipe { position: absolute; inset: 0 0 0 auto; display: flex; width: 152px; visibility: hidden; }
 .ncx-card-wrap:is(.is-open, .is-dragging) > .ncx-swipe { visibility: visible; }
-.ncx-swipe-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border: 0; background: color-mix(in srgb, var(--ss-aurora-3) 30%, var(--bg)); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+/* each as wide as its words need: German's fill more than half */
+.ncx-swipe-btn { flex: 1 1 auto; padding: 0 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border: 0; background: color-mix(in srgb, var(--ss-aurora-3) 30%, var(--bg)); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
 .ncx-swipe-btn.is-done { background: color-mix(in srgb, var(--brand) 35%, var(--bg)); }
 .ncx.is-phone .ncx-card-main:has(+ .ncx-more) > .ncx-acts { margin-right: -46px; }
 .ncx.is-phone .ncx-more { width: 44px; height: 44px; margin: -8px -8px 0 0; }

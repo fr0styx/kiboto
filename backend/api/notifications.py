@@ -353,7 +353,8 @@ def silence_mine(
     except my_silences.TooLong:
         raise HTTPException(status_code=400, detail="This alert can be silent for a week at most.") from None
     except my_silences.TooMany as e:
-        raise HTTPException(status_code=400, detail=f"{e} silenced alerts are the most there can be.") from None
+        detail = f"{e} silenced alerts are the most there can be. Turn one back on in the notification settings."
+        raise HTTPException(status_code=409, detail=detail) from None
 
 
 @router.delete("/notifications/me/silenced/{group}", response_model=SilencedOut)

@@ -393,7 +393,7 @@ def test_what_the_page_may_not_ask(client, home, monkeypatch):
     assert r.status_code == 400 and "week" in r.json()["detail"]
     monkeypatch.setattr(my_silences, "MOST", 1)
     assert client.put(f"{API}/signin.wrong", json={"span": "week"}, headers=h).status_code == 200
-    assert client.put(f"{API}/signin.device", json={"span": "week"}, headers=h).status_code == 400
+    assert client.put(f"{API}/signin.device", json={"span": "week"}, headers=h).status_code == 409
 
 
 def test_a_kid_and_a_guest_are_not_told_that_a_household_alert_exists(client, home):
