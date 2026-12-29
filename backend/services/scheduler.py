@@ -831,8 +831,12 @@ def _maybe_clean_system_disk(now: float) -> None:
 
 def _clean_system_disk() -> None:
     from backend.door import DoorError
-    from backend.services import system_disk_care
+    from backend.services import system_disk_care, system_disks
 
+    try:
+        system_disks.tick()
+    except (OSError, ValueError, RuntimeError, DoorError):  # tried again in ten minutes
+        logger.warning("[System disk] the two disks were not looked at", exc_info=True)
     try:
         system_disk_care.tick()
     except (OSError, ValueError, RuntimeError, DoorError):  # tried again in ten minutes

@@ -132,6 +132,7 @@ from backend.api.storage import router as storage_router
 from backend.api.sync_hub import router as sync_hub_router
 from backend.api.system import router as system_router
 from backend.api.system_disk import router as system_disk_router
+from backend.api.system_reset import router as system_reset_router
 from backend.api.terminal import router as terminal_router
 from backend.api.tiering import router as tiering_router
 from backend.api.update_watch import router as update_watch_router
@@ -250,6 +251,7 @@ api_router.include_router(fed_albums_router)  # albums shared with friends' boxe
 api_router.include_router(nas_name_router)  # NFEAT-8
 api_router.include_router(services_log_router)  # Kiboto OS: its services and the log
 api_router.include_router(machine_router)  # a machine of its own: clock and SSH
+api_router.include_router(system_reset_router)  # Kiboto OS: settings to new
 api_router.include_router(system_disk_router)  # Kiboto OS: what is on its disk, and the clean-up
 api_router.include_router(public_links_router)  # NFEAT-2
 api_router.include_router(portal_admin_router)  # the family portal, owner side (ADR 0007)
@@ -347,6 +349,7 @@ __all__ = [
     "machine_router",
     "services_log_router",
     "system_disk_router",
+    "system_reset_router",
     "nas_name_router",
     "public_links_router",
     "portal_admin_router",

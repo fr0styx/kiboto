@@ -39,8 +39,11 @@ LONG = {  # seconds an operation may take, where the default is too short
     "sysmove.copy": 12 * 3600,  # what stayed on the system disk copied to a pool and compared
     "sysmove.drop": 3600,
     "sysmove.halt": 900,
-    "sysdisks.measure": 1100,  # read the system disk and release its read-only mount
     "system_disk.look": 300,  # a block map of every downloaded package and old log
+    "sysreset.look": 300,  # adds up what would be kept closed
+    "sysdisks.measure": 1100,  # adds up everything on the system disk but the copies to start from
+    "sysdisks.move": 900,  # adds up everything that moves before it begins
+    "sysdisks.stop": 900,
     "system_disk.clean": 1800,  # a deleted copy's room comes back in the background
     "button.wait": 3700,  # waits for a press of the COPY button, up to an hour
     "media_pool.create": 3600,  # formats and mounts every drive of a new media pool (mkt-v)

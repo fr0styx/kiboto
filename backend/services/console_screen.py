@@ -198,6 +198,22 @@ def system_line() -> str:
     return f"Debian {version or '13'}, kernel {os.uname().release}"
 
 
+def filling_box() -> list[str]:
+    """While a second system disk is filled or taken away, or Kiboto moves to another: which one, and
+    that none may be pulled out."""
+    from backend.services import system_disk_start
+
+    comes, goes = plain(system_disk_start.at_work("add")), plain(system_disk_start.at_work("remove"))
+    new = plain(system_disk_start.at_work("move"))
+    if not comes and not goes and not new:
+        return []
+    what = f"Kiboto is copying itself to a second disk: {comes}" if comes else f"Kiboto is leaving this disk: {goes}"
+    if new:
+        what = f"Kiboto is moving to another disk: {new}"
+    said = _paint(AMBER + BOLD, "Don't pull a disk out until this is finished.")
+    return boxed([said, what[: WIDTH - 4]], AMBER) + [""]
+
+
 def started_line() -> str:
     try:
         with open("/proc/stat", encoding="utf-8") as f:
@@ -249,6 +265,7 @@ def render(
             ],
             AMBER,
         ) + [""]
+    lines += filling_box()
     from backend.services import short_address
     from backend.tls_names import scheme
 

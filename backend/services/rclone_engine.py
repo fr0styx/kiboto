@@ -1568,6 +1568,23 @@ def drop_person_engine(owner: str) -> None:
             _PERSON_ENGINES.pop(key, None)
 
 
+def existing_sync_jobs() -> list[dict[str, Any]]:
+    """Inspect active work without creating a cloud configuration directory in a reset preview."""
+    current = _rclone_engine
+    return current.get_sync_jobs() if current is not None else []
+
+
+def personal_sync_busy() -> bool:
+    """Power checks only need a yes or no. No names, paths, counts or job IDs leave this check."""
+    with _engine_lock:
+        engines = tuple(_PERSON_ENGINES.values())
+    return any(
+        job.get("status") not in {"completed", "success", "failed", "error"}
+        for engine in engines
+        for job in engine.get_sync_jobs()
+    )
+
+
 def get_rclone_engine() -> RcloneEngine:
     global _rclone_engine
     if _rclone_engine is None:

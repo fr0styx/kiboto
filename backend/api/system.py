@@ -2021,6 +2021,9 @@ class ApplySystemUpdateRequest(BaseModel):
     current_password: str = Field(default="", max_length=256)
 
 
+_PRIVATE_SYNC = "Cloud sync"
+
+
 def _busy_error(busy: list[str]):
     """409 busy_jobs: the English sentence, and each item with how it was said, so the page lists
     them in the reader's language (OS9-UI-18)."""
@@ -2029,6 +2032,8 @@ def _busy_error(busy: list[str]):
     items = []
     for b in busy[:8]:
         text = getattr(b, "text", None)
+        if b == _PRIVATE_SYNC and not text:
+            text = {"msg_key": "jobs.kind_cloud_sync", "params": {}}
         items.append({"name": str(b), **({"text": text} if text else {})})
     return ApiError(409, "Still running: " + "; ".join(busy[:8]) + ".", "busy_jobs", extra={"busy": items})
 
@@ -2037,8 +2042,11 @@ def busy_work() -> list[str]:
     """What an update would cut off: running jobs (backups, restores, copies, syncs), and open
     encrypted folders that would come back locked (NREL-14)."""
     from backend.services.jobs import job_manager
+    from backend.services.rclone_engine import personal_sync_busy
 
     out = [str(j.get("title") or j.get("kind") or "a job") for j in job_manager.list(everyone=True)["active"]]
+    if personal_sync_busy():
+        out.append(_PRIVATE_SYNC)
     try:
         from backend.errors import SaidText
         from backend.services import encrypted_folders
