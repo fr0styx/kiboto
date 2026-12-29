@@ -82,7 +82,9 @@ def _snapshot_dirs(data_dir: str) -> list[str]:
         if os.path.isdir(root):
             order.update(copy_order(root))
             dirs.extend(item.path for item in os.scandir(root) if item.is_dir(follow_symlinks=False))
-    return sorted(dirs, key=lambda d: (order.get(d, 0), os.path.basename(d)), reverse=True)
+    # A complete copy from before sequence numbers has order zero. A folder without a readable
+    # manifest may still have a usable file, but only try it after the complete copies.
+    return sorted(dirs, key=lambda d: (order.get(d, -1), os.path.basename(d)), reverse=True)
 
 
 def _restore_db(data_dir: str, name: str) -> str | None:
