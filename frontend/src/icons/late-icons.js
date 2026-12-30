@@ -7,6 +7,7 @@
 //   refresh management.js (Settings' pages), management/settings-home.js
 //   key     management.js (Keys for apps and scripts)
 //   plus    management.js (Appearance, backup jobs)
+//   folder  protect-nas.js (Folders to protect rows)
 // An icon that a first screen shows stays in index.html, or it would blink in after the page.
 
 export const LATE_ICON_IDS = ['i-nvme', 'i-docker', 'i-refresh', 'i-key', 'i-plus', 'i-user', 'i-folder'];

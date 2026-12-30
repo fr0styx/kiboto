@@ -286,7 +286,7 @@ body.theme-light :is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet, 
 }
 
 /* PR 2: Backup, Storage & Shared Folders Canvas surfaces in Light Mode 2.0 */
-body.theme-light :is(.protect-dest-card, .protect-setup-list, .protect-folder-list, .offsite-folder-list, .kb-switch-group, .dr-set, #mgmt-sec-shares .ef-create, .drive-guide.kb-dialog .encx-people-sec) {
+body.theme-light :is(.protect-dest-card, .protect-setup-list, .protect-folder-list, .kb-switch-group, .dr-set, #mgmt-sec-shares .ef-create, .drive-guide.kb-dialog .encx-people-sec) {
   background: var(--role-n1);
   border-color: var(--kb-stroke-1);
 }
@@ -398,4 +398,33 @@ body.theme-light .ov-status.ov-attention {
 body.theme-light .ov-item {
   background: var(--role-n0);
   border-color: var(--kb-stroke-1);
+}
+
+/* PR B: Light Mode 2.0 grouped inset rows & horizontal offsite folder toggle chips */
+body.theme-light #mgmt-pane-account .acc-rows-group > .acc-row,
+body.theme-light #users-table-body.kb-group-card > .person-row {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+body.theme-light #mgmt-pane-account .acc-rows-group > .acc-row + .acc-row,
+body.theme-light #users-table-body.kb-group-card > .person-row + .person-row {
+  border-top: 1px solid var(--kb-stroke-1);
+}
+body.theme-light #mgmt-pane-account .acc-rows-group > .acc-row:hover,
+body.theme-light #users-table-body.kb-group-card > .person-row:hover {
+  background: var(--kb-hover);
+  box-shadow: none;
+}
+body.theme-light #mgmt-pane-backups .offsite-folder-row.offsite-folder-chip {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+}
+body.theme-light #mgmt-pane-backups .offsite-folder-row.offsite-folder-chip:has(input:checked) {
+  background: var(--role-primary-soft);
+  border-color: var(--role-primary);
+}
+body.theme-light #mgmt-pane-backups .offsite-folder-row.offsite-folder-chip:has(input:checked) .protect-folder-name {
+  color: var(--role-primary-text, var(--kb-text-accent));
 }

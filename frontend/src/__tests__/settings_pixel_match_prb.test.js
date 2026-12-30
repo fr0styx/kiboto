@@ -12,6 +12,7 @@ const mgmtHtml = read('frontend/src/windows/management-window.html');
 const userDialogsHtml = read('frontend/src/windows/user-dialogs.html');
 const cloudRemoteHtml = read('frontend/src/windows/cloud-remote.html');
 const mgmtLazyCss = read('frontend/src/styles/management-lazy.css');
+const lightLazyCss = read('frontend/src/styles/light-lazy.css');
 const sheetLazyCss = read('frontend/src/styles/sheet-lazy.css');
 const overviewLazyCss = read('frontend/src/styles/overview-lazy.css');
 const myAccountLazyCss = read('frontend/src/styles/my-account-lazy.css');
@@ -229,9 +230,15 @@ describe('PR B — Screens 12–16 (Backup Safe, Protect Modal, Copies Elsewhere
     ]);
     const chips = document.querySelectorAll('.offsite-folder-row.offsite-folder-chip');
     expect(chips.length).toBe(2);
+    expect(mgmtLazyCss).toContain('#mgmt-pane-backups .offsite-form[data-off-form]');
     expect(mgmtLazyCss).toContain('grid-template-columns: repeat(4, minmax(0, 1fr)) auto;');
-    expect(mgmtLazyCss).toContain('#mgmt-pane-backups .offsite-form label:has(> input[name="location"])');
-    expect(mgmtLazyCss).toContain('#mgmt-pane-backups .offsite-form > button[type="submit"] { grid-column: auto;');
+    expect(mgmtLazyCss).toContain(
+      '#mgmt-pane-backups .offsite-form[data-off-form] label:has(> input[name="location"])'
+    );
+    expect(mgmtLazyCss).toContain('#mgmt-pane-backups .offsite-form[data-off-form] > button[type="submit"]');
+    expect(mgmtLazyCss).toContain(
+      '#mgmt-pane-backups .offsite-form[data-off-form]:has([data-off-lock]:not([hidden])) > button[type="submit"]'
+    );
   });
 
   it('15 Take storage snapshot wraps Read-only protection in .kb-switch-group with 2-line title and subtitle', () => {
@@ -251,5 +258,19 @@ describe('PR B — Screens 12–16 (Backup Safe, Protect Modal, Copies Elsewhere
     expect(whereGrid?.querySelector('#backup-local-fields')).not.toBeNull();
     expect(modal?.textContent).not.toContain('this server');
     expect(modal?.textContent).toContain('this Kiboto');
+  });
+});
+
+describe('PR #588 review regressions — Light Mode 2.0 grouped rows & offsite chip surfaces', () => {
+  it('overrides elevated Light Mode card rules on grouped profile and people rows', () => {
+    expect(lightLazyCss).toContain('body.theme-light #mgmt-pane-account .acc-rows-group > .acc-row');
+    expect(lightLazyCss).toContain('body.theme-light #users-table-body.kb-group-card > .person-row');
+    expect(lightLazyCss).toContain('box-shadow: none;');
+    expect(lightLazyCss).toContain('border-top: 1px solid var(--kb-stroke-1);');
+  });
+
+  it('keeps .offsite-folder-list transparent in Light Mode and styles .offsite-folder-chip cleanly', () => {
+    expect(lightLazyCss).not.toContain('.protect-folder-list, .offsite-folder-list');
+    expect(lightLazyCss).toContain('body.theme-light #mgmt-pane-backups .offsite-folder-row.offsite-folder-chip');
   });
 });

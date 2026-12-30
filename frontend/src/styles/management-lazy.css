@@ -402,20 +402,27 @@ body:not(.phone-shell) .effects-style-swatch.is-soft::after {
 #mgmt-pane-backups .bk-verdict-icon { font-size: 14px; line-height: 1; }
 #mgmt-pane-backups [data-bk-act="protect"] { margin-bottom: 12px; }
 /* the add forms (copies outside, two-way sync): labelled fields in a grid, in a panel of their own */
-#mgmt-pane-backups .offsite-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px 12px; align-items: end; margin-top: 10px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-shade-25); }
+#mgmt-pane-backups .offsite-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; align-items: end; margin-top: 12px; padding: 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-shade-25); }
 #mgmt-pane-backups .offsite-form label { gap: 4px; min-width: 0; }
 #mgmt-pane-backups .offsite-form input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; min-height: 34px; }
-#mgmt-pane-backups .offsite-form label:has(> input[name="name"]) { grid-column: 1 / 3; }
+#mgmt-pane-backups .offsite-form label:has(> input[name="name"]),
 #mgmt-pane-backups .offsite-form label:has(> input[name="location"]),
 #mgmt-pane-backups .offsite-form label:has(> input[name="remote"]),
-#mgmt-pane-backups .offsite-form .sync2-local,
-#mgmt-pane-backups .offsite-form .offsite-rest,
-#mgmt-pane-backups .offsite-form .offsite-lock { grid-column: 1 / -1; }
+#mgmt-pane-backups .offsite-form .sync2-local { grid-column: span 2; }
 #mgmt-pane-backups .offsite-form fieldset { grid-column: 1 / -1; margin: 0; padding: 8px 12px; gap: 8px 16px; }
 #mgmt-pane-backups .offsite-form .offsite-lock .offsite-note { grid-column: 1 / -1; }
-#mgmt-pane-backups .offsite-form > button[type="submit"] { grid-column: auto; justify-self: stretch; align-self: end; min-height: 34px; white-space: nowrap; }
+#mgmt-pane-backups .offsite-form > button[type="submit"] { grid-column: 1 / -1; justify-self: start; }
 /* mkt-e: "Where to" and the place's account fields */
-#mgmt-pane-backups .offsite-form .opre-where { grid-column: 3 / -1; min-width: 0; }
+#mgmt-pane-backups .offsite-form .opre-where { grid-column: span 2; min-width: 0; }
+/* PR B Screen 14: Copies elsewhere [data-off-form] 5-col grid (leaves two-way-sync [data-sync-form] on auto-fill) */
+#mgmt-pane-backups .offsite-form[data-off-form] { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px 12px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; }
+#mgmt-pane-backups .offsite-form[data-off-form] label:has(> input[name="name"]) { grid-column: 1 / 3; }
+#mgmt-pane-backups .offsite-form[data-off-form] .opre-where { grid-column: 3 / -1; }
+#mgmt-pane-backups .offsite-form[data-off-form] label:has(> input[name="location"]),
+#mgmt-pane-backups .offsite-form[data-off-form] .offsite-rest,
+#mgmt-pane-backups .offsite-form[data-off-form] .offsite-lock { grid-column: 1 / -1; }
+#mgmt-pane-backups .offsite-form[data-off-form] > button[type="submit"] { grid-column: auto; justify-self: stretch; align-self: end; min-height: 34px; white-space: nowrap; }
+#mgmt-pane-backups .offsite-form[data-off-form]:has([data-off-lock]:not([hidden])) > button[type="submit"] { grid-column: 1 / -1; justify-self: start; }
 #mgmt-pane-backups .offsite-form select { width: 100%; min-height: 34px; box-sizing: border-box; font-size: var(--kb-fs-sm); font-weight: 400; }
 #mgmt-pane-backups .offsite-form .opre-panel { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 #mgmt-pane-backups .offsite-form .opre-panel p { margin: 0; overflow-wrap: anywhere; }
@@ -3752,12 +3759,12 @@ body:not(.phone-shell) #mgmt-sec-wallpaper > .look-head .sth-crumb {
   padding: 10px 14px;
 }
 @media (max-width: 720px) {
-  #mgmt-pane-backups .offsite-form {
+  #mgmt-pane-backups .offsite-form[data-off-form] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  #mgmt-pane-backups .offsite-form label:has(> input[name="name"]),
-  #mgmt-pane-backups .offsite-form .opre-where,
-  #mgmt-pane-backups .offsite-form > button[type="submit"] {
+  #mgmt-pane-backups .offsite-form[data-off-form] label:has(> input[name="name"]),
+  #mgmt-pane-backups .offsite-form[data-off-form] .opre-where,
+  #mgmt-pane-backups .offsite-form[data-off-form] > button[type="submit"] {
     grid-column: 1 / -1;
   }
 }
