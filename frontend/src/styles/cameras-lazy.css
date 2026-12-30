@@ -280,7 +280,7 @@ body.theme-oled:not(.theme-light) #cameras-window :is(.cams-cam-select, .cams-ev
 .cams-tl-key--other::before { background: var(--muted); }
 .cams-tl-track { display: flex; flex-direction: column; gap: 4px; }
 .cams-tl-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.cams-tl-rail { position: relative; height: 28px; border-radius: 8px; background: var(--kb-shade-25); border: 1px solid var(--kb-line-10); overflow: hidden; }
+.cams-tl-rail { position: relative; height: 30px; border-radius: 8px; background: var(--kb-shade-25); border: 1px solid var(--kb-line-10); overflow: hidden; }
 .cams-tl-band { position: absolute; top: 2px; bottom: 2px; min-width: 24px; min-height: 24px; padding: 0 7px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .cams-tl-band::before { content: ""; display: block; width: 100%; min-width: 6px; height: 100%; border-radius: 4px; background: var(--kb-text-accent); opacity: 0.9; }
 .cams-tl-band--car::before { background: var(--kb-text-warn); }

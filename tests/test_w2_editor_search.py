@@ -113,3 +113,35 @@ async def test_search_respects_no_wake_rbac_bounds_and_validation(sandbox: Path,
     with pytest.raises(HTTPException) as exc_403:
         await editor.editor_search_folder(str(sandbox), "hit", case_sensitive=False, no_wake=True, principal=admin)
     assert exc_403.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_search_rejects_intermediate_symlink_skips_sleeping_child_and_nonblocks_fifo(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import os
+
+    admin = _principal("*")
+    real_sub = sandbox / "real_sub"
+    real_sub.mkdir()
+    (real_sub / "ok.txt").write_text("needle here\n", encoding="utf-8")
+    link_dir = sandbox / "link_sub"
+    link_dir.symlink_to(real_sub)
+
+    # Intermediate symlink component in requested path must be refused with 403
+    with pytest.raises(HTTPException) as exc_link:
+        await editor.editor_search_folder(str(link_dir), "needle", case_sensitive=False, no_wake=True, principal=admin)
+    assert exc_link.value.status_code == 403
+
+    # Sleeping child dir is skipped without waking or failing the parent search
+    sleeping_dir = sandbox / "cold_share"
+    sleeping_dir.mkdir()
+    (sleeping_dir / "cold.txt").write_text("needle in cold\n", encoding="utf-8")
+
+    # FIFO inside folder must be safely skipped without blocking
+    fifo_path = sandbox / "pipe.fifo"
+    os.mkfifo(fifo_path)
+
+    monkeypatch.setattr(editor, "asleep_by_words", lambda p: "cold_share" in str(p))
+    res = await editor.editor_search_folder(str(sandbox), "needle", case_sensitive=False, no_wake=True, principal=admin)
+    assert [m.rel_path for m in res.matches] == ["real_sub/ok.txt"]

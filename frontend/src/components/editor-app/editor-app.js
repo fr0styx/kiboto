@@ -469,6 +469,23 @@ function recordRecentFile(filePath, name) {
   saveRecentFilesFor(_recentUser, _recentFiles);
 }
 
+function resetSidebarState() {
+  _sidebarMode = 'tree';
+  _treeRoot = '';
+  _treeEntries.clear();
+  _treeExpanded.clear();
+  _treeLoading.clear();
+  _treeError = '';
+  _treeSeq += 1;
+  _folderSearchQuery = '';
+  _folderSearchLoading = false;
+  _folderSearchError = '';
+  _folderSearchMatches = [];
+  _folderSearchScanned = 0;
+  _folderSearchTruncated = false;
+  _folderSearchSeq += 1;
+}
+
 function resetOpenSession() {
   clearAllValidationTimers();
   _live?.stopAll();
@@ -476,18 +493,7 @@ function resetOpenSession() {
   _activeId = '';
   _pendingClose = null;
   _pathPrompt = null;
-  _sidebarMode = 'tree';
-  _treeRoot = '';
-  _treeEntries.clear();
-  _treeExpanded.clear();
-  _treeLoading.clear();
-  _treeError = '';
-  _folderSearchQuery = '';
-  _folderSearchLoading = false;
-  _folderSearchError = '';
-  _folderSearchMatches = [];
-  _folderSearchScanned = 0;
-  _folderSearchTruncated = false;
+  resetSidebarState();
 }
 
 KibotoEventBus.on?.('session:user', (user) => {
@@ -842,6 +848,7 @@ export function closeEditorApp(force = false) {
   _quickOpenSiblings = [];
   _quickOpenDir = '';
   _quickOpenSeq += 1;
+  resetSidebarState();
   _tabs = [];
   _activeId = '';
   _stopSideScroll?.();

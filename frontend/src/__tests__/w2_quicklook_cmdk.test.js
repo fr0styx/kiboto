@@ -137,4 +137,34 @@ describe('Wave 2 Quick Look Raycast-style Cmd+K Quick Action Menu', () => {
     expect(ids).not.toContain('rename');
     expect(ids).not.toContain('trash');
   });
+
+  it('restores focus to #ql-actions-btn on Escape and tears down Cmd+K listener on auth:logout', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const spotlightSpy = vi.fn();
+    window.addEventListener('keydown', spotlightSpy);
+    try {
+      await fpm.openInViewer('/mnt/docs/notes.md', 'notes.md', null, [
+        { path: '/mnt/docs/notes.md', name: 'notes.md' },
+      ]);
+      await flush();
+
+      const btn = /** @type {HTMLButtonElement} */ (document.getElementById('ql-actions-btn'));
+      btn.focus();
+      btn.click();
+      expect(document.getElementById('ql-cmd-backdrop')).toBeTruthy();
+
+      // Escape closes palette and restores focus to #ql-actions-btn
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(document.getElementById('ql-cmd-backdrop')).toBeNull();
+      expect(document.activeElement).toBe(btn);
+
+      // auth:logout closes Quick Look immediately and unbinds capture Cmd+K listener
+      KibotoEventBus.emit('auth:logout');
+      expect(document.getElementById('quicklook-modal-overlay')).toBeNull();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }));
+      expect(spotlightSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', spotlightSpy);
+    }
+  });
 });

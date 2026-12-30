@@ -152,4 +152,58 @@ describe('Wave 2 Editor folder tree & Find-in-Folder', () => {
     // Line 3 starts after "a = 1\nb = 2\n" (offset 12)
     expect(ta.selectionStart).toBe(12);
   });
+
+  it('invalidates in-flight folder tree & search responses when Editor closes or logs out', async () => {
+    /** @type {(v: any) => void} */
+    let resolveSearch = () => {};
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/fs/editor/read?path=%2Fmnt%2Fproj%2Fmain.py')) {
+        return Promise.resolve({
+          path: '/mnt/proj/main.py',
+          name: 'main.py',
+          content: 'hello\n',
+          size: 6,
+          etag: 'e1',
+          eol: 'lf',
+          encoding: 'utf-8',
+          writable: true,
+          language: 'python',
+        });
+      }
+      if (url.startsWith('/api/editor/search?')) {
+        return new Promise((r) => {
+          resolveSearch = r;
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    await editor.openEditorApp({ path: '/mnt/proj/main.py' });
+    await flush();
+    const win = /** @type {HTMLElement} */ (document.getElementById(editor.WIN_ID));
+    win.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })
+    );
+    const inp = /** @type {HTMLInputElement} */ (win.querySelector('#ed-folder-search-input'));
+    inp.value = 'secret';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    win.querySelector('#ed-fsearch-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    // Close Editor while search is still in-flight, then resolve stale response
+    editor.closeEditorApp(true);
+    resolveSearch({
+      folder: '/mnt/proj',
+      query: 'secret',
+      scanned_files: 1,
+      truncated: false,
+      matches: [{ path: '/mnt/proj/main.py', name: 'main.py', rel_path: 'main.py', line: 1, col: 1, text: 'secret' }],
+    });
+    await flush();
+
+    // Reopen fresh: stale matches must NOT appear
+    await editor.openEditorApp({ path: '/mnt/proj/main.py' });
+    await flush();
+    const reopened = /** @type {HTMLElement} */ (document.getElementById(editor.WIN_ID));
+    expect(reopened.querySelector('[data-ed-fsearch-path]')).toBeNull();
+  });
 });

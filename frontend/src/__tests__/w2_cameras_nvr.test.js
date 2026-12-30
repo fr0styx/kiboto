@@ -180,4 +180,60 @@ describe('Wave 2 Cameras NVR', () => {
     expect(calls).toContainEqual(['GET', '/api/cameras/events?day=2025-12-14']);
     expect(cams.shiftUtcDay('2025-12-15', 1)).toBe('2025-12-16');
   });
+
+  it('closes prior peer on reconnect, dismisses snooze menu on Escape, and cleans up on visibilitychange / auth:logout', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const closedPeers = [];
+    class TrackedPeer {
+      constructor() {
+        this.ontrack = null;
+        this.onconnectionstatechange = null;
+        this.localDescription = null;
+        this.connectionState = 'connected';
+      }
+      addTransceiver() {}
+      async createOffer() {
+        return { type: 'offer', sdp: 'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n' };
+      }
+      async setLocalDescription(d) {
+        this.localDescription = d;
+      }
+      async setRemoteDescription() {}
+      close() {
+        closedPeers.push(this);
+      }
+    }
+    /** @type {any} */ (window).RTCPeerConnection = TrackedPeer;
+    answers['POST /api/cameras/live/front_door/webrtc'] = { sdp: 'v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\n' };
+    answers['POST /api/cameras/live/drive/webrtc'] = { sdp: 'v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\n' };
+
+    const win = await cams.openCamerasApp();
+    await cams.show('live');
+    // Escape dismisses open snooze menu popover
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-cams-snooze-open="front_door"]')).click();
+    expect(win.querySelector('.cams-snooze-menu')).toBeTruthy();
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(win.querySelector('.cams-snooze-menu')).toBeNull();
+
+    // Calling connectLiveStream twice for the same camera closes the prior peer
+    const tile = win.querySelector('[data-cams-cam="front_door"]');
+    await cams.connectLiveStream(tile, 'front_door');
+    const before = closedPeers.length;
+    await cams.connectLiveStream(tile, 'front_door');
+    expect(closedPeers.length).toBeGreaterThan(before);
+
+    // visibilitychange when hidden stops active live streams
+    const beforeVis = closedPeers.length;
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(closedPeers.length).toBeGreaterThan(beforeVis);
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+
+    // auth:logout clears window and stops streams
+    await cams.connectLiveStream(tile, 'front_door');
+    const beforeLogout = closedPeers.length;
+    KibotoEventBus.emit('auth:logout');
+    expect(closedPeers.length).toBeGreaterThan(beforeLogout);
+    expect(win.classList.contains('open')).toBe(false);
+  });
 });

@@ -474,6 +474,15 @@ export async function connectLiveStream(tile, camera) {
     _triggerLiveFallback();
     return false;
   }
+  const prevPeer = _peers.get(camera);
+  if (prevPeer) {
+    try {
+      prevPeer.close();
+    } catch {
+      // previous peer already closed
+    }
+    _peers.delete(camera);
+  }
   const pc = new window.RTCPeerConnection();
   _peers.set(camera, pc);
   try {
@@ -895,14 +904,24 @@ function ensureWindow() {
   };
   win.addEventListener('mouseover', updateTimelineTip);
   win.addEventListener('focusin', updateTimelineTip);
+  const closeSnoozeMenu = () => {
+    if (!view.snoozeMenuCam) return false;
+    view.snoozeMenuCam = '';
+    const box = body();
+    if (box && view.tab === 'live' && view.cameras.length) {
+      box.innerHTML = liveHtml(view.cameras, view.n);
+      if (view.streamMode === 'live') startLiveStreams(box);
+    }
+    return true;
+  };
   win.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (closeEventModal(win) || exitCameraFullscreen(win)) {
+    if (closeSnoozeMenu() || closeEventModal(win) || exitCameraFullscreen(win)) {
       e.preventDefault();
       e.stopPropagation();
     }
   });
-  /** @type {any} */ (win).pageBack = () => closeEventModal(win) || exitCameraFullscreen(win);
+  /** @type {any} */ (win).pageBack = () => closeSnoozeMenu() || closeEventModal(win) || exitCameraFullscreen(win);
   const tabsEl = /** @type {HTMLElement | null} */ (win.querySelector('.cams-tabs'));
   if (tabsEl) attachFilterChipBar(tabsEl);
   makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
@@ -913,7 +932,10 @@ function ensureWindow() {
 function applyCameraState(win, state, { skipShow = false } = {}) {
   view.admin = !!state?.admin;
   view.cameras = state?.cameras || [];
-  if (!view.cameras.length) exitCameraFullscreen(win);
+  if (!view.cameras.length) {
+    stopLiveStreams();
+    exitCameraFullscreen(win);
+  }
   const line = /** @type {HTMLElement | null} */ (win?.querySelector('[data-cams-state]'));
   const say = stateLine(state);
   if (line) {
@@ -946,6 +968,7 @@ export async function refresh() {
       line.textContent = failed(err);
       line.hidden = false;
     }
+    stopLiveStreams();
     exitCameraFullscreen(win);
     view.cameras = [];
     const box = body();
@@ -996,4 +1019,36 @@ setStateHooks(DOCK_ID, {
   restoreState: () => {
     // Cameras restores live overview cleanly without auto-playing unrequested streams
   },
+});
+
+let _camsUserKey = '';
+function _resetCamerasSession() {
+  stopLive();
+  view.snooze = {};
+  view.snoozeMenuCam = '';
+  view.cameras = [];
+  view.events = [];
+  view.streamMode = 'snapshot';
+  view.liveFallback = false;
+  _lastState = null;
+  const win = document.getElementById(WIN_ID);
+  if (win) {
+    const box = body();
+    if (box) box.replaceChildren();
+    hide('close');
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopLiveStreams();
+  });
+}
+
+KibotoEventBus.on?.('auth:logout', _resetCamerasSession);
+KibotoEventBus.on?.('auth:required', _resetCamerasSession);
+KibotoEventBus.on?.('session:user', (user) => {
+  const next = user?.id != null ? `id:${user.id}` : user?.username ? `name:${user.username}` : '';
+  if (_camsUserKey && next !== _camsUserKey) _resetCamerasSession();
+  _camsUserKey = next;
 });

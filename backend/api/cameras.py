@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import iterate_in_threadpool
 from starlette.websockets import WebSocketDisconnect
+from websockets.exceptions import WebSocketException
 
 from backend import page_key
 from backend.auth import (
@@ -35,6 +36,7 @@ from backend.services import cameras as cams
 READ_SCOPES = ("shares:read", "storage:read", "system:view")
 WS_OPEN_TIMEOUT_S = 8.0
 WS_MAX_SIZE = 4 * 1024 * 1024
+WS_CLIENT_MAX_BYTES = 64 * 1024  # go2rtc control frames from browser stay well under 64 KiB
 # Test hook: tests may replace this with an async context manager factory to avoid real network sockets.
 WS_CONNECT: Callable[..., Any] | None = None
 
@@ -420,6 +422,9 @@ async def camera_live_ws(websocket: WebSocket, camera: str) -> None:
         await websocket.close(code=1011, reason="Live stream unavailable")
         return
 
+    class _ClientFrameTooLarge(Exception):
+        pass
+
     await websocket.accept()
     connector = WS_CONNECT or _default_ws_connect
     try:
@@ -432,9 +437,15 @@ async def camera_live_ws(websocket: WebSocket, camera: str) -> None:
                     if mtype == "websocket.disconnect":
                         break
                     if msg.get("bytes") is not None:
-                        await upstream.send(msg["bytes"])
+                        raw = msg["bytes"]
+                        if len(raw) > WS_CLIENT_MAX_BYTES:
+                            raise _ClientFrameTooLarge()
+                        await upstream.send(raw)
                     elif msg.get("text") is not None:
-                        await upstream.send(msg["text"])
+                        txt = msg["text"]
+                        if len(txt.encode("utf-8")) > WS_CLIENT_MAX_BYTES:
+                            raise _ClientFrameTooLarge()
+                        await upstream.send(txt)
 
             async def _upstream_to_client() -> None:
                 async for payload in upstream:
@@ -445,17 +456,27 @@ async def camera_live_ws(websocket: WebSocket, camera: str) -> None:
 
             t_in = asyncio.create_task(_client_to_upstream())
             t_out = asyncio.create_task(_upstream_to_client())
-            done, pending = await asyncio.wait({t_in, t_out}, return_when=asyncio.FIRST_COMPLETED)
-            for task in pending:
-                task.cancel()
-            await asyncio.gather(*pending, return_exceptions=True)
+            try:
+                done, pending = await asyncio.wait({t_in, t_out}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for task in (t_in, t_out):
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(t_in, t_out, return_exceptions=True)
             for task in done:
+                if task.cancelled():
+                    continue
                 exc = task.exception()
                 if exc and not isinstance(exc, (WebSocketDisconnect, asyncio.CancelledError)):
                     raise exc
+    except _ClientFrameTooLarge:
+        try:
+            await websocket.close(code=1009, reason="Message too large")
+        except (RuntimeError, WebSocketDisconnect):
+            return
     except (WebSocketDisconnect, asyncio.CancelledError):
         return
-    except (OSError, RuntimeError, TimeoutError, ValueError):
+    except (WebSocketException, OSError, RuntimeError, TimeoutError, ValueError):
         try:
             await websocket.close(code=1011, reason="Live stream ended")
         except (RuntimeError, WebSocketDisconnect):

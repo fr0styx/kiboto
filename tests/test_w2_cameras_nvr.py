@@ -300,3 +300,54 @@ def test_cameras_ws_proxy_rbac_and_bidirectional_relay(
     assert len(seen_urls) == 1
     assert seen_urls[0] == "ws://172.30.9.2:5000/live/mse/api/ws?src=front_door"
     assert closed_upstream["flag"] is True
+
+
+def test_cameras_ws_proxy_enforces_client_frame_limit_and_handles_upstream_ws_error(
+    nvr, client: TestClient, auth_headers: dict[str, str], monkeypatch
+):
+    from starlette.websockets import WebSocketDisconnect
+    from websockets.exceptions import WebSocketException
+
+    _admin_hdr, _alex_hdr, admin_tok = _setup_users(client, auth_headers)
+    monkeypatch.setattr(cam_api, "validate_websocket_origin", lambda *a, **k: True)
+
+    class QuietUpstream:
+        async def send(self, payload: Any) -> None:
+            return None
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            await asyncio.sleep(0.5)
+            raise StopAsyncIteration
+
+    @asynccontextmanager
+    async def ok_connect(url: str):
+        yield QuietUpstream()
+
+    monkeypatch.setattr(cam_api, "WS_CONNECT", ok_connect)
+    # Oversized client->upstream frame (> 64 KiB) closes with 1009
+    with client.websocket_connect("/api/cameras/live/front_door/ws", cookies={"kiboto_session": admin_tok}) as ws:
+        ws.send_text("x" * (cam_api.WS_CLIENT_MAX_BYTES + 16))
+        try:
+            msg = ws.receive()
+            assert msg["type"] == "websocket.close"
+            assert msg["code"] == 1009
+        except WebSocketDisconnect as exc:
+            assert exc.code == 1009
+
+    # Upstream WebSocketException closes cleanly with 1011
+    @asynccontextmanager
+    async def boom_connect(url: str):
+        raise WebSocketException("upstream drop")
+        yield QuietUpstream()  # pragma: no cover
+
+    monkeypatch.setattr(cam_api, "WS_CONNECT", boom_connect)
+    try:
+        with client.websocket_connect("/api/cameras/live/front_door/ws", cookies={"kiboto_session": admin_tok}) as ws:
+            msg = ws.receive()
+            assert msg["type"] == "websocket.close"
+            assert msg["code"] == 1011
+    except WebSocketDisconnect as exc:
+        assert exc.code == 1011

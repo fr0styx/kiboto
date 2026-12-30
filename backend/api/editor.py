@@ -32,7 +32,7 @@ from backend.api.files.common import changed, contained, parent_of, record_activ
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 from backend.errors import ApiError
-from backend.fsutil import child_path, resolve_within
+from backend.fsutil import child_path, no_link_below, resolve_within
 from backend.ignored_errors import ignored
 from backend.logging_config import one_line
 from backend.services import remote_guard
@@ -244,7 +244,7 @@ def _offset_to_line_col(text: str, offset: int) -> tuple[int, int]:
 
 def _safe_read_regular(target: str) -> tuple[bytes, os.stat_result]:
     """Reads a regular non-symlink file up to MAX_EDITOR_BYTES using O_NOFOLLOW | O_NONBLOCK."""
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = os.open(target, flags)
     except OSError as exc:
@@ -841,11 +841,16 @@ def _search_folder_sync(
     check_user_path_access(norm, principal, write=False)
     refuse_private_inside(norm, principal)
     folder = contained(norm, must_exist=True)
-    if os.path.islink(folder) or not os.path.isdir(folder):
-        raise HTTPException(status_code=400, detail="Path is not a folder.")
     canonical_root = resolve_within(folder, ALLOWED_BROWSE_ROOTS)
     if canonical_root is None:
         raise HTTPException(status_code=403, detail="Path is outside the allowed folders.")
+    matched_root = next((r for r in ALLOWED_BROWSE_ROOTS if resolve_within(norm, [r]) == canonical_root), None)
+    if not matched_root or not no_link_below(matched_root, norm):
+        raise HTTPException(status_code=403, detail="Symlinks are not allowed.")
+    if no_wake and asleep_by_words(canonical_root):
+        raise_drive_asleep(canonical_root)
+    if os.path.islink(folder) or not os.path.isdir(folder):
+        raise HTTPException(status_code=400, detail="Path is not a folder.")
 
     needle_cmp = needle if case_sensitive else needle.lower()
     matches: list[EditorSearchMatch] = []
@@ -864,6 +869,8 @@ def _search_folder_sync(
         for entry in entries:
             try:
                 if entry.is_symlink():
+                    continue
+                if no_wake and asleep_by_words(entry.path):
                     continue
                 if entry.is_dir(follow_symlinks=False):
                     if depth >= SEARCH_MAX_DEPTH or entry.name in _SEARCH_SKIP_DIRS:

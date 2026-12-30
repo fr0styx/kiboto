@@ -39,8 +39,11 @@ let _previewCmdKListener = null;
 let _quickActionsOpen = false;
 let _quickActionsQuery = '';
 let _quickActionsIdx = 0;
+/** @type {HTMLElement | null} */
+let _quickActionsOpener = null;
 /** @type {Array<{ id: string, label: string, hint?: string, keywords?: string, danger?: boolean, run: () => void | Promise<void> }>} */
 let _quickActionsList = [];
+let _qlUserKey = '';
 let _activeVideoController = null;
 // Each open gets a number; one that finishes loading after a newer open gives up (NUX-25)
 let _openSeq = 0;
@@ -398,7 +401,7 @@ function bindModalGlobalEvents(overlay) {
       e.stopPropagation();
       const chosen = filtered[_quickActionsIdx] || filtered[0];
       if (chosen) {
-        closeQuickActions();
+        closeQuickActions({ restoreFocus: false });
         void chosen.run();
       }
     }
@@ -480,7 +483,7 @@ function bindModalGlobalEvents(overlay) {
 async function loadCurrentItem() {
   if (!_activePreviewModal) return;
 
-  closeQuickActions();
+  closeQuickActions({ restoreFocus: false });
   stopPlayer();
 
   const currentItem = _gallery[_currentIndex] || { path: _currentPath, name: _currentName };
@@ -1280,19 +1283,35 @@ function updateQuickActionsList() {
   listEl.innerHTML = markup;
 }
 
-export function closeQuickActions() {
+export function closeQuickActions({ restoreFocus = true } = {}) {
+  const wasOpen = _quickActionsOpen;
   _quickActionsOpen = false;
   _quickActionsQuery = '';
   _quickActionsIdx = 0;
   const existing = _activePreviewModal?.querySelector('#ql-cmd-backdrop');
   if (existing) existing.remove();
-  const btn = _activePreviewModal?.querySelector('#ql-actions-btn');
+  const btn = /** @type {HTMLElement | null} */ (_activePreviewModal?.querySelector('#ql-actions-btn'));
   if (btn) btn.setAttribute('aria-expanded', 'false');
+  const target = _quickActionsOpener;
+  _quickActionsOpener = null;
+  if (wasOpen && restoreFocus && _activePreviewModal) {
+    const dialog = _activePreviewModal.querySelector('#quicklook-modal-dialog');
+    const toFocus =
+      target && target.isConnected && dialog?.contains(target) ? target : btn && btn.isConnected ? btn : null;
+    toFocus?.focus?.();
+  }
 }
 
 export function openQuickActions() {
   if (!_activePreviewModal) return;
-  closeQuickActions();
+  const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const dialogEl = _activePreviewModal.querySelector('#quicklook-modal-dialog');
+  const savedOpener =
+    activeEl && dialogEl?.contains(activeEl) && !activeEl.closest('#ql-cmd-backdrop')
+      ? activeEl
+      : /** @type {HTMLElement | null} */ (_activePreviewModal.querySelector('#ql-actions-btn'));
+  closeQuickActions({ restoreFocus: false });
+  _quickActionsOpener = savedOpener;
   _quickActionsList = buildQuickActions();
   _quickActionsOpen = true;
   _quickActionsQuery = '';
@@ -1318,7 +1337,7 @@ export function openQuickActions() {
     if (itemBtn) {
       const id = itemBtn.dataset.qlCmdId || '';
       const chosen = _quickActionsList.find((a) => a.id === id);
-      closeQuickActions();
+      closeQuickActions({ restoreFocus: false });
       if (chosen) void chosen.run();
     }
   });
@@ -1339,7 +1358,7 @@ export function closeFilePreviewModal(opts = {}) {
   _imageActive = false;
   if (_isMaximized) syncFullscreen(document.documentElement, false);
   stopPlayer();
-  closeQuickActions();
+  closeQuickActions({ restoreFocus: false });
   if (_previewCmdKListener) {
     window.removeEventListener('keydown', _previewCmdKListener, true);
     _previewCmdKListener = null;
@@ -1395,3 +1414,11 @@ function formatSize(bytes) {
 
 window.openFilePreviewModal = openFilePreviewModal;
 window.closeFilePreviewModal = closeFilePreviewModal;
+
+KibotoEventBus.on?.('auth:logout', () => closeFilePreviewModal({ immediate: true }));
+KibotoEventBus.on?.('auth:required', () => closeFilePreviewModal({ immediate: true }));
+KibotoEventBus.on?.('session:user', (user) => {
+  const next = user?.id != null ? `id:${user.id}` : user?.username ? `name:${user.username}` : '';
+  if (_qlUserKey && next !== _qlUserKey) closeFilePreviewModal({ immediate: true });
+  _qlUserKey = next;
+});
