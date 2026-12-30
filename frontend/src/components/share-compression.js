@@ -103,14 +103,15 @@ function dialogHost() {
     host.className = 'smart-modal-backdrop';
     host.style.zIndex = '10020';
     host.innerHTML = /** @type {any} */ (
-      html`<div class="smart-modal-window" role="dialog" aria-modal="true" aria-labelledby="share-compression-title">
-      <div class="smart-modal-header">
-        <span class="smart-modal-title" id="share-compression-title"></span>
-        <div class="os-window-controls">
-          <button type="button" class="win-btn close-btn" data-close title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
+      html`<div class="smart-modal-window kb-dialog kb-dialog--sm" role="dialog" aria-modal="true" aria-labelledby="share-compression-title">
+      <div class="smart-modal-header kb-dialog-head">
+        <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-sliders"/></svg></span>
+        <div class="kb-dialog-titles">
+          <h2 class="smart-modal-title kb-dialog-title" id="share-compression-title"></h2>
         </div>
+        <button type="button" class="kb-dialog-close" data-close title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn">×</button>
       </div>
-      <div class="smart-modal-body"></div>
+      <div class="smart-modal-body kb-dialog-body"></div>
     </div>`
     );
     document.body.appendChild(host);

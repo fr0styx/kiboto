@@ -269,6 +269,35 @@ body.theme-light .kb-dialog-close:hover {
   color: var(--role-n11);
 }
 
+/* PR 2: Backup, Storage & Shared Folders Canvas surfaces in Light Mode 2.0 */
+body.theme-light :is(.protect-dest-card, .protect-setup-list, .protect-folder-list, .offsite-folder-list, .kb-switch-group, .dr-set, #mgmt-sec-shares .ef-create, .drive-guide.kb-dialog .encx-people-sec) {
+  background: var(--role-n1);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-light .protect-dest-card:has(> .protect-dest-radio:checked) {
+  background: var(--role-primary-soft);
+  border-color: var(--role-primary);
+}
+body.theme-light .offsite-more-menu {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+  box-shadow: var(--kb-elev-3);
+}
+body.theme-light .offsite-more-item {
+  color: var(--role-n11);
+}
+body.theme-light .offsite-more-item:hover {
+  background: var(--kb-hover);
+}
+body.theme-light .offsite-more-item.is-danger {
+  color: var(--role-danger-text, var(--kb-text-crit));
+}
+body.theme-light .smart-modal-window.kb-dialog {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+  color: var(--role-n11);
+}
+
 /* PR 4 Canvas controls & harmonized inspector dialogs in Light Mode 2.0 */
 body.theme-light dialog.drive-guide {
   background: var(--role-n0);

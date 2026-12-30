@@ -94,18 +94,18 @@ export function bodyHtml(plan) {
         'The drives must be empty. The pool stays in use while it copies onto them; keep the server on until it has finished.'
       )}
     </p>
-    <fieldset class="dr-set">
-      <legend>${t('pg.how', 'How the pool grows')}</legend>
+    <section class="dr-set">
+      <h3 class="dr-set-title">${t('pg.how', 'How the pool grows')}</h3>
       ${wayRows}
-    </fieldset>
-    <fieldset class="dr-set">
-      <legend id="pg-drives-legend">${t('pg.drives', 'Empty drives')}</legend>
+    </section>
+    <section class="dr-set">
+      <h3 class="dr-set-title" id="pg-drives-legend">${t('pg.drives', 'Empty drives')}</h3>
       ${
         driveRows.length
           ? driveRows
           : html`<p class="dr-none">${t('pg.none', 'No empty drive is connected. Put the new drive in, then open this again.')}</p>`
       }
-    </fieldset>
+    </section>
     <div class="pmx-sum" id="pg-space" aria-live="polite" hidden></div>`;
 }
 
@@ -161,7 +161,7 @@ export async function openPoolGrow(poolId, poolName = '', done = () => {}) {
   document.getElementById('pool-grow-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'pool-grow-dialog';
-  dlg.className = 'drive-guide';
+  dlg.className = 'drive-guide kb-dialog';
   dlg.setAttribute('aria-labelledby', 'pg-title');
   const url = `/api/storage/pools/${encodeURIComponent(poolId)}/grow`;
   let timer = null;
@@ -174,16 +174,23 @@ export async function openPoolGrow(poolId, poolName = '', done = () => {}) {
   const draw = (next, error = '') => {
     plan = next;
     const canStart = plan && (plan.ways || []).length && !progressText(plan.progress) && (plan.drives || []).length;
-    dlg.innerHTML = html`<h2 id="pg-title" class="drive-guide-title">
-        ${t('pg.title', 'Add a drive to {pool}', { pool: poolName || poolId })}
-      </h2>
-      ${plan ? bodyHtml(plan) : ''}
-      <p class="fw-error" id="pg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-      <div class="drive-guide-actions">
-        ${canStart ? html`<button type="button" class="btn-pill-toggle is-danger" id="pg-start" disabled>${t('pg.start', 'Add')}</button>` : ''}
-        <button type="button" class="btn-pill-toggle is-primary" data-pg-close>${t('dg.close', 'Close')}</button>
-      </div>`;
-    dlg.querySelector('[data-pg-close]')?.addEventListener('click', close);
+    dlg.innerHTML = html`<header class="kb-dialog-head">
+        <div class="kb-dialog-titles">
+          <h2 id="pg-title" class="drive-guide-title kb-dialog-title">
+            ${t('pg.title', 'Add a drive to {pool}', { pool: poolName || poolId })}
+          </h2>
+        </div>
+        <button type="button" class="kb-dialog-close" data-pg-close aria-label="${t('common.close', 'Close')}">×</button>
+      </header>
+      <div class="kb-dialog-body">
+        ${plan ? bodyHtml(plan) : ''}
+        <p class="fw-error" id="pg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
+      </div>
+      <footer class="kb-dialog-foot drive-guide-actions">
+        <button type="button" class="btn-pill-toggle is-small" data-pg-close>${t('dg.close', 'Close')}</button>
+        ${canStart ? html`<button type="button" class="btn-pill-toggle is-danger is-small" id="pg-start" disabled>${t('pg.start', 'Add')}</button>` : ''}
+      </footer>`;
+    dlg.querySelectorAll('[data-pg-close]').forEach((b) => b.addEventListener('click', close));
     dlg.querySelector('#pg-start')?.addEventListener('click', start);
     dlg
       .querySelectorAll('input[name="pg-way"], input[name="pg-drive"]')

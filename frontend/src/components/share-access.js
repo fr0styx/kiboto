@@ -173,19 +173,20 @@ export async function openShareAccessModal() {
   backdrop.className = 'smart-modal-backdrop open';
   backdrop.style.zIndex = '10050';
   backdrop.innerHTML = `
-    <div class="smart-modal-window share-access-window sha-size" role="dialog" aria-modal="true" aria-labelledby="share-access-title">
-      <div class="smart-modal-header">
-        <span class="smart-modal-title" id="share-access-title"><svg class="ic ic-sm"><use href="#i-users"/></svg> ${t('sa.title', 'Share access')}</span>
-        <div class="os-window-controls">
-          <button type="button" id="share-access-close" class="win-btn close-btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
+    <div class="smart-modal-window kb-dialog share-access-window sha-size" role="dialog" aria-modal="true" aria-labelledby="share-access-title">
+      <div class="smart-modal-header kb-dialog-head">
+        <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-users"/></svg></span>
+        <div class="kb-dialog-titles">
+          <h2 class="smart-modal-title kb-dialog-title" id="share-access-title">${t('sa.title', 'Share access')}</h2>
         </div>
+        <button type="button" id="share-access-close" class="kb-dialog-close" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn">×</button>
       </div>
-      <div class="smart-modal-body">
+      <div class="smart-modal-body kb-dialog-body">
         <div id="share-access-body">${buildShareAccessHtml(data, plain, groups?.groups || [])}</div>
-        <div class="sha-row">
-          <button type="button" id="share-access-cancel" class="btn-pill-toggle">${t('common.cancel', 'Cancel')}</button>
-          <button type="button" id="share-access-save" class="btn-save-preset sha-xs-2">${t('common.save', 'Save')}</button>
-        </div>
+      </div>
+      <div class="kb-dialog-foot sha-row">
+        <button type="button" id="share-access-cancel" class="btn-pill-toggle is-small">${t('common.cancel', 'Cancel')}</button>
+        <button type="button" id="share-access-save" class="btn-pill-toggle is-primary is-small">${t('common.save', 'Save')}</button>
       </div>
     </div>`;
   document.body.appendChild(backdrop);

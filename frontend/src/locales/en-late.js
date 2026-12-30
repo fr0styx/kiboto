@@ -1749,6 +1749,7 @@ export default {
   "srv.vmx_vm_import_failed": "The import did not work: {error}",
   "srv.vmx_vm_move_failed": "The disks were not moved: {error}",
   "srv.wallpaper_own_bytes": "Your own pictures can take up to {mb} MB together. Delete one first.",
+  "storage.nfs_config_title": "NFS kernel server & root squash settings",
   "vmcp.e_bad_name": "A name in the machine leads out of the folder.",
   "vmcp.e_busy": "Files are being copied out of this machine already. Wait for that copy.",
   "vmcp.e_disk": "The copy stopped: {error}",

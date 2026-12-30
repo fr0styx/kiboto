@@ -4386,49 +4386,49 @@
 
 <!-- WebDAV Server Configuration Modal -->
 <div id="modal-webdav-config" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-webdav-title" style="display: none;">
-  <div class="smart-modal-window mw-dlg-480">
-    <div class="smart-modal-header wdv-x">
-      <span class="smart-modal-title wdv-row" id="modal-webdav-title">
-        <svg class="ic ic-15"><use href="#i-globe"/></svg>
-        <span data-i18n="mw.configure_webdav_file_server">Configure WebDAV file server</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="modal-webdav-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+  <div class="smart-modal-window kb-dialog">
+    <div class="smart-modal-header kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-globe"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="smart-modal-title kb-dialog-title wdv-row" id="modal-webdav-title" data-i18n="mw.configure_webdav_file_server">Configure WebDAV file server</h2>
       </div>
+      <button type="button" class="kb-dialog-close" id="modal-webdav-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
     </div>
-    <form id="webdav-config-form" class="smart-modal-body wdv-col">
-      <div class="wdv-grid">
-        <div>
-          <label class="wdv-xs-bold-muted" for="webdav-cfg-port" data-i18n="mw.line_rate_port">Port</label>
-          <input type="number" id="webdav-cfg-port" min="1024" max="65535" class="tz-select-input wdv-xs-strong-box" required />
+    <form id="webdav-config-form" class="kb-dialog-form">
+      <div class="smart-modal-body kb-dialog-body wdv-col">
+        <div class="wdv-grid">
+          <div>
+            <label class="wdv-xs-bold-muted" for="webdav-cfg-port" data-i18n="mw.line_rate_port">Port</label>
+            <input type="number" id="webdav-cfg-port" min="1024" max="65535" class="tz-select-input wdv-xs-strong-box" required />
+          </div>
+          <div>
+            <label class="wdv-xs-bold-muted" for="webdav-cfg-root" data-i18n="mw.root_storage_path">Root folder</label>
+            <input type="text" id="webdav-cfg-root" class="tz-select-input wdv-xs-strong-box" required />
+          </div>
         </div>
-        <div>
-          <label class="wdv-xs-bold-muted" for="webdav-cfg-root" data-i18n="mw.root_storage_path">Root folder</label>
-          <input type="text" id="webdav-cfg-root" class="tz-select-input wdv-xs-strong-box" required />
+
+        <div class="wdv-grid-box">
+          <div>
+            <label class="wdv-xs-bold-muted" for="webdav-cfg-user" data-i18n="mw.username">Username</label>
+            <input type="text" id="webdav-cfg-user" class="tz-select-input wdv-xs-strong-box" />
+          </div>
+          <div>
+            <label class="wdv-xs-bold-muted" for="webdav-cfg-pass" data-i18n="mw.new_pw">New password</label>
+            <input type="password" id="webdav-cfg-pass" class="tz-select-input wdv-xs-strong-box" placeholder="(Leave blank to keep)" data-i18n-placeholder="ui.leave_blank_to_keep" />
+          </div>
+        </div>
+
+        <div class="wdv-col-box">
+          <label class="kb-switch-row" for="webdav-cfg-readonly-toggle">
+            <span data-i18n="mw.mount_read_only_disallow_file_uploads">Mount Read-Only (Disallow file uploads &amp; modifications)</span>
+            <input class="sth-switch" type="checkbox" role="switch" id="webdav-cfg-readonly-toggle" />
+          </label>
         </div>
       </div>
 
-      <div class="wdv-grid-box">
-        <div>
-          <label class="wdv-xs-bold-muted" for="webdav-cfg-user" data-i18n="mw.username">Username</label>
-          <input type="text" id="webdav-cfg-user" class="tz-select-input wdv-xs-strong-box" />
-        </div>
-        <div>
-          <label class="wdv-xs-bold-muted" for="webdav-cfg-pass" data-i18n="mw.new_pw">New password</label>
-          <input type="password" id="webdav-cfg-pass" class="tz-select-input wdv-xs-strong-box" placeholder="(Leave blank to keep)" data-i18n-placeholder="ui.leave_blank_to_keep" />
-        </div>
-      </div>
-
-      <div class="wdv-col-box">
-        <label class="wdv-row-xs-strong" for="webdav-cfg-readonly-toggle">
-          <input class="wdv-size" type="checkbox" id="webdav-cfg-readonly-toggle" />
-          <span data-i18n="mw.mount_read_only_disallow_file_uploads">Mount Read-Only (Disallow file uploads & modifications)</span>
-        </label>
-      </div>
-
-      <div class="wdv-row-box">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-webdav-cancel-btn" class="btn-pill-toggle is-small" data-i18n="mw.cancel">Cancel</button>
-        <button type="submit" class="btn-pill-toggle is-primary is-small" data-i18n="mw.save_and_restart_server">Save & restart server</button>
+        <button type="submit" class="btn-pill-toggle is-primary is-small" data-i18n="mw.save_and_restart_server">Save &amp; restart server</button>
       </div>
     </form>
   </div>
@@ -4436,77 +4436,73 @@
 
 <!-- Create Storage Pool Modal (Generic Linux Active Provisioner) -->
 <div id="modal-create-storage-pool" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-create-pool-title" style="display: none;">
-  <div class="smart-modal-window" style="max-width: 540px; width: 92%;">
-    <div class="smart-modal-header cpool-x">
-      <span class="smart-modal-title cpool-row" id="modal-create-pool-title">
-        <svg class="ic ic-15"><use href="#i-storage"/></svg>
-        <span data-i18n="mw.provision_storage_pool_and_raid">Make a storage pool</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="modal-create-pool-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+  <div class="smart-modal-window kb-dialog kb-dialog--lg">
+    <div class="smart-modal-header kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-storage"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="smart-modal-title kb-dialog-title cpool-row" id="modal-create-pool-title" data-i18n="mw.provision_storage_pool_and_raid">Make a storage pool</h2>
       </div>
+      <button type="button" class="kb-dialog-close" id="modal-create-pool-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
     </div>
-    <form id="create-pool-form" class="cpool-form">
-      <div class="smart-modal-body cpool-col">
-      <div class="cpool-grid">
-        <div>
-          <label class="cpool-xs-bold-muted" for="create-pool-name" data-i18n="mw.pool_name">Pool name</label>
-          <input type="text" id="create-pool-name" class="tz-select-input cpool-xs-strong-box" placeholder="e.g. vault, archive, data" data-i18n-placeholder="ph.pool_name" required pattern="^[a-zA-Z0-9_\-\.]{1,32}$" />
+    <form id="create-pool-form" class="cpool-form kb-dialog-form">
+      <div class="smart-modal-body kb-dialog-body cpool-col">
+        <div class="cpool-grid">
+          <div>
+            <label class="cpool-xs-bold-muted" for="create-pool-name" data-i18n="mw.pool_name">Pool name</label>
+            <input type="text" id="create-pool-name" class="tz-select-input cpool-xs-strong-box" placeholder="e.g. vault, archive, data" data-i18n-placeholder="ph.pool_name" required pattern="^[a-zA-Z0-9_\-\.]{1,32}$" />
+          </div>
+          <div>
+            <label class="cpool-xs-bold-muted" for="create-pool-fs" data-i18n="mw.filesystem">File system</label>
+            <select id="create-pool-fs" class="tz-select-input cpool-xs-strong-box">
+              <option value="btrfs" selected data-i18n="mw.btrfs_bitrot_protection_snapshots">Btrfs (bitrot protection + snapshots)</option>
+              <option value="zfs" data-i18n="mw.openzfs_enterprise_raidz_and_arc_cache">OpenZFS (enterprise RAIDZ &amp; ARC cache)</option>
+              <option value="ext4" data-i18n="mw.ext4_standard_linux_volume">ext4 (Standard Linux Volume)</option>
+            </select>
+          </div>
         </div>
-        <div>
-          <label class="cpool-xs-bold-muted" for="create-pool-fs" data-i18n="mw.filesystem">File system</label>
-          <select id="create-pool-fs" class="tz-select-input cpool-xs-strong-box">
-            <option value="btrfs" selected data-i18n="mw.btrfs_bitrot_protection_snapshots">Btrfs (bitrot protection + snapshots)</option>
-            <option value="zfs" data-i18n="mw.openzfs_enterprise_raidz_and_arc_cache">OpenZFS (enterprise RAIDZ & ARC cache)</option>
-            <option value="ext4" data-i18n="mw.ext4_standard_linux_volume">ext4 (Standard Linux Volume)</option>
-          </select>
+
+        <div class="cpool-grid-box">
+          <div>
+            <label class="cpool-xs-bold-muted" for="create-pool-profile" data-i18n="mw.raid_profile">RAID profile</label>
+            <select id="create-pool-profile" class="tz-select-input cpool-xs-strong-box">
+              <option value="raid1" selected data-i18n="mw.raid_1_mirroring_2_drives">RAID 1 (mirroring - 2+ drives)</option>
+              <option value="raid10" data-i18n="mw.raid_10_striped_mirrors_4_drives">RAID 10 (striped mirrors - 4+ drives)</option>
+              <option value="raid0" data-i18n="mw.raid_0_striping_fast_no_redundancy">RAID 0 (striping - fast, no redundancy)</option>
+              <option value="single" data-i18n="mw.single_jbod_drive">Single (JBOD drive)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="cpool-box">
+          <label class="cpool-xs-bold-muted-2" data-i18n="mw.select_member_disks">Drives to use</label>
+          <div class="cpool-col-box" id="create-pool-disks-container">
+            <!-- Injected via JS -->
+          </div>
+        </div>
+
+        <div class="cpool-box">
+          <label class="cpool-xs-bold-muted" for="create-pool-mountpoint" data-i18n="mw.mountpoint">Mount point</label>
+          <input type="text" id="create-pool-mountpoint" class="tz-select-input cpool-xs-strong-box" placeholder="/mnt/storage/vault" />
+        </div>
+
+        <div class="cpool-box kb-switch-group" id="create-pool-encryption-box" hidden>
+          <label class="kb-switch-row" for="create-pool-encrypt">
+            <span data-i18n="pe.create_encrypt">Encrypt this pool (AES-256)</span>
+            <input class="sth-switch" type="checkbox" role="switch" id="create-pool-encrypt" />
+          </label>
+          <label class="kb-switch-row" for="create-pool-auto-unlock">
+            <span data-i18n="pe.create_auto_unlock">Unlock automatically at boot with this machine’s TPM</span>
+            <input class="sth-switch" type="checkbox" role="switch" id="create-pool-auto-unlock" checked disabled />
+          </label>
         </div>
       </div>
 
-      <div class="cpool-grid-box">
-        <div>
-          <label class="cpool-xs-bold-muted" for="create-pool-profile" data-i18n="mw.raid_profile">RAID profile</label>
-          <select id="create-pool-profile" class="tz-select-input cpool-xs-strong-box">
-            <option value="raid1" selected data-i18n="mw.raid_1_mirroring_2_drives">RAID 1 (mirroring - 2+ drives)</option>
-            <option value="raid10" data-i18n="mw.raid_10_striped_mirrors_4_drives">RAID 10 (striped mirrors - 4+ drives)</option>
-            <option value="raid0" data-i18n="mw.raid_0_striping_fast_no_redundancy">RAID 0 (striping - fast, no redundancy)</option>
-            <option value="single" data-i18n="mw.single_jbod_drive">Single (JBOD drive)</option>
-          </select>
+      <div class="cpool-foot kb-dialog-foot">
+        <div class="kb-note--crit kb-box mw-err cpool-say" id="create-pool-error-box" style="display: none;"></div>
+        <div class="cpool-row-box">
+          <button type="button" id="modal-create-pool-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
+          <button type="submit" id="create-pool-submit-btn" class="btn-pill-toggle is-primary is-small" data-i18n="ui.provision_storage_pool">Make the pool</button>
         </div>
-      </div>
-
-      <div class="cpool-box">
-        <label class="cpool-xs-bold-muted-2" data-i18n="mw.select_member_disks">Drives to use</label>
-        <div class="cpool-col-box" id="create-pool-disks-container">
-          <!-- Injected via JS -->
-        </div>
-      </div>
-
-      <div class="cpool-box">
-        <label class="cpool-xs-bold-muted" for="create-pool-mountpoint" data-i18n="mw.mountpoint">Mount point</label>
-        <input type="text" id="create-pool-mountpoint" class="tz-select-input cpool-xs-strong-box" placeholder="/mnt/storage/vault" />
-      </div>
-
-      <div class="cpool-box" id="create-pool-encryption-box" hidden>
-        <label class="cv-row-xs-strong" for="create-pool-encrypt">
-          <input class="cv-x-9" type="checkbox" id="create-pool-encrypt" />
-          <span data-i18n="pe.create_encrypt">Encrypt this pool (AES-256)</span>
-        </label>
-        <label class="cv-row-xs-strong" for="create-pool-auto-unlock">
-          <input class="cv-x-9" type="checkbox" id="create-pool-auto-unlock" checked disabled />
-          <span data-i18n="pe.create_auto_unlock">Unlock automatically at boot with this machine’s TPM</span>
-        </label>
-      </div>
-
-      </div>
-      <!-- always in sight, and what went wrong beside it: the rest scrolls above -->
-      <div class="cpool-foot">
-      <div class="kb-note--crit kb-box mw-err cpool-say" id="create-pool-error-box" style="display: none;"></div>
-
-      <div class="cpool-row-box">
-        <button type="button" id="modal-create-pool-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
-        <button type="submit" id="create-pool-submit-btn" class="btn-pill-toggle is-primary is-small"><span aria-hidden="true">🚀</span> <span data-i18n="ui.provision_storage_pool">Make the pool</span></button>
-      </div>
       </div>
     </form>
   </div>
@@ -4514,41 +4510,41 @@
 
 <!-- Rename Storage Pool Modal -->
 <div id="modal-rename-storage-pool" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-rename-pool-title" style="display: none;">
-  <div class="smart-modal-window mw-dlg-480">
-    <div class="smart-modal-header rpool-x">
-      <span class="smart-modal-title rpool-row" id="modal-rename-pool-title">
-        <span class="rpool-fs15">✏️</span>
-        <span data-i18n="storage.rename_pool_title">Rename storage pool</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="modal-rename-pool-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+  <div class="smart-modal-window kb-dialog kb-dialog--sm">
+    <div class="smart-modal-header kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-editor"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="smart-modal-title kb-dialog-title rpool-row" id="modal-rename-pool-title" data-i18n="storage.rename_pool_title">Rename storage pool</h2>
       </div>
+      <button type="button" class="kb-dialog-close" id="modal-rename-pool-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
     </div>
-    <form id="rename-pool-form" class="smart-modal-body rpool-col">
-      <div>
-        <label class="rpool-xs-bold-muted" for="rename-pool-current-name" data-i18n="storage.current_pool_name">Current name</label>
-        <input type="text" id="rename-pool-current-name" class="tz-select-input rpool-xs-muted-box" disabled />
-      </div>
-
-      <div>
-        <label class="rpool-xs-bold-muted" for="rename-pool-new-name" data-i18n="storage.new_pool_name">New name</label>
-        <input type="text" id="rename-pool-new-name" class="tz-select-input rpool-xs-strong-box" placeholder="e.g. storage2, vault_fast" data-i18n-placeholder="ph.new_pool_name" required pattern="^[a-zA-Z0-9_\-\.]{1,32}$" />
-      </div>
-
-      <!-- Docker Bindings Compatibility Safety Alert -->
-      <div class="kb-box" style="padding: 10px 12px; font-size: var(--kb-fs-xs); line-height: 1.4; display: flex; gap: 8px;">
-        <span class="rpool-fs14">🛡️</span>
+    <form id="rename-pool-form" class="kb-dialog-form">
+      <div class="smart-modal-body kb-dialog-body rpool-col">
         <div>
-          <strong data-i18n="storage.rename_compat_title">Zero-Downtime Bind Mount Safety:</strong>
-          <span data-i18n="storage.rename_compat_desc">An atomic backwards-compatibility symlink is preserved at the previous mountpoint so running Docker container volume bindings continue to resolve seamlessly.</span>
+          <label class="rpool-xs-bold-muted" for="rename-pool-current-name" data-i18n="storage.current_pool_name">Current name</label>
+          <input type="text" id="rename-pool-current-name" class="tz-select-input rpool-xs-muted-box" disabled />
         </div>
+
+        <div>
+          <label class="rpool-xs-bold-muted" for="rename-pool-new-name" data-i18n="storage.new_pool_name">New name</label>
+          <input type="text" id="rename-pool-new-name" class="tz-select-input rpool-xs-strong-box" placeholder="e.g. storage2, vault_fast" data-i18n-placeholder="ph.new_pool_name" required pattern="^[a-zA-Z0-9_\-\.]{1,32}$" />
+        </div>
+
+        <!-- Docker Bindings Compatibility Safety Alert -->
+        <div class="kb-box rpool-compat-note">
+          <svg class="ic ic-15" aria-hidden="true"><use href="#i-shield"/></svg>
+          <div>
+            <strong data-i18n="storage.rename_compat_title">Zero-Downtime Bind Mount Safety:</strong>
+            <span data-i18n="storage.rename_compat_desc">An atomic backwards-compatibility symlink is preserved at the previous mountpoint so running Docker container volume bindings continue to resolve seamlessly.</span>
+          </div>
+        </div>
+
+        <div class="kb-note--crit kb-box mw-err" id="rename-pool-error-box" style="display: none;"></div>
       </div>
 
-      <div class="kb-note--crit kb-box mw-err" id="rename-pool-error-box" style="display: none;"></div>
-
-      <div class="rpool-row-box">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-rename-pool-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
-        <button type="submit" id="rename-pool-submit-btn" class="btn-pill-toggle is-primary is-small">✏️ <span data-i18n="storage.apply_rename">Apply rename</span></button>
+        <button type="submit" id="rename-pool-submit-btn" class="btn-pill-toggle is-primary is-small" data-i18n="storage.apply_rename">Apply rename</button>
       </div>
     </form>
   </div>
@@ -4556,131 +4552,134 @@
 
 <!-- Create Network Share Modal -->
 <div id="modal-create-network-share" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-create-share-title" style="display: none;">
-  <div class="smart-modal-window" style="max-width: 500px; width: 92%;">
-    <div class="smart-modal-header nshare-x">
-      <span class="smart-modal-title nshare-row" id="modal-create-share-title">
-        <span class="nshare-fs15">📁</span>
-        <span data-i18n="mw.provision_network_share">New shared folder</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="modal-create-share-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+  <div class="smart-modal-window kb-dialog">
+    <div class="smart-modal-header kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-docs"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="smart-modal-title kb-dialog-title nshare-row" id="modal-create-share-title" data-i18n="mw.provision_network_share">New shared folder</h2>
       </div>
+      <button type="button" class="kb-dialog-close" id="modal-create-share-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
     </div>
-    <form id="create-share-form" class="smart-modal-body nshare-col">
-      <div class="nshare-grid">
-        <div>
-          <label class="nshare-xs-bold-muted" for="create-share-name" data-i18n="mw.share_name">Folder name</label>
-          <input type="text" id="create-share-name" class="tz-select-input nshare-xs-strong-box" placeholder="e.g. vault, media, photos" data-i18n-placeholder="ph.dataset_name" required pattern="^[a-zA-Z0-9_\-\.]{1,32}$" />
-        </div>
-        <div>
-          <label class="nshare-xs-bold-muted" for="create-share-security" data-i18n="mw.security_access">Who can open it</label>
-          <select id="create-share-security" class="tz-select-input nshare-xs-strong-box">
-            <option value="private" selected data-i18n="mw.private_people_sign_in">Private (people sign in)</option>
-            <option value="public" data-i18n="mw.anyone_on_my_network_no_pw">Anyone on my network, no password (not recommended)</option>
-          </select>
-        </div>
-      </div>
-
-      <div>
-        <label class="nshare-xs-bold-muted" for="create-share-path" data-i18n="mw.path_on_disk">Where it lives</label>
-        <div class="share-path-row">
-          <input type="text" id="create-share-path" class="tz-select-input nshare-xs-strong-box" placeholder="/mnt/storage/vault" />
-          <button type="button" class="btn-pill-toggle" id="create-share-pick" data-i18n="shr1.choose">Choose…</button>
-        </div>
-      </div>
-
-      <div class="nshare-grid">
-        <div>
-          <label class="nshare-xs-bold-muted" for="create-share-comment" data-i18n="mw.description_comment">Description</label>
-          <input type="text" id="create-share-comment" class="tz-select-input nshare-xs-strong-box" placeholder="e.g. Family documents" data-i18n-placeholder="ui.kiboto_managed_share" />
-        </div>
-        <div>
-          <label class="nshare-xs-bold-muted" for="create-share-quota-gb" data-i18n="mw.storage_quota">Size limit in GB</label>
-          <input type="number" id="create-share-quota-gb" class="tz-select-input nshare-xs-strong-box" min="0" max="1000000" placeholder="No limit" data-i18n-placeholder="shr1.no_limit" />
-        </div>
-      </div>
-
-      <p class="nshare-xs-muted" id="create-share-users-note" data-i18n="shr1.people_next">Next you choose who may open the new folder.</p>
-
-      <div class="nshare-col-box-2">
-        <label class="nshare-row-xs-strong" for="create-share-export-smb">
-          <input class="nshare-size" type="checkbox" id="create-share-export-smb" checked />
-          <span data-i18n="storage.export_smb_label">Share with Windows and Mac (SMB)</span>
-        </label>
-        <label class="nshare-row-xs-strong" for="create-share-export-nfs">
-          <input class="nshare-size" type="checkbox" id="create-share-export-nfs" />
-          <span data-i18n="storage.export_nfs_label">Share with Linux computers (NFS)</span>
-        </label>
-        <small id="create-share-nfs-off" class="nshare-xs-bold-muted-2" hidden data-i18n="srv.nfs_no_server">This install has no NFS server, so folders can't be shared over NFS here.</small>
-        <label class="nshare-row-xs-strong" for="create-share-timemachine">
-          <input class="nshare-size" type="checkbox" id="create-share-timemachine" />
-          <span data-i18n="storage.timemachine_label">Backups from a Mac (Time Machine)</span>
-        </label>
-        <label class="nshare-row-xs-strong" for="create-share-readonly">
-          <input class="nshare-size" type="checkbox" id="create-share-readonly" />
-          <span data-i18n="storage.readonly_label">Read only</span>
-        </label>
-        <label class="nshare-row-xs-strong" for="create-share-encrypt">
-          <input class="nshare-size" type="checkbox" id="create-share-encrypt" />
-          <span data-i18n="encshare.encrypt_label">Encrypt this folder</span>
-        </label>
-      </div>
-
-      <div class="nshare-box" id="create-share-encrypt-opts" hidden>
-        <p class="nshare-xs-muted"><span data-i18n="encshare.encrypt_hint">Its files are stored encrypted. While it is locked nobody can read them, an administrator included. It opens with its password or its recovery key:</span> <strong class="nshare-lose" data-i18n="encshare.encrypt_lose">lose both and the files are lost.</strong> <span data-i18n="encshare.encrypt_pools">On a ZFS pool, snapshots and NFS keep working; on other pools it is shared with Windows and Mac (SMB) only, with no snapshots.</span></p>
-        <div class="nshare-grid-2">
+    <form id="create-share-form" class="kb-dialog-form">
+      <div class="smart-modal-body kb-dialog-body nshare-col">
+        <div class="nshare-grid">
           <div>
-            <label class="nshare-xs-bold-muted-2" for="create-share-encrypt-pw" data-i18n="ef.password">Password</label>
-            <input type="password" id="create-share-encrypt-pw" autocomplete="new-password" maxlength="256" class="tz-select-input nshare-xs-strong-box-2" />
+            <label class="nshare-xs-bold-muted" for="create-share-name" data-i18n="mw.share_name">Folder name</label>
+            <input type="text" id="create-share-name" class="tz-select-input nshare-xs-strong-box" placeholder="e.g. vault, media, photos" data-i18n-placeholder="ph.dataset_name" required pattern="^[a-zA-Z0-9_\-\.]{1,32}$" />
           </div>
           <div>
-            <label class="nshare-xs-bold-muted-2" for="create-share-encrypt-again" data-i18n="ef.again">Password again</label>
-            <input type="password" id="create-share-encrypt-again" autocomplete="new-password" maxlength="256" class="tz-select-input nshare-xs-strong-box-2" />
-          </div>
-        </div>
-      </div>
-
-      <!-- Collapsible NFS Options Section -->
-      <div class="nshare-box" id="create-share-nfs-opts" style="display: none;">
-        <div data-i18n="storage.nfs_config_title" style="font-size: var(--kb-fs-xs); font-weight: 800;">NFS kernel server & root squash settings</div>
-        
-        <div class="nshare-grid-2">
-          <div>
-            <label class="nshare-xs-bold-muted-2" for="create-share-nfs-squash" data-i18n="storage.nfs_squash_label">Root squash policy</label>
-            <select id="create-share-nfs-squash" class="tz-select-input nshare-xs-strong-box-2">
-              <option value="root_squash" data-i18n="storage.nfs_root_squash">root_squash (Squash root to anonymous UID)</option>
-              <option value="all_squash" selected data-i18n="storage.nfs_all_squash">all_squash (Map all users to anonymous UID)</option>
-            </select>
-          </div>
-          <div>
-            <label class="nshare-xs-bold-muted-2" for="create-share-nfs-sync" data-i18n="storage.nfs_sync_label">Sync mode</label>
-            <select id="create-share-nfs-sync" class="tz-select-input nshare-xs-strong-box-2">
-              <option value="sync" selected data-i18n="storage.nfs_sync">sync (ACID Database Persistence)</option>
-              <option value="async" data-i18n="storage.nfs_async">async (Maximum Throughput)</option>
+            <label class="nshare-xs-bold-muted" for="create-share-security" data-i18n="mw.security_access">Who can open it</label>
+            <select id="create-share-security" class="tz-select-input nshare-xs-strong-box">
+              <option value="private" selected data-i18n="mw.private_people_sign_in">Private (people sign in)</option>
+              <option value="public" data-i18n="mw.anyone_on_my_network_no_pw">Anyone on my network, no password (not recommended)</option>
             </select>
           </div>
         </div>
 
-        <div class="nshare-grid-2">
-          <div>
-            <label class="nshare-xs-bold-muted-2" for="create-share-nfs-anonuid" data-i18n="storage.nfs_anonuid_label">Anon UID (pod user)</label>
-            <input type="number" id="create-share-nfs-anonuid" value="65534" min="0" max="65535" class="tz-select-input nshare-xs-strong-box-2" />
-          </div>
-          <div>
-            <label class="nshare-xs-bold-muted-2" for="create-share-nfs-anongid" data-i18n="storage.nfs_anongid_label">Anon GID (pod group)</label>
-            <input type="number" id="create-share-nfs-anongid" value="100" min="0" max="65535" class="tz-select-input nshare-xs-strong-box-2" />
+        <div>
+          <label class="nshare-xs-bold-muted" for="create-share-path" data-i18n="mw.path_on_disk">Where it lives</label>
+          <div class="share-path-row">
+            <input type="text" id="create-share-path" class="tz-select-input nshare-xs-strong-box" placeholder="/mnt/storage/vault" />
+            <button type="button" class="btn-pill-toggle" id="create-share-pick" data-i18n="shr1.choose">Choose…</button>
           </div>
         </div>
 
-        <div>
-          <label class="nshare-xs-bold-muted-2" for="create-share-nfs-clients" data-i18n="storage.nfs_clients_label">Allowed clients (CIDR / host)</label>
-          <input type="text" id="create-share-nfs-clients" value="" placeholder="Empty: this home network. Or 192.168.1.0/24" data-i18n-placeholder="ph.nfs_clients" class="tz-select-input nshare-xs-strong-box-2" />
+        <div class="nshare-grid">
+          <div>
+            <label class="nshare-xs-bold-muted" for="create-share-comment" data-i18n="mw.description_comment">Description</label>
+            <input type="text" id="create-share-comment" class="tz-select-input nshare-xs-strong-box" placeholder="e.g. Family documents" data-i18n-placeholder="ui.kiboto_managed_share" />
+          </div>
+          <div>
+            <label class="nshare-xs-bold-muted" for="create-share-quota-gb" data-i18n="mw.storage_quota">Size limit in GB</label>
+            <input type="number" id="create-share-quota-gb" class="tz-select-input nshare-xs-strong-box" min="0" max="1000000" placeholder="No limit" data-i18n-placeholder="shr1.no_limit" />
+          </div>
         </div>
+
+        <p class="nshare-xs-muted" id="create-share-users-note" data-i18n="shr1.people_next">Next you choose who may open the new folder.</p>
+
+        <div class="kb-switch-group">
+          <label class="kb-switch-row" for="create-share-export-smb">
+            <span data-i18n="storage.export_smb_label">Share with Windows and Mac (SMB)</span>
+            <input class="sth-switch" type="checkbox" role="switch" id="create-share-export-smb" checked />
+          </label>
+          <label class="kb-switch-row" for="create-share-export-nfs">
+            <span data-i18n="storage.export_nfs_label">Share with Linux computers (NFS)</span>
+            <input class="sth-switch" type="checkbox" role="switch" id="create-share-export-nfs" />
+          </label>
+          <small id="create-share-nfs-off" class="nshare-xs-bold-muted-2" hidden data-i18n="srv.nfs_no_server">This install has no NFS server, so folders can't be shared over NFS here.</small>
+          <label class="kb-switch-row" for="create-share-timemachine">
+            <span data-i18n="storage.timemachine_label">Backups from a Mac (Time Machine)</span>
+            <input class="sth-switch" type="checkbox" role="switch" id="create-share-timemachine" />
+          </label>
+          <label class="kb-switch-row" for="create-share-readonly">
+            <span data-i18n="storage.readonly_label">Read only</span>
+            <input class="sth-switch" type="checkbox" role="switch" id="create-share-readonly" />
+          </label>
+          <label class="kb-switch-row" for="create-share-encrypt">
+            <span data-i18n="encshare.encrypt_label">Encrypt this folder</span>
+            <input class="sth-switch" type="checkbox" role="switch" id="create-share-encrypt" />
+          </label>
+        </div>
+
+        <div class="nshare-box" id="create-share-encrypt-opts" hidden>
+          <p class="nshare-xs-muted"><span data-i18n="encshare.encrypt_hint">Its files are stored encrypted. While it is locked nobody can read them, an administrator included. It opens with its password or its recovery key:</span> <strong class="nshare-lose" data-i18n="encshare.encrypt_lose">lose both and the files are lost.</strong> <span data-i18n="encshare.encrypt_pools">On a ZFS pool, snapshots and NFS keep working; on other pools it is shared with Windows and Mac (SMB) only, with no snapshots.</span></p>
+          <div class="nshare-grid-2">
+            <div>
+              <label class="nshare-xs-bold-muted-2" for="create-share-encrypt-pw" data-i18n="ef.password">Password</label>
+              <input type="password" id="create-share-encrypt-pw" autocomplete="new-password" maxlength="256" class="tz-select-input nshare-xs-strong-box-2" />
+            </div>
+            <div>
+              <label class="nshare-xs-bold-muted-2" for="create-share-encrypt-again" data-i18n="ef.again">Password again</label>
+              <input type="password" id="create-share-encrypt-again" autocomplete="new-password" maxlength="256" class="tz-select-input nshare-xs-strong-box-2" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible NFS Options Section (collapsed under For experts disclosure) -->
+        <div class="nshare-box" id="create-share-nfs-opts" style="display: none;">
+          <details class="nshare-experts">
+            <summary data-i18n="storage.nfs_experts">For experts — NFS kernel &amp; root squash settings</summary>
+            <div class="nshare-experts-body">
+              <div class="nshare-grid-2">
+                <div>
+                  <label class="nshare-xs-bold-muted-2" for="create-share-nfs-squash" data-i18n="storage.nfs_squash_label">Root squash policy</label>
+                  <select id="create-share-nfs-squash" class="tz-select-input nshare-xs-strong-box-2">
+                    <option value="root_squash" data-i18n="storage.nfs_root_squash">root_squash (Squash root to anonymous UID)</option>
+                    <option value="all_squash" selected data-i18n="storage.nfs_all_squash">all_squash (Map all users to anonymous UID)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="nshare-xs-bold-muted-2" for="create-share-nfs-sync" data-i18n="storage.nfs_sync_label">Sync mode</label>
+                  <select id="create-share-nfs-sync" class="tz-select-input nshare-xs-strong-box-2">
+                    <option value="sync" selected data-i18n="storage.nfs_sync">sync (ACID Database Persistence)</option>
+                    <option value="async" data-i18n="storage.nfs_async">async (Maximum Throughput)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="nshare-grid-2">
+                <div>
+                  <label class="nshare-xs-bold-muted-2" for="create-share-nfs-anonuid" data-i18n="storage.nfs_anonuid_label">Anon UID (pod user)</label>
+                  <input type="number" id="create-share-nfs-anonuid" value="65534" min="0" max="65535" class="tz-select-input nshare-xs-strong-box-2" />
+                </div>
+                <div>
+                  <label class="nshare-xs-bold-muted-2" for="create-share-nfs-anongid" data-i18n="storage.nfs_anongid_label">Anon GID (pod group)</label>
+                  <input type="number" id="create-share-nfs-anongid" value="100" min="0" max="65535" class="tz-select-input nshare-xs-strong-box-2" />
+                </div>
+              </div>
+
+              <div>
+                <label class="nshare-xs-bold-muted-2" for="create-share-nfs-clients" data-i18n="storage.nfs_clients_label">Allowed clients (CIDR / host)</label>
+                <input type="text" id="create-share-nfs-clients" value="" placeholder="Empty: this home network. Or 192.168.1.0/24" data-i18n-placeholder="ph.nfs_clients" class="tz-select-input nshare-xs-strong-box-2" />
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="kb-note--crit kb-box mw-err" id="create-share-error-box" style="display: none;"></div>
       </div>
 
-      <div class="kb-note--crit kb-box mw-err" id="create-share-error-box" style="display: none;"></div>
-
-      <div class="nshare-row-box">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-create-share-cancel-btn" class="btn-pill-toggle is-small" data-i18n="mw.cancel">Cancel</button>
         <button type="submit" id="create-share-submit-btn" class="btn-pill-toggle is-primary is-small" data-i18n="ui.provision_share">Make the folder</button>
       </div>
@@ -4690,93 +4689,93 @@
 
 <!-- Create Hyper-Backup Task Modal -->
 <div id="modal-create-backup-job" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-backup-job-title" style="display: none;">
-  <div class="smart-modal-window mw-dlg-520">
-    <div class="smart-modal-header bjob-x">
-      <span class="smart-modal-title bjob-row" id="modal-backup-job-title">
-        <span class="bjob-fs15">🛡️</span>
-        <span data-i18n="backup.settings_job_title">Back up Kiboto's settings on a schedule</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="modal-backup-job-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+  <div class="smart-modal-window kb-dialog">
+    <div class="smart-modal-header kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-shield"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="smart-modal-title kb-dialog-title bjob-row" id="modal-backup-job-title" data-i18n="backup.settings_job_title">Back up Kiboto's settings on a schedule</h2>
       </div>
+      <button type="button" class="kb-dialog-close" id="modal-backup-job-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
     </div>
-    <form id="create-backup-job-form" class="smart-modal-body bjob-col">
-      <h4 class="backup-step" data-i18n="backup.step_what">1. What</h4>
-      <div>
-        <label class="bjob-xs-bold-muted" for="backup-job-name" data-i18n="backup.f_name">Name</label>
-        <input type="text" id="backup-job-name" class="tz-select-input bjob-xs-strong-box" placeholder="e.g. Nightly settings backup" data-i18n-placeholder="ui.e_g_daily_documents_photos" required />
-      </div>
-
-      <!-- copies of folders are off-site backups (SET-21) -->
-      <p class="bjob-xs-muted" data-i18n="backup.settings_job_desc">People, shared folders, apps and their settings, encrypted with a passphrase. Your files are copied by an off-site backup (Add a copy).</p>
-      <select id="backup-job-kind" hidden aria-hidden="true" tabindex="-1">
-        <option value="config" selected data-i18n="backup.kind_config">Kiboto settings (people, shares, apps; encrypted)</option>
-      </select>
-
-      <div class="bjob-col-2" id="backup-config-fields" hidden>
-        <label class="bjob-xs-bold-muted" for="backup-job-passphrase" data-i18n="backup.f_passphrase">Backup passphrase</label>
-        <input type="password" id="backup-job-passphrase" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" data-i18n-placeholder="ui.at_least_8_characters" class="tz-select-input bjob-xs-strong-box">
-        <div class="bjob-xs-muted" data-i18n="backup.passphrase_help">Needed to restore. Keep it somewhere other than this server, with your AI data key if you set one.</div>
-      </div>
-
-      <div>
-        <div id="backup-subvolume-wrap">
-          <label class="bjob-xs-bold-muted" for="backup-job-subvolume" data-i18n="backup.f_folder">Folder or share</label>
-          <input type="text" id="backup-job-subvolume" class="tz-select-input bjob-xs-strong-box" placeholder="e.g. shares, documents" data-i18n-placeholder="ph.share_folder" required />
+    <form id="create-backup-job-form" class="kb-dialog-form">
+      <div class="smart-modal-body kb-dialog-body bjob-col">
+        <h4 class="backup-step" data-i18n="backup.step_what">1. What</h4>
+        <div>
+          <label class="bjob-xs-bold-muted" for="backup-job-name" data-i18n="backup.f_name">Name</label>
+          <input type="text" id="backup-job-name" class="tz-select-input bjob-xs-strong-box" placeholder="e.g. Nightly settings backup" data-i18n-placeholder="ui.e_g_daily_documents_photos" required />
         </div>
-      </div>
 
-      <h4 class="backup-step" data-i18n="backup.step_where">2. Where to</h4>
-      <div>
-        <label class="bjob-xs-bold-muted" for="backup-job-dest-type" data-i18n="backup.f_dest">Where the copies go</label>
-        <select id="backup-job-dest-type" class="tz-select-input bjob-xs-strong-box">
-          <option value="local_snapshot" selected data-i18n="backup.dest_local">Snapshots on this server only</option>
-          <option value="remote" hidden data-i18n="backup.dest_remote">Snapshots here, plus a copy in a cloud</option>
-          <option value="local_folder" hidden data-i18n="backup.dest_folder">A folder in the pool</option>
+        <!-- copies of folders are off-site backups (SET-21) -->
+        <p class="bjob-xs-muted" data-i18n="backup.settings_job_desc">People, shared folders, apps and their settings, encrypted with a passphrase. Your files are copied by an off-site backup (Add a copy).</p>
+        <select id="backup-job-kind" hidden aria-hidden="true" tabindex="-1">
+          <option value="config" selected data-i18n="backup.kind_config">Kiboto settings (people, shares, apps; encrypted)</option>
         </select>
-        <div class="bjob-xs-muted" id="backup-dest-cloud-hint" data-i18n="backup.dest_cloud_hint">To copy a folder to a cloud or to another disk, add an off-site backup instead (Backup › Copies elsewhere): it keeps versions and is encrypted.</div>
-      </div>
-      <div id="backup-local-fields" hidden>
-        <label class="bjob-xs-bold-muted" for="backup-job-local-path" data-i18n="backup.f_local_path">Folder in the pool</label>
-        <input type="text" id="backup-job-local-path" placeholder="/backups/kiboto-settings" class="tz-select-input bjob-xs-strong-box">
-      </div>
 
-      <div class="bjob-col-3" id="backup-remote-fields">
+        <div class="bjob-col-2" id="backup-config-fields" hidden>
+          <label class="bjob-xs-bold-muted" for="backup-job-passphrase" data-i18n="backup.f_passphrase">Backup passphrase</label>
+          <input type="password" id="backup-job-passphrase" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" data-i18n-placeholder="ui.at_least_8_characters" class="tz-select-input bjob-xs-strong-box" />
+          <div class="bjob-xs-muted" data-i18n="backup.passphrase_help">Needed to restore. Keep it somewhere other than this server, with your AI data key if you set one.</div>
+        </div>
+
+        <div>
+          <div id="backup-subvolume-wrap">
+            <label class="bjob-xs-bold-muted" for="backup-job-subvolume" data-i18n="backup.f_folder">Folder or share</label>
+            <input type="text" id="backup-job-subvolume" class="tz-select-input bjob-xs-strong-box" placeholder="e.g. shares, documents" data-i18n-placeholder="ph.share_folder" required />
+          </div>
+        </div>
+
+        <h4 class="backup-step" data-i18n="backup.step_where">2. Where to</h4>
+        <div>
+          <label class="bjob-xs-bold-muted" for="backup-job-dest-type" data-i18n="backup.f_dest">Where the copies go</label>
+          <select id="backup-job-dest-type" class="tz-select-input bjob-xs-strong-box">
+            <option value="local_snapshot" selected data-i18n="backup.dest_local">Snapshots on this server only</option>
+            <option value="remote" hidden data-i18n="backup.dest_remote">Snapshots here, plus a copy in a cloud</option>
+            <option value="local_folder" hidden data-i18n="backup.dest_folder">A folder in the pool</option>
+          </select>
+          <div class="bjob-xs-muted" id="backup-dest-cloud-hint" data-i18n="backup.dest_cloud_hint">To copy a folder to a cloud or to another disk, add an off-site backup instead (Backup › Copies elsewhere): it keeps versions and is encrypted.</div>
+        </div>
+        <div id="backup-local-fields" hidden>
+          <label class="bjob-xs-bold-muted" for="backup-job-local-path" data-i18n="backup.f_local_path">Folder in the pool</label>
+          <input type="text" id="backup-job-local-path" placeholder="/backups/kiboto-settings" class="tz-select-input bjob-xs-strong-box" />
+        </div>
+
+        <div class="bjob-col-3" id="backup-remote-fields">
+          <div class="bjob-grid">
+            <div>
+              <label class="bjob-xs-bold-muted" for="backup-job-remote-name" data-i18n="backup.f_remote">Cloud (rclone remote)</label>
+              <input type="text" id="backup-job-remote-name" class="tz-select-input bjob-xs-strong-box" placeholder="e.g. b2-backup, gdrive" data-i18n-placeholder="ph.cloud_remote" />
+            </div>
+            <div>
+              <label class="bjob-xs-bold-muted" for="backup-job-remote-path" data-i18n="backup.f_remote_path">Folder in the cloud</label>
+              <input type="text" id="backup-job-remote-path" class="tz-select-input bjob-xs-strong-box" placeholder="e.g. backup-bucket/nas" />
+            </div>
+          </div>
+        </div>
+
+        <h4 class="backup-step" data-i18n="backup.step_when">3. When</h4>
         <div class="bjob-grid">
           <div>
-            <label class="bjob-xs-bold-muted" for="backup-job-remote-name" data-i18n="backup.f_remote">Cloud (rclone remote)</label>
-            <input type="text" id="backup-job-remote-name" class="tz-select-input bjob-xs-strong-box" placeholder="e.g. b2-backup, gdrive" data-i18n-placeholder="ph.cloud_remote" />
+            <label class="bjob-xs-bold-muted" for="backup-job-schedule" data-i18n="backup.f_schedule">How often</label>
+            <select id="backup-job-schedule" class="tz-select-input bjob-xs-strong-box">
+              <option value="daily" selected data-i18n="backup.sched_daily">Every day</option>
+              <option value="hourly" data-i18n="backup.sched_hourly">Every hour</option>
+              <option value="weekly" data-i18n="backup.sched_weekly">Every week</option>
+              <option value="manual" data-i18n="backup.sched_manual">Only when I start it</option>
+            </select>
           </div>
           <div>
-            <label class="bjob-xs-bold-muted" for="backup-job-remote-path" data-i18n="backup.f_remote_path">Folder in the cloud</label>
-            <input type="text" id="backup-job-remote-path" class="tz-select-input bjob-xs-strong-box" placeholder="e.g. backup-bucket/nas" />
+            <label class="bjob-xs-bold-muted" for="backup-job-retention" data-i18n="backup.f_retention">How many to keep</label>
+            <input type="number" id="backup-job-retention" min="1" max="100" value="7" class="tz-select-input bjob-xs-strong-box" />
           </div>
         </div>
+
+        <label class="kb-switch-row" for="backup-job-enabled">
+          <span class="bjob-xs-strong" data-i18n="backup.f_enabled">Run on its schedule</span>
+          <input class="sth-switch" type="checkbox" role="switch" id="backup-job-enabled" checked />
+        </label>
       </div>
 
-      <h4 class="backup-step" data-i18n="backup.step_when">3. When</h4>
-      <div class="bjob-grid">
-        <div>
-          <label class="bjob-xs-bold-muted" for="backup-job-schedule" data-i18n="backup.f_schedule">How often</label>
-          <select id="backup-job-schedule" class="tz-select-input bjob-xs-strong-box">
-            <option value="daily" selected data-i18n="backup.sched_daily">Every day</option>
-            <option value="hourly" data-i18n="backup.sched_hourly">Every hour</option>
-            <option value="weekly" data-i18n="backup.sched_weekly">Every week</option>
-            <option value="manual" data-i18n="backup.sched_manual">Only when I start it</option>
-          </select>
-        </div>
-        <div>
-          <label class="bjob-xs-bold-muted" for="backup-job-retention" data-i18n="backup.f_retention">How many to keep</label>
-          <input type="number" id="backup-job-retention" min="1" max="100" value="7" class="tz-select-input bjob-xs-strong-box" />
-        </div>
-      </div>
-
-      <div class="bjob-row-2">
-        <input class="bjob-size" type="checkbox" id="backup-job-enabled" checked />
-        <label class="bjob-xs-strong" for="backup-job-enabled" data-i18n="backup.f_enabled">Run on its schedule</label>
-      </div>
-
-      <div class="bjob-row-3">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-backup-job-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
         <button type="submit" class="btn-pill-toggle is-primary is-small" data-i18n="backup.save_job">Save backup job</button>
       </div>
@@ -4786,89 +4785,89 @@
 
 <!-- Create Replication Pipeline Modal -->
 <div id="modal-create-replication-pipeline" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-repl-title" style="display: none;">
-  <div class="smart-modal-window mw-dlg-520">
-    <div class="smart-modal-header repl-x">
-      <span class="smart-modal-title repl-row" id="modal-repl-title">
-        <span class="repl-fs15">🔄</span>
-        <span data-i18n="mw.new_snapshot_replication_pipeline">New snapshot replication pipeline</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="modal-repl-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+  <div class="smart-modal-window kb-dialog">
+    <div class="smart-modal-header kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-sync"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="smart-modal-title kb-dialog-title repl-row" id="modal-repl-title" data-i18n="mw.new_snapshot_replication_pipeline">New snapshot replication pipeline</h2>
       </div>
+      <button type="button" class="kb-dialog-close" id="modal-repl-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
     </div>
-    <form id="create-replication-pipeline-form" class="smart-modal-body repl-col">
-      <div>
-        <label class="repl-xs-bold-muted" for="repl-job-name" data-i18n="mw.pipeline_name">Pipeline name</label>
-        <input type="text" id="repl-job-name" class="tz-select-input repl-xs-strong-box" placeholder="e.g. Offsite Pool Replication" data-i18n-placeholder="ui.e_g_offsite_pool_replication" required />
-      </div>
-
-      <div class="repl-grid">
+    <form id="create-replication-pipeline-form" class="kb-dialog-form">
+      <div class="smart-modal-body kb-dialog-body repl-col">
         <div>
-          <label class="repl-xs-bold-muted" for="repl-source-pool" data-i18n="mw.source_pool">Source pool</label>
-          <input type="text" id="repl-source-pool" class="tz-select-input repl-xs-strong-box" placeholder="e.g. data or pool1" data-i18n-placeholder="ph.source_pool" required />
+          <label class="repl-xs-bold-muted" for="repl-job-name" data-i18n="mw.pipeline_name">Pipeline name</label>
+          <input type="text" id="repl-job-name" class="tz-select-input repl-xs-strong-box" placeholder="e.g. Offsite Pool Replication" data-i18n-placeholder="ui.e_g_offsite_pool_replication" required />
         </div>
-        <div>
-          <label class="repl-xs-bold-muted" for="repl-source-dataset" data-i18n="mw.source_dataset_subvol">Source dataset / subvol</label>
-          <input type="text" id="repl-source-dataset" class="tz-select-input repl-xs-strong-box" placeholder="e.g. @ or shares" data-i18n-placeholder="ph.subvolume" required />
-        </div>
-      </div>
 
-      <div>
-        <label class="repl-xs-bold-muted" for="repl-target-type" data-i18n="mw.target_transport_mode">Target transport mode</label>
-        <select id="repl-target-type" class="tz-select-input repl-xs-strong-box">
-          <option value="local" data-i18n="mw.local_secondary_pool">Local secondary pool</option>
-          <option value="remote_ssh" data-i18n="mw.remote_host_over_ssh">Remote host over SSH</option>
-          <option value="remote_wireguard" data-i18n="mw.remote_endpoint_via_wireguard_mesh_vpn">Remote endpoint via WireGuard mesh VPN</option>
-        </select>
-      </div>
-
-      <div class="repl-x-2" id="repl-remote-fields" style="display: none;">
-        <div class="repl-grid-2">
+        <div class="repl-grid">
           <div>
-            <label class="repl-xs-bold-muted" for="repl-target-host" data-i18n="mw.remote_host_ip">Remote host / IP</label>
-            <input type="text" id="repl-target-host" class="tz-select-input repl-xs-strong-box" placeholder="e.g. 10.100.0.1 or remote.nas" data-i18n-placeholder="ph.remote_host" />
+            <label class="repl-xs-bold-muted" for="repl-source-pool" data-i18n="mw.source_pool">Source pool</label>
+            <input type="text" id="repl-source-pool" class="tz-select-input repl-xs-strong-box" placeholder="e.g. data or pool1" data-i18n-placeholder="ph.source_pool" required />
           </div>
           <div>
-            <label class="repl-xs-bold-muted" for="repl-target-port" data-i18n="mw.port">Port</label>
-            <input type="number" id="repl-target-port" value="22" min="1" max="65535" class="tz-select-input repl-xs-strong-box" />
-          </div>
-          <div>
-            <label class="repl-xs-bold-muted" for="repl-target-user" data-i18n="mw.ssh_user">SSH user</label>
-            <input type="text" id="repl-target-user" value="root" class="tz-select-input repl-xs-strong-box" />
+            <label class="repl-xs-bold-muted" for="repl-source-dataset" data-i18n="mw.source_dataset_subvol">Source dataset / subvol</label>
+            <input type="text" id="repl-source-dataset" class="tz-select-input repl-xs-strong-box" placeholder="e.g. @ or shares" data-i18n-placeholder="ph.subvolume" required />
           </div>
         </div>
-        <p class="repl-xs-bold-muted" id="repl-key-help" hidden data-i18n="mw.repl_key_help">Add this key to that user on the other machine (its ~/.ssh/authorized_keys):</p>
-        <code class="repl-key" id="repl-key" translate="no" hidden></code>
-      </div>
 
-      <div class="repl-grid">
         <div>
-          <label class="repl-xs-bold-muted" for="repl-target-pool" data-i18n="mw.target_pool">Target pool</label>
-          <input type="text" id="repl-target-pool" class="tz-select-input repl-xs-strong-box" placeholder="e.g. backup or zfs-backup" data-i18n-placeholder="ph.target_dataset" required />
-        </div>
-        <div>
-          <label class="repl-xs-bold-muted" for="repl-target-dataset" data-i18n="mw.target_dataset">Target dataset</label>
-          <input type="text" id="repl-target-dataset" class="tz-select-input repl-xs-strong-box" placeholder="e.g. replicated-nas" required />
-        </div>
-      </div>
-
-      <div class="repl-grid">
-        <div>
-          <label class="repl-xs-bold-muted" for="repl-schedule" data-i18n="mw.schedule">Schedule</label>
-          <select id="repl-schedule" class="tz-select-input repl-xs-strong-box">
-            <option value="daily" selected data-i18n="mw.daily">Daily</option>
-            <option value="hourly" data-i18n="mw.hourly">Hourly</option>
-            <option value="weekly" data-i18n="mw.weekly">Weekly</option>
-            <option value="manual" data-i18n="mw.manual_execution_only">Manual execution only</option>
+          <label class="repl-xs-bold-muted" for="repl-target-type" data-i18n="mw.target_transport_mode">Target transport mode</label>
+          <select id="repl-target-type" class="tz-select-input repl-xs-strong-box">
+            <option value="local" data-i18n="mw.local_secondary_pool">Local secondary pool</option>
+            <option value="remote_ssh" data-i18n="mw.remote_host_over_ssh">Remote host over SSH</option>
+            <option value="remote_wireguard" data-i18n="mw.remote_endpoint_via_wireguard_mesh_vpn">Remote endpoint via WireGuard mesh VPN</option>
           </select>
         </div>
-        <div>
-          <label class="repl-xs-bold-muted" for="repl-retention" data-i18n="mw.snapshot_retention">Snapshot retention</label>
-          <input type="number" id="repl-retention" min="1" max="365" value="14" class="tz-select-input repl-xs-strong-box" />
+
+        <div class="repl-x-2" id="repl-remote-fields" style="display: none;">
+          <div class="repl-grid-2">
+            <div>
+              <label class="repl-xs-bold-muted" for="repl-target-host" data-i18n="mw.remote_host_ip">Remote host / IP</label>
+              <input type="text" id="repl-target-host" class="tz-select-input repl-xs-strong-box" placeholder="e.g. 10.100.0.1 or remote.nas" data-i18n-placeholder="ph.remote_host" />
+            </div>
+            <div>
+              <label class="repl-xs-bold-muted" for="repl-target-port" data-i18n="mw.port">Port</label>
+              <input type="number" id="repl-target-port" value="22" min="1" max="65535" class="tz-select-input repl-xs-strong-box" />
+            </div>
+            <div>
+              <label class="repl-xs-bold-muted" for="repl-target-user" data-i18n="mw.ssh_user">SSH user</label>
+              <input type="text" id="repl-target-user" value="root" class="tz-select-input repl-xs-strong-box" />
+            </div>
+          </div>
+          <p class="repl-xs-bold-muted" id="repl-key-help" hidden data-i18n="mw.repl_key_help">Add this key to that user on the other machine (its ~/.ssh/authorized_keys):</p>
+          <code class="repl-key" id="repl-key" translate="no" hidden></code>
+        </div>
+
+        <div class="repl-grid">
+          <div>
+            <label class="repl-xs-bold-muted" for="repl-target-pool" data-i18n="mw.target_pool">Target pool</label>
+            <input type="text" id="repl-target-pool" class="tz-select-input repl-xs-strong-box" placeholder="e.g. backup or zfs-backup" data-i18n-placeholder="ph.target_dataset" required />
+          </div>
+          <div>
+            <label class="repl-xs-bold-muted" for="repl-target-dataset" data-i18n="mw.target_dataset">Target dataset</label>
+            <input type="text" id="repl-target-dataset" class="tz-select-input repl-xs-strong-box" placeholder="e.g. replicated-nas" required />
+          </div>
+        </div>
+
+        <div class="repl-grid">
+          <div>
+            <label class="repl-xs-bold-muted" for="repl-schedule" data-i18n="mw.schedule">Schedule</label>
+            <select id="repl-schedule" class="tz-select-input repl-xs-strong-box">
+              <option value="daily" selected data-i18n="mw.daily">Daily</option>
+              <option value="hourly" data-i18n="mw.hourly">Hourly</option>
+              <option value="weekly" data-i18n="mw.weekly">Weekly</option>
+              <option value="manual" data-i18n="mw.manual_execution_only">Manual execution only</option>
+            </select>
+          </div>
+          <div>
+            <label class="repl-xs-bold-muted" for="repl-retention" data-i18n="mw.snapshot_retention">Snapshot retention</label>
+            <input type="number" id="repl-retention" min="1" max="365" value="14" class="tz-select-input repl-xs-strong-box" />
+          </div>
         </div>
       </div>
 
-      <div class="repl-row-2">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-repl-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
         <button type="submit" id="btn-submit-repl-pipeline" class="btn-pill-toggle is-primary is-small" data-i18n="ui.save_pipeline">Save pipeline</button>
       </div>
@@ -4878,30 +4877,30 @@
 
 <!-- Take Instant Snapshot Modal -->
 <div id="modal-create-snapshot" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-take-snap-title" style="display: none;">
-  <div class="smart-modal-window mw-dlg-480">
-    <div class="smart-modal-header csnap-x">
-      <span class="smart-modal-title csnap-row" id="modal-take-snap-title">
-        <span class="csnap-fs15">📸</span>
-        <span data-i18n="mw.take_storage_snapshot">Take storage snapshot</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="modal-create-snapshot-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+  <div class="smart-modal-window kb-dialog kb-dialog--sm">
+    <div class="smart-modal-header kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-camera"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="smart-modal-title kb-dialog-title csnap-row" id="modal-take-snap-title" data-i18n="mw.take_storage_snapshot">Take storage snapshot</h2>
       </div>
+      <button type="button" class="kb-dialog-close" id="modal-create-snapshot-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
     </div>
-    <form id="create-snapshot-form" class="smart-modal-body csnap-col">
-      <div>
-        <label class="csnap-xs-bold-muted" for="snapshot-subvol-input" data-i18n="mw.target_subvolume_share">Target subvolume / share</label>
-        <input type="text" id="snapshot-subvol-input" class="tz-select-input csnap-xs-strong-box" placeholder="e.g. shares, data, media" data-i18n-placeholder="ph.datasets" required />
+    <form id="create-snapshot-form" class="kb-dialog-form">
+      <div class="smart-modal-body kb-dialog-body csnap-col">
+        <div>
+          <label class="csnap-xs-bold-muted" for="snapshot-subvol-input" data-i18n="mw.target_subvolume_share">Target subvolume / share</label>
+          <input type="text" id="snapshot-subvol-input" class="tz-select-input csnap-xs-strong-box" placeholder="e.g. shares, data, media" data-i18n-placeholder="ph.datasets" required />
+        </div>
+        <div>
+          <label class="csnap-xs-bold-muted" for="snapshot-custom-name-input" data-i18n="mw.custom_snapshot_tag_optional">Custom snapshot tag (optional)</label>
+          <input type="text" id="snapshot-custom-name-input" class="tz-select-input csnap-xs-strong-box" placeholder="Leave empty for auto timestamp" data-i18n-placeholder="ui.leave_empty_for_auto_timestamp" />
+        </div>
+        <label class="kb-switch-row" for="snapshot-readonly-input">
+          <span class="csnap-xs-strong" data-i18n="mw.read_only_protection_prevents_modification">Read-only protection (prevents modification)</span>
+          <input class="sth-switch" type="checkbox" role="switch" id="snapshot-readonly-input" checked />
+        </label>
       </div>
-      <div>
-        <label class="csnap-xs-bold-muted" for="snapshot-custom-name-input" data-i18n="mw.custom_snapshot_tag_optional">Custom snapshot tag (optional)</label>
-        <input type="text" id="snapshot-custom-name-input" class="tz-select-input csnap-xs-strong-box" placeholder="Leave empty for auto timestamp" data-i18n-placeholder="ui.leave_empty_for_auto_timestamp" />
-      </div>
-      <div class="csnap-row">
-        <input class="csnap-size" type="checkbox" id="snapshot-readonly-input" checked />
-        <label class="csnap-xs-strong" for="snapshot-readonly-input" data-i18n="mw.read_only_protection_prevents_modification">Read-only protection (prevents modification)</label>
-      </div>
-      <div class="csnap-row-2">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-create-snapshot-cancel-btn" class="btn-pill-toggle is-small" data-i18n="mw.cancel">Cancel</button>
         <button type="submit" class="btn-pill-toggle is-primary is-small" data-i18n="mw.create_snapshot">Create snapshot</button>
       </div>
@@ -4911,28 +4910,26 @@
 
 <!-- SFTP Users Management Modal -->
 <div id="modal-sftp-users" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-sftp-title" style="display: none;">
-  <div class="smart-modal-window" style="max-width: 620px; width: 92%;">
-    <div class="smart-modal-header sftp-x">
-      <span class="smart-modal-title sftp-row" id="modal-sftp-title">
-        <span class="sftp-fs15">🔒</span>
-        <span data-i18n="sftp.title">SFTP file access</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="modal-sftp-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+  <div class="smart-modal-window kb-dialog kb-dialog--lg">
+    <div class="smart-modal-header kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-key"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="smart-modal-title kb-dialog-title sftp-row" id="modal-sftp-title" data-i18n="sftp.title">SFTP file access</h2>
       </div>
+      <button type="button" class="kb-dialog-close" id="modal-sftp-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
     </div>
-    <div class="smart-modal-body sftp-col">
+    <div class="smart-modal-body kb-dialog-body sftp-col">
       <div class="sftp-row-box">
         <div>
           <div class="sftp-xs-bold" id="sftp-status-text" data-sample>Status: Checking...</div>
           <div class="sftp-xs-muted" id="sftp-port-line">—</div>
         </div>
-        <button type="button" class="btn-pill-toggle" id="btn-sftp-toggle-service" data-sample>Start SFTP</button>
+        <button type="button" class="btn-pill-toggle is-small" id="btn-sftp-toggle-service" data-sample>Start SFTP</button>
       </div>
 
       <div class="sftp-row-xs-box">
         <span class="sftp-accent" id="sftp-quick-connect-hint" data-sample>—</span>
-        <button type="button" class="btn-pill-toggle is-small" id="btn-copy-sftp-cmd"><span aria-hidden="true">📋</span> <span data-i18n="mw.copy">Copy</span></button>
+        <button type="button" class="btn-pill-toggle is-small" id="btn-copy-sftp-cmd" data-i18n="mw.copy">Copy</button>
       </div>
 
       <div>
@@ -4954,17 +4951,16 @@
           </div>
         </div>
         <div class="sftp-row-2">
-          <label class="sftp-row-xs-strong">
-            <input class="sftp-size" type="checkbox" id="sftp-new-readonly" />
+          <label class="kb-switch-row" for="sftp-new-readonly">
             <span data-i18n="mw.read_only_access_download_only">Read-only access (download only)</span>
+            <input class="sth-switch" type="checkbox" role="switch" id="sftp-new-readonly" />
           </label>
-          <button type="submit" class="btn-pill-toggle is-primary" data-i18n="mw.create_user">+ Create user</button>
+          <button type="submit" class="btn-pill-toggle is-primary is-small" data-i18n="mw.create_user">+ Create user</button>
         </div>
       </form>
-
-      <div class="sftp-row-3">
-        <button type="button" id="modal-sftp-close-bottom-btn" class="btn-pill-toggle is-small" data-i18n="common.close">Close</button>
-      </div>
+    </div>
+    <div class="kb-dialog-foot">
+      <button type="button" id="modal-sftp-close-bottom-btn" class="btn-pill-toggle is-small" data-i18n="common.close">Close</button>
     </div>
   </div>
 </div>
