@@ -455,6 +455,8 @@ function syncUploadControls(v) {
     box.className = 'wallpaper-upload-shared';
     const input = document.createElement('input');
     input.type = 'checkbox';
+    input.setAttribute('role', 'switch');
+    input.className = 'sth-switch';
     input.id = 'wallpaper-upload-shared';
     const text = document.createElement('span');
     text.textContent = t('wpown.upload_shared', 'Add to everyone’s pictures');

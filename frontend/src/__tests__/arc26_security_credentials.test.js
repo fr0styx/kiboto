@@ -88,7 +88,8 @@ describe('credentials card', () => {
       new_password: 'a long new password',
     });
     expect(post.mock.calls.map((c) => c[0])).not.toContain('/api/security');
-    expect(byId('sec-save-btn').textContent).toBe('💾 Save');
+    expect(byId('sec-save-btn').textContent.trim()).toBe('Save');
+    expect(byId('sec-save-btn').querySelector('svg use')?.getAttribute('href')).toBe('#i-save');
     expect(byId('sec-cur-pwd').value).toBe('');
     expect(byId('sec-new-pwd').value).toBe('');
     expect(localStorage.getItem('kiboto_signed_in')).toBe('1');
@@ -99,7 +100,8 @@ describe('credentials card', () => {
     post.mockRejectedValueOnce(new Error('Wrong current password'));
     byId('sec-save-btn').click();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Wrong current password', 'error'));
-    expect(byId('sec-save-btn').textContent).toBe('💾 Save');
+    expect(byId('sec-save-btn').textContent.trim()).toBe('Save');
+    expect(byId('sec-save-btn').querySelector('svg use')?.getAttribute('href')).toBe('#i-save');
   });
 
   it('asks for a new password: the form saves nothing else any more', () => {

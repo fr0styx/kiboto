@@ -300,16 +300,16 @@ def test_main_views_have_no_serious_accessibility_issues():
         if page.is_visible("#btn-cw-prune"):
             page.evaluate("() => document.getElementById('btn-cw-prune').click()")  # the setup wizard may cover it
             try:
-                page.wait_for_selector("#docker-prune-modal-window", state="visible", timeout=6000)
+                page.wait_for_selector("#docker-prune-modal-overlay", state="visible", timeout=6000)
                 page.wait_for_timeout(800)
-                results["docker-cleanup"] = _axe(page, "#docker-prune-modal-window")
+                results["docker-cleanup"] = _axe(page, "#docker-prune-modal-overlay")
             except Exception:
                 results["docker-cleanup"] = [
                     {
                         "id": "view-did-not-open",
                         "impact": "critical",
                         "count": 1,
-                        "sample": ["#docker-prune-modal-window"],
+                        "sample": ["#docker-prune-modal-overlay"],
                     }
                 ]
             page.keyboard.press("Escape")

@@ -10,9 +10,8 @@
 .acc-card-actions > button { min-height: 40px; }
 .acc-card-note { margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); max-width: 22em; }
 
-.myac-dialog { max-width: 560px; width: calc(100% - 32px); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--kb-line-10); border-radius: 12px; padding: 20px 22px; background: var(--card); color: var(--kb-text-strong); }
-.myac-form { display: flex; flex-direction: column; gap: 14px; }
-.myac-form h2 { margin: 0; font-size: var(--kb-fs-lg); }
+.myac-dialog { padding: 0; }
+.myac-body { gap: 14px; }
 .myac-pic { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .myac-preview { flex: 0 0 auto; width: 96px; height: 96px; }
 .myac-preview-in { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; font-size: 2.6rem; font-weight: 700; background: var(--kb-glaze-6); border: 1px solid var(--kb-line-10); overflow: hidden; }
@@ -24,8 +23,8 @@
 .myac-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .myac-grid.is-presets .myac-thumb { border-radius: 50%; }
 .myac-thumb:focus-visible, .myac-thumb[aria-pressed="true"] { border-color: var(--brand); }
-.myac-colors { border: 0; margin: 0; padding: 0; }
-.myac-colors legend { font-size: var(--kb-fs-xs); font-weight: 600; margin-bottom: 6px; }
+.myac-colors { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }
+.myac-colors-label { font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-soft); }
 .myac-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .myac-swatch { position: relative; cursor: pointer; }
 .myac-swatch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
@@ -90,7 +89,6 @@
   .acc-card-text { flex-basis: auto; width: 100%; align-items: center; }
   .acc-card-actions { width: 100%; justify-content: center; }
   .acc-card-actions > button { flex: 1 1 10em; }
-  .myac-dialog { width: calc(100% - 16px); padding: 16px; }
   .myac-pic { flex-direction: column; }
   .myac-pic-actions { flex: 0 0 auto; width: 100%; }
   .myac-pic-actions > button { flex: 1 1 calc(50% - 8px); }

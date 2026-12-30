@@ -1,4 +1,6 @@
 import '../error-text.js';
+import { addLateIcons } from '../icons/late-icons.js';
+addLateIcons();
 /**
  * Kiboto - Multi-User Identity, RBAC & Two-Factor Authentication Component
  * Handles User inventory, Role assignment, Session revocation, and TOTP 2FA setup.
@@ -24,6 +26,7 @@ import '../styles/users-lazy.css'; // the people dialogs' own sheet loads with t
 import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from '../toast.js';
 import { initTopbarUserPill } from './dock.js';
 import { openShareAccessModal } from './share-access.js';
+import { openCanvasDialog, closeCanvasDialog } from './kb-dialog.js';
 
 import { formatDateTime } from '../format.js';
 import { askRevokeInvite, renderInvites } from './invites-admin.js';
@@ -44,6 +47,15 @@ export function quotaHow(enf) {
 
 export function openModal(modal) {
   if (!modal) return;
+  if (modal.tagName === 'DIALOG' || modal.classList.contains('kb-dialog')) {
+    openCanvasDialog(/** @type {HTMLDialogElement} */ (modal));
+    const firstInput =
+      modal.querySelector(
+        'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])'
+      ) || modal.querySelector('button:not([disabled]):not(.kb-dialog-close)');
+    if (firstInput) setTimeout(() => /** @type {HTMLElement} */ (firstInput).focus(), 50);
+    return;
+  }
   modal.classList.add('open');
   modal.style.display = 'flex';
   if (modal._unbindFocusTrap) {
@@ -60,6 +72,10 @@ export function openModal(modal) {
 
 export function closeModal(modal) {
   if (!modal) return;
+  if (modal.tagName === 'DIALOG' || modal.classList.contains('kb-dialog')) {
+    closeCanvasDialog(/** @type {HTMLDialogElement} */ (modal));
+    return;
+  }
   if (modal._unbindFocusTrap) {
     try {
       modal._unbindFocusTrap();
@@ -178,30 +194,31 @@ function bindUserModals() {
     .forEach((btn) => {
       btn.onclick = (e) => {
         const modal =
-          /** @type {HTMLElement} */ (e.target).closest('.smart-modal-backdrop') ||
+          /** @type {HTMLElement} */ (e.target).closest('dialog.kb-dialog, .smart-modal-backdrop') ||
           /** @type {HTMLElement} */ (e.target).closest('.os-modal');
         if (modal) closeModal(modal);
       };
     });
 
-  // Close modals on clicking outer backdrop
+  // Non-dialog fallback overlays still get backdrop + Escape; native <dialog class="kb-dialog"> is owned by kb-dialog.js
   PERSON_DIALOGS.forEach((id) => {
     const el = document.getElementById(id);
-    if (el) {
+    if (el && el.tagName !== 'DIALOG' && !el.classList.contains('kb-dialog')) {
       el.onclick = (e) => {
         if (e.target === el) closeModal(el);
       };
     }
   });
 
-  // Escape key closes open user modals
   if (!_userEscBound) {
     _userEscBound = true;
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         PERSON_DIALOGS.forEach((id) => {
           const el = document.getElementById(id);
-          if (el && el.classList.contains('open')) closeModal(el);
+          if (el && el.tagName !== 'DIALOG' && !el.classList.contains('kb-dialog') && el.classList.contains('open')) {
+            closeModal(el);
+          }
         });
       }
     });
@@ -724,12 +741,10 @@ export async function start2FASetup() {
   const stepVerify = document.getElementById('mfa-step-verify');
   const stepSuccess = document.getElementById('mfa-step-success');
 
-  stepVerify.style.display = 'block';
+  stepVerify.style.display = '';
   stepSuccess.style.display = 'none';
   qrContainer.innerHTML =
-    '<div style="color:var(--muted); padding:30px;">' +
-    escapeHtml(t('users.2fa_preparing', 'Preparing the key…')) +
-    '</div>';
+    '<div class="udg-qr-loading">' + escapeHtml(t('users.2fa_preparing', 'Preparing the key…')) + '</div>';
 
   try {
     const res = await apiFetch('/api/auth/mfa/setup', {
@@ -769,18 +784,12 @@ export async function start2FASetup() {
           const verifyData = await verifyRes.json();
           if (verifyRes.ok) {
             stepVerify.style.display = 'none';
-            stepSuccess.style.display = 'block';
+            stepSuccess.style.display = '';
 
             const codesContainer = document.getElementById('mfa-recovery-codes-list');
             if (codesContainer && Array.isArray(verifyData.recovery_codes)) {
               codesContainer.innerHTML = verifyData.recovery_codes
-                .map(
-                  (rc) => `
-                <div style="background:var(--kb-shade-40); padding:6px 10px; border-radius:6px; font-family:monospace; font-size: var(--kb-fs-sm); font-weight:700; color:var(--kb-text-accent); text-align:center; border:1px solid var(--kb-line-10);">
-                  ${escapeHtml(rc)}
-                </div>
-              `
-                )
+                .map((rc) => `<div class="udg-recovery-code">${escapeHtml(rc)}</div>`)
                 .join('');
 
               const copyBtn = document.getElementById('btn-copy-recovery-codes');
@@ -814,7 +823,7 @@ export async function start2FASetup() {
     }
   } catch (err) {
     qrContainer.innerHTML =
-      '<div style="color:var(--crit); padding:20px;">' +
+      '<div class="udg-qr-error">' +
       escapeHtml(t('users.2fa_error', "Two-step sign-in couldn't be set up: {error}", { error: err.message })) +
       '</div>';
   }

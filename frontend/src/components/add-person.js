@@ -1,9 +1,12 @@
 import '../error-text.js';
+import { addLateIcons } from '../icons/late-icons.js';
+addLateIcons();
 // Add a person in three short steps (SET-19 stage 4c, Users report section 5): who they are, what
 // they can use, how they get in (an account made now, or an invite link). One flow for every role;
 // "Add another like Mia" starts over with the same role, folders and limits.
 import { ApiError, api, apiFetch } from '../api.js';
-import { escapeHtml, trapFocus, copyText } from '../utils.js';
+import { escapeHtml, copyText } from '../utils.js';
+import { openCanvasDialog, closeCanvasDialog } from './kb-dialog.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { shareChoicesHtml, grantShares } from './share-access.js';
@@ -91,17 +94,18 @@ function rolesHtml(list, chosen) {
 
 /** The dialog's inside for the current step. */
 export function stepHtml(st, shares) {
-  const head = `<h2 class="account-h" id="ap-title">${h('ap.title', 'Add a person')}</h2>`;
+  const closeBtn = `<button type="button" class="kb-dialog-close" data-ap-close aria-label="${h('common.close', 'Close')}">×</button>`;
   if (st.done) {
+    const head = `<header class="kb-dialog-head"><span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg></span><div class="kb-dialog-titles"><h2 class="kb-dialog-title" id="ap-title">${h('ap.title', 'Add a person')}</h2></div>${closeBtn}</header>`;
     const body = st.done.link
       ? `<p class="ap-line">${h('ap.link_ready', 'Send this link to {name}. It works once, for {days} days.', { name: st.done.name, days: st.days })}</p>
          <code class="ap-link">${escapeHtml(st.done.link)}</code>
          <div class="ap-actions"><button type="button" class="btn-pill-toggle" data-ap-copy="link">${h('ap.copy_link', 'Copy link')}</button><button type="button" class="btn-pill-toggle" data-ap-copy="message">${h('ap.copy_message', 'Copy message')}</button></div>`
       : `<p class="ap-line">${h('ap.added', '{name} was added.', { name: st.done.name })}</p>`;
-    return `${head}${body}<div class="ap-actions"><button type="button" class="btn-pill-toggle" data-ap-again>${h('ap.again', 'Add another like {name}', { name: st.done.name })}</button><button type="button" class="btn-pill-toggle is-primary" data-ap-close>${h('ap.close', 'Done')}</button></div>`;
+    return `${head}<div class="kb-dialog-body ap-body">${body}</div><footer class="kb-dialog-foot ap-actions"><button type="button" class="btn-pill-toggle" data-ap-again>${h('ap.again', 'Add another like {name}', { name: st.done.name })}</button><button type="button" class="btn-pill-toggle is-primary" data-ap-close>${h('ap.close', 'Done')}</button></footer>`;
   }
   const names = [t('ap.step1', 'Who'), t('ap.step2', 'What they can use'), t('ap.step3', 'How they get in')];
-  const progress = `<p class="ap-step">${h('ap.step_of', 'Step {n} of 3: {what}', { n: st.step, what: names[st.step - 1] })}</p>`;
+  const head = `<header class="kb-dialog-head"><span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg></span><div class="kb-dialog-titles"><h2 class="kb-dialog-title" id="ap-title">${h('ap.title', 'Add a person')}</h2><p class="kb-dialog-sub ap-step">${h('ap.step_of', 'Step {n} of 3: {what}', { n: st.step, what: names[st.step - 1] })}</p></div>${closeBtn}</header>`;
   let body;
   if (st.step === 1) {
     const more = MORE_ROLES().some(([id]) => id === st.role);
@@ -122,7 +126,7 @@ export function stepHtml(st, shares) {
       <div data-ap-create${st.how === 'invite' && invite ? ' hidden' : ''}>
         <label class="ap-field">${h('ap.username', 'Sign-in name')}<input type="text" class="tz-text-input" data-ap-username maxlength="32" value="${escapeHtml(st.username || suggestUsername(st.name))}" autocomplete="off"></label>
         <label class="ap-field">${h('ap.password', 'First password (8 characters or more)')}<input type="password" class="tz-text-input" data-ap-password minlength="8" autocomplete="new-password"></label>
-        <label class="udg-check"><input type="checkbox" data-ap-must${st.mustChange ? ' checked' : ''}> <span>${h('users.f_must_change', 'They choose their own password when they first sign in')}</span></label>
+        <label class="udg-check udg-switch-row"><span>${h('users.f_must_change', 'They choose their own password when they first sign in')}</span><input type="checkbox" role="switch" class="sth-switch" data-ap-must${st.mustChange ? ' checked' : ''}></label>
       </div>
       <div data-ap-invite${st.how === 'invite' && invite ? '' : ' hidden'}>
         <label class="ap-field">${h('ap.days', 'The link works for (days)')}<input type="number" min="1" max="90" class="tz-text-input" data-ap-days value="${st.days}"></label>
@@ -138,7 +142,7 @@ export function stepHtml(st, shares) {
       : st.how === 'invite' && canInvite(st.role)
         ? h('ap.make_link', 'Create the invite link')
         : h('ap.add', 'Add {name}', { name: st.name });
-  return `${head}${progress}<div class="ap-body">${body}</div><div class="ap-actions">${back}<button type="submit" class="btn-pill-toggle is-primary" data-ap-next>${next}</button></div>`;
+  return `${head}<div class="kb-dialog-body ap-body">${body}</div><footer class="kb-dialog-foot ap-actions">${back}<button type="submit" class="btn-pill-toggle is-primary" data-ap-next>${next}</button></footer>`;
 }
 
 /** The message to paste into a chat with the link. */
@@ -243,16 +247,19 @@ export async function openAddPerson({ onDone } = {}, doc = document) {
     )?.shares || []; // only for who manages folders
   const hoursMod = await import('./signin-hours.js');
   const back = /** @type {HTMLElement | null} */ (doc.activeElement);
-  const wrap = Object.assign(doc.createElement('div'), { className: 'ap-backdrop' });
-  wrap.innerHTML =
-    '<form class="ap-dialog" role="dialog" aria-modal="true" aria-labelledby="ap-title" novalidate></form>';
-  doc.body.append(wrap);
-  const form = /** @type {HTMLFormElement} */ (wrap.firstElementChild);
+  const dlg = /** @type {HTMLDialogElement} */ (doc.createElement('dialog'));
+  dlg.className = 'kb-dialog ap-modal';
+  dlg.setAttribute('aria-labelledby', 'ap-title');
+  dlg.innerHTML = '<form class="ap-dialog kb-dialog-form" novalidate></form>';
+  doc.body.append(dlg);
+  const form = /** @type {HTMLFormElement} */ (dlg.firstElementChild);
   let st = newState();
-  let release = () => {};
+  let closed = false;
   const close = () => {
-    release();
-    wrap.remove();
+    if (closed) return;
+    closed = true;
+    closeCanvasDialog(dlg);
+    dlg.remove();
     back?.focus?.();
   };
   const draw = () => {
@@ -275,8 +282,6 @@ export async function openAddPerson({ onDone } = {}, doc = document) {
         /** @type {HTMLElement} */ (form.querySelector('[data-ap-invite]')).hidden = !invite;
       })
     );
-    release();
-    release = trapFocus(form, close);
     /** @type {HTMLElement | null} */ (
       form.querySelector('input:not([type="radio"]):not([hidden]), [data-ap-close], [data-ap-next]')
     )?.focus();
@@ -317,5 +322,6 @@ export async function openAddPerson({ onDone } = {}, doc = document) {
     }
   });
   draw();
-  return wrap;
+  openCanvasDialog(dlg, { onClose: close });
+  return dlg;
 }

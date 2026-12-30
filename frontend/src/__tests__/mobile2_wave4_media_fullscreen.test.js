@@ -388,13 +388,13 @@ describe('Mobile 2.0 Wave 4 — Fullscreen Media & Viewing Suite', () => {
 
     it('strips backdrop-filter on phone-shell and adds Light 2.0 + OLED parity in music-settings-lazy.css', () => {
       const mcss = css('music-settings-lazy.css');
-      expect(mcss).toContain('body.phone-shell dialog.drive-guide.mus-dialog');
+      expect(mcss).toContain('body.phone-shell dialog.mus-dialog');
       expect(mcss).toContain('backdrop-filter: none');
       expect(mcss).toContain('var(--kb-vvh, 100dvh)');
       expect(mcss).toContain('body.phone-shell .mus-foot');
-      expect(mcss).toContain('body.theme-light dialog.drive-guide.mus-dialog');
+      expect(mcss).toContain('body.theme-light dialog.mus-dialog');
       expect(mcss).toContain('--role-n0');
-      expect(mcss).toContain('body.theme-oled:not(.theme-light) dialog.drive-guide.mus-dialog');
+      expect(mcss).toContain('body.theme-oled:not(.theme-light) dialog.mus-dialog');
     });
   });
 
@@ -622,8 +622,8 @@ describe('Mobile 2.0 Wave 4 — Fullscreen Media & Viewing Suite', () => {
       expect(vcss).toContain('body.phone-shell .vapp-dialog');
 
       const mcss = css('music-settings-lazy.css');
-      expect(mcss).toContain('body.theme-light dialog.drive-guide.mus-dialog:modal');
-      expect(mcss).toContain('body.theme-oled:not(.theme-light) dialog.drive-guide.mus-dialog:modal');
+      expect(mcss).toContain('body.theme-light dialog.mus-dialog:modal');
+      expect(mcss).toContain('body.theme-oled:not(.theme-light) dialog.mus-dialog:modal');
     });
   });
 });

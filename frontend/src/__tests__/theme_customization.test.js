@@ -47,7 +47,7 @@ describe('Desktop Theme & LCD Screen Themer Isolation Suite', () => {
     expect(html).toContain('id="desktop-custom-color-picker"');
     expect(html).toContain('id="desktop-custom-hex-val"');
     expect(html).toContain('id="desktop-theme-reset-accent-btn"');
-    expect(html).toContain('class="desktop-color-chip color-chip-btn"');
+    expect(html).toContain('class="desktop-color-chip color-chip-btn color-chip--');
   });
 
   it('verifies sec-lcd-theme exists in Dashboard Layout drawer with 8 chips, custom color, and text clarity toggle', () => {

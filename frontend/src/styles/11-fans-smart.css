@@ -316,7 +316,6 @@
 }
 
 #container-delete-modal-overlay,
-#docker-prune-modal-overlay,
 #stack-inspector-overlay,
 #stack-picker-overlay,
 #container-inspector-overlay,
@@ -327,8 +326,6 @@
 #modal-btrfs-snapshots,
 #modal-add-user,
 #modal-edit-user,
-#modal-reset-password,
-#modal-setup-2fa,
 #network-port-config-overlay,
 #network-docker-create-overlay,
 #network-host-config-overlay,
@@ -343,7 +340,6 @@
   background: var(--lt-b-000000a6, rgba(0, 0, 0, 0.65)) !important;
 }
 #container-delete-modal-overlay.open,
-#docker-prune-modal-overlay.open,
 #stack-inspector-overlay.open,
 #stack-picker-overlay.open,
 #container-inspector-overlay.open,
@@ -354,8 +350,6 @@
 #modal-btrfs-snapshots.open,
 #modal-add-user.open,
 #modal-edit-user.open,
-#modal-reset-password.open,
-#modal-setup-2fa.open,
 #network-port-config-overlay.open,
 #network-docker-create-overlay.open,
 #network-host-config-overlay.open,
@@ -372,7 +366,6 @@
   visibility: visible !important;
 }
 #container-delete-modal-overlay:not(.open),
-#docker-prune-modal-overlay:not(.open),
 #stack-inspector-overlay:not(.open),
 #stack-picker-overlay:not(.open),
 #container-inspector-overlay:not(.open),
@@ -383,8 +376,6 @@
 #modal-btrfs-snapshots:not(.open),
 #modal-add-user:not(.open),
 #modal-edit-user:not(.open),
-#modal-reset-password:not(.open),
-#modal-setup-2fa:not(.open),
 #network-port-config-overlay:not(.open),
 #network-docker-create-overlay:not(.open),
 #network-host-config-overlay:not(.open),

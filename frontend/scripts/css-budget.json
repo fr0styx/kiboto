@@ -1,9 +1,9 @@
 {
   "important": 2966,
   "buttonClasses": 56,
-  "inlineStyles": 541,
-  "emojiIcons": 2,
-  "colours": 1782,
+  "inlineStyles": 500,
+  "emojiIcons": 1,
+  "colours": 1771,
   "primitiveUses": 78,
   "importantPerFile": {
     "frontend/index.html": 29,
@@ -88,7 +88,7 @@
     "frontend/src/components/vm/console-ansi.js": 51,
     "frontend/src/components/vm/console.js": 8,
     "frontend/src/components/vm/edit-modal.js": 2,
-    "frontend/src/components/widgets.js": 6,
+    "frontend/src/components/widgets.js": 5,
     "frontend/src/folder-browser.js": 4,
     "frontend/src/modals.js": 16,
     "frontend/src/styles/03-performance-a11y.css": 83,
@@ -136,16 +136,15 @@
     "frontend/src/styles/56-phone.css": 1,
     "frontend/src/styles/59-icons.css": 6,
     "frontend/src/styles/60-mgmt-window.css": 4,
-    "frontend/src/styles/65-index-markup.css": 48,
+    "frontend/src/styles/65-index-markup.css": 46,
     "frontend/src/styles/78-storage-analyzer.css": 6,
     "frontend/src/styles/80-public-apps.css": 1,
     "frontend/src/styles/containers-lazy.css": 1,
     "frontend/src/styles/hardware-drawer.css": 2,
     "frontend/src/styles/management-lazy.css": 15,
-    "frontend/src/styles/users-lazy.css": 1,
     "frontend/src/toast.js": 27,
     "frontend/src/utils.js": 1,
     "frontend/src/windows/drawer.html": 103,
-    "frontend/src/windows/management-window.html": 16
+    "frontend/src/windows/management-window.html": 9
   }
 }

@@ -34,7 +34,7 @@ export function groupsHtml(groups, people, editing = '') {
   const boxes = people
     .map(
       (p) =>
-        `<label class="pg-person"><input type="checkbox" data-pg-member value="${escapeHtml(p)}"${chosen.has(p) ? ' checked' : ''}> ${escapeHtml(p)}</label>`
+        `<label class="pg-person"><input type="checkbox" role="switch" class="sth-switch" data-pg-member value="${escapeHtml(p)}"${chosen.has(p) ? ' checked' : ''}> <span>${escapeHtml(p)}</span></label>`
     )
     .join('');
   return `${rows}
@@ -46,7 +46,7 @@ export function groupsHtml(groups, people, editing = '') {
         value="${escapeHtml(current?.name || '')}"${current ? ' readonly' : ''}
         placeholder="${escapeHtml(t('pgrp.name_hint', 'family'))}"></div>
       <div class="pg-people" role="group" data-i18n-aria-label="pgrp.members" aria-label="${escapeHtml(t('pgrp.members', 'Members'))}">${boxes}</div>
-      <div class="hh-row"><button type="submit" class="btn-save-preset">${escapeHtml(t('pgrp.save', 'Save group'))}</button>
+      <div class="hh-row"><button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('pgrp.save', 'Save group'))}</button>
       ${current ? `<button type="button" class="btn-pill-toggle" data-pg-cancel>${escapeHtml(t('pgrp.cancel', 'Cancel'))}</button>` : ''}</div>
       <p class="hh-note">${escapeHtml(
         t(

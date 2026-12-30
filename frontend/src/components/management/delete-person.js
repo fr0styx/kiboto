@@ -4,7 +4,9 @@
 // how many share links go with the account (the server deletes them).
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
-import { showBottomSheet, showConfirmToast } from '../../toast.js';
+import { html } from '../../html.js';
+import { showConfirmToast } from '../../toast.js';
+import { createCanvasDialog } from '../kb-dialog.js';
 
 /** The query for the choice: {files: 'keep' | 'give' | 'delete', to?: username}. */
 export function deleteQuery(choice) {
@@ -88,14 +90,14 @@ export function unfinishedText(left) {
 /** The choices, as sheet items: keep, give to each other person, delete. */
 export function deleteChoices(username, others, onPick) {
   return [
-    { icon: '📁', label: t('users.del_keep', 'Keep their files'), onClick: () => onPick({ files: 'keep' }) },
+    { icon: '#i-storage', label: t('users.del_keep', 'Keep their files'), onClick: () => onPick({ files: 'keep' }) },
     ...others.map((name) => ({
-      icon: '🤝',
+      icon: '#i-users',
       label: t('users.del_give', 'Give their files to {name}', { name }),
       onClick: () => onPick({ files: 'give', to: name }),
     })),
     {
-      icon: '🗑️',
+      icon: '#i-trash',
       label: t('users.del_delete', 'Delete their files too'),
       destructive: true,
       onClick: () => onPick({ files: 'delete' }),
@@ -125,9 +127,38 @@ export async function askDeletePerson(user, run) {
         typeToConfirm: user.username,
       }
     );
-  showBottomSheet({
+  const items = deleteChoices(user.username, others, confirm);
+  const bodyHtml = html`<div class="dp-choice-list">
+    ${items.map(
+      (item, idx) => html`<button
+        type="button"
+        class="btn-pill-toggle dp-choice-btn${item.destructive ? ' is-danger' : ''}"
+        data-dp-choice="${idx}"
+      >
+        <svg class="ic ic-14" aria-hidden="true"><use href="${item.icon}" /></svg>
+        <span>${item.label}</span>
+      </button>`
+    )}
+  </div>`;
+  const footerHtml = html`<button type="button" class="btn-pill-toggle" data-dialog-close>
+    ${t('common.cancel', 'Cancel')}
+  </button>`;
+  const { dialog, close } = createCanvasDialog({
+    id: 'modal-delete-person',
+    size: 'sm',
+    icon: '#i-trash',
     title: t('users.del_title', 'What happens to the files of {name}?', { name: user.username }),
     subtitle: t('users.del_sub', 'Their account is deleted and they are signed out everywhere.'),
-    items: deleteChoices(user.username, others, confirm),
+    bodyHtml,
+    footerHtml,
+  });
+  dialog.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-dp-choice]') : null;
+    if (!btn) return;
+    const idx = Number(btn.getAttribute('data-dp-choice'));
+    const chosen = items[idx];
+    if (!chosen) return;
+    close('choice');
+    chosen.onClick();
   });
 }

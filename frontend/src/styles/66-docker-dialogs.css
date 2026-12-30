@@ -239,3 +239,12 @@ body.theme-oled:not(.theme-light).phone-shell :is(#app-deploy-modal-overlay, #do
   font-weight: 600;
   color: var(--kb-text-strong);
 }
+
+/* Docker cleanup Canvas .kb-dialog--lg styles (PR 3) */
+.dpm-df-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.dpm-reclaimable-box { padding: 8px 10px; text-align: center; }
+.dpm-reclaimable-label { font-size: var(--kb-fs-xs); font-weight: 700; }
+.dpm-reclaimable-val { font-size: var(--kb-fs-xs); font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.dpm-opt-row { align-items: flex-start; gap: 12px; }
+.dpm-warn-desc { font-size: var(--kb-fs-xs); color: var(--kb-text-warn); }
+.dkh-row .sth-switch { flex: none; margin-top: 2px; }

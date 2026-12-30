@@ -4,10 +4,13 @@
 #widget-weather-city-dropdown .wcd-pointer { cursor: pointer; }
 #tz-items-list .tzl-check { font-size: var(--kb-fs-xs); color: var(--lt-ink-brand, var(--brand)); }
 #tz-items-list .tzl-empty { text-align: center; color: var(--muted); padding: 25px; font-size: var(--kb-fs-xs); }
-#tz-items-list .tzl-icon { font-size: 14px; }
+#tz-items-list .tzl-icon { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--kb-text-muted); flex: none; }
 #tz-items-list .tzl-main { display: flex; align-items: center; gap: 10px; }
 #tz-items-list .tzl-name { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
 #tz-items-list .tzl-offset { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); font-family: var(--font-mono); }
 #tz-items-list .tzl-side { display: flex; align-items: center; gap: 8px; }
 #tz-items-list .tzl-sub { font-size: var(--kb-fs-xs); color: var(--muted); }
 #tz-items-list .tzl-time { font-size: var(--kb-fs-xs); font-weight: 700; font-family: var(--font-mono); color: var(--lt-ink-brand, var(--brand)); }
+
+#tz-items-list .tzl-row-time { font-size: var(--kb-fs-xs); font-weight: 700; font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums; color: var(--kb-text); }
+#tz-items-list .tzl-row-time.is-selected { color: var(--lt-ink-brand, var(--brand)); }

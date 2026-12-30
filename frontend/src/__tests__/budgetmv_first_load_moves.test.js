@@ -26,6 +26,8 @@ const INDEX = readFileSync(join(SRC, '..', 'index.html'), 'utf8');
 const LOADED_BY = {
   // Settings' markup shows only in the Settings window, whose code loads them
   [join('windows', 'management-window.html')]: join('components', 'management.js'),
+  // User auth dialogs (#modal-reset-password, #modal-setup-2fa) load with users.js
+  [join('windows', 'user-dialogs.html')]: join('components', 'users.js'),
   // App Center's icon beside "Find a setting"'s results (APP_ICONS)
   [join('components', 'settings-search', 'settings-extra.js')]: join(
     'components',

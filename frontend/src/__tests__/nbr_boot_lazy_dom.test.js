@@ -165,9 +165,11 @@ describe('NBR lazy DOM injection, direct loaders & deferred boot modules', () =>
     expect(typeof p?.then).toBe('function');
     await p;
 
-    const resetModal = document.getElementById('modal-reset-password');
+    const resetModal = /** @type {HTMLDialogElement | null} */ (document.getElementById('modal-reset-password'));
+    const isDialogOpen = (d) => Boolean(d && (d.open || d.hasAttribute('open')));
     expect(resetModal).not.toBeNull();
-    expect(resetModal.classList.contains('open')).toBe(true);
+    expect(resetModal.tagName).toBe('DIALOG');
+    expect(isDialogOpen(resetModal)).toBe(true);
     expect(document.getElementById('reset-pwd-username')?.textContent).toBe('@alice');
 
     // Unrelated modal close button handler must NOT have been overwritten
@@ -176,24 +178,27 @@ describe('NBR lazy DOM injection, direct loaders & deferred boot modules', () =>
 
     // Scoped close button closes #modal-reset-password
     resetModal.querySelector('.modal-close-btn')?.click();
-    expect(resetModal.classList.contains('open')).toBe(false);
+    expect(isDialogOpen(resetModal)).toBe(false);
 
-    // Reopen and close via backdrop click
+    // Reopen and close via backdrop click (outside dialog box)
     users.showResetPasswordModal('u1', 'alice');
-    expect(resetModal.classList.contains('open')).toBe(true);
-    resetModal.click();
-    expect(resetModal.classList.contains('open')).toBe(false);
+    expect(isDialogOpen(resetModal)).toBe(true);
+    resetModal.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -10, clientY: -10 }));
+    expect(isDialogOpen(resetModal)).toBe(false);
 
-    // Reopen and close via Escape key
+    // Reopen and close via native dialog cancel (Escape)
     users.showResetPasswordModal('u1', 'alice');
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    expect(resetModal.classList.contains('open')).toBe(false);
+    expect(isDialogOpen(resetModal)).toBe(true);
+    resetModal.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(isDialogOpen(resetModal)).toBe(false);
 
     // 2FA setup also works cleanly on freshly cleared DOM (re-injecting from slot)
     document.getElementById('modal-reset-password')?.remove();
     document.getElementById('modal-setup-2fa')?.remove();
     await users.start2FASetup();
-    expect(document.getElementById('modal-setup-2fa')?.classList.contains('open')).toBe(true);
+    const mfaModal = /** @type {HTMLDialogElement | null} */ (document.getElementById('modal-setup-2fa'));
+    expect(mfaModal?.tagName).toBe('DIALOG');
+    expect(isDialogOpen(mfaModal)).toBe(true);
   });
 
   it('chassis-visualizer lazily injects cloud-remote.html on openNewCloudRemoteModal', async () => {
