@@ -2,7 +2,7 @@
   "de-activity": 2800,
   "de-apps": 15400,
   "de-calendar": 5500,
-  "de-cams": 900,
+  "de-cams": 1350,
   "de-confirm": 7200,
   "de-drives": 21000,
   "de-files": 9500,
@@ -48,7 +48,7 @@
   "es-activity": 2500,
   "es-apps": 14600,
   "es-calendar": 5100,
-  "es-cams": 850,
+  "es-cams": 1250,
   "es-confirm": 6500,
   "es-drives": 19800,
   "es-files": 8900,
@@ -81,7 +81,7 @@
   "fr-activity": 2800,
   "fr-apps": 15300,
   "fr-calendar": 5500,
-  "fr-cams": 900,
+  "fr-cams": 1350,
   "fr-confirm": 7000,
   "fr-drives": 20600,
   "fr-files": 9500,
@@ -114,7 +114,7 @@
   "zh-activity": 2400,
   "zh-apps": 14000,
   "zh-calendar": 4900,
-  "zh-cams": 800,
+  "zh-cams": 1200,
   "zh-confirm": 6500,
   "zh-drives": 18800,
   "zh-files": 8400,
@@ -551,5 +551,6 @@
   "fr-notifalerts": 2250,
   "es-notifalerts": 2050,
   "en-dmgfiles": 600,
-  "en-jobs": 500
+  "en-jobs": 500,
+  "en-full-cams": 1100
 }

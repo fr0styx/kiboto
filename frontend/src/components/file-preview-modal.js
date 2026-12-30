@@ -11,6 +11,7 @@ import { fileAppActions, isOfficeFile, openFileInApp, renderOfficePreviewCard } 
 import { formatBytes } from '../format.js';
 import {
   ICONS,
+  filterQuickActions,
   isListableArchiveName,
   isPreviewableName,
   loadFolderGallery,
@@ -18,6 +19,7 @@ import {
   renderCsvTable,
   renderJsonTree,
   renderMarkdown,
+  renderQuickActionsHtml,
 } from './viewer-kit.js';
 // the picture viewer lives in its own modules; this file hands a picture over to it
 import { createImageViewer } from './image-viewer/viewer.js';
@@ -33,6 +35,12 @@ import { setIconLabel } from '../ui/primitives.js';
 await loadTexts('fprev');
 let _previewAbortController = null;
 let _previewKeydownListener = null;
+let _previewCmdKListener = null;
+let _quickActionsOpen = false;
+let _quickActionsQuery = '';
+let _quickActionsIdx = 0;
+/** @type {Array<{ id: string, label: string, hint?: string, keywords?: string, danger?: boolean, run: () => void | Promise<void> }>} */
+let _quickActionsList = [];
 let _activeVideoController = null;
 // Each open gets a number; one that finishes loading after a newer open gives up (NUX-25)
 let _openSeq = 0;
@@ -229,6 +237,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
             <button type="button" class="quicklook-btn" id="ql-edit-btn" hidden title="${t('preview.edit', 'Open in Editor')}" data-i18n-title="preview.edit" aria-label="${t('preview.edit', 'Open in Editor')}" data-i18n-aria-label="preview.edit">${ICONS.edit}</button>
             <button type="button" class="quicklook-btn" id="quicklook-copy-btn" title="${t('preview.copy', 'Copy image')}" aria-label="${t('preview.copy', 'Copy image')}">${ICONS.copy}</button>
             <button type="button" class="quicklook-btn" id="ql-download-btn" title="${t('preview.download', 'Download')}" data-i18n-title="preview.download" aria-label="${t('preview.download', 'Download')}" data-i18n-aria-label="preview.download">${ICONS.download}</button>
+            <button type="button" class="btn-pill-toggle is-small ql-actions-btn" id="ql-actions-btn" title="${t('ql.actions_tip', 'Quick actions (⌘K)')}" data-i18n-title="ql.actions_tip" aria-label="${t('ql.actions_tip', 'Quick actions (⌘K)')}" data-i18n-aria-label="ql.actions_tip" aria-haspopup="dialog" aria-expanded="false"><span>${t('ql.actions', 'Actions')}</span> <kbd class="ql-kbd">${/mac/i.test(typeof navigator !== 'undefined' ? navigator.platform || navigator.userAgent || '' : '') ? '⌘K' : 'Ctrl+K'}</kbd></button>
             <button type="button" class="quicklook-btn" id="ql-maximize-btn" title="${t('preview.maximize', 'Fullscreen (F)')}" aria-label="${t('preview.maximize', 'Fullscreen (F)')}">${ICONS.maximize}</button>
           </div>
         </div>
@@ -337,10 +346,64 @@ function bindModalGlobalEvents(overlay) {
     if (targetPath) KibotoEventBus.emit('app:open', { id: 'editor', arg: { path: targetPath } });
   });
 
+  const actionsBtn = overlay.querySelector('#ql-actions-btn');
+  actionsBtn?.addEventListener('click', () => {
+    if (_quickActionsOpen) closeQuickActions();
+    else openQuickActions();
+  });
+
   const phoneMoreBtn = overlay.querySelector('#quicklook-phone-more');
   phoneMoreBtn?.addEventListener('click', () => {
     openQuickLookMoreSheet(overlay);
   });
+
+  _previewCmdKListener = (e) => {
+    if (!_activePreviewModal) return;
+    if (focusInOtherDialog(_activePreviewModal)) return;
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (_quickActionsOpen) closeQuickActions();
+      else openQuickActions();
+      return;
+    }
+    if (!_quickActionsOpen) return;
+    const filtered = filterQuickActions(_quickActionsList, _quickActionsQuery);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeQuickActions();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (filtered.length) {
+        _quickActionsIdx = (_quickActionsIdx + 1) % filtered.length;
+        updateQuickActionsList();
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (filtered.length) {
+        _quickActionsIdx = (_quickActionsIdx - 1 + filtered.length) % filtered.length;
+        updateQuickActionsList();
+      }
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      const chosen = filtered[_quickActionsIdx] || filtered[0];
+      if (chosen) {
+        closeQuickActions();
+        void chosen.run();
+      }
+    }
+  };
+  window.addEventListener('keydown', _previewCmdKListener, true);
 
   _previewKeydownListener = (e) => {
     // a dialog over the viewer (rename, confirm, share) has the keys
@@ -417,6 +480,7 @@ function bindModalGlobalEvents(overlay) {
 async function loadCurrentItem() {
   if (!_activePreviewModal) return;
 
+  closeQuickActions();
   stopPlayer();
 
   const currentItem = _gallery[_currentIndex] || { path: _currentPath, name: _currentName };
@@ -997,6 +1061,276 @@ export async function openQuickLookMoreSheet(overlay = _activePreviewModal) {
   });
 }
 
+const _WRITE_SCOPES = new Set(['*', 'shares:manage', 'shares:user_write', 'storage:write', 'storage:admin']);
+
+function _canWriteFiles(user) {
+  if (!user) return false;
+  const role = String(user.role_id || user.role || '').toLowerCase();
+  if (role === 'admin' || role === 'owner') return true;
+  const scopes = Array.isArray(user.scopes) ? user.scopes : [];
+  return scopes.some((s) => _WRITE_SCOPES.has(s));
+}
+
+function _parentDirOf(filePath) {
+  const s = String(filePath || '').replace(/\/+$/, '');
+  const idx = s.lastIndexOf('/');
+  return idx > 0 ? s.slice(0, idx) : '/';
+}
+
+/** Builds contextual Cmd+K Quick Actions for the currently previewed file. */
+export function buildQuickActions() {
+  if (!_currentPath) return [];
+  const user = currentUser();
+  const canWrite = _canWriteFiles(user);
+  const path = _currentPath;
+  const name = _currentName || path.split('/').pop() || '';
+  /** @type {Array<{ id: string, label: string, hint?: string, keywords?: string, danger?: boolean, run: () => void | Promise<void> }>} */
+  const actions = [];
+
+  const isText =
+    _currentMeta?.type === 'text' ||
+    /\.(txt|md|markdown|json|jsonc|csv|tsv|ya?ml|toml|ini|conf|cfg|log|sh|py|js|mjs|ts|css|html|xml|sql)$/i.test(name);
+  if (isText && canOpen('editor', user)) {
+    actions.push({
+      id: 'edit',
+      label: t('preview.edit', 'Open in Editor'),
+      hint: t('ql.act_editor_hint', 'Editor'),
+      keywords: 'edit code text editor',
+      run: () => {
+        closeFilePreviewModal();
+        KibotoEventBus.emit('app:open', { id: 'editor', arg: { path } });
+      },
+    });
+  }
+
+  const appBtn = /** @type {HTMLButtonElement | null} */ (_activePreviewModal?.querySelector('#ql-app-action-btn'));
+  if (appBtn && !appBtn.hidden && appBtn.dataset.qlAppAct && appBtn.textContent?.trim()) {
+    const act = appBtn.dataset.qlAppAct;
+    actions.push({
+      id: 'open-app',
+      label: appBtn.textContent.trim(),
+      keywords: 'open app',
+      run: () => {
+        closeFilePreviewModal();
+        openFileInApp(act, path);
+      },
+    });
+  }
+
+  if (_currentOcrText) {
+    actions.push({
+      id: 'copy-ocr',
+      label: t('ql.copy_ocr', 'Copy detected text'),
+      hint: 'OCR',
+      keywords: 'ocr text copy scan',
+      run: () => triggerCopyOcr(),
+    });
+  }
+
+  actions.push({
+    id: 'copy-path',
+    label: t('ql.copy_path', 'Copy path'),
+    keywords: 'path clipboard copy',
+    run: async () => {
+      try {
+        await copyText(path);
+        showToast(t('ql.copied_path', 'Path copied.'), 'info');
+      } catch {
+        showToast(t('toast.failed_to_copy', 'Failed to copy'), 'error');
+      }
+    },
+  });
+
+  if (canOpen('kib', user) || typeof (/** @type {any} */ (window).askKibAbout) === 'function') {
+    actions.push({
+      id: 'ask-kib',
+      label: t('ql.ask_kib', 'Ask Kib about this file'),
+      hint: 'AI',
+      keywords: 'ai kib ask chat summarize',
+      run: () => {
+        closeFilePreviewModal();
+        if (typeof (/** @type {any} */ (window).askKibAbout) === 'function') {
+          /** @type {any} */ (window).askKibAbout(path, name);
+        } else {
+          import('./management/ai.js').then((m) => m.askKibAbout?.(path, name)).catch(() => {});
+        }
+      },
+    });
+  }
+
+  actions.push({
+    id: 'show-in-files',
+    label: t('ql.show_in_files', 'Show in Files'),
+    keywords: 'folder reveal files explorer',
+    run: () => {
+      const parentDir = _parentDirOf(path);
+      closeFilePreviewModal();
+      if (typeof (/** @type {any} */ (window).openFileManager) === 'function') {
+        /** @type {any} */ (window).openFileManager(parentDir);
+      } else {
+        KibotoEventBus.emit('app:open', { id: 'fm', arg: parentDir });
+      }
+    },
+  });
+
+  actions.push({
+    id: 'download',
+    label: t('preview.download', 'Download'),
+    keywords: 'save export download',
+    run: () => triggerDownload(),
+  });
+
+  if (canWrite) {
+    actions.push({
+      id: 'share',
+      label: t('ql.share_link', 'Share link'),
+      keywords: 'link share public',
+      run: async () => {
+        if (typeof (/** @type {any} */ (window).openShareLinkModal) === 'function') {
+          /** @type {any} */ (window).openShareLinkModal(path, name);
+          return;
+        }
+        try {
+          const fm = await import('./file-manager.js');
+          fm.openShareLinkModal?.(path, name, null);
+        } catch {
+          showToast(t('ql.share_failed', 'Could not open share dialog.'), 'error');
+        }
+      },
+    });
+
+    actions.push({
+      id: 'rename',
+      label: t('ql.rename', 'Rename'),
+      keywords: 'rename name',
+      run: async () => {
+        const { showPromptToast } = await import('../toast.js');
+        showPromptToast(
+          t('ql.rename_title', 'Rename file'),
+          t('ql.rename_msg', 'New name for “{name}”:', { name }),
+          name,
+          async (val) => {
+            const nextName = String(val || '').trim();
+            if (!nextName || nextName === name) return;
+            try {
+              await api.post('/api/fs/rename', { path, new_name: nextName });
+              const parentDir = _parentDirOf(path);
+              const nextPath = `${parentDir === '/' ? '' : parentDir}/${nextName}`;
+              _currentPath = nextPath;
+              _currentName = nextName;
+              if (_gallery[_currentIndex]) {
+                _gallery[_currentIndex] = { ..._gallery[_currentIndex], path: nextPath, name: nextName };
+              }
+              const titleEl = _activePreviewModal?.querySelector('#quicklook-title-text');
+              if (titleEl) {
+                titleEl.textContent = nextName;
+                titleEl.setAttribute('title', nextName);
+              }
+              showToast(t('ql.renamed', 'Renamed to {name}', { name: nextName }), 'success');
+            } catch (err) {
+              showToast(
+                t('ql.rename_failed', 'Rename failed: {error}', { error: /** @type {any} */ (err)?.message || '' }),
+                'error'
+              );
+            }
+          }
+        );
+      },
+    });
+
+    actions.push({
+      id: 'trash',
+      label: t('fm.move_to_bin', 'Move to Trash'),
+      keywords: 'delete trash bin remove',
+      danger: true,
+      run: async () => {
+        const { moveToBin, offerBinUndo } = await import('./image-viewer/actions.js');
+        const ids = await moveToBin([path]);
+        if (!ids.length) return;
+        offerBinUndo(ids, () => {});
+        _gallery = _gallery.filter((g) => g.path !== path);
+        if (!_gallery.length) {
+          closeFilePreviewModal();
+          return;
+        }
+        _currentIndex = Math.min(_currentIndex, _gallery.length - 1);
+        void loadCurrentItem();
+      },
+    });
+  }
+
+  return actions;
+}
+
+function updateQuickActionsList() {
+  const listEl = _activePreviewModal?.querySelector('#ql-cmd-list');
+  if (!listEl) return;
+  const filtered = filterQuickActions(_quickActionsList, _quickActionsQuery);
+  if (_quickActionsIdx >= filtered.length) _quickActionsIdx = Math.max(0, filtered.length - 1);
+  const markup = filtered.length
+    ? filtered
+        .map((a, idx) => {
+          const active = idx === _quickActionsIdx;
+          const cls = `ql-cmd-item${active ? ' is-active' : ''}${a.danger ? ' is-danger' : ''}`;
+          const hint = a.hint ? `<span class="ql-cmd-hint">${escapeHtml(a.hint)}</span>` : '';
+          return `<button type="button" role="option" aria-selected="${active ? 'true' : 'false'}" class="${cls}" data-ql-cmd-id="${escapeHtml(a.id)}"><span class="ql-cmd-label">${escapeHtml(a.label)}</span>${hint}</button>`;
+        })
+        .join('')
+    : `<div class="ql-cmd-empty">${escapeHtml(t('ql.actions_empty', 'No matching actions.'))}</div>`;
+  listEl.innerHTML = markup;
+}
+
+export function closeQuickActions() {
+  _quickActionsOpen = false;
+  _quickActionsQuery = '';
+  _quickActionsIdx = 0;
+  const existing = _activePreviewModal?.querySelector('#ql-cmd-backdrop');
+  if (existing) existing.remove();
+  const btn = _activePreviewModal?.querySelector('#ql-actions-btn');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+export function openQuickActions() {
+  if (!_activePreviewModal) return;
+  closeQuickActions();
+  _quickActionsList = buildQuickActions();
+  _quickActionsOpen = true;
+  _quickActionsQuery = '';
+  _quickActionsIdx = 0;
+  const dialog = _activePreviewModal.querySelector('#quicklook-modal-dialog');
+  if (!dialog) return;
+  const markup = renderQuickActionsHtml(_quickActionsList, 0, '', {
+    title: t('ql.actions_title', 'Quick actions'),
+    placeholder: t('ql.actions_ph', 'Type an action…'),
+    emptyText: t('ql.actions_empty', 'No matching actions.'),
+  });
+  dialog.insertAdjacentHTML('beforeend', markup);
+  const btn = _activePreviewModal.querySelector('#ql-actions-btn');
+  if (btn) btn.setAttribute('aria-expanded', 'true');
+  const backdrop = dialog.querySelector('#ql-cmd-backdrop');
+  backdrop?.addEventListener('click', (ev) => {
+    const tEl = ev.target instanceof Element ? ev.target : null;
+    if (ev.target === backdrop) {
+      closeQuickActions();
+      return;
+    }
+    const itemBtn = /** @type {HTMLElement | null} */ (tEl?.closest('[data-ql-cmd-id]'));
+    if (itemBtn) {
+      const id = itemBtn.dataset.qlCmdId || '';
+      const chosen = _quickActionsList.find((a) => a.id === id);
+      closeQuickActions();
+      if (chosen) void chosen.run();
+    }
+  });
+  const inp = /** @type {HTMLInputElement | null} */ (dialog.querySelector('#ql-cmd-input'));
+  inp?.addEventListener('input', () => {
+    _quickActionsQuery = inp.value;
+    _quickActionsIdx = 0;
+    updateQuickActionsList();
+  });
+  inp?.focus();
+}
+
 export function closeFilePreviewModal(opts = {}) {
   if (_imageViewer) {
     _imageViewer.destroy();
@@ -1005,6 +1339,11 @@ export function closeFilePreviewModal(opts = {}) {
   _imageActive = false;
   if (_isMaximized) syncFullscreen(document.documentElement, false);
   stopPlayer();
+  closeQuickActions();
+  if (_previewCmdKListener) {
+    window.removeEventListener('keydown', _previewCmdKListener, true);
+    _previewCmdKListener = null;
+  }
   if (_previewKeydownListener) {
     window.removeEventListener('keydown', _previewKeydownListener);
     _previewKeydownListener = null;

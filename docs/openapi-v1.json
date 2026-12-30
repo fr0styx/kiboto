@@ -5311,6 +5311,46 @@
     "title": "CameraEventsOut",
     "type": "object"
    },
+   "CameraSnoozeIn": {
+    "properties": {
+     "camera": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Camera",
+      "type": "string"
+     },
+     "duration": {
+      "enum": [
+       "off",
+       "30m",
+       "2h",
+       "tomorrow"
+      ],
+      "title": "Duration",
+      "type": "string"
+     }
+    },
+    "required": [
+     "camera",
+     "duration"
+    ],
+    "title": "CameraSnoozeIn",
+    "type": "object"
+   },
+   "CameraSnoozeOut": {
+    "properties": {
+     "snooze": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "description": "Active per-camera alert snooze expiry timestamps",
+      "title": "Snooze",
+      "type": "object"
+     }
+    },
+    "title": "CameraSnoozeOut",
+    "type": "object"
+   },
    "CameraViewerOut": {
     "properties": {
      "admin": {
@@ -5393,6 +5433,36 @@
      "people"
     ],
     "title": "CameraViewersOut",
+    "type": "object"
+   },
+   "CameraWebRtcIn": {
+    "properties": {
+     "sdp": {
+      "description": "WebRTC SDP offer",
+      "maxLength": 65536,
+      "minLength": 1,
+      "title": "Sdp",
+      "type": "string"
+     }
+    },
+    "required": [
+     "sdp"
+    ],
+    "title": "CameraWebRtcIn",
+    "type": "object"
+   },
+   "CameraWebRtcOut": {
+    "properties": {
+     "sdp": {
+      "description": "WebRTC SDP answer",
+      "title": "Sdp",
+      "type": "string"
+     }
+    },
+    "required": [
+     "sdp"
+    ],
+    "title": "CameraWebRtcOut",
     "type": "object"
    },
    "CamerasOut": {
@@ -14434,6 +14504,79 @@
      "language"
     ],
     "title": "EditorSaveResponse",
+    "type": "object"
+   },
+   "EditorSearchMatch": {
+    "properties": {
+     "col": {
+      "title": "Col",
+      "type": "integer"
+     },
+     "line": {
+      "title": "Line",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "rel_path": {
+      "title": "Rel Path",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "name",
+     "rel_path",
+     "line",
+     "col",
+     "text"
+    ],
+    "title": "EditorSearchMatch",
+    "type": "object"
+   },
+   "EditorSearchResponse": {
+    "properties": {
+     "folder": {
+      "title": "Folder",
+      "type": "string"
+     },
+     "matches": {
+      "items": {
+       "$ref": "#/components/schemas/EditorSearchMatch"
+      },
+      "title": "Matches",
+      "type": "array"
+     },
+     "query": {
+      "title": "Query",
+      "type": "string"
+     },
+     "scanned_files": {
+      "default": 0,
+      "title": "Scanned Files",
+      "type": "integer"
+     },
+     "truncated": {
+      "default": false,
+      "title": "Truncated",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "folder",
+     "query"
+    ],
+    "title": "EditorSearchResponse",
     "type": "object"
    },
    "EjectIsoResponse": {
@@ -106103,7 +106246,7 @@
   },
   "/api/v1/cameras/events": {
    "get": {
-    "description": "What Frigate saw lately, newest first: all tracked labels or one of them, on every camera or one",
+    "description": "What Frigate saw lately (or on a selected UTC day YYYY-MM-DD), newest first.",
     "operationId": "cameras_events_api_v1_cameras_events_get",
     "parameters": [
      {
@@ -106134,6 +106277,17 @@
        "default": "",
        "maxLength": 64,
        "title": "Camera",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "day",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 10,
+       "title": "Day",
        "type": "string"
       }
      }
@@ -106362,6 +106516,143 @@
      }
     },
     "summary": "Camera Live",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cameras/live/{camera}/webrtc": {
+   "post": {
+    "description": "RBAC-checked WebRTC SDP offer/answer exchange proxied to Frigate's internal go2rtc.",
+    "operationId": "camera_live_webrtc_api_v1_cameras_live__camera__webrtc_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "camera",
+      "required": true,
+      "schema": {
+       "title": "Camera",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CameraWebRtcIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CameraWebRtcOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Camera Live Webrtc",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cameras/snooze": {
+   "get": {
+    "description": "Active per-camera alert snoozes for the signed-in person.",
+    "operationId": "cameras_snooze_list_api_v1_cameras_snooze_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CameraSnoozeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Cameras Snooze List",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Snooze or resume camera alerts for one authorized camera for the signed-in person.",
+    "operationId": "cameras_set_snooze_api_v1_cameras_snooze_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CameraSnoozeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CameraSnoozeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Cameras Set Snooze",
     "tags": [
      "Cameras"
     ],
@@ -118684,6 +118975,84 @@
      "Drive Health"
     ],
     "x-required-scopes": [
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/editor/search": {
+   "get": {
+    "description": "Bounded plain-substring text search across files in a folder (symlink-safe, no_wake-safe).",
+    "operationId": "editor_search_folder_api_v1_editor_search_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "case_sensitive",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Case Sensitive",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "no_wake",
+      "required": false,
+      "schema": {
+       "default": true,
+       "title": "No Wake",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EditorSearchResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Editor Search Folder",
+    "tags": [
+     "Editor"
+    ],
+    "x-required-scopes": [
+     "shares:read",
      "storage:read",
      "system:view"
     ]

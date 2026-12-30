@@ -128,10 +128,10 @@ const IC_PLUS =
  */
 
 /** @typedef {{ path: string, name: string, ts: number }} RecentEntry */
-/** @typedef {{ wordWrap: boolean, indent: 'spaces-2' | 'spaces-4' | 'tabs', fontSize: 'sm' | 'md' | 'lg', together: boolean }} EditorPrefs */
+/** @typedef {{ wordWrap: boolean, indent: 'spaces-2' | 'spaces-4' | 'tabs', fontSize: 'sm' | 'md' | 'lg', together: boolean, sidebarOpen: boolean }} EditorPrefs */
 
 /** @type {EditorPrefs} */
-const DEFAULT_PREFS = { wordWrap: false, indent: 'spaces-2', fontSize: 'md', together: false };
+const DEFAULT_PREFS = { wordWrap: false, indent: 'spaces-2', fontSize: 'md', together: false, sidebarOpen: false };
 
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('ed.title', 'Editor');
@@ -196,6 +196,7 @@ function normalizePrefs(rawPrefs) {
     indent,
     fontSize,
     together: p.together === true,
+    sidebarOpen: p.sidebarOpen === true,
   };
 }
 
@@ -284,6 +285,28 @@ let _findIndex = 0;
 let _inspectorOpen = defaultInspectorOpen();
 /** @type {RecentEntry[]} */
 let _recentFiles = _recentUser ? loadRecentFilesFor(_recentUser) : [];
+let _sidebarOpen = false;
+/** @type {'tree' | 'search'} */
+let _sidebarMode = 'tree';
+let _treeRoot = '';
+/** @type {Map<string, Array<{ name: string, path: string, is_dir: boolean }>>} */
+const _treeEntries = new Map();
+/** @type {Set<string>} */
+const _treeExpanded = new Set();
+/** @type {Set<string>} */
+const _treeLoading = new Set();
+let _treeError = '';
+let _treeSeq = 0;
+let _folderSearchQuery = '';
+let _folderSearchCase = false;
+let _folderSearchLoading = false;
+let _folderSearchError = '';
+/** @type {Array<{ path: string, name: string, rel_path: string, line: number, col: number, text: string }>} */
+let _folderSearchMatches = [];
+let _folderSearchScanned = 0;
+let _folderSearchTruncated = false;
+let _folderSearchSeq = 0;
+
 let _quickOpen = false;
 let _quickOpenQuery = '';
 let _quickOpenIdx = 0;
@@ -378,6 +401,7 @@ function liveChanged(tab, sel) {
 function refreshChrome(tab) {
   renderTabs();
   renderHeaderActions(tab);
+  renderSidebar(tab);
   renderBanners(tab);
   renderInspector(tab);
   updateStatusbar(tab);
@@ -426,6 +450,7 @@ function syncUserStorage(user = currentUser?.()) {
     _recentFiles = nextUser ? loadRecentFilesFor(nextUser) : [];
     _prefs = nextUser ? loadPrefsFor(nextUser) : { ...DEFAULT_PREFS };
     _wordWrap = _prefs.wordWrap;
+    _sidebarOpen = Boolean(_prefs.sidebarOpen);
     return true;
   }
   return false;
@@ -451,6 +476,18 @@ function resetOpenSession() {
   _activeId = '';
   _pendingClose = null;
   _pathPrompt = null;
+  _sidebarMode = 'tree';
+  _treeRoot = '';
+  _treeEntries.clear();
+  _treeExpanded.clear();
+  _treeLoading.clear();
+  _treeError = '';
+  _folderSearchQuery = '';
+  _folderSearchLoading = false;
+  _folderSearchError = '';
+  _folderSearchMatches = [];
+  _folderSearchScanned = 0;
+  _folderSearchTruncated = false;
 }
 
 KibotoEventBus.on?.('session:user', (user) => {
@@ -843,6 +880,7 @@ function ensureWindow() {
           <div class="ed-header-actions" id="ed-header-actions"></div>
         </div>
         <div class="ed-canvas" id="ed-canvas">
+          <aside class="ed-sidebar" id="ed-sidebar" aria-label="${t('ed.folder_sidebar', 'Folder explorer')}" hidden></aside>
           <div class="ed-main" id="ed-main">
             <div id="ed-quick-open-slot"></div>
             <div id="ed-prompt-slot"></div>
@@ -1321,6 +1359,18 @@ function renderHeaderActions(tab) {
   el.innerHTML = html`
     ${_live ? _live.chipHtml(tab) : ''}
     ${renderStatePill(tab)}
+    ${raw(
+      uiButton({
+        label: t('ed.files_tree', 'Files'),
+        extra: {
+          'data-ed-act': 'toggle-sidebar',
+          'data-mobile-overflow': '1',
+          'aria-pressed': _sidebarOpen ? 'true' : 'false',
+          'aria-expanded': _sidebarOpen ? 'true' : 'false',
+          title: t('ed.files_tree_tip', 'Toggle folder tree'),
+        },
+      })
+    )}
     ${raw(uiButton({ label: t('ed.open', 'Open…'), extra: { 'data-ed-act': 'open-path', 'data-mobile-overflow': '1', title: t('ed.open_file', 'Open file…') } }))}
     ${raw(uiButton({ label: t('ed.find', 'Find'), extra: { 'data-ed-act': 'toggle-find', 'aria-pressed': _findOpen ? 'true' : 'false' } }))}
     ${raw(uiButton({ label: t('ed.wrap', 'Wrap'), extra: { 'data-ed-act': 'toggle-wrap', 'data-mobile-overflow': '1', 'aria-pressed': _wordWrap ? 'true' : 'false' } }))}
@@ -2234,6 +2284,281 @@ function askKibToFixValidation(tab) {
   }
 }
 
+function parentFolderOf(filePath) {
+  const s = String(filePath || '').replace(/\/+$/, '');
+  const idx = s.lastIndexOf('/');
+  return idx > 0 ? s.slice(0, idx) : idx === 0 ? '/' : '';
+}
+
+function activeFolderPath(tab = activeTab()) {
+  if (tab?.path) return parentFolderOf(tab.path);
+  return _treeRoot || '';
+}
+
+async function loadTreeDir(dirPath, { force = false } = {}) {
+  if (!dirPath) return;
+  if (!force && (_treeEntries.has(dirPath) || _treeLoading.has(dirPath))) return;
+  const seq = ++_treeSeq;
+  _treeLoading.add(dirPath);
+  _treeError = '';
+  renderSidebar(activeTab());
+  try {
+    const res = await api.get(`/api/browse?path=${encodeURIComponent(dirPath)}&dirs_only=0&limit=200&offset=0`, {
+      _confirmRetry: true,
+    });
+    if (seq !== _treeSeq && !_treeLoading.has(dirPath)) return;
+    const rawItems = Array.isArray(res?.files) ? res.files : Array.isArray(res?.items) ? res.items : [];
+    const mapped = rawItems
+      .filter((f) => f && f.path && f.name)
+      .map((f) => ({
+        name: String(f.name),
+        path: String(f.path),
+        is_dir: Boolean(f.is_dir),
+      }))
+      .sort((a, b) => (a.is_dir === b.is_dir ? a.name.localeCompare(b.name) : a.is_dir ? -1 : 1));
+    _treeEntries.set(dirPath, mapped);
+  } catch (err) {
+    if (err?.status === 409 && (err?.error === 'drive_asleep' || err?.asleep)) {
+      _treeError = t('ed.tree_asleep', 'Drive is asleep — folder tree skipped to avoid waking disks.');
+    } else {
+      _treeError = (err && err.message) || t('ed.tree_failed', 'Could not load folder contents.');
+    }
+  } finally {
+    _treeLoading.delete(dirPath);
+    renderSidebar(activeTab());
+  }
+}
+
+function renderTreeNodes(dirPath, activePath, depth = 0) {
+  const entries = _treeEntries.get(dirPath);
+  if (!entries) {
+    if (_treeLoading.has(dirPath)) {
+      return html`<p class="ed-tree-note">${t('ed.loading', 'Loading…')}</p>`;
+    }
+    return html``;
+  }
+  if (!entries.length) {
+    return depth === 0 ? html`<p class="ed-tree-note">${t('ed.tree_empty', 'Folder is empty.')}</p>` : html``;
+  }
+  const rows = entries.map((item) => {
+    if (item.is_dir) {
+      const expanded = _treeExpanded.has(item.path);
+      const children = expanded && depth < 3 ? renderTreeNodes(item.path, activePath, depth + 1) : html``;
+      return html`<li class="ed-tree-item">
+        <button
+          type="button"
+          class="ed-tree-row ed-tree-dir${expanded ? ' is-open' : ''}"
+          data-ed-tree-dir="${item.path}"
+          aria-expanded="${expanded ? 'true' : 'false'}"
+          title="${item.path}"
+        >
+          <span class="ed-tree-caret" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
+          <span class="ed-tree-label">${item.name}</span>
+        </button>
+        ${expanded ? html`<ul class="ed-tree-children" role="group">${children}</ul>` : html``}
+      </li>`;
+    }
+    const isActive = Boolean(activePath && item.path === activePath);
+    const editable = isEditableName(item.name);
+    return html`<li class="ed-tree-item">
+      <button
+        type="button"
+        class="ed-tree-row ed-tree-file${isActive ? ' is-active' : ''}${editable ? '' : ' is-dim'}"
+        data-ed-tree-file="${item.path}"
+        aria-current="${isActive ? 'page' : 'false'}"
+        title="${item.path}"
+      >
+        <span class="ed-tree-dot" aria-hidden="true"></span>
+        <span class="ed-tree-label">${item.name}</span>
+      </button>
+    </li>`;
+  });
+  return html`<ul class="ed-tree-list" role="tree">${rows}</ul>`;
+}
+
+function renderSidebar(tab) {
+  const el = document.getElementById('ed-sidebar');
+  if (!el) return;
+  if (!_sidebarOpen) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  el.hidden = false;
+  const folder = activeFolderPath(tab);
+  if (folder && folder !== _treeRoot) {
+    _treeRoot = folder;
+    if (_sidebarMode === 'tree' && !_treeEntries.has(folder) && !_treeLoading.has(folder)) {
+      void loadTreeDir(folder);
+    }
+  }
+  const folderName = folder ? folder.split('/').filter(Boolean).pop() || '/' : t('ed.no_folder', 'No folder');
+  const head = html`<div class="ed-sidebar-head">
+    <div class="ed-sidebar-tabs" role="tablist" aria-label="${t('ed.folder_sidebar', 'Folder explorer')}">
+      <button
+        type="button"
+        role="tab"
+        class="ed-sb-tab${_sidebarMode === 'tree' ? ' is-active' : ''}"
+        aria-selected="${_sidebarMode === 'tree' ? 'true' : 'false'}"
+        data-ed-act="sidebar-tree"
+      >${t('ed.files_tree', 'Files')}</button>
+      <button
+        type="button"
+        role="tab"
+        class="ed-sb-tab${_sidebarMode === 'search' ? ' is-active' : ''}"
+        aria-selected="${_sidebarMode === 'search' ? 'true' : 'false'}"
+        data-ed-act="sidebar-search"
+        title="${t('ed.find_in_folder_tip', 'Find in folder (⌘⇧F)')}"
+      >${t('ed.find_in_folder', 'Find in folder')}</button>
+    </div>
+    <button
+      type="button"
+      class="ed-sb-close"
+      data-ed-act="toggle-sidebar"
+      aria-label="${t('diagnostics.close_btn', 'Close')}"
+      title="${t('diagnostics.close_btn', 'Close')}"
+    >×</button>
+  </div>`;
+
+  if (_sidebarMode === 'search') {
+    const summary = _folderSearchLoading
+      ? t('ed.searching_folder', 'Searching…')
+      : _folderSearchError
+        ? _folderSearchError
+        : _folderSearchQuery
+          ? t(
+              'ed.fsearch_summary',
+              '{count, plural, one {# match} other {# matches}} ({files, plural, one {# file} other {# files}})',
+              {
+                count: _folderSearchMatches.length,
+                files: _folderSearchScanned,
+              }
+            ) + (_folderSearchTruncated ? ` (${t('ed.fsearch_truncated', 'limit reached')})` : '')
+          : t('ed.fsearch_hint', 'Search text files inside this folder.');
+    const resultsHtml = _folderSearchMatches.length
+      ? html`<ul class="ed-fsearch-list" role="list">
+          ${_folderSearchMatches.map(
+            (m) => html`<li>
+              <button
+                type="button"
+                class="ed-fsearch-item"
+                data-ed-fsearch-path="${m.path}"
+                data-ed-fsearch-line="${m.line}"
+                data-ed-fsearch-col="${m.col}"
+                title="${m.rel_path}:${m.line}"
+              >
+                <span class="ed-fsearch-loc">${m.rel_path}:${m.line}</span>
+                <span class="ed-fsearch-line">${m.text}</span>
+              </button>
+            </li>`
+          )}
+        </ul>`
+      : html``;
+    el.innerHTML = html`${head}
+      <div class="ed-sb-body">
+        <div class="ed-sb-folder" title="${folder}">${folderName}</div>
+        <form class="ed-fsearch-form" id="ed-fsearch-form">
+          <input
+            type="text"
+            id="ed-folder-search-input"
+            class="ed-fsearch-input"
+            value="${_folderSearchQuery}"
+            placeholder="${t('ed.fsearch_ph', 'Search in folder…')}"
+            aria-label="${t('ed.find_in_folder', 'Find in folder')}"
+            autocomplete="off"
+          />
+          <div class="ed-fsearch-bar">
+            <button
+              type="button"
+              class="btn-pill-toggle is-small"
+              data-ed-act="fsearch-case"
+              aria-pressed="${_folderSearchCase ? 'true' : 'false'}"
+              title="${t('ed.match_case', 'Match case')}"
+            >${t('ed.match_case_short', 'Aa')}</button>
+            <button
+              type="submit"
+              class="btn-pill-toggle is-small is-primary"
+              title="${!folder ? t('ed.no_folder', 'No folder') : t('ed.find_in_folder', 'Find in folder')}"
+              ${!folder || _folderSearchLoading ? raw('disabled') : raw('')}
+            >${t('ed.find', 'Find')}</button>
+          </div>
+        </form>
+        <p class="ed-tree-note" role="status" aria-live="polite">${summary}</p>
+        ${resultsHtml}
+      </div>`;
+    return;
+  }
+
+  const bodyContent = !folder
+    ? html`<p class="ed-tree-note">${t('ed.tree_open_hint', 'Open a saved file to browse its sibling folder.')}</p>`
+    : _treeError
+      ? html`<p class="ed-tree-note" role="alert">${_treeError}</p>`
+      : renderTreeNodes(folder, tab?.path || '', 0);
+  el.innerHTML = html`${head}
+    <div class="ed-sb-body">
+      <div class="ed-sb-folder-row">
+        <span class="ed-sb-folder" title="${folder}">${folderName}</span>
+        ${folder ? html`<button type="button" class="ed-sb-refresh" data-ed-act="tree-refresh" aria-label="${t('ed.refresh', 'Refresh')}" title="${t('ed.refresh', 'Refresh')}">↻</button>` : html``}
+      </div>
+      ${bodyContent}
+    </div>`;
+}
+
+async function runFolderSearch() {
+  const folder = activeFolderPath(activeTab());
+  const q = _folderSearchQuery.trim();
+  if (!folder || !q) return;
+  const seq = ++_folderSearchSeq;
+  _folderSearchLoading = true;
+  _folderSearchError = '';
+  renderSidebar(activeTab());
+  try {
+    const qs = new URLSearchParams({
+      path: folder,
+      q,
+      case_sensitive: _folderSearchCase ? 'true' : 'false',
+      no_wake: 'true',
+    });
+    const res = await api.get(`/api/editor/search?${qs.toString()}`);
+    if (seq !== _folderSearchSeq) return;
+    _folderSearchMatches = Array.isArray(res?.matches) ? res.matches : [];
+    _folderSearchScanned = Number(res?.scanned_files || 0);
+    _folderSearchTruncated = Boolean(res?.truncated);
+  } catch (err) {
+    if (seq !== _folderSearchSeq) return;
+    _folderSearchMatches = [];
+    _folderSearchScanned = 0;
+    _folderSearchTruncated = false;
+    if (err?.status === 409 && (err?.error === 'drive_asleep' || err?.asleep)) {
+      _folderSearchError = t('ed.fsearch_asleep', 'Drive is asleep — folder search skipped.');
+    } else {
+      _folderSearchError = (err && err.message) || t('ed.fsearch_failed', 'Could not search this folder.');
+    }
+  } finally {
+    if (seq === _folderSearchSeq) {
+      _folderSearchLoading = false;
+      renderSidebar(activeTab());
+    }
+  }
+}
+
+function openFolderSearch(tab) {
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+  if (ta && ta.selectionStart !== ta.selectionEnd) {
+    const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+    if (sel && !sel.includes('\n') && sel.length <= 120) _folderSearchQuery = sel;
+  }
+  _sidebarOpen = true;
+  _sidebarMode = 'search';
+  _prefs = { ..._prefs, sidebarOpen: true };
+  persistPrefs();
+  renderHeaderActions(tab);
+  renderSidebar(tab);
+  const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('ed-folder-search-input'));
+  inp?.focus();
+  inp?.select?.();
+}
+
 function renderAll() {
   const tab = activeTab();
   renderTabs();
@@ -2957,6 +3282,39 @@ function wireEvents(win) {
       if (p) await loadFileIntoEditor(p);
       return;
     }
+    const treeDir = target.closest('[data-ed-tree-dir]');
+    if (treeDir) {
+      const dir = treeDir.getAttribute('data-ed-tree-dir') || '';
+      if (dir) {
+        if (_treeExpanded.has(dir)) {
+          _treeExpanded.delete(dir);
+          renderSidebar(activeTab());
+        } else {
+          _treeExpanded.add(dir);
+          renderSidebar(activeTab());
+          if (!_treeEntries.has(dir)) void loadTreeDir(dir);
+        }
+      }
+      return;
+    }
+    const treeFile = target.closest('[data-ed-tree-file]');
+    if (treeFile) {
+      const fpath = treeFile.getAttribute('data-ed-tree-file') || '';
+      if (fpath) await loadFileIntoEditor(fpath);
+      return;
+    }
+    const fsMatch = target.closest('[data-ed-fsearch-path]');
+    if (fsMatch) {
+      const fpath = fsMatch.getAttribute('data-ed-fsearch-path') || '';
+      const line = Number(fsMatch.getAttribute('data-ed-fsearch-line') || 1);
+      const col = Number(fsMatch.getAttribute('data-ed-fsearch-col') || 1);
+      if (fpath) {
+        await loadFileIntoEditor(fpath);
+        const cur = activeTab();
+        if (cur && cur.path === fpath) jumpToLineCol(cur, line, col);
+      }
+      return;
+    }
     const actEl = target.closest('[data-ed-act]');
     if (!actEl) return;
     const act = actEl.getAttribute('data-ed-act');
@@ -2986,6 +3344,33 @@ function wireEvents(win) {
       jumpToLineCol(tab, tab.validation.line ?? 1, tab.validation.col ?? 1);
     } else if (act === 'ask-kib-fix' && tab?.validation?.state === 'invalid') {
       askKibToFixValidation(tab);
+    } else if (act === 'toggle-sidebar') {
+      _sidebarOpen = !_sidebarOpen;
+      _prefs = { ..._prefs, sidebarOpen: _sidebarOpen };
+      persistPrefs();
+      renderHeaderActions(tab);
+      renderSidebar(tab);
+      if (_sidebarOpen && _sidebarMode === 'tree') {
+        const dir = activeFolderPath(tab);
+        if (dir && !_treeEntries.has(dir)) void loadTreeDir(dir);
+      }
+    } else if (act === 'sidebar-tree') {
+      _sidebarMode = 'tree';
+      renderSidebar(tab);
+      const dir = activeFolderPath(tab);
+      if (dir && !_treeEntries.has(dir)) void loadTreeDir(dir);
+    } else if (act === 'sidebar-search') {
+      openFolderSearch(tab);
+    } else if (act === 'tree-refresh') {
+      const dir = activeFolderPath(tab);
+      if (dir) {
+        _treeEntries.delete(dir);
+        void loadTreeDir(dir, { force: true });
+      }
+    } else if (act === 'fsearch-case') {
+      _folderSearchCase = !_folderSearchCase;
+      renderSidebar(tab);
+      if (_folderSearchQuery.trim()) void runFolderSearch();
     } else if (act === 'close-quick-open' && target === actEl) {
       _quickOpen = false;
       renderQuickOpen();
@@ -3161,6 +3546,16 @@ function wireEvents(win) {
   });
 
   win.addEventListener('submit', async (e) => {
+    const fsForm = /** @type {HTMLFormElement | null} */ (
+      /** @type {HTMLElement} */ (e.target)?.closest?.('#ed-fsearch-form')
+    );
+    if (fsForm) {
+      e.preventDefault();
+      const inp = /** @type {HTMLInputElement | null} */ (fsForm.querySelector('#ed-folder-search-input'));
+      if (inp) _folderSearchQuery = inp.value;
+      await runFolderSearch();
+      return;
+    }
     const form = /** @type {HTMLFormElement | null} */ (
       /** @type {HTMLElement} */ (e.target)?.closest?.('#ed-path-form')
     );
@@ -3204,6 +3599,8 @@ function wireEvents(win) {
       }
     } else if (el.id === 'ed-replace-input') {
       _replaceText = el.value;
+    } else if (el.id === 'ed-folder-search-input') {
+      _folderSearchQuery = el.value;
     }
   });
 
@@ -3374,7 +3771,10 @@ function wireEvents(win) {
     } else if (mod && e.key.toLowerCase() === 'g') {
       e.preventDefault();
       if (tab) openGotoPrompt(tab, win);
-    } else if (mod && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'h')) {
+    } else if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      openFolderSearch(tab);
+    } else if (mod && !e.shiftKey && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'h')) {
       if (!tab) return;
       e.preventDefault();
       const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));

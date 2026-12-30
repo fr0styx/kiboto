@@ -23,8 +23,10 @@ camera, never to the household's shared channels.
 
 from __future__ import annotations
 
+import datetime as _dt
 import re
 import time
+import urllib.parse
 from collections.abc import Iterator
 from typing import Any
 
@@ -35,26 +37,33 @@ from backend.services.camera_access import (  # noqa: F401 - the API reads them 
     CAMERA_NAME,
     allowed,
     is_admin,
+    is_snoozed,
     may_get_alert,
     may_see,
     may_see_camera,
     people_rows,
     picks,
     set_picks,
+    set_snooze,
+    snoozes_for,
 )
 
 IMAGES = ("blakeblackshear/frigate",)  # the catalog's image (ghcr.io/blakeblackshear/frigate)
 API_PORT = 5000  # Frigate's API inside its container, without a sign-in: never published
 LABELS = ("person", "car", "dog", "cat", "bicycle", "motorcycle", "bird")  # the window's filter
 EVENTS_MAX = 40
+TIMELINE_MAX = 200
 TIMEOUT_S = 8.0
 CLIP_TIMEOUT_S = 30.0
 MAX_PICTURE = 6_000_000
 MAX_CLIP = 50_000_000
 CLIP_CHUNK = 65536
 MAX_ANSWER = 8_000_000
+MAX_SDP = 131_072
 FOUND_FOR_S = 60.0  # how long "Frigate is installed" is kept for Start's list (/api/auth/me)
 BASE_TTL_S = 45.0  # cache Frigate's internal URL across thumbnail/event bursts
+LIVE_CAMERA_RE = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._\-]{1,80}$")
+_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _EVENT = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._\-]{1,120}$")
 _RANGE_RE = re.compile(r"^bytes=\d*-\d*$")
 _FOUND: dict[str, float] = {"at": -1e9, "yes": 0.0}
@@ -252,20 +261,37 @@ def event_row(ev: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def events(label: str = "", camera: str = "", cams: set[str] | None = None) -> list[dict[str, Any]]:
-    """What Frigate saw lately on the cameras `cams` (None: every camera), newest first: people and
-    cars, or one of them, without false alarms."""
+def _day_bounds(day: str) -> tuple[float, float]:
+    if not _DAY_RE.match(day):
+        raise ValueError("Use a date like YYYY-MM-DD.")
+    try:
+        parsed = _dt.date.fromisoformat(day)
+    except ValueError as e:
+        raise ValueError("Use a valid calendar date.") from e
+    start_dt = _dt.datetime(parsed.year, parsed.month, parsed.day, tzinfo=_dt.UTC)
+    start_ts = start_dt.timestamp()
+    return start_ts, start_ts + 86400.0
+
+
+def events(label: str = "", camera: str = "", cams: set[str] | None = None, day: str = "") -> list[dict[str, Any]]:
+    """What Frigate saw lately (or on a specific UTC day) on `cams` (None: every camera), newest first."""
     if label and label not in LABELS:
         raise ValueError(f"Pick one of: {', '.join(LABELS)}.")
     if camera and not CAMERA_NAME.match(camera):
         raise ValueError("That is not a camera's name.")
     if camera and cams is not None and camera not in cams:
         raise NotFound("Frigate has no such camera or event.")
+    day_clean = str(day or "").strip()
+    bounds = _day_bounds(day_clean) if day_clean else None
     if cams is not None and not cams:
         return []
-    params = {"limit": str(EVENTS_MAX), "labels": label or ",".join(LABELS), "include_thumbnails": "0"}
+    limit = TIMELINE_MAX if bounds else EVENTS_MAX
+    params = {"limit": str(limit), "labels": label or ",".join(LABELS), "include_thumbnails": "0"}
     if camera or cams is not None:
         params["cameras"] = camera or ",".join(sorted(cams or ()))
+    if bounds:
+        params["after"] = str(int(bounds[0]))
+        params["before"] = str(int(bounds[1]))
     listed = _json("/api/events", params)
     rows = [
         event_row(ev)
@@ -273,7 +299,9 @@ def events(label: str = "", camera: str = "", cams: set[str] | None = None) -> l
         if isinstance(ev, dict) and not ev.get("false_positive")
     ]
     out = [r for r in rows if r and (cams is None or r["camera"] in cams)]
-    return sorted(out, key=lambda r: r["start"], reverse=True)[:EVENTS_MAX]
+    if bounds:
+        out = [r for r in out if bounds[0] <= r["start"] < bounds[1]]
+    return sorted(out, key=lambda r: r["start"], reverse=True)[:limit]
 
 
 def _picture(path: str, params: dict[str, Any] | None = None) -> tuple[bytes, str]:
@@ -395,3 +423,47 @@ def open_clip(
             client.close()
 
     return _chunks(), "video/mp4", status_code, relay_headers
+
+
+def validate_live_camera(camera: str) -> str:
+    cam = str(camera or "")
+    if not LIVE_CAMERA_RE.match(cam):
+        raise NotFound("That is not a camera's name.")
+    return cam
+
+
+def webrtc_offer(camera: str, sdp: str) -> str:
+    """Proxy a WebRTC SDP offer to Frigate's internal go2rtc endpoint and return the SDP answer."""
+    cam = validate_live_camera(camera)
+    offer = str(sdp or "").strip()
+    if not offer or len(offer.encode("utf-8")) > MAX_SDP or "v=" not in offer:
+        raise ValueError("Invalid WebRTC offer.")
+    try:
+        with httpx.Client(timeout=TIMEOUT_S, transport=TRANSPORT, follow_redirects=False) as client:
+            r = client.post(
+                _base() + "/api/go2rtc/api/webrtc",
+                params={"src": cam},
+                content=offer.encode("utf-8"),
+                headers={"Content-Type": "application/sdp"},
+            )
+    except httpx.HTTPError as e:
+        clear_base_cache()
+        raise CamerasError("Live stream proxy could not reach Frigate.") from e
+    if r.status_code == 404:
+        raise NotFound("Frigate has no live stream for this camera.")
+    if r.status_code != 200 or len(r.content) > MAX_SDP:
+        raise CamerasError("Live stream negotiation failed.")
+    answer = r.text.strip()
+    if not answer or "v=" not in answer:
+        raise CamerasError("Live stream returned an invalid answer.")
+    return answer
+
+
+def live_ws_url(camera: str) -> str:
+    """Internal go2rtc MSE WebSocket URL for `camera` (never returned to clients)."""
+    cam = validate_live_camera(camera)
+    base = _base()
+    parsed = urllib.parse.urlsplit(base)
+    ws_scheme = "wss" if parsed.scheme == "https" else "ws"
+    query = urllib.parse.urlencode({"src": cam})
+    return urllib.parse.urlunsplit((ws_scheme, parsed.netloc, "/live/mse/api/ws", query, ""))

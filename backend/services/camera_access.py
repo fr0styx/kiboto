@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 from typing import Any
 
 from backend import config
@@ -91,7 +92,9 @@ def may_get_alert(username: str, camera: str) -> bool:
     except ValueError:
         scopes = []
     status = str(user.get("status") or "")
-    return bool(user) and may_see_camera(username, str(user.get("role_id") or ""), scopes, camera, status)
+    if not (bool(user) and may_see_camera(username, str(user.get("role_id") or ""), scopes, camera, status)):
+        return False
+    return not is_snoozed(username, camera)
 
 
 @json_locked(lambda *a, **k: _file())
@@ -108,8 +111,12 @@ def set_picks(chosen: dict[str, list[str]], actor: str = "") -> dict[str, list[s
                 raise ValueError(f"{name} can't be picked: only active accounts of the household, never a helper.")
         if who:
             clean[str(cam)] = who
+    existing = read_json(_file(), {})
     before = picks()
-    atomic_write_json(_file(), {"picks": clean})
+    payload: dict[str, Any] = {"picks": clean}
+    if isinstance(existing, dict) and isinstance(existing.get("snooze"), dict):
+        payload["snooze"] = existing["snooze"]
+    atomic_write_json(_file(), payload)
     if clean != before:
         _audit(actor, {"before": before, "after": clean})
     return clean
@@ -145,3 +152,70 @@ def _audit(actor: str, details: dict[str, Any]) -> None:
         log_security_event("cameras.picks", "success", actor_username=actor or None, details=details)
     except (OSError, ValueError, TypeError, sqlite3.Error):  # the log never stops the change itself
         logger.debug("[Cameras] could not write the security log", exc_info=True)
+
+
+MAX_SNOOZE_S = 7 * 86400
+
+
+def _raw_snoozes(data: Any, now: float) -> dict[str, dict[str, float]]:
+    raw = data.get("snooze") if isinstance(data, dict) else None
+    out: dict[str, dict[str, float]] = {}
+    if not isinstance(raw, dict):
+        return out
+    for user, mapping in raw.items():
+        uname = str(user).lower().strip()
+        if not uname or not isinstance(mapping, dict):
+            continue
+        active: dict[str, float] = {}
+        for cam, until in mapping.items():
+            if not CAMERA_NAME.match(str(cam)):
+                continue
+            if isinstance(until, (int, float)) and not isinstance(until, bool) and float(until) > now:
+                active[str(cam)] = float(until)
+        if active:
+            out[uname] = active
+    return out
+
+
+def snoozes_for(username: str, now: float | None = None) -> dict[str, float]:
+    """Active alert snoozes {camera: expires_unix_ts} for this user."""
+    uname = (username or "").lower().strip()
+    if not uname:
+        return {}
+    ts = time.time() if now is None else float(now)
+    return dict(_raw_snoozes(read_json(_file(), {}), ts).get(uname, {}))
+
+
+def is_snoozed(username: str, camera: str, now: float | None = None) -> bool:
+    """True when this user has an active alert snooze for `camera`."""
+    if not CAMERA_NAME.match(str(camera or "")):
+        return False
+    return str(camera) in snoozes_for(username, now=now)
+
+
+@json_locked(lambda *a, **k: _file())
+def set_snooze(username: str, camera: str, duration_s: int, now: float | None = None) -> dict[str, float]:
+    """Sets or clears (duration_s <= 0) a per-camera alert snooze for `username`."""
+    uname = (username or "").lower().strip()
+    if not uname:
+        raise ValueError("A user account is required.")
+    if not CAMERA_NAME.match(str(camera or "")):
+        raise ValueError("That is not a camera's name.")
+    ts = time.time() if now is None else float(now)
+    existing = read_json(_file(), {})
+    all_snoozes = _raw_snoozes(existing, ts)
+    user_map = dict(all_snoozes.get(uname, {}))
+    clamped = max(0, min(int(duration_s), MAX_SNOOZE_S))
+    if clamped <= 0:
+        user_map.pop(str(camera), None)
+    else:
+        user_map[str(camera)] = round(ts + clamped, 3)
+    if user_map:
+        all_snoozes[uname] = user_map
+    else:
+        all_snoozes.pop(uname, None)
+    payload: dict[str, Any] = {"picks": picks()}
+    if all_snoozes:
+        payload["snooze"] = all_snoozes
+    atomic_write_json(_file(), payload)
+    return dict(user_map)
