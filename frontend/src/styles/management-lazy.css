@@ -3300,3 +3300,7 @@ dialog.drive-guide .kb-datatable td {
 .ai-reindex-strip-pct { font-weight: 800; font-size: var(--kb-fs-xs); }
 .ai-reindex-strip-track { height: 5px; overflow: hidden; border-radius: 999px; background: var(--kb-line-10); }
 .ai-reindex-strip-bar { height: 100%; width: 0%; background: var(--brand); transition: width 0.3s ease; }
+
+.btn-pill-toggle.is-primary .ic {
+  color: currentColor;
+}
