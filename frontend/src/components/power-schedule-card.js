@@ -32,7 +32,7 @@ export function scheduleStatus(st) {
 function html(st) {
   const days = DAY_KEYS.map(
     ([k, en], i) =>
-      `<label class="ps-day"><input type="checkbox" data-ps-day="${i}"${st.days.includes(i) ? ' checked' : ''}> ${escapeHtml(t(k, en))}</label>`
+      `<label class="ps-day"><input type="checkbox" class="ps-day-input" data-ps-day="${i}"${st.days.includes(i) ? ' checked' : ''}><span>${escapeHtml(t(k, en))}</span></label>`
   ).join('');
   return `
     <div class="fw-head">
@@ -40,7 +40,7 @@ function html(st) {
         <h3 class="account-h" id="ps-title">${escapeHtml(t('ps.title', 'Switch off at night'))}</h3>
         <p class="fw-status" id="ps-status" aria-live="polite">${escapeHtml(scheduleStatus(st))}</p>
       </div>
-      <button type="button" class="btn-pill-toggle" id="ps-toggle" aria-pressed="${st.enabled ? 'true' : 'false'}" aria-labelledby="ps-title ps-toggle"${st.wake_possible ? '' : ' disabled'}>${escapeHtml(st.enabled ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off'))}</button>
+      <input type="checkbox" class="sth-switch" role="switch" id="ps-toggle" aria-labelledby="ps-title"${st.enabled ? ' checked' : ''}${st.wake_possible ? '' : ' disabled'}>
     </div>
     <p class="fw-why">${escapeHtml(
       st.wake_possible
@@ -54,7 +54,10 @@ function html(st) {
       <label class="ddns-field"><span>${escapeHtml(t('ps.off_at', 'Switch off at'))}</span><input type="time" id="ps-off" value="${escapeHtml(st.off_at)}"></label>
       <label class="ddns-field"><span>${escapeHtml(t('ps.wake_at', 'Wake up at'))}</span><input type="time" id="ps-wake" value="${escapeHtml(st.wake_at)}"></label>
     </div>
-    <fieldset class="fw-set"><legend>${escapeHtml(t('ps.nights', 'Nights'))}</legend><div class="ps-days">${days}</div></fieldset>
+    <div class="ps-nights-group" role="group" aria-labelledby="ps-nights-label">
+      <div class="ps-nights-label" id="ps-nights-label">${escapeHtml(t('ps.nights', 'Nights'))}</div>
+      <div class="ps-days">${days}</div>
+    </div>
     <div class="ddns-actions"><button type="button" class="btn-pill-toggle is-primary" id="ps-save">${escapeHtml(t('ddns.save', 'Save'))}</button></div>
     <div class="fw-error" id="ps-error" role="alert" hidden></div>`;
 }
@@ -68,6 +71,7 @@ export async function renderPowerScheduleCard(mount = document.getElementById('p
     cardTrouble(mount, err, () => renderPowerScheduleCard(mount));
     return null;
   }
+  mount.classList.add('sth-card');
   mount.innerHTML = html(st);
   mount.hidden = false;
   if (lookOnly(mount, 'system:power')) return st; // its read is system:view, its save system:power
@@ -86,11 +90,15 @@ export async function renderPowerScheduleCard(mount = document.getElementById('p
       });
       await renderPowerScheduleCard(mount);
     } catch (e) {
+      const sw = /** @type {HTMLInputElement | null} */ (mount.querySelector('#ps-toggle'));
+      if (sw) sw.checked = Boolean(st.enabled);
       err.textContent = e instanceof Error ? e.message : String(e);
       err.hidden = false;
     }
   };
-  mount.querySelector('#ps-toggle')?.addEventListener('click', () => send(!st.enabled));
+  mount
+    .querySelector('#ps-toggle')
+    ?.addEventListener('change', (e) => send(/** @type {HTMLInputElement} */ (e.currentTarget).checked));
   mount.querySelector('#ps-save')?.addEventListener('click', () => send(st.enabled));
   return st;
 }

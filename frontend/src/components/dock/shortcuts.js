@@ -64,7 +64,12 @@ export function initWindowKeyboardShortcuts() {
       const diagOverlay = document.getElementById('diagnostics-preview-modal-overlay');
       if (diagOverlay && diagOverlay.classList.contains('open')) {
         diagOverlay.classList.remove('open');
-        diagOverlay.style.display = 'none';
+        if (typeof HTMLDialogElement !== 'undefined' && diagOverlay instanceof HTMLDialogElement) {
+          if (typeof diagOverlay.close === 'function' && diagOverlay.open) diagOverlay.close();
+          else diagOverlay.removeAttribute('open');
+        } else {
+          diagOverlay.style.display = 'none';
+        }
         return;
       }
       const detailOverlay = document.getElementById('event-detail-modal-overlay');

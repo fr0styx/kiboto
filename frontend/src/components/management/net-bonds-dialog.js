@@ -5,6 +5,7 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { openCanvasDialog, closeCanvasDialog } from '../kb-dialog.js';
 
 /** Formats a summary line for a Linux bond slave list. */
 export function formatBondSlaves(slaves) {
@@ -19,12 +20,11 @@ export function formatBondSlaves(slaves) {
 
 function showDialog(dlg) {
   document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
+  openCanvasDialog(dlg, { onClose: () => dlg.remove() });
 }
 
 function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  closeCanvasDialog(dlg);
   dlg.remove();
 }
 
@@ -36,7 +36,8 @@ export async function openNetBondsDialog() {
   document.getElementById('net-bonds-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'net-bonds-dialog';
-  dlg.className = 'drive-guide';
+  dlg.className = 'kb-sheet kb-sheet--side';
+  dlg.dataset.sheet = 'side';
   dlg.setAttribute('closedby', 'any');
   dlg.setAttribute('aria-labelledby', 'nbnd-title');
 
@@ -129,25 +130,21 @@ export async function openNetBondsDialog() {
             <button type="button" class="btn-pill-toggle is-primary" data-nbnd-close>${t('dg.close', 'Close')}</button>
           </div>`;
 
-    dlg.innerHTML = html`<h2 id="nbnd-title" class="drive-guide-title">
-        ${t('nbnd.title', 'NIC bonds, bridges & VLANs')}
-      </h2>
-      <p class="dr-intro">
-        ${t('nbnd.intro', 'Verify LACP or Active-Backup bond slave health, link failure counts, STP bridge ports, and active 802.1Q VLAN tags.')}
-      </p>
-      ${bodyHtml}`;
+    dlg.innerHTML = html`<header class="kb-dialog-head kb-sheet-head">
+        <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg></span>
+        <div class="kb-dialog-titles">
+          <h2 id="nbnd-title" class="kb-dialog-title">${t('nbnd.title', 'NIC bonds, bridges & VLANs')}</h2>
+          <p class="kb-dialog-sub">${t('nbnd.intro', 'Verify LACP or Active-Backup bond slave health, link failure counts, STP bridge ports, and active 802.1Q VLAN tags.')}</p>
+        </div>
+        <button type="button" class="kb-dialog-close" data-dialog-close aria-label="${t('common.close', 'Close')}">×</button>
+      </header>
+      <div class="kb-dialog-body kb-sheet-body">${bodyHtml}</div>`;
 
     dlg.querySelector('[data-nbnd-close]')?.addEventListener('click', close);
     dlg.querySelector('#nbnd-refresh')?.addEventListener('click', () => load());
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
+  // Backdrop click, [data-dialog-close], and Escape cancel are handled by openCanvasDialog().
 
   showDialog(dlg);
   await load();

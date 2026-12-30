@@ -24337,4 +24337,8 @@ export default {
   "offsite.restore_versions": "恢复 / 版本",
   "common.more_actions": "更多操作",
   "storage.nfs_experts": "专家选项 — NFS 内核与 root squash 设置",
+
+  "sys.setup_guides_title": "设置与指南",
+  "sys.setup_guides_desc": "重新运行初始设置，或打开入门指南。",
+  "diagnostics.download_file_btn": "下载文件",
 };

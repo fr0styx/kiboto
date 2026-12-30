@@ -1,9 +1,9 @@
 {
   "important": 2966,
   "buttonClasses": 56,
-  "inlineStyles": 592,
+  "inlineStyles": 541,
   "emojiIcons": 2,
-  "colours": 1798,
+  "colours": 1782,
   "primitiveUses": 78,
   "importantPerFile": {
     "frontend/index.html": 29,
@@ -74,8 +74,7 @@
     "frontend/src/components/management/ai.js": 25,
     "frontend/src/components/management/docker.js": 3,
     "frontend/src/components/management/network.js": 12,
-    "frontend/src/components/management/security.js": 6,
-    "frontend/src/components/management/system.js": 18,
+    "frontend/src/components/management/system.js": 9,
     "frontend/src/components/management/ups.js": 11,
     "frontend/src/components/metrics-chart.js": 23,
     "frontend/src/components/metrics-view.js": 4,
@@ -147,6 +146,6 @@
     "frontend/src/toast.js": 27,
     "frontend/src/utils.js": 1,
     "frontend/src/windows/drawer.html": 103,
-    "frontend/src/windows/management-window.html": 17
+    "frontend/src/windows/management-window.html": 16
   }
 }

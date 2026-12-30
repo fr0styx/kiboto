@@ -24337,4 +24337,8 @@ export default {
   "offsite.restore_versions": "Wiederherstellen / Versionen",
   "common.more_actions": "Weitere Aktionen",
   "storage.nfs_experts": "Für Experten — NFS-Kernel- & Root-Squash-Einstellungen",
+
+  "sys.setup_guides_title": "Einrichtung & Hilfen",
+  "sys.setup_guides_desc": "Führen Sie die Ersteinrichtung erneut aus oder öffnen Sie die Einführung.",
+  "diagnostics.download_file_btn": "Datei herunterladen",
 };

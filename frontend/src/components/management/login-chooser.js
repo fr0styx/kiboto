@@ -28,7 +28,11 @@ export async function renderLoginChooser() {
     return false;
   }
   box.hidden = false;
-  const input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !!view?.on });
+  const input = Object.assign(document.createElement('input'), {
+    type: 'checkbox',
+    className: 'sth-switch',
+    checked: !!view?.on,
+  });
   input.setAttribute('role', 'switch');
   input.dataset.loginChooser = '1';
   const strong = Object.assign(document.createElement('strong'), {

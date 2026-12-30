@@ -30,7 +30,7 @@ function row(port, canChange) {
   return `
     <div class="wolc-row" data-port="${escapeHtml(port.name)}">
       <label class="wolc-switch" for="${escapeHtml(id)}">
-        <input type="checkbox" role="switch" id="${escapeHtml(id)}" data-port="${escapeHtml(port.name)}"${port.wol_enabled ? ' checked' : ''}${disabled}>
+        <input type="checkbox" class="sth-switch" role="switch" id="${escapeHtml(id)}" data-port="${escapeHtml(port.name)}"${port.wol_enabled ? ' checked' : ''}${disabled}>
         <span class="wolc-name">${escapeHtml(label)}</span>
       </label>
       <span class="wolc-state">${escapeHtml(portState(port))}</span>

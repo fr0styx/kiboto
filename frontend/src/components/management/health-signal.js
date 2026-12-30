@@ -31,13 +31,13 @@ export function renderHealthSignal(card, status) {
   const on = !!status.enabled;
   const details = on && !!status.details;
   const body = html`<p class="kb-muted">${t('health.basic_desc', 'Once a week, send the app version and how it was built, the edition, platform, processor type, how long this install has run and a range for the number of drives. No names, addresses, files or serial numbers. It is on unless you switch it off; turning it off forgets the random id.')}</p>
-    <label class="kb-toggle"><input type="checkbox" id="health-signal-switch" role="switch" ${on ? 'checked' : ''} ${available ? '' : 'disabled'}>
+    <label class="kb-toggle hs-switch-row"><input type="checkbox" class="sth-switch" id="health-signal-switch" role="switch" ${on ? 'checked' : ''} ${available ? '' : 'disabled'}>
     <span>${t('health.switch', 'Send an anonymous weekly report')}</span></label>
     ${available ? '' : html`<p class="kb-muted">${unavailableText(status)}</p>`}
     <details class="hs-details"><summary>${t('health.preview', 'See exactly what is sent')}</summary>
     <pre class="hs-preview" id="health-signal-preview">${JSON.stringify(status.preview, null, 2)}</pre></details>
     <p class="kb-muted">${t('health.details_desc', 'Usage details: which features are in use, the version before the last update, the language, ranges for memory, processor cores, storage, apps and people, the graphics card maker, the file-sharing protocols on, the AI server kind and which catalog apps are installed. Off unless you turn it on.')}</p>
-    <label class="kb-toggle"><input type="checkbox" id="health-signal-details" role="switch" ${details ? 'checked' : ''} ${available && on ? '' : 'disabled'}>
+    <label class="kb-toggle hs-switch-row"><input type="checkbox" class="sth-switch" id="health-signal-details" role="switch" ${details ? 'checked' : ''} ${available && on ? '' : 'disabled'}>
     <span>${t('health.details_switch', 'Also send usage details')}</span></label>
     <details class="hs-details"><summary>${t('health.preview_details', 'See exactly what the usage details add')}</summary>
     <pre class="hs-preview" id="health-signal-preview-details">${JSON.stringify(status.preview_details || {}, null, 2)}</pre></details>

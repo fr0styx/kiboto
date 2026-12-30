@@ -24337,4 +24337,8 @@ export default {
   "offsite.restore_versions": "Restore / Versions",
   "common.more_actions": "More actions",
   "storage.nfs_experts": "For experts — NFS kernel & root squash settings",
+
+  "sys.setup_guides_title": "Setup & guides",
+  "sys.setup_guides_desc": "Walk through the first setup again or open the getting started guide.",
+  "diagnostics.download_file_btn": "Download file",
 };

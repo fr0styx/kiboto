@@ -11,6 +11,7 @@ import { attachSheetSwipe } from '../mobile-sheet.js';
 let _seq = 0;
 const _openers = new WeakMap();
 const _cleanups = new WeakMap();
+const _onCloses = new WeakMap();
 
 /** @param {HTMLElement | null} opener */
 function restoreOpenerFocus(opener) {
@@ -31,20 +32,22 @@ export function closeCanvasDialog(dlg, returnValue) {
   if (!dlg) return;
   const opener = _openers.get(dlg) || null;
   _openers.delete(dlg);
+  const notify = _onCloses.get(dlg) || null;
+  _onCloses.delete(dlg);
   const cleanup = _cleanups.get(dlg);
   if (cleanup) {
     _cleanups.delete(dlg);
-    cleanup(false);
+    cleanup(true);
   }
   const wasOpen = Boolean(dlg.open || dlg.hasAttribute('open'));
+  if (returnValue !== undefined) dlg.returnValue = returnValue;
   if (typeof dlg.close === 'function' && dlg.open) {
     if (returnValue !== undefined) dlg.close(returnValue);
     else dlg.close();
   } else if (wasOpen) {
     dlg.removeAttribute('open');
-    if (returnValue !== undefined) dlg.returnValue = returnValue;
-    dlg.dispatchEvent(new Event('close'));
   }
+  if (wasOpen || notify) notify?.(dlg.returnValue || '');
   if (opener) queueMicrotask(() => restoreOpenerFocus(opener));
 }
 
@@ -62,11 +65,21 @@ export function openCanvasDialog(dlg, opts = {}) {
     prevCleanup(true);
   }
   const { closeOnBackdrop = true, onClose } = opts;
+  const prevOnClose = _onCloses.get(dlg);
+  if (prevOnClose) _onCloses.delete(dlg);
   const opener =
     document.activeElement instanceof HTMLElement && document.activeElement !== document.body
       ? document.activeElement
       : null;
   if (opener) _openers.set(dlg, opener);
+
+  let closed = false;
+  const notifyClose = (val) => {
+    if (closed) return;
+    closed = true;
+    onClose?.(val);
+  };
+  _onCloses.set(dlg, notifyClose);
 
   const close = (returnValue) => closeCanvasDialog(dlg, returnValue);
 
@@ -98,13 +111,14 @@ export function openCanvasDialog(dlg, opts = {}) {
   const onNativeClose = () => {
     const prevOpener = _openers.get(dlg) || null;
     _openers.delete(dlg);
+    _onCloses.delete(dlg);
     const cleanup = _cleanups.get(dlg);
     if (cleanup) {
       _cleanups.delete(dlg);
       cleanup();
     }
     if (prevOpener) queueMicrotask(() => restoreOpenerFocus(prevOpener));
-    onClose?.(dlg.returnValue || '');
+    notifyClose(dlg.returnValue || '');
   };
 
   dlg.addEventListener('click', onClick);

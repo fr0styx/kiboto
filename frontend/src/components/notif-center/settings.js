@@ -418,7 +418,7 @@ async function saveWays(form, box) {
 
 /** Household: the household's alerts, taken out of Settings' markup into the window (once). */
 export async function drawHousehold(box) {
-  await ensureManagementDom();
+  await Promise.all([ensureManagementDom(), import('../../styles/management-lazy.css')]);
   const pane = document.getElementById(HOUSE_PANE);
   if (!pane) return false;
   if (pane.parentElement !== box) box.appendChild(pane);
@@ -450,10 +450,7 @@ function wireHousehold(pane) {
   const close = document.getElementById('btn-close-channel-modal');
   if (close && !close.dataset.ncsWired) {
     close.dataset.ncsWired = '1';
-    close.addEventListener('click', () => {
-      const m = document.getElementById('modal-notification-channel');
-      if (m) m.style.display = 'none';
-    });
+    close.addEventListener('click', () => mod().then((m) => m.closeChannelConfigModal()));
   }
 }
 

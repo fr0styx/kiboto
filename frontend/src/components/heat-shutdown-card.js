@@ -37,7 +37,7 @@ function html(st) {
         <h3 class="account-h" id="heat-title">${escapeHtml(t('heat.title', 'Switch off when too hot'))}</h3>
         <p class="fw-status" id="heat-status" aria-live="polite">${escapeHtml(heatStatus(st))}</p>
       </div>
-      <button type="button" class="btn-pill-toggle" id="heat-toggle" aria-pressed="${st.enabled ? 'true' : 'false'}" aria-labelledby="heat-title heat-toggle">${escapeHtml(st.enabled ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off'))}</button>
+      <input type="checkbox" class="sth-switch" role="switch" id="heat-toggle" aria-labelledby="heat-title"${st.enabled ? ' checked' : ''}>
     </div>
     <p class="fw-why">${escapeHtml(
       st.can_power_off
@@ -62,16 +62,19 @@ export async function renderHeatShutdownCard(mount = document.getElementById('he
     cardTrouble(mount, err, () => renderHeatShutdownCard(mount));
     return null;
   }
+  mount.classList.add('sth-card');
   mount.innerHTML = html(st);
   mount.hidden = false;
   if (lookOnly(mount, 'system:power')) return st;
   const err = /** @type {HTMLElement} */ (mount.querySelector('#heat-error'));
-  mount.querySelector('#heat-toggle')?.addEventListener('click', async () => {
+  mount.querySelector('#heat-toggle')?.addEventListener('change', async (ev) => {
+    const sw = /** @type {HTMLInputElement} */ (ev.currentTarget);
     err.hidden = true;
     try {
-      await api.put('/api/system/heat-shutdown', { enabled: !st.enabled });
+      await api.put('/api/system/heat-shutdown', { enabled: sw.checked });
       await renderHeatShutdownCard(mount);
     } catch (e) {
+      sw.checked = Boolean(st.enabled);
       err.textContent = e instanceof Error ? e.message : String(e);
       err.hidden = false;
     }

@@ -5,6 +5,7 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { openCanvasDialog, closeCanvasDialog } from '../kb-dialog.js';
 
 /** Filters CPU softnet rows to show all or only CPUs with drops/time-squeeze events. */
 export function filterSoftnetCpus(rows, onlyIssues) {
@@ -15,12 +16,11 @@ export function filterSoftnetCpus(rows, onlyIssues) {
 
 function showDialog(dlg) {
   document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
+  openCanvasDialog(dlg, { onClose: () => dlg.remove() });
 }
 
 function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  closeCanvasDialog(dlg);
   dlg.remove();
 }
 
@@ -47,7 +47,8 @@ export async function openNetSoftnetDialog() {
   document.getElementById('net-softnet-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'net-softnet-dialog';
-  dlg.className = 'drive-guide';
+  dlg.className = 'kb-sheet kb-sheet--side';
+  dlg.dataset.sheet = 'side';
   dlg.setAttribute('closedby', 'any');
   dlg.setAttribute('aria-labelledby', 'nsfn-title');
 
@@ -120,13 +121,15 @@ export async function openNetSoftnetDialog() {
             <button type="button" class="btn-pill-toggle is-primary" data-nsfn-close>${t('dg.close', 'Close')}</button>
           </div>`;
 
-    dlg.innerHTML = html`<h2 id="nsfn-title" class="drive-guide-title">
-        ${t('nsfn.title', 'Conntrack & SoftIRQ queues')}
-      </h2>
-      <p class="dr-intro">
-        ${t('nsfn.intro', 'Inspect Netfilter connection tracking utilization and per-CPU SoftIRQ RX packet drops under Docker, WireGuard, or multi-gigabit loads.')}
-      </p>
-      ${bodyHtml}`;
+    dlg.innerHTML = html`<header class="kb-dialog-head kb-sheet-head">
+        <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg></span>
+        <div class="kb-dialog-titles">
+          <h2 id="nsfn-title" class="kb-dialog-title">${t('nsfn.title', 'Conntrack & SoftIRQ queues')}</h2>
+          <p class="kb-dialog-sub">${t('nsfn.intro', 'Inspect Netfilter connection tracking utilization and per-CPU SoftIRQ RX packet drops under Docker, WireGuard, or multi-gigabit loads.')}</p>
+        </div>
+        <button type="button" class="kb-dialog-close" data-dialog-close aria-label="${t('common.close', 'Close')}">×</button>
+      </header>
+      <div class="kb-dialog-body kb-sheet-body">${bodyHtml}</div>`;
 
     dlg.querySelector('[data-nsfn-close]')?.addEventListener('click', close);
     dlg.querySelector('#nsfn-refresh')?.addEventListener('click', () => load());
@@ -138,13 +141,7 @@ export async function openNetSoftnetDialog() {
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
+  // Backdrop click, [data-dialog-close], and Escape cancel are handled by openCanvasDialog().
 
   showDialog(dlg);
   await load();

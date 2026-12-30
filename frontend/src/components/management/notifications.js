@@ -7,6 +7,7 @@ import { api } from '../../api.js';
 import { showToast } from '../../toast.js';
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
+import { openCanvasDialog, closeCanvasDialog } from '../kb-dialog.js';
 
 // ============================================================================
 // Notifications & Alert Channels Subsystem
@@ -369,8 +370,8 @@ export function openChannelConfigModal(channel) {
           <input type="email" id="cfg-email-to" class="tz-select-input ntf-strong-box" placeholder="admin@domain.com" value="${escapeHtml(cfg.email_to || '')}">
         </div>
       </div>
-      <label class="ntf-row-xs-strong">
-        <input type="checkbox" id="cfg-smtp-tls" ${cfg.smtp_tls !== false ? 'checked' : ''}> ${t('ntf.tls', 'Use TLS / STARTTLS encryption')}
+      <label class="ntf-row-xs-strong ntf-tls-row">
+        <input type="checkbox" class="sth-switch" role="switch" id="cfg-smtp-tls" ${cfg.smtp_tls !== false ? 'checked' : ''}> <span>${t('ntf.tls', 'Use TLS / STARTTLS encryption')}</span>
       </label>
     `;
   } else if (channel === 'ntfy') {
@@ -412,7 +413,21 @@ export function openChannelConfigModal(channel) {
 
   if (bodyEl) bodyEl.innerHTML = formHtml;
   modal.dataset.currentChannel = channel;
-  modal.style.display = 'flex';
+  if (typeof HTMLDialogElement !== 'undefined' && modal instanceof HTMLDialogElement) {
+    openCanvasDialog(modal);
+  } else {
+    modal.style.display = 'flex';
+  }
+}
+
+export function closeChannelConfigModal() {
+  const modal = document.getElementById('modal-notification-channel');
+  if (!modal) return;
+  if (typeof HTMLDialogElement !== 'undefined' && modal instanceof HTMLDialogElement) {
+    closeCanvasDialog(modal);
+  } else {
+    modal.style.display = 'none';
+  }
 }
 
 export function saveCurrentChannelModal() {
@@ -462,5 +477,5 @@ export function saveCurrentChannelModal() {
   }
 
   saveNotificationsConfig({ base: cfg });
-  modal.style.display = 'none';
+  closeChannelConfigModal();
 }

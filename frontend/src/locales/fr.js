@@ -24337,4 +24337,8 @@ export default {
   "offsite.restore_versions": "Restaurer / Versions",
   "common.more_actions": "Plus d’actions",
   "storage.nfs_experts": "Pour les experts — paramètres noyau NFS et root squash",
+
+  "sys.setup_guides_title": "Configuration et guides",
+  "sys.setup_guides_desc": "Relancez la première configuration ou ouvrez le guide de démarrage.",
+  "diagnostics.download_file_btn": "Télécharger le fichier",
 };

@@ -1,7 +1,7 @@
 /**
  * The Network page's dialogs work with a keyboard (network report F3): opening one moves focus
  * into it, Tab stays inside, Escape closes it, and closing gives focus back to what opened it.
- * None of the eight did any of that.
+ * Supports both native Canvas <dialog class="kb-dialog"> and legacy overlay backdrops.
  */
 import { trapFocus } from '../../utils.js';
 
@@ -11,8 +11,23 @@ const FIRST =
 
 /** Shows the dialog in `overlay`; `close` is what Escape runs (the dialog's own close). */
 export function showNetDialog(overlay, close) {
+  const isDialog = typeof HTMLDialogElement !== 'undefined' && overlay instanceof HTMLDialogElement;
   overlay.classList.add('open');
-  overlay.style.display = 'flex';
+  if (isDialog) {
+    if (!overlay.open) {
+      if (typeof overlay.showModal === 'function') {
+        try {
+          overlay.showModal();
+        } catch {
+          overlay.setAttribute('open', '');
+        }
+      } else {
+        overlay.setAttribute('open', '');
+      }
+    }
+  } else {
+    overlay.style.display = 'flex';
+  }
   if (OPEN.has(overlay)) return;
   const opener = document.activeElement;
   const win = overlay.querySelector('.smart-modal-window') || overlay;
@@ -25,8 +40,14 @@ export function showNetDialog(overlay, close) {
 /** Hides it and gives focus back to what opened it. */
 export function hideNetDialog(overlay) {
   if (!overlay) return;
+  const isDialog = typeof HTMLDialogElement !== 'undefined' && overlay instanceof HTMLDialogElement;
   overlay.classList.remove('open');
-  overlay.style.display = 'none';
+  if (isDialog) {
+    if (typeof overlay.close === 'function' && overlay.open) overlay.close();
+    else overlay.removeAttribute('open');
+  } else {
+    overlay.style.display = 'none';
+  }
   const was = OPEN.get(overlay);
   if (!was) return;
   OPEN.delete(overlay);
