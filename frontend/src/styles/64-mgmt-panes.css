@@ -45,13 +45,18 @@
 #mgmt-pane-language .lng-setting-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 14rem; }
 #mgmt-pane-language .lng-setting-label { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); }
 #mgmt-pane-language .lng-tz-value { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); overflow-wrap: anywhere; }
-#mgmt-pane-language .lng-lang-select { min-width: 190px; max-width: 100%; padding: 8px 12px; font-size: var(--kb-fs-sm); cursor: pointer; border: 1px solid var(--kb-line-12); background: var(--kb-shade-25); border-radius: 8px; color: var(--kb-text-strong); }
+#mgmt-pane-language .lng-setting-row:last-child { border-bottom: 0; }
+#mgmt-pane-language .lng-setting-desc { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.4; }
+#mgmt-pane-language .lng-lang-select { width: 220px; max-width: 100%; flex: 0 0 auto; padding: 7px 32px 7px 12px; font-size: var(--kb-fs-sm); cursor: pointer; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-25); border-radius: 8px; color: var(--kb-text-strong); }
 #mgmt-pane-language .lng-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: var(--kb-glaze-6); border: 1px solid var(--kb-line-10); }
 #mgmt-pane-language .lng-seg-btn { min-height: 30px; padding: 4px 12px; font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; border: 0; border-radius: 7px; background: transparent; color: var(--kb-text-muted); cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
 #mgmt-pane-language .lng-seg-btn:hover { color: var(--kb-text-strong); }
 #mgmt-pane-language .lng-seg-btn.active { background: rgb(var(--c-primary-rgb)); color: var(--accent-contrast-fg); }
 #mgmt-pane-language .lng-seg-btn:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 2px; }
-#mgmt-pane-language .lng-preview-card { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; background: var(--kb-shade-20); }
+#mgmt-pane-language .lng-preview-card { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 14px 18px; }
+#mgmt-pane-language .lng-preview-main { display: flex; flex-direction: column; gap: 4px; }
+#mgmt-pane-language .lng-preview-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: end; }
+#mgmt-pane-language .lng-preview-sync { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 #mgmt-pane-language .lng-preview-label { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted); }
 #mgmt-pane-language .lng-preview-readout { display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
 #mgmt-pane-language .lng-preview-time { font-size: 2rem; font-weight: 800; font-family: var(--font-mono); color: var(--kb-text-strong); line-height: 1.1; }
@@ -174,18 +179,18 @@
 #mgmt-sec-ups .ups-fs13-semi { font-weight: 600; font-size: 13px; color: var(--text); }
 
 /* The mgmt-pane-dock pane: classes instead of inline styles (NUX-15), same look */
-#mgmt-pane-dock .dck-col { display: flex; flex-direction: column; gap: 16px; }
-#mgmt-pane-dock .dck-box { padding: 16px; background: var(--kb-glaze-3); border-radius: 8px; border: 1px solid var(--kb-line-8); }
-#mgmt-pane-dock .dck-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+#mgmt-pane-dock .dck-col { display: flex; flex-direction: column; gap: 10px; }
+#mgmt-pane-dock .dck-box { padding: 12px 14px; background: var(--kb-glaze-3); border-radius: 12px; border: 1px solid var(--kb-line-8); }
+#mgmt-pane-dock .dck-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 #mgmt-pane-dock .dck-fs135-bold-strong { font-size: 13.5px; font-weight: 700; color: var(--kb-text-strong); }
 #mgmt-pane-dock .dck-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 2px; }
-#mgmt-pane-dock .dck-grid-box { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; border-top: 1px solid var(--kb-line-6); padding-top: 14px; }
+#mgmt-pane-dock .dck-grid-box { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid var(--kb-line-6); padding-top: 10px; }
 #mgmt-pane-dock .dck-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.5px; }
 #mgmt-pane-dock .dck-row-2 { display: flex; gap: 6px; }
 #mgmt-pane-dock .dck-grow { flex: 1; }
 #mgmt-pane-dock .dck-size { position: relative; display: inline-block; width: 38px; height: 20px; cursor: pointer; }
 #mgmt-pane-dock .dck-size-2 { opacity: 0; width: 0; height: 0; }
-#mgmt-pane-dock .dck-box-2 { border-top: 1px solid var(--kb-line-6); padding-top: 14px; }
+#mgmt-pane-dock .dck-box-2 { border-top: 1px solid var(--kb-line-6); padding-top: 10px; }
 #mgmt-pane-dock .dck-row-3 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 #mgmt-pane-dock .dck-xs-bold-muted-2 { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); letter-spacing: 0.5px; }
 #mgmt-pane-dock .dck-size-3 { width: 100%; cursor: pointer; }
@@ -386,7 +391,7 @@
 #modal-create-network-share #create-share-encrypt-opts:not([hidden]) { display: flex; }
 #modal-create-network-share #create-share-encrypt-opts > .nshare-xs-muted { margin: 0; line-height: 1.5; }
 #modal-create-network-share .nshare-lose { color: var(--kb-text-warn); font-weight: 700; }
-#modal-create-network-share #create-share-nfs-off { margin: -6px 0 0 24px; font-weight: 400; }
+#modal-create-network-share #create-share-nfs-off { margin: 2px 0 0; font-size: var(--kb-fs-xs); font-weight: 400; color: var(--kb-text-muted); line-height: 1.35; }
 /* on a phone one field per row: "Private (people sign in)" was cut off in half the width */
 @media (max-width: 600px) {
   #modal-create-network-share :is(.nshare-grid, .nshare-grid-2) { grid-template-columns: minmax(0, 1fr); }
@@ -399,8 +404,10 @@
 /* The modal-create-backup-job dialog: classes instead of inline styles (NUX-15), same look */
 #modal-create-backup-job .bjob-row { display: flex; align-items: center; gap: 8px; }
 #modal-create-backup-job .bjob-fs15 { font-size: 15px; }
-#modal-create-backup-job .bjob-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
-#modal-create-backup-job .bjob-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 6px; }
+#modal-create-backup-job .bjob-col { display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; }
+#modal-create-backup-job .backup-step { margin: 2px 0 0; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
+#modal-create-backup-job .bjob-where-grid:has(> #backup-local-fields[hidden]) { grid-template-columns: 1fr; }
+#modal-create-backup-job .bjob-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
 #modal-create-backup-job .bjob-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-create-backup-job .bjob-col-2 { display: flex; flex-direction: column; gap: 6px; }
 #modal-create-backup-job .bjob-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
@@ -425,7 +432,8 @@
 #modal-create-snapshot .csnap-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 6px; }
 #modal-create-snapshot .csnap-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-create-snapshot .csnap-size { width: 16px; height: 16px; cursor: pointer; }
-#modal-create-snapshot .csnap-xs-strong { font-size: var(--kb-fs-xs); color: var(--kb-text-strong); cursor: pointer; }
+#modal-create-snapshot .csnap-xs-strong { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); cursor: pointer; }
+#modal-create-snapshot .csnap-xs-sub { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.35; }
 
 /* The modal-sftp-users dialog: classes instead of inline styles (NUX-15), same look */
 #modal-sftp-users .sftp-row { display: flex; align-items: center; gap: 8px; }

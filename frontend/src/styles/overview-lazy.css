@@ -27,3 +27,10 @@ body.phone-shell .ov-status { padding: 10px 14px; }
 .ov-toggle[aria-expanded="true"] .ov-chevron { transform: rotate(-135deg); }
 .ov-status ul[hidden] { display: none; }
 .ov-status .ov-item .ov-text { color: var(--kb-text-strong, inherit); }
+
+/* PR B Screen 01: compact desktop attention banner so Everything 3-col cards sit above the fold */
+body:not(.phone-shell) .mgmt-status-summary { min-height: 54px; }
+body:not(.phone-shell) .ov-status { padding: 10px 14px; gap: 5px; }
+body:not(.phone-shell) .ov-status ul { gap: 5px; }
+body:not(.phone-shell) .ov-item { padding: 6px 10px; }
+body:not(.phone-shell) .ov-item .btn-pill-toggle { min-height: 28px; padding: 0 10px; border-radius: 7px; }

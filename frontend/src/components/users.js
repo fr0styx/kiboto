@@ -728,6 +728,12 @@ export async function load2FAStatus() {
   }
 }
 
+export function formatMfaSecret(secret) {
+  return String(secret || '')
+    .replace(/\s+/g, '')
+    .replace(/(.{4})(?=.)/g, '$1 ');
+}
+
 export async function start2FASetup() {
   if (!document.getElementById('modal-setup-2fa')) {
     await ensureUserDialogsDom().catch(() => {});
@@ -755,7 +761,11 @@ export async function start2FASetup() {
     const data = await res.json();
 
     qrContainer.innerHTML = data.qr_svg || '';
-    if (secretKeyEl) secretKeyEl.textContent = data.secret || data.totp_secret || '';
+    if (secretKeyEl) {
+      const rawSecret = data.secret || data.totp_secret || '';
+      secretKeyEl.dataset.secret = rawSecret;
+      secretKeyEl.textContent = formatMfaSecret(rawSecret);
+    }
 
     const form = /** @type {HTMLFormElement} */ (document.getElementById('form-verify-2fa'));
     if (form) {

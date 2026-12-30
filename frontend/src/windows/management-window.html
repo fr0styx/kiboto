@@ -277,7 +277,7 @@
           <div class="look-col">
           <div class="desktop-twin-preview-wrapper kb-box">
             <div class="look-prev-head">
-              <span class="look-prev-title"><svg class="ic ic-14"><use href="#i-screen"/></svg> <span data-i18n="mgmt.preview_title">Desktop preview</span></span>
+              <span class="look-prev-title"><span data-i18n="mgmt.preview_title">Desktop preview</span></span>
               <span id="dt-theme-badge" class="desktop-twin-badge" data-sample>—</span>
             </div>
 
@@ -655,7 +655,7 @@
                     <!-- Dock Screen Position -->
                     <div>
                       <label class="dck-xs-bold-muted" data-i18n="mgmt.dock_placement_label">Position</label>
-                      <div class="dock-position-selector dck-row-2" role="radiogroup" aria-label="Dock Screen Position" data-i18n-aria-label="ui.dock_screen_position">
+                      <div class="dock-position-selector kb-segmented dck-row-2" role="radiogroup" aria-label="Dock Screen Position" data-i18n-aria-label="ui.dock_screen_position">
                         <button type="button" class="btn-pill-toggle dock-pos-btn active dck-grow" data-pos="bottom" role="radio" aria-checked="true" data-i18n="mgmt.dock_pos_bottom">Bottom (default)</button>
                         <button type="button" class="btn-pill-toggle dock-pos-btn dck-grow" data-pos="left" role="radio" aria-checked="false" data-i18n="mgmt.dock_pos_left">Left</button>
                         <button type="button" class="btn-pill-toggle dock-pos-btn dck-grow" data-pos="top" role="radio" aria-checked="false" data-i18n="mgmt.dock_pos_top">Top</button>
@@ -665,7 +665,7 @@
                     <!-- Dock Icon Size -->
                     <div>
                       <label class="dck-xs-bold-muted" data-i18n="mgmt.dock_size_label">Icon size</label>
-                      <div class="dock-size-selector dck-row-2" role="radiogroup" aria-label="Dock Icon Size" data-i18n-aria-label="ui.dock_icon_size">
+                      <div class="dock-size-selector kb-segmented dck-row-2" role="radiogroup" aria-label="Dock Icon Size" data-i18n-aria-label="ui.dock_icon_size">
                         <button type="button" class="btn-pill-toggle dock-size-btn dck-grow" data-size="small" role="radio" aria-checked="false" data-i18n="mgmt.dock_size_small">Small</button>
                         <button type="button" class="btn-pill-toggle dock-size-btn active dck-grow" data-size="medium" role="radio" aria-checked="true" data-i18n="mgmt.dock_size_medium">Medium</button>
                         <button type="button" class="btn-pill-toggle dock-size-btn dck-grow" data-size="large" role="radio" aria-checked="false" data-i18n="mgmt.dock_size_large">Large</button>
@@ -2336,7 +2336,7 @@
                     <div id="acc-card-meta" class="acc-card-meta"></div>
                   </div>
                   <div class="acc-card-actions">
-                    <button type="button" id="acc-edit-profile" class="btn-pill-toggle is-primary" data-i18n="myac.edit" hidden>Edit profile</button>
+                    <button type="button" id="acc-edit-profile" class="btn-pill-toggle" data-i18n="myac.edit" hidden>Edit profile</button>
                     <button type="button" id="sec-logout-btn" class="btn-pill-toggle is-danger" data-i18n="mgmt.sec_logout">Sign out</button>
                     <p id="acc-card-guest" class="acc-card-note" data-i18n="myac.guest_note" hidden>A guest account keeps the name and picture it was given.</p>
                   </div>
@@ -2345,20 +2345,22 @@
 
                 <section id="acc-g-profile" class="acc-group" aria-labelledby="acc-g-profile-h">
                   <h3 id="acc-g-profile-h" class="acc-group-h" tabindex="-1" data-i18n="myac.g_profile">Profile</h3>
-                  <div class="acc-row">
-                <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.display_name">Display name</div><div class="acc-row-sub" id="acc-row-name"></div></div>
-                <button type="button" class="btn-pill-toggle" data-acc-edit data-i18n="myac.change" hidden>Change</button>
-                  </div>
-                  <div class="acc-row" id="acc-row-email-box">
-                <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.email">E-mail address</div><div class="acc-row-sub" id="acc-row-email"></div></div>
-                <button type="button" class="btn-pill-toggle" data-acc-edit data-i18n="myac.change" hidden>Change</button>
-                  </div>
-                  <div class="acc-row">
-                <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.sign_in_name">Sign-in name</div><div class="acc-row-sub"><span id="acc-row-user" translate="no"></span> · <span data-i18n="myac.sign_in_name_admin">only an administrator changes it</span></div></div>
-                  </div>
-                  <div class="acc-row">
-                <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.picture">Picture</div><div class="acc-row-sub" data-i18n="myac.picture_sub">Shown in the top bar, Start, People and on your lock screen. Never on the sign-in page.</div></div>
-                <button type="button" class="btn-pill-toggle" data-acc-edit data-i18n="myac.change" hidden>Change</button>
+                  <div class="kb-group-card acc-rows-group">
+                    <div class="acc-row">
+                      <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.display_name">Display name</div><div class="acc-row-sub" id="acc-row-name"></div></div>
+                      <button type="button" class="btn-pill-toggle" data-acc-edit data-i18n="myac.change" hidden>Change</button>
+                    </div>
+                    <div class="acc-row" id="acc-row-email-box">
+                      <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.email">E-mail address</div><div class="acc-row-sub" id="acc-row-email"></div></div>
+                      <button type="button" class="btn-pill-toggle" data-acc-edit data-i18n="myac.change" hidden>Change</button>
+                    </div>
+                    <div class="acc-row">
+                      <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.sign_in_name">Sign-in name</div><div class="acc-row-sub"><span id="acc-row-user" translate="no"></span> · <span data-i18n="myac.sign_in_name_admin">only an administrator changes it</span></div></div>
+                    </div>
+                    <div class="acc-row">
+                      <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.picture">Picture</div><div class="acc-row-sub" data-i18n="myac.picture_sub">Shown in the top bar, Start, People and on your lock screen. Never on the sign-in page.</div></div>
+                      <button type="button" class="btn-pill-toggle" data-acc-edit data-i18n="myac.change" hidden>Change</button>
+                    </div>
                   </div>
                 </section>
 
@@ -2549,13 +2551,15 @@
                   </button>
                 </div>
               </div>
-              <ul id="users-table-body" class="people-rows" aria-labelledby="users-list-title"></ul>
+              <ul id="users-table-body" class="people-rows kb-group-card" aria-labelledby="users-list-title"></ul>
               <h3 class="account-h people-group-h" data-i18n="people.for_family">For the family</h3>
               <!-- family set-ups (SET-19) -->
-              <div id="people-family-links" class="invite-card" aria-live="polite"></div>
-              <section class="invite-card" aria-labelledby="users-away-title">
-                <h4 id="users-away-title" class="invite-title" data-i18n="users.away_title">Family from anywhere</h4>
-                <p class="invite-meta" data-i18n="users.away_desc">Let the people in your home open Kiboto and their photos when they are out, through Tailscale.</p>
+              <div id="people-family-links" class="invite-card kb-group-card" aria-live="polite"></div>
+              <section class="invite-card people-away-card" aria-labelledby="users-away-title">
+                <div class="people-away-text">
+                  <h4 id="users-away-title" class="invite-title" data-i18n="users.away_title">Family from anywhere</h4>
+                  <p class="invite-meta" data-i18n="users.away_desc">Let the people in your home open Kiboto and their photos when they are out, through Tailscale.</p>
+                </div>
                 <a class="btn-pill-toggle" id="btn-users-away" href="#/sharing" data-i18n="users.away_open">Set up family access</a>
               </section>
               <details class="people-advanced">
@@ -3240,16 +3244,12 @@
               <div class="mgmt-card-intro-desc" data-i18n="settings.language_desc">Language, clock format, and time zone for your account on every device you sign in to.</div>
             </div>
             <div class="mgmt-detail-body lng-col" id="modal-clock-timezone">
-              <section class="sth-card lng-card" aria-labelledby="lng-card-title">
-                <div class="lng-card-head">
-                  <h3 class="sth-card-title" id="lng-card-title" data-i18n="tz.modal_title">Time zone and clock</h3>
-                  <p class="lng-card-desc" data-i18n="tz.card_desc">Your time zone and 12 or 24 hours, for every time Kiboto shows you, on every device you sign in to.</p>
-                </div>
-
+              <section class="sth-card lng-card" aria-label="Time, language and region" data-i18n-aria-label="settings.time_lang_title">
                 <!-- Row 1: Display language -->
                 <div class="lng-setting-row">
                   <div class="lng-setting-text">
                     <label class="lng-setting-label" for="mgmt-lang-select" data-i18n="settings.select_language">Language</label>
+                    <span class="lng-setting-desc" data-i18n="settings.display_language_desc">Used for menus, buttons, and system messages in Kiboto.</span>
                   </div>
                   <select id="mgmt-lang-select" class="language-picker-select tz-select-input lng-lang-select">
                     <option value="en" lang="en" translate="no">English</option>
@@ -3265,7 +3265,7 @@
                   <div class="lng-setting-text">
                     <span class="lng-setting-label" id="lng-clock-fmt-label" data-i18n="tz.format">Clock format</span>
                   </div>
-                  <div class="tz-format-toggle-group lng-seg" role="radiogroup" aria-labelledby="lng-clock-fmt-label">
+                  <div class="tz-format-toggle-group kb-segmented lng-seg" role="radiogroup" aria-labelledby="lng-clock-fmt-label">
                     <button type="button" id="btn-tz-fmt-12" class="tz-fmt-btn lng-seg-btn" role="radio" aria-checked="false" data-i18n="tz.h12">12-hour</button>
                     <button type="button" id="btn-tz-fmt-24" class="tz-fmt-btn lng-seg-btn active" role="radio" aria-checked="true" data-i18n="tz.h24">24-hour</button>
                   </div>
@@ -3279,16 +3279,22 @@
                   </div>
                   <button type="button" id="btn-tz-change" class="btn-pill-toggle" data-i18n="setcv.change">Change…</button>
                 </div>
+              </section>
 
-                <!-- Live Clock Preview Readout Card -->
-                <div class="tz-preview-card lng-preview-card">
-                  <div class="lng-preview-label" data-i18n="tz.preview_label">Clock preview</div>
+              <!-- Live Clock Preview Secondary Card -->
+              <section class="sth-card tz-preview-card lng-preview-card" aria-labelledby="lng-preview-label">
+                <div class="lng-preview-main">
+                  <div class="lng-preview-label" id="lng-preview-label" data-i18n="tz.preview_label">Clock preview</div>
                   <div class="lng-preview-readout">
                     <span class="lng-preview-time" id="modal-tz-preview-time">--:--</span>
                     <span class="lng-preview-sec" id="modal-tz-preview-sec">:--</span>
                     <span class="lng-preview-ampm" id="modal-tz-preview-ampm"></span>
                   </div>
                   <div class="lng-preview-date" id="modal-tz-preview-date">--</div>
+                </div>
+                <div class="lng-preview-meta">
+                  <span id="lng-preview-tz-badge" class="kb-pill kb-pill--accent" data-sample>—</span>
+                  <span class="lng-preview-sync" data-i18n="tz.synced_note">Synced across your signed-in devices</span>
                 </div>
               </section>
 
@@ -4609,18 +4615,9 @@
             <span data-i18n="storage.export_smb_label">Share with Windows and Mac (SMB)</span>
             <input class="sth-switch" type="checkbox" role="switch" id="create-share-export-smb" checked />
           </label>
-          <label class="kb-switch-row" for="create-share-export-nfs">
-            <span data-i18n="storage.export_nfs_label">Share with Linux computers (NFS)</span>
-            <input class="sth-switch" type="checkbox" role="switch" id="create-share-export-nfs" />
-          </label>
-          <small id="create-share-nfs-off" class="nshare-xs-bold-muted-2" hidden data-i18n="srv.nfs_no_server">This install has no NFS server, so folders can't be shared over NFS here.</small>
           <label class="kb-switch-row" for="create-share-timemachine">
             <span data-i18n="storage.timemachine_label">Backups from a Mac (Time Machine)</span>
             <input class="sth-switch" type="checkbox" role="switch" id="create-share-timemachine" />
-          </label>
-          <label class="kb-switch-row" for="create-share-readonly">
-            <span data-i18n="storage.readonly_label">Read only</span>
-            <input class="sth-switch" type="checkbox" role="switch" id="create-share-readonly" />
           </label>
           <label class="kb-switch-row" for="create-share-encrypt">
             <span data-i18n="encshare.encrypt_label">Encrypt this folder</span>
@@ -4642,8 +4639,28 @@
           </div>
         </div>
 
-        <!-- Collapsible NFS Options Section (collapsed under For experts disclosure) -->
-        <div class="nshare-box" id="create-share-nfs-opts" style="display: none;">
+        <!-- Expert options collapsed by default (Read-only, NFS & kernel squash settings) -->
+        <details class="nshare-experts nshare-experts--outer" id="create-share-experts">
+          <summary>
+            <span class="nshare-experts-title" data-i18n="storage.share_experts">For experts</span>
+            <span class="nshare-experts-summary" data-i18n="storage.share_experts_summary">Read-only &amp; NFS options</span>
+          </summary>
+          <div class="nshare-experts-body">
+            <div class="kb-switch-group">
+              <label class="kb-switch-row" for="create-share-readonly">
+                <span data-i18n="storage.readonly_label">Read only</span>
+                <input class="sth-switch" type="checkbox" role="switch" id="create-share-readonly" />
+              </label>
+              <label class="kb-switch-row" for="create-share-export-nfs">
+                <span class="kb-switch-inline-text">
+                  <span data-i18n="storage.export_nfs_label">Share with Linux computers (NFS)</span>
+                  <small id="create-share-nfs-off" class="nshare-nfs-note" hidden data-i18n="srv.nfs_no_server">This install has no NFS server, so folders can't be shared over NFS here.</small>
+                </span>
+                <input class="sth-switch" type="checkbox" role="switch" id="create-share-export-nfs" />
+              </label>
+            </div>
+            <!-- Collapsible NFS Options Section -->
+            <div class="nshare-box" id="create-share-nfs-opts" style="display: none;">
           <details class="nshare-experts">
             <summary data-i18n="storage.nfs_experts">For experts — NFS kernel &amp; root squash settings</summary>
             <div class="nshare-experts-body">
@@ -4681,7 +4698,9 @@
               </div>
             </div>
           </details>
-        </div>
+            </div>
+          </div>
+        </details>
 
         <div class="kb-note--crit kb-box mw-err" id="create-share-error-box" style="display: none;"></div>
       </div>
@@ -4721,7 +4740,7 @@
         <div class="bjob-col-2" id="backup-config-fields" hidden>
           <label class="bjob-xs-bold-muted" for="backup-job-passphrase" data-i18n="backup.f_passphrase">Backup passphrase</label>
           <input type="password" id="backup-job-passphrase" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" data-i18n-placeholder="ui.at_least_8_characters" class="tz-select-input bjob-xs-strong-box" />
-          <div class="bjob-xs-muted" data-i18n="backup.passphrase_help">Needed to restore. Keep it somewhere other than this server, with your AI data key if you set one.</div>
+          <div class="bjob-xs-muted" data-i18n="backup.passphrase_help">Needed to restore. Keep it somewhere outside this Kiboto, with your AI data key if you set one.</div>
         </div>
 
         <div>
@@ -4732,19 +4751,21 @@
         </div>
 
         <h4 class="backup-step" data-i18n="backup.step_where">2. Where to</h4>
-        <div>
-          <label class="bjob-xs-bold-muted" for="backup-job-dest-type" data-i18n="backup.f_dest">Where the copies go</label>
-          <select id="backup-job-dest-type" class="tz-select-input bjob-xs-strong-box">
-            <option value="local_snapshot" selected data-i18n="backup.dest_local">Snapshots on this server only</option>
-            <option value="remote" hidden data-i18n="backup.dest_remote">Snapshots here, plus a copy in a cloud</option>
-            <option value="local_folder" hidden data-i18n="backup.dest_folder">A folder in the pool</option>
-          </select>
-          <div class="bjob-xs-muted" id="backup-dest-cloud-hint" data-i18n="backup.dest_cloud_hint">To copy a folder to a cloud or to another disk, add an off-site backup instead (Backup › Copies elsewhere): it keeps versions and is encrypted.</div>
+        <div class="bjob-grid bjob-where-grid">
+          <div>
+            <label class="bjob-xs-bold-muted" for="backup-job-dest-type" data-i18n="backup.f_dest">Where the copies go</label>
+            <select id="backup-job-dest-type" class="tz-select-input bjob-xs-strong-box">
+              <option value="local_snapshot" selected data-i18n="backup.dest_local">Snapshots on this Kiboto only</option>
+              <option value="remote" hidden data-i18n="backup.dest_remote">Snapshots here, plus a copy in a cloud</option>
+              <option value="local_folder" hidden data-i18n="backup.dest_folder">A folder in the pool</option>
+            </select>
+          </div>
+          <div id="backup-local-fields" hidden>
+            <label class="bjob-xs-bold-muted" for="backup-job-local-path" data-i18n="backup.f_local_path">Folder in the pool</label>
+            <input type="text" id="backup-job-local-path" placeholder="/backups/kiboto-settings" class="tz-select-input bjob-xs-strong-box" />
+          </div>
         </div>
-        <div id="backup-local-fields" hidden>
-          <label class="bjob-xs-bold-muted" for="backup-job-local-path" data-i18n="backup.f_local_path">Folder in the pool</label>
-          <input type="text" id="backup-job-local-path" placeholder="/backups/kiboto-settings" class="tz-select-input bjob-xs-strong-box" />
-        </div>
+        <div class="bjob-xs-muted" id="backup-dest-cloud-hint" data-i18n="backup.dest_cloud_hint">To copy a folder to a cloud or to another disk, add an off-site backup instead (Backup › Copies elsewhere): it keeps versions and is encrypted.</div>
 
         <div class="bjob-col-3" id="backup-remote-fields">
           <div class="bjob-grid">
@@ -4902,10 +4923,15 @@
           <label class="csnap-xs-bold-muted" for="snapshot-custom-name-input" data-i18n="mw.custom_snapshot_tag_optional">Custom snapshot tag (optional)</label>
           <input type="text" id="snapshot-custom-name-input" class="tz-select-input csnap-xs-strong-box" placeholder="Leave empty for auto timestamp" data-i18n-placeholder="ui.leave_empty_for_auto_timestamp" />
         </div>
-        <label class="kb-switch-row" for="snapshot-readonly-input">
-          <span class="csnap-xs-strong" data-i18n="mw.read_only_protection_prevents_modification">Read-only protection (prevents modification)</span>
-          <input class="sth-switch" type="checkbox" role="switch" id="snapshot-readonly-input" checked />
-        </label>
+        <div class="kb-switch-group">
+          <label class="kb-switch-row" for="snapshot-readonly-input">
+            <span class="kb-switch-inline-text">
+              <span class="csnap-xs-strong" data-i18n="mw.read_only_protection">Read-only protection</span>
+              <span class="csnap-xs-sub" data-i18n="mw.read_only_protection_desc">Prevents accidental modification or deletion</span>
+            </span>
+            <input class="sth-switch" type="checkbox" role="switch" id="snapshot-readonly-input" checked />
+          </label>
+        </div>
       </div>
       <div class="kb-dialog-foot">
         <button type="button" id="modal-create-snapshot-cancel-btn" class="btn-pill-toggle is-small" data-i18n="mw.cancel">Cancel</button>

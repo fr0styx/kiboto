@@ -3114,14 +3114,18 @@ export async function openNewCloudRemoteModal(onSuccess) {
           `
             : '';
 
+          const isFullWidthField = (f) =>
+            f.type === 'textarea' ||
+            /(endpoint|url|token|json|key_file|config|root_folder)/i.test(String(f.name || ''));
           const fieldsHtml = (prov.fields || [])
             .map((f) => {
+              const cls = isFullWidthField(f) ? 'ncr-field ncr-field--full' : 'ncr-field';
               if (f.type === 'select') {
                 const opts = (f.options || [])
                   .map((o) => `<option value="${o}" ${o === f.default ? 'selected' : ''}>${o}</option>`)
                   .join('');
                 return `
-                <div>
+                <div class="${cls}">
                   <label class="cv-xs-bold-muted-3" for="ncr-f-${escapeHtml(f.name)}">${escapeHtml(f.label)}</label>
                   <select name="${escapeHtml(f.name)}" id="ncr-f-${escapeHtml(f.name)}" class="tz-select-input cv-size">
                     ${opts}
@@ -3130,7 +3134,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
               `;
               } else if (f.type === 'textarea') {
                 return `
-                <div>
+                <div class="${cls}">
                   <div class="cv-row-9">
                     <label class="cv-xs-bold-muted-4" for="ncr-f-${escapeHtml(f.name)}">
                       ${escapeHtml(f.label)} ${f.required ? '<span style="color:var(--crit,#ef4444);">*</span>' : ''}
@@ -3158,7 +3162,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
               `;
               } else {
                 return `
-                <div>
+                <div class="${cls}">
                   <label class="cv-xs-bold-muted-3" for="ncr-f-${escapeHtml(f.name)}">
                     ${escapeHtml(f.label)} ${f.required ? '<span style="color:var(--crit,#ef4444);">*</span>' : ''}
                   </label>

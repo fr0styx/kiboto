@@ -129,3 +129,64 @@ body.theme-oled:not(.theme-light) dialog.kb-dialog.ap-modal {
   border-color: var(--kb-line-12);
   color: var(--kb-text-strong);
 }
+
+/* PR B Screen 07: People unified inset grouped rows, You pill, chevrons & compact Family/Away cards */
+.people-rows.kb-group-card { gap: 0; }
+.people-rows.kb-group-card > .person-row {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 9px 14px;
+  transition: background-color 120ms ease;
+}
+.people-rows.kb-group-card > .person-row + .person-row {
+  border-top: 1px solid var(--kb-line-8);
+}
+.people-rows.kb-group-card > .person-row:hover {
+  background: var(--kb-glaze-4);
+}
+.people-rows.kb-group-card .person-open {
+  width: 100%;
+}
+.people-rows.kb-group-card .person-main {
+  flex: 1 1 auto;
+}
+.people-rows.kb-group-card .person-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.people-rows.kb-group-card .person-you.kb-pill {
+  padding: 1px 7px;
+  font-size: var(--kb-fs-2xs, 11px);
+  line-height: 1.35;
+}
+.people-rows.kb-group-card .person-marks {
+  margin-inline-start: auto;
+}
+.people-group-h { margin-top: 12px; margin-bottom: 6px; }
+#people-family-links.kb-group-card { padding: 0; }
+#people-family-links.kb-group-card .pf-rows { gap: 0; }
+#people-family-links.kb-group-card .pf-row { padding: 9px 14px; }
+#people-family-links.kb-group-card .pf-row + .pf-row { padding-top: 9px; border-top: 1px solid var(--kb-line-8); }
+.pf-ext-cue { opacity: 0.72; font-size: 0.9em; }
+.people-away-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  margin-top: 10px;
+}
+.people-away-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.people-away-text .invite-title,
+.people-away-text .invite-meta {
+  margin: 0;
+}
