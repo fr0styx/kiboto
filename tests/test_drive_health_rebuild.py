@@ -581,3 +581,13 @@ def test_drive_health_for_fills_the_record(monkeypatch, notes_file):
     assert got["model_note"]["afr_pct"] == 0.66 and got["risk"]["band"] == "typical" and got["forecast"] is None
     assert drive_health.critical_for("sda", False) == 52
     assert Z_STATE.smart.verdicts["sda"]["score"] == got["score"]
+
+
+def test_with_acks_keeps_stored_verdict_on_apply_error(monkeypatch):
+    from backend import drive_acks
+    from backend.hardware import disks
+
+    detail = {"serial": "SER-1", "drive_health": {"verdict": "warn", "findings": [{"kind": "temp"}]}}
+    monkeypatch.setattr(disks, "_drive_serials", lambda _dev: [])
+    monkeypatch.setattr(drive_acks, "apply_acks", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert disks._with_acks("sda", detail) is detail
