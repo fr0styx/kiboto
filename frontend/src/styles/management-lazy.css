@@ -3413,6 +3413,7 @@ dialog.drive-guide .kb-datatable td {
   font-weight: 700;
   box-shadow: none;
 }
+.look-mode,
 #mgmt-pane-dock .dock-position-selector,
 #mgmt-pane-dock .dock-size-selector {
   display: flex;

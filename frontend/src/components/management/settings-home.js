@@ -489,10 +489,12 @@ export function networkLine(stats = state.latestStats) {
 const LINES_EVERY_MS = 5 * 60 * 1000;
 let _linesAt = 0;
 let _firewall = null;
+let _about = null;
 /** The next drawing reads the cards' lines again (a new sign-in; tests). */
 export const forgetLines = () => {
   _linesAt = 0;
   _firewall = null;
+  _about = null;
 };
 
 /**
@@ -546,10 +548,11 @@ export async function paintRowLines(
     );
   setRowLine(root, 'mgmt-home-line-away', awayLine(away));
   _firewall = fw;
+  _about = about;
   paintSecurity();
   setRowLine(root, 'mgmt-home-line-notifications', notificationsLine(alerts?.route, user));
-  if (about?.version && watch && !watch.available && (!user || system)) {
-    setTile(root, 'updates', updatesTile(watch, about));
+  if (_about?.version && watch && !watch.available && (!user || system)) {
+    setTile(root, 'updates', updatesTile(watch, _about));
   }
   setRowLine(
     root,
@@ -707,7 +710,7 @@ export async function renderHome(root = document, { summary = null, protection =
   paintAccount(root, user);
   drawTiles(root);
   markTileAccess(root, user);
-  setTile(root, 'updates', updatesTile(user && !hasScope(user.scopes, 'system:view') ? null : watch));
+  setTile(root, 'updates', updatesTile(user && !hasScope(user.scopes, 'system:view') ? null : watch, _about));
   setTile(root, 'drives', drivesTile(summary));
   setTile(root, 'backup', backupTile(protection));
   setTile(root, 'alerts', alertsTile());

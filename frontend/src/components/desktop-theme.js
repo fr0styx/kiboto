@@ -73,9 +73,16 @@ export function syncDesktopTwinPreview(overrides = {}) {
   const badge = document.getElementById('dt-theme-badge');
   if (badge) {
     badge.textContent = t('look.theme_' + curTheme, curTheme.charAt(0).toUpperCase() + curTheme.slice(1));
-    badge.style.color = `var(--lt-ink-brand, ${activeColor})`;
-    badge.style.borderColor = activeColor;
-    badge.style.background = rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)` : 'rgba(51, 205, 184, 0.15)';
+    const fallbackTint = 'rgba(var(--c-primary-rgb), 0.15)';
+    badge.style.color =
+      dark || own ? `var(--lt-ink-brand, ${activeColor})` : 'var(--role-primary-text, var(--c-primary-text))';
+    badge.style.borderColor = dark || own ? activeColor : 'var(--role-primary, var(--c-primary))';
+    badge.style.background =
+      dark || own
+        ? rgb
+          ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)`
+          : fallbackTint
+        : `var(--role-primary-soft, ${fallbackTint})`;
   }
 
   const dtWp = document.getElementById('dt-wallpaper');

@@ -350,6 +350,10 @@ body.phone-shell dialog.kb-dialog::before {
 body.phone-shell dialog.kb-dialog .kb-dialog-head {
   padding-top: 12px;
 }
+body.phone-shell dialog.kb-dialog .kb-dialog-close {
+  width: 44px;
+  height: 44px;
+}
 body.phone-shell dialog.kb-dialog .kb-dialog-foot {
   padding-bottom: max(14px, env(safe-area-inset-bottom));
 }
@@ -394,7 +398,7 @@ body.phone-shell dialog.kb-dialog .kb-dialog-foot .btn-pill-toggle.is-primary {
   dialog.kb-dialog .kb-dialog-head {
     padding-top: 12px;
   }
-  .kb-dialog-close { width: 36px; height: 36px; }
+  .kb-dialog-close { width: 44px; height: 44px; }
   .kb-dialog-foot {
     padding-bottom: max(14px, env(safe-area-inset-bottom));
   }

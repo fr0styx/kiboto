@@ -65,8 +65,10 @@ import { highlightEntry, homeEntry, mayNotOpen } from './management/sidebar-curr
 import { loadMovedPage } from './management/moved-pages.js';
 import {
   clearAddress,
+  groupOf,
   settingsBack,
   syncFrontEntry,
+  syncPageHead,
   settingsTarget,
   loadDrawnPages,
   syncSettingsNav,
@@ -1402,10 +1404,10 @@ export function initManagement() {
         const ownPart = scrollTo && currentEntry?.dataset.mgmtPane === askedPart && scrollTo.closest('.set-part');
         const scrollAt = scrollTo?.classList.contains('set-part') || ownPart ? null : scrollTo;
         // Look renders all three columns side by side under .look-head; never scroll past the Settings breadcrumb
+        // unless an explicit sub-anchor (scrollAt) was requested.
         const isLookBoard = currentEntry?.dataset.settingsPage === 'you/look';
-        const card = isLookBoard
-          ? null
-          : scrollAt || (panes[0] !== desiredSubPane ? document.getElementById(desiredSubPane) : null);
+        const card =
+          scrollAt || (!isLookBoard && panes[0] !== desiredSubPane ? document.getElementById(desiredSubPane) : null);
         card?.scrollIntoView?.({ block: 'start' });
         // the cards above it are still being drawn: it stays in view until they are, or another page opens
         import('./management/land-on.js')
@@ -1433,6 +1435,10 @@ export function initManagement() {
             triggerSubTabLoad(singlePane.id, subTabId);
           }
         }
+      }
+      // Re-sync page header after showPanes reveals the target pane so intro description promotion reads the newly active pane
+      if (currentEntry && currentEntry.getAttribute('data-mgmt-target') !== 'management-hub-view') {
+        syncPageHead(currentEntry, groupOf(currentEntry), false);
       }
     }
     if (remember) saveOpenWindowsState();

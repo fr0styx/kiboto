@@ -336,8 +336,11 @@ export function syncPageHead(entry, group, hub, root = document) {
       const pane = paneId && root.getElementById ? root.getElementById(paneId) : null;
       const intro =
         pane?.querySelector?.(':scope > .mgmt-card-intro:first-child') ||
+        pane?.querySelector?.(':scope > .set-part:not([hidden]) > .mgmt-card-intro:first-child') ||
         (pane?.matches?.('.mgmt-detail-card')
-          ? pane.querySelector(':scope > .mgmt-tab-pane:not([style*="display: none"]) > .mgmt-card-intro:first-child')
+          ? pane.querySelector(
+              ':scope > .mgmt-tab-pane:not([style*="display: none"]) > .mgmt-card-intro:first-child, :scope > .mgmt-tab-pane:not([style*="display: none"]) > .set-part:not([hidden]) > .mgmt-card-intro:first-child'
+            )
           : null);
       const desc = /** @type {HTMLElement | null} */ (intro?.querySelector?.('.mgmt-card-intro-desc') || null);
       const descText = desc?.textContent?.trim() || '';
@@ -350,10 +353,11 @@ export function syncPageHead(entry, group, hub, root = document) {
         intro?.setAttribute('data-kb-promoted-intro', '1');
         const hasExtraControls = Boolean(
           intro?.querySelector?.(
-            'button, a, input, select, .btn-pill-toggle, .kb-badge, .kb-pill, .sec-advisor-score-badge, #sec-advisor-score-badge'
+            'button, a, input, select, .btn-pill-toggle, .kb-badge, .kb-pill, .mgmt-app-pill, [class*="-pill"], [class*="-badge"], .sec-advisor-score-badge, #sec-advisor-score-badge'
           )
         );
-        if (!hasExtraControls) intro?.setAttribute('data-kb-promoted-empty', '1');
+        const descCount = intro?.querySelectorAll?.('.mgmt-card-intro-desc').length || 0;
+        if (!hasExtraControls && descCount === 1) intro?.setAttribute('data-kb-promoted-empty', '1');
       } else {
         line.textContent = '';
         line.removeAttribute('data-i18n');

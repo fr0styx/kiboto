@@ -378,6 +378,11 @@ body.theme-light .kb-pill--muted {
   border-color: var(--kb-stroke-2);
   color: var(--role-n9);
 }
+body.theme-light .kb-pill--ok {
+  background: var(--role-success-soft);
+  border-color: color-mix(in srgb, var(--role-success) 28%, transparent);
+  color: var(--role-success-text);
+}
 body.theme-light .mgmt-phone-search {
   background: var(--role-n0);
   border-color: var(--kb-stroke-2);
