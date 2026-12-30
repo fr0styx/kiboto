@@ -5323,6 +5323,46 @@
     "title": "CameraEventsOut",
     "type": "object"
    },
+   "CameraSnoozeIn": {
+    "properties": {
+     "camera": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Camera",
+      "type": "string"
+     },
+     "duration": {
+      "enum": [
+       "off",
+       "30m",
+       "2h",
+       "tomorrow"
+      ],
+      "title": "Duration",
+      "type": "string"
+     }
+    },
+    "required": [
+     "camera",
+     "duration"
+    ],
+    "title": "CameraSnoozeIn",
+    "type": "object"
+   },
+   "CameraSnoozeOut": {
+    "properties": {
+     "snooze": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "description": "Active per-camera alert snooze expiry timestamps",
+      "title": "Snooze",
+      "type": "object"
+     }
+    },
+    "title": "CameraSnoozeOut",
+    "type": "object"
+   },
    "CameraViewerOut": {
     "properties": {
      "admin": {
@@ -5405,6 +5445,36 @@
      "people"
     ],
     "title": "CameraViewersOut",
+    "type": "object"
+   },
+   "CameraWebRtcIn": {
+    "properties": {
+     "sdp": {
+      "description": "WebRTC SDP offer",
+      "maxLength": 65536,
+      "minLength": 1,
+      "title": "Sdp",
+      "type": "string"
+     }
+    },
+    "required": [
+     "sdp"
+    ],
+    "title": "CameraWebRtcIn",
+    "type": "object"
+   },
+   "CameraWebRtcOut": {
+    "properties": {
+     "sdp": {
+      "description": "WebRTC SDP answer",
+      "title": "Sdp",
+      "type": "string"
+     }
+    },
+    "required": [
+     "sdp"
+    ],
+    "title": "CameraWebRtcOut",
     "type": "object"
    },
    "CamerasOut": {
@@ -14446,6 +14516,79 @@
      "language"
     ],
     "title": "EditorSaveResponse",
+    "type": "object"
+   },
+   "EditorSearchMatch": {
+    "properties": {
+     "col": {
+      "title": "Col",
+      "type": "integer"
+     },
+     "line": {
+      "title": "Line",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "rel_path": {
+      "title": "Rel Path",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "name",
+     "rel_path",
+     "line",
+     "col",
+     "text"
+    ],
+    "title": "EditorSearchMatch",
+    "type": "object"
+   },
+   "EditorSearchResponse": {
+    "properties": {
+     "folder": {
+      "title": "Folder",
+      "type": "string"
+     },
+     "matches": {
+      "items": {
+       "$ref": "#/components/schemas/EditorSearchMatch"
+      },
+      "title": "Matches",
+      "type": "array"
+     },
+     "query": {
+      "title": "Query",
+      "type": "string"
+     },
+     "scanned_files": {
+      "default": 0,
+      "title": "Scanned Files",
+      "type": "integer"
+     },
+     "truncated": {
+      "default": false,
+      "title": "Truncated",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "folder",
+     "query"
+    ],
+    "title": "EditorSearchResponse",
     "type": "object"
    },
    "EjectIsoResponse": {
@@ -70197,6 +70340,118 @@
     "title": "PlayerPrefs",
     "type": "object"
    },
+   "PlaylistCreateBody": {
+    "properties": {
+     "comment": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Comment",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "song_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Song Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "PlaylistCreateBody",
+    "type": "object"
+   },
+   "PlaylistUpdateBody": {
+    "properties": {
+     "add_song_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Add Song Ids"
+     },
+     "comment": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Comment"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "remove_indexes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remove Indexes"
+     },
+     "shared": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shared"
+     },
+     "song_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Song Ids"
+     }
+    },
+    "title": "PlaylistUpdateBody",
+    "type": "object"
+   },
    "PolicyUpdateIn": {
     "properties": {
      "baseline": {
@@ -79938,6 +80193,18 @@
     "title": "ScriptIn",
     "type": "object"
    },
+   "ScrobbleBody": {
+    "properties": {
+     "submission": {
+      "default": true,
+      "description": "True to record a completed play; False for now-playing only",
+      "title": "Submission",
+      "type": "boolean"
+     }
+    },
+    "title": "ScrobbleBody",
+    "type": "object"
+   },
    "ScrubSwitch": {
     "properties": {
      "enabled": {
@@ -81928,6 +82195,24 @@
      "staged"
     ],
     "title": "StagedRestoreResponse",
+    "type": "object"
+   },
+   "StarBody": {
+    "properties": {
+     "starred": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Explicit star state; omit to toggle",
+      "title": "Starred"
+     }
+    },
+    "title": "StarBody",
     "type": "object"
    },
    "StartAcousticCalibrationResponse": {
@@ -86712,6 +86997,28 @@
      "tracing"
     ],
     "title": "TracingOut",
+    "type": "object"
+   },
+   "TrackCastBody": {
+    "properties": {
+     "device": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Device",
+      "type": "string"
+     },
+     "start": {
+      "default": 0.0,
+      "maximum": 604800.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "type": "number"
+     }
+    },
+    "required": [
+     "device"
+    ],
+    "title": "TrackCastBody",
     "type": "object"
    },
    "TrashPurgeRequest": {
@@ -106115,7 +106422,7 @@
   },
   "/api/v1/cameras/events": {
    "get": {
-    "description": "What Frigate saw lately, newest first: all tracked labels or one of them, on every camera or one",
+    "description": "What Frigate saw lately (or on a selected UTC day YYYY-MM-DD), newest first.",
     "operationId": "cameras_events_api_v1_cameras_events_get",
     "parameters": [
      {
@@ -106146,6 +106453,17 @@
        "default": "",
        "maxLength": 64,
        "title": "Camera",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "day",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 10,
+       "title": "Day",
        "type": "string"
       }
      }
@@ -106374,6 +106692,143 @@
      }
     },
     "summary": "Camera Live",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cameras/live/{camera}/webrtc": {
+   "post": {
+    "description": "RBAC-checked WebRTC SDP offer/answer exchange proxied to Frigate's internal go2rtc.",
+    "operationId": "camera_live_webrtc_api_v1_cameras_live__camera__webrtc_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "camera",
+      "required": true,
+      "schema": {
+       "title": "Camera",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CameraWebRtcIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CameraWebRtcOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Camera Live Webrtc",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cameras/snooze": {
+   "get": {
+    "description": "Active per-camera alert snoozes for the signed-in person.",
+    "operationId": "cameras_snooze_list_api_v1_cameras_snooze_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CameraSnoozeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Cameras Snooze List",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Snooze or resume camera alerts for one authorized camera for the signed-in person.",
+    "operationId": "cameras_set_snooze_api_v1_cameras_snooze_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CameraSnoozeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CameraSnoozeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Cameras Set Snooze",
     "tags": [
      "Cameras"
     ],
@@ -118696,6 +119151,84 @@
      "Drive Health"
     ],
     "x-required-scopes": [
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/editor/search": {
+   "get": {
+    "description": "Bounded plain-substring text search across files in a folder (symlink-safe, no_wake-safe).",
+    "operationId": "editor_search_folder_api_v1_editor_search_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "case_sensitive",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Case Sensitive",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "no_wake",
+      "required": false,
+      "schema": {
+       "default": true,
+       "title": "No Wake",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EditorSearchResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Editor Search Folder",
+    "tags": [
+     "Editor"
+    ],
+    "x-required-scopes": [
+     "shares:read",
      "storage:read",
      "system:view"
     ]
@@ -136409,6 +136942,371 @@
     ]
    }
   },
+  "/api/v1/music/albums": {
+   "get": {
+    "description": "Paginated albums list from SQLite View.",
+    "operationId": "music_albums_api_v1_music_albums_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "newest",
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "genre",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Genre",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 48,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Albums Api V1 Music Albums Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Albums",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/albums/{album_id}": {
+   "get": {
+    "description": "Single album details and ordered tracks.",
+    "operationId": "music_album_detail_api_v1_music_albums__album_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Album Detail Api V1 Music Albums  Album Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Album Detail",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/artists": {
+   "get": {
+    "description": "Paginated visible artists list.",
+    "operationId": "music_artists_api_v1_music_artists_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 60,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Artists Api V1 Music Artists Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Artists",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/artists/{artist_id}": {
+   "get": {
+    "description": "Single artist details with albums, top tracks, and similar tracks.",
+    "operationId": "music_artist_detail_api_v1_music_artists__artist_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "artist_id",
+      "required": true,
+      "schema": {
+       "title": "Artist Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Artist Detail Api V1 Music Artists  Artist Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Artist Detail",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/browse": {
+   "get": {
+    "description": "Home overview: recently added, recently played, most played, starred tracks, genres, counts.",
+    "operationId": "music_browse_api_v1_music_browse_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Browse Api V1 Music Browse Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music Browse",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/cover/{cover_id}": {
+   "get": {
+    "description": "RBAC-checked cached album art with ETag/304 and zero-wake cache hits.",
+    "operationId": "music_cover_api_v1_music_cover__cover_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cover_id",
+      "required": true,
+      "schema": {
+       "title": "Cover Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "size",
+      "required": false,
+      "schema": {
+       "default": 300,
+       "maximum": 2000,
+       "minimum": 0,
+       "title": "Size",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Cover",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/music/own": {
    "get": {
     "description": "Kiboto's own music server: whether it is on, what a player is given, and the person's own\nmusic phone passwords (names, when and from where each was last used; never the password).",
@@ -137363,6 +138261,757 @@
      }
     },
     "summary": "Music Password",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/playlists": {
+   "get": {
+    "description": "List the user's playlists and household shared playlists (RBAC-filtered).",
+    "operationId": "music_playlists_api_v1_music_playlists_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Playlists Api V1 Music Playlists Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music Playlists",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Create a new playlist owned by the signed-in user.",
+    "operationId": "music_create_playlist_api_v1_music_playlists_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlaylistCreateBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Create Playlist Api V1 Music Playlists Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Create Playlist",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/playlists/{playlist_id}": {
+   "delete": {
+    "description": "Delete a playlist owned by the signed-in user.",
+    "operationId": "music_delete_playlist_api_v1_music_playlists__playlist_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "playlist_id",
+      "required": true,
+      "schema": {
+       "title": "Playlist Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Delete Playlist Api V1 Music Playlists  Playlist Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Delete Playlist",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "get": {
+    "description": "Get a single playlist and its visible tracks.",
+    "operationId": "music_playlist_detail_api_v1_music_playlists__playlist_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "playlist_id",
+      "required": true,
+      "schema": {
+       "title": "Playlist Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Playlist Detail Api V1 Music Playlists  Playlist Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Playlist Detail",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Update a playlist owned by the signed-in user (name, comment, tracks, sharing).",
+    "operationId": "music_update_playlist_api_v1_music_playlists__playlist_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "playlist_id",
+      "required": true,
+      "schema": {
+       "title": "Playlist Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlaylistUpdateBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Update Playlist Api V1 Music Playlists  Playlist Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Update Playlist",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/search": {
+   "get": {
+    "description": "FTS5-backed zero-wake search across artists, albums, and tracks.",
+    "operationId": "music_search_api_v1_music_search_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Search Api V1 Music Search Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Search",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/status": {
+   "get": {
+    "description": "Zero-wake status of the Music library for the signed-in user (SQLite & config only).",
+    "operationId": "music_status_api_v1_music_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Status Api V1 Music Status Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music Status",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/track/{track_id}/cast": {
+   "post": {
+    "description": "Send a readable track to a discovered Cast speaker or TV via cast_session.start.",
+    "operationId": "music_cast_track_api_v1_music_track__track_id__cast_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "track_id",
+      "required": true,
+      "schema": {
+       "title": "Track Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TrackCastBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Cast Track Api V1 Music Track  Track Id  Cast Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Cast Track",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/track/{track_id}/lyrics": {
+   "get": {
+    "description": "Synced LRC and plain lyrics from LRCLIB (when online extras are enabled for this user).",
+    "operationId": "music_track_lyrics_api_v1_music_track__track_id__lyrics_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "track_id",
+      "required": true,
+      "schema": {
+       "title": "Track Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Track Lyrics Api V1 Music Track  Track Id  Lyrics Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Track Lyrics",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/track/{track_id}/scrobble": {
+   "post": {
+    "description": "Record a track play or now-playing state.",
+    "operationId": "music_scrobble_track_api_v1_music_track__track_id__scrobble_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "track_id",
+      "required": true,
+      "schema": {
+       "title": "Track Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ScrobbleBody"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Scrobble Track Api V1 Music Track  Track Id  Scrobble Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Scrobble Track",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/track/{track_id}/star": {
+   "post": {
+    "description": "Star or unstar a track (or toggle when body.starred is omitted).",
+    "operationId": "music_star_track_api_v1_music_track__track_id__star_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "track_id",
+      "required": true,
+      "schema": {
+       "title": "Track Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/StarBody"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Star Track Api V1 Music Track  Track Id  Star Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Star Track",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/track/{track_id}/stream": {
+   "get": {
+    "description": "RBAC-checked audio stream with HTTP Range/206 support and optional transcoding.",
+    "operationId": "music_stream_track_api_v1_music_track__track_id__stream_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "track_id",
+      "required": true,
+      "schema": {
+       "title": "Track Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Format",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxBitRate",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 10000,
+       "minimum": 0,
+       "title": "Maxbitrate",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Music Stream Track",
+    "tags": [
+     "Music"
+    ],
+    "x-rate-limit": {
+     "description": "At most four tracks stream at once per person (music_stream.MAX_STREAMS)."
+    },
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/tracks": {
+   "get": {
+    "description": "Paginated tracks by filter (all, starred, recent, genre, random).",
+    "operationId": "music_tracks_api_v1_music_tracks_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "filter",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "title": "Filter",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "genre",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Genre",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Music Tracks Api V1 Music Tracks Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Tracks",
     "tags": [
      "Music"
     ],

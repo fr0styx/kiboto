@@ -87,6 +87,7 @@ def document_responses(app: Any) -> int:
 # Operations that answer 429 from their own code rather than through rate_limit()
 # (tests/test_arc25_openapi_truth.py finds them in the source and fails when one is missing).
 OWN_RATE_LIMITS = {
+    "GET /music/track/{track_id}/stream": "At most four tracks stream at once per person (music_stream.MAX_STREAMS).",
     "GET /system/machine/log": "Two looks at this log run at once; a third is asked to try again in a moment.",
     "GET /system/machine/failed-units": "The errors are read for one person at a time; who waits too long is asked to try again.",
     "POST /federation/invites": "Wrong superadmin passwords lock Friends' Kiboto changes for the account for a while.",

@@ -94,6 +94,17 @@ export const APPS = [
     desktopIconId: 'videos-desktop-icon',
   },
   {
+    id: 'music',
+    kind: 'app',
+    title: () => t('musapp.title', 'Music'),
+    subtitle: () => t('musapp.sub', 'Browse albums, playlists, and lossless audio'),
+    icon: '#i-music',
+    group: 'files',
+    keywords: ['music', 'songs', 'albums', 'artists', 'audio', 'playlists', 'subsonic', 'player', 'lyrics'],
+    route: 'music',
+    windowId: 'music',
+  },
+  {
     id: 'editor',
     kind: 'app',
     title: () => t('ed.title', 'Editor'),

@@ -257,6 +257,13 @@
     #start-duplicates-desktop-icon,
     :is(.kb-start-tile, .phone-all-open)[data-key="duplicates"]
   ) { --clear-row: 35; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="music"],
+    .phone-pin-tile[data-app-id="music"],
+    #start-music-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="music"],
+    #music-window > .os-window-header
+  ) { --clear-row: 36; --clear-original: none; --clear-size: 100%; }
 
   /* Keep the original control, hit target, focus outline, active dot and count badges. */
   body.kb-collection:not(.lcd-direct) :is(.dock-item, .dkw-ico, .phone-pin-ic, .kb-start-ico, .console-hero-box) > svg {
@@ -264,7 +271,7 @@
     min-height: var(--clear-size, 0px);
     /* Position is measured against the difference in heights. Row -2 leaves
        an unmapped original fully visible outside the strip. */
-    background: url("../icons/clear-tiles.svg") 0 calc(100% * var(--clear-row, -2) / 35) / 100% 3600% no-repeat;
+    background: url("../icons/clear-tiles.svg") 0 calc(100% * var(--clear-row, -2) / 36) / 100% 3700% no-repeat;
   }
   body.kb-collection:not(.lcd-direct) :is(.dock-item, .dkw-ico, .phone-pin-ic, .kb-start-ico, .console-hero-box) > svg > use {
     display: var(--clear-original, inline);
@@ -330,13 +337,13 @@
         #my-apps-window, #jobs-app-window, #notif-settings-window, #activity-window,
         #calendar-window, #cameras-window, #contacts-window, #docs-window, #drive-health-window,
         #editor-window, #monitor-window, #notes-window, #papers-window, #photos-window,
-        #security-hub-window, #sync-window, #terminal-window, #videos-window
+        #security-hub-window, #sync-window, #terminal-window, #videos-window, #music-window
       ) > .os-window-header > .os-window-title > svg:first-child,
       #management-window-header .mgmt-title-ic:has(> use[href="#i-management"]),
       .phone-tab:is([data-phone-tab="home"], [data-phone-tab="files"], [data-phone-tab="all"], [data-phone-tab="kib"], [data-phone-tab="settings"]) > .phone-tab-pill > svg
     ) {
       background-color: currentColor;
-      mask: url("../icons/clear-marks.svg") 0 calc(100% * var(--clear-row) / 35) / 100% 3600% no-repeat;
+      mask: url("../icons/clear-marks.svg") 0 calc(100% * var(--clear-row) / 36) / 100% 3700% no-repeat;
       & > * { display: none; }
     }
   }
