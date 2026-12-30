@@ -544,7 +544,7 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
 #cloud-remote-window.kb-dialog textarea {
   width: 100%;
   box-sizing: border-box;
-  background: var(--kb-shade-30);
+  background-color: var(--kb-shade-30);
   border: 1px solid var(--kb-line-12);
   color: var(--kb-text-strong);
   border-radius: 8px;
@@ -768,7 +768,8 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
 }
 
 /* Self-contained Canvas .sth-switch for dialogs/sheets opened before Settings (0 B boot cost) */
-:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch {
+:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch,
+.kb-dialog:not(dialog) .sth-switch {
   position: relative;
   flex: none;
   width: 40px;
@@ -781,7 +782,8 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
   appearance: none;
   transition: background 0.15s;
 }
-:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch::after {
+:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch::after,
+.kb-dialog:not(dialog) .sth-switch::after {
   content: '';
   position: absolute;
   top: 3px;
@@ -792,18 +794,22 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
   background: var(--kb-text-strong);
   transition: transform 0.15s;
 }
-:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch:checked {
+:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch:checked,
+.kb-dialog:not(dialog) .sth-switch:checked {
   background: rgb(var(--c-primary-rgb));
 }
-:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch:checked::after {
+:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch:checked::after,
+.kb-dialog:not(dialog) .sth-switch:checked::after {
   transform: translateX(18px);
   background: var(--accent-contrast-fg);
 }
-:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch:focus-visible {
+:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch:focus-visible,
+.kb-dialog:not(dialog) .sth-switch:focus-visible {
   outline: 2px solid var(--kb-text-accent);
   outline-offset: 2px;
 }
-:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch:disabled {
+:is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch:disabled,
+.kb-dialog:not(dialog) .sth-switch:disabled {
   opacity: 0.6;
   cursor: default;
 }
@@ -813,7 +819,10 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
 }
 
 /* Crisp custom <select> dropdown chevron inside dialogs & sheets */
-:is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet) select:not([multiple]):not([size]) {
+:is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet) select:not([multiple]):not([size]),
+#cloud-remote-window.kb-dialog select:not([multiple]):not([size]),
+#modal-create-network-share .kb-dialog select:not([multiple]):not([size]),
+#modal-create-backup-job .kb-dialog select:not([multiple]):not([size]) {
   -webkit-appearance: none;
   appearance: none;
   padding-inline-end: 32px;
@@ -822,7 +831,10 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
   background-position: right 10px center;
   background-size: 14px 14px;
 }
-:dir(rtl) :is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet) select:not([multiple]):not([size]) {
+:dir(rtl) :is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet) select:not([multiple]):not([size]),
+:dir(rtl) #cloud-remote-window.kb-dialog select:not([multiple]):not([size]),
+:dir(rtl) #modal-create-network-share .kb-dialog select:not([multiple]):not([size]),
+:dir(rtl) #modal-create-backup-job .kb-dialog select:not([multiple]):not([size]) {
   background-position: left 10px center;
 }
 
@@ -833,6 +845,7 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
   line-height: 1.45;
   color: var(--kb-text-muted);
 }
+#diagnostics-preview-modal-overlay.kb-sheet .dgp-x-3,
 #diagnostics-preview-modal-overlay .dgp-x-3 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -910,13 +923,18 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
   gap: 6px;
 }
 .nshare-experts-title::before {
-  content: "▸";
+  content: "";
   display: inline-block;
-  width: 10px;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
   transition: transform 0.15s ease;
 }
 .nshare-experts--outer[open] .nshare-experts-title::before {
-  transform: rotate(90deg);
+  transform: rotate(45deg);
 }
 .nshare-experts-summary {
   font-size: var(--kb-fs-xs);

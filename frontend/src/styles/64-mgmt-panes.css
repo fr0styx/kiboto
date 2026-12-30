@@ -343,7 +343,7 @@
 #modal-webdav-config .wdv-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
 #modal-webdav-config .wdv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 #modal-webdav-config .wdv-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
-#modal-webdav-config .wdv-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
+#modal-webdav-config .wdv-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-webdav-config .wdv-grid-box { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
 #modal-webdav-config .wdv-col-box { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
 #modal-webdav-config .wdv-size { width: 16px; height: 16px; accent-color: var(--ok2); }
@@ -358,7 +358,7 @@
 #modal-create-storage-pool .cpool-one-drive { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-warn); }
 #modal-create-storage-pool .cpool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 #modal-create-storage-pool .cpool-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
-#modal-create-storage-pool .cpool-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
+#modal-create-storage-pool .cpool-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-create-storage-pool .cpool-grid-box { display: grid; gap: 8px; border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
 #modal-create-storage-pool .cpool-box { border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
 #modal-create-storage-pool .cpool-xs-bold-muted-2 { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 6px; }
@@ -371,7 +371,7 @@
 #modal-rename-storage-pool .rpool-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
 #modal-rename-storage-pool .rpool-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
 #modal-rename-storage-pool .rpool-xs-muted-box { width: 100%; border: 1px solid var(--kb-line-8); background: var(--kb-shade-40); padding: 8px 10px; color: var(--muted); border-radius: 6px; font-size: var(--kb-fs-xs); }
-#modal-rename-storage-pool .rpool-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
+#modal-rename-storage-pool .rpool-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-rename-storage-pool .rpool-fs14 { font-size: 14px; flex-shrink: 0; }
 
 /* The modal-create-network-share dialog: classes instead of inline styles (NUX-15), same look */
@@ -380,7 +380,7 @@
 #modal-create-network-share .nshare-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
 #modal-create-network-share .nshare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 #modal-create-network-share .nshare-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
-#modal-create-network-share .nshare-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
+#modal-create-network-share .nshare-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-create-network-share .nshare-row-xs-bold-muted { display: flex; justify-content: space-between; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
 #modal-create-network-share .nshare-x-2 { font-weight: 400; opacity: 0.6; }
 #modal-create-network-share .nshare-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
@@ -397,7 +397,7 @@
   #modal-create-network-share :is(.nshare-grid, .nshare-grid-2) { grid-template-columns: minmax(0, 1fr); }
 }
 #modal-create-network-share .nshare-xs-bold-muted-2 { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
-#modal-create-network-share .nshare-xs-strong-box-2 { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 6px 8px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
+#modal-create-network-share .nshare-xs-strong-box-2 { width: 100%; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-30); padding: 6px 8px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 
 /* The modal-btrfs-snapshots dialog: classes instead of inline styles (NUX-15), same look */
 
@@ -408,7 +408,7 @@
 #modal-create-backup-job .backup-step { margin: 2px 0 0; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
 #modal-create-backup-job .bjob-where-grid:has(> #backup-local-fields[hidden]) { grid-template-columns: 1fr; }
 #modal-create-backup-job .bjob-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
-#modal-create-backup-job .bjob-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
+#modal-create-backup-job .bjob-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-create-backup-job .bjob-col-2 { display: flex; flex-direction: column; gap: 6px; }
 #modal-create-backup-job .bjob-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
 #modal-create-backup-job .bjob-col-3 { display: flex; flex-direction: column; gap: 12px; }
@@ -421,7 +421,7 @@
 #modal-create-replication-pipeline .repl-fs15 { font-size: 15px; }
 #modal-create-replication-pipeline .repl-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
 #modal-create-replication-pipeline .repl-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 6px; }
-#modal-create-replication-pipeline .repl-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
+#modal-create-replication-pipeline .repl-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-create-replication-pipeline .repl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 #modal-create-replication-pipeline .repl-x-2 { flex-direction: column; gap: 12px; }
 #modal-create-replication-pipeline .repl-grid-2 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
@@ -430,7 +430,7 @@
 #modal-create-snapshot .csnap-fs15 { font-size: 15px; }
 #modal-create-snapshot .csnap-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
 #modal-create-snapshot .csnap-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 6px; }
-#modal-create-snapshot .csnap-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
+#modal-create-snapshot .csnap-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-create-snapshot .csnap-size { width: 16px; height: 16px; cursor: pointer; }
 #modal-create-snapshot .csnap-xs-strong { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); cursor: pointer; }
 #modal-create-snapshot .csnap-xs-sub { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.35; }
@@ -458,7 +458,7 @@
 #modal-sftp-users .sftp-xs-bold-muted-2 { font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); }
 #modal-sftp-users .sftp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 #modal-sftp-users .sftp-xs-muted-2 { display: block; font-size: var(--kb-fs-xs); color: var(--muted); margin-bottom: 4px; }
-#modal-sftp-users .sftp-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 6px 8px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
+#modal-sftp-users .sftp-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-30); padding: 6px 8px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-sftp-users .sftp-row-2 { display: flex; align-items: center; justify-content: space-between; }
 #modal-sftp-users .sftp-size { width: 14px; height: 14px; }
 
@@ -669,7 +669,7 @@
 #diagnostics-preview-modal-overlay .dgp-fs15 { font-size: 15px; }
 #diagnostics-preview-modal-overlay .dgp-col { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding: 18px 20px; }
 #diagnostics-preview-modal-overlay .dgp-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
-#diagnostics-preview-modal-overlay .dgp-x-3 { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+#diagnostics-preview-modal-overlay .dgp-x-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 #diagnostics-preview-modal-overlay .dgp-xs-bold-muted { font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 6px; }
 #diagnostics-preview-modal-overlay .dgp-xs-accent-mono-box { margin: 0; padding: 12px 14px; background: var(--kb-shade-40); border: 1px solid var(--kb-line-8); border-radius: 8px; font-family: monospace; font-size: var(--kb-fs-xs); color: var(--kb-text-accent); max-height: 200px; overflow-y: auto; white-space: pre-wrap; line-height: 1.5; }
 #diagnostics-preview-modal-overlay .dgp-row-box { display: flex; justify-content: flex-end; gap: 10px; padding-top: 10px; border-top: 1px solid var(--kb-line-8); }
@@ -678,7 +678,7 @@
 /* Notification channels (notifications.js): classes instead of inline styles (NUX-15), same look */
 :is(#management-modal-overlay, #modal-notification-channel) .ntf-x { margin-bottom: 12px; }
 :is(#management-modal-overlay, #modal-notification-channel) .ntf-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 4px; }
-:is(#management-modal-overlay, #modal-notification-channel) .ntf-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-25); padding: 8px 10px; color: var(--kb-text-strong); }
+:is(#management-modal-overlay, #modal-notification-channel) .ntf-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background-color: var(--kb-shade-25); padding: 8px 10px; color: var(--kb-text-strong); }
 :is(#management-modal-overlay, #modal-notification-channel) .ntf-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 4px; }
 :is(#management-modal-overlay, #modal-notification-channel) .ntf-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-bottom: 12px; }
 :is(#management-modal-overlay, #modal-notification-channel) .ntf-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }

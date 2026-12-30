@@ -1550,15 +1550,20 @@ body.theme-oled:not(.theme-light) .security-window table.kb-datatable--mobile-ca
 }
 
 .sec-audit-fold-summary::before {
-  content: "▸";
+  content: "";
   display: inline-block;
-  margin-right: 6px;
-  color: var(--muted);
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg);
   transition: transform 150ms ease;
 }
 
 .sec-audit-fold[open] > .sec-audit-fold-summary::before {
-  transform: rotate(90deg);
+  transform: rotate(45deg);
 }
 
 .sec-audit-fold-title {
