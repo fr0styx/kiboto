@@ -2509,3 +2509,439 @@ body.theme-oled:not(.theme-light) .mgmt-phone-subpill.active {
   max-width: 840px;
 }
 .bk-devices-sub { margin-top: 16px; }
+
+/* === PR 4 Settings Panes Overhaul (Notifications, UPS/Power, Away, Network, Security, System) === */
+#mgmt-pane-notifications .nt-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-accent);
+  flex: none;
+}
+#mgmt-pane-notifications .nt-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.digest-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+/* UPS & Power Canvas cleanup */
+#mgmt-sec-ups .ups-badge-xs {
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+}
+#mgmt-sec-ups .ups-warn-ic {
+  color: var(--kb-text-warn);
+}
+#mgmt-sec-ups .ups-rule-label {
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+}
+#mgmt-sec-ups .ups-switch-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+#mgmt-sec-ups .ups-toggle-label {
+  font-size: var(--kb-fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  flex: 1;
+}
+#mgmt-sec-ups .ups-autosave-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#mgmt-sec-ups .ups-permission-banner {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  align-items: flex-start;
+  gap: 12px;
+}
+#mgmt-sec-ups .ups-perm-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--kb-text-warn);
+  flex: none;
+}
+#mgmt-sec-ups .ups-perm-title {
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  margin-bottom: 4px;
+  color: var(--kb-text-warn);
+}
+#mgmt-sec-ups .ups-card-icon svg,
+#mgmt-sec-ups .ups-eb-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Power schedule: borderless nights group + Canvas day toggle chips */
+.ps-nights-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+.ps-nights-label {
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-soft);
+}
+.ps-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ps-day {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--kb-glaze-5);
+  border: 1px solid transparent;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--kb-text-soft);
+  cursor: pointer;
+  user-select: none;
+}
+.ps-day-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+.ps-day:has(input:checked) {
+  background: color-mix(in srgb, var(--kb-text-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--kb-text-accent) 44%, transparent);
+  color: var(--kb-text-accent);
+}
+.ps-day:focus-within {
+  outline: 2px solid var(--focus-ring, var(--kb-text-accent));
+  outline-offset: 2px;
+}
+
+/* Away from home: borderless Canvas radio cards + flattened #ts-details */
+.remote-how-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.remote-how-label {
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-soft);
+}
+.remote-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.remote-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--kb-glaze-4);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.remote-choice:hover {
+  background: var(--kb-glaze-8);
+}
+.remote-choice:has(input:checked) {
+  background: color-mix(in srgb, var(--kb-text-accent) 13%, transparent);
+  border-color: color-mix(in srgb, var(--kb-text-accent) 44%, transparent);
+}
+.remote-choice input[type="radio"] {
+  margin-top: 2px;
+  accent-color: var(--brand);
+  flex: none;
+}
+.remote-choice-text {
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-strong);
+  line-height: 1.4;
+}
+
+.ts-pill-sm {
+  font-size: var(--kb-fs-xs);
+  padding: 3px 10px;
+}
+.ts-uses-card {
+  padding: 14px 16px;
+}
+.ts-uses-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ts-use-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ts-use-row + .ts-use-row {
+  padding-top: 12px;
+  border-top: 1px solid var(--kb-line-8);
+}
+.ts-use-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ts-switch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.ts-use-title {
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+.ts-exit-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--kb-fs-xs);
+  padding: 8px 12px;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+.ts-facts-wrap {
+  margin-top: 8px;
+}
+.ts-facts-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--kb-glaze-4);
+}
+.ts-facts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ts-facts-dl {
+  margin: 0;
+  row-gap: 8px;
+}
+.ts-code-xs {
+  font-size: var(--kb-fs-xs);
+}
+.ts-expiry-val {
+  font-weight: 600;
+  font-size: var(--kb-fs-xs);
+}
+
+/* Network & Security Canvas switches & borderless groups */
+.wolc-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.sec-score-badge {
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+}
+.fw-set {
+  border: 0;
+  padding: 0;
+  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fw-set-legend {
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-soft);
+  margin-bottom: 2px;
+}
+.fw-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.sec-oc-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+}
+
+/* System: #updates-card, #about-diagnostics, health-signal, Restart grouped card */
+.upd-btn-ic {
+  display: inline-flex;
+  align-items: center;
+}
+.upd-status-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-accent);
+  flex: none;
+}
+.upd-status-ic svg {
+  width: 18px;
+  height: 18px;
+}
+.upd-last-result {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  font-size: var(--kb-fs-xs);
+}
+.upd-release-title {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-warn);
+}
+.upd-release-link {
+  font-size: var(--kb-fs-xs);
+  text-decoration: none;
+}
+.upd-apply-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 14px;
+}
+.upd-progress-overlay {
+  margin-top: 12px;
+  padding: 14px 16px;
+  text-align: center;
+}
+.upd-spin-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--kb-text-accent);
+  animation: spin 1.5s linear infinite;
+}
+.upd-spin-ic svg {
+  width: 22px;
+  height: 22px;
+}
+.upd-progress-bar {
+  width: 60%;
+  height: 100%;
+  background: var(--brand);
+  animation: pulse 1.2s infinite ease-in-out;
+}
+.upd-on-host {
+  margin-top: 10px;
+  padding: 8px 12px;
+  font-size: var(--kb-fs-xs);
+}
+.ic-16 {
+  width: 16px;
+  height: 16px;
+}
+.hs-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.sys-setup-card {
+  margin-top: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sys-setup-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sys-setup-title {
+  margin: 0;
+  font-size: var(--kb-fs-title, 1rem);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+.sys-setup-desc {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+.sys-setup-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Harmonize all 14+ System diagnostic inspector <dialog class="drive-guide"> modals onto Canvas visuals */
+dialog.drive-guide {
+  border: 1px solid var(--kb-line-12);
+  border-radius: 16px;
+  box-shadow: var(--kb-elev-3, 0 24px 64px var(--kb-shade-40));
+  resize: none;
+  overscroll-behavior: contain;
+}
+dialog.drive-guide::backdrop {
+  background: rgba(var(--kb-scrim-rgb, 7, 14, 16), 0.56);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+dialog.drive-guide .cpool-box {
+  border: 0;
+  border-radius: 10px;
+  background: var(--kb-glaze-4);
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+dialog.drive-guide .drive-guide-actions {
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--kb-line-8);
+}
+dialog.drive-guide .kb-datatable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--kb-fs-xs);
+}
+dialog.drive-guide .kb-datatable th,
+dialog.drive-guide .kb-datatable td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--kb-line-6);
+  text-align: start;
+}

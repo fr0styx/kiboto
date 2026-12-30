@@ -450,10 +450,7 @@ function wireHousehold(pane) {
   const close = document.getElementById('btn-close-channel-modal');
   if (close && !close.dataset.ncsWired) {
     close.dataset.ncsWired = '1';
-    close.addEventListener('click', () => {
-      const m = document.getElementById('modal-notification-channel');
-      if (m) m.style.display = 'none';
-    });
+    close.addEventListener('click', () => mod().then((m) => m.closeChannelConfigModal()));
   }
 }
 

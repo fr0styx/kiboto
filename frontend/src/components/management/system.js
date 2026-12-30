@@ -13,6 +13,10 @@ import { resolveParams, serverSaid } from '../../server-text.js';
 import { collectClientEnvironment, getClientLogs } from '../../client-logger.js';
 import { formatDateTime, formatTime, formatUptime } from '../../format.js';
 import { setIconLabel } from '../../ui/primitives.js';
+import { openCanvasDialog, closeCanvasDialog } from '../kb-dialog.js';
+import { addLateIcons } from '../../icons/late-icons.js';
+
+addLateIcons();
 
 await loadTexts('mgmtsys');
 
@@ -227,8 +231,18 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
   const channel = channelOverride || _currentUpdateChannel || 'stable';
   syncUpdateChannelUI();
 
+  const setSvgIcon = (el, id) => {
+    if (!el) return;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'ic ic-14');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', id);
+    svg.appendChild(use);
+    el.replaceChildren(svg);
+  };
   if (btnIcon && btnText) {
-    btnIcon.textContent = '⏳';
+    setSvgIcon(btnIcon, '#i-clock');
     btnText.textContent = t('ui.checking', 'Checking…');
   }
   if (btnCheck) {
@@ -421,7 +435,7 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
     if (statusDesc) statusDesc.textContent = err.message || t('sysu.offline', 'Offline or network request failed.');
   } finally {
     if (btnIcon && btnText) {
-      btnIcon.textContent = '🔄';
+      setSvgIcon(btnIcon, '#i-refresh');
       btnText.textContent = t('updates.check_btn', 'Check for Updates');
     }
     if (btnCheck) {
@@ -740,7 +754,7 @@ export async function downloadDiagnosticsBundle() {
     showToast(t('diagnostics.download_failed', 'Failed to download diagnostics') + `: ${err.message}`, 'error');
   } finally {
     if (btn) btn.disabled = false;
-    if (btnIcon) btnIcon.textContent = '📦';
+    if (btnIcon) btnIcon.innerHTML = '<svg class="ic ic-14" aria-hidden="true"><use href="#i-save"/></svg>';
     if (btnText) btnText.textContent = t('diagnostics.download_btn', 'Download Diagnostics Bundle');
   }
 }
@@ -754,6 +768,7 @@ function bindDiagnosticsPreviewModal() {
   document.getElementById('diagnostics-preview-close')?.addEventListener('click', closeDiagnosticsPreviewModal);
   document.getElementById('btn-diag-preview-close')?.addEventListener('click', closeDiagnosticsPreviewModal);
   document.getElementById('btn-diag-preview-copy')?.addEventListener('click', copySupportMarkdown);
+  document.getElementById('btn-diag-preview-download')?.addEventListener('click', () => downloadDiagnosticsBundle());
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) closeDiagnosticsPreviewModal();
   });
@@ -790,8 +805,11 @@ export function ensureDiagnosticsPreviewDom() {
 
 export function closeDiagnosticsPreviewModal() {
   const overlay = document.getElementById('diagnostics-preview-modal-overlay');
-  if (overlay) {
-    overlay.classList.remove('open');
+  if (!overlay) return;
+  overlay.classList.remove('open');
+  if (typeof HTMLDialogElement !== 'undefined' && overlay instanceof HTMLDialogElement) {
+    closeCanvasDialog(overlay);
+  } else {
     overlay.style.display = 'none';
   }
 }
@@ -819,10 +837,8 @@ export function openDiagnosticsPreviewModal(data) {
     const status = data.executive_status || 'HEALTHY';
     const alerts = Array.isArray(data.alerts) ? data.alerts : [];
 
-    let borderColor = 'rgba(51, 205, 184, 0.3)';
-    let bgColor = 'rgba(51, 205, 184, 0.08)';
-    let badgeColor = 'var(--role-primary-text, var(--accent, #33cdb8))';
-    let icon = '🟢';
+    let noteClass = 'kb-note--ok';
+    let iconId = '#i-shield';
     let title = t('diagnostics.status_healthy', 'Everything is healthy');
     let desc = t(
       'diagnostics.status_healthy_desc',
@@ -830,20 +846,16 @@ export function openDiagnosticsPreviewModal(data) {
     );
 
     if (status === 'CRITICAL') {
-      borderColor = 'rgba(239, 68, 68, 0.5)';
-      bgColor = 'rgba(239, 68, 68, 0.12)';
-      badgeColor = 'var(--role-danger-text, #ef4444)';
-      icon = '🚨';
+      noteClass = 'kb-note--crit';
+      iconId = '#i-activity';
       title = t('diagnostics.status_critical', 'Problems need attention now');
       desc = t(
         'diagnostics.status_critical_desc',
         'Hardware failure, degraded drive arrays, or thermal clamp thresholds reached.'
       );
     } else if (status === 'ATTENTION_REQUIRED') {
-      borderColor = 'rgba(245, 158, 11, 0.4)';
-      bgColor = 'rgba(245, 158, 11, 0.1)';
-      badgeColor = 'var(--role-warning-text, #f59e0b)';
-      icon = '⚠️';
+      noteClass = 'kb-note--warn';
+      iconId = '#i-activity';
       title = t('diagnostics.status_attention', 'Needs attention');
       desc = t(
         'diagnostics.status_attention_desc',
@@ -859,7 +871,7 @@ export function openDiagnosticsPreviewModal(data) {
             .map(
               (a) => `
             <div class="syj-row-xs">
-              <span class="syj-xs">${a.level === 'critical' ? '🔴' : '🟡'}</span>
+              <span class="kib-dot ${a.level === 'critical' ? 'is-crit' : 'is-warn'}" aria-hidden="true"></span>
               <span>${escapeHtml(a.message || '')}</span>
             </div>
           `
@@ -870,11 +882,11 @@ export function openDiagnosticsPreviewModal(data) {
     }
 
     banner.innerHTML = `
-      <div style="padding: 10px 14px; background: ${bgColor}; border: 1px solid ${borderColor}; border-radius: 8px;">
+      <div class="kb-box dgp-status-banner ${noteClass}">
         <div class="syj-row">
           <div class="syj-row-2">
-            <span class="syj-fs14">${icon}</span>
-            <span style="font-size: var(--kb-fs-xs); font-weight: 800; color: ${badgeColor}; letter-spacing: 0.5px;">${escapeHtml(title)}</span>
+            <svg class="ic ic-14" aria-hidden="true"><use href="${iconId}"/></svg>
+            <span class="dgp-status-title">${escapeHtml(title)}</span>
           </div>
           <span class="syj-xs-muted-mono">${escapeHtml(t('sys.kernel', 'ZettOS kernel {platform}', { platform: data.platform || '' }))}</span>
         </div>
@@ -882,6 +894,7 @@ export function openDiagnosticsPreviewModal(data) {
         ${alertItemsHtml}
       </div>
     `;
+    banner.hidden = false;
     banner.style.display = 'block';
   }
 
@@ -925,13 +938,16 @@ export function openDiagnosticsPreviewModal(data) {
     `;
   }
 
-  overlay.style.display = 'flex';
   overlay.classList.remove('window-minimized');
   overlay.classList.add('open');
-
-  const win = overlay.querySelector('.smart-modal-window');
-  if (win && typeof bringToFront === 'function') {
-    bringToFront(win);
+  if (typeof HTMLDialogElement !== 'undefined' && overlay instanceof HTMLDialogElement) {
+    openCanvasDialog(overlay, { onClose: () => overlay.classList.remove('open') });
+  } else {
+    overlay.style.display = 'flex';
+    const win = overlay.querySelector('.smart-modal-window');
+    if (win && typeof bringToFront === 'function') {
+      bringToFront(win);
+    }
   }
 }
 

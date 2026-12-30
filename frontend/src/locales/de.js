@@ -24323,4 +24323,7 @@ export default {
   "sechub.zone_tailnet_empty": "Keine Apps auf reinen VPN-Zugriff gesetzt.",
   "sechub.zone_tailnet_off": "Privates VPN ist derzeit aus",
   "sechub.zone_tailnet_off_empty": "Aktivieren Sie Tailscale oder NetBird für privaten Fernzugriff.",
+  "sys.setup_guides_title": "Einrichtung & Hilfen",
+  "sys.setup_guides_desc": "Führen Sie die Ersteinrichtung erneut aus oder öffnen Sie die Einführung.",
+  "diagnostics.download_file_btn": "Datei herunterladen",
 };

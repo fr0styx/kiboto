@@ -24323,4 +24323,7 @@ export default {
   "sechub.zone_tailnet_empty": "没有设为仅 VPN 访问的应用。",
   "sechub.zone_tailnet_off": "私人 VPN 当前已关闭",
   "sechub.zone_tailnet_off_empty": "开启 Tailscale 或 NetBird 即可安全远程访问。",
+  "sys.setup_guides_title": "设置与指南",
+  "sys.setup_guides_desc": "重新运行初始设置，或打开入门指南。",
+  "diagnostics.download_file_btn": "下载文件",
 };

@@ -124,7 +124,7 @@ function html(st) {
   const rows = Object.keys(names)
     .map(
       (id) => `
-      <label class="fw-row"><input type="checkbox" data-fw-svc="${id}"${outside[id] ? ' checked' : ''}>
+      <label class="fw-row"><input type="checkbox" class="sth-switch" role="switch" data-fw-svc="${id}"${outside[id] ? ' checked' : ''}${lock ? ' disabled' : ''}>
         <span>${escapeHtml(names[id])}</span></label>`
     )
     .join('');
@@ -138,9 +138,9 @@ function html(st) {
     </div>
     ${lock ? `<p class="fw-why" id="fw-why">${escapeHtml(whyNot(st.why_not))}</p>` : ''}
     ${homeWarningHtml(st.home_question)}
-    <fieldset class="fw-set"${lock ? ' disabled' : ''}>
-      <legend>${escapeHtml(t('fw.outside', 'Reachable from outside your home'))}</legend>${rows}
-    </fieldset>
+    <div class="fw-set" role="group" aria-labelledby="fw-outside-legend"${lock ? ' data-disabled="true"' : ''}>
+      <div class="fw-set-legend" id="fw-outside-legend">${escapeHtml(t('fw.outside', 'Reachable from outside your home'))}</div>${rows}
+    </div>
     <p class="fw-note" id="fw-home-note">${escapeHtml(t('fw.home_note', 'Your home network is: private addresses, Tailscale, and the IPv6 network this Kiboto is on.'))}</p>
     <details class="fw-rules"><summary>${escapeHtml(t('fw.show_rules', 'Show the rules'))}</summary><pre translate="no">${escapeHtml(st.rules || '')}</pre></details>
     <div class="fw-error" id="fw-error" role="alert" hidden></div>`;

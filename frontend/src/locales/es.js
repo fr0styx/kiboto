@@ -24323,4 +24323,7 @@ export default {
   "sechub.zone_tailnet_empty": "Ninguna app está configurada solo para VPN.",
   "sechub.zone_tailnet_off": "La VPN privada está apagada",
   "sechub.zone_tailnet_off_empty": "Activa Tailscale o NetBird para tener acceso remoto privado.",
+  "sys.setup_guides_title": "Configuración y guías",
+  "sys.setup_guides_desc": "Vuelve a hacer la configuración inicial o abre la guía de inicio.",
+  "diagnostics.download_file_btn": "Descargar archivo",
 };

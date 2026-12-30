@@ -42,9 +42,11 @@ describe('switch off when too hot', () => {
     await renderHeatShutdownCard();
     const card = document.getElementById('heat-shutdown-card');
     expect(card.hidden).toBe(false);
-    expect(document.getElementById('heat-toggle').getAttribute('aria-pressed')).toBe('false');
+    expect(/** @type {HTMLInputElement} */ (document.getElementById('heat-toggle')).checked).toBe(false);
     document.getElementById('heat-toggle').click();
-    await vi.waitFor(() => expect(document.getElementById('heat-toggle').getAttribute('aria-pressed')).toBe('true'));
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLInputElement} */ (document.getElementById('heat-toggle')).checked).toBe(true)
+    );
     expect(put).toHaveBeenCalledWith('/api/system/heat-shutdown', { enabled: true });
   });
 

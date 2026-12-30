@@ -1024,6 +1024,15 @@ export function initFanControl() {
 
   bindFanPresetModals();
 
+  let _kbDialogMod = null;
+  function loadKbDialog() {
+    _kbDialogMod ||= import('./kb-dialog.js').catch((err) => {
+      _kbDialogMod = null;
+      throw err;
+    });
+    return _kbDialogMod;
+  }
+
   function openSavePresetModal() {
     const saveModal = document.getElementById('fan-preset-modal-overlay');
     if (!saveModal) {
@@ -1038,7 +1047,28 @@ export function initFanControl() {
       nameInput.dataset.tone = 'plain';
     }
     saveModal.classList.add('open');
-    saveModal.style.display = 'flex';
+    if (typeof HTMLDialogElement !== 'undefined' && saveModal instanceof HTMLDialogElement) {
+      if (!saveModal.open) {
+        if (typeof saveModal.showModal === 'function') {
+          try {
+            saveModal.showModal();
+          } catch {
+            saveModal.setAttribute('open', '');
+          }
+        } else {
+          saveModal.setAttribute('open', '');
+        }
+      }
+      loadKbDialog()
+        .then((m) =>
+          m.openCanvasDialog(saveModal, {
+            onClose: () => saveModal.classList.remove('open'),
+          })
+        )
+        .catch(() => {});
+    } else {
+      saveModal.style.display = 'flex';
+    }
     setTimeout(() => {
       if (nameInput) nameInput.focus();
     }, 60);
@@ -1048,7 +1078,15 @@ export function initFanControl() {
     const saveModal = document.getElementById('fan-preset-modal-overlay');
     if (!saveModal) return;
     saveModal.classList.remove('open');
-    saveModal.style.display = 'none';
+    if (typeof HTMLDialogElement !== 'undefined' && saveModal instanceof HTMLDialogElement) {
+      if (typeof saveModal.close === 'function' && saveModal.open) saveModal.close();
+      else saveModal.removeAttribute('open');
+      loadKbDialog()
+        .then((m) => m.closeCanvasDialog(saveModal))
+        .catch(() => {});
+    } else {
+      saveModal.style.display = 'none';
+    }
   }
 
   async function handleSavePreset() {
@@ -1103,15 +1141,47 @@ export function initFanControl() {
     const targetEl = document.getElementById('fan-delete-preset-target');
     if (targetEl) targetEl.textContent = `"${name}"`;
     deleteModal.classList.add('open');
-    deleteModal.style.display = 'flex';
+    if (typeof HTMLDialogElement !== 'undefined' && deleteModal instanceof HTMLDialogElement) {
+      if (!deleteModal.open) {
+        if (typeof deleteModal.showModal === 'function') {
+          try {
+            deleteModal.showModal();
+          } catch {
+            deleteModal.setAttribute('open', '');
+          }
+        } else {
+          deleteModal.setAttribute('open', '');
+        }
+      }
+      loadKbDialog()
+        .then((m) =>
+          m.openCanvasDialog(deleteModal, {
+            onClose: () => {
+              deleteModal.classList.remove('open');
+              deleteModal._targetPreset = null;
+            },
+          })
+        )
+        .catch(() => {});
+    } else {
+      deleteModal.style.display = 'flex';
+    }
   }
 
   function closeDeletePresetModal() {
     const deleteModal = /** @type {any} */ (document.getElementById('fan-preset-delete-overlay'));
     if (!deleteModal) return;
     deleteModal.classList.remove('open');
-    deleteModal.style.display = 'none';
     deleteModal._targetPreset = null;
+    if (typeof HTMLDialogElement !== 'undefined' && deleteModal instanceof HTMLDialogElement) {
+      if (typeof deleteModal.close === 'function' && deleteModal.open) deleteModal.close();
+      else deleteModal.removeAttribute('open');
+      loadKbDialog()
+        .then((m) => m.closeCanvasDialog(deleteModal))
+        .catch(() => {});
+    } else {
+      deleteModal.style.display = 'none';
+    }
   }
 
   async function handleDeletePreset() {

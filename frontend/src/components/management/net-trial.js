@@ -8,6 +8,7 @@ import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { html } from '../../html.js';
+import '../../styles/sheet-lazy.css';
 import { showNetDialog, hideNetDialog } from './net-dialog.js';
 
 const ID = 'net-trial-overlay';
@@ -58,27 +59,30 @@ export function showNetTrial(trial, after = () => {}) {
   const ends = Date.now() + seconds * 1000;
   const link = linkElsewhere(trial?.url);
   const key = trial?.canary_id || null;
-  const overlay = document.createElement('div');
+  const overlay = document.createElement('dialog');
   overlay.id = ID;
-  overlay.className = 'smart-modal-backdrop';
+  overlay.className = 'kb-dialog kb-dialog--sm net-trial-window';
+  overlay.dataset.dialogChrome = 'alert';
   overlay.setAttribute('role', 'alertdialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-labelledby', 'net-trial-title');
   overlay.setAttribute('aria-describedby', 'net-trial-text');
+  overlay.addEventListener('cancel', (e) => e.preventDefault());
   overlay.innerHTML = html`
-    <div class="smart-modal-window net-trial-window">
-      <div class="smart-modal-header hcfg-x">
-        <span class="smart-modal-title hcfg-row" id="net-trial-title">${t('net.trial_title', 'Trying the new network settings')}</span>
+    <header class="kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="kb-dialog-title" id="net-trial-title">${t('net.trial_title', 'Trying the new network settings')}</h2>
       </div>
-      <div class="smart-modal-body hcfg-col">
-        <p class="net-trial-text" id="net-trial-text"></p>
-        ${link ? html`<a class="net-trial-link" id="net-trial-link" href="${link}" target="_blank" rel="noopener">${new URL(link).origin}</a>` : ''}
-        <div class="hcfg-row-box">
-          <button type="button" class="btn-pill-toggle" id="net-trial-back">${t('net.trial_go_back', 'Go back now')}</button>
-          <button type="button" class="btn-pill-toggle active is-primary" id="net-trial-keep">${t('net.trial_keep', 'Keep the new settings')}</button>
-        </div>
-      </div>
-    </div>`;
+    </header>
+    <div class="kb-dialog-body">
+      <p class="net-trial-text" id="net-trial-text"></p>
+      ${link ? html`<a class="net-trial-link" id="net-trial-link" href="${link}" target="_blank" rel="noopener">${new URL(link).origin}</a>` : ''}
+    </div>
+    <footer class="kb-dialog-foot">
+      <button type="button" class="btn-pill-toggle" id="net-trial-back">${t('net.trial_go_back', 'Go back now')}</button>
+      <button type="button" class="btn-pill-toggle is-primary" id="net-trial-keep">${t('net.trial_keep', 'Keep the new settings')}</button>
+    </footer>`;
   document.body.append(overlay);
   const $ = (id) => /** @type {HTMLButtonElement} */ (overlay.querySelector(`#${id}`));
   const text = $('net-trial-text');

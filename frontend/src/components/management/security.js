@@ -8,6 +8,7 @@ import { showToast } from '../../toast.js';
 import { escapeHtml, scrollMotion } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { serverSaid } from '../../server-text.js';
+import { openCanvasDialog, closeCanvasDialog } from '../kb-dialog.js';
 
 // =========================================================================
 // Security Advisor Hardening Checklist & HTTPS Guidance Modal
@@ -19,28 +20,29 @@ export function openHttpsGuideModal() {
   const statusBanner = document.getElementById('https-guide-status-banner');
   if (statusBanner) {
     const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
-    if (isHttps) {
-      statusBanner.style.background = 'var(--role-success-soft, rgba(34,197,94,0.15))';
-      statusBanner.style.border = '1px solid var(--role-success, rgba(34,197,94,0.35))';
-      statusBanner.style.color = 'var(--role-success-text, #22c55e)';
-      statusBanner.innerHTML = `<span aria-hidden="true">🔒</span> <span>${t('sec.https_status_secure', 'Active session is encrypted via HTTPS (TLS)')}</span>`;
-    } else {
-      statusBanner.style.background = 'var(--role-warning-soft, rgba(234,179,8,0.15))';
-      statusBanner.style.border = '1px solid var(--role-warning, rgba(234,179,8,0.35))';
-      statusBanner.style.color = 'var(--role-warning-text, #eab308)';
-      statusBanner.innerHTML = `<span aria-hidden="true">⚠️</span> <span>${t('sec.https_status_insecure', 'Active session is plaintext HTTP (unencrypted)')}</span>`;
-    }
+    statusBanner.classList.toggle('kb-note--ok', isHttps);
+    statusBanner.classList.toggle('kb-note--warn', !isHttps);
+    statusBanner.innerHTML = isHttps
+      ? `<svg class="ic ic-14" aria-hidden="true"><use href="#i-shield"/></svg> <span>${t('sec.https_status_secure', 'Active session is encrypted via HTTPS (TLS)')}</span>`
+      : `<svg class="ic ic-14" aria-hidden="true"><use href="#i-activity"/></svg> <span>${t('sec.https_status_insecure', 'Active session is plaintext HTTP (unencrypted)')}</span>`;
   }
-  overlay.style.display = 'flex';
   overlay.classList.add('open');
-  const win = overlay.querySelector('.smart-modal-window');
-  if (win) bringToFront(win);
+  if (typeof HTMLDialogElement !== 'undefined' && overlay instanceof HTMLDialogElement) {
+    openCanvasDialog(overlay, { onClose: () => overlay.classList.remove('open') });
+  } else {
+    overlay.style.display = 'flex';
+    const win = overlay.querySelector('.smart-modal-window');
+    if (win) bringToFront(win);
+  }
 }
 
 export function closeHttpsGuideModal() {
   const overlay = document.getElementById('modal-https-guide-overlay');
-  if (overlay) {
-    overlay.classList.remove('open');
+  if (!overlay) return;
+  overlay.classList.remove('open');
+  if (typeof HTMLDialogElement !== 'undefined' && overlay instanceof HTMLDialogElement) {
+    closeCanvasDialog(overlay);
+  } else {
     overlay.style.display = 'none';
   }
 }

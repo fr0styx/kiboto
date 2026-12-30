@@ -5,6 +5,7 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { openCanvasDialog, closeCanvasDialog } from '../kb-dialog.js';
 
 const STATE_ORDER = [
   ['established', 'nsock.st_established', 'ESTABLISHED'],
@@ -31,12 +32,11 @@ export function buildSocketStateRows(states) {
 
 function showDialog(dlg) {
   document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
+  openCanvasDialog(dlg, { onClose: () => dlg.remove() });
 }
 
 function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  closeCanvasDialog(dlg);
   dlg.remove();
 }
 
@@ -48,7 +48,8 @@ export async function openNetSocketsDialog() {
   document.getElementById('net-sockets-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'net-sockets-dialog';
-  dlg.className = 'drive-guide';
+  dlg.className = 'kb-sheet kb-sheet--side';
+  dlg.dataset.sheet = 'side';
   dlg.setAttribute('closedby', 'any');
   dlg.setAttribute('aria-labelledby', 'nsock-title');
 
@@ -88,12 +89,17 @@ export async function openNetSocketsDialog() {
               </p>
               ${data.hint ? html`<p class="cpool-xs-bold-muted">${data.hint}</p>` : ''}
             </div>
-            <div id="nsock-list">
-              ${rows.map(
-                (r) => html`<div class="cpool-box">
-                  <p><code>${r.label}</code> · <strong>${r.count}</strong></p>
-                </div>`
-              )}
+            <div id="nsock-list" class="kb-datatable-wrap">
+              <table class="kb-datatable">
+                <tbody>
+                  ${rows.map(
+                    (r) => html`<tr>
+                      <td><code>${r.label}</code></td>
+                      <td class="nsock-cnt"><strong>${r.count}</strong></td>
+                    </tr>`
+                  )}
+                </tbody>
+              </table>
             </div>
             <p class="fw-error" id="nsock-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
             <div class="drive-guide-actions">
@@ -105,13 +111,15 @@ export async function openNetSocketsDialog() {
             <button type="button" class="btn-pill-toggle is-primary" data-nsock-close>${t('dg.close', 'Close')}</button>
           </div>`;
 
-    dlg.innerHTML = html`<h2 id="nsock-title" class="drive-guide-title">
-        ${t('nsock.title', 'TCP & UDP socket states')}
-      </h2>
-      <p class="dr-intro">
-        ${t('nsock.intro', 'Inspect live kernel TCP connection states (ESTABLISHED, LISTEN, TIME_WAIT, CLOSE_WAIT) and UDP sockets to spot connection leaks.')}
-      </p>
-      ${bodyHtml}`;
+    dlg.innerHTML = html`<header class="kb-dialog-head kb-sheet-head">
+        <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg></span>
+        <div class="kb-dialog-titles">
+          <h2 id="nsock-title" class="kb-dialog-title">${t('nsock.title', 'TCP & UDP socket states')}</h2>
+          <p class="kb-dialog-sub">${t('nsock.intro', 'Inspect live kernel TCP connection states (ESTABLISHED, LISTEN, TIME_WAIT, CLOSE_WAIT) and UDP sockets to spot connection leaks.')}</p>
+        </div>
+        <button type="button" class="kb-dialog-close" data-dialog-close aria-label="${t('common.close', 'Close')}">×</button>
+      </header>
+      <div class="kb-dialog-body kb-sheet-body">${bodyHtml}</div>`;
 
     dlg.querySelector('[data-nsock-close]')?.addEventListener('click', close);
     dlg.querySelector('#nsock-refresh')?.addEventListener('click', () => load());
