@@ -44,7 +44,7 @@ function serviceHtml(id, title, desc, st) {
     /></label>
     ${
       id === 'opensubtitles'
-        ? html`<label class="media-online-field"
+        ? html`<div class="media-online-creds"><label class="media-online-field"
               ><span>${t('mediaon.user', 'OpenSubtitles user name (optional)')}</span>
               <input
                 type="text"
@@ -64,12 +64,12 @@ function serviceHtml(id, title, desc, st) {
                 autocomplete="new-password"
                 maxlength="200"
                 placeholder="${st.password_set ? t('mediaon.pass_set', 'Password set') : ''}"
-            /></label>`
+            /></label></div>`
         : ''
     }
     <div class="media-online-actions">
       <button type="button" class="btn-pill-toggle is-primary" data-mo="save">${t('mediaon.save', 'Save')}</button>
-      ${st.key_set ? html`<button type="button" class="btn-pill-toggle" data-mo="remove">${t('mediaon.remove', 'Remove key')}</button>` : ''}
+      ${st.key_set ? html`<button type="button" class="btn-pill-toggle is-danger-soft" data-mo="remove">${t('mediaon.remove', 'Remove key')}</button>` : ''}
       <span class="media-online-said" data-mo="said" role="status" aria-live="polite"></span>
     </div>
   </section>`;

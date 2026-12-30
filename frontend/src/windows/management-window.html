@@ -1305,7 +1305,7 @@
                   <div class="mgmt-card-intro-desc" data-i18n="net.page_desc">How this Kiboto is connected at home, and what answers on it.</div>
                 </div>
                 <div class="net-row-2">
-                  <button class="btn-pill-toggle" id="btn-refresh-network-topology" title="Refresh Network Topology" data-i18n-title="ui.refresh_network_topology"><span aria-hidden="true">🔄</span> <span data-i18n="mgmt.refresh">Refresh</span></button>
+                  <button class="btn-pill-toggle" id="btn-refresh-network-topology" title="Refresh Network Topology" data-i18n-title="ui.refresh_network_topology"><svg class="ic ic-14" aria-hidden="true"><use href="#i-refresh"/></svg> <span data-i18n="mgmt.refresh">Refresh</span></button>
                 </div>
               </div>
 
@@ -1486,7 +1486,7 @@
                   <div class="nsv-col-box" id="pl-card">
                     <div class="nsv-row-3">
                       <div class="nsv-row-4">
-                        <span class="nsv-fs18" aria-hidden="true">🌍</span>
+                        <svg class="ic nsv-ic" aria-hidden="true"><use href="#i-globe"/></svg>
                         <div>
                           <div class="nsv-fs13-bold-strong" id="pl-title" data-i18n="pl.title">Share links from anywhere</div>
                           <div class="nsv-xs-muted" id="pl-status" aria-live="polite">…</div>
@@ -1820,7 +1820,7 @@
               <div class="ups-perm-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></div>
               <div class="ups-grow">
                 <div class="ups-perm-title" data-i18n="mgmt.ups_perm_title">The UPS needs USB access</div>
-                <div class="ups-xs" id="ups-permission-msg" data-i18n="mgmt.ups_perm_desc">A direct USB UPS device was detected, but the container lacks permissions to open the HID character device. Please add device_cgroup_rules for hidraw (c 240:*..245:* rwm) or set privileged: true in your Docker configuration.</div>
+                <div class="ups-xs" id="ups-permission-msg" data-i18n="mgmt.ups_perm_desc">Kiboto found a USB UPS, but does not have permission to open the device yet. Pass the USB hidraw device to the container or check USB permissions.</div>
               </div>
             </div>
 
@@ -2487,7 +2487,7 @@
             <div class="sec-box" id="sec-disable-admin-container" style="display: none;">
               <div class="sec-row-2">
                 <span class="sec-xs-muted" data-i18n="sec.disable_admin_desc">Retire the default 'admin' account to harden system against automated brute-force attacks.</span>
-                <button type="button" id="btn-disable-default-admin" class="btn-pill-toggle is-danger">
+                <button type="button" id="btn-disable-default-admin" class="btn-pill-toggle is-danger is-danger-soft">
                   <svg class="ic ic-14" aria-hidden="true"><use href="#i-key"/></svg> <span data-i18n="sec.disable_admin_btn">Turn off the default admin</span>
                 </button>
               </div>
@@ -3009,8 +3009,8 @@
             <div class="drawer-card ab-box">
               <div class="ab-row">
                 <div class="ab-row-2">
-                  <div class="kb-box ab-logo">
-                    ⚡
+                  <div class="kb-box ab-logo" aria-hidden="true">
+                    <svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>
                   </div>
                   <div>
                     <div class="ab-fs16-bold-strong" id="about-server-name">Kiboto</div>
@@ -3435,11 +3435,22 @@
                 <section class="sth-card sys-setup-card" data-admin-only aria-labelledby="sys-setup-title">
                   <div class="sys-setup-head">
                     <h3 class="sys-setup-title" id="sys-setup-title" data-i18n="sys.setup_guides_title">Setup & guides</h3>
-                    <p class="sys-setup-desc" data-i18n="sys.setup_guides_desc">Walk through the first setup again or open the getting started guide.</p>
                   </div>
-                  <div class="sys-setup-acts">
-                    <button type="button" id="btn-launch-setup-wizard" class="btn-pill-toggle"><span data-i18n="mgmt.sec_wizard">Run the first setup again</span></button>
-                    <button type="button" id="btn-open-getting-started" class="btn-pill-toggle" data-i18n="gs.title">Getting started</button>
+                  <div class="kb-group-card sys-setup-list">
+                    <div class="kb-group-row sys-setup-row">
+                      <div class="sys-setup-row-text">
+                        <strong class="sys-setup-row-title" data-i18n="sys.first_time_setup_title">First-time setup</strong>
+                        <span class="sys-setup-row-desc" data-i18n="sys.first_time_setup_desc">Walk through naming, storage, and household accounts again without erasing any files.</span>
+                      </div>
+                      <button type="button" id="btn-launch-setup-wizard" class="btn-pill-toggle"><span data-i18n="mgmt.sec_wizard">Run the first setup again</span></button>
+                    </div>
+                    <div class="kb-group-row sys-setup-row">
+                      <div class="sys-setup-row-text">
+                        <strong class="sys-setup-row-title" data-i18n="sys.getting_started_title">Getting started guide</strong>
+                        <span class="sys-setup-row-desc" data-i18n="sys.getting_started_desc">Reopen the quick tour of shared folders, backups, and apps.</span>
+                      </div>
+                      <button type="button" id="btn-open-getting-started" class="btn-pill-toggle" data-i18n="gs.title">Getting started</button>
+                    </div>
                   </div>
                 </section>
               </div>
@@ -4371,8 +4382,11 @@
     <button type="button" id="btn-close-channel-modal" class="kb-dialog-close" data-dialog-close title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
   </header>
   <div class="kb-dialog-body">
-    <label class="ntf-enable-row" for="notif-modal-channel-enable">
-      <span class="ntf-enable-label" data-i18n="mw.enable_this_channel">Enable this channel</span>
+    <label class="ntf-enable-row kb-switch-inline" for="notif-modal-channel-enable">
+      <span class="kb-switch-inline-text">
+        <span class="ntf-enable-label" data-i18n="mw.enable_this_channel">Enable this channel</span>
+        <span class="ntf-enable-sub" data-i18n="ntf.enable_channel_sub">Send drive, backup, and security alerts to this channel</span>
+      </span>
       <input type="checkbox" id="notif-modal-channel-enable" class="sth-switch" role="switch" checked>
     </label>
     <div id="notif-modal-body"></div>

@@ -826,6 +826,46 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
   background-position: left 10px center;
 }
 
+/* PR C Pixel-Match: Diagnostics preview side sheet (#diagnostics-preview-modal-overlay) */
+#diagnostics-preview-modal-overlay .dgp-intro {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+  color: var(--kb-text-muted);
+}
+#diagnostics-preview-modal-overlay .dgp-x-3 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+#diagnostics-preview-modal-overlay .dgp-status-banner {
+  padding: 10px 14px;
+  border-radius: 10px;
+}
+#diagnostics-preview-modal-overlay .dgp-status-banner.kb-note--ok {
+  background: color-mix(in srgb, var(--kb-text-ok) 11%, transparent);
+  border-color: color-mix(in srgb, var(--kb-text-ok) 28%, transparent);
+}
+#diagnostics-preview-modal-overlay .dgp-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: currentColor;
+}
+#diagnostics-preview-modal-overlay .dgp-status-banner.kb-note--ok .dgp-status-dot {
+  background: var(--kb-text-ok);
+}
+#diagnostics-preview-modal-overlay .dgp-status-banner.kb-note--warn .dgp-status-dot {
+  background: var(--kb-text-warn);
+}
+#diagnostics-preview-modal-overlay .dgp-status-banner.kb-note--crit .dgp-status-dot {
+  background: var(--kb-text-crit);
+}
+#diagnostics-preview-modal-overlay .kb-sheet-foot .btn-pill-toggle {
+  border-radius: 8px;
+}
+
 /* PR B Screen 09: Cloud remote 2-column connection settings grid (zero footer clipping) */
 #cloud-remote-window.kb-dialog .cloud-remote-scroll-body {
   padding: 14px 20px;
