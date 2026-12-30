@@ -14,6 +14,7 @@ export function baySlots(config) {
     dev: (b.is_populated && b.disk && b.disk.dev) || '',
     kind: 'bay',
     slot: b.slot_index,
+    ...(b.disk && b.disk.pool ? { pool: b.disk.pool } : {}),
   }));
   const m2 = (config.nvme_slots || []).map((s) => ({
     label: t('dhp.m2_n', 'M.2 slot {n}', { n: s.slot_index }),

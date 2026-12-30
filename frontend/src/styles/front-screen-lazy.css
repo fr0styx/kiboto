@@ -190,3 +190,110 @@ body.theme-oled:not(.theme-light) .front-panel-row {
   background: var(--card);
   border-color: var(--kb-line-12);
 }
+
+/* Wave 1: Front Screen Interactive State Preview Simulator */
+.fsapp-sim-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--kb-glaze-5);
+  width: fit-content;
+}
+
+.fsapp-sim-pill {
+  min-height: 28px;
+  min-width: 24px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--kb-text-muted);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fsapp-sim-pill:hover {
+  color: var(--kb-text-strong);
+  background: var(--kb-glaze-8);
+}
+
+.fsapp-sim-pill.is-active {
+  background: color-mix(in srgb, var(--brand) 20%, transparent);
+  color: var(--kb-text-strong);
+  box-shadow: var(--kb-sel-mark);
+}
+
+.fsapp-frame.is-sim-night .fsapp-fit,
+.fsapp-frame.is-sim-night img {
+  opacity: 0.16;
+  filter: saturate(0.4);
+}
+
+.fsapp-frame.is-sim-idle .fsapp-fit,
+.fsapp-frame.is-sim-idle img {
+  opacity: 0.04;
+}
+
+.fsapp-frame.is-sim-warning {
+  border-color: var(--crit);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--crit) 65%, transparent);
+}
+
+.fsapp-sim-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px;
+  text-align: center;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+
+.fsapp-frame.is-sim-warning .fsapp-sim-overlay {
+  background: color-mix(in srgb, var(--bg) 84%, var(--crit) 16%);
+}
+
+.fsapp-sim-badge {
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--kb-glaze-10);
+  color: var(--kb-text-strong);
+}
+
+.fsapp-sim-badge.is-warn {
+  background: color-mix(in srgb, var(--crit) 24%, transparent);
+  color: var(--kb-text-crit, var(--crit));
+}
+
+.fsapp-sim-clock {
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-display);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+  letter-spacing: 0.06em;
+}
+
+.fsapp-sim-warn-title {
+  font-size: var(--kb-fs);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.fsapp-sim-sub {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}

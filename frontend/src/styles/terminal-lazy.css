@@ -2739,3 +2739,80 @@ body.theme-oled:not(.theme-light) .tm-split-menu {
   background: var(--card);
   border-color: var(--kb-line-12);
 }
+
+/* Wave 1: Privilege-tinted 2px top accent bars & Ghostty-style unfocused pane dimming */
+.tm-tab[data-tm-kind="host"],
+.tm-pane-box[data-tm-kind="host"] {
+  border-top: 2px solid color-mix(in srgb, var(--warn) 60%, var(--crit));
+}
+
+.tm-tab[data-tm-kind="container"],
+.tm-pane-box[data-tm-kind="container"] {
+  border-top: 2px solid var(--c-info-text);
+}
+
+.tm-tab[data-tm-kind="light"],
+.tm-pane-box[data-tm-kind="light"] {
+  border-top: 2px solid color-mix(in srgb, var(--c-info-text) 55%, var(--crit));
+}
+
+.tm-pane-kind {
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-muted);
+}
+
+.tm-pane-kind[data-tm-kind="host"] {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--kb-text-warn, var(--warn));
+}
+
+.tm-pane-kind[data-tm-kind="container"] {
+  background: color-mix(in srgb, var(--c-info-text) 16%, transparent);
+  color: var(--c-info-text);
+}
+
+.tm-pane-kind[data-tm-kind="light"] {
+  background: color-mix(in srgb, var(--c-info-text) 14%, color-mix(in srgb, var(--crit) 14%, transparent));
+  color: var(--kb-text-strong);
+}
+
+.tm-stage.is-split > .tm-pane-box:not(.is-focused) {
+  opacity: 0.88;
+  transition: opacity 150ms ease;
+}
+
+.tm-stage.is-split > .tm-pane-box:not(.is-focused):hover {
+  opacity: 0.96;
+}
+
+.tm-safe-pack {
+  margin-top: var(--kb-space-4);
+  padding-top: var(--kb-space-3);
+  border-top: 1px solid var(--kb-line-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-space-2);
+}
+
+.tm-safe-pack-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--kb-space-2);
+  flex-wrap: wrap;
+}
+
+.tm-safe-pack-title {
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.tm-safe-pack-sub {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}

@@ -265,6 +265,57 @@ function byPersonHtml(groups) {
  * @param {{ category?: string, span?: string, person?: string, friendly?: boolean, now?: () => number, roleName?: (r: any) => string, tools?: HTMLElement | null, openSettings?: () => void }} [opts]
  *   `tools` is where who sees it, the search box and Download go (the window's bar).
  */
+
+/** Client-side free-text match across actor, target, IP, filename, container, and summary. */
+function flattenFieldValues(val) {
+  if (val == null || val === '') return [];
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') return [String(val)];
+  if (Array.isArray(val)) return val.flatMap(flattenFieldValues);
+  if (typeof val === 'object') return Object.values(val).flatMap(flattenFieldValues);
+  return [];
+}
+
+export function matchesActivityQuery(row, rawQuery) {
+  const q = String(rawQuery || '')
+    .trim()
+    .toLowerCase();
+  if (!q) return true;
+  if (!row || typeof row !== 'object') return false;
+  const hay = [
+    row.name,
+    row.person,
+    row.actor,
+    row.actor_username,
+    row.address,
+    row.ip,
+    row.actor_ip,
+    row.target,
+    row.path,
+    row.file,
+    row.filename,
+    row.container,
+    row.app,
+    row.summary,
+    row.title,
+    row.message,
+    row.detail,
+    row.what,
+    row.kind,
+    row.category,
+    row.text,
+    row.device,
+    row.via,
+    row.label,
+    row.area,
+    ...flattenFieldValues(row.details),
+    ...flattenFieldValues(row.fields),
+  ]
+    .filter((v) => v != null && v !== '')
+    .join(' ')
+    .toLowerCase();
+  return hay.includes(q);
+}
+
 export async function renderActivityLog(host = document.getElementById('activity-log-mount'), opts = {}) {
   if (!host) return null;
   const now = opts.now || (() => Date.now() / 1000);
@@ -282,7 +333,8 @@ export async function renderActivityLog(host = document.getElementById('activity
   const rowOpts = { admin, full: all, friendly: Boolean(opts.friendly), faces: true };
   const tools = opts.tools || null;
   const toolsHtml = html`<span class="actapp-pill" data-actlog-seen hidden>${svgIcon('shield')}<span></span></span>
-    <label class="actlog-search">${svgIcon('search')}<input type="search" class="actlog-q" placeholder="${t('actv.search', 'Search')}" aria-label="${t('actlog.search', 'Search the activity')}" data-i18n-aria-label="actlog.search"></label>
+    <label class="actlog-search">${svgIcon('search')}<input type="search" class="actlog-q" placeholder="${t('actv.search_hint', 'Search person, file, IP, app…')}" aria-label="${t('actlog.search', 'Search the activity')}" data-i18n-aria-label="actlog.search"></label>
+    <button type="button" class="actlog-btn actlog-live-btn" data-actlog-live aria-pressed="false" title="${t('actv.live_tip', 'Auto-refresh activity while this window is open')}"><span class="actlog-live-dot" aria-hidden="true"></span><span>${t('actv.live', 'Live')}</span></button>
     <details class="actlog-dl">
       <summary class="actlog-btn">${svgIcon('download')}<span data-dl-label>${t('actv.download', 'Download these')}</span>${svgIcon('down', 'actlog-svg actlog-chev')}</summary>
       <div class="actlog-dl-menu">
@@ -340,6 +392,13 @@ export async function renderActivityLog(host = document.getElementById('activity
   let lastGroups = [];
   /** @type {any} */
   let lastDefaultRes = null;
+  /** @type {any[]} */
+  let lastDisplayItems = [];
+  let loading = false;
+  let liveOn = false;
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let liveTimer = null;
+  const liveIntervalMs = Math.max(250, Number(opts.liveIntervalMs) || 5000);
   const covers = { shares: null, retention: null, filesOnly: false };
   const isDefaultFilter = () => f.span === 'week' && !f.category && !f.person && !f.address && !f.q;
   const drawCovers = () => ($('.actlog-covers-mount').innerHTML = coversHtml(covers));
@@ -425,12 +484,15 @@ export async function renderActivityLog(host = document.getElementById('activity
     const displayItems = (res.items || []).map((item) =>
       res.names?.[item.person] ? { ...item, name: res.names[item.person] } : item
     );
+    if (!append) lastDisplayItems = displayItems;
+    else lastDisplayItems = [...lastDisplayItems, ...displayItems];
+    const visibleItems = displayItems;
     for (const row of displayItems) rowsByKey.set(row.key, row);
-    drawDays(list, displayItems, rowOpts);
+    drawDays(list, visibleItems, rowOpts);
     cursor = res.next || null;
     older.hidden = !cursor;
     state.innerHTML =
-      !append && !(res.items || []).length
+      !append && !visibleItems.length
         ? stateHtml('empty', emptyText(f), f.span === 'all' ? '' : t('actv.further', 'Look further back'))
         : '';
   }
@@ -438,6 +500,7 @@ export async function renderActivityLog(host = document.getElementById('activity
   async function load(append = false) {
     drawFilters();
     const mine = ++ticket;
+    loading = true;
     const isDef = !append && isDefaultFilter();
     const p = activityParams(f, now());
     p.set('limit', '100');
@@ -496,6 +559,7 @@ export async function renderActivityLog(host = document.getElementById('activity
             );
     } finally {
       if (mine === ticket) {
+        loading = false;
         list.removeAttribute('aria-busy');
         list.classList.remove('is-loading');
       }
@@ -562,6 +626,10 @@ export async function renderActivityLog(host = document.getElementById('activity
     if (el.closest('[data-state-act]')) {
       if (state.querySelector('.is-empty')) setFilter({ span: wider(f.span) });
       else load(false);
+      return;
+    }
+    if (el.closest('[data-actlog-live]')) {
+      setLive(!liveOn);
       return;
     }
     const save = /** @type {HTMLElement | null} */ (el.closest('[data-save]'))?.dataset.save;
@@ -675,10 +743,85 @@ export async function renderActivityLog(host = document.getElementById('activity
     }
   }
 
+  function isHostVisible() {
+    if (!host.isConnected) return false;
+    if (host.closest('[hidden]')) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    const win = host.closest('.activity-window');
+    if (win) {
+      if (win.classList.contains('window-minimized') || /** @type {HTMLElement} */ (win).style.display === 'none')
+        return false;
+    }
+    return true;
+  }
+
+  function stopLive() {
+    liveOn = false;
+    if (liveTimer !== null) {
+      clearInterval(liveTimer);
+      liveTimer = null;
+    }
+    const btn = inTools('[data-actlog-live]');
+    if (btn) {
+      btn.classList.remove('is-live');
+      btn.setAttribute('aria-pressed', 'false');
+    }
+  }
+
+  function setLive(on) {
+    if (!on) {
+      stopLive();
+      return;
+    }
+    liveOn = true;
+    const btn = inTools('[data-actlog-live]');
+    if (btn) {
+      btn.classList.add('is-live');
+      btn.setAttribute('aria-pressed', 'true');
+    }
+    if (liveTimer !== null) clearInterval(liveTimer);
+    liveTimer = setInterval(() => {
+      if (!host.isConnected) {
+        destroy();
+        return;
+      }
+      if (!liveOn || loading || !isHostVisible()) return;
+      void load(false);
+    }, liveIntervalMs);
+  }
+
+  const onVisibility = () => {
+    if (!host.isConnected) {
+      destroy();
+      return;
+    }
+    if (liveOn && !loading && isHostVisible()) void load(false);
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+
   let timer = null;
-  q.addEventListener('input', () => {
+  function destroy() {
+    stopLive();
     clearTimeout(timer);
-    timer = setTimeout(() => setFilter({ q: q.value.trim() }), 300);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+  }
+
+  function filterLoadedNow(val) {
+    if (grouped || !lastDisplayItems.length) return;
+    const matched = val ? lastDisplayItems.filter((item) => matchesActivityQuery(item, val)) : lastDisplayItems;
+    list.replaceChildren();
+    list.dataset.day = '';
+    drawDays(list, matched, rowOpts);
+    state.innerHTML = !matched.length
+      ? stateHtml('empty', emptyText({ ...f, q: val }), f.span === 'all' ? '' : t('actv.further', 'Look further back'))
+      : '';
+  }
+
+  q.addEventListener('input', () => {
+    const val = q.value.trim();
+    filterLoadedNow(val);
+    clearTimeout(timer);
+    timer = setTimeout(() => setFilter({ q: val }), 300);
   });
   older.addEventListener('click', () => load(true));
   api
@@ -699,7 +842,7 @@ export async function renderActivityLog(host = document.getElementById('activity
   loadWeek();
   loadWho();
   await load(false);
-  return { load, filters: f, setFilter };
+  return { load, filters: f, setFilter, setLive, destroy };
 }
 
 /** Ask for my password first is on: the household list shows after the reader's own password. */

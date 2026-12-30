@@ -82,6 +82,7 @@ export default {
   "ev.tokens_given_an_end.msg": "{count, plural, one {# token} other {# tokens}} for scripts and apps never ended. Each now ends in {days} days unless it is used: a token in use renews itself.",
   "event_detail.message": "Message",
   "events.repeated": "{count, plural, one {# time} other {# times}}, the last at {time}",
+  "fan.clamp_legend_tip": "Hard thermal safety clamps: HDD 55°C, NVMe 75°C, CPU 80°C",
   "fan.steps": "{count, plural, one {# Step Analyzed} other {# Steps Analyzed}}",
   "ff.filtered": "{n, plural, one {# device filtered} other {# devices filtered}}",
   "fleet.up": "{count, plural, one {up # day} other {up # days}}",

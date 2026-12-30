@@ -205,13 +205,130 @@ export function itemHtml(item, opened = '', mark = true) {
 }
 
 /** The whole dialog's body. `state`: {opened, showHandled, error}. */
+
+/** Classifies a damaged item for filter pills: "handled", "recoverable", or "needs_backup". */
+export function classifyDamagedItem(item) {
+  if (!item) return 'needs_backup';
+  if (item.handled) return 'handled';
+  if (item.can_copy && !NO_FILE.includes(item.kind) && item.put_back?.state !== 'done') return 'recoverable';
+  return 'needs_backup';
+}
+
 export function listHtml(data, state = {}) {
-  const items = (data?.items || []).filter((i) => state.showHandled || !i.handled);
+  const allItems = data?.items || [];
+  const filter = state.filter || 'all';
+  const recoverable = allItems.filter((i) => classifyDamagedItem(i) === 'recoverable');
+  const needsBackup = allItems.filter((i) => classifyDamagedItem(i) === 'needs_backup');
+  const handledItems = allItems.filter((i) => i.handled);
+  const handledCount = Math.max(handledItems.length, Number(data?.handled || 0));
+  const counts = {
+    all: allItems.filter((i) => state.showHandled || !i.handled).length,
+    recoverable: recoverable.length,
+    needs_backup: needsBackup.length,
+    handled: handledCount,
+  };
+
+  let items;
+  if (filter === 'recoverable') items = recoverable;
+  else if (filter === 'needs_backup') items = needsBackup;
+  else if (filter === 'handled') items = handledItems;
+  else items = allItems.filter((i) => state.showHandled || !i.handled);
+
   const summary = summaryText(data);
   const more = Number(data?.more) || 0;
+  const bulk = state.bulk || { running: false, total: 0, done: 0, failed: 0, cancelled: false };
+  const bulkDisabled = bulk.running || recoverable.length === 0;
+  const bulkTip = bulk.running
+    ? t('dmf.bulk_running_tip', 'Restoring recoverable files…')
+    : recoverable.length === 0
+      ? t('dmf.bulk_none_tip', 'No recoverable files are available to restore right now')
+      : t('dmf.bulk_tip', 'Put back a restored copy beside each recoverable file without overwriting originals');
+
+  const filterBar =
+    allItems.length || handledCount
+      ? html`<div class="dmf-toolbar">
+          <div class="dmf-filters" role="group" aria-label="${t('dmf.filter_label', 'Filter damaged files')}">
+            ${[
+              ['all', t('dmf.f_all', 'All'), counts.all],
+              ['recoverable', t('dmf.f_recoverable', 'Recoverable'), counts.recoverable],
+              ['needs_backup', t('dmf.f_needs_backup', 'Needs backup'), counts.needs_backup],
+              ['handled', t('dmf.f_handled', 'Handled'), counts.handled],
+            ].map(
+              ([id, label, count]) =>
+                html`<button
+                  type="button"
+                  class="dmf-filter-pill${filter === id ? ' is-active' : ''}"
+                  data-dmf-filter="${id}"
+                  aria-pressed="${filter === id ? 'true' : 'false'}"
+                >
+                  <span>${label}</span>
+                  <span class="dmf-filter-count">${count}</span>
+                </button>`
+            )}
+          </div>
+          <div class="dmf-bulk-acts">
+            <button
+              type="button"
+              class="btn-pill-toggle is-primary is-small"
+              data-dmf-bulk-restore
+              title="${bulkTip}"
+              ${bulkDisabled ? raw('disabled') : raw('')}
+            >
+              ${t('dmf.bulk_restore', 'Put back all recoverable')}
+            </button>
+            ${
+              bulk.running
+                ? html`<button type="button" class="btn-pill-toggle is-small" data-dmf-bulk-cancel>
+                    ${t('common.cancel', 'Cancel')}
+                  </button>`
+                : ''
+            }
+          </div>
+        </div>`
+      : '';
+
+  const bulkStatus =
+    bulk.running || bulk.done > 0 || bulk.failed > 0
+      ? html`<p class="dmf-bulk-status" role="status" data-dmf-bulk-status>
+          ${
+            bulk.running
+              ? t(
+                  'dmf.bulk_progress',
+                  'Putting back {done} of {total, plural, one {# recoverable file} other {# recoverable files}} beside originals…',
+                  { done: bulk.done, total: bulk.total }
+                )
+              : bulk.cancelled
+                ? t(
+                    'dmf.bulk_cancelled',
+                    'Stopped after restoring {done} of {total, plural, one {# file} other {# files}}.',
+                    { done: bulk.done, total: bulk.total }
+                  )
+                : bulk.failed > 0
+                  ? t(
+                      'dmf.bulk_partial',
+                      'Restored {done} of {total, plural, one {# file} other {# files}} ({failed} failed).',
+                      { done: bulk.done, total: bulk.total, failed: bulk.failed }
+                    )
+                  : t(
+                      'dmf.bulk_done',
+                      'Put back {done, plural, one {# recoverable file} other {# recoverable files}} beside originals.',
+                      { done: bulk.done }
+                    )
+          }
+        </p>`
+      : '';
+
   return html`<h2 id="dmf-title" class="drive-guide-title">${t('dmf.title', 'These files were damaged')}</h2>
     <p class="drive-guide-who">${t('dmf.lead', 'A check of the pools found these files damaged: they can’t be read back as they were. Put back an earlier version from a snapshot or a backup.')}</p>
-    ${summary && (!items.length || checkWarning(data)) ? html`<p class="dmf-empty" role="status">${summary}</p>` : ''}
+    ${filterBar}
+    ${bulkStatus}
+    ${
+      filter !== 'all' && !items.length
+        ? html`<p class="dmf-empty" role="status">${t('dmf.none_in_filter', 'No files match this filter.')}</p>`
+        : summary && (!items.length || checkWarning(data))
+          ? html`<p class="dmf-empty" role="status">${summary}</p>`
+          : ''
+    }
     ${data?.asleep && items.length ? html`<p class="dh-hint">${t('dmf.asleep', 'Some drives are asleep. Their files show here once the drives are awake.')}</p>` : ''}
     ${items.length ? html`<ul class="dmf-list" aria-labelledby="dmf-title">${items.map((i) => itemHtml(i, state.opened || '', data.can_mark !== false))}</ul>` : ''}
     ${more ? html`<p class="dh-hint">${t('dmf.more', 'More damaged files that ZFS does not list here: {n}', { n: more })}</p>` : ''}
@@ -238,7 +355,15 @@ let _timer = 0;
 let _loadSeq = 0;
 /** @type {any} */
 let _lastDrawn = null;
-const _state = { opened: '', showHandled: false, error: '' };
+const _state = {
+  opened: '',
+  showHandled: false,
+  filter: 'all',
+  error: '',
+  bulk: { running: false, total: 0, done: 0, failed: 0, cancelled: false },
+};
+let _bulkAbort = false;
+let _bulkRunId = 0;
 
 function draw() {
   if (!_dlg) return;
@@ -305,10 +430,48 @@ async function handled(id, on) {
 }
 
 function close() {
+  _bulkAbort = true;
+  _bulkRunId += 1;
+  _state.bulk.running = false;
   clearTimeout(_timer);
   if (_dlg && typeof _dlg.close === 'function' && _dlg.open) _dlg.close();
   _dlg?.remove();
   _dlg = null;
+}
+
+async function runBulkRestore() {
+  if (_state.bulk.running) return;
+  const targets = (_data?.items || []).filter((i) => classifyDamagedItem(i) === 'recoverable');
+  if (!targets.length) return;
+  const runId = ++_bulkRunId;
+  const myDlg = _dlg;
+  _bulkAbort = false;
+  _state.error = '';
+  _state.bulk = { running: true, total: targets.length, done: 0, failed: 0, cancelled: false };
+  draw();
+  for (const item of targets) {
+    if (_bulkAbort || _bulkRunId !== runId || _dlg !== myDlg) {
+      if (_bulkRunId === runId && _dlg === myDlg) _state.bulk.cancelled = true;
+      break;
+    }
+    try {
+      await api.post('/api/storage/damaged-files/put-back', { id: item.id, how: 'beside' });
+      if (_bulkRunId !== runId || _dlg !== myDlg) return;
+      _state.bulk.done += 1;
+    } catch (e) {
+      if (_bulkRunId !== runId || _dlg !== myDlg) return;
+      _state.bulk.failed += 1;
+      _state.error = e instanceof Error ? e.message : String(e);
+    }
+    if (_bulkAbort || _bulkRunId !== runId || _dlg !== myDlg) {
+      if (_bulkRunId === runId && _dlg === myDlg) _state.bulk.cancelled = true;
+      break;
+    }
+    draw();
+  }
+  if (_bulkRunId !== runId || _dlg !== myDlg) return;
+  _state.bulk.running = false;
+  await load({ fromAction: true });
 }
 
 function onClick(e) {
@@ -328,6 +491,20 @@ function onClick(e) {
     return void close();
   }
   if (d.dmfHandled) return void handled(d.dmfHandled, d.dmfOn === '1');
+  if (d.dmfFilter) {
+    _state.filter = d.dmfFilter;
+    if (d.dmfFilter === 'handled' && !_state.showHandled) {
+      _state.showHandled = true;
+      return void load();
+    }
+    return void draw();
+  }
+  if (d.dmfBulkRestore !== undefined) return void runBulkRestore();
+  if (d.dmfBulkCancel !== undefined) {
+    _bulkAbort = true;
+    _state.bulk.cancelled = true;
+    return void draw();
+  }
   if (d.dmfShowHandled !== undefined) {
     _state.showHandled = !_state.showHandled;
     _state.error = '';
@@ -338,7 +515,14 @@ function onClick(e) {
 /** Opens the list (a dialog over the page; a full sheet on a phone). Returns the dialog. */
 export async function openDamagedFiles() {
   close();
-  Object.assign(_state, { opened: '', showHandled: false, error: '' });
+  Object.assign(_state, {
+    opened: '',
+    showHandled: false,
+    filter: 'all',
+    error: '',
+    bulk: { running: false, total: 0, done: 0, failed: 0, cancelled: false },
+  });
+  _bulkAbort = false;
   const dlg = document.createElement('dialog');
   dlg.id = 'damaged-files-dialog';
   dlg.className = 'drive-guide dt-dialog dmf-dialog';
