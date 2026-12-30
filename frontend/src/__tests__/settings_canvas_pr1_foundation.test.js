@@ -398,4 +398,12 @@ describe('PR 1 review regressions: monotonic IDs, swipe guard, RBAC, Companion T
     expect(WIN_CSS).toContain('#hh-title');
     expect(WIN_CSS).toContain('#ef-title');
   });
+
+  it('sizes native <dialog class=kb-dialog> to fit-content and keeps .ic icons readable on primary buttons', () => {
+    const sheetCss = readFileSync(resolve(__dirname, '../styles/sheet-lazy.css'), 'utf8');
+    const mgmtCss = readFileSync(resolve(__dirname, '../styles/management-lazy.css'), 'utf8');
+    expect(sheetCss).toContain('height: fit-content;');
+    expect(sheetCss).toContain('.btn-pill-toggle.is-primary .ic');
+    expect(mgmtCss).toContain('.btn-pill-toggle.is-primary .ic');
+  });
 });

@@ -113,7 +113,7 @@ dialog.kb-dialog,
 .kb-dialog:not(dialog) {
   width: min(var(--kb-dialog-w, 500px), calc(100vw - 32px));
   max-width: calc(100vw - 32px);
-  height: auto;
+  height: fit-content;
   max-height: min(82vh, 680px);
   padding: 0;
   margin: auto;
@@ -725,4 +725,8 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
 :is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.btn-pill-toggle.is-primary .ic {
+  color: currentColor;
 }
