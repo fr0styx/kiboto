@@ -22,6 +22,7 @@ export const ROUTES = {
   // the Photos and Videos apps (dock/apps.js), as their desktop icons open them
   photos: () => KibotoEventBus.emit('app:open', { id: 'photos' }),
   videos: () => KibotoEventBus.emit('app:open', { id: 'videos' }),
+  music: () => KibotoEventBus.emit('app:open', { id: 'music' }),
   editor: () => KibotoEventBus.emit('app:open', { id: 'editor' }),
   terminal: () => KibotoEventBus.emit('app:open', { id: 'terminal' }),
   contacts: () => KibotoEventBus.emit('app:open', { id: 'contacts' }),

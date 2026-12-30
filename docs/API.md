@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1880 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1899 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -993,6 +993,12 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/music/albums` | any of `shares:read`, `storage:read`, `system:view` | Paginated albums list from SQLite View |
+| `GET` | `/api/v1/music/albums/{album_id}` | any of `shares:read`, `storage:read`, `system:view` | Single album details and ordered tracks |
+| `GET` | `/api/v1/music/artists` | any of `shares:read`, `storage:read`, `system:view` | Paginated visible artists list |
+| `GET` | `/api/v1/music/artists/{artist_id}` | any of `shares:read`, `storage:read`, `system:view` | Single artist details with albums, top tracks, and similar tracks |
+| `GET` | `/api/v1/music/browse` | any of `shares:read`, `storage:read`, `system:view` | Home overview: recently added, recently played, most played, starred tracks, genres, counts |
+| `GET` | `/api/v1/music/cover/{cover_id}` | any of `shares:read`, `storage:read`, `system:view` | RBAC-checked cached album art with ETag/304 and zero-wake cache hits |
 | `GET` | `/api/v1/music/own` | any of `shares:read`, `storage:read`, `system:view` | Kiboto's own music server: whether it is on, what a player is given, and the person's own music phone passwords (names, when and from whe… |
 | `PUT` | `/api/v1/music/own` | `system:config` | Turns the household's own music server on (it then looks through the Music folders) or off (/rest/ answers 404; the phone passwords stay… |
 | `PUT` | `/api/v1/music/own/conversions` | `system:config` | How much of the converted songs Kiboto keeps on the system disk (2 GB unless an administrator chooses less); the least recently played go… |
@@ -1016,6 +1022,19 @@ request and response schemas.
 | `GET` | `/api/v1/music/phone/me` | any of `shares:read`, `storage:read`, `system:view` | My account › Music: whether you use Music on your phone, your name there and its address at home |
 | `PUT` | `/api/v1/music/phone/me` | any of `shares:read`, `storage:read`, `system:view` | Turns Music on your phone on or off for yourself (adults) |
 | `POST` | `/api/v1/music/phone/me/password` | any of `shares:read`, `storage:read`, `system:view` | Sets your own Navidrome password for phone players; Kiboto neither keeps nor shows it |
+| `GET` | `/api/v1/music/playlists` | any of `shares:read`, `storage:read`, `system:view` | List the user's playlists and household shared playlists (RBAC-filtered) |
+| `POST` | `/api/v1/music/playlists` | any of `shares:read`, `storage:read`, `system:view` | Create a new playlist owned by the signed-in user |
+| `DELETE` | `/api/v1/music/playlists/{playlist_id}` | any of `shares:read`, `storage:read`, `system:view` | Delete a playlist owned by the signed-in user |
+| `GET` | `/api/v1/music/playlists/{playlist_id}` | any of `shares:read`, `storage:read`, `system:view` | Get a single playlist and its visible tracks |
+| `PUT` | `/api/v1/music/playlists/{playlist_id}` | any of `shares:read`, `storage:read`, `system:view` | Update a playlist owned by the signed-in user (name, comment, tracks, sharing) |
+| `GET` | `/api/v1/music/search` | any of `shares:read`, `storage:read`, `system:view` | FTS5-backed zero-wake search across artists, albums, and tracks |
+| `GET` | `/api/v1/music/status` | any of `shares:read`, `storage:read`, `system:view` | Zero-wake status of the Music library for the signed-in user (SQLite & config only) |
+| `POST` | `/api/v1/music/track/{track_id}/cast` | any of `shares:read`, `storage:read`, `system:view` | Send a readable track to a discovered Cast speaker or TV via cast_session.start |
+| `GET` | `/api/v1/music/track/{track_id}/lyrics` | any of `shares:read`, `storage:read`, `system:view` | Synced LRC and plain lyrics from LRCLIB (when online extras are enabled for this user) |
+| `POST` | `/api/v1/music/track/{track_id}/scrobble` | any of `shares:read`, `storage:read`, `system:view` | Record a track play or now-playing state |
+| `POST` | `/api/v1/music/track/{track_id}/star` | any of `shares:read`, `storage:read`, `system:view` | Star or unstar a track (or toggle when body.starred is omitted) |
+| `GET` | `/api/v1/music/track/{track_id}/stream` | any of `shares:read`, `storage:read`, `system:view` ⏱ | RBAC-checked audio stream with HTTP Range/206 support and optional transcoding |
+| `GET` | `/api/v1/music/tracks` | any of `shares:read`, `storage:read`, `system:view` | Paginated tracks by filter (all, starred, recent, genre, random) |
 
 ### Network
 

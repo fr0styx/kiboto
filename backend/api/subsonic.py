@@ -345,6 +345,23 @@ def _random_songs(c: Ctx) -> dict:
     return {"randomSongs": {"song": [sv.song(s, c.mine) for s in songs]}}
 
 
+def _similar_songs(key: str) -> Callable[[Ctx], dict]:
+    def run(c: Ctx) -> dict:
+        item_id = c.need("id")
+        if not c.lib.has(item_id):
+            raise Failed(NOT_FOUND, "Item not found")
+        count = c.number("count", 50, 0, MAX_LIST) or 0
+        return {key: {"song": _songs(c, sv.similar_songs(c.lib, item_id, count))}}
+
+    return run
+
+
+def _top_songs(c: Ctx) -> dict:
+    artist = c.one("artist", "") or ""
+    count = c.number("count", 50, 0, MAX_LIST) or 0
+    return {"topSongs": {"song": _songs(c, sv.top_songs(c.lib, c.mine, artist, count))}}
+
+
 def _star(on: bool) -> Callable[[Ctx], dict]:
     def run(c: Ctx) -> dict:
         wanted = c.many("id") + c.many("albumId") + c.many("artistId")
@@ -1000,6 +1017,9 @@ METHODS: dict[str, Callable[[Ctx], Any]] = {
     "search3": _search3,
     "getAlbumList2": _album_list2,
     "getRandomSongs": _random_songs,
+    "getSimilarSongs": _similar_songs("similarSongs"),
+    "getSimilarSongs2": _similar_songs("similarSongs2"),
+    "getTopSongs": _top_songs,
     "star": _star(True),
     "unstar": _star(False),
     "getStarred2": _starred2,
