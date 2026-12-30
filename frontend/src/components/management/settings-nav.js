@@ -22,6 +22,8 @@ const RENAMED = {
   'security/connections': 'security/keys',
   'system/machine': 'system/about',
   'backup/backup': 'backup/safe',
+  'backup/computers': 'backup/devices',
+  'folders/mac': 'backup/devices',
   'network/network': 'network/home',
 };
 // pages only Kiboto OS has, at an address that was another page's before: where it leads on every other machine
@@ -254,15 +256,29 @@ export function syncPageHead(entry, group, hub, root = document) {
   if (!content) return null;
   let head = /** @type {HTMLElement | null} */ (root.getElementById('mgmt-page-head'));
   if (!head) {
-    head = document.createElement('div');
+    head = document.createElement('header');
     head.id = 'mgmt-page-head';
-    head.className = 'mgmt-page-head';
+    head.className = 'mgmt-page-head sth-head';
+    const textWrap = document.createElement('div');
+    textWrap.className = 'sth-head-text';
+    const crumb = document.createElement('button');
+    crumb.type = 'button';
+    crumb.className = 'sth-crumb';
+    crumb.setAttribute('data-open-page', 'settings/overview');
+    crumb.setAttribute('data-i18n', 'mgmt.title');
+    crumb.textContent = t('mgmt.title', 'Settings');
+    const titleEl = document.createElement('h2');
+    titleEl.className = 'sth-title mgmt-page-title';
     const line = document.createElement('p');
-    line.className = 'mgmt-page-line';
+    line.className = 'mgmt-page-line sth-line';
+    textWrap.append(crumb, titleEl, line);
+    const acts = document.createElement('div');
+    acts.className = 'sth-head-acts';
     const saves = document.createElement('p');
-    saves.className = 'mgmt-page-saves';
+    saves.className = 'mgmt-page-saves sth-saves';
     saves.setAttribute('data-i18n', 'setc.saves_now');
-    head.append(line, saves);
+    acts.append(saves);
+    head.append(textWrap, acts);
     content.prepend(head);
   }
   // a page that draws its own head (Storage) has none of this one, but on a phone its bar (setcv-e)
@@ -273,6 +289,18 @@ export function syncPageHead(entry, group, hub, root = document) {
   head.classList.toggle('is-own', own);
   phoneBar(head, entry, root);
   if (own) return head;
+  const crumb = /** @type {HTMLElement | null} */ (head.querySelector('.sth-crumb'));
+  if (crumb) crumb.textContent = t('mgmt.title', 'Settings');
+  const titleEl = /** @type {HTMLElement | null} */ (head.querySelector('.mgmt-page-title'));
+  const labelNode = entry.querySelector('.mgmt-sidebar-text');
+  if (titleEl) {
+    const labelText = labelNode?.textContent?.trim() || '';
+    titleEl.textContent = labelText;
+    titleEl.hidden = !labelText;
+    const i18nKey = labelNode?.getAttribute('data-i18n');
+    if (i18nKey) titleEl.setAttribute('data-i18n', i18nKey);
+    else titleEl.removeAttribute('data-i18n');
+  }
   const name = /** @type {HTMLElement | null} */ (group)?.dataset.settingsGroup || '';
   // a page marked data-no-group-line says its own state further down: Backup's pages repeated the
   // group's "No copy outside this NAS yet" on every one of them, only "Are your files safe?" keeps it
@@ -280,13 +308,19 @@ export function syncPageHead(entry, group, hub, root = document) {
     name && !NO_PAGE_LINE.has(name) && !entry.hasAttribute('data-no-group-line')
       ? root.querySelector(`.mgmt-home-row[data-home-group="${name}"] .mgmt-home-row-line`)
       : null;
-  const line = /** @type {HTMLElement} */ (head.querySelector('.mgmt-page-line'));
-  // and what the page itself adds (data-page-line: Backup's "1 folder without a copy elsewhere")
-  line.textContent = [row?.textContent?.trim(), entry.getAttribute('data-page-line')].filter(Boolean).join(' · ');
-  line.hidden = !line.textContent;
-  const saves = /** @type {HTMLElement} */ (head.querySelector('.mgmt-page-saves'));
-  saves.textContent = t('setc.saves_now', 'Changes save at once.');
-  saves.hidden = !entry.hasAttribute('data-saves-now');
+  const line = /** @type {HTMLElement | null} */ (head.querySelector('.mgmt-page-line'));
+  if (line) {
+    // and what the page itself adds (data-page-line: Backup's "1 folder without a copy elsewhere")
+    line.textContent = [row?.textContent?.trim(), entry.getAttribute('data-page-line')].filter(Boolean).join(' · ');
+    line.hidden = !line.textContent;
+  }
+  const saves = /** @type {HTMLElement | null} */ (head.querySelector('.mgmt-page-saves'));
+  if (saves) {
+    saves.textContent = t('setc.saves_now', 'Changes save at once.');
+    saves.hidden = !entry.hasAttribute('data-saves-now');
+  }
+  const acts = /** @type {HTMLElement | null} */ (head.querySelector('.sth-head-acts'));
+  if (acts && saves) acts.hidden = saves.hidden;
   return head;
 }
 
@@ -308,10 +342,31 @@ export function loadDrawnPages() {
   );
 }
 
+/** Multi-column Canvas boards that stay full width (never constrained by the 840px single-column rail). */
+export const WIDE_LAYOUT_PAGES = new Set([
+  '',
+  'overview',
+  'you/look',
+  'storage/storage',
+  'storage/drives',
+  'apps/apps',
+  'away/away',
+  'backup/restore',
+  'security/keys',
+  'hardware/power',
+  'system/about',
+  'system/services',
+  'system/diagnostics',
+  'network/home',
+]);
+
 /** The open page is named on the window (its layout follows it) and a drawn page is drawn. */
 export function drawPageOf(page, root = document) {
   const win = root.getElementById?.('management-window');
-  if (win) win.dataset.settingsAt = page || '';
+  if (win) {
+    win.dataset.settingsAt = page || '';
+    win.dataset.settingsLayout = WIDE_LAYOUT_PAGES.has(page || '') ? 'wide' : 'rail';
+  }
   // a page head's "Settings" (My account, Keys, Updates draw theirs in the page): one listener, as
   // settings-pages.js's, which then finds it there
   if (win && !win.dataset.pageLinks) {
@@ -516,7 +571,7 @@ export function syncSettingsNav(entry, root = document, win = window) {
   root.querySelectorAll(`${ITEM}[data-settings-group]`).forEach((g) => {
     const open = g === group;
     g.classList.toggle('is-open', open);
-    const box = g.getAttribute('aria-controls');
+    const box = g.getAttribute('aria-controls') || g.getAttribute('data-more-pages');
     if (!box) return;
     g.setAttribute('aria-expanded', String(open));
     const pages = root.getElementById ? root.getElementById(box) : null;
@@ -596,11 +651,13 @@ const FRONT = {
  * stands for all three, so their tabs keep it current.
  * @param {{lcd?: boolean, led?: boolean, copy?: boolean}} has what the machine has (hw-overview.js)
  */
-export function syncFrontEntry(has, root = document) {
+export function syncFrontEntry(has, root = document, opensApp = false) {
   const entry = /** @type {HTMLElement | null} */ (root.querySelector(`${ITEM}[data-settings-page="hardware/front"]`));
   if (!entry) return null;
   const found = Object.keys(FRONT).filter((k) => has?.[/** @type {'lcd' | 'led' | 'copy'} */ (k)]);
   mark(entry, NOT_HERE, !found.length);
+  const ext = /** @type {HTMLElement | null} */ (entry.querySelector('.mgmt-sidebar-ext'));
+  if (ext) ext.hidden = !opensApp;
   if (!found.length) return entry;
   entry.dataset.mgmtPane = FRONT[/** @type {'lcd' | 'led' | 'copy'} */ (found[0])][0];
   entry.dataset.mgmtAlso = found.flatMap((k) => FRONT[/** @type {'lcd' | 'led' | 'copy'} */ (k)]).join(' ');

@@ -127,10 +127,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 8px; /* with the 14 px entries, "Speicher" and its "5 Laufwerke" still fit */
-  border-radius: 6px;
+  padding: 8px 10px; /* with the 14 px entries, "Speicher" and its "5 Laufwerke" still fit */
+  border-radius: 8px;
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   color: var(--kb-text-muted);
   font-size: var(--kb-fs);
   font-weight: 600;
@@ -138,7 +138,7 @@
   text-align: left;
   width: 100%;
   transition: 0.15s ease;
-  transition-property: background, border-color, color, box-shadow, opacity, transform, outline-color, outline-offset, width, left, top, bottom, border-radius;
+  transition-property: background, color, opacity, transform, outline-color, outline-offset, width, border-radius;
   position: relative;
   box-sizing: border-box;
 }
@@ -150,21 +150,10 @@
 
 .mgmt-sidebar-item.active {
   background: rgba(var(--c-primary-rgb), 0.14);
-  border-color: rgba(var(--c-primary-rgb), 0.35);
-  color: var(--kb-text-strong);
+  color: var(--kb-text-accent);
+  border: none;
+  border-radius: 8px;
   font-weight: 700;
-}
-
-.mgmt-sidebar-item.active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--ok2);
-  box-shadow: 0 0 8px var(--ok2);
 }
 
 .mgmt-sidebar-svg {

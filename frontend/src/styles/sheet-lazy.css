@@ -65,7 +65,7 @@ dialog.kb-sheet[open]:not([data-closing])::backdrop {
     opacity: 0;
   }
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   dialog.kb-sheet {
     width: 100%;
     max-width: none;
@@ -103,6 +103,233 @@ dialog.kb-sheet[open]:not([data-closing])::backdrop {
 @media (prefers-reduced-motion: reduce) {
   dialog.kb-sheet,
   dialog.kb-sheet::backdrop {
+    transition-duration: 0.01ms;
+    transform: none;
+  }
+}
+
+/* === Canvas Overlay Primitives (PR 1): opt-in .kb-dialog & right-docked .kb-sheet === */
+dialog.kb-dialog,
+.kb-dialog:not(dialog) {
+  width: min(var(--kb-dialog-w, 500px), calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  height: auto;
+  max-height: min(82vh, 680px);
+  padding: 0;
+  margin: auto;
+  border: 1px solid var(--kb-line-12);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: var(--kb-elev-3, 0 24px 64px var(--kb-shade-40));
+  resize: none;
+  overflow: hidden;
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+}
+dialog.kb-dialog:not([open]) { display: none; }
+dialog.kb-dialog[open],
+.kb-dialog:not(dialog) {
+  display: flex;
+  flex-direction: column;
+}
+.kb-dialog--sm { --kb-dialog-w: 400px; }
+.kb-dialog--lg { --kb-dialog-w: 560px; }
+
+dialog.kb-dialog::backdrop,
+dialog.kb-sheet.kb-sheet--side::backdrop,
+dialog.kb-sheet[data-sheet="side"]::backdrop {
+  background: rgba(var(--kb-scrim-rgb, 7, 14, 16), 0.56);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+dialog.kb-dialog:modal {
+  opacity: 0;
+  transform: translateY(6px) scale(0.985);
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+dialog.kb-dialog[open]:modal {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+@starting-style {
+  dialog.kb-dialog[open]:modal {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+.kb-dialog-head,
+dialog.kb-sheet.kb-sheet--side > .kb-sheet-head,
+dialog.kb-sheet[data-sheet="side"] > .kb-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--kb-line-8);
+  flex-shrink: 0;
+}
+.kb-dialog-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--kb-text-accent) 14%, transparent);
+  color: var(--kb-text-accent);
+}
+.kb-dialog-icon svg { width: 18px; height: 18px; }
+.kb-dialog-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kb-dialog-title {
+  margin: 0;
+  font-size: var(--kb-fs-title, 1rem);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--kb-text-strong);
+  overflow-wrap: anywhere;
+}
+.kb-dialog-sub {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+  overflow-wrap: anywhere;
+}
+.kb-dialog-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--kb-text-muted);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.kb-dialog-close:hover {
+  background: var(--kb-glaze-8);
+  color: var(--kb-text-strong);
+}
+.kb-dialog-close:focus-visible {
+  outline: 2px solid var(--focus-ring, currentColor);
+  outline-offset: 2px;
+}
+
+.kb-dialog-body,
+.kb-sheet-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.kb-dialog-foot,
+.kb-sheet-foot {
+  padding: 14px 20px;
+  border-top: 1px solid var(--kb-line-8);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--card);
+}
+
+/* Right-docked desktop side sheet (.kb-sheet--side / [data-sheet="side"]) */
+dialog.kb-sheet {
+  resize: none;
+}
+dialog.kb-sheet.kb-sheet--side:not([open]),
+dialog.kb-sheet[data-sheet="side"]:not([open]) {
+  display: none;
+}
+dialog.kb-sheet.kb-sheet--side[open],
+dialog.kb-sheet[data-sheet="side"][open] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--kb-line-12);
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: var(--kb-elev-3, -12px 0 36px var(--kb-shade-40));
+}
+@media (min-width: 641px) {
+  dialog.kb-sheet.kb-sheet--side,
+  dialog.kb-sheet[data-sheet="side"] {
+    position: fixed;
+    inset: 12px 12px 12px auto;
+    margin: 0;
+    width: min(var(--kb-sheet-w, 520px), calc(100vw - 32px));
+    max-width: calc(100vw - 32px);
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+    border-radius: 16px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.kb-sheet.kb-sheet--side,
+    dialog.kb-sheet[data-sheet="side"] {
+      transform: translateX(24px);
+    }
+    dialog.kb-sheet.kb-sheet--side[open]:not([data-closing]),
+    dialog.kb-sheet[data-sheet="side"][open]:not([data-closing]) {
+      transform: translateX(0);
+    }
+    @starting-style {
+      dialog.kb-sheet.kb-sheet--side[open]:not([data-closing]),
+      dialog.kb-sheet[data-sheet="side"][open]:not([data-closing]) {
+        transform: translateX(24px);
+      }
+    }
+  }
+}
+@media (max-width: 640px) {
+  dialog.kb-dialog {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(var(--kb-vvh, 100dvh) - var(--sat) - 32px);
+  }
+  .kb-dialog-close { width: 44px; height: 44px; }
+  .kb-dialog-foot .btn-pill-toggle,
+  .kb-sheet-foot .btn-pill-toggle { min-height: 44px; }
+  dialog.kb-sheet.kb-sheet--side,
+  dialog.kb-sheet[data-sheet="side"] {
+    height: calc(var(--kb-vvh, 100dvh) - var(--sat) - 16px);
+    padding: 0;
+  }
+  dialog.kb-sheet.kb-sheet--side::before,
+  dialog.kb-sheet[data-sheet="side"]::before {
+    margin: 10px auto 4px;
+    flex-shrink: 0;
+  }
+  dialog.kb-sheet.kb-sheet--side .kb-sheet-foot,
+  dialog.kb-sheet[data-sheet="side"] .kb-sheet-foot {
+    padding-bottom: calc(14px + var(--sab));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.kb-dialog:modal,
+  dialog.kb-dialog::backdrop {
     transition-duration: 0.01ms;
     transform: none;
   }

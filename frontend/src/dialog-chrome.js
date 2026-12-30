@@ -20,12 +20,12 @@ const CLOSE_SEL = '.win-btn.close-btn, .close-btn, .modal-close-btn, .modal-clos
 const HOST_SEL = '.smart-modal-backdrop, .dlg-modeless';
 const GLYPH_CLOSE = /^[×✕✖✗xX]$/;
 // Windows that have their own frame
-const SKIP_SEL = '.os-window, .chassis-front-panel, .mgmt-app-window';
+const SKIP_SEL = '.os-window, .chassis-front-panel, .mgmt-app-window, .kb-dialog, .kb-sheet';
 
 let _seq = 0;
 
 function isAlert(win) {
-  return win.dataset.dialogChrome === 'alert';
+  return win.dataset.dialogChrome === 'alert' || win.dataset.dialogChrome === 'modal';
 }
 
 /** A modal dialog (aria-modal) must be answered, so it can't be minimised (UX-30). A long

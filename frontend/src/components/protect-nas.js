@@ -35,7 +35,7 @@ const KINDS = [
     none: () =>
       t(
         'protect.none_kiboto',
-        'No other Kiboto is paired with this one. Pair one under Network → Backup buddy, then open this again.'
+        'No other Kiboto is paired with this one. Pair one under Away from home, then open this again.'
       ),
   },
   {
@@ -77,7 +77,7 @@ export function guideHtml(dest, shares, apps = null) {
       <label>${t('offsite.weekly', 'Weekly')}<input name="weekly" type="number" min="0" max="1000" value="4"></label>
       <label>${t('offsite.monthly', 'Monthly')}<input name="monthly" type="number" min="0" max="1000" value="12"></label></div>
     <label class="offsite-field">${t('protect.custom', 'Somewhere else (a folder under /mnt, or rclone:account:folder)')}<input name="custom" maxlength="300" placeholder="/mnt/disks/usb/kiboto"></label>
-    <p class="offsite-meta">${t('protect.custom_help', 'Used when no place above is picked. A backup server with a user name and password is set up under Offsite backup below.')}</p>
+    <p class="offsite-meta">${t('protect.custom_help', 'Used when no place above is picked. A backup server with a user name and password is set up under Backup › Copies elsewhere.')}</p>
   </details>`;
   const what = shares.map(
     (s) =>

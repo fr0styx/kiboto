@@ -302,6 +302,10 @@ export const SUBPANE_MAP = {
   'mgmt-pane-account': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-account' }, // My account (SET-19)
   'mgmt-sec-backups': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-backups' },
   'mgmt-pane-backups': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-backups' },
+  'shr-mac': { section: 'mgmt-sec-system-group', pane: 'bkp-devices' },
+  'bkp-computers': { section: 'mgmt-sec-system-group', pane: 'bkp-devices' },
+  'folders/mac': { section: 'mgmt-sec-system-group', pane: 'bkp-devices' },
+  'backup/computers': { section: 'mgmt-sec-system-group', pane: 'bkp-devices' },
   'mgmt-sec-notifications': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-notifications' },
   'mgmt-pane-notifications': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-notifications' },
   'mgmt-sec-events': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' },
@@ -661,7 +665,7 @@ export function updateManagementTelemetry(stats) {
       document.getElementById('mgmt-pane-hardware-lcd')?.classList.toggle('hw-absent', !has.lcd);
       const inApp = frontScreenHere(stats);
       showHardwareTabs(inApp ? { ...has, lcd: false, led: false, copy: false } : has);
-      syncFrontEntry(has); // Hardware & power › Front panel, where the machine has one (setcv-e)
+      syncFrontEntry(has, document, inApp); // Hardware & power › Front panel, where the machine has one (setcv-e)
       for (const id of ['lcd', 'led', 'copy']) {
         // still found by Settings search, which opens them in the app
         const tab = document.getElementById(`mgmt-tab-hw-${id}`);
@@ -789,6 +793,24 @@ export function showPanes(card, panes) {
  * Ctrl/Cmd+K stays Start's search.
  * @param {HTMLElement} win
  */
+/**
+ * Detects Apple platforms via userAgentData, platform, and userAgent for shortcut hints.
+ * @param {any} [nav]
+ */
+export function isMacPlatform(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  const plat = /** @type {any} */ (nav)?.userAgentData?.platform || nav?.platform || '';
+  if (/Mac|iPhone|iPad|iPod/i.test(plat)) return true;
+  return /Macintosh|Mac OS X|iPhone|iPad|iPod/i.test(nav?.userAgent || '');
+}
+
+/**
+ * Platform-aware keyboard shortcut label shown inside Find a setting.
+ * @param {any} [nav]
+ */
+export function searchShortcutLabel(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  return isMacPlatform(nav) ? '⌘K' : `${t('kbkeys.ctrl', 'Ctrl')} K`;
+}
+
 export function wireSettingsSearch(win) {
   const input = /** @type {HTMLInputElement | null} */ (win.querySelector('#mgmt-search-input'));
   if (!input || input.dataset.ssetWired) return;
@@ -805,7 +827,7 @@ export function wireSettingsSearch(win) {
     });
   }
   const kbd = win.querySelector('#mgmt-search-kbd');
-  if (kbd) kbd.textContent = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘ K' : `${t('kbkeys.ctrl', 'Ctrl')} K`;
+  if (kbd) kbd.textContent = searchShortcutLabel();
   win.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || !['f', 'k'].includes(e.key.toLowerCase())) return;
     e.preventDefault();
@@ -1257,7 +1279,16 @@ export function initManagement() {
     if (contentPane) {
       contentPane.classList.toggle('ai-active', isAi);
       const activeCard = document.getElementById(targetId);
-      const hasSubnav = activeCard ? !!activeCard.querySelector('.mgmt-sticky-subnav') : false;
+      const subnav = /** @type {HTMLElement | null} */ (activeCard?.querySelector('.mgmt-sticky-subnav') || null);
+      const subnavHidden =
+        !subnav ||
+        subnav.hidden ||
+        targetId === 'mgmt-sec-wallpaper' ||
+        (targetId === 'mgmt-sec-hardware' &&
+          (!desiredSubPane ||
+            desiredSubPane === 'mgmt-pane-hardware-overview' ||
+            desiredSubPane === 'mgmt-pane-unraid'));
+      const hasSubnav = !subnavHidden;
       contentPane.classList.toggle('has-subnav', hasSubnav);
       watchSubnavScroll(contentPane);
     }

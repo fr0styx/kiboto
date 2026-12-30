@@ -10,6 +10,7 @@ import { formatBytes, formatDate, formatDateTime } from '../../format.js';
 import { emptyStateHtml } from '../empty-state.js';
 import { openSnapshotBrowser, renderSnapshotSchedules } from '../snapshot-browser.js';
 import { renderOffsite, offerRecoveryKit } from '../offsite-backup.js';
+import { canOpen, currentUser } from '../../route-access.js';
 
 // =========================================================================
 // Backup jobs (3-2-1)
@@ -364,8 +365,41 @@ export function loadBackupPane(doc = document) {
   whenOpen(sync2, () => import('../two-way-sync.js').then((m) => m.renderTwoWaySync(sync2)).catch(() => {})); // FEAT-06
   const prot = doc.getElementById('protection-jobs-mount');
   whenOpen(prot, () => import('./protection.js').then((p) => p.installProtectionJobs(prot)).catch(() => {}));
-  const pcs = doc.getElementById('pc-backup-mount'); // Backup › Computers, on UrBackup (mkt-f)
-  whenOpen(pcs, () => import('../pc-backup.js').then((m) => m.renderPcBackup(pcs)).catch(() => {}));
+  const user = currentUser();
+  const mac = doc.getElementById('shr-mac'); // Backup › Phones, Macs & PCs: Time Machine folders
+  if (mac) {
+    if (user && !canOpen('shares', user)) {
+      mac.hidden = true;
+    } else {
+      whenOpen(mac, async () => {
+        try {
+          const [{ renderTimeMachine }, vis] = await Promise.all([
+            import('../share-time-machine.js'),
+            import('../chassis-visualizer.js'),
+          ]);
+          let host = '';
+          try {
+            const st = await api.get('/api/storage/shares');
+            if (st?.can_manage_shares === false) host = vis.platformName(st.platform);
+          } catch {
+            // fall back to /api/storage/time-machine managed flag
+          }
+          await renderTimeMachine(mac, host, () =>
+            vis.openCreateNetworkShareModal?.(() => renderTimeMachine(mac, host))
+          );
+        } catch {
+          // ignore lazy load errors when dialog/pane closes mid-fetch
+        }
+      });
+    }
+  }
+  const pcs = doc.getElementById('pc-backup-mount'); // Backup › Phones, Macs & PCs: UrBackup (mkt-f)
+  const pcsWrap = doc.getElementById('bkp-computers');
+  if (user && !canOpen('backup/computers', user)) {
+    if (pcsWrap) pcsWrap.hidden = true;
+  } else if (pcs) {
+    whenOpen(pcs, () => import('../pc-backup.js').then((m) => m.renderPcBackup(pcs)).catch(() => {}));
+  }
   fetchAndRenderSystemSnapshots(null, { lazy: true });
 }
 
