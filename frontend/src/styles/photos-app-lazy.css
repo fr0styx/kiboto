@@ -817,8 +817,12 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 }
 
 /* a moving picture (moving.js): a small mark, and the original playing over the still on hover or focus */
-.pa-tile-moving { position: absolute; right: 6px; top: 6px; z-index: 2; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--kb-shade-40); color: var(--kb-text-strong); pointer-events: none; }
-.pa-tile-moving .zi { width: 12px; height: 12px; }
+.pa-tile-moving { position: absolute; right: 6px; top: 6px; z-index: 2; min-height: 22px; padding: 2px 7px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; background: var(--kb-shade-40); color: var(--kb-text-strong); pointer-events: auto; cursor: pointer; font-size: var(--kb-fs-xs); font-weight: 700; letter-spacing: 0.04em; }
+.pa-tile-moving .zi { width: 11px; height: 11px; flex: none; }
+.pa-tile.is-playing .pa-tile-moving { background: rgba(var(--c-primary-rgb), 0.85); color: rgb(var(--kb-on-scrim-rgb)); }
+@media (pointer: coarse) {
+  .pa-tile-moving { min-height: 28px; padding: 4px 9px; }
+}
 .pa-tile .pa-tile-play, .pa-tile.is-plain .pa-tile-play { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 /* albums shared with friends' boxes (Friends' Kiboto F9): the maker's share panel and a friend's album */
 .pa-fa-share { max-width: 640px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: var(--kb-radius); }

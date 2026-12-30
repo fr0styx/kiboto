@@ -210,4 +210,6 @@ body.mobile-mode .fm-split-side, body.phone-shell .fm-split-side { display: none
 .fm-side-hint { margin-inline-start: auto; flex-shrink: 0; font-family: var(--font-mono); font-size: var(--kb-fs-xs); color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .fm-ftree-chev, .fm-side-chev { transition: none; } }
 .fm-crumb-divider { height: 1px; margin: 4px 6px; background: var(--kb-line-10); }
-.fm-crumb-actions-btn { margin-left: 2px; font-weight: 700; }
+.fm-crumb-actions-btn { flex-shrink: 0; min-width: 26px; min-height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; margin-left: 2px; font-weight: 700; cursor: pointer; }
+.fm-crumb-actions-btn:hover, .fm-crumb-actions-btn:focus-visible, .fm-crumb-actions-btn[aria-expanded="true"] { background: var(--kb-glaze-8); color: var(--kb-text-strong); outline: none; }
+.fm-crumb-actions-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

@@ -96,8 +96,12 @@ describe('Cameras', () => {
 
   it('lists what Frigate saw, filtered to cars on a click', async () => {
     const win = await cams.openCamerasApp();
-    win.querySelector('[data-cams-tab="events"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await flush();
+    await cams.show('events');
+    const allChip = win.querySelector('[data-cams-label=""]');
+    if (allChip && allChip.getAttribute('aria-pressed') !== 'true') {
+      allChip.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await flush();
+    }
     const rows = () => [...win.querySelectorAll('.cams-ev-what')].map((e) => e.textContent);
     expect(rows()).toEqual(['A car on Drive', 'A person on Front door']);
     expect(win.querySelector('.cams-thumb')?.getAttribute('src')).toBe('/api/cameras/events/e2/thumbnail?kv=sig');
@@ -144,5 +148,86 @@ describe('Cameras', () => {
     expect(mayList(entry, ctx({ scopes: [], cameras: true }))).toBe(true);
     expect(mayList(entry, ctx({ scopes: ['*'], cameras: false }))).toBe(false);
     expect(mayList(entry, ctx({ scopes: ['*'] }))).toBe(false);
+  });
+});
+
+describe('Cameras Wave 1: camera filter, zones, duration, and event detail modal', () => {
+  beforeEach(() => {
+    calls.length = 0;
+    answers = {
+      '/api/cameras': STATE,
+      '/api/cameras/events': {
+        events: [
+          {
+            id: 'e1',
+            camera: 'front_door',
+            label: 'person',
+            start: 1765800000,
+            end: 1765800075,
+            score: 0.91,
+            zones: ['front_porch'],
+          },
+          { id: 'e2', camera: 'drive', label: 'dog', start: 1765800100, end: 1765800120, score: 0.8, zones: [] },
+        ],
+      },
+      '/api/cameras/events?camera=drive': {
+        events: [
+          { id: 'e2', camera: 'drive', label: 'dog', start: 1765800100, end: 1765800120, score: 0.8, zones: [] },
+        ],
+      },
+    };
+    document.body.innerHTML = '';
+    localStorage.clear();
+  });
+
+  it('filters by camera, renders zones and formatted duration, and opens event clip/snapshot modal', async () => {
+    expect(cams.formatEventDuration(100, 120)).toBe('20 s');
+    expect(cams.formatEventDuration(100, 175)).toBe('1m 15s');
+    expect(cams.formatEventDuration(100, null)).toBe('');
+
+    const win = await cams.openCamerasApp();
+    await cams.show('events');
+    const allChip = win.querySelector('[data-cams-label=""]');
+    if (allChip && allChip.getAttribute('aria-pressed') !== 'true') {
+      allChip.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await flush();
+    }
+
+    expect(win.querySelector('.cams-zone-pill')?.textContent).toBe('Front porch');
+    expect(win.textContent).toContain('1m 15s');
+
+    // Open event modal on click
+    const evBtn = /** @type {HTMLElement} */ (win.querySelector('[data-cams-event="e1"]'));
+    evBtn.click();
+    const modal = win.querySelector('.cams-ev-modal');
+    expect(modal).not.toBeNull();
+    expect(modal?.querySelector('video.cams-ev-video')?.getAttribute('src')).toBe(
+      '/api/cameras/events/e1/clip.mp4?kv=sig'
+    );
+    expect(modal?.querySelector('img.cams-ev-snapshot')?.getAttribute('src')).toBe(
+      '/api/cameras/events/e1/snapshot.jpg?kv=sig'
+    );
+    expect(modal?.querySelector('img.cams-ev-snapshot')?.getAttribute('decoding')).toBe('async');
+    // Video error shows fallback note
+    modal?.querySelector('video.cams-ev-video')?.dispatchEvent(new Event('error'));
+    expect(modal?.querySelector('[data-cams-ev-noclip]')?.hasAttribute('hidden')).toBe(false);
+    // Escape closes modal and pauses/unloads <video>
+    const vid = /** @type {HTMLVideoElement} */ (modal?.querySelector('video.cams-ev-video'));
+    const pauseSpy = vi.spyOn(vid, 'pause').mockImplementation(() => {});
+    const loadSpy = vi.spyOn(vid, 'load').mockImplementation(() => {});
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(pauseSpy).toHaveBeenCalled();
+    expect(loadSpy).toHaveBeenCalled();
+    expect(vid.getAttribute('src')).toBeNull();
+    expect(win.querySelector('.cams-ev-modal')).toBeNull();
+
+    // Camera select dropdown filters events
+    const sel = /** @type {HTMLSelectElement} */ (win.querySelector('[data-cams-cam-filter]'));
+    expect(sel).not.toBeNull();
+    sel.value = 'drive';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+    expect(calls.some((c) => c[1] === '/api/cameras/events?camera=drive')).toBe(true);
+    expect(win.querySelectorAll('[data-cams-event]').length).toBe(1);
   });
 });
