@@ -234,7 +234,7 @@ export async function openSubfolderMenu(fm, anchor, dir) {
   const name = dir === '/' ? '/' : shownFolderName(dir.split('/').pop());
   const { rows, note } = await subfolders(dir, Boolean(fm.showHidden));
   if (!anchor.isConnected) return null;
-  return showMenu(fm, anchor, t('fmw.crumb_menu', 'Folders in {name}', { name }), rows, note, dir, name);
+  return showMenu(fm, anchor, t('fmw.crumb_menu', 'Folders in {name}', { name }), rows, note);
 }
 
 function crumbButton(fm, part, isLast) {
@@ -332,7 +332,35 @@ function foldButton(fm, hiddenParts) {
 export function renderCrumbs(fm, path = fm.currentPath) {
   const box = /** @type {HTMLElement | null} */ (fm.breadcrumbs);
   if (!box) return;
+  const syncSiblingActionsBtn = (lastPart) => {
+    const parent = box.parentElement;
+    if (!parent || !parent.classList.contains('fm-path-container')) return;
+    let actBtn = /** @type {HTMLButtonElement | null} */ (parent.querySelector(':scope > .fm-crumb-actions-btn'));
+    if (!lastPart || isImagePath(lastPart.path)) {
+      actBtn?.remove();
+      return;
+    }
+    if (!actBtn) {
+      actBtn = document.createElement('button');
+      actBtn.type = 'button';
+      actBtn.className = 'fm-crumb-sep fm-crumb-actions-btn';
+      actBtn.textContent = '⋯';
+      actBtn.setAttribute('aria-haspopup', 'menu');
+      actBtn.setAttribute('aria-expanded', 'false');
+      box.after(actBtn);
+    }
+    const label = t('fmw.crumb_actions', 'Folder actions for {name}', { name: lastPart.name });
+    actBtn.title = label;
+    actBtn.setAttribute('aria-label', label);
+    actBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (crumbMenu() && /** @type {any} */ (crumbMenu())._anchor === actBtn) closeMenu();
+      else showMenu(fm, actBtn, label, [], '', lastPart.path, lastPart.name);
+    };
+  };
+
   if (fm.atHome && path === fm.currentPath) {
+    syncSiblingActionsBtn(null);
     const here = document.createElement('span');
     here.className = 'fm-crumb fm-crumb-last';
     here.setAttribute('aria-current', 'location');
@@ -358,24 +386,7 @@ export function renderCrumbs(fm, path = fm.currentPath) {
       box.append(crumbButton(fm, part, isLast));
       if (!isLast && part.path !== '/') box.append(separator(fm, part)); // "/" is its own separator
     });
-    const last = parts[parts.length - 1];
-    if (last && !isImagePath(last.path)) {
-      const actBtn = document.createElement('button');
-      actBtn.type = 'button';
-      actBtn.className = 'fm-crumb-sep fm-crumb-actions-btn';
-      actBtn.textContent = '⋯';
-      const label = t('fmw.crumb_actions', 'Folder actions for {name}', { name: last.name });
-      actBtn.title = label;
-      actBtn.setAttribute('aria-label', label);
-      actBtn.setAttribute('aria-haspopup', 'menu');
-      actBtn.setAttribute('aria-expanded', 'false');
-      actBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (crumbMenu() && /** @type {any} */ (crumbMenu())._anchor === actBtn) closeMenu();
-        else showMenu(fm, actBtn, label, [], '', last.path, last.name);
-      });
-      box.append(actBtn);
-    }
+    syncSiblingActionsBtn(parts[parts.length - 1] || null);
   };
   const fit = () => {
     box.classList.remove('is-squeezed');

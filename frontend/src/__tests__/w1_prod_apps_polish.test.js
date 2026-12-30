@@ -388,3 +388,120 @@ describe('Wave 1 Item 4: Sync Hub newerResolutionFor helper', () => {
     expect(newerResolutionFor({ nas_version: { mtime: 150 }, other_version: { mtime: 150 } })).toBe('keep_nas');
   });
 });
+
+describe('Wave 1 Adversarial Review Regressions (Fixes 2, 5, 6, 9, 10)', () => {
+  it('Fix 5: does not inject citation chips or <br/> inside fenced code blocks, inline code, or links', async () => {
+    const { _formatChatMarkdown } = await import('../components/management/ai.js');
+    const md = [
+      'Prose ref [1] and inline `arr[1]` plus [link [1]](https://example.com).',
+      '```python',
+      'items = [10, 20]',
+      'val = items[1]',
+      '```',
+    ].join('\n');
+    const html = _formatChatMarkdown(md, {
+      citations: [{ path: '/mnt/user/a.pdf', name: 'a.pdf', title: 'Doc A', excerpt: 'hi', page: 2 }],
+    });
+    const host = document.createElement('div');
+    host.innerHTML = html;
+
+    // Only the prose [1] becomes an interactive citation pill
+    expect(host.querySelectorAll('.ai-citation-inline-pill').length).toBe(1);
+    const codeText = host.querySelector('.ai-chat-code-block pre code')?.textContent || '';
+    expect(codeText).toBe('items = [10, 20]\nval = items[1]');
+    expect(host.querySelector('.ai-chat-code-block .ai-cite-wrap')).toBeNull();
+    expect(host.querySelector('a.aimd-accent')?.textContent).toContain('link [1]');
+  });
+
+  it('Fix 6: stale in-flight request does not overwrite newer regenerateAiMessage response', async () => {
+    const { api } = await import('../api.js');
+    const { sendAiChatMessage, regenerateAiMessage } = await import('../components/management/ai.js');
+    document.body.innerHTML = '<div id="ai-chat-messages-list"></div><button id="btn-ai-chat-send"></button>';
+    const list = /** @type {HTMLElement} */ (document.getElementById('ai-chat-messages-list'));
+
+    /** @type {(v: any) => void} */
+    let resolveFirst;
+    const firstP = new Promise((r) => {
+      resolveFirst = r;
+    });
+    const postSpy = vi
+      .spyOn(api, 'post')
+      .mockImplementationOnce(() => firstP)
+      .mockResolvedValueOnce({ reply: 'Fresh answer' });
+
+    try {
+      const p1 = sendAiChatMessage('Hello');
+      // While first request is still pending, kick off a second request
+      const p2 = sendAiChatMessage('Second');
+      await p2;
+      // Now resolve the stale first request
+      resolveFirst({ reply: 'Stale answer' });
+      await p1;
+      const replies = [...list.querySelectorAll('.ai-chat-msg-assistant')].map((n) => n.textContent || '');
+      expect(replies.some((r) => r.includes('Fresh answer'))).toBe(true);
+      expect(replies.some((r) => r.includes('Stale answer'))).toBe(false);
+
+      // Regenerate replaces only the assistant bubble
+      postSpy.mockResolvedValueOnce({ reply: 'Regenerated answer' });
+      const lastBot = /** @type {HTMLElement} */ (list.querySelector('.ai-chat-msg-assistant'));
+      await regenerateAiMessage(lastBot);
+      expect(list.textContent).toContain('Regenerated answer');
+      expect(list.textContent).not.toContain('Fresh answer');
+    } finally {
+      postSpy.mockRestore();
+    }
+  });
+
+  it('Fix 9: wildcardMatch resists ReDoS patterns in deterministic O(N*M) time', () => {
+    const evilPattern = '*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b';
+    const candidate = `${'a'.repeat(40)}c`;
+    const t0 = performance.now();
+    const res = evaluateSheet([
+      [candidate, 'yes'],
+      [`=XLOOKUP("${evilPattern}", A1:A1, B1:B1, "miss", 2)`, ''],
+    ]);
+    const elapsed = performance.now() - t0;
+    expect(res[1][0].value).toBe('miss');
+    expect(elapsed).toBeLessThan(100);
+  });
+
+  it('Fix 10: Contacts vCard escapes standalone CR and caps QR payload within 1200 UTF-8 bytes', async () => {
+    const { buildSingleVcard, buildQrVcardPayload } = await import('../components/contacts-app/contacts-app.js');
+    const vcf = buildSingleVcard({ fn: 'Ada\rLovelace', notes: 'Line1\rLine2\r\nLine3' });
+    expect(vcf).toContain('FN:Ada\\nLovelace');
+    expect(vcf).toContain('NOTE:Line1\\nLine2\\nLine3');
+
+    const huge = {
+      fn: 'A Very Detailed Contact Name',
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      notes: 'Note '.repeat(500),
+      phones: Array.from({ length: 10 }, (_, i) => ({ type: 'cell', value: `+1-555-010${i}` })),
+      emails: Array.from({ length: 10 }, (_, i) => ({ type: 'work', value: `user${i}@example.com` })),
+      addresses: Array.from({ length: 5 }, (_, i) => ({
+        type: 'home',
+        street: `${i} Long Street Name Boulevard`,
+        city: 'Metropolis',
+        country: 'Wonderland',
+      })),
+    };
+    const capped = buildQrVcardPayload(huge, 1200);
+    expect(new TextEncoder().encode(capped).length).toBeLessThanOrEqual(1200);
+    expect(capped.startsWith('BEGIN:VCARD')).toBe(true);
+    expect(capped.trimEnd().endsWith('END:VCARD')).toBe(true);
+  });
+
+  it('Fix 2: fm-breadcrumbs mounts sibling actions button outside fm.breadcrumbs inside .fm-path-container', async () => {
+    const { renderCrumbs } = await import('../components/fm-breadcrumbs.js');
+    document.body.innerHTML = '<div class="fm-path-container"><nav class="fm-path-breadcrumbs"></nav></div>';
+    const box = /** @type {HTMLElement} */ (document.querySelector('.fm-path-breadcrumbs'));
+    Object.defineProperty(box, 'clientWidth', { get: () => 800 });
+    Object.defineProperty(box, 'scrollWidth', { get: () => 200 });
+    renderCrumbs({ breadcrumbs: box, currentPath: '/mnt/user/Docs', loadPath: vi.fn() });
+    // Last child of fm.breadcrumbs stays the current folder crumb
+    expect(box.lastElementChild?.getAttribute('aria-current')).toBe('location');
+    expect(box.querySelector('.fm-crumb-actions-btn')).toBeNull();
+    // Sibling actions button lives right outside fm.breadcrumbs
+    expect(document.querySelector('.fm-path-container > .fm-crumb-actions-btn')).toBeTruthy();
+  });
+});

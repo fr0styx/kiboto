@@ -1421,7 +1421,7 @@ export function closeCalendarApp() {
 export function windowHtml() {
   const ctl = (act, cls, key, words) =>
     html`<button type="button" class="win-btn ${cls}" data-calx="${act}" title="${t(key, words)}" aria-label="${t(key, words)}"></button>`;
-  return html`<div id="${WIN_ID}" class="os-window calendar-window" role="dialog" aria-labelledby="calx-title">
+  return html`<div id="${WIN_ID}" class="os-window calendar-window" role="dialog" aria-labelledby="calx-title" tabindex="-1">
     <div class="os-window-header">
       <div class="os-window-title"><svg class="ic calx-wic" aria-hidden="true"><use href="${ICON}"/></svg><span id="calx-title">${title()}</span></div>
       <div class="os-window-controls">${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('close', 'close-btn', 'diagnostics.close_btn', 'Close')}</div>
@@ -1472,7 +1472,14 @@ function ensureWindow() {
   makeDraggable(w, w.querySelector('.os-window-header'), DOCK_ID);
   // a phone has its own top bar and Back; the window's title row (forced visible by the phone styles) goes
   if (onPhone()) w.querySelector('.os-window-header')?.remove();
-  w.addEventListener('mousedown', () => bringToFront(w));
+  w.addEventListener('mousedown', (ev) => {
+    bringToFront(w);
+    const tgt = /** @type {HTMLElement | null} */ (ev.target);
+    const interactive = tgt?.closest?.('button, a, input, textarea, select, [tabindex], [contenteditable]');
+    if (!interactive || interactive === w) {
+      w.focus({ preventScroll: true });
+    }
+  });
   return w;
 }
 

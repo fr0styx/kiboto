@@ -489,7 +489,7 @@ function activeScopeTitle() {
 function escapeVcardVal(val) {
   return String(val || '')
     .replace(/\\/g, '\\\\')
-    .replace(/\r?\n/g, '\\n')
+    .replace(/\r\n|\r|\n/g, '\\n')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,');
 }
@@ -2166,18 +2166,62 @@ async function loadPhoneSync() {
   if (_mode === 'sync' && isOpen()) renderDetail();
 }
 
+function utf8ByteLength(str) {
+  return new TextEncoder().encode(String(str || '')).length;
+}
+
+/**
+ * Builds a valid vCard 3.0 payload capped to `maxBytes` UTF-8 bytes for reliable QR scanning.
+ * Progressively trims notes, categories, extra addresses/URLs, and secondary phones/emails.
+ */
+export function buildQrVcardPayload(c, maxBytes = 1200) {
+  const candidates = [
+    {
+      ...c,
+      notes: typeof c.notes === 'string' && c.notes.length > 160 ? `${c.notes.slice(0, 157)}…` : c.notes,
+    },
+    { ...c, notes: '', groups: [] },
+    { ...c, notes: '', groups: [], urls: [], addresses: (c.addresses || []).slice(0, 1) },
+    {
+      ...c,
+      notes: '',
+      groups: [],
+      urls: [],
+      addresses: [],
+      phones: (c.phones || []).slice(0, 2),
+      emails: (c.emails || []).slice(0, 2),
+    },
+    {
+      fn: String(c.fn || '').slice(0, 120),
+      first_name: String(c.first_name || '').slice(0, 60),
+      last_name: String(c.last_name || '').slice(0, 60),
+      phones: (c.phones || []).slice(0, 1),
+      emails: (c.emails || []).slice(0, 1),
+    },
+  ];
+  for (const cand of candidates) {
+    const vcf = buildSingleVcard(cand);
+    if (utf8ByteLength(vcf) <= maxBytes) return vcf;
+  }
+  return buildSingleVcard({
+    fn: String(c.fn || '').slice(0, 80),
+    first_name: String(c.first_name || '').slice(0, 40),
+    last_name: String(c.last_name || '').slice(0, 40),
+  });
+}
+
 async function fillVcardQr(root, c) {
   const box = /** @type {HTMLElement | null} */ (root?.querySelector('[data-ct-vcard-qr]'));
   if (!box || !c) return;
-  const compact = {
-    ...c,
-    notes: typeof c.notes === 'string' && c.notes.length > 200 ? `${c.notes.slice(0, 197)}…` : c.notes,
-  };
-  const payload = buildSingleVcard(compact);
+  const payload = buildQrVcardPayload(c);
   try {
     const { fillQr } = await import('../family-calendar.js');
     await fillQr(box, payload);
   } catch {
+    box.textContent = t('ct.qr_unavailable', 'QR code could not be generated.');
+    return;
+  }
+  if (!box.firstChild) {
     box.textContent = t('ct.qr_unavailable', 'QR code could not be generated.');
   }
 }

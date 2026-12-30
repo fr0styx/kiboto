@@ -1580,6 +1580,9 @@ function resetState() {
   _pickerPurpose = 'open';
   _pickerPath = '';
   _pickerRoots = [];
+  _fxAcState = null;
+  _fxAcIdx = 0;
+  _fxAcInputId = '';
   _pickerEntries = [];
   _pickerLoading = false;
   _docMode = isPhoneLayout() ? 'edit' : 'split';
@@ -6647,6 +6650,15 @@ function bindEvents(win) {
       e.preventDefault();
       const fnName = pick.getAttribute('data-docapp-fx-pick') || '';
       acceptFormulaAc(fnName);
+    }
+  });
+
+  win.addEventListener('focusout', (e) => {
+    const tgt = /** @type {HTMLElement | null} */ (e.target);
+    if (tgt?.id === 'docapp-fx-input' || tgt?.id === 'docapp-active-cell') {
+      const next = /** @type {Node | null} */ (e.relatedTarget);
+      const box = document.getElementById('docapp-fx-ac');
+      if (!box || !next || !box.contains(next)) closeFormulaAc();
     }
   });
 

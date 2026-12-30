@@ -606,25 +606,48 @@ export function matchFormulaCompletions(rawValue, cursorPos) {
   return { prefix, replaceStart, replaceEnd: pos, items: items.slice(0, 10) };
 }
 
-/** Wildcard matcher (* matches any sequence, ? matches any single char, ~ escapes). */
+/** Deterministic O(N*M) glob matcher (* any seq, ? any char, ~ escapes; case-insensitive, zero RegExp). */
 function wildcardMatch(candidate, pattern) {
-  let rx = '^';
-  const p = String(pattern);
-  for (let i = 0; i < p.length; i += 1) {
-    const ch = p[i];
-    if (ch === '~' && i + 1 < p.length) {
-      rx += p[i + 1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const s = String(candidate ?? '').toLowerCase();
+  const rawPat = String(pattern ?? '').toLowerCase();
+  /** @type {Array<{ type: 'star' | 'q' | 'lit', ch?: string }>} */
+  const tokens = [];
+  for (let i = 0; i < rawPat.length; i += 1) {
+    const ch = rawPat[i];
+    if (ch === '~' && i + 1 < rawPat.length) {
+      tokens.push({ type: 'lit', ch: rawPat[i + 1] });
       i += 1;
     } else if (ch === '*') {
-      rx += '[\\s\\S]*';
+      if (!tokens.length || tokens[tokens.length - 1].type !== 'star') tokens.push({ type: 'star' });
     } else if (ch === '?') {
-      rx += '[\\s\\S]';
+      tokens.push({ type: 'q' });
     } else {
-      rx += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      tokens.push({ type: 'lit', ch });
     }
   }
-  rx += '$';
-  return new RegExp(rx, 'i').test(String(candidate ?? ''));
+  let si = 0;
+  let pi = 0;
+  let starPi = -1;
+  let starSi = 0;
+  while (si < s.length) {
+    const tok = tokens[pi];
+    if (tok && (tok.type === 'q' || (tok.type === 'lit' && tok.ch === s[si]))) {
+      si += 1;
+      pi += 1;
+    } else if (tok && tok.type === 'star') {
+      starPi = pi;
+      starSi = si;
+      pi += 1;
+    } else if (starPi !== -1) {
+      pi = starPi + 1;
+      starSi += 1;
+      si = starSi;
+    } else {
+      return false;
+    }
+  }
+  while (pi < tokens.length && tokens[pi].type === 'star') pi += 1;
+  return pi === tokens.length;
 }
 
 function lookupEqual(a, b, allowWildcard = false) {

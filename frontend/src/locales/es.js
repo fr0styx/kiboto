@@ -23831,4 +23831,5 @@ export default {
   "docapp.fn_mod": "Devuelve el resto de una división.",
   "docapp.fn_sqrt": "Devuelve la raíz cuadrada de un número no negativo.",
   "docapp.fn_power": "Eleva un número a una potencia.",
+  "sy.pb_unavailable": "No disponible",
 };

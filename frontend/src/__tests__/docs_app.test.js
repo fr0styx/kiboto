@@ -2017,4 +2017,36 @@ describe('zero-RAM Office import UI', () => {
     expect(fx.value).toBe('=VLOOKUP(');
     expect(ac.hidden).toBe(true);
   });
+
+  it('closes formula autocomplete popup on focusout and clears state on close', async () => {
+    apiGet.mockImplementation(async (url) => {
+      if (url.startsWith('/api/docs/open?')) {
+        return {
+          path: '/shares/Docs/ac.ksheet.json',
+          name: 'ac.ksheet.json',
+          kind: 'sheet',
+          writable: true,
+          etag: 'e-ac',
+          sheet: {
+            format: 'ksheet',
+            delimiter: ',',
+            rows: [['10']],
+            sheets: [{ name: 'Sheet 1', rows: [['10']], formats: {}, col_widths: {}, freeze_header: false }],
+            active_sheet: 0,
+          },
+        };
+      }
+      return { recent: [], templates: [], files: [] };
+    });
+    await openDocsApp({ path: '/shares/Docs/ac.ksheet.json' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const fx = /** @type {HTMLInputElement} */ (win.querySelector('#docapp-fx-input'));
+    const ac = /** @type {HTMLElement} */ (win.querySelector('#docapp-fx-ac'));
+    fx.value = '=SUM';
+    fx.setSelectionRange(4, 4);
+    fx.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(ac.hidden).toBe(false);
+    fx.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
+    expect(ac.hidden).toBe(true);
+  });
 });

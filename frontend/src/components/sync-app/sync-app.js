@@ -143,9 +143,12 @@ let _historyPairFilter = '';
 /** @type {any} */
 let _phoneBackup = null;
 let _phoneBackupLoaded = false;
+let _phoneBackupError = '';
 /** @type {any} */
 let _friendsFolders = null;
 let _friendsLoaded = false;
+let _friendsForbidden = false;
+let _friendsError = '';
 let _extrasLoading = false;
 let _extrasSeq = 0;
 // while a pair runs: the overview again every few seconds, for its speed (later-sync)
@@ -1533,12 +1536,14 @@ function renderPhoneBackupSection() {
   const done = Boolean(pb?.phone_done);
   const statusLabel = !_phoneBackupLoaded
     ? t('sy.loading', 'Loading…')
-    : !url
-      ? t('sy.pb_not_set', 'Not configured')
-      : done
-        ? t('sy.pb_active', 'Backing up')
-        : t('sy.pb_ready', 'Ready to connect');
-  const tone = url && done ? 'is-ok' : url ? 'is-info' : 'is-muted';
+    : _phoneBackupError
+      ? t('sy.pb_unavailable', 'Unavailable')
+      : !url
+        ? t('sy.pb_not_set', 'Not configured')
+        : done
+          ? t('sy.pb_active', 'Backing up')
+          : t('sy.pb_ready', 'Ready to connect');
+  const tone = _phoneBackupError ? 'is-muted' : url && done ? 'is-ok' : url ? 'is-info' : 'is-muted';
 
   return html`<section class="sy-card sy-card--padded" id="sy-phone-backup-card">
     <div class="sy-card-head">
@@ -1557,41 +1562,49 @@ function renderPhoneBackupSection() {
       </div>
     </div>
     ${
-      url
-        ? html`<div class="sy-copy-row">
-              <span class="sy-copy-label">${t('sy.pb_server_url', 'Immich URL')}</span>
-              <code class="sy-code sy-code--wide">${url}</code>
-              <button type="button" class="sy-btn" data-sy-copy="${url}">${t('sy.copy', 'Copy')}</button>
-            </div>
-            <p class="sy-muted sy-pb-hint">
-              ${
-                pb?.sso
-                  ? t('sy.pb_sso_hint', 'Sign-in with Kiboto is enabled — tap “Sign in with Kiboto” in the Immich app.')
-                  : t(
-                      'sy.pb_manual_hint',
-                      'Open the Immich mobile app, enter this server URL, and turn on automatic backup.'
-                    )
-              }
-            </p>`
-        : html`<p class="sy-muted">${t('sy.pb_empty', 'Install Immich from the app catalog or set its address in Backups to back up phones here.')}</p>`
+      _phoneBackupError
+        ? html`<p class="sy-muted">${_phoneBackupError}</p>`
+        : url
+          ? html`<div class="sy-copy-row">
+                <span class="sy-copy-label">${t('sy.pb_server_url', 'Immich URL')}</span>
+                <code class="sy-code sy-code--wide">${url}</code>
+                <button type="button" class="sy-btn" data-sy-copy="${url}">${t('sy.copy', 'Copy')}</button>
+              </div>
+              <p class="sy-muted sy-pb-hint">
+                ${
+                  pb?.sso
+                    ? t(
+                        'sy.pb_sso_hint',
+                        'Sign-in with Kiboto is enabled — tap “Sign in with Kiboto” in the Immich app.'
+                      )
+                    : t(
+                        'sy.pb_manual_hint',
+                        'Open the Immich mobile app, enter this server URL, and turn on automatic backup.'
+                      )
+                }
+              </p>`
+          : html`<p class="sy-muted">${t('sy.pb_empty', 'Install Immich from the app catalog or set its address in Backups to back up phones here.')}</p>`
     }
   </section>`;
 }
 
 function renderFriendsSyncSection() {
+  if (_friendsLoaded && _friendsForbidden) return '';
   const ff = _friendsFolders;
   const incoming = Array.isArray(ff?.incoming) ? ff.incoming : [];
-  const syncPairs = incoming.filter((/** @type {any} */ f) => Boolean(f?.sync));
+  const syncPairs = Array.isArray(ff?.syncs) ? ff.syncs : [];
   const sharedOut = Array.isArray(ff?.shares) ? ff.shares : [];
   const isOn = Boolean(ff?.on);
   const statusLabel = !_friendsLoaded
     ? t('sy.loading', 'Loading…')
-    : !isOn
-      ? t('sy.friends_off', 'Off')
-      : t('sy.friends_pair_count', '{n, plural, one {# synced folder} other {# synced folders}}', {
-          n: syncPairs.length,
-        });
-  const tone = isOn && syncPairs.length > 0 ? 'is-ok' : 'is-muted';
+    : _friendsError
+      ? t('sy.pb_unavailable', 'Unavailable')
+      : !isOn
+        ? t('sy.friends_off', 'Off')
+        : t('sy.friends_pair_count', '{n, plural, one {# synced folder} other {# synced folders}}', {
+            n: syncPairs.length,
+          });
+  const tone = !_friendsError && isOn && syncPairs.length > 0 ? 'is-ok' : 'is-muted';
 
   return html`<section class="sy-card sy-card--padded" id="sy-friends-sync-card">
     <div class="sy-card-head">
@@ -1612,56 +1625,60 @@ function renderFriendsSyncSection() {
     ${
       !_friendsLoaded
         ? html`<p class="sy-muted">${t('sy.loading', 'Loading…')}</p>`
-        : !isOn
-          ? html`<p class="sy-muted">${t('sy.friends_disabled_hint', 'Friends’ Kiboto is turned off. Enable it in Away from home to sync shared folders with friends.')}</p>`
-          : syncPairs.length
-            ? html`<ul class="sy-friends-list">
-                ${syncPairs.map((/** @type {any} */ item) => {
-                  const s = item.sync || {};
-                  const fid = String(item.id || '');
-                  const running = _busyIds.has(`fedsync:${fid}`);
-                  const dirLabel =
-                    s.direction === 'pull'
-                      ? t('sy.friends_dir_pull', 'One-way copy here')
-                      : t('sy.friends_dir_two', 'Two-way sync');
-                  const target = s.sub ? `${s.target} › ${s.sub}` : String(s.target || '');
-                  const disabled = running || Boolean(s.stopped);
-                  const tip = s.stopped
-                    ? t('sy.friends_stopped_tip', 'Stopped — review in Friends settings')
-                    : running
-                      ? t('sy.tip_running', 'Sync is running…')
-                      : t('sy.friends_run_tip', 'Run this Friends Sync pair now');
-                  return html`<li class="sy-friends-row" data-friend-sync-id="${fid}">
-                    <div class="sy-friends-meta">
-                      <strong>${item.folder || item.name || fid}</strong>
-                      <span class="sy-muted">${item.box || ''} · ${dirLabel}${target ? ` · ${target}` : ''}</span>
-                    </div>
-                    <button
-                      type="button"
-                      class="sy-btn"
-                      data-sy-friend-run="${fid}"
-                      title="${tip}"
-                      ${disabled ? raw('disabled') : raw('')}
-                    >
-                      ${running ? t('sy.running', 'Syncing…') : t('sy.run_now', 'Sync now')}
-                    </button>
-                  </li>`;
-                })}
-              </ul>`
-            : html`<p class="sy-muted">
-                ${
-                  sharedOut.length
-                    ? t(
-                        'sy.friends_no_incoming_sync',
-                        'Sharing {n, plural, one {# folder} other {# folders}} out; no incoming folder sync pairs set up yet.',
-                        { n: sharedOut.length }
-                      )
-                    : t(
-                        'sy.friends_none',
-                        'No Friends Sync pairs yet. Share or accept a folder in Friends’ Kiboto to keep it in step here.'
-                      )
-                }
-              </p>`
+        : _friendsError
+          ? html`<p class="sy-muted">${_friendsError}</p>`
+          : !isOn
+            ? html`<p class="sy-muted">${t('sy.friends_disabled_hint', 'Friends’ Kiboto is turned off. Enable it in Away from home to sync shared folders with friends.')}</p>`
+            : syncPairs.length
+              ? html`<ul class="sy-friends-list">
+                  ${syncPairs.map((/** @type {any} */ s) => {
+                    const fid = String(s?.share || '');
+                    const inc = incoming.find((/** @type {any} */ f) => String(f?.id || '') === fid);
+                    const running = _busyIds.has(`fedsync:${fid}`) || Boolean(s?.running);
+                    const dirLabel =
+                      s?.direction === 'pull'
+                        ? t('sy.friends_dir_pull', 'One-way copy here')
+                        : t('sy.friends_dir_two', 'Two-way sync');
+                    const target = s?.sub ? `${s.target} › ${s.sub}` : String(s?.target || '');
+                    const disabled = !fid || running || Boolean(s?.stopped);
+                    const tip = s?.stopped
+                      ? t('sy.friends_stopped_tip', 'Stopped — review in Friends settings')
+                      : running
+                        ? t('sy.tip_running', 'Sync is running…')
+                        : t('sy.friends_run_tip', 'Run this Friends Sync pair now');
+                    const title = String(s?.name || inc?.name || inc?.folder || fid);
+                    const boxName = String(s?.box || inc?.box || '');
+                    return html`<li class="sy-friends-row" data-friend-sync-id="${fid}">
+                      <div class="sy-friends-meta">
+                        <strong>${title}</strong>
+                        <span class="sy-muted">${boxName ? `${boxName} · ` : ''}${dirLabel}${target ? ` · ${target}` : ''}</span>
+                      </div>
+                      <button
+                        type="button"
+                        class="sy-btn"
+                        data-sy-friend-run="${fid}"
+                        title="${tip}"
+                        ${disabled ? raw('disabled') : raw('')}
+                      >
+                        ${running ? t('sy.running', 'Syncing…') : t('sy.run_now', 'Sync now')}
+                      </button>
+                    </li>`;
+                  })}
+                </ul>`
+              : html`<p class="sy-muted">
+                  ${
+                    sharedOut.length
+                      ? t(
+                          'sy.friends_no_incoming_sync',
+                          'Sharing {n, plural, one {# folder} other {# folders}} out; no incoming folder sync pairs set up yet.',
+                          { n: sharedOut.length }
+                        )
+                      : t(
+                          'sy.friends_none',
+                          'No Friends Sync pairs yet. Share or accept a folder in Friends’ Kiboto to keep it in step here.'
+                        )
+                  }
+                </p>`
     }
   </section>`;
 }
@@ -3068,10 +3085,29 @@ async function loadDevicesExtras() {
   try {
     const [pbRes, ffRes] = await Promise.allSettled([api.get('/api/immich'), api.get('/api/federation/folders')]);
     if (seq !== _extrasSeq || !isOpen()) return;
-    _phoneBackup = pbRes.status === 'fulfilled' && pbRes.value && typeof pbRes.value === 'object' ? pbRes.value : null;
+    if (pbRes.status === 'fulfilled' && pbRes.value && typeof pbRes.value === 'object') {
+      _phoneBackup = pbRes.value;
+      _phoneBackupError = '';
+    } else {
+      _phoneBackup = null;
+      const err = pbRes.status === 'rejected' ? /** @type {any} */ (pbRes.reason) : null;
+      const status = Number(err?.status || 0);
+      _phoneBackupError =
+        status === 401 || status === 403 ? '' : err?.message || t('sy.load_failed', 'Could not load sync status.');
+    }
     _phoneBackupLoaded = true;
-    _friendsFolders =
-      ffRes.status === 'fulfilled' && ffRes.value && typeof ffRes.value === 'object' ? ffRes.value : null;
+
+    if (ffRes.status === 'fulfilled' && ffRes.value && typeof ffRes.value === 'object') {
+      _friendsFolders = ffRes.value;
+      _friendsForbidden = false;
+      _friendsError = '';
+    } else {
+      _friendsFolders = null;
+      const err = ffRes.status === 'rejected' ? /** @type {any} */ (ffRes.reason) : null;
+      const status = Number(err?.status || 0);
+      _friendsForbidden = status === 401 || status === 403;
+      _friendsError = _friendsForbidden ? '' : err?.message || t('sy.load_failed', 'Could not load sync status.');
+    }
     _friendsLoaded = true;
   } finally {
     if (seq === _extrasSeq) {
@@ -3559,8 +3595,11 @@ export function closeSyncApp() {
   _extrasSeq += 1;
   _phoneBackup = null;
   _phoneBackupLoaded = false;
+  _phoneBackupError = '';
   _friendsFolders = null;
   _friendsLoaded = false;
+  _friendsForbidden = false;
+  _friendsError = '';
   _extrasLoading = false;
   _historySeq += 1;
   _deviceSheetSeq += 1;
@@ -3924,7 +3963,7 @@ function wireEvents(win) {
     } else if (act === 'open-phone-backup-settings') {
       /** @type {any} */ (window).openManagementSection?.('mgmt-pane-backups');
     } else if (act === 'open-friends-settings') {
-      /** @type {any} */ (window).openManagementSection?.('mgmt-pane-remote-access');
+      /** @type {any} */ (window).openManagementSection?.('mgmt-pane-network-wireguard');
     } else if (act === 'sync-all') {
       void triggerSyncAll();
     } else if (act === 'toggle-pause-all') {

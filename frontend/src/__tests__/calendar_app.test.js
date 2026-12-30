@@ -1658,4 +1658,15 @@ describe('Calendar layers, inline controls and mobile parity', () => {
     win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(C.state.layer).toBe('');
   });
+
+  it('focuses #calendar-window on background mousedown so shortcuts work immediately', async () => {
+    await openAt();
+    const win = /** @type {HTMLElement} */ (document.getElementById(C.WIN_ID));
+    expect(win.getAttribute('tabindex')).toBe('-1');
+    const appBody = /** @type {HTMLElement} */ (win.querySelector('[data-calx-app]'));
+    appBody.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(document.activeElement).toBe(win);
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }));
+    expect(C.state.view).toBe('day');
+  });
 });

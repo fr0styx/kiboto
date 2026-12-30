@@ -1295,4 +1295,54 @@ describe('editor-app UI', () => {
     win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(win.querySelector('.ed-qo-dialog')).toBeNull();
   });
+
+  it('uses minimal-diff execCommand insertText when available and resets Quick Open state on close', async () => {
+    apiGet.mockImplementation(async (url) => {
+      if (url.startsWith('/api/fs/editor/read?')) {
+        return {
+          path: '/shares/conf/app.py',
+          name: 'app.py',
+          content: 'x = 1',
+          size: 5,
+          mtime_ns: 100,
+          etag: 'e-py',
+          eol: 'lf',
+          encoding: 'utf-8',
+          writable: true,
+          language: 'python',
+        };
+      }
+      if (url.startsWith('/api/browse?')) {
+        return { files: [{ name: 'other.py', path: '/shares/conf/other.py', is_dir: false }] };
+      }
+      return {};
+    });
+    await openEditorApp({ path: '/shares/conf/app.py' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    const origExec = document.execCommand;
+    const execSpy = vi.fn((cmd, _ui, text) => {
+      if (cmd !== 'insertText') return false;
+      ta.value = `${ta.value.slice(0, ta.selectionStart)}${text}${ta.value.slice(ta.selectionEnd)}`;
+      return true;
+    });
+    document.execCommand = execSpy;
+    try {
+      ta.selectionStart = 0;
+      ta.selectionEnd = 0;
+      ta.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true, bubbles: true }));
+      expect(execSpy).toHaveBeenCalledWith('insertText', false, '# ');
+      expect(ta.value).toBe('# x = 1');
+    } finally {
+      document.execCommand = origExec;
+    }
+
+    // Open Quick Open, close editor, reopen -> Quick Open must not remain open
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true }));
+    expect(win.querySelector('.ed-qo-dialog')).toBeTruthy();
+    closeEditorApp(true);
+    await openEditorApp({ path: '/shares/conf/app.py' });
+    const win2 = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    expect(win2.querySelector('.ed-qo-dialog')).toBeNull();
+  });
 });

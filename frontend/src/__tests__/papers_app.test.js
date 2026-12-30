@@ -1305,4 +1305,28 @@ describe('papers-app', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
     await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/papers/p-2/file', expect.any(Object)));
   });
+
+  it('ignores global triage shortcuts while minimized or backgrounded and resets ? help on close', async () => {
+    apiGet.mockResolvedValue({
+      items: [{ id: 'p-1', title: 'Tax', status: 'inbox', can_edit: true, mime: 'application/pdf', page_count: 1 }],
+      counts: { all: 1, inbox: 1, filed: 0, expiring: 0, duplicates: 0 },
+      facets: { years: ['2026'], tags: [], senders: [] },
+      settings: { auto_file_enabled: false, default_scope: 'personal', can_write_household: true },
+    });
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    win.classList.add('window-minimized');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    expect(win.querySelector('.ppr-keys-pop')).toBeNull();
+    win.classList.remove('window-minimized');
+
+    // Open shortcuts popover, close app, reopen -> must start closed
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    expect(win.querySelector('.ppr-keys-pop')).toBeTruthy();
+    closePapersApp();
+    await openPapersApp();
+    const win2 = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    expect(win2.querySelector('.ppr-keys-pop')).toBeNull();
+  });
 });

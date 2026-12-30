@@ -799,6 +799,12 @@ export function closeEditorApp(force = false) {
   _live?.stopAll();
   _pendingClose = null;
   _pathPrompt = null;
+  _quickOpen = false;
+  _quickOpenQuery = '';
+  _quickOpenIdx = 0;
+  _quickOpenSiblings = [];
+  _quickOpenDir = '';
+  _quickOpenSeq += 1;
   _tabs = [];
   _activeId = '';
   _stopSideScroll?.();
@@ -2016,12 +2022,44 @@ function renderWorkspace(tab) {
     ta.addEventListener('keydown', (e) => {
       const applyEdit = (res) => {
         if (!res) return;
-        const changed = res.value !== ta.value;
-        if (changed) ta.value = res.value;
-        ta.selectionStart = res.start;
-        ta.selectionEnd = res.end;
-        if (changed) ta.dispatchEvent(new Event('input'));
-        else moved();
+        const oldVal = ta.value;
+        const newVal = res.value;
+        const changed = newVal !== oldVal;
+        if (changed) {
+          let diffStart = 0;
+          const minLen = Math.min(oldVal.length, newVal.length);
+          while (diffStart < minLen && oldVal[diffStart] === newVal[diffStart]) diffStart += 1;
+          let oldEnd = oldVal.length;
+          let newEnd = newVal.length;
+          while (oldEnd > diffStart && newEnd > diffStart && oldVal[oldEnd - 1] === newVal[newEnd - 1]) {
+            oldEnd -= 1;
+            newEnd -= 1;
+          }
+          const inserted = newVal.slice(diffStart, newEnd);
+          let usedExec = false;
+          if (typeof document.execCommand === 'function') {
+            try {
+              ta.setSelectionRange(diffStart, oldEnd);
+              usedExec = document.execCommand('insertText', false, inserted) && ta.value === newVal;
+            } catch {
+              usedExec = false;
+            }
+          }
+          if (!usedExec) {
+            ta.value = newVal;
+            ta.selectionStart = res.start;
+            ta.selectionEnd = res.end;
+            ta.dispatchEvent(new Event('input'));
+          } else {
+            ta.selectionStart = res.start;
+            ta.selectionEnd = res.end;
+            moved();
+          }
+        } else {
+          ta.selectionStart = res.start;
+          ta.selectionEnd = res.end;
+          moved();
+        }
       };
       const mod = e.metaKey || e.ctrlKey;
       if (e.key === 'Tab' && tab.writable) {

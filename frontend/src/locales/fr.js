@@ -23831,4 +23831,5 @@ export default {
   "docapp.fn_mod": "Renvoie le reste d’une division.",
   "docapp.fn_sqrt": "Renvoie la racine carrée d’un nombre positif ou nul.",
   "docapp.fn_power": "Élève un nombre à une puissance.",
+  "sy.pb_unavailable": "Indisponible",
 };

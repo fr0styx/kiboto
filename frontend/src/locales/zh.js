@@ -23831,4 +23831,5 @@ export default {
   "docapp.fn_mod": "返回两数相除的余数。",
   "docapp.fn_sqrt": "返回非负数的平方根。",
   "docapp.fn_power": "计算数字的幂次方。",
+  "sy.pb_unavailable": "不可用",
 };

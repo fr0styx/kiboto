@@ -23831,4 +23831,5 @@ export default {
   "docapp.fn_mod": "Gibt den Rest einer Division zurück.",
   "docapp.fn_sqrt": "Gibt die Quadratwurzel einer nicht-negativen Zahl zurück.",
   "docapp.fn_power": "Potenziert eine Zahl mit einem Exponenten.",
+  "sy.pb_unavailable": "Nicht verfügbar",
 };

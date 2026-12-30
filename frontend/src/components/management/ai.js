@@ -2809,7 +2809,8 @@ export function _formatChatMarkdown(rawText, sources = null) {
     }
   }
 
-  // Handle fenced code blocks before escaping HTML
+  // Protect fenced code blocks, inline code, and markdown links with placeholders until after
+  // markdown, [n] citation, and <br/> transformations so code content like items[1] is never corrupted.
   const codeBlocks = [];
   text = text.replace(/```([a-zA-Z0-9_-]*)\r?\n([\s\S]*?)```/g, (match, lang, code) => {
     const idx = codeBlocks.length;
@@ -2818,41 +2819,28 @@ export function _formatChatMarkdown(rawText, sources = null) {
       lang: cleanLang,
       code: code.trim(),
     });
-    return `___CODE_BLOCK_${idx}___`;
+    return `\u0000CODEBLOCK${idx}\u0000`;
   });
 
-  let escaped = escapeHtml(text);
+  const escaped = escapeHtml(text);
+  const inlineCodes = [];
+  const mdLinks = [];
 
-  // Restore code blocks with glassmorphic container and copy/deploy buttons
-  escaped = escaped.replace(/___CODE_BLOCK_(\d+)___/g, (match, idxStr) => {
-    const item = codeBlocks[parseInt(idxStr, 10)];
-    if (!item) return match;
-    const escapedCode = escapeHtml(item.code);
-    const isComposeYaml =
-      item.lang === 'yaml' ||
-      item.lang === 'yml' ||
-      item.lang === 'compose' ||
-      item.lang === 'docker-compose' ||
-      (item.code.includes('services:') &&
-        (item.code.includes('image:') || item.code.includes('build:') || item.code.includes('ports:')));
+  const withPlaceholders = escaped
+    .replace(/`([^`]+)`/g, (_m, code) => {
+      const idx = inlineCodes.length;
+      inlineCodes.push(
+        `<code style="background:var(--lt-b-00000061, rgba(0,0,0,0.38)); padding:1px 5px; border-radius:4px; color:var(--lt-t-c8f3ecff, #c8f3ec); font-family:monospace; font-size:var(--kb-fs-xs);">${code}</code>`
+      );
+      return `\u0000INLINECODE${idx}\u0000`;
+    })
+    .replace(/\[((?:[^[\]]|\[[^\]]*\])+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) => {
+      const idx = mdLinks.length;
+      mdLinks.push(`<a class="aimd-accent" href="${url}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`);
+      return `\u0000MDLINK${idx}\u0000`;
+    });
 
-    const deployBtnHtml = isComposeYaml
-      ? `<button type="button" class="btn-deploy-stack-code" data-action="deploy-compose-code" style="background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 4px; color: var(--lt-t-6ee7b7ff, #6ee7b7); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; margin-right: 6px;">🚀 ${t('aiq.deploy', 'Deploy stack')}</button>`
-      : '';
-
-    return `<div class="ai-chat-code-block" style="margin: 8px 0; border-radius: 8px; background: var(--lt-b-050b0ce0, rgba(5, 11, 12, 0.88)); border: 1px solid rgba(79, 216, 196, 0.3); overflow: hidden;">
-      <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; background: var(--lt-b-0e1c1ef2, rgba(14, 28, 30, 0.95)); border-bottom: 1px solid var(--kb-line-8); font-size: var(--kb-fs-xs); color: var(--kb-text-muted); font-family: monospace;">
-        <span style="font-weight: 700; color: var(--lt-t-93e6d9ff, #93e6d9);">${escapeHtml(item.lang)}</span>
-        <div class="aimd-row">
-          ${deployBtnHtml}
-          <button type="button" class="btn-copy-code aimd-xs-soft-box" data-action="copy-code" title="${escapeHtml(t('kibc.copy_code', 'Copy code'))}" aria-label="${escapeHtml(t('kibc.copy_code', 'Copy code'))}">${escapeHtml(t('catalog.copy', 'Copy'))}</button>
-        </div>
-      </div>
-      <pre class="aimd-xs-mono"><code>${escapedCode}</code></pre>
-    </div>`;
-  });
-
-  const formatted = escaped
+  const formatted = withPlaceholders
     .replace(
       /^####\s+(.+)$/gm,
       '<div style="font-size:var(--kb-fs-xs); font-weight:800; color:var(--lt-t-93e6d9ff, #93e6d9); margin:8px 0 3px;">$1</div>'
@@ -2871,14 +2859,6 @@ export function _formatChatMarkdown(rawText, sources = null) {
       '<div class="aimd-row-2"><span class="aimd-xs-bold">$1.</span><div class="aimd-grow">$2</div></div>'
     )
     .replace(/\*\*(.+?)\*\*/g, '<strong class="aimd-strong">$1</strong>')
-    .replace(
-      /`([^`]+)`/g,
-      '<code style="background:var(--lt-b-00000061, rgba(0,0,0,0.38)); padding:1px 5px; border-radius:4px; color:var(--lt-t-c8f3ecff, #c8f3ec); font-family:monospace; font-size:var(--kb-fs-xs);">$1</code>'
-    )
-    .replace(
-      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-      '<a class="aimd-accent" href="$2" target="_blank" rel="noopener noreferrer">$1 ↗</a>'
-    )
     .replace(/\[\^(\d+):\s*([^#\]]+)(?:#L?(\d+))?\]/g, (match, idx, path, line) => {
       const escP = escapeHtml(path.trim());
       const escN = escapeHtml(path.trim().split('/').pop() || 'File');
@@ -2887,7 +2867,36 @@ export function _formatChatMarkdown(rawText, sources = null) {
     })
     .replace(/\[(\d+)\](?!\()/g, (m, n) => _citationChip(Number(n), sources))
     .replace(/\n\n+/g, '<div class="aimd-size"></div>')
-    .replace(/\n/g, '<br/>');
+    .replace(/\n/g, '<br/>')
+    .replace(/\u0000MDLINK(\d+)\u0000/g, (_m, i) => mdLinks[parseInt(i, 10)] || '')
+    .replace(/\u0000INLINECODE(\d+)\u0000/g, (_m, i) => inlineCodes[parseInt(i, 10)] || '')
+    .replace(/\u0000CODEBLOCK(\d+)\u0000/g, (match, idxStr) => {
+      const item = codeBlocks[parseInt(idxStr, 10)];
+      if (!item) return match;
+      const escapedCode = escapeHtml(item.code);
+      const isComposeYaml =
+        item.lang === 'yaml' ||
+        item.lang === 'yml' ||
+        item.lang === 'compose' ||
+        item.lang === 'docker-compose' ||
+        (item.code.includes('services:') &&
+          (item.code.includes('image:') || item.code.includes('build:') || item.code.includes('ports:')));
+
+      const deployBtnHtml = isComposeYaml
+        ? `<button type="button" class="btn-deploy-stack-code" data-action="deploy-compose-code" style="background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 4px; color: var(--lt-t-6ee7b7ff, #6ee7b7); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; margin-right: 6px;">🚀 ${t('aiq.deploy', 'Deploy stack')}</button>`
+        : '';
+
+      return `<div class="ai-chat-code-block" style="margin: 8px 0; border-radius: 8px; background: var(--lt-b-050b0ce0, rgba(5, 11, 12, 0.88)); border: 1px solid rgba(79, 216, 196, 0.3); overflow: hidden;">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; background: var(--lt-b-0e1c1ef2, rgba(14, 28, 30, 0.95)); border-bottom: 1px solid var(--kb-line-8); font-size: var(--kb-fs-xs); color: var(--kb-text-muted); font-family: monospace;">
+        <span style="font-weight: 700; color: var(--lt-t-93e6d9ff, #93e6d9);">${escapeHtml(item.lang)}</span>
+        <div class="aimd-row">
+          ${deployBtnHtml}
+          <button type="button" class="btn-copy-code aimd-xs-soft-box" data-action="copy-code" title="${escapeHtml(t('kibc.copy_code', 'Copy code'))}" aria-label="${escapeHtml(t('kibc.copy_code', 'Copy code'))}">${escapeHtml(t('catalog.copy', 'Copy'))}</button>
+        </div>
+      </div>
+      <pre class="aimd-xs-mono"><code>${escapedCode}</code></pre>
+    </div>`;
+    });
 
   return (thoughtHtml ? thoughtHtml : '') + formatted;
 }
@@ -2990,6 +2999,10 @@ function _syncHistoryFromDom(listEl) {
 /** Regenerates an assistant answer by re-running its preceding user prompt. */
 export async function regenerateAiMessage(assistantMsgEl) {
   if (!assistantMsgEl) return null;
+  if (_aiActiveAbortController) {
+    _aiActiveAbortController.abort();
+    _aiActiveAbortController = null;
+  }
   let userEl = assistantMsgEl.previousElementSibling;
   while (userEl && !userEl.classList.contains('ai-chat-msg-user')) userEl = userEl.previousElementSibling;
   const prompt = userEl?.querySelector('.kibc-user-text')?.textContent?.trim() || '';
@@ -3010,6 +3023,10 @@ export async function regenerateAiMessage(assistantMsgEl) {
 export async function editAndResendAiMessage(userMsgEl, newText) {
   const prompt = String(newText || '').trim();
   if (!userMsgEl || !prompt) return null;
+  if (_aiActiveAbortController) {
+    _aiActiveAbortController.abort();
+    _aiActiveAbortController = null;
+  }
   const textEl = userMsgEl.querySelector('.kibc-user-text');
   if (textEl) textEl.textContent = prompt;
   const listEl = userMsgEl.parentElement;
@@ -3103,6 +3120,13 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
     return null;
   }
 
+  if (_aiActiveAbortController) {
+    _aiActiveAbortController.abort();
+    _aiActiveAbortController = null;
+  }
+  const reqId = ++_aiActiveRequestId;
+  listEl?.querySelectorAll('.ai-chat-msg-pending').forEach((n) => n.remove());
+
   if (inputEl) inputEl.value = '';
   // the chat is busy while Kib writes; the finished answer is said once (A11-UX-12), not each word
   listEl?.setAttribute('aria-busy', 'true');
@@ -3195,13 +3219,9 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
         if (token) streamHeaders['Authorization'] = `Bearer ${token}`;
         Object.assign(streamHeaders, pageHeaders());
 
-        if (_aiActiveAbortController) {
-          _aiActiveAbortController.abort();
-          _aiActiveAbortController = null;
-        }
         _aiActiveAbortController = new AbortController();
         const currentConvId = _activeConversationId;
-        const currentReqId = ++_aiActiveRequestId;
+        const currentReqId = reqId;
 
         const streamRes = await window.fetch('/api/media/chat/stream', {
           method: 'POST',
@@ -3423,9 +3443,11 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
           });
         }
       } finally {
-        if (stopBtn) stopBtn.hidden = true;
+        if (reqId === _aiActiveRequestId && stopBtn) stopBtn.hidden = true;
       }
     }
+
+    if (reqId !== _aiActiveRequestId) return null;
 
     if (listEl) {
       const pending = listEl.querySelector('.ai-chat-msg-pending');
@@ -3484,6 +3506,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
 
     return res;
   } catch (err) {
+    if (reqId !== _aiActiveRequestId) return null;
     if (listEl) {
       const pending = listEl.querySelector('.ai-chat-msg-pending');
       if (pending) pending.remove();
@@ -3496,12 +3519,14 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
     }
     return null;
   } finally {
-    listEl?.removeAttribute('aria-busy');
-    KibotoEventBus.emit('kib:busy', { busy: false });
-    if (sendBtn) {
-      sendBtn.disabled = false;
-      sendBtn.classList.remove('is-busy');
-      sendBtn.setAttribute('aria-label', t('kibc.send', 'Send'));
+    if (reqId === _aiActiveRequestId) {
+      listEl?.removeAttribute('aria-busy');
+      KibotoEventBus.emit('kib:busy', { busy: false });
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.classList.remove('is-busy');
+        sendBtn.setAttribute('aria-label', t('kibc.send', 'Send'));
+      }
     }
   }
 }

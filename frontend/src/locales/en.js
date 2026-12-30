@@ -23831,4 +23831,5 @@ export default {
   "docapp.fn_mod": "Returns the remainder after division.",
   "docapp.fn_sqrt": "Returns the square root of a non-negative number.",
   "docapp.fn_power": "Raises a number to a power.",
+  "sy.pb_unavailable": "Unavailable",
 };

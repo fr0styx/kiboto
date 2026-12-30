@@ -315,12 +315,25 @@ export async function userAction(btn) {
     const orig = String(textEl?.textContent || '').trim();
     const form = document.createElement('div');
     form.className = 'kibc-edit-form';
-    form.innerHTML = `<textarea class="kibc-edit-input" rows="2" aria-label="${esc(t('kibc.edit_prompt_label', 'Edit message'))}">${esc(orig)}</textarea>
-      <div class="kibc-edit-acts">
-        <button type="button" class="kibc-act" data-kibu="cancel">${esc(t('common.cancel', 'Cancel'))}</button>
-        <button type="button" class="kibc-act is-primary" data-kibu="resend">${esc(t('kibc.resend', 'Resend'))}</button>
-      </div>`;
-    const ta = /** @type {HTMLTextAreaElement | null} */ (form.querySelector('.kibc-edit-input'));
+    const ta = document.createElement('textarea');
+    ta.className = 'kibc-edit-input';
+    ta.rows = 2;
+    ta.setAttribute('aria-label', t('kibc.edit_prompt_label', 'Edit message'));
+    ta.value = orig;
+    const acts = document.createElement('div');
+    acts.className = 'kibc-edit-acts';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'kibc-act';
+    cancelBtn.dataset.kibu = 'cancel';
+    cancelBtn.textContent = t('common.cancel', 'Cancel');
+    const resendBtnEl = document.createElement('button');
+    resendBtnEl.type = 'button';
+    resendBtnEl.className = 'kibc-act is-primary';
+    resendBtnEl.dataset.kibu = 'resend';
+    resendBtnEl.textContent = t('kibc.resend', 'Resend');
+    acts.append(cancelBtn, resendBtnEl);
+    form.append(ta, acts);
     ta?.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();

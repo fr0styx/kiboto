@@ -1009,12 +1009,16 @@ describe('sync-app', () => {
         return {
           on: true,
           shares: [],
-          incoming: [
+          incoming: [{ id: 'ff-1', name: 'Family Photos', box: 'FriendBox' }],
+          syncs: [
             {
-              id: 'ff-1',
-              folder: 'Family Photos',
+              share: 'ff-1',
+              peer: 'peer-1',
               box: 'FriendBox',
-              sync: { direction: 'two-way', target: 'Photos', sub: 'Shared' },
+              name: 'Family Photos',
+              direction: 'two-way',
+              target: 'Photos',
+              sub: 'Shared',
             },
           ],
         };
@@ -1034,9 +1038,11 @@ describe('sync-app', () => {
     expect(win.querySelector('#sy-phone-backup-card')?.textContent).toContain('Backing up');
     expect(win.querySelector('#sy-friends-sync-card')?.textContent).toContain('Family Photos');
 
-    // Run Friends Sync pair directly from Sync Hub
+    // Run Friends Sync pair directly from Sync Hub & open real Friends settings pane
     win.querySelector('[data-sy-friend-run="ff-1"]')?.click();
     await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/federation/folders/in/ff-1/sync/run', {}));
+    win.querySelector('[data-sy-act="open-friends-settings"]')?.click();
+    expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-pane-network-wireguard');
 
     // Edit pair sheet exposes macOS and Windows 1-click ignore presets
     win.querySelector('#sy-tab-cloud')?.click();
@@ -1064,5 +1070,22 @@ describe('sync-app', () => {
       conflict_id: 'c-2',
       resolution: 'keep_device',
     });
+  });
+
+  it('hides Friends Sync card on HTTP 403 instead of misreporting it as Off', async () => {
+    apiGet.mockImplementation(async (url) => {
+      if (url === '/api/sync-hub/overview') return SAMPLE_OVERVIEW;
+      if (url === '/api/immich') return { url: '' };
+      if (url === '/api/federation/folders') {
+        const err = Object.assign(new Error('Forbidden'), { status: 403 });
+        throw err;
+      }
+      return { runs: [] };
+    });
+    await openSyncApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    win.querySelector('#sy-tab-devices')?.click();
+    await vi.waitFor(() => expect(win.querySelector('#sy-phone-backup-card')).toBeTruthy());
+    await vi.waitFor(() => expect(win.querySelector('#sy-friends-sync-card')).toBeNull());
   });
 });

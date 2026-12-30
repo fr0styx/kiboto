@@ -4525,9 +4525,20 @@ function ensureWindow() {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
   };
 
+  const isWindowVisibleAndActive = (activeEl) => {
+    if (!isOpen() || !win) return false;
+    if (win.classList.contains('window-minimized') || win.style.display === 'none') return false;
+    if (activeEl && win.contains(activeEl)) return true;
+    if (activeEl && activeEl !== document && activeEl !== document.body) return false;
+    const dmActive = /** @type {any} */ (window).DockManager?.activeId;
+    if (dmActive) return dmActive === DOCK_ID;
+    if (win.classList.contains('active-window')) return true;
+    return !document.querySelector('.os-window.open.active-window:not(#papers-window)');
+  };
+
   const onLightboxKey = (ev) => {
-    if (!isOpen()) return;
     const activeEl = /** @type {Node | null} */ (ev.target || document.activeElement);
+    if (!isWindowVisibleAndActive(activeEl)) return;
     if (_previewOpen) {
       if (ev.key === 'Escape') {
         ev.preventDefault();
@@ -4553,8 +4564,7 @@ function ensureWindow() {
       return;
     }
 
-    // Only handle window-level triage shortcuts when focus is inside Papers or on document.body
-    if (activeEl && activeEl !== document && activeEl !== document.body && win && !win.contains(activeEl)) return;
+    // Focus/visibility already verified by isWindowVisibleAndActive(activeEl)
 
     if (ev.key === 'Escape') {
       if (_keysHelpOpen) {
@@ -4763,6 +4773,7 @@ export function closePapersApp() {
   };
   _selectedId = '';
   _selectedDetail = null;
+  _keysHelpOpen = false;
   _cfDraft = [];
   _cfDraftPaperId = '';
   _editingOcr = false;
