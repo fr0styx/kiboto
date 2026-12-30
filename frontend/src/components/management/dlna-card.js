@@ -94,10 +94,10 @@ function cardHtml(st) {
       'dlna.help',
       'Smart TVs, game consoles and media players at home find Kiboto in their media or sources menu and play the films in the folders you pick, with no app. Only the home network can reach it, never the internet.'
     )}</div>
-    <div class="kb-note--warn kb-box dlna-warn" role="note">${t(
+    <div class="kb-note--warn kb-box dlna-warn" role="note"><svg class="ic dlna-warn-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>${t(
       'dlna.warning',
       'DLNA has no sign-in. Every device on your home network can see and play the folders you pick: guests’ phones, children’s TVs and anything else on your Wi-Fi. Pick only folders everyone in the house may watch.'
-    )}</div>
+    )}</span></div>
     ${on ? onHtml(st) : ''}`;
 }
 

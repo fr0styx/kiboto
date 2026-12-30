@@ -3496,3 +3496,507 @@ body:not(.phone-shell) #mgmt-sec-wallpaper > .look-head .sth-crumb {
   display: inline-flex;
   align-items: center;
 }
+
+/* ============================================================================
+   PR C Pixel-Match: Network, Away, Security, Notifications, UPS, About & Restart
+   ============================================================================ */
+
+/* Calm rose-tinted soft danger button (Turn off default admin, Shut down) */
+#management-window .btn-pill-toggle.is-danger-soft {
+  background: color-mix(in srgb, var(--kb-text-crit) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--kb-text-crit) 30%, transparent);
+  color: var(--kb-text-crit);
+}
+#management-window .btn-pill-toggle.is-danger-soft:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--kb-text-crit) 18%, transparent);
+  border-color: color-mix(in srgb, var(--kb-text-crit) 44%, transparent);
+}
+
+/* 18. Network Home (#net-p-home): full-width DLNA card, inline 16px icons, tight spacing */
+#net-p-home .net-home {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+}
+#mgmt-pane-network-services #network-services-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+#network-services-grid #dlna-card {
+  grid-column: 1 / -1;
+}
+#network-services-grid .nsv-col-box {
+  padding: 12px 14px;
+  gap: 6px;
+}
+#network-services-grid .nsv-row-3 .nsv-ic {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin-top: 2px;
+  border-radius: 0;
+  background: none;
+  color: var(--kb-text-accent);
+}
+#network-services-grid .sadr {
+  margin-inline-start: 26px;
+}
+#network-services-grid .dlna-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--kb-text-warn) 28%, transparent);
+  background: color-mix(in srgb, var(--kb-text-warn) 7%, transparent);
+  color: var(--kb-text-warn);
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+}
+#network-services-grid .dlna-warn-ic {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin-top: 1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#net-p-home #net-ts-moved {
+  margin-top: 10px;
+}
+@container mgmtpane (max-width: 720px) {
+  #mgmt-pane-network-services #network-services-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 768px) {
+  #mgmt-pane-network-services #network-services-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 19. Away from home (#mgmt-sec-away): 2-line radio choices, teal pill, open DDNS card, tighter fold */
+#mgmt-sec-away .away-head {
+  margin-bottom: 12px;
+}
+#mgmt-sec-away .remote-form {
+  gap: 8px;
+}
+#mgmt-sec-away .remote-choices {
+  gap: 6px;
+}
+#mgmt-sec-away .remote-choice {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 12px;
+}
+#mgmt-sec-away .remote-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+#mgmt-sec-away .remote-choice-title {
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+  line-height: 1.3;
+}
+#mgmt-sec-away .remote-choice-sub {
+  font-size: var(--kb-fs-xs);
+  font-weight: 400;
+  color: var(--kb-text-muted);
+  line-height: 1.35;
+}
+#mgmt-sec-away .remote-zvpn-btn.kb-pill--accent {
+  border-radius: 999px;
+  padding: 3px 11px;
+  min-height: 26px;
+  background: rgba(var(--c-primary-rgb), 0.12);
+  border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent);
+  color: var(--kb-text-accent);
+  font-weight: 600;
+}
+#mgmt-sec-away .remote-zvpn-btn.kb-pill--accent:hover {
+  background: rgba(var(--c-primary-rgb), 0.2);
+}
+#mgmt-sec-away .away-section {
+  margin-top: 12px;
+}
+#mgmt-pane-network-wireguard #away-cards-grid > .nsv-col-box {
+  padding: 8px 12px;
+  gap: 4px;
+}
+#away-cards-grid .nsv-ic {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin-top: 2px;
+  background: none;
+  color: var(--kb-text-accent);
+}
+#away-cards-grid > .nsv-col-box > :not(.nsv-row-3) {
+  margin-inline-start: 28px;
+}
+#ddns-fold {
+  padding: 12px 14px;
+}
+#ddns-fold[open] > summary {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--kb-line-8);
+}
+#ddns-fold #ddns-card .nsv-ic {
+  display: none;
+}
+#ddns-fold #ddns-card .ddns-form {
+  gap: 8px;
+  margin-top: 6px;
+}
+#ddns-fold #ddns-card .ddns-actions {
+  margin-top: 4px;
+}
+
+/* 20. Security (#sec-check): hide duplicate inner header, pill badges, primary CTA, right switches */
+#sec-check #sec-advisor-card {
+  padding: 10px 14px;
+  gap: 8px;
+}
+#sec-check #sec-advisor-card > .sec-row {
+  justify-content: flex-end;
+  margin-bottom: 2px;
+}
+#sec-check #sec-advisor-card > .sec-row > .sec-row-sm-bold-strong {
+  display: none;
+}
+#mgmt-pane-security .sec-advisor-item {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-8);
+  background: var(--kb-glaze-3);
+}
+#mgmt-pane-security .sec-advisor-item[data-state="look"] {
+  border-color: color-mix(in srgb, var(--kb-text-crit) 32%, transparent);
+  background: color-mix(in srgb, var(--kb-text-crit) 6%, transparent);
+}
+#mgmt-pane-security .sec-advisor-item-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+#mgmt-pane-security .sec-advisor-item-copy {
+  min-width: 0;
+}
+#mgmt-pane-security .sec-advisor-item-title {
+  font-weight: 600;
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#mgmt-pane-security .sec-advisor-detail {
+  font-size: var(--kb-fs-xs);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+#mgmt-pane-security .sec-advisor-item-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+#mgmt-pane-security .sec-advisor-action-pill {
+  border-radius: 8px;
+}
+#mgmt-pane-security .sec-advisor-action-pill.is-primary {
+  background: var(--brand);
+  border-color: transparent;
+  color: var(--accent-contrast-fg);
+  font-weight: 700;
+}
+#mgmt-pane-security .sec-advisor-action-pill.is-primary:hover {
+  filter: brightness(1.06);
+}
+#sec-check #sec-outside-checks {
+  margin-top: 12px;
+  padding: 12px 14px;
+  gap: 6px;
+}
+#sec-check #sec-outside-checks > h3 {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+#sec-check #sec-outside-checks > p.immich-note {
+  margin: 0 0 6px;
+}
+#sec-check .sec-oc-row {
+  padding: 10px 14px;
+  min-height: 44px;
+  align-items: center;
+}
+#sec-check .sec-oc-row input.sth-switch {
+  width: 40px;
+  height: 22px;
+}
+#sec-check .sec-oc-words > strong {
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+
+/* 21. Notifications modal (#modal-notification-channel): muted subtitle under Enable this channel */
+#modal-notification-channel .ntf-enable-row {
+  padding: 10px 12px;
+  border-radius: 10px;
+  align-items: center;
+}
+#modal-notification-channel .ntf-enable-label {
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+#modal-notification-channel .ntf-enable-sub {
+  font-size: var(--kb-fs-xs);
+  font-weight: 400;
+  color: var(--kb-text-muted);
+  line-height: 1.35;
+}
+
+/* 22. Hardware UPS (#mgmt-sec-ups): calm banners, no double box, right-aligned chevrons, above-fold policy */
+#mgmt-sec-ups .ups-permission-banner {
+  padding: 10px 14px;
+  margin: 6px 0 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--kb-text-warn) 28%, transparent);
+  background: color-mix(in srgb, var(--kb-text-warn) 7%, transparent);
+}
+#mgmt-sec-ups .pw-sec-title {
+  margin: 0 0 6px;
+}
+#mgmt-sec-ups .ups-power-flow-container {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 4px 0 10px;
+  backdrop-filter: none;
+  gap: 10px;
+}
+#mgmt-sec-ups .ups-flow-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--kb-glaze-3);
+}
+#mgmt-sec-ups .ups-flow-svg path {
+  stroke: var(--kb-line-18);
+  stroke-width: 1.5;
+  stroke-dasharray: none;
+  animation: none;
+}
+#mgmt-sec-ups #ups-status-line {
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-10);
+  border-left-width: 1px;
+  background: var(--kb-glaze-3);
+}
+#mgmt-sec-ups #ups-status-line[data-state="look"] .ups-status-main,
+#mgmt-sec-ups #ups-status-line[data-state="unreadable"] .ups-status-main {
+  color: var(--kb-text-warn);
+}
+#mgmt-sec-ups #ups-status-line .pw-when,
+#mgmt-sec-ups #ups-status-line .pw-back {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--kb-line-8);
+}
+#mgmt-sec-ups #ups-status-line .pw-when summary::before,
+#mgmt-sec-ups #ups-status-line .pw-back summary::before {
+  display: none;
+}
+#mgmt-sec-ups #ups-status-line .pw-when summary,
+#mgmt-sec-ups #ups-status-line .pw-back summary {
+  min-height: 28px;
+  align-items: center;
+}
+#mgmt-sec-ups #ups-status-line .pw-when summary::after,
+#mgmt-sec-ups #ups-status-line .pw-back summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-inline-start: auto;
+  border-right: 1.8px solid var(--kb-text-muted);
+  border-bottom: 1.8px solid var(--kb-text-muted);
+  transform: rotate(-45deg);
+  flex: none;
+}
+#mgmt-sec-ups #ups-status-line .pw-when[open] summary::after,
+#mgmt-sec-ups #ups-status-line .pw-back[open] summary::after {
+  transform: rotate(45deg);
+}
+#mgmt-sec-ups .ups-cockpit-grid {
+  margin-top: 10px;
+  gap: 12px;
+}
+
+/* 23. System › About and name (#mgmt-pane-about): right-aligned switches, green dot, teal Updates ›, unclipped Diagnostics */
+#mgmt-pane-about .about-head {
+  margin-bottom: 12px;
+}
+#mgmt-pane-about .ab-box {
+  margin-bottom: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+#mgmt-pane-about .ab-row {
+  margin-bottom: 10px;
+}
+#mgmt-pane-about .ab-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-accent);
+  font-size: 0;
+}
+#mgmt-pane-about .ab-logo .ic {
+  width: 18px;
+  height: 18px;
+}
+#mgmt-pane-about .about-upd {
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 6px 12px;
+}
+#mgmt-pane-about .about-upd-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#mgmt-pane-about .about-upd-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kb-text-ok);
+  flex: none;
+}
+#mgmt-pane-about .about-upd.is-ready .about-upd-dot {
+  background: var(--kb-text-warn);
+}
+#mgmt-pane-about .about-upd-go {
+  color: var(--kb-text-accent);
+}
+#mgmt-pane-about .about-tiles {
+  gap: 8px;
+  margin: 10px 0 8px;
+}
+#mgmt-pane-about .about-tiles > div {
+  padding: 8px 10px;
+}
+#mgmt-pane-about #about-diagnostics {
+  margin-bottom: 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+}
+#mgmt-pane-about #about-diagnostics .ab-row-8 {
+  gap: 10px;
+}
+#mgmt-pane-about #about-diagnostics .ab-row-fs14-bold-strong > .ic {
+  display: none;
+}
+#health-signal-card .hs-block + .hs-block {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--kb-line-8);
+}
+#health-signal-card .hs-switch-row {
+  align-items: flex-start;
+  gap: 12px;
+}
+#health-signal-card .hs-switch-title {
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+  line-height: 1.3;
+}
+#health-signal-card .hs-switch-desc {
+  font-size: var(--kb-fs-xs);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#health-signal-card .hs-details {
+  margin-top: 6px;
+  font-size: var(--kb-fs-xs);
+}
+#health-signal-card .hs-last {
+  margin: 8px 0 0;
+  font-size: var(--kb-fs-xs);
+}
+#health-signal-card .hs-last:empty {
+  display: none;
+}
+
+/* 24. System › Restart (#mgmt-pane-sys-power): side-by-side power buttons, 2-row Setup & guides, single-line sidebar ellipsis */
+#mgmt-pane-sys-power #power-switch .pws-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+}
+#mgmt-pane-sys-power #power-switch .pwc-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+#mgmt-pane-sys-power .sys-setup-card {
+  gap: 10px;
+}
+#mgmt-pane-sys-power .sys-setup-list {
+  margin-top: 2px;
+}
+#mgmt-pane-sys-power .sys-setup-row {
+  padding: 12px 14px;
+  gap: 14px;
+}
+#mgmt-pane-sys-power .sys-setup-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+#mgmt-pane-sys-power .sys-setup-row-title {
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+#mgmt-pane-sys-power .sys-setup-row-desc {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+  line-height: 1.4;
+}
+#mgmt-pane-sys-power .sys-setup-row > .btn-pill-toggle {
+  flex: none;
+}
+.mgmt-sidebar-page .mgmt-sidebar-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

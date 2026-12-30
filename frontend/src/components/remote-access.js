@@ -69,6 +69,25 @@ export function publishBody(loc = window.location) {
   return loc.protocol === 'http:' ? { app_port: appPort(loc) } : {};
 }
 
+/** Splits "Title (subtitle)" or "Title（subtitle）" into a crisp 2-line title + muted subtitle. */
+export function splitChoiceLabel(text) {
+  const s = String(text || '').trim();
+  const m = s.match(/^(.+?)\s*[(（](.+)[)）]$/);
+  if (!m) return { title: s, sub: '' };
+  const sub = m[2].trim();
+  return { title: m[1].trim(), sub: sub ? sub.charAt(0).toUpperCase() + sub.slice(1) : '' };
+}
+
+function choiceTextNode(text) {
+  const { title, sub } = splitChoiceLabel(text);
+  return el(
+    'span',
+    { class: 'remote-choice-text' },
+    el('span', { class: 'remote-choice-title', text: title }),
+    sub ? el('span', { class: 'remote-choice-sub', text: sub }) : null
+  );
+}
+
 function connectForm() {
   const own = el('input', { type: 'radio', name: 'remote-kind', value: 'headscale' });
   const nb = el('input', { type: 'radio', name: 'remote-kind', value: 'netbird' });
@@ -127,28 +146,19 @@ function connectForm() {
           'label',
           { class: 'remote-choice' },
           el('input', { type: 'radio', name: 'remote-kind', value: 'tailscale', checked: true }),
-          el('span', {
-            class: 'remote-choice-text',
-            text: t('remote.tailscale', 'Tailscale (free account with Google, Apple, Microsoft or GitHub)'),
-          })
+          choiceTextNode(t('remote.tailscale', 'Tailscale (free account with Google, Apple, Microsoft or GitHub)'))
         ),
         el(
           'label',
           { class: 'remote-choice' },
           own,
-          el('span', {
-            class: 'remote-choice-text',
-            text: t('remote.headscale', 'My own Headscale server (no account anywhere)'),
-          })
+          choiceTextNode(t('remote.headscale', 'My own Headscale server (no account anywhere)'))
         ),
         el(
           'label',
           { class: 'remote-choice' },
           nb,
-          el('span', {
-            class: 'remote-choice-text',
-            text: t('remote.netbird', 'NetBird (free account, or your own NetBird server)'),
-          })
+          choiceTextNode(t('remote.netbird', 'NetBird (free account, or your own NetBird server)'))
         )
       )
     ),
@@ -471,7 +481,7 @@ export async function renderRemoteAccess(card, s = null) {
   const zeroVpnBtn = el('button', {
     type: 'button',
     id: 'btn-zero-vpn-wizard',
-    class: 'btn-pill-toggle is-small',
+    class: 'btn-pill-toggle is-small kb-pill kb-pill--accent remote-zvpn-btn',
     text: t('zvpn.open_btn', 'Family access (no VPN)'),
   });
   zeroVpnBtn.addEventListener('click', () => {

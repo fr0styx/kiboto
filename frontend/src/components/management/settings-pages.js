@@ -143,7 +143,7 @@ function aboutFrame(root, pane) {
   head?.insertAdjacentHTML(
     'afterend',
     html`<button type="button" class="about-upd" id="about-upd" data-open-page="settings/system/updates" hidden>
-      <span id="about-upd-text"></span><span class="about-upd-go">${t('updates.title', 'Updates')} ›</span></button>
+      <span class="about-upd-status"><span class="about-upd-dot" aria-hidden="true"></span><span id="about-upd-text"></span></span><span class="about-upd-go">${t('updates.title', 'Updates')} ›</span></button>
       <div class="about-tiles" id="about-tiles"></div>`
   );
   const tiles = /** @type {HTMLElement} */ ($(root, 'about-tiles'));

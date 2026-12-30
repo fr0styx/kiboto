@@ -24341,4 +24341,12 @@ export default {
   "sys.setup_guides_title": "Einrichtung & Hilfen",
   "sys.setup_guides_desc": "Führen Sie die Ersteinrichtung erneut aus oder öffnen Sie die Einführung.",
   "diagnostics.download_file_btn": "Datei herunterladen",
+  "ntf.enable_channel_sub": "Laufwerks-, Backup- und Sicherheitswarnungen an diesen Kanal senden",
+  "sys.first_time_setup_title": "Ersteinrichtung",
+  "sys.first_time_setup_desc": "Durchlaufen Sie Name, Speicher und Haushaltskonten erneut, ohne Dateien zu löschen.",
+  "sys.getting_started_title": "Einführung",
+  "sys.getting_started_desc": "Öffnen Sie den kurzen Rundgang zu freigegebenen Ordnern, Backups und Apps erneut.",
+  "dgx.apps_vms": "Apps & VMs",
+  "diagnostics.copy_summary_btn": "Zusammenfassung kopieren",
+  "dgx.running_n": "{n} aktiv",
 };

@@ -94,7 +94,14 @@ export async function renderDdnsCard(mount = document.getElementById('ddns-card'
     return null;
   }
   mount.innerHTML = html(st);
-  foldLine(st);
+  foldLine(st, mount.ownerDocument);
+  const fold = /** @type {HTMLDetailsElement | null} */ (mount.closest('#ddns-fold'));
+  if (fold && !fold.dataset.ddnsInit) {
+    fold.dataset.ddnsInit = '1';
+    if (!mount.ownerDocument.body?.classList.contains('phone-shell')) {
+      fold.open = true;
+    }
+  }
   const $ = (id) => /** @type {any} */ (mount.querySelector(`#${id}`));
   const err = $('ddns-error');
   const say = (msg) => {

@@ -38,24 +38,26 @@ export async function renderPowerSwitch(mount) {
     const c = can?.[action] || { ok: false, why: '' };
     const key = escapeHtml(action);
     return `<div class="pwc-item">
-      <button type="button" class="btn-pill-toggle${action === 'shutdown' ? ' is-danger' : ''}" data-power-action="${key}"${c.ok ? '' : ` disabled aria-describedby="pws-why-${key}"`}>${escapeHtml(label)}</button>
+      <button type="button" class="btn-pill-toggle${action === 'shutdown' ? ' is-danger is-danger-soft' : ''}" data-power-action="${key}"${c.ok ? '' : ` disabled aria-describedby="pws-why-${key}"`}>${escapeHtml(label)}</button>
       ${c.ok ? (line ? `<p class="pwc-line">${escapeHtml(line)}</p>` : '') : `<p class="pwc-line" id="pws-why-${key}">${escapeHtml(whyNot(c))}</p>`}
     </div>`;
   };
   mount.innerHTML = `
     <h3 class="pwc-title">${escapeHtml(t('pws.title', 'Restart or shut down'))}</h3>
     <p class="pwc-line">${escapeHtml(t('pws.desc', 'Running virtual machines are asked to shut down first. Everyone using this Kiboto loses their connection until it is back.'))}</p>
-    ${rowHtml('reboot', t('pws.reboot', 'Restart this Kiboto'))}
-    ${
-      can?.kiboto?.ok
-        ? rowHtml(
-            'kiboto',
-            t('pws.kiboto', 'Restart only Kiboto'),
-            t('pws.kiboto_desc', 'The machine keeps running, with its apps and shared folders, except WebDAV.')
-          )
-        : ''
-    }
-    ${rowHtml('shutdown', t('pws.shutdown', 'Shut down this Kiboto'))}`;
+    <div class="pws-actions">
+      ${rowHtml('reboot', t('pws.reboot', 'Restart this Kiboto'))}
+      ${
+        can?.kiboto?.ok
+          ? rowHtml(
+              'kiboto',
+              t('pws.kiboto', 'Restart only Kiboto'),
+              t('pws.kiboto_desc', 'The machine keeps running, with its apps and shared folders, except WebDAV.')
+            )
+          : ''
+      }
+      ${rowHtml('shutdown', t('pws.shutdown', 'Shut down this Kiboto'))}
+    </div>`;
   mount.hidden = false;
   mount.querySelectorAll('[data-power-action]').forEach((btn) => {
     btn.addEventListener('click', async () => {

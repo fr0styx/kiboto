@@ -840,7 +840,6 @@ export function openDiagnosticsPreviewModal(data) {
     const alerts = Array.isArray(data.alerts) ? data.alerts : [];
 
     let noteClass = 'kb-note--ok';
-    let iconId = '#i-shield';
     let title = t('diagnostics.status_healthy', 'Everything is healthy');
     let desc = t(
       'diagnostics.status_healthy_desc',
@@ -849,7 +848,6 @@ export function openDiagnosticsPreviewModal(data) {
 
     if (status === 'CRITICAL') {
       noteClass = 'kb-note--crit';
-      iconId = '#i-activity';
       title = t('diagnostics.status_critical', 'Problems need attention now');
       desc = t(
         'diagnostics.status_critical_desc',
@@ -857,7 +855,6 @@ export function openDiagnosticsPreviewModal(data) {
       );
     } else if (status === 'ATTENTION_REQUIRED') {
       noteClass = 'kb-note--warn';
-      iconId = '#i-activity';
       title = t('diagnostics.status_attention', 'Needs attention');
       desc = t(
         'diagnostics.status_attention_desc',
@@ -887,10 +884,10 @@ export function openDiagnosticsPreviewModal(data) {
       <div class="kb-box dgp-status-banner ${noteClass}">
         <div class="syj-row">
           <div class="syj-row-2">
-            <svg class="ic ic-14" aria-hidden="true"><use href="${iconId}"/></svg>
+            <span class="dgp-status-dot" aria-hidden="true"></span>
             <span class="dgp-status-title">${escapeHtml(title)}</span>
           </div>
-          <span class="syj-xs-muted-mono">${escapeHtml(t('sys.kernel', 'ZettOS kernel {platform}', { platform: data.platform || '' }))}</span>
+          <span class="syj-xs-muted-mono">${escapeHtml(data.platform || '')}</span>
         </div>
         <div class="syj-xs-muted">${escapeHtml(desc)}</div>
         ${alertItemsHtml}
@@ -928,14 +925,9 @@ export function openDiagnosticsPreviewModal(data) {
         <div style="font-size:var(--kb-fs-xs); color:${(storage.degraded_disks?.length || 0) > 0 ? 'var(--crit)' : 'var(--muted)'}; margin-top:1px;">${escapeHtml(t('sys.drives_standby', '{count, plural, one {# drive} other {# drives}} ({standby} asleep)', { count: storage.disks_count || 0, standby: storage.standby_count || 0 }))}</div>
       </div>
       <div class="syj-box">
-        <div class="syj-xs-bold-muted">${t('dgx.docker', 'Docker fleet')}</div>
-        <div class="syj-xs-bold-strong">${docker.running || 0} / ${docker.total || 0} Running</div>
-        <div style="font-size:var(--kb-fs-xs); color:${(docker.restarting || 0) > 0 ? 'var(--crit)' : 'var(--muted)'}; margin-top:1px;">${escapeHtml(t('sys.restarting_dead', '{restarting} restarting, {dead} failed', { restarting: docker.restarting || 0, dead: docker.dead || 0 }))}</div>
-      </div>
-      <div class="syj-box">
-        <div class="syj-xs-bold-muted">${t('dgx.vms', 'Virtual Machines')}</div>
-        <div class="syj-xs-bold-strong">${vms.active_vm_count || 0} / ${vms.total_vm_count || 0} Active</div>
-        <div class="syj-xs-muted-2">${t('dgx.headroom', 'Headroom: Safe')}</div>
+        <div class="syj-xs-bold-muted">${t('dgx.apps_vms', 'Apps & VMs')}</div>
+        <div class="syj-xs-bold-strong">${escapeHtml(t('dgx.running_n', '{n} Running', { n: (docker.running || 0) + (vms.active_vm_count || 0) }))}</div>
+        <div class="syj-xs-muted-2" style="color:${(docker.restarting || 0) + (docker.dead || 0) > 0 ? 'var(--crit)' : 'var(--muted)'};">${escapeHtml(t('sys.restarting_dead', '{restarting} restarting, {dead} failed', { restarting: docker.restarting || 0, dead: docker.dead || 0 }))} · ${t('dgx.headroom', 'Headroom: Safe')}</div>
       </div>
     `;
   }

@@ -321,7 +321,7 @@ export function openChannelConfigModal(channel) {
       <div class="ntf-x">
         <label class="ntf-xs-bold-muted" for="cfg-discord-url">${t('ntf.discord_url', 'Discord webhook URL')}</label>
         <input type="url" id="cfg-discord-url" class="tz-select-input ntf-strong-box" placeholder="https://discord.com/api/webhooks/..." value="${escapeHtml(cfg.discord_webhook_url || '')}">
-        <div class="ntf-xs-muted">${t('ntf.discord_hint', 'Paste the Webhook URL created in your Discord channel settings -> Integrations.')}</div>
+        <div class="ntf-xs-muted">${t('ntf.discord_hint', 'Paste the Webhook URL created in your Discord channel settings › Integrations.')}</div>
       </div>
     `;
   } else if (channel === 'telegram') {
