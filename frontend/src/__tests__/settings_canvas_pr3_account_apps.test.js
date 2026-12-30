@@ -102,7 +102,8 @@ describe('PR 3 — You › My account & Auth Modals (2FA, Reset Password, My Pro
     expect(acc.querySelector('.btn-save-preset')).toBeNull();
     expect(acc.querySelector('.suite-toolkit-btn')).toBeNull();
     expect(acc.innerHTML).not.toMatch(/[💾🔄⚠️🔑🛡️]/u);
-    expect(acc.querySelector('#acc-edit-profile')?.classList.contains('is-primary')).toBe(true);
+    expect(acc.querySelector('#acc-edit-profile')?.classList.contains('btn-pill-toggle')).toBe(true);
+    expect(acc.querySelector('#acc-edit-profile')?.classList.contains('is-primary')).toBe(false);
     expect(acc.querySelector('#sec-save-btn')?.classList.contains('is-primary')).toBe(true);
     expect(acc.querySelector('#sec-save-btn svg use')?.getAttribute('href')).toBe('#i-save');
     expect(acc.querySelector('#btn-enable-2fa')?.classList.contains('is-primary')).toBe(true);

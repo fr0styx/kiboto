@@ -19,14 +19,14 @@
         </div>
 
         <div class="remote-form-section">
-          <label for="new-remote-name" class="remote-section-label" data-i18n="remote.step_name">2. A name for it on this NAS</label>
+          <label for="new-remote-name" class="remote-section-label" data-i18n="remote.step_name">2. A name for it on this Kiboto</label>
           <input type="text" id="new-remote-name" class="tz-select-input ncr-size" placeholder="e.g. backup-s3, gdrive, onedrive-photos, offsite-nas" data-i18n-placeholder="ph.remote_name" required pattern="^[a-zA-Z0-9_\-\.]{1,64}$" />
           <div class="ncr-xs-muted-2"><span data-i18n="ix.will_be_mounted_to">Will be mounted to:</span> <code class="ncr-semi-accent">/mnt/remotes/&lt;name&gt;</code></div>
         </div>
 
         <div class="remote-form-section">
           <div class="remote-section-label" data-i18n="remote.step_params">3. Its settings</div>
-          <div class="ncr-x-3" id="new-remote-dynamic-fields" style="display: flex;">
+          <div class="ncr-x-3" id="new-remote-dynamic-fields">
             <!-- Dynamically populated fields based on provider -->
           </div>
         </div>

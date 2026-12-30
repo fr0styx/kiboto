@@ -101,7 +101,7 @@
 
 :is(#modal-reset-password, #modal-setup-2fa) .udg-manual {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -111,13 +111,16 @@
 }
 
 :is(#modal-reset-password, #modal-setup-2fa) .udg-secret-code {
+  display: inline-block;
   font-family: var(--font-mono);
+  font-size: var(--kb-fs-xs);
   font-weight: 700;
   color: var(--kb-text-accent);
-  background: var(--kb-shade-40);
-  padding: 3px 8px;
-  border-radius: 6px;
-  letter-spacing: 1px;
+  background: rgba(var(--c-primary-rgb), 0.08);
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, transparent);
+  padding: 6px 12px;
+  border-radius: 8px;
+  letter-spacing: 0.08em;
   user-select: all;
 }
 

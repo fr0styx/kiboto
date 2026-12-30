@@ -40,11 +40,12 @@ export function personRowHtml(u, { me, roleName, quotaText }) {
     <button type="button" class="person-open btn-edit-user" data-id="${escapeHtml(u.id)}">
       ${avatarHtml(u, 'person-avatar')}
       <span class="person-main">
-        <span class="person-name">${escapeHtml(name)}${isSelf ? ` <span class="person-you">${escapeHtml(t('users.you', 'You'))}</span>` : ''}</span>
+        <span class="person-name">${escapeHtml(name)}${isSelf ? ` <span class="person-you kb-pill kb-pill--accent">${escapeHtml(t('users.you', 'You'))}</span>` : ''}</span>
         <span class="person-sub">@${escapeHtml(u.username)} · ${escapeHtml(roleName)}</span>
         <span class="person-status">${escapeHtml(personStatus(u))}</span>
       </span>
       ${marks ? `<span class="person-marks">${marks}</span>` : ''}
+      <span class="kb-group-row-chev" aria-hidden="true"></span>
     </button>
     ${u.role_id === HELPER ? helperActionsHtml(u) : ''}
   </li>`;

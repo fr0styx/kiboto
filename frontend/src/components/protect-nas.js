@@ -11,6 +11,9 @@ import { showToast } from '../toast.js';
 import { openCanvasDialog, closeCanvasDialog } from './kb-dialog.js';
 import { offerRecoveryKit } from './offsite-backup.js';
 import { appsEntryHtml } from './apps-in-backup.js';
+import { addLateIcons } from '../icons/late-icons.js';
+
+addLateIcons();
 
 const KINDS = [
   {
@@ -104,14 +107,17 @@ export function guideHtml(dest, shares, apps = null) {
   const folderRows = (shares || []).map((s) => {
     const on = !UNTICKED_SHARES.has(String(s.name).toLowerCase());
     return html`<label class="protect-folder-row">
-      <span class="protect-folder-name">${s.name}</span>
+      <span class="protect-folder-label">
+        <svg class="ic ic-14 protect-folder-ic" aria-hidden="true"><use href="#i-folder" /></svg>
+        <span class="protect-folder-name">${s.name}</span>
+      </span>
       <input type="checkbox" role="switch" class="sth-switch" name="paths" value="${s.path}" ${on ? html`checked` : ''} />
     </label>`;
   });
   const appsMarkup = appsEntryHtml(apps);
 
   const more = html`<details class="protect-more">
-    <summary>${t('protect.more', 'More options')}</summary>
+    <summary><span class="protect-more-title">${t('protect.more', 'More options')}</span><span class="protect-more-summary">${t('protect.more_summary', '7 daily · 4 weekly · 12 monthly')}</span></summary>
     <div class="protect-more-body">
       <label class="protect-field">
         <span>${t('protect.hour', 'Every night at (hour, 0–23)')}</span>
@@ -135,6 +141,7 @@ export function guideHtml(dest, shares, apps = null) {
 
   return html`<form class="kb-dialog-form protect-form" data-protect-form>
     <div class="kb-dialog-body protect-body">
+      <p class="protect-intro" id="protect-nas-sub">${t('protect.intro', 'A copy of your shares outside this Kiboto, with versions and encryption, every night at 2:00.')}</p>
       <section class="protect-sec" aria-labelledby="protect-where-heading">
         <h3 class="protect-sec-title" id="protect-where-heading">${t('protect.where_heading', 'Where to keep the copy')}</h3>
         ${readyBlock}
@@ -214,7 +221,6 @@ function guideDialog() {
       <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-shield" /></svg></span>
       <div class="kb-dialog-titles">
         <h2 class="kb-dialog-title" id="protect-nas-title">${t('protect.title', 'Protect this Kiboto')}</h2>
-        <p class="kb-dialog-sub" id="protect-nas-sub">${t('protect.intro', 'A copy of your shares outside this Kiboto, with versions and encryption, every night at 2:00.')}</p>
       </div>
       <button type="button" class="kb-dialog-close" data-dialog-close aria-label="${t('common.close', 'Close')}" data-i18n-aria-label="common.close">×</button>
     </header>

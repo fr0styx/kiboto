@@ -1,13 +1,13 @@
 /* My account's profile card, the Edit profile dialog and its circle cropper. Loaded with
    components/my-profile.js. */
-.acc-card { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-glaze-3); }
-.acc-card-avatar { flex: 0 0 auto; width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; font-size: 2.4rem; font-weight: 700; background: var(--kb-glaze-6); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); }
+.acc-card { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 16px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-glaze-3); }
+.acc-card-avatar { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; font-weight: 700; background: var(--kb-glaze-6); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); }
 .acc-card-text { flex: 1 1 14em; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .acc-card-name { margin: 0; font-size: var(--kb-fs-title); color: var(--kb-text-strong); overflow-wrap: anywhere; }
 .acc-card-user { font-size: var(--kb-fs-sm); color: var(--kb-text-soft); overflow-wrap: anywhere; }
 .acc-card-meta { font-size: var(--kb-fs-xs); color: var(--muted); }
 .acc-card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.acc-card-actions > button { min-height: 40px; }
+.acc-card-actions > button { min-height: 34px; border-radius: 8px; }
 .acc-card-note { margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); max-width: 22em; }
 
 .myac-dialog { padding: 0; }
@@ -94,3 +94,11 @@
   .acc-row > button { flex: 1 1 100%; }
   .acc-index-link { flex: 1 1 calc(50% - 6px); }
 }
+
+/* PR B Screen 02: unified inset grouped Profile rows & compact vertical rhythm */
+.account-body { gap: 12px; }
+.acc-group { gap: 8px; }
+.acc-group-h { margin: 4px 0 0; font-size: var(--kb-fs-sm); font-weight: 700; }
+.acc-rows-group > .acc-row { border: 0; border-radius: 0; background: transparent; padding: 9px 14px; }
+.acc-rows-group > .acc-row + .acc-row { border-top: 1px solid var(--kb-line-8); }
+body:not(.phone-shell) .acc-row > button { min-height: 32px; border-radius: 8px; }

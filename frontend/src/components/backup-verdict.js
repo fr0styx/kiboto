@@ -140,7 +140,9 @@ export async function renderVerdict(mount) {
     mount.closest('section')?.setAttribute('hidden', '');
     return null;
   }
-  mount.closest('section')?.removeAttribute('hidden');
+  const sec = mount.closest('section');
+  sec?.removeAttribute('hidden');
+  if (sec && v?.level) sec.setAttribute('data-level', String(v.level));
   mount.innerHTML = verdictHtml(v);
   mount.onclick = async (e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button[data-bk-act]'));

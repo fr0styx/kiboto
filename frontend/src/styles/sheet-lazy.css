@@ -825,3 +825,68 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
 :dir(rtl) :is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet) select:not([multiple]):not([size]) {
   background-position: left 10px center;
 }
+
+/* PR B Screen 09: Cloud remote 2-column connection settings grid (zero footer clipping) */
+#cloud-remote-window.kb-dialog .cloud-remote-scroll-body {
+  padding: 14px 20px;
+  gap: 10px;
+}
+#cloud-remote-window.kb-dialog .remote-form-section:not(:first-child) {
+  padding-top: 10px;
+}
+#cloud-remote-window.kb-dialog #new-remote-dynamic-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+#cloud-remote-window.kb-dialog #new-remote-dynamic-fields > .oauth-assistant-card,
+#cloud-remote-window.kb-dialog #new-remote-dynamic-fields > .ncr-field--full {
+  grid-column: 1 / -1;
+}
+#cloud-remote-window.kb-dialog #new-remote-dynamic-fields > .ncr-field {
+  min-width: 0;
+}
+#cloud-remote-window.kb-dialog select:not([multiple]):not([size]) {
+  padding-inline-end: 32px;
+}
+@media (max-width: 540px) {
+  #cloud-remote-window.kb-dialog #new-remote-dynamic-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* PR B Screen 11: Create share outer For experts inline disclosure row */
+.nshare-experts--outer > summary {
+  justify-content: space-between;
+  width: 100%;
+  padding: 2px 0;
+}
+.nshare-experts--outer > summary::before {
+  display: none;
+}
+.nshare-experts-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.nshare-experts-title::before {
+  content: "▸";
+  display: inline-block;
+  width: 10px;
+  transition: transform 0.15s ease;
+}
+.nshare-experts--outer[open] .nshare-experts-title::before {
+  transform: rotate(90deg);
+}
+.nshare-experts-summary {
+  font-size: var(--kb-fs-xs);
+  font-weight: 400;
+  color: var(--kb-text-muted);
+}
+
+/* PR B Screen 16: Backup job 2-column Where to & compact responsive collapse */
+@media (max-width: 540px) {
+  #modal-create-backup-job .bjob-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

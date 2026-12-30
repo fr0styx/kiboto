@@ -729,7 +729,8 @@
 
 /* lookfix-4, the SettingsFolders board: the folder's icon in a tile, its other actions in a More menu */
 .storage-shares-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 
 .storage-share-card .share-folder-icon {
@@ -958,4 +959,16 @@
 .encconv-warn-ic {
   flex: none;
   color: var(--kb-text-warn);
+}
+
+/* PR B Screen 10: compact full-width share card & unclipped bottom cards */
+.storage-share-card {
+  padding: 13px 16px;
+  gap: 8px;
+}
+.share-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }

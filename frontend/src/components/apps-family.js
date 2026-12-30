@@ -99,7 +99,7 @@ export function stateText(part, st) {
 
 export function familyLinksHtml(st) {
   const row = (part, name) =>
-    `<li class="pf-row"><span class="pf-text"><strong>${escapeHtml(name)}</strong><span class="invite-meta">${escapeHtml(stateText(part, st))}</span></span><button type="button" class="btn-pill-toggle is-small" data-open-family="${part}">${escapeHtml(t('pf.open', 'Open in Apps'))}</button></li>`;
+    `<li class="pf-row"><span class="pf-text"><strong>${escapeHtml(name)}</strong><span class="invite-meta">${escapeHtml(stateText(part, st))}</span></span><button type="button" class="btn-pill-toggle is-small" data-open-family="${part}">${escapeHtml(t('pf.open', 'Open in Apps'))}<span class="pf-ext-cue" aria-hidden="true"> ↗</span></button></li>`;
   return `<ul class="pf-rows">${row('filter', t('ff.title', "Filter the kids' devices"))}${row('calendar', t('fc.title', 'Family calendar and contacts'))}${row('signin', t('fs.title', "One sign-in for the family's apps"))}</ul>`;
 }
 

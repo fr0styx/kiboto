@@ -273,7 +273,7 @@ export function drawFrame(root = document) {
       <div class="sth-box">
         <ul class="sth-pools" id="sth-pools"></ul>
         <div class="sth-pool-acts">
-          <button type="button" class="btn-pill-toggle" id="sth-add-pool" hidden>${t('setcv.add_pool', 'Add a pool…')}</button>
+          <button type="button" class="btn-pill-toggle" id="sth-add-pool" hidden><span aria-hidden="true">+ </span>${t('setcv.add_pool', 'Add a pool…')}</button>
           <button type="button" class="btn-pill-toggle is-ghost" id="sth-look" hidden>${t('setcv.look_pools', 'Look for pools')}</button>
         </div>
         <div id="sth-zfs" hidden></div>
@@ -292,14 +292,14 @@ export function drawFrame(root = document) {
             <button type="button" class="btn-pill-toggle" data-sth-open="settings/storage/drives">${t('setb.page_drives', 'Drives and pools')}</button>
             <button type="button" class="btn-pill-toggle" id="sth-health" data-sth-open="drive-health">${t('setx.t_drives_act', 'Open Drive health')}</button>
           </div>
+          <section class="sth-erase" id="sth-erase" aria-labelledby="sth-erase-h" hidden>
+            <svg class="sth-erase-ic" aria-hidden="true"><use href="#i-trash"/></svg>
+            <span class="sth-link-text"><strong id="sth-erase-h">${t('setcv.erase', 'Erase a pool')}</strong><span class="sth-muted">${t('setcv.erase_line', 'Deletes every file on it and frees its drives. Can’t be undone.')}</span></span>
+            <select id="sth-erase-pool" class="tz-select-input" aria-labelledby="sth-erase-h" hidden></select>
+            <button type="button" class="btn-pill-toggle is-danger" id="sth-erase-btn">${t('setcv.erase_btn', 'Erase a pool…')}</button>
+          </section>
         </details>
       </div>
-    </section>
-    <section class="sth-erase" id="sth-erase" aria-labelledby="sth-erase-h" hidden>
-      <svg class="sth-erase-ic" aria-hidden="true"><use href="#i-trash"/></svg>
-      <span class="sth-link-text"><strong id="sth-erase-h">${t('setcv.erase', 'Erase a pool')}</strong><span class="sth-muted">${t('setcv.erase_line', 'Deletes every file on it and frees its drives. Can’t be undone.')}</span></span>
-      <select id="sth-erase-pool" class="tz-select-input" aria-labelledby="sth-erase-h" hidden></select>
-      <button type="button" class="btn-pill-toggle is-danger" id="sth-erase-btn">${t('setcv.erase_btn', 'Erase a pool…')}</button>
     </section>`);
   const health = el(root, 'sth-health');
   if (health) health.hidden = !canOpen('drives', currentUser());

@@ -9,7 +9,7 @@
 //   plus    management.js (Appearance, backup jobs)
 // An icon that a first screen shows stays in index.html, or it would blink in after the page.
 
-export const LATE_ICON_IDS = ['i-nvme', 'i-docker', 'i-refresh', 'i-key', 'i-plus', 'i-user'];
+export const LATE_ICON_IDS = ['i-nvme', 'i-docker', 'i-refresh', 'i-key', 'i-plus', 'i-user', 'i-folder'];
 
 const SYMBOLS = `
     <symbol id="i-nvme" viewBox="0 0 24 24">
@@ -41,6 +41,9 @@ const SYMBOLS = `
     <symbol id="i-user" viewBox="0 0 24 24">
       <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24">
+      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>`;
 
 /** Adds the late icons to the page's sprite, once. */

@@ -452,15 +452,15 @@ function syncUploadControls(v) {
   if (!box && actions && v.can_manage) {
     box = document.createElement('label');
     box.id = 'wallpaper-upload-shared-wrap';
-    box.className = 'wallpaper-upload-shared';
+    box.className = 'wallpaper-upload-shared kb-switch-inline';
+    const text = document.createElement('span');
+    text.textContent = t('wpown.upload_shared', 'Add to everyone’s pictures');
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.setAttribute('role', 'switch');
     input.className = 'sth-switch';
     input.id = 'wallpaper-upload-shared';
-    const text = document.createElement('span');
-    text.textContent = t('wpown.upload_shared', 'Add to everyone’s pictures');
-    box.append(input, text);
+    box.append(text, input);
     actions.insertBefore(box, actions.firstChild);
   }
   if (box) box.hidden = !v.can_manage;

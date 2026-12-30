@@ -3237,13 +3237,17 @@ export function updateTzModalPreview() {
     }
   }
 
+  const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   if (activePill) {
     if (tz === 'auto') {
-      const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'System Local';
       activePill.textContent = t('tz.local_pill', 'Local time ({zone})', { zone: localTz });
     } else {
       activePill.textContent = `${tz} ${tzAbbr ? '(' + tzAbbr + ')' : ''}`;
     }
+  }
+  const previewBadge = document.getElementById('lng-preview-tz-badge');
+  if (previewBadge) {
+    previewBadge.textContent = tz === 'auto' ? `${t('tz.local', 'Local time')} · ${localTz}` : `${tzAbbr || tz}`;
   }
 
   const btn12 = document.getElementById('btn-tz-fmt-12');

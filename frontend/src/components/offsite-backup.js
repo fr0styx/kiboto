@@ -103,7 +103,7 @@ export function formHtml(shares, apps = null) {
       <div class="offsite-folder-list">${shares
         .map(
           (s) =>
-            `<label class="offsite-folder-row"><span class="protect-folder-name">${escapeHtml(s.name)}</span><input type="checkbox" role="switch" class="sth-switch" name="paths" value="${escapeHtml(s.path)}"></label>`
+            `<label class="offsite-folder-row offsite-folder-chip"><span class="protect-folder-name">${escapeHtml(s.name)}</span><input type="checkbox" role="switch" class="sth-switch" name="paths" value="${escapeHtml(s.path)}"></label>`
         )
         .join('')}${appsEntryHtml(apps)}</div>
     </div>

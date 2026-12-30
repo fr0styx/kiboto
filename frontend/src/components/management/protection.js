@@ -98,14 +98,32 @@ export async function renderProtectionJobs(card) {
     return;
   }
   const jobs = data.jobs || [];
-  const foot = jobs.some((j) => j.kind === 'scrub')
-    ? html`<span class="prot-foot-note">${t('setb.scrub_elsewhere', 'The monthly check of each pool is turned on or off under Settings › Storage.')}</span>
-        <button type="button" class="btn-pill-toggle is-small" data-settings-open="storage">${t('mgmt.sidebar_storage', 'Storage')}</button>`
-    : '';
-  card.innerHTML = html`<h4 class="prot-title" aria-level="3">${t('prot.title', 'What protects your data')}</h4>${jobsHtml(jobs, { foot })}`;
-  card
-    .querySelector('[data-settings-open]')
-    ?.addEventListener('click', () => /** @type {any} */ (window).openManagementSection?.('settings/storage'));
+  const hasActiveProtection = jobs.some(
+    (j) =>
+      j.kind === 'offsite' || j.kind === 'backup' || j.kind === 'snapshot' || (j.kind === 'scrub' && j.status !== 'off')
+  );
+  if (!hasActiveProtection) {
+    card.innerHTML = html`<h4 class="prot-title" aria-level="3">${t('prot.title', 'What protects your data')}</h4>
+      <div class="prot-empty-card">
+        <div class="prot-empty-text">
+          <strong class="prot-empty-title">${t('prot.no_offsite_title', 'No off-site copy configured')}</strong>
+          <span class="prot-empty-desc">${t('prot.no_offsite_desc', 'Use Protect this Kiboto above for guided nightly backups, or add a destination in Copies elsewhere.')}</span>
+        </div>
+        <button type="button" class="btn-pill-toggle is-small" data-settings-open="backup/copies">${t('prot.open_copies', 'Open Copies elsewhere')}</button>
+      </div>`;
+  } else {
+    const foot = jobs.some((j) => j.kind === 'scrub')
+      ? html`<span class="prot-foot-note">${t('setb.scrub_elsewhere', 'The monthly check of each pool is turned on or off under Settings › Storage.')}</span>
+          <button type="button" class="btn-pill-toggle is-small" data-settings-open="storage">${t('mgmt.sidebar_storage', 'Storage')}</button>`
+      : '';
+    card.innerHTML = html`<h4 class="prot-title" aria-level="3">${t('prot.title', 'What protects your data')}</h4>${jobsHtml(jobs, { foot })}`;
+  }
+  card.querySelectorAll('[data-settings-open]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = /** @type {HTMLElement} */ (btn).dataset.settingsOpen || 'storage';
+      /** @type {any} */ (window).openManagementSection?.(`settings/${target}`);
+    });
+  });
 }
 
 /** One pool's monthly check: its name, how it stands, when it last ran, and its switch where Kiboto runs it. */
