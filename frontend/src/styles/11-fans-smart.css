@@ -438,15 +438,24 @@ body.theme-oled:not(.theme-light).phone-shell #stack-inspector-overlay .stack-in
 
 #console-modal-overlay,
 #management-modal-overlay,
-#app-deploy-modal-overlay,
-#modal-new-cloud-remote {
+#app-deploy-modal-overlay {
   z-index: var(--z-window-base, 1000);
+}
+
+#modal-new-cloud-remote {
+  z-index: 10030;
+}
+
+#modal-new-cloud-remote.open {
+  display: flex !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
 }
 
 #console-modal-overlay.open,
 #management-modal-overlay.open,
-#app-deploy-modal-overlay.open,
-#modal-new-cloud-remote.open {
+#app-deploy-modal-overlay.open {
   display: flex !important;
   opacity: 1 !important;
   visibility: visible !important;
@@ -458,8 +467,7 @@ body.theme-oled:not(.theme-light).phone-shell #stack-inspector-overlay .stack-in
 
 #console-modal-overlay #console-window,
 #management-modal-overlay #management-window,
-#app-deploy-modal-overlay #app-deploy-modal-window,
-#modal-new-cloud-remote #cloud-remote-window {
+#app-deploy-modal-overlay #app-deploy-modal-window {
   pointer-events: auto !important;
 }
 

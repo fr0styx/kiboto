@@ -39,7 +39,7 @@ export async function openZfsArcDialog() {
   document.getElementById('pool-zfs-arc-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'pool-zfs-arc-dialog';
-  dlg.className = 'drive-guide';
+  dlg.className = 'drive-guide kb-dialog';
   dlg.setAttribute('aria-labelledby', 'zarc-title');
   const url = '/api/storage/zfs/arc';
 
@@ -81,67 +81,80 @@ export async function openZfsArcDialog() {
           </div>`
       : html`<p class="dr-intro">${t('zarc.unavailable', 'OpenZFS cache statistics are not available on this host.')}</p>`;
 
-    const editHtml = editable
-      ? html`<form id="zarc-form">
-            <fieldset class="dr-set">
-              <legend>${t('zarc.limit_legend', 'ARC memory limit')}</legend>
-              <label class="pg-choice">
-                <input type="radio" name="zarc-mode" value="auto" ${configured === 0 ? 'checked' : ''} />
-                <span>${t('zarc.mode_auto', 'Automatic (OpenZFS default, up to 50% of RAM)')}</span>
-              </label>
-              <label class="pg-choice">
-                <input type="radio" name="zarc-mode" value="custom" ${configured > 0 ? 'checked' : ''} />
-                <span>${t('zarc.mode_custom', 'Custom cap (keeps predictable RAM headroom for apps and VMs)')}</span>
-              </label>
-              <div class="cpool-box">
-                <label class="cpool-xs-bold-muted" for="zarc-gib">
-                  ${t('zarc.gib_label', 'Maximum ARC size in GiB ({min} – {max} GiB)', { min: minGib, max: maxGib })}
+    const introHtml = html`<p class="dr-intro">
+      ${t(
+        'zarc.intro',
+        'OpenZFS caches recently read data in RAM (ARC) and optional SSDs (L2ARC) to speed up file access.'
+      )}
+    </p>`;
+
+    const contentHtml = editable
+      ? html`<form id="zarc-form" class="kb-dialog-form">
+            <div class="kb-dialog-body">
+              ${introHtml}
+              ${statsHtml}
+              <section class="dr-set">
+                <h3 class="dr-set-title">${t('zarc.limit_legend', 'ARC memory limit')}</h3>
+                <label class="pg-choice">
+                  <input type="radio" name="zarc-mode" value="auto" ${configured === 0 ? 'checked' : ''} />
+                  <span>${t('zarc.mode_auto', 'Automatic (OpenZFS default, up to 50% of RAM)')}</span>
                 </label>
-                <input
-                  type="number"
-                  id="zarc-gib"
-                  class="tz-select-input cpool-xs-strong-box"
-                  step="0.5"
-                  min="${minGib}"
-                  max="${maxGib}"
-                  value="${customGib}"
-                  ${configured === 0 ? 'disabled' : ''}
-                />
-              </div>
-            </fieldset>
-            <p class="fw-error" id="zarc-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="submit" class="btn-pill-toggle is-primary" id="zarc-save">
+                <label class="pg-choice">
+                  <input type="radio" name="zarc-mode" value="custom" ${configured > 0 ? 'checked' : ''} />
+                  <span>${t('zarc.mode_custom', 'Custom cap (keeps predictable RAM headroom for apps and VMs)')}</span>
+                </label>
+                <div class="cpool-box">
+                  <label class="cpool-xs-bold-muted" for="zarc-gib">
+                    ${t('zarc.gib_label', 'Maximum ARC size in GiB ({min} – {max} GiB)', { min: minGib, max: maxGib })}
+                  </label>
+                  <input
+                    type="number"
+                    id="zarc-gib"
+                    class="tz-select-input cpool-xs-strong-box"
+                    step="0.5"
+                    min="${minGib}"
+                    max="${maxGib}"
+                    value="${customGib}"
+                    ${configured === 0 ? 'disabled' : ''}
+                  />
+                </div>
+              </section>
+              <p class="fw-error" id="zarc-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
+            </div>
+            <footer class="kb-dialog-foot drive-guide-actions">
+              <button type="button" class="btn-pill-toggle is-small" data-zarc-close>${t('dg.close', 'Close')}</button>
+              <button type="submit" class="btn-pill-toggle is-primary is-small" id="zarc-save">
                 ${t('zarc.save', 'Save limit')}
               </button>
-              <button type="button" class="btn-pill-toggle" data-zarc-close>${t('dg.close', 'Close')}</button>
-            </div>
+            </footer>
           </form>`
-      : html`${
-          avail
-            ? html`<p class="dr-intro">
-                  ${t('zarc.readonly_note', 'ZFS ARC memory limits are managed by your host OS on this edition.')}
-                </p>`
-            : ''
-        }
-          <p class="fw-error" id="zarc-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-zarc-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+      : html`<div class="kb-dialog-body">
+            ${introHtml}
+            ${statsHtml}
+            ${
+              avail
+                ? html`<p class="dr-intro">
+                      ${t('zarc.readonly_note', 'ZFS ARC memory limits are managed by your host OS on this edition.')}
+                    </p>`
+                : ''
+            }
+            <p class="fw-error" id="zarc-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
+          </div>
+          <footer class="kb-dialog-foot drive-guide-actions">
+            <button type="button" class="btn-pill-toggle is-primary is-small" data-zarc-close>${t('dg.close', 'Close')}</button>
+          </footer>`;
 
-    dlg.innerHTML = html`<h2 id="zarc-title" class="drive-guide-title">
-        ${t('zarc.title', 'ZFS ARC & L2ARC cache')}
-      </h2>
-      <p class="dr-intro">
-        ${t(
-          'zarc.intro',
-          'OpenZFS caches recently read data in RAM (ARC) and optional SSDs (L2ARC) to speed up file access.'
-        )}
-      </p>
-      ${statsHtml}
-      ${editHtml}`;
+    dlg.innerHTML = html`<header class="kb-dialog-head">
+        <div class="kb-dialog-titles">
+          <h2 id="zarc-title" class="drive-guide-title kb-dialog-title">
+            ${t('zarc.title', 'ZFS ARC & L2ARC cache')}
+          </h2>
+        </div>
+        <button type="button" class="kb-dialog-close" data-zarc-close aria-label="${t('common.close', 'Close')}">×</button>
+      </header>
+      ${contentHtml}`;
 
-    dlg.querySelector('[data-zarc-close]')?.addEventListener('click', close);
+    dlg.querySelectorAll('[data-zarc-close]').forEach((b) => b.addEventListener('click', close));
 
     const gibInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#zarc-gib'));
     dlg.querySelectorAll('input[name="zarc-mode"]').forEach((el) =>

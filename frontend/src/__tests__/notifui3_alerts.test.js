@@ -520,6 +520,6 @@ it('the household’s settings do not send the switches back, which may be older
   const markup = readFileSync('frontend/src/windows/management-window.html', 'utf8');
   expect(markup).not.toContain('notif-toggle-');
   expect(markup).toContain('id="notif-open-alerts"');
-  // its track had a class without a style: on and off looked the same
-  expect(markup).toMatch(/id="notif-master-enabled"[^>]*>\s*<span class="slider-round"><\/span>/);
+  // Canvas .sth-switch role="switch" renders its own styled track directly
+  expect(markup).toMatch(/class="sth-switch[^"]*"[^>]*role="switch"[^>]*id="notif-master-enabled"/);
 });

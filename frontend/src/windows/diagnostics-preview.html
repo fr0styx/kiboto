@@ -1,42 +1,36 @@
-<div id="diagnostics-preview-modal-overlay" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="diagnostics-preview-title" style="display: none;">
-  <div class="smart-modal-window diagnostics-preview-window ixdpmo-div1">
-    <div class="smart-modal-header dgp-x" id="diagnostics-preview-header">
-      <span class="smart-modal-title dgp-x-2" id="diagnostics-preview-title" style="display: flex;">
-        <span class="dgp-fs15">👁️</span>
-        <span data-i18n="diagnostics.modal_title">Diagnostics summary preview</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="diagnostics-preview-close" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
-      </div>
+<dialog id="diagnostics-preview-modal-overlay" class="kb-sheet kb-sheet--side" data-sheet="side" aria-labelledby="diagnostics-preview-title">
+  <header class="kb-dialog-head kb-sheet-head" id="diagnostics-preview-header">
+    <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg></span>
+    <div class="kb-dialog-titles">
+      <h2 class="kb-dialog-title" id="diagnostics-preview-title" data-i18n="diagnostics.modal_title">Diagnostics summary preview</h2>
+      <p class="kb-dialog-sub" data-i18n="diagnostics.modal_desc">A summary of this server's hardware, storage, apps and virtual machines, with personal details removed.</p>
     </div>
-    <div class="smart-modal-body dgp-col">
-      <div class="dgp-xs-muted" data-i18n="diagnostics.modal_desc">
-        A summary of this server's hardware, storage, apps and virtual machines, with personal details removed.
-      </div>
-      
-      <!-- Executive Health Status Banner -->
-      <div id="diagnostics-preview-banner" style="display: none;"></div>
+    <button type="button" class="kb-dialog-close" id="diagnostics-preview-close" data-dialog-close title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
+  </header>
+  <div class="kb-dialog-body kb-sheet-body dgp-col">
+    <!-- Executive Health Status Banner -->
+    <div id="diagnostics-preview-banner" hidden></div>
 
-      <!-- Metrics Grid -->
-      <div class="dgp-x-3" id="diagnostics-preview-grid" style="display: grid;">
-        <!-- Filled dynamically -->
-      </div>
+    <!-- Metrics Grid -->
+    <div class="dgp-x-3" id="diagnostics-preview-grid">
+      <!-- Filled dynamically -->
+    </div>
 
-      <!-- Raw Markdown Box -->
-      <div>
-        <div class="dgp-xs-bold-muted" data-i18n="ix.support_markdown_preview">Support report preview</div>
-        <pre class="dgp-xs-accent-mono-box" id="diagnostics-preview-md"></pre>
-      </div>
-
-      <!-- Action Buttons -->
-      <div class="dgp-row-box">
-        <button id="btn-diag-preview-copy" type="button" class="btn-pill-toggle">
-          📋 <span data-i18n="diagnostics.copy_btn">Copy Markdown to clipboard</span>
-        </button>
-        <button id="btn-diag-preview-close" type="button" class="btn-pill-toggle dgp-soft-box" data-i18n="diagnostics.close_btn">
-          Close
-        </button>
-      </div>
+    <!-- Raw Markdown Box -->
+    <div class="dgp-md-wrap">
+      <div class="dgp-xs-bold-muted" data-i18n="ix.support_markdown_preview">Support report preview</div>
+      <pre class="dgp-xs-accent-mono-box" id="diagnostics-preview-md"></pre>
     </div>
   </div>
-</div>
+  <footer class="kb-dialog-foot kb-sheet-foot">
+    <button id="btn-diag-preview-close" type="button" class="btn-pill-toggle" data-dialog-close data-i18n="diagnostics.close_btn">Close</button>
+    <button id="btn-diag-preview-copy" type="button" class="btn-pill-toggle">
+      <svg class="ic ic-14" aria-hidden="true"><use href="#i-docs"/></svg>
+      <span data-i18n="diagnostics.copy_btn">Copy Markdown to clipboard</span>
+    </button>
+    <button id="btn-diag-preview-download" type="button" class="btn-pill-toggle is-primary">
+      <svg class="ic ic-14" aria-hidden="true"><use href="#i-save"/></svg>
+      <span data-i18n="diagnostics.download_file_btn">Download file</span>
+    </button>
+  </footer>
+</dialog>

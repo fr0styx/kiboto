@@ -56,7 +56,10 @@ describe('firewall card (audit A13)', () => {
     expect(box.querySelector('#fw-toggle')?.getAttribute('aria-labelledby')).toBe('fw-title fw-toggle');
     expect(box.querySelector('#fw-why')?.textContent).toContain('Kiboto runs in a container');
     expect(/** @type {HTMLButtonElement} */ (box.querySelector('#fw-toggle')).disabled).toBe(true);
-    expect(box.querySelectorAll('fieldset[disabled]').length).toBe(1);
+    expect(box.querySelector('.fw-set[data-disabled="true"]')).not.toBeNull();
+    expect([...box.querySelectorAll('[data-fw-svc]')].every((b) => /** @type {HTMLInputElement} */ (b).disabled)).toBe(
+      true
+    );
     expect(box.querySelector('pre')?.textContent).toBe('table inet kiboto');
   });
 
@@ -65,7 +68,7 @@ describe('firewall card (audit A13)', () => {
     vi.spyOn(api, 'get').mockResolvedValue({ enabled: true, outside: NONE, possible: true, why_not: '', rules: '' });
     await renderFirewallCard();
     const box = /** @type {HTMLElement} */ (document.getElementById('firewall-card'));
-    expect(box.querySelector('legend')?.textContent).toBe('Reachable from outside your home');
+    expect(box.querySelector('#fw-outside-legend')?.textContent).toBe('Reachable from outside your home');
     const ticks = [...box.querySelectorAll('[data-fw-svc]')];
     expect(ticks.map((b) => /** @type {HTMLElement} */ (b).dataset.fwSvc)).toEqual(Object.keys(NONE));
     expect(ticks.some((b) => /** @type {HTMLInputElement} */ (b).checked)).toBe(false);

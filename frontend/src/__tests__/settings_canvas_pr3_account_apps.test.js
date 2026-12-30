@@ -121,7 +121,9 @@ describe('PR 3 — You › My account & Auth Modals (2FA, Reset Password, My Pro
     expect(resetDlg.querySelector('.win-btn')).toBeNull();
     expect(resetDlg.querySelector('.kb-dialog-icon use')?.getAttribute('href')).toBe('#i-key');
     expect(resetDlg.querySelector('#reset-pwd-revoke-tokens')?.classList.contains('sth-switch')).toBe(true);
-    expect(resetDlg.querySelector('footer.kb-dialog-foot button[type="submit"]')?.classList.contains('is-primary')).toBe(true);
+    expect(
+      resetDlg.querySelector('footer.kb-dialog-foot button[type="submit"]')?.classList.contains('is-primary')
+    ).toBe(true);
 
     expect(mfaDlg.tagName).toBe('DIALOG');
     expect(mfaDlg.classList.contains('kb-dialog')).toBe(true);

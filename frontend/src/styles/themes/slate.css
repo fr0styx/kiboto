@@ -70,7 +70,6 @@ body.kb-theme-slate:not(.theme-light):not(.lcd-direct) {
   --lt-b-0b1719d9: rgba(18, 21, 23, 0.851);
   --lt-b-0b1719f0: rgba(18, 21, 23, 0.941);
   --lt-b-0c1517ff: #111415;
-  --lt-b-0c1618ff: #121516;
   --lt-b-0c1a1dff: #14181a;
   --lt-b-0d141eff: #101417;
   --lt-b-0d1617d9: rgba(18, 21, 22, 0.851);
@@ -104,7 +103,6 @@ body.kb-theme-slate:not(.theme-light):not(.lcd-direct) {
   --lt-b-0f1c1ef0: rgba(23, 26, 28, 0.941);
   --lt-b-101d1fff: #181b1d;
   --lt-b-101e21fa: rgba(24, 28, 30, 0.98);
-  --lt-b-101e21ff: #181c1e;
   --lt-b-111822ff: #14181b;
   --lt-b-11232773: rgba(28, 33, 35, 0.451);
   --lt-b-122023ff: #1a1e20;
@@ -122,7 +120,6 @@ body.kb-theme-slate:not(.theme-light):not(.lcd-direct) {
   --lt-b-152123d9: rgba(28, 31, 33, 0.851);
   --lt-b-152427ff: #1e2224;
   --lt-b-152629bf: rgba(31, 36, 38, 0.749);
-  --lt-b-15272bff: #202527;
   --lt-b-15282cff: #202528;
   --lt-b-162325ff: #1d2123;
   --lt-b-16272aff: #202527;
@@ -311,7 +308,6 @@ body.kb-theme-slate.theme-oled:not(.theme-light):not(.lcd-direct) {
     --lt-b-0f1c1ef0: oklch(0.2154 calc(0.0060 * var(--kb-tint, 1)) 236.9 / 0.941);
     --lt-b-101d1fff: oklch(0.2198 calc(0.0060 * var(--kb-tint, 1)) 236.8);
     --lt-b-101e21fa: oklch(0.2231 calc(0.0072 * var(--kb-tint, 1)) 229.2 / 0.98);
-    --lt-b-101e21ff: oklch(0.2231 calc(0.0072 * var(--kb-tint, 1)) 229.2);
     --lt-b-111822ff: oklch(0.2061 calc(0.0086 * var(--kb-tint, 1)) 240.3);
     --lt-b-11232773: oklch(0.2435 calc(0.0083 * var(--kb-tint, 1)) 223.8 / 0.451);
     --lt-b-122023ff: oklch(0.2317 calc(0.0071 * var(--kb-tint, 1)) 229.2);
@@ -323,7 +319,6 @@ body.kb-theme-slate.theme-oled:not(.theme-light):not(.lcd-direct) {
     --lt-b-142326ff: oklch(0.2445 calc(0.0070 * var(--kb-tint, 1)) 229.2);
     --lt-b-152427ff: oklch(0.2487 calc(0.0070 * var(--kb-tint, 1)) 229.1);
     --lt-b-152629bf: oklch(0.2561 calc(0.0082 * var(--kb-tint, 1)) 223.8 / 0.749);
-    --lt-b-15272bff: oklch(0.2603 calc(0.0082 * var(--kb-tint, 1)) 223.8);
     --lt-b-15282cff: oklch(0.2607 calc(0.0092 * var(--kb-tint, 1)) 234.1);
     --lt-b-162325ff: oklch(0.2445 calc(0.0070 * var(--kb-tint, 1)) 229.2);
     --lt-b-16272aff: oklch(0.2603 calc(0.0082 * var(--kb-tint, 1)) 223.8);

@@ -388,14 +388,27 @@ export function addGuideButtons(mount, repos, onKit) {
     const kit = /** @type {HTMLElement | null} */ (
       mount.querySelector(`[data-off="kit"][data-id="${CSS.escape(String(repo.id))}"]`)
     );
-    if (!kit || kit.parentElement?.querySelector('[data-off-guide]')) continue;
+    const repoRow = kit?.closest('.offsite-repo');
+    const menu = repoRow?.querySelector('.offsite-more-menu');
+    const host = menu || kit?.parentElement;
+    if (!kit || host?.querySelector('[data-off-guide]')) continue;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'btn-pill-toggle is-small';
+    btn.className = menu ? 'offsite-more-item' : 'btn-pill-toggle is-small';
+    if (menu) btn.setAttribute('role', 'menuitem');
     btn.dataset.offGuide = repo.id;
     btn.textContent = t('bkg.open_without', 'Open without Kiboto');
     btn.title = t('bkg.open_without_title', 'How to get the files back on any computer, and a recovery sheet to print');
-    btn.addEventListener('click', () => openBackupGuide(repo, { onKit: () => onKit(repo) }));
-    kit.after(btn);
+    btn.addEventListener('click', () => {
+      menu?.closest('details.offsite-more')?.removeAttribute('open');
+      openBackupGuide(repo, { onKit: () => onKit(repo) });
+    });
+    if (menu) {
+      const forget = menu.querySelector('[data-off="forget"]');
+      if (forget) menu.insertBefore(btn, forget);
+      else menu.appendChild(btn);
+    } else {
+      kit.after(btn);
+    }
   }
 }

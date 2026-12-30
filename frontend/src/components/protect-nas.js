@@ -1,48 +1,53 @@
 /**
- * "Protect this NAS" (FEAT-01): a copy of the shares outside this box in one step. Pick where it
- * goes (a USB disk, another NAS or the cloud), keep or narrow the shares, and it becomes an
- * off-site backup (restic: versions, encrypted) that runs every night at 2:00; the first run
- * starts right away and the recovery kit is offered.
+ * "Protect this Kiboto" (FEAT-01): a copy of the shares outside this box in one step. Pick where
+ * it goes (a USB disk, another NAS, another Kiboto, or the cloud), keep or narrow the shares, and
+ * it becomes an off-site backup (restic: versions, encrypted) that runs every night at 2:00; the
+ * first run starts right away and the recovery kit is offered.
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
 import { showToast } from '../toast.js';
+import { openCanvasDialog, closeCanvasDialog } from './kb-dialog.js';
 import { offerRecoveryKit } from './offsite-backup.js';
 import { appsEntryHtml } from './apps-in-backup.js';
 
 const KINDS = [
   {
     kind: 'usb',
+    icon: '#i-disk',
     label: () => t('protect.usb', 'A USB disk'),
     help: () => t('protect.usb_help', 'Plugged into this Kiboto. Keep it somewhere else between backups if you can.'),
-    none: () => t('protect.none_usb', 'No USB disk is mounted. Plug one in and mount it, then open this again.'),
+    short: () => t('protect.usb_short', 'Plug in and mount a USB drive on this Kiboto.'),
+    setupTarget: ['mgmt-sec-storage', 'mgmt-pane-chassis-twin'],
   },
   {
     kind: 'nas',
+    icon: '#i-storage',
     label: () => t('protect.nas', 'Another NAS'),
     help: () => t('protect.nas_help', 'A share of another NAS mounted here, best in another building.'),
-    none: () => t('protect.none_nas', 'No other NAS is mounted here. Mount one of its shares, then open this again.'),
+    short: () => t('protect.nas_short', 'Mount a shared folder from another NAS in Remote storage.'),
+    setupTarget: ['mgmt-sec-storage', 'mgmt-pane-storage-remotes'],
   },
   {
     kind: 'kiboto',
+    icon: '#i-shield',
     label: () => t('protect.kiboto', 'Another Kiboto'),
     help: () =>
       t(
         'protect.kiboto_help',
         "A Kiboto paired with this one, best in another home. The copy is encrypted: the other Kiboto can't read it."
       ),
-    none: () =>
-      t(
-        'protect.none_kiboto',
-        'No other Kiboto is paired with this one. Pair one under Away from home, then open this again.'
-      ),
+    short: () => t('protect.kiboto_short', 'Pair another Kiboto under Away from home.'),
+    setupTarget: ['mgmt-sec-away', 'mgmt-pane-network-wireguard'],
   },
   {
     kind: 'cloud',
+    icon: '#i-cloud',
     label: () => t('protect.cloud', 'The cloud'),
     help: () => t('protect.cloud_help', 'A cloud storage account set up in Remote storage.'),
-    none: () => t('protect.none_cloud', 'No cloud storage is set up. Add it in Remote storage, then open this again.'),
+    short: () => t('protect.cloud_short', 'Connect a cloud storage account in Remote storage.'),
+    setupTarget: ['mgmt-sec-storage', 'mgmt-pane-storage-remotes'],
   },
 ];
 
@@ -59,36 +64,92 @@ export function locationFor(kind, target) {
 const option = (o) => (typeof o === 'string' ? { value: o, label: o } : o);
 
 export function guideHtml(dest, shares, apps = null) {
-  const where = KINDS.map((k) => {
+  const readyCards = [];
+  const setupRows = [];
+  for (const k of KINDS) {
     const options = ((dest && dest[k.kind]) || []).map(option);
-    return html`<fieldset class="protect-kind"><legend>${k.label()}</legend><p class="snap-help">${k.help()}</p>${
-      options.length
-        ? options.map(
-            (o) =>
-              html`<label class="offsite-check"><input type="radio" name="target" value="${k.kind}|${o.value}"> ${o.label}</label>`
-          )
-        : html`<p class="offsite-meta">${k.none()}</p>`
-    }</fieldset>`;
+    if (options.length) {
+      for (const o of options) {
+        readyCards.push(
+          html`<label class="protect-dest-card">
+            <input type="radio" name="target" value="${k.kind}|${o.value}" class="protect-dest-radio" />
+            <span class="protect-dest-icon" aria-hidden="true"><svg class="ic"><use href="${k.icon}" /></svg></span>
+            <span class="protect-dest-info">
+              <span class="protect-dest-title">${o.label}</span>
+              <span class="protect-dest-sub">${k.label()} — ${k.help()}</span>
+            </span>
+            <span class="protect-ready-badge">${t('protect.ready', 'Ready')}</span>
+          </label>`
+        );
+      }
+    } else {
+      setupRows.push(
+        html`<li class="protect-setup-row">
+          <span class="protect-setup-icon" aria-hidden="true"><svg class="ic"><use href="${k.icon}" /></svg></span>
+          <span class="protect-setup-info">
+            <span class="protect-setup-title">${k.label()}</span>
+            <span class="protect-setup-sub">${k.short()}</span>
+          </span>
+          <button type="button" class="protect-setup-link" data-protect-setup="${k.kind}">${t('protect.setup_link', 'Set up ›')}</button>
+        </li>`
+      );
+    }
+  }
+
+  const readyBlock = readyCards.length ? html`<div class="protect-ready-list">${readyCards}</div>` : '';
+  const setupBlock = setupRows.length
+    ? html`<ul class="protect-setup-list" aria-label="${t('protect.setup_list_label', 'Destination types to set up')}">${setupRows}</ul>`
+    : '';
+
+  const folderRows = (shares || []).map((s) => {
+    const on = !UNTICKED_SHARES.has(String(s.name).toLowerCase());
+    return html`<label class="protect-folder-row">
+      <span class="protect-folder-name">${s.name}</span>
+      <input type="checkbox" role="switch" class="sth-switch" name="paths" value="${s.path}" ${on ? html`checked` : ''} />
+    </label>`;
   });
-  const more = html`<details class="protect-more"><summary>${t('protect.more', 'More options')}</summary>
-    <label class="offsite-field">${t('protect.hour', 'Every night at (hour, 0–23)')}<input name="hour" type="number" min="0" max="23" value="2"></label>
-    <div class="protect-keep"><span>${t('protect.keep', 'Versions kept')}</span>
-      <label>${t('offsite.daily', 'Daily versions')}<input name="daily" type="number" min="0" max="1000" value="7"></label>
-      <label>${t('offsite.weekly', 'Weekly')}<input name="weekly" type="number" min="0" max="1000" value="4"></label>
-      <label>${t('offsite.monthly', 'Monthly')}<input name="monthly" type="number" min="0" max="1000" value="12"></label></div>
-    <label class="offsite-field">${t('protect.custom', 'Somewhere else (a folder under /mnt, or rclone:account:folder)')}<input name="custom" maxlength="300" placeholder="/mnt/disks/usb/kiboto"></label>
-    <p class="offsite-meta">${t('protect.custom_help', 'Used when no place above is picked. A backup server with a user name and password is set up under Backup › Copies elsewhere.')}</p>
+  const appsMarkup = appsEntryHtml(apps);
+
+  const more = html`<details class="protect-more">
+    <summary>${t('protect.more', 'More options')}</summary>
+    <div class="protect-more-body">
+      <label class="protect-field">
+        <span>${t('protect.hour', 'Every night at (hour, 0–23)')}</span>
+        <input name="hour" type="number" min="0" max="23" value="2" class="tz-select-input" />
+      </label>
+      <div class="protect-keep">
+        <span class="protect-keep-label">${t('protect.keep', 'Versions kept')}</span>
+        <div class="protect-keep-grid">
+          <label class="protect-field"><span>${t('offsite.daily', 'Daily versions')}</span><input name="daily" type="number" min="0" max="1000" value="7" class="tz-select-input" /></label>
+          <label class="protect-field"><span>${t('offsite.weekly', 'Weekly')}</span><input name="weekly" type="number" min="0" max="1000" value="4" class="tz-select-input" /></label>
+          <label class="protect-field"><span>${t('offsite.monthly', 'Monthly')}</span><input name="monthly" type="number" min="0" max="1000" value="12" class="tz-select-input" /></label>
+        </div>
+      </div>
+      <label class="protect-field">
+        <span>${t('protect.custom', 'Somewhere else (a folder under /mnt, or rclone:account:folder)')}</span>
+        <input name="custom" maxlength="300" placeholder="/mnt/disks/usb/kiboto" class="tz-select-input" />
+      </label>
+      <p class="offsite-meta">${t('protect.custom_help', 'Used when no place above is picked. A backup server with a user name and password is set up under Backup › Copies elsewhere.')}</p>
+    </div>
   </details>`;
-  const what = shares.map(
-    (s) =>
-      html`<label class="offsite-check"><input type="checkbox" name="paths" value="${s.path}" ${UNTICKED_SHARES.has(String(s.name).toLowerCase()) ? '' : html`checked`}> ${s.name}</label>`
-  );
-  return html`<form class="offsite-form" data-protect-form>
-    <p class="snap-help">${t('protect.intro', 'A copy of your shares outside this Kiboto, with versions and encryption, every night at 2:00.')}</p>
-    ${where}
-    <fieldset><legend>${t('protect.what', 'What')}</legend>${what}${raw(appsEntryHtml(apps))}</fieldset>
-    ${more}
-    <button type="submit" class="btn-pill-toggle is-primary">${t('protect.create', 'Protect')}</button>
+
+  return html`<form class="kb-dialog-form protect-form" data-protect-form>
+    <div class="kb-dialog-body protect-body">
+      <section class="protect-sec" aria-labelledby="protect-where-heading">
+        <h3 class="protect-sec-title" id="protect-where-heading">${t('protect.where_heading', 'Where to keep the copy')}</h3>
+        ${readyBlock}
+        ${setupBlock}
+      </section>
+      <section class="protect-sec" aria-labelledby="protect-folders-heading">
+        <h3 class="protect-sec-title" id="protect-folders-heading">${t('protect.folders_heading', 'Folders to protect')}</h3>
+        <div class="protect-folder-list">${folderRows}${raw(appsMarkup)}</div>
+      </section>
+      ${more}
+    </div>
+    <footer class="kb-dialog-foot">
+      <button type="button" class="btn-pill-toggle is-small" data-dialog-close>${t('common.cancel', 'Cancel')}</button>
+      <button type="submit" class="btn-pill-toggle is-primary is-small">${t('protect.title', 'Protect this Kiboto')}</button>
+    </footer>
   </form>`;
 }
 
@@ -139,50 +200,46 @@ export async function protect(form, names = {}) {
   return id;
 }
 
-/** The window: centered on a dimmed backdrop, with the title bar every pop-up gets from
- * dialog-chrome.js (drag, minimize to the dock, maximize, close). */
-function guideWindow() {
-  let host = document.getElementById('protect-nas');
-  if (!host) {
-    host = document.createElement('div');
-    host.id = 'protect-nas';
-    host.className = 'smart-modal-backdrop';
-    host.style.zIndex = '10020'; // above Mission Control
-    host.innerHTML = html`<div class="smart-modal-window" role="dialog" aria-modal="true" aria-labelledby="protect-nas-title" data-dock-icon="#i-shield" data-minimizable>
-      <div class="smart-modal-header">
-        <span class="smart-modal-title" id="protect-nas-title"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg> ${t('protect.title', 'Protect this Kiboto')}</span>
-        <div class="os-window-controls">
-          <button type="button" class="win-btn close-btn" data-close title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
-        </div>
+/** Native Canvas <dialog class="kb-dialog kb-dialog--lg"> for Protect this Kiboto. */
+function guideDialog() {
+  let dlg = /** @type {HTMLDialogElement | null} */ (document.getElementById('protect-nas'));
+  if (!dlg || dlg.tagName !== 'DIALOG') {
+    dlg?.remove();
+    dlg = document.createElement('dialog');
+    dlg.id = 'protect-nas';
+    dlg.className = 'kb-dialog kb-dialog--lg protect-dialog';
+    dlg.setAttribute('aria-labelledby', 'protect-nas-title');
+    dlg.setAttribute('aria-describedby', 'protect-nas-sub');
+    dlg.innerHTML = html`<header class="kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-shield" /></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="kb-dialog-title" id="protect-nas-title">${t('protect.title', 'Protect this Kiboto')}</h2>
+        <p class="kb-dialog-sub" id="protect-nas-sub">${t('protect.intro', 'A copy of your shares outside this Kiboto, with versions and encryption, every night at 2:00.')}</p>
       </div>
-      <div class="smart-modal-body"></div>
-    </div>`;
-    document.body.appendChild(host);
-    host.querySelector('[data-close]').addEventListener('click', () => closeGuide(host));
-    host.addEventListener('click', (e) => {
-      if (e.target === host) closeGuide(host);
-    });
-    host.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeGuide(host);
-    });
+      <button type="button" class="kb-dialog-close" data-dialog-close aria-label="${t('common.close', 'Close')}" data-i18n-aria-label="common.close">×</button>
+    </header>
+    <div class="protect-content"></div>`;
+    document.body.appendChild(dlg);
   }
-  return host;
+  return dlg;
 }
 
 export function closeGuide(host = document.getElementById('protect-nas')) {
   if (!host) return;
-  host.classList.remove('open');
-  host.style.display = 'none';
+  if (host.tagName === 'DIALOG') {
+    closeCanvasDialog(/** @type {HTMLDialogElement} */ (host));
+  } else {
+    host.classList.remove('open');
+    host.style.display = 'none';
+  }
 }
 
 export async function openProtectGuide(preselect = '') {
-  const host = guideWindow();
+  const dlg = guideDialog();
   let names = {};
-  const body = host.querySelector('.smart-modal-body');
-  body.textContent = t('ui.loading', 'Loading…');
-  host.style.display = '';
-  host.classList.add('open');
-  host.querySelector('[data-close]').focus();
+  const slot = /** @type {HTMLElement} */ (dlg.querySelector('.protect-content'));
+  slot.innerHTML = html`<div class="kb-dialog-body"><p class="offsite-meta">${t('ui.loading', 'Loading…')}</p></div>`;
+  openCanvasDialog(dlg);
   try {
     const [dest, sh, fleet, offsite] = await Promise.all([
       api.get('/api/offsite/destinations'),
@@ -198,25 +255,32 @@ export async function openProtectGuide(preselect = '') {
       label: p.name || t('protect.kiboto', 'Another Kiboto'),
     }));
     names = Object.fromEntries(peers.map((p) => [p.value, p.label]));
-    body.innerHTML = guideHtml({ ...dest, kiboto: peers }, shares, offsite?.apps);
-    // a disk just plugged in comes chosen (Backup 5); a value that is not offered chooses nothing
-    const chosen = preselect
-      ? /** @type {HTMLInputElement | undefined} */ (
-          [...body.querySelectorAll('input[name="target"]')].find(
-            (r) => /** @type {HTMLInputElement} */ (r).value === preselect
-          )
-        )
-      : undefined;
+    slot.innerHTML = guideHtml({ ...dest, kiboto: peers }, shares, offsite?.apps);
+    // a disk just plugged in comes chosen (Backup 5); when no preselect is passed, default to the
+    // first ready destination; an explicit preselect that is not offered chooses nothing.
+    const radios = /** @type {HTMLInputElement[]} */ ([...slot.querySelectorAll('input[name="target"]')]);
+    const chosen = preselect ? radios.find((r) => r.value === preselect) : radios[0];
     if (chosen) chosen.checked = true;
   } catch (err) {
-    body.textContent = err.message || String(err);
-    return host;
+    slot.innerHTML = html`<div class="kb-dialog-body"><p class="fw-error" role="alert">${err.message || String(err)}</p></div>
+      <footer class="kb-dialog-foot"><button type="button" class="btn-pill-toggle is-small" data-dialog-close>${t('common.close', 'Close')}</button></footer>`;
+    return dlg;
   }
-  body.querySelector('[data-protect-form]').addEventListener('submit', async (e) => {
+  slot.querySelectorAll('[data-protect-setup]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const kind = /** @type {HTMLElement} */ (btn).dataset.protectSetup;
+      const spec = KINDS.find((k) => k.kind === kind);
+      closeGuide(dlg);
+      if (spec) {
+        /** @type {any} */ (window).openManagementSection?.(spec.setupTarget[0], spec.setupTarget[1]);
+      }
+    });
+  });
+  slot.querySelector('[data-protect-form]')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
       const id = await protect(e.target, names);
-      closeGuide(host);
+      closeGuide(dlg);
       showToast(
         t(
           'protect.done',
@@ -229,5 +293,5 @@ export async function openProtectGuide(preselect = '') {
       showToast(err.message || String(err), 'error');
     }
   });
-  return host;
+  return dlg;
 }

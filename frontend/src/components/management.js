@@ -2143,7 +2143,10 @@ export function initManagement() {
     });
   }
   const httpsGuideOverlay = document.getElementById('modal-https-guide-overlay');
-  if (httpsGuideOverlay) {
+  if (
+    httpsGuideOverlay &&
+    !(typeof HTMLDialogElement !== 'undefined' && httpsGuideOverlay instanceof HTMLDialogElement)
+  ) {
     httpsGuideOverlay.addEventListener('click', (e) => {
       if (e.target === httpsGuideOverlay) {
         closeHttpsGuideModal();

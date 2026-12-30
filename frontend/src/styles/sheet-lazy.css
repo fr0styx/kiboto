@@ -346,3 +346,342 @@ dialog.kb-sheet[data-sheet="side"][open] {
     transform: none;
   }
 }
+
+/* === PR 2: Opt-in Canvas modal sizing, sticky footers, switch rows & cloud-remote === */
+.kb-dialog:not(dialog) {
+  min-width: 0;
+  min-height: 0;
+  max-height: min(82dvh, calc(var(--kb-vvh, 100dvh) - 110px));
+}
+.kb-dialog:not(dialog).kb-dialog--sm { --kb-dialog-w: 420px; }
+.kb-dialog:not(dialog).kb-dialog--lg { --kb-dialog-w: 580px; }
+.kb-dialog:not(dialog) > .kb-dialog-head {
+  background: transparent;
+  border-bottom: 1px solid var(--kb-line-8);
+  padding: 18px 20px 14px;
+  height: auto;
+  cursor: default;
+}
+.kb-dialog:not(dialog) .kb-dialog-body {
+  padding: 16px 20px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.kb-dialog:not(dialog) .kb-dialog-foot {
+  margin-top: 0;
+  padding: 14px 20px;
+  border-top: 1px solid var(--kb-line-8);
+  background: var(--card);
+  flex-shrink: 0;
+}
+.kb-dialog:not(dialog) .cpool-foot.kb-dialog-foot {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.kb-dialog:not(dialog) .cpool-foot.kb-dialog-foot .cpool-row-box {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.kb-dialog-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+dialog.drive-guide.kb-dialog,
+dialog.drive-guide.kb-dialog:modal {
+  padding: 0;
+  max-height: min(82dvh, calc(var(--kb-vvh, 100dvh) - 110px));
+  overflow: hidden;
+}
+dialog.drive-guide.kb-dialog .drive-guide-title {
+  margin: 0;
+  font-size: var(--kb-fs-title, 1rem);
+}
+dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
+  margin-top: 0;
+}
+
+/* Switch rows inside Canvas dialogs */
+.kb-switch-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--kb-line-8);
+  border-radius: 10px;
+  background: var(--kb-glaze-3);
+  padding: 2px 12px;
+}
+.kb-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 40px;
+  padding: 6px 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-strong);
+  cursor: pointer;
+}
+.kb-switch-group .kb-switch-row + .kb-switch-row {
+  border-top: 1px solid var(--kb-line-6);
+}
+@media (max-width: 600px) {
+  .kb-switch-row {
+    min-height: 44px;
+  }
+}
+
+/* Cloud remote Canvas dialog (moved out of boot 12-cloud-remote.css) */
+#cloud-remote-window.kb-dialog .remote-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#cloud-remote-window.kb-dialog .remote-form-section:not(:first-child) {
+  border-top: 1px solid var(--kb-line-6);
+  padding-top: 14px;
+}
+#cloud-remote-window.kb-dialog .remote-section-label {
+  display: block;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-muted);
+}
+#cloud-remote-window.kb-dialog .tz-select-input,
+#cloud-remote-window.kb-dialog select,
+#cloud-remote-window.kb-dialog input[type="text"],
+#cloud-remote-window.kb-dialog input[type="password"],
+#cloud-remote-window.kb-dialog textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--kb-shade-30);
+  border: 1px solid var(--kb-line-12);
+  color: var(--kb-text-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: var(--kb-fs-xs);
+}
+#cloud-remote-window.kb-dialog #new-remote-test-result,
+#cloud-remote-window.kb-dialog #new-remote-error-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+}
+.btn-cloud-test.tested-green {
+  background: color-mix(in srgb, var(--kb-text-ok) 18%, transparent);
+  border-color: var(--kb-text-ok);
+  color: var(--kb-text-ok);
+}
+
+/* Rename pool compat note & Create share NFS experts disclosure */
+.rpool-compat-note {
+  padding: 10px 12px;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.nshare-experts > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+.nshare-experts > summary::-webkit-details-marker { display: none; }
+.nshare-experts > summary::before {
+  content: "›";
+  display: inline-block;
+  width: 10px;
+  font-size: var(--kb-fs-sm);
+  transition: transform 0.15s;
+}
+.nshare-experts[open] > summary::before { transform: rotate(90deg); }
+.nshare-experts-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* === PR 4 Canvas Dialogs & Side Sheets (Notifications, Fan Presets, WireGuard QR, Network, Security, System) === */
+.ntf-enable-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--kb-glaze-4);
+  cursor: pointer;
+}
+.ntf-enable-label {
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+.ntf-tls-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.fpd-icon-danger {
+  background: color-mix(in srgb, var(--kb-text-crit) 14%, transparent);
+  color: var(--kb-text-crit);
+}
+#fan-preset-modal-overlay .fpm-x-3,
+#fan-preset-delete-overlay .fpd-x-3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#modal-wg-qr .wgqr-col {
+  align-items: center;
+  text-align: center;
+}
+#modal-wg-qr .wgqr-wrap {
+  padding: 12px;
+  line-height: 0;
+  border-radius: 12px;
+  background: var(--kb-qr-bg, var(--role-n0));
+}
+#modal-wg-qr .wgqr-foot {
+  justify-content: center;
+}
+
+.net-trial-dialog .net-trial-text {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  line-height: 1.5;
+  color: var(--kb-text-strong);
+}
+.net-trial-dialog .net-trial-link {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-accent);
+  word-break: break-all;
+}
+
+.ssh-keys-why {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.5;
+}
+.ssh-keys-card {
+  padding: 10px 14px;
+}
+.ssh-keys-list {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-strong);
+  overflow-wrap: anywhere;
+}
+
+.dgp-status-banner {
+  padding: 10px 14px;
+  border-radius: 10px;
+}
+.dgp-status-title {
+  font-size: var(--kb-fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.dgp-md-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#diagnostics-preview-modal-overlay .dgp-x-3 {
+  display: grid;
+}
+
+.svl-save {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.svl-save-intro {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+.svl-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.svl-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--kb-glaze-4);
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.svl-choice:has(input:checked) {
+  background: color-mix(in srgb, var(--kb-text-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--kb-text-accent) 40%, transparent);
+}
+.svl-choice input {
+  margin-top: 2px;
+  accent-color: var(--brand);
+}
+.svl-choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kb-sheet--side .kb-datatable-wrap {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--kb-line-8);
+  background: var(--kb-glaze-3);
+}
+.kb-sheet--side .kb-datatable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--kb-fs-xs);
+}
+.kb-sheet--side .kb-datatable td,
+.kb-sheet--side .kb-datatable th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--kb-line-6);
+  text-align: start;
+}
+.kb-sheet--side .kb-datatable tr:last-child td {
+  border-bottom: 0;
+}
+.nsock-cnt {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}

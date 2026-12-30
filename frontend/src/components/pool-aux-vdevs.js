@@ -62,7 +62,7 @@ export async function openPoolAuxVdevsDialog(poolId, poolName = '', done = () =>
   document.getElementById('pool-aux-vdevs-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'pool-aux-vdevs-dialog';
-  dlg.className = 'drive-guide';
+  dlg.className = 'drive-guide kb-dialog';
   dlg.setAttribute('aria-labelledby', 'za-title');
   const label = poolName || poolId;
   const baseUrl = `/api/storage/pools/${encodeURIComponent(poolId)}/aux-vdevs`;
@@ -116,69 +116,76 @@ export async function openPoolAuxVdevsDialog(poolId, poolName = '', done = () =>
     const canSpare = Boolean(plan?.can_add_spare);
     const hasDrives = Boolean(plan && !plan.read_only && driveRows.length);
 
-    dlg.innerHTML = html`<h2 id="za-title" class="drive-guide-title">
-        ${t('za.title', 'Cache, write log & spares for {pool}', { pool: label })}
-      </h2>
-      <p class="dr-intro">
-        ${t(
-          'za.intro',
-          'Add fast SSDs as a read cache (L2ARC) or sync write log (SLOG), or assign an empty drive as a hot spare. Auxiliary drives can be removed without affecting pool data.'
-        )}
-      </p>
-      <fieldset class="dr-set">
-        <legend>${t('za.current', 'Current auxiliary drives')}</legend>
+    dlg.innerHTML = html`<header class="kb-dialog-head">
+        <div class="kb-dialog-titles">
+          <h2 id="za-title" class="drive-guide-title kb-dialog-title">
+            ${t('za.title', 'Cache, write log & spares for {pool}', { pool: label })}
+          </h2>
+        </div>
+        <button type="button" class="kb-dialog-close" data-za-close aria-label="${t('common.close', 'Close')}">×</button>
+      </header>
+      <div class="kb-dialog-body">
+        <p class="dr-intro">
+          ${t(
+            'za.intro',
+            'Add fast SSDs as a read cache (L2ARC) or sync write log (SLOG), or assign an empty drive as a hot spare. Auxiliary drives can be removed without affecting pool data.'
+          )}
+        </p>
+        <section class="dr-set">
+          <h3 class="dr-set-title">${t('za.current', 'Current auxiliary drives')}</h3>
+          ${
+            auxRows.length
+              ? auxRows
+              : html`<p class="dr-none">${t('za.none_attached', 'No cache, write log, or hot spare drives attached.')}</p>`
+          }
+        </section>
         ${
-          auxRows.length
-            ? auxRows
-            : html`<p class="dr-none">${t('za.none_attached', 'No cache, write log, or hot spare drives attached.')}</p>`
+          plan && !plan.read_only
+            ? html`<section class="dr-set">
+                  <h3 class="dr-set-title">${t('za.role_legend', 'Role to add')}</h3>
+                  <label class="pg-choice">
+                    <input type="radio" name="za-role" value="cache" checked />
+                    <span>${t('za.opt_cache', 'Read cache (L2ARC): speeds up repeated reads using one or more empty SSDs.')}</span>
+                  </label>
+                  <label class="pg-choice">
+                    <input type="radio" name="za-role" value="log" />
+                    <span>${t('za.opt_log', 'Write log (SLOG): speeds up sync writes (choose one SSD, or two for a mirrored log).')}</span>
+                  </label>
+                  <label class="pg-choice">
+                    <input type="radio" name="za-role" value="spare" ${canSpare ? '' : 'disabled'} />
+                    <span>
+                      ${
+                        canSpare
+                          ? t('za.opt_spare', 'Hot spare: stands by to replace a failed data drive automatically.')
+                          : t('za.opt_spare_disabled', 'Hot spare (requires a mirror or RAIDZ pool).')
+                      }
+                    </span>
+                  </label>
+                </section>
+                <section class="dr-set">
+                  <h3 class="dr-set-title">${t('za.drives_legend', 'Empty drives')}</h3>
+                  ${
+                    driveRows.length
+                      ? driveRows
+                      : html`<p class="dr-none">${t('za.no_free', 'No empty unused drives are connected right now.')}</p>`
+                  }
+                </section>`
+            : ''
         }
-      </fieldset>
-      ${
-        plan && !plan.read_only
-          ? html`<fieldset class="dr-set">
-                <legend>${t('za.role_legend', 'Role to add')}</legend>
-                <label class="pg-choice">
-                  <input type="radio" name="za-role" value="cache" checked />
-                  <span>${t('za.opt_cache', 'Read cache (L2ARC): speeds up repeated reads using one or more empty SSDs.')}</span>
-                </label>
-                <label class="pg-choice">
-                  <input type="radio" name="za-role" value="log" />
-                  <span>${t('za.opt_log', 'Write log (SLOG): speeds up sync writes (choose one SSD, or two for a mirrored log).')}</span>
-                </label>
-                <label class="pg-choice">
-                  <input type="radio" name="za-role" value="spare" ${canSpare ? '' : 'disabled'} />
-                  <span>
-                    ${
-                      canSpare
-                        ? t('za.opt_spare', 'Hot spare: stands by to replace a failed data drive automatically.')
-                        : t('za.opt_spare_disabled', 'Hot spare (requires a mirror or RAIDZ pool).')
-                    }
-                  </span>
-                </label>
-              </fieldset>
-              <fieldset class="dr-set">
-                <legend>${t('za.drives_legend', 'Empty drives')}</legend>
-                ${
-                  driveRows.length
-                    ? driveRows
-                    : html`<p class="dr-none">${t('za.no_free', 'No empty unused drives are connected right now.')}</p>`
-                }
-              </fieldset>`
-          : ''
-      }
-      <p class="fw-error" id="za-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-      <div class="drive-guide-actions">
+        <p class="fw-error" id="za-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
+      </div>
+      <footer class="kb-dialog-foot drive-guide-actions">
+        <button type="button" class="btn-pill-toggle is-small" data-za-close>${t('dg.close', 'Close')}</button>
         ${
           hasDrives
-            ? html`<button type="button" class="btn-pill-toggle is-primary" id="za-add-btn" disabled>
+            ? html`<button type="button" class="btn-pill-toggle is-primary is-small" id="za-add-btn" disabled>
                 ${t('za.add_btn', 'Add drive')}
               </button>`
             : ''
         }
-        <button type="button" class="btn-pill-toggle" data-za-close>${t('dg.close', 'Close')}</button>
-      </div>`;
+      </footer>`;
 
-    dlg.querySelector('[data-za-close]')?.addEventListener('click', close);
+    dlg.querySelectorAll('[data-za-close]').forEach((b) => b.addEventListener('click', close));
     dlg
       .querySelectorAll('input[name="za-role"], input[name="za-drive"]')
       .forEach((el) => el.addEventListener('change', syncSelection));

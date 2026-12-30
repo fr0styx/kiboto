@@ -5,6 +5,7 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { openCanvasDialog, closeCanvasDialog } from '../kb-dialog.js';
 
 /** Filters NIC ethtool entries by interface name, driver, firmware, or PCI bus info. */
 export function filterEthtoolInterfaces(rows, query) {
@@ -31,12 +32,11 @@ export function filterEthtoolInterfaces(rows, query) {
 
 function showDialog(dlg) {
   document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
+  openCanvasDialog(dlg, { onClose: () => dlg.remove() });
 }
 
 function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  closeCanvasDialog(dlg);
   dlg.remove();
 }
 
@@ -89,7 +89,8 @@ export async function openNetEthtoolDialog() {
   document.getElementById('net-ethtool-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'net-ethtool-dialog';
-  dlg.className = 'drive-guide';
+  dlg.className = 'kb-sheet kb-sheet--side';
+  dlg.dataset.sheet = 'side';
   dlg.setAttribute('closedby', 'any');
   dlg.setAttribute('aria-labelledby', 'neth-title');
 
@@ -151,13 +152,15 @@ export async function openNetEthtoolDialog() {
             <button type="button" class="btn-pill-toggle is-primary" data-neth-close>${t('dg.close', 'Close')}</button>
           </div>`;
 
-    dlg.innerHTML = html`<h2 id="neth-title" class="drive-guide-title">
-        ${t('neth.title', 'NIC offloads, rings & firmware')}
-      </h2>
-      <p class="dr-intro">
-        ${t('neth.intro', 'Inspect NIC driver firmware, RX/TX ring buffer sizes, and hardware offloads (TSO, GSO, GRO, checksum) for multi-gigabit NAS tuning.')}
-      </p>
-      ${bodyHtml}`;
+    dlg.innerHTML = html`<header class="kb-dialog-head kb-sheet-head">
+        <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg></span>
+        <div class="kb-dialog-titles">
+          <h2 id="neth-title" class="kb-dialog-title">${t('neth.title', 'NIC offloads, rings & firmware')}</h2>
+          <p class="kb-dialog-sub">${t('neth.intro', 'Inspect NIC driver firmware, RX/TX ring buffer sizes, and hardware offloads (TSO, GSO, GRO, checksum) for multi-gigabit NAS tuning.')}</p>
+        </div>
+        <button type="button" class="kb-dialog-close" data-dialog-close aria-label="${t('common.close', 'Close')}">×</button>
+      </header>
+      <div class="kb-dialog-body kb-sheet-body">${bodyHtml}</div>`;
 
     dlg.querySelector('[data-neth-close]')?.addEventListener('click', close);
     dlg.querySelector('#neth-refresh')?.addEventListener('click', () => load());
@@ -171,13 +174,7 @@ export async function openNetEthtoolDialog() {
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
+  // Backdrop click, [data-dialog-close], and Escape cancel are handled by openCanvasDialog().
 
   showDialog(dlg);
   await load();

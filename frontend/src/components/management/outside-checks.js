@@ -37,7 +37,12 @@ export function outsideChecksNodes(checks) {
   for (const c of checks || []) {
     if (!WORDS[c.name]) continue;
     const [title, desc] = WORDS[c.name]();
-    const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !!c.enabled });
+    const box = Object.assign(document.createElement('input'), {
+      type: 'checkbox',
+      className: 'sth-switch',
+      checked: !!c.enabled,
+    });
+    box.setAttribute('role', 'switch');
     box.dataset.outsideCheck = c.name;
     const strong = Object.assign(document.createElement('strong'), { textContent: title });
     const note = Object.assign(document.createElement('span'), { className: 'immich-note', textContent: desc });

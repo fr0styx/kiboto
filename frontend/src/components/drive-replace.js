@@ -77,12 +77,12 @@ export function bodyHtml(plan) {
         "The pool rebuilds onto the new drive while it stays in use. Keep the server on until it has finished; don't take out the old drive before."
       )}
     </p>
-    <fieldset class="dr-set">
-      <legend>${t('dr.old', 'Drive to replace')}</legend>
+    <section class="dr-set">
+      <h3 class="dr-set-title">${t('dr.old', 'Drive to replace')}</h3>
       ${oldRows}
-    </fieldset>
-    <fieldset class="dr-set">
-      <legend>${t('dr.new', 'New drive (empty, at least as large)')}</legend>
+    </section>
+    <section class="dr-set">
+      <h3 class="dr-set-title">${t('dr.new', 'New drive (empty, at least as large)')}</h3>
       ${
         newRows.length
           ? newRows
@@ -90,7 +90,7 @@ export function bodyHtml(plan) {
             ${t('dr.none', 'No empty drive large enough is connected. Put the new drive in, then open this again.')}
           </p>`
       }
-    </fieldset>
+    </section>
     ${keyHtml(plan)}
     ${usedHtml(plan.used || [])}`;
 }
@@ -140,10 +140,10 @@ export function usedHtml(used) {
         </div>
       </div>`
   );
-  return html`<fieldset class="dr-set">
-    <legend>${t('dr.used', 'Drives that hold something (nothing uses them)')}</legend>
+  return html`<section class="dr-set">
+    <h3 class="dr-set-title">${t('dr.used', 'Drives that hold something (nothing uses them)')}</h3>
     ${rows}
-  </fieldset>`;
+  </section>`;
 }
 
 /** The erase step: its box opens, its button waits for the exact serial, then erases and reads again. */
@@ -196,7 +196,7 @@ export async function openDriveReplace(poolId, poolName = '', done = () => {}) {
   document.getElementById('drive-replace-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'drive-replace-dialog';
-  dlg.className = 'drive-guide';
+  dlg.className = 'drive-guide kb-dialog';
   dlg.setAttribute('aria-labelledby', 'dr-title');
   const url = `/api/storage/pools/${encodeURIComponent(poolId)}/replace`;
   let timer = null;
@@ -207,21 +207,28 @@ export async function openDriveReplace(poolId, poolName = '', done = () => {}) {
   };
   const draw = (plan, error = '') => {
     const canStart = plan && plan.can && !progressText(plan.progress) && (plan.drives || []).length > 0;
-    dlg.innerHTML = html`<h2 id="dr-title" class="drive-guide-title">
-        ${t('dr.title', 'Replace a drive of {pool}', { pool: poolName || poolId })}
-      </h2>
-      ${plan && editionLine(plan.edition) ? html`<p class="dr-edition">${editionLine(plan.edition)}</p>` : ''}
-      ${plan ? bodyHtml(plan) : ''}
-      <p class="fw-error" id="dr-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-      <div class="drive-guide-actions">
+    dlg.innerHTML = html`<header class="kb-dialog-head">
+        <div class="kb-dialog-titles">
+          <h2 id="dr-title" class="drive-guide-title kb-dialog-title">
+            ${t('dr.title', 'Replace a drive of {pool}', { pool: poolName || poolId })}
+          </h2>
+        </div>
+        <button type="button" class="kb-dialog-close" data-dr-close aria-label="${t('common.close', 'Close')}">×</button>
+      </header>
+      <div class="kb-dialog-body">
+        ${plan && editionLine(plan.edition) ? html`<p class="dr-edition">${editionLine(plan.edition)}</p>` : ''}
+        ${plan ? bodyHtml(plan) : ''}
+        <p class="fw-error" id="dr-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
+      </div>
+      <footer class="kb-dialog-foot drive-guide-actions">
+        <button type="button" class="btn-pill-toggle is-small" data-dr-close>${t('dg.close', 'Close')}</button>
         ${
           canStart
-            ? html`<button type="button" class="btn-pill-toggle is-danger" id="dr-start">${t('dr.start', 'Replace')}</button>`
+            ? html`<button type="button" class="btn-pill-toggle is-danger is-small" id="dr-start">${t('dr.start', 'Replace')}</button>`
             : ''
         }
-        <button type="button" class="btn-pill-toggle is-primary" data-dr-close>${t('dg.close', 'Close')}</button>
-      </div>`;
-    dlg.querySelector('[data-dr-close]')?.addEventListener('click', close);
+      </footer>`;
+    dlg.querySelectorAll('[data-dr-close]').forEach((b) => b.addEventListener('click', close));
     dlg.querySelector('#dr-start')?.addEventListener('click', start);
     wireErase(dlg, refresh);
     if (plan && progressText(plan.progress)) timer = setTimeout(refresh, POLL_MS);

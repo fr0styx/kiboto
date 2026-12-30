@@ -195,7 +195,6 @@
 #notif-center-panel .ncp-xs-muted-center { padding: 20px; text-align: center; color: var(--muted); font-size: var(--kb-fs-xs); }
 
 /* New cloud remote: classes instead of inline styles (NUX-15), same look */
-#modal-new-cloud-remote .ncr-x { cursor: move; }
 #modal-new-cloud-remote .ncr-x-2 { align-items: center; gap: 8px; }
 #modal-new-cloud-remote .ncr-row { display: flex; gap: 6px; align-items: center; }
 #modal-new-cloud-remote .os-window-controls.ncr-row { gap: 18px; } /* as every window: 24px clear around each dot */
@@ -204,7 +203,6 @@
 #modal-new-cloud-remote .ncr-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); margin-top: 4px; }
 #modal-new-cloud-remote .ncr-semi-accent { color: var(--kb-text-accent); font-weight: 600; }
 #modal-new-cloud-remote .ncr-x-3 { flex-direction: column; gap: 12px; }
-#modal-new-cloud-remote .ncr-row-xs { display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); color: var(--kb-text); cursor: pointer; }
 #modal-new-cloud-remote .ncr-accent { color: var(--kb-text-accent); }
 #modal-new-cloud-remote .ncr-xs-box { padding: 10px 14px; border-radius: 6px; font-size: var(--kb-fs-xs); line-height: 1.45; }
 

@@ -103,7 +103,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-081012a6: rgba(var(--role-n0-rgb), 0.92);
   --lt-b-091112ff: var(--role-n0);
   --lt-b-091214ff: var(--role-n0);
-  --lt-b-0a0a0aff: var(--role-n0);
   --lt-b-0a1113d9: rgba(var(--role-n0-rgb), 0.92);
   --lt-b-0a1113f5: var(--role-n0);
   --lt-b-0a1113ff: var(--role-n0);
@@ -116,9 +115,7 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-0b1719d9: rgba(var(--role-n0-rgb), 0.92);
   --lt-b-0b1719f0: var(--role-n0);
   --lt-b-0c1517ff: var(--role-n0);
-  --lt-b-0c1618ff: var(--role-n0);
   --lt-b-0c1a1dff: var(--role-n0);
-  --lt-b-0d0d0dff: var(--role-n0);
   --lt-b-0d141eff: var(--role-n0);
   --lt-b-0d1617d9: rgba(var(--role-n0-rgb), 0.92);
   --lt-b-0e1516f2: var(--role-n0);
@@ -151,7 +148,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-0f1c1ef0: var(--role-n0);
   --lt-b-101d1fff: var(--role-n0);
   --lt-b-101e21fa: var(--role-n0);
-  --lt-b-101e21ff: var(--role-n0);
   --lt-b-111822ff: var(--role-n0);
   --lt-b-11232773: rgba(var(--role-n0-rgb), 0.92);
   --lt-b-122023ff: var(--role-n0);
@@ -169,7 +165,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-152123d9: rgba(var(--role-n0-rgb), 0.92);
   --lt-b-152427ff: var(--role-n0);
   --lt-b-152629bf: rgba(var(--role-n0-rgb), 0.92);
-  --lt-b-15272bff: var(--role-n0);
   --lt-b-15282cff: var(--role-n0);
   --lt-b-162325ff: var(--role-n0);
   --lt-b-16272aff: var(--role-n0);

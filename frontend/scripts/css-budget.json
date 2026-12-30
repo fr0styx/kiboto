@@ -1,9 +1,9 @@
 {
-  "important": 3053,
-  "buttonClasses": 58,
-  "inlineStyles": 557,
+  "important": 2966,
+  "buttonClasses": 56,
+  "inlineStyles": 500,
   "emojiIcons": 1,
-  "colours": 1813,
+  "colours": 1771,
   "primitiveUses": 78,
   "importantPerFile": {
     "frontend/index.html": 29,
@@ -16,8 +16,8 @@
     "frontend/src/styles/07-toolkit-drawer.css": 2,
     "frontend/src/styles/09-drawer-cards.css": 4,
     "frontend/src/styles/10-lcd-preview.css": 1,
-    "frontend/src/styles/11-fans-smart.css": 46,
-    "frontend/src/styles/12-cloud-remote.css": 117,
+    "frontend/src/styles/11-fans-smart.css": 50,
+    "frontend/src/styles/12-cloud-remote.css": 26,
     "frontend/src/styles/14-tablet-overlay.css": 1,
     "frontend/src/styles/15-studio-mobile.css": 13,
     "frontend/src/styles/16-dock.css": 4,
@@ -74,8 +74,7 @@
     "frontend/src/components/management/ai.js": 25,
     "frontend/src/components/management/docker.js": 3,
     "frontend/src/components/management/network.js": 12,
-    "frontend/src/components/management/security.js": 6,
-    "frontend/src/components/management/system.js": 18,
+    "frontend/src/components/management/system.js": 9,
     "frontend/src/components/management/ups.js": 11,
     "frontend/src/components/metrics-chart.js": 23,
     "frontend/src/components/metrics-view.js": 4,
@@ -98,7 +97,7 @@
     "frontend/src/styles/08-theme-picker.css": 7,
     "frontend/src/styles/09-drawer-cards.css": 37,
     "frontend/src/styles/11-fans-smart.css": 13,
-    "frontend/src/styles/12-cloud-remote.css": 68,
+    "frontend/src/styles/12-cloud-remote.css": 42,
     "frontend/src/styles/16-dock.css": 18,
     "frontend/src/styles/17-dock-preview.css": 27,
     "frontend/src/styles/18-toasts-dialogs.css": 17,
@@ -146,6 +145,6 @@
     "frontend/src/toast.js": 27,
     "frontend/src/utils.js": 1,
     "frontend/src/windows/drawer.html": 103,
-    "frontend/src/windows/management-window.html": 10
+    "frontend/src/windows/management-window.html": 9
   }
 }

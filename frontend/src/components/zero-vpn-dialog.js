@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
+import { openCanvasDialog, closeCanvasDialog } from './kb-dialog.js';
 import '../styles/bundles-lazy.css';
 
 const DLG_ID = 'zero-vpn-wizard-dialog';
@@ -98,35 +99,31 @@ export async function openZeroVpnDialog() {
   document.getElementById(DLG_ID)?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = DLG_ID;
-  dlg.className = 'drive-guide drive-guide--wide';
+  dlg.className = 'kb-dialog kb-dialog--lg';
   dlg.setAttribute('closedby', 'any');
   dlg.setAttribute('aria-labelledby', 'zvpn-dlg-title');
 
   const close = () => {
-    try {
-      dlg.close();
-    } catch {
-      /* already closed */
-    }
+    closeCanvasDialog(dlg);
     dlg.remove();
   };
 
-  dlg.innerHTML = html`<h2 id="zvpn-dlg-title" class="drive-guide-title">
-      ${t('zvpn.title', 'Family access without a VPN')}
-    </h2>
-    <div id="zvpn-body">
+  dlg.innerHTML = html`<header class="kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 id="zvpn-dlg-title" class="kb-dialog-title">${t('zvpn.title', 'Family access without a VPN')}</h2>
+      </div>
+      <button type="button" class="kb-dialog-close" data-dialog-close aria-label="${t('common.close', 'Close')}">×</button>
+    </header>
+    <div class="kb-dialog-body" id="zvpn-body">
       <p class="dr-intro">${t('zvpn.loading', 'Checking remote access options…')}</p>
     </div>
-    <div class="drive-guide-actions">
+    <footer class="kb-dialog-foot">
       <button type="button" class="btn-pill-toggle" id="zvpn-refresh">${t('zvpn.refresh', 'Refresh')}</button>
-      <button type="button" class="btn-pill-toggle is-primary" id="zvpn-close">${t('dg.close', 'Close')}</button>
-    </div>`;
+      <button type="button" class="btn-pill-toggle is-primary" id="zvpn-close" data-dialog-close>${t('dg.close', 'Close')}</button>
+    </footer>`;
 
   document.body.append(dlg);
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.querySelector('#zvpn-close')?.addEventListener('click', close);
 
   const hydrateQrCodes = async (root) => {
     const boxes = [...root.querySelectorAll('[data-zvpn-qr]')];
@@ -202,7 +199,7 @@ export async function openZeroVpnDialog() {
     load();
   });
 
-  if (typeof dlg.showModal === 'function') dlg.showModal();
+  openCanvasDialog(dlg, { onClose: () => dlg.remove() });
   await load();
   return dlg;
 }

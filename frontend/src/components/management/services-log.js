@@ -8,7 +8,8 @@ import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { showConfirmToast, showToast } from '../../toast.js';
+import { showToast } from '../../toast.js';
+import { createCanvasDialog } from '../kb-dialog.js';
 import { copyText } from '../../utils.js';
 import { stateBlock } from '../state-block.js';
 import { backTo, placeIn, redraw } from './services-place.js';
@@ -785,6 +786,7 @@ export function fileUrl(everything) {
 }
 
 function askSave() {
+  document.getElementById('svl-save-dialog')?.remove();
   const time = view.only ? spanWords(...view.only) : TIMES[view.time].name();
   const shown = [
     time,
@@ -794,45 +796,50 @@ function askSave() {
   ]
     .filter(Boolean)
     .join(' · ');
-  showConfirmToast(
-    t('svl.save_title', 'Save the log as a file'),
-    '',
-    async () => {
-      try {
-        await api.downloadBlob(fileUrl(everything), 'kiboto-log.txt', { timeout: 0 });
-      } catch (err) {
-        const why = whyOf(err);
-        showToast(t('svl.not_saved', 'The file was not saved: {why}', { why }), 'error');
-      }
-    },
-    undefined,
-    { destructive: false, okText: t('svl.save_ok', 'Save the file') }
-  );
   let everything = false;
-  const box = document.createElement('div');
-  box.className = 'svl-save';
   const choice = (value, title, note) => html`<label class="svl-choice">
     <input type="radio" name="svl-save" value="${value}" ${value === 'shown' ? 'checked' : ''} />
     <span><strong>${title}</strong><span class="svl-note">${note}</span></span>
   </label>`;
-  box.innerHTML = String(html`<p>${t('svl.save_intro', 'A text file, to this device.')}</p>
-    <fieldset class="svl-choices">
-      <legend class="sr-only">${t('svl.save_what', 'What to save')}</legend>
+  const bodyHtml = html`<div class="svl-save">
+    <p class="svl-save-intro">${t('svl.save_intro', 'A text file, to this device.')}</p>
+    <div class="svl-choices" role="radiogroup" aria-label="${t('svl.save_what', 'What to save')}">
       ${choice('shown', t('svl.save_shown', 'What is shown now'), shown)}
       ${choice(
         'all',
         t('svl.save_all', 'Everything of this time'),
         t('svl.save_all_note', '{time}: all parts, with all notes, up to the newest 50,000 lines', { time })
       )}
-    </fieldset>
+    </div>
     <p class="svl-careful">${t(
       'svl.save_careful',
       'Read the file before you give it to someone. Passwords and keys that Kiboto recognizes are hidden. Names of people, addresses and file names are in it.'
-    )}</p>`);
-  box.addEventListener('change', (e) => {
-    everything = /** @type {HTMLInputElement} */ (e.target).value === 'all';
+    )}</p>
+  </div>`;
+  const footerHtml = html`<button type="button" class="btn-pill-toggle" data-dialog-close>${t('common.cancel', 'Cancel')}</button>
+    <button type="button" class="btn-pill-toggle is-primary" id="svl-save-confirm">${t('svl.save_ok', 'Save the file')}</button>`;
+
+  const { dialog, close } = createCanvasDialog({
+    id: 'svl-save-dialog',
+    title: t('svl.save_title', 'Save the log as a file'),
+    icon: '#i-save',
+    size: 'sm',
+    bodyHtml,
+    footerHtml,
   });
-  document.getElementById('confirm-toast-msg')?.replaceChildren(box);
+  dialog.addEventListener('change', (e) => {
+    const input = /** @type {HTMLInputElement} */ (e.target);
+    if (input.name === 'svl-save') everything = input.value === 'all';
+  });
+  dialog.querySelector('#svl-save-confirm')?.addEventListener('click', async () => {
+    close('save');
+    try {
+      await api.downloadBlob(fileUrl(everything), 'kiboto-log.txt', { timeout: 0 });
+    } catch (err) {
+      const why = whyOf(err);
+      showToast(t('svl.not_saved', 'The file was not saved: {why}', { why }), 'error');
+    }
+  });
 }
 
 /* ---- the view ---- */

@@ -11,6 +11,7 @@ import { showToast } from '../../toast.js';
 import { cardTrouble } from './card-state.js';
 import { html, raw } from '../../html.js';
 import { iconHtml } from '../../icons.js';
+import { openCanvasDialog, closeCanvasDialog } from '../kb-dialog.js';
 
 export function haStatus(cfg) {
   const st = cfg?.status || {};
@@ -157,32 +158,42 @@ export function openHaDialog(after = () => {}) {
   document.getElementById('ha-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'ha-dialog';
-  dlg.className = 'drive-guide ha-dialog';
+  dlg.className = 'kb-dialog ha-dialog';
   dlg.setAttribute('closedby', 'any');
   dlg.setAttribute('aria-labelledby', 'ha-dialog-title');
-  dlg.innerHTML = String(html`<h2 id="ha-dialog-title" class="drive-guide-title">${t('ha.title', 'Home Assistant')}</h2>
-    <div class="nsv-grid" id="ha-dialog-grid"></div>
-    <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle" data-ha-close>${t('dg.close', 'Close')}</button></div>`);
+  dlg.innerHTML = String(html`<header class="kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true">${raw(iconHtml('house', 'ic'))}</span>
+      <div class="kb-dialog-titles">
+        <h2 id="ha-dialog-title" class="kb-dialog-title">${t('ha.title', 'Home Assistant')}</h2>
+      </div>
+      <button type="button" class="kb-dialog-close" data-dialog-close aria-label="${t('common.close', 'Close')}">×</button>
+    </header>
+    <div class="kb-dialog-body">
+      <div class="nsv-grid" id="ha-dialog-grid"></div>
+    </div>
+    <footer class="kb-dialog-foot">
+      <button type="button" class="btn-pill-toggle" data-ha-close data-dialog-close>${t('dg.close', 'Close')}</button>
+    </footer>`);
   document.body.appendChild(dlg);
-  dlg.addEventListener('close', () => {
+  let closed = false;
+  const finish = () => {
+    if (closed) return;
+    closed = true;
     dlg.remove();
     after();
-  });
+  };
+  openCanvasDialog(dlg, { onClose: finish });
   dlg.querySelector('[data-ha-close]')?.addEventListener('click', () => {
-    if (dlg.open && typeof dlg.close === 'function') dlg.close(); // its close event tidies up
-    else {
-      dlg.remove();
-      after();
-    }
+    closeCanvasDialog(dlg);
+    finish();
   });
   // Escape closes the dialog only, not the Settings window behind it (whose own keys may take it first)
   dlg.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
-    /** @type {HTMLElement} */ (dlg.querySelector('[data-ha-close]')).click();
+    closeCanvasDialog(dlg);
+    finish();
   });
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
   return loadHomeAssistantCard(/** @type {HTMLElement} */ (dlg.querySelector('#ha-dialog-grid'))).then(() => dlg);
 }

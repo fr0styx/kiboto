@@ -117,26 +117,39 @@ function connectForm() {
       ),
     }),
     el(
-      'fieldset',
-      {},
-      el('legend', { text: t('remote.how', 'How to connect') }),
+      'div',
+      { class: 'remote-how-group', role: 'radiogroup', 'aria-labelledby': 'remote-how-label' },
+      el('div', { class: 'remote-how-label', id: 'remote-how-label', text: t('remote.how', 'How to connect') }),
       el(
-        'label',
-        { class: 'remote-choice' },
-        el('input', { type: 'radio', name: 'remote-kind', value: 'tailscale', checked: true }),
-        t('remote.tailscale', 'Tailscale (free account with Google, Apple, Microsoft or GitHub)')
-      ),
-      el(
-        'label',
-        { class: 'remote-choice' },
-        own,
-        t('remote.headscale', 'My own Headscale server (no account anywhere)')
-      ),
-      el(
-        'label',
-        { class: 'remote-choice' },
-        nb,
-        t('remote.netbird', 'NetBird (free account, or your own NetBird server)')
+        'div',
+        { class: 'remote-choices' },
+        el(
+          'label',
+          { class: 'remote-choice' },
+          el('input', { type: 'radio', name: 'remote-kind', value: 'tailscale', checked: true }),
+          el('span', {
+            class: 'remote-choice-text',
+            text: t('remote.tailscale', 'Tailscale (free account with Google, Apple, Microsoft or GitHub)'),
+          })
+        ),
+        el(
+          'label',
+          { class: 'remote-choice' },
+          own,
+          el('span', {
+            class: 'remote-choice-text',
+            text: t('remote.headscale', 'My own Headscale server (no account anywhere)'),
+          })
+        ),
+        el(
+          'label',
+          { class: 'remote-choice' },
+          nb,
+          el('span', {
+            class: 'remote-choice-text',
+            text: t('remote.netbird', 'NetBird (free account, or your own NetBird server)'),
+          })
+        )
       )
     ),
     ownFields,

@@ -156,8 +156,8 @@ export function addParts(modal) {
   if (!form.querySelector('#create-pool-path'))
     (form.querySelector('.cpool-col') || form).insertAdjacentHTML(
       'afterbegin',
-      html`<fieldset class="pmx-path" id="create-pool-path">
-        <legend class="cpool-xs-bold-muted" data-i18n="pmx.path_legend">${t('pmx.path_legend', 'Your drives')}</legend>
+      html`<div class="pmx-path" id="create-pool-path" role="radiogroup" aria-labelledby="pmx-path-legend">
+        <div class="cpool-xs-bold-muted" id="pmx-path-legend" data-i18n="pmx.path_legend">${t('pmx.path_legend', 'Your drives')}</div>
         <label class="pmx-choice"
           ><input type="radio" name="create-pool-path" value="same" checked />
           <span data-i18n="pmx.path_same">${t('pmx.path_same', 'All the same size: choose the file system and layout')}</span></label
