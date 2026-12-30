@@ -331,16 +331,17 @@ def open_clip(
         req_headers["Range"] = raw_range
 
     client = httpx.Client(timeout=CLIP_TIMEOUT_S, transport=TRANSPORT, follow_redirects=False)
+    entered = False
     try:
         cm = client.stream("GET", base + f"/api/events/{event_id}/clip.mp4", headers=req_headers)
         r = cm.__enter__()
+        entered = True
     except httpx.HTTPError as e:
-        client.close()
         clear_base_cache()
         raise CamerasError("Frigate does not answer. Is it running?") from e
-    except Exception:
-        client.close()
-        raise
+    finally:
+        if not entered:
+            client.close()
 
     if r.status_code == 404:
         cm.__exit__(None, None, None)
