@@ -59,7 +59,7 @@ describe('the first page carries less (budgetmv)', () => {
       const text = readFileSync(file, 'utf8');
       const rel = relative(SRC, file);
       if (rel === join('icons', 'late-icons.js')) continue;
-      if (!LATE_ICON_IDS.some((id) => text.includes(`#${id}`))) continue;
+      if (!LATE_ICON_IDS.some((id) => new RegExp(`#${id}(?![\\w-])`).test(text))) continue;
       users.push(rel);
       const loader = join(SRC, LOADED_BY[rel] || rel);
       expect(readFileSync(loader, 'utf8'), rel).toMatch(/^addLateIcons\(\);/m);

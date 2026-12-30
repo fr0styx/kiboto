@@ -10,6 +10,7 @@
 @import './38-ups.css';
 @import './55-snapshots.css';
 @import './60-mgmt-window.css';
+@import './sheet-lazy.css';
 @import './64-mgmt-panes.css';
 @import './77-mc-lists.css';
 @import './34-desktop-twin-preview.css'; /* the desktop preview, shown only in Appearance (first-load budget) */
@@ -1827,6 +1828,8 @@ body.phone-shell .sdk-foot > input.sth-switch:checked::after { transform: transl
 #management-window:not([data-settings-at="you/look"]) .look-head,
 #management-window:not([data-settings-at="system/about"]) .about-head,
 #management-window[data-settings-at^="you/"] #mgmt-sec-wallpaper .mgmt-sticky-subnav,
+#management-window[data-settings-at="hardware/hardware"] #mgmt-sec-hardware .mgmt-sticky-subnav,
+#management-window[data-settings-at="hardware/cooling"] #mgmt-sec-hardware .mgmt-sticky-subnav,
 #management-window:not([data-settings-at="you/look"]) .look-sum,
 #management-window:not([data-settings-at="you/look"]) .look-next,
 #management-window:not([data-settings-at="you/look"]) #mgmt-pane-kib-look,
@@ -2498,3 +2501,11 @@ body.theme-oled:not(.theme-light) .mgmt-phone-subpill.active {
   gap: 8px;
   flex-shrink: 0;
 }
+
+/* Readable 840px measure rail on single-column Settings panes only (never constrains 2/3-col Canvas boards) */
+.mgmt-rail,
+#management-window[data-settings-layout="rail"] #mgmt-page-head,
+#management-window[data-settings-layout="rail"] #management-detail-container > .mgmt-detail-card {
+  max-width: 840px;
+}
+.bk-devices-sub { margin-top: 16px; }

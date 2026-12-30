@@ -37,7 +37,6 @@ body.theme-light .mgmt-sidebar-item.active {
   color: var(--role-primary-strong);
 }
 body.theme-light .mgmt-sidebar-item.active .mgmt-sidebar-svg { color: var(--role-primary-text); }
-body.theme-light .mgmt-sidebar-item.active::before { background: var(--role-primary); box-shadow: none; }
 /* Files sidebar: rounded macOS Finder-style pill selection */
 body.theme-light .fm-tree-item { border-radius: 8px; margin-inline: 8px; }
 body.theme-light .fm-tree-item.active { background: var(--role-primary-selected); color: var(--role-primary-strong); }
@@ -243,3 +242,29 @@ body.theme-light .nm-dot.on { fill: var(--role-success); }
 body.theme-light .nm-edge-shares { stroke: var(--role-n9); }
 body.theme-light .fan-pt { stroke: var(--role-n0); }
 body.theme-light #desktop-context-menu .dcm-xs-box { opacity: 1; color: var(--role-n10); background: var(--kb-pressed); }
+
+/* Canvas overlay primitives: crisp elevated white surfaces in Light Mode 2.0 */
+body.theme-light :is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet.kb-sheet--side, dialog.kb-sheet[data-sheet="side"]) {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+  color: var(--role-n11);
+  box-shadow: var(--kb-elev-3);
+}
+body.theme-light :is(.kb-dialog-foot, .kb-sheet-foot) {
+  background: var(--role-n0);
+  border-top-color: var(--kb-stroke-1);
+}
+body.theme-light :is(.kb-dialog-head, .kb-sheet--side .kb-sheet-head) {
+  border-bottom-color: var(--kb-stroke-1);
+}
+body.theme-light .kb-dialog-icon {
+  background: var(--role-primary-soft);
+  color: var(--role-primary-text);
+}
+body.theme-light .kb-dialog-close {
+  color: var(--role-n9);
+}
+body.theme-light .kb-dialog-close:hover {
+  background: var(--kb-hover);
+  color: var(--role-n11);
+}

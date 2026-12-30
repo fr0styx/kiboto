@@ -82,7 +82,7 @@ export function issueText(i) {
     case 'apps_out':
       return t(
         'bk.i_apps_out',
-        'Your {n, plural, one {app and its data are} other {# apps and their data are}} in no backup. Add them to a backup under Offsite backup.',
+        'Your {n, plural, one {app and its data are} other {# apps and their data are}} in no backup. Add them to a backup under Backup › Copies elsewhere.',
         { n: i.count || 0 }
       );
     case 'drill':

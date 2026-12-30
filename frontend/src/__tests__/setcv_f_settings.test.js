@@ -76,7 +76,6 @@ describe('People, Shared folders and Network as pages (SettingsMap)', () => {
     expect(words('folders')).toEqual([
       ['folders/folders', 'Folders and access'],
       ['folders/connect', 'Ways to connect'],
-      ['folders/mac', 'Backups from a Mac'],
       ['folders/encrypted', 'Encrypted folders'],
       ['folders/links', 'Links from this Kiboto'],
     ]);
@@ -89,7 +88,7 @@ describe('People, Shared folders and Network as pages (SettingsMap)', () => {
     ]);
     const parts = (g) => pagesOf(g).map((p) => nav.showPart(p)?.id);
     expect(parts('people')).toEqual(['ppl-people', 'ppl-invites', 'ppl-groups', 'ppl-kids', 'ppl-rules']);
-    expect(parts('folders')).toEqual(['shr-folders', 'shr-connect', 'shr-mac', 'shr-enc', 'shr-links']);
+    expect(parts('folders')).toEqual(['shr-folders', 'shr-connect', 'shr-enc', 'shr-links']);
     expect(parts('network')).toEqual(['net-p-home', 'net-p-wiring', 'net-p-speed', 'net-p-services', 'net-p-watch']);
     // the same rights as before: each page keeps its group's place
     for (const [g, route] of [
