@@ -266,9 +266,9 @@ function folderRow(f, canManage) {
 
 function createForm(shares) {
   const form = el(
-    'fieldset',
+    'section',
     { className: 'ef-create' },
-    el('legend', { textContent: t('ef.new', 'New encrypted folder') })
+    el('h4', { className: 'ef-create-title', textContent: t('ef.new', 'New encrypted folder') })
   );
   const share = el('select', { name: 'share' });
   for (const s of shares) share.append(el('option', { value: s, textContent: s }));

@@ -45,7 +45,7 @@ export async function openBtrfsMaintenanceDialog(poolId, poolName = '', done = (
   document.getElementById('pool-btrfs-maint-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'pool-btrfs-maint-dialog';
-  dlg.className = 'drive-guide';
+  dlg.className = 'drive-guide kb-dialog';
   dlg.setAttribute('aria-labelledby', 'bm-title');
   const label = poolName || poolId;
   const statusUrl = `/api/storage/pools/${encodeURIComponent(poolId)}/btrfs-maintenance`;
@@ -105,20 +105,20 @@ export async function openBtrfsMaintenanceDialog(poolId, poolName = '', done = (
             }
             ${chunkRows}
           </div>
-          <fieldset class="dr-set">
-            <legend>${t('bm.device_errors', 'Device I/O & corruption counters')}</legend>
+          <section class="dr-set">
+            <h3 class="dr-set-title">${t('bm.device_errors', 'Device I/O & corruption counters')}</h3>
             ${
               devRows.length
                 ? devRows
                 : html`<p class="dr-none">${t('bm.no_devices', 'No Btrfs device counters reported.')}</p>`
             }
-          </fieldset>
+          </section>
           ${
             runningText
               ? html`<p class="dr-progress" id="bm-progress" aria-live="polite">${runningText}</p>`
               : editable
-                ? html`<fieldset class="dr-set">
-                    <legend>${t('bm.balance_legend', 'Background balance')}</legend>
+                ? html`<section class="dr-set">
+                    <h3 class="dr-set-title">${t('bm.balance_legend', 'Background balance')}</h3>
                     <label class="pg-choice">
                       <input type="radio" name="bm-mode" value="50" checked />
                       <span>${t('bm.mode_50', 'Quick filtered balance (chunks under 50% full, recommended)')}</span>
@@ -131,38 +131,45 @@ export async function openBtrfsMaintenanceDialog(poolId, poolName = '', done = (
                       <input type="radio" name="bm-mode" value="full" />
                       <span>${t('bm.mode_full', 'Full balance (rewrites every chunk, slowest)')}</span>
                     </label>
-                  </fieldset>`
+                  </section>`
                 : html`<p class="dr-intro">${t('bm.readonly_note', 'Btrfs balance controls are available on Kiboto OS and managed Linux hosts.')}</p>`
           }`
       : '';
 
-    dlg.innerHTML = html`<h2 id="bm-title" class="drive-guide-title">
-        ${t('bm.title', 'Btrfs maintenance for {pool}', { pool: label })}
-      </h2>
-      <p class="dr-intro">
-        ${t(
-          'bm.intro',
-          'Inspect Btrfs chunk allocation and per-drive I/O error counters, or run a filtered balance to reclaim unallocated space.'
-        )}
-      </p>
-      ${bodyHtml}
-      <p class="fw-error" id="bm-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-      <div class="drive-guide-actions">
+    dlg.innerHTML = html`<header class="kb-dialog-head">
+        <div class="kb-dialog-titles">
+          <h2 id="bm-title" class="drive-guide-title kb-dialog-title">
+            ${t('bm.title', 'Btrfs maintenance for {pool}', { pool: label })}
+          </h2>
+        </div>
+        <button type="button" class="kb-dialog-close" data-bm-close aria-label="${t('common.close', 'Close')}">×</button>
+      </header>
+      <div class="kb-dialog-body">
+        <p class="dr-intro">
+          ${t(
+            'bm.intro',
+            'Inspect Btrfs chunk allocation and per-drive I/O error counters, or run a filtered balance to reclaim unallocated space.'
+          )}
+        </p>
+        ${bodyHtml}
+        <p class="fw-error" id="bm-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
+      </div>
+      <footer class="kb-dialog-foot drive-guide-actions">
+        <button type="button" class="btn-pill-toggle is-small" data-bm-close>${t('dg.close', 'Close')}</button>
         ${
           editable && runningText
-            ? html`<button type="button" class="btn-pill-toggle is-danger" id="bm-cancel-btn">
+            ? html`<button type="button" class="btn-pill-toggle is-danger is-small" id="bm-cancel-btn">
                 ${t('bm.cancel_btn', 'Cancel balance')}
               </button>`
             : editable && data
-              ? html`<button type="button" class="btn-pill-toggle is-primary" id="bm-start-btn">
+              ? html`<button type="button" class="btn-pill-toggle is-primary is-small" id="bm-start-btn">
                   ${t('bm.start_btn', 'Start balance')}
                 </button>`
               : ''
         }
-        <button type="button" class="btn-pill-toggle" data-bm-close>${t('dg.close', 'Close')}</button>
-      </div>`;
+      </footer>`;
 
-    dlg.querySelector('[data-bm-close]')?.addEventListener('click', close);
+    dlg.querySelectorAll('[data-bm-close]').forEach((b) => b.addEventListener('click', close));
 
     dlg.querySelector('#bm-start-btn')?.addEventListener('click', async () => {
       const mode =

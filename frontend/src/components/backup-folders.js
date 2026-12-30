@@ -45,7 +45,7 @@ export function foldersHtml(folders, canChange) {
       const line = folderLine(f);
       const box =
         canChange && (line.key === 'none' || line.key === 'left')
-          ? `<label class="bkf-left"><input type="checkbox" data-bkf-left="${escapeHtml(f.name)}"${f.left_out ? ' checked' : ''}> <span class="bkf-left-full">${escapeHtml(t('bkf.leave_out', 'Leave out on purpose'))}</span><span class="bkf-left-short">${escapeHtml(t('bkf.leave_out_short', 'Leave out'))}</span></label>`
+          ? `<label class="bkf-left"><span class="bkf-left-full">${escapeHtml(t('bkf.skip_check', 'Skip safety check'))}</span><span class="bkf-left-short">${escapeHtml(t('bkf.skip_check_short', 'Skip check'))}</span><input type="checkbox" role="switch" class="sth-switch" data-bkf-left="${escapeHtml(f.name)}"${f.left_out ? ' checked' : ''}></label>`
           : '';
       return `<li class="bkf-row is-${line.key}"><span class="bkf-what"><strong class="bkf-name">${escapeHtml(f.name)}</strong><span class="bkf-state" data-tone="${TONE[line.key]}">${escapeHtml(line.text)}</span></span>${box}</li>`;
     })

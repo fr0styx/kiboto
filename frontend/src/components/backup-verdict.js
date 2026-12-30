@@ -7,12 +7,12 @@ import { showToast } from '../toast.js';
 import { formatDateTime } from '../format.js';
 import { relativeDate } from './fm-kinds.js';
 
-/** [icon, word] for the level: never a colour alone. */
+/** [iconId, word] for the level: never a colour alone. */
 export function verdictWord(level) {
-  if (level === 'fine') return ['✓', t('bk.v_fine', 'Fine')];
-  if (level === 'failed') return ['✕', t('bk.v_failed', 'Failed')];
-  if (level === 'look') return ['!', t('bk.v_look', 'Needs a look')];
-  return ['○', t('bk.v_none', 'Not protected yet')];
+  if (level === 'fine') return ['#i-shield', t('bk.v_fine', 'Fine')];
+  if (level === 'failed') return ['#i-bell', t('bk.v_failed', 'Failed')];
+  if (level === 'look') return ['#i-bell', t('bk.v_look', 'Needs a look')];
+  return ['#i-save', t('bk.v_none', 'Not protected yet')];
 }
 
 /** The one sentence under the word. */
@@ -126,7 +126,7 @@ export function verdictHtml(v) {
     v.level === 'none'
       ? `<button type="button" class="btn-pill-toggle is-primary" data-bk-act="protect">${escapeHtml(t('bk.a_protect', 'Protect this Kiboto'))}</button>`
       : '';
-  return `<p class="bk-verdict-line is-${escapeHtml(v.level)}"><span class="bk-verdict-icon" aria-hidden="true">${icon}</span><strong>${escapeHtml(word)}.</strong> ${escapeHtml(verdictSentence(v))}</p>
+  return `<p class="bk-verdict-line is-${escapeHtml(v.level)}"><span class="bk-verdict-icon" aria-hidden="true"><svg class="ic bk-verdict-svg"><use href="${escapeHtml(icon)}"/></svg></span><strong>${escapeHtml(word)}.</strong> ${escapeHtml(verdictSentence(v))}</p>
     ${lines ? `<ul class="bk-issues">${lines}</ul>` : ''}${protect}`;
 }
 

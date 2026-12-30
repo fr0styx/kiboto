@@ -70,13 +70,19 @@ export function reposHtml(data) {
         ${r.same_disk ? `<span class="offsite-meta"><strong>${escapeHtml(t('offsite.same_disk', 'Same storage as the folders it protects: a failed disk, a theft or a fire takes both. Use a USB disk, another NAS or the cloud.'))}</strong></span>` : ''}
       </div>
       <div class="offsite-actions">
-        <button type="button" class="btn-pill-toggle is-small is-primary" data-off="backup" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.backup_now', 'Back up now'))}</button>
-        <button type="button" class="btn-pill-toggle is-small" data-off="versions" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.versions', 'Versions'))}</button>
-        <button type="button" class="btn-pill-toggle is-small" data-off="check" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.verify', 'Verify'))}</button>
-        ${r.lock_days ? `<button type="button" class="btn-pill-toggle is-small" data-off="lockcheck" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.lock_check', 'Check the lock'))}</button>` : ''}
-        <button type="button" class="btn-pill-toggle is-small" data-off="kit" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.kit', 'Recovery kit'))}</button>
-        <button type="button" class="btn-pill-toggle is-small" data-off="everything" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.restore_everything', 'Bring back everything'))}</button>
-        <button type="button" class="btn-pill-toggle is-small is-danger" data-off="forget" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.forget', 'Forget'))}</button>
+        ${r.initialized && !r.kit_saved_at ? `<button type="button" class="btn-pill-toggle is-small is-warn offsite-kit-cta" data-off="kit" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.kit_download', 'Download recovery kit'))}</button>` : ''}
+        <button type="button" class="btn-pill-toggle is-small" data-off="backup" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.backup_now', 'Back up now'))}</button>
+        <button type="button" class="btn-pill-toggle is-small" data-off="versions" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.restore_versions', 'Restore / Versions'))}</button>
+        <details class="offsite-more">
+          <summary class="btn-pill-toggle is-small is-ghost offsite-more-btn" aria-label="${escapeHtml(t('common.more_actions', 'More actions'))}">⋯</summary>
+          <div class="offsite-more-menu" role="menu">
+            <button type="button" class="offsite-more-item" role="menuitem" data-off="check" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.verify', 'Verify'))}</button>
+            ${r.lock_days ? `<button type="button" class="offsite-more-item" role="menuitem" data-off="lockcheck" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.lock_check', 'Check the lock'))}</button>` : ''}
+            ${!(r.initialized && !r.kit_saved_at) ? `<button type="button" class="offsite-more-item" role="menuitem" data-off="kit" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.kit', 'Recovery kit'))}</button>` : ''}
+            <button type="button" class="offsite-more-item" role="menuitem" data-off="everything" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.restore_everything', 'Bring back everything'))}</button>
+            <button type="button" class="offsite-more-item is-danger" role="menuitem" data-off="forget" data-id="${escapeHtml(r.id)}">${escapeHtml(t('offsite.forget', 'Forget'))}</button>
+          </div>
+        </details>
       </div>
     </li>`
     )
@@ -92,12 +98,15 @@ export function formHtml(shares, apps = null) {
       <label>${escapeHtml(t('offsite.rest_user', 'User name on the backup server'))}<input name="rest_user" maxlength="64" autocomplete="off"></label>
       <label>${escapeHtml(t('offsite.rest_password', 'Password on the backup server'))}<input name="rest_password" type="password" maxlength="256" autocomplete="new-password"></label>
     </div>
-    <fieldset><legend>${escapeHtml(t('offsite.what', 'Folders to back up'))}</legend>${shares
-      .map(
-        (s) =>
-          `<label class="offsite-check"><input type="checkbox" name="paths" value="${escapeHtml(s.path)}"> ${escapeHtml(s.name)}</label>`
-      )
-      .join('')}${appsEntryHtml(apps)}</fieldset>
+    <div class="offsite-folders-sec" role="group" aria-labelledby="offsite-folders-heading">
+      <div class="offsite-sec-title" id="offsite-folders-heading">${escapeHtml(t('offsite.what', 'Folders to back up'))}</div>
+      <div class="offsite-folder-list">${shares
+        .map(
+          (s) =>
+            `<label class="offsite-folder-row"><span class="protect-folder-name">${escapeHtml(s.name)}</span><input type="checkbox" role="switch" class="sth-switch" name="paths" value="${escapeHtml(s.path)}"></label>`
+        )
+        .join('')}${appsEntryHtml(apps)}</div>
+    </div>
     <label>${escapeHtml(t('offsite.daily', 'Daily versions'))}<input name="daily" type="number" min="0" max="1000" value="7"></label>
     <label>${escapeHtml(t('offsite.weekly', 'Weekly'))}<input name="weekly" type="number" min="0" max="1000" value="4"></label>
     <label>${escapeHtml(t('offsite.monthly', 'Monthly'))}<input name="monthly" type="number" min="0" max="1000" value="12"></label>
@@ -410,8 +419,15 @@ export async function renderOffsite(mount, where = null) {
     }
   });
   mount.onclick = async (e) => {
-    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-off]'));
-    if (!b) return;
+    const target = /** @type {HTMLElement} */ (e.target);
+    const b = /** @type {HTMLElement | null} */ (target.closest('[data-off]'));
+    if (!b) {
+      mount.querySelectorAll('details.offsite-more[open]').forEach((d) => {
+        if (!d.contains(target)) d.removeAttribute('open');
+      });
+      return;
+    }
+    b.closest('details.offsite-more')?.removeAttribute('open');
     const id = encodeURIComponent(b.dataset.id);
     const act = b.dataset.off;
     try {
