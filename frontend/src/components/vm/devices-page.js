@@ -8,7 +8,8 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
-import { showToast } from '../../toast.js';
+import { showConfirmToast, showToast } from '../../toast.js';
+import { isPrimaryHostRenderGpu, primaryRenderGpuBlastBannerHtml } from './gpu-blast.js';
 import { askElevationPassword } from '../elevation-password.js';
 import { openVmDialog } from './dialog.js';
 import { mayChangeHost } from './rights.js';
@@ -158,11 +159,12 @@ function deviceHtml(dev, page) {
       ${why ? html`<span class="vmd-why">${t('vmpci.why', 'Can’t go to a machine: {why}', { why })}</span>` : ''}
       ${dev.why === 'console_gpu' ? html`<span class="vmx-hint">${consoleWhy()}</span>` : ''}
       ${(dev.warnings || []).map((w) => html`<span class="vmd-warn">${warningWords(w)}</span>`)}
+      ${isPrimaryHostRenderGpu(dev) ? primaryRenderGpuBlastBannerHtml(dev) : ''}
     </div>
     ${
       canKeep
         ? html`<label class="vmx-check vmd-keep">
-            <input type="checkbox" data-keep="${dev.slot}" ${dev.reserved ? 'checked' : ''} />
+            <input type="checkbox" data-keep="${dev.slot}" data-primary-gpu="${isPrimaryHostRenderGpu(dev) ? '1' : '0'}" ${dev.reserved ? 'checked' : ''} />
             <span>${t('vmpci.keep', 'Keep this card for machines from the start')}</span>
           </label>`
         : ''
@@ -285,6 +287,22 @@ export async function openVmDevicesPage() {
     const slot = box?.dataset?.keep;
     if (!slot) return;
     const on = box.checked;
+    if (on && box.dataset.primaryGpu === '1') {
+      const ok = await new Promise((resolve) => {
+        showConfirmToast(
+          t(
+            'vmgpu.blast_confirm',
+            'This is the host primary GPU (/dev/dri/renderD128). Reserving it for VMs disables Cinema transcoding and Ask Kib OpenVINO iGPU acceleration on the host. Continue?'
+          ),
+          () => resolve(true),
+          () => resolve(false)
+        );
+      });
+      if (!ok) {
+        box.checked = false;
+        return;
+      }
+    }
     box.disabled = true;
     try {
       const words = passwordWords(

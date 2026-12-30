@@ -80,3 +80,20 @@
 :root body.phone-shell .bxq-actions .btn-pill-toggle, :root body.phone-shell .bxq-row .btn-pill-toggle, :root body.phone-shell .bxq-friend .btn-pill-toggle, :root body.phone-shell .bxv-dialog [data-bxv-pair] { min-height: 44px; }
 :root body.phone-shell .bxq-check { min-height: 44px; }
 :root body.phone-shell .bxq-field select { flex: 1 1 100%; min-height: 44px; }
+
+/* Wave 2: Unified Boxes & Friends Hub */
+.bxv-hub-tabs {
+  margin: 8px 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--kb-line-10);
+}
+
+.bxv-friends-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bxv-friends-mount {
+  min-height: 120px;
+}

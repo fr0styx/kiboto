@@ -1475,6 +1475,7 @@ async def chat_with_kib_agent(
 
     started = time.monotonic()
     try:
+        scope_kw = {"scope": req.scope} if req.scope else {}
         res = await asyncio.to_thread(
             run_agentic_chat,
             req.message,
@@ -1486,7 +1487,7 @@ async def chat_with_kib_agent(
             focus,
             req.web_query,
             _earlier_from_files(req, uid),
-            req.scope,
+            **scope_kw,
         )
 
         if req.conversation_id and res.get("status") == "web_query_confirm":
@@ -1565,6 +1566,7 @@ async def chat_with_kib_agent_stream(
             history = []
             logger.warning(f"[AI Chat Stream] Failed user message prep: {_stream_db_ex}")
 
+    scope_kw = {"scope": req.scope} if req.scope else {}
     generator = stream_agentic_chat(
         message=req.message,
         history=history,
@@ -1576,7 +1578,7 @@ async def chat_with_kib_agent_stream(
         focus_path=focus,
         web_query=req.web_query,
         earlier_from_files=_earlier_from_files(req, uid),
-        scope=req.scope,
+        **scope_kw,
     )
     return StreamingResponse(
         _logged_stream(generator, principal, req, time.monotonic()),

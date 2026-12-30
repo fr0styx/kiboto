@@ -244,67 +244,47 @@ describe('Front screen: the window as the board draws it', () => {
 });
 
 describe('Front screen holds the front light and the copy button', () => {
-  it('moves the Hardware page’s sections in for their tab and puts them back on close', async () => {
+  it('renders self-contained native Light, Copy, More and Splash controls without reparenting Settings DOM', async () => {
     const w = await opened({ pane: 'mgmt-pane-hardware-led' });
     expect(w.dataset.tab).toBe('light');
-    await vi.waitFor(() => expect(document.getElementById('led-on')?.closest('#fsapp-pane-light')).not.toBeNull());
+    await vi.waitFor(() => expect(w.querySelector('#fsapp-pane-light #fsapp-led-power')).not.toBeNull());
+    expect(document.getElementById('mgmt-pane-hardware-led')?.parentElement?.id).toBe('mgmt-sec-hardware');
+
     app.showTab('copy');
-    await vi.waitFor(() =>
-      expect(document.getElementById('mgmt-pane-copy')?.closest('#fsapp-pane-copy')).not.toBeNull()
-    );
-    expect(document.getElementById('mgmt-pane-hardware-copy')?.closest('#fsapp-pane-copy')).not.toBeNull();
+    await vi.waitFor(() => expect(w.querySelector('#fsapp-pane-copy #fsapp-copy-enabled')).not.toBeNull());
+    expect(document.getElementById('mgmt-pane-copy')?.parentElement?.id).toBe('mgmt-sec-hardware');
+    expect(document.getElementById('mgmt-pane-hardware-copy')?.parentElement?.id).toBe('mgmt-sec-hardware');
+
     app.showTab('screen');
     const more = /** @type {HTMLDetailsElement} */ (w.querySelector('[data-fsapp-more]'));
     more.open = true;
     more.dispatchEvent(new Event('toggle'));
-    await vi.waitFor(() =>
-      expect(document.getElementById('mgmt-pane-hardware-lcd')?.closest('.fsapp-more')).not.toBeNull()
-    );
-    // Start-up and shutdown animation sits directly on the Screen tab, outside <details class="fsapp-more">
-    const splashCard = document.getElementById('lcd-splash-card');
-    expect(splashCard?.closest('#fsapp-pane-screen')).not.toBeNull();
-    expect(splashCard?.closest('[data-fsapp-slot="splash"]')).not.toBeNull();
+    await vi.waitFor(() => expect(w.querySelector('.fsapp-more #fsapp-more-style')).not.toBeNull());
+    const splashCard = w.querySelector('[data-fsapp-slot="splash"] [data-fsapp-splash]');
+    expect(splashCard).not.toBeNull();
     expect(splashCard?.closest('.fsapp-more')).toBeNull();
+    expect(document.getElementById('lcd-splash-card')?.parentElement?.id).toBe('mgmt-pane-hardware-lcd');
     const pagesSec = /** @type {HTMLElement} */ (w.querySelector('.fsapp-pages-sec'));
     const splashSlot = /** @type {HTMLElement} */ (w.querySelector('[data-fsapp-slot="splash"]'));
     expect(pagesSec.compareDocumentPosition(splashSlot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(splashSlot.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
     /** @type {HTMLElement} */ (w.querySelector('[data-fsw="close"]')).click();
     expect(document.getElementById(app.WIN_ID)).toBeNull();
     for (const id of ['mgmt-pane-hardware-led', 'mgmt-pane-hardware-lcd', 'mgmt-pane-copy'])
       expect(document.getElementById(id)?.parentElement?.id).toBe('mgmt-sec-hardware');
     expect(document.getElementById('lcd-splash-card')?.parentElement?.id).toBe('mgmt-pane-hardware-lcd');
-    expect(document.getElementById('mgmt-pane-hardware-led')?.style.display).toBe('none');
     expect(document.getElementById('screen')?.parentElement?.id).toBe('console-window');
   });
 
-  it('does not orphan lcd-splash-card when Front Panel closes while ensureManagementDom is pending', async () => {
-    const pane = /** @type {HTMLElement} */ (document.getElementById('mgmt-pane-hardware-lcd'));
+  it('never touches or orphans Settings lcd-splash-card when Front Panel opens and closes', async () => {
     const splash = /** @type {HTMLElement} */ (document.getElementById('lcd-splash-card'));
-    splash.remove();
-
-    /** @type {() => void} */
-    let finishDom = () => {};
-    ensureManagementDomMock.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishDom = () => {
-            pane.append(splash);
-            resolve();
-          };
-        })
-    );
-
-    ensureManagementDomMock.mockClear();
     const w = await opened();
-    await vi.waitFor(() => expect(ensureManagementDomMock).toHaveBeenCalled());
+    expect(w.contains(splash)).toBe(false);
+    expect(document.getElementById('lcd-splash-card')?.parentElement?.id).toBe('mgmt-pane-hardware-lcd');
     /** @type {HTMLElement} */ (w.querySelector('[data-fsw="close"]')).click();
     expect(document.getElementById(app.WIN_ID)).toBeNull();
-
-    finishDom();
-    await new Promise((r) => setTimeout(r, 0));
     expect(document.getElementById('lcd-splash-card')?.parentElement?.id).toBe('mgmt-pane-hardware-lcd');
-    expect(w.contains(splash)).toBe(false);
   });
 
   it('offers a tab only for what the machine has; the arrow keys move between tabs', async () => {
@@ -537,68 +517,38 @@ describe('Front panel (frontcv-c): the name, the Dock and the Hardware panel', (
     document.head.innerHTML = '';
   });
 
-  it('wires the copy button on a phone when its tab opens, once per page, with the real state', async () => {
-    const settings = await import('../components/settings.js');
-    settings._resetSettingsInitForTesting();
-    const init = vi.spyOn(settings, 'initSettingsOnce');
+  it('wires the native copy tab on a phone once with real button config and media slot state', async () => {
     KibotoEventBus.emit('session:user', { username: 'sam', role: 'admin', scopes: ['*'] });
-    document.body.classList.add('phone-shell'); // the phone layout never loads settings.js while idle
-    document.getElementById('mgmt-pane-hardware-copy')?.insertAdjacentHTML(
-      'beforeend',
-      `<input type="checkbox" id="btn-copy-toggle"><span id="btn-copy-status-text"></span>
-       <span id="media-slot-info-badge"></span>
-       <div id="btn-copy-options" data-copy-options><input type="checkbox" id="btn-copy-exif"></div>`
-    );
-    get.mockImplementation(async (/** @type {string} */ url) =>
-      url === '/api/buttons' ? { enabled: true, use_exif: true } : url === '/api/screen' ? { ...CFG } : {}
-    );
-    state.latestStats.media_slots = { sd: { dev: 'sdb', size: 64e9 } }; // read before the slot was on the page
-    const w = await opened({ tab: 'copy' });
-    await vi.waitFor(() => expect(q('#btn-copy-toggle').checked).toBe(true));
-    await vi.waitFor(() => expect(document.getElementById('media-slot-info-badge')?.textContent).toBe('SD: 64.0 GB'));
-    expect(document.getElementById('btn-copy-status-text')?.textContent).toBe('On');
-    expect(q('#btn-copy-options').hasAttribute('inert')).toBe(false);
-    const reads = get.mock.calls.filter(([url]) => url === '/api/buttons').length;
-    app.showTab('light', w);
-    app.showTab('copy', w);
-    await vi.waitFor(() => expect(init).toHaveBeenCalledTimes(2)); // the copy tab already holds its sections
-    expect(init.mock.results.map((r) => r.value)).toEqual([true, false]);
-    expect(get.mock.calls.filter(([url]) => url === '/api/buttons')).toHaveLength(reads);
-    document.body.classList.remove('phone-shell');
+    document.body.classList.add('phone-shell');
+    try {
+      get.mockImplementation(async (/** @type {string} */ url) =>
+        url === '/api/buttons' ? { enabled: true, use_exif: true } : url === '/api/screen' ? { ...CFG } : {}
+      );
+      state.latestStats.media_slots = { sd: { dev: 'sdb', size: 64e9 } };
+      const w = await opened({ tab: 'copy' });
+      await vi.waitFor(() => expect(q('#fsapp-copy-enabled').checked).toBe(true));
+      expect(w.querySelector('[data-fsapp-media-badge]')?.textContent).toBe('SD: 64.0 GB');
+      expect(w.querySelector('[data-fsapp-copy-state]')?.textContent).toBe('On');
+      expect(w.querySelector('[data-fsapp-copy-opts]')?.hasAttribute('inert')).toBe(false);
+      const reads = get.mock.calls.filter(([url]) => url === '/api/buttons').length;
+      app.showTab('light', w);
+      app.showTab('copy', w);
+      expect(get.mock.calls.filter(([url]) => url === '/api/buttons')).toHaveLength(reads);
+    } finally {
+      document.body.classList.remove('phone-shell');
+    }
   });
 
-  it('wires the Hardware panel’s light and copy sections the same way', async () => {
-    const settings = await import('../components/settings.js');
-    settings._resetSettingsInitForTesting();
-    const init = vi.spyOn(settings, 'initSettingsOnce');
-    const hw = await import('../components/hardware-drawer.js');
-    await hw.openHardwareDrawer(['cooling'], null, true);
-    expect(init).not.toHaveBeenCalled(); // the fans need nothing from it
-    hw.closeHardwareDrawer();
-    await hw.openHardwareDrawer(['lights', 'copies'], 'copies', true);
-    expect(init).toHaveBeenCalledTimes(1);
-    expect(init.mock.results[0].value).toBe(true);
-    hw.closeHardwareDrawer();
-  });
-
-  it('takes its sections back from the Hardware panel, and the panel gives them back to it', async () => {
+  it('coexists cleanly with the Hardware drawer without stealing or reparenting panes', async () => {
     const hw = await import('../components/hardware-drawer.js');
     const copy = () => document.getElementById('mgmt-pane-hardware-copy');
-    // the panel opened while the app shows the Copy button tab: closing it puts them back in the app
     const w = await opened({ tab: 'copy' });
-    await vi.waitFor(() => expect(copy()?.closest('#fsapp-pane-copy')).not.toBeNull());
+    await vi.waitFor(() => expect(w.querySelector('#fsapp-pane-copy #fsapp-copy-enabled')).not.toBeNull());
+    expect(copy()?.parentElement?.id).toBe('mgmt-sec-hardware');
     await hw.openHardwareDrawer(['copies'], null, true);
     expect(copy()?.closest('#hw-drawer')).not.toBeNull();
+    expect(w.querySelector('#fsapp-pane-copy #fsapp-copy-enabled')).not.toBeNull();
     hw.closeHardwareDrawer();
-    expect(copy()?.closest('#fsapp-pane-copy')).not.toBeNull();
-    // the panel holds them when the app asks for them: it closes first, so one place has them
-    app._resetFrontScreenAppForTesting();
-    w.remove();
-    await hw.openHardwareDrawer(['lights', 'copies'], 'copies', true);
-    expect(copy()?.closest('#hw-drawer')).not.toBeNull();
-    await app.movePanes('copy', await opened({ tab: 'screen' }));
-    expect(hw.isOpen()).toBe(false);
-    expect(copy()?.closest('#fsapp-pane-copy')).not.toBeNull();
-    expect(document.getElementById('mgmt-pane-hardware-led')?.closest('#hw-drawer')).toBeNull();
+    expect(copy()?.parentElement?.id).toBe('mgmt-sec-hardware');
   });
 });

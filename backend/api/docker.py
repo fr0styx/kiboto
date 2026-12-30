@@ -1413,3 +1413,48 @@ async def post_system_prune(
     except Exception as e:
         logger.error(f"[Docker Cleanup] Prune failed: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+class DockerHygienePruneRequest(BaseModel):
+    image_ids: list[str] = Field(default_factory=list, max_length=200)
+    volume_names: list[str] = Field(default_factory=list, max_length=200)
+    prune_build_cache: bool = False
+
+
+@router.get("/docker/hygiene", dependencies=[Depends(require_scope("containers:manage"))])
+async def get_docker_hygiene_report():
+    """Read-only inspection of reclaimable Docker images, orphaned volumes, and build cache."""
+    from backend.services.docker_cleanup import get_docker_hygiene
+
+    try:
+        return await asyncio.to_thread(get_docker_hygiene)
+    except (RuntimeError, OSError, ValueError) as e:
+        logger.error("[Docker Hygiene] Inspection failed: %s", e)
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post("/docker/hygiene/prune", dependencies=[Depends(require_scope("containers:manage"))])
+async def post_docker_hygiene_prune(
+    request: Request,
+    req: DockerHygienePruneRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Selectively removes validated unused images, orphaned volumes, and/or build cache."""
+    from backend.services.docker_cleanup import prune_docker_hygiene
+
+    if req.volume_names:
+        confirm_or_raise(request, principal, "docker.prune.volumes")
+    try:
+        return await asyncio.to_thread(
+            prune_docker_hygiene,
+            image_ids=req.image_ids,
+            volume_names=req.volume_names,
+            prune_build_cache=req.prune_build_cache,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except (RuntimeError, OSError) as e:
+        logger.error("[Docker Hygiene] Selective prune failed: %s", e)
+        raise HTTPException(status_code=500, detail=str(e)) from e

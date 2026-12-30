@@ -212,3 +212,204 @@ body.phone-shell .vmdi .vmdi-title { order: 0; flex: 1 1 0; }
 .vmsp-bios > p { margin: 6px 0 0; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); }
 
 .vmwi-line[hidden] { display: none; }
+
+/* Wave 2: VM Passthrough Blast-Radius Guard, Inline Hardware & Visual Snapshot Tree */
+.vm-gpu-blast-warn {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--crit) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--crit) 40%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vm-gpu-blast-title {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-crit, var(--crit));
+}
+
+.vm-gpu-blast-desc {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-strong);
+  line-height: 1.45;
+}
+
+.vm-gpu-blast-ack {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-strong);
+}
+
+.vmhw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.vmhw-card {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--kb-glaze-4);
+  border: 1px solid var(--kb-line-10);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vmhw-wide {
+  grid-column: 1 / -1;
+}
+
+.vmhw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vmhw-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vmhw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vmhw-label {
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--kb-text-muted);
+}
+
+.vmhw-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vmhw-dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.vmhw-dl dt {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+
+.vmhw-dl dd {
+  margin: 2px 0 0;
+  font-size: var(--kb-fs);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+
+.vmtree-wrap {
+  margin: 8px 0;
+}
+
+.vmtree-root,
+.vmtree-branch {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vmtree-branch {
+  margin-left: 18px;
+  padding-left: 14px;
+  border-left: 2px solid var(--kb-line-14);
+}
+
+.vmtree-item {
+  position: relative;
+  margin-top: 8px;
+}
+
+.vmtree-item.is-child::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 20px;
+  width: 14px;
+  height: 2px;
+  background: var(--kb-line-14);
+}
+
+.vmtree-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--kb-glaze-4);
+  border: 1px solid var(--kb-line-10);
+}
+
+.vmtree-item.is-current > .vmtree-card {
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--kb-line-12));
+  background: color-mix(in srgb, var(--brand) 8%, var(--kb-glaze-4));
+}
+
+.vmtree-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vmtree-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--kb-line-24);
+  flex-shrink: 0;
+}
+
+.vmtree-dot.is-current {
+  background: var(--brand);
+}
+
+.vmtree-name {
+  font-size: var(--kb-fs);
+  color: var(--kb-text-strong);
+}
+
+.vmtree-badge,
+.vmtree-current-pill {
+  font-size: var(--kb-fs-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--kb-glaze-8);
+  color: var(--kb-text-muted);
+}
+
+.vmtree-current-pill {
+  background: color-mix(in srgb, var(--brand) 20%, transparent);
+  color: var(--kb-text-strong);
+  font-weight: 700;
+}
+
+.vmtree-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+
+.vmtree-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

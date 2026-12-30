@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1905 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1907 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -501,6 +501,8 @@ request and response schemas.
 | `POST` | `/api/v1/docker/convert/link` | `containers:manage` | A link's Compose file, for review before it is added: {compose, name, kind, warnings} |
 | `POST` | `/api/v1/docker/convert/run` | `containers:manage` | A `docker run ...` command as a Compose file: {compose, warnings, service} |
 | `POST` | `/api/v1/docker/git-hook/{token}` | public | A push says the repository changed: Kiboto looks (at most every 30 seconds) and does what the app's choice says |
+| `GET` | `/api/v1/docker/hygiene` | `containers:manage` | Read-only inspection of reclaimable Docker images, orphaned volumes, and build cache |
+| `POST` | `/api/v1/docker/hygiene/prune` | `containers:manage` | Selectively removes validated unused images, orphaned volumes, and/or build cache |
 | `GET` | `/api/v1/docker/networks/topology` | any of `containers:read`, `containers:manage` | Docker networks with their attached containers and IPs, for the Network Map |
 | `GET` | `/api/v1/docker/scan` | any of `containers:read`, `containers:manage` | Whether the scan is on, its hour, the Java switch, the database's age, and one row per app: counts per severity, how many have a fix, and… |
 | `POST` | `/api/v1/docker/scan/now` | `system:config` | Updates the database, reads the images not read yet, and matches every app again, as a job |

@@ -20,6 +20,7 @@ import { iconSvg } from './apps-icons.js';
 import { stepLines } from './stack-apply.js';
 import { composeProblem } from './stack-modal.js';
 import { wireTablists } from './tab-a11y.js';
+import { bindVisualEditor, visualEditorHtml } from './compose-visual.js';
 
 const MASK = '••••••••';
 
@@ -146,6 +147,7 @@ function stackEditor(panel, name, data, opts) {
   const parts = data.containers || [];
   const view = {
     file: 'compose',
+    mode: 'yaml',
     texts: { compose: data.compose_yaml || '', env: data.env_content || '' },
     shown: false,
   };
@@ -155,12 +157,17 @@ function stackEditor(panel, name, data, opts) {
   panel.innerHTML = html`<div class="apc">
     <div class="apc-main">
       <div class="apc-bar">${filesHtml(parts.length)}
+        <div class="apc-mode-switch" role="group" aria-label="${t('apcv.mode_switch', 'Editor mode')}" data-apc-mode-wrap>
+          <button type="button" class="aps-pill" data-apc-mode="visual" aria-pressed="false">${t('apcv.mode_visual', 'Visual')}</button>
+          <button type="button" class="aps-pill is-active" data-apc-mode="yaml" aria-pressed="true">${t('apcv.mode_yaml', 'YAML')}</button>
+        </div>
         <span class="apc-dirty" data-apc-dirty hidden></span>
         <span class="apc-bar-acts"><button type="button" class="aps-pill" data-apc-copy>${t('appaccess.copy', 'Copy')}</button>
         <button type="button" class="aps-pill" data-apc-download>${t('preview.download', 'Download')}</button></span>
       </div>
       <div class="apc-editor" data-apc-editor><pre class="apc-gutter" aria-hidden="true" data-apc-gutter></pre>
         <textarea class="apc-text" data-apc-text spellcheck="false" aria-label="${t('own.compose', 'Compose file')}" data-i18n-aria-label="own.compose"></textarea></div>
+      <div class="apc-visual" data-apc-visual hidden></div>
       <div class="apc-parts-box" data-apc-parts hidden>${partsHtml(parts)}</div>
       <p class="apc-check" data-apc-check role="status"></p>
     </div>
@@ -177,7 +184,22 @@ function stackEditor(panel, name, data, opts) {
     text.readOnly = fileRo();
     text.setAttribute('aria-label', view.file === 'env' ? '.env' : t('own.compose', 'Compose file'));
     $('[data-apc-gutter]').innerHTML = String(gutterHtml(now, base[view.file] ?? ''));
-    $('[data-apc-editor]').hidden = view.file === 'parts';
+    const showVisual = view.file === 'compose' && view.mode === 'visual';
+    const modeWrap = $('[data-apc-mode-wrap]');
+    if (modeWrap) modeWrap.hidden = view.file !== 'compose';
+    for (const b of panel.querySelectorAll('[data-apc-mode]')) {
+      const on = /** @type {HTMLElement} */ (b).dataset.apcMode === view.mode;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    $('[data-apc-editor]').hidden = view.file === 'parts' || showVisual;
+    const visualEl = $('[data-apc-visual]');
+    if (visualEl) {
+      visualEl.hidden = !showVisual;
+      if (showVisual && !visualEl.contains(document.activeElement)) {
+        visualEl.innerHTML = String(visualEditorHtml(view.texts.compose, { readOnly: fileRo() }));
+      }
+    }
     $('[data-apc-parts]').hidden = view.file !== 'parts';
     const n = changedLines(view.texts.compose, base.compose) + changedLines(view.texts.env, base.env);
     const pill = $('[data-apc-dirty]');
@@ -250,6 +272,16 @@ function stackEditor(panel, name, data, opts) {
     draw();
     will();
   };
+  const visualEl = $('[data-apc-visual]');
+  if (visualEl) {
+    bindVisualEditor(visualEl, {
+      getYaml: () => view.texts.compose,
+      onYamlChange: (next) => {
+        view.texts.compose = next;
+        changed();
+      },
+    });
+  }
   panel.addEventListener('click', (e) => onClick(e, { name, view, dirty, draw, reload, undo, opts }));
   draw();
   will();
@@ -270,6 +302,11 @@ async function onClick(e, ctx) {
   const file = /** @type {HTMLElement | null} */ (el.closest('[data-apc-file]'));
   if (file) {
     view.file = file.dataset.apcFile || 'compose';
+    return ctx.draw();
+  }
+  const modeBtn = /** @type {HTMLElement | null} */ (el.closest('[data-apc-mode]'));
+  if (modeBtn) {
+    view.mode = modeBtn.dataset.apcMode === 'visual' ? 'visual' : 'yaml';
     return ctx.draw();
   }
   const part = /** @type {HTMLElement | null} */ (el.closest('[data-apc-part]'));

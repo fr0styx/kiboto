@@ -85,33 +85,51 @@ export function overwriteWarning(cfg) {
   return t('copy.overwrite_warn', "Files with the same name already in the folder are replaced by the card's copy.");
 }
 
+/**
+ * Renders calm jump cards into Settings -> Hardware front-panel slots (retiring fragile
+ * DOM reparenting between Settings and Front Panel) while keeping Fans in Settings.
+ */
 export function restoreHardwareTabsToManagement() {
   const drawer = $('led-drawer') || document.querySelector('.slide-drawer');
   if (drawer && drawer.classList.contains('open')) {
     return;
   }
 
-  const lcdSlot = $('mgmt-pane-hardware-lcd-slot');
-  const ledSlot = $('mgmt-pane-hardware-led-slot');
   const fansSlot = $('mgmt-pane-hardware-fans-slot');
-  const copySlot = $('mgmt-pane-hardware-copy-slot');
-
-  const tabLayout = $('tab-layout');
-  const tabLed = $('tab-led');
   const tabFans = $('tab-fans');
-  const tabButtons = $('tab-buttons');
-
-  if (lcdSlot && tabLayout && tabLayout.parentElement !== lcdSlot) {
-    lcdSlot.appendChild(tabLayout);
-  }
-  if (ledSlot && tabLed && tabLed.parentElement !== ledSlot) {
-    ledSlot.appendChild(tabLed);
-  }
   if (fansSlot && tabFans && tabFans.parentElement !== fansSlot) {
     fansSlot.appendChild(tabFans);
   }
-  if (copySlot && tabButtons && tabButtons.parentElement !== copySlot) {
-    copySlot.appendChild(tabButtons);
+
+  const jumpSlots = [
+    ['mgmt-pane-hardware-lcd-slot', 'screen', t('hw.sec_screen', 'Front screen')],
+    ['mgmt-pane-hardware-led-slot', 'light', t('front.light', 'Front light')],
+    ['mgmt-pane-hardware-copy-slot', 'copy', t('hwo.tab_copy', 'Copy button')],
+  ];
+  for (const [slotId, tabName, label] of jumpSlots) {
+    const slot = $(slotId);
+    if (!slot || slot.querySelector('[data-front-jump-card]')) continue;
+    const card = document.createElement('div');
+    card.className = 'hwo-jump-card';
+    card.dataset.frontJumpCard = tabName;
+    const copy = document.createElement('div');
+    copy.className = 'hwo-jump-copy';
+    const title = document.createElement('strong');
+    title.className = 'hwo-jump-title';
+    title.textContent = label;
+    const desc = document.createElement('span');
+    desc.className = 'hwo-jump-summary';
+    desc.textContent = t('fscr.moved', 'The screen, the front light and the copy button are set in Front Panel.');
+    copy.append(title, desc);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-pill-toggle is-small is-primary';
+    btn.textContent = t('hwo.jump_front', 'Open Front Panel ›');
+    btn.addEventListener('click', () => {
+      import('./front-screen-app.js').then((m) => m.openFrontScreenApp({ tab: tabName })).catch(() => {});
+    });
+    card.append(copy, btn);
+    slot.replaceChildren(card);
   }
 }
 window.restoreHardwareTabsToManagement = restoreHardwareTabsToManagement;

@@ -2994,9 +2994,9 @@ async def stream_agentic_chat(
                 focus_path,
                 web_query,
                 earlier_from_files,
-                scope,
             )
-            chat_task = asyncio.ensure_future(asyncio.to_thread(run_agentic_chat, *args))
+            kw = {"scope": scope} if scope else {}
+            chat_task = asyncio.ensure_future(asyncio.to_thread(run_agentic_chat, *args, **kw))
         finally:
             _TOKEN_SINK.reset(sink_token)
             _CANCEL_EVENT.reset(cancel_token)

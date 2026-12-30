@@ -112,3 +112,130 @@ body.theme-oled:not(.theme-light).phone-shell :is(#app-deploy-modal-overlay, #do
   background: var(--card);
   border-color: var(--kb-line-14);
 }
+
+/* Wave 2: Selective Docker Hygiene Inspector */
+.dpm-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dpm-hygiene-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.dkh-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dkh-safety-banner {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--kb-text-warn) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--kb-text-warn) 32%, transparent);
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-strong);
+}
+
+.dkh-safety-banner p {
+  margin: 4px 0 0;
+  color: var(--kb-text-muted);
+}
+
+.dkh-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--kb-glaze-4);
+  border: 1px solid var(--kb-line-10);
+}
+
+.dkh-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dkh-sec-head h4 {
+  margin: 0;
+  font-size: var(--kb-fs);
+  color: var(--kb-text-strong);
+}
+
+.dkh-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dkh-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--kb-glaze-3);
+  cursor: pointer;
+}
+
+.dkh-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dkh-name {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-strong);
+  overflow-wrap: anywhere;
+}
+
+.dkh-meta,
+.dkh-muted,
+.dkh-empty {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+  margin: 0;
+}
+
+.dkh-size {
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+  white-space: nowrap;
+}
+
+.dkh-warn-note {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-warn);
+}
+
+.dkh-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--kb-line-10);
+}
+
+.dkh-total {
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
