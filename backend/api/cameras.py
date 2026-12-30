@@ -6,17 +6,39 @@ from the page. See backend/services/cameras.py."""
 from __future__ import annotations
 
 import asyncio
+import datetime as _dt
 import hashlib
 import io
+from collections.abc import Callable
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, WebSocket
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import iterate_in_threadpool
+from starlette.websockets import WebSocketDisconnect
+from websockets.exceptions import WebSocketException
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
+from backend import page_key
+from backend.auth import (
+    AuthenticatedPrincipal,
+    get_current_principal,
+    get_current_session,
+    query_credential_allowed,
+    refuse_unless_person,
+    require_scope,
+    session_cookie,
+    validate_websocket_origin,
+    websocket_held_back,
+)
 from backend.services import cameras as cams
+
+READ_SCOPES = ("shares:read", "storage:read", "system:view")
+WS_OPEN_TIMEOUT_S = 8.0
+WS_MAX_SIZE = 4 * 1024 * 1024
+WS_CLIENT_MAX_BYTES = 64 * 1024  # go2rtc control frames from browser stay well under 64 KiB
+# Test hook: tests may replace this with an async context manager factory to avoid real network sockets.
+WS_CONNECT: Callable[..., Any] | None = None
 
 router = APIRouter(prefix="/cameras", tags=["Cameras"])
 READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
@@ -65,6 +87,25 @@ class CameraViewersIn(BaseModel):
     )
 
 
+class CameraWebRtcIn(BaseModel):
+    sdp: str = Field(..., min_length=1, max_length=65536, description="WebRTC SDP offer")
+
+
+class CameraWebRtcOut(BaseModel):
+    sdp: str = Field(..., description="WebRTC SDP answer")
+
+
+class CameraSnoozeIn(BaseModel):
+    camera: str = Field(..., min_length=1, max_length=64)
+    duration: Literal["off", "30m", "2h", "tomorrow"]
+
+
+class CameraSnoozeOut(BaseModel):
+    snooze: dict[str, float] = Field(
+        default_factory=dict, description="Active per-camera alert snooze expiry timestamps"
+    )
+
+
 def _seer(principal: AuthenticatedPrincipal) -> set[str] | None:
     """403 unless this person sees a camera; the cameras they see (None: every one, administrators)."""
     refuse_unless_person(principal)
@@ -97,12 +138,13 @@ async def cameras_state(principal: AuthenticatedPrincipal = Depends(get_current_
 async def cameras_events(
     label: Literal["", "person", "car", "dog", "cat", "bicycle", "motorcycle", "bird"] = "",
     camera: str = Query("", max_length=64),
+    day: str = Query("", max_length=10),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
-    """What Frigate saw lately, newest first: all tracked labels or one of them, on every camera or one"""
+    """What Frigate saw lately (or on a selected UTC day YYYY-MM-DD), newest first."""
     seen = _seer(principal)
     try:
-        return {"events": await asyncio.to_thread(cams.events, label, camera, seen)}
+        return {"events": await asyncio.to_thread(cams.events, label, camera, seen, day)}
     except (ValueError, cams.CamerasError) as e:
         raise _refused(e) from e
 
@@ -247,3 +289,195 @@ async def cameras_set_viewers(
     except ValueError as e:
         raise _refused(e) from e
     return await asyncio.to_thread(_viewers)
+
+
+def _snooze_seconds(duration: Literal["off", "30m", "2h", "tomorrow"]) -> int:
+    if duration == "off":
+        return 0
+    if duration == "30m":
+        return 1800
+    if duration == "2h":
+        return 7200
+    now = _dt.datetime.now().astimezone()
+    tomorrow = (now + _dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(3600, int((tomorrow - now).total_seconds()))
+
+
+@router.get("/snooze", response_model=CameraSnoozeOut, dependencies=[READ])
+async def cameras_snooze_list(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Active per-camera alert snoozes for the signed-in person."""
+    seen = _seer(principal)
+    active = await asyncio.to_thread(cams.snoozes_for, principal.username or "")
+    if seen is not None:
+        active = {cam: ts for cam, ts in active.items() if cam in seen}
+    return {"snooze": active}
+
+
+@router.put("/snooze", response_model=CameraSnoozeOut, dependencies=[READ])
+async def cameras_set_snooze(
+    body: CameraSnoozeIn,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Snooze or resume camera alerts for one authorized camera for the signed-in person."""
+    seen = _seer(principal)
+    if not cams.CAMERA_NAME.match(body.camera):
+        raise HTTPException(400, "That is not a camera's name.")
+    if seen is not None and body.camera not in seen:
+        raise HTTPException(403, "An administrator chooses who sees each camera.")
+    try:
+        active = await asyncio.to_thread(
+            cams.set_snooze, principal.username or "", body.camera, _snooze_seconds(body.duration)
+        )
+    except ValueError as e:
+        raise _refused(e) from e
+    if seen is not None:
+        active = {cam: ts for cam, ts in active.items() if cam in seen}
+    return {"snooze": active}
+
+
+@router.post("/live/{camera}/webrtc", response_model=CameraWebRtcOut, dependencies=[READ])
+async def camera_live_webrtc(
+    camera: str,
+    body: CameraWebRtcIn,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """RBAC-checked WebRTC SDP offer/answer exchange proxied to Frigate's internal go2rtc."""
+    seen = _seer(principal)
+    try:
+        cam = cams.validate_live_camera(camera)
+    except cams.CamerasError as e:
+        raise _refused(e) from e
+    if seen is not None and cam not in seen:
+        raise HTTPException(403, "An administrator chooses who sees each camera.")
+    try:
+        answer = await asyncio.to_thread(cams.webrtc_offer, cam, body.sdp)
+    except (ValueError, cams.CamerasError) as e:
+        raise _refused(e) from e
+    return {"sdp": answer}
+
+
+async def _ws_principal(websocket: WebSocket) -> Any:
+    query = query_credential_allowed(websocket.query_params.get("ticket") or "")
+    ticket = query if query.startswith("zst_") else ""
+    cookie = session_cookie(websocket.cookies) or ""
+    token = ticket or cookie
+    if not token:
+        return None
+    from_cookie = not ticket
+    if not validate_websocket_origin(websocket, is_cookie_auth=from_cookie):
+        return None
+    if page_key.websocket_refused(token, from_cookie):
+        return None
+    sess = await asyncio.to_thread(get_current_session, token)
+    if not sess:
+        return None
+    principal = AuthenticatedPrincipal(sess)
+    if not principal.has_any_scope(*READ_SCOPES):
+        return None
+    try:
+        refuse_unless_person(principal)
+    except HTTPException:
+        return None
+    held = await websocket_held_back(websocket, sess)
+    if held:
+        return held
+    return principal
+
+
+def _default_ws_connect(url: str) -> Any:
+    import websockets
+
+    return websockets.connect(url, open_timeout=WS_OPEN_TIMEOUT_S, max_size=WS_MAX_SIZE)
+
+
+@router.websocket("/live/{camera}/ws")
+async def camera_live_ws(websocket: WebSocket, camera: str) -> None:
+    """RBAC-checked bidirectional WebSocket proxy to Frigate's internal go2rtc MSE stream."""
+    principal = await _ws_principal(websocket)
+    if isinstance(principal, tuple):
+        await websocket.accept()
+        await websocket.close(code=principal[0], reason=principal[1])
+        return
+    if principal is None:
+        await websocket.accept()
+        await websocket.close(code=1008, reason="Unauthorized")
+        return
+    try:
+        cam = cams.validate_live_camera(camera)
+    except cams.CamerasError:
+        await websocket.accept()
+        await websocket.close(code=1008, reason="Invalid camera")
+        return
+    seen = await asyncio.to_thread(cams.allowed, principal.username or "", principal.role_id or "", principal.scopes)
+    if seen is not None and cam not in seen:
+        await websocket.accept()
+        await websocket.close(code=1008, reason="Forbidden")
+        return
+    try:
+        upstream_url = await asyncio.to_thread(cams.live_ws_url, cam)
+    except cams.CamerasError:
+        await websocket.accept()
+        await websocket.close(code=1011, reason="Live stream unavailable")
+        return
+
+    class _ClientFrameTooLarge(Exception):
+        pass
+
+    await websocket.accept()
+    connector = WS_CONNECT or _default_ws_connect
+    try:
+        async with connector(upstream_url) as upstream:
+
+            async def _client_to_upstream() -> None:
+                while True:
+                    msg = await websocket.receive()
+                    mtype = msg.get("type")
+                    if mtype == "websocket.disconnect":
+                        break
+                    if msg.get("bytes") is not None:
+                        raw = msg["bytes"]
+                        if len(raw) > WS_CLIENT_MAX_BYTES:
+                            raise _ClientFrameTooLarge()
+                        await upstream.send(raw)
+                    elif msg.get("text") is not None:
+                        txt = msg["text"]
+                        if len(txt.encode("utf-8")) > WS_CLIENT_MAX_BYTES:
+                            raise _ClientFrameTooLarge()
+                        await upstream.send(txt)
+
+            async def _upstream_to_client() -> None:
+                async for payload in upstream:
+                    if isinstance(payload, (bytes, bytearray)):
+                        await websocket.send_bytes(bytes(payload))
+                    else:
+                        await websocket.send_text(str(payload))
+
+            t_in = asyncio.create_task(_client_to_upstream())
+            t_out = asyncio.create_task(_upstream_to_client())
+            try:
+                done, pending = await asyncio.wait({t_in, t_out}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for task in (t_in, t_out):
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(t_in, t_out, return_exceptions=True)
+            for task in done:
+                if task.cancelled():
+                    continue
+                exc = task.exception()
+                if exc and not isinstance(exc, (WebSocketDisconnect, asyncio.CancelledError)):
+                    raise exc
+    except _ClientFrameTooLarge:
+        try:
+            await websocket.close(code=1009, reason="Message too large")
+        except (RuntimeError, WebSocketDisconnect):
+            return
+    except (WebSocketDisconnect, asyncio.CancelledError):
+        return
+    except (WebSocketException, OSError, RuntimeError, TimeoutError, ValueError):
+        try:
+            await websocket.close(code=1011, reason="Live stream ended")
+        except (RuntimeError, WebSocketDisconnect):
+            return

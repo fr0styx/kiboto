@@ -37,3 +37,22 @@
 .quicklook-modal-overlay .ql-json-null,
 .quicklook-modal-overlay .ql-json-meta,
 .quicklook-modal-overlay .ql-json-punct { color: var(--muted); }
+
+
+/* Wave 2: Raycast-style Cmd+K Quick Action Menu inside Quick Look */
+.quicklook-modal-overlay .ql-actions-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font-weight: 600; }
+.quicklook-modal-overlay .ql-kbd { display: inline-flex; align-items: center; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--kb-line-18); background: var(--kb-glaze-6); font-family: inherit; font-size: 11px; line-height: 1.2; color: var(--kb-text-muted); }
+.quicklook-modal-overlay .ql-cmd-backdrop { position: absolute; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 56px 16px 16px; background: rgba(var(--kb-scrim-rgb), 0.45); }
+.quicklook-modal-overlay .ql-cmd-dialog { width: min(460px, 100%); max-height: min(380px, 72vh); display: flex; flex-direction: column; border-radius: 12px; border: 1px solid var(--kb-line-18); background: var(--kb-surface-2, var(--kb-surface)); box-shadow: 0 16px 40px var(--kb-shade-40); overflow: hidden; }
+.quicklook-modal-overlay .ql-cmd-head { border-bottom: 1px solid var(--kb-line-12); }
+.quicklook-modal-overlay .ql-cmd-input { width: 100%; min-height: 42px; padding: 10px 14px; border: 0; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); outline: none; box-sizing: border-box; }
+.quicklook-modal-overlay .ql-cmd-list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.quicklook-modal-overlay .ql-cmd-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); text-align: left; cursor: pointer; }
+.quicklook-modal-overlay .ql-cmd-item:hover,
+.quicklook-modal-overlay .ql-cmd-item.is-active { background: rgba(var(--accent-rgb), 0.16); }
+.quicklook-modal-overlay .ql-cmd-item.is-danger { color: var(--kb-text-crit); }
+.quicklook-modal-overlay .ql-cmd-label { font-weight: 600; }
+.quicklook-modal-overlay .ql-cmd-hint { font-size: var(--kb-fs-xs); color: var(--muted); }
+.quicklook-modal-overlay .ql-cmd-empty { padding: 18px 12px; text-align: center; font-size: var(--kb-fs-xs); color: var(--muted); }
+body.theme-light .quicklook-modal-overlay .ql-cmd-dialog { background: var(--role-n0); border-color: var(--kb-stroke-1); }
+body.theme-oled:not(.theme-light) .quicklook-modal-overlay .ql-cmd-dialog { background: var(--card); border-color: var(--kb-line-14); }

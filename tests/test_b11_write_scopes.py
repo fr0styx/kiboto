@@ -93,6 +93,8 @@ READ_LIKE = {
     "/api/v1/apps/install": "an adult installs a plain app of Kiboto's catalog only while an administrator lets adults "
     "install (app_self_install.may_install); kids, guests and tokens refused",
     "/api/v1/docker/updates/check": "looks up newer images; changes nothing",
+    "/api/v1/cameras/live/{camera}/webrtc": "ephemeral WebRTC SDP signaling for an authorized camera; changes no server state",
+    "/api/v1/cameras/snooze": "per-user alert snooze preference for the signed-in person's own camera notifications",
     "/api/v1/fs/checksum": "reads a file",
     "/api/v1/fs/duplicates/scan": "looks for identical files where they may read; keeps only their own result (D3)",
     "/api/v1/fs/folder-size": "reads a folder (asks before waking a drive)",

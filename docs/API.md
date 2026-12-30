@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1899 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1903 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -299,11 +299,14 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/cameras` | any of `shares:read`, `storage:read`, `system:view` | Whether Frigate is installed and running, and its cameras |
-| `GET` | `/api/v1/cameras/events` | any of `shares:read`, `storage:read`, `system:view` | What Frigate saw lately, newest first: all tracked labels or one of them, on every camera or one |
+| `GET` | `/api/v1/cameras/events` | any of `shares:read`, `storage:read`, `system:view` | What Frigate saw lately (or on a selected UTC day YYYY-MM-DD), newest first |
 | `GET` | `/api/v1/cameras/events/{event_id}/clip.mp4` | any of `shares:read`, `storage:read`, `system:view` | Stream an event's MP4 clip (with byte-range support), verified against per-camera access rules |
 | `GET` | `/api/v1/cameras/events/{event_id}/snapshot.jpg` | any of `shares:read`, `storage:read`, `system:view` | An event's HD snapshot, verified against per-camera access rules |
 | `GET` | `/api/v1/cameras/events/{event_id}/thumbnail` | any of `shares:read`, `storage:read`, `system:view` | An event's immutable small picture, cached privately for 24h with ETag / 304 support |
 | `GET` | `/api/v1/cameras/live/{camera}` | any of `shares:read`, `storage:read`, `system:view` | The camera's newest picture, for the live view (the window asks again every few seconds) |
+| `POST` | `/api/v1/cameras/live/{camera}/webrtc` | any of `shares:read`, `storage:read`, `system:view` | RBAC-checked WebRTC SDP offer/answer exchange proxied to Frigate's internal go2rtc |
+| `GET` | `/api/v1/cameras/snooze` | any of `shares:read`, `storage:read`, `system:view` | Active per-camera alert snoozes for the signed-in person |
+| `PUT` | `/api/v1/cameras/snooze` | any of `shares:read`, `storage:read`, `system:view` | Snooze or resume camera alerts for one authorized camera for the signed-in person |
 | `GET` | `/api/v1/cameras/viewers` | `system:config` | Who sees each camera: the household's accounts and the cameras each was picked for (administrators see all) |
 | `PUT` | `/api/v1/cameras/viewers` | `system:config` | Picks, camera by camera, who sees it besides the administrators (nobody by default) |
 
@@ -591,6 +594,7 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/editor/search` | any of `shares:read`, `storage:read`, `system:view` | Bounded plain-substring text search across files in a folder (symlink-safe, no_wake-safe) |
 | `POST` | `/api/v1/fs/editor/check` | any of `shares:read`, `storage:read`, `system:view` | Stateless syntax validation and optional formatting for JSON, YAML, TOML, XML, and INI |
 | `GET` | `/api/v1/fs/editor/read` | any of `shares:read`, `storage:read`, `system:view` | Reads a bounded text file for the built-in Editor app |
 | `PUT` | `/api/v1/fs/editor/save` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Atomically saves a text file with ETag conflict detection and encoding preservation |

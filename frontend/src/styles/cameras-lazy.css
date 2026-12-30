@@ -241,3 +241,69 @@ body.theme-oled:not(.theme-light) #cameras-window :is(.cams-cam-select, .cams-ev
   background: var(--card);
   border-color: var(--kb-line-14);
 }
+
+
+/* Wave 2: Live stream bar, multi-view layout switcher, per-camera snooze & 24h detection timeline */
+.cams-live-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.cams-seg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cams-seg .btn-pill-toggle { min-height: 28px; min-width: 28px; padding: 0 10px; font-size: var(--kb-fs-xs); }
+.cams-seg .btn-pill-toggle[aria-pressed="true"] { border-color: rgba(var(--accent-rgb), 0.5); background: rgba(var(--accent-rgb), 0.14); color: var(--kb-text-accent); font-weight: 700; }
+.cams-live-note { font-size: var(--kb-fs-xs); color: var(--kb-text-warn); }
+.cams-grid--1x1 { grid-template-columns: 1fr; }
+.cams-grid--2x2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cams-grid--3x3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cams-pic { position: relative; }
+.cams-live-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: var(--kb-shade-25); }
+.cams-tile.is-streaming .cams-pic img { visibility: hidden; }
+.cams-tile { position: relative; }
+.cams-tile-foot { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cams-tile-foot .cams-name { flex: 1 1 auto; min-width: 0; }
+.cams-snooze-badge { flex: none; padding: 1px 7px; border-radius: 999px; font-size: var(--kb-fs-xs); font-weight: 600; background: rgba(var(--accent-rgb), 0.12); color: var(--kb-text-accent); }
+.cams-snooze-trigger { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid var(--kb-line-14); background: transparent; color: var(--muted); cursor: pointer; }
+.cams-snooze-trigger:hover, .cams-snooze-trigger.is-active { color: var(--kb-text-accent); border-color: rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.1); }
+.cams-snooze-trigger .zi { width: 14px; height: 14px; }
+.cams-snooze-menu { position: absolute; right: 0; bottom: 34px; z-index: 15; display: flex; flex-direction: column; min-width: 156px; padding: 4px; border-radius: 10px; border: 1px solid var(--kb-line-15); background: var(--kb-surface); box-shadow: 0 8px 24px var(--kb-shade-40); }
+.cams-snooze-opt { display: flex; align-items: center; min-height: 30px; padding: 4px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); text-align: left; cursor: pointer; }
+.cams-snooze-opt:hover { background: var(--kb-shade-25); }
+.cams-snooze-opt.is-resume { color: var(--kb-text-accent); font-weight: 600; }
+
+.cams-timeline { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--kb-line-10); background: var(--card); }
+.cams-tl-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.cams-tl-day-nav { display: inline-flex; align-items: center; gap: 6px; }
+.cams-tl-day-nav .btn-pill-toggle { min-width: 28px; min-height: 28px; padding: 0 8px; }
+.cams-day-input { min-height: 28px; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--kb-line-15); background: var(--kb-surface); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); }
+.cams-tl-legend { display: inline-flex; flex-wrap: wrap; gap: 8px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.cams-tl-key { display: inline-flex; align-items: center; gap: 4px; }
+.cams-tl-key::before { content: ""; width: 8px; height: 8px; border-radius: 2px; display: inline-block; background: var(--kb-text-accent); }
+.cams-tl-key--car::before { background: var(--kb-text-warn); }
+.cams-tl-key--pet::before { background: var(--kb-text-ok); }
+.cams-tl-key--other::before { background: var(--muted); }
+.cams-tl-track { display: flex; flex-direction: column; gap: 4px; }
+.cams-tl-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cams-tl-rail { position: relative; height: 30px; border-radius: 8px; background: var(--kb-shade-25); border: 1px solid var(--kb-line-10); overflow: hidden; }
+.cams-tl-band { position: absolute; top: 2px; bottom: 2px; min-width: 24px; min-height: 24px; padding: 0 7px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.cams-tl-band::before { content: ""; display: block; width: 100%; min-width: 6px; height: 100%; border-radius: 4px; background: var(--kb-text-accent); opacity: 0.9; }
+.cams-tl-band--car::before { background: var(--kb-text-warn); }
+.cams-tl-band--dog::before, .cams-tl-band--cat::before, .cams-tl-band--bird::before { background: var(--kb-text-ok); }
+.cams-tl-band--bicycle::before, .cams-tl-band--motorcycle::before, .cams-tl-band--other::before { background: var(--muted); }
+.cams-tl-band:hover, .cams-tl-band:focus-visible { opacity: 1; z-index: 2; outline: 2px solid var(--focus-ring, currentColor); outline-offset: 1px; }
+.cams-tl-tip { margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); min-height: 1.4em; }
+
+@media (max-width: 600px) {
+  .cams-grid--2x2, .cams-grid--3x3 { grid-template-columns: 1fr; }
+}
+@media (pointer: coarse) {
+  .cams-snooze-trigger { width: 44px; height: 44px; }
+  .cams-snooze-opt { min-height: 44px; }
+}
+body.theme-light #cameras-window .cams-snooze-menu,
+body.theme-light #cameras-window .cams-timeline,
+body.theme-light #cameras-window .cams-day-input {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+}
+body.theme-oled:not(.theme-light) #cameras-window :is(.cams-snooze-menu, .cams-timeline, .cams-day-input) {
+  background: var(--card);
+  border-color: var(--kb-line-14);
+}

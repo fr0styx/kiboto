@@ -451,3 +451,47 @@ export function renderArchiveTable(
   const note = truncatedText ? `<p class="ql-table-note">${esc(truncatedText)}</p>` : '';
   return `<div class="ql-table-wrap"><table class="ql-data-table"><thead><tr><th>${esc(nameHeader)}</th><th class="ql-arch-size">${esc(sizeHeader)}</th></tr></thead><tbody>${rowsHtml}</tbody></table>${note}</div>`;
 }
+
+/** Filters Quick Look command-palette actions by case-insensitive substring on label/keywords. */
+export function filterQuickActions(actions, query = '') {
+  const list = Array.isArray(actions) ? actions : [];
+  const q = String(query || '')
+    .trim()
+    .toLowerCase();
+  if (!q) return list;
+  return list.filter((a) => {
+    const label = String(a?.label || '').toLowerCase();
+    const hint = String(a?.hint || '').toLowerCase();
+    const kw = String(a?.keywords || '').toLowerCase();
+    return label.includes(q) || hint.includes(q) || kw.includes(q);
+  });
+}
+
+/** Renders the Raycast-style Cmd+K Quick Action menu markup (fully escaped, zero inline styles). */
+export function renderQuickActionsHtml(
+  actions,
+  activeIndex = 0,
+  query = '',
+  { title = 'Quick actions', placeholder = 'Type an action…', emptyText = 'No matching actions.' } = {}
+) {
+  const filtered = filterQuickActions(actions, query);
+  const clamped = filtered.length ? Math.max(0, Math.min(activeIndex, filtered.length - 1)) : 0;
+  const rows = filtered.length
+    ? filtered
+        .map((a, idx) => {
+          const active = idx === clamped;
+          const cls = `ql-cmd-item${active ? ' is-active' : ''}${a.danger ? ' is-danger' : ''}`;
+          const hint = a.hint ? `<span class="ql-cmd-hint">${esc(a.hint)}</span>` : '';
+          return `<button type="button" role="option" aria-selected="${active ? 'true' : 'false'}" class="${cls}" data-ql-cmd-id="${esc(a.id)}"><span class="ql-cmd-label">${esc(a.label)}</span>${hint}</button>`;
+        })
+        .join('')
+    : `<div class="ql-cmd-empty">${esc(emptyText)}</div>`;
+  return `<div class="ql-cmd-backdrop" id="ql-cmd-backdrop" data-ql-cmd-close>
+    <div class="ql-cmd-dialog" role="dialog" aria-label="${esc(title)}">
+      <div class="ql-cmd-head">
+        <input type="text" id="ql-cmd-input" class="ql-cmd-input" value="${esc(query)}" placeholder="${esc(placeholder)}" aria-label="${esc(title)}" autocomplete="off" />
+      </div>
+      <div class="ql-cmd-list" id="ql-cmd-list" role="listbox">${rows}</div>
+    </div>
+  </div>`;
+}
