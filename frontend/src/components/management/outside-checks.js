@@ -47,11 +47,11 @@ export function outsideChecksNodes(checks) {
     const strong = Object.assign(document.createElement('strong'), { textContent: title });
     const note = Object.assign(document.createElement('span'), { className: 'immich-note', textContent: desc });
     const label = document.createElement('label');
-    label.className = 'sec-oc-row';
+    label.className = 'sec-oc-row kb-group-row kb-switch-inline';
     const words = document.createElement('span');
-    words.className = 'sec-oc-words';
+    words.className = 'sec-oc-words kb-switch-inline-text';
     words.append(strong, note);
-    label.append(box, words);
+    label.append(words, box);
     nodes.push(label);
   }
   return nodes;
@@ -86,7 +86,7 @@ export async function renderOutsideChecks() {
     ),
   });
   const rows = document.createElement('div');
-  rows.className = 'sec-col-xs';
+  rows.className = 'kb-group-card sec-oc-list';
   rows.append(...outsideChecksNodes(view.checks));
   box.replaceChildren(title, intro, rows);
   if (!box.dataset.bound) {

@@ -304,22 +304,22 @@ export async function applySecurityFix(fixId, btn = null) {
 /** One row of the security check: its state, name, sentence and what to do. */
 function advisorRow(c) {
   const state = checkState(c);
-  const passIcon = { ok: '✔', tip: 'ℹ', look: '✖' }[state];
+  const pillCls = { ok: 'kb-pill--ok', tip: 'kb-pill--muted', look: 'kb-pill--danger' }[state];
   // colours come from .sec-advisor-item[data-state]; a suggestion stays neutral (SET-23)
   const actionText = c.passed ? t('sec.action_review', 'Review') : t('sec.action_configure', 'Set up');
+  const actionCls = state === 'look' ? 'sec-advisor-action-pill is-primary' : 'sec-advisor-action-pill';
   return `
           <div class="sec-advisor-item kb-box ${c.passed ? 'passed' : 'needs-action'}" data-check-id="${escapeHtml(c.id)}" data-state="${state}">
-            <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:0;">
-              <span class="sec-advisor-item-icon" style="font-weight: 800; font-size: var(--kb-fs-sm); line-height: 1;">${passIcon}</span>
-              <div style="min-width:0;">
-                <div style="font-weight: 600; font-size: var(--kb-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(checkName(c))}</div>
-                <div class="sec-advisor-detail" style="font-size: var(--kb-fs-xs); margin-top: 2px;">${escapeHtml(checkDetails(c))}</div>
+            <div class="sec-advisor-item-main">
+              <div class="sec-advisor-item-copy">
+                <div class="sec-advisor-item-title">${escapeHtml(checkName(c))}</div>
+                <div class="sec-advisor-detail">${escapeHtml(checkDetails(c))}</div>
               </div>
             </div>
-            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-              <span class="sec-advisor-status-badge" style="font-size: var(--kb-fs-xs); font-weight: 600;">${escapeHtml(STATE_WORD[state]())}</span>
+            <div class="sec-advisor-item-acts">
+              <span class="sec-advisor-status-badge kb-pill ${pillCls}">${escapeHtml(STATE_WORD[state]())}</span>
               ${c.fix ? `<button type="button" class="sec-advisor-fix-btn btn-pill-toggle is-small" data-fix="${escapeHtml(c.fix)}">${escapeHtml(t(`sec.fix.${c.fix}`, c.fix_label || t('sec.fix_btn', 'Fix it')))}</button>` : ''}
-              <button type="button" class="sec-advisor-action-pill" aria-label="${escapeHtml(`${actionText.replace(/\s*[➔→]\s*$/, '')}: ${checkName(c)}`)}">${escapeHtml(actionText)}</button>
+              <button type="button" class="${actionCls}" aria-label="${escapeHtml(`${actionText.replace(/\s*[➔→]\s*$/, '')}: ${checkName(c)}`)}">${escapeHtml(actionText)}</button>
             </div>
           </div>
         `;
@@ -394,6 +394,11 @@ export async function fetchAndRenderSecurityPosture() {
       const [sentence, tone] = checkVerdict(data.checks || []);
       badge.textContent = sentence;
       badge.dataset.tone = tone;
+      badge.classList.remove('kb-pill--warn', 'kb-pill--danger', 'kb-pill--ok');
+      badge.classList.add(
+        'kb-pill',
+        tone === 'bad' ? 'kb-pill--danger' : tone === 'warn' ? 'kb-pill--warn' : 'kb-pill--ok'
+      );
     }
 
     if (container && Array.isArray(data.checks)) {

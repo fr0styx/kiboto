@@ -3,11 +3,12 @@
     <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg></span>
     <div class="kb-dialog-titles">
       <h2 class="kb-dialog-title" id="diagnostics-preview-title" data-i18n="diagnostics.modal_title">Diagnostics summary preview</h2>
-      <p class="kb-dialog-sub" data-i18n="diagnostics.modal_desc">A summary of this server's hardware, storage, apps and virtual machines, with personal details removed.</p>
     </div>
     <button type="button" class="kb-dialog-close" id="diagnostics-preview-close" data-dialog-close title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn">×</button>
   </header>
   <div class="kb-dialog-body kb-sheet-body dgp-col">
+    <p class="dgp-intro" data-i18n="diagnostics.modal_desc">A summary of this server's hardware, storage, apps and virtual machines, with personal details removed.</p>
+
     <!-- Executive Health Status Banner -->
     <div id="diagnostics-preview-banner" hidden></div>
 
@@ -23,14 +24,7 @@
     </div>
   </div>
   <footer class="kb-dialog-foot kb-sheet-foot">
-    <button id="btn-diag-preview-close" type="button" class="btn-pill-toggle" data-dialog-close data-i18n="diagnostics.close_btn">Close</button>
-    <button id="btn-diag-preview-copy" type="button" class="btn-pill-toggle">
-      <svg class="ic ic-14" aria-hidden="true"><use href="#i-docs"/></svg>
-      <span data-i18n="diagnostics.copy_btn">Copy Markdown to clipboard</span>
-    </button>
-    <button id="btn-diag-preview-download" type="button" class="btn-pill-toggle is-primary">
-      <svg class="ic ic-14" aria-hidden="true"><use href="#i-save"/></svg>
-      <span data-i18n="diagnostics.download_file_btn">Download file</span>
-    </button>
+    <button id="btn-diag-preview-copy" type="button" class="btn-pill-toggle" data-i18n="diagnostics.copy_summary_btn">Copy summary</button>
+    <button id="btn-diag-preview-download" type="button" class="btn-pill-toggle is-primary" data-i18n="diagnostics.download_file_btn">Download file</button>
   </footer>
 </dialog>
