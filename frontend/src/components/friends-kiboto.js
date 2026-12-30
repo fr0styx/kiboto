@@ -224,12 +224,14 @@ export async function scanInvite(shown = null, win = globalThis, tries = 120) {
 /** Draws the card into its mount on Away from home, and wires its buttons. */
 /** The F5 part (friends-restore.js) sits under the page's two columns, at full width, not inside this card. */
 function restoreRoot(mount) {
-  return /** @type {HTMLElement} */ (mount.closest('.mgmt-tab-pane') || mount.ownerDocument.body);
+  return /** @type {HTMLElement} */ (mount.closest('.bxv-friends-panel, .mgmt-tab-pane') || mount.ownerDocument.body);
 }
 
 export async function renderFriendsCard(mount = document.getElementById('friends-kiboto-mount')) {
   if (!mount) return null;
-  const restore = /** @type {HTMLElement | null} */ (restoreRoot(mount).querySelector('#friends-restore'));
+  const restore = /** @type {HTMLElement | null} */ (
+    restoreRoot(mount).querySelector('[data-friends-restore], #friends-restore')
+  );
   let st;
   try {
     st = await api.get(BASE);

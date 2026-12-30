@@ -217,14 +217,19 @@ def _device(slot: str, sys_root: str) -> dict[str, Any]:
     base = os.path.join(sys_root, "bus", "pci", "devices", slot)
     link = os.path.join(base, "driver")
     method = _read(os.path.join(base, "reset_method"))
+    class_code = _read(os.path.join(base, "class")).lower().removeprefix("0x")
+    boot_vga = _read(os.path.join(base, "boot_vga")) == "1"
+    render_nodes = sorted(os.path.basename(p) for p in glob.glob(os.path.join(base, "drm", "renderD*")))
     return {
         "slot": slot,
         "vendor_id": _read(os.path.join(base, "vendor")).lower().removeprefix("0x"),
         "device_id": _read(os.path.join(base, "device")).lower().removeprefix("0x"),
-        "class_code": _read(os.path.join(base, "class")).lower().removeprefix("0x"),
+        "class_code": class_code,
         "driver": os.path.basename(os.path.realpath(link)) if os.path.exists(link) else "",
-        "boot_vga": _read(os.path.join(base, "boot_vga")) == "1",
-        "render_node": bool(glob.glob(os.path.join(base, "drm", "renderD*"))),
+        "boot_vga": boot_vga,
+        "render_node": bool(render_nodes),
+        "render_nodes": render_nodes,
+        "is_primary_render_gpu": ("renderD128" in render_nodes) or (class_code.startswith("03") and boot_vga),
         # no reset of its own (or only the whole bus): such cards often hang a second start
         "may_not_reset": os.path.exists(os.path.join(base, "reset_method")) and method in ("", "bus"),
     }

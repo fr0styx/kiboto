@@ -13,6 +13,7 @@ import { showToast } from '../../toast.js';
 import { passwordWords, withPassword } from './devices-page.js';
 
 /** A display device (class 03xx): a graphics card or a 3D controller. */
+export { isPrimaryHostRenderGpu, primaryRenderGpuBlastBannerHtml } from './gpu-blast.js';
 export const isDisplay = (dev) => /^(0x)?03/.test(String(dev?.class_code || ''));
 
 const head = (slot) =>

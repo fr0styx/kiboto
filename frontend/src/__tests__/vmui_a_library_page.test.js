@@ -214,6 +214,7 @@ describe("a machine's page", () => {
     const tabs = [...document.querySelectorAll('#vm-page [role="tab"]')];
     expect(tabs.map((b) => b.childNodes[0].textContent.trim())).toEqual([
       'Overview',
+      'Hardware',
       'Snapshots',
       'Backups',
       'Devices',

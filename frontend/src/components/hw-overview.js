@@ -4,6 +4,7 @@
  */
 import { t } from '../i18n.js';
 import { formatFixed } from '../format.js';
+import { KibotoEventBus } from '../event-bus.js';
 
 /** Rows of [id, label, value] for what the stats say; words are the processor and graphics in words. */
 export function hardwareFacts(stats, words = {}) {
@@ -84,5 +85,96 @@ export function renderHardwareOverview(stats, words = {}, has = hardwarePresent(
         : [el(doc, 'li', 'hwo-none', t('hwo.none', 'No fans, front screen, LED bar or Copy button were found.'))])
     );
   }
+  renderHardwareJumpCards(stats, has, doc);
+  return true;
+}
+
+/**
+ * Renders calm summary jump cards in Settings -> Hardware pointing to Front Panel,
+ * Cooling & Fans, and Drive Health without reparenting DOM across windows.
+ */
+export function renderHardwareJumpCards(stats, has = hardwarePresent(stats), doc = document) {
+  const mount = doc.getElementById('hw-overview-jumps');
+  if (!mount) return false;
+  const s = stats || {};
+  const cards = [];
+
+  if (has.lcd || has.led || has.copy) {
+    const parts = [
+      has.lcd ? t('hw.sec_screen', 'Front screen') : '',
+      has.led ? t('front.light', 'Front light') : '',
+      has.copy ? t('hwo.tab_copy', 'Copy button') : '',
+    ].filter(Boolean);
+    cards.push({
+      id: 'front-panel',
+      title: t('front.title', 'Front Panel'),
+      summary: parts.join(' · '),
+      actionLabel: t('hwo.jump_front', 'Open Front Panel ›'),
+      onClick: () => {
+        import('./front-screen-app.js').then((m) => m.openFrontScreenApp({ tab: 'screen' })).catch(() => {});
+      },
+    });
+  }
+
+  if (has.fans) {
+    const fans = Array.isArray(s.fans) ? s.fans.filter((r) => Number(r) > 0) : [];
+    const fanText = fans.length
+      ? t('hwo.fans_running', '{count, plural, one {# fan running} other {# fans running}}', { count: fans.length })
+      : t('hw.sec_fans_desc', 'How fast the fans run now, the curve they follow and fan stop while the drives sleep.');
+    cards.push({
+      id: 'fans',
+      title: t('hw.sec_fans', 'Fans'),
+      summary: fanText,
+      actionLabel: t('hwo.jump_fans', 'Manage Fans ›'),
+      onClick: () => {
+        const fansTab = /** @type {HTMLElement | null} */ (doc.getElementById('mgmt-tab-hw-fans'));
+        if (fansTab && !fansTab.hidden) fansTab.click();
+        else /** @type {any} */ (window).openManagementWindow?.('mgmt-pane-hardware-fans');
+      },
+    });
+  }
+
+  const disks = (Array.isArray(s.disks) ? s.disks : []).filter(Boolean);
+  if (disks.length) {
+    const temps = disks.map((d) => Number(d.temp)).filter((n) => Number.isFinite(n) && n > 0);
+    const maxTemp = temps.length ? Math.max(...temps) : null;
+    const driveSummary = maxTemp
+      ? t('hwo.drives_temp', '{count, plural, one {# drive} other {# drives}} · hottest {temp} °C', {
+          count: disks.length,
+          temp: Math.round(maxTemp),
+        })
+      : t('hwo.n_drives', '{n, plural, one {# drive} other {# drives}}', { n: disks.length });
+    cards.push({
+      id: 'drives',
+      title: t('dh.title', 'Drive Health'),
+      summary: driveSummary,
+      actionLabel: t('hwo.jump_drives', 'Open Drive Health ›'),
+      onClick: () => KibotoEventBus.emit('app:open', { id: 'drive-health' }),
+    });
+  }
+
+  if (!cards.length) {
+    mount.replaceChildren();
+    mount.hidden = true;
+    return false;
+  }
+
+  mount.hidden = false;
+  mount.replaceChildren(
+    ...cards.map((c) => {
+      const card = el(doc, 'div', 'hwo-jump-card');
+      card.dataset.hwJump = c.id;
+      const body = el(doc, 'div', 'hwo-jump-copy');
+      body.append(el(doc, 'strong', 'hwo-jump-title', c.title), el(doc, 'span', 'hwo-jump-summary', c.summary));
+      const btn = /** @type {HTMLButtonElement} */ (
+        el(doc, 'button', 'btn-pill-toggle is-small is-ghost', c.actionLabel)
+      );
+      btn.type = 'button';
+      btn.dataset.hwJumpBtn = c.id;
+      btn.addEventListener('click', c.onClick);
+      card.append(body, btn);
+      return card;
+    })
+  );
   return true;
 }

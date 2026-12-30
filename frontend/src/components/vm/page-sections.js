@@ -15,6 +15,8 @@ import { askRevert, liveRule, snapKind } from './snapshot-words.js';
 import { sameUsbDevice, usbPickValue, usbStatusHtml } from './usb-entries.js';
 import { confirmUsbUse, usbUseNote } from './usb-use.js';
 import { seenCounts } from './edit-modal.js';
+import { snapshotTreeHtml } from './snapshot-tree.js';
+import { isPrimaryHostRenderGpu, primaryRenderGpuBlastBannerHtml } from './gpu-blast.js';
 
 const SNAP_NAME = /^[a-zA-Z0-9_-]{1,64}$/; // SNAPSHOT_NAME_PATTERN on the server
 const errText = (err) => err?.message || err?.detail || '';
@@ -26,7 +28,7 @@ export function snapNameNow(d = new Date()) {
   return `snap-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-function snapRowsHtml(snaps, vm, manage) {
+export function snapRowsHtml(snaps, vm, manage) {
   if (!snaps.length)
     return html`<p class="vmx-empty">${t('vm.no_snapshots', 'No snapshots yet. Take one before a big update, so you can go back.')}</p>`;
   const running = !isOff(vm);
@@ -77,7 +79,7 @@ export async function mountSnapshots(root, vm, manage) {
   const load = async () => {
     try {
       snaps = snapshotList(await api.get(`/api/vms/${encodeURIComponent(vm.id)}/snapshots`));
-      list.innerHTML = String(snapRowsHtml(snaps, vm, manage));
+      list.innerHTML = String(snapshotTreeHtml(snaps, vm, manage));
     } catch (err) {
       list.innerHTML = html`<p class="vmx-note is-warn" role="alert">${t('vsn.load_failed', 'Could not load the snapshots: {error}', { error: errText(err) })}</p>`;
     }
@@ -277,4 +279,105 @@ export async function mountDevices(root, vm, manage) {
   } catch (err) {
     body.textContent = t('vmusb.failed', 'Could not look at the USB devices: {error}', { error: errText(err) });
   }
+}
+
+/**
+ * Inline Hardware summary and quick-edit section directly inside a VM's page (Wave 2).
+ * Avoids opening stacked modals for common CPU, RAM, autostart, and passthrough checks.
+ * @param {HTMLElement} root
+ * @param {any} vm
+ * @param {boolean} manage
+ * @param {{ openSettings?: () => void }} [opts]
+ */
+export async function mountHardware(root, vm, manage, opts = {}) {
+  root.innerHTML = String(html`<p class="vmx-muted">${t('state.loading', 'Loading…')}</p>`);
+  const id = encodeURIComponent(vm.id);
+  const full = (await api.get(`/api/vms/${id}`).catch(() => null)) || vm;
+  const pci = Array.isArray(full.pci_passthrough) ? full.pci_passthrough : [];
+  const usb = Array.isArray(full.usb_passthrough) ? full.usb_passthrough : [];
+  const disks = Array.isArray(full.secondary_disks) ? full.secondary_disks : [];
+  const maxThreads = Math.max(1, Number(vmState.telemetry?.cpu_capacity?.host_threads) || 16);
+  const maxRam = Math.max(1, Math.floor(Number(vmState.telemetry?.memory_budget?.safe_max_vm_ram_gb) || 64));
+  const netMode = full.network?.mode === 'bridge' ? `Bridge (${full.network.bridge || 'br0'})` : 'NAT';
+  const primaryGpuAttached = pci.find((d) => isPrimaryHostRenderGpu(d));
+
+  root.innerHTML = String(html`
+    <div class="vmhw-grid">
+      <section class="vmhw-card">
+        <h3 class="vmd-h">${t('vmhw.compute_h', 'Processor & Memory')}</h3>
+        ${
+          manage
+            ? html`<form class="vmhw-form" data-vmhw-form>
+                <div class="vmhw-fields">
+                  <label class="vmhw-field">
+                    <span class="vmhw-label">${t('vmhw.vcpus', 'vCPUs')}</span>
+                    <input type="number" name="vcpus" class="tz-select-input" min="1" max="${maxThreads}" step="1" value="${Number(full.vcpus) || 2}" />
+                  </label>
+                  <label class="vmhw-field">
+                    <span class="vmhw-label">${t('vmhw.ram_gb', 'Memory (GB)')}</span>
+                    <input type="number" name="ram_gb" class="tz-select-input" min="0.5" max="${maxRam}" step="0.5" value="${Number(full.ram_gb) || 4}" />
+                  </label>
+                </div>
+                <label class="vmx-check">
+                  <input type="checkbox" name="autostart" ${full.autostart ? 'checked' : ''} />
+                  <span>${t('vmx.f_auto', 'Starts with this Kiboto')}</span>
+                </label>
+                <div class="vmhw-actions">
+                  <button type="submit" class="btn-pill-toggle is-small is-primary">${t('vmhw.apply', 'Apply hardware changes')}</button>
+                  <button type="button" class="btn-pill-toggle is-small is-ghost" data-vmhw-full>${t('vmhw.full_settings', 'Full hardware & PCI settings ›')}</button>
+                </div>
+              </form>`
+            : html`<dl class="vmhw-dl">
+                <div><dt>${t('vmhw.vcpus', 'vCPUs')}</dt><dd>${Number(full.vcpus) || 2}</dd></div>
+                <div><dt>${t('vmhw.ram_gb', 'Memory (GB)')}</dt><dd>${Number(full.ram_gb) || 4} GB</dd></div>
+                <div><dt>${t('vmx.f_auto', 'Starts with this Kiboto')}</dt><dd>${full.autostart ? t('vmhw.yes', 'Yes') : t('vmhw.no', 'No')}</dd></div>
+              </dl>`
+        }
+      </section>
+
+      <section class="vmhw-card">
+        <h3 class="vmd-h">${t('vmhw.storage_net_h', 'Storage, Display & Network')}</h3>
+        <dl class="vmhw-dl">
+          <div><dt>${t('vmcv.disk_fact', 'Disk')}</dt><dd>${full.disk_size_gb || 0} GB${disks.length ? ` (+${disks.length})` : ''}</dd></div>
+          <div><dt>${t('vmhw.video', 'Display adapter')}</dt><dd>${full.video_adapter || full.display_adapter || 'virtio-gpu'}</dd></div>
+          <div><dt>${t('mgmt.network_sec_title', 'Network')}</dt><dd>${netMode}</dd></div>
+          <div><dt>${t('vmhw.firmware', 'Firmware')}</dt><dd>${(full.firmware || 'seabios').toUpperCase()}</dd></div>
+        </dl>
+      </section>
+
+      <section class="vmhw-card vmhw-wide">
+        <h3 class="vmd-h">${t('vmhw.passthrough_h', 'Attached USB & PCI devices')}</h3>
+        ${primaryGpuAttached ? primaryRenderGpuBlastBannerHtml(primaryGpuAttached) : ''}
+        <dl class="vmhw-dl">
+          <div><dt>${t('vmusb.m_usb', 'USB devices')}</dt><dd>${usb.length ? usb.map((u) => u.description || u.vendor_id).join(', ') : t('vmhw.none', 'None')}</dd></div>
+          <div><dt>${t('vmpci.devices', 'PCI devices')}</dt><dd>${pci.length ? pci.map((d) => `${d.name || d.slot} (${d.slot})`).join(', ') : t('vmhw.none', 'None')}</dd></div>
+        </dl>
+      </section>
+    </div>
+  `);
+
+  root.querySelector('[data-vmhw-full]')?.addEventListener('click', () => opts.openSettings?.());
+
+  const form = /** @type {HTMLFormElement | null} */ (root.querySelector('[data-vmhw-form]'));
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const vcpus = Math.max(
+      1,
+      parseInt(/** @type {HTMLInputElement} */ (form.elements.namedItem('vcpus')).value, 10) || 2
+    );
+    const rawRam = parseFloat(/** @type {HTMLInputElement} */ (form.elements.namedItem('ram_gb')).value);
+    const ram_gb = Number.isFinite(rawRam) && rawRam >= 0.5 ? rawRam : 4;
+    const autostart = Boolean(/** @type {HTMLInputElement} */ (form.elements.namedItem('autostart')).checked);
+    const submitBtn = /** @type {HTMLButtonElement | null} */ (form.querySelector('button[type="submit"]'));
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      await api.put(`/api/vms/${id}`, { vcpus, ram_gb, autostart, seen_counts: seenCounts(full) });
+      showToast(t('vmhw.saved', 'Hardware settings saved.'), 'success');
+      reloadList();
+    } catch (err) {
+      showToast(t('vmhw.save_failed', 'Could not save hardware settings: {error}', { error: errText(err) }), 'error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
 }

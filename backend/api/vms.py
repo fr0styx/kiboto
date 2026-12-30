@@ -1172,6 +1172,8 @@ def get_host_iommu_groups():
                     vendor_id = ""
                     device_id = ""
                     dev_class = ""
+                    boot_vga = False
+                    render_nodes: list[str] = []
                     try:
                         vfile = os.path.join(dev_path, "vendor")
                         if os.path.exists(vfile):
@@ -1185,8 +1187,18 @@ def get_host_iommu_groups():
                         if os.path.exists(cfile):
                             with open(cfile) as f:
                                 dev_class = f.read().strip().replace("0x", "")
+                        bvfile = os.path.join(dev_path, "boot_vga")
+                        if os.path.exists(bvfile):
+                            with open(bvfile) as f:
+                                boot_vga = f.read().strip() == "1"
+                        drm_dir = os.path.join(dev_path, "drm")
+                        if os.path.isdir(drm_dir):
+                            render_nodes = sorted(entry for entry in os.listdir(drm_dir) if entry.startswith("renderD"))
                     except Exception:
                         ignored("backend.api.vms.get_host_iommu_groups")
+                    is_primary_render_gpu = ("renderD128" in render_nodes) or (
+                        dev_class.lower().startswith("03") and boot_vga
+                    )
                     devs.append(
                         {
                             "slot": pci_slot,
@@ -1199,6 +1211,9 @@ def get_host_iommu_groups():
                             "vendor_id": vendor_id,
                             "device_id": device_id,
                             "class_code": dev_class,
+                            "boot_vga": boot_vga,
+                            "render_nodes": render_nodes,
+                            "is_primary_render_gpu": is_primary_render_gpu,
                             "name": f"PCI Device [{vendor_id}:{device_id}]",
                         }
                     )
@@ -2780,6 +2795,8 @@ async def get_vm_snapshots(vm_id: VmId):
                 "description": m.get("description", ""),
                 "created_at": m.get("created_at", s.get("date", "")),
                 "state_at_snapshot": m.get("state", "stopped"),
+                "parent": m.get("parent", ""),
+                "is_current": bool(m.get("is_current", False)),
             }
         )
 
@@ -2795,6 +2812,8 @@ async def get_vm_snapshots(vm_id: VmId):
                     "description": m.get("description", ""),
                     "created_at": m.get("created_at", ""),
                     "state_at_snapshot": m.get("state", "stopped"),
+                    "parent": m.get("parent", ""),
+                    "is_current": bool(m.get("is_current", False)),
                 }
             )
 
@@ -2853,6 +2872,16 @@ async def create_vm_snapshot(vm_id: VmId, req: VmSnapshotCreateRequest):
         )
 
     meta = await asyncio.to_thread(_get_vm_snapshots_metadata, vm_id)
+    parent_name = next((k for k, v in meta.items() if isinstance(v, dict) and v.get("is_current")), "")
+    if not parent_name and meta:
+        parent_name = max(
+            (k for k, v in meta.items() if isinstance(v, dict)),
+            key=lambda k: str((meta[k] or {}).get("created_at") or ""),
+            default="",
+        )
+    for entry in meta.values():
+        if isinstance(entry, dict):
+            entry["is_current"] = False
     meta[name] = {
         "id": name,
         "name": name,
@@ -2861,6 +2890,8 @@ async def create_vm_snapshot(vm_id: VmId, req: VmSnapshotCreateRequest):
         "state": "running" if snap_mode == "live" else "stopped",
         "mode": snap_mode,
         "quiesced": quiesced,
+        "parent": parent_name if parent_name != name else "",
+        "is_current": True,
     }
     await asyncio.to_thread(_save_vm_snapshots_metadata, vm_id, meta)
     add_event(
@@ -2962,6 +2993,13 @@ async def revert_vm_snapshot(vm_id: VmId, snapshot_name: str, req: VmRevertReque
         await asyncio.to_thread(vm_qemu.save_fields, vm_id, {"loadvm_next_start": name if live else None})
         if pending and pending != name:  # the save it would have started from leaves its files (A11-REL-17)
             await asyncio.to_thread(vm_qemu._drop_save, target_vm, pending)
+
+    meta_after = await asyncio.to_thread(_get_vm_snapshots_metadata, vm_id)
+    for entry_name, entry in meta_after.items():
+        if isinstance(entry, dict):
+            entry["is_current"] = entry_name == name
+    if name in meta_after and isinstance(meta_after[name], dict):
+        await asyncio.to_thread(_save_vm_snapshots_metadata, vm_id, meta_after)
 
     add_event(
         "info",

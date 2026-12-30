@@ -2412,3 +2412,89 @@ body.theme-oled:not(.theme-light) .mgmt-phone-subpill.active {
 .sdk-maintain .sdk-consent { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .sdk-maintain .sdk-consent input { flex: none; margin: 0; }
 .sdk-maintain [data-tone="warn"] { color: var(--kb-text-warn); }
+
+/* Wave 2: Calm Hardware jump cards & Settings sticky dirty-state bar */
+.hwo-jumps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.hwo-jump-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--kb-glaze-4);
+  border: 1px solid var(--kb-line-10);
+}
+
+.hwo-jump-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hwo-jump-title {
+  font-size: var(--kb-fs);
+  color: var(--kb-text-strong);
+}
+
+.hwo-jump-summary {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+
+.away-hub-jump {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.mgmt-dirty-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 14px 16px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--kb-surface-2, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--brand) 38%, var(--kb-line-14));
+  box-shadow: 0 8px 24px var(--kb-shade-35);
+}
+
+.mgmt-dirty-bar[hidden] {
+  display: none;
+}
+
+.mgmt-dirty-bar-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mgmt-dirty-bar-title {
+  font-size: var(--kb-fs);
+  color: var(--kb-text-strong);
+}
+
+.mgmt-dirty-bar-sub {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+
+.mgmt-dirty-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}

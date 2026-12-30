@@ -297,3 +297,75 @@ body.theme-oled:not(.theme-light) .front-panel-row {
   font-size: var(--kb-fs-xs);
   color: var(--kb-text-muted);
 }
+
+/* Wave 2: Self-contained Front Panel native tabs */
+.fsapp-native-stack,
+.fsapp-native-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fsapp-sub-h {
+  margin: 0 0 8px;
+  font-size: var(--kb-fs);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.fsapp-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fsapp-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-16);
+  background: var(--swatch-bg, var(--brand));
+  cursor: pointer;
+  padding: 0;
+}
+
+.fsapp-color-input {
+  width: 32px;
+  height: 28px;
+  border: 1px solid var(--kb-line-12);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  padding: 2px;
+}
+
+.fsapp-copy-toggle-wrap,
+.fsapp-copy-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fsapp-copy-slot-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--kb-line-8);
+}
+
+.fsapp-text-input {
+  min-width: 180px;
+  max-width: 280px;
+}
+
+.fsapp-warn-note {
+  margin: 6px 0 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-warn);
+}

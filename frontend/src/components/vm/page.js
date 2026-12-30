@@ -27,13 +27,13 @@ import { isRestarting } from './power.js';
 import { bindGuestTools, loadTools, toolsPanelHtml } from './guest-tools.js';
 import { mayManageVms, mayOpenConsole } from './rights.js';
 import { mountVmBackups } from './backups.js';
-import { mountDevices, mountSnapshots } from './page-sections.js';
+import { mountDevices, mountHardware, mountSnapshots } from './page-sections.js';
 import { loadUsage, usageView } from './usage.js';
 import { pendingHtml, runPending, savedNoteHtml } from './pending.js';
 import { turnOnSpeed } from './win-speed.js';
 import { isRunning, liveStats, stateBadge, uptimeWords } from './words.js';
 
-export const SECTIONS = ['overview', 'snapshots', 'backups', 'devices', 'settings'];
+export const SECTIONS = ['overview', 'hardware', 'snapshots', 'backups', 'devices', 'settings'];
 
 /** The page that is open: the machine's id ('' when none), its section, and what the page read for
  *  the tabs' counts and the overview (snapshots, their schedule, the last backup). */
@@ -50,6 +50,7 @@ export const pageState = {
 function sectionLabel(s) {
   return {
     overview: t('vmpg.s_overview', 'Overview'),
+    hardware: t('vmpg.s_hardware', 'Hardware'),
     snapshots: t('vm.snapshots', 'Snapshots'),
     backups: t('vmx.m_backups', 'Backups'),
     devices: t('vmpci.devices_btn', 'Devices'),
@@ -196,7 +197,8 @@ async function drawSection(root, vm) {
     loadTools(vm).then((fresh) => fresh && redrawTools(root));
     startPreview(body);
     loadUsage(vm, () => redrawUsage(root));
-  } else if (s === 'settings') await mountSettings(body, vm, manage);
+  } else if (s === 'hardware') await mountHardware(body, vm, manage, { openSettings: () => showSection('settings') });
+  else if (s === 'settings') await mountSettings(body, vm, manage);
   else if (s === 'snapshots') await mountSnapshots(body, vm, manage);
   else if (s === 'backups') {
     if (manage) await mountVmBackups(body, vm);

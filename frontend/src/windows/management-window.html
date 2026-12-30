@@ -227,6 +227,7 @@
               <button type="button" class="btn-pill-toggle" data-settings-open="you/account" data-i18n="account.title">My account</button>
               <button type="button" class="btn-pill-toggle" data-settings-open="you/look" data-i18n="setx.look_desktop">Look and desktop</button>
             </span>
+
           </section>
           <section class="mgmt-home-block" id="mgmt-home-look" aria-labelledby="mgmt-home-look-title" hidden>
             <h3 class="mgmt-home-title"><span id="mgmt-home-look-title" data-i18n="setx.needs_look">Needs a look</span> <span class="mgmt-home-count" id="mgmt-home-look-count"></span></h3>
@@ -1521,6 +1522,10 @@
 
                 </div>
               </section>
+              <!-- Quick jump to top-level Boxes & Friends hub (Wave 2) -->
+              <div class="away-hub-jump">
+                <button type="button" class="btn-pill-toggle is-small is-ghost" id="btn-open-boxes-friends" data-i18n="friends.open_hub">Open in Boxes &amp; Friends ›</button>
+              </div>
               <!-- Friends' Kiboto (ADR 0028), off by default: drawn by friends-kiboto.js -->
               <div id="friends-kiboto-mount" hidden></div>
               </div>
@@ -1679,6 +1684,8 @@
                   <h3 class="account-h" id="hwo-found-title" data-i18n="hwo.found_title">Found on this Kiboto</h3>
                   <ul id="hw-overview-found" class="hwo-found"></ul>
                 </section>
+                <!-- Calm summary jump cards to Front Panel, Fans & Drive Health (Wave 2) -->
+                <section id="hw-overview-jumps" class="hwo-jumps" aria-label="Hardware workspaces" data-i18n-aria-label="hwo.jumps_aria" hidden></section>
                 <!-- Front panel: the light and the screen On/Off (owner, 30 Nov) -->
                 <section id="general-front-panel" class="kb-card kb-card--boxed front-panel" hidden data-admin-only></section>
               </div>
@@ -3841,6 +3848,16 @@
                 </details>
               </div>
             </div>
+          </div>
+        </div>
+        <div id="mgmt-dirty-bar" class="mgmt-dirty-bar" role="region" aria-live="polite" hidden>
+          <div class="mgmt-dirty-bar-copy">
+            <strong class="mgmt-dirty-bar-title" data-mgmt-dirty-title data-i18n="mgmt.unsaved_changes">Unsaved changes</strong>
+            <span class="mgmt-dirty-bar-sub" data-mgmt-dirty-sub></span>
+          </div>
+          <div class="mgmt-dirty-bar-actions">
+            <button type="button" class="btn-pill-toggle is-small is-ghost" id="mgmt-dirty-discard" data-i18n="mgmt.discard_changes">Discard</button>
+            <button type="button" class="btn-pill-toggle is-small is-primary" id="mgmt-dirty-apply" data-i18n="mgmt.apply_changes">Apply</button>
           </div>
         </div>
       </section>
