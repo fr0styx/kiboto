@@ -418,7 +418,7 @@ async function saveWays(form, box) {
 
 /** Household: the household's alerts, taken out of Settings' markup into the window (once). */
 export async function drawHousehold(box) {
-  await ensureManagementDom();
+  await Promise.all([ensureManagementDom(), import('../../styles/management-lazy.css')]);
   const pane = document.getElementById(HOUSE_PANE);
   if (!pane) return false;
   if (pane.parentElement !== box) box.appendChild(pane);

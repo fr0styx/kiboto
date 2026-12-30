@@ -117,6 +117,7 @@ export async function openNetNeighborsDialog() {
   dlg.id = 'net-neighbors-dialog';
   dlg.className = 'kb-sheet kb-sheet--side';
   dlg.dataset.sheet = 'side';
+  dlg.setAttribute('closedby', 'any');
   dlg.setAttribute('aria-labelledby', 'nnb-title');
 
   const close = () => closeDialog(dlg);
@@ -231,10 +232,7 @@ export async function openNetNeighborsDialog() {
     });
   };
 
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
+  // Backdrop click, [data-dialog-close], and Escape cancel are handled by openCanvasDialog().
 
   showDialog(dlg);
   await load();

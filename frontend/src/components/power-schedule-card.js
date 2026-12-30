@@ -90,6 +90,8 @@ export async function renderPowerScheduleCard(mount = document.getElementById('p
       });
       await renderPowerScheduleCard(mount);
     } catch (e) {
+      const sw = /** @type {HTMLInputElement | null} */ (mount.querySelector('#ps-toggle'));
+      if (sw) sw.checked = Boolean(st.enabled);
       err.textContent = e instanceof Error ? e.message : String(e);
       err.hidden = false;
     }

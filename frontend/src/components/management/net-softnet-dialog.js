@@ -141,13 +141,7 @@ export async function openNetSoftnetDialog() {
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
+  // Backdrop click, [data-dialog-close], and Escape cancel are handled by openCanvasDialog().
 
   showDialog(dlg);
   await load();

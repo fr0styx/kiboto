@@ -61,7 +61,7 @@ export function showNetTrial(trial, after = () => {}) {
   const key = trial?.canary_id || null;
   const overlay = document.createElement('dialog');
   overlay.id = ID;
-  overlay.className = 'kb-dialog kb-dialog--sm net-trial-window';
+  overlay.className = 'kb-dialog kb-dialog--sm net-trial-dialog';
   overlay.dataset.dialogChrome = 'alert';
   overlay.setAttribute('role', 'alertdialog');
   overlay.setAttribute('aria-modal', 'true');

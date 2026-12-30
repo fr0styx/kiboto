@@ -769,9 +769,11 @@ function bindDiagnosticsPreviewModal() {
   document.getElementById('btn-diag-preview-close')?.addEventListener('click', closeDiagnosticsPreviewModal);
   document.getElementById('btn-diag-preview-copy')?.addEventListener('click', copySupportMarkdown);
   document.getElementById('btn-diag-preview-download')?.addEventListener('click', () => downloadDiagnosticsBundle());
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) closeDiagnosticsPreviewModal();
-  });
+  if (!(typeof HTMLDialogElement !== 'undefined' && overlay instanceof HTMLDialogElement)) {
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeDiagnosticsPreviewModal();
+    });
+  }
   const diagWin = overlay.querySelector('.smart-modal-window');
   const diagHeader = document.getElementById('diagnostics-preview-header');
   if (diagWin && diagHeader && typeof makeDraggable === 'function') {

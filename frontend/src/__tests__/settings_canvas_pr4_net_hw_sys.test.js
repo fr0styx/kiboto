@@ -131,8 +131,16 @@ describe('Settings Canvas PR 4 — Network, Away, Security, Notifications, Hardw
     const ps = document.getElementById('power-schedule-card');
     expect(ps.classList.contains('sth-card')).toBe(true);
     expect(ps.querySelector('fieldset')).toBeNull();
-    expect(ps.querySelector('#ps-toggle')?.classList.contains('sth-switch')).toBe(true);
-    expect(ps.querySelector('#ps-toggle')?.getAttribute('role')).toBe('switch');
+    const psToggle = /** @type {HTMLInputElement} */ (ps.querySelector('#ps-toggle'));
+    expect(psToggle?.classList.contains('sth-switch')).toBe(true);
+    expect(psToggle?.getAttribute('role')).toBe('switch');
+
+    // API error on toggle reverts #ps-toggle.checked back to server state
+    vi.spyOn(api, 'put').mockRejectedValueOnce(new Error('Write failed'));
+    psToggle.checked = true;
+    psToggle.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(ps.querySelector('#ps-error')?.textContent).toBe('Write failed'));
+    expect(psToggle.checked).toBe(false);
 
     const hs = document.getElementById('heat-shutdown-card');
     expect(hs.classList.contains('sth-card')).toBe(true);
@@ -172,7 +180,7 @@ describe('Settings Canvas PR 4 — Network, Away, Security, Notifications, Hardw
     expect(zvpn.classList.contains('kb-dialog')).toBe(true);
     expect(zvpn.classList.contains('kb-dialog--lg')).toBe(true);
     zvpn.querySelector('#zvpn-close')?.click();
-    expect(document.getElementById('zero-vpn-dialog')).toBeNull();
+    expect(document.getElementById('zero-vpn-wizard-dialog')).toBeNull();
   });
 
   it('gives net-trial.js alert chrome (.kb-dialog + data-dialog-chrome="alert") with zero maximize button, and migrates Network sheets & WoL', async () => {
@@ -182,6 +190,7 @@ describe('Settings Canvas PR 4 — Network, Away, Security, Notifications, Hardw
     const dlg = showNetTrial({ canary_id: 'abc', timeout_sec: 30, url: '' });
     expect(dlg?.tagName).toBe('DIALOG');
     expect(dlg?.classList.contains('kb-dialog')).toBe(true);
+    expect(dlg?.classList.contains('net-trial-dialog')).toBe(true);
     expect(dlg?.dataset.dialogChrome).toBe('alert');
     expect(dlg?.getAttribute('role')).toBe('alertdialog');
     // dialog-chrome must never inject a maximize dot on the lockout countdown
