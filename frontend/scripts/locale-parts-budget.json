@@ -552,5 +552,11 @@
   "es-notifalerts": 2050,
   "en-dmgfiles": 600,
   "en-jobs": 500,
+  "en-music": 500,
+  "en-full-music": 2500,
+  "de-music": 2800,
+  "fr-music": 2800,
+  "es-music": 2700,
+  "zh-music": 2600,
   "en-full-cams": 1100
 }
