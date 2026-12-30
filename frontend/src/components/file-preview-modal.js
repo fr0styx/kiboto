@@ -9,7 +9,16 @@ import { canOpen, currentUser } from '../route-access.js';
 import { fileAppActions, isOfficeFile, openFileInApp, renderOfficePreviewCard } from './fm-file-apps.js';
 
 import { formatBytes } from '../format.js';
-import { ICONS, isImageName, isPreviewableName, loadFolderGallery, renderMarkdown } from './viewer-kit.js';
+import {
+  ICONS,
+  isListableArchiveName,
+  isPreviewableName,
+  loadFolderGallery,
+  renderArchiveTable,
+  renderCsvTable,
+  renderJsonTree,
+  renderMarkdown,
+} from './viewer-kit.js';
 // the picture viewer lives in its own modules; this file hands a picture over to it
 import { createImageViewer } from './image-viewer/viewer.js';
 import { imageToolButtons } from './image-viewer/toolbar.js';
@@ -35,6 +44,7 @@ let _currentPath = null;
 let _currentName = null;
 let _currentAiMeta = null;
 let _currentMeta = null;
+let _currentOcrText = '';
 
 let _isMaximized = false;
 let _isInfoOpen = false;
@@ -71,8 +81,7 @@ function isImageFile(filename) {
 
 function isPreviewableFile(filename) {
   if (!filename) return false;
-  const ext = '.' + filename.split('.').pop().toLowerCase();
-  return isPicture(filename) || MEDIA_EXTS.has(ext);
+  return isPicture(filename) || isPreviewableName(filename);
 }
 
 // On a phone the toolbar scrolls sideways. Fade the cut-off edge and show a chevron
@@ -155,10 +164,9 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
   }
 
   if (Array.isArray(candidateList) && candidateList.length > 0) {
-    const isCurImg = isImageFile(_currentName);
     _gallery = candidateList.filter((f) => {
       if (!f || f.is_dir || f.name === '..') return false;
-      return isCurImg ? isImageFile(f.name) : isPreviewableFile(f.name);
+      return isPreviewableFile(f.name);
     });
   } else {
     _gallery = [];
@@ -169,7 +177,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
   if (_gallery.length <= 1 && !fileList && !standby && isPreviewableName(_currentName)) {
     try {
       const siblings = await Promise.race([
-        loadFolderGallery(_currentPath, (u) => api.get(u), { imagesOnly: isImageName(_currentName) }),
+        loadFolderGallery(_currentPath, (u) => api.get(u), { imagesOnly: false }),
         new Promise((resolve) => setTimeout(() => resolve([]), 2500)),
       ]);
       // a second open while the folder loaded (a double-click in a big folder) owns the viewer now:
@@ -216,6 +224,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
           <div class="quicklook-btn-group">
             <button type="button" class="quicklook-btn" id="ql-info-toggle" style="display:none;" title="${t('preview.info', 'Photo details & EXIF')}" data-i18n-title="preview.info" aria-label="${t('preview.info', 'Photo details & EXIF')}" data-i18n-aria-label="preview.info" aria-pressed="false">${ICONS.info}</button>
             <button type="button" class="quicklook-btn" id="ql-filmstrip-toggle" style="display:none;" title="${t('preview.filmstrip', 'Toggle Filmstrip')}" data-i18n-title="preview.filmstrip" aria-label="${t('preview.filmstrip', 'Toggle Filmstrip')}" data-i18n-aria-label="preview.filmstrip" aria-pressed="true">${ICONS.filmstrip}</button>
+            <button type="button" class="btn-pill-toggle is-small" id="ql-copy-ocr-btn" hidden title="${t('ql.copy_ocr', 'Copy detected text')}" data-i18n-title="ql.copy_ocr" aria-label="${t('ql.copy_ocr', 'Copy detected text')}" data-i18n-aria-label="ql.copy_ocr">${ICONS.copy} <span>${t('ql.copy_ocr', 'Copy detected text')}</span></button>
             <button type="button" class="btn-pill-toggle is-small" id="ql-app-action-btn" hidden></button>
             <button type="button" class="quicklook-btn" id="ql-edit-btn" hidden title="${t('preview.edit', 'Open in Editor')}" data-i18n-title="preview.edit" aria-label="${t('preview.edit', 'Open in Editor')}" data-i18n-aria-label="preview.edit">${ICONS.edit}</button>
             <button type="button" class="quicklook-btn" id="quicklook-copy-btn" title="${t('preview.copy', 'Copy image')}" aria-label="${t('preview.copy', 'Copy image')}">${ICONS.copy}</button>
@@ -229,7 +238,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
       </div>
       <div class="quicklook-body" id="quicklook-body">
         <div class="qlv-col-muted">
-          <div class="spinner" style="width:28px; height:28px; border:2px solid var(--kb-line-20); border-top-color:var(--accent-cyan, #33cdb8); border-radius:50%; animation:spin 0.8s linear infinite;"></div>
+          <div class="spinner qlv-spinner"></div>
           <span class="qlv-xs">${t('ql.loading', 'Loading preview…')}</span>
         </div>
       </div>
@@ -282,6 +291,7 @@ function imageHost(overlay) {
       const el = overlay.querySelector('#quicklook-meta');
       if (el) el.textContent = text;
     },
+    setOcrText: (text) => setOcrText(text),
   };
 }
 
@@ -311,6 +321,8 @@ function bindModalGlobalEvents(overlay) {
 
   const copyBtn = overlay.querySelector('#quicklook-copy-btn');
   copyBtn?.addEventListener('click', () => triggerCopy());
+  const copyOcrBtn = overlay.querySelector('#ql-copy-ocr-btn');
+  copyOcrBtn?.addEventListener('click', () => triggerCopyOcr());
   const appActionBtn = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#ql-app-action-btn'));
   appActionBtn?.addEventListener('click', () => {
     const targetPath = _currentPath;
@@ -427,6 +439,7 @@ async function loadCurrentItem() {
   }
   const editBtnTop = _activePreviewModal.querySelector('#ql-edit-btn');
   if (editBtnTop) editBtnTop.hidden = true;
+  setOcrText('');
 
   if (titleEl) {
     titleEl.textContent = _currentName;
@@ -472,9 +485,9 @@ async function loadCurrentItem() {
       : '';
     bodyEl.innerHTML = `
       <div class="qlv-col">
-        <div style="width:100%; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 12px; border-radius:8px; background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.28); font-size:var(--kb-fs-xs); color:var(--lt-t-6ee7b7ff, #6ee7b7);">
+        <div class="qlv-asleep-banner">
           <span>💤 <strong>${t('ql.asleep_title', 'The disk is asleep:')}</strong> ${t('ql.asleep_msg', 'this preview comes from the fast drive, so the disks stay asleep.')}</span>
-          <button type="button" class="btn-pill-toggle" id="btn-quicklook-wake-load" style="color: var(--kb-text-accent); border-color: rgba(79,216,196,0.4);">⚡ ${t('ql.wake_load', 'Wake the disk and load the whole file')}</button>
+          <button type="button" class="btn-pill-toggle qlv-wake-btn" id="btn-quicklook-wake-load">⚡ ${t('ql.wake_load', 'Wake the disk and load the whole file')}</button>
         </div>
         ${thumbHtml}
         ${excerptHtml}
@@ -514,6 +527,11 @@ async function loadCurrentItem() {
     }
 
     _currentMeta = res;
+    const directOcr =
+      (typeof res.ocr_text === 'string' && res.ocr_text) ||
+      (typeof _currentAiMeta?.ocr_text === 'string' && _currentAiMeta.ocr_text) ||
+      '';
+    if (directOcr) setOcrText(directOcr);
     labelCopyButton(copyKind(res, _currentName));
     const szStr = res.size !== undefined ? ` • ${formatSize(res.size)}` : '';
 
@@ -553,14 +571,38 @@ async function loadCurrentItem() {
         metaEl.textContent = `${t('ql.pdf', 'PDF document')}${szStr}`;
         const pdfUrl = signedUrl(`/api/fs/download?path=${encodeURIComponent(_currentPath)}`);
         bodyEl.innerHTML = `<iframe class="qlv-box-2" src="${pdfUrl}"></iframe>`;
+        addGalleryNav(bodyEl);
       } else if (res.type === 'text') {
         const lines = res.lines_count || 1;
         metaEl.textContent = `${t('ql.lines', '{count, plural, one {# line} other {# lines}}', { count: lines })}${szStr}${res.truncated ? ` ${t('ql.first_64kb', '(first 64 KB)')}` : ''}`;
         if (/\.(md|markdown)$/i.test(_currentName || '')) {
           bodyEl.innerHTML = `<article class="quicklook-markdown">${renderMarkdown(res.content || '')}</article>`;
+        } else if (/\.(csv|tsv)$/i.test(_currentName || '')) {
+          const delim = /\.tsv$/i.test(_currentName || '') ? '\t' : ',';
+          const rowCount = Math.max(0, (res.lines_count || 1) - 1);
+          const truncNote = t(
+            'ql.csv_truncated',
+            'Showing first {shown} of {total, plural, one {# row} other {# rows}}',
+            {
+              shown: 200,
+              total: rowCount,
+            }
+          );
+          bodyEl.innerHTML = renderCsvTable(res.content || '', {
+            delimiter: delim,
+            maxRows: 200,
+            truncatedText: truncNote,
+          });
+        } else if (/\.json$/i.test(_currentName || '')) {
+          const tree = renderJsonTree(res.content || '', {
+            itemsLabel: (n) => t('ql.json_items', '{count, plural, one {# item} other {# items}}', { count: n }),
+            keysLabel: (n) => t('ql.json_keys', '{count, plural, one {# key} other {# keys}}', { count: n }),
+          });
+          bodyEl.innerHTML = tree || `<pre class="quicklook-code"><code>${escapeHtml(res.content || '')}</code></pre>`;
         } else {
           bodyEl.innerHTML = `<pre class="quicklook-code"><code>${escapeHtml(res.content || '')}</code></pre>`;
         }
+        addGalleryNav(bodyEl);
       } else if ((res.type === 'hex' || res.type === 'binary') && isOfficeFile(_currentName || '')) {
         const ext =
           String(_currentName || '')
@@ -578,28 +620,24 @@ async function loadCurrentItem() {
           },
           onDownload: () => triggerDownload(),
         });
+        addGalleryNav(bodyEl);
       } else if (res.type === 'hex' && isArchiveName(_currentName)) {
-        // an archive is no hex dump to read: say what it is and what to do with it (SET-28)
-        metaEl.textContent = `${t('ql.archive_kind', 'Archive')}${szStr}`;
-        bodyEl.innerHTML = `
-          <div class="qlv-col-muted">
-            <div class="qlv-fs36">🗜️</div>
-            <span>${escapeHtml(t('ql.archive', 'A compressed archive. Choose Extract in the menu to unpack it, or download it.'))}</span>
-          </div>
-        `;
+        await renderArchivePreview(bodyEl, metaEl, szStr);
+        addGalleryNav(bodyEl);
       } else if (res.type === 'hex') {
         metaEl.textContent = `${t('ql.hex', 'Binary file, first 1 KB')}${szStr}`;
         const dumpText = Array.isArray(res.hex_dump) ? res.hex_dump.join('\n') : '';
         bodyEl.innerHTML = `<pre class="quicklook-hex"><code>${escapeHtml(dumpText)}</code></pre>`;
+        addGalleryNav(bodyEl);
       } else {
         metaEl.textContent = `${t('ql.binary', 'Binary file')}${szStr}`;
-        addGalleryNav(bodyEl);
         bodyEl.innerHTML = `
           <div class="qlv-col-muted">
             <div class="qlv-fs36">📄</div>
             <span>${t('ql.none', 'There is no preview for this kind of file.')}</span>
           </div>
         `;
+        addGalleryNav(bodyEl);
       }
     }
   } catch (err) {
@@ -610,7 +648,7 @@ async function loadCurrentItem() {
     }
     metaEl.textContent = t('ui.preview_error', 'Preview error');
     bodyEl.innerHTML = `
-      <div style="display:flex; flex-direction:column; align-items:center; gap:8px; color:var(--crit, #ff5c5c);">
+      <div class="qlv-err-box">
         <div class="qlv-fs32">⚠️</div>
         <span class="qlv-xs-semi">${escapeHtml(err.message || 'Unable to preview file')}</span>
       </div>
@@ -712,6 +750,62 @@ function labelCopyButton(kind) {
   btn.title = label;
   btn.setAttribute('aria-label', label);
   btn.dataset.copyKind = kind;
+}
+
+function setOcrText(text) {
+  _currentOcrText = typeof text === 'string' ? text.trim() : '';
+  const btn = _activePreviewModal?.querySelector('#ql-copy-ocr-btn');
+  if (btn) /** @type {HTMLElement} */ (btn).hidden = !_currentOcrText;
+}
+
+export async function triggerCopyOcr() {
+  if (!_currentOcrText) return;
+  try {
+    await copyText(_currentOcrText);
+    showToast(t('ql.copied_ocr', 'Detected text copied.'), 'success');
+  } catch (_) {
+    showToast(t('toast.failed_to_copy_text', 'Failed to copy text'), 'error');
+  }
+}
+
+async function renderArchivePreview(bodyEl, metaEl, szStr) {
+  const forPath = _currentPath;
+  metaEl.textContent = `${t('ql.archive_kind', 'Archive')}${szStr}`;
+  const fallbackHtml = `
+    <div class="qlv-col-muted">
+      <div class="qlv-fs36">🗜️</div>
+      <span>${escapeHtml(t('ql.archive', 'A compressed archive. Choose Extract in the menu to unpack it, or download it.'))}</span>
+    </div>
+  `;
+  if (!isListableArchiveName(_currentName)) {
+    bodyEl.innerHTML = fallbackHtml;
+    return;
+  }
+  try {
+    const listed = await api.get(`/api/preview/archive-list?path=${encodeURIComponent(forPath)}`, {
+      signal: _previewAbortController?.signal,
+    });
+    if (forPath !== _currentPath || !_activePreviewModal) return;
+    const entries = Array.isArray(listed?.entries) ? listed.entries : [];
+    const total = Number(listed?.total_entries ?? entries.length);
+    metaEl.textContent = `${t('ql.archive_kind', 'Archive')} • ${t('ql.archive_entries', '{count, plural, one {# item} other {# items}}', { count: total })}${szStr}`;
+    const truncNote = listed?.truncated
+      ? t('ql.archive_truncated', 'Showing first {shown} of {total, plural, one {# entry} other {# entries}}', {
+          shown: entries.length,
+          total,
+        })
+      : '';
+    bodyEl.innerHTML = renderArchiveTable(entries, {
+      emptyText: t('ql.archive_empty', 'This archive is empty.'),
+      nameHeader: t('ql.archive_col_name', 'Name'),
+      sizeHeader: t('ql.archive_col_size', 'Size'),
+      truncatedText: truncNote,
+      formatSize,
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    bodyEl.innerHTML = fallbackHtml;
+  }
 }
 
 export async function triggerCopy() {
@@ -848,6 +942,15 @@ export async function openQuickLookMoreSheet(overlay = _activePreviewModal) {
       label: t('preview.filmstrip', 'Filmstrip'),
       iconHref: '/zi-sprite.svg#zi-image',
       onClick: () => toggleFilmstrip(),
+    });
+  }
+  const copyOcrBtn = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#ql-copy-ocr-btn'));
+  if (shown(copyOcrBtn)) {
+    items.push({
+      id: 'copy-ocr',
+      label: t('ql.copy_ocr', 'Copy detected text'),
+      iconHref: '/zi-sprite.svg#zi-clipboard-list',
+      onClick: () => triggerCopyOcr(),
     });
   }
   const copyBtn = /** @type {HTMLButtonElement | null} */ (overlay.querySelector('#quicklook-copy-btn'));

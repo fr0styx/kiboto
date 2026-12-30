@@ -10,3 +10,30 @@
 .quicklook-modal-overlay .qlv-fs36 { font-size: 36px; }
 .quicklook-modal-overlay .qlv-fs32 { font-size: 32px; }
 .quicklook-modal-overlay .qlv-xs-semi { font-size: var(--kb-fs-xs); font-weight: 600; }
+
+.quicklook-modal-overlay .qlv-spinner { width: 28px; height: 28px; border: 2px solid var(--kb-line-20); border-top-color: var(--kb-text-accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+.quicklook-modal-overlay .qlv-asleep-banner { width: 100%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-radius: 8px; background: var(--kb-shade-25); border: 1px solid var(--kb-line-18); font-size: var(--kb-fs-xs); color: var(--kb-text-ok); }
+.quicklook-modal-overlay .qlv-wake-btn { color: var(--kb-text-accent); border-color: rgba(var(--accent-rgb), 0.4); }
+.quicklook-modal-overlay .qlv-err-box { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--kb-text-crit); }
+
+/* Rich CSV table, collapsible JSON tree, and archive listing inside Quick Look */
+.quicklook-modal-overlay .ql-table-wrap { width: 100%; height: 100%; overflow: auto; padding: 16px 20px; box-sizing: border-box; align-self: stretch; }
+.quicklook-modal-overlay .ql-data-table { width: 100%; border-collapse: collapse; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); background: var(--card); border: 1px solid var(--kb-line-10); border-radius: 8px; overflow: hidden; }
+.quicklook-modal-overlay .ql-data-table th,
+.quicklook-modal-overlay .ql-data-table td { padding: 6px 10px; border-bottom: 1px solid var(--kb-line-10); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.quicklook-modal-overlay .ql-data-table th { position: sticky; top: 0; background: var(--kb-surface); font-weight: 700; color: var(--kb-text-strong); }
+.quicklook-modal-overlay .ql-data-table tbody tr:hover { background: var(--kb-shade-25); }
+.quicklook-modal-overlay .ql-arch-size { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+.quicklook-modal-overlay .ql-arch-name { font-family: var(--kb-font-mono, monospace); }
+.quicklook-modal-overlay .ql-table-note { margin: 10px 0 0; font-size: var(--kb-fs-xs); color: var(--muted); }
+.quicklook-modal-overlay .ql-json-tree { width: 100%; height: 100%; overflow: auto; padding: 16px 24px; box-sizing: border-box; align-self: stretch; font-family: var(--kb-font-mono, monospace); font-size: var(--kb-fs-xs); line-height: 1.55; color: var(--kb-text-strong); }
+.quicklook-modal-overlay .ql-json-node > summary { cursor: pointer; list-style-position: inside; padding: 1px 0; }
+.quicklook-modal-overlay .ql-json-children { padding-left: 18px; border-left: 1px solid var(--kb-line-10); margin-left: 5px; }
+.quicklook-modal-overlay .ql-json-leaf { padding: 1px 0 1px 14px; }
+.quicklook-modal-overlay .ql-json-key { color: var(--kb-text-accent); font-weight: 600; }
+.quicklook-modal-overlay .ql-json-str { color: var(--kb-text-ok); }
+.quicklook-modal-overlay .ql-json-num { color: var(--kb-text-warn); }
+.quicklook-modal-overlay .ql-json-bool { color: var(--lt-ink-brand, var(--brand)); font-weight: 600; }
+.quicklook-modal-overlay .ql-json-null,
+.quicklook-modal-overlay .ql-json-meta,
+.quicklook-modal-overlay .ql-json-punct { color: var(--muted); }

@@ -48,9 +48,13 @@ const THUMB_IMAGE_RE = extsRe(PHOTO_IMAGE.filter((e) => !['gif', 'svg', 'ico'].i
 // files a browser can't show as they are: the server's picture of them instead
 const COPY_RE = extsRe([...PHOTO_CONVERT, ...PHOTO_RAW]);
 const MEDIA_RE = /\.(mp4|mkv|webm|mov|avi|m4v|m2ts|mts|wmv|mpe?g|3gp|ogv|mp3|wav|ogg|oga|flac|aac|m4a|opus)$/i;
+const DOC_TEXT_RE =
+  /\.(pdf|txt|md|markdown|json|csv|tsv|js|mjs|cjs|ts|tsx|jsx|html|htm|css|py|sh|yaml|yml|ini|cfg|conf|xml|log|toml|sql|c|h|cpp|hpp|rs|go|java|rb|php|dockerfile|zip|tar|tgz|tar\.gz)$/i;
+const LISTABLE_ARCHIVE_RE = /\.(zip|tar|tgz|tar\.gz)$/i;
 
 export const isImageName = (n) => IMAGE_RE.test(n || '');
-export const isPreviewableName = (n) => IMAGE_RE.test(n || '') || MEDIA_RE.test(n || '');
+export const isListableArchiveName = (n) => LISTABLE_ARCHIVE_RE.test(n || '');
+export const isPreviewableName = (n) => IMAGE_RE.test(n || '') || MEDIA_RE.test(n || '') || DOC_TEXT_RE.test(n || '');
 
 // Every address below is for the browser to load by itself, so each is signed with the page key (ADR 0025).
 
@@ -313,4 +317,137 @@ export function attachGestures(el, { get, onSwipe, onPinch }) {
     el.removeEventListener('pointerup', up);
     el.removeEventListener('pointercancel', up);
   };
+}
+
+/** RFC-4180 CSV/TSV parser supporting quoted fields, escaped quotes, and multiline values. */
+export function parseDelimitedRows(text, delimiter = ',', maxRows = 201) {
+  const input = String(text || '').replace(/\r\n?/g, '\n');
+  /** @type {string[][]} */
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+  let totalRows = 0;
+  const pushRow = () => {
+    if (row.length === 1 && row[0] === '' && !inQuotes) {
+      row = [];
+      return;
+    }
+    totalRows += 1;
+    if (rows.length < maxRows) rows.push(row);
+    row = [];
+  };
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (input[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+    if (ch === '"' && cell === '') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n') {
+      row.push(cell);
+      cell = '';
+      pushRow();
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    pushRow();
+  }
+  return { rows, totalRows };
+}
+
+/** Renders a CSV/TSV string as an escaped HTML table capped at maxRows data rows (default 200). */
+export function renderCsvTable(text, { delimiter = ',', maxRows = 200, truncatedText = '' } = {}) {
+  const { rows, totalRows } = parseDelimitedRows(text, delimiter, maxRows + 1);
+  if (!rows.length) return '<div class="qlv-col-muted"></div>';
+  const header = rows[0];
+  const body = rows.slice(1, maxRows + 1);
+  const colCount = Math.max(header.length, ...body.map((r) => r.length), 1);
+  const pad = (r) => {
+    const out = r.slice();
+    while (out.length < colCount) out.push('');
+    return out;
+  };
+  const headHtml = `<tr>${pad(header)
+    .map((c) => `<th>${esc(c)}</th>`)
+    .join('')}</tr>`;
+  const bodyHtml = body
+    .map(
+      (r) =>
+        `<tr>${pad(r)
+          .map((c) => `<td>${esc(c)}</td>`)
+          .join('')}</tr>`
+    )
+    .join('');
+  const note = totalRows - 1 > maxRows && truncatedText ? `<p class="ql-table-note">${esc(truncatedText)}</p>` : '';
+  return `<div class="ql-table-wrap"><table class="ql-data-table"><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table>${note}</div>`;
+}
+
+/** Renders valid JSON text as a collapsible HTML tree, or returns null when JSON cannot be parsed. */
+export function renderJsonTree(text, { itemsLabel = (n) => `${n} items`, keysLabel = (n) => `${n} keys` } = {}) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(text || ''));
+  } catch {
+    return null;
+  }
+  const MAX_DEPTH = 48;
+  const renderVal = (val, key, depth) => {
+    const keyHtml =
+      key !== null ? `<span class="ql-json-key">"${esc(key)}"</span><span class="ql-json-punct">: </span>` : '';
+    if (depth > MAX_DEPTH) return `<div class="ql-json-leaf">${keyHtml}<span class="ql-json-meta">…</span></div>`;
+    if (val === null) return `<div class="ql-json-leaf">${keyHtml}<span class="ql-json-null">null</span></div>`;
+    const kind = typeof val;
+    if (kind === 'string')
+      return `<div class="ql-json-leaf">${keyHtml}<span class="ql-json-str">"${esc(val)}"</span></div>`;
+    if (kind === 'number')
+      return `<div class="ql-json-leaf">${keyHtml}<span class="ql-json-num">${esc(String(val))}</span></div>`;
+    if (kind === 'boolean')
+      return `<div class="ql-json-leaf">${keyHtml}<span class="ql-json-bool">${val ? 'true' : 'false'}</span></div>`;
+    if (Array.isArray(val)) {
+      const openAttr = depth < 2 ? ' open' : '';
+      const children = val.map((item, idx) => renderVal(item, String(idx), depth + 1)).join('');
+      return `<details class="ql-json-node"${openAttr}><summary>${keyHtml}<span class="ql-json-meta">[${esc(itemsLabel(val.length))}]</span></summary><div class="ql-json-children">${children}</div></details>`;
+    }
+    const entries = Object.entries(val);
+    const openAttr = depth < 2 ? ' open' : '';
+    const children = entries.map(([k, v]) => renderVal(v, k, depth + 1)).join('');
+    return `<details class="ql-json-node"${openAttr}><summary>${keyHtml}<span class="ql-json-meta">{${esc(keysLabel(entries.length))}}</span></summary><div class="ql-json-children">${children}</div></details>`;
+  };
+  return `<div class="ql-json-tree">${renderVal(parsed, null, 0)}</div>`;
+}
+
+/** Renders a zero-extract archive listing table (escaped) or an empty-archive notice. */
+export function renderArchiveTable(
+  entries,
+  { emptyText = '', nameHeader = 'Name', sizeHeader = 'Size', truncatedText = '', formatSize = (n) => `${n} B` } = {}
+) {
+  if (!Array.isArray(entries) || !entries.length) {
+    return `<div class="qlv-col-muted"><div class="qlv-fs36">🗜️</div><span>${esc(emptyText)}</span></div>`;
+  }
+  const rowsHtml = entries
+    .map((en) => {
+      const icon = en.is_dir ? '📁' : '📄';
+      const sizeCell = en.is_dir ? '—' : formatSize(Number(en.size || 0));
+      return `<tr><td class="ql-arch-name">${icon} ${esc(en.name || '')}</td><td class="ql-arch-size">${esc(sizeCell)}</td></tr>`;
+    })
+    .join('');
+  const note = truncatedText ? `<p class="ql-table-note">${esc(truncatedText)}</p>` : '';
+  return `<div class="ql-table-wrap"><table class="ql-data-table"><thead><tr><th>${esc(nameHeader)}</th><th class="ql-arch-size">${esc(sizeHeader)}</th></tr></thead><tbody>${rowsHtml}</tbody></table>${note}</div>`;
 }

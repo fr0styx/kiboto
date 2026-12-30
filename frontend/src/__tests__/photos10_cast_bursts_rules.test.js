@@ -270,6 +270,12 @@ describe('bursts', () => {
     expect(B.othersOf(ITEMS, 1)).toEqual(['/p/IMG_0.jpg', '/p/IMG_2.jpg']);
     expect(B.othersOf([...ITEMS, { path: '/p/.RecycleBin/x.jpg' }], 0)).toEqual(['/p/IMG_1.jpg', '/p/IMG_2.jpg']);
     expect(B.timeOf({})).toBe('');
+    expect(document.querySelector('.pa-burst-big img')?.getAttribute('decoding')).toBe('async');
+    expect(document.querySelector('[data-burst-keep]')?.textContent).toBe('Keep this & bin the rest');
+    document.body.innerHTML = String(B.sheetHtml([ITEMS[0]], 0, cover));
+    const dis = /** @type {HTMLButtonElement} */ (document.querySelector('[data-burst-keep]'));
+    expect(dis.disabled).toBe(true);
+    expect(dis.getAttribute('title')).toContain('only one photo');
   });
 
   it('opens from its key, picks by click and arrow keys, and keeps only the one picked', async () => {

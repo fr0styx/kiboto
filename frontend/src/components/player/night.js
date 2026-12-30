@@ -26,11 +26,20 @@ function audioContextClass() {
  * The browser's night mode for one media element: set(on) routes it through the compressor or
  * straight on; destroy() closes the audio context. Returns null when this browser has no Web Audio.
  */
+export const AUDIO_DELAY_MIN_MS = 0;
+export const AUDIO_DELAY_MAX_MS = 1000;
+
+export function clampAudioDelayMs(ms) {
+  const n = Math.round(Number(ms) || 0);
+  return Math.max(AUDIO_DELAY_MIN_MS, Math.min(AUDIO_DELAY_MAX_MS, n));
+}
+
 export function createNight(media, AC = audioContextClass()) {
   if (!AC) return null;
   /** @type {any} */
   let graph = null;
   let on = false;
+  let delayMs = 0;
 
   function build() {
     const ctx = new AC();
@@ -39,35 +48,64 @@ export function createNight(media, AC = audioContextClass()) {
     for (const [k, v] of Object.entries(COMPRESSOR)) comp[k].value = v;
     const gain = ctx.createGain();
     gain.gain.value = MAKEUP;
+    const delay = typeof ctx.createDelay === 'function' ? ctx.createDelay(2.0) : null;
     comp.connect(gain);
-    gain.connect(ctx.destination);
-    return { ctx, source, comp };
+    if (delay) {
+      delay.connect(ctx.destination);
+    }
+    return { ctx, source, comp, gain, delay };
   }
 
   function route() {
     if (!graph) return;
     graph.source.disconnect();
-    graph.source.connect(on ? graph.comp : graph.ctx.destination);
+    graph.gain.disconnect();
+    const tail = graph.delay && delayMs > 0 ? graph.delay : graph.ctx.destination;
+    if (graph.delay) {
+      graph.delay.delayTime.value = Math.max(0, delayMs) / 1000;
+    }
+    if (on) {
+      graph.source.connect(graph.comp);
+      graph.gain.connect(tail);
+    } else {
+      graph.source.connect(tail);
+    }
     // a context made outside a click starts suspended: the element would play silently
     if (graph.ctx.state === 'suspended') Promise.resolve(graph.ctx.resume()).catch(() => {});
+  }
+
+  function ensureGraph() {
+    if (graph) return true;
+    try {
+      graph = build();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   return {
     get on() {
       return on;
     },
+    get delayMs() {
+      return delayMs;
+    },
     set(want) {
       on = Boolean(want);
-      if (!graph && !on) return; // never feed Web Audio just to play the sound as it is
-      if (!graph) {
-        try {
-          graph = build();
-        } catch {
-          on = false; // this element can't feed Web Audio (another graph has it): played as it is
-          return;
-        }
+      if (!graph && !on && delayMs <= 0) return; // never feed Web Audio just to play the sound as it is
+      if (!ensureGraph()) {
+        on = false; // this element can't feed Web Audio (another graph has it): played as it is
+        return;
       }
       route();
+    },
+    setDelay(ms) {
+      delayMs = clampAudioDelayMs(ms);
+      if (!graph && !on && delayMs <= 0) return delayMs;
+      if (!ensureGraph()) return delayMs;
+      route();
+      return delayMs;
     },
     /** After the browser blocked sound until a click: wake the context so the element is heard. */
     wake() {

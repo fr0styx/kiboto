@@ -131,11 +131,16 @@ export function attachTouch(el, { onTap, onDoubleTap, onSwipeDown }, now = () =>
     clearTimeout(tapTimer);
     tapTimer = setTimeout(() => onTap(), side === 0 ? 0 : 280);
   };
+  const cancel = () => {
+    down = null;
+  };
   el.addEventListener('pointerdown', start);
   el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', cancel);
   return () => {
     clearTimeout(tapTimer);
     el.removeEventListener('pointerdown', start);
     el.removeEventListener('pointerup', end);
+    el.removeEventListener('pointercancel', cancel);
   };
 }

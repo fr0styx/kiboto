@@ -71,7 +71,8 @@ import { signedUrl } from '../../signed-url.js';
  * @typedef {{overlay: HTMLElement, gallery: () => Photo[], index: () => number, go: (i: number) => void,
  *   setGallery: (items: Photo[], i: number, reload: boolean) => void, close: () => void,
  *   toggleInspector: (force?: boolean|null) => void, inspectorOpen: () => boolean,
- *   toggleMaximize: () => void, isMaximized: () => boolean, setMeta: (text: string) => void}} Host
+ *   toggleMaximize: () => void, isMaximized: () => boolean, setMeta: (text: string) => void,
+ *   setOcrText?: (text: string) => void}} Host
  */
 
 const BIG_ORIGINAL_BYTES = 15 * 1024 * 1024;
@@ -505,6 +506,7 @@ export function createImageViewer(host) {
     S.meta = null;
     S.marks = null;
     S.insights = null;
+    host.setOcrText?.('');
     S.people = null;
     S.dims = null;
     S.deferred = false;
@@ -608,6 +610,7 @@ export function createImageViewer(host) {
       .then((ins) => {
         if (seq !== S.seq || !ins || typeof ins !== 'object') return;
         S.insights = ins;
+        host.setOcrText?.(typeof ins.ocr_text === 'string' ? ins.ocr_text : '');
         if (ins.caption && S.img) S.img.alt = String(ins.caption);
         if (ins.hdr) useHdr();
         renderInfo();

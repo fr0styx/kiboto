@@ -3195,6 +3195,51 @@
     "title": "ArchiveCreateRequest",
     "type": "object"
    },
+   "ArchiveEntryOut": {
+    "properties": {
+     "compressed_size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Compressed Size"
+     },
+     "is_dir": {
+      "default": false,
+      "title": "Is Dir",
+      "type": "boolean"
+     },
+     "mtime": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mtime"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "size"
+    ],
+    "title": "ArchiveEntryOut",
+    "type": "object"
+   },
    "ArchiveExtractRequest": {
     "properties": {
      "archive_path": {
@@ -3216,6 +3261,57 @@
      "destination_dir"
     ],
     "title": "ArchiveExtractRequest",
+    "type": "object"
+   },
+   "ArchiveListOut": {
+    "properties": {
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/ArchiveEntryOut"
+      },
+      "title": "Entries",
+      "type": "array"
+     },
+     "format": {
+      "title": "Format",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "total_entries": {
+      "title": "Total Entries",
+      "type": "integer"
+     },
+     "total_size": {
+      "title": "Total Size",
+      "type": "integer"
+     },
+     "truncated": {
+      "default": false,
+      "title": "Truncated",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "path",
+     "name",
+     "format",
+     "entries",
+     "total_entries",
+     "total_size"
+    ],
+    "title": "ArchiveListOut",
     "type": "object"
    },
    "ArmIn": {
@@ -106007,7 +106103,7 @@
   },
   "/api/v1/cameras/events": {
    "get": {
-    "description": "What Frigate saw lately, newest first: people and cars, or one of them, on every camera or one",
+    "description": "What Frigate saw lately, newest first: all tracked labels or one of them, on every camera or one",
     "operationId": "cameras_events_api_v1_cameras_events_get",
     "parameters": [
      {
@@ -106019,7 +106115,12 @@
        "enum": [
         "",
         "person",
-        "car"
+        "car",
+        "dog",
+        "cat",
+        "bicycle",
+        "motorcycle",
+        "bird"
        ],
        "title": "Label",
        "type": "string"
@@ -106059,6 +106160,104 @@
      }
     },
     "summary": "Cameras Events",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cameras/events/{event_id}/clip.mp4": {
+   "get": {
+    "description": "Stream an event's MP4 clip (with byte-range support), verified against per-camera access rules.",
+    "operationId": "camera_event_clip_api_v1_cameras_events__event_id__clip_mp4_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "event_id",
+      "required": true,
+      "schema": {
+       "title": "Event Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "video/mp4": {}
+      },
+      "description": "Successful Response"
+     },
+     "206": {
+      "content": {
+       "video/mp4": {}
+      },
+      "description": "Partial Content"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Camera Event Clip",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cameras/events/{event_id}/snapshot.jpg": {
+   "get": {
+    "description": "An event's HD snapshot, verified against per-camera access rules.",
+    "operationId": "camera_event_snapshot_api_v1_cameras_events__event_id__snapshot_jpg_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "event_id",
+      "required": true,
+      "schema": {
+       "title": "Event Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "image/jpeg": {}
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Camera Event Snapshot",
     "tags": [
      "Cameras"
     ],
@@ -151614,6 +151813,63 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/preview/archive-list": {
+   "get": {
+    "description": "Zero-extract listing of a .zip, .tar, .tar.gz, or .tgz archive (capped at 500 entries).",
+    "operationId": "preview_archive_list_api_v1_preview_archive_list_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "no_wake",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "No Wake",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ArchiveListOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Preview Archive List",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },

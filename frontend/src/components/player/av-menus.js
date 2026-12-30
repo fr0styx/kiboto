@@ -3,7 +3,10 @@
  *  HLS stream carries every track (all audio tracks in one stream: hls.js switches at once). */
 import { t } from '../../i18n.js';
 import { audioPlaysHere, codecName } from '../media-support.js';
-import { openMenu } from './menu.js';
+import { closeMenu, openMenu } from './menu.js';
+import { formatDuration } from '../media-support.js';
+import { chapterAt } from './timeline.js';
+import { AUDIO_DELAY_MAX_MS, AUDIO_DELAY_MIN_MS } from './night.js';
 import { savePrefs } from './prefs.js';
 import { audioTracks, defaultAudio } from './plan.js';
 import { langName, normLang } from './subtitles.js';
@@ -52,7 +55,7 @@ export function switchAudio(P, a) {
   P.announce(t('player.audio_now', 'Sound: {name}', { name: trackLabel(a, pos) }));
 }
 
-export function audioMenu(P, btn) {
+export function audioMenu(P, btn, focusKey = null) {
   const tracks = audioTracks(P.info);
   const current = P.currentAudio();
   const items = tracks.map((a, i) => ({
@@ -78,7 +81,73 @@ export function audioMenu(P, btn) {
     });
   }
   sections.push({ title: t('player.night_title', 'Night mode'), items: [nightItem(P)] });
-  openMenu(btn, P.root, sections, t('player.audio', 'Sound track'));
+  if (typeof P.nudgeAudioDelay === 'function') {
+    const ms = Math.max(AUDIO_DELAY_MIN_MS, Number(P.audioDelayMs?.() || 0));
+    const msText = ms > 0 ? `+${ms} ms` : '0 ms';
+    const reopen = (key, fn) => () => {
+      fn();
+      closeMenu();
+      audioMenu(P, btn, key);
+    };
+    const atMin = ms <= AUDIO_DELAY_MIN_MS;
+    const atMax = ms >= AUDIO_DELAY_MAX_MS;
+    const syncItems = [
+      {
+        label: t('player.audio_sync_earlier', '50 ms earlier'),
+        hint: msText,
+        radio: false,
+        key: 'async-earlier',
+        keepOpen: true,
+        disabled: atMin,
+        title: atMin ? t('player.audio_sync_min', 'Audio delay is already at 0 ms') : '',
+        onSelect: reopen(ms - 50 <= AUDIO_DELAY_MIN_MS ? 'async-later' : 'async-earlier', () => P.nudgeAudioDelay(-50)),
+      },
+      {
+        label: t('player.audio_sync_later', '50 ms later'),
+        hint: msText,
+        radio: false,
+        key: 'async-later',
+        keepOpen: true,
+        disabled: atMax,
+        title: atMax ? t('player.audio_sync_max', 'Audio delay is at the 1000 ms maximum') : '',
+        onSelect: reopen(ms + 50 >= AUDIO_DELAY_MAX_MS ? 'async-earlier' : 'async-later', () => P.nudgeAudioDelay(50)),
+      },
+    ];
+    if (ms > 0) {
+      syncItems.push({
+        label: t('player.sync_zero', 'Reset timing'),
+        hint: '',
+        radio: false,
+        key: 'async-zero',
+        keepOpen: true,
+        disabled: false,
+        title: '',
+        onSelect: reopen('async-later', () => P.nudgeAudioDelay(0)),
+      });
+    }
+    sections.push({ title: t('player.audio_sync_title', 'Audio sync'), items: syncItems });
+  }
+  openMenu(btn, P.root, sections, t('player.audio', 'Sound track'), focusKey);
+}
+
+/** Interactive Chapters popover: jump directly to any chapter with current-chapter indicator. */
+export function chaptersMenu(P, btn) {
+  const list = P.chapters || [];
+  if (!list.length) return;
+  const active = chapterAt(list, P.now());
+  const items = list.map((ch, i) => {
+    const label = ch.title || t('player.chapter_n', 'Chapter {n}', { n: i + 1 });
+    return {
+      label,
+      hint: formatDuration(Math.max(0, Math.floor(ch.start || 0))),
+      checked: active === ch,
+      onSelect: () => {
+        P.seekTo(ch.start);
+        P.announce(t('player.chapter_now', 'Chapter: {name}', { name: label }));
+      },
+    };
+  });
+  openMenu(btn, P.root, [{ title: t('player.chapters', 'Chapters'), items }], t('player.chapters', 'Chapters'));
 }
 
 /** Night mode's switch: loud scenes quieter, voices clearer; kept with the person's account. */

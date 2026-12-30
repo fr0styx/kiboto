@@ -67,8 +67,17 @@ class FakeFrigate:
             "/api/front_door/latest.jpg",
             "/api/events/1765800000.1-ab/thumbnail.jpg",
             "/api/events/1765800100.2-cd/thumbnail.jpg",
+            "/api/events/1765800000.1-ab/snapshot.jpg",
+            "/api/events/1765800100.2-cd/snapshot.jpg",
         ):
             return httpx.Response(200, content=JPEG, headers={"content-type": "image/jpeg"})
+        if path in (
+            "/api/events/1765800000.1-ab/clip.mp4",
+            "/api/events/1765800100.2-cd/clip.mp4",
+        ):
+            return httpx.Response(
+                200, content=b"\x00\x00\x00\x18ftypmp42fake-mp4", headers={"content-type": "video/mp4"}
+            )
         if path == "/api/drive/latest.jpg":
             return httpx.Response(200, content=b"<html>", headers={"content-type": "text/html"})
         return httpx.Response(404)
@@ -263,6 +272,8 @@ URLS = (
     "/api/cameras/live/drive",
     "/api/cameras/events/1765800000.1-ab/thumbnail",
     "/api/cameras/events/1765800100.2-cd/thumbnail",
+    "/api/cameras/events/1765800000.1-ab/snapshot.jpg",
+    "/api/cameras/events/1765800000.1-ab/clip.mp4",
     "/api/cameras/viewers",
 )
 
@@ -279,7 +290,9 @@ def test_the_routes_refuse_an_unpicked_adult_a_kid_and_a_helper(client, auth_hea
     }
     r = client.get("/api/cameras/events?label=person", headers=auth_headers)
     assert [e["id"] for e in r.json()["events"]] == ["1765800000.1-ab"]
-    assert client.get("/api/cameras/events?label=dog", headers=auth_headers).status_code == 422
+    for lbl in cams.LABELS:
+        assert client.get(f"/api/cameras/events?label={lbl}", headers=auth_headers).status_code == 200
+    assert client.get("/api/cameras/events?label=giraffe", headers=auth_headers).status_code == 422
     r = client.get("/api/cameras/live/front_door?h=240", headers=auth_headers)
     assert r.status_code == 200 and r.content == JPEG and r.headers["content-type"] == "image/jpeg"
     assert "no-store" in r.headers["cache-control"]
@@ -443,3 +456,133 @@ def test_a_camera_alert_pushes_only_to_phones_of_people_who_may_see_it(monkeypat
     assert notifications._push_camera("Person on drive", "x", "info", "drive") == []
     monkeypatch.setattr(camera_access, "may_get_alert", lambda n, cam: False)
     assert notifications._push_camera("Person on drive", "x", "info", "drive") == []
+
+
+def test_event_snapshot_and_clip_proxy_enforce_rbac_validation_and_headers(client, auth_headers, frigate, monkeypatch):
+    # Admin can fetch HD snapshot and MP4 clip with proper security/cache headers
+    snap = client.get("/api/cameras/events/1765800000.1-ab/snapshot.jpg", headers=auth_headers)
+    assert snap.status_code == 200
+    assert snap.content == JPEG
+    assert snap.headers["content-type"] == "image/jpeg"
+    assert snap.headers["x-content-type-options"] == "nosniff"
+    assert snap.headers["cache-control"] == "private, max-age=300"
+
+    clip = client.get("/api/cameras/events/1765800000.1-ab/clip.mp4", headers=auth_headers)
+    assert clip.status_code == 200
+    assert clip.content.startswith(b"\x00\x00\x00\x18ftypmp42")
+    assert clip.headers["content-type"] == "video/mp4"
+    assert clip.headers["x-content-type-options"] == "nosniff"
+    assert clip.headers["cache-control"] == "private, max-age=300"
+
+    # Invalid event_id patterns rejected with 404 (dot-segments also rejected in service layer)
+    with pytest.raises(cams.NotFound):
+        cams.snapshot("..")
+    with pytest.raises(cams.NotFound):
+        cams.open_clip("..")
+    for bad in ("a" * 121, "bad$id", "a;b"):
+        assert client.get(f"/api/cameras/events/{bad}/snapshot.jpg", headers=auth_headers).status_code == 404
+        assert client.get(f"/api/cameras/events/{bad}/clip.mp4", headers=auth_headers).status_code == 404
+
+    # Non-admin picked only for `drive` cannot fetch `front_door` snapshot or clip
+    adult = _person(client, auth_headers, "mktncamclip", "share_user")
+    r = client.put("/api/cameras/viewers", headers=auth_headers, json={"picks": {"drive": ["mktncamclip"]}})
+    assert r.status_code == 200
+    assert client.get("/api/cameras/events/1765800000.1-ab/snapshot.jpg", headers=adult).status_code == 404
+    assert client.get("/api/cameras/events/1765800000.1-ab/clip.mp4", headers=adult).status_code == 404
+    assert client.get("/api/cameras/events/1765800100.2-cd/snapshot.jpg", headers=adult).status_code == 200
+    assert client.get("/api/cameras/events/1765800100.2-cd/clip.mp4", headers=adult).status_code == 200
+
+    # Clip error paths: 404 clip, non-video content-type, oversized Content-Length, bounded streaming
+    def err_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/events/ev-404":
+            return httpx.Response(200, json={"id": "ev-404", "camera": "front_door"})
+        if request.url.path == "/api/events/ev-404/clip.mp4":
+            return httpx.Response(404)
+        if request.url.path == "/api/events/ev-html":
+            return httpx.Response(200, json={"id": "ev-html", "camera": "front_door"})
+        if request.url.path == "/api/events/ev-html/clip.mp4":
+            return httpx.Response(200, content=b"<html>nope</html>", headers={"content-type": "text/html"})
+        if request.url.path == "/api/events/ev-big":
+            return httpx.Response(200, json={"id": "ev-big", "camera": "front_door"})
+        if request.url.path == "/api/events/ev-big/clip.mp4":
+            return httpx.Response(
+                200,
+                content=b"0123456789abcdef",
+                headers={"content-type": "video/mp4"},
+            )
+        if request.url.path == "/api/events/ev-stream":
+            return httpx.Response(200, json={"id": "ev-stream", "camera": "front_door"})
+        if request.url.path == "/api/events/ev-stream/clip.mp4":
+            return httpx.Response(
+                200,
+                stream=httpx.ByteStream(b"0123456789abcdef"),
+                headers={"content-type": "video/mp4"},
+            )
+        if request.url.path == "/api/events/ev-500":
+            return httpx.Response(200, json={"id": "ev-500", "camera": "front_door"})
+        if request.url.path == "/api/events/ev-500/clip.mp4":
+            return httpx.Response(500)
+        return frigate["fake"].handler(request)
+
+    monkeypatch.setattr(cams, "TRANSPORT", httpx.MockTransport(err_handler))
+    assert client.get("/api/cameras/events/ev-404/clip.mp4", headers=auth_headers).status_code == 404
+    assert client.get("/api/cameras/events/ev-html/clip.mp4", headers=auth_headers).status_code == 502
+    assert client.get("/api/cameras/events/ev-500/clip.mp4", headers=auth_headers).status_code == 502
+    monkeypatch.setattr(cams, "MAX_CLIP", 8)
+    assert client.get("/api/cameras/events/ev-big/clip.mp4", headers=auth_headers).status_code == 502
+    bounded = client.get("/api/cameras/events/ev-stream/clip.mp4", headers=auth_headers)
+    assert bounded.status_code == 200 and bounded.content == b"01234567"
+
+
+def test_event_clip_relays_byte_ranges_and_ignores_invalid_range(client, auth_headers, frigate, monkeypatch):
+    seen_ranges: list[str | None] = []
+
+    def range_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/events/1765800000.1-ab/clip.mp4":
+            rng = request.headers.get("range")
+            seen_ranges.append(rng)
+            if rng == "bytes=0-7":
+                return httpx.Response(
+                    206,
+                    content=b"01234567",
+                    headers={
+                        "content-type": "video/mp4",
+                        "content-range": "bytes 0-7/16",
+                        "content-length": "8",
+                    },
+                )
+            if rng == "bytes=999-1000":
+                return httpx.Response(416, headers={"content-range": "bytes */16"})
+            return httpx.Response(
+                200,
+                content=b"0123456789abcdef",
+                headers={"content-type": "video/mp4", "content-length": "16"},
+            )
+        return frigate["fake"].handler(request)
+
+    monkeypatch.setattr(cams, "TRANSPORT", httpx.MockTransport(range_handler))
+
+    r206 = client.get(
+        "/api/cameras/events/1765800000.1-ab/clip.mp4",
+        headers={**auth_headers, "Range": "bytes=0-7"},
+    )
+    assert r206.status_code == 206
+    assert r206.content == b"01234567"
+    assert r206.headers["accept-ranges"] == "bytes"
+    assert r206.headers["content-range"] == "bytes 0-7/16"
+    assert r206.headers["cache-control"] == "private, max-age=300"
+
+    r416 = client.get(
+        "/api/cameras/events/1765800000.1-ab/clip.mp4",
+        headers={**auth_headers, "Range": "bytes=999-1000"},
+    )
+    assert r416.status_code == 416
+    assert r416.headers["content-range"] == "bytes */16"
+
+    # Malformed or multi-range header is not forwarded
+    r_bad = client.get(
+        "/api/cameras/events/1765800000.1-ab/clip.mp4",
+        headers={**auth_headers, "Range": "bytes=0-1, 2-3"},
+    )
+    assert r_bad.status_code == 200
+    assert seen_ranges[-1] is None
