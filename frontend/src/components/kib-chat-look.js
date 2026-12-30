@@ -5,7 +5,7 @@
 import { api } from '../api.js';
 import { t, getLanguage } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
-import { showToast } from '../toast.js';
+import { showActionToast, showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { ki } from './kib-icons.js';
 import { watchSideScroll } from '../side-scroll.js';
@@ -243,6 +243,7 @@ export function bindChatRow(win) {
     else if (act === 'which') import('./kib-window.js').then((m) => m.showKibSettings('me'));
     else if (menuAct) runMenu(menuAct);
     else if (answer) answerAction(answer);
+    else if (el.closest('[data-kibu]')) userAction(/** @type {HTMLElement} */ (el.closest('[data-kibu]')));
     else if (chip) ai().then((m) => m.sendAiChatMessage(chip.dataset.chatPrompt || ''));
     if (!el.closest('.kibw-more-wrap')) closeMenu(win);
   });
@@ -289,7 +290,10 @@ export async function answerAction(btn) {
       showToast(t('kibc.copy_failed', 'The answer could not be copied.'), 'error');
     }
   } else if (kind === 'note') await saveNote(a);
-  else if (kind === 'good' || kind === 'wrong') await mark(btn, a, kind === 'good');
+  else if (kind === 'regenerate') {
+    if (!a.msg) return;
+    await (await ai()).regenerateAiMessage(a.msg);
+  } else if (kind === 'good' || kind === 'wrong') await mark(btn, a, kind === 'good');
   else if (kind === 'how') {
     const how = /** @type {HTMLElement | null} */ (a.msg?.querySelector('.kibc-how'));
     if (how) how.hidden = !how.hidden;
@@ -300,18 +304,84 @@ export async function answerAction(btn) {
   } else if (kind === 'album') await makeAlbum(btn, a);
 }
 
-/** Today in the person's own calendar, as YYYY-MM-DD. */
-function today(now = new Date()) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+/** Inline edit & resend controls on a prior user question bubble. */
+export async function userAction(btn) {
+  const kind = btn.dataset.kibu || '';
+  const msg = /** @type {HTMLElement | null} */ (btn.closest('.ai-chat-msg-user'));
+  if (!msg) return;
+  const textEl = /** @type {HTMLElement | null} */ (msg.querySelector('.kibc-user-text'));
+  if (kind === 'edit') {
+    if (msg.querySelector('.kibc-edit-form')) return;
+    const orig = String(textEl?.textContent || '').trim();
+    const form = document.createElement('div');
+    form.className = 'kibc-edit-form';
+    const ta = document.createElement('textarea');
+    ta.className = 'kibc-edit-input';
+    ta.rows = 2;
+    ta.setAttribute('aria-label', t('kibc.edit_prompt_label', 'Edit message'));
+    ta.value = orig;
+    const acts = document.createElement('div');
+    acts.className = 'kibc-edit-acts';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'kibc-act';
+    cancelBtn.dataset.kibu = 'cancel';
+    cancelBtn.textContent = t('common.cancel', 'Cancel');
+    const resendBtnEl = document.createElement('button');
+    resendBtnEl.type = 'button';
+    resendBtnEl.className = 'kibc-act is-primary';
+    resendBtnEl.dataset.kibu = 'resend';
+    resendBtnEl.textContent = t('kibc.resend', 'Resend');
+    acts.append(cancelBtn, resendBtnEl);
+    form.append(ta, acts);
+    ta?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        form.remove();
+        if (textEl) textEl.hidden = false;
+      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        const resendBtn = /** @type {HTMLElement | null} */ (form.querySelector('[data-kibu="resend"]'));
+        if (resendBtn) void userAction(resendBtn);
+      }
+    });
+    if (textEl) textEl.hidden = true;
+    msg.appendChild(form);
+    ta?.focus();
+    ta?.setSelectionRange(orig.length, orig.length);
+  } else if (kind === 'cancel') {
+    msg.querySelector('.kibc-edit-form')?.remove();
+    if (textEl) textEl.hidden = false;
+  } else if (kind === 'resend') {
+    const ta = /** @type {HTMLTextAreaElement | null} */ (msg.querySelector('.kibc-edit-input'));
+    const next = String(ta?.value || '').trim();
+    if (!next) {
+      showToast(t('ai.enter_question', 'Type a question first.'), 'warn');
+      return;
+    }
+    msg.querySelector('.kibc-edit-form')?.remove();
+    if (textEl) {
+      textEl.textContent = next;
+      textEl.hidden = false;
+    }
+    await (await ai()).editAndResendAiMessage(msg, next);
+  }
 }
 
 async function saveNote(a) {
   const title = (a.question || t('kibc.note_title', 'From Kib')).slice(0, 200);
   try {
-    // a day note in the person's own calendar (the Calendar app's notes; the old /notes address is gone)
-    await api.post('/api/calendar/day-notes', { date: today(), text: `${title}\n\n${a.text}`.slice(0, 2048) });
-    showToast(t('kibc.noted', 'Saved as a note in your calendar, today.'), 'success');
+    const res = await api.post('/api/notes', {
+      scope: 'personal',
+      title,
+      body: a.text,
+      tags: ['kib'],
+    });
+    const noteId = res?.note?.id ? String(res.note.id) : '';
+    showActionToast(t('kibc.noted_notes', 'Saved to Notes.'), t('kibc.open_in_notes', 'Open in Notes'), () =>
+      import('./notes-app/notes-app.js').then((m) => m.openNotesApp(noteId ? { noteId } : {})).catch(() => {})
+    );
   } catch (err) {
     showToast(
       t('kibc.note_failed', 'The note was not saved: {error}', { error: /** @type {any} */ (err)?.message }),

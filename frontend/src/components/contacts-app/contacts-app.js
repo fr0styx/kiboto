@@ -78,6 +78,8 @@ const ICONS = {
   camera:
     '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   move: '<path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/>',
+  mapPin: '<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+  qr: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h3M20 20h1"/>',
 };
 
 /** @param {keyof typeof ICONS} name @param {string} [cls] */
@@ -118,6 +120,7 @@ let _serverDupCount = null;
 /** @type {any[]} */
 let _deleted = [];
 let _phoneDetail = false;
+let _qrOpen = false;
 /** @type {ReturnType<typeof attachMasterDetail> | null} */
 let _masterDetail = null;
 /** @type {(() => void) | null} */
@@ -486,7 +489,7 @@ function activeScopeTitle() {
 function escapeVcardVal(val) {
   return String(val || '')
     .replace(/\\/g, '\\\\')
-    .replace(/\r?\n/g, '\\n')
+    .replace(/\r\n|\r|\n/g, '\\n')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,');
 }
@@ -505,7 +508,7 @@ function cleanVcardType(val, fallback) {
   return cleaned || fallback;
 }
 
-function buildSingleVcard(c) {
+export function buildSingleVcard(c) {
   const lines = ['BEGIN:VCARD', 'VERSION:3.0'];
   lines.push(`FN:${escapeVcardVal(c.fn || '')}`);
   lines.push(`N:${escapeVcardVal(c.last_name || '')};${escapeVcardVal(c.first_name || '')};;;`);
@@ -914,6 +917,7 @@ export function closeContactsApp() {
   _serverDupCount = null;
   _deleted = [];
   _phoneDetail = false;
+  _qrOpen = false;
   _navOpen = false;
   _selectMode = false;
   _selectedSet = new Set();
@@ -1606,10 +1610,21 @@ function renderContactView(c) {
               const formatted = [a.street, [a.city, a.region, a.postal].filter(Boolean).join(', '), a.country]
                 .filter(Boolean)
                 .join('\n');
+              const mapQuery = [a.street, a.city, a.region, a.postal, a.country].filter(Boolean).join(', ');
+              const mapUrl = mapQuery
+                ? `https://www.openstreetmap.org/search?query=${encodeURIComponent(mapQuery)}`
+                : '';
               return html`<div class="ct-field-row">
                 <span class="ct-field-label">${typeLabel(a.type)}</span>
                 <span class="ct-field-val ct-notes">${formatted}</span>
-                <button type="button" class="ct-btn is-sm is-quiet ct-copy-btn" data-ct-copy="${formatted}" aria-label="${t('ct.copy_address', 'Copy address')}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+                <span class="ct-field-actions">
+                  ${
+                    mapUrl
+                      ? html`<a class="ct-btn is-sm is-quiet ct-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer" aria-label="${t('ct.open_in_maps', 'Open in Maps')}">${svgIcon('mapPin', 'is-sm')}<span>${t('ct.open_in_maps', 'Open in Maps')}</span></a>`
+                      : raw('')
+                  }
+                  <button type="button" class="ct-btn is-sm is-quiet ct-copy-btn" data-ct-copy="${formatted}" aria-label="${t('ct.copy_address', 'Copy address')}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+                </span>
               </div>`;
             })
             .join('')
@@ -1678,9 +1693,11 @@ function renderContactView(c) {
           ${firstTel ? html`<a class="ct-btn is-quiet" href="${firstTel}">${svgIcon('phone', 'is-sm')}<span>${t('ct.call', 'Call')}</span></a>` : raw('')}
           ${firstTel ? html`<a class="ct-btn is-quiet ct-phone-only" href="${firstTel.replace(/^tel:/i, 'sms:')}">${svgIcon('message', 'is-sm')}<span>${t('ct.phones', 'Phone')}</span></a>` : raw('')}
           ${firstMail ? html`<a class="ct-btn is-quiet" href="${firstMail}">${svgIcon('mail', 'is-sm')}<span>${t('ct.emails', 'Email')}</span></a>` : raw('')}
+          <button type="button" class="ct-btn is-quiet ct-phone-only" data-ct-act="toggle-qr" aria-expanded="${_qrOpen ? 'true' : 'false'}">${svgIcon('qr', 'is-sm')}<span>${t('ct.share_qr', 'Share QR')}</span></button>
           <button type="button" class="ct-btn is-quiet ct-phone-only" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
           <button type="button" class="ct-btn is-quiet ct-wide-only${fav ? ' is-fav' : ''}" data-ct-act="favorite" aria-pressed="${fav ? 'true' : 'false'}" title="${fav ? t('ct.unfavorite', 'Remove favorite') : t('ct.favorite', 'Favorite')}">${svgIcon('star', fav ? 'is-sm is-filled' : 'is-sm')}<span>${t('ct.favorite', 'Favorite')}</span></button>
           ${seePhotos ? html`<button type="button" class="ct-btn is-quiet ct-wide-only" data-ct-act="open-photos-person">${svgIcon('users', 'is-sm')}<span>${t('ctf.see_photos', 'Photos')}</span></button>` : raw('')}
+          <button type="button" class="ct-btn is-quiet ct-wide-only" data-ct-act="toggle-qr" aria-expanded="${_qrOpen ? 'true' : 'false'}">${svgIcon('qr', 'is-sm')}<span>${t('ct.share_qr', 'Share QR')}</span></button>
           <button type="button" class="ct-btn is-quiet ct-wide-only" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
           ${
             canCopyOther
@@ -1706,6 +1723,23 @@ function renderContactView(c) {
           </details>
         </div>
       </div>
+      ${
+        _qrOpen
+          ? html`<section class="ct-card ct-vcard-qr-card" role="region" aria-label="${t('ct.qr_card_title', 'Share contact QR')}">
+              <div class="ct-vcard-qr-head">
+                <h3 class="ct-card-title">${t('ct.qr_card_title', 'Share contact QR')}</h3>
+                <button type="button" class="ct-btn is-sm is-quiet" data-ct-act="close-qr" aria-label="${t('common.close', 'Close')}">${svgIcon('x', 'is-sm')}</button>
+              </div>
+              <div class="ct-vcard-qr-body">
+                <div class="ct-vcard-qr-box" data-ct-vcard-qr role="img" aria-label="${t('ct.qr_card_label', 'vCard QR code for {name}', { name: c.fn })}"></div>
+                <div class="ct-vcard-qr-meta">
+                  <p class="ct-detail-sub">${t('ct.qr_card_hint', 'Scan with a phone camera to add this contact directly. Generated locally on your Kiboto.')}</p>
+                  <button type="button" class="ct-btn is-sm is-quiet ct-copy-btn" data-ct-copy="${buildSingleVcard(c)}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy_vcard', 'Copy vCard')}</span></button>
+                </div>
+              </div>
+            </section>`
+          : raw('')
+      }
       ${contactInfoHtml}
       ${addrsHtml}
       ${detailsHtml}
@@ -2132,6 +2166,66 @@ async function loadPhoneSync() {
   if (_mode === 'sync' && isOpen()) renderDetail();
 }
 
+function utf8ByteLength(str) {
+  return new TextEncoder().encode(String(str || '')).length;
+}
+
+/**
+ * Builds a valid vCard 3.0 payload capped to `maxBytes` UTF-8 bytes for reliable QR scanning.
+ * Progressively trims notes, categories, extra addresses/URLs, and secondary phones/emails.
+ */
+export function buildQrVcardPayload(c, maxBytes = 1200) {
+  const candidates = [
+    {
+      ...c,
+      notes: typeof c.notes === 'string' && c.notes.length > 160 ? `${c.notes.slice(0, 157)}…` : c.notes,
+    },
+    { ...c, notes: '', groups: [] },
+    { ...c, notes: '', groups: [], urls: [], addresses: (c.addresses || []).slice(0, 1) },
+    {
+      ...c,
+      notes: '',
+      groups: [],
+      urls: [],
+      addresses: [],
+      phones: (c.phones || []).slice(0, 2),
+      emails: (c.emails || []).slice(0, 2),
+    },
+    {
+      fn: String(c.fn || '').slice(0, 120),
+      first_name: String(c.first_name || '').slice(0, 60),
+      last_name: String(c.last_name || '').slice(0, 60),
+      phones: (c.phones || []).slice(0, 1),
+      emails: (c.emails || []).slice(0, 1),
+    },
+  ];
+  for (const cand of candidates) {
+    const vcf = buildSingleVcard(cand);
+    if (utf8ByteLength(vcf) <= maxBytes) return vcf;
+  }
+  return buildSingleVcard({
+    fn: String(c.fn || '').slice(0, 80),
+    first_name: String(c.first_name || '').slice(0, 40),
+    last_name: String(c.last_name || '').slice(0, 40),
+  });
+}
+
+async function fillVcardQr(root, c) {
+  const box = /** @type {HTMLElement | null} */ (root?.querySelector('[data-ct-vcard-qr]'));
+  if (!box || !c) return;
+  const payload = buildQrVcardPayload(c);
+  try {
+    const { fillQr } = await import('../family-calendar.js');
+    await fillQr(box, payload);
+  } catch {
+    box.textContent = t('ct.qr_unavailable', 'QR code could not be generated.');
+    return;
+  }
+  if (!box.firstChild) {
+    box.textContent = t('ct.qr_unavailable', 'QR code could not be generated.');
+  }
+}
+
 async function fillSyncQr(root) {
   const box = /** @type {HTMLElement | null} */ (root?.querySelector('[data-ct-qr]'));
   if (!box) return;
@@ -2300,6 +2394,7 @@ function renderDetail() {
     return;
   }
   el.innerHTML = renderContactView(c);
+  if (_qrOpen) void fillVcardQr(el, c);
 }
 
 function renderAll() {
@@ -3153,6 +3248,7 @@ function wireEvents(win) {
       _draft = null;
       _navOpen = false;
       _phoneDetail = true;
+      if (_selectedKey !== k) _qrOpen = false;
       _selectedKey = k;
       renderAll();
       return;
@@ -3171,9 +3267,24 @@ function wireEvents(win) {
       return;
     }
 
-    const copyBtn = target.closest('[data-ct-copy]');
+    const copyBtn = /** @type {HTMLElement | null} */ (target.closest('[data-ct-copy]'));
     if (copyBtn) {
       await copyText(copyBtn.getAttribute('data-ct-copy') || '');
+      const labelSpan = copyBtn.querySelector('span');
+      if (labelSpan) {
+        if (!copyBtn.dataset.origLabel) copyBtn.dataset.origLabel = labelSpan.textContent || '';
+        labelSpan.textContent = t('ct.copied_short', 'Copied');
+        copyBtn.classList.add('is-copied');
+        clearTimeout(Number(copyBtn.dataset.copyTimer || 0));
+        copyBtn.dataset.copyTimer = String(
+          setTimeout(() => {
+            if (copyBtn.isConnected && labelSpan) {
+              labelSpan.textContent = copyBtn.dataset.origLabel || t('ct.copy', 'Copy');
+              copyBtn.classList.remove('is-copied');
+            }
+          }, 1600)
+        );
+      }
       showToast(t('ct.copied', 'Copied to clipboard'), 'success');
       return;
     }
@@ -3302,9 +3413,17 @@ function wireEvents(win) {
     const act = target.closest('[data-ct-act]')?.getAttribute('data-ct-act');
     if (!act) return;
     if (act === 'new') {
+      _qrOpen = false;
       startNewDraft();
     } else if (act === 'edit') {
+      _qrOpen = false;
       startEditSelected();
+    } else if (act === 'toggle-qr') {
+      _qrOpen = !_qrOpen;
+      renderDetail();
+    } else if (act === 'close-qr') {
+      _qrOpen = false;
+      renderDetail();
     } else if (act === 'photo-from-photos' && _draft) {
       syncDraftFromForm();
       if (_facePick) _facePick = null;

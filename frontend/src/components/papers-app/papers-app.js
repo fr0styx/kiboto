@@ -211,6 +211,7 @@ let _previewZoom = 'fit';
 let _previewRot = 0;
 let _previewDrawerOpen = false;
 let _previewOcrSearch = '';
+let _keysHelpOpen = false;
 /** @type {(() => void) | null} */
 let _stopLightboxKeys = null;
 /** @type {Set<string>} */
@@ -4089,6 +4090,12 @@ function wireEvents(win) {
       void handleReprocess();
     } else if (act === 'run-ocr') {
       void handleRunOcr();
+    } else if (act === 'toggle-keys') {
+      _keysHelpOpen = !_keysHelpOpen;
+      /** @type {any} */ (win)?._renderKeysPopover?.();
+    } else if (act === 'close-keys') {
+      _keysHelpOpen = false;
+      /** @type {any} */ (win)?._renderKeysPopover?.();
     } else if (act === 'open-preview') {
       const p = activePaper();
       if (p && paperSupportsPreview(p)) {
@@ -4411,6 +4418,16 @@ function ensureWindow() {
                 <svg class="ic ppr-ic" aria-hidden="true"><use href="#i-kib" /></svg>
                 <span class="ppr-kib-head-text">${t('ppr.ask_kib', 'Ask Kib')}</span>
               </button>
+              <button
+                type="button"
+                class="ppr-btn is-sm ppr-keys-btn"
+                data-ppr-act="toggle-keys"
+                aria-expanded="false"
+                aria-label="${t('ppr.keys_title', 'Keyboard shortcuts')}"
+                title="${t('ppr.keys_tip', 'Shortcuts: j/k navigate · Enter preview · a approve · t tags · / search · Esc close')}"
+              >
+                ?
+              </button>
             </div>
           </header>
 
@@ -4451,6 +4468,7 @@ function ensureWindow() {
           aria-label="${t('ppr.detail_label', 'Document details')}"
         ></section>
       </div>
+      <div class="ppr-keys-host" id="ppr-keys-host"></div>
       <div class="ppr-lightbox-host" id="ppr-lightbox-host"></div>
     </div>`
   );
@@ -4472,29 +4490,171 @@ function ensureWindow() {
   const mainEl = /** @type {HTMLElement | null} */ (win.querySelector('.ppr-main'));
   // the papers list is its own compact rows on a phone (board PapersPhone); other tables become cards
   if (mainEl) _stopCardTables = attachMobileCardTables(mainEl, 'table.kb-datatable:not(.ppr-table)');
-  const onLightboxKey = (ev) => {
-    if (!_previewOpen || !isOpen()) return;
-    if (ev.key === 'Escape') {
-      ev.preventDefault();
-      ev.stopPropagation();
-      _previewOpen = false;
-      renderLightbox();
+  const renderKeysPopover = () => {
+    const host = document.getElementById('ppr-keys-host');
+    const btn = win?.querySelector('[data-ppr-act="toggle-keys"]');
+    btn?.setAttribute('aria-expanded', _keysHelpOpen ? 'true' : 'false');
+    if (!host) return;
+    if (!_keysHelpOpen) {
+      host.innerHTML = '';
       return;
     }
-    const tag = /** @type {HTMLElement | null} */ (document.activeElement)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (ev.key === 'ArrowLeft' && _previewPage > 1) {
-      ev.preventDefault();
-      _previewPage -= 1;
-      renderLightbox();
-    } else if (ev.key === 'ArrowRight') {
-      const p = activePaper();
-      const totalPages = Math.max(1, Number(p?.page_count || 1));
-      if (_previewPage < totalPages) {
+    const rows = [
+      ['j / k', t('ppr.key_jk', 'Next / previous document')],
+      ['Enter', t('ppr.key_enter', 'Open preview or inspector')],
+      ['a', t('ppr.key_approve', 'Approve & file inbox item')],
+      ['t', t('ppr.key_tags', 'Focus tags input')],
+      ['/', t('ppr.key_search', 'Focus search')],
+      ['Esc', t('ppr.key_esc', 'Close preview / drawer or clear selection')],
+    ];
+    host.innerHTML = html`<div class="ppr-keys-pop" role="dialog" aria-label="${t('ppr.keys_title', 'Keyboard shortcuts')}">
+      <div class="ppr-keys-head">
+        <strong>${t('ppr.keys_title', 'Keyboard shortcuts')}</strong>
+        <button type="button" class="ppr-btn is-sm" data-ppr-act="close-keys" aria-label="${t('common.close', 'Close')}">×</button>
+      </div>
+      <dl class="ppr-keys-list">
+        ${rows.map(([k, desc]) => html`<div class="ppr-keys-row"><dt><kbd>${k}</kbd></dt><dd>${desc}</dd></div>`)}
+      </dl>
+    </div>`;
+  };
+  /** @type {any} */ (win)._renderKeysPopover = renderKeysPopover;
+
+  const isTypingTarget = (el) => {
+    if (!el || !(el instanceof HTMLElement)) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  };
+
+  const isWindowVisibleAndActive = (activeEl) => {
+    if (!isOpen() || !win) return false;
+    if (win.classList.contains('window-minimized') || win.style.display === 'none') return false;
+    if (activeEl && win.contains(activeEl)) return true;
+    if (activeEl && activeEl !== document && activeEl !== document.body) return false;
+    const dmActive = /** @type {any} */ (window).DockManager?.activeId;
+    if (dmActive) return dmActive === DOCK_ID;
+    if (win.classList.contains('active-window')) return true;
+    return !document.querySelector('.os-window.open.active-window:not(#papers-window)');
+  };
+
+  const onLightboxKey = (ev) => {
+    const activeEl = /** @type {Node | null} */ (ev.target || document.activeElement);
+    if (!isWindowVisibleAndActive(activeEl)) return;
+    if (_previewOpen) {
+      if (ev.key === 'Escape') {
         ev.preventDefault();
-        _previewPage += 1;
+        ev.stopPropagation();
+        _previewOpen = false;
         renderLightbox();
+        return;
       }
+      if (isTypingTarget(activeEl)) return;
+      if (ev.key === 'ArrowLeft' && _previewPage > 1) {
+        ev.preventDefault();
+        _previewPage -= 1;
+        renderLightbox();
+      } else if (ev.key === 'ArrowRight') {
+        const p = activePaper();
+        const totalPages = Math.max(1, Number(p?.page_count || 1));
+        if (_previewPage < totalPages) {
+          ev.preventDefault();
+          _previewPage += 1;
+          renderLightbox();
+        }
+      }
+      return;
+    }
+
+    // Focus/visibility already verified by isWindowVisibleAndActive(activeEl)
+
+    if (ev.key === 'Escape') {
+      if (_keysHelpOpen) {
+        ev.preventDefault();
+        _keysHelpOpen = false;
+        renderKeysPopover();
+        return;
+      }
+      if (_inspectorOpen) {
+        ev.preventDefault();
+        _inspectorOpen = false;
+        syncWindowClasses();
+        syncPhoneHeader();
+        return;
+      }
+      if (_mergeIds.size > 0 || _selectedId) {
+        ev.preventDefault();
+        _mergeIds.clear();
+        _selectedId = '';
+        _selectedDetail = null;
+        renderList();
+        renderDetail();
+        return;
+      }
+      return;
+    }
+
+    if (isTypingTarget(activeEl) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+    const key = ev.key;
+    if (key === '?') {
+      ev.preventDefault();
+      _keysHelpOpen = !_keysHelpOpen;
+      renderKeysPopover();
+    } else if (key === '/') {
+      ev.preventDefault();
+      const searchEl = /** @type {HTMLInputElement | null} */ (win?.querySelector('#ppr-search'));
+      searchEl?.focus();
+      searchEl?.select?.();
+    } else if (key === 'j' || key === 'k') {
+      if (!_papers.length) return;
+      ev.preventDefault();
+      const curIdx = _papers.findIndex((p) => p.id === _selectedId);
+      const nextIdx =
+        key === 'j' ? (curIdx < 0 ? 0 : Math.min(_papers.length - 1, curIdx + 1)) : curIdx <= 0 ? 0 : curIdx - 1;
+      const nextPaper = _papers[nextIdx];
+      if (nextPaper && nextPaper.id !== _selectedId) {
+        _selectedId = nextPaper.id;
+        _selectedDetail = null;
+        renderList();
+        renderDetail();
+        void loadDetail(nextPaper.id);
+        win
+          ?.querySelector(`[data-ppr-select="${CSS.escape ? CSS.escape(nextPaper.id) : nextPaper.id}"]`)
+          ?.scrollIntoView?.({ block: 'nearest' });
+      }
+    } else if (key === 'Enter') {
+      const p = activePaper();
+      if (!p) return;
+      // Don't hijack Enter on interactive buttons/links inside Papers
+      if (activeEl instanceof HTMLElement && /^(BUTTON|A)$/.test(activeEl.tagName)) return;
+      ev.preventDefault();
+      if (paperSupportsPreview(p)) {
+        _previewOpen = true;
+        _previewPage = 1;
+        _previewZoom = 'fit';
+        _previewRot = 0;
+        renderLightbox();
+      } else {
+        _inspectorOpen = true;
+        syncWindowClasses();
+        renderDetail();
+      }
+    } else if (key === 'a') {
+      const p = activePaper();
+      if (p && p.status === 'inbox' && p.can_edit) {
+        ev.preventDefault();
+        void handleSaveOrFile(true);
+      }
+    } else if (key === 't') {
+      const p = activePaper();
+      if (!p) return;
+      ev.preventDefault();
+      if (!_inspectorOpen) {
+        _inspectorOpen = true;
+        syncWindowClasses();
+        renderDetail();
+      }
+      const tagInput = /** @type {HTMLInputElement | null} */ (document.getElementById('ppr-f-tags'));
+      tagInput?.focus();
     }
   };
   document.addEventListener('keydown', onLightboxKey);
@@ -4613,6 +4773,7 @@ export function closePapersApp() {
   };
   _selectedId = '';
   _selectedDetail = null;
+  _keysHelpOpen = false;
   _cfDraft = [];
   _cfDraftPaperId = '';
   _editingOcr = false;

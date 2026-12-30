@@ -140,8 +140,18 @@ export function shownItems(state, now = Date.now() / 1000) {
 }
 
 function stateOf(fm) {
-  if (!fm._bin) fm._bin = { data: null, filter: 'all', from: '', sort: 'new', query: '', sel: new Set() };
+  if (!fm._bin) fm._bin = { data: null, filter: 'all', from: '', sort: 'new', query: '', sel: new Set(), activeId: '' };
   return fm._bin;
+}
+
+function previewTrashItem(fm, item) {
+  if (!item || item.is_dir || !item.path) return false;
+  if (typeof fm.handleAction === 'function') {
+    fm.handleAction('preview', item.path, item.name);
+    return true;
+  }
+  import('./file-preview-modal.js').then((m) => m.openFilePreviewModal(item.path, item.name)).catch(() => {});
+  return true;
 }
 
 function mainPane(fm) {
@@ -158,7 +168,7 @@ function rowHtml(item, sel, now) {
   const soon = goesSoon(item, SOON_DAYS, now);
   const urgent = goesSoon(item, URGENT_DAYS, now);
   const label = t('fmw.select_named', 'Select {name}', { name: item.name });
-  return html`<li class="fmbin-row${sel ? ' is-selected' : ''}" data-bin-id="${item.id}" data-bin-name="${item.name}" data-path="${item.path}" aria-selected="${sel ? 'true' : 'false'}">
+  return html`<li class="fmbin-row${sel ? ' is-selected' : ''}" tabindex="0" data-bin-id="${item.id}" data-bin-name="${item.name}" data-path="${item.path}" aria-selected="${sel ? 'true' : 'false'}">
       <label class="fmbin-ck"><input type="checkbox" data-bin-check="${item.id}" aria-label="${label}"${raw(sel ? ' checked' : '')} /></label>
       <span class="fmbin-kind" data-kind="${kind}">${raw(kindIcon(kind, 17))}</span>
       <span class="fmbin-name"><span class="fmbin-title" title="${item.name}">${item.name}</span><span class="fmbin-sub">${sizeLine(item)}</span><span class="fmbin-phone-prov">${provenanceText(item)}</span></span>
@@ -385,7 +395,11 @@ function headerCount(fm, data) {
   }
   const items = data.items || [];
   const bytes = items.reduce((a, i) => a + (i.size || 0), 0);
-  title.innerHTML = html`<span class="fmbin-h1">${t('fmside.bin', 'Trash')}</span><span class="fmbin-count">${t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: items.length })} · ${formatBytes(bytes)}</span>`;
+  const keepDays = Number(data?.rules?.keep_days || 30);
+  const retText = t('fmbin.auto_purge_days', 'Auto-purges after {days, plural, one {# day} other {# days}}', {
+    days: keepDays,
+  });
+  title.innerHTML = html`<span class="fmbin-h1">${t('fmside.bin', 'Trash')}</span><span class="fmbin-count">${t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: items.length })} · ${formatBytes(bytes)}</span><span class="fmbin-retention" data-bin-retention title="${retText}">${retText}</span>`;
   let empty = /** @type {HTMLButtonElement | null} */ (head.querySelector('.fmbin-empty'));
   if (!empty) {
     empty = document.createElement('button');
@@ -433,18 +447,23 @@ function wire(fm, box) {
       } else if (kind === 'settings') import('./fm-settings.js').then((m) => m.openFilesSettings(fm));
       return;
     }
-    if (document.body.classList.contains('phone-shell') && !el.closest('.fmbin-ck, input, button')) {
-      const row = /** @type {HTMLElement | null} */ (el.closest('.fmbin-row'));
-      const id = row?.dataset.binId;
-      if (!id) return;
-      if (state.sel.size > 0) {
-        if (state.sel.has(id)) state.sel.delete(id);
-        else state.sel.add(id);
-        drawBin(fm);
-        return;
+    const row = /** @type {HTMLElement | null} */ (el.closest('.fmbin-row'));
+    if (row && !el.closest('.fmbin-ck, input, button')) {
+      const id = row.dataset.binId || '';
+      if (id) state.activeId = id;
+      if (document.body.classList.contains('phone-shell')) {
+        if (!id) return;
+        if (state.sel.size > 0) {
+          if (state.sel.has(id)) state.sel.delete(id);
+          else state.sel.add(id);
+          drawBin(fm);
+          return;
+        }
+        const item = (state.data?.items || []).find((i) => i.id === id);
+        if (item) void openTrashRowSheet(fm, item);
+      } else {
+        row.focus({ preventScroll: true });
       }
-      const item = (state.data?.items || []).find((i) => i.id === id);
-      if (item) void openTrashRowSheet(fm, item);
     }
   });
   box.addEventListener('change', (e) => {
@@ -465,12 +484,37 @@ function wire(fm, box) {
   });
   box.addEventListener('keydown', (e) => {
     const state = stateOf(fm);
+    const tgt = /** @type {HTMLElement | null} */ (e.target);
+    const inField = Boolean(tgt && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(tgt.tagName) || tgt.isContentEditable));
     if (e.key === 'Delete' && state.sel.size && mayEmpty(currentUser())) {
       e.preventDefault();
       askForGood(
         fm,
         (state.data?.items || []).filter((i) => state.sel.has(i.id))
       );
+      return;
+    }
+    if (inField) return;
+    if (e.key === ' ' || e.code === 'Space') {
+      const row = /** @type {HTMLElement | null} */ (tgt?.closest('.fmbin-row') || null);
+      const id = row?.dataset.binId || state.activeId || [...state.sel][0] || '';
+      const item = shownItems(state).find((i) => i.id === id) || (state.data?.items || []).find((i) => i.id === id);
+      if (item && previewTrashItem(fm, item)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const rows = [...box.querySelectorAll('.fmbin-row')];
+      if (!rows.length) return;
+      const curRow = /** @type {HTMLElement | null} */ (tgt?.closest('.fmbin-row') || null);
+      const idx = curRow ? rows.indexOf(curRow) : -1;
+      const nextIdx = e.key === 'ArrowDown' ? Math.min(rows.length - 1, idx + 1) : Math.max(0, idx <= 0 ? 0 : idx - 1);
+      const nextRow = /** @type {HTMLElement} */ (rows[nextIdx]);
+      if (nextRow) {
+        e.preventDefault();
+        state.activeId = nextRow.dataset.binId || '';
+        nextRow.focus();
+      }
     }
   });
 }

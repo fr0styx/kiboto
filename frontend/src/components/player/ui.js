@@ -55,6 +55,8 @@ export const PI = {
     '<path d="M13 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3"/><path d="M8 21h8M12 17v4"/><path d="m17 8 5-5M17 3h5v5"/>',
     16
   ),
+  chapters: svg('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', 16),
+  aspect: svg('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 9H5v2M17 15h2v-2"/>', 16),
 };
 
 export const btn = (id, cls, label, icon, extra = '') =>
@@ -98,9 +100,11 @@ function rightControls(video, pip) {
   const menu = 'aria-haspopup="menu" aria-expanded="false" hidden';
   return html`<div class="quicklook-video-ctrl-group">
       ${raw(slotMarkup())}
+      ${video ? btn('kbp-chapters-btn', 'quicklook-vctrl-btn', t('player.chapters', 'Chapters'), PI.chapters, menu) : ''}
       ${video ? btn('kbp-cc-btn', 'quicklook-vctrl-btn', `${t('video.subtitles', 'Subtitles')} (C)`, PI.cc, menu) : ''}
       ${btn('kbp-audio-btn', 'quicklook-vctrl-btn', t('player.audio', 'Sound track'), PI.audio, menu)}
       ${video ? btn('kbp-quality-btn', 'quicklook-vctrl-btn', t('player.quality', 'Quality'), PI.quality, menu) : ''}
+      ${video ? btn('kbp-aspect-btn', 'quicklook-vctrl-btn', t('player.aspect_fill', 'Fill screen'), PI.aspect, 'aria-pressed="false"') : ''}
       <button type="button" class="quicklook-vctrl-pill" id="ql-video-speed-btn" title="${t('video.speed', 'Playback speed')}" data-i18n-title="video.speed" aria-label="${t('video.speed', 'Playback speed')}" data-i18n-aria-label="video.speed">1x</button>
       ${btn('ql-video-loop-btn', 'quicklook-vctrl-btn', t('video.loop', 'Loop'), PI.loop, 'aria-pressed="false"')}
       ${btn('kbp-info-btn', 'quicklook-vctrl-btn', `${t('player.details', 'Details')} (I)`, PI.info, 'aria-expanded="false" aria-controls="kbp-info"')}
@@ -118,6 +122,7 @@ export function hud(video, pip) {
 
 function overlays() {
   return html`<div class="quicklook-video-badge" id="ql-video-badge" aria-hidden="true"></div>
+    <div class="kbp-seek-pill" id="kbp-seek-pill" aria-hidden="true" hidden></div>
     <div class="kbp-status" hidden></div>
     <div class="kbp-sr" role="status" aria-live="polite" aria-atomic="true"></div>
     <button type="button" class="kbp-skip" hidden>${t('player.skip_intro', 'Skip intro')}</button>

@@ -1292,28 +1292,72 @@ async function onChange(ev) {
 }
 
 function onKey(ev) {
-  if (ev.key !== 'Escape') return;
-  if (F.pick.open) {
-    ev.stopPropagation();
-    F.closePick();
-    renderLayer();
-    focusFiles('pick-close');
-  } else if (
-    state.layer === 'editor' ||
-    state.layer === 'deleted' ||
-    state.layer === 'layers' ||
-    state.menu ||
-    state.layerMenu
-  ) {
-    ev.stopPropagation();
-    closeLayer();
-  } else if (state.quickAddCal) {
-    ev.stopPropagation();
-    state.quickAddCal = false;
-    render();
-  } else if (state.page === 'settings') {
-    ev.stopPropagation();
-    closeSettings();
+  if (ev.key === 'Escape') {
+    if (F.pick.open) {
+      ev.stopPropagation();
+      F.closePick();
+      renderLayer();
+      focusFiles('pick-close');
+    } else if (
+      state.layer === 'editor' ||
+      state.layer === 'deleted' ||
+      state.layer === 'layers' ||
+      state.layer === 'search' ||
+      state.menu ||
+      state.layerMenu
+    ) {
+      ev.stopPropagation();
+      closeLayer();
+    } else if (state.quickAddCal) {
+      ev.stopPropagation();
+      state.quickAddCal = false;
+      render();
+    } else if (state.page === 'settings') {
+      ev.stopPropagation();
+      closeSettings();
+    }
+    return;
+  }
+
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const target = /** @type {HTMLElement | null} */ (ev.target);
+  if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
+  if (state.layer === 'editor' || state.layer === 'deleted' || state.page === 'settings' || F.pick.open) return;
+
+  const k = ev.key.toLowerCase();
+  if (k === 't') {
+    ev.preventDefault();
+    goTo(today());
+  } else if (k === 'd') {
+    ev.preventDefault();
+    setView('day');
+  } else if (k === 'w') {
+    ev.preventDefault();
+    setView('week');
+  } else if (k === 'm') {
+    ev.preventDefault();
+    setView('month');
+  } else if (k === 'a') {
+    ev.preventDefault();
+    setView('list');
+  } else if (k === 'j') {
+    ev.preventDefault();
+    step(1);
+  } else if (k === 'k') {
+    ev.preventDefault();
+    step(-1);
+  } else if (k === 'c') {
+    ev.preventDefault();
+    void openEditor('', '', state.day);
+  } else if (ev.key === '/') {
+    ev.preventDefault();
+    if (onPhone() && state.layer !== 'search') {
+      state.layer = 'search';
+      render();
+    }
+    const qInput = /** @type {HTMLInputElement | null} */ ($('[data-calx-q]'));
+    qInput?.focus();
+    qInput?.select?.();
   }
 }
 
@@ -1377,7 +1421,7 @@ export function closeCalendarApp() {
 export function windowHtml() {
   const ctl = (act, cls, key, words) =>
     html`<button type="button" class="win-btn ${cls}" data-calx="${act}" title="${t(key, words)}" aria-label="${t(key, words)}"></button>`;
-  return html`<div id="${WIN_ID}" class="os-window calendar-window" role="dialog" aria-labelledby="calx-title">
+  return html`<div id="${WIN_ID}" class="os-window calendar-window" role="dialog" aria-labelledby="calx-title" tabindex="-1">
     <div class="os-window-header">
       <div class="os-window-title"><svg class="ic calx-wic" aria-hidden="true"><use href="${ICON}"/></svg><span id="calx-title">${title()}</span></div>
       <div class="os-window-controls">${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('close', 'close-btn', 'diagnostics.close_btn', 'Close')}</div>
@@ -1428,7 +1472,14 @@ function ensureWindow() {
   makeDraggable(w, w.querySelector('.os-window-header'), DOCK_ID);
   // a phone has its own top bar and Back; the window's title row (forced visible by the phone styles) goes
   if (onPhone()) w.querySelector('.os-window-header')?.remove();
-  w.addEventListener('mousedown', () => bringToFront(w));
+  w.addEventListener('mousedown', (ev) => {
+    bringToFront(w);
+    const tgt = /** @type {HTMLElement | null} */ (ev.target);
+    const interactive = tgt?.closest?.('button, a, input, textarea, select, [tabindex], [contenteditable]');
+    if (!interactive || interactive === w) {
+      w.focus({ preventScroll: true });
+    }
+  });
   return w;
 }
 

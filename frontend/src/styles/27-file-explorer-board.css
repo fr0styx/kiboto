@@ -850,3 +850,5 @@ body.theme-oled:not(.theme-light).phone-shell .fmbin-goes { background: var(--ca
 @media (max-width: 600px) {
   .fm-strip.fm-enc-bar { flex-wrap: wrap; }
 }
+.fmbin-retention { display: inline-flex; align-items: center; padding: 2px 8px; margin-left: 8px; border-radius: 999px; border: 1px solid var(--kb-line-14); background: var(--kb-glaze-6); color: var(--kb-text-soft); font-size: var(--kb-fs-xs); font-weight: 600; white-space: nowrap; }
+.fmbin-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; background: rgba(var(--c-primary-rgb), 0.06); }

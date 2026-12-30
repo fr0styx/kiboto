@@ -39,7 +39,7 @@ export function openMenu(button, host, sections, label, focusKey = null) {
       ${s.items.map((it, ii) => {
         const role = it.radio === false ? 'menuitem' : 'menuitemradio';
         return html`<button type="button" class="kbp-menu-item${it.checked ? ' is-checked' : ''}" role="${role}"
-          ${role === 'menuitemradio' ? html`aria-checked="${it.checked ? 'true' : 'false'}"` : ''} tabindex="-1"
+          ${role === 'menuitemradio' ? html`aria-checked="${it.checked ? 'true' : 'false'}"` : ''}${it.disabled ? html` disabled` : ''}${it.title ? html` title="${it.title}"` : ''} tabindex="-1"
           data-s="${si}" data-i="${ii}" data-key="${it.key || ''}"><span class="kbp-menu-check" aria-hidden="true"></span><span class="kbp-menu-label">${it.label}</span>${it.hint ? html`<span class="kbp-menu-hint">${it.hint}</span>` : ''}</button>`;
       })}
     </div>`
@@ -49,6 +49,7 @@ export function openMenu(button, host, sections, label, focusKey = null) {
   const focusAt = (i) => buttons[(i + buttons.length) % buttons.length]?.focus();
   const choose = (btn) => {
     const it = sections[Number(btn.dataset.s)].items[Number(btn.dataset.i)];
+    if (it.disabled || btn.disabled) return;
     if (!it.keepOpen) closeMenu(true);
     it.onSelect();
   };
