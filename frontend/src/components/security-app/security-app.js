@@ -1744,6 +1744,8 @@ function renderOverviewTab() {
           }
         </section>
 
+        ${renderExposureMapCard(net.exposure_map)}
+
         <details class="sec-audit-fold" id="sechub-audit-fold"${_auditFoldOpen ? raw(' open') : raw('')}>
           <summary class="sec-audit-fold-summary">
             <span class="sec-audit-fold-title">${t('sechub.show_full_audit', 'Show full security audit')}</span>
@@ -1773,6 +1775,7 @@ function renderOverviewTab() {
       <div class="sechub-main">
         ${needsSection}
         ${areasCard}
+        ${renderExposureMapCard(net.exposure_map)}
         ${updatesCard}
         ${advisorCard}
         ${alertsCard}
@@ -2195,6 +2198,106 @@ function renderBlocksList(blocks) {
     : html`<p class="sechub-empty">${t('sechub.no_blocks', 'No IP addresses are currently blocked.')}</p>`;
 }
 
+function renderExposureMapCard(expMap) {
+  const map = expMap && typeof expMap === 'object' ? expMap : null;
+  const zones = map?.zones || { internet: [], tailnet: [], lan: [] };
+  const internet = Array.isArray(zones.internet) ? zones.internet : [];
+  const tailnet = Array.isArray(zones.tailnet) ? zones.tailnet : [];
+  const lan = Array.isArray(zones.lan) ? zones.lan : [];
+  const vpnActive = Boolean(map?.vpn_active);
+
+  const renderZoneItem = (item) => {
+    const canManage = Boolean(item.can_manage_access);
+    const target = String(item.action_target || '');
+    const appName = canManage ? String(item.name || '') : '';
+    const detail = String(item.detail || '');
+    const meta = item.sign_in_only ? t('sechub.exp_signin_guard', 'Kiboto sign-in') : detail;
+    const inner = html`<span class="sechub-exp-item-name">${item.name || '—'}</span>
+      ${meta ? html`<span class="sechub-exp-item-meta">${meta}</span>` : ''}`;
+    if (canManage && appName) {
+      return html`<li>
+        <button
+          type="button"
+          class="sechub-exp-item is-clickable"
+          data-sh-app-access="${appName}"
+          title="${t('sechub.exp_manage_app_tip', 'Open access controls for {name}', { name: appName })}"
+        >
+          ${inner}
+        </button>
+      </li>`;
+    }
+    if (target.startsWith('settings:') || target.startsWith('tab:')) {
+      return html`<li>
+        <button
+          type="button"
+          class="sechub-exp-item is-clickable"
+          data-sh-exp-target="${target}"
+          title="${t('sechub.exp_open_setting_tip', 'Open settings for {name}', { name: item.name || '' })}"
+        >
+          ${inner}
+        </button>
+      </li>`;
+    }
+    return html`<li><div class="sechub-exp-item">${inner}</div></li>`;
+  };
+
+  const cols = [
+    {
+      key: 'internet',
+      title: t('sechub.zone_internet', 'Internet'),
+      desc: t('sechub.zone_internet_desc', 'Reachable publicly via Tunnel, HTTPS, or Funnel'),
+      tone: internet.length > 0 ? 'is-warn' : 'is-ok',
+      empty: t('sechub.zone_internet_empty', 'Nothing exposed to the public internet.'),
+      items: internet,
+    },
+    {
+      key: 'tailnet',
+      title: t('sechub.zone_tailnet', 'Tailnet / VPN'),
+      desc: vpnActive
+        ? t('sechub.zone_tailnet_desc', 'Reachable only by paired VPN devices')
+        : t('sechub.zone_tailnet_off', 'Private VPN is currently off'),
+      tone: vpnActive ? 'is-accent' : 'is-muted',
+      empty: vpnActive
+        ? t('sechub.zone_tailnet_empty', 'No apps set to VPN-only.')
+        : t('sechub.zone_tailnet_off_empty', 'Turn on Tailscale or NetBird for private remote access.'),
+      items: tailnet,
+    },
+    {
+      key: 'lan',
+      title: t('sechub.zone_lan', 'Home LAN only'),
+      desc: t('sechub.zone_lan_desc', 'Reachable on your local home network only'),
+      tone: 'is-ok',
+      empty: t('sechub.zone_lan_empty', 'No local-only services reported.'),
+      items: lan,
+    },
+  ];
+
+  return html`<section class="sechub-card sechub-exposure-card" aria-label="${t('sechub.exposure_map_title', 'Who can reach what?')}">
+    <div class="sechub-card-head">
+      <div>
+        <h2 class="sechub-card-title">${t('sechub.exposure_map_title', 'Who can reach what?')}</h2>
+        <p class="sechub-card-sub">${t('sechub.exposure_map_sub', 'Apps and services grouped by network reachability — click any app to adjust its access.')}</p>
+      </div>
+    </div>
+    <div class="sechub-exposure-grid">
+      ${cols.map(
+        (col) => html`<div class="sechub-exp-zone is-zone-${col.key}">
+          <div class="sechub-exp-zone-head">
+            <span class="sechub-exp-zone-title">${col.title}</span>
+            ${statusPill(col.tone, String(col.items.length))}
+          </div>
+          <p class="sechub-exp-zone-desc">${col.desc}</p>
+          ${
+            col.items.length
+              ? html`<ul class="sechub-exp-list">${col.items.map(renderZoneItem)}</ul>`
+              : html`<p class="sechub-empty">${col.empty}</p>`
+          }
+        </div>`
+      )}
+    </div>
+  </section>`;
+}
+
 function renderNetworkTab() {
   const net = _data?.network || {};
   const fw = net.firewall || {};
@@ -2411,6 +2514,7 @@ function renderNetworkTab() {
     : html`<p class="sechub-empty">${t('sechub.no_failed_signins', 'No recent failed sign-in attempts.')}</p>`;
 
   return html`
+    ${renderExposureMapCard(net.exposure_map)}
     <section class="sechub-card" aria-label="${t('sechub.fw_title', 'Host Firewall')}">
       <div class="sechub-card-head">
         <div class="sechub-card-head-left">
@@ -3508,6 +3612,27 @@ function wireEvents(win) {
     const jumpTab = el.closest('[data-sh-jump]')?.getAttribute('data-sh-jump');
     if (jumpTab) {
       selectTab(/** @type {any} */ (jumpTab));
+      return;
+    }
+
+    const expApp = el.closest('[data-sh-app-access]')?.getAttribute('data-sh-app-access');
+    if (expApp) {
+      const fn = /** @type {any} */ (window).openAppAccess;
+      if (typeof fn === 'function') {
+        void fn(expApp);
+      } else {
+        void import('../app-access.js').then((m) => m.openAppAccess?.(expApp));
+      }
+      return;
+    }
+
+    const expTarget = el.closest('[data-sh-exp-target]')?.getAttribute('data-sh-exp-target');
+    if (expTarget) {
+      if (expTarget === 'tab:network') {
+        selectTab('network');
+      } else if (expTarget.startsWith('settings:')) {
+        /** @type {any} */ (window).openManagementSection?.('mgmt-sec-network');
+      }
       return;
     }
 

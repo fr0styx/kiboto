@@ -732,6 +732,7 @@
   "frontend/src/__tests__/w2_cameras_nvr.test.js": 0.45,
   "frontend/src/__tests__/w2_editor_tree_search.test.js": 0.45,
   "frontend/src/__tests__/w2_quicklook_cmdk.test.js": 0.45,
+  "frontend/src/__tests__/w2_synthesis_and_direct_manip.test.js": 0.25,
   "frontend/src/__tests__/wake_on_lan_card.test.js": 0.27,
   "frontend/src/__tests__/wallpaper_per_person.test.js": 0.49,
   "frontend/src/__tests__/watch_together_page.test.js": 0.34,

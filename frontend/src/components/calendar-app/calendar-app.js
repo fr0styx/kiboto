@@ -21,6 +21,8 @@ import { canOpen, currentUser } from '../../route-access.js';
 import { makeDraggable, bringToFront } from '../dock.js';
 import { getActiveCountry, getHolidaysForYear } from '../widgets.js';
 import { icon } from './cal-icons.js';
+import { parseQuickEvent } from './calendar-nlp.js';
+import { bindGridDrag } from './cal-drag.js';
 import {
   COLOURS,
   DAY_RE,
@@ -88,6 +90,7 @@ export const state = {
   /** @type {any[] | null} */ deleted: null,
   /** @type {any[] | null} */ results: null,
   q: '',
+  nlp: '',
   /** @type {any} */ menu: null,
   /** @type {any} */ layerMenu: null,
   quickAddCal: false,
@@ -287,6 +290,8 @@ export async function load({ fromSwr = null } = {}) {
 /** While phones sync, how often the open window looks for changes made elsewhere (ADR 0026). */
 export const LIVE_MS = 20000;
 let liveTimer = 0;
+/** @type {(() => void) | null} */
+let _cleanupDrag = null;
 
 /** Something is being looked at or typed: a drawer, a menu, Settings or a field. */
 function busy() {
@@ -343,8 +348,67 @@ function mainHtml() {
   return gridHtml(state, keys, k, now.getHours() * 60 + now.getMinutes());
 }
 
+function quickAddPreviewHtml(raw) {
+  const parsed = parseQuickEvent(raw);
+  if (!parsed.valid) return '';
+  const bits = [];
+  bits.push(html`<span class="calx-nlp-pill is-title">${parsed.title}</span>`);
+  bits.push(html`<span class="calx-nlp-pill">${parsed.date}</span>`);
+  if (!parsed.all_day && parsed.time) {
+    bits.push(html`<span class="calx-nlp-pill">${parsed.time}–${parsed.end_time}</span>`);
+  } else {
+    bits.push(html`<span class="calx-nlp-pill">${t('calx.all_day', 'All day')}</span>`);
+  }
+  if (parsed.repeat?.freq) {
+    const repText = parsed.repeat.days?.length
+      ? `${parsed.repeat.freq} (${parsed.repeat.days.join(', ')})`
+      : parsed.repeat.freq;
+    bits.push(html`<span class="calx-nlp-pill is-rep">${repText}</span>`);
+  }
+  if (parsed.location) {
+    bits.push(html`<span class="calx-nlp-pill is-loc">${parsed.location}</span>`);
+  }
+  return html`<div class="calx-nlp-preview" aria-live="polite">
+    <div class="calx-nlp-pills">${bits}</div>
+    <button type="button" class="calx-btn is-sm" data-calx="nlp-edit">${t('calx.nlp_edit', 'Edit details')}</button>
+  </div>`;
+}
+
+function quickAddBarHtml() {
+  if (!changeable(state).length) return '';
+  const preview = state.nlp.trim() ? quickAddPreviewHtml(state.nlp) : '';
+  return html`<div class="calx-nlp-wrap">
+    <form class="calx-nlp-form" data-calx-nlpform>
+      <label class="calx-nlp-label">
+        ${icon('plus')}
+        <input
+          type="text"
+          class="calx-nlp-input"
+          name="quick"
+          maxlength="240"
+          value="${state.nlp}"
+          data-calx-nlp
+          placeholder="${t('calx.nlp_placeholder', "Quick add: e.g. Dentist tomorrow 3pm, Dinner Fri 7pm-9pm at Mario's")}"
+          aria-label="${t('calx.nlp_aria', 'Quick add event in plain English')}"
+          autocomplete="off"
+        />
+      </label>
+      <button
+        type="submit"
+        class="calx-btn is-sm is-primary"
+        data-calx-nlp-submit
+        title="${t('calx.nlp_add_tip', 'Create event from quick add text')}"
+        ${state.nlp.trim() ? '' : 'disabled'}
+      >
+        ${t('calx.add', 'Add')}
+      </button>
+    </form>
+    <div data-calx-nlp-preview>${preview}</div>
+  </div>`;
+}
+
 function desktopHtml() {
-  return html`${barHtml()}<div class="calx-body"><nav class="calx-nav" aria-label="${t('calx.calendars', 'Calendars')}" data-i18n-aria-label="calx.calendars">${navHtml(state, today())}</nav><main class="calx-main" data-calx-main>${mainHtml()}</main><aside class="calx-aside" aria-label="${t('calx.tasks_notes', 'Tasks and notes')}" data-i18n-aria-label="calx.tasks_notes">${asideHtml(state, today())}</aside></div><div class="calx-layer" data-calx-layer></div>`;
+  return html`${barHtml()}${quickAddBarHtml()}<div class="calx-body"><nav class="calx-nav" aria-label="${t('calx.calendars', 'Calendars')}" data-i18n-aria-label="calx.calendars">${navHtml(state, today())}</nav><main class="calx-main" data-calx-main>${mainHtml()}</main><aside class="calx-aside" aria-label="${t('calx.tasks_notes', 'Tasks and notes')}" data-i18n-aria-label="calx.tasks_notes">${asideHtml(state, today())}</aside></div><div class="calx-layer" data-calx-layer></div>`;
 }
 
 function phoneHtml() {
@@ -600,7 +664,7 @@ export function renderLayer() {
 
 /* ---------- doing ---------- */
 
-export async function openEditor(id = '', occ = '', day = '', time = '') {
+export async function openEditor(id = '', occ = '', day = '', time = '', endTime = '', prefill = null) {
   if (id) {
     try {
       await E.loadDraft(state, id, occ);
@@ -610,7 +674,7 @@ export async function openEditor(id = '', occ = '', day = '', time = '') {
     }
   } else {
     if (!changeable(state).length) return false;
-    E.newDraft(state, day || state.day, time);
+    E.newDraft(state, day || state.day, time, endTime, prefill);
   }
   E.draft.back = /** @type {HTMLElement | null} */ (document.activeElement);
   const reqId = ++_peopleReq;
@@ -1073,6 +1137,14 @@ async function onClick(ev) {
   }
   if (act === 'min') return hide('min');
   if (act === 'close') return closeCalendarApp();
+  if (act === 'nlp-edit') {
+    const parsed = parseQuickEvent(state.nlp);
+    if (parsed.valid) {
+      state.nlp = '';
+      return openEditor('', '', parsed.date, parsed.time, parsed.end_time, parsed);
+    }
+    return undefined;
+  }
   if (el.closest('[data-calx-layer]')) return onLayerClick(el, act);
   if (state.menu || state.layerMenu) {
     state.menu = null;
@@ -1195,6 +1267,31 @@ function onPageClick(el, ev) {
 async function onSubmit(ev) {
   const form = /** @type {HTMLFormElement} */ (ev.target);
   ev.preventDefault();
+  if (form.matches('[data-calx-nlpform]')) {
+    const parsed = parseQuickEvent(state.nlp);
+    const main = changeable(state)[0];
+    if (!parsed.valid || !main) return;
+    const payload = {
+      calendar: main.id,
+      title: parsed.title,
+      date: parsed.date,
+      end_date: parsed.end_date,
+      all_day: parsed.all_day,
+      time: parsed.all_day ? '' : parsed.time,
+      end_time: parsed.all_day ? '' : parsed.end_time,
+      location: parsed.location || '',
+      ...(parsed.repeat?.freq ? { repeat: parsed.repeat } : {}),
+    };
+    try {
+      await api.post('/api/calendar/events', payload);
+      state.nlp = '';
+      showToast(t('calx.nlp_created', 'Added "{title}".', { title: parsed.title }), 'success');
+      await load();
+    } catch (err) {
+      showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+    }
+    return;
+  }
   if (form.matches('[data-calx-taskform]')) {
     const input = /** @type {HTMLInputElement} */ (form.elements.namedItem('title'));
     const text = input.value.trim();
@@ -1249,6 +1346,14 @@ let searchTimer = 0;
 
 function onInput(ev) {
   const el = /** @type {HTMLElement} */ (ev.target);
+  if (el.hasAttribute('data-calx-nlp')) {
+    state.nlp = /** @type {HTMLInputElement} */ (el).value;
+    const host = $('[data-calx-nlp-preview]');
+    if (host) host.innerHTML = state.nlp.trim() ? String(quickAddPreviewHtml(state.nlp)) : '';
+    const subBtn = /** @type {HTMLButtonElement | null} */ ($('[data-calx-nlp-submit]'));
+    if (subBtn) subBtn.disabled = !parseQuickEvent(state.nlp).valid;
+    return;
+  }
   if (el.hasAttribute('data-calx-q')) {
     clearTimeout(searchTimer);
     const q = /** @type {HTMLInputElement} */ (el).value;
@@ -1408,6 +1513,11 @@ export function closeCalendarApp() {
   state.menu = null;
   state.page = 'main';
   state.q = '';
+  state.nlp = '';
+  if (_cleanupDrag) {
+    _cleanupDrag();
+    _cleanupDrag = null;
+  }
   state.hidden = new Set();
   state.feedList = [];
   state.settingsTab = 'me';
@@ -1441,6 +1551,46 @@ function ensureWindow() {
   w.addEventListener('change', onChange);
   w.addEventListener('keydown', onKey);
   w.addEventListener('contextmenu', onContext);
+  const persistGridTimeChange = async (evId, occ, day, startTime, endTime) => {
+    const events = Array.isArray(state.data?.events) ? state.data.events : [];
+    const target = events.find((e) => e.id === evId && (!occ || e.occ === occ));
+    if (!target) return;
+    const prev = { date: target.date, end_date: target.end_date, time: target.time, end_time: target.end_time };
+    target.date = day;
+    target.end_date = day;
+    target.time = startTime;
+    target.end_time = endTime;
+    render();
+    try {
+      const q = target.repeats && occ ? `?scope=one&occ=${encodeURIComponent(occ)}` : '';
+      await api.patch(`/api/calendar/events/${encodeURIComponent(evId)}${q}`, {
+        date: day,
+        end_date: day,
+        time: startTime,
+        end_time: endTime,
+        all_day: false,
+      });
+      await load();
+    } catch (err) {
+      Object.assign(target, prev);
+      render();
+      showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+    }
+  };
+  _cleanupDrag = bindGridDrag(w, {
+    isEditable: (evId) => {
+      const evObj = (state.data?.events || []).find((e) => e.id === evId);
+      if (!evObj || evObj.busy) return false;
+      if (evObj.end_date && evObj.date && evObj.end_date !== evObj.date) return false;
+      const cal = (state.data?.calendars || []).find((c) => c.id === evObj.calendar);
+      return Boolean(cal?.can_change);
+    },
+    onCreateRange: (day, startTime, endTime) => {
+      void openEditor('', '', day, startTime, endTime);
+    },
+    onMoveEvent: persistGridTimeChange,
+    onResizeEvent: persistGridTimeChange,
+  });
   w.addEventListener('dragover', (ev) => {
     if (ev.dataTransfer?.types?.includes('Files')) ev.preventDefault();
   });

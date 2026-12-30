@@ -38,6 +38,7 @@ from backend.ignored_errors import ignored
 from backend.services import (
     activity_timeline,
     app_scan,
+    exposure_map,
     firewall,
     host_security_hw,
     ip_block,
@@ -574,6 +575,17 @@ def _collect_summary(request: Request | None, principal: AuthenticatedPrincipal 
         "exposed_count": int(ports_raw.get("exposed_count", 0)),
         "ports": list(ports_raw.get("ports") or [])[:_MAX_PORTS],
     }
+    exp_map = _safe(
+        "summary.exposure_map",
+        {
+            "vpn_active": False,
+            "vpn_providers": [],
+            "counts": {"internet": 0, "tailnet": 0, "lan": 0},
+            "zones": {"internet": [], "tailnet": [], "lan": []},
+        },
+        exposure_map.collect,
+        ports,
+    )
     hw = _safe("summary.hardware", _default_hardware(), host_security_hw.collect)
     sb_status = str(_safe("summary.secure_boot", "off", secure_boot.status) or "off")
     ascan = _safe("summary.app_scan", _default_app_scan(), app_scan.status)
@@ -629,6 +641,7 @@ def _collect_summary(request: Request | None, principal: AuthenticatedPrincipal 
             "ip_allowlist": list(ip_allowlist or []),
             "caller_ip": caller_ip,
             "listening_ports": ports,
+            "exposure_map": exp_map,
             "failed_signins": failed_signins,
             "active_sessions": active_sessions,
         },
@@ -791,6 +804,12 @@ def _render_markdown_report(report: dict[str, Any]) -> str:
 async def get_security_hub_badge(request: Request) -> dict[str, Any]:
     """Lightweight posture summary for the admin topbar Security alert badge."""
     return await asyncio.to_thread(_collect_badge, request)
+
+
+@router.get("/exposure-map", dependencies=_ADMIN_ONLY)
+async def get_security_hub_exposure_map() -> dict[str, Any]:
+    """Returns the 3-zone 'Who Can Reach What?' exposure map (Internet / Tailnet / Home LAN) without waking disks."""
+    return await asyncio.to_thread(exposure_map.collect)
 
 
 @router.get("/summary", dependencies=_ADMIN_ONLY)

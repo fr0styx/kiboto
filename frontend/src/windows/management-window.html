@@ -3560,7 +3560,24 @@
                   <!-- the asks Kib suggests, then the box (kibcv-a) -->
                   <div class="kibc-bottom">
                     <div class="kibc-try" id="kib-try" role="group" aria-label="Try asking" data-i18n-aria-label="kibc.try_label" data-more hidden></div>
-                    <div class="ai-chat-composer-row kibc-composer">
+                    <div class="kibc-scope-bar" id="ai-chat-scope-bar" role="group" aria-label="Focus Ask Kib on a source" data-i18n-aria-label="kibc.scope_aria">
+                      <button type="button" class="kibc-scope-chip" data-ai-scope="files" aria-pressed="false">@<span data-i18n="kibc.scope_files">Files</span></button>
+                      <button type="button" class="kibc-scope-chip" data-ai-scope="notes" aria-pressed="false">@<span data-i18n="kibc.scope_notes">Notes</span></button>
+                      <button type="button" class="kibc-scope-chip" data-ai-scope="papers" aria-pressed="false">@<span data-i18n="kibc.scope_papers">Papers</span></button>
+                      <button type="button" class="kibc-scope-chip" data-ai-scope="calendar" aria-pressed="false">@<span data-i18n="kibc.scope_calendar">Calendar</span></button>
+                      <button type="button" class="kibc-scope-chip" data-ai-scope="contacts" aria-pressed="false">@<span data-i18n="kibc.scope_contacts">Contacts</span></button>
+                      <button type="button" class="kibc-scope-chip is-attach" id="btn-ai-chat-attach" title="Attach a NAS file or folder to scope this chat" data-i18n-title="kibc.attach_tip">
+                        <span aria-hidden="true">+</span> <span data-i18n="kibc.attach_file">File</span>
+                      </button>
+                    </div>
+                    <div class="kibc-mention-menu" id="ai-chat-mention-menu" role="listbox" aria-label="Choose a scope" data-i18n-aria-label="kibc.mention_aria" hidden>
+                      <button type="button" class="kibc-mention-opt" role="option" data-ai-mention="files">@<span data-i18n="kibc.scope_files">Files</span></button>
+                      <button type="button" class="kibc-mention-opt" role="option" data-ai-mention="notes">@<span data-i18n="kibc.scope_notes">Notes</span></button>
+                      <button type="button" class="kibc-mention-opt" role="option" data-ai-mention="papers">@<span data-i18n="kibc.scope_papers">Papers</span></button>
+                      <button type="button" class="kibc-mention-opt" role="option" data-ai-mention="calendar">@<span data-i18n="kibc.scope_calendar">Calendar</span></button>
+                      <button type="button" class="kibc-mention-opt" role="option" data-ai-mention="contacts">@<span data-i18n="kibc.scope_contacts">Contacts</span></button>
+                    </div>
+                    <div class="ai-chat-composer-row kibc-composer" id="ai-chat-composer-drop">
                       <textarea id="ai-chat-input" class="kibc-input" rows="2" placeholder="Ask about your files, photos or Kiboto…" data-i18n-placeholder="kibc.placeholder" aria-label="Ask Kib" data-i18n-aria-label="ai.tab_chat"></textarea>
                       <label class="kibc-web" id="ai-chat-web-toggle-wrap" title="Off: Kib stays on this Kiboto. On: it may search the web and fetch the weather, which sends your question to outside services." data-i18n-title="ui.off_kib_stays_on_this">
                         <svg class="kibi kibc-web-globe" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>

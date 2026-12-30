@@ -88,6 +88,15 @@ from backend.services.chat_nas_tools import (  # noqa: E402, F401
     tool_set_fan_profile,
     tool_trigger_ai_sync,
 )
+from backend.services.chat_personal_tools import (  # noqa: E402, F401
+    CHAT_SCOPE,
+    detect_personal_intent,
+    parse_scope_from_message,
+    tool_search_calendar,
+    tool_search_contacts,
+    tool_search_notes,
+    tool_search_papers,
+)
 from backend.services.chat_route_words import (  # noqa: E402, F401
     APP_WORDS,
     DISK_WORDS,
@@ -250,6 +259,30 @@ AVAILABLE_NAS_TOOLS: list[dict[str, Any]] = [
         "name": "get_weather",
         "label": "⛅ Live Weather & Disambiguation",
         "description": "Fetches real-time weather conditions, temperatures, humidity, wind, and multi-day forecasts for any city or region with country confirmation for ambiguous locations.",
+        "mutating": False,
+    },
+    {
+        "name": "search_calendar",
+        "label": "📅 Search Calendar Events",
+        "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+        "mutating": False,
+    },
+    {
+        "name": "search_notes",
+        "label": "📝 Search Unlocked Notes",
+        "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+        "mutating": False,
+    },
+    {
+        "name": "search_contacts",
+        "label": "👤 Search Contacts",
+        "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+        "mutating": False,
+    },
+    {
+        "name": "search_papers",
+        "label": "📄 Search Papers & Expiries",
+        "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
         "mutating": False,
     },
 ]
@@ -473,6 +506,85 @@ OPENAI_TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_calendar",
+            "description": "Searches the signed-in user's own and shared calendar events in a date range (read-only, zero-wake).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Optional keywords to filter events by title, location, or notes.",
+                    },
+                    "days_ahead": {
+                        "type": "integer",
+                        "description": "Days ahead from today to include (default 14, max 365).",
+                    },
+                    "days_back": {
+                        "type": "integer",
+                        "description": "Days before today to include (default 0, max 90).",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_notes",
+            "description": "Searches the signed-in user's non-locked personal and household notes (never reads locked encrypted notebooks).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Keywords to search across note titles, bodies, and tags.",
+                    },
+                    "limit": {"type": "integer", "description": "Maximum notes to return (default 10, max 25)."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_contacts",
+            "description": "Searches the signed-in user's accessible personal and household contacts for names, phones, emails, or birthdays.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Name, nickname, organization, phone, or email to search.",
+                    },
+                    "limit": {"type": "integer", "description": "Maximum contacts to return (default 10, max 25)."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_papers",
+            "description": "Searches the signed-in user's accessible Papers documents, metadata, tags, OCR text, and upcoming expiry dates.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Keywords to match against title, sender, tags, or OCR text.",
+                    },
+                    "expiring_only": {"type": "boolean", "description": "When true, return only papers expiring soon."},
+                    "expiring_days": {
+                        "type": "integer",
+                        "description": "Window in days for expiring papers (default 90).",
+                    },
+                },
+            },
+        },
+    },
 ]
 
 
@@ -555,6 +667,11 @@ TOOL_REQUIRED_SCOPES: dict[str, tuple[str, ...] | None] = {
     "control_docker_container": ("containers:manage",),
     "set_fan_profile": ("hardware:fans",),
     "trigger_ai_sync": ("ai:manage",),
+    # Read-only personal-app tools enforce strict per-user & guest isolation internally via principal
+    "search_calendar": None,
+    "search_notes": None,
+    "search_contacts": None,
+    "search_papers": None,
 }
 _WEB_TOOLS = ("browse_internet", "get_weather")
 
@@ -656,6 +773,15 @@ _SAFE_FUNCTIONS = {
 }
 
 
+def _safe_int(val: Any, default: int) -> int:
+    if val is None or isinstance(val, bool):
+        return default
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
 # Handlers look the tool functions up when called, so tests can patch them here.
 _TOOL_HANDLERS: dict[str, Any] = {
     "get_system_telemetry": lambda a, p: tool_get_system_telemetry(),
@@ -687,6 +813,30 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "get_storage_status": lambda a, p: tool_get_storage_status(),
     "get_network_status": lambda a, p: tool_get_network_status(),
     "get_weather": lambda a, p: tool_get_weather(_arg(a, "location", "city", "query")),
+    "search_calendar": lambda a, p: tool_search_calendar(
+        _arg(a, "query", "q"),
+        days_ahead=_safe_int(a.get("days_ahead"), 14),
+        days_back=_safe_int(a.get("days_back"), 0),
+        limit=_safe_int(a.get("limit"), 20),
+        principal=p,
+    ),
+    "search_notes": lambda a, p: tool_search_notes(
+        _arg(a, "query", "q"),
+        limit=_safe_int(a.get("limit"), 10),
+        principal=p,
+    ),
+    "search_contacts": lambda a, p: tool_search_contacts(
+        _arg(a, "query", "q", "name"),
+        limit=_safe_int(a.get("limit"), 10),
+        principal=p,
+    ),
+    "search_papers": lambda a, p: tool_search_papers(
+        _arg(a, "query", "q"),
+        expiring_only=bool(a.get("expiring_only")),
+        expiring_days=_safe_int(a.get("expiring_days"), 90),
+        limit=_safe_int(a.get("limit"), 10),
+        principal=p,
+    ),
 }
 
 
@@ -744,19 +894,23 @@ def run_agentic_chat(
     focus_path: str | None = None,
     web_query: str | None = None,
     earlier_from_files: bool | None = None,
+    scope: str | None = None,
 ) -> dict[str, Any]:
     """Runs one chat turn in its own context, so its web permission can't leak to later calls.
     `web_query`: the search text the person approved after Kib asked (chat_web_confirm);
-    `earlier_from_files`: whether the answer before drew on the files (None: not known, as if it did)."""
+    `earlier_from_files`: whether the answer before drew on the files (None: not known, as if it did);
+    `scope`: optional @Scope focus ('files'|'notes'|'papers'|'calendar'|'contacts')."""
     from backend.services.chat_nas_tools import FOCUS_PATH
 
     if getattr(principal, "role_id", "") in ("kid", "guest"):
         allow_web_search = False  # family roles stay on the NAS (Batch 6)
+    resolved_scope, clean_message = parse_scope_from_message(message, scope)
     ctx = contextvars.copy_context()
     ctx.run(FOCUS_PATH.set, focus_path or None)
+    ctx.run(CHAT_SCOPE.set, resolved_scope)
     ctx.run(chat_web_confirm.APPROVED.set, (web_query or None) if allow_web_search else None)
     ctx.run(chat_web_confirm.EARLIER_FROM_FILES.set, True if earlier_from_files is None else earlier_from_files)
-    return ctx.run(_turn_or_ask, message, history, allow_web_search, allow_nas_tools, model_override, principal)
+    return ctx.run(_turn_or_ask, clean_message, history, allow_web_search, allow_nas_tools, model_override, principal)
 
 
 def _turn_or_ask(message, history, allow_web_search, allow_nas_tools, model_override, principal) -> dict[str, Any]:
@@ -1057,6 +1211,7 @@ def _maybe_run_local_rag_tool(
     citations: list[dict[str, Any]],
     photos: list[dict[str, Any]],
     web_first: bool = False,
+    force_rag: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Run local NAS RAG search when explicitly requested or for open unclaimed questions.
 
@@ -1081,7 +1236,7 @@ def _maybe_run_local_rag_tool(
         and _extract_weather_location(clean_msg) is None
     )
     keyword_rag = folder_detected is not None or _mentions(msg_lower, _LOCAL_RAG_KEYWORDS)
-    if keyword_rag or open_question or bool(focus):
+    if force_rag or keyword_rag or open_question or bool(focus):
         _emit_stream_tool("tool_start", {"tool": "search_nas_knowledge", "summary": "Searching indexed files..."})
         res_know = tool_search_nas_knowledge(
             rewrite_followup_for_search(clean_msg, history),
@@ -1109,6 +1264,73 @@ def _maybe_run_local_rag_tool(
     return citations, photos
 
 
+def _run_scoped_tool_if_set(
+    *,
+    clean_msg: str,
+    clean_norm: str,
+    msg_lower: str,
+    history: Any,
+    principal: Any,
+    tool_results: list[dict[str, Any]],
+    tools_called: list[str],
+    citations: list[dict[str, Any]],
+    photos: list[dict[str, Any]],
+) -> tuple[bool, list[dict[str, Any]], list[dict[str, Any]]]:
+    active_scope = CHAT_SCOPE.get()
+    if active_scope in ("calendar", "notes", "contacts", "papers"):
+        tool_map = {
+            "calendar": ("search_calendar", {"query": clean_msg, "days_ahead": 14}),
+            "notes": ("search_notes", {"query": clean_msg}),
+            "contacts": ("search_contacts", {"query": clean_msg}),
+            "papers": (
+                "search_papers",
+                {
+                    "query": clean_msg,
+                    "expiring_only": bool(re.search(r"\b(?:expir|soon|renew|due)\b", msg_lower)),
+                },
+            ),
+        }
+        t_name, t_args = tool_map[active_scope]
+        _emit_stream_tool("tool_start", {"tool": t_name, "summary": f"Searching @{active_scope}..."})
+        res_p = _routed(t_name, principal, t_args)
+        tool_results.append(res_p)
+        tools_called.append(t_name)
+        _emit_stream_tool("tool_done", {"tool": t_name, "summary": f"Found {res_p.get('count', 0)} match(es)"})
+        return True, citations, photos
+    if active_scope == "files":
+        c2, p2 = _maybe_run_local_rag_tool(
+            clean_msg=clean_msg,
+            clean_norm=clean_norm,
+            msg_lower=msg_lower,
+            history=history,
+            principal=principal,
+            tool_results=tool_results,
+            tools_called=tools_called,
+            citations=citations,
+            photos=photos,
+            web_first=False,
+            force_rag=True,
+        )
+        return True, c2, p2
+    return False, citations, photos
+
+
+def _maybe_run_personal_intent_tool(
+    msg_lower: str,
+    clean_msg: str,
+    principal: Any,
+    tool_results: list[dict[str, Any]],
+    tools_called: list[str],
+) -> None:
+    p_tool, p_args = detect_personal_intent(msg_lower)
+    if p_tool and p_tool not in tools_called and principal is not None:
+        _emit_stream_tool("tool_start", {"tool": p_tool, "summary": f"Checking {p_tool.replace('search_', '')}..."})
+        res_personal = _routed(p_tool, principal, {**p_args, "query": clean_msg})
+        tool_results.append(res_personal)
+        tools_called.append(p_tool)
+        _emit_stream_tool("tool_done", {"tool": p_tool, "summary": f"Found {res_personal.get('count', 0)} match(es)"})
+
+
 def _turn_run_requested_tools(
     *,
     allow_nas_tools,
@@ -1130,6 +1352,19 @@ def _turn_run_requested_tools(
     question waits for the web (see _maybe_run_local_rag_tool)."""
     # --- Step 1: Intelligent Tool Routing & Execution ---
     if allow_nas_tools:
+        handled, citations, photos = _run_scoped_tool_if_set(
+            clean_msg=clean_msg,
+            clean_norm=clean_norm,
+            msg_lower=msg_lower,
+            history=history,
+            principal=principal,
+            tool_results=tool_results,
+            tools_called=tools_called,
+            citations=citations,
+            photos=photos,
+        )
+        if handled:
+            return citations, photos
         if is_conversational_affirmation:
             _run_affirmation_followup_tool(
                 clean_msg=clean_msg,
@@ -1229,6 +1464,8 @@ def _turn_run_requested_tools(
             res_sync = execute_nas_tool("trigger_ai_sync", {"action": sync_act}, principal=principal)
             tool_results.append(res_sync)
             tools_called.append("trigger_ai_sync")
+
+        _maybe_run_personal_intent_tool(msg_lower, clean_msg, principal, tool_results, tools_called)
 
         citations, photos = _maybe_run_local_rag_tool(
             clean_msg=clean_msg,
@@ -2044,6 +2281,10 @@ def _format_tool_fallback_section(
         return _synthesize_weather_grounded_answer(clean_msg, tr) or None
     if tname == "browse_internet":
         return _synthesize_web_grounded_answer(clean_msg, tr, active_model) or None
+    if tname in ("search_calendar", "search_notes", "search_contacts", "search_papers"):
+        if tr.get("status") == "forbidden":
+            return str(tr.get("error") or "Personal app search is not available for this account.")
+        return str(tr.get("summary") or "") or None
     return None
 
 
@@ -2701,6 +2942,7 @@ async def stream_agentic_chat(
     focus_path: str | None = None,
     web_query: str | None = None,
     earlier_from_files: bool | None = None,
+    scope: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """
     Streams conversational tokens, tool events, and execution telemetry via Server-Sent Events (SSE).
@@ -2742,20 +2984,19 @@ async def stream_agentic_chat(
         cancel_token = _CANCEL_EVENT.set(cancel_event)
         try:
             # The worker thread gets a copy of this context, with the sink and cancel event.
-            chat_task = asyncio.ensure_future(
-                asyncio.to_thread(
-                    run_agentic_chat,
-                    clean_msg,
-                    history,
-                    allow_web_search,
-                    allow_nas_tools,
-                    model_override,
-                    principal,
-                    focus_path,
-                    web_query,
-                    earlier_from_files,
-                )
+            args = (
+                clean_msg,
+                history,
+                allow_web_search,
+                allow_nas_tools,
+                model_override,
+                principal,
+                focus_path,
+                web_query,
+                earlier_from_files,
             )
+            kw = {"scope": scope} if scope else {}
+            chat_task = asyncio.ensure_future(asyncio.to_thread(run_agentic_chat, *args, **kw))
         finally:
             _TOKEN_SINK.reset(sink_token)
             _CANCEL_EVENT.reset(cancel_token)

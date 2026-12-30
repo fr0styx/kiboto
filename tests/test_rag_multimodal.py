@@ -682,8 +682,9 @@ def test_ai_chat_agent_tools_web_browsing_and_llm_telemetry(tmp_path):
     )
 
     assert len(AVAILABLE_NAS_TOOLS) >= 9
-    assert len(AVAILABLE_NAS_TOOLS) == 13
+    assert len(AVAILABLE_NAS_TOOLS) == 17
     tool_names = {t["name"] for t in AVAILABLE_NAS_TOOLS}
+    assert {"search_calendar", "search_notes", "search_contacts", "search_papers"} <= tool_names
     assert "get_system_telemetry" in tool_names
     assert "get_disks_and_standby_status" in tool_names
     assert "set_fan_profile" in tool_names
