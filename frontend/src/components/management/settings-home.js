@@ -163,7 +163,7 @@ function setTile(root, id, o) {
 }
 
 /** Updates: from the daily check's answer (null for someone who may not read it: no tile). */
-export function updatesTile(watch) {
+export function updatesTile(watch, about = null) {
   if (!watch) return { shown: false };
   const act = () => openPage('system/about');
   if (watch.available)
@@ -175,14 +175,16 @@ export function updatesTile(watch) {
       act,
     };
   const checked = watch.last_check ? formatDateTime(watch.last_check * 1000) : '';
+  const rawVer = String(about?.version || watch.current || '').trim();
+  const ver = rawVer ? `v${rawVer.replace(/^v/i, '')}` : '';
   return {
     shown: true,
     big: t('setx.t_up_to_date', 'Up to date'),
     note: watch.daily
       ? checked
         ? t('setx.t_checked', 'Checked {when}', { when: checked })
-        : ''
-      : t('setx.t_daily_off', 'The daily check is off.'),
+        : ver
+      : ver || t('setx.t_daily_off', 'The daily check is off.'),
     act,
   };
 }
@@ -546,6 +548,9 @@ export async function paintRowLines(
   _firewall = fw;
   paintSecurity();
   setRowLine(root, 'mgmt-home-line-notifications', notificationsLine(alerts?.route, user));
+  if (about?.version && watch && !watch.available && (!user || system)) {
+    setTile(root, 'updates', updatesTile(watch, about));
+  }
   setRowLine(
     root,
     'mgmt-home-line-system',

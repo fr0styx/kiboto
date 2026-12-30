@@ -258,15 +258,31 @@ body.theme-light :is(.kb-dialog-head, .kb-sheet--side .kb-sheet-head) {
   border-bottom-color: var(--kb-stroke-1);
 }
 body.theme-light .kb-dialog-icon {
-  background: var(--role-primary-soft);
+  background: transparent;
+  border: 0;
   color: var(--role-primary-text);
 }
 body.theme-light .kb-dialog-close {
+  border-color: var(--kb-stroke-2);
+  background: var(--role-n0);
   color: var(--role-n9);
 }
 body.theme-light .kb-dialog-close:hover {
   background: var(--kb-hover);
+  border-color: var(--kb-stroke-3);
   color: var(--role-n11);
+}
+body.theme-light :is(.kb-dialog-foot, .kb-sheet-foot) .btn-pill-toggle:not(.is-primary):not(.is-danger) {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-3);
+  color: var(--role-n11);
+}
+body.theme-light :is(.kb-dialog-foot, .kb-sheet-foot) .btn-pill-toggle:not(.is-primary):not(.is-danger):hover {
+  background: var(--kb-hover);
+  border-color: var(--kb-stroke-4);
+}
+body.theme-light :is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet, #management-window) select:not([multiple]):not([size]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2352615f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
 }
 
 /* PR 2: Backup, Storage & Shared Folders Canvas surfaces in Light Mode 2.0 */
@@ -316,4 +332,65 @@ body.theme-light :is(.remote-choice:has(input:checked), .svl-choice:has(input:ch
   background: var(--role-primary-soft);
   border-color: var(--role-primary-border);
   color: var(--role-primary-text);
+}
+
+/* PR A: Shared Settings Canvas primitives & Mobile Settings Home in Light Mode 2.0 */
+body.theme-light :is(.kb-segmented, .mya-tabs, .dock-seg, #mgmt-pane-dock .dock-position-selector, #mgmt-pane-dock .dock-size-selector, .acc-index) {
+  background: var(--role-n2);
+  border-color: var(--kb-stroke-2);
+}
+body.theme-light :is(.kb-segmented, .mya-tabs, .dock-seg, #mgmt-pane-dock .dock-position-selector, #mgmt-pane-dock .dock-size-selector) > button:is(.active, [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current="true"]),
+body.theme-light .acc-index-link[aria-current="true"] {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+  color: var(--role-primary-strong);
+  box-shadow: var(--kb-elev-1);
+}
+body.theme-light .kb-group-card {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+  box-shadow: var(--kb-elev-1);
+}
+body.theme-light .kb-group-card > .kb-group-row + .kb-group-row,
+body.theme-light .kb-group-card > li + li > .kb-group-row {
+  border-top-color: var(--kb-stroke-1);
+}
+body.theme-light .kb-group-row--interactive:hover {
+  background: var(--kb-hover);
+}
+body.theme-light .kb-pill--danger {
+  background: var(--role-danger-soft);
+  border-color: color-mix(in srgb, var(--role-danger) 28%, transparent);
+  color: var(--role-danger-text);
+}
+body.theme-light .kb-pill--warn {
+  background: var(--role-warning-soft);
+  border-color: color-mix(in srgb, var(--role-warning) 30%, transparent);
+  color: var(--role-warning-text);
+}
+body.theme-light .kb-pill--accent {
+  background: var(--role-primary-soft);
+  border-color: color-mix(in srgb, var(--role-primary) 28%, transparent);
+  color: var(--role-primary-text);
+}
+body.theme-light .kb-pill--muted {
+  background: var(--role-n2);
+  border-color: var(--kb-stroke-2);
+  color: var(--role-n9);
+}
+body.theme-light .mgmt-phone-search {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+}
+body.theme-light .ov-status.ov-problem {
+  background: var(--role-danger-soft);
+  border-color: color-mix(in srgb, var(--role-danger) 28%, transparent);
+}
+body.theme-light .ov-status.ov-attention {
+  background: var(--role-warning-soft);
+  border-color: color-mix(in srgb, var(--role-warning) 30%, transparent);
+}
+body.theme-light .ov-item {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
 }

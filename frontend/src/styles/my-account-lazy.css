@@ -50,14 +50,12 @@
 /* stuck at the pane's top it also covers the pane's padding above it (--acc-index-cover, my-profile.js):
    text scrolled past showed in that band, over the index (ui-account-sticky-pills-cover); the margin
    keeps it where it was before it sticks */
-.acc-index { position: sticky; top: calc(var(--acc-index-top, 0px) - var(--acc-index-cover, 0px)); z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: calc(0px - var(--acc-index-cover, 0px)); padding: calc(8px + var(--acc-index-cover, 0px)) 0 8px; border-bottom: 1px solid var(--kb-line-8); }
+.acc-index { position: sticky; top: calc(var(--acc-index-top, 0px) - var(--acc-index-cover, 0px)); z-index: 2; display: inline-flex; flex-wrap: wrap; align-items: center; align-self: flex-start; gap: 2px; margin-top: calc(0px - var(--acc-index-cover, 0px)); padding: 3px; border: 1px solid var(--kb-line-10); border-radius: 9px; background: var(--kb-glaze-4); }
 /* like Settings' tab strip: the window's own tint only while the page is scrolled (window glass) */
-.subnav-over .acc-index, .subnav-over .acc-index-link { background: rgba(var(--win-tint, 14, 27, 29), var(--win-glass, 0.88)); }
-/* the text scrolling under it showed through the index's buttons (trial 41): blur what is behind it */
-.subnav-over .acc-index { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.acc-index-link { min-height: 36px; padding: 6px 12px; border: 1px solid var(--kb-line-10); border-radius: 999px; background: transparent; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
-.acc-index-link:hover { color: var(--kb-text-strong); border-color: var(--kb-line-18); }
-.acc-index-link[aria-current="true"] { color: var(--kb-text-strong); border-color: var(--brand); background: var(--kb-glaze-6); }
+.subnav-over .acc-index { background: rgba(var(--win-tint, 14, 27, 29), var(--win-glass, 0.88)); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.acc-index-link { min-height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
+.acc-index-link:hover { color: var(--kb-text-strong); }
+.acc-index-link[aria-current="true"] { color: var(--kb-text-accent); border-color: color-mix(in srgb, var(--brand) 32%, transparent); background: rgba(var(--c-primary-rgb), 0.16); font-weight: 700; }
 .acc-index-link:focus-visible { outline: none; box-shadow: var(--focus-shadow); }
 .acc-group { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: var(--acc-scroll-gap, 110px); }
 .acc-group-h { margin: 8px 0 0; font-size: var(--kb-fs-title); color: var(--kb-text-strong); }

@@ -239,9 +239,21 @@ export function showPart(entry, root = document) {
   return part;
 }
 
-// groups whose Overview line stays on the Overview: Hardware & power's ("UPS 100 % · Quiet · 34 °C")
-// says nothing on its pages, which show the UPS, the fans and the temperatures themselves (fpfix-a)
-export const NO_PAGE_LINE = new Set(['hardware']);
+// groups whose Overview summary stays on the Overview rather than repeating on sub-pages;
+// only Backup's "Are your files safe?" inherits its Overview status line (unless data-no-group-line).
+export const NO_PAGE_LINE = new Set([
+  'hardware',
+  'you',
+  'people',
+  'storage',
+  'folders',
+  'apps',
+  'network',
+  'away',
+  'security',
+  'notifications',
+  'system',
+]);
 
 /**
  * The line under a page's name (setui-c, SettingsPage): how its group stands, as the Overview's row
@@ -301,6 +313,10 @@ export function syncPageHead(entry, group, hub, root = document) {
     if (i18nKey) titleEl.setAttribute('data-i18n', i18nKey);
     else titleEl.removeAttribute('data-i18n');
   }
+  root.querySelectorAll?.('[data-kb-promoted-desc="1"]').forEach((el) => el.removeAttribute('data-kb-promoted-desc'));
+  root.querySelectorAll?.('[data-kb-promoted-intro="1"]').forEach((el) => el.removeAttribute('data-kb-promoted-intro'));
+  root.querySelectorAll?.('[data-kb-promoted-empty="1"]').forEach((el) => el.removeAttribute('data-kb-promoted-empty'));
+
   const name = /** @type {HTMLElement | null} */ (group)?.dataset.settingsGroup || '';
   // a page marked data-no-group-line says its own state further down: Backup's pages repeated the
   // group's "No copy outside this NAS yet" on every one of them, only "Are your files safe?" keeps it
@@ -311,7 +327,38 @@ export function syncPageHead(entry, group, hub, root = document) {
   const line = /** @type {HTMLElement | null} */ (head.querySelector('.mgmt-page-line'));
   if (line) {
     // and what the page itself adds (data-page-line: Backup's "1 folder without a copy elsewhere")
-    line.textContent = [row?.textContent?.trim(), entry.getAttribute('data-page-line')].filter(Boolean).join(' · ');
+    const summaryText = [row?.textContent?.trim(), entry.getAttribute('data-page-line')].filter(Boolean).join(' · ');
+    if (summaryText) {
+      line.textContent = summaryText;
+      line.removeAttribute('data-i18n');
+    } else {
+      const paneId = entry.getAttribute('data-mgmt-pane') || entry.getAttribute('data-mgmt-target') || '';
+      const pane = paneId && root.getElementById ? root.getElementById(paneId) : null;
+      const intro =
+        pane?.querySelector?.(':scope > .mgmt-card-intro:first-child') ||
+        (pane?.matches?.('.mgmt-detail-card')
+          ? pane.querySelector(':scope > .mgmt-tab-pane:not([style*="display: none"]) > .mgmt-card-intro:first-child')
+          : null);
+      const desc = /** @type {HTMLElement | null} */ (intro?.querySelector?.('.mgmt-card-intro-desc') || null);
+      const descText = desc?.textContent?.trim() || '';
+      if (desc && descText) {
+        line.textContent = descText;
+        const descKey = desc.getAttribute('data-i18n');
+        if (descKey) line.setAttribute('data-i18n', descKey);
+        else line.removeAttribute('data-i18n');
+        desc.setAttribute('data-kb-promoted-desc', '1');
+        intro?.setAttribute('data-kb-promoted-intro', '1');
+        const hasExtraControls = Boolean(
+          intro?.querySelector?.(
+            'button, a, input, select, .btn-pill-toggle, .kb-badge, .kb-pill, .sec-advisor-score-badge, #sec-advisor-score-badge'
+          )
+        );
+        if (!hasExtraControls) intro?.setAttribute('data-kb-promoted-empty', '1');
+      } else {
+        line.textContent = '';
+        line.removeAttribute('data-i18n');
+      }
+    }
     line.hidden = !line.textContent;
   }
   const saves = /** @type {HTMLElement | null} */ (head.querySelector('.mgmt-page-saves'));
