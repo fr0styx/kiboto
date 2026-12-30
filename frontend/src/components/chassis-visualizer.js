@@ -11,7 +11,7 @@ import { KibotoEventBus } from '../event-bus.js';
 import { announceA11y } from '../a11y.js';
 import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from '../toast.js';
 import '../state.js';
-import { makeDraggable, bringToFront, DockManager } from './dock.js';
+import { makeDraggable } from './dock.js';
 
 import { formatBytes as formatSize, formatDate, formatFixed } from '../format.js';
 import { emptyStateHtml } from './empty-state.js';
@@ -2865,10 +2865,14 @@ export function resetRemoteProvidersForTesting() {
 }
 
 let _cloudRemoteDom = null;
+const _cloudRemoteEscCleanups = new WeakMap();
 function ensureCloudRemoteDom() {
   if (document.getElementById('modal-new-cloud-remote')) return Promise.resolve();
-  _cloudRemoteDom ||= import('../windows/cloud-remote.html?raw').then(
-    ({ default: markup }) => markup,
+  _cloudRemoteDom ||= Promise.all([
+    import('../windows/cloud-remote.html?raw'),
+    import('../styles/sheet-lazy.css'),
+  ]).then(
+    ([{ default: markup }]) => markup,
     (err) => {
       _cloudRemoteDom = null;
       throw err;
@@ -2893,7 +2897,6 @@ export async function openNewCloudRemoteModal(onSuccess) {
   if (!modal) return;
 
   const winEl = document.getElementById('cloud-remote-window') || modal.querySelector('.smart-modal-window');
-  const headerEl = document.getElementById('cloud-remote-window-header') || modal.querySelector('.smart-modal-header');
   const providerSelect = /** @type {HTMLSelectElement} */ (document.getElementById('new-remote-provider-select'));
   const descEl = document.getElementById('new-remote-provider-desc');
   const dynamicFields = document.getElementById('new-remote-dynamic-fields');
@@ -2909,16 +2912,9 @@ export async function openNewCloudRemoteModal(onSuccess) {
   if (testBtn) {
     testBtn.classList.remove('tested-green');
     testBtn.disabled = false;
-    setLabel(testBtn, '⚡', t('chassis.test_connection', 'Test connection'));
+    testBtn.textContent = t('chassis.test_connection', 'Test connection');
   }
 
-  // Register with DockManager as a real desktop window
-  if (typeof DockManager !== 'undefined' && DockManager.register) {
-    DockManager.register('cloud-remote', modal, '#i-cloud', t('dock.cloud_remotes', 'Cloud Remotes'), false);
-    if (typeof DockManager.restore === 'function') {
-      DockManager.restore('cloud-remote');
-    }
-  }
   modal.classList.remove('window-minimized');
   modal.classList.add('open');
   modal.style.removeProperty('display');
@@ -2927,20 +2923,25 @@ export async function openNewCloudRemoteModal(onSuccess) {
   if (winEl) {
     winEl.classList.remove('window-minimized');
     winEl.style.removeProperty('display');
-    bringToFront(winEl);
-    bringToFront(modal);
-    winEl.addEventListener('pointerdown', () => {
-      bringToFront(winEl);
-      bringToFront(modal);
-    });
-  }
-  if (winEl && headerEl) {
-    makeDraggable(winEl, headerEl, 'cloud-remote');
   }
 
   let _currentOAuthSession = null;
   let _oauthPollTimer = null;
   let _focusListener = null;
+
+  // Clean up any prior Escape listener if opened twice without closing
+  const prevEscCleanup = _cloudRemoteEscCleanups.get(modal);
+  if (prevEscCleanup) {
+    _cloudRemoteEscCleanups.delete(modal);
+    prevEscCleanup();
+  }
+
+  const onEsc = (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('open')) {
+      e.preventDefault();
+      close();
+    }
+  };
 
   const close = () => {
     if (_oauthPollTimer) {
@@ -2951,72 +2952,31 @@ export async function openNewCloudRemoteModal(onSuccess) {
       window.removeEventListener('focus', _focusListener);
       _focusListener = null;
     }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('keydown', onEsc);
+    }
+    _cloudRemoteEscCleanups.delete(modal);
     if (_currentOAuthSession && _currentOAuthSession.session_id) {
       api.delete(`/api/remotes/oauth/${_currentOAuthSession.session_id}`).catch(() => {});
       _currentOAuthSession = null;
     }
-    if (typeof DockManager !== 'undefined' && DockManager.unregister) {
-      DockManager.unregister('cloud-remote');
-    }
     modal.classList.remove('open');
-    modal.classList.add('window-minimized');
     modal.style.setProperty('display', 'none', 'important');
-    if (winEl) {
-      winEl.classList.add('window-minimized');
-      winEl.style.setProperty('display', 'none', 'important');
-    }
   };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', onEsc);
+    _cloudRemoteEscCleanups.set(modal, () => document.removeEventListener('keydown', onEsc));
+  }
 
   const cBtn = document.getElementById('modal-remote-close-btn');
   const canBtn = document.getElementById('modal-remote-cancel-btn');
   if (cBtn) cBtn.onclick = close;
   if (canBtn) canBtn.onclick = close;
-
-  // Minimize button
-  const minBtn = document.getElementById('modal-remote-min-btn');
-  if (minBtn) {
-    minBtn.onclick = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof DockManager !== 'undefined' && DockManager.minimize) {
-        DockManager.minimize('cloud-remote');
-      } else {
-        close();
-      }
-    };
-  }
-
-  // Maximize / Restore toggle
-  const maxBtn = document.getElementById('modal-remote-max-btn');
-  const toggleMaximize = () => {
-    if (!winEl) return;
-    const isMax = winEl.dataset.maximized === 'true';
-    if (isMax) {
-      winEl.dataset.maximized = 'false';
-      winEl.style.width = winEl.dataset.prevWidth || '';
-      winEl.style.height = winEl.dataset.prevHeight || '';
-      winEl.style.top = winEl.dataset.prevTop || '';
-      winEl.style.left = winEl.dataset.prevLeft || '';
-      winEl.style.transform = winEl.dataset.prevTransform || '';
-    } else {
-      winEl.dataset.prevWidth = winEl.style.width;
-      winEl.dataset.prevHeight = winEl.style.height;
-      winEl.dataset.prevTop = winEl.style.top;
-      winEl.dataset.prevLeft = winEl.style.left;
-      winEl.dataset.prevTransform = winEl.style.transform;
-      winEl.dataset.maximized = 'true';
-      winEl.style.top = '50%';
-      winEl.style.left = '50%';
-      winEl.style.transform = 'translate(-50%, -50%)';
-    }
+  modal.onclick = (e) => {
+    if (e.target === modal) close();
   };
-  if (maxBtn) maxBtn.onclick = toggleMaximize;
-  if (headerEl) {
-    headerEl.ondblclick = (e) => {
-      if (/** @type {HTMLElement} */ (e.target).closest('.os-window-controls')) return;
-      toggleMaximize();
-    };
-  }
+  (providerSelect || cBtn)?.focus();
 
   try {
     if (!_providersCache) {
@@ -3162,7 +3122,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
                   .join('');
                 return `
                 <div>
-                  <label class="cv-xs-bold-muted-3" for="ncr-f-${escapeHtml(f.name)}">${escapeHtml(f.label.toUpperCase())}</label>
+                  <label class="cv-xs-bold-muted-3" for="ncr-f-${escapeHtml(f.name)}">${escapeHtml(f.label)}</label>
                   <select name="${escapeHtml(f.name)}" id="ncr-f-${escapeHtml(f.name)}" class="tz-select-input cv-size">
                     ${opts}
                   </select>
@@ -3173,7 +3133,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
                 <div>
                   <div class="cv-row-9">
                     <label class="cv-xs-bold-muted-4" for="ncr-f-${escapeHtml(f.name)}">
-                      ${escapeHtml(f.label.toUpperCase())} ${f.required ? '<span style="color:var(--crit,#ef4444);">*</span>' : ''}
+                      ${escapeHtml(f.label)} ${f.required ? '<span style="color:var(--crit,#ef4444);">*</span>' : ''}
                     </label>
                     ${
                       prov.authorize_cmd
@@ -3200,7 +3160,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
                 return `
                 <div>
                   <label class="cv-xs-bold-muted-3" for="ncr-f-${escapeHtml(f.name)}">
-                    ${escapeHtml(f.label.toUpperCase())} ${f.required ? '<span style="color:var(--crit,#ef4444);">*</span>' : ''}
+                    ${escapeHtml(f.label)} ${f.required ? '<span style="color:var(--crit,#ef4444);">*</span>' : ''}
                   </label>
                   <input type="${f.type === 'password' ? 'password' : 'text'}"
                     name="${escapeHtml(f.name)}"
@@ -3707,7 +3667,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
             );
           } else {
             testBtn.classList.remove('tested-green');
-            setLabel(testBtn, '⚡', t('chassis.test_connection', 'Test connection'));
+            testBtn.textContent = t('chassis.test_connection', 'Test connection');
             showNote(
               testResult,
               'error',
@@ -3719,7 +3679,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
           }
         } catch (err) {
           testBtn.classList.remove('tested-green');
-          setLabel(testBtn, '⚡', t('chassis.test_connection', 'Test connection'));
+          testBtn.textContent = t('chassis.test_connection', 'Test connection');
           showNote(
             testResult,
             'error',
@@ -3731,7 +3691,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
         } finally {
           testBtn.disabled = false;
           if (!testBtn.classList.contains('tested-green')) {
-            setLabel(testBtn, '⚡', t('chassis.test_connection', 'Test connection'));
+            testBtn.textContent = t('chassis.test_connection', 'Test connection');
           }
         }
       };
@@ -3740,7 +3700,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
     const resetTestGreen = () => {
       if (testBtn && testBtn.classList.contains('tested-green')) {
         testBtn.classList.remove('tested-green');
-        setLabel(testBtn, '⚡', t('chassis.test_connection', 'Test connection'));
+        testBtn.textContent = t('chassis.test_connection', 'Test connection');
       }
       if (testResult) {
         testResult.style.display = 'none';

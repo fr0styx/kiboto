@@ -60,8 +60,7 @@ export function appsLine(r, apps) {
 /** The entry of a new backup's folder list: ticked when apps are installed. */
 export function appsEntryHtml(apps) {
   if (!apps || !apps.count) return '';
-  return `<label class="offsite-check"><input type="checkbox" name="apps" checked> ${escapeHtml(t('offsite.apps_entry', 'Apps and their data'))}
-    <span class="offsite-meta">${escapeHtml(t('offsite.apps_entry_help', '{n, plural, one {# app} other {# apps}} with their settings and databases. Check the result for any missing data.', { n: apps.count }))}</span></label>`;
+  return `<label class="protect-folder-row offsite-folder-row offsite-apps-row"><span class="protect-folder-info"><span class="protect-folder-name">${escapeHtml(t('offsite.apps_entry', 'Apps and their data'))}</span><span class="offsite-meta">${escapeHtml(t('offsite.apps_entry_help', '{n, plural, one {# app} other {# apps}} with their settings and databases. Check the result for any missing data.', { n: apps.count }))}</span></span><input type="checkbox" role="switch" class="sth-switch" name="apps" checked></label>`;
 }
 
 /** Per app, "stop while backing up": off until a person ticks it. */

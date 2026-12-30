@@ -210,7 +210,7 @@ export async function openPeopleEditor(name, done = () => {}) {
   document.getElementById('encx-people')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'encx-people';
-  dlg.className = 'drive-guide';
+  dlg.className = 'drive-guide kb-dialog';
   dlg.setAttribute('aria-labelledby', 'encx-people-title');
   const rows = users.map((u) => {
     const who = String(u.username || '');
@@ -231,42 +231,49 @@ export async function openPeopleEditor(name, done = () => {}) {
       }
     </div>`;
   });
-  dlg.innerHTML = html`<h2 id="encx-people-title" class="drive-guide-title">
-      ${t('encx.people_title', 'Who may open {name}', { name })}
-    </h2>
-    <p class="dr-intro">
-      ${t(
-        'encx.people_intro',
-        'Only the people ticked here open the folder, in Files and over SMB; an administrator who isn’t ticked doesn’t either. Someone taken off loses it at once, with their own password for it.'
-      )}
-    </p>
-    <form>
-      <fieldset class="cpool-box">
-        <legend class="cpool-xs-bold-muted">${t('encx.people_legend', 'People')}</legend>
-        ${rows}
-      </fieldset>
-      <div class="cpool-box">
-        <label class="cpool-xs-bold-muted" for="encx-people-secret"
-          >${t('encx.folder_secret', 'Folder password or recovery key')}</label
-        >
-        <input
-          type="password"
-          id="encx-people-secret"
-          name="secret"
-          class="tz-select-input cpool-xs-strong-box"
-          autocomplete="off"
-          maxlength="256"
-          required
-        />
-        <span class="nshare-xs-muted"
-          >${t('encx.people_secret_why', 'Being an administrator is not enough to change who opens it.')}</span
-        >
+  dlg.innerHTML = html`<header class="kb-dialog-head">
+      <div class="kb-dialog-titles">
+        <h2 id="encx-people-title" class="drive-guide-title kb-dialog-title">
+          ${t('encx.people_title', 'Who may open {name}', { name })}
+        </h2>
       </div>
-      <p class="fw-error" role="alert" hidden></p>
-      <div class="drive-guide-actions">
-        <button type="submit" class="btn-pill-toggle is-primary">${t('encx.save', 'Save')}</button>
-        <button type="button" class="btn-pill-toggle" data-encx-close>${t('common.cancel', 'Cancel')}</button>
+      <button type="button" class="kb-dialog-close" data-encx-close aria-label="${t('common.close', 'Close')}">×</button>
+    </header>
+    <form class="kb-dialog-form">
+      <div class="kb-dialog-body">
+        <p class="dr-intro">
+          ${t(
+            'encx.people_intro',
+            'Only the people ticked here open the folder, in Files and over SMB; an administrator who isn’t ticked doesn’t either. Someone taken off loses it at once, with their own password for it.'
+          )}
+        </p>
+        <section class="cpool-box encx-people-sec">
+          <h3 class="cpool-xs-bold-muted encx-sec-title">${t('encx.people_legend', 'People')}</h3>
+          ${rows}
+        </section>
+        <div class="cpool-box">
+          <label class="cpool-xs-bold-muted" for="encx-people-secret"
+            >${t('encx.folder_secret', 'Folder password or recovery key')}</label
+          >
+          <input
+            type="password"
+            id="encx-people-secret"
+            name="secret"
+            class="tz-select-input cpool-xs-strong-box"
+            autocomplete="off"
+            maxlength="256"
+            required
+          />
+          <span class="nshare-xs-muted"
+            >${t('encx.people_secret_why', 'Being an administrator is not enough to change who opens it.')}</span
+          >
+        </div>
+        <p class="fw-error" role="alert" hidden></p>
       </div>
+      <footer class="kb-dialog-foot drive-guide-actions">
+        <button type="button" class="btn-pill-toggle is-small" data-encx-close>${t('common.cancel', 'Cancel')}</button>
+        <button type="submit" class="btn-pill-toggle is-primary is-small">${t('encx.save', 'Save')}</button>
+      </footer>
     </form>`;
   const form = /** @type {HTMLFormElement} */ (dlg.querySelector('form'));
   for (const box of form.querySelectorAll('input[name="person"]')) {
@@ -279,7 +286,7 @@ export async function openPeopleEditor(name, done = () => {}) {
     if (typeof dlg.close === 'function' && dlg.open) dlg.close();
     dlg.remove();
   };
-  dlg.querySelector('[data-encx-close]')?.addEventListener('click', close);
+  dlg.querySelectorAll('[data-encx-close]').forEach((b) => b.addEventListener('click', close));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const ticked = (n) =>
