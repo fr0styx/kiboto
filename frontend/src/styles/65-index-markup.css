@@ -76,7 +76,6 @@
 #notif-center-panel { position:fixed; top:calc(56px + var(--workspace-inset-top, 0px) * 1.125); right:12px; bottom:max(12px, calc(var(--workspace-inset-bottom, 68px) * 1.25 + 4px)); width:min(412px, calc(100vw - 24px)); background:var(--lt-b-151e1ff5, rgba(21,30,31,0.96)); backdrop-filter:blur(24px); border:1px solid var(--kb-line-12); border-radius:12px; z-index:9999; flex-direction:column; box-shadow:var(--kb-elev-4, 0 14px 40px rgba(0,0,0,0.85)); overflow:hidden; user-select:none; }
 #modal-remote-title .ixmrt-svg1 { width: 16px; height: 16px; color: var(--lt-ink-brand, var(--brand)); }
 #cloud-remote-window #new-remote-form .ixnrf-div1 { padding-top: 4px; } /* over .remote-form-section:not(:first-child) */
-#new-remote-auto-mount { width: 16px; height: 16px; accent-color: var(--ok2, #22c55e); }
 #new-remote-error-box { padding: 10px 14px; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 6px; color: var(--kb-text-crit); font-size: var(--kb-fs-xs); line-height: 1.45; }
 #modal-media-organizer .ixmmo-div1 { max-width: 780px; width: 94%; box-shadow: var(--kb-elev-3, 0 25px 60px rgba(0,0,0,0.9), 0 0 30px rgba(var(--c-primary-rgb), 0.15)); border: 1px solid var(--kb-line-12); }
 #btn-media-org-preview { background: rgba(var(--c-primary-rgb), 0.15); color: var(--kb-text-accent); border: 1px solid rgba(var(--c-primary-rgb), 0.3); }

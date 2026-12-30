@@ -129,7 +129,7 @@ function drawIndex(doc) {
     nav.closest('.mgmt-detail-card')?.querySelector('.mgmt-sticky-subnav')
   );
   nav.style.setProperty('--acc-index-top', `${strip?.offsetHeight || 0}px`);
-  const current = nav.querySelector('[aria-current]')?.getAttribute('data-acc-go');
+  const current = nav.querySelector('[aria-current]')?.getAttribute('data-acc-go') || groups[0]?.id;
   nav.replaceChildren(
     ...groups.map((g) => {
       const b = doc.createElement('button');

@@ -88,7 +88,11 @@ body.theme-light .btn-pill-toggle.is-primary {
 }
 
 /* the time zone picker's chevron in text3 (the dark theme's teal read 2.1:1) */
-body.theme-light :is(select.tz-select-input, select.tz-select) {
+body.theme-light :is(select.tz-select-input, select.tz-select),
+body.theme-light :is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet) select:not([multiple]):not([size]),
+body.theme-light #cloud-remote-window.kb-dialog select:not([multiple]):not([size]),
+body.theme-light #modal-create-network-share .kb-dialog select:not([multiple]):not([size]),
+body.theme-light #modal-create-backup-job .kb-dialog select:not([multiple]):not([size]) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23546361' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
 }
 
@@ -340,7 +344,9 @@ body.theme-light :is(.kb-segmented, .mya-tabs, .dock-seg, #mgmt-pane-dock .dock-
   border-color: var(--kb-stroke-2);
 }
 body.theme-light :is(.kb-segmented, .mya-tabs, .dock-seg, #mgmt-pane-dock .dock-position-selector, #mgmt-pane-dock .dock-size-selector) > button:is(.active, [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current="true"]),
-body.theme-light .acc-index-link[aria-current="true"] {
+body.theme-light .acc-index-link[aria-current="true"],
+body.theme-light .acc-index-link.is-active,
+body.theme-light :where(.acc-index:not(:has([aria-current="true"], .is-active))) > .acc-index-link:first-child {
   background: var(--role-n0);
   border-color: var(--kb-stroke-2);
   color: var(--role-primary-strong);
@@ -406,9 +412,10 @@ body.theme-light .vset-head {
   border-bottom-color: var(--kb-stroke-1);
 }
 body.theme-light #management-window .btn-pill-toggle.is-danger-soft,
+body.theme-light #management-window #btn-disable-default-admin.is-danger-soft,
 body.theme-light .media-online-actions .btn-pill-toggle.is-danger-soft {
   background: var(--role-danger-soft);
-  border-color: color-mix(in srgb, var(--role-danger) 30%, transparent);
+  border-color: color-mix(in srgb, var(--role-danger) 48%, transparent);
   color: var(--role-danger-text);
 }
 body.theme-light #mgmt-pane-security .sec-advisor-action-pill.is-primary {
