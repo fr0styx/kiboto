@@ -4408,7 +4408,7 @@
 <!-- WebDAV Server Configuration Modal -->
 <div id="modal-webdav-config" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-webdav-title" style="display: none;">
   <div class="smart-modal-window kb-dialog">
-    <div class="smart-modal-header kb-dialog-head wdv-x">
+    <div class="smart-modal-header kb-dialog-head">
       <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-globe"/></svg></span>
       <div class="kb-dialog-titles">
         <h2 class="smart-modal-title kb-dialog-title wdv-row" id="modal-webdav-title" data-i18n="mw.configure_webdav_file_server">Configure WebDAV file server</h2>
@@ -4440,14 +4440,14 @@
         </div>
 
         <div class="wdv-col-box">
-          <label class="kb-switch-row wdv-row-xs-strong" for="webdav-cfg-readonly-toggle">
+          <label class="kb-switch-row" for="webdav-cfg-readonly-toggle">
             <span data-i18n="mw.mount_read_only_disallow_file_uploads">Mount Read-Only (Disallow file uploads &amp; modifications)</span>
             <input class="sth-switch" type="checkbox" role="switch" id="webdav-cfg-readonly-toggle" />
           </label>
         </div>
       </div>
 
-      <div class="kb-dialog-foot wdv-row-box">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-webdav-cancel-btn" class="btn-pill-toggle is-small" data-i18n="mw.cancel">Cancel</button>
         <button type="submit" class="btn-pill-toggle is-primary is-small" data-i18n="mw.save_and_restart_server">Save &amp; restart server</button>
       </div>
@@ -4458,7 +4458,7 @@
 <!-- Create Storage Pool Modal (Generic Linux Active Provisioner) -->
 <div id="modal-create-storage-pool" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-create-pool-title" style="display: none;">
   <div class="smart-modal-window kb-dialog kb-dialog--lg">
-    <div class="smart-modal-header kb-dialog-head cpool-x">
+    <div class="smart-modal-header kb-dialog-head">
       <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-storage"/></svg></span>
       <div class="kb-dialog-titles">
         <h2 class="smart-modal-title kb-dialog-title cpool-row" id="modal-create-pool-title" data-i18n="mw.provision_storage_pool_and_raid">Make a storage pool</h2>
@@ -4507,11 +4507,11 @@
         </div>
 
         <div class="cpool-box kb-switch-group" id="create-pool-encryption-box" hidden>
-          <label class="kb-switch-row cv-row-xs-strong" for="create-pool-encrypt">
+          <label class="kb-switch-row" for="create-pool-encrypt">
             <span data-i18n="pe.create_encrypt">Encrypt this pool (AES-256)</span>
             <input class="sth-switch" type="checkbox" role="switch" id="create-pool-encrypt" />
           </label>
-          <label class="kb-switch-row cv-row-xs-strong" for="create-pool-auto-unlock">
+          <label class="kb-switch-row" for="create-pool-auto-unlock">
             <span data-i18n="pe.create_auto_unlock">Unlock automatically at boot with this machine’s TPM</span>
             <input class="sth-switch" type="checkbox" role="switch" id="create-pool-auto-unlock" checked disabled />
           </label>
@@ -4532,7 +4532,7 @@
 <!-- Rename Storage Pool Modal -->
 <div id="modal-rename-storage-pool" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-rename-pool-title" style="display: none;">
   <div class="smart-modal-window kb-dialog kb-dialog--sm">
-    <div class="smart-modal-header kb-dialog-head rpool-x">
+    <div class="smart-modal-header kb-dialog-head">
       <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-editor"/></svg></span>
       <div class="kb-dialog-titles">
         <h2 class="smart-modal-title kb-dialog-title rpool-row" id="modal-rename-pool-title" data-i18n="storage.rename_pool_title">Rename storage pool</h2>
@@ -4563,7 +4563,7 @@
         <div class="kb-note--crit kb-box mw-err" id="rename-pool-error-box" style="display: none;"></div>
       </div>
 
-      <div class="kb-dialog-foot rpool-row-box">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-rename-pool-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
         <button type="submit" id="rename-pool-submit-btn" class="btn-pill-toggle is-primary is-small" data-i18n="storage.apply_rename">Apply rename</button>
       </div>
@@ -4574,7 +4574,7 @@
 <!-- Create Network Share Modal -->
 <div id="modal-create-network-share" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-create-share-title" style="display: none;">
   <div class="smart-modal-window kb-dialog">
-    <div class="smart-modal-header kb-dialog-head nshare-x">
+    <div class="smart-modal-header kb-dialog-head">
       <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-docs"/></svg></span>
       <div class="kb-dialog-titles">
         <h2 class="smart-modal-title kb-dialog-title nshare-row" id="modal-create-share-title" data-i18n="mw.provision_network_share">New shared folder</h2>
@@ -4618,25 +4618,25 @@
 
         <p class="nshare-xs-muted" id="create-share-users-note" data-i18n="shr1.people_next">Next you choose who may open the new folder.</p>
 
-        <div class="nshare-col-box-2 kb-switch-group">
-          <label class="kb-switch-row nshare-row-xs-strong" for="create-share-export-smb">
+        <div class="kb-switch-group">
+          <label class="kb-switch-row" for="create-share-export-smb">
             <span data-i18n="storage.export_smb_label">Share with Windows and Mac (SMB)</span>
             <input class="sth-switch" type="checkbox" role="switch" id="create-share-export-smb" checked />
           </label>
-          <label class="kb-switch-row nshare-row-xs-strong" for="create-share-export-nfs">
+          <label class="kb-switch-row" for="create-share-export-nfs">
             <span data-i18n="storage.export_nfs_label">Share with Linux computers (NFS)</span>
             <input class="sth-switch" type="checkbox" role="switch" id="create-share-export-nfs" />
           </label>
           <small id="create-share-nfs-off" class="nshare-xs-bold-muted-2" hidden data-i18n="srv.nfs_no_server">This install has no NFS server, so folders can't be shared over NFS here.</small>
-          <label class="kb-switch-row nshare-row-xs-strong" for="create-share-timemachine">
+          <label class="kb-switch-row" for="create-share-timemachine">
             <span data-i18n="storage.timemachine_label">Backups from a Mac (Time Machine)</span>
             <input class="sth-switch" type="checkbox" role="switch" id="create-share-timemachine" />
           </label>
-          <label class="kb-switch-row nshare-row-xs-strong" for="create-share-readonly">
+          <label class="kb-switch-row" for="create-share-readonly">
             <span data-i18n="storage.readonly_label">Read only</span>
             <input class="sth-switch" type="checkbox" role="switch" id="create-share-readonly" />
           </label>
-          <label class="kb-switch-row nshare-row-xs-strong" for="create-share-encrypt">
+          <label class="kb-switch-row" for="create-share-encrypt">
             <span data-i18n="encshare.encrypt_label">Encrypt this folder</span>
             <input class="sth-switch" type="checkbox" role="switch" id="create-share-encrypt" />
           </label>
@@ -4700,7 +4700,7 @@
         <div class="kb-note--crit kb-box mw-err" id="create-share-error-box" style="display: none;"></div>
       </div>
 
-      <div class="kb-dialog-foot nshare-row-box">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-create-share-cancel-btn" class="btn-pill-toggle is-small" data-i18n="mw.cancel">Cancel</button>
         <button type="submit" id="create-share-submit-btn" class="btn-pill-toggle is-primary is-small" data-i18n="ui.provision_share">Make the folder</button>
       </div>
@@ -4711,7 +4711,7 @@
 <!-- Create Hyper-Backup Task Modal -->
 <div id="modal-create-backup-job" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-backup-job-title" style="display: none;">
   <div class="smart-modal-window kb-dialog">
-    <div class="smart-modal-header kb-dialog-head bjob-x">
+    <div class="smart-modal-header kb-dialog-head">
       <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-shield"/></svg></span>
       <div class="kb-dialog-titles">
         <h2 class="smart-modal-title kb-dialog-title bjob-row" id="modal-backup-job-title" data-i18n="backup.settings_job_title">Back up Kiboto's settings on a schedule</h2>
@@ -4790,13 +4790,13 @@
           </div>
         </div>
 
-        <label class="kb-switch-row bjob-row-2" for="backup-job-enabled">
+        <label class="kb-switch-row" for="backup-job-enabled">
           <span class="bjob-xs-strong" data-i18n="backup.f_enabled">Run on its schedule</span>
           <input class="sth-switch" type="checkbox" role="switch" id="backup-job-enabled" checked />
         </label>
       </div>
 
-      <div class="kb-dialog-foot bjob-row-3">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-backup-job-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
         <button type="submit" class="btn-pill-toggle is-primary is-small" data-i18n="backup.save_job">Save backup job</button>
       </div>
@@ -4807,7 +4807,7 @@
 <!-- Create Replication Pipeline Modal -->
 <div id="modal-create-replication-pipeline" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-repl-title" style="display: none;">
   <div class="smart-modal-window kb-dialog">
-    <div class="smart-modal-header kb-dialog-head repl-x">
+    <div class="smart-modal-header kb-dialog-head">
       <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-sync"/></svg></span>
       <div class="kb-dialog-titles">
         <h2 class="smart-modal-title kb-dialog-title repl-row" id="modal-repl-title" data-i18n="mw.new_snapshot_replication_pipeline">New snapshot replication pipeline</h2>
@@ -4888,7 +4888,7 @@
         </div>
       </div>
 
-      <div class="kb-dialog-foot repl-row-2">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-repl-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
         <button type="submit" id="btn-submit-repl-pipeline" class="btn-pill-toggle is-primary is-small" data-i18n="ui.save_pipeline">Save pipeline</button>
       </div>
@@ -4899,7 +4899,7 @@
 <!-- Take Instant Snapshot Modal -->
 <div id="modal-create-snapshot" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-take-snap-title" style="display: none;">
   <div class="smart-modal-window kb-dialog kb-dialog--sm">
-    <div class="smart-modal-header kb-dialog-head csnap-x">
+    <div class="smart-modal-header kb-dialog-head">
       <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-camera"/></svg></span>
       <div class="kb-dialog-titles">
         <h2 class="smart-modal-title kb-dialog-title csnap-row" id="modal-take-snap-title" data-i18n="mw.take_storage_snapshot">Take storage snapshot</h2>
@@ -4916,12 +4916,12 @@
           <label class="csnap-xs-bold-muted" for="snapshot-custom-name-input" data-i18n="mw.custom_snapshot_tag_optional">Custom snapshot tag (optional)</label>
           <input type="text" id="snapshot-custom-name-input" class="tz-select-input csnap-xs-strong-box" placeholder="Leave empty for auto timestamp" data-i18n-placeholder="ui.leave_empty_for_auto_timestamp" />
         </div>
-        <label class="kb-switch-row csnap-row" for="snapshot-readonly-input">
+        <label class="kb-switch-row" for="snapshot-readonly-input">
           <span class="csnap-xs-strong" data-i18n="mw.read_only_protection_prevents_modification">Read-only protection (prevents modification)</span>
           <input class="sth-switch" type="checkbox" role="switch" id="snapshot-readonly-input" checked />
         </label>
       </div>
-      <div class="kb-dialog-foot csnap-row-2">
+      <div class="kb-dialog-foot">
         <button type="button" id="modal-create-snapshot-cancel-btn" class="btn-pill-toggle is-small" data-i18n="mw.cancel">Cancel</button>
         <button type="submit" class="btn-pill-toggle is-primary is-small" data-i18n="mw.create_snapshot">Create snapshot</button>
       </div>
@@ -4932,7 +4932,7 @@
 <!-- SFTP Users Management Modal -->
 <div id="modal-sftp-users" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-sftp-title" style="display: none;">
   <div class="smart-modal-window kb-dialog kb-dialog--lg">
-    <div class="smart-modal-header kb-dialog-head sftp-x">
+    <div class="smart-modal-header kb-dialog-head">
       <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic"><use href="#i-key"/></svg></span>
       <div class="kb-dialog-titles">
         <h2 class="smart-modal-title kb-dialog-title sftp-row" id="modal-sftp-title" data-i18n="sftp.title">SFTP file access</h2>
@@ -4972,7 +4972,7 @@
           </div>
         </div>
         <div class="sftp-row-2">
-          <label class="kb-switch-row sftp-row-xs-strong" for="sftp-new-readonly">
+          <label class="kb-switch-row" for="sftp-new-readonly">
             <span data-i18n="mw.read_only_access_download_only">Read-only access (download only)</span>
             <input class="sth-switch" type="checkbox" role="switch" id="sftp-new-readonly" />
           </label>
@@ -4980,7 +4980,7 @@
         </div>
       </form>
     </div>
-    <div class="kb-dialog-foot sftp-row-3">
+    <div class="kb-dialog-foot">
       <button type="button" id="modal-sftp-close-bottom-btn" class="btn-pill-toggle is-small" data-i18n="common.close">Close</button>
     </div>
   </div>

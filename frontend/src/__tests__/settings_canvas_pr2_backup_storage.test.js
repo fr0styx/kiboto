@@ -440,10 +440,51 @@ describe('PR 2 — Dynamic Storage, Share & Encrypted Folder dialogs (zero field
     expect(encx.querySelector('.kb-dialog-close')).not.toBeNull();
   });
 
-  it('keeps Canvas PR 2 CSS rules in lazy stylesheets (sheet-lazy.css & management-lazy.css)', () => {
+  it('pre-selects the first ready destination when no preselect is passed, and leaves unchecked on non-matching preselect', async () => {
+    api.get.mockImplementation(async (url) => {
+      if (url === '/api/offsite/destinations') return { usb: ['/mnt/disks/usb1'], nas: [], cloud: ['b2-offsite'] };
+      if (url === '/api/storage/shares') return { shares: [{ name: 'Photos', mountpoint: '/mnt/user/photos' }] };
+      if (url === '/api/fleet') return { peers: [] };
+      if (url === '/api/offsite') return { apps: null, repos: [] };
+      return {};
+    });
+    const dlg1 = await openProtectGuide();
+    const radios1 = [...dlg1.querySelectorAll('input[name="target"]')];
+    expect(radios1[0].checked).toBe(true);
+    expect(radios1[1].checked).toBe(false);
+    closeGuide(dlg1);
+
+    const dlg2 = await openProtectGuide('usb|/mnt/disks/missing');
+    const radios2 = [...dlg2.querySelectorAll('input[name="target"]')];
+    expect(radios2.every((r) => !r.checked)).toBe(true);
+    closeGuide(dlg2);
+  });
+
+  it('closes Connect new cloud / remote storage immediately on Escape and backdrop click', async () => {
+    mountHtml(cloudRemoteHtml);
+    api.get.mockResolvedValue([{ type: 's3', name: 'Amazon S3', category: 'Cloud', fields: [] }]);
+    const cv = await import('../components/chassis-visualizer.js');
+    cv.resetRemoteProvidersForTesting();
+    await cv.openNewCloudRemoteModal();
+    const modal = document.getElementById('modal-new-cloud-remote');
+    expect(modal.classList.contains('open')).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(modal.classList.contains('open')).toBe(false);
+
+    await cv.openNewCloudRemoteModal();
+    expect(modal.classList.contains('open')).toBe(true);
+    modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(modal.classList.contains('open')).toBe(false);
+  });
+
+  it('keeps Canvas PR 2 CSS rules in lazy stylesheets, uses dynamic viewport units, and preserves console/collision rules', () => {
     expect(sheetCss).toContain('.kb-dialog:not(dialog)');
+    expect(sheetCss).toContain('var(--kb-vvh, 100dvh)');
+    expect(sheetCss).not.toContain('calc(100vh - 110px)');
     expect(sheetCss).toContain('resize: none');
     expect(mgmtCss).toContain('.protect-dest-card');
     expect(mgmtCss).toContain('.offsite-more-menu');
+    expect(css12).toContain('#console-modal-overlay #console-window');
+    expect(css12).toContain('.fm-collision-dialog');
   });
 });

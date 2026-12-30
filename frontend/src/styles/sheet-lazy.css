@@ -339,7 +339,7 @@ dialog.kb-sheet[data-sheet="side"][open] {
 .kb-dialog:not(dialog) {
   min-width: 0;
   min-height: 0;
-  max-height: min(82vh, calc(100vh - 110px));
+  max-height: min(82dvh, calc(var(--kb-vvh, 100dvh) - 110px));
 }
 .kb-dialog:not(dialog).kb-dialog--sm { --kb-dialog-w: 420px; }
 .kb-dialog:not(dialog).kb-dialog--lg { --kb-dialog-w: 580px; }
@@ -387,7 +387,7 @@ dialog.kb-sheet[data-sheet="side"][open] {
 dialog.drive-guide.kb-dialog,
 dialog.drive-guide.kb-dialog:modal {
   padding: 0;
-  max-height: min(82vh, calc(100vh - 110px));
+  max-height: min(82dvh, calc(var(--kb-vvh, 100dvh) - 110px));
   overflow: hidden;
 }
 dialog.drive-guide.kb-dialog .drive-guide-title {
@@ -421,6 +421,11 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
 }
 .kb-switch-group .kb-switch-row + .kb-switch-row {
   border-top: 1px solid var(--kb-line-6);
+}
+@media (max-width: 600px) {
+  .kb-switch-row {
+    min-height: 44px;
+  }
 }
 
 /* Cloud remote Canvas dialog (moved out of boot 12-cloud-remote.css) */

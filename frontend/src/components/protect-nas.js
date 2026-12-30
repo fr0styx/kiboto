@@ -256,14 +256,10 @@ export async function openProtectGuide(preselect = '') {
     }));
     names = Object.fromEntries(peers.map((p) => [p.value, p.label]));
     slot.innerHTML = guideHtml({ ...dest, kiboto: peers }, shares, offsite?.apps);
-    // a disk just plugged in comes chosen (Backup 5); a value that is not offered chooses nothing
-    const chosen = preselect
-      ? /** @type {HTMLInputElement | undefined} */ (
-          [...slot.querySelectorAll('input[name="target"]')].find(
-            (r) => /** @type {HTMLInputElement} */ (r).value === preselect
-          )
-        )
-      : undefined;
+    // a disk just plugged in comes chosen (Backup 5); when no preselect is passed, default to the
+    // first ready destination; an explicit preselect that is not offered chooses nothing.
+    const radios = /** @type {HTMLInputElement[]} */ ([...slot.querySelectorAll('input[name="target"]')]);
+    const chosen = preselect ? radios.find((r) => r.value === preselect) : radios[0];
     if (chosen) chosen.checked = true;
   } catch (err) {
     slot.innerHTML = html`<div class="kb-dialog-body"><p class="fw-error" role="alert">${err.message || String(err)}</p></div>

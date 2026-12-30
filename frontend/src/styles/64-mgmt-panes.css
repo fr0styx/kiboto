@@ -334,7 +334,6 @@
 #network-vlan-create-overlay .vlan-row-box { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--kb-line-8); }
 
 /* The modal-webdav-config dialog: classes instead of inline styles (NUX-15), same look */
-#modal-webdav-config .wdv-x { cursor: move; }
 #modal-webdav-config .wdv-row { display: flex; align-items: center; gap: 8px; }
 #modal-webdav-config .wdv-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
 #modal-webdav-config .wdv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -342,12 +341,9 @@
 #modal-webdav-config .wdv-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-webdav-config .wdv-grid-box { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
 #modal-webdav-config .wdv-col-box { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
-#modal-webdav-config .wdv-row-xs-strong { display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); cursor: pointer; }
 #modal-webdav-config .wdv-size { width: 16px; height: 16px; accent-color: var(--ok2); }
-#modal-webdav-config .wdv-row-box { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--kb-line-8); }
 
 /* The modal-create-storage-pool dialog: classes instead of inline styles (NUX-15), same look */
-#modal-create-storage-pool .cpool-x { cursor: move; }
 #modal-create-storage-pool .cpool-row { display: flex; align-items: center; gap: 8px; }
 #modal-create-storage-pool .cpool-form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #modal-create-storage-pool .cpool-col { gap: 14px; padding: 20px; }
@@ -365,7 +361,6 @@
 #modal-create-storage-pool .cpool-row-box { display: flex; justify-content: flex-end; gap: 10px; }
 
 /* The modal-rename-storage-pool dialog: classes instead of inline styles (NUX-15), same look */
-#modal-rename-storage-pool .rpool-x { cursor: move; }
 #modal-rename-storage-pool .rpool-row { display: flex; align-items: center; gap: 8px; }
 #modal-rename-storage-pool .rpool-fs15 { font-size: 15px; }
 #modal-rename-storage-pool .rpool-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
@@ -373,10 +368,8 @@
 #modal-rename-storage-pool .rpool-xs-muted-box { width: 100%; border: 1px solid var(--kb-line-8); background: var(--kb-shade-40); padding: 8px 10px; color: var(--muted); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-rename-storage-pool .rpool-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-rename-storage-pool .rpool-fs14 { font-size: 14px; flex-shrink: 0; }
-#modal-rename-storage-pool .rpool-row-box { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--kb-line-8); }
 
 /* The modal-create-network-share dialog: classes instead of inline styles (NUX-15), same look */
-#modal-create-network-share .nshare-x { cursor: move; }
 #modal-create-network-share .nshare-row { display: flex; align-items: center; gap: 8px; }
 #modal-create-network-share .nshare-fs15 { font-size: 15px; }
 #modal-create-network-share .nshare-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
@@ -386,8 +379,6 @@
 #modal-create-network-share .nshare-row-xs-bold-muted { display: flex; justify-content: space-between; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
 #modal-create-network-share .nshare-x-2 { font-weight: 400; opacity: 0.6; }
 #modal-create-network-share .nshare-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
-#modal-create-network-share .nshare-col-box-2 { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
-#modal-create-network-share .nshare-row-xs-strong { display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); cursor: pointer; }
 #modal-create-network-share .nshare-size { width: 16px; height: 16px; accent-color: var(--ok2); }
 #modal-create-network-share .nshare-box { background: var(--kb-shade-25); border: 1px solid var(--kb-line-8); border-radius: 6px; padding: 12px; flex-direction: column; gap: 10px; }
 #modal-create-network-share .nshare-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -395,21 +386,17 @@
 #modal-create-network-share #create-share-encrypt-opts:not([hidden]) { display: flex; }
 #modal-create-network-share #create-share-encrypt-opts > .nshare-xs-muted { margin: 0; line-height: 1.5; }
 #modal-create-network-share .nshare-lose { color: var(--kb-text-warn); font-weight: 700; }
-#modal-create-network-share .nshare-row-xs-strong { min-height: 28px; }
 #modal-create-network-share #create-share-nfs-off { margin: -6px 0 0 24px; font-weight: 400; }
 /* on a phone one field per row: "Private (people sign in)" was cut off in half the width */
 @media (max-width: 600px) {
   #modal-create-network-share :is(.nshare-grid, .nshare-grid-2) { grid-template-columns: minmax(0, 1fr); }
-  #modal-create-network-share .nshare-row-xs-strong { min-height: 44px; }
 }
 #modal-create-network-share .nshare-xs-bold-muted-2 { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
 #modal-create-network-share .nshare-xs-strong-box-2 { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 6px 8px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
-#modal-create-network-share .nshare-row-box { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--kb-line-8); }
 
 /* The modal-btrfs-snapshots dialog: classes instead of inline styles (NUX-15), same look */
 
 /* The modal-create-backup-job dialog: classes instead of inline styles (NUX-15), same look */
-#modal-create-backup-job .bjob-x { cursor: move; }
 #modal-create-backup-job .bjob-row { display: flex; align-items: center; gap: 8px; }
 #modal-create-backup-job .bjob-fs15 { font-size: 15px; }
 #modal-create-backup-job .bjob-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
@@ -419,13 +406,10 @@
 #modal-create-backup-job .bjob-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
 #modal-create-backup-job .bjob-col-3 { display: flex; flex-direction: column; gap: 12px; }
 #modal-create-backup-job .bjob-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-#modal-create-backup-job .bjob-row-2 { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 #modal-create-backup-job .bjob-size { width: 16px; height: 16px; cursor: pointer; }
 #modal-create-backup-job .bjob-xs-strong { font-size: var(--kb-fs-xs); color: var(--kb-text-strong); cursor: pointer; }
-#modal-create-backup-job .bjob-row-3 { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
 
 /* The modal-create-replication-pipeline dialog: classes instead of inline styles (NUX-15), same look */
-#modal-create-replication-pipeline .repl-x { cursor: move; }
 #modal-create-replication-pipeline .repl-row { display: flex; align-items: center; gap: 8px; }
 #modal-create-replication-pipeline .repl-fs15 { font-size: 15px; }
 #modal-create-replication-pipeline .repl-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
@@ -434,21 +418,16 @@
 #modal-create-replication-pipeline .repl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 #modal-create-replication-pipeline .repl-x-2 { flex-direction: column; gap: 12px; }
 #modal-create-replication-pipeline .repl-grid-2 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
-#modal-create-replication-pipeline .repl-row-2 { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
 
 /* The modal-create-snapshot dialog: classes instead of inline styles (NUX-15), same look */
-#modal-create-snapshot .csnap-x { cursor: move; }
-#modal-create-snapshot .csnap-row { display: flex; align-items: center; gap: 8px; }
 #modal-create-snapshot .csnap-fs15 { font-size: 15px; }
 #modal-create-snapshot .csnap-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
 #modal-create-snapshot .csnap-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 6px; }
 #modal-create-snapshot .csnap-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-create-snapshot .csnap-size { width: 16px; height: 16px; cursor: pointer; }
 #modal-create-snapshot .csnap-xs-strong { font-size: var(--kb-fs-xs); color: var(--kb-text-strong); cursor: pointer; }
-#modal-create-snapshot .csnap-row-2 { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
 
 /* The modal-sftp-users dialog: classes instead of inline styles (NUX-15), same look */
-#modal-sftp-users .sftp-x { cursor: move; }
 #modal-sftp-users .sftp-row { display: flex; align-items: center; gap: 8px; }
 #modal-sftp-users .sftp-fs15 { font-size: 15px; }
 #modal-sftp-users .sftp-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
@@ -473,9 +452,7 @@
 #modal-sftp-users .sftp-xs-muted-2 { display: block; font-size: var(--kb-fs-xs); color: var(--muted); margin-bottom: 4px; }
 #modal-sftp-users .sftp-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 6px 8px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-sftp-users .sftp-row-2 { display: flex; align-items: center; justify-content: space-between; }
-#modal-sftp-users .sftp-row-xs-strong { font-size: var(--kb-fs-xs); color: var(--kb-text-strong); display: flex; align-items: center; gap: 6px; cursor: pointer; }
 #modal-sftp-users .sftp-size { width: 14px; height: 14px; }
-#modal-sftp-users .sftp-row-3 { display: flex; justify-content: flex-end; margin-top: 6px; }
 
 /* The modal-wg-qr dialog: classes instead of inline styles (NUX-15), same look */
 #modal-wg-qr .wgqr-x { cursor: move; }

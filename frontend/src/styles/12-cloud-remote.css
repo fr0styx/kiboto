@@ -1,4 +1,35 @@
 /* Cloud Remote modal styles live in lazy sheet-lazy.css (.cloud-remote-window.kb-dialog). */
+
+#console-modal-overlay #console-window,
+#console-window.chassis-front-panel {
+  resize: none;
+  overflow: hidden;
+  width: fit-content;
+  min-width: 500px;
+  min-height: 220px;
+  max-width: 98vw;
+  max-height: 94vh;
+}
+
+.fm-collision-dialog {
+  contain: layout style;
+  transform: translateZ(0);
+  pointer-events: auto;
+  background: var(--lt-b-0e1c1ef5, rgba(14, 28, 30, 0.96));
+  border: 1px solid var(--kb-line-15);
+  border-radius: 14px;
+  width: 520px;
+  max-width: 92vw;
+  height: auto;
+  min-height: auto;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--kb-elev-3, 0 25px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(var(--c-primary-text-rgb), 0.2));
+  overflow: hidden;
+  resize: none;
+}
+
 #modal-fm-collision .btn-pill-toggle {
   transition: 0.15s cubic-bezier(0.16, 1, 0.3, 1);
   transition-property: background-color, border-color, color, box-shadow, opacity, transform;
