@@ -71,6 +71,7 @@ export const ROUTE_SCOPES = {
   // the Photos and Videos apps (their desktop icons): the servers' READ (backend/api/photos_app.py, videos.py)
   photos: ['shares:read', 'storage:read', 'system:view'],
   videos: ['shares:read', 'storage:read', 'system:view'],
+  music: ['shares:read', 'storage:read', 'system:view'],
 };
 
 // place -> and also any of these: a tool that needs a second right to be of use
@@ -85,6 +86,7 @@ export const ROUTE_ALSO = {
 // their list could only stay empty
 export const ROUTE_ROLES_OUT = {
   contacts: ['guest'],
+  music: ['guest'],
   monitor: ['kid', 'guest'],
   'security-hub': ['kid', 'guest', 'share_user'],
   notes: ['guest'],
@@ -109,6 +111,7 @@ export const HELPER_OUT = [
   'bin',
   'photos',
   'videos',
+  'music',
   'editor',
   'versions',
   'duplicates',

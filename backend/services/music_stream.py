@@ -619,10 +619,40 @@ def drop_caches() -> None:
     shutil.rmtree(conv_dir(), ignore_errors=True)
 
 
+def cached_cover(source: dict[str, Any], size: int, has: str = "") -> tuple[bytes | None, str, str] | None:
+    """Zero-wake cover lookup from system-disk art cache (embedded art only, when pic_hash is indexed).
+    Returns (bytes | None, mime, etag) on cache/ETag hit without stat-ing the source audio file, else None."""
+    if source.get("file"):
+        return None
+    key = str(source.get("hash") or "")
+    if not key:
+        return None
+    tag = f'"{key}-{size}"'
+    if has and tag in has:
+        return None, "", tag
+    step = _step(size)
+    kept = os.path.join(art_dir(), f"{key}-{step}")
+    try:
+        with open(kept, "rb") as f:
+            data = f.read()
+        if time.time() - os.stat(kept).st_mtime > 3600:
+            os.utime(kept)
+    except OSError:
+        return None
+    if size and size != step:
+        data, kind = _small(data, _kind(data), size)
+    else:
+        kind = _kind(data)
+    return data, kind, tag
+
+
 def cover(source: dict[str, Any], size: int, has: str = "") -> tuple[bytes | None, str, str] | None:
     """(picture bytes, content type, ETag) for a cover (subsonic_view.cover_source), made `size` pixels
     at most, or None when it can't be read. Bytes are None when `has` (If-None-Match) holds the ETag
     already: nothing was read then."""
+    hit = cached_cover(source, size, has)
+    if hit is not None:
+        return hit
     path = checked(str(source.get("path") or ""))
     if not path:
         return None
