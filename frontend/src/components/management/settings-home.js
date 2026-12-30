@@ -163,7 +163,7 @@ function setTile(root, id, o) {
 }
 
 /** Updates: from the daily check's answer (null for someone who may not read it: no tile). */
-export function updatesTile(watch) {
+export function updatesTile(watch, about = null) {
   if (!watch) return { shown: false };
   const act = () => openPage('system/about');
   if (watch.available)
@@ -175,14 +175,16 @@ export function updatesTile(watch) {
       act,
     };
   const checked = watch.last_check ? formatDateTime(watch.last_check * 1000) : '';
+  const rawVer = String(about?.version || watch.current || '').trim();
+  const ver = rawVer ? `v${rawVer.replace(/^v/i, '')}` : '';
   return {
     shown: true,
     big: t('setx.t_up_to_date', 'Up to date'),
     note: watch.daily
       ? checked
         ? t('setx.t_checked', 'Checked {when}', { when: checked })
-        : ''
-      : t('setx.t_daily_off', 'The daily check is off.'),
+        : ver
+      : ver || t('setx.t_daily_off', 'The daily check is off.'),
     act,
   };
 }
@@ -487,10 +489,12 @@ export function networkLine(stats = state.latestStats) {
 const LINES_EVERY_MS = 5 * 60 * 1000;
 let _linesAt = 0;
 let _firewall = null;
+let _about = null;
 /** The next drawing reads the cards' lines again (a new sign-in; tests). */
 export const forgetLines = () => {
   _linesAt = 0;
   _firewall = null;
+  _about = null;
 };
 
 /**
@@ -544,8 +548,12 @@ export async function paintRowLines(
     );
   setRowLine(root, 'mgmt-home-line-away', awayLine(away));
   _firewall = fw;
+  _about = about;
   paintSecurity();
   setRowLine(root, 'mgmt-home-line-notifications', notificationsLine(alerts?.route, user));
+  if (_about?.version && watch && !watch.available && (!user || system)) {
+    setTile(root, 'updates', updatesTile(watch, _about));
+  }
   setRowLine(
     root,
     'mgmt-home-line-system',
@@ -702,7 +710,7 @@ export async function renderHome(root = document, { summary = null, protection =
   paintAccount(root, user);
   drawTiles(root);
   markTileAccess(root, user);
-  setTile(root, 'updates', updatesTile(user && !hasScope(user.scopes, 'system:view') ? null : watch));
+  setTile(root, 'updates', updatesTile(user && !hasScope(user.scopes, 'system:view') ? null : watch, _about));
   setTile(root, 'drives', drivesTile(summary));
   setTile(root, 'backup', backupTile(protection));
   setTile(root, 'alerts', alertsTile());

@@ -166,9 +166,9 @@ dialog.kb-dialog[open]:modal {
 dialog.kb-sheet.kb-sheet--side > .kb-sheet-head,
 dialog.kb-sheet[data-sheet="side"] > .kb-sheet-head {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 18px 20px 14px;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px 14px;
   border-bottom: 1px solid var(--kb-line-8);
   flex-shrink: 0;
 }
@@ -177,10 +177,11 @@ dialog.kb-sheet[data-sheet="side"] > .kb-sheet-head {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--kb-text-accent) 14%, transparent);
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--kb-text-accent);
 }
 .kb-dialog-icon svg { width: 18px; height: 18px; }
@@ -210,20 +211,22 @@ dialog.kb-sheet[data-sheet="side"] > .kb-sheet-head {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
+  border: 1px solid var(--kb-line-12);
+  border-radius: 7px;
+  background: var(--kb-glaze-3);
   color: var(--kb-text-muted);
   font: inherit;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1;
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 .kb-dialog-close:hover {
   background: var(--kb-glaze-8);
+  border-color: var(--kb-line-18);
   color: var(--kb-text-strong);
 }
 .kb-dialog-close:focus-visible {
@@ -265,6 +268,16 @@ dialog.kb-sheet[data-sheet="side"] > .kb-sheet-head {
   gap: 8px;
   flex-wrap: wrap;
   background: var(--card);
+}
+:is(.kb-dialog-foot, .kb-sheet-foot) .btn-pill-toggle:not(.is-primary):not(.is-danger) {
+  background: var(--kb-glaze-4);
+  border: 1px solid var(--kb-line-12);
+  border-radius: 8px;
+  color: var(--kb-text-strong);
+}
+:is(.kb-dialog-foot, .kb-sheet-foot) .btn-pill-toggle:not(.is-primary):not(.is-danger):hover {
+  background: var(--kb-glaze-8);
+  border-color: var(--kb-line-18);
 }
 
 /* Right-docked desktop side sheet (.kb-sheet--side / [data-sheet="side"]) */
@@ -315,15 +328,83 @@ dialog.kb-sheet[data-sheet="side"][open] {
     }
   }
 }
+/* True Mobile 2.0 bottom sheet for .kb-dialog on phone shell and <=640px viewports */
+body.phone-shell dialog.kb-dialog {
+  width: 100%;
+  max-width: 100%;
+  margin: auto 0 0 0;
+  border-radius: 18px 18px 0 0;
+  border-bottom: 0;
+  max-height: min(92dvh, calc(var(--kb-vvh, 100dvh) - 24px));
+}
+body.phone-shell dialog.kb-dialog::before {
+  content: "";
+  display: block;
+  flex-shrink: 0;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--kb-line-15);
+  margin: 8px auto 0;
+}
+body.phone-shell dialog.kb-dialog .kb-dialog-head {
+  padding-top: 12px;
+}
+body.phone-shell dialog.kb-dialog .kb-dialog-close {
+  width: 44px;
+  height: 44px;
+}
+body.phone-shell dialog.kb-dialog .kb-dialog-foot {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+body.phone-shell dialog.kb-dialog .kb-dialog-foot .btn-pill-toggle {
+  min-height: 44px;
+}
+body.phone-shell dialog.kb-dialog .kb-dialog-foot .btn-pill-toggle.is-primary {
+  flex: 1 1 auto;
+}
 @media (max-width: 640px) {
   dialog.kb-dialog {
-    width: calc(100vw - 24px);
-    max-width: calc(100vw - 24px);
-    max-height: calc(var(--kb-vvh, 100dvh) - var(--sat) - 32px);
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0 0;
+    border-radius: 18px 18px 0 0;
+    border-bottom: 0;
+    max-height: min(92dvh, calc(var(--kb-vvh, 100dvh) - 24px));
+  }
+  dialog.kb-dialog::before {
+    content: "";
+    display: block;
+    flex-shrink: 0;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--kb-line-15);
+    margin: 8px auto 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.kb-dialog:modal {
+      transform: translateY(100%);
+    }
+    dialog.kb-dialog[open]:modal {
+      transform: translateY(0);
+    }
+    @starting-style {
+      dialog.kb-dialog[open]:modal {
+        transform: translateY(100%);
+      }
+    }
+  }
+  dialog.kb-dialog .kb-dialog-head {
+    padding-top: 12px;
   }
   .kb-dialog-close { width: 44px; height: 44px; }
+  .kb-dialog-foot {
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
   .kb-dialog-foot .btn-pill-toggle,
   .kb-sheet-foot .btn-pill-toggle { min-height: 44px; }
+  .kb-dialog-foot .btn-pill-toggle.is-primary { flex: 1 1 auto; }
   dialog.kb-sheet.kb-sheet--side,
   dialog.kb-sheet[data-sheet="side"] {
     height: calc(var(--kb-vvh, 100dvh) - var(--sat) - 16px);
@@ -729,4 +810,18 @@ dialog.drive-guide.kb-dialog .drive-guide-actions.kb-dialog-foot {
 
 .btn-pill-toggle.is-primary .ic {
   color: currentColor;
+}
+
+/* Crisp custom <select> dropdown chevron inside dialogs & sheets */
+:is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet) select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2395a8ab' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px 14px;
+}
+:dir(rtl) :is(dialog.kb-dialog, .kb-dialog:not(dialog), dialog.kb-sheet) select:not([multiple]):not([size]) {
+  background-position: left 10px center;
 }

@@ -698,7 +698,7 @@ body.phone-shell .upd-held-go { min-height: 44px; width: 100%; justify-content: 
 #network-services-grid .nsv-row-3 > .nsv-row-4 { align-items: flex-start; gap: 10px; min-width: 0; }
 #network-services-grid .nsv-row-3 .nsv-ic { box-sizing: border-box; width: 34px; height: 34px; padding: 8px; border-radius: 8px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
 #network-services-grid .nsv-row-3 > .sth-switch { margin-top: 4px; }
-#network-services-grid .dlna-warn { border-left-width: 3px; }
+#network-services-grid .dlna-warn { border-color: color-mix(in srgb, var(--kb-text-warn) 28%, transparent); background: color-mix(in srgb, var(--kb-text-warn) 6%, transparent); }
 /* the name without a number (Kiboto OS), under the name it belongs to: the board's inset row */
 #network-services-grid .sadr { display: flex; flex-direction: column; gap: 6px; margin-inline-start: 44px; padding-top: 10px; border-top: 1px solid var(--kb-line-10); }
 #network-services-grid .sadr[hidden] { display: none; }
@@ -1734,8 +1734,8 @@ body.phone-shell .sdk-foot > input.sth-switch:checked::after { transform: transl
 .kib-pill[data-state="stopped"] { color: var(--kb-text-crit); }
 .kib-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 /* A box that warns or reports a failure keeps the shared surface, with a coloured edge and text */
-#management-window .kb-note--crit { border-color: var(--kb-text-crit); color: var(--kb-text-crit); }
-#management-window .kb-note--warn { border-color: var(--kb-text-warn); color: var(--kb-text-warn); }
+#management-window .kb-note--crit { border-color: color-mix(in srgb, var(--kb-text-crit) 30%, transparent); background: color-mix(in srgb, var(--kb-text-crit) 7%, transparent); color: var(--kb-text-crit); }
+#management-window .kb-note--warn { border-color: color-mix(in srgb, var(--kb-text-warn) 28%, transparent); background: color-mix(in srgb, var(--kb-text-warn) 6%, transparent); color: var(--kb-text-warn); }
 /* Two- and three-way switches (update channel, 12/24 h): the chosen one is lifted, the rest stay quiet */
 #management-window :is(.btn-channel-toggle, .tz-fmt-btn) { background: transparent; color: var(--kb-text-muted); border: 0; border-radius: 6px; }
 #management-window :is(.btn-channel-toggle, .tz-fmt-btn).active { background: var(--kb-glaze-12); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
@@ -3303,4 +3303,196 @@ dialog.drive-guide .kb-datatable td {
 
 .btn-pill-toggle.is-primary .ic {
   color: currentColor;
+}
+
+/* === PR A: Shared Settings Canvas Chrome & Primitives === */
+
+/* Crisp custom <select> dropdown chevron across Settings panes */
+#management-window select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2395a8ab' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px 14px;
+}
+:dir(rtl) #management-window select:not([multiple]):not([size]) {
+  background-position: left 10px center;
+}
+
+/* Calm semantic warning/status banners (UPS, DLNA, Security) */
+#management-window .ups-emergency-banner,
+#management-window .ups-banner {
+  border-color: color-mix(in srgb, var(--kb-text-warn) 28%, transparent);
+  background: color-mix(in srgb, var(--kb-text-warn) 7%, transparent);
+  box-shadow: none;
+}
+
+/* Reusable semantic pill badges for Settings Canvas */
+.kb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.kb-pill--danger {
+  background: color-mix(in srgb, var(--kb-text-crit) 14%, transparent);
+  border-color: color-mix(in srgb, var(--kb-text-crit) 28%, transparent);
+  color: var(--kb-text-crit);
+}
+.kb-pill--warn {
+  background: color-mix(in srgb, var(--kb-text-warn) 14%, transparent);
+  border-color: color-mix(in srgb, var(--kb-text-warn) 28%, transparent);
+  color: var(--kb-text-warn);
+}
+.kb-pill--muted {
+  background: var(--kb-glaze-5);
+  border-color: var(--kb-line-10);
+  color: var(--kb-text-muted);
+}
+.kb-pill--accent {
+  background: rgba(var(--c-primary-rgb), 0.14);
+  border-color: color-mix(in srgb, var(--brand) 30%, transparent);
+  color: var(--kb-text-accent);
+}
+.kb-pill--ok {
+  background: color-mix(in srgb, var(--kb-text-ok) 14%, transparent);
+  border-color: color-mix(in srgb, var(--kb-text-ok) 28%, transparent);
+  color: var(--kb-text-ok);
+}
+
+/* Unified segmented control (.kb-segmented) & automatic alignment on existing tracks */
+.kb-segmented,
+.mya-tabs,
+.look-seg,
+.look-mode,
+.dock-seg,
+#mgmt-pane-dock .dock-position-selector,
+#mgmt-pane-dock .dock-size-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--kb-glaze-4);
+  border: 1px solid var(--kb-line-10);
+}
+:is(.kb-segmented, .mya-tabs, .dock-seg, #mgmt-pane-dock .dock-position-selector, #mgmt-pane-dock .dock-size-selector) > button,
+.look-seg :is(.window-radius-btn, .wp-motion-btn),
+.look-mode .look-mode-btn {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--kb-text-soft);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none;
+}
+:is(.kb-segmented, .mya-tabs, .dock-seg, #mgmt-pane-dock .dock-position-selector, #mgmt-pane-dock .dock-size-selector) > button:hover,
+.look-seg :is(.window-radius-btn, .wp-motion-btn):hover,
+.look-mode .look-mode-btn:hover {
+  color: var(--kb-text-strong);
+}
+:is(.kb-segmented, .mya-tabs, .dock-seg, #mgmt-pane-dock .dock-position-selector, #mgmt-pane-dock .dock-size-selector) > button:is(.active, [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current="true"]),
+.look-seg :is(.window-radius-btn, .wp-motion-btn).active,
+.look-mode .look-mode-btn.active {
+  background: rgba(var(--c-primary-rgb), 0.16);
+  border-color: color-mix(in srgb, var(--brand) 32%, transparent);
+  color: var(--kb-text-accent);
+  font-weight: 700;
+  box-shadow: none;
+}
+.look-mode,
+#mgmt-pane-dock .dock-position-selector,
+#mgmt-pane-dock .dock-size-selector {
+  display: flex;
+  gap: 2px;
+}
+
+/* Unified inset grouped card (.kb-group-card / .kb-group-row) */
+.kb-group-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--kb-glaze-3);
+  border: 1px solid var(--kb-line-10);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.kb-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  min-height: 48px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  box-sizing: border-box;
+}
+.kb-group-card > .kb-group-row + .kb-group-row,
+.kb-group-card > li + li > .kb-group-row {
+  border-top: 1px solid var(--kb-line-8);
+}
+.kb-group-row--interactive {
+  width: 100%;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.kb-group-row--interactive:hover {
+  background: var(--kb-glaze-4);
+}
+.kb-group-row-chev {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.8px solid var(--kb-text-muted);
+  border-bottom: 1.8px solid var(--kb-text-muted);
+  transform: rotate(-45deg);
+  margin-inline-start: 4px;
+}
+:dir(rtl) .kb-group-row-chev {
+  transform: rotate(135deg);
+}
+
+/* Right-aligned switch utility (.kb-switch-inline) */
+.kb-switch-inline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  cursor: pointer;
+}
+.kb-switch-inline-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.kb-switch-inline > input[type="checkbox"],
+.kb-switch-inline > .sth-switch {
+  flex: none;
+  order: 2;
+  margin-inline-start: auto;
+}
+
+/* Ensure Look breadcrumb (.sth-crumb) is always visible on desktop */
+body:not(.phone-shell) #mgmt-sec-wallpaper > .look-head .sth-crumb {
+  display: inline-flex;
+  align-items: center;
 }

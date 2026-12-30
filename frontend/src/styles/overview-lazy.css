@@ -1,19 +1,23 @@
 /* UX-1 & SET-12: Overview status box (loaded on demand with management/status-box.js) */
 .mgmt-status-summary { grid-column: 1 / -1; min-height: 68px; }
-.ov-status { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--track); background: var(--card); font-size: 13px; }
+body.phone-shell .mgmt-status-summary { min-height: 0; }
+.ov-status { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--kb-line-10); background: var(--card); font-size: 13px; }
+body.phone-shell .ov-status { padding: 10px 14px; }
 .ov-status span { color: var(--muted); }
 .ov-ok strong { color: var(--ok2); }
+.ov-attention { border-color: color-mix(in srgb, var(--warn) 28%, transparent); background: color-mix(in srgb, var(--warn) 6%, var(--card)); }
 .ov-attention strong { color: var(--warn); }
+.ov-problem { border-color: color-mix(in srgb, var(--crit) 30%, transparent); background: color-mix(in srgb, var(--crit) 7%, var(--card)); }
+.ov-problem strong { display: inline-flex; align-items: center; gap: 8px; color: var(--crit); }
+.ov-problem strong::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--crit); flex: none; }
 .ov-status ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ov-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: var(--card-hi); border-left: 3px solid var(--warn); }
-.ov-item.ov-crit { border-left-color: var(--crit); }
+.ov-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 8px; background: var(--kb-glaze-3); border: 1px solid var(--kb-line-8); }
 .ov-neutral strong { color: var(--muted); }
 .ov-unknown strong { color: var(--warn); }
-.ov-problem strong { color: var(--crit); }
 .ov-missed { color: var(--warn); }
-.ov-word { flex-shrink: 0; font-weight: 700; white-space: nowrap; color: var(--warn); }
-.ov-status .ov-crit .ov-word { color: var(--crit); }
-.ov-status .ov-warn .ov-word { color: var(--kb-text-warn, var(--warn)); } /* ".ov-status span" made Check grey */
+.ov-word { flex-shrink: 0; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; color: var(--kb-text-warn, var(--warn)); background: color-mix(in srgb, var(--warn) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 26%, transparent); }
+.ov-status .ov-crit .ov-word { color: var(--crit); background: color-mix(in srgb, var(--crit) 14%, transparent); border-color: color-mix(in srgb, var(--crit) 28%, transparent); }
+.ov-status .ov-warn .ov-word { color: var(--kb-text-warn, var(--warn)); }
 .phone-health .ov-item .btn-pill-toggle { border: 1px solid var(--kb-line-20); background: none; box-shadow: none; } /* outlined (PhoneHome) */
 .ov-text { flex: 1; min-width: 0; }
 /* the heading opens the list of things to look at (a button, not a line of text) */
