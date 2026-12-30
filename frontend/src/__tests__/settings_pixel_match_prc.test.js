@@ -249,7 +249,7 @@ describe('PR C Pixel-Match — Screens 17..26 + 17b (Cinema, Network, Away, Secu
     );
   });
 
-  it('24: places Restart & Shut down side-by-side, structures Setup & guides as 2 .kb-group-row items, and ellipsizes sidebar items', async () => {
+  it('24: places Restart & Shut down side-by-side, structures Setup & guides as 2 .kb-group-row items, and keeps sidebar items unclipped', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({
       reboot: { ok: true },
       shutdown: { ok: true },
@@ -273,9 +273,7 @@ describe('PR C Pixel-Match — Screens 17..26 + 17b (Cinema, Network, Away, Secu
     expect(setupRows[0].querySelector('#btn-launch-setup-wizard')).not.toBeNull();
     expect(setupRows[1].querySelector('#btn-open-getting-started')).not.toBeNull();
 
-    expect(mgmtCss).toMatch(
-      /\.mgmt-sidebar-page\s+\.mgmt-sidebar-text\s*\{[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;/
-    );
+    expect(mgmtCss).not.toMatch(/\.mgmt-sidebar-page\s+\.mgmt-sidebar-text\s*\{[^}]*text-overflow:\s*ellipsis;/);
   });
 
   it('25: puts Diagnostics subtitle in body, uses 2-col 2x2 grid, green dot banner, and 2-button sticky footer', async () => {

@@ -3991,8 +3991,3 @@ body:not(.phone-shell) #mgmt-sec-wallpaper > .look-head .sth-crumb {
 #mgmt-pane-sys-power .sys-setup-row > .btn-pill-toggle {
   flex: none;
 }
-.mgmt-sidebar-page .mgmt-sidebar-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
